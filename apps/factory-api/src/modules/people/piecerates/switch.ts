@@ -10,10 +10,12 @@ import { scanSubjectOf, type MonitoringBasis, type ScanSubject } from '@nexus/fa
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import type { GroupToday } from '../../../core/today'
+import { siteDay } from '../../../core/zones'
 import { legalGateFor } from '../privacy/gate'
 import { payGuarded, refuseProblems } from './access'
 import type { SwitchView } from './contract'
-import { dateOf, day, siteOf, todayOf, versionRowOf, type Db, type SiteRow } from './store'
+import { dateOf, day, siteOf, versionRowOf, type Db, type SiteRow } from './store'
 
 /**
  * The legal switch of piece pay at a site (B-W2b-34; W2b plan §3 GATE-PIECE-PAY; design people.piecerates "Legal switch"
@@ -106,7 +108,7 @@ async function factsFor(db: Db, site: SiteRow, row: SwitchRow | null, onFrom: Bu
 }
 
 /** The number of preconditions not met at each site, for today (the overview's "missing"). */
-export async function missingBySite(db: Db, sites: readonly SiteRow[], today: BusinessDate): Promise<Map<string, number>> {
+export async function missingBySite(db: Db, sites: readonly SiteRow[], clock: GroupToday): Promise<Map<string, number>> {
   const answer = new Map<string, number>()
   if (sites.length === 0) return answer
   const rows = await db.piecePaySwitch.findMany({ where: { siteId: { in: sites.map((site) => site.id) } }, select: SWITCH_SELECT })
@@ -117,13 +119,13 @@ export async function missingBySite(db: Db, sites: readonly SiteRow[], today: Bu
       answer.set(site.id, 0)
       continue
     }
-    answer.set(site.id, preconditionsOf(await factsFor(db, site, row, today, today)).filter((item) => !item.met).length)
+    answer.set(site.id, preconditionsOf(await factsFor(db, site, row, clock.of(site.id), clock.of(site.id))).filter((item) => !item.met).length)
   }
   return answer
 }
 
 export async function switchViewOf(db: Db, context: OfficeContext, site: SiteRow, now: Date, onFromAsked?: BusinessDate): Promise<SwitchView> {
-  const today = todayOf(now)
+  const today = await siteDay(db, site.id, now)
   const row = await db.piecePaySwitch.findUnique({ where: { id: site.id }, select: SWITCH_SELECT })
   const onFrom = row?.state === 'ON' ? day(row.onFrom)! : onFromAsked && onFromAsked > today ? onFromAsked : today
   const facts = await factsFor(db, site, row, onFrom, today)
@@ -285,8 +287,7 @@ export async function startPiecePay(
   options: { readonly stepUp: () => void; readonly idempotencyKey?: string | undefined },
 ): Promise<SwitchView & { words: string[] }> {
   const { context, site } = await siteOf(caller, siteId, PEOPLE_PIECERATES_SWITCH)
-  const now = serverClock.now()
-  const today = todayOf(now)
+  const today = await caller.withClient((client) => siteDay(client, site.id, serverClock.now()))
   const row = await caller.withClient((client) => client.piecePaySwitch.findUnique({ where: { id: site.id }, select: SWITCH_SELECT }))
   if (!row) throw new NotFoundError('Nothing is recorded for piece pay at this site yet: record what it rests on first.')
   const judge = async (db: Db, current: SwitchRow) => {
@@ -349,7 +350,7 @@ export async function stopPiecePayInCommand(
 ): Promise<BusinessDate | null> {
   const before = await tools.tx.piecePaySwitch.findUnique({ where: { id: site.id }, select: SWITCH_SELECT })
   if (!before || before.state !== 'ON') return null
-  const offFrom = stopDayOf(day(before.onFrom)!, todayOf(tools.now))
+  const offFrom = stopDayOf(day(before.onFrom)!, await siteDay(tools.tx, site.id, tools.now))
   await payGuarded(() =>
     tools.tx.piecePaySwitch.update({
       where: { id: site.id },

@@ -12,6 +12,7 @@ import { unclearIn } from '../../../../lib/lines-grid/numbers'
 import { euroWords, sameAmount } from '../../../../lib/prices-sheet/decimal-sum'
 import { NS as SHEET_NS, priceTyped, refusalToastOf, typedRefusalOf } from '../../../../lib/prices-sheet/model'
 import { usePricesRead } from '../../../../lib/prices-sheet/use-prices-read'
+import { keepsPage } from '../../../../lib/leave/unfinished'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useUndo } from '../../../../lib/undo/use-undo'
@@ -21,7 +22,7 @@ import { BarCustomers } from '../../agreed-prices/BarCustomers'
 import { readOfficePrices } from '../../prices-by-customer/api'
 import { PRICES_BAR, pricesAddressOf, pricesQueryOf, type PricesAddress } from '../../prices-by-customer/model'
 import { PricesTop } from '../top/PricesTop'
-import { noOf, putAllBack, whyOf, rowsOf, setPrice, showOf, tabOf, type AgreeRow, type Set as Done, type Show } from './model'
+import { noOf, putAllBack, whyOf, rowsOf, setPrice, showOf, tabOf, type AgreeRow, type Group, type Set as Done, type Show } from './model'
 import { AgreeView, pieceOf } from './view/AgreeView'
 
 /**
@@ -46,6 +47,10 @@ export function AgreePage() {
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
+  /** Which of many lines is on its way. */
+  const [far, setFar] = useState<{ readonly at: number; readonly all: number } | null>(null)
+  /** The lines whose price a hand is at, each in the group it stood in. */
+  const [held, setHeld] = useState<ReadonlyMap<string, Group>>(() => new Map())
   const now = useRef(address)
   now.current = address
   const go = useCallback((next: PricesAddress, silent = false) => router.replace(`${pathname}${silent ? `?tab=silent${next.f ? `&f=${encodeURIComponent(next.f)}` : ''}` : pricesQueryOf(next)}`, { scroll: false }), [pathname, router])
@@ -61,7 +66,7 @@ export function AgreePage() {
     words: { state: (value) => life(`life.${value}`), price: (value) => sheet(`tabs.${value}`) },
   })
   const states = valuesIn(bar.spec, address.f, 'price').join(',')
-  const rows = useMemo(() => (prices.read ? rowsOf(prices.read, states ? states.split(',') : []) : null), [prices.read, states])
+  const rows = useMemo(() => (prices.read ? rowsOf(prices.read, states ? states.split(',') : [], held) : null), [prices.read, states, held])
   // A picked line that left the read is picked no more.
   useEffect(() => {
     const keys = new Set((rows ?? []).map((row) => row.key))
@@ -81,7 +86,7 @@ export function AgreePage() {
     const left = [...back]
     doneWithUndo({
       message,
-      undo: () => putAllBack(api, left, t('done.wasFree')),
+      undo: (_, say) => keepsPage(() => putAllBack(api, left, t('done.wasFree'), (at, all) => say(t('take.back', { at, all })))),
       refusal: said,
       onAnswer: () => load(true),
     })
@@ -102,14 +107,17 @@ export function AgreePage() {
     return change([row], () => typed.value)
   }
 
-  const change = async (list: readonly AgreeRow[], priceOf: (row: AgreeRow) => string): Promise<boolean> => {
+  // The browser asks before it closes the page in the middle: a part would have changed, without a word.
+  const change = (list: readonly AgreeRow[], priceOf: (row: AgreeRow) => string): Promise<boolean> => keepsPage(() => changeAll(list, priceOf))
+  const changeAll = async (list: readonly AgreeRow[], priceOf: (row: AgreeRow) => string): Promise<boolean> => {
     const keys = list.map((row) => row.key)
     mark(keys, true)
     const done: Done[] = []
     let failure: unknown = null
     const why: string[] = []
     // One after the other: each line is its own act on its order, and one refused line never stops the others.
-    for (const row of list) {
+    for (const [index, row] of list.entries()) {
+      if (list.length > 1) setFar({ at: index + 1, all: list.length })
       try {
         done.push(await setPrice(api, row, priceOf(row)))
       } catch (error) {
@@ -118,6 +126,7 @@ export function AgreePage() {
       }
     }
     mark(keys, false)
+    setFar(null)
     load(true)
     const [row] = list
     if (list.length === 1 && row) {
@@ -155,11 +164,19 @@ export function AgreePage() {
         mayChange: session.permissions.includes('orders.manage'),
         picked,
         busy,
+        far,
       }}
       actions={{
         onShow: (next: Show) => go({ ...now.current, tab: tabOf(next) }, next === 'silent'),
         onQuery: setQuery,
         onPrice,
+        onHeld: (row, on) =>
+          setHeld((current) => {
+            const next = new Map(current)
+            if (on) next.set(row.key, row.group)
+            else next.delete(row.key)
+            return next
+          }),
         onTake: (list) => void change(list, (row) => row.line.own.price!),
         onPick: (keys, on) => setPicked((current) => new Set(on ? [...current, ...keys] : [...current].filter((key) => !keys.includes(key)))),
         onRetry: prices.retry,

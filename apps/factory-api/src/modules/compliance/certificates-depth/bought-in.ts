@@ -4,8 +4,9 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { dayToSay, groupToday } from '../../../core/today'
 import { itemBrandWhere } from '../../product/styles/store'
-import { dayOf, todayOf } from '../certificates/certificates'
+import { dayOf, certificatesClock } from '../certificates/certificates'
 import { officeOf } from '../register-of-rules/common'
 import { SUMMARY_SELECT, summaryOf, visibleCertificates } from './bodies'
 
@@ -44,8 +45,8 @@ function words(check: BoughtInCheck, item: string, supplier: string | null, on: 
 /** GET /compliance/bought-in */
 export async function checkBoughtIn(caller: CommandCaller, query: BoughtInQuery) {
   const context = officeOf(caller)
-  const on = query.on ?? todayOf()
   return caller.withClient(async (db) => {
+    const on = query.on ?? dayToSay(await groupToday(db, certificatesClock().now()))
     const item = await db.item.findFirst({ where: { AND: [{ id: query.itemId }, itemBrandWhere(actorOf(context), CERTIFICATES_VIEW)] }, select: { id: true, code: true, name: true } })
     if (!item) throw new NotFoundError('Part not found.')
     const rows = await db.certificateCoverage.findMany({

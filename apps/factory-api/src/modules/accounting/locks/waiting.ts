@@ -29,9 +29,17 @@ export async function locksWaiting(caller: CommandCaller, query: LocksWaitingQue
   const papers = reachesEveryParty(actor, PAYABLES_VIEW, { companyId: company.id })
   // A number of the company's books: for who reads them, the whole of them (companyFor asked it).
   const goods = await goodsWithoutPrice(caller, { companyId: company.id, until: period.end })
-  // A locked month says what got its price since: its stock value stays true, so it is no longer the one of the day of the lock.
-  const lock = await caller.withClient((db) => db.periodLock.findFirst({ where: { companyId: company.id, periodStart: dateOf(period.start), status: 'LOCKED' }, select: { lockedAt: true } }))
-  const later = lock ? await pricedAfter(caller, { companyId: company.id, to: period.end, after: lock.lockedAt }) : []
+  // A month that is locked, or whose files are made, says what got its price since: its stock value stays true, so it is no longer the one of that day.
+  // A soft lock made final has a new moment: the files made before it keep the older one.
+  const { lock, exports } = await caller.withClient(async (db) => ({
+    lock: await db.periodLock.findFirst({ where: { companyId: company.id, periodStart: dateOf(period.start), status: 'LOCKED' }, select: { lockedAt: true } }),
+    exports: await periodExports(db, company.id, period),
+  }))
+  // Only files that hold what stock is worth: a sales journal made later gives the accountant no new figure of it.
+  const files = latestExported(exports.filter((row) => row.packages.some((name) => name === 'COST_OF_SALES' || name === 'YEAR_END_STOCK')))
+  const since = files?.exportedAt && (!lock || files.exportedAt < lock.lockedAt) ? 'FILES' : 'LOCK'
+  const after = since === 'FILES' ? files?.exportedAt : lock?.lockedAt
+  const later = after ? await pricedAfter(caller, { companyId: company.id, to: period.end, after }) : []
   return caller.withClient(async (db) => {
     // Somebody said yes (approved) or no (disputed): decided. Only RECEIVED waits.
     const undecided = (kind: 'INVOICE' | 'CREDIT_NOTE') => db.supplierInvoice.count({ where: { AND: [payableWall(actor, PAYABLES_VIEW), { companyId: company.id, kind, status: 'RECEIVED', receivedOn: { lte: end } }] } })
@@ -44,13 +52,13 @@ export async function locksWaiting(caller: CommandCaller, query: LocksWaitingQue
         locks.map((row) => ({ start: dayOf(row.periodStart), end: dayOf(row.periodEnd), locked: row.status === 'LOCKED' })),
         handed.map((row) => dayOf(row.periodStart)),
       ).map((month) => ({ month, handedOver: handed.some((row) => dayOf(row.periodStart) === periodOfMonth(month).start) })),
-      handedOver: latestExported(await periodExports(db, company.id, period)) !== null,
+      handedOver: latestExported(exports) !== null,
       supplierInvoices: invoices ? await undecided('INVOICE') : null,
       creditNotes: invoices ? await undecided('CREDIT_NOTE') : null,
       taxOfficePapers: papers ? await db.sdiInboxItem.count({ where: { companyId: company.id, status: 'OPEN', receivedAt: { lt: businessDayRange(period.end, bookZone(company)).end } } }) : null,
       bankLines: reachesEveryParty(actor, PAYMENTS_BANK_VIEW, { companyId: company.id }) ? await db.bankLine.count({ where: { ...TO_MATCH, companyId: company.id, bookedOn: { lte: end } } }) : null,
       goodsWithoutPrice: { count: goods.deliveries, href: goods.path },
-      pricedAfter: later && later.filter((row) => row.amountMinor !== 0).map((row) => ({ deliveries: row.deliveries, amount: asMoney('cost', row.amountMinor), currency: row.currency })),
+      pricedAfter: later && later.filter((row) => row.amountMinor !== 0).map((row) => ({ since, deliveries: row.deliveries, amount: asMoney('cost', row.amountMinor), currency: row.currency })),
     }
   })
 }

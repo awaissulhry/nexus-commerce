@@ -1,10 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
 import { LABELS_VIEW } from '@nexus/factory-domain/compliance/labels/permissions'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { ownDay } from '../../../core/today'
 import { LABEL_SCOPE, officeOf } from '../labels/store'
 import type { ArtworkWaitingView } from './contract'
 
@@ -32,7 +33,7 @@ export async function readWaitingArtwork(caller: CommandCaller): Promise<Artwork
           })
     return {
       waiting: rows.map((row) => ({ templateId: row.templateId, artworkId: row.id, versionNo: row.versionNo, byYou: (row.authorId ?? row.createdById) === context.actorId, createdAt: toUtcIso(row.createdAt) })),
-      asOf: businessDate(serverClock.now()),
+      asOf: await ownDay(db, null, serverClock.now()),
     }
   })
 }

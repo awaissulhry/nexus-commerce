@@ -12,7 +12,7 @@ import { failedAgain, failedRead, problemKey, ready, reading, type Notice, type 
 import { pickerReasons, type PickerReason } from '../../../../_shared/reasons/api'
 import { RegisterMessages } from '../../view/parts'
 import { cancelRecall, closeRecall, editRecall, getRecall, holdRecall, publishRecallNotice, recordProgress, startRecall, withdrawRecallNotice, type HoldsAnswer, type RecallDetail } from '../api'
-import { depthCan, romeDay } from '../model'
+import { depthCan, dayHere } from '../model'
 import { issueLines, refusal, useDepth } from '../use-depth'
 import { RecallBuilderView, type RecallDialog } from './view/RecallBuilderView'
 
@@ -141,7 +141,7 @@ function RecallContainer({ recallId }: { recallId: string }) {
 
   return (
     <RecallBuilderView
-      model={{ prefix, can, recall, depth: value ? depth.model : null, reasons, dialog, busy, problem, notice, holdResult, today: romeDay() }}
+      model={{ prefix, can, recall, depth: value ? depth.model : null, reasons, dialog, busy, problem, notice, holdResult, today: dayHere() }}
       actions={{
         onRetry: () => void load(),
         onDialog: (next) => {

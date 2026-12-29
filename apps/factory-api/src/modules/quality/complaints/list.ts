@@ -3,7 +3,7 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_COMPLAINTS_ACKNOWLEDGE, QUALITY_COMPLAINTS_MANAGE, QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
 import {
   AWAITING_ANSWER,
@@ -22,6 +22,7 @@ import {
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { type GroupToday, groupToday, onItsClock, onItsDay } from '../../../core/today'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { officeOf } from './access'
 import { complaintBar, complaintScope } from './bar'
@@ -61,19 +62,18 @@ export interface ListQuery {
 const PAGE = 50
 
 /** The tiles' and rows' filters (named saved filters: the same words on the screen and here). */
-export function viewWhere(view: ComplaintView, now: Date): Prisma.ComplaintWhereInput {
-  const today = businessDate(now)
+export function viewWhere(view: ComplaintView, clock: GroupToday): Prisma.ComplaintWhereInput {
   switch (view) {
     case 'new':
       return { status: 'NEW' }
     case 'safety':
       return { safetyRaisedAt: { not: null }, status: { not: 'CLOSED' } }
     case 'dueSoon':
-      return { status: { in: [...AWAITING_ANSWER] }, answerDueOn: { lte: asDay(dueSoonUntil(today)) } }
+      return { status: { in: [...AWAITING_ANSWER] }, ...onItsDay<Prisma.ComplaintWhereInput>(clock, (today) => ({ answerDueOn: { lte: asDay(dueSoonUntil(today)) } })) }
     case 'open':
       return { status: { in: [...OPEN_STATUSES] } }
     case 'answeredMonth':
-      return { answeredAt: { gte: businessDayStart(monthStart(today)) } }
+      return onItsClock<Prisma.ComplaintWhereInput>(clock, (today, zone) => ({ answeredAt: { gte: businessDayStart(monthStart(today), zone) } }))
     case 'closed':
       return { status: 'CLOSED' }
     case 'all':
@@ -90,7 +90,7 @@ const hiddenMatchesFor = (client: Reader, caller: CommandCaller, q: string | und
  * What the list and its tiles ask alike: everything but the state of a row (a tile's own). FR-1e (review S2): a word that matches
  * only a batch of ours the person may not see (`hidden`) does not count; the serial as reported does (the complaint's own words).
  */
-function askedWhere(caller: CommandCaller, query: Omit<ListQuery, 'view' | 'status' | 'cursor' | 'limit'>, hidden: HiddenMatches): Prisma.ComplaintWhereInput {
+function askedWhere(caller: CommandCaller, query: Omit<ListQuery, 'view' | 'status' | 'cursor' | 'limit'>, hidden: HiddenMatches, clock: GroupToday): Prisma.ComplaintWhereInput {
   const context = officeOf(caller)
   if (query.category && !(COMPLAINT_CATEGORIES as readonly string[]).includes(query.category)) throw new ValidationError('Not a category.', [{ path: 'querystring/category', message: COMPLAINT_CATEGORIES.join(', ') }])
   if (query.severity && !(COMPLAINT_SEVERITIES as readonly string[]).includes(query.severity)) throw new ValidationError('Not a severity.', [{ path: 'querystring/severity', message: COMPLAINT_SEVERITIES.join(', ') }])
@@ -99,7 +99,7 @@ function askedWhere(caller: CommandCaller, query: Omit<ListQuery, 'view' | 'stat
   return {
     AND: [
       scopeOfCaller(caller),
-      complaintBar(actorOf(context), query.f),
+      complaintBar(actorOf(context), query.f, clock),
       query.category ? { category: query.category } : {},
       query.severity ? { severity: query.severity } : {},
       query.partyId ? { partyId: query.partyId } : {},
@@ -123,11 +123,11 @@ function askedWhere(caller: CommandCaller, query: Omit<ListQuery, 'view' | 'stat
   }
 }
 
-function whereOf(caller: CommandCaller, query: ListQuery, now: Date, hidden: HiddenMatches): Prisma.ComplaintWhereInput {
+function whereOf(caller: CommandCaller, query: ListQuery, clock: GroupToday, hidden: HiddenMatches): Prisma.ComplaintWhereInput {
   const statuses = query.status ? query.status.split(',').map((entry) => entry.trim()).filter(Boolean) : []
   const bad = statuses.find((status) => !(COMPLAINT_STATUSES as readonly string[]).includes(status))
   if (bad) throw new ValidationError('Not a complaint status.', [{ path: 'querystring/status', message: `One or more of ${COMPLAINT_STATUSES.join(', ')}.` }])
-  return { AND: [askedWhere(caller, query, hidden), statuses.length > 0 ? { status: { in: statuses as ComplaintStatus[] } } : viewWhere(query.view ?? 'open', now)] }
+  return { AND: [askedWhere(caller, query, hidden, clock), statuses.length > 0 ? { status: { in: statuses as ComplaintStatus[] } } : viewWhere(query.view ?? 'open', clock)] }
 }
 
 /** The cursor of a page: the last row's received time and id (newest first). */
@@ -146,7 +146,7 @@ export async function listComplaints(caller: CommandCaller, query: ListQuery) {
   const now = serverClock.now()
   const limit = Math.min(query.limit ?? PAGE, COMPLAINT_LIMITS.list)
   return caller.withClient(async (client) => {
-    const where = { AND: [whereOf(caller, query, now, await hiddenMatchesFor(client, caller, query.q)), afterCursor(query.cursor)] }
+    const where = { AND: [whereOf(caller, query, await groupToday(client, now), await hiddenMatchesFor(client, caller, query.q)), afterCursor(query.cursor)] }
     const rows = await client.complaint.findMany({ where, select: COMPLAINT_COLUMNS, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const shown = rows.slice(0, limit)
     const facts = await rowFacts(client, shown, context)
@@ -163,9 +163,10 @@ export async function listComplaints(caller: CommandCaller, query: ListQuery) {
 export async function complaintCounts(caller: CommandCaller, query: Pick<ListQuery, 'shipmentId' | 'returnId' | 'owner' | 'q' | 'f'> = {}) {
   const now = serverClock.now()
   return caller.withClient(async (client) => {
+    const clock = await groupToday(client, now)
     const scope = scopeOfCaller(caller)
-    const asked = askedWhere(caller, query, await hiddenMatchesFor(client, caller, query.q))
-    const count = async (view: ComplaintView) => client.complaint.count({ where: { AND: [asked, viewWhere(view, now)] } })
+    const asked = askedWhere(caller, query, await hiddenMatchesFor(client, caller, query.q), clock)
+    const count = async (view: ComplaintView) => client.complaint.count({ where: { AND: [asked, viewWhere(view, clock)] } })
     const banner = { AND: [scope, { safetyRaisedAt: { not: null }, safetyAcknowledgedAt: null, status: { not: 'CLOSED' as const } }] }
     const alerts = await client.complaint.findMany({
       where: banner,
@@ -180,7 +181,7 @@ export async function complaintCounts(caller: CommandCaller, query: Pick<ListQue
     // FR-1: a batch of ours filled in from a garment only for a reader who reaches its customers.
     const hidden = await hiddenLinksOf(client, { actor: actorOf(officeOf(caller)), permission: QUALITY_COMPLAINTS_VIEW }, alerts)
     return {
-      toTriage: await client.complaint.count({ where: { AND: [scope, viewWhere('new', now)] } }),
+      toTriage: await client.complaint.count({ where: { AND: [scope, viewWhere('new', clock)] } }),
       tiles: { new: await count('new'), safety: await count('safety'), dueSoon: await count('dueSoon'), open: await count('open'), answeredMonth: await count('answeredMonth') },
       safetyAlerts: alerts.map((row) => ({
         id: row.id,

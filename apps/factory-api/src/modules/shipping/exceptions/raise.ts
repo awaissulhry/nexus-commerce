@@ -1,5 +1,5 @@
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { exceptionsDue, exceptionTaskOf, type ExceptionDue, type ParcelNews, type TrackingExceptionKind } from '@nexus/factory-domain/shipping/exceptions/rules'
 import { withoutUndoneReceipts } from '@nexus/factory-domain/shipping/box-receipt/rules'
@@ -7,6 +7,7 @@ import { latestByParcel } from '@nexus/factory-domain/shipping/labels/tracking'
 import { events as deliveryEvents } from '@nexus/factory-domain/shipping-delivery/events'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { siteDay } from '../../../core/zones'
 
 /**
  * Tracking problems inside a command (B-W2b-398; LOG-063; factory-domain shipping/exceptions): the shipment's row locked
@@ -50,7 +51,7 @@ export async function exceptionFactsOf(tx: CommandTx, shipment: { readonly id: s
 export async function problemsDue(tx: CommandTx, shipmentId: string, now: Date): Promise<ExceptionDue[]> {
   const shipment = await tx.shipment.findUnique({ where: { id: shipmentId }, select: SHIPMENT_SELECT })
   if (!shipment) return []
-  return exceptionsDue(await exceptionFactsOf(tx, shipment), now, businessDate(now))
+  return exceptionsDue(await exceptionFactsOf(tx, shipment), now, await siteDay(tx, shipment.siteId, now))
 }
 
 /** Raises the shipment's problems due now (see above); answers what it raised (none: nothing written). */
@@ -58,7 +59,7 @@ export async function raiseDueInCommand(tools: CommandTools, shipmentId: string)
   const { tx, now } = tools
   const shipment = await lockShipment(tx, shipmentId)
   if (!shipment) return []
-  const due = exceptionsDue(await exceptionFactsOf(tx, shipment), now, businessDate(now))
+  const due = exceptionsDue(await exceptionFactsOf(tx, shipment), now, await siteDay(tx, shipment.siteId, now))
   if (due.length === 0) return []
   const company = await tx.company.findUnique({ where: { id: shipment.companyId }, select: { locale: true } })
   const out: RaisedProblem[] = []

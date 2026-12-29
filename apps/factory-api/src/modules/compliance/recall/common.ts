@@ -4,7 +4,7 @@ import { RECALL_MANAGE } from '@nexus/factory-domain/compliance/recall/permissio
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate, type Clock } from '@nexus/factory-domain/core/time'
+import type { BusinessDate, Clock } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, type CommandCaller, type CommandSettings, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -41,7 +41,6 @@ export function useRecallClock(next: Clock | undefined): void {
 export const recallClock = (): Clock => clock
 export const settings = (): CommandSettings => ({ ...COMMAND_SETTINGS, clock })
 /** Today in Rome. */
-export const todayOf = (now: Date = clock.now()): BusinessDate => businessDate(now)
 export const dayOf = (value: Date | null): BusinessDate | null => (value === null ? null : value.toISOString().slice(0, 10))
 export const dateOfDay = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
 

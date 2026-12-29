@@ -2,13 +2,14 @@ import type { FactoryClient } from '@nexus/factory-db'
 import type { PublicDocKind } from '@nexus/factory-domain/compliance/public-doc/code'
 import type { PublicDocPage } from '@nexus/factory-domain/compliance/public-doc/contracts'
 import { batchSpans, careLinesOf, namesOf, type DocOnFile, type LabelFacts, type PublicDocFacts, type RevisionFacts } from '@nexus/factory-domain/compliance/public-doc/rules'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import type { DocumentKind, DocumentStatus } from '@nexus/factory-domain/product/compliance/rules'
 import type { PpeCategory } from '@nexus/factory-domain/product/styles/rules'
 import type { CertificateFacts } from '@nexus/factory-domain/sales/portal-documents/conformity'
 import { publicBrandingOf } from '../../../platform/branding/branding'
 import { currentFileOf, readDocumentFiles } from '../../product/compliance/read'
 import { coveringCertificates, readCertificates, type CertificateRow } from '../../sales/portal-documents/store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * What the public DoC page of one record needs (B-W2b-166), read with the client of the record's tenant in its SYSTEM
@@ -32,7 +33,7 @@ const labelFacts = (row: { makerName: string; makerAddress: string; importerName
   care: careLinesOf(row.care),
 })
 
-const certificateFacts = (row: CertificateRow): CertificateFacts => ({
+const certificateFacts = (row: CertificateRow, zone: string): CertificateFacts => ({
   id: row.id,
   number: row.number,
   standard: row.standard,
@@ -42,7 +43,7 @@ const certificateFacts = (row: CertificateRow): CertificateFacts => ({
   validFrom: row.validFrom.toISOString().slice(0, 10),
   validTo: row.validTo.toISOString().slice(0, 10),
   status: row.status,
-  statusChangedOn: row.statusChangedAt ? businessDate(row.statusChangedAt) : null,
+  statusChangedOn: row.statusChangedAt ? businessDate(row.statusChangedAt, zone) : null,
 })
 
 /** One record a code names, as resolve.ts found it. */
@@ -61,7 +62,7 @@ export interface MatchFacts {
 const STYLE_SELECT = { id: true, code: true, name: true, nameI18n: true, companyId: true, brandPartyId: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } as const
 
 /** The facts of one match; null when the record is not (or no longer) one the page shows: a work order without a batch number. */
-export async function readMatchFacts(client: Reader, match: CodeMatch, code: string, today: BusinessDate): Promise<MatchFacts | null> {
+export async function readMatchFacts(client: Reader, match: CodeMatch, code: string, now: Date): Promise<MatchFacts | null> {
   const order =
     match.kind === 'BATCH'
       ? await client.workOrder.findUnique({ where: { id: match.id }, select: { id: true, companyId: true, styleId: true, batchNumber: true, releasedAt: true, styleRevisionId: true, labelTemplateId: true } })
@@ -101,8 +102,12 @@ export async function readMatchFacts(client: Reader, match: CodeMatch, code: str
     }
   })
 
+  // Whose page it is, and so whose days it says.
+  const companyId = order?.companyId ?? style.companyId ?? documentRows.find((row) => row.companyId !== null)?.companyId ?? null
+  const zone = await companyZone(client, companyId)
+
   const made = await client.workOrder.findMany({ where: { styleId, batchNumber: { not: null }, releasedAt: { not: null } }, select: { styleRevisionId: true, releasedAt: true } })
-  const batches = batchSpans(made.map((row) => ({ revision: row.styleRevisionId ? (numberOf.get(row.styleRevisionId) ?? null) : null, releasedAt: row.releasedAt })))
+  const batches = batchSpans(made.map((row) => ({ revision: row.styleRevisionId ? (numberOf.get(row.styleRevisionId) ?? null) : null, releasedAt: row.releasedAt })), zone)
 
   const citedIds = [...new Set(documentRows.map((row) => row.certificateId).filter((value): value is string => value !== null))]
   const cited = await readCertificates(client, citedIds)
@@ -132,11 +137,11 @@ export async function readMatchFacts(client: Reader, match: CodeMatch, code: str
     revisions,
     documents,
     batches,
-    cited: new Map(cited.map((row) => [row.id, certificateFacts(row)])),
-    covering: covering.map(certificateFacts),
-    today,
+    cited: new Map(cited.map((row) => [row.id, certificateFacts(row, zone)])),
+    covering: covering.map((row) => certificateFacts(row, zone)),
+    today: businessDate(now, zone),
+    zone,
   }
-  const companyId = order?.companyId ?? style.companyId ?? documentRows.find((row) => row.companyId !== null)?.companyId ?? null
   return { facts, companyId }
 }
 

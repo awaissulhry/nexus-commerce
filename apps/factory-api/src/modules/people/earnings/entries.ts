@@ -11,10 +11,11 @@ import { LEDGER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { type GroupToday, onItsDay, sitesToday } from '../../../core/today'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { lockPerson } from '../attendance/compute'
 import { fullName, type Client } from '../attendance/store'
-import { dateOf, dayOf, todayOf } from '../employees/access'
+import { dateOf, dayOf } from '../employees/access'
 import { assertPersonDecides } from '../privacy/decide'
 import { refusePersonKeys } from '../privacy/groups'
 import { officeOf, refuseEarnings, requireRight, seesPay, tenantOf } from './access'
@@ -79,10 +80,10 @@ export function ledgerDoor(caller: CommandCaller): OfficeContext {
 /** A scan's line: its station's, else the tablet's. */
 const onLines = (lines: readonly string[]): Prisma.EarningsEntryWhereInput => ({ operationScan: { is: { OR: [{ station: { is: { lineId: { in: [...lines] } } } }, { stationId: null, device: { is: { lineId: { in: [...lines] } } } }] } } })
 
-const ledgerBar = (actor: Actor, term: string | undefined): Prisma.EarningsEntryWhereInput =>
+const ledgerBar = (actor: Actor, term: string | undefined, clock: GroupToday): Prisma.EarningsEntryWhereInput =>
   filterWhere<typeof LEDGER_FILTERS, Prisma.EarningsEntryWhereInput>(LEDGER_FILTERS, asksOf(actor, LEDGER_FILTERS, term), {
     period: ({ values }) => ({ payPeriodId: { in: [...values] } }),
-    date: (ask) => dayWhere<Prisma.EarningsEntryWhereInput>(ask, { today: todayOf(serverClock.now()), column: (workDate) => (workDate ? { workDate } : { id: { in: [] } }) }),
+    date: (ask) => onItsDay<Prisma.EarningsEntryWhereInput>(clock, (today) => dayWhere<Prisma.EarningsEntryWhereInput>(ask, { today, column: (workDate) => (workDate ? { workDate } : { id: { in: [] } }) })),
     line: ({ values }) => onLines(values),
     operation: ({ values }) => ({ operationScan: { is: { operation: { is: { code: { in: [...values] } } } } } }),
     kind: ({ values }) => ({ kind: { in: values as EarningsKind[] } }),
@@ -98,7 +99,7 @@ export async function ledger(caller: CommandCaller, query: LedgerQuery) {
     const where: Prisma.EarningsEntryWhereInput = {
       AND: [
         ledgerWall(actorOf(context)),
-        ledgerBar(actorOf(context), query.f),
+        ledgerBar(actorOf(context), query.f, await sitesToday(db, serverClock.now())),
         query.periodId ? { payPeriodId: query.periodId } : {},
         query.siteId ? { siteId: query.siteId } : {},
         query.kind ? { kind: query.kind } : {},

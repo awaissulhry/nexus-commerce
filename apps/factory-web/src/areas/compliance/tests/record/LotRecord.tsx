@@ -22,7 +22,7 @@ import { LotRecordView } from './view/LotRecordView'
 import { holdsCostGrain, labCostBody } from '../lab-cost/lab-cost'
 // ---- B-TH-267: the lot on RecordFrame (its ONE thread docked beside both tabs — the same as Warehouse › Lots'; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * The lot record container (`/w/<company>/compliance/tests/<lotId>?tab=results|release`, SCR-054; B-TH-267: an old `?tab=documents`
@@ -41,7 +41,7 @@ export function LotRecord({ lotId }: { lotId: string }) {
   )
 }
 
-const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const today = (): string => pageDayOf(new Date())
 const ACTS: readonly string[] = ['result', 'document', 'release', 'reject', 'block', 'unblock', 'clearHold']
 
 /** The API's sentences of a refused result or document (`body/<field>`): data lines under our words. */

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@nexus/ui/primitives'
 import { FIRST, nextBar, type SaidPart, type UndoBarStep } from '../model'
 import { giveBack } from '../reach'
@@ -30,14 +30,15 @@ export interface UndoBarProps {
   readonly ms: number
   /** A person is at the message (true), or it is gone (false): whether what the act sends outside waits too. */
   readonly onHere: (here: boolean) => Promise<boolean>
-  /** One press: what the bar does next. */
-  readonly onUndo: () => Promise<Exclude<UndoBarStep, 'press' | 'time'>>
+  /** One press: what the bar does next. `say`: how far it is, in place of the message while it is on its way (many acts taken back one after the other). */
+  readonly onUndo: (say: (words: ReactNode) => void) => Promise<Exclude<UndoBarStep, 'press' | 'time'>>
   /** Hands the way to end the bar from outside (the act's own window took over); called at once when it was ended before it was drawn. */
   readonly onReady: (end: () => void) => void
 }
 
 export function UndoBar({ message, act, words, ms, onHere, onUndo, onReady }: UndoBarProps) {
   const [bar, step] = useReducer(nextBar, FIRST)
+  const [far, setFar] = useState<ReactNode>(null)
   const pressed = useRef(false)
   const here = useRef<HTMLSpanElement>(null)
   /** The keyboard was in the message as it went on: a button that is away or held gives it to nothing. */
@@ -64,8 +65,9 @@ export function UndoBar({ message, act, words, ms, onHere, onUndo, onReady }: Un
     if (pressed.current) return
     pressed.current = true
     send('press')
-    void onUndo().then((step) => {
+    void onUndo(setFar).then((step) => {
       pressed.current = false
+      setFar(null)
       send(step)
     })
   }
@@ -86,7 +88,7 @@ export function UndoBar({ message, act, words, ms, onHere, onUndo, onReady }: Un
         </span>
       ) : (
         <span ref={here} className="fw-undo">
-          <span>{message}</span>
+          <span>{bar.phase === 'going' && far !== null ? far : message}</span>
           <span className="fw-undo-acts">
             {act ? <span inert={bar.phase === 'going'}>{act}</span> : null}
             <Button size="sm" variant="secondary" aria-keyshortcuts="Alt+Z" disabled={bar.phase === 'going'} onClick={press}>

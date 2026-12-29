@@ -269,16 +269,42 @@ describe('goods that nobody ordered', () => {
     expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: today })).toMatchObject({ deliveries: 0 })
     expect(await pricedAfter(as('owner'), { ...month, after: locked })).toEqual([{ deliveries: 1, amountMinor: 10_000 - 750 + 960, currency: 'EUR' }])
     expect(await pricedAfter(as('blind'), { ...month, after: locked })).toBeNull()
-    // The month was locked then: its window says how much dearer it is since, to who sees costs; opened again, it says nothing more.
+    // The month was locked then: its window says how much dearer it is since, to who sees costs.
     await admin(
       `INSERT INTO "PeriodLock" (id, "tenantId", "companyId", "periodStart", "periodEnd", level, status, "lockedAt", "lockedById")
        VALUES ($1, $2, $3, date_trunc('month', $4::date), (date_trunc('month', $4::date) + interval '1 month - 1 day')::date, 'SOFT', 'LOCKED', $5, $6)`,
       [newId(), tenant, company, today, locked, person],
     )
-    for (const session of ['owner', 'books']) expect(await closing(session), session).toEqual([0, session === 'owner' ? '/purchasing/orders' : null, [{ deliveries: 1, amount: 10_210, currency: 'EUR' }]])
+    for (const session of ['owner', 'books']) expect(await closing(session), session).toEqual([0, session === 'owner' ? '/purchasing/orders' : null, [{ since: 'LOCK', deliveries: 1, amount: 10_210, currency: 'EUR' }]])
+    expect(await closing('booksBlind')).toEqual([0, null, null])
+    // Made final later, the lock has a new moment and nothing came after it. The accountant's files of before it keep the older one, locked or opened again.
+    await admin(`UPDATE "PeriodLock" SET level = 'HARD', "lockedAt" = clock_timestamp(), version = version + 1 WHERE "tenantId" = $1 AND status = 'LOCKED' AND "periodStart" = date_trunc('month', $2::date)`, [tenant, today])
+    expect(await closing('books')).toEqual([0, null, []])
+    // (A month has one first export; each later one amends the one before.)
+    let before: string | null = null
+    const filesMade = async (holds: string, number: string, at: Date) => {
+      const made = newId()
+      await admin('BEGIN')
+      await admin(`SET LOCAL session_replication_role = 'replica'`)
+      await admin(
+        `INSERT INTO "AccountingExport" (id, "tenantId", "companyId", "periodStart", "periodEnd", packages, status, "numberSeriesId", number, "exportedAt", "exportedById", "updatedAt", "supersedesId")
+         VALUES ($1, $2, $3, date_trunc('month', $4::date), (date_trunc('month', $4::date) + interval '1 month - 1 day')::date, ARRAY[$8]::"AccountingPackage"[], 'EXPORTED', $5, $9, $6, $7, now(), $10)`,
+        [made, tenant, company, today, newId(), at, person, holds, number, before],
+      )
+      await admin('COMMIT')
+      before = made
+    }
+    const sinceFiles = [0, null, [{ since: 'FILES', deliveries: 1, amount: 10_210, currency: 'EUR' }]]
+    // Files that hold no figure of the stock count for nothing: alone, or made after those that do.
+    await filesMade('SALES_JOURNAL', 'TEST-EXP-1', locked)
+    expect(await closing('books')).toEqual([0, null, []])
+    await filesMade('COST_OF_SALES', 'TEST-EXP-2', new Date(locked.getTime() + 1))
+    expect(await closing('books')).toEqual(sinceFiles)
+    await filesMade('SALES_JOURNAL', 'TEST-EXP-3', new Date())
+    expect(await closing('books')).toEqual(sinceFiles)
     expect(await closing('booksBlind')).toEqual([0, null, null])
     await admin(`UPDATE "PeriodLock" SET status = 'UNLOCKED', "unlockedAt" = now(), "unlockedById" = $2, "unlockReason" = 'Made-up: opened again', version = version + 1 WHERE "tenantId" = $1 AND status = 'LOCKED' AND "periodStart" = date_trunc('month', $3::date)`, [tenant, person, today])
-    expect(await closing('books')).toEqual([0, null, []])
+    expect(await closing('books')).toEqual(sinceFiles)
     expect(await pricedAfter(as('owner'), { ...month, after: new Date(Date.now() + 60_000) })).toEqual([])
     // The end of every later month is dearer by the same; the end of a day before they came is not.
     expect(await pricedAfter(as('owner'), { ...month, to: addDays(today, 60), after: locked })).toEqual([{ deliveries: 1, amountMinor: 10_000 - 750 + 960, currency: 'EUR' }])

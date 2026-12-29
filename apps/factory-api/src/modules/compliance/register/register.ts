@@ -18,13 +18,15 @@ import { leftShipmentNumbers, type TraceView } from '@nexus/factory-domain/compl
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, everyPartyCompanies, reachesEveryParty, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayRange, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cleanBody, uniqueIds } from '@nexus/factory-domain/threads/rules'
 import { REGISTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
+import { type GroupToday, groupToday, onItsClock } from '../../../core/today'
+import { companyZone } from '../../../core/zones'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { ensureThread, mentionProblems, writeMessage } from '../../../platform/threads/threads'
 import type { EntryDetail, EntryView, RegisterListView } from './contract'
@@ -234,7 +236,7 @@ const VIEW_WHERE: Readonly<Record<RegisterListView, Where>> = {
 }
 
 /** N33: the bar of the register, without the fields a tile picks itself. */
-function barWhere(actor: Actor, f: string | undefined, without: readonly string[] = []): Where {
+function barWhere(actor: Actor, f: string | undefined, /** Each entry on the clock of its company. */ days: GroupToday, without: readonly string[] = []): Where {
   const asks = new Map([...asksOf(actor, REGISTER_FILTERS, f)].filter(([field]) => !without.includes(field)))
   return filterWhere<typeof REGISTER_FILTERS, Where>(REGISTER_FILTERS, asks, {
     kind: (ask) => ({ kind: { in: [...ask.values] as never } }),
@@ -242,15 +244,17 @@ function barWhere(actor: Actor, f: string | undefined, without: readonly string[
     risk: (ask) => ({ risk: { in: [...ask.values] as never } }),
     status: (ask) => ({ status: { in: [...ask.values] as never } }),
     source: (ask) => ({ OR: [{ sourceType: { in: ask.values.filter((source) => source !== 'NONE') } }, ...(ask.values.includes('NONE') ? [{ sourceType: null }] : [])] }),
-    reported: (ask) => dayWhere<Where>(ask, { today: businessDate(clock.now()), column: (reportedAt) => (reportedAt ? { reportedAt } : { id: { in: [] } }), zone: BUSINESS_TIME_ZONE }),
+    reported: (ask) => onItsClock<Where>(days, (today, zone) => dayWhere<Where>(ask, { today, column: (reportedAt) => (reportedAt ? { reportedAt } : { id: { in: [] } }), zone })),
   })
 }
 
-/** SCR-113's register: the entries the caller may view, newest report first; the period is business days (Europe/Rome). */
+/** SCR-113's register: the entries the caller may view, newest report first; the period is days of each entry's company. */
 export async function listEntries(caller: CommandCaller, query: ListQuery): Promise<{ entries: EntryView[] }> {
   const context = officeOf(caller)
   if (query.from && query.to && query.from > query.to) throw new ValidationError('The period is not valid.', [{ path: 'querystring/to', message: 'The period ends before it starts.' }])
   return caller.withClient(async (client) => {
+    const days = await groupToday(client, clock.now())
+    const period = query.from || query.to ? onItsClock<Where>(days, (_day, zone) => ({ reportedAt: { ...(query.from ? { gte: businessDayStart(query.from, zone) } : {}), ...(query.to ? { lt: businessDayRange(query.to, zone).end } : {}) } })) : {}
     const records = await readEntries(client, {
       scope: registerWall(actorOf(context)),
       companyId: query.companyId,
@@ -258,10 +262,8 @@ export async function listEntries(caller: CommandCaller, query: ListQuery): Prom
       status: query.status,
       risk: query.risk,
       styleId: query.styleId,
-      from: query.from ? businessDayStart(query.from) : undefined,
-      to: query.to ? businessDayRange(query.to).end : undefined,
       search: query.q,
-      and: [...(query.view ? [VIEW_WHERE[query.view]] : []), barWhere(actorOf(context), query.f)],
+      and: [...(query.view ? [VIEW_WHERE[query.view]] : []), barWhere(actorOf(context), query.f, days), period],
       limit: query.limit,
     })
     const names = await namesOf(client, records)
@@ -272,9 +274,10 @@ export async function listEntries(caller: CommandCaller, query: ListQuery): Prom
 /** N33: the tiles, counted by the database under the list's search and bar (before: from at most 500 entries read). */
 export async function countEntries(caller: CommandCaller, query: Pick<ListQuery, 'q' | 'f'>) {
   const actor = actorOf(officeOf(caller))
-  const bar = barWhere(actor, query.f, ['status'])
-  const barNoRisk = barWhere(actor, query.f, ['status', 'risk'])
   return caller.withClient(async (client) => {
+    const days = await groupToday(client, clock.now())
+    const bar = barWhere(actor, query.f, days, ['status'])
+    const barNoRisk = barWhere(actor, query.f, days, ['status', 'risk'])
     const count = (...and: Where[]) => countRows(client, { scope: registerWall(actor), search: query.q, and })
     return {
       open: await count({ status: 'OPEN' }, bar),
@@ -500,7 +503,7 @@ export async function editEntry(caller: CommandCaller, entryId: string, input: U
 // ---- duties -----------------------------------------------------------------------------------------------------------------
 
 const instantOr = (value: string | undefined, now: Date): Date => (value ? new Date(value) : now)
-const dateLine = (at: Date): string => `${businessDate(at)} (${toUtcIso(at)})`
+const dateLine = (at: Date, zone: string): string => `${businessDate(at, zone)} (${toUtcIso(at)})`
 
 /** An internal note on the entry's thread (made with its first note), written by the command's office user. */
 async function threadNote(tools: CommandTools, record: EntryRecord, body: string, mentions: readonly string[] = []): Promise<{ messageId: string; threadId: string }> {
@@ -530,7 +533,7 @@ export async function completeAction(caller: CommandCaller, entryId: string, inp
     const refused = completeActionProblems({ ...locked, actionTaken })
     if (refused.length > 0) throw new RegisterRefusedError(`Register entry ${locked.reference}:`, refused)
     const completedAt = instantOr(input.completedAt, tools.now)
-    const problems = dutyDateProblems(completedAt, locked.reportedAt, tools.now, 'body/completedAt')
+    const problems = dutyDateProblems(completedAt, locked.reportedAt, tools.now, 'body/completedAt', await companyZone(tools.tx, locked.companyId))
     if (problems.length > 0) throw new ValidationError('The date is not valid.', problems)
     const written = await updateEntry(tools, locked, { actionTaken, actionCompletedAt: completedAt })
     changed(tools, locked, written, 'ACTION_COMPLETED')
@@ -550,10 +553,10 @@ export async function informDistributors(caller: CommandCaller, entryId: string,
   await registerCommand(caller, { name: 'compliance.register.informDistributors', idempotencyKey, input: { entryId, ...input } }, async (tools) => {
     const locked = await lockOpen(tools.tx, entryId, input.version)
     const informedAt = instantOr(input.informedAt, tools.now)
-    const problems = dutyDateProblems(informedAt, locked.reportedAt, tools.now, 'body/informedAt')
+    const problems = dutyDateProblems(informedAt, locked.reportedAt, tools.now, 'body/informedAt', await companyZone(tools.tx, locked.companyId))
     if (problems.length > 0) throw new ValidationError('The date is not valid.', problems)
     const written = await updateEntry(tools, locked, { distributorsInformedAt: informedAt })
-    await threadNote(tools, written, `Distributors informed on ${dateLine(informedAt)}.\n${input.note}`)
+    await threadNote(tools, written, `Distributors informed on ${dateLine(informedAt, await companyZone(tools.tx, written.companyId))}.\n${input.note}`)
     changed(tools, locked, written, 'DISTRIBUTORS_INFORMED')
     return { entryId }
   })
@@ -571,11 +574,11 @@ export async function notifyAuthority(caller: CommandCaller, entryId: string, in
   await registerCommand(caller, { name: 'compliance.register.notifyAuthority', idempotencyKey, input: { entryId, ...input } }, async (tools) => {
     const locked = await lockOpen(tools.tx, entryId, input.version)
     const notifiedAt = instantOr(input.notifiedAt, tools.now)
-    const problems = dutyDateProblems(notifiedAt, locked.reportedAt, tools.now, 'body/notifiedAt')
+    const problems = dutyDateProblems(notifiedAt, locked.reportedAt, tools.now, 'body/notifiedAt', await companyZone(tools.tx, locked.companyId))
     if (problems.length > 0) throw new ValidationError('The date is not valid.', problems)
     const reference = input.reference.trim()
     const written = await updateEntry(tools, locked, { authorityNotifiedAt: notifiedAt, authorityReference: reference })
-    await threadNote(tools, written, `Authority notified on ${dateLine(notifiedAt)}, reference ${reference}.\n${input.note}`)
+    await threadNote(tools, written, `Authority notified on ${dateLine(notifiedAt, await companyZone(tools.tx, written.companyId))}, reference ${reference}.\n${input.note}`)
     changed(tools, locked, written, 'AUTHORITY_NOTIFIED')
     return { entryId }
   })

@@ -1,7 +1,8 @@
 import { refusalIssues } from '@nexus/factory-domain/compliance/gates/gate'
 import { isCertificateCoverage, notApplying, PROTECTION_SAID_REQUIREMENT, type ComplianceGate } from '@nexus/factory-domain/compliance/requirements/rules'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTools } from '../../../core/command'
+import { companyDay } from '../../../core/zones'
 import { systemContext } from '../../../platform/outbox/system'
 import type { Reader } from '../register-of-rules/common'
 import { gateRequirements } from '../requirements/store'
@@ -39,7 +40,7 @@ export async function workOrderGate(db: Reader, gate: ComplianceGate, workOrder:
     styleId: workOrder.styleId,
     labelTemplateId: workOrder.labelTemplateId,
     targets,
-    day: businessDate(now),
+    day: await companyDay(db, workOrder.companyId, now),
     now,
   })
 }
@@ -174,7 +175,7 @@ export async function shipmentGate(tools: CommandTools, shipmentId: string, on: 
       siteId: facts.siteId,
       styleId,
       targets,
-      day: businessDate(tools.now),
+      day: await companyDay(tools.tx, facts.companyId, tools.now),
       now: tools.now,
     })
     const refused = refusalError(answer, createdById)

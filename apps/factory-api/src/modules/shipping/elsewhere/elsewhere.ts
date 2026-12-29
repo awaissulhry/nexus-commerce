@@ -30,6 +30,7 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { companyZone } from '../../../core/zones'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
 import { activeHoldsOf, holdOnPacking } from '../../quality/holds/checks'
@@ -163,7 +164,7 @@ async function planOf(caller: CommandCaller, body: ElsewhereBody, permission: Pe
         }
       })
     const externalDdt = body.externalDdt ? { number: paperDdtNumber(body.externalDdt.number), date: body.externalDdt.date } : null
-    const problems = elsewhereProblems({ shippedAt: body.shippedAt, externalDdt, ddtRequired: body.ddtRequired, cells: lines }, now)
+    const problems = elsewhereProblems({ shippedAt: body.shippedAt, zone: await companyZone(client, order.companyId), externalDdt, ddtRequired: body.ddtRequired, cells: lines }, now)
     const holds = await holdsOf(client, { partyId: order.partyId, companyId: order.companyId }, now)
     // R-10: the same paper DDT once per customer (the unique key holds the party: the conflict is always the customer's own).
     const used = externalDdt

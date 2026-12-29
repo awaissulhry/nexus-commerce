@@ -28,7 +28,7 @@ import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFi
 import { restrictRequest } from '../../draft/api' // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order
 import { SHEET_CELL_PARAM } from './sheet-link' // owr-s1-f4b
 import { newOrderWindowOf } from './new-order' // FR-11 (R2 #6): `?new=1&party=` opens New order with that customer chosen
-import { asksProblems, tileTermOf, type TileAsk } from './map' // video fix PR-1 (O1): the Late tile's field of the bar
+import { asksProblems, termWithout, tileTermOf, type TileAsk } from './map' // video fix PR-1 (O1): the Late tile's field of the bar
 import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, focusLineOf, orderKeyOf, pageOf, patchRow, pickedProductOf, pickedStyleOf, productPickOf, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
 import { findEveryStyle, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
@@ -111,6 +111,8 @@ export interface OfficeSheetModel {
 export interface OfficeSheetActions {
   /** A tab, or a tile (video fix PR-1, O1: with its own field of the filter bar — Late: All + `promised:late`). */
   onFilter(filter: SheetFilter, bar?: TileAsk): void
+  /** A counter that is pressed lets go: its own field of the bar goes out (Late, Problems), or its tab gives way to All. */
+  onFilterOff(bar?: TileAsk): void
   onSearch(q: string): void
   /** N33: the filter bar changed ('' : cleared). */
   onBar(term: string): void
@@ -752,6 +754,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       const picked = officeBar.view(address, next)
       go(bar ? { ...picked, f: tileTermOf(picked.f ?? address.f, bar) } : picked)
     },
+    onFilterOff: (bar) => go(bar ? officeBar.change(address, termWithout(officeBar.term(address), bar)) : officeBar.view(address, 'all')),
     onBar: (term) => go(officeBar.change(address, term)),
     onSearch: (words) => go({ q: words }),
     onMore: () => cursor && void load(cursor),

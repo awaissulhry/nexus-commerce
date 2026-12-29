@@ -2,6 +2,7 @@ import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/
 import { readCookie } from '../../lib/cookies'
 import { isFloorLocale, LOCALE_COOKIE, type FloorLocale } from '../../lib/i18n/locales'
 import { keptSiteNumber } from '../frame/site-number'
+import { loadSelf } from '../own-load'
 
 /**
  * The language of the page that stands when the floor broke. FloorApp writes the one it speaks on the document, which stays when everything in it
@@ -30,6 +31,10 @@ export function languageHere(): FloorLocale {
 
 /** FloorApp writes the number it shows now on the document too (the newest of this visit: tasks/help/kept.ts numberHere). */
 export const NUMBER = 'floorNumber'
+
+/** Here too: a report of the person at the screen waits, and is written nowhere (tasks/incident/unsent.ts). It goes in a moment, when the server answers. */
+export const HOLDS = 'floorHolds'
+export const holdsNow = (): boolean => document.documentElement.dataset[HOLDS] === 'true'
 
 /** The number to call: the one every page of this visit showed, else the one this device kept, else the one every phone knows. */
 export function numberNow(): string {
@@ -66,6 +71,6 @@ export function loadAnew(now: number, page: { readonly sessionStorage: Pick<Stor
     // Nothing is remembered here: a page that may load itself for ever is worse than one press.
     return false
   }
-  page.location.reload()
+  loadSelf(() => page.location.reload())
   return true
 }

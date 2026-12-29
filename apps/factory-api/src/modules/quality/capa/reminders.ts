@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import {
   addDays,
@@ -19,6 +19,8 @@ import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller, type Comma
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { companyDay, companyZone, companyZones } from '../../../core/zones'
+import { groupToday, lastDayOf } from '../../../core/today'
 import { liveAssignment } from '../../../platform/auth/roles/access'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
 import { followInCommand } from '../../../platform/threads/followers'
@@ -228,7 +230,7 @@ export async function escalateInCommand(tools: Tools, tenantId: string, capa: Ca
     if (!(await mayTake(tx, tenantId, userId, capa, now))) continue
     const words = escalationTask(await languageOf(tx, userId), { number: capa.number, seq: action.seq, description: action.description, dueOn: dayOf(action.dueOn), ownerName: owner?.displayName ?? null })
     const taskId = escalationTaskId(action.id, userId)
-    await writeTask(tools, capa, { id: taskId, assigneeId: userId, title: words.title, description: words.description, dueDate: businessDate(now) })
+    await writeTask(tools, capa, { id: taskId, assigneeId: userId, title: words.title, description: words.description, dueDate: await companyDay(tx, capa.companyId, now) })
     tasks.push(taskId)
   }
   await tx.capaAction.update({ where: { id: action.id }, data: { escalatedAt: now, updatedAt: now }, select: { id: true } })
@@ -247,12 +249,14 @@ export interface RemindersOptions {
 
 /** Open actions of open CAPAs near or past their due day (reminders up to the day; escalation after it, until done). */
 async function candidates(db: CommandTx, now: Date) {
-  const today = businessDate(now)
+  // Wide enough for every company's day; the moment itself is then counted on its own clock.
+  const clock = await groupToday(db, now)
+  const [first, last] = [clock.groups[0]?.day ?? clock.of(null), lastDayOf(clock)]
   return db.capaAction.findMany({
     where: {
       status: 'OPEN',
       capa: { status: { notIn: ['CLOSED', 'CANCELLED'] } },
-      OR: [{ dueOn: { gte: asDay(addDays(today, -1)), lte: asDay(addDays(today, REMIND_LOOK_AHEAD_DAYS)) } }, { dueOn: { lt: asDay(today) }, escalatedAt: null }],
+      OR: [{ dueOn: { gte: asDay(addDays(first, -1)), lte: asDay(addDays(last, REMIND_LOOK_AHEAD_DAYS)) } }, { dueOn: { lt: asDay(last) }, escalatedAt: null }],
     },
     orderBy: [{ dueOn: 'asc' }, { id: 'asc' }],
     take: 1000,
@@ -279,13 +283,14 @@ async function runStep(caller: CommandCaller, tenantId: string, action: Pick<Act
         const row = await tx.capaAction.findUnique({ where: { id: action.id }, select: ACTION_COLUMNS })
         if (!row || row.status !== 'OPEN') throw new NothingDue()
         const facts = { status: row.status as ActionStatus, dueOn: dayOf(row.dueOn), remindersSent: row.remindersSent, lastRemindedAt: row.lastRemindedAt, escalatedAt: row.escalatedAt }
+        const zone = await companyZone(tx, capa.companyId)
         if (step.kind === 'remind') {
-          const due = reminderDue(facts, now)
+          const due = reminderDue(facts, now, zone)
           if (!due || due.getTime() !== step.moment.getTime()) throw new NothingDue()
           return remindInCommand(tools, tenantId, capa, row, { byHand: false, moment: due, by: null })
         }
         const wait = escalationWait(row, rule)
-        if (wait === null || !escalationDue(facts, wait, now)) throw new NothingDue()
+        if (wait === null || !escalationDue(facts, wait, now, zone)) throw new NothingDue()
         return escalateInCommand(tools, tenantId, capa, row, rule)
       },
       settings,
@@ -310,16 +315,18 @@ export async function runCapaReminders(options: RemindersOptions): Promise<{ rea
     const now = settings.clock.now()
     const rows = await caller.withClient((client) => candidates(client as CommandTx, now))
     const rules = new Map<string, EscalationRule>()
+    const zoneOf = await caller.withClient((client) => companyZones(client))
     for (const row of rows) {
       const companyId = row.capa.companyId
       if (!rules.has(companyId)) rules.set(companyId, await caller.withClient((client) => escalationRuleOf(client, companyId)))
       const rule = rules.get(companyId)!
       const facts = { status: row.status as ActionStatus, dueOn: dayOf(row.dueOn), remindersSent: row.remindersSent, lastRemindedAt: row.lastRemindedAt, escalatedAt: row.escalatedAt }
       const steps: Step[] = []
-      const moment = reminderDue(facts, now)
+      const zone = zoneOf(companyId)
+      const moment = reminderDue(facts, now, zone)
       if (moment) steps.push({ kind: 'remind', moment })
       const wait = escalationWait(row, rule)
-      if (wait !== null && escalationDue(facts, wait, now)) steps.push({ kind: 'escalate' })
+      if (wait !== null && escalationDue(facts, wait, now, zone)) steps.push({ kind: 'escalate' })
       for (const step of steps) {
         try {
           if (await runStep(caller, tenantId, row, step, rule, settings)) step.kind === 'remind' ? reminded++ : escalated++

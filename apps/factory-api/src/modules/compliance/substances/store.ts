@@ -17,8 +17,9 @@ import {
   type SubstanceTest,
   type SubstanceUnit,
 } from '@nexus/factory-domain/compliance/substances/rules'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
+import { ownDay } from '../../../core/today'
 import { namesFor } from '../register-of-rules/common'
 
 /**
@@ -36,7 +37,8 @@ const record = (value: unknown): Record<string, string> => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
 }
-export const todayOf = (now: Date): BusinessDate => businessDate(now)
+/** Today for a substance rule, which is of the whole group: the day all its companies share. */
+export const substanceDay = (db: Pick<Reader, 'company'>, now: Date): Promise<BusinessDate> => ownDay(db, null, now)
 
 // ---- substances -------------------------------------------------------------------------------------------------------
 

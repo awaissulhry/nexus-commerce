@@ -3,12 +3,11 @@ import { styleWarnings, type LabelTemplateStatus } from '@nexus/factory-domain/c
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { bumpRevision, findRevision, lockStyleRow } from '../../product/bom/store'
 import type { TemplateView } from './contract'
-import { assertMayManage, factsOf, labelCommand, labelStyleOf, markingProblems, officeOf, readVisibleStyle, STYLE_SELECT, TEMPLATE_SELECT, templateView } from './store'
+import { assertMayManage, factsOf, labelCommand, labelStyleOf, markingProblems, officeOf, readVisibleStyle, STYLE_SELECT, TEMPLATE_SELECT, templateView, labelDay } from './store'
 
 /**
  * A draft style revision names its garment label template (B-W1-19; A1 §2.5: the revision freezes BOM, routing and label;
@@ -63,7 +62,7 @@ export async function assignLabel(caller: CommandCaller, styleId: string, revisi
         ...styleWarnings(factsOf(row), labelStyleOf(fresh)),
         ...(row.status !== 'ACTIVE' ? [{ path: 'body/labelTemplateId', message: `Label ${row.code} r${row.revision} is ${(row.status as LabelTemplateStatus).toLowerCase()}: the version is released only once it is active.` }] : []),
       ]
-      template = templateView(row, fresh, businessDate(now))
+      template = templateView(row, fresh, await labelDay(tx, row.companyId ?? fresh.companyId, now))
     }
 
     const version = await bumpRevision(tx, revisionId, input.version, now)

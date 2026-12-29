@@ -34,7 +34,7 @@ import {
   type SendAnswer,
   type Surveillance,
 } from './api'
-import { dayInstant, depthCan, pickLanguage, readerChain, recallAddress, romeDay } from './model'
+import { dayInstant, depthCan, pickLanguage, readerChain, recallAddress, dayHere } from './model'
 import type { DialogProblem } from './view/parts'
 import type { DepthActions, DepthDialogKind, DepthModel, NoticeModalState } from './view/types'
 
@@ -222,7 +222,7 @@ export function useDepth({
     }
   }
 
-  const today = romeDay()
+  const today = dayHere()
   const current = noticeModal?.notice ?? null
 
   const actions: DepthActions = {

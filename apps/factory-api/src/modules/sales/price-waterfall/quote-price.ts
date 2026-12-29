@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
-import { buildWaterfall, explainWaterfall, FEE_CREDIT_AGAINST_BULK, stepPrice, stepsProblem, suggestedPriceOf, type OptionCharge, type StartKind, type WaterfallStep } from '@nexus/factory-domain/sales/price-waterfall/rules'
+import { buildWaterfall, explainWaterfall, FEE_CREDIT_AGAINST_BULK, stepPrice, stepsProblem, suggestedPriceOf, type OptionCharge, type SizeCharge, type StartKind, type WaterfallStep } from '@nexus/factory-domain/sales/price-waterfall/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { isGoodsLine, type SalesFeeKind } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec, HUNDRED } from '@nexus/factory-domain/tax/decimal'
@@ -32,8 +32,8 @@ import { releasedTargetsFor, suggestedFromTarget, type ReleasedTarget } from '..
  *                                                  (an ACTIVE code of PRICE_ADJUSTMENT; one that needs words, a note);
  *                                                  then the version's money and rules (W1 refreshVersion)
  *
- * A line made to measure is one piece without size rows: the same waterfall (list, break, options, discount, net), no size surcharge of its own; its cost is
- * its base size's (quotes/mtm-line.ts mtmCostTarget).
+ * A line made to measure is one piece without size rows: the same waterfall (list, break, options, discount, net), and the list's surcharge of the size it is
+ * graded from as a step of its own (`sizeSurcharge: false` takes it off); its cost is its base size's (quotes/mtm-line.ts mtmCostTarget).
  *
  * Every figure is the price grain; the suggested price's margin and the line's margin the margin grain; the cost behind
  * the suggestion is never answered (only which revision's sheet and when it was priced). A writer that changes the price
@@ -142,6 +142,7 @@ export async function quotePricing(caller: CommandCaller, quoteId: string) {
                 breakStep: breakOf(fromList.priced.steps),
                 options: options.get(line.id) ?? [],
                 sizeCharges: fromList.priced.sizeSurcharges.map((row) => ({ surchargeId: row.surchargeId, size: row.size, added: row.onBasis })),
+                ownSize: ownSizeFrom(fromList.priced.ownSize),
                 onBasis: listed.onBasis,
                 toNet,
                 currency: version.currency,
@@ -182,6 +183,9 @@ export async function quotePricing(caller: CommandCaller, quoteId: string) {
   })
 }
 
+/** The list's surcharge of the size a piece made to measure is graded from, as the builder takes it. */
+export const ownSizeFrom = (row: { readonly surchargeId: string; readonly size: string; readonly onBasis: string } | null): SizeCharge | null => (row ? { surchargeId: row.surchargeId, size: row.size, added: row.onBasis } : null)
+
 /** The BREAK step of a list's first steps (B-W2b-325 linePriceOf), as the builder takes it. */
 function breakOf(steps: readonly { readonly kind: string; readonly delta?: string; readonly pct?: string; readonly source?: { readonly type: string; readonly id: string }; readonly label?: string }[]) {
   const step = steps.find((entry) => entry.kind === 'BREAK')
@@ -199,6 +203,8 @@ export interface PriceLineInput {
   readonly marginPct?: string | null | undefined
   /** The options chosen on the line as OPTION steps (default true). */
   readonly options?: boolean | undefined
+  /** A LIST start: the list's surcharges of the sizes, or of the size a piece made to measure is graded from (default true; false: not in the price). */
+  readonly sizeSurcharge?: boolean | undefined
   /** The money fields of the body are optional in the contract's type (the grain filter may drop them): checked here. */
   readonly discount?: { readonly pct?: string | undefined; readonly reasonCode?: string | null | undefined; readonly note?: string | null | undefined } | null | undefined
   readonly net?: { readonly unitPrice?: string | undefined; readonly reasonCode: string; readonly note?: string | null | undefined } | null | undefined
@@ -296,9 +302,10 @@ export async function planLinePrice(db: Reader, ctx: PriceContext, version: Vers
     breakStep: body.start === 'LIST' && fromList ? breakOf(fromList.priced.steps) : null,
     options: body.options === false ? [] : (ctx.options.get(line.id) ?? []),
     discount: body.discount ? { pct: body.discount.pct!, reasonCode: body.discount.reasonCode ?? null } : null,
-    net: body.net ? { unitPrice: body.net.unitPrice!, reasonCode: body.net.reasonCode, note: netNote } : null,
+    net: body.net ? { unitPrice: body.net.unitPrice!, reasonCode: body.net.reasonCode, note: netNote, stays: line.kind === 'MADE_TO_MEASURE' } : null,
     // The list's size surcharges belong to a list price (a price from the cost or typed carries its own).
-    sizeCharges: body.start === 'LIST' && fromList ? fromList.priced.sizeSurcharges.map((row) => ({ surchargeId: row.surchargeId, size: row.size, added: row.onBasis })) : [],
+    sizeCharges: body.start === 'LIST' && body.sizeSurcharge !== false && fromList ? fromList.priced.sizeSurcharges.map((row) => ({ surchargeId: row.surchargeId, size: row.size, added: row.onBasis })) : [],
+    ownSize: body.start === 'LIST' && body.sizeSurcharge !== false && fromList ? ownSizeFrom(fromList.priced.ownSize) : null,
     onBasis: listed.onBasis,
     toNet: toNetOf(listed.rate, listed.basis),
     currency: version.currency,

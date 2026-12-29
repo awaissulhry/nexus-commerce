@@ -35,6 +35,10 @@ describe('the orders on a phone', () => {
     expect(css.slice(css.indexOf('.fw-osp-counts {'), css.indexOf('.fw-osp-counts > .fw-oc-tiles'))).not.toContain('scroll-snap')
   })
 
+  it('with a mouse the row of the counters breaks: a wheel does not slide it', () => {
+    expect(css).toMatch(/@media \(hover: hover\) and \(pointer: fine\) \{[^}]*\.fw-osp-counts \{\s*flex-wrap: wrap;/)
+  })
+
   it('where the filters are a panel (a wider window with little room for the list) they have a line of their own; an iPhone does not make the page bigger', () => {
     expect(page).toContain('const filtersInLine = useCardList()')
     expect(css).toMatch(/\.fw-osp-first > \.nds-field > input \{[^}]*font-size: 16px;/)

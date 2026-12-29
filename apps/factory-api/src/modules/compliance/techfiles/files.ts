@@ -19,16 +19,17 @@ import {
 import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate, businessDate } from '@nexus/factory-domain/core/time'
 import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { TECHNICAL_FILE_FILTERS, technicalFileTest } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { runCommand, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { groupToday } from '../../../core/today'
 import { readsThroughModule } from '../../../platform/files/owned'
 import { retainFilesInCommand } from '../../../platform/files/files'
 import { asksOf } from '../../../platform/list-filters/where'
 import { allocateNumber } from '../../../platform/numbering/allocate'
-import { assertMay, dateOfDay, dayOf, guarded, makesAuthorityPack, mayOn, namesFor, officeOf, settings, techfilesClock, todayOf, type Reader } from './common'
+import { assertMay, dateOfDay, dayOf, guarded, makesAuthorityPack, mayOn, namesFor, officeOf, settings, techfilesClock, type Reader, fileDay } from './common'
 import { batchesOf, productionSummary } from './production'
 import {
   certificateRef,
@@ -178,12 +179,11 @@ export interface ListQuery {
 export async function listFiles(request: FastifyRequest, query: ListQuery) {
   const actor = actorOf(officeOf(request))
   const now = techfilesClock().now()
-  const today = todayOf(now)
-  const yearStart = `${today.slice(0, 4)}-01-01`
   const asks = asksOf(actor, TECHNICAL_FILE_FILTERS, query.f)
   const inTiles = technicalFileTest(new Map([...asks].filter(([key]) => key !== 'status')))
   const inList = technicalFileTest(asks)
   return request.withClient(async (db) => {
+    const days = await groupToday(db, now)
     const where: Prisma.TechnicalFileWhereInput[] = [fileReach(actor)]
     if (query.status) where.push({ status: query.status })
     if (query.styleId) where.push({ styleId: query.styleId })
@@ -196,7 +196,7 @@ export async function listFiles(request: FastifyRequest, query: ListQuery) {
         return file.number.toLowerCase().includes(q) || (style !== undefined && (style.code.toLowerCase().includes(q) || style.name.toLowerCase().includes(q)))
       })
     }
-    let rows = files.map((file) => summaryOf(file, gathered, actor, today)).filter(inTiles)
+    let rows = files.map((file) => summaryOf(file, gathered, actor, days.of(file.companyId))).filter(inTiles)
     const shown = new Set(rows.map((row) => row.id))
     files = files.filter((file) => shown.has(file.id))
 
@@ -205,16 +205,18 @@ export async function listFiles(request: FastifyRequest, query: ListQuery) {
     const packs = await db.evidencePack.findMany({ where: { technicalFileId: { in: fileIds } }, select: { id: true, technicalFileId: true, purpose: true, status: true, builtAt: true, fileId: true, zipFileId: true, retainUntil: true } })
     const packFiles = packs.flatMap((pack) => [pack.fileId, pack.zipFileId]).filter((value): value is string => value !== null)
     const shared = new Set((await db.linkFile.findMany({ where: { fileId: { in: packFiles } }, select: { fileId: true } })).map((row) => row.fileId))
+    const companies = new Map(files.map((file) => [file.id, file.companyId]))
+    const companyOfPack = (pack: { readonly technicalFileId: string | null }) => (pack.technicalFileId === null ? null : (companies.get(pack.technicalFileId) ?? null))
     const sentThisYear = new Set(
-      packs.filter((pack) => pack.purpose === 'AUTHORITY' && pack.status === 'BUILT' && pack.builtAt !== null && toUtcIso(pack.builtAt).slice(0, 10) >= yearStart && [pack.fileId, pack.zipFileId].some((id) => id !== null && shared.has(id))),
+      packs.filter((pack) => pack.purpose === 'AUTHORITY' && pack.status === 'BUILT' && pack.builtAt !== null && businessDate(pack.builtAt, days.zone(companyOfPack(pack))).slice(0, 4) === days.of(companyOfPack(pack)).slice(0, 4) && [pack.fileId, pack.zipFileId].some((id) => id !== null && shared.has(id))),
     )
     const styleIds = [...new Set(files.map((file) => file.styleId))]
-    const recordedTests = await db.productionControlTest.findMany({ where: { styleId: { in: styleIds }, result: { not: null } }, select: { id: true, styleId: true, retainUntil: true, labReportFileId: true } })
+    const recordedTests = await db.productionControlTest.findMany({ where: { styleId: { in: styleIds }, result: { not: null } }, select: { id: true, companyId: true, styleId: true, retainUntil: true, labReportFileId: true } })
     const itemFiles = [...gathered.items].filter(([fileId]) => shown.has(fileId)).flatMap(([, items]) => items).map((item) => item.fileId).filter((value): value is string => value !== null)
     const held = await db.storedFile.count({ where: { id: { in: [...new Set([...packFiles, ...itemFiles, ...recordedTests.map((test) => test.labReportFileId).filter((value): value is string => value !== null)])] }, legalHold: true } })
-    const ending = (day: Date | null) => retentionState(dayOf(day), today) === 'ENDS_WITHIN_YEAR'
-    const endingStyles = new Set([...files.filter((file) => ending(file.retainUntil)).map((file) => file.styleId), ...recordedTests.filter((test) => ending(test.retainUntil)).map((test) => test.styleId)])
-    const endingFiles = new Set(packs.filter((pack) => ending(pack.retainUntil)).map((pack) => pack.technicalFileId))
+    const ending = (day: Date | null, companyId: string | null) => retentionState(dayOf(day), days.of(companyId)) === 'ENDS_WITHIN_YEAR'
+    const endingStyles = new Set([...files.filter((file) => ending(file.retainUntil, file.companyId)).map((file) => file.styleId), ...recordedTests.filter((test) => ending(test.retainUntil, test.companyId)).map((test) => test.styleId)])
+    const endingFiles = new Set(packs.filter((pack) => ending(pack.retainUntil, companyOfPack(pack))).map((pack) => pack.technicalFileId))
     const live = rows.filter((row) => row.status !== 'ARCHIVED')
     const tiles = {
       complete: rows.filter((row) => row.status === 'COMPLETE').length,
@@ -222,7 +224,7 @@ export async function listFiles(request: FastifyRequest, query: ListQuery) {
       itemsMissing: live.reduce((sum, row) => sum + row.annex.missingItems, 0),
       batchesWithoutEvidence: live.reduce((sum, row) => sum + row.production.missing + row.production.failed, 0),
       retentionEndingInYear:
-        files.filter((file) => ending(file.retainUntil)).length + recordedTests.filter((test) => ending(test.retainUntil)).length + packs.filter((pack) => ending(pack.retainUntil)).length,
+        files.filter((file) => ending(file.retainUntil, file.companyId)).length + recordedTests.filter((test) => ending(test.retainUntil, test.companyId)).length + packs.filter((pack) => ending(pack.retainUntil, companyOfPack(pack))).length,
       onLegalHold: held,
       authorityPacksSentThisYear: sentThisYear.size,
     }
@@ -253,7 +255,7 @@ function itemView(item: ItemRow, evidence: (item: ItemRow) => EvidenceView | nul
 export type ItemView = ReturnType<typeof itemView>
 
 async function recordOf(db: Reader, file: FileRow, actor: Actor, now: Date) {
-  const today = todayOf(now)
+  const today = await fileDay(db, file.companyId, now)
   const gathered = await gather(db, [file])
   const items = gathered.items.get(file.id) ?? []
   const evidence = await evidenceOf(db, items)
@@ -567,7 +569,7 @@ export async function archiveFile(caller: CommandCaller, fileId: string, body: {
         const { tx, now, audit } = tools
         const before = await lockedFile(tx, context, fileId)
         if (before.status === 'ARCHIVED') throw new ConflictError(`Technical file ${before.number} is archived already.`)
-        const least = retainUntilOf(todayOf(now))
+        const least = retainUntilOf(await fileDay(tx, before.companyId, now))
         const retainUntil = body.retainUntil ?? least
         if (retainUntil < least) throw new ValidationError('A technical file is kept ten years.', [{ path: 'body/retainUntil', message: `Keep it until ${least} or later (PPE Reg. art. 8(3)).` }])
         const row = await tx.technicalFile.update({ where: { id: fileId }, data: { status: 'ARCHIVED', archivedAt: now, archivedById: context.actorId, archiveReason: body.reason, retainUntil: dateOfDay(retainUntil), updatedAt: now }, select: FILE_SELECT })

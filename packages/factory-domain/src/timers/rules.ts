@@ -73,7 +73,7 @@ export function fireAtOf(dueAt: Date, offset: TimerOffset | null): Date {
 }
 
 /** The instant a business date "is due": the start of that day in the business time zone. */
-export const dueAtOf = (date: BusinessDate): Date => businessDayStart(date)
+export const dueAtOf = (date: BusinessDate, /** The clock of the record's company. */ zone?: string): Date => businessDayStart(date, zone)
 
 /** The business date N calendar days from a date (negative: before). */
 export function plusCalendarDays(date: BusinessDate, days: number): BusinessDate {

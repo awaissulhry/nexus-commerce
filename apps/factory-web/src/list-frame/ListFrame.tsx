@@ -103,6 +103,8 @@ export interface ListFrameProps<T> {
   count: ReactNode
   /** The search field (left of the toolbar while nothing is selected); `/` focuses it. */
   search?: ReactNode
+  /** On a phone: the page's own presses (New, ⋯), in the first line beside the search and Filters. A wider window has them in the page's head. */
+  firstActs?: ReactNode
   /** Beside the search: the saved views and filter menus. */
   tools?: ReactNode
   /** The toolbar's right end (the list's ⋯). */
@@ -337,7 +339,7 @@ export function ListFrame<T>(props: ListFrameProps<T>) {
   )
 }
 
-function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state: ownState, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */, columnGroups /* owr-s2-10c */, filter /* N33 */, gridKey /* vid-8 */ }: ListFrameProps<T>) {
+function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, firstActs, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state: ownState, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */, columnGroups /* owr-s2-10c */, filter /* N33 */, gridKey /* vid-8 */ }: ListFrameProps<T>) {
   const t = useT('lists')
   const locale = useLocale()
   const ds = useDsLabels()
@@ -924,6 +926,15 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   // The long grid's next page on a phone: the cards have no scroll of their own to read it by, so they get "Show more".
   const endlessMore = endless && !endless.done && rows ? { label: t('morePage'), onMore: endless.onNearEnd, held: endless.loading ? t('loading') : null } : null
 
+  // On a phone the search and Filters share the first line; what sorts, groups, shows and exports is one row under it that slides (list-frame.css).
+  // The page's own presses are never lost: a board, a calendar, a list without a search draw them there too.
+  const first = phone && ((asCards && search && bar) || firstActs) ? (
+    <div className="fw-list-first">
+      {asCards ? search : null}
+      {bar}
+      {firstActs}
+    </div>
+  ) : null
   // ── B-TH-241: a grouped list on a phone — each group a section (its header as the section's title, its cards), the total last ──
   // owr-gh-c-visual-p4 (glitch hunt V13-P27): the search, the count of the whole list and the tools come FIRST, above every group (the
   // card list's own bar and count, with no cards of its own) — they sat under the first group's header ("Urgent 2 of 3 urgent used"
@@ -932,7 +943,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     const byGroup = (key: string) => rows.filter((row) => groups.keyOf(row) === key)
     return (
       <div className="fw-list" ref={frameRef}>
-        {bar}
+        {first ?? bar}
         {chips}
         <GridCardList<T>
           label={label}
@@ -941,7 +952,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           columns={listTools.columns}
           className="fw-list-cards fw-list-cards-head"
           count={picked > 0 ? t('selected', { count: picked }) : count}
-          search={search}
+          search={first ? undefined : search}
           tools={
             <>
               {tools}
@@ -987,7 +998,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     // (skeleton cards while the first read runs).
     return (
       <div className="fw-list" ref={frameRef}>
-        {bar}
+        {first ?? bar}
         {chips}
         <GridCardList<T>
           label={label}
@@ -998,7 +1009,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           className={mode === 'cards' && !phone ? 'fw-list-cards wide' : 'fw-list-cards'}
           {...(cards?.hrefOf ? { hrefOf: cards.hrefOf } : {})}
           count={picked > 0 ? t('selected', { count: picked }) : count}
-          search={search}
+          search={first ? undefined : search}
           tools={
             <>
               {tools}
@@ -1033,7 +1044,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           />
         </div>
       )}
-      {bar}
+      {first ?? bar}
       <GridCard toolbar={stripRow ? <>{toolbar}{stripRow}</> : toolbar} footer={footer} {...(bare ? { className: 'fw-list-incard' } : {}) /* owb-pd-wf1 */}>
         {chips}
         {body}

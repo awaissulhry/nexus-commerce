@@ -9,10 +9,10 @@ import { fiveYearCheck } from '@nexus/factory-domain/compliance/certificates-dep
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { certificatesClock, coverageWall, dayOf, mayManage, readCertificate, todayOf } from '../certificates/certificates'
+import { ownDay } from '../../../core/today'
+import { certificatesClock, coverageWall, dayOf, mayManage, readCertificate } from '../certificates/certificates'
 import { officeOf, type Reader } from '../register-of-rules/common'
 import { BODY_SELECT, bodyViews, namingBody, SUMMARY_SELECT, summaryOf, visibleCertificates } from './bodies'
 import type { DepthView } from './contract'
@@ -53,9 +53,10 @@ const settings = () => ({ ...COMMAND_SETTINGS, clock: certificatesClock() })
 const partyName = (party: { legalName: string; tradeName: string | null }): string => party.tradeName?.trim() || party.legalName
 
 /** The certificate in depth, read with this client (a request's, or a command's transaction). */
-export async function certificateDepth(db: Reader, context: OfficeContext, certificateId: string, today: BusinessDate): Promise<DepthView> {
+export async function certificateDepth(db: Reader, context: OfficeContext, certificateId: string, now: Date): Promise<DepthView> {
   const row = await db.certificate.findUnique({ where: { id: certificateId }, select: DEPTH_SELECT })
   if (!row) throw new NotFoundError('Certificate not found.')
+  const today = await ownDay(db, row.companyId, now)
   const visible = visibleCertificates(context)
   const kind = certificateKindOf(row.standard)
   const registered = row.status !== 'DRAFT'
@@ -143,7 +144,7 @@ export async function certificateDepth(db: Reader, context: OfficeContext, certi
 export async function getDepth(caller: CommandCaller, certificateId: string): Promise<{ depth: DepthView }> {
   const context = officeOf(caller)
   await readCertificate(caller, certificateId)
-  return { depth: await caller.withClient((db) => certificateDepth(db, context, certificateId, todayOf())) }
+  return { depth: await caller.withClient((db) => certificateDepth(db, context, certificateId, certificatesClock().now())) }
 }
 
 type Detail = 'NOTIFIED_BODY' | 'LEVELS' | 'BASE' | 'SUPPLIER'
@@ -170,7 +171,7 @@ async function certificateWrite(
   mayManage(caller, before)
   // Nothing to change (the value it has already): the depth as it stands, no command (every command is audited).
   const current = await caller.withClient((db) => db.certificate.findUniqueOrThrow({ where: { id: certificateId }, select: DEPTH_SELECT }))
-  if (unchanged(current)) return { depth: await caller.withClient((db) => certificateDepth(db, context, certificateId, todayOf())) }
+  if (unchanged(current)) return { depth: await caller.withClient((db) => certificateDepth(db, context, certificateId, certificatesClock().now())) }
   const { result } = await inWords(() =>
     runCommand(
       caller,
@@ -181,7 +182,7 @@ async function certificateWrite(
         if (detail) detailed(tools, row, detail)
         // Another write made the same change meanwhile: the request is still recorded (every command is audited).
         else tools.audit({ action: name, recordType: 'Certificate', recordId: row.id, companyId: row.companyId, after: { unchanged: true } })
-        return certificateDepth(tools.tx, context, certificateId, businessDate(tools.now))
+        return certificateDepth(tools.tx, context, certificateId, tools.now)
       },
       settings(),
     ),
@@ -276,7 +277,7 @@ export async function setSupplier(
   const seen = await caller.withClient((db) => db.certificateCoverage.findUnique({ where: { id: coverageId }, select: { certificateId: true, supplierPartyId: true, supplierArticleCode: true } }))
   if (!seen || seen.certificateId !== certificateId) throw new NotFoundError('Coverage not found.')
   // Nothing to change: the depth as it stands, no command (every command is audited).
-  if (seen.supplierPartyId === body.supplierPartyId && seen.supplierArticleCode === articleCode) return { depth: await caller.withClient((db) => certificateDepth(db, context, certificateId, todayOf())) }
+  if (seen.supplierPartyId === body.supplierPartyId && seen.supplierArticleCode === articleCode) return { depth: await caller.withClient((db) => certificateDepth(db, context, certificateId, certificatesClock().now())) }
   const { result } = await inWords(() =>
     runCommand(
       caller,
@@ -307,4 +308,4 @@ export async function setSupplier(
   return { depth: result }
 }
 
-const certificateDepthIn = (tools: CommandTools, context: OfficeContext, certificateId: string) => certificateDepth(tools.tx, context, certificateId, businessDate(tools.now))
+const certificateDepthIn = (tools: CommandTools, context: OfficeContext, certificateId: string) => certificateDepth(tools.tx, context, certificateId, tools.now)

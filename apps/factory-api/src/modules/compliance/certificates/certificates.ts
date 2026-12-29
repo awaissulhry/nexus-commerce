@@ -15,11 +15,12 @@ import {
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, reachesEveryParty, scopeWhere, type Actor, type Permission, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { serverClock, type Clock } from '../../../core/time'
+import { dayToSay, groupToday, onItsDay, ownDay } from '../../../core/today'
 import { retainFilesInCommand } from '../../../platform/files/files'
 import type { CertificateDetail, CertificateView, CoverageView, ListedCertificate } from './contract'
 import { itemBrandWhere, optionalStyleWall } from '../../product/styles/store'
@@ -45,8 +46,6 @@ export function useCertificatesClock(next: Clock | undefined): void {
   clock = next ?? serverClock
 }
 export const certificatesClock = (): Clock => clock
-/** The business date now (Europe/Rome). */
-export const todayOf = (at: Clock = clock): BusinessDate => businessDate(at.now())
 
 /** command() on the register's clock. */
 export function certificateCommand<Result, State extends string = string, Facts = undefined>(
@@ -146,7 +145,7 @@ export const fieldsOf = (row: CertificateRow): CertificateFields => ({
 /** What the audit rows record of a certificate. */
 const audited = (row: CertificateRow) => ({ ...fieldsOf(row), status: row.status, statusReason: row.statusReason, note: row.note })
 
-export function certificateView(row: CertificateRow, coverageCount: number, actor: Actor, today: BusinessDate = todayOf()): CertificateView {
+export function certificateView(row: CertificateRow, coverageCount: number, actor: Actor, /** The day of its company; of all of them for a shared one. */ today: BusinessDate): CertificateView {
   const modelHidden = keepsModelBack(actor, row)
   return {
     id: row.id,
@@ -218,19 +217,19 @@ async function retainCertificatePdfs(tools: Pick<CommandTools, 'tx' | 'audit'>, 
 }
 
 /** The facts of a move, read inside the command (after its row lock). */
-export async function certificateFacts(tx: CommandTx, certificateId: string, today: BusinessDate, reason: string | null): Promise<CertificateFacts> {
+export async function certificateFacts(tx: CommandTx, certificateId: string, now: Date, reason: string | null): Promise<CertificateFacts> {
   const row = await tx.certificate.findUniqueOrThrow({ where: { id: certificateId }, select: CERTIFICATE_SELECT })
-  return { certificate: fieldsOf(row), today, pdfAvailable: await hasCertificatePdf(tx, certificateId), reason }
+  return { certificate: fieldsOf(row), today: await ownDay(tx, row.companyId, now), pdfAvailable: await hasCertificatePdf(tx, certificateId), reason }
 }
 
 /** The certificate with its coverage, as SCR-051 shows it to this person (`coverageWall`; `coverageCount` counts every active one, as the list does). */
-export async function certificateDetail(client: FactoryClient | CommandTx, actor: Actor, certificateId: string, today: BusinessDate = todayOf()): Promise<CertificateDetail> {
+export async function certificateDetail(client: FactoryClient | CommandTx, actor: Actor, certificateId: string, now: Date = clock.now()): Promise<CertificateDetail> {
   const row = await client.certificate.findUnique({ where: { id: certificateId }, select: CERTIFICATE_SELECT })
   if (!row) throw new NotFoundError('Certificate not found.')
   const covered = await client.certificateCoverage.count({ where: { certificateId, status: 'ACTIVE' } })
   const coverage = await client.certificateCoverage.findMany({ where: { AND: [{ certificateId }, coverageWall(actor)] }, select: COVERAGE_SELECT, orderBy: [{ status: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] })
   return {
-    ...certificateView(row, covered, actor, today),
+    ...certificateView(row, covered, actor, await ownDay(client, row.companyId, now)),
     coverage: coverage.map(coverageView),
     hasPdf: await hasCertificatePdf(client, certificateId),
   }
@@ -263,13 +262,13 @@ export interface ListQuery {
  */
 export async function listCertificates(caller: CommandCaller, query: ListQuery): Promise<{ certificates: ListedCertificate[]; today: BusinessDate }> {
   const context = officeOf(caller)
-  const today = todayOf()
+  const days = await caller.withClient((client) => groupToday(client, clock.now()))
   const covering = query.styleId || query.itemId ? { coverage: { some: { status: 'ACTIVE' as const, ...(query.styleId ? { styleId: query.styleId } : {}), ...(query.itemId ? { itemId: query.itemId } : {}) } } } : {}
   const where: Prisma.CertificateWhereInput = {
     AND: [
       scopeWhere(actorOf(context), CERTIFICATES_VIEW, CERTIFICATE_SCOPE) as Prisma.CertificateWhereInput,
       query.status ? { status: query.status } : {},
-      query.expiringWithinDays !== undefined ? { status: 'VALID', validTo: { gte: dateColumn(today), lte: dateColumn(addDays(today, query.expiringWithinDays)) } } : {},
+      query.expiringWithinDays !== undefined ? { AND: [{ status: 'VALID' }, onItsDay<Prisma.CertificateWhereInput>(days, (today) => ({ validTo: { gte: dateColumn(today), lte: dateColumn(addDays(today, query.expiringWithinDays!)) } }), true)] } : {},
       covering,
     ],
   }
@@ -282,8 +281,8 @@ export async function listCertificates(caller: CommandCaller, query: ListQuery):
   )
   const refs = (found: readonly ({ readonly id: string; readonly code: string; readonly name: string } | null)[]) => [...new Map(found.flatMap((ref) => (ref ? [[ref.id, ref] as const] : []))).values()]
   return {
-    certificates: rows.map(({ coverage, _count, ...row }) => ({ ...certificateView(row, _count.coverage, actorOf(context), today), covered: { styles: refs(coverage.map((entry) => entry.style)), items: refs(coverage.map((entry) => entry.item)) } })),
-    today,
+    certificates: rows.map(({ coverage, _count, ...row }) => ({ ...certificateView(row, _count.coverage, actorOf(context), dayToSay(days, row.companyId)), covered: { styles: refs(coverage.map((entry) => entry.style)), items: refs(coverage.map((entry) => entry.item)) } })),
+    today: dayToSay(days),
   }
 }
 
@@ -375,7 +374,7 @@ export async function createCertificate(caller: CommandCaller, input: Certificat
       })
       audit({ recordType: 'Certificate', recordId: id, companyId: row.companyId, after: audited(row) })
       certificateChanged(emit, row, 'CREATED')
-      return certificateDetail(tx, actorOf(officeOf(caller)), id, businessDate(now))
+      return certificateDetail(tx, actorOf(officeOf(caller)), id, now)
     })
     return result
   } catch (error) {
@@ -423,7 +422,7 @@ export async function updateCertificate(caller: CommandCaller, certificateId: st
         const row = await tx.certificate.update({ where: { id: certificateId }, data: columns(fields, note), select: CERTIFICATE_SELECT })
         audit({ recordType: 'Certificate', recordId: certificateId, companyId: row.companyId, before: audited(before), after: audited(row) })
         certificateChanged(emit, row, 'EDITED')
-        return certificateDetail(tx, actorOf(officeOf(caller)), certificateId, businessDate(now))
+        return certificateDetail(tx, actorOf(officeOf(caller)), certificateId, now)
       },
     ))
     return result
@@ -462,7 +461,6 @@ export async function moveCertificate(caller: CommandCaller, certificateId: stri
   if (move === 'issue' && before.status !== 'DRAFT') throw new InvalidStateError(`Certificate ${before.number} is ${before.status}: only a draft is registered.`)
   if (move === 'reinstate' && before.status !== 'SUSPENDED') throw new InvalidStateError(`Certificate ${before.number} is ${before.status}: only a suspended certificate is reinstated.`)
   const reason = input.reason?.trim() || null
-  const today = todayOf()
   const { result } = await certificateCommand(
     caller,
     {
@@ -473,7 +471,7 @@ export async function moveCertificate(caller: CommandCaller, certificateId: stri
         type: 'Certificate',
         id: certificateId,
         expectedVersion: input.version,
-        transition: { machine: certificateMachine, to, facts: (tx) => certificateFacts(tx, certificateId, today, reason) },
+        transition: { machine: certificateMachine, to, facts: (tx) => certificateFacts(tx, certificateId, clock.now(), reason) },
       },
     },
     async ({ tx, audit, emit, now, record }) => {
@@ -490,7 +488,7 @@ export async function moveCertificate(caller: CommandCaller, certificateId: stri
         ...(reason ? { reason } : {}),
       })
       certificateChanged(emit, row, MOVE_CHANGES[move])
-      return certificateDetail(tx, actorOf(officeOf(caller)), certificateId, businessDate(now))
+      return certificateDetail(tx, actorOf(officeOf(caller)), certificateId, now)
     },
   )
   return result

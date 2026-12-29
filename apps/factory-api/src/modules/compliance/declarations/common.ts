@@ -3,10 +3,11 @@ import { DECLARATIONS_VIEW } from '@nexus/factory-domain/compliance/declarations
 import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
+import { ownDay } from '../../../core/today'
 import { mayWrite } from '../../product/materials/store'
 import { officeOf as labelsOfficeOf } from '../labels/store'
 import { assertMayKeep, namesFor } from '../register-of-rules/common'
@@ -30,7 +31,8 @@ export function useDeclarationsClock(next: Clock | undefined): void {
   clock = next ?? serverClock
 }
 export const declarationsClock = (): Clock => clock
-export const todayOf = (): BusinessDate => businessDate(clock.now())
+/** Today for a paper: at the company it is of (one of every company: the day they share). */
+export const declarationDay = (db: Pick<FactoryClient | CommandTx, 'company'>, companyId: string | null | undefined, now: Date = clock.now()): Promise<BusinessDate> => ownDay(db, companyId, now)
 
 type DriverCause = { originalCode?: unknown; originalMessage?: unknown }
 const causeOf = (error: unknown): DriverCause | undefined => (error as { meta?: { driverAdapterError?: { cause?: DriverCause } } } | null)?.meta?.driverAdapterError?.cause
@@ -145,8 +147,6 @@ export async function readVisibleDocument(db: Reader, context: OfficeContext, do
 
 export { namesFor }
 
-/** Rome's day of an instant. */
-export const dayOf = (value: Date): BusinessDate => businessDate(value)
 /** A `date` column's value as the day it holds. */
 export const dateDay = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
 export const dateOf = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)

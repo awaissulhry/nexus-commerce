@@ -6,9 +6,10 @@ import { PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
 import { addDays } from '@nexus/factory-domain/people/employees/rules'
 import { comeBackRefusal, type ComeBackRefusal } from '@nexus/factory-domain/people/everybody/rules'
 import { command, type CommandCaller } from '../../../core/command'
+import { siteDay } from '../../../core/zones'
 import { endSessions } from '../../../platform/auth/floor/store'
 import type { TellPin } from '../../../platform/auth/floor/workers'
-import { assertMay, assertVersion, dateOf, dayOf, dayOrNull, officeOf, refuse, todayOf } from '../employees/access'
+import { assertMay, assertVersion, dateOf, dayOf, dayOrNull, officeOf, refuse } from '../employees/access'
 import { auditedEmployee, currentMembership, lockEmployee, nameOf, readEmployee } from '../employees/store'
 import { teamChanged } from './add'
 import { mayGiveFloor, mayKeepRecords, mayMoveTeams, type StepUp } from './access'
@@ -57,15 +58,15 @@ export async function comeBack(
   const before = await caller.withClient((client) => client.worker.findFirst({ where: { employeeId, siteId: known.siteId }, select: { id: true, userId: true, employeeCode: true, roles: { where: { endedAt: null, role: { audience: 'FLOOR' } }, select: { role: { select: { permissions: true } } } } } }))
   // Somebody who comes later gets the sign-in and the badge on the day: a badge printed now would be too old then, and whoever finds it could
   // choose the PIN of a person who is not here yet.
-  const opensFloor = before !== null && mayGiveFloor(context, known) && before.userId !== context.actorId && body.firstDay <= todayOf(new Date())
+  const opensFloor = before !== null && mayGiveFloor(context, known) && before.userId !== context.actorId && body.firstDay <= (await caller.withClient((client) => siteDay(client, known.siteId, new Date())))
   if (opensFloor) stepUp()
   const minted = opensFloor ? mintBadges(1) : []
   const told = opensFloor ? await pinsFor([signsOnFloor(before.roles.map((entry) => entry.role))], tellPin, [before.employeeCode]) : []
   const stayId = newId()
   const { result, replayed } = await command(caller, { name: 'people.comeBack', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
     const record = (await lockEmployee(tx, employeeId))!
+    const today = await siteDay(tx, record.siteId, now)
     assertVersion('person', record.version, body.version)
     const mistake = await tx.employee.findUniqueOrThrow({ where: { id: employeeId }, select: { addedByMistakeAt: true } })
     const lastDay = dayOrNull(record.endDate)
@@ -127,8 +128,9 @@ export async function takeBackComeBack(caller: CommandCaller, employeeId: string
     // The team of the new time: it began with the coming back, so its row goes as a move of today goes; an older membership had ended.
     const membership = await currentMembership(tx, employeeId)
     if (membership) {
-      if (dayOf(membership.since) >= todayOf(now)) await tx.teamMember.delete({ where: { id: membership.id }, select: { id: true } })
-      else await tx.teamMember.update({ where: { id: membership.id }, data: { until: dateOf(addDays(todayOf(now), -1)), isLead: false, version: { increment: 1 } }, select: { id: true } })
+      const today = await siteDay(tx, membership.siteId, now)
+      if (dayOf(membership.since) >= today) await tx.teamMember.delete({ where: { id: membership.id }, select: { id: true } })
+      else await tx.teamMember.update({ where: { id: membership.id }, data: { until: dateOf(addDays(today, -1)), isLead: false, version: { increment: 1 } }, select: { id: true } })
       await teamChanged(tools, membership.teamId, [employeeId])
     }
     await tx.employeePastStay.update({ where: { id: stay.id }, data: { takenBackAt: now, takenBackById: context.actorId }, select: { id: true } })

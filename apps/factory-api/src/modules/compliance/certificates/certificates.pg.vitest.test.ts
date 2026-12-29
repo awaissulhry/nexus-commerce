@@ -679,7 +679,7 @@ describe('expiry (the scheduler)', () => {
     expect((await gate({ styleId: endStyle, colourwayId: endColourway, size: '50' })).json()).toMatchObject({ allowed: true, certificate: { id: ending.id } })
     const first = await runCertificateExpiry({ database, log: quiet, clock })
     // TEST-END-0001 (3 days left: the 7-day warning) and TEST-SOON-0001 (33 days left: the 90-day one); not the suspended one.
-    expect(first).toMatchObject({ today: '2026-10-28', expired: 0, warned: 2, failed: 0 })
+    expect(first).toMatchObject({ expired: 0, warned: 2, failed: 0 })
     const warnings = await eventsOf('compliance.certificate_expiring', ending.id)
     expect(warnings).toMatchObject([{ payload: { certificateId: ending.id, number: 'TEST-END-0001', validTo: '2026-10-31', daysLeft: 3, thresholdDays: 7 }, companyId: companyA }])
     expect(await eventsOf('compliance.certificate_expiring', suspendedEnding.id)).toEqual([])

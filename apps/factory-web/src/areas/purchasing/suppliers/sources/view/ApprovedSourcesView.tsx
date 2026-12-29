@@ -157,7 +157,7 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
           <Link className="fw-sources-link" href={`${model.prefix}/purchasing/orders/${encodeURIComponent(last.purchaseOrderId)}`} tabIndex={-1}>
             {last.number}
           </Link>
-          <span className="fw-sources-sub" title={lastSaid}>
+          <span className="fw-sources-sub fw-sum-line" title={lastSaid}>
             {lastSaid}
           </span>
         </span>

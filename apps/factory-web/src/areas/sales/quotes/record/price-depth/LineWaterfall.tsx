@@ -8,7 +8,8 @@ import { parsePrice, readOnlyReason, type Grains } from '../../model'
 import { readProblem } from '../../problems'
 import { priceProblem } from './problems'
 import { getCostSheet, priceLine, readListPrices, readPriceReasons, readPricing, type ListPriceLine, type PriceReason } from './api'
-import { costBreakdown, lineHeld, netBody, netProblems, type NetDraft, type Words } from './model'
+import { costBreakdown, lineHeld, netBody, netProblems, sizeBody, sizeChoice, type NetDraft, type Words } from './model'
+import { sized } from '../../../../../lib/size'
 import { LineWaterfallView, type LineWaterfallModel } from './view/LineWaterfallView'
 
 export interface LineWaterfallProps {
@@ -96,13 +97,17 @@ export function LineWaterfall({ api, quote, line, grains, editable, onQuote }: L
   }, [line.id])
 
   const write = useCallback(
-    async (how: 'LIST' | 'SUGGESTED' | 'NET') => {
+    async (how: 'LIST' | 'SUGGESTED' | 'NET' | 'SIZE_ON' | 'SIZE_OFF') => {
       const current = quoteRef.current
       if (pricing.status !== 'ready' || saving) return
       const entry = pricing.value.line
-      if (lineHeld(entry, how)) return
+      if (lineHeld(entry, how === 'SIZE_ON' || how === 'SIZE_OFF' ? 'LIST' : how)) return
+      const choice = sizeChoice(entry)
       let body
-      if (how === 'NET') {
+      if (how === 'SIZE_ON' || how === 'SIZE_OFF') {
+        if (!choice) return
+        body = sizeBody(entry, how === 'SIZE_ON')
+      } else if (how === 'NET') {
         if (!net || netProblems(net, entry.unitPrice, reasons).length > 0) return
         body = netBody(entry, parsePrice(net.text)!, net.reasonCode, net.note.trim() || null)
       } else body = { start: how } as const
@@ -112,7 +117,7 @@ export function LineWaterfall({ api, quote, line, grains, editable, onQuote }: L
         const answer = await priceLine(api, current, line.id, body)
         onQuote(answer.quote)
         if (how === 'NET') setNet(null)
-        setNotice({ tone: 'success', words: { key: `done.${how}`, params: { line: line.seq } } })
+        setNotice({ tone: 'success', words: { key: `done.${how}`, params: { line: line.seq, ...(choice ? { size: sized(choice.size) } : {}) } } })
       } catch (error) {
         const problem = priceProblem(error)
         setNotice({ tone: 'danger', words: problem.words })
@@ -143,6 +148,7 @@ export function LineWaterfall({ api, quote, line, grains, editable, onQuote }: L
       model={model}
       actions={{
         onReprice: (how) => void write(how),
+        onSize: (on) => void write(on ? 'SIZE_ON' : 'SIZE_OFF'),
         onNetOpen: (open) => setNet(open ? { lineId: line.id, text: pricing.status === 'ready' ? (pricing.value.line.unitPrice ?? '') : '', reasonCode: '', note: '' } : null),
         onNetDraft: setNet,
         onNetSave: () => void write('NET'),

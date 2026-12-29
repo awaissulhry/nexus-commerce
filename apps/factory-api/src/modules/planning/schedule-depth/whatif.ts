@@ -4,7 +4,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { holdWords } from '@nexus/factory-domain/planning/milestones/rules'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
-import { deltaWords, mergeMoves, touchedLanes, type WhatIfConflictCode, type WhatIfMove, type WhatIfPlace } from '@nexus/factory-domain/planning/schedule-depth/whatif'
+import { deltaWords, mergeMoves, storedMoves, touchedLanes, type WhatIfConflictCode, type WhatIfMove, type WhatIfPlace } from '@nexus/factory-domain/planning/schedule-depth/whatif'
 import { PLANNING_SCHEDULE_MANAGE } from '@nexus/factory-domain/planning/schedule/permissions'
 import { refusalIssue, ScheduleRefusal } from '@nexus/factory-domain/planning/schedule/refusals'
 import { laneColumns, laneKey, laneOfSlot, slotInputProblems, type LaneRef } from '@nexus/factory-domain/planning/schedule/slots'
@@ -84,7 +84,7 @@ async function scenarioFor(caller: CommandCaller, scenarioId: string, permission
   return row
 }
 
-const movesOf = (json: unknown): WhatIfMove[] => (Array.isArray(json) ? (json as WhatIfMove[]) : [])
+const movesOf = (json: unknown): WhatIfMove[] => storedMoves(json).moves
 const placeOf = (slot: Pick<SlotRow, 'lineId' | 'workCentreId' | 'partyId' | 'startAt' | 'endAt'>): WhatIfPlace => ({ lane: laneOfSlot(slot), startAt: toUtcIso(slot.startAt), endAt: toUtcIso(slot.endAt) })
 const at = (value: string): Date => parseInstant(value)!
 
@@ -270,7 +270,7 @@ async function worldFor(db: Reader, site: SiteRow, moves: readonly WhatIfMove[],
 
 /** A scenario as the answers give it: its moves with their conflicts and material, and the effect. */
 async function scenarioViewOf(db: Reader, row: ScenarioRow, now: Date) {
-  const moves = movesOf(row.moves)
+  const { moves, unread } = storedMoves(row.moves)
   const world = await worldFor(db, row.site, moves, now)
   const draft = row.status === 'DRAFT'
   const conflicts = draft ? await conflictsOf(db, world, moves) : moves.map(() => null)
@@ -309,6 +309,7 @@ async function scenarioViewOf(db: Reader, row: ScenarioRow, now: Date) {
         material: start && move.to ? materialCheckOf(world, start, move.to.lane, at(move.to.startAt).getTime()) : null,
       }
     }),
+    unread,
     conflicts: conflicts.filter(Boolean).length,
     effect,
   }

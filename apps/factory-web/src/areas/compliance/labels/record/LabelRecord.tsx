@@ -33,11 +33,11 @@ import type { CellChoices, LabelRecordModel, RecordDialog, RecordTab, TestPrintS
 import { LabelRecordView } from './view/LabelRecordView'
 import { DEPTH_EVENTS } from '../depth/model'
 import { useLabelDepth } from '../depth/use-depth'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 const TABS: readonly RecordTab[] = ['content', 'languages', 'artwork', 'versions', 'prints']
-/** The business day in Europe/Rome (the API's "today"; the date field's default). */
-const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+/** Today at the company of the page (the API's "today"; the date field's default). */
+const todayHere = (): string => pageDayOf(new Date())
 /** A live event right after our own write is our own: it says nothing new. */
 const OWN_ECHO_MS = 4000
 
@@ -81,7 +81,7 @@ function LabelContainer({ templateId }: { templateId: string }) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<LabelRecordModel['problem']>(null)
   const lastWrite = useRef(0)
-  const today = useMemo(todayInRome, [])
+  const today = useMemo(todayHere, [])
   const current = detail.value
 
   // owr-s4-31: what the page shows now (set after the label's depth part below), for a read that answers later.

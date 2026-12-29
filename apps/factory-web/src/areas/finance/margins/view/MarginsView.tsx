@@ -152,7 +152,7 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
             <span aria-hidden>→</span>
             <Pill tone={pctTone(data.estimateMarginPct)}>{pctText(data.estimateMarginPct ?? null, locale)}</Pill>
           </span>
-          {amounts && typeof data.marginChange === 'number' && <span className={`fw-fmg-cell-sub fw-fmg-tone is-${changeTone(data.marginChange)}`}>{t('row.change', { amount: signedMoney(data.marginChange, data.currency, locale) })}</span>}
+          {amounts && typeof data.marginChange === 'number' && <span className={`fw-fmg-cell-sub fw-sum-line fw-fmg-tone is-${changeTone(data.marginChange)}`}>{t('row.change', { amount: signedMoney(data.marginChange, data.currency, locale) })}</span>}
         </span>
       ) : null
     const ActualPctCell = ({ data }: ICellRendererParams<OrderMarginRow>) => (data ? <span className="fw-fmg-num fw-money">{data.started ? pctText(data.actualMarginPct ?? null, locale) : '—'}</span> : null)

@@ -38,6 +38,8 @@ export interface LinePriceInput {
   readonly quantity: number
   /** The line's sizes (none for a made-to-measure unit). */
   readonly sizes: readonly string[]
+  /** One piece made to measure: the size it is graded from; its surcharge is a change of the piece's price. Null or absent: a line of sizes. */
+  readonly gradedFrom?: string | null
   readonly currency: CurrencyCode
   /** A net list figure on the document's price basis (identity for a business). */
   readonly onBasis?: (net: string) => string
@@ -51,6 +53,8 @@ export interface LinePrice {
   readonly unitPrice: string | null
   /** Per size: what it adds on the document's basis. */
   readonly sizeSurcharges: readonly (AppliedSurcharge & { readonly onBasis: string })[]
+  /** One piece made to measure: what the size it is graded from adds; null: nothing, or a line of sizes. */
+  readonly ownSize: (AppliedSurcharge & { readonly onBasis: string }) | null
   /** The waterfall's steps so far, ending in NET (empty without a list price). */
   readonly steps: readonly PriceStep[]
 }
@@ -60,7 +64,8 @@ const minus = (a: string, b: string): string => decimalText(new Dec(a).minus(new
 /** The line's price from its list (see the module comment). */
 export function linePriceOf(input: LinePriceInput): LinePrice {
   const onBasis = input.onBasis ?? ((net: string) => listPriceText(net))
-  if (input.entry === null) return { listPrice: null, break: null, unitPrice: null, sizeSurcharges: [], steps: [] }
+  if (input.entry === null) return { listPrice: null, break: null, unitPrice: null, sizeSurcharges: [], ownSize: null, steps: [] }
+  const { entry } = input
   const listNet = listPriceText(input.entry.unitPrice)
   const listPrice = onBasis(listNet)
   const applied = breakFor(input.breaks, input.entry.id, listNet, input.quantity, input.currency)
@@ -75,20 +80,22 @@ export function linePriceOf(input: LinePriceInput): LinePrice {
       steps.push({ kind: 'BREAK', delta, unitPrice, ...(applied.discountPct ? { pct: decimalText(new Dec(applied.discountPct).negated()) } : {}), source: { type: 'PriceBreak', id: applied.breakId }, label: `From ${applied.minQuantity} pieces` })
     }
   }
-  const sizeSurcharges: (AppliedSurcharge & { readonly onBasis: string })[] = []
-  for (const size of input.sizes) {
-    const found = surchargeFor(input.surcharges, { versionId: input.entry.versionId, styleId: input.styleId, size, unitPrice: afterNet, currency: input.currency })
-    if (!found) continue
+  const surchargeOn = (size: string): (AppliedSurcharge & { readonly onBasis: string }) | null => {
+    const found = surchargeFor(input.surcharges, { versionId: entry.versionId, styleId: input.styleId, size, unitPrice: afterNet, currency: input.currency })
+    if (!found) return null
     // What the size adds on the basis: the basis of (price + surcharge) less the basis of the price, so it adds up.
     const added = minus(onBasis(decimalText(new Dec(afterNet).plus(new Dec(found.amount)))), unitPrice)
-    if (new Dec(added).isZero()) continue
-    sizeSurcharges.push({ ...found, onBasis: added })
+    return new Dec(added).isZero() ? null : { ...found, onBasis: added }
   }
+  const sizeSurcharges = input.sizes.flatMap((size) => surchargeOn(size) ?? [])
+  const ownSize = input.gradedFrom ? surchargeOn(input.gradedFrom) : null
+  const net = ownSize ? decimalText(new Dec(unitPrice).plus(new Dec(ownSize.onBasis))) : unitPrice
+  if (ownSize) steps.push({ kind: 'SIZE_SURCHARGE', delta: ownSize.onBasis, unitPrice: net, sizes: { [ownSize.size]: ownSize.onBasis }, source: { type: 'SizeSurcharge', id: ownSize.surchargeId }, label: `Size ${sizeShown(ownSize.size)}` })
   const bySource = new Map<string, Record<string, string>>()
   for (const row of sizeSurcharges) bySource.set(row.surchargeId, { ...(bySource.get(row.surchargeId) ?? {}), [row.size]: row.onBasis })
   for (const [id, sizes] of bySource) steps.push({ kind: 'SIZE_SURCHARGE', sizes, source: { type: 'SizeSurcharge', id }, label: `Size ${sizeShown(Object.keys(sizes).join(', '))}` })
-  steps.push({ kind: 'NET', unitPrice })
-  return { listPrice, break: brk, unitPrice, sizeSurcharges, steps }
+  steps.push({ kind: 'NET', unitPrice: net })
+  return { listPrice, break: brk, unitPrice, sizeSurcharges, ownSize, steps }
 }
 
 /** The pieces a break counts for one entry: every goods line of the document that this entry prices. */

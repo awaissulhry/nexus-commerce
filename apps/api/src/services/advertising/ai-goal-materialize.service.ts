@@ -33,6 +33,7 @@ import { safeCampaignName } from '@nexus/shared/ads-campaign-name'
 import type { GoalProduct } from './ai-product-goal.service.js'
 import type { AdsActor } from './ads-mutation.service.js'
 import { normaliseFloorCents } from './ads-bid-suppression.service.js'
+import { startInside, stricter, type StartBand, type StartHeld, type StartLimit } from './ai-goal-start-band.js'
 import { CampaignLaunch, summariseLaunch, describeLaunch, type LaunchCampaignResult, type LaunchResult } from './launch-outcome.js'
 import { asStarted, isOwn, launchWrites, ruleOf, type Standing } from './makers/goes-on.js'
 
@@ -101,10 +102,24 @@ export interface PlannedCampaign {
   productTargets: string[]
   negativeKeywords: Array<{ text: string; matchType: 'EXACT' | 'PHRASE' }>
   negativeAsins: string[]
+  /** The first bid of its ad group, and of a product it aims at. */
+  startBidCents: number
+  /** Its own first bids that a limit moved: one line for each side at most. */
+  held: StartHeld[]
 }
 /** Bid evidence (ai-goal-suggest resolveGoalBids) — passed at BOTH preview and launch. */
-export interface ScaffoldBidOpts { bidCentsByKeyword?: Record<string, number>; autoBaseCents?: number }
+export interface ScaffoldBidOpts { bidCentsByKeyword?: Record<string, number>; autoBaseCents?: number; /** The person's own limits, one for each of `goalSets(goal)`: the first bids of its campaigns start inside of them. */ bands?: StartBand[] }
+/** What one set of campaigns is for: with a budget for each product each has its own set, with one budget for all there is one. */
+export interface GoalSet { label: string; products: GoalProduct[]; budgetCents: number }
+export function goalSets(goal: Pick<GoalLike, 'budgetMode' | 'totalBudgetCents' | 'products'>): GoalSet[] {
+  const products = Array.isArray(goal.products) ? goal.products : []
+  if (!products.length) return []
+  return goal.budgetMode === 'STRICT'
+    ? products.map((p) => ({ label: p.asin || p.sku || p.name || 'Product', products: [p], budgetCents: Math.round(Number(p.budgetCents) || 0) }))
+    : [{ label: 'Shared', products, budgetCents: Math.round(Number(goal.totalBudgetCents) || 0) }]
+}
 export interface PlannedRule { kind: 'harvest' | 'negative'; name: string; setLabel: string; minOrders: number; minNegSpendEur: number }
+type CrossedLimit = Omit<StartLimit, 'cents'> & { toCents: number }
 export interface GoalScaffold {
   marketplace: string
   planGoal: Goal
@@ -113,12 +128,23 @@ export interface GoalScaffold {
   rules: PlannedRule[]
   guardrails: { targetAcosPct: number; bidMinCents: number; bidMaxCents: number; maxDailySpendCents: number; budgetMaxCents: number; rampPct: number; neverPause: true }
   totalDailyBudgetCents: number
+  /** First bids that a limit moved, and which limit: for each set one line for each side at most. `of`: the set, null when there is one for all. */
+  startHeld: Array<StartHeld & { of: string | null }>
+  /** A lowest bid over a highest one: they do not fit, and the highest counts. Only said: these first bids stand under a lowest bid of the person. */
+  crossed: Array<{ of: string | null; max: CrossedLimit; min: CrossedLimit }>
+  /** The person's own limits were asked, and the first bids stand inside of them. */
+  insideLimits: boolean
   warnings: string[]
 }
 
 /** Compute the exact scaffold a launch would create. Pure — no I/O, no writes. */
 export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): GoalScaffold {
-  const bidOf = (text: string) => bidOpts?.bidCentsByKeyword?.[text.toLowerCase()] ?? Math.round(BASE_BID_EUR * 100)
+  const bidMinCents = goal.bidMinCents != null && goal.bidMinCents >= 5 ? Math.round(goal.bidMinCents) : DEFAULT_GUARDRAILS.bidMinCents
+  const bidMaxCents = goal.bidMaxCents != null && goal.bidMaxCents > bidMinCents ? Math.round(goal.bidMaxCents) : DEFAULT_GUARDRAILS.bidMaxCents
+  // The first bids stand inside of the person's own limits: those of the products of each set, and the two of the goal itself.
+  const own = (cents: number): StartLimit => ({ cents, place: 'goal', label: goal.name })
+  const ofGoal: StartBand = { max: goal.bidMaxCents === bidMaxCents ? own(bidMaxCents) : null, min: goal.bidMinCents === bidMinCents ? own(bidMinCents) : null }
+  const plannedBid = (text: string) => bidOpts?.bidCentsByKeyword?.[text.toLowerCase()] ?? GOAL_AD_GROUP_BID_CENTS
   const autoBase = (bidOpts?.autoBaseCents ?? Math.round(BASE_BID_EUR * 100)) / 100
   const products = Array.isArray(goal.products) ? goal.products : []
   if (!products.length) throw new MaterializeError('goal has no products', 400)
@@ -135,9 +161,9 @@ export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): Goa
   const planGoal = AI_TARGET_GOAL[goal.aiTarget] ?? 'BALANCED'
   const preset = GOAL_PRESETS[planGoal]
 
-  const sets = goal.budgetMode === 'STRICT'
-    ? products.map((p) => ({ label: p.asin || p.sku || p.name || 'Product', products: [p], budgetCents: Math.round(Number(p.budgetCents) || 0) }))
-    : [{ label: 'Shared', products, budgetCents: Math.round(Number(goal.totalBudgetCents) || 0) }]
+  const sets = goalSets({ ...goal, products }), bands = bidOpts?.bands
+  // Never guessed: a limit that was asked for other sets would hold a product that is not its own.
+  if (bands && bands.length !== sets.length) throw new MaterializeError('Nexus could not match your bid limits with the products of this goal, so nothing was built. Try again.', 500, true)
   const multiSet = sets.length > 1
   const shares = roleShares(seeds.length > 0, productTargets.length > 0)
 
@@ -147,8 +173,14 @@ export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): Goa
   const campaigns: PlannedCampaign[] = []
   let maxCampaignBudgetCents = 0
   let clamped = 0
-  for (const set of sets) {
+  const startHeld: GoalScaffold['startHeld'] = [], crossed: GoalScaffold['crossed'] = []
+  const crossedLimit = ({ cents: toCents, place, label }: StartLimit): CrossedLimit => ({ toCents, place, label })
+  for (const [i, set] of sets.entries()) {
+    const band = stricter(ofGoal, bands?.[i] ?? { max: null, min: null }), ofSet: StartHeld[] = []
     for (const [role, share] of shares) {
+      const held: StartHeld[] = [], inside = (cents: number) => { startInside(cents, band, ofSet); return startInside(cents, band, held) }
+      const startBidCents = startInside(GOAL_AD_GROUP_BID_CENTS, band, ofSet)
+      if (role === 'PAT') inside(GOAL_AD_GROUP_BID_CENTS)
       const raw = Math.round(set.budgetCents * share)
       const budgetCents = Math.max(100, raw)
       if (raw < 100) clamped += 1
@@ -160,14 +192,18 @@ export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): Goa
         targetingType: role === 'AUTO' ? 'AUTO' : 'MANUAL',
         budgetCents,
         products: set.products,
-        seeds: role === 'RESEARCH' ? seeds.map((text) => ({ text, matchType: 'BROAD' as const, bidCents: bidOf(text) }))
-          : role === 'PERF' ? seeds.map((text) => ({ text, matchType: 'EXACT' as const, bidCents: bidOf(text) })) : [],
-        autoGroups: role === 'AUTO' ? AUTO_GROUPS.map((g) => ({ key: g.key, bidEur: Math.round(autoBase * g.mult * 100) / 100 })) : [],
+        seeds: role === 'RESEARCH' ? seeds.map((text) => ({ text, matchType: 'BROAD' as const, bidCents: inside(plannedBid(text)) }))
+          : role === 'PERF' ? seeds.map((text) => ({ text, matchType: 'EXACT' as const, bidCents: inside(plannedBid(text)) })) : [],
+        autoGroups: role === 'AUTO' ? AUTO_GROUPS.map((g) => ({ key: g.key, bidEur: inside(Math.round(autoBase * g.mult * 100)) / 100 })) : [],
         productTargets: role === 'PAT' ? productTargets : [],
         negativeKeywords: role === 'AUTO' || role === 'RESEARCH' ? negativeKeywords : [],
         negativeAsins: role === 'AUTO' ? excludeAsins : [],
+        startBidCents, held,
       })
     }
+    const of = multiSet ? set.label : null
+    startHeld.push(...ofSet.map((h) => ({ ...h, of })))
+    if (band.max && band.min && band.min.cents > band.max.cents) crossed.push({ of, max: crossedLimit(band.max), min: crossedLimit(band.min) })
   }
   if (clamped > 0) warnings.push(`${clamped} campaign budget${clamped === 1 ? '' : 's'} fell below Amazon's €1/day floor and clamp${clamped === 1 ? 's' : ''} up to €1.00 — the total will slightly exceed the goal budget.`)
 
@@ -183,8 +219,6 @@ export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): Goa
   const totalDailyBudgetCents = campaigns.reduce((n, c) => n + c.budgetCents, 0)
   const targetAcosPct = goal.targetAcosPct != null && goal.targetAcosPct >= 5 && goal.targetAcosPct <= 300
     ? Math.round(goal.targetAcosPct) : DEFAULT_GUARDRAILS.targetAcosPct
-  const bidMinCents = goal.bidMinCents != null && goal.bidMinCents >= 5 ? Math.round(goal.bidMinCents) : DEFAULT_GUARDRAILS.bidMinCents
-  const bidMaxCents = goal.bidMaxCents != null && goal.bidMaxCents > bidMinCents ? Math.round(goal.bidMaxCents) : DEFAULT_GUARDRAILS.bidMaxCents
 
   return {
     marketplace, planGoal, autonomy: 'SUGGEST', campaigns, rules,
@@ -194,7 +228,7 @@ export function planGoalScaffold(goal: GoalLike, bidOpts?: ScaffoldBidOpts): Goa
       budgetMaxCents: Math.max(maxCampaignBudgetCents * 2, 1000),
       rampPct: preset.rampPct, neverPause: true,
     },
-    totalDailyBudgetCents, warnings,
+    totalDailyBudgetCents, startHeld, crossed, insideLimits: !!bands, warnings,
   }
 }
 
@@ -239,36 +273,43 @@ export interface GoalLaunchOptions {
 export const goalCampaignNames = (goal: GoalLike | GoalRow): string[] => planGoalScaffold({ ...goal, products: (Array.isArray(goal.products) ? goal.products : []) as GoalProduct[] }).campaigns.map((c) => c.name)
 
 export async function materializeProductGoal(goalId: string, userId?: string, opts: GoalLaunchOptions = {}) {
-  const goal = await prisma.adProductGoal.findUnique({ where: { id: goalId } })
-  if (!goal) throw new MaterializeError('goal not found', 404)
-  if (goal.status === 'ARCHIVED') throw new MaterializeError('goal is archived', 400)
-  if (opts.stands) return materializeClaimed(goal, userId, opts) // its own claim, from before its server ended (makers/launch.ts)
-  if (goal.materializedAt) throw new MaterializeError('goal is already materialized', 409)
   // CC-24 — claim the goal BEFORE anything is sent. `materializedAt` used to be set only at the end, so a retry during a
   // run (a timeout, a second tab, the dashboard's Launch) or after one that stopped part-way built a second scaffold.
   // The claim is the same column, set atomically; it is let go only when nothing was created.
-  const claimed = await prisma.adProductGoal.updateMany({ where: { id: goal.id, materializedAt: null, status: { not: 'ARCHIVED' } }, data: { materializedAt: new Date() } })
-  if (claimed.count !== 1) throw new MaterializeError('this goal is already being launched or was launched: its campaigns are not built twice', 409)
-  const release = () => prisma.adProductGoal.updateMany({ where: { id: goal.id }, data: { materializedAt: null } }).catch((e: unknown) => {
-    logger.error('[AIAD] goal claim not released', { goalId: goal.id, error: (e as Error).message })
+  const mark = new Date()
+  let ours = false, begun = false
+  const release = () => prisma.adProductGoal.updateMany({ where: { id: goalId, materializedAt: mark }, data: { materializedAt: null } }).catch((e: unknown) => {
+    logger.error('[AIAD] goal claim not released', { goalId, error: (e as Error).message })
   })
   try {
-    return await materializeClaimed(goal, userId, opts)
+    const goal = await prisma.adProductGoal.findUnique({ where: { id: goalId } })
+    if (!goal) throw new MaterializeError('goal not found', 404)
+    if (goal.status === 'ARCHIVED') throw new MaterializeError('goal is archived', 400)
+    if (opts.stands) return await materializeClaimed(goal, userId, opts, () => { begun = true }) // its own claim, from before its server ended (makers/launch.ts)
+    if (goal.materializedAt) throw new MaterializeError('goal is already materialized', 409)
+    ours = true
+    const claimed = await prisma.adProductGoal.updateMany({ where: { id: goalId, materializedAt: null, status: { not: 'ARCHIVED' } }, data: { materializedAt: mark } })
+    if (claimed.count !== 1) { ours = false; throw new MaterializeError('this goal is already being launched or was launched: its campaigns are not built twice', 409) }
+    return await materializeClaimed(goal, userId, opts, () => { begun = true })
   } catch (e) {
-    if (e instanceof MaterializeError && e.releaseClaim) await release()
-    throw e
+    // Whatever broke off before the first campaign was asked for: nothing is made, so the goal is let go and the next press builds it as new.
+    if (ours && (!begun || (e instanceof MaterializeError && e.releaseClaim))) await release()
+    if (begun || e instanceof MaterializeError) throw e
+    logger.error('[AIAD] a start broke off before anything was made', { goalId, error: (e as Error).message })
+    throw new MaterializeError(opts.stands ? 'Nexus could not read all that this start needs, so this press built nothing. Try again in a minute.' : 'Nexus could not read all that this start needs, so nothing was built. Try again in a minute.', 500, true)
   }
 }
 
 type GoalRow = NonNullable<Awaited<ReturnType<typeof prisma.adProductGoal.findUnique>>>
 
-async function materializeClaimed(goal: GoalRow, userId: string | undefined, opts: GoalLaunchOptions) {
+/** `begins`: the first campaign is asked for now, so from here something of the goal can be there. */
+async function materializeClaimed(goal: GoalRow, userId: string | undefined, opts: GoalLaunchOptions, begins: () => void = () => undefined) {
   const goalId = goal.id
 
   // Same bid evidence the preview showed — resolveGoalBids at both ends, so they cannot differ. B-2: Claude's preview
   // hands over the evidence it showed (frozen in the approval).
   const { resolveGoalBids } = await import('./ai-goal-suggest.service.js')
-  const bidOpts = opts.bidOpts ?? await resolveGoalBids(goal.seedKeywords ?? [], goal.marketplace)
+  const bidOpts = opts.bidOpts ?? await resolveGoalBids(goal.seedKeywords ?? [], goal.marketplace, { portfolioId: goal.portfolioId, budgetMode: goal.budgetMode, products: goal.products })
   const scaffold = planGoalScaffold({
     name: goal.name, aiTarget: goal.aiTarget, budgetMode: goal.budgetMode,
     totalBudgetCents: goal.totalBudgetCents,
@@ -282,7 +323,7 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
   // CC-13 / CC-14 — the checks the builder's preview showed, run again before anything is sent: a name this market
   // already uses, or a bid or budget outside Amazon's range, refuses the launch (and lets the claim go).
   const { goalLaunchPlan, launchChecks } = await import('./ads-launch-checks.service.js')
-  const checks = await launchChecks(goalLaunchPlan(scaffold, goal.portfolioId, GOAL_AD_GROUP_BID_CENTS), (name) => isOwn(opts.stands, name))
+  const checks = await launchChecks(goalLaunchPlan(scaffold, goal.portfolioId), (name) => isOwn(opts.stands, name))
   if (checks.refusals.length) throw new MaterializeError(checks.refusals.join(' '), 400, true)
 
   const {
@@ -311,7 +352,8 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
 
   for (const [i, pc] of scaffold.campaigns.entries()) {
     await opts.onCampaign?.({ done: i, total: scaffold.campaigns.length, campaign: pc.name, campaignIds: refs.map((r) => r.id) })
-    const rec = new CampaignLaunch(pc.name)
+    const rec = new CampaignLaunch(pc.name), startBidEur = pc.startBidCents / 100
+    begins()
     try {
       const camp = await createCampaignLocal({
         name: pc.name, type: 'SP', marketplace: scaffold.marketplace,
@@ -337,14 +379,14 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
       }
       // CM-20 — `creationFlow`: everything below belongs to the campaign created a moment ago.
       const agName = `${ROLE_LABEL[pc.role]} Ad Group`
-      const ag = await createAdGroupLocal({ campaignId: camp.id, name: agName, defaultBidEur: startEur(BASE_BID_EUR), userId, creationFlow: true, ...cs })
+      const ag = await createAdGroupLocal({ campaignId: camp.id, name: agName, defaultBidEur: startEur(startBidEur), userId, creationFlow: true, ...cs })
         .catch((e: unknown) => { rec.adGroup(agName, null, e); throw e })
       rec.adGroup(agName, ag)
       const agId = ag.id as string
       const set = agBySet.get(pc.setLabel) ?? {}
       set[pc.role] = { campaignId: camp.id, adGroupId: agId }
       agBySet.set(pc.setLabel, set)
-      if (floored(BASE_BID_EUR) && asStarted(opts.stands, camp.id)) { try { await prisma.adGroup.update({ where: { id: agId }, data: { suppressedFromBidCents: cents(BASE_BID_EUR) } }) } catch (e) { rec.threw('ad_group', 'Remember the planned default bid', e) } }
+      if (floored(startBidEur) && asStarted(opts.stands, camp.id)) { try { await prisma.adGroup.update({ where: { id: agId }, data: { suppressedFromBidCents: cents(startBidEur) } }) } catch (e) { rec.threw('ad_group', 'Remember the planned default bid', e) } }
 
       // W2-A (CC-17) — negatives FIRST, as Replicate does: a launch that fails part-way is then narrower, never wider.
       for (const nk of pc.negativeKeywords) {
@@ -382,9 +424,9 @@ async function materializeClaimed(goal: GoalRow, userId: string | undefined, opt
       }
       for (const asin of pc.productTargets) {
         try {
-          const t = await createTargetLocal({ adGroupId: agId, kind: 'PRODUCT', value: asin, bidEur: startEur(BASE_BID_EUR), userId, creationFlow: true, ...cs })
+          const t = await createTargetLocal({ adGroupId: agId, kind: 'PRODUCT', value: asin, bidEur: startEur(startBidEur), userId, creationFlow: true, ...cs })
           rec.productTarget(asin, t)
-          if (floored(BASE_BID_EUR) && t.id) await remember(t.id, BASE_BID_EUR)
+          if (floored(startBidEur) && t.id) await remember(t.id, startBidEur)
         } catch (e) { rec.threw('product_target', asin, e); errors.push(`product target ${asin}: ${(e as Error).message}`) }
       }
     } catch (e) {
@@ -464,24 +506,28 @@ async function finishMaterialize(
   } catch { /* non-fatal */ }
 
   // ── The AutopilotPlan the ad-autopilot cron drives (SUGGEST: propose-only until graduated) ──
-  const plan = await prisma.autopilotPlan.create({ data: {
-    name: goal.name, marketplace: scaffold.marketplace, productGroupName: goal.name,
-    campaignIds: createdIds as never,
-    goal: scaffold.planGoal, autonomy: scaffold.autonomy,
-    guardrails: scaffold.guardrails as never,
-    modules: {
-      bid: { on: true }, budget: { on: true }, placement: { on: true },
-      rank: { on: false }, dayparting: { on: false },
-      harvest: { on: true }, negate: { on: true },
-    } as never,
-    linkedRuleIds: linkedRuleIds as never,
-    ...(off ? { enabled: false } : {}),
-    createdBy: userId ?? 'ai-goal',
-  } })
+  // Together with the goal's own line: a plan that the goal does not know would be made a second time when the start goes on.
+  const { plan, updated } = await prisma.$transaction(async (tx) => {
+    const plan = await tx.autopilotPlan.create({ data: {
+      name: goal.name, marketplace: scaffold.marketplace, productGroupName: goal.name,
+      campaignIds: createdIds as never,
+      goal: scaffold.planGoal, autonomy: scaffold.autonomy,
+      guardrails: scaffold.guardrails as never,
+      modules: {
+        bid: { on: true }, budget: { on: true }, placement: { on: true },
+        rank: { on: false }, dayparting: { on: false },
+        harvest: { on: true }, negate: { on: true },
+      } as never,
+      linkedRuleIds: linkedRuleIds as never,
+      ...(off ? { enabled: false } : {}),
+      createdBy: userId ?? 'ai-goal',
+    } })
 
-  const updated = await prisma.adProductGoal.update({
-    where: { id: goal.id },
-    data: { campaignIds: refs as never, planId: plan.id, materializedAt: new Date() },
+    const updated = await tx.adProductGoal.update({
+      where: { id: goal.id },
+      data: { campaignIds: refs as never, planId: plan.id, materializedAt: new Date() },
+    })
+    return { plan, updated }
   })
   logger.info('[AIAD] goal materialized', { goalId: goal.id, planId: plan.id, campaigns: refs.length, rules: linkedRuleIds.length, errors: errors.length })
   return { goal: updated, planId: plan.id, campaigns: refs, rules: linkedRuleIds, portfolioCheck, verification, errors, launch }

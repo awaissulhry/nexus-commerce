@@ -10,7 +10,7 @@ import { useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { downloadText, isStepUpCancelled, liveMatches, useStepUp } from '../../quality/_shared/hooks'
 import { problemKey } from '../../quality/_shared/model'
 import { getActions, getBoard, getCell, getExpiries, getFeed, postOverride, type Actions, type Board, type CellDetail, type Expiries, type Feed, type GateEvent } from './api'
-import { boardQueryOf, feedQueryOf, csvName, csvText, defaultOverrideDay, overrideRefusalKey, romeDay, statusAddressOf, statusAddressText, statusCan, untilOf, type CellRef, type OverrideDraft, type StatusAddress } from './model'
+import { boardQueryOf, feedQueryOf, csvName, csvText, defaultOverrideDay, overrideRefusalKey, dayHere, statusAddressOf, statusAddressText, statusCan, untilOf, type CellRef, type OverrideDraft, type StatusAddress } from './model'
 import { readMissing } from '../missing/api'
 import { waitingLines, type WaitingLine } from '../missing/Waiting'
 import { STATUS_SECTIONS, type OverrideState, type Read } from './view/types'
@@ -200,7 +200,7 @@ export function StatusPage() {
     }
   }
 
-  const today = romeDay(new Date(now))
+  const today = dayHere(new Date(now))
   return (
     <StatusView
       model={{

@@ -10,6 +10,7 @@ import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller, type Comma
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { groupToday } from '../../../core/today'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
 import { FIRED_ACTION, RULE_COLUMNS, type Db, type RuleRow } from './store'
@@ -49,6 +50,8 @@ export interface Candidate {
   /** A safety complaint already acknowledged (a waiting rule stops); a certificate's last valid day. */
   readonly settled?: boolean
   readonly date?: BusinessDate
+  /** Today where its days are counted (a certificate's company). */
+  readonly today?: BusinessDate
 }
 
 const isoDay = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
@@ -80,9 +83,11 @@ export async function candidatesOf(db: Db, event: QualityAlertEvent, now: Date, 
     case 'RELEASE_WAITING_SECOND_PERSON':
       return releasesWaiting(db, recordId)
     case 'CERTIFICATE_EXPIRING': {
-      const today = businessDate(now)
+      // Read a day wide on both sides; each is then judged on the day of its company.
+      const clock = await groupToday(db, now)
+      const today = clock.groups[0]?.day ?? clock.of(null)
       const rows = await db.certificate.findMany({ where: { ...one, status: 'VALID', validTo: { gte: new Date(`${today}T00:00:00Z`), lte: new Date(Date.parse(`${today}T00:00:00Z`) + 731 * 86_400_000) } }, orderBy: [{ validTo: 'asc' }], take: CANDIDATES, select: { id: true, number: true, companyId: true, validTo: true, createdAt: true } })
-      return rows.map((row) => ({ recordType: 'Certificate', recordId: row.id, label: row.number, companyId: row.companyId, siteId: null, since: row.createdAt, date: isoDay(row.validTo) }))
+      return rows.map((row) => ({ recordType: 'Certificate', recordId: row.id, label: row.number, companyId: row.companyId, siteId: null, since: row.createdAt, date: isoDay(row.validTo), today: clock.of(row.companyId) }))
     }
     case 'CAPA_ACTION_OVERDUE':
       return []
@@ -120,7 +125,7 @@ export function dueStep(rule: RuleRow, candidate: Candidate, now: Date): { step:
   if (facts.timing === 'ESCALATION') return null
   if (facts.timing === 'DAYS') {
     if (!candidate.date) return null
-    const step = daysStepDue(candidate.date, businessDate(now), rule.daysBefore)
+    const step = daysStepDue(candidate.date, candidate.today ?? businessDate(now), rule.daysBefore)
     return step === null ? null : { step, date: candidate.date }
   }
   if (facts.timing === 'EVENT' && rule.withinMinutes === 0) {

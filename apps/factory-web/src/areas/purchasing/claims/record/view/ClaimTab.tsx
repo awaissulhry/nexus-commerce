@@ -265,7 +265,7 @@ function LinesList({ claim, model, actions }: { claim: Claim; model: ClaimRecord
       data ? (
         <span className="fw-by-cell">
           <span className="fw-by-num">{money(data.creditAmount ?? null, claim.currency, locale)}</span>
-          <span className="fw-by-cell-sub">{data.unitCost ? t('lines.unitCost', { cost: unitPrice(data.unitCost, claim.currency, locale), unit: t(`uom.${data.item.baseUom}`) }) : ''}</span>
+          <span className="fw-by-cell-sub fw-sum-line">{data.unitCost ? t('lines.unitCost', { cost: unitPrice(data.unitCost, claim.currency, locale), unit: t(`uom.${data.item.baseUom}`) }) : ''}</span>
         </span>
       ) : null
     const GoneCell = ({ data }: ICellRendererParams<ClaimLine>) => (data ? data.move ? <Tag tone="success">{t('lines.returned')}</Tag> : claim.kind === 'RETURN' ? <Tag tone="warning">{t('lines.here')}</Tag> : <span className="fw-by-cell-sub">{t('lines.kept')}</span> : null)
