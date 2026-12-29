@@ -1,4 +1,5 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
+import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { DEPOSIT_INVOICE_WAIT_MINUTES, ownInvoicesDue } from '@nexus/factory-domain/invoicing/deposit'
 import { askedAgain, turnOf } from '@nexus/factory-domain/invoicing/deposit-waits'
@@ -6,11 +7,13 @@ import { callerFor, type CommandCaller } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import { serverClock } from '../../../core/time'
 import { groupToday } from '../../../core/today'
+import { companyLegalIn } from '../../../platform/documents/documents'
 import { processFiles } from '../../../platform/files/service'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
 import { depositInvoiceAfterPayment } from '../../payments/deposit-invoice'
 import { depositPlacesOf } from '../../payments/deposit-waiting'
 import { depositsThatWait } from '../../payments/deposit-waits'
+import { makeInvoiceFiles } from '../invoice-files'
 import { processSdi } from '../sdi/runtime'
 import { giveUp, goPress, letGo, type PressRuntime } from './go'
 
@@ -113,6 +116,31 @@ async function askAgain(runtime: PressRuntime, caller: CommandCaller, options: S
   return made
 }
 
+/**
+ * Issued invoices whose paper or file is not made: the company lacked something its paper must print, or the file store did not answer for as long
+ * as the job tried. Asked again every five minutes, once nothing is missing at the company any more.
+ */
+async function sweepPapers(runtime: PressRuntime, caller: CommandCaller, options: SweepOptions): Promise<number> {
+  const now = runtime.clock.now()
+  if (Math.floor(now.getTime() / 60_000) % 5 !== 0) return 0
+  const rows = await caller.withClient(async (db) => {
+    const pending = await db.invoice.findMany({ where: { status: { not: 'DRAFT' }, issuedAt: { lt: new Date(now.getTime() - DEPOSIT_LATE_MS) }, OR: [{ pdfFileId: null }, { xmlFileId: null, seller: { path: ['taxRegime'], string_starts_with: 'RF' } }] }, select: { id: true, companyId: true }, orderBy: [{ issuedAt: 'asc' }, { id: 'asc' }], take: MOST })
+    const whole = new Map<string, boolean>()
+    for (const { companyId } of pending) if (!whole.has(companyId)) whole.set(companyId, legalProblems((await companyLegalIn(db as never, companyId))!).length === 0)
+    return pending.filter((row) => whole.get(row.companyId))
+  })
+  let made = 0
+  for (const { id } of rows) {
+    try {
+      await makeInvoiceFiles(runtime.files, caller, id, newId())
+      made++
+    } catch (error) {
+      options.log.error({ err: error, invoiceId: id }, 'the paper of an issued invoice could not be made')
+    }
+  }
+  return made
+}
+
 /** One pass over every tenant (the cron's body; tests call it with a moved clock). */
 export async function runMoneySweep(options: SweepOptions): Promise<{ readonly presses: number; readonly failed: number; readonly deposits: number }> {
   const runtime = (options.runtime ?? (() => ({ files: processFiles(), sdi: processSdi(), clock: serverClock })))()
@@ -125,6 +153,7 @@ export async function runMoneySweep(options: SweepOptions): Promise<{ readonly p
     sum.failed += presses.failed
     sum.deposits += await sweepDeposits(runtime, caller, options)
     sum.deposits += await askAgain(runtime, caller, options)
+    await sweepPapers(runtime, caller, options)
   }
   if (sum.presses + sum.failed + sum.deposits > 0) options.log.info(sum, 'money acts that were late are done')
   return sum

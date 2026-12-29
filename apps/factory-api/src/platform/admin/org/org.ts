@@ -5,7 +5,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
-import { sellerOf } from '@nexus/factory-domain/invoicing/document'
+import { sellerProblems } from '@nexus/factory-domain/invoicing/document'
 import { companyCountry } from '@nexus/factory-domain/documents/legal'
 import { languageOfCountry } from '@nexus/factory-domain/parties/new-customer'
 import { zoneOfCountry } from '@nexus/factory-domain/parties/zones'
@@ -113,12 +113,13 @@ const addressOf = (value: Prisma.JsonValue | null, country = 'IT'): PostalAddres
 }
 
 /**
- * What stops the company from issuing invoices. In Italy: FatturaPA's seller data (sellerOf) and an address to receive at. In another country
+ * What stops the company from issuing invoices: the very question the issue asks (sellerProblems), so this and the issue never differ. In Italy:
+ * FatturaPA's seller data, what its paper prints (c.c. art. 2250: the register entry too) and an address to receive at. In another country
  * the e-invoice office asks nothing of it: only what every paper of it prints, its address and one tax number.
  */
 export function invoicingReadiness(row: CompanyRow): CompanyView['invoicing'] {
   const shareCapital = row.shareCapital === null ? null : row.shareCapital.toFixed(2)
-  const { issues } = sellerOf({ ...row, shareCapital, address: addressOf(row.address, row.country) })
+  const issues = sellerProblems({ ...row, shareCapital, address: addressOf(row.address, row.country) })
   const all = [...issues]
   // No e-invoice outside Italy: nothing to receive one at.
   if (isAbroadCompany({ country: row.country, address: addressOf(row.address, row.country) })) return { ready: all.length === 0, issues: all.map((issue) => ({ path: issue.path, message: issue.message })) }

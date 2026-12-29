@@ -444,6 +444,8 @@ export const CHECK_CODES = [
 const NAMED_CHECKS: Readonly<Record<string, { readonly key: string; readonly fix: CheckFix }>> = {
   'party/taxIdentity/vatNumber': { key: 'check.PARTY_NUMBER', fix: 'party' },
   'company/taxNumber': { key: 'check.COMPANY_NUMBER', fix: 'companyPage' },
+  'company/rea': { key: 'check.COMPANY_REA', fix: 'companyPage' },
+  'company/fiscalCode': { key: 'check.COMPANY_FISCAL', fix: 'companyPage' },
   'company/country/REGIME': { key: 'check.COMPANY_REGIME', fix: 'companyPage' },
   'company/country/VAT_NUMBER': { key: 'check.COMPANY_VAT_NUMBER', fix: 'companyPage' },
   'company/homeTaxRatePct/CHANGED': { key: 'check.HOME_TAX_CHANGED', fix: 'lines' },

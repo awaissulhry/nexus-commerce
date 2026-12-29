@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Prisma } from '@nexus/factory-db'
 import { DEPOSIT_STAYS, type CompanyLegal, type DocumentInput, type DocumentLanguage, type PaidBefore, type PostalAddress } from '@nexus/factory-domain/documents/model'
-import { companyAsIssued, printedAddressOf, type BillTo } from '@nexus/factory-domain/invoicing/document'
+import { companyAsIssued, printedAddressOf, withRegisterEntry, type BillTo } from '@nexus/factory-domain/invoicing/document'
 import { asMoney, money } from '@nexus/factory-domain/money/marked'
 import { isPaymentMethod, PAYMENT_METHODS, termsNameIn } from '@nexus/factory-domain/sales/terms/terms'
 import type { CommandTx } from '../../core/command'
@@ -150,7 +150,8 @@ export function dressAsIssued(found: { readonly lookId: string | null; readonly 
   return {
     lookId: found.lookId,
     asIssued: {
-      company: (today) => (was ? companyAsIssued(was.company as CompanyLegal, seller, true) : companyAsIssued(today, seller, false)),
+      // (A register entry that was empty on that day is the company's of today: without one no paper can be made.)
+      company: (today) => withRegisterEntry(was ? companyAsIssued(was.company as CompanyLegal, seller, true) : companyAsIssued(today, seller, false), today),
       branding: was ? { colour: was.colour, logoFileId: was.logoFileId, logoDarkFileId: was.logoDarkFileId } : null,
     },
   }
