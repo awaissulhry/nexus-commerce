@@ -180,8 +180,8 @@ describe('suppliers from a sheet: kinds, status, lead time and origin (SCM-289)'
     // A move the lifecycle does not allow, and dropping the supplier role while a status is set.
     const moves = await upload('buyer', 'parties.parties', csv(['Codice;Ruoli;Stato fornitore', 'SEED-S1;;potenziale', 'SD311-IMP;cliente;']), { companyId: companyA })
     const moveRows = await rowsOf('buyer', moves.id)
-    expect(errorsOf(moveRows, 2)).toEqual([{ column: 'supplierStatus', message: expect.stringContaining('on hold is not made a prospect') }])
-    expect(errorsOf(moveRows, 3)).toEqual([{ column: 'roles', message: expect.stringContaining('keeps a supplier, subcontractor or carrier role') }])
+    expect(errorsOf(moveRows, 2)).toEqual([{ column: 'supplierStatus', message: expect.stringContaining('on hold is not made a prospect'), words: { en: 'A supplier that is on hold is not made a prospect: approved, approved with conditions, blocked, inactive only.', it: 'Il fornitore non può passare a questo stato da quello di ora: scegli uno di quelli offerti.' } }])
+    expect(errorsOf(moveRows, 3)).toEqual([{ column: 'roles', message: expect.stringContaining('keeps a supplier, subcontractor or carrier role'), words: { en: 'Accessori Esempio S.r.l. has a supplier status (approved with conditions): it keeps a supplier, subcontractor or carrier role. Set its supplier status to inactive instead.', it: 'Accessori Esempio S.r.l. ha uno stato da fornitore: tiene il ruolo di fornitore, terzista o corriere. Metti invece il suo stato su «non attivo».' } }])
   })
 
   it('refuses the Supplier status column for a person without purchasing.suppliers.status', async () => {

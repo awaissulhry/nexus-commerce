@@ -220,7 +220,7 @@ describe('the BOM import (PRD-090)', () => {
     expect(rows.map((row) => [row.rowNumber, row.action])).toEqual([[2, 'UPDATE'], [3, 'CREATE'], [4, 'ERROR'], [5, 'ERROR'], [6, 'ERROR'], [7, 'ERROR']])
     expect(rows[0]).toMatchObject({ before: { wastagePct: '12', sizes: '50=43;52=45;54=47.5' }, after: { wastagePct: '15', sizes: '50=44;52=45;54=47.5' } })
     expect(rows[2]!.errors).toEqual([{ column: 'colour', message: 'SEED-LIN-200 has no colour ZZZ.', words: { en: 'SEED-LIN-200 has no colour ZZZ.', it: 'SEED-LIN-200 non ha il colore ZZZ.' } }])
-    expect(rows[3]!.errors).toEqual([{ column: 'style', message: 'No style SEED-XXX.' }])
+    expect(rows[3]!.errors).toEqual([{ column: 'style', message: 'No style SEED-XXX.', words: { en: 'No style SEED-XXX.', it: 'Il modello SEED-XXX non c’è.' } }])
     expect(rows[4]!.errors).toEqual([{ column: 'qty', message: 'A size-dependent line takes its quantity per size: send sizes.', words: { en: 'A size-dependent line takes its quantity per size: send sizes.', it: 'Una riga che cambia con la taglia ha una quantità per ogni taglia: scrivile.' } }])
     expect(rows[5]!.errors).toEqual([{ column: 'supplier', message: 'This party is not a supplier.', words: { en: 'This party is not a supplier.', it: 'Questo non è un fornitore: prima dagli il ruolo di fornitore.' } }])
 
@@ -263,7 +263,7 @@ describe('the BOM import (PRD-090)', () => {
     const sheet = csv([HEADER, 'SEED-JKT-01;20;;2;;;;;;;;;'])
     const companyJob = await upload('developer', 'product.bom', sheet, { companyId: companyA })
     expect(companyJob).toMatchObject({ status: 'PLANNED', errorCount: 1 })
-    expect((await rowsOf('developer', companyJob.id))[0]!.errors).toEqual([{ column: 'style', message: 'Style SEED-JKT-01 is made by every company: import its BOM with a job for every company.' }])
+    expect((await rowsOf('developer', companyJob.id))[0]!.errors).toEqual([{ column: 'style', message: 'Style SEED-JKT-01 is made by every company: import its BOM with a job for every company.', words: { en: 'Style SEED-JKT-01 is made by every company: import its BOM with a job for every company.', it: 'Il modello SEED-JKT-01 è di tutte le società: importa la sua distinta con un lavoro per tutte.' } }])
     // A person over one company starts no job for every company.
     expect((await start('companyOne', 'product.bom', sheet)).statusCode).toBeGreaterThanOrEqual(400)
 
@@ -271,7 +271,7 @@ describe('the BOM import (PRD-090)', () => {
     expect((await call('developer', 'POST', `${bomUrl.replace(/\/bom$/, '')}/release`, { version: bom.revision.version })).statusCode).toBe(200)
     const frozen = await upload('developer', 'product.bom', sheet)
     expect((await rowsOf('developer', frozen.id))[0]!.errors).toEqual([
-      { column: 'style', message: 'Style SEED-JKT-01 has no draft version (a released version is frozen): start one, or copy the released one, before importing its BOM.' },
+      { column: 'style', message: 'Style SEED-JKT-01 has no draft version (a released version is frozen): start one, or copy the released one, before importing its BOM.', words: { en: 'Style SEED-JKT-01 has no draft version (a released version is frozen): start one, or copy the released one, before importing its BOM.', it: 'Il modello SEED-JKT-01 non ha una bozza (una versione rilasciata non cambia): prima iniziane una, o copia quella rilasciata.' } },
     ])
     // A released revision still exports.
     expect((await call('viewer', 'GET', `${bomUrl}/export?format=csv`)).statusCode).toBe(200)

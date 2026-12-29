@@ -68,7 +68,7 @@ export const locationsImporter = defineImporter({
     if (typeof values.code === 'string' && !LOCATION_CODE.test(values.code)) {
       issues.push({ column: 'code', ...inWords('Expected upper-case letters, digits, dots, dashes or underscores.', 'Qui vanno lettere maiuscole, cifre, punti, trattini o trattini bassi.') })
     }
-    if (values.parent !== undefined && values.parent === values.code) issues.push({ column: 'parent', ...inWords('A location does not sit inside itself.', 'Un posto non sta dentro se stesso.') })
+    if (values.parent !== undefined && values.parent === values.code) issues.push({ column: 'parent', ...inWords('A location does not sit inside itself.', 'Un’ubicazione non sta dentro se stessa.') })
     return issues
   },
   plan: (values, existing) => planLocationRow(values, existing),
@@ -82,10 +82,10 @@ export function planLocationRow(values: RowValues, existing: ExistingRecord | nu
   const refused = (column: string, message: string, it: string | undefined): RowPlan => ({ action: 'ERROR', errors: [{ column, ...(it === undefined ? { message } : inWords(message, it)) }] })
   const kind = values.kind ?? existing?.values.kind ?? null
   if (existing === null) {
-    if (kind === 'SUBCONTRACTOR' && values.workshop === undefined) return refused('workshop', "A Subcontractor location is our stock at one workshop: name it (the subcontractor's party code).", 'Un posto di tipo Subcontractor è la nostra merce in un laboratorio: scrivi quale (il codice del terzista).')
+    if (kind === 'SUBCONTRACTOR' && values.workshop === undefined) return refused('workshop', "A Subcontractor location is our stock at one workshop: name it (the subcontractor's party code).", 'Un’ubicazione di tipo Subcontractor è la nostra merce da un terzista: scrivi quale (il codice del terzista).')
     // W2b-5 (B-W2b-277, schema wave 36; B-W2b-289): a CUSTOMER location (our stock at a customer or brand) names its party in
     // the same column; the export writes it, so the re-import keeps it UNCHANGED.
-    if (kind === 'CUSTOMER' && values.workshop === undefined) return refused('workshop', "A Customer location is our stock at one customer or brand: name it (the customer's party code).", 'Un posto di tipo Customer è la nostra merce da un cliente o un marchio: scrivi quale (il codice del cliente).')
+    if (kind === 'CUSTOMER' && values.workshop === undefined) return refused('workshop', "A Customer location is our stock at one customer or brand: name it (the customer's party code).", 'Un’ubicazione di tipo Customer è la nostra merce da un cliente o un marchio: scrivi quale (il codice del cliente).')
   } else {
     const change = values.kind === undefined ? [] : kindChangeProblems(String(existing.values.kind), String(values.kind))
     if (change.length > 0) return refused('kind', change[0]!.message, change[0]!.words?.it)
@@ -93,16 +93,16 @@ export function planLocationRow(values: RowValues, existing: ExistingRecord | nu
     const fixed = values.kind === undefined || values.kind === existing.values.kind ? [] : retypeProblems(String(existing.values.kind) as LocationKind, String(values.kind) as LocationKind, { hasParent: false, children: 0 })
     if (fixed.length > 0) return refused('kind', fixed[0]!.message, fixed[0]!.words?.it)
     if (values.workshop !== undefined && kind === 'SUBCONTRACTOR' && values.workshop !== existing.values.workshop) {
-      return refused('workshop', `This workshop location stays ${String(existing.values.workshop ?? 'without a workshop')}'s (its workshop never changes): make a new location for another workshop.`, `Questo posto resta di ${String(existing.values.workshop ?? 'nessun laboratorio')} (il suo laboratorio non cambia): per un altro laboratorio fai un posto nuovo.`)
+      return refused('workshop', `This workshop location stays ${String(existing.values.workshop ?? 'without a workshop')}'s (its workshop never changes): make a new location for another workshop.`, `Questa ubicazione resta di ${String(existing.values.workshop ?? 'nessun terzista')} (il suo terzista non cambia): per un altro terzista fanne una nuova.`)
     }
     if (values.workshop !== undefined && kind === 'CUSTOMER' && values.workshop !== existing.values.workshop) {
-      return refused('workshop', `This customer location stays ${String(existing.values.workshop ?? 'without a party')}'s (its party never changes): make a new location for another customer.`, `Questo posto resta di ${String(existing.values.workshop ?? 'nessun cliente')} (il suo cliente non cambia): per un altro cliente fai un posto nuovo.`)
+      return refused('workshop', `This customer location stays ${String(existing.values.workshop ?? 'without a party')}'s (its party never changes): make a new location for another customer.`, `Questa ubicazione resta di ${String(existing.values.workshop ?? 'nessun cliente')} (il suo cliente non cambia): per un altro cliente fanne una nuova.`)
     }
   }
   // B-W2b-289: a customer's or transit place sits at the top of the site's tree.
   if (typeof kind === 'string' && kind in LOCATION_KIND_PROFILES && LOCATION_KIND_PROFILES[kind as LocationKind].atTop && values.parent !== undefined && values.parent !== null) {
-    return refused('parent', 'A Customer or Transit location sits at the top of the site: leave the parent blank.', 'Un posto di tipo Customer o Transit sta in cima alla sede: lascia vuoto il posto che lo contiene.')
+    return refused('parent', 'A Customer or Transit location sits at the top of the site: leave the parent blank.', 'Un’ubicazione di tipo Customer o Transit sta in cima alla sede: lascia vuota quella che la contiene.')
   }
-  if (values.workshop !== undefined && kind !== 'SUBCONTRACTOR' && kind !== 'CUSTOMER') return refused('workshop', 'Only a Subcontractor location names a workshop (and a Customer location its customer): leave the cell blank.', 'Solo un posto di tipo Subcontractor ha un laboratorio (e una di tipo Customer il suo cliente): lascia vuota la cella.')
+  if (values.workshop !== undefined && kind !== 'SUBCONTRACTOR' && kind !== 'CUSTOMER') return refused('workshop', 'Only a Subcontractor location names a workshop (and a Customer location its customer): leave the cell blank.', 'Solo un’ubicazione di tipo Subcontractor ha un terzista (e una di tipo Customer il suo cliente): lascia vuota la cella.')
   return diffPlan(locationsImporter, values, existing)
 }
