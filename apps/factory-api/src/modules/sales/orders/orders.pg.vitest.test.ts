@@ -328,7 +328,8 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     const wall = (permissions: Permission[], companies: Grant['companies'], parties: Grant['parties']) => yesRowsOf([grant(permissions, companies, parties)])
     expect(await wall(['quotes.view', 'orders.manage'], [companyA], [P1])).toHaveLength(1)
     for (const outside of [wall(['quotes.view', 'orders.manage'], [companyB], 'all'), wall(['quotes.view', 'orders.manage'], 'all', [P3]), wall(['quotes.view', 'orders.view'], 'all', 'all'), wall(['orders.view', 'orders.manage'], 'all', 'all')]) expect(await outside).toEqual([])
-    // One bell to the same people, at the yes, also for who follows the quote; told again, nothing new.
+    // One bell to the same people, at the yes, also for who follows the quote (this one word, not "it changed"); told again, nothing new.
+    await admin(`INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) SELECT $1, "tenantId", 'Quote', $2, id, 'MENTIONED' FROM "User" WHERE email = 'olga.orders@seed-a.example.com' ON CONFLICT DO NOTHING`, [newId(), waiting.quoteId])
     await tell('quote.accepted', waiting.quoteId)
     await tell('quote.accepted', waiting.quoteId)
     const bells = () => admin<{ email: string; key: string; done: boolean; params: Json }>(`SELECT u.email, n."messageKey" AS key, n."doneAt" IS NOT NULL AS done, n.params FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE n."recordId" = $1 AND n."eventType" = 'quote.accepted' ORDER BY u.email`, [waiting.quoteId])

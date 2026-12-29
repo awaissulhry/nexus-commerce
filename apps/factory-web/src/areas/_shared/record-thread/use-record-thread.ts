@@ -70,7 +70,7 @@ import { emptyBox, nothingInBox, readerOfDoor, untouchedStart } from './state' /
 import { onFloorStart, takeFloorStart, type AskToAnswer } from '../../../lib/record-frame/chat-start'
 // B-TH-229: the person's own read mark (B-TH-027).
 import { markThreadRead } from './api'
-import { readMarker } from './state'
+import { readMarker, toTellAgain } from './state'
 // B-TH-286: pins (B-TH-091).
 import { pinMessage, readPins, unpinMessage, type ApiPin } from './api'
 import { pinRefusalKey } from './state'
@@ -389,6 +389,11 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         void loadPins()
       }
       if (orderMadeHere(change, key)) void loadThread()
+      // Two messages in one moment: "seen" may arrive before what tells of the first one is made. Said once more when a notification comes.
+      if (change.type === 'notification.created') {
+        const again = toTellAgain(toldNamed.current, Date.now())
+        if (again.length > 0) void markThreadRead(api, key, again.at(-1)!, again).catch(() => undefined)
+      }
       for (const part of liveParts(change, key)) {
         if (part === 'thread') {
           void loadThread()
@@ -1244,7 +1249,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }, [marker, server.reading?.lastReadMessageId, server.messages])
   // What names this person and stood on their screen is done in their bell and on Today: told once for each, whether the mark moves with it or not (they
   // may have scrolled up to it), and told again when the call failed.
-  const toldNamed = useRef(new Set<string>())
+  const toldNamed = useRef(new Map<string, number>())
   const me = session.user.id
   const onSeen = useCallback(
     (messageId: string, onScreen: readonly string[] = []) => {
@@ -1254,7 +1259,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       const newest = own(messageId)
       const named = onScreen.filter((id) => !toldNamed.current.has(id) && own(id)?.mentions?.includes(me))
       if (named.length > 0) {
-        for (const id of named) toldNamed.current.add(id)
+        for (const id of named) toldNamed.current.set(id, Date.now())
         const upTo = newest ?? own(named.at(-1)!)!
         void markThreadRead(api, key, upTo.id, named)
           .then((reading) => setServer((current) => (current.status === 'ready' ? { ...current, reading } : current)))

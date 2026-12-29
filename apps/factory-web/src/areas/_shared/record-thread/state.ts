@@ -387,3 +387,7 @@ export function readerOfDoor(record: { readonly type: string }, message: { reado
   if (onFloor) return message.floor?.open === false ? 'office' : 'floor'
   return kind === 'note' || kind === 'floor' ? 'office' : null
 }
+
+/** Messages naming the reader that were told as seen less than a minute ago: the notice of one may be made only now. */
+export const TELL_AGAIN_MS = 60_000
+export const toTellAgain = (told: ReadonlyMap<string, number>, now: number): string[] => [...told].filter(([, at]) => now - at < TELL_AGAIN_MS).map(([id]) => id)
