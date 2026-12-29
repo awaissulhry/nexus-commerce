@@ -175,6 +175,7 @@
     "waterfall": "How line {line} is priced",
     "mismatch": "The steps add up to {total}; the line says {given}.",
     "noSteps": "Priced at {price} by hand, without a waterfall: re-price it to see how a price is reached.",
+    "measured": "Made to measure: the price list counts it like one of its sizes. An extra for the measures is not in it.",
     "noStepsList": "Priced at {price} without a waterfall: re-price it from the list to see the list price, its break and its surcharges.",
     "stepsProblem": "The stored steps no longer add up to the line's price: re-price it.",
     "bySize": "Price by size: what each size adds",
