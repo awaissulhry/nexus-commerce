@@ -111,12 +111,6 @@ export const NONE_ASKED_WORDS: Words = Object.freeze({ it: 'Non è stato chiesto
 /** A refusal of one order that carries no words of its own (never names another customer). */
 export const NOT_ASKED_WORDS: Words = Object.freeze({ it: 'Non è stato possibile chiederlo per questo ordine.', en: 'This could not be asked for this order.' })
 
-/** The words of a refusal that came back in one language only (a rule's message): the same text in both. */
-export const wordsOfMessage = (message: string): Words => {
-  const text = message.trim()
-  return text === '' ? NOT_ASKED_WORDS : { it: text, en: text }
-}
-
 /** Undo of a batch: what happens to each of its requests (withdrawn now, or left as it is and why). */
 export const WITHDRAW_OUTCOMES = ['WITHDRAWN', 'ANSWERED', 'ALREADY', 'COUNTERED'] as const
 export type WithdrawOutcome = (typeof WITHDRAW_OUTCOMES)[number]

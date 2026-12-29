@@ -53,7 +53,7 @@ import { readPeople, type PersonRow } from './store'
 import { gridFieldsOf } from './store' // s2-grid
 import { layoutView } from './grid-schemas' // s2-grid
 // B-CP-077: the accept's line map (a described or made-to-measure line made into style lines), its checks, the logos' carry.
-import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, saidOf, type Issue } from '@nexus/factory-domain/core/errors'
 import { ACCEPT_WORDS, acceptPlanOf, completeLine, lineMapOf, orderFullProblem, type AcceptLineFacts, type AcceptLineMapEntry, type AcceptMapEntry, type AcceptPlan, type PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/office'
 import type { CommandTx } from '../../../core/command'
 import { processFiles, type FilesRuntime } from '../../../platform/files/service'
@@ -762,7 +762,7 @@ async function checkMapped(tx: CommandTx, row: Pick<RequestRow, 'companyId' | 'p
       if (target && !madeToMeasure) for (const ask of line.sizes) if (!target.grid.range.includes(ask.size) || !target.grid.offered.has(ask.size)) issues.push({ path: `${line.at}/sizes`, ...inWords(`Size ${sizeShown(ask.size)} is not offered for ${target.style.code} in this colourway.`, `La taglia ${sizeShown(ask.size)} non c’è per ${target.style.code} in questo colore.`) })
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error
-      issues.push(...(error.issues && error.issues.length > 0 ? error.issues : [{ path: line.at, message: error.message }]))
+      issues.push(...(error.issues && error.issues.length > 0 ? error.issues : [{ path: line.at, ...saidOf(error) }]))
     }
   }
   // s2-lines-tabs (the brand wall): a colour the Confirm added for another customer is never this one's.

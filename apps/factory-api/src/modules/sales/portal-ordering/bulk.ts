@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidInBoth } from '../../../core/said-to'
 import { BULK_MAX, BULK_WORDS, type BulkWords } from '@nexus/factory-domain/sales/portal-ordering/bulk'
 import { processFiles } from '../../../platform/files/service'
 import { discardDraftWithFiles } from './draft-files'
@@ -30,12 +31,12 @@ export interface BulkResult {
   readonly words: BulkWords | null
 }
 
-/** A refusal in both languages: the fixed words of the common kinds, else the command's own words (the person's language) in both. */
+/** A refusal in both languages: the fixed words of the common kinds, else the command's own. */
 function wordsOf(error: DomainError): BulkWords {
   if (error instanceof NotFoundError) return BULK_WORDS.NOT_FOUND
   if (error instanceof ForbiddenError && error.message === 'You may not do this.') return BULK_WORDS.FORBIDDEN
   if (error instanceof ConflictError && /version/i.test(error.message)) return BULK_WORDS.STALE
-  return { en: error.message, it: error.message }
+  return saidInBoth(error)
 }
 
 /** One command for each order, one answer for each: an order that cannot go never stops the others. */
