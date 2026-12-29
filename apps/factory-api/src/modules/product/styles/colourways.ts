@@ -5,6 +5,7 @@ import { colourwayCodeChangeRefusal, colourwayMachine, colourwayProblems, colour
 import type { ColourwayBody, StyleView, UpdateColourwayBody } from '@nexus/factory-domain/product/styles/contracts'
 import { followPlan } from '@nexus/factory-domain/product/styles/matrix'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
+import { namesAgain } from '../commerce-import/take-back'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { applyMatrixPlan, emitSkus } from './skus'
 import {
@@ -156,6 +157,7 @@ export async function updateColourway(caller: CommandCaller, styleId: string, co
     tools.audit({ recordType: 'Colourway', recordId: colourwayId, companyId: style.companyId, before: shape(current), after })
     recordOnStyle(tools, style, colourwayId, { before: { id: colourwayId, ...shape(current) }, after: { id: colourwayId, ...after } })
     if (move) await followColourways(tools, style, before)
+    if (move === 'ACTIVE') await namesAgain(tools, styleId)
     return styleViewInTx(tools, styleId)
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError('The style has a colourway with this code already.')

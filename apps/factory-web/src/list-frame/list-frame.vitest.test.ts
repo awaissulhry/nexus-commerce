@@ -21,10 +21,10 @@ import { ACTIVE_KEYS, ACTIVE_ROW_CLASS, focusReported, isNewTabKey, POINTER_FOCU
 const ids = ['a', 'b', 'c', 'd', 'e']
 
 describe('the right edge of a list (Owner 2026-12-24)', () => {
-  it('rows are ticked and the line is too short: every act keeps its words and the bar takes a second line', () => {
-    const css = readFileSync(new URL('./list-frame.css', import.meta.url), 'utf8')
-    const bar = ".fw-list .nds-grid-card > .nds-toolbar > .nds-grid-selbar[data-fit~='icons']"
-    expect(css).toMatch(new RegExp(`${bar.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{\\s*flex: 1 1 100%;\\s*flex-wrap: wrap;`))
+  it('rows are ticked and the line is too short: every act keeps its words and the bar takes a second line, on every page', () => {
+    const css = readFileSync(new URL('../shell/base.css', import.meta.url), 'utf8')
+    const bar = ".nds-grid-selbar.nds-grid-selbar[data-fit~='icons']"
+    expect(css).toContain(`${bar} {\n  flex-wrap: wrap;`)
     expect(css).toContain(`${bar} .nds-grid-selbar-lbl {\n  display: inline;`)
     // What the design system does alone there: only the pictures stay. When that goes, so can this.
     expect(readFileSync(new URL('../../../../packages/ui/src/grid/theme/grid.css', import.meta.url), 'utf8')).toContain('.nds-grid-selbar[data-fit~="icons"] .nds-grid-selbar-lbl { display: none; }')

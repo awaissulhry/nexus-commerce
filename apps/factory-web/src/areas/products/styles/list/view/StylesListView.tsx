@@ -16,7 +16,7 @@ import { EmptyStart } from '../../../../../lib/empty/EmptyStart'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { ProductRow, StyleRow } from '../../api'
 import { decimalText } from '../../model'
-import { agreedText, askedOf, CHIP_VIEWS, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, waitsForWord, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
+import { agreedText, askedOf, CHIP_VIEWS, familyWords, marginHintKey, pictureSrcOf, productColumns, protectionWords, waitsForAnswer, waitsForWord, revisionWords, sizesWords, thingsBefore, typeChoiceOf, typeWords, STYLE_BAR, withTypeChoice, type ListWords, type ProductColumn, type StylesListActions, type StylesListViewModel } from '../list-model'
 import { usePhoneList } from '../use-phone'
 // N33: the filter bar above the table and the phone's cards.
 import { SAY_PROTECTION_MAX } from '@nexus/factory-domain/product/styles/say-protection'
@@ -90,7 +90,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   const recordHref = useCallback((row: StyleRow) => `${model.prefix}/products/styles/${row.id}`, [model.prefix])
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const archived = picked.filter((row) => row.status === 'ARCHIVED').length
-  const notSaid = picked.filter((row) => !row.protectionSaid && row.status !== 'ARCHIVED')
+  const notSaid = picked.filter(waitsForAnswer)
   // owb-pd4 (S4 settle 6): a new product — product.styles.manage, or the designer's right (product.drafts.edit).
   const mayCreate = model.can.manage || model.can.draftsEdit
   // owr-s4-f11 (walk W15; prototype prod.js `mayProdEdit`: the designer and the owner): who may not make one sees no "New product…" and no key.

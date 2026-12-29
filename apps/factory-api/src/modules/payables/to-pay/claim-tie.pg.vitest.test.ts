@@ -121,20 +121,25 @@ const clean = async () => {
 beforeEach(clean)
 
 /**
- * `first` begins first and waits for its turn: the row of this invoice is held, as a press holds it; `then` begins later and is through before it. So the press that came
- * first has the earlier time and is the last one to be written.
+ * Two presses at once, in this order: the row of the invoice is held until both stand and wait for it, as every press on a credit note for a claim it kept back does.
+ * So nobody overtakes: the one that came first is through first.
  */
-async function overtaken<T>(heldId: string, first: () => Promise<T>, then: () => Promise<unknown>): Promise<T> {
+async function oneAfterTheOther<A, B>(heldId: string, first: () => Promise<A>, second: () => Promise<B>): Promise<[A, B]> {
+  const waiting = async (count: number) => {
+    for (let look = 0; look < 200 && (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n < count; look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+  }
   await admin('BEGIN')
-  await admin('SELECT id FROM "SupplierInvoice" WHERE id = $1 FOR NO KEY UPDATE', [heldId])
-  const early = first()
-  for (let look = 0; look < 200 && (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n === 0; look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+  let both: [Promise<A>, Promise<B>]
   try {
-    await then()
+    await admin('SELECT id FROM "SupplierInvoice" WHERE id = $1 FOR UPDATE', [heldId])
+    const early = first()
+    await waiting(1)
+    both = [early, second()]
+    await waiting(2)
   } finally {
     await admin('COMMIT')
   }
-  return early
+  return Promise.all(both)
 }
 
 const seen = new Set<string>()
@@ -373,19 +378,34 @@ describe('the database holds it too', () => {
   })
 })
 
-describe('two presses that cross: the one that began first is written last', () => {
-  it('one credit note is not for the claim, another one is: what was kept back is settled with the second', async () => {
+describe('two presses that cross', () => {
+  /** A payment less a claim, a credit note said to be for it, and a second one that really is. */
+  const world = async () => {
     const [invoice, claim] = [await newInvoice(), await newClaim()]
     await pay(invoice.id, { lessClaims: [claim] })
     const [wrong, right] = [await newCredit(GROSS), await newCredit(GROSS)]
-    const tie = async (credit: string) => ok('bruno', 'POST', `/payables/invoices/${credit}/settle-claim`, { version: await version(credit), claimId: claim })
-    await tie(wrong)
-    await overtaken(right, () => tie(right), () => notFor(wrong, claim, 'bruno'))
+    await ok('bruno', 'POST', `/payables/invoices/${wrong}/settle-claim`, { version: await version(wrong), claimId: claim })
+    const [a, b] = [await version(wrong), await version(right)]
+    const press = (credit: string, url: string, at: number, who: string) => app.inject({ method: 'POST', url: `/payables/invoices/${credit}/${url}`, headers: { 'x-test-session': who, 'idempotency-key': `cross-${newId()}` }, payload: { version: at, claimId: claim } })
+    return { invoice, claim, wrong, right, away: () => press(wrong, 'not-for-claim', a, 'bruno'), tie: () => press(right, 'settle-claim', b, 'olga') }
+  }
+
+  it('one credit note is not for the claim, then another one is: what was kept back is settled with the second', async () => {
+    const { invoice, claim, wrong, right, away, tie } = await world()
+    const answers = await oneAfterTheOther(invoice.id, away, tie)
+    expect(answers.map((answer) => answer.statusCode), answers[1].body).toEqual([200, 200])
     expect([await kept(claim), await out(invoice.id)]).toEqual([undefined, invoice.amount - GROSS])
     expect([(await stands(wrong)).status, await stands(right)]).toEqual(['APPROVED', { status: 'PAID', day: TODAY, of: invoice.id }])
     // It goes back as itself: the first one is no part of it any more.
     await notFor(right, claim, 'bruno')
     expect(await kept(claim)).toMatchObject({ state: 'WAITS', open: GROSS, credit: null })
+  })
+
+  it('the other one came first, while the claim had its credit note: it is told so, and what was kept back waits again', async () => {
+    const { invoice, claim, right, away, tie } = await world()
+    const [told, gone] = await oneAfterTheOther(invoice.id, tie, away)
+    expect([told.statusCode >= 400, told.statusCode < 500, gone.statusCode], told.body).toEqual([true, true, 200])
+    expect([(await kept(claim))?.open, (await stands(right)).status, await out(invoice.id)]).toEqual([GROSS, 'APPROVED', invoice.amount - GROSS])
   })
 
   it('the same by chance, fifty times, each side first in turn: the claim has one credit note at most, and the sums are right', async () => {

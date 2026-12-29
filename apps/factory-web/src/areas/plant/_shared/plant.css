@@ -377,16 +377,6 @@ p.fw-pl-hint[role='status'] {
   }
 }
 
-/* The window of a request has many buttons beside its name: where there is no room for both, the buttons stand below it. */
-@media (min-width: 720px) and (max-width: 1279px) {
-  .nds-modal.detail:has(.fw-pl-detail) > .nds-modal-h {
-    flex-wrap: wrap;
-  }
-  .nds-modal.detail:has(.fw-pl-detail) > .nds-modal-h > .nds-modal-hl {
-    flex: 1 1 100%;
-  }
-}
-
 /* A long sentence in a tag of a narrow card goes on a second line. */
 .fw-pl-detail .nds-tag {
   max-width: 100%;

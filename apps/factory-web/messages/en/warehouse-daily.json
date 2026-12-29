@@ -80,6 +80,7 @@
     "intro": "Each hide is reserved whole: no other work order can count on it, and it is issued only to this one.",
     "workOrder": "Work order",
     "search": "Find a work order by number, batch or style",
+    "searchAll": "Find a work order by number, batch or style",
     "searching": "Looking for open work orders…",
     "noneFound": "No open work order matches.",
     "workOrdersFailed": "The work orders could not be read. Try again.",

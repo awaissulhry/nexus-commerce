@@ -1,4 +1,5 @@
 import { defineHandler, type EventHandler } from '../../../../platform/outbox/dispatch'
+import { tendCaller } from './caller'
 import { tendAlarm } from './engine'
 
 /**
@@ -16,6 +17,22 @@ export function callRingHandler(): EventHandler {
       // Its own sign that the phones rang.
       if (payload.change === 'RANG') return
       await tendAlarm(caller, payload.callId, { attempt, ...(log ? { log } : {}) })
+    },
+  })
+}
+
+/**
+ * The own phone of who called (./caller.ts): somebody arrived, or the call was closed, after it had rung because nobody came. That it rings is the clock's
+ * (./again.ts); a job of its own, so neither holds up the other.
+ */
+export function callerRingHandler(): EventHandler {
+  return defineHandler({
+    name: 'production.ringCallerPhone',
+    events: ['help_call.answered', 'help_call.changed'],
+    async handle(event, { caller, log }) {
+      const payload = event.payload as { readonly callId: string; readonly change?: string }
+      if (payload.change === 'RANG') return
+      await tendCaller(caller, payload.callId, log ? { log } : {})
     },
   })
 }

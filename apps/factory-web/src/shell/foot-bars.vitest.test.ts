@@ -18,6 +18,7 @@ const OTHER_FOOT: Readonly<Record<string, string>> = {
   'box/box.css .fw-boxpage-foot': 'the page behind the code of a box: no menu',
   'lib/chat-panel/chat-panel.css .fw-cp.is-over, .fw-cp.is-phone': 'the open chat lies over the menu',
   'lib/chat-panel/delete/delete.css .fw-cp-toast': 'said in the open chat, which lies over the menu',
+  'shell/base.css html[data-words': 'the line about a new version measures what stands at the foot itself (lib/new-version/foot.ts)',
   'lib/lines-grid/lines-grid.css .fw-lg-listpanel': 'the last row of a list that scrolls by itself',
 }
 
@@ -36,7 +37,11 @@ function rulesOf(file: string, css: string): Rule[] {
 
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map((file) => file.replaceAll('\\', '/')).filter((file) => file.endsWith('.css') && !file.startsWith('floor/')) // the floor's frame ends over its own bar
 const rules = files.flatMap((file) => rulesOf(file, readFileSync(`${SRC}${file}`, 'utf8')))
-const sticks = (rule: Rule): boolean => /^(sticky|fixed)$/.test(rule.position ?? '') || rules.some((other) => other.file === rule.file && other.selector === rule.selector && /^(sticky|fixed)$/.test(other.position ?? ''))
+/** The classes of what a selector is about, the last part of it: `.page .bar:hover` is about `.bar`. */
+const about = (selector: string): string[] => selector.replace(/\[[^\]]*\]/g, '').split(',').flatMap((one) => one.trim().split(/[\s>+~]+/).at(-1)!.match(/\.[\w-]+/g) ?? [])
+const held = new Set(rules.filter((rule) => /^(sticky|fixed)$/.test(rule.position ?? '')).flatMap((rule) => about(rule.selector)))
+/** Said in the rule itself, or in any other rule about the same thing, in any stylesheet. */
+const sticks = (rule: Rule): boolean => (rule.position ? /^(sticky|fixed)$/.test(rule.position) : about(rule.selector).some((name) => held.has(name)))
 const atFoot = rules.filter((rule) => rule.bottom !== null && rule.bottom !== 'auto' && sticks(rule))
 const allowed = (rule: Rule): boolean => Object.keys(OTHER_FOOT).some((key) => `${rule.file} ${rule.selector}`.startsWith(key))
 
@@ -44,6 +49,12 @@ describe('a bar at the foot of a page stands over the phone\'s menu', () => {
   it('every one takes the shell\'s measure', () => {
     expect(atFoot.length).toBeGreaterThan(15)
     expect(atFoot.filter((rule) => !rule.bottom!.includes(MEASURE) && !allowed(rule)).map((rule) => `${rule.file}: ${rule.selector} { bottom: ${rule.bottom} }`)).toEqual([])
+  })
+
+  it('finds a bar whose place is said in one rule and whose edge in another', () => {
+    expect(about("[dir='rtl'] .page .bar:hover, .other > .foot.is-on")).toEqual(['.bar', '.foot', '.is-on'])
+    expect(sticks({ file: 'made/up.css', selector: '.page .fw-made-bar', position: null, bottom: '0' })).toBe(true)
+    expect(sticks({ file: 'made/up.css', selector: '.fw-made-bar', position: 'static', bottom: '0' })).toBe(false)
   })
 
   it('no exception is left over', () => {
@@ -56,8 +67,9 @@ describe('a bar at the foot of a page stands over the phone\'s menu', () => {
     expect(base).toContain('--fw-foot-bar: calc(var(--nds-space-48) + var(--nds-space-8) + 1px);')
     expect(readFileSync(new URL('../../../../packages/ui/src/patterns/PortalActionBar/portalActionBar.css', import.meta.url), 'utf8')).toContain('bottom: calc(var(--nds-space-48) + var(--nds-space-8) + 1px + env(safe-area-inset-bottom));')
     expect(of('.nds-actionbar.nds-actionbar')[0]?.bottom).toContain(MEASURE)
-    // The field one types in comes to stand over them, also when the keyboard takes half the screen.
-    expect(base).toMatch(/scroll-padding-block-end: calc\(var\(--fw-foot-bar, 0px\) \+ var\(--fw-foot-act, 0px\) \+ 10rem/)
-    expect(base).toMatch(/\.nds-modal,\s*\.nds-drawer,\s*\.fw-window \{\s*--fw-foot-bar: 0px;\s*--fw-foot-act: 0px;/)
+    // The focus comes to stand over the bars; only what one types in keeps the room of a bar with Save too. For a button the page would jump when its window closes.
+    expect(base).toMatch(/\.fw-ppage \{\s*scroll-padding-block-end: calc\(var\(--fw-foot-bar, 0px\) \+ var\(--fw-foot-act, 0px\) \+ env\(safe-area-inset-bottom\)\);/)
+    expect(base).toMatch(/:is\(textarea, [^{]*\{\s*scroll-margin-block-end: 10rem;/)
+    expect(base).toMatch(/\.nds-modal,\s*\.nds-drawer,\s*\.nds-drawer-dock,\s*\.fw-window \{\s*--fw-foot-bar: 0px;\s*--fw-foot-act: 0px;/)
   })
 })

@@ -1,10 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ApiClient } from '../../lib/api/client'
 import { browserFacts, browserPush, onPushShown, subscribe, unsubscribe } from '../../lib/push/browser'
 import { useFloor } from '../FloorApp'
 import { readAlarm, tellAlarm, testAlarm, turnAlarmOn, type PhoneAlarm } from './api'
-import { standingOf, TEST_WAIT_MS, tellsOf, tileOf, type AlarmStanding, type AlarmStep, type PhoneFacts } from './model'
+import { ringsFor, standingOf, TEST_WAIT_MS, tellsOf, tileOf, type AlarmStanding, type AlarmStep, type PhoneFacts, type RingsFor } from './model'
 
 export const phoneFacts = (): PhoneFacts => ({ browser: browserPush(browserFacts()), permission: typeof Notification === 'undefined' ? null : Notification.permission })
 
@@ -29,6 +30,7 @@ export interface Alarm {
   /** Null: still reading, or it could not be read. */
   readonly standing: AlarmStanding | null
   readonly step: AlarmStep
+  readonly rings: RingsFor
   readonly turnOn: () => void
   readonly ringAgain: () => void
   readonly noSound: () => void
@@ -44,7 +46,11 @@ export interface Alarm {
  * the phone rings at once. "It came" is the phone's own word: the page hears it from its worker, or reads that the office heard it.
  */
 export function useAlarm(on: boolean): Alarm {
-  const { api, sessionEnded } = useFloor()
+  return useAlarmOf(useFloor(), on)
+}
+
+/** The same outside the pages: the floor app itself (./use-ask.tsx). */
+export function useAlarmOf({ api, sessionEnded }: { readonly api: ApiClient; readonly sessionEnded: () => void }, on: boolean): Alarm {
   const [phone, setPhone] = useState<PhoneAlarm | null | undefined>(undefined)
   const [facts, setFacts] = useState<PhoneFacts>({ browser: 'unsupported', permission: null })
   const [step, setStep] = useState<AlarmStep>({ kind: 'standing' })
@@ -133,6 +139,7 @@ export function useAlarm(on: boolean): Alarm {
   return {
     standing: phone === undefined ? null : standingOf(phone, facts),
     step,
+    rings: ringsFor(phone ?? null),
     turnOn: () => void turnOn(),
     ringAgain: () => void ring(() => testAlarm(api)),
     noSound: () => setStep({ kind: 'noSound' }),

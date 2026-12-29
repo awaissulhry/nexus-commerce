@@ -23,6 +23,8 @@ import type { OpenedCall } from '../../alarm/api'
 import { isTheBigOne } from '../../alarm/model'
 import type { AloneNotice } from '../../alarm/use-alone'
 import { AloneNoticeCard } from '../../alarm/view/AloneNoticeCard'
+import { AskCard } from '../../alarm/view/AskCard'
+import { NumberLine } from '../../calls/view/NumberLine'
 import { OpenedLine } from '../../alarm/view/OpenedLine'
 import type { CallForMe, OwnClosed, OwnHurt } from '../../calls/api'
 import { waitingOf, type Cards, type CardWord, type SentAnswers } from '../../calls/model'
@@ -90,6 +92,10 @@ export interface FrameModel {
   moveHeld?: boolean
   /** With it, or after it when the page was Help: the number and the red button, right here (calls/view/HurtHere). */
   hurtHere?: HurtHereModel | null
+  /** On Home, once: may this phone ring when its person called for help and nobody comes (floor/alarm/use-ask.tsx). */
+  asksAlarm?: boolean
+  /** Before the PIN, when a touched notice asked for the page of the accident: the number to call, first of all. */
+  numberFirst?: { readonly number: string | null } | null
   /** The server's last answer to a send (an instant): "Last sent 10:42". */
   lastSentAt?: string | null
   /** The banner offers "Open queue" (every screen but the queue's own). */
@@ -128,6 +134,8 @@ export type FrameAction =
   | { type: 'help'; open: boolean }
   /** The red button where the page of Help could not open. */
   | { type: 'hurt-here'; another: boolean }
+  /** The card that asks once if this phone may ring. */
+  | { type: 'alarm-ask'; yes: boolean }
   | { type: 'language'; open: boolean }
   | { type: 'locale'; locale: FloorLocale }
   | { type: 'sign-out' }
@@ -381,6 +389,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       }
     >
       <div id="main-content" tabIndex={-1} className="fw-floor-job">
+        {frame.numberFirst ? <NumberLine number={frame.numberFirst.number} /> : null}
         {frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null}
         {frame.pad ? null : hurtCard(frame.aloneNotice != null && isTheBigOne(frame.aloneNotice.notice.call))}
         {calls?.opened && calls.closeOpened ? <OpenedLine call={calls.opened} onClose={calls.closeOpened} /> : null}
@@ -396,6 +405,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
             {t('frame.moveHeld')}
           </p>
         ) : null}
+        {frame.asksAlarm ? <AskCard onAnswer={(yes) => send({ type: 'alarm-ask', yes })} /> : null}
         {frame.hurtHere ? <HurtHere model={frame.hurtHere} onPress={(another) => send({ type: 'hurt-here', another })} /> : null}
         {children}
         {frame.pad ? crew : null}

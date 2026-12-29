@@ -11,6 +11,7 @@ import { bandHeld, stepsOf, type Say } from '../../model'
 import { ContainmentDue, DecidedBar, QuantityText, SeverityTag, zoneWords } from '../../parts'
 import { changesOf, draftHeld, draftOf, recordHref, ZONES, type NcrRecordActions, type NcrRecordModel, type ProblemDraft } from '../view-model'
 import { codeLabel, type RecordWords } from './words'
+import { GrowingTitle } from '../../../_shared/GrowingTitle'
 
 const STEPS = ['OPEN', 'CONTAINED', 'DECIDED', 'CLOSED'] as const
 
@@ -80,7 +81,7 @@ export function ProblemTab({ model, record, words, actions }: { model: NcrRecord
             {editable ? (
               <div className="fw-ncr-form">
                 <Field label={t('new.fieldTitle')} hint={t('new.fieldTitleHint')} required className="is-wide">
-                  <Input value={draft.title} maxLength={200} onChange={(event) => set({ title: event.target.value })} />
+                  <GrowingTitle value={draft.title} limit={200} onChange={(title) => set({ title })} />
                 </Field>
                 <Field label={t('new.description')} className="is-wide">
                   <Textarea value={draft.description} rows={4} maxLength={4000} onChange={(event) => set({ description: event.target.value })} />

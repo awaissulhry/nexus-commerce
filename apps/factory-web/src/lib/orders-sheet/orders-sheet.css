@@ -490,13 +490,10 @@ button.fw-osh-placeholder {
 .fw-osh-bulk .nds-grid-selbar[data-fit~='no-note'] .nds-btn[aria-disabled='true'] {
   display: none;
 }
-/* Still short of room: the acts keep their words and take a second line (a row of pictures without words says nothing). */
+/* Still short of room: the acts take a second line (their words stay: shell/base.css says so for every page). */
 .fw-osh-bulk .nds-grid-selbar {
   flex-wrap: wrap;
   row-gap: var(--nds-space-6);
-}
-.fw-osh-bulk .nds-grid-selbar[data-fit~='icons'] .nds-grid-selbar-lbl {
-  display: inline;
 }
 .fw-osh-selcount {
   display: inline-flex;

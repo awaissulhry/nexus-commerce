@@ -10,7 +10,8 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { OverrideRequest } from './api'
 import { DecideDialog, ReverseDialog, type Dialog } from './CustomerOverride'
-import { NS, type DecideDraft } from './model'
+import { NS, type DecideDraft, type Phrase } from './model'
+import { TakeBackYesWindow, type OutlookRead } from './TakeBackYes'
 import './customer-override.css'
 
 /**
@@ -71,5 +72,51 @@ function CaseState({ model }: { model: OverrideCaseModel }) {
         />
       )}
     </Card>
+  )
+}
+
+/** "Take back…" beside a customer's yes to the design of an order, and its window; a yes that was taken back has "Undo". */
+export interface TakeBackCaseModel {
+  readonly request: OverrideRequest
+  readonly customer: string
+  readonly outlook: OutlookRead
+  readonly reason: string
+  readonly problem?: Phrase
+  readonly open: boolean
+}
+
+export function TakeBackCase({ model }: { readonly model: TakeBackCaseModel }) {
+  return (
+    <WithMessages namespaces={[NS, 'ds-words']}>
+      <TakeBackState model={model} />
+    </WithMessages>
+  )
+}
+
+function TakeBackState({ model }: { readonly model: TakeBackCaseModel }) {
+  const t = useT(NS)
+  const [open, setOpen] = useState(model.open)
+  const [reason, setReason] = useState(model.reason)
+  return (
+    <span className="fw-cov-row">
+      <Button size="sm" variant="secondary" onClick={() => setOpen(!model.request.may.undoReverse)}>
+        <Undo2 size={13} aria-hidden /> {t(model.request.may.undoReverse ? 'takeBack.undo' : 'takeBack.act')}
+      </Button>
+      {open && (
+        <TakeBackYesWindow
+          request={model.request}
+          customer={model.customer}
+          outlook={model.outlook}
+          reason={reason}
+          problem={model.problem ?? null}
+          reasonProblem={null}
+          busy={false}
+          onReason={setReason}
+          onRetry={() => undefined}
+          onSend={() => setOpen(false)}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </span>
   )
 }

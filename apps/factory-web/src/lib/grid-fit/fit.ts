@@ -74,5 +74,7 @@ export function fitWidths(columns: readonly FitColumn[], room: number): { readon
   return answer(columns.map((column, at) => inView.get(column.id) ?? Math.round(column.fixed ? column.asked : Math.max(least[at]!, Math.min(want[at]!, column.asked)))), false)
 }
 
-/** Words may end in dots; a number, a date, a code (one word with a digit in it) or a short word may not. */
-export const mayGive = (text: string): boolean => text.trim().length >= 12 && /\p{L}{3}/u.test(text) && !/^\S*\d\S*$/.test(text.trim())
+/** Numbers with one unit after them: "337.8 / 2400 min". Without its end it says something else. */
+const AMOUNT = /^[-+−±]?\d[\d.,\s/×–−+-]*\p{L}{0,5}[²³]?$/u
+/** Words may end in dots; a number, an amount with its unit, a date, a code (one word with a digit in it) or a short word may not. */
+export const mayGive = (text: string): boolean => text.trim().length >= 12 && /\p{L}{3}/u.test(text) && !/^\S*\d\S*$/.test(text.trim()) && !AMOUNT.test(text.trim())

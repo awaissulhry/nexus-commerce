@@ -385,7 +385,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
             </span>
           </div>
           {model.canSearch ? (
-            <div className="fw-ptop-search">
+            <div className="fw-ptop-search" title={t('search.all')}>
               <SearchTrigger
                 className="fw-ptop-field"
                 placeholder={t('search.placeholder')}

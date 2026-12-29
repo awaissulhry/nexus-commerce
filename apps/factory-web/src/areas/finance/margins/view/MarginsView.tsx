@@ -226,7 +226,7 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
       size="sm"
       type="search"
       leadingIcon={<Search size={13} aria-hidden />}
-      aria-label={t('list.search')}
+      aria-label={t('list.searchAll')} title={t('list.searchAll')}
       placeholder={t('list.search')}
       value={typed ?? model.address.q ?? ''}
       onChange={(event) => {

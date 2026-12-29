@@ -9,15 +9,16 @@ const HINTS_UP = 9
 /**
  * Left alone: what a person types in (a field shows its text whole when the caret goes through it), and a path of the
  * design system, which says itself whole. A cell of a list gets the design system's own hint first (`useCutCells`); it is
- * found here as the page's own.
+ * found here as the page's own. The box to choose from is a field too, but it shows a name that was chosen: that one is said whole.
  */
-const LEFT_ALONE = 'input, textarea, select, [contenteditable="true"], .nds-entitypath-tip'
+const LEFT_ALONE = 'input:not(.nds-combo-in), textarea, select, [contenteditable="true"], .nds-entitypath-tip'
 
 /** Words in the page that the eye does not see: for a screen reader, a closed tooltip, the choices of a closed list. */
 const UNSEEN = '.nds-vh, [role="tooltip"], select'
 
 /** What the eye reads in this box, had it the room. */
 function wordsOf(box: HTMLElement): string {
+  if (box instanceof HTMLInputElement) return box.value
   if (!box.querySelector(UNSEEN)) return box.innerText
   const words: string[] = []
   const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)

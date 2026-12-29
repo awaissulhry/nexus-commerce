@@ -149,6 +149,23 @@
   font-size: var(--nds-font-size-xs);
   overflow-wrap: anywhere;
 }
+/* What a question to the customer is about leads to where it stands; its words are under it. */
+.fw-clog-door {
+  color: var(--nds-text-link);
+  font-weight: var(--nds-font-weight-semibold);
+  text-decoration: none;
+}
+.fw-clog-door:hover {
+  text-decoration: underline;
+}
+.fw-clog-door:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+  border-radius: var(--nds-radius-xs);
+}
+.fw-clog-asked {
+  display: block;
+}
 /* owr-b-35 (35.b4; rec.js:575 `<span class="small muted">why</span>`): the reason 12 px, quiet. */
 .fw-clog-reason {
   color: var(--nds-text-2);

@@ -15,6 +15,8 @@ export interface AskedProduct {
   readonly name: string
   /** Ordered or made before anybody was asked. */
   readonly began: boolean
+  /** Somebody said "no" before, and kept no reason. */
+  readonly saidNo?: boolean
   /** What it is asked with. For what was ordered before and for what usually protects a "no" is a declaration: its right, and a reason. */
   readonly group: ProtectionGroup
 }
@@ -38,7 +40,7 @@ export function ManyProtection({ model, actions }: { readonly model: ManyProtect
   const all = (group: ProtectionGroup) => products.every((product) => product.group === group)
   const [named, unsure] = [all('PROTECTS'), all('UNSURE')]
   const count = products.filter((product) => ticked.has(product.id)).length
-  const declared = products.filter((product) => (product.began || product.group !== 'HARMLESS') && ticked.has(product.id)).length
+  const declared = products.filter((product) => (product.began || product.saidNo === true || product.group !== 'HARMLESS') && ticked.has(product.id)).length
   const held = busy ? t('busy') : count === 0 ? t('many.tickFirst') : null
   return (
     <Modal
@@ -72,7 +74,7 @@ export function ManyProtection({ model, actions }: { readonly model: ManyProtect
         <ul className="fw-prot-list" aria-label={t('many.title', { count: products.length })}>
           {products.map((product) => (
             <li key={product.id}>
-              <Checkbox checked={ticked.has(product.id)} disabled={busy} onChange={(event) => actions?.onTick?.(product.id, event.target.checked)} label={`${product.name} · ${product.code}${product.group === 'UNSURE' && !unsure ? ` (${t('many.unknown')})` : ''}${product.began ? ` (${t('many.began')})` : ''}`} />
+              <Checkbox checked={ticked.has(product.id)} disabled={busy} onChange={(event) => actions?.onTick?.(product.id, event.target.checked)} label={`${product.name} · ${product.code}${product.group === 'UNSURE' && !unsure ? ` (${t('many.unknown')})` : ''}${product.began ? ` (${t('many.began')})` : ''}${product.saidNo ? ` (${t('many.saidNo')})` : ''}`} />
             </li>
           ))}
         </ul>

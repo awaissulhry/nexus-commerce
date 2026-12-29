@@ -120,7 +120,9 @@ const alwaysSchema = z.object({
   may: z.boolean(),
 })
 export type AlwaysNumbers = z.infer<typeof alwaysSchema>
-export const readAlways = (api: ApiClient, query: { readonly siteId: string; readonly itemId: string }, signal?: AbortSignal): Promise<AlwaysNumbers> => api.get('/planning/always', { query, schema: alwaysSchema, signal })
+/** Of the material at the plant, for all its colours: the question names no colour (the server refuses a word it does not know). */
+export const readAlways = (api: ApiClient, { siteId, itemId }: { readonly siteId: string; readonly itemId: string }, signal?: AbortSignal): Promise<AlwaysNumbers> =>
+  api.get('/planning/always', { query: { siteId, itemId }, schema: alwaysSchema, signal })
 export const setAlways = (api: ApiClient, body: { readonly siteId: string; readonly itemId: string; readonly itemColourId: string | null; readonly always: string | null; readonly upTo?: string | null }, idempotencyKey: string): Promise<AlwaysNumbers> =>
   api.request('PUT', '/planning/always', { body, schema: alwaysSchema, idempotencyKey })
 

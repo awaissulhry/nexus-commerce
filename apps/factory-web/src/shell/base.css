@@ -79,8 +79,9 @@ body {
 
 html[data-words] .fw-words-line {
   position: fixed;
-  /* below: never over a page's head, its search or its menu; on a phone over the menu at the foot */
-  inset: auto var(--nds-space-8) calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-16) + env(safe-area-inset-bottom));
+  /* Below: never over a page's head, its search or its menu, and over the bars at the foot: `--fw-words-foot` says how high they are together
+     (lib/new-version/foot.ts measures them, also a bar with Save of two lines). */
+  inset: auto var(--nds-space-8) max(var(--nds-space-16), calc(var(--fw-words-foot, 0px) + var(--nds-space-12)));
   z-index: var(--nds-z-toast);
   display: flex;
   justify-content: center;
@@ -113,6 +114,13 @@ html[data-words='other'][data-asked] .fw-words-line [data-for='asked'] {
   gap: var(--nds-space-8);
 }
 
+/* A phone has its menu at the bottom; the floor its big buttons, so there the line stands above. */
+@media (max-width: 599px) {
+  html[data-words] .fw-words-line {
+    bottom: max(calc(5rem + env(safe-area-inset-bottom)), calc(var(--fw-words-foot, 0px) + var(--nds-space-12)));
+  }
+}
+
 /* Under the row of the head: the red Help is in that row, and nothing ever lies over it. Whatever the line says, a call for help stands above it. */
 html[data-density='floor'][data-words] .fw-words-line {
   inset: calc(var(--nds-density-control-h) + 3 * var(--nds-space-8)) var(--nds-space-8) auto;
@@ -139,7 +147,7 @@ html[data-words='new'] .fw-words-line {
 }
 
 html[data-words='new']:not([data-density='floor']) .fw-words-line {
-  bottom: calc(var(--fw-foot-bar, 0px) + 5rem + env(safe-area-inset-bottom));
+  bottom: max(calc(5rem + env(safe-area-inset-bottom)), calc(var(--fw-words-foot, 0px) + var(--nds-space-12)));
 }
 
 html[data-words='new'][data-later] .fw-words-line {
@@ -586,6 +594,31 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* The window where the office says yes or no: its title keeps its room. The buttons stand beside it where there is room for both, else
+   below it (the title gave way to them and stood letter under letter on a tablet); the close button stays in its corner. A window with an
+   icon tile (lib/window-shell/window-tile.css) centres its head on the tile and keeps it. */
+@media (min-width: 761px) {
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) {
+    position: relative;
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-8);
+    padding-inline-end: calc(24px + var(--nds-control-h-sm) + 12px);
+  }
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) > .nds-modal-hl {
+    flex: 1 1 15rem;
+    min-width: min(15rem, 100%);
+  }
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) > .nds-modal-h-actions {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+  .nds-modal.detail:where(:not(.fw-floor-dialog)) > .nds-modal-h:not(:has(.fw-wtile)) .nds-modal-x {
+    position: absolute;
+    inset-block-start: 18px;
+    inset-inline-end: 24px;
+  }
+}
+
 /* The name over a document that is read here is there whole: the buttons beside it leave it little room, and it is the document's own name. */
 .nds-pdf-title.nds-pdf-title {
   overflow: visible;
@@ -626,6 +659,20 @@ body {
   inset-inline-start: calc(var(--nds-space-12) + var(--fw-msg-start, 0px));
   inset-inline-end: calc(var(--nds-space-12) + var(--fw-msg-side, 0px));
 }
+/* A window lies over the menu, and a page of its own (a window of the browser) has none: what sticks to the foot in there stands at its own foot. The edge
+   of the screen is under the window's own buttons, not under the bar. */
+.nds-modal,
+.nds-drawer,
+.nds-drawer-dock,
+.fw-window {
+  --fw-foot-bar: 0px;
+  --fw-foot-act: 0px;
+}
+.nds-modal,
+.nds-drawer,
+.nds-drawer-dock {
+  --fw-foot-safe: 0px;
+}
 @media (max-width: 719px) {
   /* The bars stand on every page of a door, so its mark says how high they are: the bottom bar, and in the portal the bar of the page's own act. */
   :where([data-fw-door='office'], [data-fw-door='portal']) {
@@ -634,22 +681,18 @@ body {
   :where([data-fw-door='portal']) {
     --fw-foot-act: calc(var(--nds-space-48) + var(--nds-space-24));
   }
-  /* What scrolls is the page, not the window of the browser. The field one goes to (a tap, Tab, the keyboard that opens) comes to stand over the menu
-     and over a bar with Save, never behind them. */
+  /* What scrolls is the page, not the window of the browser: what gets the focus comes to stand over the bars at the foot. */
   .fw-office-page,
   .fw-ppage {
-    scroll-padding-block-end: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + 10rem + env(safe-area-inset-bottom));
+    scroll-padding-block-end: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + env(safe-area-inset-bottom));
   }
-  /* A window lies over the menu, and a page of its own (a window of the browser) has none: what sticks to the foot in there stands at its own foot. */
-  .nds-modal,
-  .nds-drawer,
-  .fw-window {
-    --fw-foot-bar: 0px;
-    --fw-foot-act: 0px;
+  /* What one types in, over a bar with Save too. Only that: a button gets the focus back when its window closes, and the page must not move for it. */
+  :is(.fw-office-page, .fw-ppage) :is(textarea, [contenteditable='true'], input:not([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='file'], [type='range'], [type='color'])) {
+    scroll-margin-block-end: 10rem;
   }
   /* The design system's bar with Save, or for the ticked rows: over the menu, on every page of every door. */
   .nds-actionbar.nds-actionbar {
-    bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom));
+    bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + var(--fw-foot-safe, env(safe-area-inset-bottom)));
   }
   .nds-toasts.nds-toasts {
     bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom));
@@ -677,6 +720,21 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
+}
+
+/* Rows are ticked and one line is too short for what to do with them (a tablet, a narrow page): the acts keep their words and take a second line. The
+   design system leaves only their pictures then: two acts with the same picture said the same, and one without a picture was an empty button. */
+.nds-grid-selbar.nds-grid-selbar[data-fit~='icons'] {
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-6);
+  min-width: 0;
+  max-width: 100%;
+}
+.nds-grid-card > .nds-toolbar > .nds-grid-selbar.nds-grid-selbar[data-fit~='icons'] {
+  flex: 1 1 100%;
+}
+.nds-grid-selbar.nds-grid-selbar[data-fit~='icons'] .nds-grid-selbar-lbl {
+  display: inline;
 }
 
 /* In a table's cell nothing leaves its column: a field shrinks to it, and a state's words go onto a second line. */
@@ -710,4 +768,22 @@ body {
 /* A date's button is as high as the list boxes and fields beside it. */
 button.nds-listbox-btn > span {
   line-height: inherit;
+}
+
+/* The box to choose from (a person, a customer, a work order) is as wide as its field and never wider: a long name needs the room that is there. A name
+   that is longer still ends in dots, and the pointer on it says it whole (lib/whole-text). */
+.nds-combo {
+  min-width: min(200px, 100%);
+  max-width: 100%;
+}
+.nds-combo > .nds-combo-in {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+:where(.nds-field-w) .nds-combo {
+  width: 100%;
+}
+/* A table makes its columns by what stands in them: there the box says its least width itself. */
+:where(td) > .nds-combo {
+  min-width: 200px;
 }

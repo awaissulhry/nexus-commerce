@@ -19,7 +19,8 @@
   "scope": {
     "label": "Cosa mostra il report",
     "group": "Raggruppa per categoria",
-    "search": "Cerca un articolo, un lotto o un ordine di lavoro",
+    "search": "Cerca articolo, lotto o ordine di lavoro",
+    "searchAll": "Cerca un articolo, un lotto o un ordine di lavoro",
     "privacy": "Per articolo, lotto, sede e ordine di lavoro: mai per persona."
   },
   "category": {

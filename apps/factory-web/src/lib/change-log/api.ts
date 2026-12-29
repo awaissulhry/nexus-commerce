@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { DESIGNER_SHARE_WHATS } from '@nexus/factory-domain/brand-privacy/rules'
+import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import type { ApiClient } from '../api/client'
 import type { LatestChange, LogPage, LogRow, LogValue } from './model'
@@ -35,6 +36,7 @@ const rowSchema = z.object({
   to: maybeValue,
   reason: z.string().nullable().optional().default(null),
   said: z.object({ en: z.string(), it: z.string() }).optional(),
+  question: z.object({ kind: z.enum(APPROVAL_KINDS), line: z.number().int().nullable(), words: z.string().nullable(), open: z.boolean() }).optional().catch(undefined),
 })
 export const orderLogAnswerSchema = z.object({ rows: z.array(rowSchema), nextCursor: z.string().nullable().optional().default(null) })
 

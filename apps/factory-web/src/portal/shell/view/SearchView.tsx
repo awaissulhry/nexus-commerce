@@ -91,6 +91,7 @@ export function SearchView({ model, onQuery, onClose, onRetry, onOpen }: SearchV
           onKeyDown={onKey}
           placeholder={t('search.placeholder')}
           aria-label={t('search.label')}
+          title={t('search.all')}
           leadingIcon={<Search size={16} aria-hidden />}
           autoComplete="off"
         />

@@ -4,14 +4,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 24ch;
+  max-width: min(30ch, 17vw);
 }
 
 .fw-switcher-site {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 18ch;
+  max-width: min(27ch, 15vw);
   padding-left: var(--nds-space-8);
   border-left: 1px solid var(--nds-border);
   color: var(--nds-text-muted);

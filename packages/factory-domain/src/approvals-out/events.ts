@@ -92,6 +92,14 @@ export const events = [
     type: 'approval_request.reversed',
     context: 'approvals-out',
     description: "An office person put a party's answer to an approval request back, once, with a reason the party reads; the answer itself is kept.",
+    /** `tellAt`: it can be undone, so the party is told of it from then on, and not at all when it was undone by then; absent: they were told with it. */
+    payload: z.strictObject({ ...about, tellAt: z.iso.datetime().optional() }),
+    live: live([...FIELDS]),
+  }),
+  defineEvent({
+    type: 'approval_request.reversal_undone',
+    context: 'approvals-out',
+    description: "A party's answer about the design of an order that the office had put back counts again, as it was.",
     payload: z.strictObject({ ...about }),
     live: live([...FIELDS]),
   }),

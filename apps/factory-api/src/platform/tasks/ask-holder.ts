@@ -38,11 +38,13 @@ const heldBy = (right: Permission) => {
 /** What somebody is looked for: a right over the company, and over one customer (`partyId`) or over what belongs to no customer (null). */
 interface HolderSought {
   readonly permission: Permission
-  /** Rights the same person needs beside it, by this role or another one. */
+  /** Rights the same person needs beside it over the same company and customer, by this role or another one. */
   readonly also?: readonly Permission[]
   readonly roleFirst: string | null
   readonly companyId: string | null
   readonly partyId: string | null
+  /** The thing is every customer's, asked for on this customer's order: who is held to some customers may do it too, and is asked last. */
+  readonly everyCustomerFirst?: boolean
 }
 
 /**
@@ -50,19 +52,22 @@ interface HolderSought {
  * those, and for nothing that belongs to no customer: they cannot do it, and their name says whose person they are.
  */
 async function holdersOf(db: FactoryClient, ask: HolderSought, now: Date): Promise<string[]> {
+  const reaches = {
+    ...liveAssignment(now),
+    AND: [{ OR: [{ allCompanies: true }, ...(ask.companyId ? [{ companyIds: { has: ask.companyId } }] : [])] }, { OR: [{ partyIds: { isEmpty: true } }, ...(ask.partyId ? [{ partyIds: { has: ask.partyId } }] : [])] }],
+  }
   const holders = await db.roleAssignment.findMany({
     where: {
-      ...liveAssignment(now),
-      user: { status: 'ACTIVE', AND: (ask.also ?? []).map((right) => ({ roleAssignments: { some: { ...liveAssignment(now), role: { audience: 'OFFICE' as const, ...heldBy(right) } } } })) },
+      ...reaches,
+      user: { status: 'ACTIVE', AND: (ask.also ?? []).map((right) => ({ roleAssignments: { some: { ...reaches, role: { audience: 'OFFICE' as const, ...heldBy(right) } } } })) },
       role: { audience: 'OFFICE', permissions: { has: ask.permission } },
-      AND: [{ OR: [{ allCompanies: true }, ...(ask.companyId ? [{ companyIds: { has: ask.companyId } }] : [])] }, { OR: [{ partyIds: { isEmpty: true } }, ...(ask.partyId ? [{ partyIds: { has: ask.partyId } }] : [])] }],
     },
     orderBy: [{ userId: 'asc' }],
-    select: { userId: true, role: { select: { key: true } } },
+    select: { userId: true, partyIds: true, role: { select: { key: true } } },
     take: 200,
   })
-  const rank = (key: string | null): number => (key !== null && key === ask.roleFirst ? 0 : key === OWNER ? 2 : 1)
-  return [...new Set([...holders].sort((a, b) => rank(a.role.key) - rank(b.role.key)).map((row) => row.userId))]
+  const rank = ({ role: { key }, partyIds }: (typeof holders)[number]): number => (ask.everyCustomerFirst && partyIds.length > 0 ? 3 : key !== null && key === ask.roleFirst ? 0 : key === OWNER ? 2 : 1)
+  return [...new Set([...holders].sort((a, b) => rank(a) - rank(b)).map((row) => row.userId))]
 }
 
 /** The name of the first person who holds a right ("Otto fills it in"); null: nobody does. Never the person who reads. */
