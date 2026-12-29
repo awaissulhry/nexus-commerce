@@ -18,7 +18,8 @@ import {
 import { taxable, type VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
 import { gateRequestFor } from '../../compliance/certificates/gate'
 import { handCostOf, handWrittenOf, keptStandard, snapshotMissing, snapshotStandard } from './pricing'
-import { anotherHolder } from '../../../platform/tasks/ask-holder'
+import { holdersOf } from '../../../platform/tasks/ask-holder'
+import { askedCostOf } from './asked-cost'
 import { quoteRulesFor } from './rules'
 // B-W2b-330 (SAL-189): the floor of the version's maker.
 import { withPersonFloor } from '../price-waterfall/floors'
@@ -174,26 +175,38 @@ export async function quoteSourcesOf(db: Reader, quotes: readonly SourceQuote[],
 }
 // ---- end B-TH-078
 
-/** Another person may decide this quote's margin question: they approve quotes over its company and customer, and see margins. */
-export const anotherApprover = (db: Reader, quote: Pick<QuoteRow, 'companyId' | 'partyId'>, userId: string, now: Date): Promise<boolean> =>
-  anotherHolder(db, { permission: QUOTES_APPROVE, also: [grainPermission('margin')], companyId: quote.companyId, partyId: quote.partyId }, userId, now)
+/** Who may decide this quote's margin question: they approve quotes over its company and customer, and see margins. */
+export const marginApproversOf = async (db: Reader, quote: Pick<QuoteRow, 'companyId' | 'partyId'>, now: Date): Promise<ReadonlySet<string>> =>
+  new Set(await holdersOf(db, { permission: QUOTES_APPROVE, also: [grainPermission('margin')], roleFirst: null, companyId: quote.companyId, partyId: quote.partyId }, now))
+
+/** The lines whose cost a person wrote by hand, and who (not kept: `unknown`, the person who sends). */
+export const handWrittenLines = (lines: readonly Pick<LineRecord, 'seq' | 'kind' | 'costSnapshot'>[], unknown: string | null): { readonly seq: number; readonly by: string | null }[] =>
+  lines.flatMap((line) => {
+    const hand = line.kind === 'FEE' ? null : handWrittenOf(line.costSnapshot)
+    return hand ? [{ seq: line.seq, by: hand.by ?? unknown }] : []
+  })
 
 /**
- * The lines whose cost was written by hand by the person who sends (a draft: who reads it; asked or sent: who asked), when another person may look:
- * what they set themselves is no proof of the margin. A cost whose writer was not kept counts as theirs.
+ * Of the lines with a cost by hand: those that still ask for a look (`asks`: `sender` is not one of the people besides the writer who may approve a
+ * margin, and there is one), and those nobody else can look at (`alone`: they go on the writer's word, and the history says so).
  */
-async function ownCostLines(db: Reader, quote: QuoteRow, version: VersionRow, lines: readonly LineRecord[], me: string | null, now: Date): Promise<number[]> {
-  const written = lines.flatMap((line) => {
-    const hand = line.kind === 'FEE' ? null : handWrittenOf(line.costSnapshot)
-    return hand ? [{ seq: line.seq, by: hand.by }] : []
-  })
-  if (written.length === 0) return []
-  const by = async (): Promise<string | null> => {
-    if (version.status === 'DRAFT') return me !== null && (await anotherApprover(db, quote, me, now)) ? me : null
-    return (await db.quoteApproval.findFirst({ where: { versionId: version.id, status: { in: ['PENDING', 'APPROVED'] }, reasons: { has: 'MARGIN_FLOOR' } }, select: { createdById: true }, orderBy: { createdAt: 'desc' } }))?.createdById ?? null
+export function secondLook(written: readonly { readonly seq: number; readonly by: string | null }[], sender: string, approvers: ReadonlySet<string>): { readonly asks: number[]; readonly alone: number[] } {
+  const out = { asks: [] as number[], alone: [] as number[] }
+  for (const { seq, by } of written) {
+    const others = [...approvers].filter((person) => person !== by)
+    if (others.length === 0) out.alone.push(seq)
+    else if (!others.includes(sender)) out.asks.push(seq)
   }
-  const sender = await by()
-  return sender === null ? [] : written.filter((line) => (line.by ?? sender) === sender).map((line) => line.seq)
+  return out
+}
+
+/** The lines whose cost by hand asks for a second person: on a draft as it stands for who reads it, else as the request that was made says. */
+async function ownCostLines(db: Reader, quote: QuoteRow, version: VersionRow, lines: readonly LineRecord[], me: string | null, now: Date): Promise<number[]> {
+  const written = handWrittenLines(lines, me)
+  if (written.length === 0) return []
+  if (version.status === 'DRAFT') return me === null ? [] : secondLook(written, me, await marginApproversOf(db, quote, now)).asks
+  const asked = await db.quoteApproval.findFirst({ where: { versionId: version.id, status: { in: ['PENDING', 'APPROVED'] }, reasons: { has: 'MARGIN_FLOOR' } }, select: { details: true }, orderBy: { createdAt: 'desc' } })
+  return askedCostOf(asked?.details)?.lines ?? []
 }
 
 /**
@@ -393,11 +406,11 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
     approval: {
       needed: priced.approvalNeeded,
       // Said before a cost is written by hand: another person looks at it before it goes, or nobody else may.
-      another: version.status === 'DRAFT' && me !== null && (await anotherApprover(db, quote, me, now)),
+      another: version.status === 'DRAFT' && me !== null && [...(await marginApproversOf(db, quote, now))].some((person) => person !== me),
       marginFloorPct: asMoney('margin', priced.marginFloorPct),
       discountLimitPct: priced.discountLimitPct,
       rules: priced.rules.map((rule) => ({ ...rule, lines: [...rule.lines] })),
-      requests: approvals.map(approvalViewOf),
+      requests: approvals.map((row) => ({ ...approvalViewOf(row), yourCost: me !== null && askedCostOf(row.details)?.by.includes(me) === true })),
     },
     issues,
     canAskApproval: version.status === 'DRAFT' && priced.approvalNeeded && submitBlockers(issues).length === 0,

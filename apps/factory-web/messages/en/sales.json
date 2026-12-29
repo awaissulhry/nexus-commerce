@@ -22,7 +22,7 @@
     "AMOUNT_LIMIT": "amount over the limit",
     "SPECIAL_ITEM": "a line without a price",
     "COST_UNKNOWN": "the cost is not written yet",
-    "OWN_COST": "the cost was written by hand by the person who sends the quote"
+    "OWN_COST": "the cost was written by hand"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margin against the floor",
@@ -209,6 +209,7 @@
   "decide": {
     "held": {
       "OWN_REQUEST": "You asked for this approval: another approver decides.",
+      "OWN_COST": "You wrote the cost by hand: another approver decides.",
       "NO_RIGHT": "Your role does not approve quotes.",
       "NEEDS_MARGIN": "This request is about the margin: an approver who sees margins decides.",
       "NOT_WAITING": "No request is waiting."
@@ -587,7 +588,7 @@
       "marginNumbers": "Margin {pct}, floor {floor}.",
       "discountLimit": "Limit {limit}.",
       "lines": "On lines {lines}.",
-      "ownCost": "the cost was written by hand by the person who sends the quote: another person looks first"
+      "ownCost": "the cost was written by hand: another person who approves margins looks first"
     },
     "who": "Who decides: an approver (Finance or the Owner); a margin request goes to an approver who sees margins. The person who asked never decides.",
     "requests": {

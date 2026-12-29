@@ -13,6 +13,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { day, decimal, grainsOf, mayOn, officeContextOf } from './store'
 import { companyDay } from '../../../core/zones'
+import { askedCostOf } from './asked-cost'
 
 /**
  * The quote approvals queue (B-W1-21 part 2; A2 SCR-030 Home › Approvals, W1: quote approvals only; SAL-184): every
@@ -42,7 +43,7 @@ export interface ApprovalsQuery {
   readonly quoteId?: string | undefined
 }
 
-export type DecideHeld = 'OWN_REQUEST' | 'NO_RIGHT' | 'NEEDS_MARGIN' | 'NOT_WAITING'
+export type DecideHeld = 'OWN_REQUEST' | 'OWN_COST' | 'NO_RIGHT' | 'NEEDS_MARGIN' | 'NOT_WAITING'
 
 const COLUMNS = {
   id: true,
@@ -90,6 +91,7 @@ export async function listQuoteApprovals(caller: CommandCaller, query: Approvals
     const quote = row.quoteVersion.quote
     if (!mayOn(context, QUOTES_APPROVE, { companyId: quote.companyId, partyId: quote.partyId })) return 'NO_RIGHT'
     if (row.reasons.includes('MARGIN_FLOOR') && !grains.has('margin')) return 'NEEDS_MARGIN'
+    if (askedCostOf(row.details)?.by.includes(me)) return 'OWN_COST'
     return null
   }
 
@@ -135,7 +137,7 @@ export async function listQuoteApprovals(caller: CommandCaller, query: Approvals
           status: row.status as ApprovalStatus,
           reasons: row.reasons as ApprovalReason[],
           /** The margin is good, and rests on a cost the person who asks wrote by hand (no figure). */
-          ownCost: ((row.details as { rules?: { ownCost?: unknown }[] } | null)?.rules ?? []).some((rule) => rule.ownCost === true),
+          ownCost: askedCostOf(row.details) !== null,
           requestNote: row.requestNote,
           askedBy: person(row.createdById),
           askedAt: toUtcIso(row.createdAt),

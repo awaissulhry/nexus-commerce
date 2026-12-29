@@ -22,7 +22,7 @@
     "AMOUNT_LIMIT": "importo oltre il limite",
     "SPECIAL_ITEM": "una riga senza prezzo",
     "COST_UNKNOWN": "il costo non è ancora scritto",
-    "OWN_COST": "il costo è scritto a mano da chi manda l’offerta"
+    "OWN_COST": "il costo è scritto a mano"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margine rispetto alla soglia",
@@ -209,6 +209,7 @@
   "decide": {
     "held": {
       "OWN_REQUEST": "Hai chiesto tu questa approvazione: decide un altro approvatore.",
+      "OWN_COST": "Il costo l’hai scritto tu a mano: decide un altro approvatore.",
       "NO_RIGHT": "Il tuo ruolo non approva offerte.",
       "NEEDS_MARGIN": "La richiesta riguarda il margine: decide un approvatore che vede i margini.",
       "NOT_WAITING": "Nessuna richiesta in attesa."
@@ -587,7 +588,7 @@
       "marginNumbers": "Margine {pct}, soglia {floor}.",
       "discountLimit": "Limite {limit}.",
       "lines": "Sulle righe {lines}.",
-      "ownCost": "il costo è scritto a mano da chi manda l’offerta: prima la guarda un’altra persona"
+      "ownCost": "il costo è scritto a mano: prima la guarda un’altra persona che approva i margini"
     },
     "who": "Chi decide: un approvatore (Amministrazione o Titolare); una richiesta sul margine va a un approvatore che vede i margini. Chi ha chiesto non decide mai.",
     "requests": {

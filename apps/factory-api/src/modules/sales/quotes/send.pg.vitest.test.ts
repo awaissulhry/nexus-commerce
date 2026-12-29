@@ -720,8 +720,9 @@ describe('a margin that rests on a cost the sender wrote by hand', () => {
     expect(mine.approval).toMatchObject({ needed: true, another: true })
     expect(mine.approval.rules.find((rule: Json) => rule.reason === 'MARGIN_FLOOR')).toMatchObject({ known: true, broken: true, ownCost: true, lines: [10] })
     expect(await asks(owner, mine.id)).toEqual(['BLOCKS'])
-    // Somebody else sends it: they are the second person.
+    // Somebody else who may approve a margin sends it: they are the second person. One who may only send is none.
     expect(await asks(finance, mine.id)).toEqual([])
+    expect(await asks(sales, mine.id)).toEqual(['BLOCKS'])
     const refused = await as(owner, 'POST', `${quoteUrl(mine.id)}/send`, { version: mine.version }, 409, { 'idempotency-key': key('own') })
     expect(refused.error.issues.map((issue: Json) => issue.path)).toContain('approval')
     const asked = (await as(owner, 'POST', `${quoteUrl(mine.id)}/approval`, { version: mine.version })).quote
@@ -731,6 +732,17 @@ describe('a margin that rests on a cost the sender wrote by hand', () => {
     expect((await as(finance, 'GET', quoteUrl(mine.id))).quote.approval.rules.find((rule: Json) => rule.reason === 'MARGIN_FLOOR')).toMatchObject({ ownCost: true })
     const approved = (await as(finance, 'POST', `${quoteUrl(mine.id)}/approval/approve`, { version: asked.version })).quote
     expect((await send(approved)).answer.quote.status).toBe('SENT')
+  })
+
+  it('who wrote the cost does not decide the request of somebody else about it', async () => {
+    const mine = await byHand(await idOf('olga.owner@seed-a.example.com'))
+    const asked = (await as(sales, 'POST', `${quoteUrl(mine.id)}/approval`, { version: mine.version })).quote
+    const rowOf = async (browser: Browser) => (await as(browser, 'GET', `/sales/quote-approvals?view=all&quoteId=${mine.id}`)).approvals[0]
+    expect(await rowOf(owner)).toMatchObject({ ownCost: true, mayDecide: false, held: 'OWN_COST' })
+    expect((await as(owner, 'GET', quoteUrl(mine.id))).quote.approval.requests[0]).toMatchObject({ yourCost: true })
+    await as(owner, 'POST', `${quoteUrl(mine.id)}/approval/approve`, { version: asked.version }, 403)
+    expect(await rowOf(finance)).toMatchObject({ mayDecide: true, held: null })
+    expect((await as(finance, 'POST', `${quoteUrl(mine.id)}/approval/approve`, { version: asked.version })).quote.status).toBe('APPROVED')
   })
 
   it('a writer who was not kept counts as the one who sends', async () => {
@@ -745,7 +757,7 @@ describe('a margin that rests on a cost the sender wrote by hand', () => {
       expect(mine.approval).toMatchObject({ needed: false, another: false })
       const { answer } = await send(mine)
       expect(answer.quote.status).toBe('SENT')
-      expect((await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'quotes.send' AND "recordId" = $1`, [mine.id])).after.ownCost).toEqual(expect.stringContaining('nobody else may approve'))
+      expect((await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'quotes.send' AND "recordId" = $1`, [mine.id])).after.costByHand).toEqual({ lines: [10], said: expect.stringContaining('nobody else may approve') })
     } finally {
       await admin(`UPDATE "RoleAssignment" SET "validTo" = NULL WHERE "userId" = $1`, [fabio])
     }

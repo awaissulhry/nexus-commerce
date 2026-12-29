@@ -42,11 +42,11 @@ import { CUSTOMER_VERSION_COLUMNS, customerQuoteOf, dayOf, lineLabels, readCusto
 import { quoteLinesPrinted } from '../configurator/printed'
 import { deliverLinkMail, queueLinkMail } from './mail'
 import { assertReadPrices, mayReadPrices } from '../../../platform/portal/tasks/price-sight'
-import { handWrittenOf, refreshVersion } from './pricing'
+import { refreshVersion } from './pricing'
 import { detailInCommand, onQuote } from './quotes'
 import { quoteRulesFor } from './rules'
 import { grainsOf, officeContextOf, officeQuote, readCurrentVersion, readLineRecords, readQuote, saleTaxModeOf, storedVat, treatmentFor, treatmentOfStored, type QuoteParty, type QuoteRow } from './store'
-import { forCaller, readFacts, type QuoteDetail } from './views'
+import { forCaller, handWrittenLines, marginApproversOf, readFacts, secondLook, type QuoteDetail } from './views'
 // B-W2b-165 (SAL-199): the proofs go with the version: a proof not ready blocks the send, the send freezes them.
 import { freezeProofsInCommand, proofSendChecks } from '../quote-proofs/freeze'
 // B-W2b-294 (SAL-151, SAL-162): a new version takes the delivery terms and the schedule of the one it revises.
@@ -411,7 +411,7 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
       // B-W2b-304: one credit check of the version sent (PASS or WARN; none without a limit).
       await quoteCreditInCommand(tools, version.id)
       await freezeProofsInCommand(tools, { companyId: current.companyId, partyId: current.partyId, number: current.number, versionId: version.id, revision: version.revision }, body.override)
-      const ownCost = version.status === 'DRAFT' && (await readLineRecords(tx, version.id)).some((line) => { const hand = handWrittenOf(line.costSnapshot); return hand !== null && (hand.by ?? context.actorId) === context.actorId })
+      const alone = version.status === 'DRAFT' ? secondLook(handWrittenLines(await readLineRecords(tx, version.id), context.actorId), context.actorId, await marginApproversOf(tx, current, tools.now)).alone : []
       const link = await insertAcceptLink(tools, plan.link, current, { email: plan.to, terms: plan.terms, actorId: context.actorId })
       // gh-s1-mail-links (glitch hunt T1): no ready sending address (mail off) → the quote is sent all the same, no mail; the link is
       // answered once after the commit (linkOnce) for the office to pass on. Before, the mail's 400 rolled the whole send back.
@@ -446,8 +446,8 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
           outboundId: mail?.outbound.id ?? null,
           mailed: mail !== null,
           supersededVersionIds: superseded,
-          // Their own cost by hand carries the margin, and nobody else may approve: it went on their word alone.
-          ...(ownCost ? { ownCost: 'The sender wrote the cost by hand, and nobody else may approve.' } : {}),
+          // A cost by hand carries the margin, and nobody but its writer may approve one: it went on that word alone.
+          ...(alone.length > 0 ? { costByHand: { lines: alone, said: 'Written by hand, and nobody else may approve a margin.' } } : {}),
         },
       })
       tools.emit({

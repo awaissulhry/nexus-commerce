@@ -8,7 +8,8 @@ import { assertDraft, detailInCommand, onQuote, withdrawPending } from './quotes
 import { decimal, grainsOf, officeContextOf, officeQuote, readLineRecords, type QuoteRow, type VersionRow } from './store'
 // B-W2b-377: nobody decides their own request (the database's QuoteApproval_not_own answered in words).
 import { assertNotOwnQuoteApproval, decidingQuote } from './approval-guard'
-import { readFacts, type QuoteDetail } from './views'
+import { handWrittenLines, readFacts, type QuoteDetail } from './views'
+import { askedCostOf, withCostBy } from './asked-cost'
 
 /**
  * The approval of a quote version (B-W1-21; SAL-184, FIN-023; A1 §2.5 Quote; A2 SCR-035 "Ask for approval", "Approve or
@@ -20,6 +21,9 @@ import { readFacts, type QuoteDetail } from './views'
  * the numbers). Approve → APPROVED (B-W1-24 sends it); reject (with a reason) → DRAFT. The office may reopen a waiting
  * or approved version (the request is withdrawn; a change asks again when a rule still breaks).
  */
+
+/** Who wrote the cost that a request asks about does not decide it. */
+export const OWN_COST_WORDS = ['You wrote what it costs by hand: another approver decides.', 'Il costo l’hai scritto tu a mano: decide un altro approvatore.'] as const
 
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
@@ -44,11 +48,11 @@ export async function askApproval(caller: CommandCaller, quoteId: string, body: 
     }
     if (!priced.approvalNeeded) throw new DomainError('conflict', 'No rule needs an approval: the quote can be sent as it is.', [{ path: 'approval', message: 'No rule is broken.' }])
     const after = await versionNow(tools.tx, version.id)
-    const details = approvalDetails(
+    const details = withCostBy(approvalDetails(
       priced,
       lines.map((line) => ({ seq: line.seq, description: line.description, quantity: piecesOf(line.sizes), unitPrice: decimal(line.unitPrice)!, listUnitPrice: decimal(line.listUnitPrice) })),
       fingerprintOf(after, lines),
-    )
+    ), [...new Set(handWrittenLines(lines, actorIdOf(tools)).flatMap((line) => (line.by ? [line.by] : [])))])
     const approvalId = newId()
     const reasons = brokenReasons(priced.rules)
     // owr-s4-ec (BLOCKS E28): a line priced 0 (a free piece or a replacement) goes through the approval WITH a reason: the request's note.
@@ -85,6 +89,8 @@ async function decidable(tools: CommandTools, version: VersionRow) {
   const pending = await tools.tx.quoteApproval.findFirst({ where: { versionId: version.id, status: 'PENDING' }, select: { id: true, reasons: true, details: true, createdById: true } })
   if (!pending) throw new InvalidStateError('No approval request is waiting.')
   assertNotOwnQuoteApproval(pending, context.actorId)
+  // A cost by hand is looked at by somebody else than who wrote it.
+  if (askedCostOf(pending.details)?.by.includes(context.actorId)) throw new ForbiddenError(...OWN_COST_WORDS)
   if (pending.reasons.includes('MARGIN_FLOOR') && !grainsOf(context).has('margin')) throw new ForbiddenError('This request is about the margin floor: deciding it needs a role that sees margins.')
   const asked = (pending.details as { fingerprint?: unknown } | null)?.fingerprint
   if (asked !== fingerprintOf(version, await readLineRecords(tools.tx, version.id))) {

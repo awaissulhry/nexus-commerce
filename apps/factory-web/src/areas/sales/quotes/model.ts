@@ -532,7 +532,7 @@ export const linesWithoutPrice = (quote: Pick<QuoteDetail, 'issues' | 'lines'>):
 
 /**
  * The word of a rule that asks an approver. A margin that nobody can count yet is no margin under the floor: what it costs is not written; nor is one
- * that rests on a cost which the person who sends wrote by hand.
+ * that rests on a cost by hand, which another person has to look at.
  */
 export const ruleWord = (rule: { readonly reason: ApprovalReason; readonly known: boolean; readonly ownCost?: boolean | undefined }): string =>
   rule.reason !== 'MARGIN_FLOOR' ? `reason.${rule.reason}` : !rule.known ? 'reason.COST_UNKNOWN' : rule.ownCost ? 'reason.OWN_COST' : 'reason.MARGIN_FLOOR'
@@ -612,6 +612,7 @@ export function decideHeld(quote: Pick<QuoteDetail, 'approval'>, me: string, can
   if (request.createdById === me) return 'decide.held.OWN_REQUEST'
   if (!can.approve) return 'decide.held.NO_RIGHT'
   if (request.reasons.includes('MARGIN_FLOOR') && !grains.margin) return 'decide.held.NEEDS_MARGIN'
+  if (request.yourCost) return 'decide.held.OWN_COST'
   return null
 }
 

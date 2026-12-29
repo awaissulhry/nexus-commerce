@@ -31,7 +31,7 @@ export const STORED_DEPOSIT_KINDS = [...DEPOSIT_KINDS, 'CAPARRA_PENITENZIALE'] a
 export type StoredDepositKind = (typeof STORED_DEPOSIT_KINDS)[number]
 export const ISSUE_SEVERITIES = ['BLOCKS', 'BLOCKS_SEND', 'WARNING', 'INFO'] as const
 export type IssueSeverity = (typeof ISSUE_SEVERITIES)[number]
-export const DECIDE_HELD = ['OWN_REQUEST', 'NO_RIGHT', 'NEEDS_MARGIN', 'NOT_WAITING'] as const
+export const DECIDE_HELD = ['OWN_REQUEST', 'OWN_COST', 'NO_RIGHT', 'NEEDS_MARGIN', 'NOT_WAITING'] as const
 export type DecideHeld = (typeof DECIDE_HELD)[number]
 
 const instant = z.string()
@@ -134,6 +134,7 @@ const approvalRequestSchema = z.object({
   decidedById: z.string().nullable(),
   decidedAt: instant.nullable(),
   decisionNote: z.string().nullable(),
+  yourCost: z.boolean().optional(),
 })
 
 // ---- B-TH-257 (B-TH-078's API on main): "Made from INQ-…" and the accepted quote's order — made (its number and status), or why it

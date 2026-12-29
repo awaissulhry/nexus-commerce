@@ -70,6 +70,7 @@
   },
   "held": {
     "OWN_REQUEST": "You asked for this: another approver decides.",
+    "OWN_COST": "You wrote the cost by hand: another approver decides.",
     "NO_RIGHT": "Your role does not approve quotes.",
     "NEEDS_MARGIN": "About the margin: an approver who sees margins decides.",
     "NOT_WAITING": "Already decided.",
@@ -81,6 +82,7 @@
   },
   "heldShort": {
     "OWN_REQUEST": "Yours",
+    "OWN_COST": "Your cost",
     "NO_RIGHT": "Not yours to decide",
     "NEEDS_MARGIN": "Needs margin rights",
     "NOT_WAITING": "Decided"

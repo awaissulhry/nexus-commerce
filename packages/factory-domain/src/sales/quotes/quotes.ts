@@ -333,7 +333,7 @@ export interface RuleCheck {
   readonly message: string
   /** The lines that break it, by seq. */
   readonly lines: readonly number[]
-  /** MARGIN_FLOOR: the margin is good, but it rests on a cost that the person who reads this wrote by hand (askedByOwnCost). */
+  /** MARGIN_FLOOR: the margin is good, but it rests on a cost that was written by hand, and who may approve a margin has not looked yet (askedByOwnCost). */
   readonly ownCost?: boolean
 }
 
@@ -512,14 +512,15 @@ export function priceVersion(input: VersionMoneyInput): PricedVersion {
 }
 
 /**
- * The margin rests on a cost that this person wrote by hand for this very quote: what they set themselves is no proof, so another person looks
- * before it goes. Only where there is another person who may; the caller has asked that. `seqs`: those lines; none: nothing changes.
+ * The margin rests on a cost that somebody wrote by hand for this very quote: a figure of one person is no proof of a margin, so another one who
+ * may approve a margin looks before it goes. Only where there is such a person besides the writer; the caller has asked that. `seqs`: those lines;
+ * none: nothing changes.
  */
 export function askedByOwnCost(priced: PricedVersion, seqs: readonly number[]): PricedVersion {
   if (seqs.length === 0) return priced
   const rules = priced.rules.map((rule): RuleCheck =>
     rule.reason === 'MARGIN_FLOOR' && !rule.broken
-      ? { ...rule, broken: true, ownCost: true, lines: [...seqs], message: `The cost of ${seqList(seqs)} was written by hand by the person who would send the quote: another person approves it.` }
+      ? { ...rule, broken: true, ownCost: true, lines: [...seqs], message: `The cost of ${seqList(seqs)} was written by hand: another person who may approve a margin looks before it goes.` }
       : rule,
   )
   return { ...priced, rules, approvalNeeded: rules.some((rule) => rule.broken) }

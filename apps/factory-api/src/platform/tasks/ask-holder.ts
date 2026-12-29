@@ -70,11 +70,6 @@ export async function holdersOf(db: Pick<FactoryClient, 'roleAssignment'>, ask: 
   return [...new Set([...holders].sort((a, b) => rank(a) - rank(b)).map((row) => row.userId))]
 }
 
-/** Somebody else than this person holds the rights: a second pair of eyes is there. */
-export async function anotherHolder(db: Pick<FactoryClient, 'roleAssignment'>, ask: Omit<HolderSought, 'roleFirst'>, userId: string, now: Date): Promise<boolean> {
-  return (await holdersOf(db, { ...ask, roleFirst: null }, now)).some((holder) => holder !== userId)
-}
-
 /** The name of the first person who holds a right ("Otto fills it in"); null: nobody does. Never the person who reads. */
 export async function holderNamed(caller: CommandCaller, ask: HolderSought): Promise<string | null> {
   const context = officeOf(caller)

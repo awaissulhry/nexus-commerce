@@ -169,7 +169,7 @@ const ruleView = output({
   broken: z.boolean(),
   message: z.string(),
   lines: z.array(z.number().int()),
-  /** The margin is good, and rests on a cost the reader wrote by hand: another person approves it. */
+  /** The margin is good, and rests on a cost written by hand: another person who may approve a margin looks first. */
   ownCost: z.boolean().optional(),
 })
 
@@ -185,6 +185,8 @@ export const approvalView = output({
   decidedById: id().nullable(),
   decidedAt: instant().nullable(),
   decisionNote: z.string().nullable(),
+  /** The reader wrote the cost it asks about: another approver decides. */
+  yourCost: z.boolean(),
 })
 
 const issueView = output({
@@ -858,7 +860,7 @@ export const approvalsContract = defineContract({
           validUntil: z.string().nullable(),
           /** The caller may decide it now; else `held` says why (before the click). */
           mayDecide: z.boolean(),
-          held: z.enum(['OWN_REQUEST', 'NO_RIGHT', 'NEEDS_MARGIN', 'NOT_WAITING']).nullable(),
+          held: z.enum(['OWN_REQUEST', 'OWN_COST', 'NO_RIGHT', 'NEEDS_MARGIN', 'NOT_WAITING']).nullable(),
         }),
       ),
       /** The tiles: each the total of its view. */

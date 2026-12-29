@@ -264,7 +264,8 @@
       "reading": "Reading the request…",
       "answerAlone": "A customer’s request is answered in its window: open it.",
       "changeAlone": "A work order change is decided in its window: open it.",
-      "quoteAlone": "A quote is decided in its own window: open it."
+      "quoteAlone": "A quote is decided in its own window: open it.",
+      "ownCost": "You wrote the cost by hand: another approver decides."
     }
   },
   "refusal": {

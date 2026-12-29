@@ -233,7 +233,7 @@ describe('an Other row made a new product at Confirm (D3)', { timeout: SLOW_TEST
     await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica;
       INSERT INTO "Style" SELECT (jsonb_populate_record(s, jsonb_build_object('id', '${everybody}', 'code', 'SEED-ALL-1', 'name', 'Made-up paddock suit', 'brandPartyId', NULL))).* FROM "Style" s WHERE s.id = '${own!.id}'; COMMIT;`)
     try {
-      const closeOf = async (buyer: string) => (await otherRows(office(), (await draft(buyer, [{ description: 'Made-up Paddock suit', sizes: [{ size: '50', quantity: 1 }] }])).id)).rows[0]!.close.map((product) => [product.code, product.same])
+      const closeOf = async (buyer: Who) => (await otherRows(office(), (await draft(buyer, [{ description: 'Made-up Paddock suit', sizes: [{ size: '50', quantity: 1 }] }])).id)).rows[0]!.close.map((product) => [product.code, product.same])
       const [first, second] = await closeOf('aBuyer')
       expect([first, second]).toEqual([[own!.code, true], ['SEED-ALL-1', true]])
       // Who has one of their own keeps theirs first; nobody is ever offered another customer's.
