@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { said, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, said, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -30,7 +30,7 @@ import { postMoves, type MoveDraft } from '../../inventory/ledger/post-moves'
 import { type Reader } from '../store'
 import { officeOrder, readOperations, readOrder, type OrderRow } from '../subcontracting/store'
 import { storedReceipts } from '../subcontracting/views'
-import { inWords } from './guarded'
+import { guarded } from './guarded'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
 import { companyZone } from '../../../core/zones'
 
@@ -398,7 +398,7 @@ async function receiptOf(tools: CommandTools, orderId: string, receiptId: string
 export async function declareBalance(caller: CommandCaller, orderId: string, input: DeclareInput, idempotencyKey?: string) {
   const { context } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_BALANCE)
   if (input.lines.length === 0) throw refuse([{ path: 'body/lines', ...inWords('Declare at least one kit line.', 'Scrivi almeno una riga del kit.') }])
-  const { result } = await inWords(() =>
+  const { result } = await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.balance.declare', idempotencyKey, input: { orderId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } }, async (tools) => {
       const order = (await readOrder(tools.tx, orderId))!
       if (order.status === 'DRAFT' || order.status === 'CANCELLED') throw new InvalidStateError(`The order is ${order.status === 'DRAFT' ? 'a draft' : 'cancelled'}: nothing of it went out.`, `L’ordine è ${order.status === 'DRAFT' ? 'una bozza' : 'annullato'}: non è uscito niente.`)
@@ -443,7 +443,7 @@ export interface AdjustInput {
 /** POST /purchasing/subcontracting/orders/:subcontractOrderId/balance/adjust (SCM-143) */
 export async function adjustBalance(caller: CommandCaller, orderId: string, input: AdjustInput, idempotencyKey?: string) {
   const { context } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_BALANCE)
-  const { result } = await inWords(() =>
+  const { result } = await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.balance.adjust', idempotencyKey, input: { orderId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } }, async (tools) => {
       const order = (await readOrder(tools.tx, orderId))!
       const facts = await balanceFacts(tools.tx, order)

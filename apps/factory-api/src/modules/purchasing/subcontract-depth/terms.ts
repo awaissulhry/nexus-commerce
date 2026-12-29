@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { said, saidOf, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, said, saidOf, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -25,7 +25,7 @@ import { retainFilesInCommand } from '../../../platform/files/files'
 import { tenantOf } from '../../shipping/cells'
 import { dayOf, dayValue, officeContextOf, type Reader } from '../store'
 import { nameOf, officeOrder } from '../subcontracting/store'
-import { inWords } from './guarded'
+import { guarded } from './guarded'
 import { companyDay, companyZone } from '../../../core/zones'
 import { groupToday } from '../../../core/today'
 
@@ -208,7 +208,7 @@ export async function createAgreement(caller: CommandCaller, input: CreateAgreem
   const problems = draftProblems({ title: input.title, validFrom: input.validFrom, validUntil: input.validUntil ?? null })
   if (problems.length > 0) throw refuse(problems)
   const id = newId()
-  await inWords(() =>
+  await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.terms.write', idempotencyKey, input }, async (tools) => {
       const { tx } = tools
       const company = await tx.company.findUnique({ where: { id: input.companyId }, select: { id: true } })
@@ -254,7 +254,7 @@ export interface UpdateAgreementInput {
 /** PATCH /purchasing/subcontracting/agreements/:agreementId — a DRAFT's title, days and the signed file it will carry. */
 export async function updateAgreement(caller: CommandCaller, agreementId: string, input: UpdateAgreementInput, idempotencyKey?: string) {
   const { context, row } = await readAgreement(caller, agreementId, PURCHASING_SUBCONTRACT_TERMS)
-  await inWords(() =>
+  await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.terms.edit', idempotencyKey, input: { agreementId, ...input }, record: { type: 'SubcontractAgreement', id: agreementId, expectedVersion: input.version } }, async (tools) => {
       const before = (await tools.tx.subcontractAgreement.findUniqueOrThrow({ where: { id: agreementId }, select: AGREEMENT_COLUMNS }))!
       const held = draftHeld(factsOf(before, await companyZone(tools.tx, before.companyId)))
@@ -288,7 +288,7 @@ export async function updateAgreement(caller: CommandCaller, agreementId: string
 /** DELETE /purchasing/subcontracting/agreements/:agreementId?version= — a DRAFT only. */
 export async function deleteAgreement(caller: CommandCaller, agreementId: string, query: { readonly version: number }, idempotencyKey?: string) {
   const { row } = await readAgreement(caller, agreementId, PURCHASING_SUBCONTRACT_TERMS)
-  await inWords(() =>
+  await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.terms.delete', idempotencyKey, input: { agreementId, version: query.version }, record: { type: 'SubcontractAgreement', id: agreementId, expectedVersion: query.version } }, async (tools) => {
       const before = await tools.tx.subcontractAgreement.findUniqueOrThrow({ where: { id: agreementId }, select: AGREEMENT_COLUMNS })
       const held = draftHeld(factsOf(before, await companyZone(tools.tx, before.companyId)))
@@ -314,7 +314,7 @@ export interface SignInput {
  */
 export async function signAgreement(caller: CommandCaller, agreementId: string, input: SignInput, idempotencyKey?: string) {
   const { context, row } = await readAgreement(caller, agreementId, PURCHASING_SUBCONTRACT_TERMS)
-  await inWords(() =>
+  await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.terms.sign', idempotencyKey, input: { agreementId, ...input }, record: { type: 'SubcontractAgreement', id: agreementId, expectedVersion: input.version } }, async (tools) => {
       const { tx, now } = tools
       await lockTerms(tools, row.companyId, row.partyId)
@@ -365,7 +365,7 @@ export interface TerminateInput {
 /** POST /purchasing/subcontracting/agreements/:agreementId/terminate — SIGNED → TERMINATED with when and why. */
 export async function terminateAgreement(caller: CommandCaller, agreementId: string, input: TerminateInput, idempotencyKey?: string) {
   const { context, row } = await readAgreement(caller, agreementId, PURCHASING_SUBCONTRACT_TERMS)
-  await inWords(() =>
+  await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.terms.end', idempotencyKey, input: { agreementId, ...input }, record: { type: 'SubcontractAgreement', id: agreementId, expectedVersion: input.version } }, async (tools) => {
       const before = await tools.tx.subcontractAgreement.findUniqueOrThrow({ where: { id: agreementId }, select: AGREEMENT_COLUMNS })
       const endedAt = input.endedAt ? parseInstant(input.endedAt)! : tools.now

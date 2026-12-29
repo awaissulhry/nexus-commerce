@@ -391,7 +391,7 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
       expect(response.statusCode, response.body).toBe(400)
       return response.json().error.issues
     }
-    expect(await refusal({ code: 'CMP-1', name: 'Carré', kind: 'COMPONENT', baseUom: 'PCS', sourcing: 'BUY' })).toEqual([{ path: 'body/sourcing', message: 'A component is a part we make: MAKE, or MAKE_OR_BUY.' }])
+    expect(await refusal({ code: 'CMP-1', name: 'Carré', kind: 'COMPONENT', baseUom: 'PCS', sourcing: 'BUY' })).toEqual([{ path: 'body/sourcing', message: 'A component is a part we make: MAKE, or MAKE_OR_BUY.', words: { en: 'A component is a part we make: MAKE, or MAKE_OR_BUY.', it: 'Un componente è una parte che facciamo noi: scegli «facciamo» o «facciamo o compriamo».' } }])
     expect(await refusal({ code: 'LB-1', name: 'Label', kind: 'LABEL', baseUom: 'PCS', sourcing: 'MAKE', defaultSupplierId: supplier })).toEqual([{ path: 'body/defaultSupplierId', message: 'A material we only make has no supplier.' }])
     expect(await refusal({ code: 'LB-2', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: customer })).toEqual([{ path: 'body/defaultSupplierId', message: 'This party is not a supplier.' }])
     expect(await refusal({ code: 'LB-3', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: blocked })).toEqual([{ path: 'body/defaultSupplierId', message: 'This supplier is blocked.' }])
@@ -577,8 +577,8 @@ describe('the material import (PLT-176, PRD-040)', () => {
     expect(rows[0]!.after).toMatchObject({ code: 'PL-IMP-1', kind: 'LEATHER', baseUom: 'FT2', purchaseFactor: '48.5', crViLimitMgKg: '2.5', standardCost: '3.1' })
     expect(rows[2]).toMatchObject({ before: { grade: 'A', colours: 'BLU=Blu notte|T-33; MAR=Marrone; NER=Nero|T-01' }, after: { grade: 'B', colours: 'BLU=Blu notte|T-33; MAR=Marrone; NER=Nero|T-01; VER=Verde' } })
     expect(rows[3]!.errors).toEqual([
-      { column: 'purchaseFactor', message: 'Say how many ft² one hide holds (its average area).' },
-      { column: 'crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.' },
+      { column: 'purchaseFactor', message: 'Say how many ft² one hide holds (its average area).', words: { en: 'Say how many ft² one hide holds (its average area).', it: 'Scrivi quanti ft² ci sono in 1 pelle.' } },
+      { column: 'crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.', words: { en: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.', it: 'Il limite del cromo VI è sopra 0 e al massimo 3 mg/kg (REACH, allegato XVII, voce 47), con al massimo 3 decimali.' } },
     ])
     // The review hides the cost column from a person without the grain.
     const forViewer = await rowsOf('viewer', job.id)

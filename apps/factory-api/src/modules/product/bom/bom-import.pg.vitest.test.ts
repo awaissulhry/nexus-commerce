@@ -221,7 +221,7 @@ describe('the BOM import (PRD-090)', () => {
     expect(rows[0]).toMatchObject({ before: { wastagePct: '12', sizes: '50=43;52=45;54=47.5' }, after: { wastagePct: '15', sizes: '50=44;52=45;54=47.5' } })
     expect(rows[2]!.errors).toEqual([{ column: 'colour', message: 'SEED-LIN-200 has no colour ZZZ.', words: { en: 'SEED-LIN-200 has no colour ZZZ.', it: 'SEED-LIN-200 non ha il colore ZZZ.' } }])
     expect(rows[3]!.errors).toEqual([{ column: 'style', message: 'No style SEED-XXX.' }])
-    expect(rows[4]!.errors).toEqual([{ column: 'qty', message: 'A size-dependent line takes its quantity per size: send sizes.' }])
+    expect(rows[4]!.errors).toEqual([{ column: 'qty', message: 'A size-dependent line takes its quantity per size: send sizes.', words: { en: 'A size-dependent line takes its quantity per size: send sizes.', it: 'Una riga che cambia con la taglia ha una quantità per ogni taglia: scrivile.' } }])
     expect(rows[5]!.errors).toEqual([{ column: 'supplier', message: 'This party is not a supplier.' }])
 
     const applied = await apply('developer', job)

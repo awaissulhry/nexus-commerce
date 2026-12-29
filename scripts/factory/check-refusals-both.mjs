@@ -356,6 +356,7 @@ export function withItalian(file, text, italian) {
     else if (one.name === 'DomainError') edits.push([one.end, one.end, `${one.args === 2 ? ', undefined' : ''}, ${one.unless ? `${one.unless} ? undefined : ` : ''}{ en: ${one.en}, it: ${code} }`])
     else edits.push([one.end, one.end, `, ${last}`])
   }
+  if (words && (/\b(const|let|function) inWords\b/.test(text) || /import [^\n]*\binWords\b[^\n]*from '\.[^\n]*(?<!core\/errors)'/.test(text))) look.push(`${file} has an "inWords" of its own: give that one another name`)
   const done = written(text, edits)
   return { text: words ? asksFor('inWords', file, done) : done, put: edits.length, look }
 }

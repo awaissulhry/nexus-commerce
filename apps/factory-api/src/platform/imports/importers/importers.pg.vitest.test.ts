@@ -269,7 +269,7 @@ describe('the Workshop column of the locations import (B-W2b-25)', () => {
     )
     expect(job).toMatchObject({ status: 'PLANNED', createCount: 1, errorCount: 4 })
     const rows = await rowsOf('manager', job.id)
-    expect(errorsOf(rows, 3)).toEqual([{ column: 'workshop', message: 'The party is no subcontractor: give it the SUBCONTRACTOR role first.' }])
+    expect(errorsOf(rows, 3)).toEqual([{ column: 'workshop', message: 'The party is no subcontractor: give it the SUBCONTRACTOR role first.', words: { en: 'The party is no subcontractor: give it the SUBCONTRACTOR role first.', it: 'Questa azienda non è un terzista: prima dalle quel ruolo.' } }])
     expect(errorsOf(rows, 4)).toEqual([{ column: 'workshop', message: expect.stringContaining('Only a Subcontractor location'), words: { en: 'Only a Subcontractor location names a workshop (and a Customer location its customer): leave the cell blank.', it: 'Solo un posto di tipo Subcontractor ha un laboratorio (e uno di tipo Customer il suo cliente): lascia vuota la cella.' } }])
     expect(errorsOf(rows, 5)).toEqual([{ column: 'workshop', message: expect.stringContaining('named twice'), words: { en: 'SEED-S1 is named twice for site A1 in this sheet: one stock location per workshop and site.', it: 'SEED-S1 c’è due volte per la sede A1 in questo foglio: un posto per laboratorio e sede.' } }])
     expect(errorsOf(rows, 6)).toEqual([{ column: 'workshop', message: expect.stringContaining('name it'), words: { en: "A Subcontractor location is our stock at one workshop: name it (the subcontractor's party code).", it: 'Un posto di tipo Subcontractor è la nostra merce in un laboratorio: scrivi quale (il codice del terzista).' } }])

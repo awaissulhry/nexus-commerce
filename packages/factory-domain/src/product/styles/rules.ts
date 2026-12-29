@@ -1,4 +1,4 @@
-import { said, type BothWords, inWords, type Issue } from '../../core/errors'
+import { asSaid, said, type BothWords, inWords, type Issue } from '../../core/errors'
 import { LOCALES } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
 import type { LocalisedNames } from '../materials/rules'
@@ -396,7 +396,7 @@ export interface StyleWarning {
 /** What the style page points out without refusing it (A2 SCR-041). */
 export function styleWarnings(style: StyleFields, facts: { readonly activeColourways: number; readonly missingCells: number }): StyleWarning[] {
   const warnings: StyleWarning[] = []
-  const warn = (code: StyleWarningCode, message: string) => warnings.push({ code, message })
+  const warn = (code: StyleWarningCode, message: string) => warnings.push({ code, ...asSaid(message) })
   if (style.sizes.length === 0) warn('NO_SIZE_RANGE', said('Choose the sizes it is made in: the SKUs are built from them.', 'Scegli le taglie in cui si fa: da lì nascono gli SKU.'))
   else if (style.baseSize === null) warn('NO_BASE_SIZE', said('Choose the base (sample) size grading works from.', 'Scegli la taglia base: da lì si sviluppano le altre.'))
   if (facts.activeColourways === 0) warn('NO_COLOURWAY', said('Add a colourway: orders, BOM colours and stock are per colourway.', 'Aggiungi un colore: ordini, colori della distinta e scorte sono per colore.'))

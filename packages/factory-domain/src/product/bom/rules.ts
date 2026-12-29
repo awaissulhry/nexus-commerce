@@ -1,4 +1,4 @@
-import { said, type BothWords, inWords, type Issue } from '../../core/errors'
+import { asSaid, bothOf, said, type BothWords, inWords, type Issue } from '../../core/errors'
 import type { ItemKind, MaterialStatus } from '../materials/rules'
 import type { MasterStatus } from '../sizes/rules'
 import type { StyleStatus } from '../styles/rules'
@@ -380,8 +380,8 @@ export interface BomCheck {
 export function bomIssues(lines: readonly BomLineData[], style: BomStyle, materials: ReadonlyMap<string, BomMaterial>, revision: { readonly plannedHideYieldPct: string | null }): BomCheck {
   const blockers: BomIssue[] = []
   const warnings: BomIssue[] = []
-  const block = (code: (typeof BOM_BLOCKERS)[number], message: string, it: string, at: { lineId?: string; size?: string; colourwayId?: string } = {}) =>
-    blockers.push({ code, lineId: at.lineId ?? null, size: at.size ?? null, colourwayId: at.colourwayId ?? null, ...inWords(message, it) })
+  const block = (code: (typeof BOM_BLOCKERS)[number], message: string, it: string | undefined, at: { lineId?: string; size?: string; colourwayId?: string } = {}) =>
+    blockers.push({ code, lineId: at.lineId ?? null, size: at.size ?? null, colourwayId: at.colourwayId ?? null, ...(it === undefined ? asSaid(message) : inWords(message, it)) })
   const warn = (code: (typeof BOM_WARNINGS)[number], message: string, it: string, at: { lineId?: string } = {}) =>
     warnings.push({ code, lineId: at.lineId ?? null, size: null, colourwayId: null, ...inWords(message, it) })
 
@@ -398,7 +398,7 @@ export function bomIssues(lines: readonly BomLineData[], style: BomStyle, materi
     const lineId = line.id
     if (material.status !== 'ACTIVE') block('MATERIAL_ARCHIVED', `${name}: the material is archived; choose another one.`, `${name.replace('Line', 'Riga')}: il materiale è archiviato; scegline un altro.`, { lineId })
     const badUnit = unitProblem(line.uom, material)
-    if (badUnit) block('UNIT_NOT_CONVERTIBLE', `${name}: ${badUnit}`, { lineId })
+    if (badUnit) block('UNIT_NOT_CONVERTIBLE', `${name}: ${badUnit}`, `${name.replace('Line', 'Riga')}: ${bothOf(badUnit)?.it ?? badUnit}`, { lineId })
     if (wastageProblem(line.wastagePct)) block('WASTAGE_OUT_OF_RANGE', `${name}: wastage is 0 to ${MAX_WASTAGE_PCT} %.`, `${name.replace('Line', 'Riga')}: lo scarto va da 0 a ${MAX_WASTAGE_PCT} %.`, { lineId })
 
     if (line.sizeDependent) {

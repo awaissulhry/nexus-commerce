@@ -1,4 +1,4 @@
-import { said, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, said, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CurrencyCode } from '@nexus/factory-domain/core/money'
@@ -28,7 +28,7 @@ import { seesCost, type Reader } from '../store'
 import { heldGoodByOperation } from '../subcontracting/held'
 import { officeOrder, readOperations, readOrder, type OrderRow } from '../subcontracting/store'
 import { workshopEntryKey } from './cost-source'
-import { inWords } from './guarded'
+import { guarded } from './guarded'
 // B-W2b-389 (CY1:03): the order's rate when it is in another currency than the work order's.
 import { orderRateOf } from './rate'
 
@@ -208,7 +208,7 @@ export async function bookCost(caller: CommandCaller, orderId: string, input: Bo
   const { context, order: seen } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_COST)
   if (!seesCost(context)) throw new ForbiddenError('Booking a workshop charge needs the right to see costs.', 'Per segnare un costo del laboratorio ti serve il diritto di vedere i costi.')
   const entryId = newId()
-  const { result } = await inWords(() =>
+  const { result } = await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.cost.book', idempotencyKey, input: { orderId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } }, async (tools) => {
       const order = (await readOrder(tools.tx, orderId))!
       const { operations } = await operationFacts(tools.tx, order)
@@ -280,7 +280,7 @@ export async function reverseCost(caller: CommandCaller, orderId: string, entryI
   const { context, order: seen } = await officeOrder(caller, orderId, PURCHASING_SUBCONTRACT_COST)
   if (!seesCost(context)) throw new ForbiddenError('Taking back a workshop charge needs the right to see costs.', 'Per riprendere un costo del laboratorio ti serve il diritto di vedere i costi.')
   const reversalId = newId()
-  const { result } = await inWords(() =>
+  const { result } = await guarded(() =>
     command(caller, { name: 'purchasing.subcontract.cost.reverse', idempotencyKey, input: { orderId, entryId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } }, async (tools) => {
       const order = (await readOrder(tools.tx, orderId))!
       const entries = await tools.tx.subcontractCostEntry.findMany({ where: { subcontractOrderId: order.id }, select: ENTRY_COLUMNS })

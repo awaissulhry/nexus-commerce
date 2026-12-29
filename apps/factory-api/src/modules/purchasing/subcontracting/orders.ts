@@ -1059,7 +1059,7 @@ export async function actFacts(tx: CommandTx, order: OrderRow) {
   }
 }
 
-const inWords = (problems: readonly string[]) => new InvalidStateError(saidInOne(problems))
+const refusedFor = (problems: readonly string[]) => new InvalidStateError(saidInOne(problems))
 
 /**
  * purchasing.subcontract.manage: DRAFT → ISSUED (the job goes to the workshop; its operations and amount are fixed). owr-ov-f2
@@ -1075,7 +1075,7 @@ export async function issueOrder(caller: CommandCaller, orderId: string, input: 
       const order = await lockedOrder(tools, orderId)
       const { operations, facts } = await actFacts(tools.tx, order)
       const checks = issueChecks(facts, { supplierOverride: mayPassStanding(context, order) })
-      if (checks.hard.length > 0) throw inWords(issueProblems(facts))
+      if (checks.hard.length > 0) throw refusedFor(issueProblems(facts))
       await passChecks(tools, checks.warnings, input.override)
       const netAmount = await refreshAmount(tools.tx, orderId)
       await tools.tx.subcontractOrder.update({ where: { id: orderId }, data: { status: 'ISSUED', issuedAt: tools.now, issuedById: actorIdOf(tools) }, select: { id: true } })
@@ -1098,7 +1098,7 @@ export async function reopenOrder(caller: CommandCaller, orderId: string, input:
       const order = await lockedOrder(tools, orderId)
       const { facts } = await actFacts(tools.tx, order)
       const problems = reopenProblems(facts)
-      if (problems.length > 0) throw inWords(problems)
+      if (problems.length > 0) throw refusedFor(problems)
       await tools.tx.subcontractOrder.update({ where: { id: orderId }, data: { status: 'DRAFT', issuedAt: null, issuedById: null }, select: { id: true } })
       tools.audit({ recordType: 'SubcontractOrder', recordId: orderId, companyId: order.companyId, siteId: order.siteId, before: { status: 'ISSUED', issuedAt: order.issuedAt?.toISOString() ?? null }, after: { status: 'DRAFT' } })
       // B-W2b-176 hook (../portal-jobs/tasks.ts): the job's live links stop, its requests end.
@@ -1120,7 +1120,7 @@ export async function cancelOrder(caller: CommandCaller, orderId: string, input:
       const order = await lockedOrder(tools, orderId)
       const { kit, facts } = await actFacts(tools.tx, order)
       const problems = cancelProblems(facts)
-      if (problems.length > 0) throw inWords(problems)
+      if (problems.length > 0) throw refusedFor(problems)
       const planned = kit.filter((line) => line.status === 'PLANNED')
       for (const line of planned) await tools.tx.subcontractKitLine.update({ where: { id: line.id }, data: { status: 'CANCELLED', version: { increment: 1 } }, select: { id: true } })
       await tools.tx.subcontractOrder.update({ where: { id: orderId }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: input.reason.trim() }, select: { id: true } })
@@ -1143,7 +1143,7 @@ export async function closeOrder(caller: CommandCaller, orderId: string, input: 
     async (tools) => {
       const order = await lockedOrder(tools, orderId)
       const problems = closeProblems({ status: order.status as SubcontractOrderStatus })
-      if (problems.length > 0) throw inWords(problems)
+      if (problems.length > 0) throw refusedFor(problems)
       // B-W2b-111 (held.ts): goods back still waiting for their incoming inspection keep the order open.
       const waiting = await openInspectionsOfOrder(tools.tx, orderId)
       if (waiting.length > 0) throw new InvalidStateError(`Goods back on this order wait for incoming inspection ${waiting.join(', ')}: decide or cancel it before the order is closed.`, `La merce tornata con questo ordine aspetta il controllo ${waiting.join(', ')}: prima decidilo o annullalo, poi chiudi l’ordine.`)

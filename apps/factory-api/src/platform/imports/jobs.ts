@@ -352,7 +352,8 @@ export async function errorsFile(caller: CommandCaller, jobId: string): Promise<
     client.importRow.findMany({ where: { jobId, action: 'ERROR' }, select: { rowNumber: true, errors: true }, orderBy: { rowNumber: 'asc' } }),
   )
   // The file is read by the person who downloads it: in their language, where a row's reason has it.
-  const reader = await caller.withClient((client) => client.user.findUnique({ where: { id: contextOf(caller).actorId }, select: { locale: true } }))
+  const { userId } = officeActor(caller)
+  const reader = userId === undefined ? null : await caller.withClient((client) => client.user.findUnique({ where: { id: userId }, select: { locale: true } }))
   const locale = reader?.locale === 'en' ? 'en' : 'it'
   const lines = [(locale === 'it' ? ['riga', 'colonna', 'motivo'] : ['row', 'column', 'message']).join(',')]
   for (const row of rows) {

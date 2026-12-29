@@ -413,7 +413,7 @@ describe('release, copy and compare (A1 §2.5)', () => {
     routing = (await ok('engineer', 'POST', url, { version: routing.revision.version, operations: [{ operationId: finishing, scanRequired: false }] }, 201)).routing
     // The final operation (batch or serial, B-W1-44) is the last scanned step: inspection, not the unscanned finishing.
     expect(routing).toMatchObject({ finalStepId: stepOf(routing, 'SEED-FIN-QC').id, issues: [] })
-    expect(routing.warnings).toEqual([{ code: 'LAST_STEP_NOT_SCANNED', stepId: stepOf(routing, 'RT-FIN-EDGE').id, message: expect.stringMatching(/SEED-FIN-QC/) }])
+    expect(routing.warnings).toEqual([{ code: 'LAST_STEP_NOT_SCANNED', stepId: stepOf(routing, 'RT-FIN-EDGE').id, message: expect.stringMatching(/SEED-FIN-QC/), words: { en: 'Step 40 (RT-FIN-EDGE) is not scanned: the batch or serial is given at the last scanned step, SEED-FIN-QC.', it: 'La fase 40 (RT-FIN-EDGE) non si scansiona: il lotto o il numero di serie si dà all’ultima fase che si scansiona, SEED-FIN-QC.' } }])
 
     const diff = (await ok('viewer', 'GET', `/product/styles/${jacket}/routing/compare?from=${revision1}&to=${revision2}`)).diff
     expect(diff).toMatchObject({
@@ -577,7 +577,7 @@ describe('B-W2b-88: steps side by side and the operation a BOM line names', () =
 
   it('puts two steps in one group: alone it is a warning, together nothing; a group from 1, audited', async () => {
     let routing = await patch(ids.sew, { parallelGroup: 1 })
-    expect(routing.warnings).toEqual([{ code: 'PARALLEL_GROUP_ALONE', stepId: ids.sew, message: 'Step 20 is alone in parallel group 1: it runs like any step until another step joins it.' }])
+    expect(routing.warnings).toEqual([{ code: 'PARALLEL_GROUP_ALONE', stepId: ids.sew, message: 'Step 20 is alone in parallel group 1: it runs like any step until another step joins it.', words: { en: 'Step 20 is alone in parallel group 1: it runs like any step until another step joins it.', it: 'La fase 20 è sola nel gruppo 1: si fa come le altre, finché non arriva un’altra fase.' } }])
     routing = await patch(ids.fin, { parallelGroup: 1 })
     expect(groups(routing)).toEqual([
       [10, 'SEED-CUT-LEA', null],

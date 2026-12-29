@@ -162,7 +162,7 @@ describe('suppliers from a sheet: kinds, status, lead time and origin (SCM-289)'
       before: { supplierKinds: null, supplierStatus: null, leadTimeDays: 21 },
       after: { supplierKinds: 'TANNERY; SUBCONTRACTOR', supplierStatus: 'ON_HOLD', supplierStatusReason: 'Ritardi da verificare', leadTimeDays: 14, originCountry: 'IT', hideOriginCountries: 'IT; ES', tannages: 'VEGETABLE' },
     })
-    expect(errorsOf(rows, 4)).toEqual([{ column: 'tannages', message: expect.stringContaining('a tannery’s') }])
+    expect(errorsOf(rows, 4)).toEqual([{ column: 'tannages', message: expect.stringContaining('a tannery’s'), words: { en: 'The raw hides’ origin and the tannages are a tannery’s: give the supplier the tannery kind, or leave them empty.', it: 'L’origine delle pelli grezze e la concia sono solo di una conceria: da’ al fornitore il tipo «conceria», o lasciale vuote.' } }])
     expect(errorsOf(rows, 5)).toEqual([{ column: 'supplierStatusReason', message: expect.stringContaining('Say why the supplier is blocked') }])
 
     expect(await apply('buyer', job)).toMatchObject({ status: 'APPLIED', appliedCount: 2 })

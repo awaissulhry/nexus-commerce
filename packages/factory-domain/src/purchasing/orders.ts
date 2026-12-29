@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { said, type BothWords, inWords, type Issue } from '../core/errors'
+import { asSaid, said, type BothWords, inWords, type Issue } from '../core/errors'
 import { fitsDecimal, QUANTITY, toMinorUnits, UNIT_PRICE, type CurrencyCode, type MinorUnits } from '../core/money'
 import { isBusinessDate, type BusinessDate } from '../core/time'
 import { addDays, hidesFor } from '../planning/buy'
@@ -276,7 +276,7 @@ const plain = (value: string): string => decimalOf(value).toString()
 /** Every check of a send, in order; `ready` when none BLOCKS. Warnings never stop a send. */
 export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonly checks: SendCheck[] } {
   const checks: SendCheck[] = []
-  const block = (code: SendCheckCode, path: string, message: string, it?: string) => checks.push({ code, severity: 'BLOCKS', path, ...(it === undefined ? { message } : inWords(message, it)) })
+  const block = (code: SendCheckCode, path: string, message: string, it?: string) => checks.push({ code, severity: 'BLOCKS', path, ...(it === undefined ? asSaid(message) : inWords(message, it)) })
   const day = (date: string): string => date.split('-').reverse().join('/')
   const warn = (code: SendCheckCode, path: string, message: string, it: string) => checks.push({ code, severity: 'WARNING', path, ...inWords(message, it) })
 

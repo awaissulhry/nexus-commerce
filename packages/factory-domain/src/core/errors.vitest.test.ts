@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bothOf, ConflictError, inWords, issuesInBoth, said, saidAlways, saidInOne, saidOf, saidTogether, saidWith, wordsOfRefusal } from './errors'
+import { asSaid, bothOf, ConflictError, inWords, issuesInBoth, said, saidAlways, saidInOne, saidOf, saidTogether, saidWith, wordsOfRefusal } from './errors'
 
 /** A refusal written with `inWords` keeps its Italian on its way out; one without it stays as it was. */
 describe('what a refusal says', () => {
@@ -35,6 +35,7 @@ describe('a sentence that is known in both languages', () => {
     expect(problem(3)).toBe('Line 3 is closed.')
     expect(wordsOfRefusal(new ConflictError(problem(3)).message, undefined, undefined)).toEqual({ en: 'Line 3 is closed.', it: 'La riga 3 è chiusa.' })
     expect(issuesInBoth([{ path: 'body/line', message: problem(4) }])).toEqual([{ path: 'body/line', ...inWords('Line 4 is closed.', 'La riga 4 è chiusa.') }])
+    expect([asSaid(problem(9)), asSaid('It is old.')]).toEqual([inWords('Line 9 is closed.', 'La riga 9 è chiusa.'), { message: 'It is old.' }])
     const refusal = inWords('Seat 5 is taken.', 'Il posto 5 è occupato.')
     expect(wordsOfRefusal(refusal.message, undefined, undefined)).toEqual(refusal.words)
   })

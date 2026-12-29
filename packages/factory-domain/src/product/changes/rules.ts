@@ -1,4 +1,4 @@
-import { said, inWords, type BothWords } from '../../core/errors'
+import { asSaid, said, inWords, type BothWords } from '../../core/errors'
 import { DISPOSITIONS, type Disposition } from '../versions/drift'
 
 /**
@@ -153,7 +153,7 @@ export interface ChangeRefusal {
   readonly words?: BothWords | undefined
 }
 
-const refusal = (code: ChangeRefusalCode, message: string, it: string): ChangeRefusal => ({ code, ...inWords(message, it) })
+const refusal = (code: ChangeRefusalCode, message: string, it?: string): ChangeRefusal => ({ code, ...(it === undefined ? asSaid(message) : inWords(message, it)) })
 
 /** "change request CR-2026-0001" (a floor request not taken up yet has no number). */
 export const requestName = (number: string | null): string => (number ? `Change request ${number}` : 'This change request from the floor')
