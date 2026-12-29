@@ -56,3 +56,13 @@ describe('the lists of a page’s programs', () => {
     expect(missing).toEqual([])
   })
 })
+
+describe('a part that its page brings with next/dynamic', () => {
+  it('is drawn with the page: its lists are named with the page too', () => {
+    const { pages, lists } = known
+    const order = pages['/p/[party]/orders/[id]']!.map((place) => lists[place])
+    // Read by the customer's order page itself, which the route brings that way.
+    expect(order).toContain('undo')
+    expect(order.length).toBeGreaterThan(5)
+  })
+})
