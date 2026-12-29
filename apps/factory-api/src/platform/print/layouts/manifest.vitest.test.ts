@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ManifestSheet, SheetShipment } from '@nexus/factory-domain/shipping/manifest/rules'
-import { pdfFlatText, pdfPageCount } from '../../documents/testing/pdf-text'
+import { pdfFlatText, pdfPageCount, pdfStreams, pdfTextRuns } from '../../documents/testing/pdf-text'
 import { manifestPdf } from './manifest'
 
 /** The day's sheet as a PDF (B-W2b-395; LOG-049): a closed sheet, a preview, a long one over several pages. Made-up facts. */
@@ -63,5 +63,28 @@ describe('the end-of-day manifest PDF', () => {
     const count = pdfPageCount(pdf)
     expect(text).toContain(`Pagina / Page 1 di / of ${count}`)
     expect(text).toContain(`Pagina / Page ${count} di / of ${count}`)
+  })
+
+  it('goes on over the page with a shipment of 99 parcels: every number once and above the page number, and no page with a head alone', async () => {
+    const numbers = Array.from({ length: 99 }, (_, index) => `0034043416109402${String(index + 1).padStart(4, '0')}`)
+    for (const before of [0, 1, 6]) {
+      const pdf = await manifestPdf(sheet({ shipments: [...Array.from({ length: before }, (_, index) => row(index + 1)), { ...row(50), parcels: 99, trackingNumbers: numbers }, row(60)] }))
+      const pages = pdfStreams(pdf).filter((stream) => / Tm\b/.test(stream))
+      const runs = pdfTextRuns(pdf)
+      const places = pages.flatMap((stream) => [...stream.matchAll(/([-\d.]+) ([-\d.]+) Tm\b/g)].map((match) => Number.parseFloat(match[2]!)))
+      expect(places).toHaveLength(runs.length)
+      for (const number of numbers) {
+        const found = runs.flatMap((run, index) => (run.trim() === number ? [places[index]!] : []))
+        expect(found, `${before} ${number}`).toHaveLength(1)
+        // 14 mm at the end of the page are the page number's.
+        expect(found[0], `${before} ${number}`).toBeGreaterThan(40)
+      }
+      // Every page shows a row: its number, or the totals of the last one.
+      const text = pdfFlatText(pdf)
+      const heads = text.match(/Distinta di consegna al vettore/g)!.length
+      expect(heads).toBe(pdfPageCount(pdf))
+      expect(text.match(/\(segue \/ continued\)/g)!.length).toBeGreaterThanOrEqual(1)
+      expect(heads).toBeLessThanOrEqual(before === 6 ? 4 : 3)
+    }
   })
 })

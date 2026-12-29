@@ -99,4 +99,14 @@ describe('the product sheet PDF (owr-s4-5 step 3)', () => {
     const scales = pdfStreams(body).flatMap((stream) => [...stream.matchAll(/([\d.]+) Tz\b/g)].map((match) => Number(match[1])))
     expect(Math.min(100, ...scales)).toBeGreaterThanOrEqual(75)
   })
+
+  it('says how many more there are when even the smallest letters do not hold them all, and the other rows stay on the page', async () => {
+    const materials = Array.from({ length: 40 }, (_, index) => `Made-up leather number ${index + 1}, full grain, chrome tanned`)
+    const body = await renderSheet(sheetPaper({ ...facts, materials }, 'office'), { front: null, back: null }, new Date('2026-11-17T08:00:00.000Z'))
+    const text = pdfFlatText(body)
+    expect(pdfPageCount(body)).toBe(1)
+    expect(text).toMatch(/\+\d+/)
+    const places = pdfStreams(body).flatMap((stream) => [...stream.matchAll(/([-\d.]+) ([-\d.]+) Tm\b/g)].map((match) => Number.parseFloat(match[2]!)))
+    expect(Math.min(...places)).toBeGreaterThan(20)
+  })
 })

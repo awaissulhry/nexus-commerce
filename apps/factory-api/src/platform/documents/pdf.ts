@@ -384,35 +384,38 @@ class Painter {
    * (the invoice of a month may name forty delivery notes). Returns the y under it.
    */
   private paintOver(row: ArrangedRow, from: number): number {
-    const only = row.cells.length === 1 ? row.cells[0]! : null
-    if (only?.content?.type !== 'facts') {
-      const y = this.newPage()
-      this.paintRow(row, y)
-      return y + this.rowHeight(row)
-    }
-    const { x, width } = this.box(only)
-    const content = only.content
-    const heights = content.rows.map((facts) => this.factRow(facts, width / (content.fixed ?? facts.length)))
+    const place = row.cells.find((cell) => cell.content?.type === 'facts')
+    const content = place?.content?.type === 'facts' ? place.content : null
+    const beside = { ...row, cells: row.cells.filter((cell) => cell !== place) }
     let y = from
+    // Something else, or something beside them: whole on the next page, when that holds it.
+    if (!place || !content || beside.cells.length > 0) {
+      y = this.newPage()
+      if (!place || !content || y + this.rowHeight(row) <= this.bottom) {
+        this.paintRow(row, y)
+        return y + this.rowHeight(row)
+      }
+      this.paintRow(beside, y)
+    }
+    const { x, width } = this.box(place)
+    const heights = content.rows.map((facts) => this.factRow(facts, width / (content.fixed ?? facts.length)))
+    const onFirst = y + this.rowHeight(beside)
     let next = 0
-    while (next < heights.length) {
+    for (let fresh = y !== from; ; fresh = true) {
       let end = next
       let under = y
       while (end < heights.length && under + heights[end]! <= this.bottom) under += heights[end++]!
       // On a fresh page at least one: a row taller than the paper is painted as it is.
-      if (end === next && next > 0) end += 1
+      if (end === next && fresh) under += heights[end++]!
       if (end > next) {
         this.paintFacts({ ...content, rows: content.rows.slice(next, end) }, x, y, width)
-        y = under
+        // What stood beside the first of them is under nothing.
+        if (next === 0 && beside.cells.length > 0) under = Math.max(under, onFirst)
       }
       next = end
-      if (next < heights.length) y = this.newPage()
-      if (end === 0 && y + heights[0]! > this.bottom) {
-        this.paintRow(row, y)
-        return y + this.rowHeight(row)
-      }
+      if (next >= heights.length) return under
+      y = this.newPage()
     }
-    return y
   }
 
   /** The room that takes what follows to the end of the page: 0 when that does not fit on it any more. */

@@ -292,7 +292,7 @@ function contentOf(thing: Thing, band: boolean, context: Context, cell: Pick<Cel
     }
     case 'notes':
       if (!document.notes) return null
-      if (document.notes.label === '') return words(document.notes.value.split(/\r?\n/).map((paragraph) => line(theme.note, paragraph.trim() === '' ? ' ' : paragraph)))
+      if (document.notes.label === '') return paragraphs(document.notes.value, theme.note)
       return words([line(theme.note, `${document.notes.label}: ${document.notes.value}`)])
     case 'notices':
       return document.notices.length > 0 ? { type: 'notices', notices: document.notices.map((notice) => line(theme.notice.text, notice)) } : null

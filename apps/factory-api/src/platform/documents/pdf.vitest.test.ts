@@ -313,6 +313,22 @@ describe('renderDocumentPdf with a look', () => {
     expect(await footIsFull(composeDocument(dressed(clear, 'INVOICE')))).toBe(false)
   })
 
+  it('takes them over the page when a company put something beside them', async () => {
+    const references = Array.from({ length: 90 }, (_, index) => ({ kind: 'DDT' as const, number: `2026/${String(index + 1).padStart(6, '0')}`, date: '2026-10-28' }))
+    const clear = readyDesign('CLEAR')
+    const top = clear.top.map((row) => (row.cells.some((cell) => cell.thing.kind === 'facts') ? { ...row, cells: [{ at: 0, span: 6, thing: { id: 'facts', kind: 'facts' as const, perRow: 2 } }, { at: 6, span: 6, thing: { id: 'beside', kind: 'text' as const, words: { it: '', en: 'Words beside the numbers' }, size: 9, bold: false, italic: false, ink: 'TEXT' as const } }] } : row))
+    const pdf = await renderDocumentPdf(composeDocument({ ...dressed({ ...clear, top }, 'INVOICE'), references }))
+    const drawn = drawnAt(pdf)
+    expect(drawn.filter((run) => run.text === 'Words beside the numbers')).toHaveLength(1)
+    // Each number once, and above the foot.
+    for (const reference of references) {
+      const runs = drawn.filter((run) => run.text.includes(reference.number))
+      expect(runs, reference.number).toHaveLength(1)
+      expect(runs[0]!.y, reference.number).toBeGreaterThan(40)
+    }
+    expect(pdfPageCount(pdf)).toBeLessThanOrEqual(5)
+  })
+
   it.each(READY_LOOKS)('%s says the day of delivery on one line, in a column a company made narrow too', async (style) => {
     const ready = readyDesign(style)
     const narrow = { ...ready, papers: { ...ready.papers, PURCHASE_ORDER: { ...ready.papers.PURCHASE_ORDER, lines: { ...ready.papers.PURCHASE_ORDER.lines, columns: ready.papers.PURCHASE_ORDER.lines.columns.map((column) => (column.key === 'delivery' ? { ...column, width: 90 } : column.key === 'description' ? { ...column, width: 400 } : column)) } } } }

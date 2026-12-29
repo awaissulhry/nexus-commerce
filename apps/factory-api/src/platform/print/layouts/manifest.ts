@@ -126,8 +126,11 @@ export async function manifestPdf(sheet: ManifestSheet): Promise<Buffer> {
     return y + ROW
   }
 
-  let y = header()
+  let head = header()
+  let y = head
   const bottom = PAGE.height - PAGE.margin - 8
+  /** The rows end here: the totals and the boxes to sign follow them on the last page. */
+  const limit = bottom - 150
   if (rows.length === 0) {
     text('Nessuna spedizione consegnata al vettore / Nothing handed over to the carrier.', left + 3, y + 5, 9)
     y += ROW + 6
@@ -147,19 +150,28 @@ export async function manifestPdf(sheet: ManifestSheet): Promise<Buffer> {
       pdf.font(column.key === 'number' ? FONT.bold : FONT.regular).fontSize(8)
       return cells[column.key].flatMap((part) => linesOf(pdf, part.text, column.share * inner - 6).map((line) => ({ line, muted: part.muted === true })))
     })
-    const height = HEAD + Math.max(...laid.map((lines) => lines.length)) * 10
-    if (y + height > bottom - 150) y = header()
-    let x = left
-    COLUMNS.forEach((column, at) => {
-      laid[at]!.forEach(({ line, muted }, place) => text(line, x + 3, y + 3 + place * 10, 8, column.key === 'number', muted ? '#555555' : '#111111'))
-      x += column.share * inner
-    })
-    y += Math.max(height, 2 * 10 + 4)
-    pdf.moveTo(left, y).lineTo(left + inner, y).lineWidth(0.4).strokeColor('#9a9a9a').stroke()
+    // A shipment may have 99 parcels, and the driver signs for each number: a row longer than a page goes on over it, under its own number.
+    for (let rest = laid; ; ) {
+      const lines = Math.max(...rest.map((column) => column.length))
+      const height = HEAD + lines * 10
+      // Not on this page, and something stands on it: a new one, unless the row is longer than a page and a good part of it finds room here.
+      if (y + height > limit && y > head && (height <= limit - head || y + HEAD + 100 > limit)) y = head = header()
+      const fits = Math.min(lines, Math.max(5, Math.floor((limit - y - HEAD) / 10)))
+      let x = left
+      COLUMNS.forEach((column, at) => {
+        rest[at]!.slice(0, fits).forEach(({ line, muted }, place) => text(line, x + 3, y + 3 + place * 10, 8, column.key === 'number' && !muted, muted ? '#555555' : '#111111'))
+        x += column.share * inner
+      })
+      y += Math.max(HEAD + fits * 10, 2 * 10 + 4)
+      pdf.moveTo(left, y).lineTo(left + inner, y).lineWidth(0.4).strokeColor('#9a9a9a').stroke()
+      if (fits === lines) break
+      rest = rest.map((column, at) => (COLUMNS[at]!.key === 'number' ? [{ line: row.number, muted: false }, { line: '(segue / continued)', muted: true }] : column.slice(fits)))
+      y = head = header()
+    }
   })
 
   // Totals and the signatures (on the last page, a new one when there is no room).
-  if (y > bottom - 150) y = header()
+  if (y > limit) y = header()
   y += 8
   text(`Spedizioni / Shipments: ${totals.shipments}    Colli / Parcels: ${totals.parcels}    Peso / Weight: ${(parseDecimal(totals.weightKg) ?? ZERO).toFixed(2)} kg`, left, y, 10, true)
   y += 30

@@ -100,8 +100,14 @@ export async function renderSheet(paper: SheetPaper, given: SheetPictures, creat
   const heightIn = (value: string, size: number): number => pdf.font(REGULAR).fontSize(size).heightOfString(printableText(value), { width: rowWidth })
   const stepIn = (value: string, size: number): number => Math.max(ROWS.step, 13 + heightIn(value, size) + ROWS.gap)
   const size = ROWS.sizes.find((one) => ROWS.top + paper.rows.reduce((sum, row) => sum + stepIn(row.value, one), 0) <= height - 48) ?? ROWS.sizes.at(-1)!
+  const room = height - 48 - ROWS.top
+  const rows = [...paper.rows]
+  // More names than the page holds in the smallest letters: as many as fit, and how many more there are.
+  const longest = rows.reduce((at, row, index) => (heightIn(row.value, size) > heightIn(rows[at]!.value, size) ? index : at), 0)
+  const names = rows[longest]?.value.split(' · ') ?? []
+  for (let kept = names.length - 1; kept > 0 && rows.reduce((sum, row) => sum + stepIn(row.value, size), 0) > room; kept--) rows[longest] = { ...rows[longest]!, value: `${names.slice(0, kept).join(' · ')} · +${names.length - kept}` }
   let y: number = ROWS.top
-  for (const row of paper.rows) {
+  for (const row of rows) {
     pdf.font(BOLD).fontSize(9).fillColor(LABEL)
     oneLine(pdf, row.label.toUpperCase(), ROWS.left, y, rowWidth)
     pdf.font(REGULAR).fontSize(size).fillColor(INK).text(printableText(row.value), ROWS.left, y + 13, { width: rowWidth })
