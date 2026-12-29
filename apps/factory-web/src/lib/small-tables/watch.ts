@@ -129,9 +129,9 @@ const kindOf = (table: HTMLTableElement): string => `${Math.round(widthOf(table.
 /** What a part of a table is for a screen reader. */
 const roleOf = (part: Element): string => (part.tagName === 'TR' ? 'row' : part.tagName === 'TH' ? 'columnheader' : part.tagName === 'TD' ? 'cell' : 'rowgroup')
 
-/** A long word (an account's number, a code) that stands in two pieces in a room of this width. */
+/** A long word (an account's number, a web address up to its next stroke) that stands in two pieces in a room of this width. */
 function hasBrokenWord(table: HTMLTableElement, room: number): boolean {
-  const long = new RegExp(`[\\p{L}\\p{N}_]{${Math.max(5, Math.floor(room / 12))},}`, 'gu')
+  const long = new RegExp(`[^\\s/\u2010-\u2014-]{${Math.max(5, Math.floor(room / 12))},}`, 'gu')
   const range = document.createRange()
   const texts = document.createTreeWalker(table, NodeFilter.SHOW_TEXT)
   while (texts.nextNode()) {
@@ -185,6 +185,7 @@ function drawNames(cards: readonly HTMLTableElement[], kindOfEach: ReadonlyMap<H
   })
   // The head of a card is wider than its other cells: all names take the same room, so the values stand under each other.
   for (const { table, line, share, columns } of lines) if (share !== null && (share !== 40 || columns)) table.style.setProperty(SHARE, `${Math.round((line * share) / 100)}px`)
+  letWrap(cards)
   const thin = new Set(lines.filter(({ table, line, share }) => share === null || hasCutField(table) || hasBrokenWord(table, line * (1 - share / 100))).map(({ table }) => kindOfEach.get(table)))
   for (const table of cards) if (thin.has(kindOfEach.get(table))) table.setAttribute(NAMES, 'above')
 }
@@ -242,7 +243,7 @@ function fit(tables: readonly HTMLTableElement[]): void {
   const cards = [...tight, ...inside, ...free.filter((table) => asCards.has(kinds.get(table)))]
   for (const table of cards) draw(table, 'cards')
   if (cards.length > 0) drawNames(cards, kinds)
-  letWrap([...cards, ...asked.filter((table) => !tight.includes(table))])
+  letWrap(asked.filter((table) => !tight.includes(table)))
   tables.forEach((table, at) => {
     const place = table.parentElement
     if (place && moved[at] !== 0 && place.scrollLeft !== moved[at]) place.scrollLeft = moved[at]!
