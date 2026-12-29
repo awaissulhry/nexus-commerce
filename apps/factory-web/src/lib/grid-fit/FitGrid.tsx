@@ -134,6 +134,8 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
     void document.fonts?.ready.then(() => soon())
     return () => {
       cancelAnimationFrame(frame.current)
+      // A list that is put away and shown again looks once more: a look that was called off never comes.
+      frame.current = 0
       clearTimeout(drawn.current)
     }
   }, [soon])

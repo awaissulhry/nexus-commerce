@@ -143,7 +143,7 @@
     },
     "next": "D’ora in poi la stampa chiede prima, e al cliente si può chiedere di nuovo. Uno sbaglio? Lo puoi annullare.",
     "nextTwo": "Per questo cliente decidono due persone: prima dice di sì un collega, in Home › Approvazioni. Poi non si annulla più: si chiede di nuovo.",
-    "done": "Il loro sì non vale più. Nei primi 10 secondi {customer} non ne sa niente.",
+    "done": "Il loro sì non vale più. Nei primi 10 secondi a {customer} non parte nessun avviso.",
     "undone": "Il loro sì vale di nuovo."
   },
   "status": {
