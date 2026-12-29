@@ -19,6 +19,8 @@ import { EBAY_MESSAGE_SCOPE } from '../cx/connectors/ebay/scopes.js'
 import { backToDraft } from './automation/send-alone.js'
 import { engineHeld, mayGoByItself } from './automation/locks.js'
 import { holdSettings, readRules, readState } from './automation/rule-store.js'
+import { hashOf } from './automation/rule-text.js'
+import { stampOf } from './automation/send-yes.js'
 import { claudeMayWrite, FIRST_ROUTE, readSwitches, routesOf, routeState, SERVER_STOPS, type Switches, wordsOf } from './message-ways.js'
 import { readPeople } from './people.js'
 import { refuse } from './refusal.js'
@@ -31,8 +33,12 @@ const ASK_LIVES_MS = 30 * 60_000
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 /** "your own shop" inside a sentence, "eBay" at its start. */
 const nameIn = (way: MessageWay) => (way === 'EMAIL' ? 'your own shop' : WAY_NAMES[way])
+/** Claude starts a talk about an order (`send-customer-message`) on these ways; it answers in a chat (`answer-buyer`) on every way. */
 const CLAUDE: readonly MessageWay[] = ['AMAZON', 'EBAY', 'EMAIL']
 const CLAUDE_TOOL = 'send-customer-message'
+const ANSWER_TOOL = 'answer-buyer'
+/** One text to the buyers of many orders: each request of it waits for a person. */
+const MANY_TOOL = 'message-buyers'
 const NO_YES = 'Settings › AI › Claude says that Claude’s changes need no approval'
 /** The channels of a chat, an order or a return that hang on this way. */
 const CHANNELS: Record<MessageWay, string[]> = { AMAZON: ['AMAZON'], EBAY: ['EBAY'], EMAIL: ['SHOPIFY', 'WOOCOMMERCE', 'MANUAL'], INSTAGRAM: ['INSTAGRAM'], MESSENGER: ['MESSENGER'] }
@@ -81,30 +87,45 @@ export async function readWays(): Promise<{ ways: WayView[] }> {
 }
 export const wayIn = (value: unknown): MessageWay => MESSAGE_WAYS.find((way) => way === value) ?? refuse('NOT_FOUND', 'This channel is not here.')
 
+/** What would write to buyers of this way BY ITSELF once it is On: the short notes of returns, Claude without a yes, automatic messages. */
+async function aloneOn(way: MessageWay, now: Date) {
+  const channels = CHANNELS[way]
+  const [claude, state, rules] = await Promise.all([claudeRule(), readState(), readRules()])
+  const yesAlone = way === 'EBAY' || way === 'EMAIL' ? await yesByItself(channels) : false
+  const alone = rules.filter((rule) => rule.channels.some((channel) => channels.includes(channel)) && mayGoByItself({ automation: state.automation, sendYesAt: state.sendYesAt, pausedAt: state.pausedAt, rule, open: true }, now))
+  return { claude, state, yesAlone, alone: engineHeld() ? [] : alone }
+}
+/**
+ * The same as one word: it changes when anything that would go by itself changes (another message, other words of it, another limit), never with
+ * the numbers of the window. For a yes that comes later than the window (a request in Approvals): `switchWay` itself wants fresh numbers.
+ */
+export async function aloneStamp(way: MessageWay, now = new Date()): Promise<string> {
+  const { claude, state, yesAlone, alone } = await aloneOn(way, now)
+  return hashOf(JSON.stringify([way, yesAlone, claudeAlone(way, claude), alone.map(stampOf).sort(), alone.length ? state.dailyMax : 0]))
+}
+
 /** What starts with the switch, and what stays. Every number is counted now; nothing is changed. */
 export async function readWayAsk(way: MessageWay, now = new Date()): Promise<WayAsk> {
   const channels = CHANNELS[way]
   const routes = routesOf(way)
   const out = { direction: 'OUT', deletedAt: null, route: { in: routes as string[] } }
   const notes = way === 'EBAY' || way === 'EMAIL'
-  const [ready, switches, queued, drafts, unsent, returns, waitingNotes, claude, rule, state, rules] = await Promise.all([
+  const [ready, switches, queued, drafts, unsent, returns, waitingNotes, claude, { claude: rule, state, yesAlone, alone }] = await Promise.all([
     readyOf(), readSwitches(),
     prisma.buyerMessage.count({ where: { ...out, status: 'QUEUED' } }), prisma.buyerMessage.count({ where: { ...out, status: 'DRAFT' } }), prisma.buyerMessage.count({ where: { ...out, status: 'DRY_RUN' } }),
     notes ? prisma.return.count({ where: { channel: { in: channels }, closedAt: null, status: { in: ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED', 'INSPECTING'] } } }) : 0,
     notes ? prisma.returnChannelStep.findMany({ where: { channel: { in: channels }, state: 'WAITS' }, take: 500, select: { payload: true } }) : [],
-    CLAUDE.includes(way) ? claudeWaits(channels) : { live: 0, old: 0 }, claudeRule(), readState(), readRules(),
+    claudeWaits(way), aloneOn(way, now),
   ])
-  const yesAlone = notes ? await yesByItself(channels) : false
-  const alone = rules.filter((rule) => rule.channels.some((channel) => channels.includes(channel)) && mayGoByItself({ automation: state.automation, sendYesAt: state.sendYesAt, pausedAt: state.pausedAt, rule, open: true }, now))
   const line = (id: string, words: string, tone: WayAskLine['tone'] = 'plain'): WayAskLine => ({ id, words, tone })
   const starts: WayAskLine[] = [line('answers', 'When you press Send in a chat, the buyer gets the message 10 seconds later. In these 10 seconds you can take it back. After that nobody can.')]
   if (notes) starts.push(yesAlone
     ? line('returns', `Returns: a yes, a no or a swap also sends the buyer a short note. “Say yes by itself” is on in Returns › Rules, so a note can go to a buyer without a press. ${plural(returns, 'return is', 'returns are')} open now.`, 'warning')
     : line('returns', `Returns: when you say yes, no or swap, the buyer also gets a short note. ${plural(returns, 'return is', 'returns are')} open now.`))
-  if (CLAUDE.includes(way)) starts.push(rule.alone
+  starts.push(claudeAlone(way, rule)
     ? line('claude', `Claude: ${NO_YES}. So a message that Claude writes goes to the buyer without a yes.${rule.paused ? ' Claude is paused now: until somebody lets it go on, each message waits for a yes.' : ''}`, 'warning')
     : line('claude', `Claude: a message that Claude wrote goes out after a person says yes to it, never before. ${claude.live ? `${plural(claude.live, 'message waits', 'messages wait')} for a yes now.` : 'None waits now.'}`))
-  if (['AMAZON', 'EBAY', 'EMAIL'].includes(way)) starts.push(alone.length && !engineHeld()
+  if (['AMAZON', 'EBAY', 'EMAIL'].includes(way)) starts.push(alone.length
     ? line('automatic', `Automatic: ${alone.map((rule) => `“${rule.name}”`).join(', ')} ${alone.length === 1 ? 'goes' : 'go'} to buyers without a press, at most ${state.dailyMax} a day in all.`, 'warning')
     : line('automatic', state.automation === 'OFF' ? 'Automatic messages are off. They stay off.' : 'Automatic messages stay drafts. A person sends each one.'))
   const oldNotes = waitingNotes.filter((step) => !!(step.payload as { note?: unknown } | null)?.note).length
@@ -119,7 +140,10 @@ export async function readWayAsk(way: MessageWay, now = new Date()): Promise<Way
   return { way, name: WAY_NAMES[way], held: open ? null : stopped ?? ready[way].held, starts, stays: stays.length ? stays : [line('nothing', 'Nothing waits from before.')], readAt: now.toISOString() }
 }
 
-interface ClaudeRule { alone: boolean; paused: boolean }
+/** `alone`: a first message about an order goes without a yes; `answersAlone`: an answer in a chat does. */
+interface ClaudeRule { alone: boolean; answersAlone: boolean; paused: boolean }
+/** Does anything of Claude go to buyers of this way without a yes? */
+const claudeAlone = (way: MessageWay, rule: ClaudeRule): boolean => rule.answersAlone || (rule.alone && CLAUDE.includes(way))
 /**
  * Does a message of Claude go without a person's yes? So it is while "Claude's changes need no approval" is on (agents/claude-trust.service.ts, NA)
  * and writing to buyers is not off for Claude; while Claude is paused each one waits for a person after all. Only read here, never changed.
@@ -129,29 +153,38 @@ interface ClaudeRule { alone: boolean; paused: boolean }
 async function claudeRule(): Promise<ClaudeRule> {
   const [autonomy, off] = await Promise.all([
     prisma.agentAutonomy.findFirst({ select: { claudeNoApprovalAt: true, autoPausedAt: true } }),
-    prisma.agentTool.findFirst({ where: { name: CLAUDE_TOOL, claudeTrust: 'off' }, select: { id: true } }),
+    prisma.agentTool.findMany({ where: { name: { in: [CLAUDE_TOOL, ANSWER_TOOL] }, claudeTrust: 'off' }, select: { name: true } }),
   ])
-  return { alone: !!autonomy?.claudeNoApprovalAt && !off, paused: !!autonomy?.autoPausedAt }
+  const goes = (tool: string) => !!autonomy?.claudeNoApprovalAt && !off.some((row) => row.name === tool)
+  return { alone: goes(CLAUDE_TOOL), answersAlone: goes(ANSWER_TOOL), paused: !!autonomy?.autoPausedAt }
 }
 /**
- * Messages of Claude to buyers of these channels that did not run yet, on their own or as a step of a plan. The order in the request says which
- * channel; its preview says whether the way was open when it was asked for. One that was asked for while it was shut never goes: the re-check
- * before it runs meets another `mode` (agent-fleet/approval-inbox.service.ts, MATERIAL_PREVIEW_FIELDS).
+ * Messages of Claude to buyers of these channels that did not run yet, on their own or as a step of a plan. A first message: the order in the
+ * request says which channel, its preview says whether the way was open when it was asked for. One that was asked for while it was shut never goes:
+ * the re-check before it runs meets another `mode` (agent-fleet/approval-inbox.service.ts, MATERIAL_PREVIEW_FIELDS). An answer in a chat and a text
+ * to many are asked for only while the way is open; their previews name the channel.
  */
-async function claudeWaits(channels: string[]): Promise<{ live: number; old: number }> {
-  const select = { args: true, preview: true } as const
+async function claudeWaits(way: MessageWay): Promise<{ live: number; old: number }> {
+  const channels = CHANNELS[way]
+  const select = { toolName: true, args: true, preview: true } as const
   const open = { in: ['pending', 'scheduled'] }
-  const asked = (await Promise.all([
-    prisma.agentApproval.findMany({ where: { toolName: CLAUDE_TOOL, status: open }, take: 500, select }),
-    prisma.agentPlanStep.findMany({ where: { toolName: CLAUDE_TOOL, status: 'pending', approval: { status: open } }, take: 500, select }),
-  ])).flat().flatMap((row) => {
-    const id = (row.args as { orderId?: unknown } | null)?.orderId
-    return typeof id === 'string' ? [{ id, live: String((row.preview as { mode?: unknown } | null)?.mode ?? '').startsWith('live') }] : []
+  const toolName = { in: [CLAUDE_TOOL, ANSWER_TOOL, MANY_TOOL] }
+  const rows = (await Promise.all([
+    prisma.agentApproval.findMany({ where: { toolName, status: open }, take: 500, select }),
+    prisma.agentPlanStep.findMany({ where: { toolName, status: 'pending', approval: { status: open } }, take: 500, select }),
+  ])).flat().map((row) => {
+    const preview = (row.preview ?? {}) as { mode?: unknown; channel?: unknown; lines?: unknown }
+    return { ...row, preview, live: String(preview.mode ?? '').startsWith('live') }
   })
-  if (!asked.length) return { live: 0, old: 0 }
-  const mine = new Set((await prisma.order.findMany({ where: { id: { in: [...new Set(asked.map((row) => row.id))] }, channel: { in: channels as never } }, select: { id: true } })).map((order) => order.id))
-  const here = asked.filter((row) => mine.has(row.id))
-  return { live: here.filter((row) => row.live).length, old: here.filter((row) => !row.live).length }
+  const here = (one: { channel?: unknown } | null | undefined) => typeof one?.channel === 'string' && channels.includes(one.channel)
+  const answers = rows.filter((row) => row.toolName === ANSWER_TOOL && row.live && here(row.preview)).length
+  const many = rows.filter((row) => row.toolName === MANY_TOOL && row.live)
+    .reduce((sum, { preview }) => sum + (Array.isArray(preview.lines) ? preview.lines.filter((one: { channel?: unknown; goes?: unknown } | null) => here(one) && one?.goes === true).length : 0), 0)
+  const first = rows.flatMap((row) => { const id = (row.args as { orderId?: unknown } | null)?.orderId; return row.toolName === CLAUDE_TOOL && typeof id === 'string' ? [{ id, live: row.live }] : [] })
+  // No order comes from Instagram or Messenger.
+  const mine = new Set(first.length && CLAUDE.includes(way) ? (await prisma.order.findMany({ where: { id: { in: [...new Set(first.map((row) => row.id))] }, channel: { in: channels as never } }, select: { id: true } })).map((order) => order.id) : [])
+  const asked = first.filter((row) => mine.has(row.id))
+  return { live: asked.filter((row) => row.live).length + answers + many, old: asked.filter((row) => !row.live).length }
 }
 /** Does Nexus say yes to a return by itself on one of these channels? Then its note goes without a press too. */
 async function yesByItself(channels: string[]): Promise<boolean> {

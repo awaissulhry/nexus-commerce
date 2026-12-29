@@ -158,10 +158,11 @@ export async function sizeCard({ thread, order, sizes, image, buyer, language, t
   }
 }
 
-/** A person says what the buyer wants, or that the card is wrong (`UNCLEAR`: it goes away). */
-export async function setSizeAnswer(threadId: string, input: Record<string, unknown>): Promise<void> {
+export interface SizeAnswerPlan { messageId: string; answer: StoredSize; was: StoredSize | null }
+/** What "a person says it" would store: which size, for which message of the buyer. Refuses in words. READ ONLY. */
+export async function planSizeAnswer(threadId: string, input: Record<string, unknown>): Promise<SizeAnswerPlan> {
   const kind = (['RIGHT', 'OTHER', 'UNCLEAR'] as const).find((k) => k === input.kind) ?? refuse('BAD_INPUT', 'Say what the buyer wants: the size is right, another size, or nothing of both.')
-  const thread = await prisma.buyerThread.findUnique({ where: { id: threadId }, select: { orderId: true, deletedAt: true } })
+  const thread = await prisma.buyerThread.findUnique({ where: { id: threadId }, select: { orderId: true, deletedAt: true, sizeAnswer: true } })
   if (!thread || thread.deletedAt) return refuse('NOT_FOUND')
   const newest = await newestIncoming(prisma, threadId)
   if (!newest) return refuse('BAD_INPUT', 'The buyer wrote nothing yet.')
@@ -171,7 +172,16 @@ export async function setSizeAnswer(threadId: string, input: Record<string, unkn
     if (!line) return refuse('BAD_INPUT', 'This order has no single size to change.')
     size = typeof input.size === 'string' ? (await sizeNames(line.productId)).find((name) => name === input.size && name !== line.size) ?? refuse('BAD_INPUT', 'This product does not have that size.') : null
   }
-  if (!(await store(threadId, newest.id, { kind, size, by: 'PERSON', ...(kind === 'UNCLEAR' ? { gone: true } : {}) }))) refuse('NEW_MESSAGE')
+  return { messageId: newest.id, answer: { kind, size, by: 'PERSON', ...(kind === 'UNCLEAR' ? { gone: true } : {}) }, was: storedSize(thread.sizeAnswer) }
+}
+/** A person says what the buyer wants, or that the card is wrong (`UNCLEAR`: it goes away). */
+export async function setSizeAnswer(threadId: string, input: Record<string, unknown>): Promise<void> {
+  const { messageId, answer } = await planSizeAnswer(threadId, input)
+  await putSizeAnswer(threadId, messageId, answer)
+}
+/** Writes an answer as it is given (also back to an earlier one, or to none), while `messageId` is still the buyer's newest message. */
+export async function putSizeAnswer(threadId: string, messageId: string, answer: StoredSize | null): Promise<void> {
+  if (!(await store(threadId, messageId, answer))) refuse('NEW_MESSAGE')
   threadChanged(threadId)
 }
 

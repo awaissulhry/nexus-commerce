@@ -431,6 +431,8 @@ const updateShipment: AgentTool = {
   category: 'fulfillment',
   riskTier: 'medium',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a parcel goes on, or costs more (another service, two parcels). To hold one, or to join two, does not wait.
+  afterOutsideWords: (args) => !Array.isArray(args.shipments) || !args.shipments.length || args.shipments.some((one) => one?.action !== 'hold' && one?.action !== 'join'),
   requiresApprovalDefault: true,
   openWorld: false,
   reversibility: 'partial',
@@ -981,6 +983,8 @@ const confirmShipment: AgentTool = {
   category: 'fulfillment',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): the channel and the buyer are told that it left, and there is no way back.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'none',

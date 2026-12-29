@@ -103,6 +103,8 @@ const closeListing: AgentTool = {
   category: 'listings',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): an article is not sold any more.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // C1 — partly: reopen-listing resumes it, but buyers could not buy meanwhile (and an Etsy resume costs a renewal).
@@ -132,6 +134,8 @@ const reopenListing: AgentTool = {
   category: 'listings',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): an article is sold again.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'partial',

@@ -16,9 +16,10 @@ import { OLD_SWITCH } from '../message-route.js'
 import { refuse } from '../refusal.js'
 import { marketOf, shownName } from '../thread-rules.js'
 import { colourOfVariant } from '../size-stock.js'
-import { compose, shortName } from './compose.js'
+import { compose, shortName, valuesFor } from './compose.js'
 import { decide, inScope, sizesOf, twoSizesOf, type LineFacts } from './decide.js'
 import { baseFacts, candidateWhere, ORDER_FACTS_SELECT, orderFacts, type FactOrder } from './facts.js'
+import { parcelsOf, type Freed } from './goes-away.js'
 import { fillText, colourIn, joined, untilWords } from './rule-text.js'
 import { readRule, readRuleInput, type EngineRule } from './rule-store.js'
 import type { Line } from './lines.js'
@@ -65,7 +66,8 @@ function checksOf(rule: EngineRule, text: string, language: MessageLanguage): Pr
 }
 
 /** The words of the window (saved or not), filled with an order. Without any order it shows an example of the product. */
-export async function preview(input: Record<string, unknown>, now = new Date()): Promise<PreviewView> {
+/** `nameless` = the first name stays the word {first name} and no buyer is named: for a preview that is kept (an approval of Claude). */
+export async function preview(input: Record<string, unknown>, now = new Date(), nameless = false): Promise<PreviewView> {
   const rule = (await readRule(String(input.ruleId ?? ''))) ?? refuse('NOT_FOUND', 'This message is not here any more.')
   const text = typeof input.text === 'string' ? input.text.slice(0, 4_000) : ''
   const textEn = typeof input.textEn === 'string' && input.textEn.trim() ? input.textEn.slice(0, 4_000) : null
@@ -76,7 +78,7 @@ export async function preview(input: Record<string, unknown>, now = new Date()):
   const answer = async (fill: (words: string, l: MessageLanguage) => Promise<{ text: string; missing: string[] }> | { text: string; missing: string[] }): Promise<PreviewView> => {
     const mine = await fill(text, language)
     const english = textEn && language !== 'en' ? await fill(textEn, 'en') : null
-    return { order: order && previewOrder(rule, order, lineId), shop, text: mine.text, textEn: english?.text ?? null, missing: mine.missing, checks: checksOf(rule, mine.text, language) }
+    return { order: order && previewOrder(rule, nameless ? { ...order, customerName: '' } : order, lineId), shop, text: mine.text, textEn: english?.text ?? null, missing: mine.missing, checks: checksOf(rule, mine.text, language) }
   }
   if (order) {
     const facts = baseFacts(order, now)
@@ -84,12 +86,12 @@ export async function preview(input: Record<string, unknown>, now = new Date()):
     const end = order.shipByDate && rule.waitHours !== null ? new Date(order.shipByDate.getTime() - Math.max(rule.waitHours, SHIP_BY_MARGIN_HOURS) * HOUR) : null
     // An old order has no time left: the example then says tomorrow, as a new one would.
     const shown = { order, facts: { ...facts, addressGap: facts.addressGap ?? ('NUMBER' as const) }, line: about.line, sizes: about.sizes, waitUntil: end && end > now ? end : new Date(now.getTime() + 24 * HOUR) }
-    return answer((words, l) => compose(shown, words, l))
+    return answer(async (words, l) => (nameless ? fillText(words, { ...await valuesFor(shown, l), 'first name': '{first name}' }) : compose(shown, words, l)))
   }
   const variant = lineId ? await prisma.product.findFirst({ where: { OR: [{ parentId: lineId }, { id: lineId }], deletedAt: null }, orderBy: [{ parentId: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }], select: { name: true, categoryAttributes: true, variantAttributes: true, parent: { select: { name: true } } } }) : null
   const size = (variant && sizeOfVariant(variant)) || 'M'
   return answer((words, l) => fillText(words, {
-    'first name': 'Anna', product: shortName(variant?.parent?.name ?? variant?.name ?? 'Test product'), colour: colourIn(variant ? colourOfVariant(variant) : null, l), size: joined([size], l), 'size help': '', 'order number': '123-4567890', 'answer until': untilWords(new Date(now.getTime() + 24 * HOUR), l, 'Europe/Rome'),
+    'first name': 'Anna', product: shortName(variant?.parent?.name ?? variant?.name ?? 'Test product'), colour: colourIn(variant ? colourOfVariant(variant) : null, l), size: joined([size], l), 'size help': '', 'order number': '12-34567-89012', 'answer until': untilWords(new Date(now.getTime() + 24 * HOUR), l, 'Europe/Rome'),
     'missing part': { it: 'il numero civico', de: 'die Hausnummer', fr: 'le numéro de la rue', es: 'el número de la calle', en: 'the house number' }[l],
   }))
 }
@@ -116,6 +118,17 @@ export async function testRun(ruleId: string, input: Record<string, unknown>, no
   })
   rows.sort((a, b) => Number(b.asked) - Number(a.asked))
   return { looked: orders.length, asked: rows.filter((row) => row.asked).length, orders: rows.slice(0, 50), example }
+}
+
+/**
+ * Planned messages that would not be written any more with these settings and words, and the parcels that wait for them. The runner asks the same
+ * `decide` when their time comes, stops them, and the parcels ship as ordered. A draft that stands stays a draft.
+ */
+export async function droppedBy(stored: EngineRule, after: EngineRule, now = new Date()): Promise<Freed> {
+  const runs = await prisma.messageRuleRun.findMany({ where: { ruleId: stored.id, state: 'PLANNED' }, select: { id: true, order: { select: ORDER_FACTS_SELECT } } })
+  const facts = await orderFacts(runs.map((run) => run.order), [stored, after], now)
+  const lost = runs.filter(({ order }) => { const f = facts.get(order.id)!; return decide(stored, f, now).kind === 'ASK' && decide(after, f, now).kind !== 'ASK' }).map((run) => run.id)
+  return { messages: lost.length, ...await parcelsOf(lost) }
 }
 
 /** The filled text to the person who asked for it. Their address comes from their own account, never from the page. */

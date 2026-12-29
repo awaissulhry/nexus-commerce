@@ -72,7 +72,8 @@ import { createWorkspaceService } from '../workspace.service.js'
 import { autoCommitRefusal, autoFreshRefusal, autoPlanCommitRefusal, freshCode, mayRaise, noApprovalCommitRefusal, noteAutoFailure, type RaiseWords } from '../agents/claude-trust.service.js'
 import { drainPlans, enqueuePlan } from '../agents/change-plan.service.js'
 import { approvalStepUp, stepUpOf, type StepUp } from '../agents/step-up-approval.js'
-import { askedOrders, askedWords } from '../agents/person-locks.js'
+import { askedOrders, askedWords, OWNER_LOCKS, OWNER_ONLY, ownerOnly } from '../agents/person-locks.js'
+import { keptWhyAPerson, outsideWordsCommitRefusal } from '../agents/outside-words.js'
 import { maskSecretArgs } from '../agents/secret-args.js'
 import { approvedOnVersion, NO_APPROVAL_VIA, PLAN_TOOL } from '../agents/tool-types.js'
 import type { QueueBulkResult } from '@nexus/shared/approval-queue'
@@ -408,7 +409,7 @@ export async function scheduleApproval(input: {
 }> {
   const now = new Date()
   const executeAfter = new Date(now.getTime() + UNDO_WINDOW_MS)
-  // C6 — a plan is approved by a person who could have asked for every step of it.
+  // C6 — a plan is approved by a person who could have asked for every step of it. Round 36 — and some requests only by an owner.
   const planRefusal = await planApprovalRefusal(input.id, input.actor)
   if (planRefusal) return { ok: false, code: 'forbidden', error: planRefusal }
   // MCP.1 — a person may approve only the tools their permissions cover. The
@@ -479,16 +480,27 @@ async function approveRefusal(
   return planRefusal ? { ok: false, code: 'forbidden', error: planRefusal } : null
 }
 
-/** C6 — why this person may not approve this plan (a step's tool they lack the permissions of), or null. */
+const notAnOwner = (actor: ToolPrincipal | null | undefined): boolean => actor?.kind === 'user' && !actor.permissions.isOwner
+
+/**
+ * C6 — why this person may not approve this plan (a step's tool they lack the permissions of), or null. Round 36 — asked before the claim
+ * of every approve, so also: a request that opens a way to buyers (person-locks.ts OWNER_LOCKS), alone or as a step, needs an owner. The
+ * tool refuses anybody else when it runs; this says it before they press.
+ */
 export async function planApprovalRefusal(id: string, actor: ToolPrincipal): Promise<string | null> {
   if (actor.kind !== 'user') return null
-  const head = await prisma.agentApproval.findUnique({ where: { id }, select: { toolName: true } })
+  const head = await prisma.agentApproval.findUnique({ where: { id }, select: { toolName: true, args: true } })
+  if (head && notAnOwner(actor) && ownerOnly(head.toolName, head.args)) return OWNER_ONLY
   if (head?.toolName !== PLAN_TOOL) return null
   const tools = await prisma.agentPlanStep.findMany({ where: { approvalId: id }, distinct: ['toolName'], select: { toolName: true } })
   for (const { toolName } of tools) {
     const tool = getTool(toolName)
     const missing = tool ? missingPermissions(actor, tool) : []
     if (missing.length) return `Approving this plan needs what each of its steps needs: ${permissionMessage(toolName, missing)}`
+  }
+  if (notAnOwner(actor) && tools.some(({ toolName }) => toolName in OWNER_LOCKS)) {
+    const owners = await prisma.agentPlanStep.findMany({ where: { approvalId: id, toolName: { in: Object.keys(OWNER_LOCKS) } }, select: { toolName: true, args: true } })
+    if (owners.some((step) => ownerOnly(step.toolName, step.args))) return OWNER_ONLY
   }
   return null
 }
@@ -660,6 +672,11 @@ export async function commitScheduledApproval(
   if (ap.decisionVia === NO_APPROVAL_VIA) {
     const switchNow = await noApprovalCommitRefusal({ approvalId: id, toolName: ap.toolName, preview: ap.preview, args: ap.args })
     if (switchNow) return handBack(id, ap.decidedBy, switchNow, 'rule_refused', ap.decisionVia)
+  }
+  // Round 36 — nobody said yes to it by hand, and it is money or an order: was it asked for after Claude read words of a buyer?
+  if (ap.decisionVia === 'auto' || ap.decisionVia === NO_APPROVAL_VIA) {
+    const words = await outsideWordsCommitRefusal(id)
+    if (words) return handBack(id, ap.decidedBy, words, 'rule_refused', ap.decisionVia)
   }
 
   // The person who approved must still be allowed to do this NOW, in this business: the window, or the sweep that
@@ -1135,7 +1152,17 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   // no-op into an irreversible real send.
   // 07 O11 — the door's preview: the buyer it goes to (masked), its route, the live/dry-run mode, who it is sent as,
   // and the words. (An opted-out buyer or a missing e-mail is refused by the dry run itself.)
-  'send-customer-message': ['to', 'route', 'mode', 'sendsAs', 'subject', 'body'],
+  // `openChat`: the buyer wrote in between, so the message would talk past their question. `orderStatus`: the order moved (left, cancelled, paid
+  // back), so its words may be wrong now. A request of before the two fields is not asked for them.
+  'send-customer-message': ['to', 'route', 'mode', 'sendsAs', 'subject', 'body', 'orderStatus', 'openChat'],
+  // Messages (29 December 2026) — an answer: the chat with its order as it stood, the way out and its switch (`mode`), our words, the message of the
+  // buyer it answers and how many messages of ours stand there: a buyer who wrote again, or somebody who answered, makes it another decision.
+  'answer-buyer': ['chatId', 'order', 'route', 'mode', 'language', 'text', 'answersMessage', 'ourMessages'],
+  // The box as it stood (`before`) and the words that come in.
+  'save-answer-draft': ['chatId', 'order', 'before', 'text', 'language'],
+  // Many buyers: the orders and the words. Each line is asked again alone at the run (message-buyers.tools.ts): one buyer who wrote in between
+  // must not stop the others, and an order that stayed out never goes.
+  'message-buyers': ['orderIds', 'texts', 'english', 'mode'],
 
   // MCP.10 — the bulk changes (tools/bulk.tools.ts). `changes` names the from → to the operator read, but
   // only for the first 20 of up to 250 products; `basis` fingerprints every product's starting value and
@@ -1239,6 +1266,19 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   // its starting value (the tags it had, the delivery state, the review state, the note it deletes); `reviews` each
   // review's triage before and after. A move in any of them is a different decision.
   'update-order': ['changes'],
+  // Messages (29 December 2026) — chats: what is done and to what (each chat is looked at again when it runs: one whose buyer wrote since stays as
+  // it is). A saved answer: every text from → to, and its version. The settings: from → to; a channel that goes On: what would write to buyers by
+  // itself from then on (`goesByItself`), never the counts of the window, which move all day.
+  'update-buyer-chats': ['does', 'to'],
+  'set-saved-answer': ['does', 'answer', 'changes'],
+  'set-message-settings': ['does', 'channel', 'changes', 'goesByItself'],
+  // Automatic messages — one message as it stood (`basis`: settings and all words) and from → to. By itself: the words and settings of each
+  // message as shown (`stands`), the limit, the channels that are shut, which ones fall back to drafts, and the switch (a pause since then).
+  // Drafts: each one with its words and whether it can go.
+  'set-automatic-message': ['action', 'message', 'basis', 'changes'],
+  'run-automatic-messages': ['action', 'now', 'stands', 'perDay', 'shut', 'draftsAgain'],
+  'decide-automatic-drafts': ['action', 'drafts'],
+  'stop-automatic-messages': ['action', 'now', 'message'],
   'update-customer': ['changes'],
   'triage-reviews': ['reviews'],
   // 07 O8 — shipments and labels: the orders/shipments and each one's starting state; for labels also each
@@ -1262,6 +1302,10 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'issue-refund': ['return', 'order', 'refund', 'refundable', 'channelRefund'],
   // 07 O13 — the order, any earlier request and Amazon's live/dry-run mode; the review, the reply and eBay's mode.
   'request-review': ['order', 'earlier', 'mode'],
+  // Many at once: how each channel sends now and the words of our mail (`basis`). Which orders are asked is looked at again in the run: one that
+  // changed stays out, and one that is new is never asked by an old yes. The rules behind it: what changes, and what stood there.
+  'request-reviews': ['how', 'basis'],
+  'set-review-requests': ['action', 'changes', 'basis'],
   'reply-to-review': ['review', 'reply', 'mode'],
   // Reviews eBay REST (PR G) — the sale (its state, buyer, order, sale date), the feedback text and eBay's live/dry-run mode.
   'leave-buyer-feedback': ['line', 'text', 'mode'],
@@ -1945,6 +1989,7 @@ interface BulkRow {
   riskTier: string
   preview: unknown
   status: string
+  reason: string | null
   agentRun: { agentKey: string } | null
 }
 
@@ -1957,6 +2002,7 @@ async function bulkRows(ids: string[]): Promise<BulkRow[]> {
       riskTier: true,
       preview: true,
       status: true,
+      reason: true,
       // One query, via the relation — the same idiom `charterKeyOf` uses just
       // above. A second `agentRun.findMany` worked but cost an extra round
       // trip to learn something the join already knows.
@@ -2070,7 +2116,9 @@ function bulkPreviewOf(
   const coded = decision === 'approve' ? mayApprove.filter((r) => stepUpOf(r.preview)) : []
   // A request that names an order to look at first is approved on its own too, by a person who read the reason.
   const looks = decision === 'approve' ? mayApprove.filter((r) => !coded.includes(r) && askedOrders(r.preview).length) : []
-  const acting = coded.length || looks.length ? mayApprove.filter((r) => !coded.includes(r) && !looks.includes(r)) : mayApprove
+  // Round 36 — and one that was asked for after Claude read words of buyers: somebody checks that the team wants it.
+  const heard = decision === 'approve' ? mayApprove.filter((r) => !coded.includes(r) && !looks.includes(r) && keptWhyAPerson(r.reason)) : []
+  const acting = coded.length || looks.length || heard.length ? mayApprove.filter((r) => !coded.includes(r) && !looks.includes(r) && !heard.includes(r)) : mayApprove
 
   const notActionable = all.length - rows.length
   const byTool: Record<string, number> = {}
@@ -2093,7 +2141,8 @@ function bulkPreviewOf(
   const notYoursWhy = theirs.length ? notYours!(theirs[0].toolName) : null
   const codedWhy = coded.length ? needsCodeWhy(stepUpOf(coded[0].preview)!, coded.length) : null
   const looksWhy = looks.length ? lookFirstWhy(looks.flatMap((r) => askedOrders(r.preview)), looks.length) : null
-  const onTheirOwn = ([[coded.length, codedWhy], [looks.length, looksWhy]] as const).flatMap(([n, why]) => (n ? [` ${n} ${n === 1 ? 'is' : 'are'} left out: ${why}`] : [])).join('')
+  const heardWhy = heard.length ? AFTER_BUYERS_WORDS : null
+  const onTheirOwn = ([[coded.length, codedWhy], [looks.length, looksWhy], [heard.length, heardWhy]] as const).flatMap(([n, why]) => (n ? [` ${n} ${n === 1 ? 'is' : 'are'} left out: ${why}`] : [])).join('')
   const leftOut =
     (theirs.length > 0
       ? ` ${theirs.length} you may not approve ${theirs.length === 1 ? 'is' : 'are'} left out: ${notYoursWhy}`
@@ -2136,7 +2185,7 @@ function bulkPreviewOf(
             : acting.length === 0
               ? theirs.length
                 ? `You may not approve ${rows.length === 1 ? 'this one' : `any of these ${rows.length}`}: ${notYoursWhy}${onTheirOwn}`
-                : `${rows.length === 1 ? 'This one is not' : `None of these ${rows.length} is`} approved together with others: ${[codedWhy, looksWhy].filter(Boolean).join(' ')}`
+                : `${rows.length === 1 ? 'This one is not' : `None of these ${rows.length} is`} approved together with others: ${[codedWhy, looksWhy, heardWhy].filter(Boolean).join(' ')}`
               : // The kinds clause takes its own full stop only when nothing
                 // follows it. The shipped version always added one and then began
                 // the tail with an em-dash, producing "…set target bid. — 2 of
@@ -2166,6 +2215,9 @@ function lookFirstWhy(orders: ReturnType<typeof askedOrders>, count = 1): string
   const one = orders.length === 1 ? 'an order that a person must look at first' : 'orders that a person must look at first'
   return count === 1 ? `it names ${one} (${askedWords(orders, 3)}), so it is approved on its own.` : `each names ${one} (${askedWords(orders, 3)}), so each is approved on its own.`
 }
+
+/** Round 36 — why a request asked for after Claude read words of buyers stays out of a bulk approve. */
+const AFTER_BUYERS_WORDS = 'Claude read messages of buyers before it asked, so each is approved on its own.'
 
 /** The plain reason a selected row was not decided. */
 const NOT_FOUND = 'Nexus cannot find this request in this business.'
@@ -2248,6 +2300,10 @@ export async function bulkDecide(input: {
     const look = input.decision === 'approve' ? askedOrders(row.preview) : []
     if (look.length) {
       skipped.push({ id, why: `Not approved: ${lookFirstWhy(look)}` })
+      continue
+    }
+    if (input.decision === 'approve' && keptWhyAPerson(row.reason)) {
+      skipped.push({ id, why: `Not approved: ${AFTER_BUYERS_WORDS}` })
       continue
     }
     // Exactly the path of a single decision: an approve is claimed with the approver's permissions and parked for the

@@ -285,6 +285,8 @@ const updateReturnTool: AgentTool = {
   category: 'fulfillment',
   riskTier: 'medium',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a yes or a no to a return, "it arrived", its grade: the money and the goods stand on them. A mark on a diagnosis does not wait.
+  afterOutsideWords: (args) => !Array.isArray(args.returns) || !args.returns.length || args.returns.some((one) => one?.action !== 'warranty' || one?.warrantyResolution !== undefined),
   requiresApprovalDefault: true,
   openWorld: false,
   reversibility: 'partial',
@@ -415,6 +417,8 @@ const disposeTool: AgentTool = {
   category: 'fulfillment',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): goods are written off, or go up for sale again.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'none',
@@ -518,6 +522,8 @@ const issueRefundTool: AgentTool = {
   category: 'fulfillment',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): money goes to the buyer.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'none',

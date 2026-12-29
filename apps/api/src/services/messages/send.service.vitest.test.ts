@@ -146,6 +146,40 @@ describe('the locks: each of them alone keeps every message here', () => {
   })
 })
 
+describe('an answer of Claude (agents/tools/buyer-answer.tools.ts) stands in the same queue', () => {
+  const claude = async (chat: string, text: string, over: Record<string, unknown> = {}) => inside(async () => queueSend(chat, { text, language: 'de', seenMessageId: await newest(chat) }, { actor: ACTOR, sendKey: `claude:a-${++n}:x`, via: 'claude', atOnce: true, ...over }))
+  const first = 'Hallo, ja, die Größe ist richtig. Haben Sie noch Fragen?'
+  it('🔴 it leaves at once and once; not over an answer it did not see, and never the same words twice in a day', async () => {
+    open('EBAY')
+    const chat = await ebayChat()
+    const { messageId } = await claude(chat, first, { ownSeen: 0, approvalId: 'approval-1' })
+    expect(jobs.added).toHaveLength(0)
+    await inside(() => deliver(messageId)); await inside(() => deliver(messageId))
+    expect(await row(messageId)).toMatchObject({ status: 'SENT', via: 'claude', approvalId: 'approval-1' })
+    await expect(claude(chat, 'Hallo, noch etwas: das Paket ist da.', { ownSeen: 0 })).rejects.toMatchObject({ code: 'VERSION', message: expect.stringContaining('Another message of ours went out') })
+    await expect(claude(chat, `${first}\n`, { ownSeen: 1 })).rejects.toMatchObject({ code: 'HELD', message: expect.stringContaining('These words went to this buyer already') })
+    // A person may say it again: they see the chat.
+    expect(await queue(chat, { text: first })).toMatchObject({ status: 'QUEUED' })
+    expect(wire.ebay).toHaveLength(1)
+  })
+  it('🔴 a process that died before the call: the minute tick carries it, once', async () => {
+    open('EBAY')
+    const chat = await ebayChat()
+    const { messageId } = await claude(chat, first, { ownSeen: 0 })
+    await inside(() => messagesTick()); await inside(() => messagesTick())
+    expect([wire.ebay.length, (await row(messageId)).status]).toEqual([1, 'SENT'])
+  })
+  it('🔴 it takes only its own draft along: one that a person changed a moment ago stays in the box', async () => {
+    open('EBAY')
+    const chat = await ebayChat()
+    const draft = await inside(() => db().buyerMessage.create({ data: { threadId: chat, direction: 'OUT', channel: 'EBAY', route: 'EBAY', language: 'de', body: 'Entwurf', status: 'DRAFT', via: 'claude' } }))
+    await inside(() => saveDraft(chat, { text: 'Mein Satz', language: 'de', draftId: draft.id }, ACTOR))
+    const { messageId } = await inside(async () => queueSend(chat, { text: first, language: 'de', seenMessageId: await newest(chat), draftId: draft.id }, { actor: ACTOR, sendKey: `claude:b-${++n}:x`, via: 'claude', atOnce: true, ownSeen: 0 }))
+    expect(messageId).not.toBe(draft.id)
+    expect(await row(draft.id)).toMatchObject({ status: 'DRAFT', body: 'Mein Satz' })
+  })
+})
+
 describe('what goes with the words', () => {
   it('🔴 the step a person picked is kept with the draft and comes back with it; an undone message says what it would have done', async () => {
     const chat = await ebayChat()

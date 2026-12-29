@@ -351,6 +351,8 @@ const updateRecall: AgentTool = {
     notes: z.string().trim().min(1).max(2000).optional().describe('notes kept on the recall'),
   }),
   requires: [F.inventoryView, F.lotsManage],
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): goods are called back (“this is dangerous, call them back”), or a call-back ends.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: false,
   reversibility: 'full',

@@ -170,7 +170,9 @@ describe('Orders v2026-01-01 buyer personal data (amazon-address PR 0)', () => {
     || rel.startsWith(join('services', 'returns', 'desk') + '/') || rel === join('services', 'outside', 'buyer-answer.service.ts')
     || [join('routes', 'messages.routes.ts'), join('scripts', 'seed-messages-dev.ts'),
       // The chats of a buyer, and of an order: `kind: 'BUYER'` of a thread.
-      join('services', 'customers', 'buyers.ts'), join('services', 'orders', 'order-facts.ts')].includes(rel)
+      join('services', 'customers', 'buyers.ts'), join('services', 'orders', 'order-facts.ts'),
+      // Claude's tools for the chats (29 December 2026): `kind: 'BUYER'` of a thread, `lastFrom === 'BUYER'` of its newest message.
+      join('services', 'comms', 'buyer-message.service.ts'), ...['buyer-answer-kit.ts', 'chat-work.tools.ts'].map((name) => join('services', 'agents', 'tools', name))].includes(rel)
   const ASKS_FOR_ORDERS = /includedData|orders\/(?:v0|2026)|searchOrders|getOrderAddress|getOrderBuyerInfo/i
 
   it('a chat file asks Amazon for no order data (so its word BUYER is never the section of an order)', () => {

@@ -29,6 +29,10 @@
  * numbers: ads-overview and ad-campaigns with channel google read them in that business only (1, 1b). Step 1b — and an
  * ad group of that campaign: google-ad-details reads it in that business only, every view (1, 1b).
  *
+ * Messages (round 36, 2026-12-29) — each business has chats with its buyers, a saved answer, an automatic message with a draft that waits, a
+ * review rule with a request, and an eBay sale that waits for feedback. Every tool for them is tried with B's ids (1), and also with a row of
+ * A's own beside ONE id of B, which only the database can tell apart (1c).
+ *
  * Business profiles are ON for the whole file, as production runs: with them off there is one business and
  * nothing to keep apart. The runner leaves NEXUS_WORKSPACES_ENABLED unset (vitest.setup.ts then sets 0), so the
  * file pins it, like the other real-PostgreSQL suites. The tests run in order: 4 and 3 take the person's access
@@ -58,6 +62,10 @@ vi.mock('../services/live-read/index.js', () => ({
   publicLiveRead: (read: Record<string, unknown>) => read,
 }))
 
+// The private store of files, with one picture in it: a buyer's photo of either business can be opened, so only the row of the file says whose it is.
+const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+vi.mock('../services/messages/file-store.js', async (original) => ({ ...(await original<object>()), fileStoreProblem: () => null, getFile: async () => PICTURE }))
+
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { csrfCookieName, sessionCookieName } from '../lib/auth/cookies.js'
 import { financialFilterHook } from '../lib/auth/field-filter.js'
@@ -69,6 +77,11 @@ import { workspaceHook } from '../lib/workspace-hook.js'
 import { GOOGLE_REQUIRED_SCOPES } from '../services/cx/connectors/google/scopes.js'
 import { offeredOn } from '../services/agents/call-tool.js'
 import { listTools } from '../services/agents/tool-registry.js'
+import { AUTOMATIC_MESSAGE_TOOLS } from '../services/agents/tools/automatic-message.tools.js'
+import { BUYER_ANSWER_TOOLS } from '../services/agents/tools/buyer-answer.tools.js'
+import { BUYER_CHAT_TOOLS } from '../services/agents/tools/buyer-chats.tools.js'
+import { CHAT_WORK_TOOLS } from '../services/agents/tools/chat-work.tools.js'
+import { REVIEW_REQUEST_TOOLS } from '../services/agents/tools/review-request.tools.js'
 import type { AgentTool } from '../services/agents/tool-types.js'
 import { __toolRateTest } from '../services/agents/tool-rate.js'
 import { __mcpRateTest } from '../services/mcp/mcp-rate.js'
@@ -245,6 +258,26 @@ interface Seeded {
   /** Google Ads step 1a — the business's Google sign-in (the accountId the Google ad reads take) and its Google campaign. */
   googleConnectionId: string
   googleCampaignId: string
+  /** Fulfilment — an FBA rule, proposal and shipment, a transfer order, a lot, an order with a size, a supply scenario, a pick batch, an MCF request. */
+  fbaRuleId: string; fbaProposalId: string; fbaShipmentId: string; transferOrderId: string; lotId: string; sizedOrderId: string; scenarioId: string; pickBatchId: string; mcfShipmentId: string
+  /** The business's own sale event of the advertising calendar. */
+  customEventId: string
+  /** Messages (round 36) — the rows of the chats, the automatic messages and the review requests. */
+  messages: {
+    /** The chat about `orderId`: the buyer wrote (`seenId`, with a picture), we wrote, the buyer waits; a draft of Claude stands in the box. */
+    chatId: string; seenId: string; oursId: string; fileId: string
+    savedAnswerId: string
+    /** An automatic message that is on, and its draft that waits, in the chat of another order. */
+    ruleId: string; runId: string; autoChatId: string; autoOrderId: string; autoOrderNumber: string
+    /** A review rule; a delivered order nobody asked; one whose request is planned. */
+    reviewRuleId: string; askableOrderId: string; askableOrderNumber: string; plannedOrderId: string
+    /** An eBay sale that waits for the feedback of the seller. */
+    feedbackLineId: string
+    /** A timing test and an A/B split of the review requests, each with one of its groups. */
+    timingTestId: string; timingArmId: string; splitTestId: string; splitArmId: string
+    /** A change of `update-buyer-chats` that ran (what undo-change puts back). */
+    chatChangeId: string
+  }
 }
 const seeded = {} as Record<'a' | 'b', Seeded>
 /** Phase 3 T3 — the eBay category id each business has loaded (its details name the business's canary). */
@@ -281,7 +314,7 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
     // L2 — the business's own eBay account, named with the canary: no answer outside the business may name it.
     // One active account per channel and seller across the database: each business has its own seller id.
     const account = await db.channelConnection.create({
-      data: { channelType: 'EBAY', managedBy: 'oauth', isActive: true, accountLabel: `${canary}-ACCOUNT`, authStatus: 'connected', externalAccountId: `${mark}-SELLER-${RUN}` },
+      data: { channelType: 'EBAY', managedBy: 'oauth', isActive: true, accountLabel: `${canary}-ACCOUNT`, authStatus: 'connected', externalAccountId: `${mark}-SELLER-${RUN}`, grantedScopes: ['https://api.ebay.com/oauth/api_scope/commerce.message'] },
     })
     // A11 — and on Amazon, with a spend ceiling: create-ad-campaign plans a campaign only in a market that has one.
     await db.marketplace.create({
@@ -796,6 +829,63 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
       data: { name: `${canary}-SOURCE-MAPPING`, source: 'upload', sourceUrl: '', targetEntity: 'catalog-source-v1', enabled: false, createdBy: people.both,
         columnMapping: { kind: 'catalog-source-v1', skuColumn: 'SKU', market: 'GLOBAL', mode: 'update', policy: { shared: 'replace', overrides: 'replace' }, bindings: [{ source: 'Name', entity: 'Products', field: 'name', format: 'text' }] } },
     })
+    // Messages (round 36) — answers to eBay buyers go out here, automatic messages write drafts, and the shop signs its mails.
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000)
+    await db.messageSettings.create({
+      data: { ways: { EBAY: { on: true, at: hoursAgo(48).toISOString(), by: null } }, automation: 'DRAFT', automationSetAt: hoursAgo(48), signatureOn: true, signature: `${canary}-SIGNATURE` },
+    })
+    const chat = await db.buyerThread.create({
+      data: {
+        channel: 'EBAY', marketplace: market, threadKey: `${mark}-CHAT-${RUN}`, externalThreadId: `${mark}-TALK-${RUN}`, connectionId: account.id, orderId: order.id, orderBasis: 'NUMBER', buyerName: `${canary}-WRITER`, replyTo: `${mark}-nick-${RUN}`,
+        subject: `${canary}-SUBJECT`, state: 'TO_ANSWER', topic: 'DELIVERY', language: 'it', unread: 1, firstInAt: hoursAgo(5), lastInAt: hoursAgo(1), lastOutAt: hoursAgo(3), lastAt: hoursAgo(1), answerSince: hoursAgo(1), answerBy: hoursAgo(-23), clockKind: 'GOAL',
+        lastWords: `${canary}-LAST: quando arriva il pacco?`, lastWordsEn: `${canary}-LAST-EN: when does the parcel come?`,
+      },
+    })
+    const said = { threadId: chat.id, orderId: order.id, connectionId: account.id, channel: 'EBAY', route: 'EBAY', language: 'it' }
+    const ourWords = await db.buyerMessage.create({
+      data: { ...said, direction: 'OUT', status: 'SENT', via: 'app', body: `${canary}-OURS: parte domani.`, bodyEn: `${canary}-OURS-EN: it leaves tomorrow.`, sentAt: hoursAgo(3), createdAt: hoursAgo(3) },
+    })
+    const theirWords = await db.buyerMessage.create({
+      data: {
+        ...said, direction: 'IN', status: 'RECEIVED', via: 'ebay', externalMessageId: `${mark}-MSG-${RUN}`, body: `${canary}-THEIRS: quando arriva il pacco?`, bodyEn: `${canary}-THEIRS-EN: when does the parcel come?`, channelAt: hoursAgo(1), createdAt: hoursAgo(1),
+        files: { create: [{ name: `${canary}-PHOTO.png`, mime: 'image/png', bytes: PICTURE.length, origin: 'BUYER', storageKey: `messages/${workspaceId}/photo.png` }] },
+      },
+      include: { files: true },
+    })
+    const boxDraft = await db.buyerMessage.create({ data: { ...said, direction: 'OUT', status: 'DRAFT', via: 'claude', body: `${canary}-DRAFT: un attimo.`, bodyEn: `${canary}-DRAFT-EN: one moment.` } })
+    const savedAnswer = await db.messageTemplate.create({ data: { name: `${canary}-SAVED`, texts: { it: { text: `${canary}-SAVED-IT: parte oggi.` }, en: { text: `${canary}-SAVED-EN: it leaves today.` } } } })
+    const buyerOf = (who: string) => ({ customerName: `${canary}-${who}`, customerEmail: `${canary.toLowerCase()}-${who.toLowerCase()}@example.test`, shippingAddress: { city: `${canary}-CITY`, countryCode: 'IT' }, currencyCode: 'EUR', marketplace: market })
+    const autoOrder = await db.order.create({ data: { ...buyerOf('AUTO'), channel: 'EBAY', channelOrderId: `${mark}-AUTO-${RUN}`, status: 'PROCESSING', totalPrice: '3.00', purchaseDate: hoursAgo(2), paidAt: hoursAgo(2), items: { create: [{ sku, productId: product.id, quantity: 1, price: '3.00' }] } } })
+    const automatic = await db.messageRule.create({
+      data: {
+        kind: 'ORDER_RECEIVED', name: `${canary}-AUTOMATIC`, isOn: true, channels: ['EBAY'], scope: { all: true, types: [], familyIds: [], lineIds: [], productIds: [], never: [] }, twoSizes: false,
+        texts: { create: [{ level: 'ALL', targetId: '', texts: { it: { text: `${canary}-AUTO-IT: grazie per l’ordine {order number}.` }, en: { text: `${canary}-AUTO-EN: thank you for the order {order number}.` } } }] },
+      },
+    })
+    const autoChat = await db.buyerThread.create({ data: { channel: 'EBAY', marketplace: market, threadKey: `${mark}-AUTO-CHAT-${RUN}`, externalThreadId: `${mark}-AUTO-TALK-${RUN}`, replyTo: `${mark}-auto-nick-${RUN}`, connectionId: account.id, assignedToUserId: mark === 'BRAVO' ? people.bOnly : people.owner, orderId: autoOrder.id, orderBasis: 'CHANNEL', buyerName: `${canary}-AUTO`, state: 'WAITING', language: 'it', lastAt: hoursAgo(1) } })
+    const automaticRun = await db.messageRuleRun.create({ data: { ruleId: automatic.id, kind: 'ORDER_RECEIVED', orderId: autoOrder.id, onceKey: `ORDER_RECEIVED:${autoOrder.id}`, state: 'DRAFT', threadId: autoChat.id, plannedFor: hoursAgo(1) } })
+    await db.buyerMessage.create({ data: { threadId: autoChat.id, orderId: autoOrder.id, connectionId: account.id, direction: 'OUT', channel: 'EBAY', route: 'EBAY', language: 'it', status: 'DRAFT', via: 'rule', runId: automaticRun.id, body: `${canary}-AUTO-DRAFT: grazie.`, bodyEn: `${canary}-AUTO-DRAFT-EN: thank you.` } })
+    // Review requests — a rule, a delivered order nobody asked, and one whose request is planned (in a real market: Amazon's request needs one).
+    const reviewRule = await db.reviewRule.create({ data: { name: `${canary}-REVIEW-RULE`, scope: 'AMAZON_GLOBAL', isActive: true, notes: `${canary}-REVIEW-MEMO` } })
+    const delivered = (key: string, days: number) => db.order.create({ data: { ...buyerOf(key), marketplace: 'IT', channel: 'AMAZON', fulfillmentMethod: 'FBM', channelOrderId: `${mark}-${key}-${RUN}`, status: 'DELIVERED', totalPrice: '4.00', purchaseDate: hoursAgo(days * 24 + 48), shippedAt: hoursAgo(days * 24 + 24), deliveredAt: hoursAgo(days * 24) } })
+    const askable = await delivered('ASKABLE', 10)
+    const plannedAsk = await delivered('PLANNED', 6)
+    const reviewRequest = await db.reviewRequest.create({ data: { orderId: plannedAsk.id, channel: 'AMAZON', marketplace: 'IT', status: 'SCHEDULED', scheduledFor: hoursAgo(-24), ruleId: reviewRule.id } })
+    // Two tests of review requests that are not started: which day asks best, and which of two texts.
+    const timingTest = await db.reviewTimingTest.create({
+      data: { kind: 'TIMING', channel: 'AMAZON', market: 'IT', productType: `${canary}-GLOVES`, holdoutPct: 10, arms: { create: [{ label: `${canary}-DAY-4`, position: 0, delayDays: 4 }, { label: `${canary}-DAY-7`, position: 1, delayDays: 7 }] } },
+      include: { arms: { orderBy: { position: 'asc' } } },
+    })
+    const splitTest = await db.reviewTimingTest.create({
+      data: { kind: 'AB', channel: 'SHOPIFY', market: '*', productType: `${canary}-SPLIT`, ruleId: reviewRule.id, arms: { create: [{ label: 'A', position: 0, ruleId: reviewRule.id }, { label: 'B', position: 1, ruleId: reviewRule.id }] } },
+      include: { arms: { orderBy: { position: 'asc' } } },
+    })
+    // An eBay sale that waits for the feedback of the seller.
+    const feedbackLine = await db.ebayBuyerFeedback.create({ data: { connectionId: account.id, orderLineItemId: `${mark}-LINE-${RUN}`, title: `${canary}-FEEDBACK-LINE`, orderId: order.id } })
+    // A chat that Claude marked, as its recorded change says: undo-change puts it back (in B only).
+    const chatChange = await db.agentChange.create({
+      data: { approvalId: spare.id, toolName: 'update-buyer-chats', via: 'claude', reversibility: 'full', before: { chats: [{ chatId: chat.id, topic: 'QUESTION', topicBy: null }] }, after: { chats: [{ chatId: chat.id, topic: 'DELIVERY', topicBy: null }] } },
+    })
     return {
       sku,
       market,
@@ -844,6 +934,9 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
         portfolio.id, portfolio.externalPortfolioId,
         judgement.id, brainDecision.id, brainDecision.runId, healthRunId,
         googleLogin.id, googleLogin.externalAccountId!, googleCustomerId, googleCampaign.id, googleCampaignExternalId, googleAdGroupExternalId,
+        chat.id, theirWords.id, ourWords.id, theirWords.files[0].id, boxDraft.id, savedAnswer.id, autoOrder.id, autoOrder.channelOrderId, automatic.id, autoChat.id, automaticRun.id,
+        reviewRule.id, askable.id, askable.channelOrderId, plannedAsk.id, plannedAsk.channelOrderId, reviewRequest.id, feedbackLine.id, feedbackLine.orderLineItemId, chatChange.id,
+        timingTest.id, timingTest.arms[1].id, splitTest.id, splitTest.arms[1].id,
       ],
       agentRows: [run.id, first.id, spare.id, adsRun.id],
       changeId: change.id,
@@ -923,6 +1016,12 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
       healthRunId,
       googleConnectionId: googleLogin.id,
       googleCampaignId: googleCampaign.id,
+      messages: {
+        chatId: chat.id, seenId: theirWords.id, oursId: ourWords.id, fileId: theirWords.files[0].id, savedAnswerId: savedAnswer.id,
+        ruleId: automatic.id, runId: automaticRun.id, autoChatId: autoChat.id, autoOrderId: autoOrder.id, autoOrderNumber: autoOrder.channelOrderId,
+        reviewRuleId: reviewRule.id, askableOrderId: askable.id, askableOrderNumber: askable.channelOrderId, plannedOrderId: plannedAsk.id, feedbackLineId: feedbackLine.id, chatChangeId: chatChange.id,
+        timingTestId: timingTest.id, timingArmId: timingTest.arms[1].id, splitTestId: splitTest.id, splitArmId: splitTest.arms[1].id,
+      },
     }
   })
 }
@@ -1096,6 +1195,14 @@ const B_VALUES: Record<string, () => unknown> = {
   ebayAdGroupId: () => seeded.b.ebayAdGroupId,
   ebayItemId: () => seeded.b.ebayItemId,
   sku: () => seeded.b.sku,
+  // Messages (round 36) — a chat and the newest message its buyer wrote, a file of the buyer, a saved answer (under both its names), and the eBay
+  // sale of leave-buyer-feedback. The automatic messages and the review rules are named in EXTRA: their arguments have names of other rows.
+  chatId: () => seeded.b.messages.chatId,
+  seenMessageId: () => seeded.b.messages.seenId,
+  fileId: () => seeded.b.messages.fileId,
+  savedAnswerId: () => seeded.b.messages.savedAnswerId,
+  answerId: () => seeded.b.messages.savedAnswerId,
+  lineId: () => seeded.b.messages.feedbackLineId,
   channel: () => 'EBAY',
   market: () => seeded.b.market,
   marketplace: () => seeded.b.market,
@@ -1118,6 +1225,9 @@ const B_FORMS: Record<string, () => Array<{ form: string; value: unknown }>> = {
   // 07 O12 — update-return names each return with its step (dispose-return-items takes its own steps: EXTRA).
   returns: () => [{ form: 'return steps', value: [{ returnId: seeded.b.returnId, action: 'authorize' }] }],
 }
+
+/** Messages (round 36) — words that a buyer in Italy may get, and their English. */
+const OUR_WORDS = { text: 'Buongiorno, il pacco parte oggi.', english: 'Good day, the parcel leaves today.' }
 
 /**
  * What a schema cannot say: without it the tool does nothing, even in B. apply-content needs a change to show;
@@ -1408,6 +1518,34 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   'set-budget-pool': { op: 'update', description: 'MCP8 probe pool', name: undefined, currency: undefined, totalDailyBudgetCents: undefined, strategy: undefined, coolDownMinutes: undefined, maxShiftPerRebalancePct: undefined, add: undefined, remove: undefined },
   // W4-7 — every market: a pool with no campaigns is in none, and B's is one.
   'ad-budgets': { market: undefined },
+  // Messages (round 36). The list names no chat: from A it holds A's own (1c looks at each place and filter; the made-up market of a business is no
+  // country, so the list would not know it). One name for one chat.
+  'buyer-chats': { place: 'all', market: undefined },
+  'buyer-chat': { orderId: undefined, orderNumber: undefined, before: undefined },
+  // Our own words, or a saved answer (tried in 1c), never both.
+  'answer-buyer': { ...OUR_WORDS, savedAnswerId: undefined, language: undefined },
+  'save-answer-draft': { ...OUR_WORDS, savedAnswerId: undefined, language: undefined, takeOut: undefined },
+  'message-buyers': () => ({ orderIds: [seeded.b.messages.autoOrderId], texts: { it: OUR_WORDS.text, en: OUR_WORDS.english }, savedAnswerId: undefined, english: undefined }),
+  'update-buyer-chats': { action: 'topic', topic: 'QUESTION', orderId: undefined, changeId: undefined, takeAlong: undefined },
+  'saved-answers': { channel: undefined, topic: undefined, language: undefined, search: undefined, cursor: undefined },
+  'set-saved-answer': { action: 'change', texts: { it: 'Buongiorno, il pacco parte oggi.' }, channels: undefined, topic: undefined },
+  // The settings of the business itself (BUSINESS_WIDE): the preview shows its old signature.
+  'set-message-settings': { action: 'settings', signature: 'MCP8 probe shop', channel: undefined, goals: undefined, whoAnswers: undefined },
+  'automatic-messages': () => ({ message: seeded.b.messages.ruleId, show: undefined, product: undefined }),
+  'set-automatic-message': () => ({ action: 'change', message: seeded.b.messages.ruleId, settings: { perDay: 5 }, texts: undefined, kind: undefined }),
+  'run-automatic-messages': () => ({ action: 'by-itself', messages: [seeded.b.messages.ruleId], perDay: 5 }),
+  'decide-automatic-drafts': () => ({ action: 'stop', drafts: [seeded.b.messages.runId] }),
+  // Not a brake: one message of B is switched off, and a person decides that.
+  'stop-automatic-messages': () => ({ action: 'one-message', message: seeded.b.messages.ruleId }),
+  'review-requests': () => ({ orderIds: [seeded.b.messages.askableOrderId], channel: undefined, market: undefined, ruleId: undefined }),
+  'request-reviews': () => ({ orderIds: [seeded.b.messages.askableOrderId], all: undefined }),
+  'set-review-requests': () => ({ action: 'dont-ask', orderIds: [seeded.b.messages.plannedOrderId], ruleId: undefined, rule: undefined, market: undefined, changeId: undefined }),
+  'request-review': () => ({ orderId: seeded.b.messages.askableOrderId }),
+  'leave-buyer-feedback': { text: 'Thank you, great buyer.' },
+  // The tests of review requests: started, and their winner taken over.
+  'start-review-timing-test': () => ({ testId: seeded.b.messages.timingTestId }),
+  'apply-review-timing-winner': () => ({ testId: seeded.b.messages.timingTestId, armId: seeded.b.messages.timingArmId }),
+  'apply-review-ab-winner': () => ({ testId: seeded.b.messages.splitTestId, armId: seeded.b.messages.splitArmId }),
 }
 const extraOf = (name: string) => {
   const extra = EXTRA[name]
@@ -1440,7 +1578,36 @@ const REACHED_BY_REFUSAL: Record<string, RegExp> = {
  * MCP full control P10 — change tools that act on the business itself and name no row (its settings). From A they can
  * only ask for a change OF A: it waits for a person in A, shows nothing of B, and changes nothing in B.
  */
-const BUSINESS_WIDE = new Set(['set-business-settings'])
+const BUSINESS_WIDE = new Set(['set-business-settings', 'set-message-settings'])
+
+/**
+ * Messages (round 36) — the tools that say "it is not there" in their own words, each with exactly these words. Every other change tool says "not
+ * found". A refusal for another reason (a switch, a missing word) is none of these: then nobody knows whether the row was seen.
+ */
+const NOT_HERE: Record<string, RegExp> = {
+  'answer-buyer': /This chat is not here/,
+  'save-answer-draft': /This chat is not here/,
+  'update-buyer-chats': /This chat is not here/,
+  'message-buyers': /: this order is not here/,
+  'set-saved-answer': /This answer is not here any more/,
+  'set-automatic-message': /There is no such message\./,
+  'run-automatic-messages': /There is no such message\./,
+  'stop-automatic-messages': /There is no such message\./,
+  'decide-automatic-drafts': /There is no such draft/,
+  'request-reviews': /No such order in this business/,
+  'set-review-requests': /This business has no such order/,
+  'leave-buyer-feedback': /This eBay sale is not in this business’s list of sales/,
+  'start-review-timing-test': /This timing test is not in this business/,
+  'apply-review-timing-winner': /This timing test is not in this business/,
+  'apply-review-ab-winner': /This A\/B split is not in this business/,
+}
+/** Every tool that works with buyers' words or asks buyers for something: a new one in these lists is held to the same test the day it is added. */
+const TOOLS_FOR_BUYERS = [
+  ...[...BUYER_CHAT_TOOLS, ...BUYER_ANSWER_TOOLS, ...CHAT_WORK_TOOLS, ...AUTOMATIC_MESSAGE_TOOLS, ...REVIEW_REQUEST_TOOLS].map((tool) => tool.name),
+  'send-customer-message', 'request-review', 'leave-buyer-feedback', 'reply-to-review',
+  'start-review-timing-test', 'apply-review-timing-winner', 'apply-review-ab-winner',
+]
+const saysNotHere = (tool: string, text: string): boolean => (NOT_HERE[tool] ?? /not found/i).test(text)
 
 /** T11 — the tools that read a marketplace live: probed from A only (see the control). */
 const LIVE_READS = new Set(['shopify-content', 'set-shopify-content', 'listing-live-content',
@@ -1827,6 +1994,8 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
     vi.stubEnv('NEXUS_RBAC_MODE', 'enforce')
     vi.stubEnv('NEXUS_AI_KILL_SWITCH', '')
     vi.stubEnv('NEXUS_ENABLE_CHANGE_SIZE', 'true')
+    // Many review requests at once are refused while sending to Amazon is off. No request is carried out in this file.
+    vi.stubEnv('NEXUS_ENABLE_AMAZON_SOLICITATIONS', 'true')
     // This file counts what ran, not how often: the per-minute limits have their own suite.
     vi.stubEnv('NEXUS_MCP_RATE_PER_GRANT', '100000')
     vi.stubEnv('NEXUS_MCP_RATE_PER_BUSINESS', '100000')
@@ -1911,6 +2080,8 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
     const offered: AgentTool[] = []
     /** By label: a tool, or one form of it (a product list by ids, then by SKUs). */
     const probes = new Map<string, { tool: AgentTool; args: Record<string, unknown> }>()
+    /** The tools that were reached inside B, and the ones that A was refused (or shown its own rows only): the list below reads them by name. */
+    const reachedInB = new Set<string>(), heldFromA = new Set<string>()
 
     it('the person in both businesses is offered every MCP tool, so the loop below covers the registry', async () => {
       const { tools } = await withClaude(tokens.a.access, 'A', (client) => client.listTools())
@@ -1970,7 +2141,7 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
           const reached = traces(text, seeded.b, B_CANARY, args).length > 0 || !!REACHED_BY_REFUSAL[tool.name]?.test(text)
           if (outcomeOf(result) === 'crashed' || !reached) {
             missed.push(`${label} ${JSON.stringify(args)} → ${text.slice(0, 160)}`)
-          }
+          } else reachedInB.add(tool.name)
         }
       })
       // A tool here reads nothing even inside B: "not found" from A would prove nothing. Give it B_VALUES, B_FORMS or EXTRA.
@@ -2005,6 +2176,7 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
       await withClaude(tokens.a.access, 'A', async (client) => {
         for (const [label, { tool, args }] of probes) {
           probed.add(tool.name)
+          const problemsBefore = problems.length
           // A's own name: the change passes the business check and is then refused by the tool, as not found.
           const result = await client.callTool({ name: tool.name, arguments: named(tool, args, A) })
           const outcome = outcomeOf(result)
@@ -2022,20 +2194,29 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
               // A new product of A's own: it waits for a person in A, and names nothing of B.
               if (outcome === 'queued') queuedCreates += 1
               else problems.push(`${label}: ${outcome}, not queued: ${textOf(result).slice(0, 120)}`)
-            } else if (outcome !== 'refused' || !/not found/i.test(textOf(result))) problems.push(`${label}: ${outcome}, not "not found": ${textOf(result).slice(0, 120)}`)
+            } else if (outcome !== 'refused' || !saysNotHere(tool.name, errorOf(result))) problems.push(`${label}: ${outcome}, not "not found": ${textOf(result).slice(0, 220)}`)
           }
+          if (problems.length === problemsBefore) heldFromA.add(tool.name)
         }
       })
-      expect(problems, problems.join("\n")).toEqual([])
+      // Soft: words of one tool that are not these must not hide what comes after, that nothing waits in A and nothing changed in B.
+      expect.soft(problems, problems.join("\n")).toEqual([])
       // Every tool offered was probed from A, read or change — by name, not by count: a tool the builder could not aim at
       // B (named in the test above) is named here too, so the gap reads as the tool, never as "160 to be 161".
       const unprobed = offered.filter((tool) => !probed.has(tool.name)).map((tool) => `${tool.name} (${tool.readOnly ? 'read' : 'change'})`)
-      expect(unprobed, `not probed from A — give each an entry in B_VALUES, B_FORMS or EXTRA:\n${unprobed.join('\n')}`).toEqual([])
+      expect.soft(unprobed, `not probed from A — give each an entry in B_VALUES, B_FORMS or EXTRA:\n${unprobed.join('\n')}`).toEqual([])
       expect(changeTools.size).toBeGreaterThan(0)
       // Only the business-wide changes and the creations wait, each a change of A's own.
       expect(queuedInA).toBe([...BUSINESS_WIDE].filter((name) => changeTools.has(name)).length)
       expect(await approvalsInA()).toBe(queuedBefore + queuedInA + queuedCreates)
       expect(await digest(B)).toEqual(before)
+    })
+
+    it('every tool that works with buyers was aimed at B, reached inside B and held from A (by name, whatever is missing for other tools)', () => {
+      expect(TOOLS_FOR_BUYERS.filter((name) => !offered.some((tool) => tool.name === name))).toEqual([])
+      expect(TOOLS_FOR_BUYERS.filter((name) => ![...probes.values()].some((probe) => probe.tool.name === name)), 'not aimed at B').toEqual([])
+      expect(TOOLS_FOR_BUYERS.filter((name) => !reachedInB.has(name)), 'not reached inside B').toEqual([])
+      expect(TOOLS_FOR_BUYERS.filter((name) => !heldFromA.has(name)), 'not held from A').toEqual([])
     })
 
     it('identity (I2, I3, I5): an Item ID both businesses hold — A sees no duplicate, finds only its own family, and is told B holds it only because its person is a member of B', async () => {
@@ -2099,6 +2280,177 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
           expect(text).not.toContain(leaked)
         }
       }
+    })
+  })
+
+  describe('1c — Messages (round 36): a row of A beside one id of B, the lists, and the brakes', () => {
+    const mine = () => seeded.a.messages
+    const theirs = () => seeded.b.messages
+    const numberOf = (mark: 'ALPHA' | 'BRAVO') => `${mark}-ORDER-${RUN}`
+    const texts = { it: OUR_WORDS.text, en: OUR_WORDS.english }
+    const SAVED_NOT_HERE = /This saved answer is not here any more/
+    const NO_PRODUCT = /There is no product “/
+    const NOT_IN_THE_TEAM = /This person is not in the team/
+    /**
+     * `fromA` holds an id of B; the refusal says these words. `inB` = the same id among B's own rows: it is reached (null: the loops above did it).
+     * `reached`: the answer inside B is itself a refusal that only comes after the row was found.
+     */
+    interface Aimed { tool: string; fromA: Record<string, unknown>; inB?: Record<string, unknown> | null; says: RegExp; reached?: RegExp }
+    const aimed = (): Aimed[] => [
+      { tool: 'buyer-chat', fromA: { orderId: seeded.b.orderId }, says: /This order is not here/ },
+      { tool: 'buyer-chat', fromA: { orderNumber: numberOf('BRAVO') }, says: /No order of this business has this number/ },
+      { tool: 'buyer-chat', fromA: { chatId: mine().chatId, before: theirs().seenId }, inB: { chatId: theirs().chatId, before: theirs().seenId }, says: /This message is not in this chat/ },
+      { tool: 'buyer-chat-photo', fromA: { chatId: mine().chatId, fileIds: [theirs().fileId] }, inB: { chatId: theirs().chatId, fileIds: [theirs().fileId] }, says: /no file that the buyer sent in this chat/ },
+      { tool: 'buyer-chats', fromA: { place: 'all', whoAnswers: people.bOnly }, says: /Nobody in this business has this name/ },
+      { tool: 'answer-buyer', fromA: { chatId: mine().chatId, seenMessageId: theirs().seenId, ...OUR_WORDS }, inB: null, says: /seenMessageId is not a message of this chat/ },
+      { tool: 'answer-buyer', fromA: { chatId: mine().chatId, seenMessageId: mine().seenId, savedAnswerId: theirs().savedAnswerId }, inB: null, says: SAVED_NOT_HERE },
+      { tool: 'save-answer-draft', fromA: { chatId: mine().chatId, savedAnswerId: theirs().savedAnswerId }, inB: { chatId: theirs().chatId, savedAnswerId: theirs().savedAnswerId }, says: SAVED_NOT_HERE },
+      { tool: 'message-buyers', fromA: { orderIds: [mine().autoOrderId], savedAnswerId: theirs().savedAnswerId }, inB: { orderIds: [theirs().autoOrderId], savedAnswerId: theirs().savedAnswerId }, says: SAVED_NOT_HERE },
+      { tool: 'update-buyer-chats', fromA: { action: 'link-order', chatIds: [mine().chatId], orderId: seeded.b.orderId }, inB: { action: 'link-order', chatIds: [theirs().autoChatId], orderId: seeded.b.orderId }, says: /has no such order here/ },
+      { tool: 'update-buyer-chats', fromA: { action: 'link-order', chatIds: [mine().chatId], orderId: numberOf('BRAVO') }, inB: { action: 'link-order', chatIds: [theirs().autoChatId], orderId: numberOf('BRAVO') }, says: /has no such order here/ },
+      { tool: 'update-buyer-chats', fromA: { action: 'assign', chatIds: [mine().chatId], person: people.bOnly }, inB: { action: 'assign', chatIds: [theirs().chatId], person: people.bOnly }, says: NOT_IN_THE_TEAM },
+      { tool: 'update-buyer-chats', fromA: { action: 'done', chatIds: [theirs().chatId] }, says: /This chat is not here/ },
+      { tool: 'update-buyer-chats', fromA: { action: 'put-back', chatIds: [theirs().chatId], changeId: theirs().chatChangeId }, says: /This business has no such change/ },
+      { tool: 'undo-change', fromA: { changeId: theirs().chatChangeId }, says: /not found/i },
+      { tool: 'set-message-settings', fromA: { action: 'settings', whoAnswers: [{ topic: 'ALL', person: people.bOnly }] }, inB: null, says: NOT_IN_THE_TEAM },
+      { tool: 'set-saved-answer', fromA: { action: 'delete', answerId: theirs().savedAnswerId }, says: NOT_HERE['set-saved-answer'] },
+      { tool: 'set-saved-answer', fromA: { action: 'bring-back', answerId: theirs().savedAnswerId }, says: NOT_HERE['set-saved-answer'], reached: /This answer is not deleted/ },
+      { tool: 'automatic-messages', fromA: { show: 'log', message: theirs().ruleId }, says: NOT_HERE['set-automatic-message'] },
+      { tool: 'automatic-messages', fromA: { show: 'texts', message: theirs().ruleId }, says: NOT_HERE['set-automatic-message'] },
+      { tool: 'automatic-messages', fromA: { show: 'test', message: theirs().ruleId }, says: NOT_HERE['set-automatic-message'] },
+      { tool: 'automatic-messages', fromA: { show: 'texts', message: mine().ruleId, product: seeded.b.sku }, inB: { show: 'texts', message: theirs().ruleId, product: seeded.b.sku }, says: NO_PRODUCT },
+      { tool: 'set-automatic-message', fromA: { action: 'off', message: theirs().ruleId }, says: NOT_HERE['set-automatic-message'] },
+      { tool: 'set-automatic-message', fromA: { action: 'delete', message: theirs().ruleId }, says: NOT_HERE['set-automatic-message'] },
+      { tool: 'set-automatic-message', fromA: { action: 'change', message: mine().ruleId, texts: [{ place: 'product', target: seeded.b.sku, ...texts }] }, inB: { action: 'change', message: theirs().ruleId, texts: [{ place: 'product', target: seeded.b.sku, ...texts }] }, says: NO_PRODUCT },
+      { tool: 'set-automatic-message', fromA: { action: 'change', message: mine().ruleId, settings: { products: { all: true, never: [seeded.b.productId] } } }, inB: { action: 'change', message: theirs().ruleId, settings: { products: { all: true, never: [seeded.b.productId] } } }, says: NO_PRODUCT },
+      { tool: 'run-automatic-messages', fromA: { action: 'by-itself', messages: [mine().ruleId, theirs().ruleId] }, inB: null, says: NOT_HERE['run-automatic-messages'] },
+      { tool: 'decide-automatic-drafts', fromA: { action: 'send', drafts: [theirs().runId] }, says: NOT_HERE['decide-automatic-drafts'] },
+      { tool: 'decide-automatic-drafts', fromA: { action: 'send-several', drafts: [mine().runId, theirs().runId] }, inB: null, says: NOT_HERE['decide-automatic-drafts'] },
+      { tool: 'request-reviews', fromA: { orderIds: [theirs().askableOrderNumber] }, inB: { orderIds: [theirs().askableOrderNumber] }, says: NOT_HERE['request-reviews'] },
+      { tool: 'set-review-requests', fromA: { action: 'change-rule', ruleId: theirs().reviewRuleId, rule: { name: 'MCP8 probe rule' } }, says: /This business has no such rule/ },
+      { tool: 'set-review-requests', fromA: { action: 'delete-rule', ruleId: theirs().reviewRuleId }, says: /This business has no such rule/ },
+      { tool: 'set-review-requests', fromA: { action: 'later', orderIds: [theirs().plannedOrderId], waitDays: 3 }, says: NOT_HERE['set-review-requests'] },
+    ]
+    /** One row of A and one of B in ONE request: A's goes on as A's own request, B's stays out and is named by nothing but the id Claude sent. */
+    const mixed = (): Array<[string, Record<string, unknown>]> => [
+      ['update-buyer-chats', { action: 'topic', topic: 'RETURN', chatIds: [mine().chatId, theirs().chatId] }],
+      ['message-buyers', { orderIds: [mine().autoOrderId, theirs().autoOrderId], texts }],
+      ['request-reviews', { orderIds: [mine().askableOrderId, theirs().askableOrderId] }],
+      ['set-review-requests', { action: 'dont-ask', orderIds: [mine().plannedOrderId, theirs().plannedOrderId] }],
+    ]
+    /** The reads that take no id: each business sees its own (`own`: what must stand there), with its own numbers. */
+    const lists: Array<[string, Record<string, unknown>, (of: Seeded, canary: string) => string]> = [
+      ['buyer-chats', { place: 'all' }, (of) => of.messages.chatId],
+      ['buyer-chats', { place: 'to-answer', channel: 'EBAY' }, (of) => of.messages.chatId],
+      ['saved-answers', {}, (of) => of.messages.savedAnswerId],
+      ['message-settings', {}, (_of, canary) => `${canary}-SIGNATURE`],
+      ['automatic-messages', {}, (of) => of.messages.ruleId],
+      ['automatic-messages', { show: 'log' }, (of) => of.messages.runId],
+      ['review-requests', { show: 'rules' }, (_of, canary) => `${canary}-REVIEW-RULE`],
+      ['review-requests', { show: 'planned' }, (of) => of.messages.plannedOrderId],
+      ['review-requests', { show: 'can-ask' }, (of) => of.messages.askableOrderId],
+      ['review-requests', {}, (_of, canary) => `${canary}-REVIEW-RULE`],
+    ]
+    const approvals = async (workspaceId: string) => (await rowsOf<{ n: number }>('SELECT count(*)::int AS n FROM "AgentApproval" WHERE "workspaceId" = $1', [workspaceId]))[0].n
+    const ask = (client: Client, tool: string, args: Record<string, unknown>, workspaceId: string) =>
+      client.callTool({ name: tool, arguments: named(listTools().find((one) => one.name === tool)!, args, workspaceId) })
+
+    it("control: inside B every one of these ids is reached, and B's lists show B's rows", async () => {
+      const missed: string[] = []
+      await withClaude(tokens.bOwn.access, 'B-control', async (client) => {
+        for (const { tool, fromA, inB, reached } of aimed()) {
+          if (inB === null) continue
+          const args = inB ?? fromA
+          const result = await ask(client, tool, args, B)
+          const text = textOf(result)
+          if (outcomeOf(result) === 'crashed' || (traces(text, seeded.b, B_CANARY, args).length === 0 && !reached?.test(text))) missed.push(`${tool} ${JSON.stringify(args)} → ${text.slice(0, 240)}`)
+        }
+        for (const [tool, args, own] of lists) {
+          const text = textOf(await ask(client, tool, args, B))
+          if (!text.includes(own(seeded.b, B_CANARY))) missed.push(`${tool} ${JSON.stringify(args)}: B's own row is missing → ${text.slice(0, 240)}`)
+        }
+      })
+      expect(missed, missed.join('\n')).toEqual([])
+    })
+
+    it('from A: one id of B stops the request as "not there", in a list only it stays out; nothing of B is shown, queued or changed', async () => {
+      const before = await digest(B)
+      const queued = await approvals(A)
+      const problems: string[] = []
+      await withClaude(tokens.a.access, 'A', async (client) => {
+        for (const { tool, fromA, says } of aimed()) {
+          const result = await ask(client, tool, fromA, A)
+          if (outcomeOf(result) !== 'refused' || !says.test(errorOf(result))) problems.push(`${tool} ${JSON.stringify(fromA)}: ${outcomeOf(result)}, other words: ${textOf(result).slice(0, 240)}`)
+          const seen = traces(JSON.stringify(result), seeded.b, B_CANARY, fromA)
+          if (seen.length) problems.push(`${tool} ${JSON.stringify(fromA)}: ${seen.join(', ')}`)
+        }
+        expect.soft(await approvals(A), 'nothing waits in A after a refusal').toBe(queued)
+        for (const [tool, args] of mixed()) {
+          const result = await ask(client, tool, args, A)
+          if (outcomeOf(result) !== 'queued') problems.push(`${tool} ${JSON.stringify(args)}: ${outcomeOf(result)}, not A's own request: ${textOf(result).slice(0, 240)}`)
+          else {
+            const { approvalId } = JSON.parse(textOf(result)) as { approvalId: string }
+            seeded.a.keys.push(approvalId)
+            // What is stored for a person of A to read says no more than the answer did.
+            const [row] = await rowsOf<{ stored: string }>('SELECT to_jsonb(a)::text AS stored FROM "AgentApproval" a WHERE id = $1', [approvalId])
+            const kept = traces(row.stored, seeded.b, B_CANARY, args)
+            if (kept.length) problems.push(`${tool}: its request keeps ${kept.join(', ')}`)
+          }
+          const seen = traces(JSON.stringify(result), seeded.b, B_CANARY, args)
+          if (seen.length) problems.push(`${tool} ${JSON.stringify(args)}: ${seen.join(', ')}`)
+        }
+      })
+      expect.soft(problems, problems.join('\n')).toEqual([])
+      expect.soft(await approvals(A)).toBe(queued + mixed().length)
+      expect(await digest(B)).toEqual(before)
+    })
+
+    it("the lists and settings of A show A's own rows, people and numbers only; a search for B's words finds nothing", async () => {
+      const problems: string[] = []
+      await withClaude(tokens.a.access, 'A', async (client) => {
+        const read = async (tool: string, args: Record<string, unknown>) => {
+          const result = await ask(client, tool, args, A)
+          if (outcomeOf(result) !== 'answered') problems.push(`${tool} ${JSON.stringify(args)}: ${outcomeOf(result)} ${textOf(result).slice(0, 160)}`)
+          const seen = [...traces(JSON.stringify(result), seeded.b, B_CANARY, args), ...[people.bOnly, 'MCP8 bravo'].filter((who) => textOf(result).includes(who))]
+          if (seen.length) problems.push(`${tool} ${JSON.stringify(args)}: ${seen.join(', ')}`)
+          return textOf(result)
+        }
+        for (const [tool, args, own] of lists) if (!(await read(tool, args)).includes(own(seeded.a, A_CANARY))) problems.push(`${tool} ${JSON.stringify(args)}: A's own row is missing`)
+        const [{ n }] = await rowsOf<{ n: number }>('SELECT count(*)::int AS n FROM "BuyerThread" WHERE "workspaceId" = $1', [A])
+        const chats = JSON.parse(await read('buyer-chats', { place: 'all' })) as { counts: { all: number; drafts: number }; count: number }
+        expect([chats.counts.all, chats.count, chats.counts.drafts]).toEqual([n, n, 2])
+        // Words of a chat of B, and B's order. The words themselves are kept in no run (test 6 looks for them).
+        for (const args of [{ search: B_CANARY }, { search: numberOf('BRAVO') }]) expect(JSON.parse(await read('buyer-chats', { place: 'all', ...args }))).toMatchObject({ count: 0, chats: [] })
+        expect(JSON.parse(await read('review-requests', { show: 'planned', ruleId: theirs().reviewRuleId }))).toMatchObject({ total: 0, orders: [] })
+        expect(JSON.parse(await read('review-requests', { orderIds: [theirs().askableOrderNumber] }))).toMatchObject({ orders: [], notFound: expect.anything() })
+        // B's photo: no picture comes back beside the words.
+        const photo = await ask(client, 'buyer-chat-photo', { chatId: theirs().chatId }, A)
+        expect((photo as CallResult).content.filter((block) => block.type !== 'text')).toEqual([])
+      })
+      // Control: inside B the same photo is a picture.
+      const inB = await withClaude(tokens.bOwn.access, 'B-control', (client) => ask(client, 'buyer-chat-photo', { chatId: theirs().chatId }, B))
+      expect((inB as CallResult).content.map((block) => block.type)).toEqual(['text', 'image'])
+      expect(problems, problems.join('\n')).toEqual([])
+    })
+
+    it("a brake that Claude presses in A runs at once, in A alone: B's messages go on by themselves and its channel stays open", async () => {
+      // Both businesses let their messages go by themselves, as an owner would have said.
+      await rowsOf(`UPDATE "MessageSettings" SET automation = 'SEND', "sendYesAt" = now(), "sendYesBy" = $1 WHERE "workspaceId" = ANY($2::text[])`, [people.owner, [A, B]])
+      const before = await digest(B)
+      const queued = await approvals(A)
+      const settings = async (workspaceId: string) => (await rowsOf<{ automation: string; ebay: boolean }>(`SELECT automation, (ways->'EBAY'->>'on')::boolean AS ebay FROM "MessageSettings" WHERE "workspaceId" = $1`, [workspaceId]))[0]
+      expect(await settings(A)).toEqual({ automation: 'SEND', ebay: true })
+      await withClaude(tokens.a.access, 'A', async (client) => {
+        for (const [tool, args] of [['stop-automatic-messages', { action: 'drafts-first' }], ['set-message-settings', { action: 'channel-off', channel: 'EBAY' }]] as const) {
+          const result = await ask(client, tool, args, A)
+          expect({ tool, outcome: outcomeOf(result), text: textOf(result).slice(0, 200) }).toMatchObject({ tool, outcome: 'answered' })
+          expect(traces(JSON.stringify(result), seeded.b, B_CANARY, args)).toEqual([])
+        }
+      })
+      expect(await settings(A)).toEqual({ automation: 'DRAFT', ebay: false })
+      expect(await settings(B)).toEqual({ automation: 'SEND', ebay: true })
+      expect(await approvals(A)).toBe(queued)
+      expect(await digest(B)).toEqual(before)
     })
   })
 
@@ -2439,6 +2791,26 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
     const setPrice = (token: string, tag: Tag, productId: string, workspaceId: string) =>
       withClaude(token, tag, (client) => client.callTool({ name: 'set-price', arguments: { productId, price: 20.5, business: NAMES[workspaceId] } }))
 
+    /** The calls of this person's Claude in these businesses, moved two hours back. */
+    const longAgo = (workspaceIds: string[]) => rowsOf(`UPDATE "AgentRun" SET "createdAt" = "createdAt" - interval '2 hours' WHERE "userId" = $1 AND "workspaceId" = ANY($2::text[])`, [people.both, workspaceIds])
+
+    it("after Claude read words of buyers in B, a price in A waits for a person too, and A is told of another business, never which one", async () => {
+      // Everything it read in A is two hours old; what it read in B is not.
+      await longAgo([A])
+      const inA = await setPrice(tokens.a.access, 'A', seeded.a.productId, A)
+      expect(outcomeOf(inA)).toBe('queued')
+      const { approvalId, trust } = JSON.parse(textOf(inA)) as { approvalId: string; trust: { why: string } }
+      seeded.a.keys.push(approvalId)
+      expect(trust.why).toContain('in another business of the same person')
+      const [row] = await rowsOf<{ stored: string }>('SELECT to_jsonb(a)::text AS stored FROM "AgentApproval" a WHERE id = $1', [approvalId])
+      for (const text of [textOf(inA), row.stored]) {
+        expect(traces(text, seeded.b, B_CANARY)).toEqual([])
+        expect(text).not.toContain(NAMES[B])
+        expect(text).not.toContain(B)
+      }
+      await longAgo([B])
+    })
+
     it('B lets Claude run set-price by rule: from B a small change is scheduled by the rule; from A it waits for a person', async () => {
       clients['Claude run'] = String((await registerClient({ client_name: 'Claude run', redirect_uris: [CALLBACK] })).client_id)
       run.a = await connect(people.both, 'Claude run', A, `${API}/mcp`, RUN_SCOPES)
@@ -2626,7 +2998,6 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
         [before],
       )
       const inA = rows.filter((row) => row.workspaceId === A)
-      expect(inA.filter((row) => row.t === 'AgentRun').length).toBeGreaterThanOrEqual(listTools().filter((tool) => offeredOn(tool, 'mcp')).length)
       const outsideB = rows.filter((row) => row.workspaceId !== B)
       expect(outsideB.filter((row) => row.row.toUpperCase().includes(B_CANARY)).map((row) => `${row.t} ${row.row.slice(0, 200)}`)).toEqual([])
       // Claude's runs: each under its connection's business. The only runs from the app door here are B's Undo clicks
@@ -2636,6 +3007,8 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
       const fromApp = rows.filter((row) => row.t === 'AgentRun' && row.via === 'app')
       expect(fromApp.length).toBe(2)
       expect(fromApp.filter((row) => row.workspaceId !== B || row.oauthGrantId)).toEqual([])
+      // Last, so that a tool nobody could aim at B hides none of the above: every tool offered was called in A.
+      expect(inA.filter((row) => row.t === 'AgentRun').length).toBeGreaterThanOrEqual(listTools().filter((tool) => offeredOn(tool, 'mcp')).length)
     })
   })
 })

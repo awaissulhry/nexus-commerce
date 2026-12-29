@@ -10,6 +10,7 @@
  * A late answer may still settle a row the tick already called UNKNOWN; nothing else is written twice.
  */
 import type { Prisma } from '@prisma/client'
+import { withoutPerson } from '@nexus/shared/message-privacy'
 import prisma from '../../db.js'
 import { publishEvent } from '../../lib/events/publish.js'
 import { threadChanged } from '../message-events.service.js'
@@ -100,7 +101,7 @@ export async function settleThread(tx: Tx, threadId: string | null, outcome: Sen
   if (!threadId) return
   if (outcome === 'FAILED' || outcome === 'UNKNOWN') {
     const thread = await tx.buyerThread.findUnique({ where: { id: threadId }, select: { sourceId: true } })
-    if (outcome === 'FAILED' && thread?.sourceId) await tx.messageSource.updateMany({ where: { id: thread.sourceId }, data: { lastFailureAt: now, lastFailureWords: words?.slice(0, 500) ?? null } })
+    if (outcome === 'FAILED' && thread?.sourceId) await tx.messageSource.updateMany({ where: { id: thread.sourceId }, data: { lastFailureAt: now, lastFailureWords: words ? withoutPerson(words).slice(0, 500) : null } })
     return recount(tx, threadId, { state: 'TO_ANSWER', doneAt: null, doneBy: null, doneAs: null, snoozedUntil: null })
   }
   await recount(tx, threadId)
