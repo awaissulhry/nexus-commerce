@@ -49,7 +49,7 @@ it('runs verified events in their owning profile with the persisted account', as
   state.events = [{ id: 'verified', workspaceId: 'motovento', channel: 'ETSY', eventType: 'order.paid', signatureOk: true, verifiedBy: 'none', payload: { shop_id: 2 }, connectionId: 'etsy-2' }]
   expect(await runInboundRetrySweep()).toMatchObject({ succeeded: 1, unreplayable: 0 })
   expect(state.workspace).toHaveBeenCalledWith('motovento')
-  expect(state.handle).toHaveBeenCalledWith({ shop_id: 2 }, { connectionId: 'etsy-2', eventType: 'order.paid', channel: 'ETSY', signal: expect.any(AbortSignal) })
+  expect(state.handle).toHaveBeenCalledWith({ shop_id: 2 }, { connectionId: 'etsy-2', eventType: 'order.paid', channel: 'ETSY', eventId: 'verified', signal: expect.any(AbortSignal) })
   expect(state.finished).toHaveBeenCalledWith('verified')
   expect(state.complete).not.toHaveBeenCalled()
 })

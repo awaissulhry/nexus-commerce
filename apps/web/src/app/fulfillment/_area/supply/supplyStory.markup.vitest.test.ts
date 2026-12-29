@@ -1,6 +1,6 @@
 /**
  * FBA v3 FW-2 — the Supply story tab's markup (boards X02 desktop, X03 states, X04 phone), drawn from the view's data
- * alone, and source checks: the tab writes nothing (GET only) and holds what the server does not give with its reason.
+ * alone, and source checks: the tab writes nothing (GET only) and draws a day that is not known as a gap.
  * Server markup only (Node, no clicks).
  */
 import { readFileSync } from 'node:fs'
@@ -54,7 +54,7 @@ describe('X02 desktop', () => {
   it('the header, Export CSV, the chips with counts, the range', () => {
     expect(t).toContain('Supply story · GALE-JKT-BLK-M every event that moved this SKU\'s supply, from all pages')
     expect(t).toContain('Export CSV')
-    expect(t).toMatch(/All 61 Buying 5 Inbound 4 Stock 4 Outbound › FBA 7 Ads Alerts 1/)
+    expect(t).toMatch(/All 61 Buying 5 Inbound 4 Stock 4 Outbound › FBA 7 Alerts 1/)
     expect(out).toContain('aria-label="Range"')
     expect(t).toContain('Last 90 days')
   })
@@ -78,12 +78,19 @@ describe('X02 desktop', () => {
     expect(t).toContain('4 of 61 shown · range 90 days')
   })
 
-  it('Coming later, drawn and held with the reason: the chart and the Ads chip', () => {
-    expect(out).toContain('nds-daybars')
-    expect(t).toContain('Own warehouses At Amazon Forecast Out of stock')
-    expect(t).toContain('Coming later: units per day (own + Amazon) are not read by the server yet.')
-    expect(out).toMatch(/<button[^>]*aria-disabled="true"[^>]*aria-description="Coming later: ads changes are not in the supply story yet\."/)
-    expect(out).not.toMatch(/<button[^>]*\sdisabled=""/)
+  it('🔴 the chart: a bar for each known day, a red mark for a day at 0, nothing for a day that is not known; nothing is held any more', () => {
+    const day = (d: string, own: number | null, amazon: number | null) => ({ day: `2026-12-${d}`, own, amazon })
+    const chart = draw({ days: { productId: 'p1', rangeDays: 90, sure: true, days: [day('11', null, null), day('12', 0, 0), day('13', 40, 12), day('14', 38, 12)] } })
+    expect(chart).toContain('aria-label="Fri 11 Dec: not known"')
+    expect(chart).toContain('aria-label="Sat 12 Dec: out of stock"')
+    expect(chart).toContain('aria-label="Sun 13 Dec: 40 pieces in our warehouses, 12 at Amazon"')
+    expect(chart).toContain('aria-label="Today: 38 pieces in our warehouses, 12 at Amazon"')
+    expect((chart.match(/data-tone="bad"/g) ?? []).length).toBe(2) // the key, and the one day at 0
+    expect(text(chart)).toContain('Our warehouses At Amazon Out of stock')
+    expect(text(chart)).toContain('A day without a mark is not known')
+    expect(out).toContain('aria-busy="true"')
+    expect(text(draw({ daysError: 'HTTP 500' }))).toContain('The pieces of each day could not be read: HTTP 500')
+    expect(chart).not.toMatch(/Coming later|aria-disabled="true"/)
   })
 })
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  actionTargets, channelCards, driftCount, expandMasterIds, filterListingRows, heldBanners, listingConfirmWords, listingTickWords,
-  modeWords, numbersTiles, productConfirmWords, productTickWords, productTick, productTickable, readAnswer, readProductTicks, rowTickable, sortListingRows, tickedAmazonRows, syncTotal, tickedIds, tickedListings, variantTick, variantTickable, withVariantFaces,
+  actionTargets, channelCards, driftCount, expandMasterIds, filterListingRows, heldBanners, lastPushWords, listingConfirmWords, listingTickWords,
+  modeWords, numbersTiles, productConfirmWords, productTickWords, productTick, productTickable, publishSaid, readAnswer, readProductTicks, rowTickable, sendingWords, sortListingRows, tickedAmazonRows, syncTotal, tickedIds, tickedListings, variantTick, variantTickable, withVariantFaces,
   type ProductMaster, type Row, type SyncPolicy,
 } from './syncModel'
 import { parseSyncParams } from './syncParams'
@@ -63,6 +63,15 @@ describe('channel cards and held banners', () => {
     expect(etsy.held?.channel).toBe('ETSY')
     expect(etsy.newListings).toBe('held')
     expect(etsy.markets).toEqual([{ code: 'GLOBAL', held: true, newHeld: true }])
+  })
+  it('says live or a dry run, the last number that arrived and what failed; on a dry run nothing is "Sending"', () => {
+    const when = { now: Date.parse('2026-12-14T10:00:00Z'), timeZone: 'Europe/Rome' }
+    const live = { channel: 'EBAY', mode: 'live', lastSentAt: '2026-12-14T08:20:00Z', failed24h: 2 }
+    const dry = { channel: 'ETSY', mode: 'dry-run', lastSentAt: null, failed24h: 0 }
+    expect([publishSaid(live).words, publishSaid(dry).words, publishSaid({ ...dry, mode: 'gated' }).words, publishSaid(undefined).words]).toEqual(['Publish: live', 'Publish: dry run', 'Publish: off', 'Publish: …'])
+    expect([sendingWords(live, false), sendingWords(live, true), sendingWords(dry, false), sendingWords(undefined, false)]).toEqual(['Sending', 'Sending · part held', 'Nothing is sent', 'Sending'])
+    expect(lastPushWords(live, when)).toEqual({ last: 'Today 09:20', failed: '2 failed in 24 h', bad: true })
+    expect(lastPushWords(dry, when)).toEqual({ last: 'None in 30 days', failed: 'none failed in 24 h', bad: false })
   })
   it('one banner per held policy, with the rows it holds and who held it', () => {
     const audit = [{ id: 'a', createdAt: '2026-12-09T16:02:00Z', actor: 'owner@x', scopeType: 'POLICY', scopeName: 'ETSY:*', field: 'pushesPaused', after: { pushesPaused: true } }]
@@ -135,10 +144,10 @@ describe('rows Amazon manages although they are not FBA rows', () => {
   it('the confirm of a number action says how many are left alone; Hold still covers them', () => {
     expect(rows.filter(rowTickable)).toHaveLength(2)
     for (const action of ['FOLLOW', 'PIN', 'ZERO_PIN', 'BUFFER']) {
-      expect(listingConfirmWords(action, actionTargets(rows, action)).description).toContain('1 listing row(s) · 1 FBA row(s) skipped (Amazon-managed)')
+      expect(listingConfirmWords(action, actionTargets(rows, action)).description).toContain('1 listing · 1 FBA row skipped (Amazon-managed)')
     }
     const hold = listingConfirmWords('PAUSE', actionTargets(rows, 'PAUSE')).description
-    expect(hold).toContain('2 listing row(s)')
+    expect(hold).toContain('2 listings')
     expect(hold).not.toContain('Amazon-managed')
   })
   it('an Inactive row is never in the action, so it is not counted as Amazon-managed', () => {
@@ -149,7 +158,7 @@ describe('rows Amazon manages although they are not FBA rows', () => {
     const p = { masterId: 'm', amazonRows: 3, variants: [{ id: 'v', amazonRows: 2 }] } as unknown as ProductMaster
     expect(tickedAmazonRows({ products: ['m'], variants: [] }, [p])).toBe(3)
     expect(tickedAmazonRows({ products: [], variants: [{ id: 'v', masterId: 'm' }] }, [p])).toBe(2)
-    expect(productConfirmWords('ZERO_PIN', 1, parseSyncParams(''), 0, 3).description).toContain('FBA stays Amazon-managed (3 row(s) skipped)')
+    expect(productConfirmWords('ZERO_PIN', 1, parseSyncParams(''), 0, 3).description).toContain('FBA stays Amazon-managed (3 rows skipped)')
     expect(productConfirmWords('PAUSE', 1, parseSyncParams(''), 0, 3).description).not.toContain('skipped')
   })
 })
@@ -161,7 +170,7 @@ describe('reading the action answer', () => {
   it('ok → the old notice words', () => {
     expect(readAnswer('PIN', 200, { updated: 12, unchanged: 3, skippedFba: 2, skippedInactive: 1, euExpanded: 4, scopedOut: 9, recascadeQueued: 5 })).toEqual({
       kind: 'ok',
-      notice: "Pin: updated 12, unchanged 3, FBA skipped 2, 1 Inactive left alone (change those in the product sheet's Status column), incl. 4 sibling EU row(s), 9 outside filters untouched, recascading 5 product(s)",
+      notice: "Pin: updated 12, unchanged 3, FBA skipped 2, 1 Inactive left alone (change those in the product sheet's Status column), with 4 rows of the other EU markets, 9 outside filters untouched, the numbers of 5 products are sent again",
     })
   })
   it('Amazon EU 409 euExpandRequired → the true scope, nothing written', () => {

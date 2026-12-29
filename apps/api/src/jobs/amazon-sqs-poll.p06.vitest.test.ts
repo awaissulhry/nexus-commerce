@@ -17,6 +17,10 @@ const h = vi.hoisted(() => ({
   timeline: [] as Array<{ op: 'record' | 'complete' | 'delete'; key: string; workspace?: string; status?: string; ok?: boolean; error?: string; eventType?: string; payload?: string }>,
   ledgerDown: false,
   syncNewOrders: vi.fn(async () => undefined),
+  /** The order as Nexus has it, and what is read once more by its number. */
+  known: null as { id: string; totalPrice: number; status: string; channelConnectionId: string | null } | null,
+  readOne: vi.fn(async (number: string, accountId: string | null) => ({ raw: { AmazonOrderId: number }, accountId })),
+  takeOne: vi.fn(async () => undefined),
   cronRuns: [] as Array<{ name: string; workspace?: string }>,
   credentialOutcome: 'saved' as string,
   credentialBodies: [] as string[],
@@ -61,8 +65,9 @@ vi.mock('../lib/workspace-ingress.js', async (importOriginal) => {
     }),
   }
 })
+vi.mock('../db.js', () => ({ default: { order: { findUnique: async () => h.known } } }))
 vi.mock('../services/amazon-orders.service.js', () => ({
-  amazonOrdersService: { isConfigured: async () => true, syncNewOrders: h.syncNewOrders, backfillZeroTotals: vi.fn(async () => ({ repaired: 0 })) },
+  amazonOrdersService: { isConfigured: async () => true, syncNewOrders: h.syncNewOrders, readOne: h.readOne, takeOne: h.takeOne, backfillZeroTotals: vi.fn(async () => ({ repaired: 0 })) },
 }))
 vi.mock('../services/order-events.service.js', () => ({ publishOrderEvent: vi.fn() }))
 vi.mock('../lib/amazon-sp-client.js', () => ({ getAmazonSellerId: async () => 'A1', getAmazonRegion: async () => 'eu',
@@ -96,6 +101,7 @@ vi.mock('../services/connection-resolver.service.js', async () => {
       if (ws === 'ws-c') throw new Error('database blip')
       return ws === 'ws-a' ? [{ id: 'conn-a', channelType: 'AMAZON' }] : []
     }),
+    isOwnConnection: () => true,
   }
 })
 vi.mock('../utils/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
@@ -147,6 +153,9 @@ beforeEach(() => {
   h.cronRuns.length = 0
   h.ledgerDown = false
   h.syncNewOrders.mockReset()
+  h.known = null
+  h.readOne.mockClear()
+  h.takeOne.mockClear()
 })
 afterEach(() => { vi.unstubAllEnvs() })
 
@@ -230,6 +239,22 @@ describe('P0.6 — every message is in the ledger before it leaves the queue', (
     expect(recordIndex('8')).toBe(0)
     expect(deleted('8')).toBe(true)
     expect(h.timeline.find((t) => t.op === 'complete')).toMatchObject({ ok: true })
+  })
+
+  it('🔴 a notice that comes late is about a change before the window: an order that is still here is read by its number, so a wish to cancel is not lost', async () => {
+    const notice = (minutesAgo: number) => JSON.stringify({ ...JSON.parse(envelope('ORDER_CHANGE', { OrderChangeNotification: { ...orderPayload('MFN').OrderChangeNotification, OrderChangeType: 'BuyerRequestedChange' } })), EventTime: new Date(Date.now() - minutesAgo * 60_000).toISOString() })
+    const after = async (status: string | null, minutesAgo: number) => {
+      h.known = status ? { id: 'o1', totalPrice: 10, status, channelConnectionId: 'conn-a' } : null
+      h.readOne.mockClear(); h.takeOne.mockClear()
+      enqueue(`late-${status}-${minutesAgo}`, notice(minutesAgo))
+      await drain()
+      return [h.readOne.mock.calls, h.takeOne.mock.calls]
+    }
+    expect(await after('PROCESSING', 40)).toEqual([[['402-1', 'conn-a']], [[{ AmazonOrderId: '402-1' }, 'conn-a']]])
+    expect(await after('PROCESSING', 1), 'the window holds it').toEqual([[], []])
+    expect(await after('SHIPPED', 40), 'it has left').toEqual([[], []])
+    expect(await after(null, 40), 'not known here').toEqual([[], []])
+    expect(h.timeline.filter((t) => t.op === 'complete').every((t) => t.ok)).toBe(true)
   })
 
   it('with profiles OFF the same rule holds: an unknown type is recorded, then deleted', async () => {

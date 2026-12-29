@@ -26,14 +26,19 @@ import { sameTable } from '../../sheet/garmentMeasurements'
 import { EbayPolicyInput, isEbayPolicyField } from '../../sheet/EbayPolicyInput'
 import ProductTypePicker from '@/components/products/ProductTypePicker'
 import { AttributeShapeInput } from '../../sheet/AttributeShapeInput'
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { History, Pencil, Pin, RotateCcw } from 'lucide-react'
+import { mappingHref } from '@/app/channels/mapping/_shared/navigation'
+import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { Field } from '@/design-system/components/Field'
+import { Button } from '@/design-system/primitives/Button'
 import { Input } from '@/design-system/primitives/Input'
 import { Select } from '@/design-system/primitives/Select'
+import { Textarea } from '@/design-system/primitives/Textarea'
 import { Toggle } from '@/design-system/primitives/Toggle'
 import { ToolbarButton } from '@/design-system/primitives/ToolbarButton'
 import {
+  fieldOrigin,
   isOwnValue,
   resolveLayer,
   type DrawerFormulas,
@@ -53,6 +58,9 @@ import { ProvenanceChip } from './ProvenanceChip'
 import { FormulaField } from './FormulaField'
 import { HtmlField } from './HtmlField'
 import { createIdleCommit } from '../idleCommit'
+import { isRichText } from '../richText'
+import { typedNumber } from '../typedNumber'
+import { isMoneyColumn } from '../../sheet/moneyFields'
 import { usePublicationSave, useStudioScope } from '../../contracts'
 import { longTextState } from '@/design-system/grid/renderers/longTextState'
 import {
@@ -60,8 +68,6 @@ import {
   type VariationThemeCell,
 } from '@/design-system/grid/renderers/variationTheme'
 import { overCapNote } from '../format'
-import { typedNumber } from '../typedNumber'
-import { isMoneyColumn } from '../../sheet/moneyFields'
 import { PressableRow } from '@/design-system/components/PressableRow'
 import styles from '../drawer.module.css'
 
@@ -96,6 +102,8 @@ export interface RecordFieldProps {
      field with no formula affordances rather than a broken one, and `=` stays ordinary text. ── */
   /** The record's id — what the formula store keys on, alongside the column. */
   rowId?: string
+  /** The parent a variation inherits from, by the name a person knows. */
+  parentSku?: string | null
   /** Supplied by the HOST sheet, which already owns `useCellFormulas`. See `DrawerFormulas`. */
   formulas?: DrawerFormulas
   /** What a `$reference` may name on this row, with values. Built ONCE per record by the pane. */
@@ -136,6 +144,7 @@ function RecordFieldImpl({
   onReset,
   onHistory,
   rowId,
+  parentSku,
   formulas,
   candidates,
   onFormulaSaved,
@@ -145,7 +154,8 @@ function RecordFieldImpl({
   // read supplied them — the server knows which layer stores the value; this component was only
   // ever inferring it.
   const layer = resolveLayer(cell)
-  const inherited = !isOwnValue(cell)
+  const inherited = !isOwnValue(cell, scopeKind)
+  const origin = fieldOrigin(layer, { scopeKind: scopeKind ?? 'master', own: !inherited, parentSku })
   // An axes cell is a structured projection. `String(value)` prints `[object Object]` and, worse,
   // routes it into the generic bulk text writer even though that writer explicitly refuses axes.
   // The dedicated editor lives in the sheet, so the drawer gives the same canonical summary and
@@ -155,10 +165,22 @@ function RecordFieldImpl({
   const effective = isVariationTheme ? asVariationThemeText(cell?.value) : column.key === 'fitGarment' ? garmentSummary(cell?.value) : asText(cell?.value)
 
   const [editing, setEditing] = useState(false)
+  /* A press on an inherited value opens its field, and the person types at once. A text, a list and a switch did not take the
+     keyboard: the letters went to the page, whose shortcuts then opened another page. */
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = root.current
+    if (!editing || !el || el.contains(document.activeElement)) return
+    const text = el.querySelector<HTMLElement>('[contenteditable="true"]')
+    const field = text ?? el.querySelector<HTMLElement>('input, textarea, select, [role="combobox"], [role="switch"]')
+    field?.focus()
+    if (text) window.getSelection()?.selectAllChildren(text)
+    if (text) window.getSelection()?.collapseToEnd()
+  }, [editing])
   const [draft, setDraft] = useState(effective)
   const [autosave] = useState(() => createIdleCommit(IDLE_MS))
   const { registerPublicationBarrier } = usePublicationSave()
-  const { registerScopeChangeGuard } = useStudioScope()
+  const { registerScopeChangeGuard, scope: studioScope, market: studioMarket } = useStudioScope()
 
   // Repaint from the server's answer whenever it changes underneath — a 409 refetch, a copy-across
   // from the compare pane, a sibling's edit arriving on the sheet. Not while the operator is
@@ -226,7 +248,7 @@ function RecordFieldImpl({
     (layer === 'locked'
       ? 'An identity field pinned to the Shared product — it cannot diverge per channel.'
       : layer === 'mapped'
-        ? 'Derived by the mapping engine. Change the rule at /channels/mapping, not the value here.'
+        ? 'This value comes from a mapping rule. Change the rule, not the value here.'
         : !(cell?.editable ?? column.editable)
           ? 'This field is read-only in this scope.'
           : undefined)
@@ -325,14 +347,13 @@ function RecordFieldImpl({
   const over = capReading.state === 'over'
 
   const head = (
-    <div className={styles.fieldHead}>
-      <ProvenanceChip layer={layer} from={cell?.inheritedFrom ?? undefined} rawSource={cell?.source} />
+    <div className={origin ? styles.fieldHead : `${styles.fieldHead} ${styles.fieldHeadBare}`}>
+      {/* The parent's SKU, never `inheritedFrom`: that is the row's internal id. */}
+      {origin && <ProvenanceChip layer={layer} origin={origin} rawSource={cell?.source} />}
       <span className={styles.fieldActions}>
         {state?.state === 'saving' && <span className={`${styles.state} ${styles.stateSaving}`}>saving…</span>}
         {state?.state === 'saved' && <span className={`${styles.state} ${styles.stateSaved}`}>saved</span>}
-        {state?.state === 'refused' && (
-          <span className={`${styles.state} ${styles.stateRefused}`}>{state.message ?? 'refused'}</span>
-        )}
+        {state?.state === 'refused' && <span className={`${styles.state} ${styles.stateRefused}`}>not saved</span>}
         {/* 🔴 The ƒ entry point is not a convenience — on three of the six column kinds it is the
             ONLY way in. `=` can be typed into a text field, but a `number` input drops the
             character before React sees it (the browser rejects it as non-numeric), and a select and
@@ -441,6 +462,39 @@ function RecordFieldImpl({
       loadSizes={rowId ? () => loadGarmentSizes(rowId) : undefined} />
   } else if (column.shape === 'list' || column.shape === 'measure') {
     control = <AttributeShapeInput column={column} value={cell?.value} disabled={!editable} onChange={scheduleCommit} />
+  } else if (column.kind === 'longtext' && !isRichText(column.key, cell?.value)) {
+    // A title, search keywords, care instructions: plain text. In the rich-text box a click in and out stored "Pants &amp; gloves".
+    control = (
+      <Textarea
+        honourRows
+        rows={column.key === 'name' ? 2 : 3}
+        value={draft}
+        disabled={!editable}
+        title={disabledReason}
+        autoFocus={editing}
+        aria-label={column.label}
+        aria-invalid={over || issue?.severity === 'error' || undefined}
+        onChange={(e) => {
+          const next = e.target.value
+          setDraft(next)
+          if (formulaSeam && !formulaWritesRefused && availability.kind === 'available' && isFormulaDraft(next)) {
+            autosave.cancel()
+            setFormulaMode(true)
+            return
+          }
+          scheduleCommit(next)
+        }}
+        onBlur={() => { setEditing(false); commit(draft) }}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return
+          autosave.cancel()
+          e.preventDefault()
+          e.stopPropagation()
+          setDraft(effective)
+          setEditing(false)
+        }}
+      />
+    )
   } else if (column.kind === 'longtext') {
     control = (
       <HtmlField
@@ -559,9 +613,11 @@ function RecordFieldImpl({
   }
 
   const required = column.requiredBy.length > 0
+  const ruleHref = cell?.mapped?.supplyingRule?.href
 
   return (
     <div
+      ref={root}
       className={`${styles.field}${focused ? ` ${styles.fieldFocused}` : ''}`}
       data-field={column.key}
     >
@@ -571,12 +627,13 @@ function RecordFieldImpl({
         required={required}
         hint={isVariationTheme
           ? [column.helpText, 'Edit the variation theme in the sheet.'].filter(Boolean).join(' ')
-          : column.helpText}
+          // The table of measurements says its own help above the table: the same sentence stood under it once more.
+          : column.key === 'fitGarment' && (!inherited || editing) ? undefined : column.helpText}
       >
         {control}
       </Field>
 
-      {capReading.cap != null && column.kind !== 'longtext' && (
+      {capReading.cap != null && !(column.kind === 'longtext' && isRichText(column.key, cell?.value)) && (
         <div className={styles.capRow}>
           {/* 🔴 Exactly ONE surface names the source at a time, and which one depends on state
               (DS1-25 / DS.1's ruling). Not over: there is no message, so this span carries it.
@@ -606,6 +663,17 @@ function RecordFieldImpl({
         </div>
       )}
 
+      {/* The way to the rule, where the sentence stands (it named the page's address instead, 2026-12-24). A new tab: the
+          record and its edits stay open here. */}
+      {layer === 'mapped' && (
+        <div className={styles.issue}>
+          This value comes from a mapping rule.{' '}
+          <Button asChild inline variant="link">
+            <a href={workspaceHref(browserWorkspaceId(), ruleHref ?? mappingHref({ channel: studioScope, market: studioMarket, field: column.key }))} target="_blank" rel="noopener">Open the rule</a>
+          </Button>
+        </div>
+      )}
+
       {/* A linked value is the one edit whose blast radius is invisible from the field itself:
           it moves every coordinate in the group, not just this one. Said before the edit, not
           confirmed after it. */}
@@ -621,6 +689,10 @@ function RecordFieldImpl({
       {blockedFormula && (
         <div className={`${styles.issue} ${styles.issueWarn}`}>{FORMULA_BLOCKED_REASON}</div>
       )}
+
+      {/* The server's words can be long: a line of their own under the field, never between its buttons. */}
+      {state?.state === 'refused' && state.message && <div className={`${styles.issue} ${styles.issueError}`} role="alert">{state.message}</div>}
+      {state?.state === 'saved' && state.message && <div className={`${styles.issue} ${styles.issueWarn}`} role="status">Saved. {state.message}</div>}
 
       {numberProblem && <div className={`${styles.issue} ${styles.issueError}`} role="alert">{numberProblem}</div>}
       {formulaError && <div className={`${styles.issue} ${styles.issueError}`}>{formulaError}</div>}

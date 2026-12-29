@@ -14,7 +14,7 @@ import { toSearchParams, type SearchInput } from './legacyRootRedirect'
 
 export { OUTBOUND_SHIPMENTS, toSearchParams } from './legacyRootRedirect'
 
-export const SHIP_QUEUE_TABS = ['ready', 'waiting', 'held', 'snoozed'] as const
+export const SHIP_QUEUE_TABS = ['ready', 'waiting', 'held', 'snoozed', 'unpaid'] as const
 export type ShipQueueTab = (typeof SHIP_QUEUE_TABS)[number]
 
 /** The ship-by buckets of the API (`pendingOrdersWhere`), in the order the page shows them. */
@@ -35,6 +35,8 @@ export interface ShipQueueParams {
   /** Market codes as the orders carry them (IT, DE, …); the API filters on `marketplace=`. */
   market: string[]
   q: string
+  /** On hold only: the rest of a part shipment whose stock is here now (`here=1`). */
+  here?: true
   sort: ShipQueueSort
   page: number
   pageSize: number
@@ -51,6 +53,7 @@ export function parseTab(value: string | null | undefined): ShipQueueTab {
   if (v === 'waiting' || v === 'waitingstock' || v === 'waiting-stock') return 'waiting'
   if (v === 'held' || v === 'hold' || v === 'onhold' || v === 'on-hold') return 'held'
   if (v === 'snoozed') return 'snoozed'
+  if (v === 'unpaid' || v === 'notpaid' || v === 'not-paid') return 'unpaid'
   return 'ready'
 }
 
@@ -81,6 +84,7 @@ export function parseShipQueueParams(input: SearchInput): ShipQueueParams {
     channel,
     market,
     q: (p.get('q') ?? '').trim(),
+    ...(p.get('here') === '1' && parseTab(p.get('tab')) === 'held' ? { here: true as const } : {}),
     sort,
     page: positive(p.get('page'), 1),
     pageSize: (SHIP_QUEUE_PAGE_SIZES as readonly number[]).includes(size) ? size : DEFAULT_PAGE_SIZE,
@@ -95,6 +99,7 @@ export function serializeShipQueueParams(state: ShipQueueParams): string {
   if (state.channel.length) p.set('channel', state.channel.join(','))
   if (state.market.length) p.set('market', state.market.join(','))
   if (state.q) p.set('q', state.q)
+  if (state.here && state.tab === 'held') p.set('here', '1')
   if (state.sort !== 'ship-by-asc') p.set('sort', state.sort)
   if (state.page > 1) p.set('page', String(state.page))
   if (state.pageSize !== DEFAULT_PAGE_SIZE) p.set('pageSize', String(state.pageSize))
@@ -104,12 +109,13 @@ export function serializeShipQueueParams(state: ShipQueueParams): string {
 
 /** True when a filter narrows the tab (what the empty state and "Clear filters" go by). */
 export function hasFilters(state: ShipQueueParams): boolean {
-  return state.urgency.length > 0 || state.channel.length > 0 || state.market.length > 0 || state.q !== ''
+  return state.urgency.length > 0 || state.channel.length > 0 || state.market.length > 0 || state.q !== '' || (!!state.here && state.tab === 'held')
 }
 
 /** The same state with every filter off (tab, sort and page size stay). */
 export function clearFilters(state: ShipQueueParams): ShipQueueParams {
-  return { ...state, urgency: [], channel: [], market: [], q: '', page: 1 }
+  const { here: _here, ...rest } = state
+  return { ...rest, urgency: [], channel: [], market: [], q: '', page: 1 }
 }
 
 /** The address keys a view (saved or remembered) carries; each is also the query key of the same name. */

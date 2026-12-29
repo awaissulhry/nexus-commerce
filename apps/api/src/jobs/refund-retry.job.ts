@@ -1,19 +1,17 @@
 /**
  * R5.3 — failed-refund retry cron.
  *
- * Default schedule: hourly. Each tick walks Returns where
- * refundStatus='CHANNEL_FAILED', filters to those past their
- * exponential-backoff window, and re-runs the channel publisher.
+ * Default schedule: hourly. Each tick walks Returns whose refund
+ * failed or has no clear answer, filters to those past their
+ * exponential-backoff window, and tries them again by the same door
+ * as the first try. A refund without a clear answer is looked up at
+ * the channel first and never sent blindly (retry.service.ts).
  * Outcomes accumulate in Refund + RefundAttempt rows so the audit
  * trail survives the restart.
  *
- * Default-OFF in development. Operators flip
- * NEXUS_ENABLE_REFUND_RETRY=1 in production once the channel
- * adapters are confirmed live (eBay needs OAuth, Shopify needs
- * NEXUS_ENABLE_SHOPIFY_REFUND=true). Running this cron with stub
- * adapters would just churn — every retry returns NOT_IMPLEMENTED
- * which the service treats as success and clears CHANNEL_FAILED,
- * masking the real issue.
+ * Default-OFF. Operators flip NEXUS_ENABLE_REFUND_RETRY=1 once the
+ * channel adapters are confirmed live (eBay needs OAuth, Shopify needs
+ * NEXUS_ENABLE_SHOPIFY_REFUND=true).
  */
 
 import cron from '../lib/cron/clustered.js'

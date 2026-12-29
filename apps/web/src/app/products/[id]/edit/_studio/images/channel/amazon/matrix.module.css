@@ -399,3 +399,18 @@
 }
 .targetName { font-weight: 600; color: var(--nds-text); white-space: nowrap; }
 .targetCoverage { color: var(--nds-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Phone: a row of the record breaks into lines, and its reason is read in full. */
+@media (max-width: 760px) {
+  .jobRow,
+  .auditRow,
+  .approvalRow,
+  .snapshotRow { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  .jobRow > *,
+  .auditRow > *,
+  .approvalRow > *,
+  .snapshotRow > * { min-width: 0; max-width: 100%; }
+  .jobErr,
+  .auditDetail,
+  .jobRef { white-space: normal; overflow-wrap: anywhere; }
+}

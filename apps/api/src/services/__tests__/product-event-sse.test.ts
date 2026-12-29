@@ -3,15 +3,16 @@
 // updates instead of waiting for the next 30s polling tick.
 //
 // We mock prisma.productEvent.create + createMany to resolve (the
-// DB write is not under test). The bus is in-process; subscribers
-// are notified synchronously via publishListingEvent → we can
-// assert immediately after the awaited emit returns.
+// DB write is not under test). The bus is in-process; an open page
+// hears the event once the bus has checked who is behind it
+// (profiles on), so each test waits for that first.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // ── Mock prisma + the read-cache queue before importing the service.
-vi.mock('../../db.js', () => ({
+vi.mock('../../db.js', async () => ({
   default: {
+    ...(await import('../../test-support/business.js')).openPageRows(),
     productEvent: {
       create: vi.fn().mockResolvedValue({}),
       createMany: vi.fn().mockResolvedValue({}),
@@ -29,6 +30,9 @@ vi.mock('../../lib/queue.js', () => ({
 
 import { productEventService } from '../product-event.service.js'
 import { subscribeListingEvents } from '../listing-events.service.js'
+import { eventsHandedOver, TEST_PERSON, testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness(TEST_PERSON) // the open page and the save are requests of the same person
 
 describe('productEventService → SSE bus (P-RT.1)', () => {
   let received: any[]
@@ -49,6 +53,7 @@ describe('productEventService → SSE bus (P-RT.1)', () => {
       eventType: 'PRODUCT_UPDATED',
       metadata: { source: 'API' },
     })
+    await eventsHandedOver()
     expect(received).toHaveLength(1)
     expect(received[0]).toMatchObject({
       type: 'product.updated',
@@ -65,6 +70,7 @@ describe('productEventService → SSE bus (P-RT.1)', () => {
       eventType: 'PRODUCT_CREATED',
       metadata: { source: 'OPERATOR' },
     })
+    await eventsHandedOver()
     expect(received[0]).toMatchObject({ type: 'product.created', productId: 'p_test_2' })
   })
 
@@ -75,6 +81,7 @@ describe('productEventService → SSE bus (P-RT.1)', () => {
       eventType: 'PRODUCT_DELETED',
       metadata: { source: 'OPERATOR' },
     })
+    await eventsHandedOver()
     expect(received[0]).toMatchObject({ type: 'product.deleted', productId: 'p_test_3' })
   })
 
@@ -85,6 +92,7 @@ describe('productEventService → SSE bus (P-RT.1)', () => {
       eventType: 'PRICE_CHANGED',
       metadata: { source: 'API' },
     })
+    await eventsHandedOver()
     expect(received[0]).toMatchObject({
       type: 'product.updated',
       productId: 'p_test_4',
@@ -102,6 +110,7 @@ describe('productEventService → SSE bus (P-RT.1)', () => {
       eventType: 'CHANNEL_LISTING_UPDATED',
       metadata: { source: 'API' },
     })
+    await eventsHandedOver()
     expect(received).toHaveLength(0)
   })
 
@@ -116,6 +125,7 @@ describe('productEventService → SSE bus (P-RT.1)', () => {
       eventType: 'SYNC_DEAD',
       metadata: { source: 'SYSTEM' },
     })
+    await eventsHandedOver()
     expect(received).toHaveLength(0)
   })
 
@@ -129,6 +139,7 @@ describe('productEventService → SSE bus (P-RT.1)', () => {
       { aggregateId: 'p_a', aggregateType: 'Product', eventType: 'STOCK_ADJUSTED', metadata: { source: 'API' } },
       { aggregateId: 'p_b', aggregateType: 'Product', eventType: 'TITLE_UPDATED', metadata: { source: 'API' } },
     ])
+    await eventsHandedOver()
     const types = received.map((e) => `${e.type}:${e.productId}`)
     expect(types).toEqual(['product.updated:p_a', 'product.updated:p_b'])
   })

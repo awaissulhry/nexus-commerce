@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import Fastify from 'fastify'
-import cookie from '@fastify/cookie'
-import { rbacHook } from '../../../lib/auth/rbac-hook.js'
+import Fastify, { type InjectOptions } from 'fastify'
 const fixture = vi.hoisted(() => ({ database: null as any }))
 vi.mock('@nexus/database', async () => {
   const { formulaDatabase } = await import('../../../test-support/formula-database.js')
@@ -17,6 +15,10 @@ import formulaRoutes from '../../../routes/cell-formula.routes.js'
 import { auditLogService } from '../../audit-log.service.js'
 import { getStudioSheet } from '../studio-sheet.service.js'
 import { sheetCellStamp } from '@nexus/shared/sheet-stamp'
+import { testsInBusiness } from '../../../test-support/business.js'
+import { realGates, signInOwner } from '../../../test-support/signed-in-owner.js'
+
+testsInBusiness()
 
 /**
  * Review of #614 (G4) — the version a formula route answers is the formula write's OWN, read inside its transaction.
@@ -27,14 +29,16 @@ import { sheetCellStamp } from '@nexus/shared/sheet-stamp'
  * which the sheet had never shown. Real routes, real PostgreSQL (PGlite).
  */
 const app = Fastify()
+let browser: Record<string, string> = {}
+const inject = (request: InjectOptions) => app.inject({ ...request, headers: { ...browser, ...request.headers } })
 const coordinate = { scope: 'master', market: 'IT', locale: 'it', fieldKey: 'manufacturer' }
 beforeAll(async () => {
-  await app.register(cookie); app.addHook('preHandler', rbacHook)
+  await realGates(app); browser = await signInOwner()
   await prisma.marketplace.create({ data: { id: 'fixture-market', channel: 'AMAZON', code: 'IT', name: 'Fixture Italy', region: 'EU', currency: 'EUR', language: 'it' } })
   await app.register(productRoutes, { prefix: '/api' }); await app.register(formulaRoutes, { prefix: '/api' }); await app.ready()
 }, 60_000)
 beforeEach(async () => {
-  await prisma.auditLog.deleteMany(); await prisma.cellFormula.deleteMany(); await prisma.bulkOperation.deleteMany()
+  await fixture.database.db.exec('TRUNCATE "AuditLog"'); await prisma.cellFormula.deleteMany(); await prisma.bulkOperation.deleteMany()
   await prisma.productTranslation.deleteMany(); await prisma.productEvent.deleteMany(); await prisma.channelListing.deleteMany(); await prisma.product.deleteMany()
   await prisma.product.create({ data: { id: 'one', sku: 'fixture-one', name: 'one jacket', basePrice: 10, brand: 'Nexus', manufacturer: 'Original' } })
 })
@@ -58,7 +62,7 @@ describe('a write by someone else right after a formula save', { timeout: 30_000
     let foreign: number | null = null
     const spy = vi.spyOn(auditLogService, 'write').mockImplementation(async (entry: any) => {
       if (entry?.action === 'formula.set' && foreign === null) {
-        const other = await app.inject({ method: 'PATCH', url: '/api/products/bulk', payload: { expectedVersion: await versionOf(),
+        const other = await inject({ method: 'PATCH', url: '/api/products/bulk', payload: { expectedVersion: await versionOf(),
           changes: [{ id: 'one', field: 'brand', value: 'Foreign brand' }], marketplaceContexts: [{ marketplace: 'IT', locale: 'it' }] } })
         foreign = other.statusCode
       }
@@ -66,7 +70,7 @@ describe('a write by someone else right after a formula save', { timeout: 30_000
     })
     let saved
     try {
-      saved = await app.inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper("acme")' } })
+      saved = await inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper("acme")' } })
     } finally { spy.mockRestore() }
     expect(foreign, 'the other write landed').toBe(200)
     expect(await versionOf()).toBe(held + 2)
@@ -78,7 +82,7 @@ describe('a write by someone else right after a formula save', { timeout: 30_000
 
     // The sheet still shows Brand "Nexus"; the person types "Sheet brand" — a stamped save at the adopted version. The
     // version moved, so the door checks the stamp: Brand moved, refused with the stored value. Nothing is lost.
-    const edit = await app.inject({ method: 'PATCH', url: '/api/products/bulk', payload: { expectedVersion: next,
+    const edit = await inject({ method: 'PATCH', url: '/api/products/bulk', payload: { expectedVersion: next,
       changes: [{ id: 'one', field: 'brand', value: 'Sheet brand', column: 'brand', expected: sheetCellStamp(brandCell) }],
       marketplaceContexts: [{ marketplace: 'IT', locale: 'it' }] } })
     expect(edit.statusCode, edit.body).toBe(409)
@@ -87,9 +91,9 @@ describe('a write by someone else right after a formula save', { timeout: 30_000
 
   it('without another write, the answered version is the row\'s, and the next save at it is taken', async () => {
     const held = await versionOf()
-    const saved = await app.inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper("acme")' } })
+    const saved = await inject({ method: 'PUT', url: '/api/pim/formulas/product/one', payload: { ...coordinate, expr: 'upper("acme")' } })
     expect(saved.json(), saved.body).toMatchObject({ versionBefore: held, currentVersion: await versionOf() })
-    const edit = await app.inject({ method: 'PATCH', url: '/api/products/bulk', payload: { expectedVersion: adopted(saved.json(), held),
+    const edit = await inject({ method: 'PATCH', url: '/api/products/bulk', payload: { expectedVersion: adopted(saved.json(), held),
       changes: [{ id: 'one', field: 'brand', value: 'Sheet brand' }], marketplaceContexts: [{ marketplace: 'IT', locale: 'it' }] } })
     expect(edit.statusCode, edit.body).toBe(200)
   })

@@ -1,0 +1,53 @@
+.page { display: flex; flex: 1; flex-direction: column; height: 100%; min-height: 0; }
+
+.chatHead { container: chat-head / inline-size; position: relative; z-index: 4; display: flex; align-items: center; gap: var(--nds-space-8); flex: none; min-height: 48px; padding: var(--nds-space-6) var(--nds-space-16); border-bottom: 1px solid var(--nds-border-subtle); background: var(--nds-surface); }
+.who { min-width: 0; }
+.whoTop { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 20px; }
+.buyer { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); line-height: 20px; color: var(--nds-text); }
+.whoSub { display: flex; align-items: center; gap: var(--nds-space-10); min-height: 16px; overflow: hidden; font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; line-height: 16px; color: var(--nds-text-muted); white-space: nowrap; }
+.whoSub > span { flex: none; }
+/* The language gives way first; the clock is never cut. */
+.whoSub > .language { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.whoSub > .place { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.answerBy[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-bold); }
+.answerBy[data-tone='warning'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-bold); }
+.grow { flex: 1; }
+/* A narrow column: the clock of the country goes into the hint of the language, the button says it shorter. */
+@container chat-head (max-width: 640px) { .whoSub > .place, .longer { display: none; } }
+/* Between the list and the edge of a tablet the buttons alone fill the line, and the name of the buyer was gone. There the buyer has
+   the first line and the buttons the second one. (On a phone the head has two buttons, and all of it is one line.) */
+.wide { flex-wrap: wrap; }
+.wide > .who { flex: 1 1 140px; }
+.wide > .grow { display: none; }
+@container chat-head (max-width: 480px) {
+  .wide > .who { flex-basis: 100%; }
+  .wide > .grow { display: block; }
+}
+
+/* A 28 px button with a finger's 44 px around it. */
+.hit { display: inline-flex; }
+.hit :global(.nds-tbtn) { position: relative; }
+.hit :global(.nds-tbtn)::after { content: ''; position: absolute; inset: -8px; }
+
+.streamWrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.stream { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.pin { flex: none; padding: var(--nds-space-12) var(--nds-space-16) 0; }
+.msgs { display: flex; flex-direction: column; gap: var(--nds-space-14); padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-12); }
+.newest { position: absolute; z-index: 2; bottom: var(--nds-space-10); inset-inline: 0; display: flex; justify-content: center; pointer-events: none; }
+.newest > * { pointer-events: auto; box-shadow: var(--nds-shadow-pop); }
+.quick { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
+.empty { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--nds-space-24); }
+.stale { display: flex; align-items: center; gap: var(--nds-space-8); flex: none; padding: var(--nds-space-6) var(--nds-space-16); background: var(--nds-pill-warning-bg); color: var(--nds-pill-warning-fg); font-size: var(--nds-font-size-sm); line-height: 16px; }
+.stale span { flex: 1; }
+
+.backRow { flex: none; padding: var(--nds-space-4) var(--nds-space-8); border-bottom: 1px solid var(--nds-border-subtle); background: var(--nds-surface); }
+.orderBody { flex: 1; min-height: 0; }
+.greyOrder { display: flex; flex-direction: column; gap: var(--nds-space-12); height: 100%; padding: var(--nds-space-14); background: var(--nds-surface); }
+.photoGone { padding: var(--nds-space-24); text-align: center; }
+
+@media (max-width: 760px) {
+  .chatHead { padding: var(--nds-space-6) var(--nds-space-8); }
+  .pin, .msgs { padding-inline: var(--nds-space-12); }
+}
+.note { margin: 0; font-size: var(--nds-font-size-base); line-height: 19px; color: var(--nds-text-2); }
+.afterSend { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding-inline-start: var(--nds-space-20); list-style: decimal; color: var(--nds-text); line-height: 1.4; }

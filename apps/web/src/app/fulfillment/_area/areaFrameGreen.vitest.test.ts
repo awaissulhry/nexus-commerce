@@ -9,7 +9,8 @@ describe('D8 — a good label is green on the fulfillment pages only', () => {
   const css = read('./area-frame.css').replace(/\/\*[\s\S]*?\*\//g, '').trim()
 
   it('one rule, on the pill, under the fulfillment frame: its two tokens point at the success pair', () => {
-    expect(css).toBe([
+    expect(css.match(/\.nds-pill/g)).toHaveLength(1)
+    expect(css).toContain([
       ":where(:root:has([data-area-frame='fulfillment'])) .nds-pill.success {",
       '  --nds-pill-success-fg: var(--nds-success-text);',
       '  --nds-pill-success-bg: var(--nds-success-soft);',

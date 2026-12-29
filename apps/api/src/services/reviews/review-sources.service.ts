@@ -20,6 +20,7 @@
  */
 import { REVIEW_APP_NAME, type ReviewApp } from '@nexus/shared/review-reply-rules'
 import prisma from '../../db.js'
+import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { visibleReviewWhere } from './review-visibility.js'
 
 /** The CronRun the eBay feedback read records (review-ingest.service.ts): SUCCESS only when eBay answered. */
@@ -398,7 +399,7 @@ export function shopifyAppFact(rows: ReadonlyArray<{ app: string; credentials: s
 export async function readSourceFacts(): Promise<SourceFacts> {
   const [connections, topics, grouped, lastRead, ebayListings, etsyRead, reviewApp] = await Promise.all([
     prisma.channelConnection.findMany({
-      where: { channelType: { in: ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY'] } },
+      where: { workspaceId: workspaceIdForQuery(), channelType: { in: ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY'] } },
       select: { id: true, channelType: true, marketplace: true, isActive: true, authStatus: true, lastErrorAt: true, isPrimary: true },
     }),
     prisma.amazonReviewInsight.findMany({ select: { marketplace: true, accessStatus: true, fetchedAt: true } }),

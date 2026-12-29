@@ -26,6 +26,7 @@
  */
 
 import prisma from '../db.js'
+import { workspaceContext } from '../lib/workspace-context.js'
 import { logger } from '../utils/logger.js'
 import { CRON_COMPLETED_STATUSES } from '../utils/cron-observability.js'
 import { cronQuietRule, dueTicks, silenceExcused } from '../utils/cron-quiet.js'
@@ -213,7 +214,7 @@ export function overdueCronsDetail(jobs: readonly string[]): AlertDetail | undef
     status: 'fail',
     message: `${jobs.length === 1 ? '1 scheduled job has' : `${jobs.length} scheduled jobs have`} not run for more than three times ${jobs.length === 1 ? 'its' : 'their'} usual interval: ${shown.join(', ')}${jobs.length > shown.length ? ` and ${jobs.length - shown.length} more` : ''}.`,
     likelyCause: 'The scheduler skipped them (a restart or an out-of-memory kill: node-cron does not replay a missed time), or each was switched off or moved. Jobs quiet by design are not counted (utils/cron-quiet.ts).',
-    nextStep: 'Open the Sync Logs hub (cron status) for those jobs and the platform health check "Scheduled jobs"; press Run now for any that should have run.',
+    nextStep: 'Open Channels › Activity (jobs) for those jobs and the platform health check "Scheduled jobs"; press Run now for any that should have run.',
   }
 }
 
@@ -263,6 +264,16 @@ const detailLines = (d: AlertDetail): string[] => [
   ...(d.likelyCause ? [``, `Likely cause: ${d.likelyCause}`] : []),
   ...(d.nextStep ? [``, `Next step: ${d.nextStep}`] : []),
 ]
+
+/** The way to the alerts, in the business whose rule it is. Without the address of the web app: the way in words, never a link that opens nothing. */
+function alertsPlace(): { text: string; html: string } {
+  const web = process.env.NEXUS_WEB_URL?.replace(/\/$/, ''), business = workspaceContext()?.workspaceId
+  if (!web) return { text: 'Open Settings, then Alerts.', html: '<p>Open Settings, then Alerts.</p>' }
+  const link = `${web}${business ? `/w/${business}` : ''}/settings/alerts`
+  return { text: `Open the alerts: ${link}`, html: `<p><a href="${escHtml(link)}">Open the alerts</a></p>` }
+}
+/** `slack:https://hooks.slack.com/…` = the address that the rule names; `slack:#name` = an older rule, sent to the one address of the server. */
+export const SLACK_ADDRESS = 'https://hooks.slack.com/'
 
 const escHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
@@ -316,10 +327,10 @@ async function dispatch(
       const r = await sendEmail({
         to,
         subject: `[Nexus alert] ${rule.name}${detail.escalated ? ' now' : ''}: ${detail.status}`,
-        text: [`Alert "${rule.name}" ${detail.escalated ? 'got worse' : 'fired'}.`, ``, ...lines, ``, `Open the alerts view: /sync-logs/alerts`].join('\n'),
+        text: [`Alert "${rule.name}" ${detail.escalated ? 'got worse' : 'fired'}.`, ``, ...lines, ``, alertsPlace().text].join('\n'),
         html: `<p>Alert <strong>"${escHtml(rule.name)}"</strong> ${detail.escalated ? 'got worse' : 'fired'}.</p>
 ${lines.filter(Boolean).map((line) => `<p style="font-family:Inter,sans-serif;font-size:13px;color:#0f172a;">${escHtml(line)}</p>`).join('\n')}
-<p><a href="/sync-logs/alerts">Open the alerts view →</a></p>`,
+${alertsPlace().html}`,
         tag: `alert-${rule.id}`,
       })
       if (r.ok) return { channel, ok: true }
@@ -352,7 +363,7 @@ ${lines.filter(Boolean).map((line) => `<p style="font-family:Inter,sans-serif;fo
           `Value:      ${valueStr}`,
           `Threshold:  ${thresholdStr}`,
           ``,
-          `Open the hub: /sync-logs/alerts`,
+          alertsPlace().text,
         ].join('\n'),
         html: `<p>Alert <strong>"${rule.name}"</strong> fired.</p>
 <table cellpadding="4" style="font-family:Inter,sans-serif;font-size:13px;color:#0f172a;">
@@ -360,7 +371,7 @@ ${lines.filter(Boolean).map((line) => `<p style="font-family:Inter,sans-serif;fo
   <tr><td>Value</td><td><strong style="color:#dc2626;">${valueStr}</strong></td></tr>
   <tr><td>Threshold</td><td>${thresholdStr}</td></tr>
 </table>
-<p><a href="/sync-logs/alerts">Open the alerts view →</a></p>`,
+${alertsPlace().html}`,
         tag: `alert-${rule.id}`,
       })
       if (r.ok) return { channel, ok: true }
@@ -381,8 +392,12 @@ ${lines.filter(Boolean).map((line) => `<p style="font-family:Inter,sans-serif;fo
   // pattern: one webhook URL per Slack channel; you pre-create them in
   // Slack and stash the URL in env.
   if (channel.startsWith('slack:')) {
-    const slackChannelHint = channel.slice('slack:'.length)
-    const url = process.env.NEXUS_SLACK_WEBHOOK_URL
+    const named = channel.slice('slack:'.length).trim()
+    const own = named.startsWith(SLACK_ADDRESS)
+    // Another address is no Slack: nothing is sent there, and nothing goes to the server's own address in its place.
+    if (!own && /^https?:/i.test(named)) return { channel, ok: false, error: `This is no address of Slack. It starts with ${SLACK_ADDRESS}` }
+    const slackChannelHint = own ? '' : named
+    const url = own ? named : process.env.NEXUS_SLACK_WEBHOOK_URL
     if (!url) {
       return {
         channel,

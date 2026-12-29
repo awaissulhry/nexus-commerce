@@ -24,7 +24,8 @@
  *   ?limit=50, ?cursor=<id>  (recent endpoint pagination)
  */
 
-import { createOutboundRows } from '../services/outbound-rows.js'
+import { bulkActorOf } from '../services/bulk-action-actor.js'
+import { planSendAgain, SEND_AGAIN_MAX, sendListingsAgain } from '../services/sync-logs/listing-send-again.service.js'
 import {
   buildWhere,
   listErrorGroups,
@@ -36,6 +37,7 @@ import {
 import type { FastifyPluginAsync } from 'fastify'
 import { OutboundSyncStatus, Prisma } from '@prisma/client'
 import prisma from '../db.js'
+import { sessionActor } from '../lib/auth/request-permission.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import {
   subscribeSyncLogEvents,
@@ -196,9 +198,9 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
    *
    * GET    /api/sync-logs/alerts/events?status=TRIGGERED|ALL&limit=50
    * POST   /api/sync-logs/alerts/events/:id/acknowledge
-   *           Body: { notes?, acknowledgedBy? }
+   *           Body: { notes? } — who = the signed-in person
    * POST   /api/sync-logs/alerts/events/:id/resolve
-   *           Body: { notes?, resolvedBy? }
+   *           Body: { notes? } — who = the signed-in person
    */
   fastify.get('/sync-logs/alerts/rules', async (_request, reply) => {
     const rules = await listAlertRules()
@@ -231,7 +233,8 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
         'reviewOverdueUndelivered',
       ]
       const validOps = ['gt', 'gte', 'lt', 'lte']
-      if (!validMetrics.includes(b.metric)) {
+      // A rule of the daily health checks (`platformHealth:orders`): the Undo of its deletion makes it again.
+      if (!validMetrics.includes(b.metric) && !(typeof b.metric === 'string' && /^platformHealth:[A-Za-z0-9_-]{1,60}$/.test(b.metric))) {
         return reply.code(400).send({
           error: `metric must be one of ${validMetrics.join(', ')}`,
         })
@@ -301,7 +304,7 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
     Params: { id: string }
     Body: { notes?: string; acknowledgedBy?: string }
   }>('/sync-logs/alerts/events/:id/acknowledge', async (request, reply) => {
-    const updated = await acknowledgeAlertEvent(request.params.id, request.body)
+    const updated = await acknowledgeAlertEvent(request.params.id, { notes: request.body?.notes, acknowledgedBy: sessionActor(request) })
     return reply.send(updated)
   })
 
@@ -310,7 +313,7 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
     Body: { notes?: string; resolvedBy?: string }
   }>('/sync-logs/alerts/events/:id/resolve', async (request, reply) => {
     // Also flips the rule's lastFired (see resolveAlertEvent).
-    const updated = await resolveAlertEvent(request.params.id, request.body)
+    const updated = await resolveAlertEvent(request.params.id, { notes: request.body?.notes, resolvedBy: sessionActor(request) })
     return reply.send(updated)
   })
 
@@ -319,7 +322,7 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
    *
    * GET    /api/sync-logs/saved-searches?surface=api-calls
    * POST   /api/sync-logs/saved-searches
-   *           Body: { name, surface, filters, createdBy? }
+   *           Body: { name, surface, filters }; the signed-in person is written down as its maker
    * DELETE /api/sync-logs/saved-searches/:id
    *
    * Operators pin their useful filter combinations and re-apply
@@ -349,23 +352,22 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
       name: string
       surface: string
       filters: Record<string, unknown>
-      createdBy?: string
     }
   }>('/sync-logs/saved-searches', async (request, reply) => {
     try {
-      const { name, surface, filters, createdBy } = request.body
+      const { name, surface, filters } = request.body
       if (!name || !surface || !filters) {
         return reply
           .code(400)
           .send({ error: 'name, surface, filters are required' })
       }
-      if (!['api-calls', 'errors', 'webhooks'].includes(surface)) {
+      if (!['activity', 'api-calls', 'errors', 'webhooks'].includes(surface)) {
         return reply
           .code(400)
-          .send({ error: 'surface must be api-calls | errors | webhooks' })
+          .send({ error: 'surface must be activity | api-calls | errors | webhooks' })
       }
       const row = await prisma.syncLogSavedSearch.create({
-        data: { name, surface, filters: filters as never, createdBy },
+        data: { name, surface, filters: filters as never, createdBy: sessionActor(request) ?? null },
       })
       return reply.code(201).send(row)
     } catch (err) {
@@ -711,21 +713,18 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
    *   Body: { status: 'RESOLVED' | 'MUTED' | 'IGNORED' | 'ACTIVE',
    *           notes?: string, resolvedBy?: string }
    *
-   * Operator-initiated. The server doesn't track session/user yet
-   * (auth is env-managed) so resolvedBy is taken from the body to
-   * preserve the audit trail when a real user identity exists.
+   * `resolvedBy` is the signed-in person, for a mute and an ignore too: never a name from the request.
    */
   fastify.post<{
     Params: { id: string }
     Body: {
       status: 'RESOLVED' | 'MUTED' | 'IGNORED' | 'ACTIVE'
       notes?: string
-      resolvedBy?: string
     }
   }>('/sync-logs/error-groups/:id/resolve', async (request, reply) => {
     try {
       const { id } = request.params
-      const { status, notes, resolvedBy } = request.body
+      const { status, notes } = request.body
       const validStatuses = ['ACTIVE', 'RESOLVED', 'MUTED', 'IGNORED']
       if (!validStatuses.includes(status)) {
         return reply.code(400).send({
@@ -737,7 +736,7 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
         data: {
           resolutionStatus: status,
           resolvedAt: status === 'RESOLVED' ? new Date() : null,
-          resolvedBy: status === 'RESOLVED' ? resolvedBy ?? null : null,
+          resolvedBy: status === 'ACTIVE' ? null : sessionActor(request) ?? null,
           notes: notes ?? undefined,
         },
       })
@@ -913,7 +912,7 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
             await runWithInboundClaim(claim, async (stored, signal) => {
               const handler = await inboundHandlerFor(stored.channel, stored.eventType)
               if (!handler) throw new ReplayUnsupported('The stored event has no replay handler.')
-              await handler(stored.payload, { connectionId: stored.connectionId, eventType: stored.eventType, channel: stored.channel, signal })
+              await handler(stored.payload, { connectionId: stored.connectionId, eventType: stored.eventType, channel: stored.channel, eventId: stored.id, signal })
             })
           } catch (handlerErr) {
             // The claim rescheduled it without spending an attempt (a sign-in hold): say so.
@@ -1131,12 +1130,10 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
     if (statuses.length > 0) orClauses.push({ listingStatus: { in: statuses } })
     if (wantsDlq) orClauses.push({ syncRetryCount: { gte: 3 } })
 
+    const where = { channel, marketplace, OR: orClauses }
+    const count = await prisma.channelListing.count({ where })
     const listings = await prisma.channelListing.findMany({
-      where: {
-        channel,
-        marketplace,
-        OR: orClauses,
-      },
+      where,
       select: {
         id: true,
         listingStatus: true,
@@ -1189,6 +1186,8 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
       marketplace,
       buckets: requestedBuckets,
       total: rows.length,
+      // Every listing of the chosen states in this cell; `rows` holds the newest `limit` of them.
+      count,
       hasMore,
       rows,
     })
@@ -1294,130 +1293,26 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
     })
   })
 
-  // ── PIM E.5 — Retry failed listings (re-enqueue via OutboundSyncQueue) ──
-  // Accepts either an explicit list of channelListingIds OR a
-  // (channel, marketplace, buckets?) filter that resolves to "every
-  // failing listing in this cell." For each match, enqueues a
-  // FULL_SYNC row in OutboundSyncQueue with retryCount reset to 0 so
-  // the next sync worker tick picks them up.
-  //
-  // Returns summary { enqueued, skipped, errors } so the UI can toast
-  // "Retried 12 of 14 (2 not found)."
+  // ── "Send again" for the listings a person sees or ticks in the listing window ──
+  // Stock and price each go their own way (services/sync-logs/listing-send-again.service.ts). `dryRun: true` answers
+  // what would go and what would not, and queues nothing: the window's question reads it. A whole colour is not taken:
+  // the caller names the listings, so what goes is what was on the screen.
   fastify.post<{
-    Body: {
-      channelListingIds?: string[]
-      channel?: string
-      marketplace?: string
-      buckets?: string[]
-      maxRetries?: number
-    }
+    Body: { channelListingIds?: unknown; dryRun?: boolean; stockOnly?: boolean }
   }>('/sync-logs/failing-listings/retry', async (request, reply) => {
-    const { channelListingIds, channel, marketplace, buckets, maxRetries = 3 } =
-      request.body ?? {}
-
-    // Resolve the target listing set: explicit ids OR filter.
-    let targetListings: Array<{
-      id: string
-      productId: string
-      channel: string
-      marketplace: string
-    }> = []
-
-    if (Array.isArray(channelListingIds) && channelListingIds.length > 0) {
-      targetListings = await prisma.channelListing.findMany({
-        where: { id: { in: channelListingIds } },
-        select: { id: true, productId: true, channel: true, marketplace: true },
-      })
-    } else if (channel && marketplace) {
-      const statusByBucket: Record<string, string[]> = {
-        red: ['ERROR', 'FAILED', 'ENDED'],
-        amber: ['DRAFT', 'PENDING', 'IN_SYNC', 'IDLE'],
-        gray: ['INACTIVE'],
-      }
-      const bks = (Array.isArray(buckets) && buckets.length > 0 ? buckets : ['red']).filter(
-        (b) => statusByBucket[b],
-      )
-      const statuses = bks.flatMap((b) => statusByBucket[b] ?? [])
-      if (statuses.length === 0) {
-        return reply.status(400).send({ error: 'no valid buckets' })
-      }
-      targetListings = await prisma.channelListing.findMany({
-        where: { channel, marketplace, listingStatus: { in: statuses } },
-        select: { id: true, productId: true, channel: true, marketplace: true },
-      })
-    } else {
-      return reply.status(400).send({
-        error: 'either channelListingIds[] OR (channel + marketplace) required',
-      })
+    const ids = request.body?.channelListingIds
+    if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => typeof id !== 'string' || !id)) {
+      return reply.status(400).send({ error: 'Name the listings to send again (channelListingIds). Reload the page if it is old.' })
     }
-
-    if (targetListings.length === 0) {
-      return reply.send({ enqueued: 0, skipped: 0, errors: 0, message: 'no listings matched' })
+    if (ids.length > SEND_AGAIN_MAX) {
+      return reply.status(400).send({ error: `At most ${SEND_AGAIN_MAX} listings at a time.` })
     }
-
-    // Enqueue. Reuse OutboundSyncQueue directly (single insertMany)
-    // rather than going through OutboundSyncService.queueProductUpdate
-    // per row — saves N round-trips and keeps the retry path simple.
-    // The sync worker reads PENDING rows and processes them in the
-    // existing 5-minute tick.
-    type QueueRow = {
-      productId: string
-      targetChannel: string
-      syncStatus: string
-      syncType: string
-      payload: object
-      retryCount: number
-      maxRetries: number
-    }
-    const rows: QueueRow[] = targetListings
-      .filter((l) => ['AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE'].includes(l.channel))
-      .map((l) => ({
-        productId: l.productId,
-        targetChannel: l.channel,
-        syncStatus: 'PENDING',
-        syncType: 'FULL_SYNC',
-        payload: {
-          source: 'E.5_retry',
-          marketplace: l.marketplace,
-          channelListingId: l.id,
-        },
-        retryCount: 0,
-        maxRetries,
-      }))
-
-    const skipped = targetListings.length - rows.length
-
-    let enqueued = 0
-    let errors = 0
-    try {
-      const result = await createOutboundRows(prisma, { data: rows as any })
-      enqueued = result.count
-    } catch (err: any) {
-      errors = rows.length
-      request.log.error({ err }, '[sync-logs/retry] createMany failed')
-      return reply.status(500).send({
-        enqueued: 0,
-        skipped,
-        errors,
-        message: err?.message ?? 'enqueue failed',
-      })
-    }
-
-    // Reset the listing-side syncRetryCount so the dashboard reflects
-    // that operator-driven retries reset the back-off window.
-    if (targetListings.length > 0) {
-      await prisma.channelListing.updateMany({
-        where: { id: { in: targetListings.map((l) => l.id) } },
-        data: { syncRetryCount: 0, syncStatus: 'PENDING' },
-      })
-    }
-
-    return reply.send({
-      enqueued,
-      skipped,
-      errors,
-      total: targetListings.length,
-    })
+    // "Not the same on eBay" with only stock numbers sends only stock numbers.
+    const options = { stockOnly: request.body?.stockOnly === true }
+    const answer = request.body?.dryRun === true
+      ? await planSendAgain(ids as string[], options)
+      : await sendListingsAgain(ids as string[], bulkActorOf(request as never) ?? 'operator', options)
+    return reply.send(answer)
   })
 }
 

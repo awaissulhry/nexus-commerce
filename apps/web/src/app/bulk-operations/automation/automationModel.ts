@@ -5,8 +5,8 @@
  */
 import { durationWords, runType, type StatusWords } from '../history/historyModel'
 
-export type AutomationTab = 'rules' | 'runs' | 'approvals'
-export const tabOf = (param: string | null): AutomationTab => (param === 'runs' || param === 'approvals' ? param : 'rules')
+export type AutomationTab = 'rules' | 'listings' | 'runs' | 'approvals'
+export const tabOf = (param: string | null): AutomationTab => (param === 'runs' || param === 'approvals' || param === 'listings' ? param : 'rules')
 
 export const PRICE_RIGHT = 'products.price.edit'
 export const PRICE_RULE_HELD = "You need 'Price edit' to turn on a price rule."
@@ -25,6 +25,8 @@ export interface RuleRow {
   actions: unknown
   enabled: boolean
   dryRun: boolean
+  /** OFF · OBSERVE · PROPOSE · AUTO. Only AUTO acts, whatever `dryRun` says. */
+  autonomyLevel?: string
   maxExecutionsPerDay: number | null
   executionCount: number
   lastExecutedAt: string | null
@@ -34,14 +36,19 @@ export interface RuleRow {
 
 const TRIGGER_WORDS: Record<string, string> = {
   bulk_job_completed: 'A bulk job finishes',
+  bulk_jobs_failing: 'Many bulk jobs fail',
   bulk_job_failed_burst: 'Many bulk jobs fail',
   schedule_fired: 'A schedule runs',
   bulk_cron_tick: 'Every 15 minutes',
 }
 export const triggerWords = (trigger: string) => TRIGGER_WORDS[trigger] ?? trigger
-/** A trigger the API never fires (no emitter for a failure burst yet): held everywhere, said plainly (lead, 100 % honest UI). */
-export const TRIGGER_NOT_CONNECTED = 'This trigger is not connected yet: a rule with it never runs.'
-export const triggerHeld = (trigger: string): string | null => (trigger === 'bulk_job_failed_burst' ? TRIGGER_NOT_CONNECTED : null)
+/**
+ * A rule from before 28 December 2026, when Nexus could not count failed jobs. It never ran and does not begin to by itself: its start
+ * keeps its old name, which nothing fires, until a person chooses the start again (api bulk-ops-actions.ts OLD_BURST_TRIGGER).
+ */
+export const OLD_TRIGGER = 'bulk_job_failed_burst'
+export const TRIGGER_FROM_BEFORE = 'It never ran: Nexus could not count failed jobs then. Open it, choose this start again and switch it on.'
+export const triggerHeld = (trigger: string): string | null => (trigger === OLD_TRIGGER ? TRIGGER_FROM_BEFORE : null)
 
 const OP_WORDS: Record<string, string> = {
   eq: 'is', ne: 'is not', lt: 'below', lte: 'at most', gt: 'above', gte: 'at least', contains: 'has', exists: 'is set',
@@ -105,9 +112,16 @@ export function changeWords(rule: Pick<RuleRow, 'changes' | 'actions'>): { words
 
 export const capWords = (cap: number | null) => (cap == null ? 'No cap' : cap.toLocaleString('en-GB'))
 
-/** A price rule that is off cannot be turned on without the price right. */
-export const turnOnHeld = (rule: Pick<RuleRow, 'enabled' | 'changes'>, canPrice: boolean) =>
-  !rule.enabled && rule.changes.prices && !canPrice ? PRICE_RULE_HELD : undefined
+/**
+ * Dry run is off, and the rule still changes nothing: only the level Auto acts, and that level has a gate of its own (api
+ * automation-levels.ts). The same words as in Replenishment › Rules.
+ */
+export const NOT_LIVE = 'Its dry run is off, but its level is not Auto yet, so it only writes down what it would do. Ask Claude to turn it up: Nexus allows it after 14 days and 10 runs.'
+export const onlyWrites = (rule: { dryRun: boolean; autonomyLevel?: string }): boolean => !rule.dryRun && !!rule.autonomyLevel && rule.autonomyLevel !== 'AUTO'
+
+/** A price rule that is off cannot be turned on without the price right; one from before cannot until it is opened. */
+export const turnOnHeld = (rule: Pick<RuleRow, 'enabled' | 'changes'> & { trigger?: string }, canPrice: boolean) =>
+  rule.enabled ? undefined : (rule.trigger && triggerHeld(rule.trigger)) || (rule.changes.prices && !canPrice ? PRICE_RULE_HELD : undefined)
 
 export interface BulkStep { label: string; ids: string[]; heldReason?: string }
 
@@ -120,7 +134,7 @@ export function ruleBulk(ticked: readonly RuleRow[], canPrice: boolean): { on: B
     ids: canOn.map((r) => r.id),
     heldReason: off.length === 0
       ? (ticked.length === 1 ? 'This rule is on already' : 'These rules are on already')
-      : canOn.length === 0 ? PRICE_RULE_HELD : undefined,
+      : canOn.length === 0 ? turnOnHeld(off[0], canPrice) : undefined,
   }
   const onNow = ticked.filter((r) => r.enabled)
   const offStep: BulkStep = {
@@ -161,7 +175,8 @@ export function resultWords(verb: string, done: number, failed: number, noun = '
   return { words: `${verb} ${plural(done)} · ${failed} could not be changed`, tone: 'warning' }
 }
 
-export function automationSubtitle(rules: readonly RuleRow[] | null): string {
+/** The head stands over both tabs with rules (Rules, Listing rules), so it counts both. */
+export function automationSubtitle(rules: ReadonlyArray<Pick<RuleRow, 'enabled'>> | null): string {
   const base = 'Rules that run bulk changes on their own'
   if (!rules) return `${base} · Loading…`
   const on = rules.filter((r) => r.enabled).length

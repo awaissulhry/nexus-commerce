@@ -40,9 +40,12 @@ import {
 } from './stock-level.service.js'
 import { InsufficientStockError } from './stock-movement.service.js'
 import { amazonAccount } from '../lib/amazon-sp-client.js'
+import { noteNotTaken, openNumbers, reasonOf, settleNotTaken, type Reason } from './orders/not-taken/store.js'
 import { matchInboundSku } from './listings/channel-sku-inbound.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
+import { writeReadLine } from './orders/change-size/changes.js'
 import { amazonShipBy } from './fulfillment/ship-by.js'
+import { tellUnknownWord } from './channel-word.js'
 
 const amazonService = new AmazonService()
 
@@ -86,7 +89,8 @@ type MappedOrderStatus =
   | 'CANCELLED'
   | 'DELIVERED'
 
-function mapStatus(amazonStatus: string): MappedOrderStatus {
+/** null = no state, or a word that Nexus does not know: the order keeps the state it has (channel-word.ts). */
+function mapStatus(amazonStatus: string | undefined): MappedOrderStatus | null {
   switch (amazonStatus) {
     case 'Shipped':
       return 'SHIPPED'
@@ -105,8 +109,9 @@ function mapStatus(amazonStatus: string): MappedOrderStatus {
     case 'Pending':
     case 'PendingAvailability':
     case 'InvoiceUnconfirmed':
-    default:
       return 'PENDING'
+    default:
+      return null
   }
 }
 
@@ -310,6 +315,14 @@ interface SyncSummary {
   /** CX A0 — orders already linked to a different Amazon account; the link was kept. */
   accountConflicts?: number
   errors: Array<{ orderId: string; error: string }>
+}
+
+const emptySummary = (cursor: SyncSummary['cursor']): SyncSummary => {
+  const startedAt = new Date()
+  return {
+    startedAt, completedAt: startedAt, durationMs: 0, cursor, ordersFetched: 0, ordersUpserted: 0, ordersFailed: 0, itemsUpserted: 0, itemsFailed: 0,
+    fbmReservationsCreated: 0, fbmReservationsConsumed: 0, fbmInsufficientStock: 0, errors: [],
+  }
 }
 
 export class AmazonOrdersService {
@@ -608,34 +621,24 @@ export class AmazonOrdersService {
     fetchOpts: { since?: Date; daysBack?: number; from?: Date; to?: Date; limit?: number; marketplaceId?: string; marketplaceIds?: string[] },
     cursor: { mode: 'since' | 'daysBack' | 'range'; value: string },
   ): Promise<SyncSummary> {
-    const startedAt = new Date()
-    const summary: SyncSummary = {
-      startedAt,
-      completedAt: startedAt,
-      durationMs: 0,
-      cursor,
-      ordersFetched: 0,
-      ordersUpserted: 0,
-      ordersFailed: 0,
-      itemsUpserted: 0,
-      itemsFailed: 0,
-      fbmReservationsCreated: 0,
-      fbmReservationsConsumed: 0,
-      fbmInsufficientStock: 0,
-      errors: [],
-    }
+    const summary = emptySummary(cursor)
 
     try {
       // CX A0 — resolve the account once and read through it, so the account stamped on
       // each order is the one its data came from.
       const account = await amazonAccount()
-      const orders = await amazonService.fetchOrders({ ...fetchOpts, accountId: account.id })
+      // A caller that names no market (an order notice of Amazon, a message read again) means the markets that are switched on:
+      // else a market that a person switched off would still come in by its notices.
+      const markets = fetchOpts.marketplaceId || fetchOpts.marketplaceIds?.length ? {} : { marketplaceIds: await getActiveMarketplaceIdsFromDb() }
+      const orders = await amazonService.fetchOrders({ ...fetchOpts, ...markets, accountId: account.id })
       summary.ordersFetched = orders.length
+      const waiting = orders.length ? await openNumbers('AMAZON').catch(() => new Set<string>()) : new Set<string>()
 
       for (const raw of orders) {
         try {
-          await this.upsertOrder(raw, summary, account.id)
+          await this.writeOne(raw, summary, account.id)
           summary.ordersUpserted++
+          if (waiting.has(raw.AmazonOrderId)) await settleNotTaken('AMAZON', raw.AmazonOrderId)
         } catch (err) {
           summary.ordersFailed++
           summary.errors.push({
@@ -646,6 +649,9 @@ export class AmazonOrdersService {
             orderId: raw.AmazonOrderId,
             error: err instanceof Error ? err.message : String(err),
           })
+          // The next run starts at the newest order that is stored, so this one would be behind it for ever: it is written down
+          // and asked for again by its number (orders/not-taken/). When even that cannot be written, the run ends here as failed.
+          await noteNotTaken({ channel: 'AMAZON', connectionId: account.id, channelOrderId: raw.AmazonOrderId ?? null, reason: reasonOf(err) })
         }
       }
     } catch (err) {
@@ -675,11 +681,32 @@ export class AmazonOrdersService {
     return summary
   }
 
+  /** One order by its number, as Amazon has it now; null = Amazon does not know it. */
+  async readOne(amazonOrderId: string, accountId: string | null): Promise<{ raw: AmazonOrderRaw; accountId: string } | null> {
+    const account = accountId ?? (await amazonAccount()).id
+    const raw = await amazonService.fetchOrderById(amazonOrderId, account)
+    return raw ? { raw, accountId: account } : null
+  }
+
+  /** Writes one order as every run does. A line that could not be written is a failure too: the order is not all there. */
+  async writeOne(raw: AmazonOrderRaw, summary: SyncSummary, accountId: string): Promise<void> {
+    const before = summary.itemsFailed
+    await this.upsertOrder(raw, summary, accountId)
+    if (summary.itemsFailed > before) throw Object.assign(new Error('A line of this Amazon order could not be written'), { notTaken: { code: 'LINE_NOT_WRITTEN', words: 'A line of this order could not be written.' } satisfies Reason })
+  }
+
+  /** `writeOne` outside a run (orders/not-taken/again.ts). */
+  async takeOne(raw: AmazonOrderRaw, accountId: string): Promise<void> {
+    await this.writeOne(raw, emptySummary({ mode: 'since', value: raw.AmazonOrderId }), accountId)
+  }
+
   private async upsertOrder(raw: AmazonOrderRaw, summary: SyncSummary, accountId: string): Promise<void> {
     const purchaseDate = new Date(raw.PurchaseDate)
     let totalPrice = raw.OrderTotal?.Amount ? Number(raw.OrderTotal.Amount) : 0
     let currencyCode = raw.OrderTotal?.CurrencyCode ?? 'EUR'
-    const status = mapStatus(raw.OrderStatus)
+    const known = mapStatus(raw.OrderStatus)
+    const status = known ?? 'PENDING' // for an order that is new here
+    if (!known && raw.OrderStatus) await tellUnknownWord({ channel: 'Amazon', about: 'the state of an order', word: raw.OrderStatus, example: raw.AmazonOrderId })
 
     // SA.2 — eager getOrder for PENDING orders. SP-API ListOrders
     // withholds OrderTotal for PENDING; getOrder returns it for ALL
@@ -753,7 +780,8 @@ export class AmazonOrdersService {
         // Part shipments — a parcel left and Nexus set PARTIALLY_SHIPPED; Amazon may still read Unshipped until it
         // processed the per-item confirmation: keep it (the order never goes back to "nothing shipped").
         || (fulfillmentMethod === 'FBM' && existing?.status === 'PARTIALLY_SHIPPED' && FBM_UNSHIPPED_STATUSES.has(status))
-      if (preserveStatus) {
+        || (!known && existing != null)
+      if (preserveStatus && known) {
         logger.info('amazon-orders: preserving local terminal status (channel still reports non-terminal)', {
           orderId: raw.AmazonOrderId,
           localStatus: existing?.status,
@@ -952,7 +980,9 @@ export class AmazonOrdersService {
       // refund-on-return both arrive within a 15-min cron window).
       // Same-SKU-on-multiple-lines is still allowed because the unique
       // key is the line id, not the SKU.
-      const items = await amazonService.fetchOrderItems(raw.AmazonOrderId, accountId)
+      const items = await amazonService.fetchOrderItems(raw.AmazonOrderId, accountId).catch((error: unknown) => {
+        throw Object.assign(error instanceof Error ? error : new Error(String(error)), { notTaken: { code: 'NO_LINES', words: 'Amazon did not send the lines of this order yet.', busy: true } satisfies Reason })
+      })
       const createdItems: Array<{ productId: string | null; quantity: number; sku: string }> = []
       for (const item of items) {
         try {
@@ -1200,12 +1230,14 @@ export class AmazonOrdersService {
         ...(productId ? { productId } : {}),
       },
       update: {
-        sku,
         quantity: item.QuantityOrdered,
         price: unitPrice,
         amazonMetadata: item as object,
       },
     })
+    // Another size is sent (orders/change-size/): the line keeps what is SENT, and Amazon's SKU stays what was ordered. Asked
+    // in the write itself, so a change that commits at this moment is not written over.
+    if (upserted.sku !== sku) await writeReadLine(orderId, externalLineItemId, { sku })
 
     // A line keeps the product it was first linked to: the ordered quantity per product is what the
     // stock guards count, so re-pointing a line after a SKU change would owe (and take) it twice. An

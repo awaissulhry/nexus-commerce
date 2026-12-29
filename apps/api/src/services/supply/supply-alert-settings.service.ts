@@ -37,6 +37,9 @@ export const DELIVERY_KINDS = ['LEVEL_CHANGE', 'DIGEST', 'TEST'] as const
 export type DeliveryKind = (typeof DELIVERY_KINDS)[number]
 export const DELIVERY_STATUSES = ['PENDING', 'WAITING', 'SENT', 'FAILED', 'BOUNCED', 'SKIPPED'] as const
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number]
+/** How often a SKU that stays at its level is told again (Owner, 2026-12-28). ONCE = only when the level changes: the born choice. */
+export const REPEATS = ['ONCE', 'DAILY_OUT', 'WEEKLY'] as const
+export type Repeat = (typeof REPEATS)[number]
 export const WEEK_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const
 export const SNOOZE_CHOICES = ['1d', '3d', 'level-change', 'mute'] as const
 export type SnoozeChoice = (typeof SNOOZE_CHOICES)[number]
@@ -69,6 +72,7 @@ export interface SupplyAlertSettings {
   digestUserIds: string[]
   digestEmails: string[]
   webhookId: string | null
+  repeat: Repeat
 }
 
 const BUYERS = 'OPS_MANAGER'
@@ -98,6 +102,7 @@ export const SUPPLY_ALERT_DEFAULTS: Readonly<SupplyAlertSettings> = Object.freez
   digestUserIds: [],
   digestEmails: [],
   webhookId: null,
+  repeat: 'ONCE',
 })
 
 export class SupplyAlertError extends Error {
@@ -132,9 +137,9 @@ export function snoozeHolds(s: { mode: string; until: Date | null; levelAtSnooze
   return false
 }
 
-/** The dedupe key of one alert: a level change per (product, its change event), a digest per day, a test per press. */
-export function deliveryDedupeKey(i: { kind: DeliveryKind; productId?: string | null; level?: AlertLevel | null; eventId?: string | null; dayKey: string; pressId?: string | null }): string {
-  if (i.kind === 'DIGEST') return `digest:${i.dayKey}`
+/** The dedupe key of one alert: a level change per (product, its change event), a digest and a repeat per day, a test per press. */
+export function deliveryDedupeKey(i: { kind: DeliveryKind; repeat?: boolean; productId?: string | null; level?: AlertLevel | null; eventId?: string | null; dayKey: string; pressId?: string | null }): string {
+  if (i.kind === 'DIGEST') return `${i.repeat ? 'repeat' : 'digest'}:${i.dayKey}`
   if (i.kind === 'TEST') {
     if (!i.pressId) throw new Error('A test delivery needs its press id')
     return `test:${i.pressId}`
@@ -148,7 +153,7 @@ export function deliveryDedupeKey(i: { kind: DeliveryKind; productId?: string | 
 const SELECT = {
   id: true, levels: true, soldWithinDays: true, brands: true, quietHoursOn: true, quietFrom: true, quietTo: true,
   outIgnoresQuiet: true, timeZone: true, digestOn: true, digestAt: true, digestDays: true, digestRoles: true,
-  digestUserIds: true, digestEmails: true, webhookId: true, seededAt: true, updatedBy: true, updatedAt: true,
+  digestUserIds: true, digestEmails: true, webhookId: true, repeat: true, seededAt: true, updatedBy: true, updatedAt: true,
 } satisfies Prisma.SupplyAlertSettingSelect
 
 type Row = Prisma.SupplyAlertSettingGetPayload<{ select: typeof SELECT }>
@@ -167,6 +172,7 @@ function settingsOf(row: Row | null): SupplyAlertSettings {
     quietFrom: row.quietFrom, quietTo: row.quietTo, outIgnoresQuiet: row.outIgnoresQuiet, timeZone: row.timeZone,
     digestOn: row.digestOn, digestAt: row.digestAt, digestDays: row.digestDays, digestRoles: row.digestRoles,
     digestUserIds: row.digestUserIds, digestEmails: row.digestEmails, webhookId: row.webhookId,
+    repeat: (REPEATS as readonly unknown[]).includes(row.repeat) ? (row.repeat as Repeat) : 'ONCE',
   }
 }
 
@@ -180,6 +186,8 @@ export interface SupplyAlertSettingsView {
   updatedBy: string | null
   /** The webhook the alerts POST to (Settings › Webhooks); the secret is never answered, only its prefix. */
   webhook: { id: string; label: string; url: string; secretPrefix: string; isActive: boolean; lastFiredAt: string | null; lastStatus: number | null } | null
+  /** The mail service's own webhook reaches this server, so it can tell Nexus about a mail that bounced (`email.bounced`). */
+  bouncesHeard: boolean
   /** Phone push is drawn on F41 but not built: always false here. */
   phonePush: false
 }
@@ -201,6 +209,7 @@ export async function readSupplyAlertSettings(): Promise<SupplyAlertSettingsView
     updatedAt: row?.updatedAt.toISOString() ?? null,
     updatedBy: row?.updatedBy ?? null,
     webhook: hook ? { ...hook, lastFiredAt: hook.lastFiredAt?.toISOString() ?? null } : null,
+    bouncesHeard: !!process.env.RESEND_WEBHOOK_SECRET?.trim(),
     phonePush: false,
   }
 }
@@ -226,6 +235,12 @@ const isTimeZone = (v: unknown): v is string => {
   }
 }
 
+/** The settings as the page shows them: with the team, to pick single people who hear a level or get the digest. */
+export async function withPeople(view: SupplyAlertSettingsView): Promise<SupplyAlertSettingsView & { people: Array<{ id: string; name: string }> }> {
+  const rows = await prisma.workspaceMembership.findMany({ where: { workspaceId: workspaceIdForQuery(), status: 'active', user: { status: 'active' } }, select: { userId: true, user: { select: { displayName: true, email: true } } } })
+  return { ...view, people: rows.map((r) => ({ id: r.userId, name: r.user.displayName?.trim() || (r.user.email ?? '').split('@')[0] || 'A team member' })).sort((a, b) => a.name.localeCompare(b.name)) }
+}
+
 interface Team { userIds: Set<string>; roleKeys: Set<string> }
 
 /** The business's active members and the role keys they hold (a role must be a system role or one a member has). */
@@ -248,7 +263,7 @@ function checkPeople(roles: string[], userIds: string[], team: Team, field: stri
 
 const SETTING_KEYS = new Set<keyof SupplyAlertSettings>([
   'levels', 'soldWithinDays', 'brands', 'quietHoursOn', 'quietFrom', 'quietTo', 'outIgnoresQuiet', 'timeZone', 'digestOn',
-  'digestAt', 'digestDays', 'digestRoles', 'digestUserIds', 'digestEmails', 'webhookId',
+  'digestAt', 'digestDays', 'digestRoles', 'digestUserIds', 'digestEmails', 'webhookId', 'repeat',
 ])
 const RULE_KEYS = new Set<keyof AlertLevelRule>(['inApp', 'email', 'webhook', 'where', 'roles', 'userIds'])
 
@@ -298,6 +313,10 @@ export async function applySettingsInput(
     next.soldWithinDays = v
   }
   if (b.brands !== undefined) next.brands = strings(b.brands, 'brands', 100)
+  if (b.repeat !== undefined) {
+    if (!(REPEATS as readonly unknown[]).includes(b.repeat)) throw refused(`repeat: ${REPEATS.join(', ')}`)
+    next.repeat = b.repeat as Repeat
+  }
   if (b.quietHoursOn !== undefined) next.quietHoursOn = bool(b.quietHoursOn, 'quietHoursOn')
   if (b.quietFrom !== undefined) {
     if (!isHhMm(b.quietFrom)) throw refused('quietFrom: HH:MM')
@@ -451,6 +470,15 @@ export async function unsnoozeSku(userId: string, productId: string): Promise<{ 
   return { ok: true, removed: count }
 }
 
+/**
+ * A mail that left came back: the mail service said so at Nexus's mail door (`messages/sources/mail/receive-mail.ts`), in the business
+ * in context. Only a row that counted as sent becomes BOUNCED. → how many (0 = no alert of this business has this id).
+ */
+export async function markMailBounced(providerMessageId: string): Promise<number> {
+  const { count } = await prisma.supplyAlertDelivery.updateMany({ where: { providerMessageId, channel: 'EMAIL', status: 'SENT' }, data: { status: 'BOUNCED', error: 'The mail came back: this address takes no mail from us.' } })
+  return count
+}
+
 // ── Deliveries (the dedupe + the log) ───────────────────────────────────────────────────────────────────────────
 
 export interface DeliveryClaim {
@@ -464,6 +492,8 @@ export interface DeliveryClaim {
   eventId?: string | null
   dayKey: string
   pressId?: string | null
+  /** A DIGEST row that tells again of SKUs that stayed at their level (`sendSupplyRepeats`). */
+  repeat?: boolean
   status?: Extract<DeliveryStatus, 'PENDING' | 'WAITING' | 'SKIPPED'>
   skipReason?: string | null
 }

@@ -1,15 +1,15 @@
 /**
- * Listing readiness — the tiles above the grid (All · Blocked · Warnings · Ready · Not set up · Not computed).
+ * Listing readiness — the tiles above the grid (All · Blocked · Warnings · Ready · Not listed · Not computed).
  *
  * A tile counts LISTINGS (one product on one destination; its languages fold into one verdict). The numbers are the
  * API's `stats`, taken as they come: nothing here decides a verdict. Clicking a tile toggles the page's `state`.
- * Every word is the design system's (`readinessMeta(state, 'scope')`): one state, one name, as on the chips and in
- * the Fix window. Since 2026-10-26 the page shows one row (`rowReadinessTiles`); the other states are Filters › Readiness.
+ * Every word is the chips' (`stateWord`, `marketChips.ts`): one state, one name, as on the chips and in the Fix window. Since 2026-10-26 the page shows one row (`rowReadinessTiles`); the other states are Filters › Readiness.
  *
  * Pure — no React — so the tile ⇄ state mapping is a test.
  */
 import type { ReadinessStateCounts, ReadinessStateFilter } from '@nexus/shared/listing-readiness'
 import { readinessMeta, type ReadinessTone } from '@/design-system/grid/renderers/readiness'
+import { stateWord } from './marketChips'
 
 export type ReadinessTileKey = 'all' | 'blocked' | 'warn' | 'ready' | 'absent' | 'notComputed'
 export const READINESS_TILES: readonly ReadinessTileKey[] = ['all', 'blocked', 'warn', 'ready', 'absent', 'notComputed']
@@ -47,7 +47,8 @@ export function listingsInView(stats: ReadinessStats, state: ReadinessStateFilte
 
 export function tileLabel(tile: ReadinessTileKey): string {
   if (tile === 'all') return 'All'
-  return readinessMeta(tile, 'scope').label
+  // Every destination of the page but Shared is a channel, and Shared is set up with the product.
+  return stateWord(tile, 'ANY')
 }
 
 export function tileHint(tile: ReadinessTileKey): string {
@@ -56,7 +57,7 @@ export function tileHint(tile: ReadinessTileKey): string {
     case 'blocked': return 'cannot publish'
     case 'warn': return 'may be rejected'
     case 'ready': return 'nothing blocking'
-    case 'absent': return 'nothing set up yet'
+    case 'absent': return 'nothing on that market'
     case 'notComputed': return 'checked within minutes'
   }
 }
@@ -81,19 +82,22 @@ export const tileAccent = (tile: ReadinessTileKey): string => TONE_ACCENT[tileTo
 
 /**
  * The readiness tiles in the page's one row. With live data the row is All · Blocked · Warnings, then Live · Errors
- * (`ROW_LIVE_TILES`); without it (an older API, or a person without `listings.view`) the row keeps Ready and Not set up
+ * (`ROW_LIVE_TILES`); without it (an older API, or a person without `listings.view`) the row keeps Ready and Not listed
  * instead. Every other state is the Filters bar's Readiness filter (`READINESS_FILTER_OPTIONS`).
  */
 export function rowReadinessTiles(liveShown: boolean): ReadinessTileKey[] {
   return liveShown ? ['all', 'blocked', 'warn'] : ['all', 'blocked', 'warn', 'ready', 'absent']
 }
 
-/** Filters › Readiness: every state, in the design system's words; the same key (`state`) the tiles set. */
+/** An older link's `notChecked`: both grey states at once. */
+export const NOT_CHECKED_LABEL = 'Not listed or not computed'
+
+/** Filters › Readiness: every state, in the tiles' words; the same key (`state`) the tiles set. */
 export function readinessFilterOptions(current: ReadinessStateFilter | ''): Array<{ value: string; label: string }> {
   const options = [
     { value: '', label: 'All' },
-    ...(['blocked', 'warn', 'ready', 'absent', 'notComputed'] as const).map((state) => ({ value: state, label: readinessMeta(state, 'scope').label })),
+    ...(['blocked', 'warn', 'ready', 'absent', 'notComputed'] as const).map((state) => ({ value: state, label: tileLabel(state) })),
   ]
   // An older link's `notChecked` (both grey states at once) stays readable until it is changed.
-  return current === 'notChecked' ? [...options, { value: 'notChecked', label: 'Not set up or not computed' }] : options
+  return current === 'notChecked' ? [...options, { value: 'notChecked', label: NOT_CHECKED_LABEL }] : options
 }

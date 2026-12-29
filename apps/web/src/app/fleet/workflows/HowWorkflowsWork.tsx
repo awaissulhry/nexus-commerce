@@ -26,7 +26,7 @@
 
 import { useState } from 'react'
 import { BookOpen } from 'lucide-react'
-import { Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 
 export function HowWorkflowsWork({ page }: { page: 'list' | 'detail' }) {
   const [open, setOpen] = useState(false)

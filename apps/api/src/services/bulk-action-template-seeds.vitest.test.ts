@@ -56,6 +56,17 @@ const keysOf = (value: unknown): string[] =>
     : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keysOf(v)])
       : []
 
+describe('the number of a template', () => {
+  const markup = { name: 'Flat markup', actionType: 'PRICING_UPDATE', defaultFilters: null, actionPayload: { adjustmentType: 'DELTA', value: '${delta}' }, parameters: [{ name: 'delta', label: 'Amount', type: 'number', required: true }] }
+  const run = (template: object, delta: unknown) => templates.applyParameters(template as never, { delta }).actionPayload
+  it('🔴 "2,50" is 2.5 (it was 2), and "1.200" euros are asked (it was 1.20)', () => {
+    expect(run(markup, '2,50')).toEqual({ adjustmentType: 'DELTA', value: 2.5 })
+    expect(run(markup, 5)).toEqual({ adjustmentType: 'DELTA', value: 5 })
+    expect(() => run(markup, '1.200')).toThrow('1.200 can be 1200 or 1,2.')
+    expect(run({ ...markup, actionPayload: { adjustmentType: 'PERCENT', value: '${delta}' } }, '-7,5')).toEqual({ adjustmentType: 'PERCENT', value: -7.5 })
+  })
+})
+
 describe('the seed list itself', () => {
   it('no retired template is still in the list (it would be re-created and deleted at every start)', () => {
     const names = new Set(BUILTIN_TEMPLATES.map((t) => t.name))

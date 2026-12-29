@@ -15,7 +15,7 @@
 .muted { color: var(--nds-text-3); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
 .mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
 
-.skuCell { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.skuCell { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-2); min-width: 0; }
 /* A SKU wraps instead of being cut: variations share a long prefix and differ only at the END ("…-BLACK-MEN-3XL"),
    so an ellipsis made every row of a family read the same. */
 .sku { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }

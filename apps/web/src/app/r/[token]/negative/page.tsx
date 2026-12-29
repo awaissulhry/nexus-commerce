@@ -1,43 +1,14 @@
-/**
- * RV.6.2 — Customer-facing landing page for the "Something's wrong"
- * branch of the post-purchase sentiment check email.
- *
- * Shows a short feedback form. On submit, records NEGATIVE + the typed
- * feedback. Suppresses the Amazon Solicitations downstream send. Emails
- * the support inbox so ops can reach out before the customer leaves a
- * public 1-star review.
- */
-
-import { NegativeForm } from './NegativeForm'
+/** The "something is wrong" link of our mail "How was it?". The token is the key. Opening it records nothing; a press does. */
+import type { Metadata } from 'next'
+import { NoAnswerPage } from '../NoAnswerPage'
+import { answerPageOf, answerTab } from '../readAnswerPage'
+import { WentWrong } from './WentWrong'
 
 export const dynamic = 'force-dynamic'
+type Props = Parameters<typeof answerPageOf>[0]
+export const generateMetadata = (props: Props): Promise<Metadata> => answerTab(props, 'unhappy')
 
-export default async function NegativeLandingPage({
-  params,
-}: {
-  params: Promise<{ token: string }>
-}) {
-  const { token } = await params
-  return (
-    <main style={{
-      fontFamily: 'var(--nds-font-sans)',
-      maxWidth: '520px',
-      margin: '0 auto',
-      padding: '40px 24px',
-      color: '#1a1a1a',
-    }}>
-      <div style={{ fontSize: '52px', textAlign: 'center', marginBottom: '12px' }}>🙏</div>
-      <h1 style={{ fontSize: '24px', fontWeight: 700, marginBottom: '8px', textAlign: 'center' }}>
-        Ci dispiace molto.
-      </h1>
-      <p style={{ fontSize: '16px', lineHeight: 1.5, color: '#555', marginBottom: '24px', textAlign: 'center' }}>
-        Vogliamo sistemare le cose. Dicci cosa è andato storto e ti risponderemo il prima possibile.
-      </p>
-      <NegativeForm token={token} />
-      <hr style={{ border: 'none', borderTop: '1px solid #eee', margin: '32px 0 16px' }} />
-      <p style={{ fontSize: '12px', lineHeight: 1.5, color: '#999', textAlign: 'center' }}>
-        We&apos;re sorry. Tell us what went wrong and we&apos;ll reply as soon as we can.
-      </p>
-    </main>
-  )
+export default async function AnswerPage(props: Props) {
+  const { token, lang, seller, page, down } = await answerPageOf(props)
+  return page ? <WentWrong lang={lang} seller={seller} token={token} page={page} /> : <NoAnswerPage lang={lang} down={down} />
 }

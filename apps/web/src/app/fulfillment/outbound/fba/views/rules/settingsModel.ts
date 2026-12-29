@@ -311,6 +311,6 @@ export function notifyFacts(v: Pick<SupplyAlertSettingsView, 'settings'>): { qui
 
 /** "Used + booked" of one storage type this month (Today's capacity read): at Amazon + booked last night, or not known. */
 export function usedBookedWords(row: { atAmazon: number | null; booked: number | null } | undefined): string {
-  if (!row || row.atAmazon === null) return 'not known yet'
+  if (!row || row.atAmazon === null) return 'not known'
   return `${Math.round((row.atAmazon + (row.booked ?? 0)) * 10) / 10} m³`
 }

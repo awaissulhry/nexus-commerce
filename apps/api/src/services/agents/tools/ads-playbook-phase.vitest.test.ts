@@ -20,6 +20,7 @@ import { __codeRuleTest } from './ads-code-rule.js'
 import { codeRuleA } from '../../../test-support/code-rule-a.js'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
+import { landAdWrites } from '../../../test-support/land-ad-writes.js'
 import { seedAdsFixture } from '../../../test-support/ads-fixtures.js'
 import { seedProductPlaybook, templateDoc } from '../../../test-support/ads-playbook-fixtures.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
@@ -56,6 +57,8 @@ import { phaseItem } from './ads-playbook-apply.tools.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+/** Amazon takes what waits in the queue: only then does a give-back forget the bids it put back. */
+const landed = () => inside(() => landAdWrites(database.client))
 const person = (userId: string, via: 'claude' | 'app'): UserPrincipal => ({
   kind: 'user', userId, label: `Person ${userId}`, via, workspace: business,
   permissions: { isOwner: false, permissions: new Set([...Object.values(FEATURES), ...Object.values(FIELDS)]) },
@@ -339,6 +342,7 @@ describe('slots: a phase floors with low bids, and gives back only the floor it 
     expect(judge(outsideHold, { ...roomy, maxItems: 1, maxBidCents: 60 })).toMatch(/it changes 3 items, more than the 1/)
     const asked = await ask(phase('GROW'))
     expect(await approve(asked.approvalId!, 'nexus-step-up')).toMatchObject({ ok: true, status: 'executed', result: { restored: [{ slot: 'auto' }] } })
+    await landed()
     const auto = await inside(() => db().campaign.findUniqueOrThrow({ where: { id: campaigns.auto }, include: { adGroups: { include: { targets: true } } } }))
     expect(auto.bidsSuppressedAt).toBeNull()
     expect(auto.adGroups[0].targets[0]).toMatchObject({ bidCents: 50, suppressedFromBidCents: null })

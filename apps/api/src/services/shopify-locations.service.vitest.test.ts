@@ -14,7 +14,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { formulaDatabase } from '../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
-const shopify = vi.hoisted(() => ({ nodes: [] as Array<Record<string, unknown>> }))
+const shopify = vi.hoisted(() => ({ nodes: [] as Array<Record<string, unknown>>, shops: [{ id: 'conn-shopify-test' }] as Array<{ id: string; workspaceId?: string }>, asked: [] as string[] }))
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../db.js', async () => {
@@ -36,11 +36,11 @@ vi.mock('../lib/queue.js', () => {
 })
 vi.mock('./shopify/admin-client.js', async (importOriginal) => ({
   ...await importOriginal<any>(),
-  shopifyAdmin: async () => ({ graphql: async () => ({ locations: { nodes: shopify.nodes, pageInfo: { hasNextPage: false, endCursor: null } } }) }),
+  shopifyAdmin: async (id: string) => ({ graphql: async () => (shopify.asked.push(id), { locations: { nodes: shopify.nodes, pageInfo: { hasNextPage: false, endCursor: null } } }) }),
 }))
 vi.mock('./connection-resolver.service.js', async (importOriginal) => ({
   ...await importOriginal<any>(),
-  listActiveConnections: async () => [{ id: 'conn-shopify-test' }],
+  listActiveConnections: async () => shopify.shops,
 }))
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
@@ -125,5 +125,33 @@ describe('Shopify on/off acts only on Shopify locations and keeps the switch-off
     })
     expect(await send('PATCH', `/api/stock/locations/${ids.empty}`, { name: 'Renamed' })).toMatchObject({ status: 409, body: { code: 'SHOPIFY_LOCATION_OWN_TAB' } })
     expect(await byExternal('104')).toMatchObject({ name: 'SHOPIFY-EMPTY', isActive: true })
+  })
+})
+
+describe('🔴 a shop that another business lends', () => {
+  const FOUND = [node(901, 'Magazzino di un altro', true)]
+  it('two businesses: only the own shop is read; without an own shop nothing is, and the page knows why before the press', async () => {
+    const other = { workspaceId: 'business-b', actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
+    const shops = shopify.shops, nodes = shopify.nodes
+    const { discoverShopifyLocations, discoveryHeld } = await import('./shopify-locations.service.js')
+    shopify.nodes = FOUND; shopify.asked.length = 0
+    try {
+      // Business B sees the shop of A, that A shares with it.
+      shopify.shops = [{ id: 'shop-of-a', workspaceId: LEGACY_WORKSPACE_ID }]
+      const words = 'This business has no Shopify shop of its own. The places of a shared shop stay in the business that owns it.'
+      expect(await withWorkspace(other, () => discoveryHeld())).toBe(words)
+      expect(await withWorkspace(other, () => discoverShopifyLocations())).toMatchObject({ total: 0, created: 0, errors: [{ error: words }] })
+      // Named by its number it is still not of B.
+      expect(await withWorkspace(other, () => discoverShopifyLocations('shop-of-a'))).toMatchObject({ total: 0, errors: [{ error: words }] })
+      expect(shopify.asked).toEqual([])
+      // With a shop of its own beside the lent one, B reads its own; A reads its own.
+      shopify.shops = [{ id: 'shop-of-a', workspaceId: LEGACY_WORKSPACE_ID }, { id: 'shop-of-b', workspaceId: 'business-b' }]
+      expect(await withWorkspace(other, () => discoveryHeld())).toBeNull()
+      shopify.nodes = []
+      await withWorkspace(other, () => discoverShopifyLocations()); await inside(() => discoverShopifyLocations())
+      expect(shopify.asked).toEqual(['shop-of-b', 'shop-of-a'])
+      const page = await app.inject({ method: 'GET', url: '/api/stock/shopify-locations' })
+      expect(page.json().discoverHeld).toBeNull()
+    } finally { shopify.shops = shops; shopify.nodes = nodes }
   })
 })

@@ -11,16 +11,18 @@
  */
 import { Prisma } from '@prisma/client'
 import {
-  ONE_MARKET_TO_SORT, READINESS_DESTINATION_SORTS, READINESS_LIVE_FLAGS, READINESS_LIVE_STATES, READINESS_SORTS,
+  NOT_LISTED_LABEL, ONE_MARKET_TO_SORT, READINESS_DESTINATION_SORTS, READINESS_LIVE_FLAGS, READINESS_LIVE_STATES, READINESS_SORTS,
   type ReadinessChip, type ReadinessDestination, type ReadinessDetail, type ReadinessFamiliesPage, type ReadinessFamilyRow, type ReadinessLiveFlag,
   type ReadinessLiveState, type ReadinessMemberRow, type ReadinessMembersPage, type ReadinessNextStep, type ReadinessProblem, type ReadinessProblemKind,
   type ReadinessScopeState, type ReadinessSort, type ReadinessSortDir, type ReadinessStateCounts, type ReadinessStateFilter,
 } from '@nexus/shared/listing-readiness'
+import { PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from '../stock/variant-words.js'
 import prisma from '../../db.js'
 import { inDatabaseReadTransaction } from '../../lib/database-context.js'
 import { PRIMARY_CONTENT_LOCALE } from './content-locale.js'
 import { listingReadinessWhere, readinessProblemKind, readinessQuery, readinessSelection } from './listing-readiness.service.js'
-import { SCOPE_STATES, scopeStateRank } from './readiness-model.js'
+// One order for folding and for "worst first" on this page: `absent` (nothing listed there) is no verdict, so it never hides one.
+import { foldRank, REQUIRED_EMPTY_REASON, SCOPE_STATES, worseState as worse, worstState } from './readiness-model.js'
 import { workspaceContext } from '../../lib/workspace-context.js'
 import { weakEtag } from '../../utils/list-etag.js'
 import {
@@ -154,7 +156,6 @@ export type FamilyListings = Map<string, Map<string, FoldedListing>>
 
 /** A stored state outside the vocabulary is not a verdict: read it as not computed. */
 const stateOf = (state: string): ReadinessScopeState => (SCOPE_STATES as readonly string[]).includes(state) ? state as ReadinessScopeState : 'notComputed'
-const worse = (a: ReadinessScopeState, b: ReadinessScopeState) => scopeStateRank(a) <= scopeStateRank(b) ? a : b
 
 /** Fold languages per (product, destination): the worst state, the oldest check, pending when any row is. */
 export function foldListings(rows: readonly LightRow[]): Map<string, FoldedListing> {
@@ -168,7 +169,7 @@ export function foldListings(rows: readonly LightRow[]): Map<string, FoldedListi
       continue
     }
     current.rowIds.push(row.id)
-    const rank = scopeStateRank(state) - scopeStateRank(current.state)
+    const rank = foldRank(state) - foldRank(current.state)
     // Ties keep the smaller language code, so the verdict's language never depends on row order.
     if (rank < 0 || (rank === 0 && row.language < current.language!)) Object.assign(current, { state, language: row.language, worstRowId: row.id })
     if (row.computedAt < current.computedAt!) current.computedAt = row.computedAt
@@ -307,7 +308,7 @@ export function studioHref(productId: string, at: Coordinate, locale: string, fi
   if (!field) params.set('tab', 'errors')
   if (at.market) params.set('market', at.market)
   if (at.accountId) params.set('account', at.accountId)
-  if (at.aliasId) params.set('alias', at.aliasId)
+  if (at.aliasId) params.set('listing', at.aliasId)
   if (field) {
     params.set('rec', at.channel ? `${at.aliasId ?? 'primary'}:${productId}` : productId)
     params.set('cell', field)
@@ -322,11 +323,12 @@ const KIND_ORDER: readonly ReadinessProblemKind[] = ['required', 'translation', 
 export const kindRank = (kind: ReadinessProblemKind) => KIND_ORDER.indexOf(kind)
 
 /** One field's problem on one destination of one row (family or product), over its listings and languages. */
-export interface ProblemSummary { destinationKey: string; field: string; label: string; kind: ReadinessProblemKind; message: string; affected: number; productId: string; locale: string }
+export interface ProblemSummary { destinationKey: string; field: string; label: string; kind: ReadinessProblemKind; message: string; affected: number; productId: string; locale: string
+  /** An entry of it blocks a publish (else it is a warning, or was written before the flag). */ blocks?: boolean }
 /** A row of `problemAggregates`' SQL: a field × (kind, requiredEmpty) group, or (`level` 1) the field's own total. */
 export interface ProblemAggregateRow {
   groupId: string; coordinateKey: string; field: string; pair: string | null; level: number
-  affected: number; label: string | null; reason: string | null; productId: string; language: string
+  affected: number; label: string | null; reason: string | null; productId: string; language: string; blocks?: boolean
 }
 const pairOf = (pair: string | null) => {
   const at = (pair ?? '').lastIndexOf('|')
@@ -343,7 +345,7 @@ export function problemSummaries(rows: readonly ProblemAggregateRow[]): Map<stri
     if (Number(row.level) === 1) { entry.total = Number(row.affected); continue }
     // The field's kind is its most urgent entry's; its sentence and sample come from that entry's group.
     const kind = readinessProblemKind(pairOf(row.pair)), best = entry.best
-    const order = best ? kindRank(kind) - kindRank(best.kind) || Number(best.row.affected) - Number(row.affected) || cmp(row.pair ?? '', best.row.pair ?? '') : -1
+    const order = best ? Number(!!best.row.blocks) - Number(!!row.blocks) || kindRank(kind) - kindRank(best.kind) || Number(best.row.affected) - Number(row.affected) || cmp(row.pair ?? '', best.row.pair ?? '') : -1
     if (order < 0) entry.best = { kind, row }
   }
   const out = new Map<string, Map<string, ProblemSummary[]>>()
@@ -354,7 +356,7 @@ export function problemSummaries(rows: readonly ProblemAggregateRow[]): Map<stri
     if (!group) out.set(row.groupId, group = new Map())
     if (!group.has(row.coordinateKey)) group.set(row.coordinateKey, [])
     group.get(row.coordinateKey)!.push({ destinationKey: row.coordinateKey, field: row.field, label: row.label || row.field, kind, message: row.reason ?? '',
-      affected: total ?? Number(row.affected), productId: row.productId, locale: row.language })
+      affected: total ?? Number(row.affected), productId: row.productId, locale: row.language, blocks: !!row.blocks })
   }
   return out
 }
@@ -369,17 +371,18 @@ export async function problemAggregates(ids: readonly string[], by: 'root' | 'pr
   const join = by === 'root' ? Prisma.sql`JOIN "Product" p ON p.id = r."productId"` : Prisma.empty
   const rows = await prisma.$queryRaw<ProblemAggregateRow[]>(Prisma.sql`
     SELECT x.g AS "groupId", x.c AS "coordinateKey", x.field, x.pair, GROUPING(x.pair)::int AS level,
-      count(DISTINCT x.pid)::int AS affected, min(x.label) AS label,
+      count(DISTINCT x.pid)::int AS affected, bool_or(x.blocks) AS blocks, min(x.label) AS label,
       (array_agg(x.reason ORDER BY x.pid, x.lang))[1] AS reason,
       (array_agg(x.pid ORDER BY x.pid, x.lang))[1] AS "productId",
       (array_agg(x.lang ORDER BY x.pid, x.lang))[1] AS language
     FROM (
       SELECT ${group} AS g, r."coordinateKey" AS c, r."productId" AS pid, r.language AS lang,
-        COALESCE(e->>'field', '') AS field, e->>'label' AS label, e->>'reason' AS reason,
+        COALESCE(e->>'field', '') AS field, e->>'label' AS label, e->>'reason' AS reason, COALESCE(e->>'blocks' = 'true', FALSE) AS blocks,
         COALESCE(e->>'kind', '') || '|' || CASE WHEN e->>'requiredEmpty' = 'true' THEN '1' ELSE '0' END AS pair
       FROM "ReadinessIndex" r ${join}
       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(r.missing) = 'array' THEN r.missing ELSE '[]'::jsonb END) e
-      WHERE r.id = ANY(${[...ids]}::text[])
+      -- A place where nothing is listed, and a variant left out of a listing, have no problem to fix: they are not counted.
+      WHERE r.id = ANY(${[...ids]}::text[]) AND r.state <> 'absent'
     ) x
     GROUP BY GROUPING SETS ((x.g, x.c, x.field, x.pair), (x.g, x.c, x.field))`)
   return problemSummaries(rows)
@@ -402,22 +405,23 @@ export function chipsOf(listings: Iterable<FoldedListing>, order: ReadonlyMap<st
   }
   return [...byKey.values()].sort((a, b) => (order.get(a.destinationKey) ?? Infinity) - (order.get(b.destinationKey) ?? Infinity) || cmp(a.destinationKey, b.destinationKey))
 }
-export const rowStateOf = (chips: readonly ReadinessChip[]): ReadinessScopeState => chips.reduce<ReadinessScopeState>((state, chip) => worse(state, chip.state), chips.length ? 'ready' : 'notComputed')
+export const rowStateOf = (chips: readonly ReadinessChip[]): ReadinessScopeState => worstState(chips.map(chip => chip.state))
 
 /**
- * The most urgent thing to do: the worst chip (blocked > warn > notComputed > absent; ready never); in it the problem
- * by kind (required > translation > setup > rule > check), then most listings touched, then destination order, then
- * field. A worst chip with no recorded problem is picked itself (its note says why). Null when every chip is ready.
+ * The most urgent thing to do: the worst chip (blocked > warn > notComputed; ready never). A place where nothing is
+ * listed (`absent`) is a step only when no chip has an answer: not selling somewhere is no work to do. In it the problem
+ * that blocks first, then by kind (required > translation > setup > rule > check), then most listings touched, then destination order, then
+ * field. A worst chip with no recorded problem is picked itself (its note says why). Null when there is nothing to do.
  */
 export function pickNextStep(chips: readonly ReadinessChip[], problems: ReadonlyMap<string, readonly ProblemSummary[]> | undefined, order: ReadonlyMap<string, number>):
   { chip: ReadinessChip; problem: ProblemSummary | null } | null {
-  const open = chips.filter(chip => chip.state !== 'ready')
+  const open = chips.filter(chip => chip.state !== 'ready' && (chip.state !== 'absent' || !chips.some(other => other.state === 'ready')))
   if (!open.length) return null
-  const worst = Math.min(...open.map(chip => scopeStateRank(chip.state)))
-  const candidates = open.filter(chip => scopeStateRank(chip.state) === worst)
+  const worst = Math.min(...open.map(chip => foldRank(chip.state)))
+  const candidates = open.filter(chip => foldRank(chip.state) === worst)
   const position = (key: string) => order.get(key) ?? Infinity
   const ranked = candidates.flatMap(chip => problems?.get(chip.destinationKey) ?? [])
-    .sort((a, b) => kindRank(a.kind) - kindRank(b.kind) || b.affected - a.affected || position(a.destinationKey) - position(b.destinationKey) || cmp(a.field, b.field))
+    .sort((a, b) => Number(!!b.blocks) - Number(!!a.blocks) || kindRank(a.kind) - kindRank(b.kind) || b.affected - a.affected || position(a.destinationKey) - position(b.destinationKey) || cmp(a.field, b.field))
   if (ranked.length) return { chip: candidates.find(chip => chip.destinationKey === ranked[0].destinationKey)!, problem: ranked[0] }
   return { chip: [...candidates].sort((a, b) => position(a.destinationKey) - position(b.destinationKey))[0], problem: null }
 }
@@ -443,7 +447,7 @@ export function nextStepOf(pick: ReturnType<typeof pickNextStep>, at: (key: stri
       productId: p.productId, locale: p.locale, href: studioHref(p.productId, coordinate, p.locale, p.field || null) }
   }
   if (!sample) return null
-  const words = NO_PROBLEM[pick.chip.state]
+  const words = pick.chip.state === 'absent' && coordinate.channel ? { ...NO_PROBLEM.absent, label: NOT_LISTED_LABEL } : NO_PROBLEM[pick.chip.state]
   return { destinationKey: pick.chip.destinationKey, field: null, label: words.label, message: sample.note?.trim() || words.message, kind: words.kind,
     affected: pick.chip.counts[pick.chip.state], productId: sample.productId, locale: sample.locale, href: studioHref(sample.productId, coordinate, sample.locale) }
 }
@@ -452,7 +456,7 @@ export interface ProductInfo { id: string; sku: string; name: string | null; par
 const nameKey = (name: string | null) => (name ?? '').toLowerCase()
 /** Worst first, then name (case-insensitive), SKU, id — stable. */
 export function compareRows(a: { state: ReadinessScopeState; name: string | null; sku: string; id: string }, b: typeof a): number {
-  return scopeStateRank(a.state) - scopeStateRank(b.state) || cmp(nameKey(a.name), nameKey(b.name)) || cmp(a.sku, b.sku) || cmp(a.id, b.id)
+  return foldRank(a.state) - foldRank(b.state) || cmp(nameKey(a.name), nameKey(b.name)) || cmp(a.sku, b.sku) || cmp(a.id, b.id)
 }
 
 /**
@@ -464,7 +468,7 @@ export interface SortFacts { state: ReadinessScopeState; name: string | null; sk
 export function compareSorted(a: SortFacts, b: SortFacts, sort: ReadinessSort, dir: ReadinessSortDir): number {
   const flip = dir === 'desc' ? -1 : 1
   const ties = () => cmp(nameKey(a.name), nameKey(b.name)) || cmp(a.sku, b.sku) || cmp(a.id, b.id)
-  if (sort === 'state') return flip * (scopeStateRank(a.state) - scopeStateRank(b.state)) || ties()
+  if (sort === 'state') return flip * (foldRank(a.state) - foldRank(b.state)) || ties()
   if (sort === 'name') return flip * cmp(nameKey(a.name), nameKey(b.name)) || cmp(a.sku, b.sku) || cmp(a.id, b.id)
   const x = a.value ?? null, y = b.value ?? null
   if (x === null || y === null) return Number(x === null) - Number(y === null) || ties()
@@ -478,7 +482,7 @@ export function summarizeMembers(family: FamilyListings, rootId: string, rootIsP
   const members = [...family].map(([productId, byKey]): MemberSummary => {
     const listings = [...byKey.values()]
     const info = product(productId) ?? { id: productId, sku: '', name: null, parentId: null, isParent: false }
-    return { product: info, listings, state: listings.reduce<ReadinessScopeState>((s, l) => worse(s, l.state), 'ready'),
+    return { product: info, listings, state: worstState(listings.map(l => l.state)),
       isParentListing: productId === rootId && rootIsParent, matches: listings.some(l => matchesState(l.state, filter)) }
   })
   return members.sort((a, b) => Number(b.isParentListing) - Number(a.isParentListing)
@@ -552,11 +556,17 @@ export async function rowsOf<T extends { id: string; members: MemberSummary[] }>
 
 /* ── the top level in SQL: one summary of the whole result, then the page's families only ─────────────────────────── */
 
-const RANK = Object.fromEntries(SCOPE_STATES.map(state => [state, scopeStateRank(state)])) as Record<ReadinessScopeState, number>
+const RANK = Object.fromEntries(SCOPE_STATES.map(state => [state, foldRank(state)])) as Record<ReadinessScopeState, number>
 /** A rank from `SCOPE_STATES` (code, never input), written into the statement as a literal. */
 const rankLiteral = (rank: number) => Prisma.raw(String(Math.trunc(rank)))
 /** `stateOf` + `scopeStateRank` in SQL: a stored state outside the vocabulary reads as not computed. */
 const RANK_SQL = Prisma.sql`CASE r.state ${Prisma.join(SCOPE_STATES.map(state => Prisma.sql`WHEN ${state} THEN ${rankLiteral(RANK[state])}`), ' ')} ELSE ${rankLiteral(RANK.notComputed)} END`
+/**
+ * Nothing is listed there yet and nothing stands in the way: the "Ready, not listed" rows (listing-readiness-problems.service.ts).
+ * Such a place has no verdict of its own (`absent`), so it is told by what the row records: checked, and no problem named.
+ */
+const LISTABLE_SQL = Prisma.sql`(r.standing = 'notListed' AND r.pct IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.missing) = 'array' THEN r.missing ELSE '[]'::jsonb END) e WHERE e->>'reason' IS DISTINCT FROM ${REQUIRED_EMPTY_REASON}))`
 const FROM_INDEX = Prisma.sql`"ReadinessIndex" r JOIN "Product" p ON p.id = r."productId"`
 /** The line of `checked.olderThanDay`, 24 hours ago, as the index stores time (UTC wall clock, `::timestamp`). */
 export const dayAgo = () => new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
@@ -715,6 +725,7 @@ function orderPlan(order: { sort: ReadinessSort; dir: ReadinessSortDir }, view: 
         SELECT x.root, count(DISTINCT (x.ck, COALESCE(e->>'field', '')))::int AS n
           FROM f x JOIN "ReadinessIndex" ri ON ri.id = x.rid
           CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(ri.missing) = 'array' THEN ri.missing ELSE '[]'::jsonb END) e
+         WHERE ri.state <> 'absent'
          GROUP BY x.root)`
       if (!view) return by(Prisma.sql`COALESCE(sf.n, 0)`, Prisma.sql`LEFT JOIN so_fields sf ON sf.root = x.root`, fields)
       const scope = listingScopeSql(view.scope)
@@ -770,7 +781,7 @@ export interface FamiliesSummary extends ReadinessStateCounts {
 function resultCtes(filter: Prisma.Sql, input: ReturnType<typeof familiesQuery>, plan: SqlPlan): Prisma.Sql {
   const f0 = Prisma.sql`f0 AS (
       SELECT r.id AS rid, r."productId" AS pid, r."coordinateKey" AS ck, r.channel, r.market, r."accountId" AS account, r."aliasId" AS alias, r.language AS lang,
-        r.label, ${RANK_SQL} AS rank, r."computedAt" AS at, r."pendingSince" IS NOT NULL AS pending, COALESCE(p."parentId", p.id) AS root
+        r.label, ${RANK_SQL} AS rank, ${LISTABLE_SQL} AS listable, r."computedAt" AS at, r."pendingSince" IS NOT NULL AS pending, COALESCE(p."parentId", p.id) AS root
       FROM ${FROM_INDEX} WHERE ${filter}
     )`
   const parts = [f0]
@@ -972,6 +983,12 @@ export async function familyPageRows(page: readonly FamilyPageItem[], order: Rea
   }))
 }
 
+/** Each variation's own words ("Black · L"), as on the stock and products pages; nothing for a main product. */
+async function variantWordsOf(ids: string[]): Promise<Map<string, string | null>> {
+  const found = await prisma.product.findMany({ where: { id: { in: ids }, parentId: { not: null } }, select: { id: true, ...VARIANT_WORDS_SELECT, parent: { select: PARENT_WORDS_SELECT } } })
+  return new Map(found.map(p => [p.id, variantWords(p, p.parent)]))
+}
+
 /** GET /api/catalog-transfer/readiness/families/:rootId/members — the open family (the parent's own listing first). */
 export async function readinessFamilyMembers(rootId: string, query: Record<string, unknown>, userId: string | null, options: LiveOptions = {}): Promise<ReadinessMembersPage> {
   const input = membersQuery(rootId, query)
@@ -983,7 +1000,8 @@ export async function readinessFamilyMembers(rootId: string, query: Record<strin
     ])
     const products = await productsOf([input.rootId, ...rows.map(r => r.productId)])
     const infos = destinationInfos(rows)
-    const order = new Map(describeDestinations(infos.values(), await storeNamesFor(infos.values())).map((d, i) => [d.key, i]))
+    const destinations = describeDestinations(infos.values(), await storeNamesFor(infos.values()))
+    const order = new Map(destinations.map((d, i) => [d.key, i]))
     const folded = familiesOf(foldListings(rows).values(), () => input.rootId).get(input.rootId) ?? new Map()
     const family = input.listingIds ? folded : fillNotComputed(folded)
     const root = products.get(input.rootId)
@@ -991,16 +1009,18 @@ export async function readinessFamilyMembers(rootId: string, query: Record<strin
     // Step 4: the request's order (the parent's own listing stays first).
     const members = isDefaultOrder(input) ? matching : await sortMembers(matching, input, options.live === true)
     const page = members.slice(input.offset, input.offset + input.limit).map(m => ({ id: m.product.id, members: [m], member: m }))
-    const [problems, faces] = await Promise.all([problemAggregates(page.flatMap(m => m.member.listings.flatMap(l => l.rowIds)), 'product'), facesOf(page.map(m => m.id))])
+    const [problems, faces, words] = await Promise.all([problemAggregates(page.flatMap(m => m.member.listings.flatMap(l => l.rowIds)), 'product'), facesOf(page.map(m => m.id)), variantWordsOf(page.map(m => m.id))])
     const built = await rowsOf(page, problems, order, infos, m => m.member.listings)
     const result: ReadinessMembersPage = { rootId: input.rootId, shown: built.length, total: members.length, variantCount,
       rows: built.map(({ row, chips, state, nextStep, computedAt, pending }): ReadinessMemberRow => ({
         id: row.id, sku: row.member.product.sku, name: row.member.product.name, imageUrl: faces.get(row.id)?.imageUrl ?? null, photoCount: faces.get(row.id)?.photoCount ?? 0,
         state, chips, nextStep, computedAt, pending, editorHref: productHref(row.id),
-        parentId: row.member.product.parentId, isParentListing: row.member.isParentListing,
+        parentId: row.member.product.parentId, isParentListing: row.member.isParentListing, variant: words.get(row.id) ?? null,
       })) }
     // Live layer step 3 (listing-readiness-live.service.ts): ONE post-step over the built page. Keep this call when the computation above changes.
-    return attachLive(result, { query: input, live: options.live === true, rowProducts: new Map(page.map(m => [m.id, [m.id]])) })
+    const live = await attachLive(result, { query: input, live: options.live === true, rowProducts: new Map(page.map(m => [m.id, [m.id]])) })
+    // After it, on purpose: that step takes a page with `destinations` for the families page.
+    return { ...live, destinations }
   })
 }
 
@@ -1086,21 +1106,23 @@ export async function readinessFamilyMembersIfChanged(rootId: string, query: Rec
 export function detailProblems(rows: ReadonlyArray<{ productId: string; language: string; missing: unknown }>, rank: (productId: string) => number,
   product: (id: string) => { sku: string; name: string | null } | undefined, link: (productId: string, locale: string, field: string) => string): ReadinessProblem[] {
   const ordered = [...rows].sort((a, b) => rank(a.productId) - rank(b.productId) || cmp(a.productId, b.productId) || cmp(a.language, b.language))
-  const fields = new Map<string, { field: string; label: string; kind: ReadinessProblemKind; message: string; requiredBy: Set<string>; languages: Set<string>; products: Map<string, string> }>()
+  const fields = new Map<string, { field: string; label: string; kind: ReadinessProblemKind; message: string; requiredBy: Set<string>; languages: Set<string>; products: Map<string, string>; blocks: boolean }>()
   for (const row of ordered) {
     for (const entry of Array.isArray(row.missing) ? row.missing as Array<Record<string, unknown>> : []) {
       const field = typeof entry.field === 'string' ? entry.field : ''
       const kind = readinessProblemKind(entry)
       let problem = fields.get(field)
-      if (!problem) fields.set(field, problem = { field, label: String(entry.label || field), kind, message: String(entry.reason ?? ''), requiredBy: new Set(), languages: new Set(), products: new Map() })
-      else if (kindRank(kind) < kindRank(problem.kind)) Object.assign(problem, { kind, message: String(entry.reason ?? '') })
+      if (!problem) fields.set(field, problem = { field, label: String(entry.label || field), kind, message: String(entry.reason ?? ''), requiredBy: new Set(), languages: new Set(), products: new Map(), blocks: entry.blocks === true })
+      // The field's words come from the entry that blocks, else from its most urgent one.
+      else if (entry.blocks === true ? !problem.blocks || kindRank(kind) < kindRank(problem.kind) : !problem.blocks && kindRank(kind) < kindRank(problem.kind))
+        Object.assign(problem, { kind, message: String(entry.reason ?? ''), blocks: entry.blocks === true })
       for (const source of Array.isArray(entry.requiredBy) ? entry.requiredBy : []) if (typeof source === 'string') problem.requiredBy.add(source)
       problem.languages.add(row.language)
       if (!problem.products.has(row.productId)) problem.products.set(row.productId, row.language)
     }
   }
   return [...fields.values()]
-    .sort((a, b) => kindRank(a.kind) - kindRank(b.kind) || b.products.size - a.products.size || cmp(a.label.toLowerCase(), b.label.toLowerCase()) || cmp(a.field, b.field))
+    .sort((a, b) => Number(b.blocks) - Number(a.blocks) || kindRank(a.kind) - kindRank(b.kind) || b.products.size - a.products.size || cmp(a.label.toLowerCase(), b.label.toLowerCase()) || cmp(a.field, b.field))
     .map(p => {
       const [first] = p.products
       return { field: p.field || null, label: p.label, kind: p.kind, message: p.message, requiredBy: [...p.requiredBy], languages: [...p.languages].sort(),
@@ -1143,12 +1165,14 @@ export async function readinessDetail(query: Record<string, unknown>, userId: st
     const otherStores = stores.map(s => ({ channel: destination.channel, market: destination.market, accountId: s.accountId }))
     const described = describeDestinations(infos.values(), await storeNamesFor([...infos.values(), ...otherStores]), otherStores).find(d => d.key === destination.key)!
     const counts = countStates(listings)
-    const state = listings.reduce<ReadinessScopeState>((s, l) => worse(s, l.state), listings.length ? 'ready' : 'notComputed')
+    const state = worstState(listings.map(l => l.state))
     const byLanguage = new Map<string, ReadinessScopeState>()
-    for (const row of scoped) byLanguage.set(row.language, worse(byLanguage.get(row.language) ?? 'ready', stateOf(row.state)))
+    for (const row of scoped) byLanguage.set(row.language, worse(byLanguage.get(row.language) ?? 'absent', stateOf(row.state)))
     if (listings.some(l => l.filled)) for (const language of byLanguage.keys()) byLanguage.set(language, worse(byLanguage.get(language)!, 'notComputed'))
     const languages = [...byLanguage].sort(([a], [b]) => Number(b === PRIMARY_CONTENT_LOCALE) - Number(a === PRIMARY_CONTENT_LOCALE) || cmp(a, b)).map(([locale, s]) => ({ locale, state: s }))
-    const problems = detailProblems(scoped, id => rank.get(id) ?? Infinity, id => products.get(id), (productId, locale, field) => studioHref(productId, destination, locale, field))
+    // Variants left out of a listing have no problem to fix there; where nothing is listed, the list is what is still to fill.
+    const inListing = scoped.filter(row => row.state !== 'absent')
+    const problems = detailProblems(inListing.length ? inListing : scoped, id => rank.get(id) ?? Infinity, id => products.get(id), (productId, locale, field) => studioHref(productId, destination, locale, field))
     // Why a listing has no verdict worth a problem list: a "not set up" reason, or a warning/block with no recorded problem.
     const notes = new Set<string>()
     for (const row of scoped) if (row.note?.trim() && (row.state === 'absent' || (row.state !== 'ready' && !(Array.isArray(row.missing) && row.missing.length)))) notes.add(row.note.trim())

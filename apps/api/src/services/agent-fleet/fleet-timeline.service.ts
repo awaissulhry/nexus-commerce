@@ -248,6 +248,7 @@ export const TOOL_PHRASE: Record<string, string> = {
   'void-shipping-label': 'void shipping labels',
   'confirm-shipment': 'confirm shipments to the channel',
   'cancel-order': 'cancel an order',
+  'change-order-size': 'send another size in an order',
   'create-return': 'open a return',
   'update-return': 'move returns along',
   'dispose-return-items': 'restock or scrap returns',

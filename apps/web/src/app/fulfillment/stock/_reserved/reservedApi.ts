@@ -11,7 +11,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { answerWords } from '../../_lib/readErrorWords'
-import { reservationsQuery, type ApiReservation, type ReservationsAnswer } from './reservedModel'
+import { reservationsQuery, type ApiReservation, type ReservationsAnswer, type ReservedParams } from './reservedModel'
 
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 
@@ -38,6 +38,25 @@ export async function readRest(first: ReservationsAnswer, signal?: AbortSignal):
     }
   }
   return { rows, cut: !!cursor }
+}
+
+/** The most reservations one file holds. */
+export const FILE_CAP = 5000
+export const FILE_FULL = `More than ${FILE_CAP.toLocaleString('en-GB')} reservations are too many for one file. Filter first.`
+
+/** Every settled reservation the filters match, newest first, for the file. Throws the server's words. */
+export async function readSettled(state: ReservedParams): Promise<ApiReservation[]> {
+  const rows: ApiReservation[] = []
+  let cursor: string | null = null
+  do {
+    const res = await fetch(api(`/stock/reservations?${reservationsQuery(state.kind, 200, cursor, state)}`), { cache: 'no-store' })
+    const body = (await res.json().catch(() => null)) as (ReservationsAnswer & { error?: string }) | null
+    if (!res.ok || !body) throw new Error(body?.error ?? `Nexus answered ${res.status}.`)
+    rows.push(...body.reservations)
+    cursor = body.nextCursor
+    if (cursor && rows.length >= FILE_CAP) throw new Error(FILE_FULL)
+  } while (cursor)
+  return rows
 }
 
 async function write(keyName: string, path: string, body: unknown): Promise<WriteAnswer> {

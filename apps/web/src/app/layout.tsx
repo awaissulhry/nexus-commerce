@@ -76,7 +76,6 @@ const mono = localFont({
 import { AppNavRail } from "@/app/_shared/AppNavRail";
 import AppShell from "@/components/layout/AppShell";
 import CommandPalette from "@/components/CommandPalette";
-import CommandMatrixPanel from "@/components/CommandMatrixPanel";
 import { GlobalDlqBanner } from "@/components/dashboard/GlobalDlqBanner";
 import { GlobalAccountHealthBanner } from "@/components/dashboard/GlobalAccountHealthBanner";
 import { CompetitiveAlertWatcher } from "@/components/dashboard/CompetitiveAlertWatcher";
@@ -87,6 +86,8 @@ import { ProfileScopeProvider } from "@/app/_shared/ProfileScope";
 import { ProfileNavigationGuard } from '@/app/_shared/ProfileNavigationGuard';
 import { PageGuard } from "@/lib/auth/PageGuard";
 import CopilotMount from "@/components/CopilotMount";
+import { CutWords } from "./_shared/cut-words/CutWords";
+import { TypedWords } from "./_shared/typed-words/TypedWords";
 import { getServerLocale, getServerT } from "@/lib/i18n/server";
 import { requireWebPage } from '@/lib/workspaces/server';
 
@@ -155,7 +156,6 @@ export default async function RootLayout({
                       CommandPalette stays: it is a keyboard surface with no resting UI, and
                       the bar's search field triggers it by event. */}
                   <CommandPalette />
-                  <CommandMatrixPanel />
                   {/* RT.13 — Buy Box loss alert listener (no visual UI). */}
                   <CompetitiveAlertWatcher />
                 </>
@@ -167,6 +167,10 @@ export default async function RootLayout({
                 surfaces); excludes public customer pages. One mount, no
                 per-page edits. */}
             <CopilotMount />
+            {/* Every text that is cut with "…" tells all of it, on hover and by keyboard. One mount, no per-page edits. */}
+            <CutWords />
+            {/* Esc or a press beside a window never throws away what was typed: the window says it once. One mount, no per-page edits. */}
+            <TypedWords />
           </ConfirmProvider>
         </ToastProvider>
         </ProfileScopeProvider>

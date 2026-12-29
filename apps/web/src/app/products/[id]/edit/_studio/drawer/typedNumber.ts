@@ -1,4 +1,5 @@
 import { matrixNumberText, matrixNumberTextAmbiguous } from '@/design-system/grid/renderers/matrixCells'
+import { amountError } from '@/lib/typed-money'
 
 /**
  * A number typed in the record (2026-12-24). The field was the browser's own number box, which drops a comma it does not
@@ -12,9 +13,8 @@ export function typedNumber(text: string, money: boolean): { value: string } | {
   const read = matrixNumberText(typed)
   if (read !== undefined) return { value: String(read) }
   if (matrixNumberTextAmbiguous(typed)) {
-    const decimal = Number(typed.replace(/[^\d.,+-]/g, '').replace(',', '.'))
-    if (!money) return { value: String(decimal) }
-    return { problem: `“${typed}” can be read as ${decimal * 1000} or as ${decimal}. Write it without the point or comma, or with two decimals.` }
+    if (!money) return { value: String(Number(typed.replace(/[^\d.,+-]/g, '').replace(',', '.'))) }
+    return { problem: amountError(typed)! }
   }
   return { problem: `“${typed}” is not a number. Write it like 25,90 or 25.90. Nothing was saved.` }
 }

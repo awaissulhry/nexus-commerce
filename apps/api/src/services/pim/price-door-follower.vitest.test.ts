@@ -322,13 +322,33 @@ describe('typed prices (pins) — above 0 and inside the floor/ceiling, in the m
     expect((await pending(l.id)).map((row) => (row.payload as any).price)).toEqual([19.5])
   }))
 
-  it('🔴 a GBP pin above the EUR ceiling is NOT refused: the bounds are master-currency numbers (refuse, don\'t convert)', () => scoped(async () => {
-    const l = await seed('pin-gbp-ceiling', { marketplace: 'UK', product: { maxPrice: 20, minPrice: 15 } })
-    const r = await pin(l, 25)
-    expect(r.results[0]).toMatchObject({ outcome: 'applied' })
-    expect((await pending(l.id)).map((row) => (row.payload as any).price)).toEqual([25])
-    // Below the EUR floor, in GBP: not compared either.
-    expect((await pin(await listing(l.id), 9)).results[0].outcome).toBe('applied')
+  it('🔴 a GBP pin outside the EUR floor or ceiling, with the rate of the day, is a question: nothing is written before the yes', () => scoped(async () => {
+    const l = await seed('pin-gbp-ceiling', { marketplace: 'UK', product: { maxPrice: 25, minPrice: 15 } })
+    const before = await footprint(l), put = async (price: number, yes?: ['LOW']) => {
+      const at = await listing(l.id)
+      return (await writeChannelPrices({ targets: [{ listingId: l.id, price, expectedVersion: at.version }], actor: 'test', source: 'MANUAL_OVERRIDE', ...(yes ? { yes } : {}) })).results[0]
+    }
+    // No rate was ever stored: Nexus cannot look, and says so.
+    expect(await put(18)).toMatchObject({ outcome: 'refused', ask: 'Nexus knows no rate for GBP today, so it cannot look at the floor of this product, €15.00. Write it all the same?' })
+    await prisma.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: 0.8, asOf: new Date('2026-12-01') } })
+    // 15 EUR is 12.00 GBP, 25 EUR is 20.00 GBP.
+    expect(await put(11.99)).toMatchObject({ outcome: 'refused', ask: '£11.99 is under your floor of €15.00, that is £12.00 today. Write it all the same?', reason: expect.stringMatching(/today\. Nothing was changed\.$/) })
+    expect(await put(20.01)).toMatchObject({ outcome: 'refused', ask: expect.stringContaining('is over your ceiling of €25.00, that is £20.00 today.') })
+    expect(await footprint(l)).toEqual(before)
+    // Inside the two nobody is asked; the bare number 15 would have stopped 13.
+    expect((await put(13)).outcome).toBe('applied')
+    // The yes writes it and sends it, and the history says that somebody said yes.
+    expect((await put(9, ['LOW'])).outcome).toBe('applied')
+    expect((await pending(l.id)).map((row) => (row.payload as any).price)).toEqual([9])
+    expect((await prisma.priceChangeEvent.findFirst({ where: { productId: l.productId }, orderBy: { changedAt: 'desc' } }))?.reason).toContain('with a yes to: £9.00 is under your floor')
+    // What is saved is not asked again: the same price typed once more, sent once more, an Undo to an old price.
+    const send = (target: Record<string, unknown>) => writeChannelPrices({ targets: [{ listingId: l.id, ...target } as never], actor: 'test', source: 'MANUAL_OVERRIDE' }).then((r) => r.results[0].outcome)
+    expect((await put(9)).outcome).toBe('noop')
+    expect([await send({ resend: true, unguardedReason: 'pricing-push' }), await send({ price: 8, unguardedReason: 'price-undo' })]).toEqual(['applied', 'applied'])
+    // A file, a rule or a job says no yes: refused with the reason, and the others of the same press go on.
+    const other = await seed('pin-gbp-other', { marketplace: 'UK', product: { minPrice: 15 } })
+    const many = await writeChannelPrices({ targets: [{ listingId: l.id, price: 7, unguardedReason: 'flat-file-import' }, { listingId: other.id, price: 14, unguardedReason: 'flat-file-import' }], actor: 'file', source: 'BULK_OVERRIDE' })
+    expect(many.results.map((x) => x.outcome)).toEqual(['refused', 'applied'])
   }))
 
   it('a pin of 0 is refused; a price recorded from the channel\'s own file keeps the old rule (its fact, not a typed price)', () => scoped(async () => {

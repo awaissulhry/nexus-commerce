@@ -1,3 +1,8 @@
-/** ER2 — builder entry: the type-card chooser (replaces the goal-first v1). */
-import { EbayCampaignChooser } from './EbayCampaignChooser'
-export default function Page() { return <EbayCampaignChooser /> }
+/** A new eBay campaign begins on the page “New campaign & Excel” now. */
+import { movedTo, type OldQuery } from '../../../_shared/movedTo'
+
+export const dynamic = 'force-dynamic'
+
+export default async function Page({ searchParams }: { searchParams: OldQuery }) {
+  return movedTo('/marketing/ads/create?chs=ebay', searchParams)
+}

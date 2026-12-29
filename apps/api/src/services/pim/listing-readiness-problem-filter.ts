@@ -17,7 +17,7 @@
  */
 import { Prisma } from '@prisma/client'
 import { liveJoinsSql, type LiveScope, type LiveSqlView } from './listing-readiness-live.service.js'
-import { scopeStateRank } from './readiness-model.js'
+import { foldRank } from './readiness-model.js'
 
 export type ProblemSource = 'readiness' | 'channel' | 'notListed'
 export type ProblemId =
@@ -96,11 +96,12 @@ export function listingScopeSql(scope: LiveScope): Prisma.Sql {
   return parts.length ? Prisma.sql` AND ${Prisma.join(parts, ' AND ')}` : Prisma.empty
 }
 
-const READY_RANK = Prisma.raw(String(scopeStateRank('ready')))
+const READY_RANK = Prisma.raw(String(foldRank('ready')))
 
 /**
  * `<name>(root, pid, ck)`: the product × destination pairs of `src` (readiness rows with `root, pid, ck, channel, market,
- * account, alias, rank`) that are Ready there — every language of the pair — and have no listing on the channel there:
+ * account, alias, rank, listable`) that are Ready there — every language of the pair; or nothing is listed there and nothing
+ * stands in the way (`listable`) — and have no listing on the channel there:
  * none, a draft, or one Nexus removed (the live layer's join rule and selling state, `liveJoinsSql`). Shared has no
  * channel. `key` narrows to one destination; `keep` to the families of a CTE with a `root` column.
  */
@@ -111,7 +112,7 @@ export function notListedSql(name: string, src: string, view: LiveSqlView, optio
   return Prisma.sql`${Prisma.raw(name)} AS (
       SELECT x.root, x.pid, x.ck FROM (
         SELECT root, pid, ck, channel, market, account, alias FROM ${Prisma.raw(src)} WHERE ${Prisma.join(where, ' AND ')}
-         GROUP BY root, pid, ck, channel, market, account, alias HAVING min(rank) = ${READY_RANK}) x
+         GROUP BY root, pid, ck, channel, market, account, alias HAVING bool_and(rank = ${READY_RANK} OR listable)) x
        WHERE NOT EXISTS (
         SELECT 1 FROM "ChannelListing" l ${liveJoinsSql({ presence: view.presence })}
          WHERE l."productId" = x.pid AND upper(btrim(l.channel)) = upper(btrim(x.channel)) AND ${canonMarketSql('l.marketplace')} = ${canonMarketSql('x.market')}

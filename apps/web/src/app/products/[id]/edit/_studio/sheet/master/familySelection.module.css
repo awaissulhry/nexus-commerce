@@ -1,0 +1,8 @@
+/* The quiet verbs of the ticked rows: a button each on a wide screen, one menu below it. With a button each the bar was wider than a
+   1280 px page: it got a scroll bar of its own, pushed the sheet down and the "…" out of sight; on a phone they took two lines. */
+.verbs { display: contents; }
+.menu.menu { display: none; }
+@media (max-width: 1535px) {
+  .verbs { display: none; }
+  .menu.menu { display: inline-flex; }
+}

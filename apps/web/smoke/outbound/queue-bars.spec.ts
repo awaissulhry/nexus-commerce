@@ -38,7 +38,7 @@ async function readOnly(page: Page): Promise<string[]> {
 }
 
 const grid = (page: Page) => page.getByRole('grid').first()
-const dataRows = (page: Page) => grid(page).getByRole('row').filter({ has: page.getByRole('gridcell') })
+const dataRows = (page: Page) => grid(page).locator('.ag-row:has([col-id="order"])')
 const dueBar = (page: Page) => page.getByRole('group', { name: 'Due', exact: true })
 
 test.describe('Ship queue · Due and Today bars @outbound', () => {

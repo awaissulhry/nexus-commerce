@@ -33,11 +33,13 @@ import {
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Tag } from '@/design-system/primitives'
+import { useSteadyBar } from '@/app/_shared/steady-bar/useSteadyBar'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, commandConflictMessage, keepsKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../../_lib/heldWords'
@@ -47,12 +49,13 @@ import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import {
   DETAIL_NOT_HERE, ETSY_ONCE, POLL_MS, TRACKING_CHANNELS, TRACKING_PAGE_SIZES, TRACKING_TABS, canTick, channelCards, clearFilters, countWords,
-  detailIds, emptyWords, filtersOn, footWords, dateLabel, keyHints, missingQuery, missingRowView, parseTrackingParams, pressChannel,
+  detailIds, emptyWords, notLiveWords, filtersOn, footWords, dateLabel, keyHints, missingQuery, missingRowView, parseTrackingParams, pressChannel,
   rateLimitNotices, refreshedNotice, retryConfirm, retryResult, rowTickable, sendConfirm, sendMissingResult, statusHeader, switchTab,
   tabColumnHeader, tabCount, tabDef, uploadDetailView, uploadRowView, uploadsQuery, withTrackingParams, type ConfirmWords, type DetailTab,
   type MissingAnswer, type Notice, type RetryAnswer, type SendMissingAnswer, type TrackingParams, type TrackingRowView, type TrackingTab,
   type UploadsAnswer,
 } from './trackingModel'
+import { CarrierNameModal } from './CarrierNameModal'
 import { ChannelCards } from './ChannelCards'
 import { TrackingCards } from './TrackingCards'
 import { TriesDots, TriesNext } from './TriesMeter'
@@ -113,20 +116,19 @@ const OrderCell = memo(function OrderCell({ data, verbs }: Cell) {
     : <span className={s.orderNo}>{data.orderNumber}</span>
   const tags = data.channel ? (
     <span className={s.tags}>
-      <OrderTags channel={data.channel} fulfilment={data.fulfilment} prime={data.prime} business={data.business} hideChannel>
-        {data.etsy && <Tag tone="warning" title={`${ETSY_ONCE.label}: ${ETSY_ONCE.tip}`}>{ETSY_ONCE.label}</Tag>}
-      </OrderTags>
+      <OrderTags channel={data.channel} fulfilment={data.fulfilment} prime={data.prime} business={data.business} hideChannel
+        state={data.etsy && <Tag tone="warning" title={ETSY_ONCE.tip}>{ETSY_ONCE.label}</Tag>} />
     </span>
   ) : null
-  return <IdentityCell noImage title={<>{number}{tags}</>} sub={data.orderSub ? <span>{data.orderSub}</span> : undefined} />
+  return <IdentityCell noImage title={<>{number}{tags}</>} sub={data.orderSub || undefined} />
 })
 
 /**
- * The parcel's lines: the shared OrderLine, list form (board O23: "SKU · variant · × qty · +n more"), with the board's
+ * The parcel's lines: the shared OrderLine, queue form ("+n more" after the title, "SKU × qty · variant"), with the board's
  * 32 px thumbnail (R1): the photo reads the compact size while the grid keeps its 49 px two-line rows.
  */
 const ItemsCell = memo(function ItemsCell({ data }: Cell) {
-  return data ? <GridDensityProvider value="compact"><OrderLine lines={data.lines} /></GridDensityProvider> : null
+  return data ? <GridDensityProvider value="compact"><OrderLine form="queue" lines={data.lines} /></GridDensityProvider> : null
 })
 
 const CarrierCell = memo(function CarrierCell({ data }: Cell) {
@@ -141,12 +143,12 @@ const StatusCell = memo(function StatusCell({ data }: Cell) {
     const next = <TriesNext tries={data.tries} />
     return <IdentityCell noImage title={<TriesDots tries={data.tries} />} sub={next} />
   }
-  return <IdentityCell noImage title={<Tag tone={data.status.tone}>{data.status.label}</Tag>} sub={<span>{data.status.sub}</span>} />
+  return <IdentityCell noImage title={<Tag tone={data.status.tone}>{data.status.label}</Tag>} sub={data.status.sub} />
 })
 
 const TabColumnCell = memo(function TabColumnCell({ data }: Cell) {
   if (!data) return null
-  return <IdentityCell noImage title={<span className={s.clip} title={data.a.text}>{data.a.text}</span>} sub={<span>{data.a.sub}</span>} />
+  return <IdentityCell noImage title={<span className={s.clip} title={data.a.text}>{data.a.text}</span>} sub={data.a.sub} />
 })
 
 function ActionCell({ data, verbs }: Cell) {
@@ -182,14 +184,16 @@ function trackingColumns(tab: TrackingTab, verbs: RefObject<RowVerbs>): ColDef<T
     // number with its tag, the SKU and "Sendcloud · GLS Euro Business" are whole; Status holds the 8 tries' dots and
     // "3 of 8 tries"; the tab's own column (Last error, Shipped …) takes what is left, and the Action column always fits
     // at 1440 (Missing: Send + Open the order).
-    { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 245, width: 245, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 285, width: 285, sortable: false, suppressHeaderMenuButton: true },
-    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.carrier ?? '', cellRenderer: CarrierCell, cellRendererParams: params, minWidth: 225, width: 225, sortable: false, suppressHeaderMenuButton: true },
-    { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: 145, width: tab === 'missing' ? 145 : 186, sortable: false, suppressHeaderMenuButton: true },
-    { colId: 'a', headerName: tabColumnHeader(tab), valueGetter: (p) => p.data?.a.text ?? '', cellRenderer: TabColumnCell, cellRendererParams: params, minWidth: 140, flex: 1, sortable: false, suppressHeaderMenuButton: true },
+    // 256: an eBay number and "Own warehouse" beside it stand whole. All minimums: 1,212 px, the grid of a 1280 screen has 1,214.
+    { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 256, flex: 1.2, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 204, flex: 1.5, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.carrier ?? '', cellRenderer: CarrierCell, cellRendererParams: params, minWidth: 196, flex: 1.2, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: tab === 'missing' ? 139 : 145, width: tab === 'missing' ? 139 : 186, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'a', headerName: tabColumnHeader(tab), valueGetter: (p) => p.data?.a.text ?? '', cellRenderer: TabColumnCell, cellRendererParams: params, minWidth: tab === 'missing' ? 146 : 140, flex: 0.9, sortable: false, suppressHeaderMenuButton: true },
     {
       colId: 'action', headerName: 'Action', cellRenderer: ActionCell, cellRendererParams: params, minWidth: 180, width: tab === 'missing' ? 228 : 180,
-      sortable: false, resizable: false, suppressHeaderMenuButton: true,
+      // Always in sight, as in Shipments.
+      pinned: 'right', sortable: false, resizable: false, suppressHeaderMenuButton: true,
     },
   ]
 }
@@ -201,7 +205,7 @@ interface Ask { verb: 'retry' | 'send'; rows: TrackingRowView[]; words: ConfirmW
 // ── The page ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export default function TrackingClient() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { status: authStatus, has } = useAuth()
   const canManage = authStatus !== 'authed' || has('outbound.manage')
@@ -444,6 +448,18 @@ export default function TrackingClient() {
   // Retry in the detail (as drawn): the detail closes, then the list's confirm asks — so the confirm's Cancel gives the
   // focus back to the row's Details button, where the closed detail put it.
   const pendingRetry = useRef<TrackingRowView | null>(null)
+  // "Send another carrier name" goes the same way: the detail closes, then its own window opens.
+  const pendingFix = useRef<TrackingRowView | null>(null)
+  const [fixing, setFixing] = useState<TrackingRowView | null>(null)
+  const fixFromDetail = useCallback(() => {
+    pendingFix.current = rows.find((r) => r.id === openId && r.canRetry) ?? null
+    if (pendingFix.current) closeDetail()
+  }, [rows, openId, closeDetail])
+  useEffect(() => {
+    if (openId || !pendingFix.current) return
+    setFixing(pendingFix.current)
+    pendingFix.current = null
+  }, [openId])
   const retryFromDetail = useCallback(() => {
     const row = rows.find((r) => r.id === openId && r.canRetry)
     if (!row) return
@@ -504,7 +520,9 @@ export default function TrackingClient() {
     ...TRACKING_TABS.map((t) => ({ key: t.key, label: t.label, run: () => tabByKey(t.id) })),
     { key: 'Escape', label: 'Clear the ticks', disabled: !tickable, run: clearTicks },
   ]
+  useSteadyBar(hostRef, ticked.length > 0)
   useGridShortcuts(hostRef, shortcuts, { enabled: !ask && !state.upload, fromPage: true })
+  usePageKeys(narrow ? null : keyHints(state.tab))
 
   // ── Tabs, channel cards, filters ──
   const counts = uploads?.counts ?? null
@@ -553,7 +571,7 @@ export default function TrackingClient() {
       )}
     </GridSelectionActions>
   ) : null
-  const empty = emptyWords(state.tab)
+  const empty = emptyWords(state.tab, counts)
   // A tab with no rows (or a read that failed) draws no grid: the focus stays on the page, where the keys still work.
   useEffect(() => { if (answered ? rows.length === 0 : failed) focusAfterTab.current = null }, [answered, failed, rows.length])
   const searchWords = phone ? SEARCH_WORDS.phone : SEARCH_WORDS.desk
@@ -677,9 +695,11 @@ export default function TrackingClient() {
         orderHref={orderLinkOf(detailView?.orderId ?? null)}
         onClose={closeDetail}
         onRetry={retryFromDetail}
+        onFix={fixFromDetail}
         heldReason={held}
         returnFocusTo={returnFocusTo}
       />
+      {fixing && <CarrierNameModal key={fixing.id} row={fixing} channel={fixing.channel ?? ''} mode={notLiveWords(mode, fixing.channel ?? '')} onClose={() => setFixing(null)} onSent={(n) => { setNotice(n); setFixing(null); void load() }} />}
       <CountConfirm
         open={!!ask}
         verb={ask?.verb ?? 'retry'}

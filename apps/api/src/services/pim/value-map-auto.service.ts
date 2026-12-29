@@ -50,7 +50,7 @@ export async function distinctAttributeValues(attribute: string, axisNames: stri
 }
 
 /** Axis names a variation store may use for a concept: its key, label and the channels' names for it. */
-function axisNamesFor(concept: AttributeConcept | null): string[] {
+export function axisNamesFor(concept: AttributeConcept | null): string[] {
   if (!concept) return []
   return [concept.key, concept.label, ...Object.values(concept.bindings).flat()]
 }

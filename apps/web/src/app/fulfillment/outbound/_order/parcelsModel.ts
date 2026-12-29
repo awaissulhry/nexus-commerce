@@ -18,6 +18,8 @@ import { statusTone } from '../../_ui/statusTone'
 import { gone, liveParcels, needsLabel, needsTracking, shippable, type OrderShipment, type OutboundOrder, type Tone } from './orderModalModel'
 
 /** A parcel as GET /fulfillment/outbound/orders/:id returns it (the Shipment row, its lines, events and names). */
+export interface LabelExtras { signature?: boolean; insuredCents?: number; pack?: string; note?: string; rule?: string }
+
 export interface ParcelShipment extends OrderShipment {
   serviceName?: string | null
   serviceCode?: string | null
@@ -35,6 +37,8 @@ export interface ParcelShipment extends OrderShipment {
   trackingPushedAt?: string | null
   trackingPushError?: string | null
   splitFromShipmentId?: string | null
+  /** What the shipping rule that made the parcel also asks for (apps/api services/fulfillment/label-extras.ts). */
+  labelExtras?: LabelExtras | null
   /** The row's version (every state move bumps it): part of a keyed step's intent, so a new label never replays an old answer. */
   version?: number | null
   pickedByName?: string | null
@@ -64,6 +68,8 @@ export interface Rate {
   priceEur: number
   /** The price's currency (B adds it to the rates read); missing → EUR, as the rates read sends today. */
   currencyCode?: string
+  /** Amazon Buy Shipping: what Amazon says of its protection for this offer; missing = it said nothing. */
+  protection?: { protected: boolean; lateRisk: boolean }
 }
 
 /** The rates read of one parcel: still reading, read (maybe none), or it failed. */
@@ -93,6 +99,8 @@ export function parcelList(o: OutboundOrder): NumberedParcel[] {
 export function chosenRateIndex(p: Pick<ParcelShipment, 'carrierCode' | 'serviceCode' | 'serviceName'>, rates: readonly Rate[]): { index: number; named: boolean } {
   const own = (r: Rate) => r.source === p.carrierCode
   let i = p.serviceCode ? rates.findIndex((r) => own(r) && r.serviceCode === p.serviceCode) : -1
+  // A shipping rule keeps the service by its name, not by the carrier's number (as the server reads it: chosenServiceRate).
+  if (i < 0 && p.serviceCode) i = rates.findIndex((r) => own(r) && r.serviceName.trim() === p.serviceCode!.trim())
   if (i < 0 && p.serviceName) i = rates.findIndex((r) => own(r) && r.serviceName === p.serviceName)
   return i >= 0 ? { index: i, named: true } : { index: 0, named: false }
 }
@@ -102,7 +110,7 @@ export const kgWords = (g: number) => `${(g / 1000).toLocaleString('en-GB', { mi
 const cm = (v: number | string | null | undefined) => (v == null || v === '' ? null : Number(v))
 
 export function weightWords(p: Pick<ParcelShipment, 'weightGrams'>): string {
-  return p.weightGrams ? kgWords(p.weightGrams) : 'Not weighed (rates use 1.5 kg)'
+  return p.weightGrams ? kgWords(p.weightGrams) : 'Not weighed yet'
 }
 
 export function sizeWords(p: Pick<ParcelShipment, 'lengthCm' | 'widthCm' | 'heightCm'>): string {
@@ -129,10 +137,9 @@ export function peopleWords(p: Pick<ParcelShipment, 'pickedByName' | 'packedByNa
 export function uploadWords(p: ParcelShipment, channel: string): { tone: Tone; word: string; hint: string } {
   if (p.trackingPushError) return { tone: 'danger', word: 'Upload failed', hint: p.trackingPushError }
   if (p.trackingPushedAt) return { tone: 'success', word: 'Uploaded', hint: `${channel} has the tracking` }
-  if (gone(p)) return { tone: 'info', word: 'Upload pending', hint: 'Queued; the paced job sends it' }
+  if (gone(p)) return { tone: 'info', word: 'Upload pending', hint: 'Nexus sends it in the next few minutes' }
   return { tone: 'neutral', word: 'Not sent yet', hint: `Sent to ${channel} when the parcel is marked shipped` }
 }
-
 
 export interface ParcelLine { key: string; title: string; sku: string; variant: string | null; image: string | null; qty: number; shipmentItemId: string | null }
 
@@ -287,7 +294,7 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
     carrier,
     carrierHint,
     tracking: p.trackingNumber || '—',
-    trackingHint: p.trackingNumber ? (manual ? 'Typed by hand' : 'From the label') : manual ? 'Enter it below' : 'Comes with the label',
+    trackingHint: p.trackingNumber ? (manual ? 'Typed by hand' : 'From the label') : manual ? (gone(p) ? 'It left without one: type it below' : 'Enter it below') : 'Comes with the label',
     cost,
     costHint,
     weight: weightWords(p),
@@ -309,8 +316,8 @@ export function parcelView(o: OutboundOrder & { items: readonly OrderLineItem[] 
     voidInSellerCentral: p.status === 'LABEL_PRINTED' && p.carrierCode === 'AMAZON_BUY_SHIPPING' && !p.carrierShipmentId,
     voidRule: manual ? 'No label was bought: Mark shipped sends the tracking you typed.'
       : p.carrierCode === 'AMAZON_BUY_SHIPPING'
-        ? 'Void before the carrier collects it: Amazon refunds a Buy Shipping label voided before pickup. Exact void deadline per label: coming later.'
-        : 'Void before the carrier collects it: Sendcloud cancels the label when the carrier allows it. Exact void deadline per label: coming later.',
+        ? 'Void before the carrier collects it: Amazon refunds a Buy Shipping label voided before pickup.'
+        : 'Void before the carrier collects it: Sendcloud cancels the label when the carrier allows it.',
     gone: gone(p),
     held: held ? (p.heldReason || 'held from the order') : null,
   }
@@ -322,9 +329,20 @@ export function rateCards(rates: readonly Rate[], chosen: number, own: { index: 
     const badges: Array<{ tone: Tone; word: string }> = []
     if (i === 0) badges.push({ tone: 'success', word: 'Cheapest' })
     if (own.named && i === own.index) badges.push({ tone: 'info', word: 'On the parcel' })
+    if (r.protection?.protected) badges.push({ tone: 'info', word: 'Protected' })
+    if (r.protection?.lateRisk) badges.push({ tone: 'warning', word: 'Late delivery risk' })
     return { key: rateKey(r), service: r.serviceName, via: `${SOURCE_WORD[r.source] ?? r.source} · ${r.carrier}`,
       price: moneyWords(r.priceEur, r.currencyCode ?? 'EUR'), badges, checked: i === chosen, aria: `${r.serviceName}, ${moneyWords(r.priceEur, r.currencyCode ?? 'EUR')}` }
   })
+}
+
+/** The button of a parcel that gets no label from Nexus. */
+export const OWN_COURIER = 'I use my own courier'
+/** What was done with a typed number. After the parcel left it goes to the channel at once; before, with "Mark shipped". */
+export function trackingSaved(body: { upload?: { queued: boolean; reason?: string } } | null, number: string, channel: string, left: boolean): { tone: 'success' | 'warning'; title: string; desc: string } {
+  if (!left) return { tone: 'success', title: 'Tracking saved', desc: `${number}. Mark the parcel shipped to send it to ${channel}.` }
+  return body?.upload?.queued === false ? { tone: 'warning', title: `Saved, but ${channel} does not hear it`, desc: `${number}: ${body.upload.reason ?? 'no message was made'}.` }
+    : { tone: 'success', title: 'Tracking saved', desc: `${number}. ${channel} hears it in the next few minutes.` }
 }
 
 /** The PATCH /shipments/:id/service body for a picked rate (the parcel's carrier is the rate's source). */
@@ -382,9 +400,21 @@ export function parcelEvents(p: ParcelShipment, channel: string, now: number = D
   const when = (iso: string | null | undefined) => { const w = whenWords(iso, { now }); return w === NO_TIME ? null : w }
   const shipped: Step = { key: 'shipped', label: 'Marked shipped', tone: 'success', when: when(p.shippedAt), detail: `Tracking queued for ${channel}` }
   // No scan yet: the board's two steps (shipped, then the wait). Scans: newest first, shipped last.
-  if (!scans.length) return [shipped, { key: 'wait', label: 'Waiting for the first carrier scan', tone: 'neutral', at: null, detail: 'Up to 50 scans are shown, newest first' }] as Step[]
+  if (!scans.length) return [shipped, { key: 'wait', label: 'Waiting for the first carrier scan', tone: 'neutral', at: null }] as Step[]
   return [...scans.map((e): Step => ({ key: e.id, label: e.description || e.code || 'Carrier scan', tone: 'info', when: when(e.occurredAt), detail: e.location ?? undefined })), shipped]
 }
 
 /** R12 (lead ruling 12-11): the words under "—" when no label cost is stored (Shipments says the same). */
 export const NO_COST = 'No cost stored'
+
+const by = (x: LabelExtras): string => (x.rule ? `The rule “${x.rule}”` : 'A shipping rule')
+/** Under the prices of a parcel: what its rule asks the carrier for, and that only Amazon's labels get it. Null = nothing. */
+export function extrasNote(x: LabelExtras | null | undefined): string | null {
+  const asks = [x?.signature && 'a signature', x?.insuredCents && `insurance up to ${moneyWords(x.insuredCents / 100, 'EUR', { decimals: 'auto' })}`].filter(Boolean)
+  return x && asks.length ? `${by(x)} asks for ${asks.join(' and ')}. The Amazon Buy Shipping prices include it. A Sendcloud label does not get it.` : null
+}
+/** At the pack station: which box and which words the rule wants on the parcel. Null = nothing. */
+export function packNote(x: LabelExtras | null | undefined): string | null {
+  const asks = [x?.pack && `Pack it in “${x.pack}”`, x?.note && `put “${x.note}” on it`].filter(Boolean).join(' and ')
+  return x && asks ? `${asks.charAt(0).toUpperCase()}${asks.slice(1)}. ${by(x)} says so.` : null
+}

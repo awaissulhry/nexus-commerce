@@ -34,6 +34,8 @@ const h = vi.hoisted(() => ({
   approvals: new Map<string, { status: string; decidedBy: string | null }>(),
   native: new Map<string, string[]>(),
   // AB-15 — the kill switch and the holds after an auto-undo, stood in (brain/lever-holds.ts moneyHolds).
+  /** Campaigns whose budget a person just changed: it waits to be sent. */
+  personsWait: new Set<string>(),
   budgetHeld: new Map<string, string>(),
   capHeld: new Map<string, string>(),
 }))
@@ -65,6 +67,7 @@ vi.mock('../../../db.js', () => ({
 }))
 vi.mock('../../../utils/logger.js', () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 vi.mock('../ads-mutation.service.js', () => ({
+  PERSONS_TURN: 'not sent: a person has the turn', givesWayFor: vi.fn(async (_by: object, _type: string, ids: string[]) => new Set(ids.filter((id) => h.personsWait.has(id)))),
   updateCampaignWithSync: vi.fn(async (a: Record<string, unknown>) => { h.budgetWrites.push(a); return h.budgetOutcome(String(a.campaignId)) }),
 }))
 vi.mock('../ads-portfolio.service.js', () => ({ updatePortfolioById: vi.fn(async (a: Record<string, unknown>) => { h.capWrites.push(a); return { ok: true, mode: 'live' } }) }))
@@ -129,7 +132,7 @@ const auto = (posture: 'auto' | 'suggest' | 'stopped' = 'auto', perTick: number 
 beforeEach(() => {
   h.budgetWrites = []; h.capWrites = []; h.asks = []; h.askOutcome = null
   h.claims.clear(); h.approvals.clear()
-  h.budgetHeld = new Map(); h.capHeld = new Map()
+  h.budgetHeld = new Map(); h.capHeld = new Map(); h.personsWait = new Set()
   h.budgetOutcome = () => ({ ok: true, outboundQueueId: 'q', actionLogId: 'l', bidHistoryIds: [], error: null })
   vi.unstubAllEnvs()
 })
@@ -221,6 +224,23 @@ describe('AB-8 — the writes', () => {
     expect(out).toMatchObject({ mode: 'SHADOW', campaigns: [], portfolios: [] })
     expect([h.budgetWrites, h.capWrites, h.asks]).toEqual([[], [], []])
     expect(moneyActionsWords(out)).toBe('')
+  })
+
+  it('AUTO: the day is one split — while a cut of it waits for a person\'s change no campaign is raised; next run both', async () => {
+    const f = facts(AUTO), p = planOf(f)
+    Object.assign(p.campaigns[1], { action: 'raise', stepCents: 2_000 }) // c1 is cut to €10.50, c2 raised to €20.00
+    const run = () => { h.budgetWrites = []; return runMoneyActions(p, f, { runId: 'bm-1', live: true, guard: async () => auto() }) }
+    const asked = () => h.budgetWrites.map((w) => w.campaignId)
+    h.personsWait = new Set(['c1'])
+    const waits = await run()
+    expect(asked()).toEqual(['c1', 'c3', 'c4'])
+    expect(waits.campaigns.find((c) => c.campaignId === 'c2')).toMatchObject({ sent: 'waiting', reason: expect.stringContaining('a person has the turn') })
+    // The person's change came between the question and the write: the same.
+    h.personsWait = new Set(); h.budgetOutcome = (id) => (id === 'c1' ? { ok: false, error: 'not sent: a person has the turn' } : { ok: true, outboundQueueId: 'q', actionLogId: 'l', bidHistoryIds: [], error: null })
+    await run(); expect(asked()).toEqual(['c1', 'c3', 'c4'])
+    // One that a person holds for another reason than a cut, or none: as before.
+    h.budgetOutcome = () => ({ ok: true, outboundQueueId: 'q', actionLogId: 'l', bidHistoryIds: [], error: null })
+    h.personsWait = new Set(['c2']); await run(); expect(asked()).toEqual(['c1', 'c2', 'c3', 'c4'])
   })
 
   it('AUTO: every budget written as the brain with its evidence, the gate asked first; the cap through the portfolio path', async () => {

@@ -15,8 +15,8 @@ function rules(css: string, selector: string) {
 }
 
 describe('Team & Access fits a phone', () => {
-  it('the page is one column as wide as the page and never wider', () => {
-    expect(rules(read('../../profiles/profiles.css'), '.business-profiles')).toMatch(/grid-template-columns: minmax\(0, 1fr\);/)
+  it('Shared products is one column as wide as the page and never wider', () => {
+    expect(rules(read('../sharing/sharing.css'), '.shared-products')).toMatch(/grid-template-columns: minmax\(0, 1fr\);/)
   })
 
   it('a card head breaks a long word at the card edge, and at phone width puts its action under the text', () => {

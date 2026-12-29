@@ -30,6 +30,7 @@ export type EbayTopicAction =
   | 'listing_changed'
   | 'account_deletion'
   | 'authorization_revoked'
+  | 'message_received'
 
 /** How the action was decided — worth recording, because two of these are weak. */
 export type EbayTopicVia = 'topic' | 'legacy_alias' | 'payload_shape' | 'none'
@@ -43,6 +44,7 @@ const TOPIC_ROUTES: Record<string, EbayTopicAction> = {
   MARKETPLACE_ACCOUNT_DELETION: 'account_deletion',
   AUTHORIZATION_REVOCATION: 'authorization_revoked',
   ORDER_CONFIRMATION: 'order_created',
+  NEW_MESSAGE: 'message_received',
 }
 
 /**

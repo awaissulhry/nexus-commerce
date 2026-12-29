@@ -1,10 +1,11 @@
 'use client'
 import { when } from '@/design-system/grid/renderers/format'
 import { useEffect, useState } from 'react'
-import { Button, Input } from '@/design-system/primitives'
+import { Button, Input, Pill } from '@/design-system/primitives'
 import { Banner, Card, Disclosure, Field, Listbox, Pagination } from '@/design-system/components'
 import { DataGrid } from '@/design-system/grid/datagrid'
 import type { SourcePreset } from './sourceMapping'
+import { importState } from './reviewText'
 import { transferApi } from './transferApi'
 import styles from './transfer.module.css'
 
@@ -27,7 +28,7 @@ export function SourcesPanel({ onJob }: { onJob: (id: string) => void }) {
   return <div className={styles.stack}>
     {error && <Banner tone="danger">{error}</Banner>}
     <Card header={<h2>Saved incoming mappings</h2>} description="Reuse the same source columns and explicit ownership policy for uploads or recurring URL imports."><div className={styles.stack}>
-      <p>{presetTotal} saved source definitions · page {presetPage} of {Math.max(1, Math.ceil(presetTotal / 50))}</p>
+      <p>{presetTotal} saved {presetTotal === 1 ? 'mapping' : 'mappings'}</p>
       {presets.map(p => <Disclosure key={p.id} summary={p.name}><div className={styles.stack}>
         <p>SKU column: {p.columnMapping.skuColumn}. Shared data: {p.columnMapping.policy.shared}. Listing changes: {p.columnMapping.policy.overrides}.</p>
         <DataGrid ariaLabel={`Column destinations for ${p.name}`} columns={[
@@ -36,7 +37,7 @@ export function SourcesPanel({ onJob }: { onJob: (id: string) => void }) {
         ]} rows={p.columnMapping.bindings} rowKey={b => JSON.stringify(b)} size="sm" />
         {!p.enabled && <div><Button disabled={busy} onClick={() => run(async () => { await transferApi(`catalog-transfer/source/presets/${p.id}?version=${encodeURIComponent(p.updatedAt)}`, undefined, undefined, 'DELETE') })}>Delete mapping {p.name}</Button></div>}
       </div></Disclosure>)}
-      <Pagination page={presetPage} pageCount={Math.max(1, Math.ceil(presetTotal / 50))} onPage={setPresetPage} />
+      {presetTotal > 50 && <Pagination page={presetPage} pageCount={Math.ceil(presetTotal / 50)} onPage={setPresetPage} />}
       <Disclosure summary="Create a URL import schedule"><div className={styles.stack}>
         <div className={styles.fields}>
           <Field label="Source mapping for schedule"><Listbox options={presets.map(p => ({ value: p.id, label: p.name }))} value={presetId} onChange={setPresetId} disabled={busy} width="100%" /></Field>
@@ -53,7 +54,7 @@ export function SourcesPanel({ onJob }: { onJob: (id: string) => void }) {
       </div></Disclosure>
     </div></Card>
     <Card header={<h2>Scheduled sources</h2>}><div className={styles.stack}>
-      {schedules.length ? schedules.map(s => <Disclosure key={s.id} summary={`${s.name} · ${s.enabled ? 'Enabled' : 'Paused'} · ${s.lastStatus ?? 'No runs yet'}`}><div className={styles.stack}>
+      {schedules.length ? schedules.map(s => <Disclosure key={s.id} summary={`${s.name} · ${s.enabled ? 'Enabled' : 'Paused'} · ${s.lastStatus ? importState(s.lastStatus).words : 'No runs yet'}`}><div className={styles.stack}>
         <p className={styles.wrap}>{s.sourceUrl} · {s.cronExpression} · Next run: {s.nextRunAt ? new Date(s.nextRunAt).toLocaleString() : 'None'}</p>
         {s.lastError && <Banner tone="danger">{s.lastError}</Banner>}
         <div className={styles.actions}>
@@ -64,13 +65,13 @@ export function SourcesPanel({ onJob }: { onJob: (id: string) => void }) {
       </div></Disclosure>) : <p>No URL schedules configured.</p>}
     </div></Card>
     <Card header={<h2>Import history</h2>}><div className={styles.stack}>
-      <p>{total} imports · page {page} of {Math.max(1, Math.ceil(total / 50))}</p>
+      <p>{total} {total === 1 ? 'import' : 'imports'}</p>
       <DataGrid ariaLabel="Import history" columns={[
-        { key: 'name', label: 'Source', render: j => j.jobName }, { key: 'state', label: 'State', render: j => j.status },
+        { key: 'name', label: 'Source', render: j => j.jobName }, { key: 'state', label: 'State', width: 200, render: j => <Pill tone={importState(j.status).tone}>{importState(j.status).words}</Pill> },
         { key: 'records', label: 'Records', render: j => j.totalRows }, { key: 'date', label: 'Created', render: j => when(j.createdAt) },
         { key: 'open', label: 'Review', render: j => j.targetEntity === 'catalog-transfer-v2' ? <Button size="sm" onClick={() => onJob(j.id)}>Open import</Button> : <span>Legacy history · upload again for a versioned review</span> },
       ]} rows={history} rowKey={j => j.id} size="sm" />
-      <Pagination page={page} pageCount={Math.max(1, Math.ceil(total / 50))} onPage={setPage} />
+      {total > 50 && <Pagination page={page} pageCount={Math.ceil(total / 50)} onPage={setPage} />}
     </div></Card>
   </div>
 }

@@ -7,8 +7,7 @@
  *   Warehouse   the one the page shows (else the only one; with several on All the person chooses), a select when there
  *               is a choice; one that leaves the read is said (warehouseGoneWords) and Create is held — never another one
  *   Groups      "One line each: labels first" (Pick to pile) · "Several lines: pick by order" (Pick by order), each with
- *               its tick, count, units, why, and its shipments. The first group holds "Buy + print labels for the batch"
- *               (Coming later, as drawn) and the link to Shipments, where bulk Buy labels exists.
+ *               its tick, count, units, why, and its shipments. Labels are bought from the batch once it is picked.
  *   Footer      "Shipments already in an open batch are left out." · Cancel · Create n batches (held with its reason)
  *
  * The groups are the free To pick shipments of the warehouse, frozen when the dialog opens (batchDetailModel.keepShapes):
@@ -21,20 +20,18 @@
  * group leaves the dialog; a group that was not made says why in the dialog.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Printer, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Checkbox, Select } from '@/design-system/primitives'
 import { commandKeyFor } from '@/lib/command-key'
-import Link from '@/lib/workspaces/Link'
-import { outboundHref } from '../_lib/outboundRoutes'
 import { createPickBatch } from './batchApi'
 import {
-  BUY_LABELS_LATER, SHAPES_REREAD_WORDS, SHAPE_DEFS, freezeShape, frozenStartWarehouse, keepShapes, openWithFrozen, settleFrozen, shapeCountWords, shapeGroups,
+  SHAPES_REREAD_WORDS, SHAPE_DEFS, freezeShape, frozenStartWarehouse, keepShapes, openWithFrozen, settleFrozen, shapeAsks, shapeCountWords, shapeGroups,
   shapeKeyFor, shapeStartWarehouse, shapesUndecided, thawShape, shapeSubtitle, shapeView,
   type FrozenShapes, type ShapeGroups, type ShapeId,
 } from './batchDetailModel'
 import { UNSURE_TITLE, batchWarehouses, createOutcome, leftWords, notCreatedWords, warehouseGoneWords, type BatchWarehouse, type CreateOutcome, type PickBatchRow } from './batchModel'
-import { isTruncated, type PickListAnswer } from './pickModel'
+import { isTruncated, shipmentWord, type PickListAnswer } from './pickModel'
 import s from './batch.module.css'
 
 /** The order lines a shape card shows before its list scrolls (the CSS height is the same number of lines). */
@@ -126,6 +123,7 @@ export function ShapeBatchesModal({ open, onClose, toPick, pageWarehouse, canCre
 
   const view = shapeView(groups, on, { canCreate, busy, warehouseGone: gone, noWarehouse: !chosen, rereading: undecided })
   const leftNotice = leftWords(left)
+  const asks = useMemo(() => (open ? shapeAsks(toPick, warehouse) : []), [open, toPick, warehouse])
 
   async function readAgain() {
     if (reading) return
@@ -196,6 +194,12 @@ export function ShapeBatchesModal({ open, onClose, toPick, pageWarehouse, canCre
       <div className={s.form}>
         {madeNote && <Banner tone="success" title={madeNote} />}
         {leftNotice && <Banner tone="info" title={leftNotice} />}
+        {asks.length > 0 && (
+          <Banner tone="info" title={`${shipmentWord(asks.length)} ${asks.length === 1 ? 'waits' : 'wait'} for you first and ${asks.length === 1 ? 'is' : 'are'} in no group`}>
+            {asks.map((x) => <div key={x.id}>{x.ref} · {x.why}</div>)}
+            <div>To pick {asks.length === 1 ? 'it' : 'one'} all the same, tick it in New batch.</div>
+          </Banner>
+        )}
         {(hold.single || hold.multi) && (
           <Banner tone="warning" title={UNSURE_TITLE}>
             <span>{undecided ? FROZEN_WAITING : FROZEN_DECIDED}</span>{' '}
@@ -236,14 +240,6 @@ export function ShapeBatchesModal({ open, onClose, toPick, pageWarehouse, canCre
                   {list.map((x) => <li key={x.shipmentId} title={`${x.orderRef} · ${x.words}`}><span className={s.mono}>{x.orderRef}</span> · {x.words}</li>)}
                 </ul>
                 {list.length > SHAPE_LIST_LINES && <span className={s.muted}>{`${list.length - SHAPE_LIST_LINES} more below · scroll the list`}</span>}
-                {def.id === 'single' && (
-                  <>
-                    <Button size="sm" heldReason={BUY_LABELS_LATER} className={s.start}><Printer size={13} aria-hidden /> Buy + print labels for the batch</Button>
-                    <Button asChild size="sm" variant="link" className={s.start}>
-                      <Link href={outboundHref('shipments')}>After picking: bulk Buy labels in Shipments</Link>
-                    </Button>
-                  </>
-                )}
               </section>
             )
           })}

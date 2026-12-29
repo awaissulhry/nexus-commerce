@@ -48,13 +48,16 @@ export { dateWords } from './FilterBarLabels'
  * person's language (`FilterBarLabels.ts`; left out, every word is as before). A multiselect may be searched by the page
  * (`onSearch`: a list too long to read at once); a range may say its bounds in the page's own words (`format`, an amount)
  * and put a class on its boxes (`inputClassName`).
+ *
+ * 2026-12-24 (the ads pages' "Where" bar): `headEnd` keeps a control in the panel's head, open or closed; an option's
+ * `count` may be words ("€1,240").
  */
 
 export interface FilterBarOption {
   value: string
   label: string
-  /** Optional facet count — rendered muted after the label. */
-  count?: number
+  /** Optional facet count, drawn muted at the row's end. It may be words: an amount in its own currency ("€1,240"). */
+  count?: number | string
   /** The words the in-popover search matches. Default: `label`. */
   searchText?: string
   /** A short form a chip shows (`sort`: "Ship by ↑" for "Ship by, soonest first"). Default: `label`. */
@@ -193,6 +196,8 @@ export interface FilterBarProps {
   /** Controlled open state, for a page that remembers it per person (with `onOpenChange`). */
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /** `panel` only: a control that stays in the head, open or closed (`FilterPanel headEnd`). */
+  headEnd?: ReactNode
   /** `panel` and `inline`: the bar's own words in the person's language; a word left out stays English. */
   labels?: Partial<FilterBarLabels>
 }
@@ -508,7 +513,7 @@ function ChipsFilterBar({ dimensions, sort, more, onClear, activeCount }: Filter
 export function FilterBar(props: FilterBarProps) {
   if (props.layout === 'inline') return <InlineFilterBar {...props} />
   if (props.layout === 'chips') return <ChipsFilterBar {...props} />
-  const { title, dimensions, presets, onClear, activeCount, defaultOpen = true, open, onOpenChange, labels } = props
+  const { title, dimensions, presets, onClear, activeCount, defaultOpen = true, open, onOpenChange, headEnd, labels } = props
   const words = mergeLabels(FILTER_BAR_LABELS, labels)
   const on = filtersOn(dimensions)
   return (
@@ -518,6 +523,7 @@ export function FilterBar(props: FilterBarProps) {
       defaultOpen={defaultOpen}
       open={open}
       onOpenChange={onOpenChange}
+      headEnd={headEnd}
       summary={filterSummary(dimensions, labels)}
       summaryShort={on ? words.on(on) : undefined}
       onReset={onClear}

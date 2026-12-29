@@ -20,7 +20,7 @@
  * family page link. Every verdict, count and order is the API's. A chip opens the Listing window on its destination: a ▲
  * chip on its "On the channel" tab, every other on Readiness (live layer step 5).
  */
-import { Fragment, type ReactElement } from 'react'
+import { type ReactElement } from 'react'
 import { Circle, Contrast, ExternalLink, TriangleAlert } from 'lucide-react'
 import type { ReadinessDestination } from '@nexus/shared/listing-readiness'
 import type { MenuItemDef } from '@/design-system/components'
@@ -47,6 +47,7 @@ import {
   type ICellRendererParams,
 } from '@/design-system/grid'
 
+import { plainField, plainMessage } from './plainMessage'
 import styles from './readiness.module.css'
 import { chipGlyph, LIVE_COLUMN, onChannelWords, type ChipGlyph } from './liveMarks'
 import { CHANNEL_STATE_OPTIONS } from './liveFilters'
@@ -58,7 +59,7 @@ import {
   listingColumnsShown,
   marketsLabel,
   messageWords,
-  onChannelShown,
+  checkedShown, onChannelShown,
   pinnedWords,
   priceWords,
   qtyWords,
@@ -67,9 +68,9 @@ import {
   type ListingFacts,
   type PageScope,
 } from './listingColumns'
-import { chipAriaLabel, chipLines, chipText, nextStepPlace, orderedChips, plural, type PlacedChip } from './marketChips'
+import { cardChips, chipAriaLabel, chipLines, chipText, foldNotListed, nextStepPlace, orderedChips, type PlacedChip } from './marketChips'
 import { openDestination, openHeldReason, tabForChip, type ListingTab } from './listingDialogModel'
-import { MARKETS_FIXED_WIDTH } from './marketsWidth'
+import { MARKETS_MIN_WIDTH } from './marketsWidth'
 import { absoluteTime, relativeTime } from './relativeTime'
 import { canExpand, isFamilyRow, isMemberRow, isReadinessFooter, type ReadinessDataRow, type ReadinessGridRow } from './readinessRows'
 
@@ -110,43 +111,49 @@ const inBusiness = (href: string) => workspaceHref(browserWorkspaceId(), href)
 
 /* ── Product (the tree column) ──────────────────────────────────────────────────────────────────────────────────── */
 
-export function ReadinessTreeCell(p: CellParams) {
+/** `card`: on a phone's card the arrow and the number of variations are a button of their own under the product. */
+export function ReadinessTreeCell(p: CellParams & { card?: boolean }) {
   // Before any early return: the order of hooks is the same on every render.
   const expanded = useExpanded(p.node)
   const data = dataOf(p)
   if (!data) return null
   const ctx = contextOf(p)
-  const expandable = !ctx.flat() && canExpand(data)
-  const variants = isFamilyRow(data) ? data.variantCount : 0
+  const expandable = !p.card && !ctx.flat() && canExpand(data)
+  const variants = !p.card && isFamilyRow(data) ? data.variantCount : 0
   const name = data.name || data.sku
+  // A variation says its own words first: the names of one family start the same and were cut to the same letters.
+  const own = isMemberRow(data) && !data.isParentListing ? data.variant : null
   return (
     <IdentityCell
-      leading={expandable ? (
+      leading={p.card ? null : expandable ? (
         <ExpandButton expanded={expanded} onToggle={() => p.node.setExpanded(!expanded)} labels={['Expand variations', 'Collapse variations']} />
       ) : (
         <ExpandSlot />
       )}
       image={data.imageUrl}
       photoCount={data.photoCount}
-      title={name}
-      titleAttr={name}
+      title={own || name}
+      titleAttr={own ? `${own} · ${name}` : name}
       href={inBusiness(data.editorHref)}
-      openPill
+      openPill={!p.card}
       sub={
         <>
-          <SkuTag>{data.sku}</SkuTag>
-          {isMemberRow(data) && data.isParentListing && <Tag title="The parent product’s own listing">Parent listing</Tag>}
+          {/* The SKU is always whole: it is what a person looks for. */}
+          <span className={styles.skuWhole}><SkuTag>{data.sku}</SkuTag></span>
+          {isMemberRow(data) && data.isParentListing && <Tag title="The parent product’s own listing">{p.card ? 'Parent' : 'Parent listing'}</Tag>}
           {/* The count is the way to the family's own page, in a new tab so the place in this list is kept. */}
           {variants > 0 && (
             <Link
               className={styles.varCount}
+              // The cell keeps its parts whole; this one gives way first.
+              style={{ flex: '0 1 auto' }}
               href={ctx.familyHref(data.id)}
               target="_blank"
               rel="noopener noreferrer"
               title="Open this family as its own page (new tab)"
               onClick={(e) => e.stopPropagation()}
             >
-              {plural(variants, 'variation')} <ExternalLink size={10} aria-hidden />
+              <ExternalLink size={10} aria-hidden /> <span>{variants}</span> <span>{variants === 1 ? 'variation' : 'variations'}</span>
             </Link>
           )}
         </>
@@ -165,13 +172,16 @@ const GLYPH_ICON: Record<Exclude<ChipGlyph, 'dot' | 'none'>, ReactElement> = {
   problem: <TriangleAlert size={10} strokeWidth={2.5} aria-hidden />,
 }
 
-export function MarketChipsCell(p: CellParams) {
+export function MarketChipsCell(p: CellParams & { card?: boolean }) {
+  const density = useGridDensity()
   const data = dataOf(p)
   if (!data) return null
   const ctx = contextOf(p)
-  const chips = orderedChips(data.chips, ctx.destinations())
-  if (chips.length === 0) return <span className={styles.none}>No markets</span>
+  const all = orderedChips(data.chips, ctx.destinations())
+  if (all.length === 0) return <span className={styles.none}>No markets</span>
   const liveShown = ctx.liveShown()
+  // Compact rows: the markets where nothing is listed and nothing is wrong become one chip, so a row keeps two or three lines.
+  const { chips, folded } = density === 'compact' ? foldNotListed(all) : { chips: all, folded: [] }
   const pill = ({ chip, label, text }: PlacedChip) => {
     const sentence = chipAriaLabel(chip, label, ctx.destinationOf(chip.destinationKey).channel)
     const tone = readinessMeta(chip.state, 'scope').tone
@@ -191,19 +201,39 @@ export function MarketChipsCell(p: CellParams) {
       </Pill>
     )
   }
-  // One line per store ("Amazon", "eBay · motovento") with its markets; Shared and the market-less stores first.
+  if (p.card) {
+    const { shown, more } = cardChips(all, (key) => ctx.destinationOf(key).label)
+    return (
+      <div className={styles.markets} role="group" aria-label={`Markets for ${data.sku}`}>
+        {shown.map(pill)}
+        {more.length > 0 && (
+          <Pill tone="neutral" onClick={() => ctx.openListing(data, more[0].chip.destinationKey, { rowId: p.node.id ?? null })} title={`Also: ${more.map((c) => c.text).join(', ')}`}>
+            +{more.length} more
+          </Pill>
+        )}
+      </div>
+    )
+  }
+  // One group per store ("Amazon", "eBay · second shop") with its markets, and the groups follow each other on the line: two
+  // stores of one channel are told apart by their names, and a row stays low. Shared and the market-less stores first.
   return (
     <div className={styles.markets} role="group" aria-label={`Markets for ${data.sku}`}>
       {chipLines(chips, ctx.destinationOf).map((line) =>
         line.label === null ? (
-          <div key={line.key} className={styles.marketLine}>{line.items.map(pill)}</div>
+          <span key={line.key} className={styles.marketGroup}>{line.items.map(pill)}</span>
         ) : (
-          <Fragment key={line.key}>
+          <span key={line.key} className={styles.marketGroup}>
             {/* The chips' own sentences name the store; this is for the eye. */}
             <span className={styles.marketStore} aria-hidden>{line.label}</span>
-            <div className={styles.marketChips}>{line.items.map(pill)}</div>
-          </Fragment>
+            {line.items.map(pill)}
+          </span>
         ),
+      )}
+      {folded.length > 0 && (
+        <Pill tone="neutral" onClick={() => ctx.openListing(data, folded[0].destinationKey, { rowId: p.node.id ?? null })}
+          title={`Nothing is listed on ${folded.map((c) => ctx.destinationOf(c.destinationKey).label).join(', ')}`}>
+          {folded.length} not listed
+        </Pill>
       )}
     </div>
   )
@@ -213,12 +243,14 @@ export function MarketChipsCell(p: CellParams) {
 
 /** The row's listings on the channel: the states on one line, the problems under them. A dash: no live data here. */
 export function OnChannelCell(p: CellParams) {
+  const density = useGridDensity()
   const data = dataOf(p)
   if (!data) return null
   const words = onChannelWords(data.chips)
   if (!words) return <EmptyValue />
   return (
-    <div className={styles.onChannel} title={words.text}>
+    // A compact row has two lines: each part keeps one, the whole is the title.
+    <div className={styles.onChannel} data-density={density} title={words.text}>
       {words.states && <span className={styles.onChannelStates}>{words.states}</span>}
       {words.problems && <span className={styles.onChannelProblems}>{words.problems}</span>}
     </div>
@@ -321,11 +353,11 @@ export function NextStepCell(p: CellParams) {
   const place = nextStepPlace(step, contextOf(p).destinationOf(step.destinationKey).label)
   return (
     <div className={styles.step}>
-      <Link className={styles.stepLabel} href={inBusiness(step.href)} title={`Open ${step.label} for ${data.sku} in the studio`} onClick={(e) => e.stopPropagation()}>
-        {step.label}
+      <Link className={styles.stepLabel} href={inBusiness(step.href)} title={`Open ${plainField(step.label)} for ${data.sku} in the studio`} onClick={(e) => e.stopPropagation()}>
+        {plainField(step.label)}
       </Link>
       {/* Compact rows hold two lines; the message stays in the link's hover title there. */}
-      {density !== 'compact' && step.message && <span className={styles.stepMessage} title={step.message}>{step.message}</span>}
+      {density !== 'compact' && step.message && <span className={styles.stepMessage} title={plainMessage(step.message)}>{plainMessage(step.message)}</span>}
       <span className={styles.stepPlace}>{place}</span>
     </div>
   )
@@ -349,6 +381,14 @@ export function CheckedCell(p: CellParams) {
 export function ReadinessFamilyFooter(p: CellParams) {
   const data = p.data
   if (!isReadinessFooter(data)) return null
+  if (data.error) {
+    return (
+      <div className="nds-grid-famfoot" role="alert">
+        <span>The variations did not load: {data.error}</span>
+        <Button size="sm" onClick={() => p.api.refreshServerSide({ route: p.node.parent?.getRoute() ?? [data.parentId], purge: true })}>Try again</Button>
+      </div>
+    )
+  }
   const capped = data.total > data.shown
   return (
     <FamilyFooterFrame
@@ -369,7 +409,6 @@ export function ReadinessFamilyFooter(p: CellParams) {
 
 /** What the page's columns may do (step 4): which a header click sorts, which carry a filter. */
 export interface ReadinessColumnOptions {
-  fill?: boolean
   live?: boolean
   scope?: PageScope
   listingColumns?: readonly ListingColumn[]
@@ -383,8 +422,8 @@ export function readinessTreeColumn({ sortable = false }: { sortable?: boolean }
   return {
     headerName: 'Product',
     // Products' own minimum: the photo, the name and the SKU fit; Markets gets the rest of the width.
-    width: 320,
-    minWidth: 280,
+    width: 330,
+    minWidth: 260,
     pinned: 'left',
     lockPinned: true,
     lockPosition: 'left',
@@ -402,7 +441,7 @@ export function readinessTreeColumn({ sortable = false }: { sortable?: boolean }
  * person without `listings.view`, sees the page as it was).
  */
 export function readinessColumns(ctx: ReadinessGridContext, options: ReadinessColumnOptions = {}): ColDef<ReadinessGridRow>[] {
-  const { fill = true, live = false, scope = 'all', listingColumns = [], sortable = new Set<string>(), filterable = false, channel = null } = options
+  const { live = false, scope = 'all', listingColumns = [], sortable = new Set<string>(), filterable = false, channel = null } = options
   const row = (v: { data?: ReadinessGridRow }) => (v.data && !isReadinessFooter(v.data) ? v.data : null)
   // A header click sorts on the server (`SORT_OF_COLUMN`); Next step's first click is the most problems.
   const sorting = (colId: string): Partial<ColDef<ReadinessGridRow>> => (sortable.has(colId)
@@ -410,11 +449,13 @@ export function readinessColumns(ctx: ReadinessGridContext, options: ReadinessCo
   const onChannel: ColDef<ReadinessGridRow>[] = live ? [{
     colId: LIVE_COLUMN,
     headerName: 'On the channel',
-    width: 210,
-    minWidth: 170,
+    width: 148,
+    minWidth: 130,
     sortable: false,
     // A market page's Status says it per listing: there it starts hidden (Customise brings it back).
     ...(onChannelShown(scope) ? {} : { initialHide: true }),
+    // Its words may need more lines than the chips beside them (a store page): the row grows, no line runs into the next row.
+    autoHeight: true,
     cellClass: 'nds-ag-cell',
     valueGetter: (v) => { const d = row(v); return d ? onChannelWords(d.chips)?.text ?? null : null },
     cellRenderer: OnChannelCell,
@@ -424,9 +465,9 @@ export function readinessColumns(ctx: ReadinessGridContext, options: ReadinessCo
     {
       colId: 'markets',
       headerName: marketsLabel(scope),
-      // Fills the free width, or a fixed width where there is none (`marketsWidth.ts`).
-      ...(fill ? { flex: 1 } : { width: MARKETS_FIXED_WIDTH }),
-      minWidth: 320,
+      // The page gives it the room the others leave (`marketsWidth.ts`).
+      width: MARKETS_MIN_WIDTH[scope],
+      minWidth: MARKETS_MIN_WIDTH[scope],
       ...sorting('markets'),
       // Chips wrap; the row grows past its density height only when they need the room (AG takes the larger).
       autoHeight: true,
@@ -442,8 +483,9 @@ export function readinessColumns(ctx: ReadinessGridContext, options: ReadinessCo
     {
       colId: 'nextStep',
       headerName: 'Next step',
-      width: 260,
-      minWidth: 220,
+      // One store has few markets: the room goes to the words of the step.
+      width: scope === 'all' ? 178 : scope === 'market' ? 196 : 240,
+      minWidth: 160,
       ...sorting('nextStep'),
       cellClass: 'nds-ag-cell',
       valueGetter: (v) => row(v)?.nextStep?.label ?? null,
@@ -452,7 +494,8 @@ export function readinessColumns(ctx: ReadinessGridContext, options: ReadinessCo
     {
       colId: 'checked',
       headerName: 'Checked',
-      width: 120,
+      width: 104,
+      ...(checkedShown(scope, live) ? {} : { initialHide: true }),
       ...sorting('checked'),
       cellClass: 'nds-ag-cell',
       valueGetter: (v) => row(v)?.computedAt ?? null,
@@ -484,6 +527,7 @@ export function readinessColumns(ctx: ReadinessGridContext, options: ReadinessCo
         items: (data) => (isReadinessFooter(data) ? [] : ctx.rowMenu(data, null)),
         menuLabel: (data) => (isReadinessFooter(data) ? 'More actions' : `More actions for ${data.sku}`),
       }),
+      headerName: 'Actions',
       sortable: false,
     },
   ]
@@ -505,13 +549,13 @@ function listingColumnDefs(ctx: ReadinessGridContext, o: { scope: PageScope; col
   const defs: Record<ListingColumn, ColDef<ReadinessGridRow>> = {
     status: { ...base('status', 132), valueGetter: (v) => { const f = facts(v); return f ? statusWords(f).label : null }, cellRenderer: ListingStatusCell,
       ...filter(gridFilterDef('set', { options: CHANNEL_STATE_OPTIONS.map((c) => ({ value: c.value, label: c.label })) })) },
-    price: { ...base('price', 190), ...numericColumn, valueGetter: (v) => { const f = facts(v); return f ? priceWords(f) : null },
+    price: { ...base('price', 176), ...numericColumn, valueGetter: (v) => { const f = facts(v); return f ? priceWords(f) : null },
       cellRenderer: ListingPriceCell, ...filter(gridFilterDef('number')) },
-    qty: { ...base('qty', 120), ...numericColumn, valueGetter: (v) => facts(v)?.qty?.min ?? null, cellRenderer: ListingQtyCell,
+    qty: { ...base('qty', 108), ...numericColumn, valueGetter: (v) => facts(v)?.qty?.min ?? null, cellRenderer: ListingQtyCell,
       ...filter(gridFilterDef('number')) },
-    channelId: { ...base('channelId', 150), valueGetter: (v) => facts(v)?.externalId ?? null, cellRenderer: ListingChannelIdCell, ...filter(gridFilterDef('text')) },
-    lastPush: { ...base('lastPush', 150), valueGetter: (v) => { const f = facts(v); return f ? lastPushMeta(f.push)?.label ?? null : null }, cellRenderer: ListingLastPushCell },
-    synced: { ...base('synced', 120), valueGetter: (v) => facts(v)?.syncedOldest ?? null, cellRenderer: ListingSyncedCell },
+    channelId: { ...base('channelId', 134), valueGetter: (v) => facts(v)?.externalId ?? null, cellRenderer: ListingChannelIdCell, ...filter(gridFilterDef('text')) },
+    lastPush: { ...base('lastPush', 134), valueGetter: (v) => { const f = facts(v); return f ? lastPushMeta(f.push)?.label ?? null : null }, cellRenderer: ListingLastPushCell },
+    synced: { ...base('synced', 104), valueGetter: (v) => facts(v)?.syncedOldest ?? null, cellRenderer: ListingSyncedCell },
     messages: { ...base('messages', 170), ...numericColumn, valueGetter: (v) => { const f = facts(v); return f ? messageWords(f).total : null }, cellRenderer: ListingMessagesCell },
   }
   return o.columns.map((column) => defs[column])

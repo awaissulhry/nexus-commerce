@@ -194,6 +194,11 @@ describe('W4-4 — the kit: what a person\'s approval sends, what a run by rule 
     // The campaign's own guardrail, when it is the lower one.
     expect(bidStepOf({ currentCents: 45, wantedCents: 200, dynamicBidding: { maxBidChangePct: 10 }, strategy: strategy(20), label: '"race jacket"', currency: 'EUR' }).past?.reason)
       .toBe('"race jacket" moves 344.44 % (EUR 0.45 → EUR 2.00), more than the largest bid change 10 % (the campaign\'s own max-change guardrail); run by the business\'s rule instead it moves only to EUR 0.50')
+    // Held low by a stop: a person's change is counted from the bid that comes back, a run by rule from the bid in force.
+    expect(bidStepOf({ currentCents: 9, normalCents: 35, wantedCents: 8, dynamicBidding: null, strategy: strategy(20), label: '"race jacket"', currency: 'EUR' })).toMatchObject({
+      personCents: 8, ruleCents: 8, past: { reason: expect.stringMatching(/^"race jacket" moves 77\.14 % \(EUR 0\.35 → EUR 0\.08\), more than the largest bid change 20 %/) },
+    })
+    expect(bidStepOf({ currentCents: 60, normalCents: 50, wantedCents: 55, dynamicBidding: null, strategy: strategy(20), label: '"x"', currency: 'EUR' }).past).toBeNull()
     // A step that ends on the band's edge anyway writes the bid asked for: nothing to warn about.
     const band = { ...strategy(30), maxBidCents: { value: 50, source: { level: 'market', label: 'Test market (IT)', version: 1 } as never } }
     expect(bidStepOf({ currentCents: 80, wantedCents: 50, dynamicBidding: null, strategy: band, label: '"x"', currency: 'EUR' })).toMatchObject({ personCents: 50, ruleCents: 50, past: null })

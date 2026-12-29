@@ -61,6 +61,17 @@ export interface PreviewContext {
    * unchecked). Absent (the page's own fixture preview) = the cell facts alone, as before.
    */
   amazonFulfilment?: (rowId: string, coordinateKey: CoordinateKey) => AmazonFulfilmentFacts | null | undefined
+  /**
+   * Why the price door would refuse `price` for this row on this coordinate — the product's own floor and ceiling — or
+   * null. Given by the server, so the preview skips the line and says why, instead of promising a change that Apply
+   * refuses. Absent (the page's fixture preview) = the door alone decides, as before.
+   */
+  priceRefusal?: (rowId: string, coordinateKey: CoordinateKey, price: number) => string | null
+  /**
+   * What the price door would ASK about `price` here, or null: a floor or a ceiling typed in other money than this market's, worked out
+   * with the rate of today. The line says it, a notice counts them, and Apply is the yes.
+   */
+  priceAsk?: (rowId: string, coordinateKey: CoordinateKey, price: number) => string | null
 }
 
 /** What the server read for one Amazon set-fulfilment target, fresh, before anything is sent. */
@@ -235,6 +246,7 @@ export const PREVIEW_WORDS = {
   noStockHere: MATRIX_COPY.sourceNone,
   formulaPrice: 'A formula sets this price — edit the formula instead',
   priceAboveZero: 'A price must be more than 0',
+  limitsAsk: (count: number) => `${count === 1 ? '1 price is' : `${count} prices are`} under your floor or over your ceiling, worked out with the rate of today. Apply writes ${count === 1 ? 'it' : 'them'} all the same.`,
   noPriceToChange: 'No price to change',
   noSourcePrice: 'No price on the market you copy from',
   marketCurrency: (currency: string) => `This market sells in ${currency}`,
@@ -495,6 +507,8 @@ export function previewVerb(read: MatrixRead, req: MatrixVerbRequest, ctx: Previ
   const changes: VerbChange[] = []
   const refusals: VerbRefusal[] = []
   const notices = new Set<string>()
+  /** Prices that a floor or a ceiling in other money asks about. */
+  let asked = 0
   const seen = new Set<string>()
   /** Amazon Business: a new B2B price (or quantity discount) 30 % or more below the normal price on some line. */
   let deepBusinessCut = false
@@ -545,7 +559,11 @@ export function previewVerb(read: MatrixRead, req: MatrixVerbRequest, ctx: Previ
         /* Every channel refuses a price of 0, and the door refuses it (above 0): refused here, before Apply. */
         if (to == null || !Number.isFinite(to) || to <= 0) { refuse(row, key, 'not-applicable', PREVIEW_WORDS.priceAboveZero); break }
         if (to === cells.price.value) break
-        const note = cells.price.source === 'master' ? PREVIEW_WORDS.ownPrice : undefined
+        const outside = ctx.priceRefusal?.(row.id, key, to)
+        if (outside) { refuse(row, key, 'not-applicable', outside); break }
+        const ask = ctx.priceAsk?.(row.id, key, to)
+        if (ask) asked++
+        const note = [ask, cells.price.source === 'master' ? PREVIEW_WORDS.ownPrice : null].filter(Boolean).join(' ') || undefined
         changes.push({ rowId: row.id, sku: row.sku, coordinateKey: key, cell: 'price', from: cells.price.value, to, fromLabel: cur, toLabel: money(to, coord.currency), note })
         break
       }
@@ -708,6 +726,7 @@ export function previewVerb(read: MatrixRead, req: MatrixVerbRequest, ctx: Previ
   const amazonFulfilment = req.params.verb === 'set-fulfilment' && changes.some((c) => read.coordinates.find((x) => x.key === c.coordinateKey)?.channel === 'AMAZON')
   const confirm: VerbPreview['confirm'] = amazonFulfilment || big ? 'type-to-confirm' : 'none'
   const confirmWord = confirm === 'type-to-confirm' ? (amazonFulfilment && req.params.verb === 'set-fulfilment' ? req.params.method : 'APPLY') : null
+  if (asked) notices.add(PREVIEW_WORDS.limitsAsk(asked))
   if (ctx.simulated) notices.add(MATRIX_COPY.simulated)
   return { verb, changes, refusals, notices: [...notices], confirm, confirmWord, simulated: ctx.simulated }
 }

@@ -4,7 +4,8 @@
  * one row per problem × destination over the SAME result (`readinessFilter` + `resultCtes`: filters, search, live
  * filters; the readiness `state` tile keeps the families it keeps, as the Products view does):
  *
- *   readiness  the fields the index rows name in `missing[]` (Blocked and Warnings rows), aggregated in SQL per
+ *   readiness  the fields the index rows name in `missing[]` (Blocked and Warnings rows; a field is Blocked when an entry
+ *              of it blocks, `MissingReadinessField.blocks`, not because another field of its row does), aggregated in SQL per
  *              destination × field like `problemAggregates`: the field's most urgent kind and its first sentence;
  *   channel    open `ListingIssue`s of the result's listings, grouped by destination, code and message word for word;
  *   notListed  products Ready on a destination with no listing on the channel there (none, a draft, one Nexus removed).
@@ -31,7 +32,7 @@ import {
   type LiveOptions, type LiveSqlView,
 } from './listing-readiness-live.service.js'
 import { canonMarketSql, listingScopeSql, notListedSql, problemIdOf } from './listing-readiness-problem-filter.js'
-import { scopeStateRank } from './readiness-model.js'
+import { foldRank } from './readiness-model.js'
 
 /** The Problems view shows at most this many rows. */
 export const PROBLEMS_LIMIT = 500
@@ -42,7 +43,7 @@ export const NOT_LISTED_MESSAGE = 'Ready here, and not on the channel: no listin
 /* ── the rows' SQL ────────────────────────────────────────────────────────────────────────── */
 
 type Input = ReturnType<typeof familiesQuery>
-const rank = (state: ReadinessScopeState) => Prisma.raw(String(Math.trunc(scopeStateRank(state))))
+const rank = (state: ReadinessScopeState) => Prisma.raw(String(Math.trunc(foldRank(state))))
 
 /**
  * `pr_keep(root)`: the families the page lists. The readiness `state` tile keeps a family with a member's listing in
@@ -71,7 +72,7 @@ async function readinessAggregates(base: Prisma.Sql, filter: Prisma.Sql): Promis
   return prisma.$queryRaw<ReadinessProblemAggregate[]>(Prisma.sql`
     WITH ${base}, pr_x AS (
       SELECT r."coordinateKey" AS ck, r."productId" AS pid, COALESCE(p."parentId", p.id) AS root, r.language AS lang,
-        CASE WHEN r.state = 'blocked' THEN 0 ELSE 1 END AS sev,
+        CASE WHEN r.state = 'blocked' AND (r."rulesVersion" IS NULL OR e->>'blocks' = 'true') THEN 0 ELSE 1 END AS sev,
         COALESCE(e->>'field', '') AS field, e->>'label' AS label, e->>'reason' AS reason,
         COALESCE(e->>'kind', '') || '|' || CASE WHEN e->>'requiredEmpty' = 'true' THEN '1' ELSE '0' END AS pair
       FROM "ReadinessIndex" r JOIN "Product" p ON p.id = r."productId"

@@ -22,7 +22,7 @@ const order = (over: Partial<QueueOrder> = {}): QueueOrder => ({
 
 const answer = (over: Partial<QueueAnswer['counts']> = {}): QueueAnswer => ({
   tab: 'ready', items: [], total: 0, page: 1, pageSize: 50, totalPages: 1,
-  counts: { overdue: 2, today: 0, tomorrow: 1, thisWeek: 4, later: 0, unknown: 3, byChannel: { AMAZON: 9 }, tabs: { ready: 9, waiting: 2, held: 0, snoozed: 1 }, ...over },
+  counts: { overdue: 2, today: 0, tomorrow: 1, thisWeek: 4, later: 0, unknown: 3, byChannel: { AMAZON: 9 }, tabs: { ready: 9, waiting: 2, held: 0, snoozed: 1, unpaid: 0 }, ...over },
 })
 
 describe('the API query', () => {
@@ -34,9 +34,9 @@ describe('the API query', () => {
 })
 
 describe('tabs and urgency', () => {
-  it('four tabs in order, keys 1–4, counted by the server; unknown stays null (not 0)', () => {
-    expect(TAB_DEFS.map((t) => [t.id, t.key])).toEqual([['ready', '1'], ['waiting', '2'], ['held', '3'], ['snoozed', '4']])
-    expect(TAB_DEFS.map((t) => tabCount(answer(), t.id))).toEqual([9, 2, 0, 1])
+  it('five tabs in order, keys 1–5, counted by the server; unknown stays null (not 0)', () => {
+    expect(TAB_DEFS.map((t) => [t.id, t.key])).toEqual([['ready', '1'], ['waiting', '2'], ['held', '3'], ['snoozed', '4'], ['unpaid', '5']])
+    expect(TAB_DEFS.map((t) => tabCount(answer(), t.id))).toEqual([9, 2, 0, 1, 0])
     expect(tabCount(null, 'ready')).toBeNull()
   })
 
@@ -56,11 +56,12 @@ describe('tabs and urgency', () => {
 })
 
 describe('verbs per tab', () => {
-  it('queue orders create or snooze; On hold releases; Snoozed creates or wakes', () => {
-    expect(tabActions('ready')).toEqual({ create: true, release: false, snooze: true, wake: false, partShip: false })
-    expect(tabActions('waiting')).toEqual({ create: true, release: false, snooze: true, wake: false, partShip: true })
-    expect(tabActions('held')).toEqual({ create: false, release: true, snooze: false, wake: false, partShip: false })
-    expect(tabActions('snoozed')).toEqual({ create: true, release: false, snooze: false, wake: true, partShip: false })
+  it('🔴 queue orders create, hold or snooze; On hold releases; Snoozed creates, holds or wakes', () => {
+    expect(tabActions('ready')).toEqual({ create: true, hold: true, release: false, snooze: true, wake: false, partShip: false })
+    expect(tabActions('unpaid')).toEqual(tabActions('ready'))
+    expect(tabActions('waiting')).toEqual({ create: true, hold: true, release: false, snooze: true, wake: false, partShip: true })
+    expect(tabActions('held')).toEqual({ create: false, hold: false, release: true, snooze: false, wake: false, partShip: false })
+    expect(tabActions('snoozed')).toEqual({ create: true, hold: true, release: false, snooze: false, wake: true, partShip: false })
   })
 
   it('"Ship what we have" confirm leads with the totals, then names each short line: need, have, what ships now and what stays; Etsy is told it hears the tracking once', () => {
@@ -142,6 +143,9 @@ describe('words', () => {
 
   it('verb toasts name what changed and what was left', () => {
     expect(verbResultWords('release', 2, 0)).toEqual({ tone: 'success', words: '2 orders released; they go back to Shipments.' })
+    // An order that was held before it had a shipment does not go to Shipments.
+    expect(verbResultWords('release', 1, 0, undefined, 1).words).toBe('1 order released; it goes back to the queue.')
+    expect(verbResultWords('release', 5, 0, undefined, 2).words).toBe('5 orders released; they go back: 3 to Shipments, 2 to the queue.')
     expect(verbResultWords('wake', 1, 1)).toEqual({ tone: 'warning', words: '1 order woken. 1 order left as it was.' })
     expect(verbResultWords('snooze', 0, 2).tone).toBe('warning')
     expect(skipWords({ orderId: 'o1', reason: 'NO_SHIPMENT', detail: 'create one first' }, '402-1')).toBe('402-1 has no shipment — create one first')
@@ -156,6 +160,8 @@ describe('Export CSV', () => {
       Lines: 2, Units: 3, 'First SKU': 'GALE-M', Stock: 'Ready', Value: '59.90', Currency: 'EUR', 'Ship by': '2026-12-10T12:00:00.000Z',
       Urgency: 'This week', Prime: 'yes', 'Snoozed until': '2026-12-10T09:00:00.000Z', 'Hold reason': 'Check address',
     })
+    const reason = SHIP_QUEUE_CSV_COLUMNS.find((c) => c.header === 'Hold reason')!
+    expect([reason.value(order({ hold: null, wait: { kind: 'UNTIL_RELEASED', reason: 'Wait for stock' } })), reason.value(order({ wait: { kind: 'SIZE_CHECK', reason: 'We asked the buyer' } }))]).toEqual(['Wait for stock', ''])
     expect(SHIP_QUEUE_CSV_COLUMNS.find((c) => c.header === 'Stock')!.value(order({ stockState: 'SHORT', shortUnits: 4 }))).toBe('Short 4')
   })
 })
@@ -254,7 +260,7 @@ describe('On hold rates (bulk-rates)', () => {
       ['s-a', { id: 's-a', priceEur: 5.92, carrier: 'Poste Italiane', serviceName: 'Crono', serviceCode: 'x', source: 'AMAZON_BUY_SHIPPING', matched: 'CHEAPEST' }],
       ['s-e', { id: 's-e', error: 'No carrier offers a rate for this parcel.' }],
     ])
-    expect(rateCellOf(order(), true, rates)).toEqual({ kind: 'create-first' })
+    expect(rateCellOf(order(), true, rates)).toEqual({ kind: 'ask', held: null })
     expect(rateCellOf(held('b', 'EBAY'), false, rates)).toEqual({ kind: 'needs-carrier' })
     expect(rateCellOf(held('z'), true, rates)).toEqual({ kind: 'reading' })
     expect(rateCellOf(held('z'), true, null)).toEqual({ kind: 'reading' })

@@ -278,8 +278,10 @@ export class CategorySchemaService {
       create: { channel: 'EBAY', marketplace, productType: query.productType, schemaVersion, ...data },
       update: data,
     })
-    // P4 — a NEW version: log what changed (through the adapter) and rebuild the affected families' readiness.
-    if (previous && previous.schemaVersion !== schemaVersion) {
+    // P4 — a NEW version: log what changed (through the adapter) and rebuild the affected families' readiness. The FIRST
+    // copy ("Download rules") changes the most of all: until now nothing there could be checked (2026-12-24).
+    if (!previous) await this.recordRuleChangeImpact({ channel: 'EBAY', marketplace: query.marketplace ?? marketplace, category: query.productType, since })
+    else if (previous.schemaVersion !== schemaVersion) {
       const specOf = (def: any) => ebaySpecFromCache({ marketplace, categoryId: query.productType, aspects: def?.aspects ?? [], conditions: def?.conditions ?? [] })
       await this.logSpecChanges({ channel: 'EBAY', marketplace: query.marketplace ?? marketplace, category: query.productType, since,
         before: specOf(previous.schemaDefinition), after: specOf(definition) })
@@ -304,8 +306,9 @@ export class CategorySchemaService {
       where: { channel_marketplace_productType_schemaVersion: workspaceKey({ channel: 'ETSY', marketplace: 'GLOBAL', productType: query.productType, schemaVersion }) },
       create: { channel: 'ETSY', marketplace: 'GLOBAL', productType: query.productType, schemaVersion, ...data }, update: data,
     })
-    // P4 — a NEW version: log what changed (through the adapter) and rebuild the affected families' readiness.
-    if (previous && previous.schemaVersion !== schemaVersion) {
+    // P4 — a NEW version: log what changed (through the adapter) and rebuild the affected families' readiness; the first copy too.
+    if (!previous) await this.recordRuleChangeImpact({ channel: 'ETSY', marketplace: 'GLOBAL', category: query.productType, since })
+    else if (previous.schemaVersion !== schemaVersion) {
       await this.logSpecChanges({ channel: 'ETSY', marketplace: 'GLOBAL', category: query.productType, since,
         before: etsyTaxonomySpec(query.productType, readEtsyProperties(previous.schemaDefinition)), after: etsyTaxonomySpec(query.productType, readEtsyProperties(definition)) })
     }
@@ -458,8 +461,9 @@ export class CategorySchemaService {
       create: data,
       update: data,
     })
-    // P4 — after the new rules are stored, so the rebuild reads them.
-    if (ruleChange?.readinessAffecting) {
+    // P4 — after the new rules are stored, so the rebuild reads them. The FIRST copy ("Download rules") too: until now
+    // nothing there could be checked (2026-12-24).
+    if (!previous || ruleChange?.readinessAffecting) {
       await this.recordRuleChangeImpact({ channel: 'AMAZON', marketplace: data.marketplace, category: data.productType, since: detectedSince })
     }
     return stored
@@ -611,6 +615,7 @@ export class CategorySchemaService {
     try {
       const { markCategoryChangePending } = await import('../pim/schema-change-impact.service.js')
       const impact = await markCategoryChangePending({ channel: input.channel, marketplace: input.marketplace, category: input.category })
+      await (await import('../pim/readiness-index.service.js')).requestPendingRebuild(impact.rootIds)
       if (impact.productIds.length) {
         await this.prisma.schemaChange.updateMany({
           where: { channel: input.channel, marketplace: input.marketplace, productType: input.category, detectedAt: { gte: input.since } },

@@ -22,10 +22,11 @@
  * Values are made up (public repo).
  */
 import { randomBytes } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { concurrentDatabase, concurrentDatabaseUrl } from '../../../test-support/concurrent-database.js'
 import { seedAdsFixture } from '../../../test-support/ads-fixtures.js'
+import { landAdWrites } from '../../../test-support/land-ad-writes.js'
 import { withWorkspace } from '../../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof concurrentDatabase>>
@@ -126,6 +127,8 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     })
   }, 180_000)
   afterAll(async () => { await database?.close(); vi.unstubAllEnvs() }, 60_000)
+  // Hours or days lie between two tests: what a person changed in the one before has arrived (while it waits, the brain yields).
+  beforeEach(async () => { await inside(() => landAdWrites(database.client)) })
 
   it('a serving hour: the plan\'s placements written once, as the brain, inside the 120¢ ceiling; rank-defend leaves it', async () => {
     // A full run (the goal moves happen there); the ticks after it are the light between-slots ones.
@@ -496,7 +499,8 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     expect(r.markets.find((m) => m.market === 'IT')!.strategies?.byCampaign.get('c-it')).toMatchObject({ sent: 'held', why: expect.stringMatching(/a person's own \(held by user:u-owner until \d{4}-\d{2}-\d{2}\): kept up and down/) })
     // His hold holds the strategy, never the bids: the stop keeps them at 3¢.
     expect(await bidOf('t-it')).toBe(3)
-    // The hold ends with the stop still running: down only again.
+    // The hold ends with the stop still running: down only again. The person's change arrived long before (while it waits, the brain yields).
+    await inside(() => landAdWrites(database.client))
     await database.pool.query('UPDATE "BidHold" SET "endedAt" = now(), "endedBy" = \'test\' WHERE "campaignId" = \'c-it\' AND kind = \'STRATEGY\'')
     await inside(() => runShadowOnce({ now: at(NOW, 62), mode: 'live', onlyOwned: true, clockNow: clock(30) }))
     expect((await strategyNow()).b).toBe('LEGACY_FOR_SALES')
@@ -564,6 +568,11 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     // The cap's owner lifts later: the bids come back (nothing of the recipe is left to give).
     await inside(() => restoreCampaignBids('c-it', { actor: BUDGET as never, reason: 'back under cap' }))
     expect(await bidOf('t-it')).toBeGreaterThan(3)
+    // Until Amazon has them the campaign does not go LIVE; then the ads worker forgets the bids from before (low-bid-memory.ts).
+    expect(await inside(() => tool.handler({ campaignId: 'c-it', op: 'live' }, {} as never))).toMatchObject({ ok: false, error: expect.stringMatching(/not back at Amazon yet after a stop/) })
+    await database.pool.query('UPDATE "AdTarget" t SET "suppressedFromBidCents" = NULL FROM "AdGroup" g WHERE g.id = t."adGroupId" AND g."campaignId" = \'c-it\'')
+    await database.pool.query('UPDATE "AdGroup" SET "suppressedFromBidCents" = NULL WHERE "campaignId" = \'c-it\'')
+    await database.pool.query('UPDATE "Campaign" SET "bidsGiveBackAt" = NULL, "bidsGiveBackBy" = NULL WHERE id = \'c-it\'')
   })
 
   it('AB-2 B3 — op live never drops a memory that is still owed: LIVE is refused until it is given back; a settled one is dropped', async () => {

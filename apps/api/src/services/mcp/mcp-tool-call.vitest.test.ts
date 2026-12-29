@@ -231,7 +231,8 @@ describe('N4 — what a single change does once it runs', () => {
       status: 'runs_by_rule',
       approvalId: 'approval-7',
       runsAt: '2026-10-20T12:00:20.000Z',
-      stopAt: 'https://web.example.test/fleet/approvals?item=approval-7',
+      // The page of this business, when there are several.
+      stopAt: `https://web.example.test${process.env.NEXUS_WORKSPACES_ENABLED === '1' ? '/w/business-1' : ''}/fleet/approvals?item=approval-7`,
       trust: { level: 'auto', noApproval: true },
       next: 'Xavia Racing turned on "Claude\'s changes need no approval": nobody needs to approve it. It runs at runsAt, after a short '
         + 'window in which anyone with permission can stop it in the Nexus Approvals page. Call approval-status with the approvalId '

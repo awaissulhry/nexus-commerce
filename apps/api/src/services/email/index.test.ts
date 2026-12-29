@@ -36,23 +36,23 @@ test('isReal() defaults to false', () => {
 test('render shipped IT subject + body include order id', () => {
   const r = __test.render('shipped', ctx)
   assert(r.subject.includes('111-222-333'), 'subject has order id')
-  assert(r.html.includes('Ciao Mario Rossi'), 'greets in IT')
+  assert(r.html.includes('Buongiorno Mario,'), 'greets in IT')
   assert(r.html.includes('Riccione'), 'destination present')
   assert(r.html.includes('BRT123456789012'), 'tracking present')
-  assert(r.html.includes('Traccia il tuo pacco'), 'CTA in IT')
+  assert(r.html.includes('Segua il pacco'), 'CTA in IT')
 })
 
 test('render delivered EN subject', () => {
   const r = __test.render('delivered', { ...ctx, locale: 'en' })
   assert(r.subject.includes('delivered'), 'subject in EN')
-  assert(r.html.includes('Hi Mario Rossi'), 'greets in EN')
-  assert(r.html.includes('arrived'), 'arrived copy')
+  assert(r.html.includes('Hello Mario,'), 'greets in EN')
+  assert(r.html.includes('has been delivered'), 'delivered copy')
 })
 
 test('render exception falls back gracefully', () => {
   const r = __test.render('exception', { ...ctx, trackingNumber: null, brandedTrackingUrl: null })
   assert(r.subject.includes('consegna'), 'IT subject')
-  assert(!r.html.includes('Traccia il tuo pacco'), 'no CTA when no URL')
+  assert(!r.html.includes('Segua il pacco'), 'no CTA when no URL')
 })
 
 test('sendShipmentEmail in dryRun returns mock provider', async () => {

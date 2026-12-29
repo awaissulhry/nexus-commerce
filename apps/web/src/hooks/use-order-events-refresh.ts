@@ -16,6 +16,7 @@
 
 import { useEffect } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
+import { keptTab } from '@/lib/workspaces/kept'
 
 export interface UseOrderEventsRefreshOptions {
   /** Debounce window in ms. Default 2000. */
@@ -58,7 +59,7 @@ export function useOrderEventsRefresh(
     // suspends + EventSource auto-reconnects share state.
     const lastEventKey = 'nexus.orders.events.lastTs.v1'
     const initialSince = (() => {
-      const raw = typeof window !== 'undefined' ? sessionStorage.getItem(lastEventKey) : null
+      const raw = keptTab.get(lastEventKey)
       const n = raw ? Number(raw) : NaN
       return Number.isFinite(n) && n > 0 ? n : null
     })()
@@ -66,7 +67,7 @@ export function useOrderEventsRefresh(
       try {
         const data = JSON.parse(e.data) as { ts?: number }
         if (typeof data.ts === 'number') {
-          sessionStorage.setItem(lastEventKey, String(data.ts))
+          keptTab.set(lastEventKey, String(data.ts))
         }
       } catch { /* ignore */ }
     }

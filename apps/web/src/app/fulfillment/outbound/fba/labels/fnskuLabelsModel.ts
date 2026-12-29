@@ -1373,6 +1373,8 @@ export const PAGE_COPY = {
   detach: 'Detach',
   skus: 'SKUs',
   search: 'Search variant SKU or name',
+  /** In the box: short enough for a phone. */
+  searchShort: 'SKU or name',
   listLabel: 'SKUs on the labels',
   addFrom: 'Add from the catalogue',
   add: (sku: string) => `Add ${sku}`,

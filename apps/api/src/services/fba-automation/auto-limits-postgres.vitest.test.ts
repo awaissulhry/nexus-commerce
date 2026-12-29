@@ -8,7 +8,6 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { CONCURRENT_PG_ENV, concurrentDatabase, concurrentDatabaseUrl } from '../../test-support/concurrent-database.js'
 import { withWorkspace } from '../../lib/workspace-context.js'
 
@@ -42,11 +41,6 @@ describe.skipIf(!serverUrl)(`FBA auto limits on real PostgreSQL (needs ${CONCURR
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 4 })
     svc = await import('./auto-limits.service.js')
-    // The test database is built from schema.prisma, which has no CHECKs: add the migrations' own CHECK lines.
-    const sibling = readFileSync(new URL('../../../../../packages/database/prisma/migrations/20261214c_fba_automation/migration.sql', import.meta.url), 'utf8')
-    for (const line of sibling.split('\n').filter((l) => /^ALTER TABLE "FbaAutomationRule" ADD CONSTRAINT "FbaAutomationRule_level_check"/.test(l))) await q(line)
-    const migration = readFileSync(new URL('../../../../../packages/database/prisma/migrations/20261214h_fba_auto_limits/migration.sql', import.meta.url), 'utf8')
-    for (const line of migration.split('\n').filter((l) => /^ALTER TABLE "(FbaSendDecision|FbaAutomationRule|FbaAutomationRun)" (ADD|DROP) CONSTRAINT/.test(l))) await q(line)
     await q('INSERT INTO "Workspace" (id,name,"createdByUserId","creationKey","updatedAt") VALUES ($1,\'Other business fixture\',\'test\',$1,now())', [OTHER_WS])
     ruleId = randomUUID()
     await q(`INSERT INTO "FbaAutomationRule" (id, "workspaceId", name, market, trigger, "createdBy", "updatedAt") VALUES ($1,$2,'FAL rule','IT','{}','test',now())`, [ruleId, WS])

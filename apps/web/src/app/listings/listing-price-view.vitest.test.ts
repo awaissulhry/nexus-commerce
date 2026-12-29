@@ -11,13 +11,13 @@ import { inlineCellPatchBody, priceDriftView } from './listing-price-view'
 describe('priceDriftView — the rule-aware comparison', () => {
   it('🔴 a listing following at master +10% is ON its rule: no drift', () => {
     expect(priceDriftView({ price: 11, followMasterPrice: true, pricingRule: 'PERCENT_OF_MASTER', priceAdjustmentPercent: 10 }, 10))
-      .toEqual({ expected: 11, drift: 0, label: '0.00 vs expected (the master price +10%) 11.00' })
+      .toEqual({ expected: 11, drift: 0, label: 'As expected: 11.00 (the master price +10%)' })
   })
 
   it('a following listing off its rule shows the drift against the rule price', () => {
     expect(priceDriftView({ price: '12.50', followMasterPrice: true, pricingRule: 'PERCENT_OF_MASTER', priceAdjustmentPercent: '10' }, '10'))
-      .toEqual({ expected: 11, drift: 1.5, label: '+1.50 vs expected (the master price +10%) 11.00' })
-    expect(priceDriftView({ price: 9, followMasterPrice: true, pricingRule: 'FIXED' }, 10).label).toBe('-1.00 vs expected (the master price) 10.00')
+      .toEqual({ expected: 11, drift: 1.5, label: '+1.50 more than expected: 11.00 (the master price +10%)' })
+    expect(priceDriftView({ price: 9, followMasterPrice: true, pricingRule: 'FIXED' }, 10).label).toBe('-1.00 less than expected: 10.00')
   })
 
   it('a pinned listing is compared with the master, as before; Match Amazon and no master have no expectation', () => {

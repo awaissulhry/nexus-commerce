@@ -322,7 +322,9 @@ export async function prepareAmazonPublication(facts: PublicationFacts, options:
         if (row._isNew) {
           const errors = planLayout.checks.filter(c => c.severity === 'error').map(c => c.message)
           if (errors.length) throw new Error(`${product.sku}: ${errors.join('; ')}`)
-          const slots = amazonSlotsFor(planLayout, product.id)
+          // The main product of a family whose photos all belong to a colour has none of its own: it shows the first size's main photo.
+          const first = product.id === parent.id ? planLayout.items.find(item => item.slots.MAIN)?.slots.MAIN : undefined
+          const slots = amazonSlotsFor(planLayout, product.id) ?? (first ? { MAIN: first } : null)
           if (!slots?.MAIN) throw new Error(`${product.sku}: choose a main photo on the Media page before publishing.`)
           for (const slot of amazonImageSlots) { const id = slots[slot.code as keyof typeof slots]; if (id) row[slot.attribute] = planMedia.url(id) }
         }

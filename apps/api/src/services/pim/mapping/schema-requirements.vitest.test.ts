@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { Ajv2019 } from 'ajv/dist/2019.js'
+import { describe, it, expect, vi } from 'vitest'
 import { amazonSpecFromDefinition } from '../channel-specs/amazon.js'
 import { attributeDeleteValue, attributesFromCells, evaluateSchemaRequirements, registerCatalogueSchema, validateSchemaAttributes } from './schema-requirements.js'
 
@@ -151,5 +152,26 @@ describe('product-aware channel requirements', () => {
   })
   it('reports invalid schema references as unavailable rather than passing', () => {
     expect(check({ properties: { title: { $ref: '#/$defs/missing' } } }, {}).unavailable).toContain('reference')
+  })
+})
+
+describe('a category schema is compiled once, whoever parsed it', () => {
+  const compiled = (definition: object, times: number) => {
+    const spy = vi.spyOn(Ajv2019.prototype, 'addSchema')
+    try {
+      // Every read parses the schema anew: a new object with the same content.
+      const answers = Array.from({ length: times }, () => check(structuredClone(definition), { kept: 'no' }))
+      return { answers, compiles: spy.mock.calls.filter(call => call[1] === 'information').length }
+    } finally { spy.mockRestore() }
+  }
+  it('one that works', () => {
+    const { answers, compiles } = compiled({ properties: { kept: attribute({ enum: ['yes'] }) } }, 3)
+    expect(compiles).toBe(1)
+    for (const answer of answers) expect(answer.issues.map(issue => issue.fieldKey)).toEqual(['kept'])
+  })
+  it('one that cannot be compiled: every row still says why', () => {
+    const { answers, compiles } = compiled({ properties: { kept: attribute(), broken: { $ref: '#/$defs/nowhere' } } }, 3)
+    expect(compiles).toBe(1)
+    for (const answer of answers) expect(answer.unavailable).toMatch(/nowhere/)
   })
 })

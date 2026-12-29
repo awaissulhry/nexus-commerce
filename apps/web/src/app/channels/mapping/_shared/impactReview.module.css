@@ -1,3 +1,7 @@
+/* The page of one review. The Channels frame gives no side room of its own, so the page brings it. */
+.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-12); padding: var(--nds-space-16); }
+/* The same in the page and in a side window. Its sentences stand in the size of the other words, not in the browser's 16 px. */
+.review { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-12); min-width: 0; font-size: var(--nds-font-size-base); }
 /* The mapping impact review's table (grid audit wave 3): words wrap and values are whole, a list one item per line. */
-.lines { display: flex; flex-direction: column; gap: var(--nds-space-2); white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.lines { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-2); white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .value { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }

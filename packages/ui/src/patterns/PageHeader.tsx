@@ -18,7 +18,7 @@ export interface PageHeaderProps {
 export function PageHeader({ eyebrow, title, subtitle, actions, phoneCompact }: PageHeaderProps) {
   return (
     <div className={phoneCompact ? 'nds-pagehdr phone-compact' : 'nds-pagehdr'}>
-      <div>
+      <div className="nds-pagehdr-words">
         {eyebrow != null && <div className="eyebrow">{eyebrow}</div>}
         <h1 title={phoneCompact && typeof title === 'string' ? title : undefined}>{title}</h1>
         {subtitle != null && <div className="sub">{subtitle}</div>}

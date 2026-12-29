@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { ScopeBar, scopeMenuOptions, worstScopeState, type ScopeBarItem } from './ScopeBar'
+import { ScopeBar, scopeCardKey, scopeDetailText, scopeMenuOptions, worstScopeState, type ScopeBarDetail, type ScopeBarItem } from './ScopeBar'
 
 /**
  * Step 4.3 #2 (T1, R-51 / R-53) — the scope bar's menu form, and the chips it must NOT change.
@@ -80,5 +80,47 @@ describe('ScopeBarReadiness.summary (R-53)', () => {
     expect(chips).toContain('nds-scope-dot warning')
     expect(scopeMenuOptions(shared)[0].trailing).toBe('See each channel')
     expect(html({ ...fixture, items: shared, active: 'master', variant: 'menu' })).not.toContain('100%')
+  })
+})
+
+/** The menu recorded BEFORE `detail` existed (2026-12-24) on this fixture: a bar without it must not move a byte. */
+const MENU_GOLDEN = '<div class="nds-scopebar is-menu"><span class="nds-scopebar-label" id="ID">Editing</span><div class="nds-scope-menu"><button type="button" class="nds-scope nds-scope-trigger" data-scope-trigger="" data-scope-id="AMAZON" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="ID ID" title="Amazon — Blocked · 71%. Required fields are missing or invalid — this scope cannot publish"><span id="ID" class="nds-scope-face"><span class="nds-scope-dot danger" aria-hidden="true"></span><span class="nds-scope-label">Amazon</span><span class="nds-scope-sep" aria-hidden="true">·</span><span class="nds-scope-state">Blocked</span><span class="nds-scope-pct">71%</span></span><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down chev" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></div><div class="nds-scopebar-right"><span>R</span></div></div>'
+
+describe('ScopeBarReadiness.detail (2026-12-24): room for the words, and a card with the reason and one action', () => {
+  const detail: ScopeBarDetail = { headline: '1 of 21 products cannot go out.', items: [{ id: 'p', title: 'SKU-7', text: 'Brand is empty. eBay Italy requires it.' }],
+    notes: ['The other 20 have no blocking problem.'], action: { label: 'Show the row', onSelect: () => {} } }
+  const sentence = '1 of 21 products blocked: Brand is required by eBay Italy'
+  const rich: ScopeBarItem[] = [{ id: 'master', label: 'Shared product', readiness: { pct: null, state: 'absent', summary: 'Each channel has its own dot' } },
+    { id: 'EBAY', label: 'eBay · IT', readiness: { pct: 100, state: 'blocked', summary: sentence, detail } }]
+
+  it('without it the menu renders byte-for-byte as before', () => {
+    expect(html({ ...fixture, variant: 'menu' })).toBe(MENU_GOLDEN)
+  })
+  it('with it the trigger says the whole sentence, has no native tooltip, and tells a screen reader the card\'s words', () => {
+    const menu = html({ ...fixture, items: rich, active: 'EBAY', variant: 'menu' })
+    expect(menu).toContain('class="nds-scope-menu has-detail"')
+    expect(menu).toContain(`<span class="nds-scope-state">${sentence}</span>`)
+    expect(menu).not.toContain(' title="')
+    expect(menu).toContain('aria-description="1 of 21 products cannot go out. SKU-7: Brand is empty. eBay Italy requires it. The other 20 have no blocking problem."')
+    // Closed: no card in the page until a pointer rests on the trigger or the keyboard reaches it.
+    expect(menu).not.toContain('nds-scope-card')
+  })
+  it('the rows keep the sentence too; a row without a card keeps its tooltip', () => {
+    const rows = scopeMenuOptions(rich)
+    expect(rows.map(r => r.trailing)).toEqual(['Each channel has its own dot', sentence])
+    expect(rows.map(r => r.title)).toEqual(['Shared product — Each channel has its own dot. Nothing has been set up for this scope yet', undefined])
+  })
+  it('the chips never draw it', () => {
+    expect(html({ ...fixture, items: rich, active: 'EBAY' })).not.toContain('has-detail')
+  })
+  it('the keyboard reaches the card\'s action from the list and comes back; without an action the list keeps every key', () => {
+    expect([scopeCardKey('ArrowRight', false, 'list', true), scopeCardKey('Tab', false, 'list', true)]).toEqual(['action', 'action'])
+    expect(['ArrowDown', 'Enter', 'Escape'].map(key => scopeCardKey(key, false, 'list', true))).toEqual([null, null, null])
+    expect([scopeCardKey('Tab', true, 'list', true), scopeCardKey('Tab', false, 'list', false), scopeCardKey('ArrowRight', false, 'list', false)]).toEqual([null, null, null])
+    expect([scopeCardKey('ArrowLeft', false, 'card', true), scopeCardKey('Tab', true, 'card', true), scopeCardKey('Tab', false, 'card', true), scopeCardKey('Escape', false, 'card', true), scopeCardKey('Enter', false, 'card', true)])
+      .toEqual(['row', 'row', 'leave', 'close', null])
+  })
+  it('the words of a card with a sentence only', () => {
+    expect(scopeDetailText({ headline: 'Not listed on eBay Germany yet.' })).toBe('Not listed on eBay Germany yet.')
   })
 })

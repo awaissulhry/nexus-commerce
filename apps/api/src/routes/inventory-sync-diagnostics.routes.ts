@@ -51,12 +51,14 @@ export default async function inventorySyncDiagnosticsRoutes(app: FastifyInstanc
             const row = await prisma.cronRun.findFirst({
               where: { jobName: name },
               orderBy: { startedAt: 'desc' },
-              select: { startedAt: true, status: true },
+              select: { startedAt: true, status: true, outputSummary: true },
             })
             return {
               name,
               lastRunAt: row?.startedAt ? row.startedAt.toISOString() : null,
               lastStatus: row?.status ?? null,
+              /** What the run wrote down about itself ("mode=on candidates=3 healed=2 …"). */
+              lastSummary: row?.outputSummary?.slice(0, 500) ?? null,
               ageMs: row?.startedAt ? now - row.startedAt.getTime() : null,
             }
           }),

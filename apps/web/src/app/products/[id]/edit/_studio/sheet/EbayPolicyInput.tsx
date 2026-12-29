@@ -19,7 +19,7 @@ export function EbayPolicyInput({ fieldKey, market, connectionId, value, disable
     return () => { active = false }
   }, [key, market, fieldKey, revision, connectionId])
   const current = value == null ? '' : String(value)
-  return <div>
+  return <div className="ps-policy-input">
     <Select aria-label="eBay business policy" value={current} disabled={disabled || loading || !!error} onChange={event => onChange(event.target.value || null)}>
       {/* Wave 2 (Owner decision 8) — blank is not "no policy": Publish uses the eBay account's default policy. */}
       <option value="">Account default</option>
@@ -33,7 +33,7 @@ export function EbayPolicyInput({ fieldKey, market, connectionId, value, disable
 }
 
 export function EbayPolicyEditor({ value, onValueChange, fieldKey, market, connectionId, stopEditing }: { value: unknown; onValueChange: (value: unknown) => void; fieldKey: string; market: string; connectionId?: string; stopEditing: (cancel?: boolean) => void }) {
-  return <div className="nds-list-editor" style={{ width: 'min(480px, 85vw)' }} onKeyDownCapture={event => {
+  return <div className="nds-list-editor ps-policy-editor" onKeyDownCapture={event => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stopEditing(true) }
   }}><EbayPolicyInput fieldKey={fieldKey} market={market} connectionId={connectionId} value={value} onChange={chosen => {
     if (chosen === (value == null ? null : String(value))) return stopEditing(true)

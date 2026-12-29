@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { NOT_AN_AMOUNT, amountError, typedAmount, typedCents } from './typed-money'
+import { NOT_AN_AMOUNT, amountError, typedAmount, typedCents, typedRate, typedWhole } from './typed-money'
 
 describe('money a person types', () => {
   it('reads a decimal comma as a decimal point, never as nothing', () => {
@@ -19,16 +19,27 @@ describe('money a person types', () => {
     // Typed again as 1,205 it would read two ways again.
     expect(amountError('1.205')).toBe('1.205 can be 1205 or 1,205. Type 1205 or 1,21.')
     for (const said of ['1200', '1,2', '1050', '1,05', '1205', '1,21']) expect(typedAmount(said), said).toBeTypeOf('number')
+    expect(amountError('-1.200')).toBe('-1.200 can be -1200 or -1,2. Type -1200 or -1,2.')
     expect(amountError('abc')).toBe(NOT_AN_AMOUNT)
     expect(amountError('abc', 'A number above 0')).toBe('A number above 0')
     for (const fine of ['', '25,90', '1.234,56']) expect(amountError(fine)).toBeUndefined()
   })
-  // A browser's number field gives "2590" for a typed "25,90" in an English browser.
+  it('a rate with three decimals is a rate, not a thousand', () => {
+    expect(typedRate('1,085')).toBe(1.085)
+    expect(typedRate('0.9210')).toBe(0.921)
+    expect(typedRate('')).toBeNull()
+    for (const text of ['0', 'abc', '1.234,5']) expect(typedRate(text)).toBeUndefined()
+  })
+  it('pieces: a group of three is a thousand, a part of a piece is none', () => {
+    expect(['1200', '1.200', '1,200', '1 200', ' 7 ', '12,00', '1.234.567'].map(typedWhole)).toEqual([1200, 1200, 1200, 1200, 7, 12, 1_234_567])
+    expect(typedWhole('')).toBeNull()
+    for (const text of ['12,5', '1.2', '-3', 'abc', '1200.500', '99999999']) expect(typedWhole(text), text).toBeUndefined()
+  })
+  // A browser's number field gives "2590" for a typed "25,90" (Chromium, en-GB, en-US and it-IT).
   it.each([
-    'app/fulfillment/returns/ReturnsWorkspace.tsx',
-    'app/fulfillment/suppliers/development/[id]/ProjectDetailClient.tsx',
-    'app/listings/ebay/markdowns/EbayMarkdownsClient.tsx',
+    'app/fulfillment/returns/_asks/Pay.tsx',
+    'app/fulfillment/replenishment/_suppliers/ProjectWindow.tsx',
   ])('%s has no number field with cents', (file) => {
-    expect(readFileSync(new URL(`../${file.replace('[id]', '%5Bid%5D')}`, import.meta.url), 'utf8')).not.toMatch(/type="number"[^>]*0\.01/)
+    expect(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')).not.toMatch(/type="number"[^>]*0\.01/)
   })
 })

@@ -8,15 +8,17 @@
  *   - a field the person changed is written from the form;
  *   - a field the person did not touch keeps the stored value exactly (its spelling, a value the form cannot show);
  *   - a key the editor has no field for is never dropped.
- * Weight and hazmat are read from the order since #3162: plain fields, no warning. Signature, insurance, packaging and
- * an extra label are stored and shown in the test but not applied to the label ("Saved, not applied yet"). The order
- * tag is Coming later: the applier is not passed tags.
+ * Weight and hazmat are read from the order since #3162: plain fields, no warning. The order tag is one or more tags of the business; the
+ * rule keeps their ids. Signature, insurance, packaging and an extra label count once "Use these for the next shipments" is ticked
+ * (`useExtras`): a new rule starts with the tick, a rule from before without it, so that no label changes because of an old value.
  */
+import { matrixNumberTextAmbiguous } from '@/design-system/grid/renderers/matrixCells'
+import { amountError } from '@/lib/typed-money'
 import { needsPermission } from '../../../_lib/heldWords'
 import { moneyWords } from '../../../_lib/money'
 import {
   CARRIER_WORD, CH_WORD, RULE_CHANNELS, RULES_WRITE_HELD, actChips, errorWords, money,
-  type Chip, type Notice, type RuleActions, type RuleConditions, type ShippingRule,
+  TAG_GONE, tagName, type Chip, type Notice, type RuleActions, type RuleConditions, type RuleTag, type ShippingRule,
 } from './rulesModel'
 
 // ── The form ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -38,6 +40,8 @@ export interface RuleForm {
   wMax: string
   prime: AnyYesNo
   hazmat: AnyYesNo
+  /** Tag ids. */
+  tags: string[]
   skuMode: 'any' | 'all'
   skus: string
   carrier: string
@@ -48,6 +52,8 @@ export interface RuleForm {
   insAmt: string
   pack: string
   label: string
+  /** The label extras count for the next shipments. */
+  useExtras: boolean
 }
 
 type Json = Record<string, unknown>
@@ -81,6 +87,7 @@ export function toForm(rule: Pick<ShippingRule, 'name' | 'description' | 'condit
     wMax: isNum(c.weightGramsMax) ? String(c.weightGramsMax) : '',
     prime: yn(c.isPrime),
     hazmat: yn(c.hasHazmat),
+    tags: isStrList(c.orderTags) ? c.orderTags : [],
     skuMode: sku?.mode ?? 'any',
     skus: sku ? sku.skus.join(', ') : '',
     carrier: typeof a.preferCarrierCode === 'string' ? a.preferCarrierCode : '',
@@ -91,6 +98,7 @@ export function toForm(rule: Pick<ShippingRule, 'name' | 'description' | 'condit
     insAmt: isNum(a.insuranceCents) ? euros(a.insuranceCents) : '',
     pack: typeof a.packagingId === 'string' ? a.packagingId : '',
     label: typeof a.addLabel === 'string' ? a.addLabel : '',
+    useExtras: rule ? a.useExtras === true : true,
   }
 }
 
@@ -104,9 +112,14 @@ const codes = (s: string) => s.split(',').map((x) => x.trim().toUpperCase()).fil
 export function numOf(s: string): number | undefined {
   const t = s.trim()
   if (t === '') return undefined
+  // "1.000" is 1000 to one person and 1 to another: it is asked, never guessed (lib/typed-money).
+  if (matrixNumberTextAmbiguous(t)) return Number.NaN
   return /^-?\d+([.,]\d+)?$/.test(t) ? Number(t.replace(',', '.')) : Number.NaN
 }
 const centsOf = (s: string) => { const n = numOf(s); return n === undefined ? undefined : Math.round(n * 100) }
+
+/** Is one of the label extras filled in? */
+export const hasExtras = (f: Pick<RuleForm, 'sig' | 'ins' | 'pack' | 'label'>): boolean => f.sig || f.ins || !!f.pack.trim() || !!f.label.trim()
 
 /** The conditions and actions the form says (an empty field says nothing). */
 export function fromForm(f: RuleForm): { conditions: RuleConditions; actions: RuleActions } {
@@ -124,6 +137,7 @@ export function fromForm(f: RuleForm): { conditions: RuleConditions; actions: Ru
   const wMax = numOf(f.wMax); if (wMax !== undefined) c.weightGramsMax = wMax
   if (f.prime !== 'any') c.isPrime = f.prime === 'yes'
   if (f.hazmat !== 'any') c.hasHazmat = f.hazmat === 'yes'
+  if (f.tags.length) c.orderTags = [...f.tags]
   if (codes(f.skus).length) c.skuMatch = { mode: f.skuMode, skus: codes(f.skus) }
   if (f.carrier) a.preferCarrierCode = f.carrier
   if (f.service.trim()) a.preferServiceCode = f.service.trim()
@@ -133,6 +147,7 @@ export function fromForm(f: RuleForm): { conditions: RuleConditions; actions: Ru
   const insAmt = centsOf(f.insAmt); if (insAmt !== undefined) a.insuranceCents = insAmt
   if (f.pack.trim()) a.packagingId = f.pack.trim()
   if (f.label.trim()) a.addLabel = f.label.trim()
+  if (f.useExtras && hasExtras(f)) a.useExtras = true
   return { conditions: c, actions: a }
 }
 
@@ -149,6 +164,7 @@ const FIELD_KEYS: readonly { fields: readonly (keyof RuleForm)[]; part: 'conditi
   { fields: ['wMax'], part: 'conditions', keys: ['weightGramsMax'] },
   { fields: ['prime'], part: 'conditions', keys: ['isPrime'] },
   { fields: ['hazmat'], part: 'conditions', keys: ['hasHazmat'] },
+  { fields: ['tags'], part: 'conditions', keys: ['orderTags'] },
   { fields: ['skuMode', 'skus'], part: 'conditions', keys: ['skuMatch'] },
   { fields: ['carrier'], part: 'actions', keys: ['preferCarrierCode'] },
   { fields: ['service'], part: 'actions', keys: ['preferServiceCode'] },
@@ -158,6 +174,7 @@ const FIELD_KEYS: readonly { fields: readonly (keyof RuleForm)[]; part: 'conditi
   { fields: ['insAmt'], part: 'actions', keys: ['insuranceCents'] },
   { fields: ['pack'], part: 'actions', keys: ['packagingId'] },
   { fields: ['label'], part: 'actions', keys: ['addLabel'] },
+  { fields: ['useExtras', 'sig', 'ins', 'pack', 'label'], part: 'actions', keys: ['useExtras'] },
 ]
 
 const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y)
@@ -202,6 +219,7 @@ export const NAME_MISSING = 'Give the rule a name'
 export const AMOUNT_WRONG = 'Enter an amount of 0 or more'
 export const COUNT_WRONG = 'Enter a whole number of 0 or more'
 export const GRAMS_WRONG = 'Enter grams, 0 or more'
+export const INSURED_MISSING = 'Write up to how much the parcel is insured'
 export const RANGE_WRONG = 'Must not be less than the “from” value'
 
 /** Each number field's label and an example, for "<label>: write a number, for example <example>". */
@@ -226,12 +244,13 @@ export function formErrors(f: RuleForm): FormErrors {
   const check = (k: keyof RuleForm, whole: boolean, words: string) => {
     const n = numOf(f[k] as string)
     if (n === undefined) return
-    if (!Number.isFinite(n)) e[k] = notANumber(k)
+    if (!Number.isFinite(n)) e[k] = amountError(f[k] as string, notANumber(k)) ?? notANumber(k)
     else if (n < 0 || (whole && !Number.isInteger(n))) e[k] = words
   }
   check('totMin', false, AMOUNT_WRONG); check('totMax', false, AMOUNT_WRONG); check('insAmt', false, AMOUNT_WRONG)
   check('itMin', true, COUNT_WRONG); check('itMax', true, COUNT_WRONG)
   check('wMin', false, GRAMS_WRONG); check('wMax', false, GRAMS_WRONG)
+  if (f.ins && f.useExtras && !e.insAmt && !((numOf(f.insAmt) ?? 0) > 0)) e.insAmt = INSURED_MISSING
   const range = (lo: keyof RuleForm, hi: keyof RuleForm) => {
     const a = numOf(f[lo] as string), b = numOf(f[hi] as string)
     if (!e[lo] && !e[hi] && a !== undefined && b !== undefined && b < a) e[hi] = RANGE_WRONG
@@ -298,8 +317,17 @@ export const channelChecks = (ch: Record<string, boolean>) => Object.keys(ch).ma
 export const editorTitle = (isNew: boolean) => (isNew ? 'New rule' : 'Edit rule')
 export const editorSubtitle = (isNew: boolean) => (isNew ? 'Added at the bottom of the list' : 'Changes count for the next shipments created')
 export const WHEN_HINT = 'Leave a field empty to match every order. All filled fields must match.'
-export const TAG_HELD = 'Coming later: order tags are not passed to rules yet.'
-export const LATER_WORDS = 'Stored with the rule and shown in the test. The label does not get them yet: adding them changes the label price, so the Owner decides first.'
+export const TAG_HINT = 'The order has one of these tags'
+export const NO_TAGS = 'No tag exists. Put a tag on an order first (Orders › Tag).'
+/** The tags to pick from; one that the rule names and nobody has any more stays, so that a person can take it off. */
+export const tagOptions = (tags: readonly RuleTag[], picked: readonly string[]) =>
+  [...tags.map((t) => ({ value: t.id, label: t.name })), ...picked.filter((id) => !tags.some((t) => t.id === id)).map((id) => ({ value: id, label: `${TAG_GONE.charAt(0).toUpperCase()}${TAG_GONE.slice(1)}` }))]
+export const tagsPicked = (tags: readonly RuleTag[], picked: readonly string[]) => picked.map((id) => tagName(tags, id)).join(', ')
+export const EXTRAS_WORDS = 'Signature and insurance go to Amazon Buy Shipping. They can cost more: the price you see before you buy a label includes them. A Sendcloud label does not get them; for a signature there, choose a service with a signature above. Packaging and Extra label are words for the person at the pack station.'
+export const USE_EXTRAS = 'Use these for the next shipments'
+/** Under the tick of a rule that is there already: how many shipments it means, by what it matched so far. */
+export const useExtrasHint = (rule: Pick<ShippingRule, 'triggerCount'> | null, on: boolean): string | null =>
+  !rule ? null : on ? `This rule matched ${rule.triggerCount ?? 0} ${rule.triggerCount === 1 ? 'shipment' : 'shipments'} so far. Each new one gets what stands here.` : 'Only saved: no shipment gets them.'
 
 export const savedNotice = (isNew: boolean): Notice => isNew
   ? { tone: 'success', title: 'Rule added at the bottom', description: 'Rules above it win first. Move it up if it should win sooner.' }
@@ -398,6 +426,7 @@ export interface SimulateAnswer {
     isPrime: boolean | null
     hasHazmat: boolean
     skus: string[]
+    tagIds?: string[]
   }
   matchedRule: { ruleId: string; ruleName: string; priority: number; actions: RuleActions | null } | null
   trace: { ruleId: string; ruleName: string; priority: number; matched: boolean }[]
@@ -412,7 +441,7 @@ export interface TestResult {
 }
 
 /** The answer in the board's words. The weight and hazmat are the order's own (#3162), not the board's "Not passed". */
-export function testResult(a: SimulateAnswer): TestResult {
+export function testResult(a: SimulateAnswer, tags: readonly RuleTag[] = []): TestResult {
   const chips = a.matchedRule ? actChips(a.matchedRule.actions) : []
   const winnerId = a.matchedRule?.ruleId ?? null
   const x = a.context
@@ -434,6 +463,7 @@ export function testResult(a: SimulateAnswer): TestResult {
       { label: 'Prime', value: x.isPrime == null ? (x.channel === 'AMAZON' ? 'Not known' : 'Not an Amazon order') : x.isPrime ? 'Yes' : 'No' },
       { label: 'Weight', value: isNum(x.weightGrams) ? `${Math.round(x.weightGrams)} g` : 'Not known (a product has no weight): weight rules do not match' },
       { label: 'Hazmat', value: x.hasHazmat ? 'Yes' : 'No' },
+      { label: 'Tags', value: x.tagIds?.length ? tagsPicked(tags, x.tagIds) : 'None' },
       { label: 'SKUs', value: x.skus.length ? x.skus.join(', ') : '—' },
     ],
   }
@@ -441,7 +471,7 @@ export function testResult(a: SimulateAnswer): TestResult {
 
 export const NO_ROLE_TEST = needsPermission('Adjust inventory', 'test the shipping rules')
 export const TEST_NOT_RAN = 'Pick an order and run the test. Nothing is saved and no shipment is made.'
-export const LABEL_EXTRAS_ONLY = 'Carrier and service stay the default: this rule only sets label extras.'
+export const LABEL_EXTRAS_ONLY = 'Carrier and service stay the default: this rule only has label extras, and they are not in use.'
 
 /** A test that did not run. A test saves nothing, so running it again is always safe. */
 export function testProblem(status: number | null, body: { error?: unknown } | null): string {

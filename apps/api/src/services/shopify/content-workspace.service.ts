@@ -71,7 +71,8 @@ export async function contentDestination(productId: string, scope: ContentScope,
   return destination
 }
 
-export async function readContent(tx: Prisma.TransactionClient, destination: WorkspaceDestination, storeLocales?: ShopifyStoreSchema['locales'], storeSchema?: ShopifyStoreSchema) {
+/** `withoutPlan`: the document with the photos it sends while the family is not on the photo plan (the move to the plan compares with it). */
+export async function readContent(tx: Prisma.TransactionClient, destination: WorkspaceDestination, storeLocales?: ShopifyStoreSchema['locales'], storeSchema?: ShopifyStoreSchema, options: { withoutPlan?: boolean } = {}) {
   const family = await tx.product.findFirst({ where: { id: destination.familyId, deletedAt: null }, select: {
     id: true, sku: true, name: true, description: true, brand: true, productType: true, basePrice: true, totalStock: true, variationAxes: true,
     parentId: true, isParent: true, isMaster: true, updatedAt: true, categoryAttributes: true,
@@ -112,7 +113,7 @@ export async function readContent(tx: Prisma.TransactionClient, destination: Wor
   const publish = object(pa[PUBLISH_KEY])
   const mediaFiles = await tx.productImage.findMany({ where: { productId: { in: [family.id, ...family.children.map(c => c.id)] } }, select: { id: true, productId: true, url: true, mediaType: true, alt: true, updatedAt: true } })
   // Images rebuild P2f — a family on the media plan publishes the plan's Shopify layout instead of the sheet galleries.
-  const planMedia = await isOnMediaPlan(family.id) ? await mediaLayoutFor({ productId: family.id, channel: 'SHOPIFY', marketplace: destination.marketplace,
+  const planMedia = !options.withoutPlan && await isOnMediaPlan(family.id) ? await mediaLayoutFor({ productId: family.id, channel: 'SHOPIFY', marketplace: destination.marketplace,
     accountId: destination.accountId, includedIds: (family.children.length ? family.children : [family]).map(p => p.id) }) : null
   if (planMedia && planMedia.layout.channel !== 'SHOPIFY') throw new WorkspaceScopeError('This product\'s photo plan changed. Reload it.', 409)
   draft = planMedia ? applyMediaPlanToShopifyContent(draft, planMedia.layout as ShopifyMediaLayout, mediaFiles) : applyListingMediaContent(draft, family.id, listings, mediaFiles)

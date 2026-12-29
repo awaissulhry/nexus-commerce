@@ -8,7 +8,7 @@
  *   Bars        On hold / Failed: How long they wait (units under 3 d · 3–7 d · over 7 d) + € at stake by supplier;
  *               Decided: Passed into stock · Scrapped (units)
  *   Toolbar     n lines | ticks → "Selected 2 of 5 on this page · 8 units" Pass n held… · Scrap n… · Claim to supplier
- *               (held: no bulk claim route) · Clear | Views · Columns · Export CSV. Decided: search · All/Passed/Scrapped ·
+ *               (`ClaimDialog`: one claim for each shipment, nothing is sent) · Clear | Views · Columns · Export CSV. Decided: search · All/Passed/Scrapped ·
  *               From · Days · Clear
  *   Grid        `qcColumns` / `decidedColumns`; the shipment cell opens THE shipment window over this page (`?shipment=`)
  *   Row         "Pass n" passes that line's held units at once (its own key, the count it saw); "Scrap n…" and the ticked
@@ -44,10 +44,10 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { withWindow } from '../../_area/window/windowParam'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
@@ -56,14 +56,17 @@ import { INBOUND_ROOT } from '../_lib/inboundRoutes'
 import { postPhoto } from '../_receive/receiveApi'
 import { newTapKey } from '../_receive/receiveModel'
 import { InboundFrame } from '../_shell/InboundShell'
+import { ClaimDialog } from './ClaimDialog'
+import { claimHeld } from './claimModel'
 import { DecidedCards, QcCards } from './QcCards'
 import { QcDecideDialog } from './QcDecideDialog'
 import { QcRowWindow } from './RowWindow'
 import { DECIDED_COLUMN_SPECS, DECIDED_DEFAULT_COLUMNS, QC_COLUMN_SPECS, QC_DEFAULT_COLUMNS, decidedColumns, qcColumns, type QcVerbs } from './qcColumns'
 import {
-  DECIDED_CSV_COLUMNS, PHOTO_OFF, QC_CSV_COLUMNS, QC_ROW_WINDOW, QC_TABS_WORDS, ageParts, bucketOf, decidedUrl, emptyWords, euro,   decidedComplete, lineAnswerWords, newLinesWords, parseQcParams, photoAnswer, photoTitle, queueComplete, qcRowOf, rowWindowQuery, serializeQcParams, supplierParts, tabRows, unitsIn, waitSummary, waitTotals,
+  DECIDED_CSV_COLUMNS, PHOTO_OFF, QC_CSV_COLUMNS, QC_ROW_WINDOW, QC_TABS_WORDS, ageParts, bucketOf, claimedAmongPassed, decidedUrl, emptyWords, euro,   decidedComplete, lineAnswerWords, newLinesWords, parseQcParams, photoAnswer, photoTitle, queueComplete, qcRowOf, rowWindowQuery, serializeQcParams, supplierParts, tabRows, unitsIn, waitSummary, waitTotals,
   type DecidedAnswer, type DecidedItem, type QcBucket, type QcDetail, type QcParams, type QcRow, type QueueAnswer,
 } from './qcModel'
+import { poHref as purchaseOrderHref } from '../../replenishment/_orders/ordersParams'
 import s from './qc.module.css'
 
 const QC_ROOT = `${INBOUND_ROOT}/qc`
@@ -74,7 +77,6 @@ const SUBTITLE = 'Units held or failed at receiving wait here until someone pass
 const MANAGE = needsPermission('Manage inbound', 'decide units in Quality check')
 const CHECKING = 'Checking your access…'
 const SAVE_VIEWS = needsPermission('Edit products', 'save views')
-const CLAIM_LATER = comingLater('no bulk claim route yet: Scrap… with "Report to the supplier" files the Quality problem')
 const DENSITY_KEY = 'inbound.qc.density'
 const ROW_ID: NonNullable<NexusGridProps<QcRow>['getRowId']> = (p) => p.data.id
 const DECIDED_ID: NonNullable<NexusGridProps<DecidedItem>['getRowId']> = (p) => p.data.id
@@ -87,7 +89,7 @@ const api = (path: string) => `${getBackendUrl()}/api${path}`
 const NO_ROWS: QcRow[] = []
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 
-type Note = { tone: 'success' | 'warning' | 'danger'; title: string; text?: string; reload?: boolean } | null
+type Note = { tone: 'success' | 'warning' | 'danger'; title: string; text?: string; reload?: boolean; problems?: boolean } | null
 type Decide = { kind: 'pass' | 'scrap'; bucket: QcBucket; ids: string[]; take?: number; editPlace?: boolean } | null
 
 export default function QcClient() {
@@ -99,7 +101,7 @@ export default function QcClient() {
 }
 
 function Qc() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { toast } = useToast()
   const narrow = useNarrow()
@@ -179,6 +181,7 @@ function Qc() {
   // ── Writes ──
   const [note, setNote] = useState<Note>(null)
   const [decide, setDecide] = useState<Decide>(null)
+  const [claiming, setClaiming] = useState<string[] | null>(null)
   const [running, setRunning] = useState(false)
   const held = !canManage ? MANAGE : checking ? CHECKING : running ? 'Saving…' : null
   const wrote = useCallback(() => {
@@ -195,6 +198,8 @@ function Qc() {
     const seen = unitsIn(row, b)
     const take = part == null ? seen : Math.max(0, Math.min(seen, Math.floor(part)))
     if (take === 0) return
+    // Pieces the supplier was asked for do not go into stock at one press: the dialog says it, and the person decides.
+    if (claimedAmongPassed(row, b, take) > 0) { setDecide({ kind: 'pass', bucket: b, ids: [row.id], take }); return }
     const sig = `${row.id}:${seen}:${take}`
     const key = rowKeys.current.get(sig) ?? newTapKey()
     rowKeys.current.set(sig, key)
@@ -248,9 +253,10 @@ function Qc() {
   const apiRef = useRef<GridApi<QcRow> | null>(null)
   const decidedApi = useRef<GridApi<DecidedItem> | null>(null)
   const verbs = useMemo<QcVerbs>(() => ({
-    bucket, now, windowHref, rowHref, open: (row) => goRow(row), poHref: (poId) => `/fulfillment/purchase-orders/${encodeURIComponent(poId)}`,
+    bucket, now, windowHref, rowHref, open: (row) => goRow(row), poHref: (poId) => purchaseOrderHref(poId),
     pass: (row) => (bucket === 'HELD' ? void passNow(row) : setDecide({ kind: 'pass', bucket, ids: [row.id] })),
     scrap: (row) => setDecide({ kind: 'scrap', bucket, ids: [row.id] }),
+    claim: (row) => setClaiming([row.id]),
     photos: (row) => setPhotos({ row, index: 0 }),
     line: p.line, held, details,
   }), [bucket, now, windowHref, rowHref, goRow, passNow, p.line, held, details])
@@ -418,7 +424,6 @@ function Qc() {
         segments={ageParts(rows, bucket, now)}
         noun="units"
         labels={{ empty: bucket === 'HELD' ? 'Nothing is on hold' : 'No failed units' }}
-        phone={narrow ? 'scroll' : undefined}
       />
       <StageBar
         label="€ at stake by supplier"
@@ -428,7 +433,7 @@ function Qc() {
         segments={supplierParts(rows, bucket).map((x) => ({ id: x.id, label: x.label, value: x.value, tone: x.tone }))}
         format={(cents) => euro(cents)}
         noun="euros"
-        labels={{ empty: 'Nothing priced waits' }}
+        labels={{ empty: Number.isNaN(totals.atStakeCents) ? 'You may not see what things cost us' : 'Nothing priced waits' }}
         phone={narrow ? 'scroll' : undefined}
       />
     </div>
@@ -454,7 +459,7 @@ function Qc() {
           <Button size="sm" onClick={() => setDecide({ kind: 'pass', bucket, ids: selectedIds })} heldReason={held}><Check size={13} aria-hidden /> Pass {selUnits}…</Button>
         </>
       )}
-      <Button size="sm" heldReason={CLAIM_LATER}>Claim to supplier</Button>
+      <Button size="sm" onClick={() => { setNote(null); setClaiming(selectedIds) }} heldReason={held ?? claimHeld(selected, bucket)}>Claim to supplier…</Button>
       <Button size="sm" variant="link" onClick={clearTicks}>Clear</Button>
     </span>
   ) : (
@@ -467,7 +472,7 @@ function Qc() {
   const decidedToolbar = (
     <>
       <GridSearchSlot>
-        <Input size="sm" type="search" aria-label="Search SKU, shipment, PO or reason" placeholder="Search SKU, shipment, PO or reason"
+        <Input size="sm" type="search" aria-label="Search SKU, shipment, PO or reason" placeholder={narrow ? 'SKU, shipment, PO, reason' : 'Search SKU, shipment, PO or reason'}
           leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />
       </GridSearchSlot>
       <SegmentedControl ariaLabel="Decision" size="sm" value={p.action} onChange={(v) => setP((q) => ({ ...q, action: v as QcParams['action'], page: 1 }))}
@@ -518,7 +523,7 @@ function Qc() {
     />
   )
   const noAccess = authStatus === 'authed' && !has('inbound.manage')
-  const noAccessState = <EmptyState icon={<Lock size={20} aria-hidden />} title="No access to Inbound" description='You need the "Manage inbound" right (inbound.manage) to see Quality check.' />
+  const noAccessState = <EmptyState icon={<Lock size={20} aria-hidden />} title="No access to Inbound" description='You need the "Manage inbound" right to see Quality check.' />
 
   const decideRows = decide ? allRows.filter((r) => decide.ids.includes(r.id)) : []
   // IN-12 the row window's verbs: this page's own (the row's Pass, THE dialog), never a second path.
@@ -558,7 +563,7 @@ function Qc() {
           )}
           {note && (
             <Banner tone={note.tone} title={note.title} onDismiss={() => setNote(null)}
-              action={note.reload ? <Button size="sm" onClick={() => { setNote(null); refreshAll() }}>Load the new numbers</Button> : undefined}>
+              action={note.reload ? <Button size="sm" onClick={() => { setNote(null); refreshAll() }}>Load the new numbers</Button> : note.problems ? <Button size="sm" asChild><Link href={`${INBOUND_ROOT}/problems`}>Open Problems</Link></Button> : undefined}>
               {note.text}
             </Banner>
           )}
@@ -681,6 +686,17 @@ function Qc() {
           onDone={(words) => { setDecide(null); clearTicks(); setNote({ tone: 'success', title: words }) }}
           take={decide.take}
           editPlace={decide.editPlace}
+        />
+      )}
+      {claiming && (
+        <ClaimDialog
+          bucket={bucket}
+          rows={allRows.filter((r) => claiming.includes(r.id))}
+          held={held}
+          onClose={() => setClaiming(null)}
+          onReload={refreshAll}
+          onWrote={() => { emitInvalidation({ type: 'inbound.discrepancy', meta: { source: 'qc' } }); refreshAll() }}
+          onDone={(title, text) => { setClaiming(null); clearTicks(); setNote({ tone: 'success', title, text, problems: true }) }}
         />
       )}
       <QcRowWindow

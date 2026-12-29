@@ -344,7 +344,7 @@ describe.skipIf(!concurrentDatabaseUrl())('eBay admission, ownership and private
     if (result.kind !== 'quarantined') throw new Error('Expected quarantine')
     const connectionId = await seed(body.notification.data.userId), original = crypto.decryptCredentials
     const spy = vi.spyOn(crypto, 'decryptCredentials').mockImplementationOnce(async blob => {
-      await database.pool.query('UPDATE "WorkspaceMembership" SET status=\'inactive\' WHERE id=$1', [`${OWNER}:a-owner`])
+      await database.pool.query('UPDATE "WorkspaceMembership" SET status=\'revoked\' WHERE id=$1', [`${OWNER}:a-owner`])
       return original(blob)
     })
     try { await expect(inOwner(() => admission.adoptEbayQuarantine(result.quarantineId, connectionId), 'a-owner')).rejects.toMatchObject({ reason: 'adoption_forbidden' }) }
@@ -475,7 +475,7 @@ describe.skipIf(!concurrentDatabaseUrl())('eBay admission, ownership and private
     if (operation === 'resolved adoption') await inOwner(() => admission.adoptEbayQuarantine(retained.quarantineId, connectionId), 'a-owner')
     await blocker.query('BEGIN')
     await blocker.query('SELECT id FROM "Workspace" WHERE id=$1 FOR UPDATE', [OWNER])
-    await blocker.query('UPDATE "WorkspaceMembership" SET status=\'inactive\' WHERE "workspaceId"=$1 AND "userId"=\'a-owner\'', [OWNER])
+    await blocker.query('UPDATE "WorkspaceMembership" SET status=\'revoked\' WHERE "workspaceId"=$1 AND "userId"=\'a-owner\'', [OWNER])
     const pid = (await blocker.query('SELECT pg_backend_pid() AS pid')).rows[0].pid
     const reading = Promise.resolve().then(() => inOwner(() => operation === 'metadata'
       ? admission.listOwnEbayQuarantine(connectionId)
@@ -542,7 +542,7 @@ describe.skipIf(!concurrentDatabaseUrl())('eBay admission, ownership and private
     const inactive = randomUUID(), body = orderPayload()
     await database.pool.query('INSERT INTO "Workspace" (id,name,"createdByUserId","creationKey","updatedAt") VALUES ($1,\'Admission inactive business\',\'test\',$1,now())', [inactive])
     await seed(body.notification.data.user.userId, inactive)
-    await database.pool.query('UPDATE "Workspace" SET status=\'suspended\' WHERE id=$1', [inactive])
+    await database.pool.query('UPDATE "Workspace" SET status=\'archived\' WHERE id=$1', [inactive])
     const result = await receive(body)
     expect(result).toMatchObject({ kind: 'quarantined', reason: 'workspace_inactive' })
     if (result.kind !== 'quarantined') throw new Error('Expected quarantine')

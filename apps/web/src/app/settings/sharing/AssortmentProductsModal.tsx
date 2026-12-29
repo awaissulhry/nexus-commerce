@@ -77,16 +77,16 @@ export function AssortmentProductsModal({ assortment, canEdit, onClose }: { asso
     title={list ? `Products in ${assortment.name}` : `Products excluded from ${assortment.name}`}
     subtitle={list ? 'Only these products and their variations are shared.' : 'Every other product and its variations is shared.'}
     footer={<Button onClick={onClose} disabled={busy !== null}>Done</Button>}>
-    <div className="business-profile-form">
+    <div className="shared-products-form">
       {error && <Banner tone="danger">{error}</Banner>}
       <p role="status" className="shared-products-note">{status || (members ? `${count(members.length, 'product')} shown${nextCursor ? ', more below' : ''}.` : 'Loading products…')}</p>
       {canEdit && (adding
         ? <ProductPicker label={list ? 'Add a product' : 'Exclude a product'} exclude={new Set((members ?? []).map((row) => row.productId))}
           onPick={(choice) => { void change('add', choice.id, choice.sku) }} onDone={() => setAdding(false)} busy={busy !== null} />
-        : <div className="business-profile-actions"><Button variant="primary" onClick={() => setAdding(true)}>{list ? 'Add a product' : 'Exclude a product'}</Button></div>)}
+        : <div className="shared-products-actions"><Button variant="primary" onClick={() => setAdding(true)}>{list ? 'Add a product' : 'Exclude a product'}</Button></div>)}
       {members && <DataGrid maxHeight={420} ariaLabel={list ? 'Products in this assortment' : 'Excluded products'} columns={columns} rows={members} rowKey={(row) => row.productId}
         emptyState={<p>{list ? 'No products yet. Variations follow their parent, so add the parent product.' : 'No products are excluded.'}</p>} />}
-      {nextCursor && <div className="business-profile-actions"><Button disabled={busy !== null} onClick={() => { void loadMore() }}>{busy === 'more' ? 'Loading…' : 'Show more'}</Button></div>}
+      {nextCursor && <div className="shared-products-actions"><Button disabled={busy !== null} onClick={() => { void loadMore() }}>{busy === 'more' ? 'Loading…' : 'Show more'}</Button></div>}
     </div>
   </Modal>
 }

@@ -91,39 +91,22 @@ describe('the route (P6.4)', () => {
 })
 
 describe('the sentence an operator sees (P6.4)', () => {
-  const data = readFileSync(
-    join(HERE, '..', '..', '..', '..', 'web', 'src', 'app', 'settings', 'channels', '[type]', 'channelDetail.ts'),
-    'utf8',
-  )
-  const client = readFileSync(
-    join(HERE, '..', '..', '..', '..', 'web', 'src', 'app', 'settings', 'channels', '[type]', 'ChannelDetailClient.tsx'),
-    'utf8',
-  )
+  const web = (...path: string[]) => readFileSync(join(HERE, '..', '..', '..', '..', 'web', 'src', 'app', 'channels', ...path), 'utf8')
+  const words = web('_lib', 'words.ts')
+  const window = web('_connection', 'DisconnectWindow.tsx')
 
-  it('three outcomes get three sentences', () => {
-    expect(data).toContain('export function disconnectNote(')
-    expect(data).toContain('Disconnected, and the grant was revoked at the channel.')
-    expect(data).toContain('Disconnected here, and the grant still exists at the channel.')
+  it('nothing is left only when the channel took the right away; the words themselves are tested in the web (words.vitest.test.ts)', () => {
+    expect(words).toContain('if (gone.revokedAtChannel) return null')
   })
 
-  it('a half-done disconnect is NOT green', () => {
-    // 🔴 The whole point. It used to be `tone: 'success'` either way.
-    const fn = data.slice(data.indexOf('export function disconnectNote('))
-    const body = fn.slice(0, 1200)
-    expect(body).toContain("tone: 'success'") // the genuinely-revoked arm
-    expect((body.match(/tone: 'warning'/g) ?? []).length).toBeGreaterThanOrEqual(2)
+  it('a half-done disconnect is NOT green: the window stays open with a warning', () => {
+    expect(window).toContain('const rest = leftAtChannel(data, account.channelName)')
+    expect(window).toContain('if (rest) setLeft(rest)')
+    expect(window).toContain('<Banner tone="warning" title={left.title}>')
   })
 
-  it('the screen uses it, and renders the link', () => {
-    expect(client).toContain('setNote(disconnectNote(r))')
-    expect(client).toContain('{note.link && (')
-    expect(client).toContain('rel="noreferrer noopener"')
-  })
-
-  it('there is still a sentence when a channel has no hint at all', () => {
-    // A channel added later with neither a revokeUrl nor a hint must not produce an
-    // empty banner — "could not measure" must not render as nothing.
-    const fn = data.slice(data.indexOf('export function disconnectNote('))
-    expect(fn.slice(0, 1600)).toContain('offers no way to revoke the grant from our side')
+  it('the window renders the link of the hint', () => {
+    expect(window).toContain('{left.link && <Button')
+    expect(window).toContain('rel="noreferrer noopener"')
   })
 })

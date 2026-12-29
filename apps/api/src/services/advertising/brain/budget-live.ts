@@ -424,7 +424,10 @@ export async function runMoneyActions(plan: ProductMoneyPlan, facts: ProductMone
 
   // ── Campaign budgets: AUTO writes, campaign by campaign (never split), base before its rung ─────────────────────────
   const asks: Array<{ campaignId: string; name: string; fromCents: number; toCents: number }> = []
-  const { updateCampaignWithSync } = await import('../ads-mutation.service.js')
+  const { givesWayFor, PERSONS_TURN, updateCampaignWithSync } = await import('../ads-mutation.service.js')
+  // The product's day is one split over its campaigns: while a cut of it has to wait for a person's change, none is raised.
+  const cuts = steps.campaigns.flatMap((s) => (s.do === 'write' && s.toCents < s.fromCents ? [s.campaignId] : []))
+  let cutWaits = (await givesWayFor({ actor: MONEY_BUDGETS_ACTOR }, 'CAMPAIGN', cuts, 'dailyBudget')).size > 0
   for (const [campaignId, list] of byCampaign) {
     const writes = list.filter((s): s is Extract<CampaignStep, { do: 'write' }> => s.do === 'write')
     for (const s of list) {
@@ -439,6 +442,11 @@ export async function runMoneyActions(plan: ProductMoneyPlan, facts: ProductMone
     for (const s of writes) {
       let to = s.toCents
       let layer: string = s.layer
+      if (cutWaits && to > s.fromCents) {
+        note({ campaignId, name: s.name, level: s.level, layer, fromCents: s.fromCents, toCents: to, sent: 'waiting', why: s.why, reason: `a cut of the same day's split was ${PERSONS_TURN}` })
+        if (s.layer === BASE_LAYER) break
+        continue
+      }
       if (!allowChange(true, permit, held, s.kind)) {
         // Under SUGGEST an earlier day's ladder is still given back on its own (a restore), never the new base move.
         if (s.restoreCents != null && allowChange(true, permit, held, 'restore')) { to = s.restoreCents; layer = 'giveback' }
@@ -464,6 +472,7 @@ export async function runMoneyActions(plan: ProductMoneyPlan, facts: ProductMone
         else if (r.ok) note({ campaignId, name: s.name, level: s.level, layer, fromCents: s.fromCents, toCents: to, sent: 'unchanged', why })
         else {
           note({ campaignId, name: s.name, level: s.level, layer, fromCents: s.fromCents, toCents: to, sent: 'refused', why, reason: r.error ?? 'refused by the budget write' })
+          cutWaits ||= to < s.fromCents && r.error === PERSONS_TURN
           if (s.layer === BASE_LAYER) break
         }
       } catch (err) {

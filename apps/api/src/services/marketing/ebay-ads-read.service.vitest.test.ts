@@ -69,7 +69,8 @@ beforeAll(async () => {
     await db.ebayAdsProposal.create({ data: { kind: 'adjust_bid', entityRef: { campaignId: 'eb-2' }, proposedAction: {}, proposedKey: 'k2', status: 'APPLIED' } as never })
   })
   app = Fastify()
-  app.addHook('preHandler', (_r, _p, done) => { withWorkspace(business, done) })
+  // The owner asks: with business profiles on the server takes money out for who may not see it.
+  app.addHook('preHandler', (request, _p, done) => { (request as { __rbacResolved?: unknown }).__rbacResolved = { isOwner: true, permissions: new Set() }; withWorkspace(business, done) })
   const { default: ebayAdsRoutes } = await import('../../routes/ebay-ads.routes.js')
   await app.register(ebayAdsRoutes, { prefix: '/api' })
   await app.ready()
@@ -110,6 +111,15 @@ describe('ebayAdsSummary / ebayAdsTrend / ebayAdsCampaigns — what the console 
   it('AM-15 — the campaign count follows the market', async () => {
     expect((await inside(() => ebayAdsSummary({ ...WEEK, marketplace: 'EBAY_IT' }))).campaignCounts).toEqual({ RUNNING: 1, ENDED: 1 })
     expect((await inside(() => ebayAdsSummary({ ...WEEK, marketplace: 'EBAY_GB' }))).campaignCounts).toEqual({ RUNNING: 1 })
+  })
+
+  it('several markets with a comma between: exactly those, in the campaigns, their count and each day', async () => {
+    const two = { ...WEEK, marketplace: 'EBAY_IT,EBAY_FR' }
+    expect((await inside(() => ebayAdsSummary(two))).current).toMatchObject({ adFeesCents: 900, clicks: 50 }); expect((await inside(() => ebayAdsSummary(two))).campaignCounts).toEqual({ RUNNING: 1, ENDED: 1 })
+    expect((await inside(() => ebayAdsTrend(two))).points.map((p) => p.adFeesCents)).toEqual([123, 777])
+    expect((await inside(() => ebayAdsCampaigns({ ...WEEK, marketplace: 'EBAY_GB, EBAY_FR' }))).campaigns.map((c) => c.id)).toEqual(['eb-2'])
+    // A list that names "all" is all.
+    expect((await inside(() => ebayAdsSummary({ ...WEEK, marketplace: 'all,EBAY_FR' }))).byCurrency).toHaveLength(2)
   })
 
   it('AM-21 — a trend over two currencies carries counts per day and no money', async () => {

@@ -28,7 +28,9 @@ export const MEDIA_SET_MAX = 250
 
 const codePattern = '[a-z][a-z0-9_]{0,63}'
 export const attributeCodeSchema = z.string().regex(new RegExp(`^${codePattern}$`))
-export const valueKeySchema = z.string().max(300).regex(new RegExp(`^${codePattern}:(?:${codePattern}|text:\\S{1,200})$`, 'u'))
+/** An option's code may start with a digit (`size:3xl`, `size:48`): a set for it could not be saved before (2026-12-24). */
+const optionPattern = '[a-z0-9][a-z0-9_]{0,63}'
+export const valueKeySchema = z.string().max(300).regex(new RegExp(`^${codePattern}:(?:${optionPattern}|text:\\S{1,200})$`, 'u'))
 const idSchema = z.string().min(1).max(256)
 export const mediaItemSchema = z.object({ assetId: idSchema }).strict()
 const setSchema = z.array(mediaItemSchema).max(MEDIA_SET_MAX)

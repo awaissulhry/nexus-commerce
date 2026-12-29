@@ -5,6 +5,7 @@
  *   updateInboundDetails   PATCH /fulfillment/inbound/:id               and Claude's update-inbound-shipment (details)
  *   updateExpectedQuantity PATCH /fulfillment/inbound/:id/items/:itemId
  *
+ * A shipment without a purchase order can name or change its supplier (`supplierId`); with one, the supplier is the order's.
  * Both are version-checked (the version the screen or Claude saw), refuse a closed, cancelled or binned shipment, bump
  * the version, and write one AuditLog row (action 'details' / 'expected-qty', before / after of what changed, the user)
  * in the same transaction. The live event is sent after the commit.
@@ -12,6 +13,7 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { publishInboundEvent } from '../inbound-events.service.js'
+import { afterBooking, maybeAutoTransition } from '../inbound.service.js'
 
 export const DETAIL_FIELDS = ['reference', 'asnNumber', 'carrierCode', 'trackingNumber', 'trackingUrl', 'expectedAt', 'notes'] as const
 export type DetailField = (typeof DETAIL_FIELDS)[number]
@@ -60,35 +62,50 @@ const editable = (shipmentId: string, expectedVersion: number) => ({
   id: shipmentId, version: expectedVersion, deletedAt: null, status: { notIn: [...NOT_EDITABLE] },
 }) as Prisma.InboundShipmentWhereInput
 
+/** The new supplier of a shipment without a purchase order; null = it is the one that stands there. */
+async function supplierChange(tx: Prisma.TransactionClient, now: { type: string; purchaseOrderId: string | null; supplier: { id: string } | null }, asked: unknown): Promise<{ id: string | null; name: string | null } | null> {
+  if (asked !== null && typeof asked !== 'string') throw new InboundEditError('BAD_INPUT', 'supplierId must be text')
+  const id = typeof asked === 'string' ? asked.trim() || null : null
+  if (id === (now.supplier?.id ?? null)) return null
+  if (now.purchaseOrderId) throw new InboundEditError('BAD_INPUT', 'The supplier of this shipment is the one of its purchase order. Change it there.')
+  if (now.type !== 'SUPPLIER') throw new InboundEditError('BAD_INPUT', 'Our own manufacturing has no supplier.')
+  if (!id) return { id: null, name: null }
+  const supplier = await tx.supplier.findFirst({ where: { id }, select: { id: true, name: true } })
+  if (!supplier) throw new InboundEditError('BAD_INPUT', 'This supplier is not there any more. Choose another one.')
+  return supplier
+}
+
 export async function updateInboundDetails(args: {
   shipmentId: string
   expectedVersion: number
   changes: Record<string, unknown>
   actor?: string | null
   source?: 'page' | 'claude'
-}): Promise<{ shipmentId: string; version: number; changed: DetailField[] }> {
+}): Promise<{ shipmentId: string; version: number; changed: Array<DetailField | 'supplier'> }> {
   const asked = DETAIL_FIELDS.filter((f) => f in args.changes)
-  if (asked.length === 0) throw new InboundEditError('BAD_INPUT', `Nothing to change: send one of ${DETAIL_FIELDS.join(', ')}`)
+  if (asked.length === 0 && !('supplierId' in args.changes)) throw new InboundEditError('BAD_INPUT', `Nothing to change: send one of ${DETAIL_FIELDS.join(', ')}`)
   const next = Object.fromEntries(asked.map((f) => [f, clean(f, args.changes[f])])) as Record<DetailField, string | Date | null>
 
   const done = await prisma.$transaction(async (tx) => {
-    const before = await tx.inboundShipment.findFirst({ where: editable(args.shipmentId, args.expectedVersion), select: Object.fromEntries(DETAIL_FIELDS.map((f) => [f, true])) as Record<DetailField, true> })
+    const before = await tx.inboundShipment.findFirst({ where: editable(args.shipmentId, args.expectedVersion), select: { ...(Object.fromEntries(DETAIL_FIELDS.map((f) => [f, true])) as Record<DetailField, true>), type: true, purchaseOrderId: true, supplier: { select: { id: true, name: true } } } })
     if (!before) return whyRefused(tx, args.shipmentId, args.expectedVersion)
     const changed = asked.filter((f) => plain(next[f]) !== plain((before as Record<string, unknown>)[f]))
-    const data = Object.fromEntries(changed.map((f) => [f, next[f]]))
+    const supplier = 'supplierId' in args.changes ? await supplierChange(tx, before, args.changes.supplierId) : null
+    const data = { ...Object.fromEntries(changed.map((f) => [f, next[f]])), ...(supplier ? { supplierId: supplier.id } : {}) }
     const claimed = await tx.inboundShipment.updateMany({ where: editable(args.shipmentId, args.expectedVersion), data: { ...data, version: { increment: 1 } } })
     if (claimed.count === 0) return whyRefused(tx, args.shipmentId, args.expectedVersion)
-    if (changed.length > 0) {
+    if (changed.length > 0 || supplier) {
       await tx.auditLog.create({
         data: {
           userId: args.actor ?? null, entityType: 'InboundShipment', entityId: args.shipmentId, action: 'details',
-          before: Object.fromEntries(changed.map((f) => [f, plain((before as Record<string, unknown>)[f])])) as Prisma.InputJsonValue,
-          after: Object.fromEntries(changed.map((f) => [f, plain(next[f])])) as Prisma.InputJsonValue,
+          // The supplier stands there by its name: an id says nothing to a person who reads the history.
+          before: { ...Object.fromEntries(changed.map((f) => [f, plain((before as Record<string, unknown>)[f])])), ...(supplier ? { supplier: before.supplier?.name ?? null } : {}) } as Prisma.InputJsonValue,
+          after: { ...Object.fromEntries(changed.map((f) => [f, plain(next[f])])), ...(supplier ? { supplier: supplier.name } : {}) } as Prisma.InputJsonValue,
           metadata: { source: args.source ?? 'page' },
         },
       })
     }
-    return { shipmentId: args.shipmentId, version: args.expectedVersion + 1, changed }
+    return { shipmentId: args.shipmentId, version: args.expectedVersion + 1, changed: supplier ? [...changed, 'supplier' as const] : changed }
   })
   publishInboundEvent({ type: 'inbound.updated', shipmentId: args.shipmentId, reason: 'details', ts: Date.now() })
   return done
@@ -140,8 +157,11 @@ export async function updateExpectedQuantity(args: {
         },
       })
     }
-    return { shipmentId: args.shipmentId, itemId: line.id, version: args.expectedVersion + 1, quantityExpected: qty }
+    return { answer: { shipmentId: args.shipmentId, itemId: line.id, version: args.expectedVersion + 1, quantityExpected: qty }, lowered: qty < line.quantityExpected }
   })
+  // Expected lowered to what came: nothing more is to come, so the shipment is received. The version moves with the status.
+  if (done.lowered) await afterBooking('shipment status', args.shipmentId, () => maybeAutoTransition(args.shipmentId))
+  const now = done.lowered ? await prisma.inboundShipment.findUnique({ where: { id: args.shipmentId }, select: { version: true } }) : null
   publishInboundEvent({ type: 'inbound.updated', shipmentId: args.shipmentId, reason: 'details', ts: Date.now() })
-  return done
+  return { ...done.answer, version: now?.version ?? done.answer.version }
 }

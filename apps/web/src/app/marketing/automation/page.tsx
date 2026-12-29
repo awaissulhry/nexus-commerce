@@ -28,7 +28,7 @@ async function fetchRules(): Promise<{
     if (!res.ok)
       return {
         rules: [],
-        error: `Automation API returned ${res.status}`,
+        error: res.status === 403 ? 'You cannot see the automation rules. Ask an owner of this business for the right.' : `The rules could not be read (Nexus answered ${res.status}).`,
       }
     const data = (await res.json()) as { rules: SharedRuleRow[] }
     return { rules: data.rules.map(normaliseRule), error: null }

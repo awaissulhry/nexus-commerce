@@ -38,9 +38,56 @@ export const RECEIPT_WINDOW_MS = 10 * 60_000
 
 /** POST routes whose Idempotency-Key is honoured, keyed by Fastify route URL. */
 const COMMAND_SCOPES: Record<string, string> = {
+  // Channels and Change history: one press fills in and sends once, takes one change back once, deletes for good once.
+  '/api/channel-desk/problems/fix': 'channel-fix',
+  '/api/change-history/:id/undo': 'change-undo',
+  '/api/deleted/for-good': 'delete-for-good',
+  // Insights: a note on a day of the chart, once for one press.
+  '/api/insights/tabs/notes': 'insights-note',
+  // Data and privacy: what a buyer asked to delete is deleted once for one look (the key is made from what the person saw).
+  '/api/settings/privacy/buyer/forget': 'buyer-forget',
+  // One mail to the accountant for one press.
+  '/api/insights/tabs/tax/export/send': 'insights-tax-mail',
+  // The Calendar: one press, one note.
+  '/api/calendar/entries': 'calendar-entry',
+  // Pricing: one press, one change of prices, one sale, one answer to a suggestion; a resend replays its answer.
+  '/api/pricing/prices': 'pricing-prices',
+  '/api/pricing/prices/send-again': 'pricing-send-again',
+  '/api/pricing/changes/:id/undo': 'pricing-undo',
+  '/api/pricing/sales': 'pricing-sale',
+  '/api/pricing/sales/:id/end': 'pricing-sale-end',
+  '/api/pricing/planned': 'pricing-planned',
+  // Products, print sheets: "Send by mail" to a shop.
+  '/api/products-tabs/sheets/mail': 'print-sheets-mail',
+  // Products, "Read from the shop": one listing taken over once for one press, and taken back once. A resend after a lost answer replays
+  // it, so the person still gets the Undo of what was saved.
+  '/api/products-tabs/read-live/take': 'read-live-take',
+  '/api/products-tabs/read-live/undo': 'read-live-undo',
+  // Products, "Copy to other markets" for many: one product copied once for one press, and taken back once; after a lost answer a
+  // resend still brings the Undo. The studio: a preset fills one draft listing once, and is taken back once.
+  '/api/products-tabs/copy/:id/do': 'copy-markets-do',
+  '/api/products-tabs/copy/undo': 'copy-markets-undo',
+  '/api/wizard-templates/:id/listing/do': 'preset-listing-do',
+  '/api/wizard-templates/listing/undo': 'preset-listing-undo',
+  // The studio: a listing is saved as a preset once for one press, and that is taken back once.
+  '/api/wizard-templates/from-listing/do': 'preset-save-do',
+  '/api/wizard-templates/from-listing/undo': 'preset-save-undo',
+  // "Buy more, pay less": one press, one offer in the list. What goes to eBay is counted on its row (services/ebay-offer-once.ts).
+  '/api/ebay/volume-promotions': 'ebay-offer-create',
+  '/api/pricing/planned/end': 'pricing-planned-end',
+  '/api/pricing/planned/undo-end': 'pricing-planned-undo-end',
+  '/api/pricing/sales/leftovers/end': 'pricing-leftovers-end',
+  '/api/pricing/sales/:id/undo-end': 'pricing-sale-undo-end',
+  '/api/pricing/sales/:id/put-back': 'pricing-sale-back',
+  '/api/pricing/auto/rules': 'pricing-rule',
+  '/api/pricing/auto/suggestions/use': 'pricing-use',
+  // Listings, many at once: one press of Set price, Follow master, Stop following master, Push now or Undo, one job.
+  '/api/listings/bulk-action': 'listings-bulk',
   '/api/pim/attach-to-parent': 'pim-attach',
   '/api/pim/promote-to-parent': 'pim-promote',
   '/api/listing-wizard/:id/submit': 'wizard-submit',
+  // "Retry" of one channel or of all failed ones: a press after a lost answer reads the answer of the first one.
+  '/api/listing-wizard/:id/retry': 'wizard-retry',
   // Attribute parity P3 — one "Download rules" click, one sequential run of provider fetches.
   '/api/categories/schema/download': 'schema-download',
   // "Fill other eBay sites" — one Assign press, one run of rules downloads and category reviews.
@@ -72,6 +119,7 @@ const COMMAND_SCOPES: Record<string, string> = {
   // instead of building the campaigns a second time.
   '/api/advertising/campaign-builder/sp-super-wizard/launch': 'ads-spw-launch',
   '/api/advertising/campaign-builder/single/launch': 'ads-single-launch',
+  '/api/advertising/makers/starts/:id/finish': 'ads-start-finish',
   '/api/advertising/blueprints/replicate': 'ads-replicate',
   '/api/advertising/ai-goals': 'ads-goal-create',
   '/api/advertising/ai-goals/:id/materialize': 'ads-goal-materialize',
@@ -85,12 +133,22 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/advertising/negative-targets/create': 'ads-negative-target-create',
   '/api/advertising/negative-keywords': 'ads-negative-keyword-create',
   '/api/advertising/sb-creatives/create': 'ads-sb-creative-create',
+  // The plan of Nexus for the campaigns of one start: asked for again after a lost answer, it is not made twice.
+  '/api/advertising/autopilot-plans': 'ads-autopilot-plan-create',
+  // eBay ads — one press, one new campaign (eBay bills it from the start); one file, one run of its lines. Both write at eBay
+  // inside the request, so an answer that is lost on the way is asked for again with the same key.
+  '/api/ebay-ads/builder/launch': 'ebay-ads-launch',
+  '/api/ebay-ads/builder/finish': 'ebay-ads-finish',
+  '/api/ebay-ads/import': 'ebay-ads-import',
   // Step 4 Send to FBA — one "Add to draft" press, one change of the draft; one "Send to Amazon" press, one plan and one
   // set of holds; one pick confirmed at Amazon; one cancel, one "Try again", one "Mark shipped" (one stock movement) per
   // press, even when the answer is lost.
   '/api/fba/inbound/drafts': 'fba-draft-add',
   // Easy Send — one "Send 36 units" press, one answer (a second press adds nothing by itself: the need is in the draft).
   '/api/fba/inbound/drafts/from-need': 'fba-draft-from-need',
+  // One "Copy into a new draft" per press; one arrival in Inbound per press for a parcel Amazon sent back.
+  '/api/fba/inbound/plans/:id/copy': 'fba-plan-copy',
+  '/api/fulfillment/fba/removals/parcels/:id/expect': 'fba-removal-expect',
   '/api/fba/inbound/plans/:id/send': 'fba-plan-send',
   '/api/fba/inbound/plans/:id/choice': 'fba-plan-choice',
   '/api/fba/inbound/plans/:id/cancel': 'fba-plan-cancel',
@@ -107,6 +165,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/automation/proposals/:id/approve': 'fba-auto-approve',
   '/api/fba/inbound/automation/proposals/:id/skip': 'fba-auto-skip',
   '/api/fba/inbound/automation/proposals/:id/undo': 'fba-auto-undo',
+  // One "Wake up now" of a snoozed SKU per press.
+  '/api/fba/inbound/automation/snoozes/:id/wake': 'fba-auto-wake',
   // ISR v2 F (FB-13) — a person's fix on an exception card (or its window).
   '/api/fba/inbound/automation/exceptions/:id/decide': 'fba-auto-exception-decide',
   // FBA v3 FB-14 — one proof upload per press: a resend after a lost answer replays it, never keeps the file twice.
@@ -141,6 +201,12 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/claims/:id/resolve': 'fba-claim-resolve',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
+  // The Undo of "Release" for ticked orders: a second press gets the first one's answer.
+  '/api/fulfillment/outbound/orders/release/undo': 'order-release-undo',
+  // "Send another carrier name": one press, one name on the parcel and one retry.
+  '/api/fulfillment/outbound/tracking-uploads/:id/carrier': 'tracking-carrier',
+  // The shipping rules again on the open shipments: a resend after a lost answer reads what the first press did.
+  '/api/fulfillment/shipments/rules-rerun': 'shipping-rules-rerun',
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
   '/api/fulfillment/outbound/tracking-uploads/send-missing': 'tracking-upload-send-missing',
   // Outbound v2 Carriers (O31) — one "Refresh carrier numbers" per press: a resend after a lost answer replays it, never
@@ -190,8 +256,19 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fulfillment/pick-batches/:id/cancel': 'pick-batch-cancel',
   // Outbound v2 — one "Save draft" per press of Contact buyer: a resend replays its answer, never saves a second draft.
   '/api/orders/:id/buyer-messages/draft': 'buyer-message-draft',
+  // Messages — one Send per press, one "Send again" per press, one automatic draft sent per press: a resend after a lost
+  // answer replays it, and the row's own key (BuyerMessage.sendKey) keeps the message single for ever.
+  '/api/messages/threads/:id/messages': 'message-send',
+  '/api/messages/messages/:id/again': 'message-send-again',
+  '/api/messages/automation/runs/:id/send': 'message-run-send',
   // Outbound v2 — one Add note press adds one note: a resend after a lost answer replays it, never a second note.
   '/api/orders/:id/notes': 'order-note-add',
+  // Cancelled here, shipped on the channel: one press takes the pieces out once, and one Undo puts them back once.
+  '/api/orders/:id/cancel/answer': 'order-it-shipped',
+  '/api/orders/:id/cancel/answer/undo': 'order-it-shipped-undo',
+  // Another size: one press asks Shopify once and moves the pieces once.
+  '/api/orders/:id/change-size': 'order-change-size',
+  '/api/orders/:id/change-size/:changeId/undo': 'order-change-size-undo',
   // Outbound v2 order page (B7) — one review request per press: a resend never asks the buyer twice.
   '/api/orders/:id/request-review': 'order-request-review',
   // One "Send to SDI" per press: a resend replays the answer, never sends the e-invoice to SDI twice.
@@ -216,6 +293,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/advertising/automation/brain/requests/:approvalId/decide': 'brain-request-decide',
   // Negative Targeting page (lane NWRITE) — one request (or one decision, one skip) per press, even when the answer is
   // lost and the page sends it again: a double click never asks twice, approves twice or skips twice.
+  // Analytics — one request per press of "Stop the second", even when the answer is lost and the page sends it again.
+  '/api/advertising/insight/clashes/stop': 'insight-clash-stop',
   '/api/advertising/waste/apply': 'waste-apply',
   '/api/advertising/waste/skip': 'waste-skip',
   '/api/advertising/waste/unskip': 'waste-unskip',
@@ -269,6 +348,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   // ISR v2 RP-1a (B4) — one "Draft PO" press (one product, or the selection grouped per supplier) makes one set of drafts:
   // a resend after a lost answer replays it, never a second draft.
   '/api/fulfillment/replenishment/bulk-draft-po': 'replenishment-bulk-draft-po',
+  // One mail with the factory pack per press. (A mail to a supplier is counted on its own line: services/supply/supplier-email.service.ts.)
+  '/api/fulfillment/development/projects/:id/send-pack': 'factory-pack-mail',
   '/api/fulfillment/replenishment/:productId/draft-po': 'replenishment-draft-po',
   // ISR v2 R — one Undo / Bring back press brings the dismissed suggestions back once.
   '/api/fulfillment/replenishment/recommendations/restore': 'replenishment-recommendation-restore',
@@ -278,6 +359,22 @@ const COMMAND_SCOPES: Record<string, string> = {
   // Stock breach #2 — one Restock press, one restock: a resend with the same key replays its answer (the Return row lock
   // answers a second, keyless press with 409 ALREADY_RESTOCKED).
   '/api/fulfillment/returns/:id/restock': 'return-restock',
+  // Returns — one press, one payment, one check (goods, stock, money and note), one swap, one yes: a resend gets the first answer. An
+  // answer that never came from the channel is kept too (502 with outcomeUnknown), so the same press never pays again. Their routes
+  // refuse a press without a key (routes/returns-desk.routes.ts).
+  '/api/returns/desk/:id/pay': 'return-pay',
+  '/api/returns/desk/:id/paid': 'return-paid-outside',
+  '/api/returns/desk/:id/compare/again': 'return-pay-again',
+  '/api/returns/desk/:id/check': 'return-check',
+  '/api/returns/desk/:id/approve': 'return-approve',
+  '/api/returns/desk/:id/decline': 'return-decline',
+  '/api/returns/desk/:id/swap': 'return-swap',
+  '/api/returns/desk/from-order': 'return-from-order',
+  '/api/returns/desk/parcel': 'return-parcel',
+  '/api/returns/desk/bulk/pay': 'returns-bulk-pay',
+  '/api/returns/desk/bulk/approve': 'returns-bulk-approve',
+  '/api/returns/desk/bulk/decline': 'returns-bulk-decline',
+  '/api/returns/desk/bulk/here': 'returns-bulk-here',
   // Stock W2-1 — one hold, one release and one write-off per press: a resent write-off replays its answer, never writes off
   // twice.
   '/api/stock/holds': 'stock-hold-place',
@@ -289,6 +386,7 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/transfer-orders/:id/ready': 'stock-transfer-ready',
   '/api/stock/transfer-orders/:id/ship': 'stock-transfer-ship',
   '/api/stock/transfer-orders/:id/receive': 'stock-transfer-receive',
+  '/api/stock/transfer-orders/:id/undo-receipt': 'stock-transfer-undo-receipt',
   '/api/stock/transfer-orders/:id/close': 'stock-transfer-close',
   '/api/stock/transfer-orders/:id/cancel': 'stock-transfer-cancel',
   // ISR v2 SK-1a — one stock write per press on the Stock pages: a count, a batch of counts (and its Undo, sent with its
@@ -298,9 +396,16 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/adjust-locations': 'stock-adjust-locations',
   '/api/stock/transfer': 'stock-move',
   '/api/stock/bulk-transfer': 'stock-bulk-move',
+  // The page sent a key for these two, and nobody looked at it: pressed once more after no answer, the pieces moved to the other bin
+  // a second time, and the note about a buyer stood there twice.
+  '/api/stock/bins/move': 'stock-bin-move',
+  '/api/customers/:id/notes': 'buyer-note-add',
   '/api/stock/reserve': 'stock-reserve',
   '/api/stock/release/:reservationId': 'stock-release',
   '/api/stock/pause': 'stock-pause',
+  // Stock › Valuation: cost layers put right, and taken back, once for one press.
+  '/api/stock/layer-check/match': 'stock-layer-match',
+  '/api/stock/layer-check/undo': 'stock-layer-undo',
   // Stock W2-4 — one conversion of an old Inbound TRANSFER shipment per press: a resent one replays its answer.
   '/api/stock/transfer-orders/inbound-cutover/:inboundId': 'stock-transfer-inbound-cutover',
   // Outbound v2 MCF orders — one Cancel at Amazon per order per press: a resend after a lost answer replays it, never

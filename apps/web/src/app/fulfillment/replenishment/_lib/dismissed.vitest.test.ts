@@ -4,7 +4,7 @@ import { dueBySupplier } from '../_rules/autoPoModel'
 import { currentNode, flowSegments } from '../_shell/replFlow'
 import { filterRows, suggestionsAddress, whyNotHere, type SuggestionRow } from '../_suggestions/suggestionsModel'
 import { toMake } from '../_supplier/inHouseModel'
-import { draftable, supplierGroups, toDraftGroups } from '../_supplier/supplierModel'
+import { supplierGroups } from '../_supplier/supplierModel'
 import { heroOf, windowRowFrom } from '../_window/skuWindowModel'
 import { restoredWords, waitsForOrder } from './dismissed'
 
@@ -32,7 +32,7 @@ describe('a dismissed suggestion', () => {
     const groups = supplierGroups({ rows })
     expect(groups).toHaveLength(1)
     expect(groups[0].lines.map(l => l.row.sku)).toEqual(['OPEN'])
-    expect(toDraftGroups(groups.filter(draftable)).flatMap(g => g.lines.map(l => l.row.sku))).toEqual(['OPEN'])
+    expect(groups.flatMap(g => g.lines.filter(l => !l.leftOut).map(l => l.row.sku))).toEqual(['OPEN'])
   })
   it('a supplier with only dismissed SKUs has no row', () => expect(supplierGroups({ rows: [rows[1]] })).toEqual([]))
   it('is not in Made in house, and auto-PO does not count it as due', () => {

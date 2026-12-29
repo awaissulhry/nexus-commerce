@@ -7,6 +7,7 @@
  */
 import type { LiveRead, LiveReadChannel } from '@nexus/shared/live-read'
 import prisma from '../../db.js'
+import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { resolveWorkspaceDestination } from '../pim/workspace-destination.js'
 import { configuredAmazonMarketplaceId } from '../categories/marketplace-ids.js'
 import { languageTag, marketLanguages } from '../pim/market-languages.js'
@@ -65,12 +66,12 @@ async function readNow(productId: string, scope: LiveReadScope): Promise<ServerL
     if (unclear) return notReadable(destination, unclear.sentence)
     const marketplaceId = await configuredAmazonMarketplaceId(scope.marketplace)
     if (!marketplaceId) return notReadable(destination, `No Amazon marketplace is configured for ${scope.marketplace}.`)
-    const [language] = await marketLanguages('AMAZON', scope.marketplace)
+    const languages = await marketLanguages('AMAZON', scope.marketplace)
     const sellerId = await getAmazonSellerId(d.accountId)
     const client = new AmazonSpApiClient({ id: d.accountId, region: await getAmazonRegion(d.accountId) })
     // The seller SKU: the listing's own (S7, `reportedSkuOf` above), else the product SKU.
     return readAmazonListing({ ...destination, expectedSkus: children.map(skuOf), parentSku: skuOf(parent), marketplaceId,
-      languageTag: language ? languageTag(language, scope.marketplace) : '' }, {
+      languageTags: languages.map(language => languageTag(language, scope.marketplace)) }, {
       async listing(sku): Promise<AmazonListingRead> {
         return listingsItemRead(await client.getListingsItem({ sellerId, sku, marketplaceId, includedData: ['summaries', 'attributes', 'offers', 'fulfillmentAvailability'] }))
       },
@@ -95,7 +96,8 @@ async function readNow(productId: string, scope: LiveReadScope): Promise<ServerL
 
 /** Server side (publish review): the read with its raw provider documents. */
 export async function readLiveListing(productId: string, scope: LiveReadScope, now = Date.now): Promise<ServerLiveRead<unknown> & { cached: boolean }> {
-  const key = JSON.stringify([productId, scope.channel, scope.marketplace, scope.accountId, scope.aliasKey ?? ''])
+  // The business stands in the key: the check that a product is its own runs only in `readNow`, so a kept answer must never cross.
+  const key = JSON.stringify([workspaceIdForQuery(), productId, scope.channel, scope.marketplace, scope.accountId, scope.aliasKey ?? ''])
   const last = recent.get(key)
   if (last && now() - last.at < WINDOW_MS) return { ...last.read, cached: true }
   let pending = inFlight.get(key)

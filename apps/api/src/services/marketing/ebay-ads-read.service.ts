@@ -23,13 +23,21 @@ import prisma from '../../db.js'
 import { resolveRange, priorRange, bucketFor, comparisonRanges, type ResolvedRange } from '../ads-core/date-range.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
+import { ebayListingLinks } from './ebay-ad-listing-links.service.js'
 
+/** `marketplace`: one market (EBAY_DE), several with commas between, or `all`. */
 export interface WindowQuery { preset?: string; startDate?: string; endDate?: string; marketplace?: string }
+
+/** The markets a read is for: none named, or `all`, is every one. */
+export function inMarketplaces(marketplace: string | undefined): { marketplace?: string | { in: string[] } } {
+  const named = [...new Set((marketplace ?? '').split(',').map((m) => m.trim()).filter(Boolean))]
+  return !named.length || named.includes('all') ? {} : { marketplace: named.length === 1 ? named[0]! : { in: named } }
+}
 
 export function factWhere(q: WindowQuery, r: ResolvedRange, entityType?: string) {
   return {
     ...(entityType ? { entityType } : {}),
-    ...(q.marketplace && q.marketplace !== 'all' ? { marketplace: q.marketplace } : {}),
+    ...inMarketplaces(q.marketplace),
     date: { gte: r.since, lte: r.until },
   }
 }
@@ -112,7 +120,7 @@ export async function ebayAdsSummary(q: WindowQuery) {
     cmp?.todayLeftOut ? byCcy(cmp.current) : Promise.resolve(null),
     byCcy(p),
     // AM-15 — the campaign count follows the market picker like the money beside it.
-    prisma.ebayCampaign.groupBy({ by: ['status'], where: q.marketplace && q.marketplace !== 'all' ? { marketplace: q.marketplace } : {}, _count: { _all: true } }),
+    prisma.ebayCampaign.groupBy({ by: ['status'], where: inMarketplaces(q.marketplace), _count: { _all: true } }),
     prisma.ebayListingEconomics.groupBy({ by: ['dataStatus'], _count: { _all: true } }),
     freshness(),
     prisma.ebayListingIndex.count({ where: { endedAt: null } }),
@@ -204,7 +212,7 @@ export async function ebayAdsCampaigns(q: WindowQuery) {
   const yday = new Date(); yday.setUTCDate(yday.getUTCDate() - 1); yday.setUTCHours(0, 0, 0, 0)
   const [camps, facts, adCounts, hiddenCounts, policies, allRules, ydayFacts] = await Promise.all([
     prisma.ebayCampaign.findMany({
-      where: q.marketplace && q.marketplace !== 'all' ? { marketplace: q.marketplace } : {},
+      where: inMarketplaces(q.marketplace),
       orderBy: [{ status: 'asc' }, { startDate: 'desc' }],
     }),
     prisma.ebayAdsDailyPerformance.groupBy({
@@ -258,7 +266,8 @@ export async function ebayAdsCampaigns(q: WindowQuery) {
       startDate: c.startDate,
       endDate: c.endDate,
       lastEntitySyncAt: c.lastEntitySyncAt,
-      budgetUpdatesToday: c.budgetUpdatesToday, // ER3.1 — grid Budget modal meter
+      // ER3.1 — grid Budget modal meter. The counter belongs to its own UTC day (updateBudget): one of an earlier day is 0 now.
+      budgetUpdatesToday: c.budgetUpdatesDay && c.budgetUpdatesDay.getTime() > yday.getTime() ? c.budgetUpdatesToday : 0,
       ads: { ...(adsByCampaign.get(c.id) ?? { total: 0, stale: 0 }), hidden: hiddenByCampaign.get(c.id) ?? 0 },
       metrics: factsByExt.get(c.externalCampaignId) ?? derive(zeroSums),
       // ER3.1 — automation column (rules that apply + policy) + honest
@@ -298,7 +307,7 @@ export async function ebayCampaignDetail(id: string, q: WindowQuery) {
   const short = EBAY_MARKETPLACE_SHORT[c.marketplace] ?? 'IT'
   const listingIds = c.ads.map((a) => a.listingId).filter((x): x is string => !!x)
 
-  const [listingFacts, keywordFacts, index, economics] = await Promise.all([
+  const [listingFacts, keywordFacts, index, economics, linkOf] = await Promise.all([
     prisma.ebayAdsDailyPerformance.groupBy({
       by: ['entityId'],
       where: { entityType: 'LISTING', entityId: { in: listingIds.length ? listingIds : ['−'] }, date: { gte: r.since, lte: r.until }, fundingModel: c.fundingModel ?? 'COST_PER_SALE' },
@@ -311,6 +320,7 @@ export async function ebayCampaignDetail(id: string, q: WindowQuery) {
     }),
     prisma.ebayListingIndex.findMany({ where: { marketplace: short, itemId: { in: listingIds.length ? listingIds : ['−'] } }, select: { itemId: true, title: true, price: true, currency: true, quantity: true, endedAt: true } }),
     prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: listingIds.length ? listingIds : ['−'] } }, select: { itemId: true, breakEvenAdRatePct: true, dataStatus: true } }),
+    ebayListingLinks(c.ads),
   ])
   const lf = new Map(listingFacts.map((f) => [f.entityId, derive(toSums(f))]))
   const kf = new Map(keywordFacts.map((f) => [f.entityId, derive(toSums(f))]))
@@ -358,6 +368,8 @@ export async function ebayCampaignDetail(id: string, q: WindowQuery) {
       adGroupId: a.adGroupId, // ER1
       hiddenReason: a.hiddenReason, // ER1 — OOS auto-hide surfaced as state
       productId: a.productId, // ER1 — deep link to Products
+      /** The product and which of its listings (main or alias) this ad promotes, or "Not linked" and why. */
+      listing: linkOf(a.marketplace, a.listingId),
       status: a.status,
       bidPercentage: a.bidPercentage != null ? Number(a.bidPercentage.toString()) : null,
       createdVia: a.createdVia,

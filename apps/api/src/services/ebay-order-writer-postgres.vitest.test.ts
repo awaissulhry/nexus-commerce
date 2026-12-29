@@ -138,8 +138,6 @@ describe.skipIf(!serverUrl)('transactional eBay order writer on real PostgreSQL'
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 24 })
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
-    await q(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId", "locationId", "productId") WHERE "variationId" IS NULL`)
     const role = randomUUID()
     ownerRole = role
     await q(`INSERT INTO "Role" (id, key, name, "isSystem", "updatedAt") VALUES ($1,'OWNER','Owner',true,now())`, [role])
@@ -603,8 +601,20 @@ describe.skipIf(!serverUrl)('transactional eBay order writer on real PostgreSQL'
     expect(await q(`SELECT "userId" FROM "Notification" WHERE type='channel-order-stock-blocked' AND "entityId"=$1 ORDER BY "userId"`, [order.id])).toEqual([...owners].sort().map(userId => ({ userId })))
   })
 
+  it('🔴 a state of eBay that nobody knows changes no state here, and Channels › Activity names it once', async () => {
+    const a = await product('NEW-WORD', 5), id = 'NEW-WORD-1'
+    await ingest(ebayOrder(id, [{ sku: a.sku, quantity: 1 }]), conn.x)
+    const [{ status }] = await orderRows(id)
+    for (const more of [{ orderPaymentStatus: 'FROZEN' }, { orderFulfillmentStatus: 'THAWED' }, { orderFulfillmentStatus: 'THAWED' }]) {
+      await ingest(ebayOrder(id, [{ sku: a.sku, quantity: 1 }], more), conn.x)
+      expect((await orderRows(id))[0].status).toBe(status)
+    }
+    expect(status).toBe('PROCESSING')
+    expect((await q(`SELECT "errorMessage" AS words FROM "CronRun" WHERE "jobName"='unknown-channel-word' ORDER BY "startedAt"`)).map(r => r.words)).toEqual([expect.stringContaining('“FROZEN”'), expect.stringContaining('“THAWED”')])
+  })
+
   it('an inactive business records nothing (the database refuses every write there) and says so', async () => {
-    const b = await business('inactive', [{ code: 'I-MAIN', isDefault: true }], 'suspended')
+    const b = await business('inactive', [{ code: 'I-MAIN', isDefault: true }], 'archived')
     const p = await b.product('INACTIVE')
     await expect(b.ingest(ebayOrder('INACTIVE-1', [{ sku: p.sku, quantity: 1 }]))).rejects.toMatchObject({ name: 'EbayOrderBusinessInactive' })
     expect(await orderRows('INACTIVE-1')).toEqual([])

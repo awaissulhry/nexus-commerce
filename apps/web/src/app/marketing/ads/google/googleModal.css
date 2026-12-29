@@ -34,6 +34,11 @@
   white-space: nowrap;
 }
 
+/* Google's reason is a sentence: it takes the lines it needs, and is not cut. */
+.gads-two > .gads-why {
+  white-space: normal;
+}
+
 .gads-sub {
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-muted);

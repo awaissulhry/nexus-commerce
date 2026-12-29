@@ -10,6 +10,7 @@ import { Button, Checkbox, Pill } from '@/design-system/primitives'
 import { Banner, Drawer } from '@/design-system/components'
 import styles from '../mapping.module.css'
 import * as api from './api'
+import { channelLabel } from '../files/model'
 import { ImpactReview } from './ImpactReview'
 import type { TemplateRow } from './contracts'
 
@@ -82,9 +83,9 @@ export function CloneMappingDrawer({
     <Drawer
       open={open}
       onClose={() => { if (!running) onClose() }}
-      width={560}
-      title="Clone this mapping to other markets"
-      subtitle={`From ${from.channel} · ${from.code}${productType ? ` · ${productType}` : ''} — ${sourceRuleCount} rule${sourceRuleCount === 1 ? '' : 's'}`}
+      width={result ? 'min(1100px, 96vw)' : 560}
+      title="Copy these rules to other markets"
+      subtitle={`From ${channelLabel(from.channel)} · ${from.code}${productType ? ` · ${productType}` : ''}: ${sourceRuleCount} rule${sourceRuleCount === 1 ? '' : 's'}`}
       footer={
         result ? (
           <><span className="grow" /><Button size="sm" variant="ghost" onClick={onClose}>Done</Button></>
@@ -92,38 +93,37 @@ export function CloneMappingDrawer({
           <>
             <span className="grow" />
             <Button size="sm" variant="ghost" onClick={onClose} disabled={running}>Cancel</Button>
-            <Button size="sm" variant="primary" onClick={run} disabled={picked.size === 0 || running}>
-              {running ? <Loader2 size={14} className="spin" /> : <Copy size={14} />} Review {picked.size} market{picked.size === 1 ? '' : 's'}
+            <Button size="sm" variant="primary" onClick={run} heldReason={running ? 'Nexus looks at each market' : picked.size === 0 ? 'Tick a market first' : null}>
+              {running ? <Loader2 size={14} className="spin" /> : <Copy size={14} />} See what changes
             </Button>
           </>
         )
       }
     >
       <div className={styles.drawerBody}>
-        {error && <Banner tone="danger" title="The clone failed">{error}</Banner>}
+        {error && <Banner tone="danger" title="The rules could not be copied">{error}</Banner>}
 
         {result ? (
           <div className={styles.section}>
             <span className={styles.sectionTitle}>Result</span>
             {result.results.map(r => <div key={`${r.channel}/${r.code}`} className={styles.section}>
-              <h3>{r.channel} · {r.code}</h3>
+              <h3>{channelLabel(r.channel)} · {r.code}</h3>
               {r.error ? <Banner tone="danger">{r.error}</Banner> : r.jobId && <ImpactReview jobId={r.jobId} onApplied={onCloned} />}
             </div>)}
-            <p className={styles.hint}>Each destination has an independent review and activation. Source fields absent from the target schema are excluded. Shared facts and listing overrides are preserved.</p>
+            <p className={styles.hint}>Look at each market and switch it on by itself. A field that a market does not have is left out. Shared data stays as it is, and so does what you typed on a listing.</p>
           </div>
         ) : (
           <>
             {sourceRuleCount === 0 && (
-              <Banner tone="warning" title="This market has nothing to clone">
-                {from.channel} · {from.code} carries no rules for this category, so cloning would
-                copy nothing.
+              <Banner tone="warning" title="There is nothing to copy">
+                {channelLabel(from.channel)} · {from.code} has no rules of its own for this category.
               </Banner>
             )}
 
             <div className={styles.section}>
               <span className={styles.sectionTitle}>Copy to</span>
               {candidates.length === 0 ? (
-                <p className={styles.hint}>No other {from.channel} market is configured.</p>
+                <p className={styles.hint}>There is no other market of {channelLabel(from.channel)}.</p>
               ) : (
                 candidates.map((t) => (
                   <label
@@ -138,10 +138,10 @@ export function CloneMappingDrawer({
                         disabled={t.fieldCount === 0}
                       />
                       <div style={{ minWidth: 0 }}>
-                        <div className={styles.ruleName}>{t.channel} · {t.code}</div>
+                        <div className={styles.ruleName}>{channelLabel(t.channel)} · {t.code}</div>
                         <div className={styles.usageList}>
                           {t.name} — {t.fieldCount === 0
-                            ? 'no schema synced, so nothing would land'
+                            ? 'its fields are not read yet, so nothing would arrive'
                             : t.mappedCount === 0
                               ? 'no rules yet'
                               : `${t.mappedCount} rule${t.mappedCount === 1 ? '' : 's'} already here`}
@@ -149,7 +149,7 @@ export function CloneMappingDrawer({
                       </div>
                     </div>
                     {t.fieldCount === 0
-                      ? <Pill tone="neutral" size="sm">needs a schema sync</Pill>
+                      ? <Pill tone="neutral" size="sm">read its fields first</Pill>
                       : t.mappedCount > 0
                         ? <Pill tone="warning" size="sm">would overwrite</Pill>
                         : null}
@@ -159,23 +159,20 @@ export function CloneMappingDrawer({
             </div>
 
             {wouldOverwrite.length > 0 && (
-              <Banner tone="warning" title={`${wouldOverwrite.length} market${wouldOverwrite.length === 1 ? ' already carries' : 's already carry'} rules`}>
-                {wouldOverwrite.map((t) => `${t.code} (${t.mappedCount})`).join(', ')} — a field mapped
-                there will be replaced by this market's rule. Each is snapshotted first, so it can be
-                rolled back.
+              <Banner tone="warning" title={`${wouldOverwrite.length} market${wouldOverwrite.length === 1 ? ' has' : 's have'} rules already`}>
+                {wouldOverwrite.map((t) => `${t.code} (${t.mappedCount})`).join(', ')}. A rule that stands there gives way to the one you copy. The old rules stay in the history, so you
+                can bring them back.
               </Banner>
             )}
 
             <label className={styles.hint} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
               <Checkbox checked={addTranslate} onChange={() => setAddTranslate((v) => !v)} />
-              Mark cloned text fields for translation into each target market's language
+              Also translate the texts into the language of each market
             </label>
 
             <p className={styles.hint}>
-              A rule only lands where the target market's schema defines the same field; anything
-              else is skipped and counted, and you will see both numbers per market. Markets with
-              no stored schema are greyed out — sync their schema first, or the clone reports a
-              confident zero.
+              A rule is copied only where the other market has the same field. You see both numbers for each market. A grey
+              market has no list of fields yet: read its fields first.
             </p>
           </>
         )}

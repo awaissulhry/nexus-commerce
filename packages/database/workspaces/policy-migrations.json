@@ -21,5 +21,6 @@
   "identity-foreign.sql": "20261001q_identity_foreign_ids",
   "channel-item-claim.sql": "20261002j_identity_item_claim",
   "google-links-taken.sql": "20261013d_google_links_taken",
-  "meta-links-taken.sql": "20261021r10_meta_links_taken_portfolio"
+  "meta-links-taken.sql": "20261021r10_meta_links_taken_portfolio",
+  "message-mailbox.sql": "20261224d_messages"
 }

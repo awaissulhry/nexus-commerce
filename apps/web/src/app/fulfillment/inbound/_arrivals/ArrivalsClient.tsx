@@ -10,8 +10,9 @@
  *                 and New inbound
  *   Above grid    the Arriving bar (ETA parts; Late = the strip's Late filter) beside the Today bar (GET …/inbound/kpis)
  *   Toolbar       search · Type · Warehouse · Supplier · ETA (· Status on All) · Sort · Clear · Trash · n | Views · Columns ·
- *                 Export CSV; ticks → bulk bar: Receive n (held, IN-7) · Move to trash… · Mark in transit / Cancel (held,
- *                 no bulk status route) · Clear; in Trash: Restore n
+ *                 Export CSV; ticks → bulk bar: Mark arrived · Mark in transit · Move to trash… · Cancel… · Clear (`bulkStatus`:
+ *                 one request for each shipment, at the version its row showed; the units are counted one shipment at a time,
+ *                 on the Receive desk); in Trash: Restore n
  *   Grid          `arrivalsColumns`; a row (or Enter) opens the shipment (`?shipment=<id>`); its chevron opens its product lines
  *                 as rows in the same columns (look/TABLE-RULES.md)
  *   Footer        the ONE area footer "1–25 of 63" · pager · 25/50/100/200 · "?" keys
@@ -33,7 +34,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { ArchiveRestore, Ban, Inbox, Lock, Plus, RefreshCw, ScanLine, Search, Trash2, Truck } from 'lucide-react'
+import { ArchiveRestore, Ban, Inbox, Lock, PackageCheck, Plus, RefreshCw, ScanLine, Search, Trash2, Truck } from 'lucide-react'
 import { Banner, EmptyState, Modal, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, NexusGrid, SelectionLabel,
@@ -48,12 +49,12 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { PURGE_HELD, PURGE_PERMISSION, needsPermission } from '../../_lib/heldWords'
 import { readAnswerWords, thrownWords } from '../../_lib/readErrorWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
@@ -72,6 +73,7 @@ import { InboundFrame } from '../_shell/InboundShell'
 import { qcHref as qcPage } from '../_qc/qcModel'
 import { ArrivalsBars } from './ArrivalsBars'
 import { ArrivalsCards } from './ArrivalsCards'
+import { BulkStatusDialog } from './BulkStatusDialog'
 import { ARRIVALS_COLUMN_SPECS, ARRIVALS_DEFAULT_COLUMNS, arrivalsColumns, type ArrivalVerbs } from './arrivalsColumns'
 import {
   ARRIVALS_CSV_COLUMNS, ARRIVALS_SORT_OPTIONS, ETA_PART_WORDS, STATUS_WORDS, TYPE_WORDS, arrivalsKeyHints, arrivingSelected,
@@ -82,6 +84,7 @@ import {
   NO_ACCESS, PHONE_CARDS, PURGE_WORD, binAnswerOf, filteredWords, isNoAccess, moreCardsWords, purgeBlock, purgeKeptWords, readErrorOf,
   refusedSentence,
 } from './arrivalsExtras'
+import { MOVE_WORDS, NO_ANSWER, moveAnswer, moveAsks, moveBody, moveHeld, moveSplit, type BulkMove, type MoveOutcome, type MoveSplit } from './bulkStatus'
 import { useOldViewsOnce } from './useOldViewsOnce'
 import s from './arrivals.module.css'
 
@@ -96,12 +99,10 @@ const MANAGE = needsPermission('Manage inbound', 'change inbound shipments')
 const CHECKING = 'Checking your access…'
 const WORKING = 'Working…'
 const SAVE_VIEWS = needsPermission('Edit products', 'save views')
-const RECEIVE_DESK_LATER = comingLater('receiving several shipments at once. Open one at a time')
-const BULK_STATUS_LATER = comingLater('no bulk status change on the server yet')
 const SCAN_PLACEHOLDER = 'Scan PO, reference, tracking or SKU'
 const SEARCH_PLACEHOLDER = 'Search ref, PO, SKU, tracking'
 const DENSITY_KEY = 'inbound.arrivals.density'
-const PO_LIST = '/fulfillment/purchase-orders'
+const PO_LIST = '/fulfillment/replenishment/purchase-orders'
 const SUBTITLE = 'Deliveries we expect from suppliers and from our own manufacturing'
 
 const rowIdOf = (r: ArrivalSheetRow) => r.id
@@ -131,7 +132,7 @@ export default function ArrivalsClient() {
 }
 
 function Arrivals() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const business = workspaceFromPath(usePathname() ?? '/')
   const { toast } = useToast()
@@ -248,10 +249,11 @@ function Arrivals() {
   const restoreRef = useRef<(row: ArrivalRow) => void>(() => {})
   const purgeRef = useRef<(row: ArrivalRow) => void>(() => {})
   const heldRef = useRef<string | null>(null)
+  const purgeHeldRef = useRef<string | null>(null)
   const verbs = useMemo<ArrivalVerbs>(() => ({
-    shipmentHref, open: openShipment, qcHref, scoped: (href) => workspaceHref(business, href), trash: state.trash,
-    restore: (row) => restoreRef.current(row), purge: (row) => purgeRef.current(row), get held() { return heldRef.current },
-  }), [shipmentHref, openShipment, qcHref, business, state.trash])
+    shipmentHref, open: openShipment, qcHref, scoped: (href) => workspaceHref(business, href), trash: state.trash, mayReceive: canManage,
+    restore: (row) => restoreRef.current(row), purge: (row) => purgeRef.current(row), get held() { return heldRef.current }, get purgeHeld() { return purgeHeldRef.current },
+  }), [shipmentHref, openShipment, qcHref, business, state.trash, canManage])
   const verbsRef = useRef<ArrivalVerbs>(verbs)
   verbsRef.current = verbs
   const done = state.stage === 'done'
@@ -340,8 +342,11 @@ function Arrivals() {
   // A write the server refused or partly kept (a 409, or shipments that received stock meanwhile): ONE banner (I08).
   const [conflict, setConflict] = useState<string | null>(null)
   const held = !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : undefined
+  // Deleting for good is its own right; the API refuses it to everybody else.
+  const purgeHeld = held ?? (authStatus !== 'authed' || has(PURGE_PERMISSION) ? undefined : PURGE_HELD)
   heldRef.current = held ?? null
-  useEffect(() => { liveApi()?.refreshCells({ columns: ['actions'], force: true }) }, [held, liveApi])
+  purgeHeldRef.current = purgeHeld ?? null
+  useEffect(() => { liveApi()?.refreshCells({ columns: ['actions'], force: true }) }, [held, purgeHeld, canManage, liveApi])
   const flipBin = useCallback(async (verb: 'bulk-soft-delete' | 'bulk-restore' | 'bulk-hard-delete', picked: ArrivalRow[]) => {
     if (picked.length === 0) return
     setRunning(true)
@@ -377,6 +382,37 @@ function Arrivals() {
       setRunning(false)
     }
   }, [toast, clearSelection])
+  // ── One new status for the ticked shipments: one request each, so one that cannot move never stops the others ──
+  const [moveAsk, setMoveAsk] = useState<{ to: BulkMove; split: MoveSplit } | null>(null)
+  const moveMany = useCallback(async (to: BulkMove, picked: readonly ArrivalRow[], reason?: string) => {
+    if (picked.length === 0) return
+    setRunning(true)
+    setConflict(null)
+    const outcomes: MoveOutcome[] = []
+    for (const row of picked) {
+      try {
+        const res = await fetch(`${getBackendUrl()}${LIST_PATH}/${encodeURIComponent(row.id)}/transition`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(moveBody(row, to, reason)),
+        })
+        outcomes.push({ row, refused: res.ok ? null : await readAnswerWords(res) })
+      } catch {
+        outcomes.push({ row, refused: NO_ANSWER })
+      }
+    }
+    const answer = moveAnswer(to, outcomes)
+    if (answer.refused) setConflict(answer.refused)
+    if (answer.done) toast(answer.done, 'success')
+    emitInvalidation({ type: to === 'CANCELLED' ? 'inbound.cancelled' : 'inbound.updated', meta: { count: outcomes.length } })
+    clearSelection()
+    refreshRef.current()
+    setRunning(false)
+  }, [toast, clearSelection])
+  const askMove = (to: BulkMove) => {
+    const split = moveSplit(selected, to)
+    if (moveAsks(split, to)) setMoveAsk({ to, split })
+    else void moveMany(to, split.go)
+  }
+  const moveButton = (to: BulkMove) => ({ onClick: () => askMove(to), heldReason: held ?? moveHeld(moveSplit(selected, to), to) ?? undefined })
   restoreRef.current = (row) => { void flipBin('bulk-restore', [row]) }
   purgeRef.current = (row) => { setPurgeTyped(''); setPurgeAsk([row]) }
 
@@ -404,7 +440,7 @@ function Arrivals() {
     api.ensureIndexVisible(index)
     api.setFocusedCell(index, cell?.column ?? 'shipment')
   }, [liveApi])
-  const dialogOpen = !!openId || state.newInbound || !!trashAsk || !!purgeAsk
+  const dialogOpen = !!openId || state.newInbound || !!trashAsk || !!purgeAsk || !!moveAsk
   const shortcuts: GridShortcut[] = [
     { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
@@ -543,7 +579,8 @@ function Arrivals() {
           disabled={scanning}
         />
       </span>
-      <Button size="sm" asChild><Link href={RECEIVE_DESK}><ScanLine size={13} aria-hidden /> Receive</Link></Button>
+      {canManage ? <Button size="sm" asChild><Link href={RECEIVE_DESK}><ScanLine size={13} aria-hidden /> Receive</Link></Button>
+        : <Button size="sm" heldReason={MANAGE}><ScanLine size={13} aria-hidden /> Receive</Button>}
       <Button size="sm" variant="primary" onClick={newInbound} heldReason={held}><Plus size={13} aria-hidden /> New inbound</Button>
     </>
   )
@@ -569,16 +606,16 @@ function Arrivals() {
           <Button size="sm" variant="primary" onClick={() => void flipBin('bulk-restore', selected)} heldReason={held}>
             <ArchiveRestore size={13} aria-hidden /> <SelectionLabel>Restore {selected.length}</SelectionLabel>
           </Button>
-          <Button size="sm" variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={held}>
+          <Button size="sm" variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={purgeHeld}>
             <Trash2 size={13} aria-hidden /> <SelectionLabel>Delete permanently…</SelectionLabel>
           </Button>
         </>
       ) : (
         <>
-          <Button size="sm" variant="primary" heldReason={RECEIVE_DESK_LATER}><ScanLine size={13} aria-hidden /> <SelectionLabel>Receive {selected.length}</SelectionLabel></Button>
-          <Button size="sm" heldReason={BULK_STATUS_LATER}><Truck size={13} aria-hidden /> <SelectionLabel>Mark in transit</SelectionLabel></Button>
+          <Button size="sm" variant="primary" {...moveButton('ARRIVED')}><PackageCheck size={13} aria-hidden /> <SelectionLabel>{MOVE_WORDS.ARRIVED.button}</SelectionLabel></Button>
+          <Button size="sm" {...moveButton('IN_TRANSIT')}><Truck size={13} aria-hidden /> <SelectionLabel>{MOVE_WORDS.IN_TRANSIT.button}</SelectionLabel></Button>
           <Button size="sm" onClick={() => setTrashAsk(selected)} heldReason={held}><Trash2 size={13} aria-hidden /> <SelectionLabel>Move to trash…</SelectionLabel></Button>
-          <Button size="sm" heldReason={BULK_STATUS_LATER}><Ban size={13} aria-hidden /> <SelectionLabel>Cancel</SelectionLabel></Button>
+          <Button size="sm" {...moveButton('CANCELLED')}><Ban size={13} aria-hidden /> <SelectionLabel>{MOVE_WORDS.CANCELLED.button}</SelectionLabel></Button>
         </>
       )}
       <Button size="sm" variant="link" onClick={clearSelection}>Clear</Button>
@@ -625,11 +662,11 @@ function Arrivals() {
       {state.trash ? (
         <>
           <Button touch variant="primary" onClick={() => void flipBin('bulk-restore', selected)} heldReason={held}>Restore {selected.length}</Button>
-          <Button touch variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={held}>Delete permanently…</Button>
+          <Button touch variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={purgeHeld}>Delete permanently…</Button>
         </>
       ) : (
         <>
-          <Button touch variant="primary" heldReason={RECEIVE_DESK_LATER}>Receive {selected.length}</Button>
+          <Button touch variant="primary" {...moveButton('ARRIVED')}>{MOVE_WORDS.ARRIVED.button}</Button>
           <Button touch onClick={() => setTrashAsk(selected)} heldReason={held}>Move to trash…</Button>
         </>
       )}
@@ -654,7 +691,7 @@ function Arrivals() {
           type="search"
           fieldClassName={s.phoneSearch}
           aria-label="Search reference, PO number, SKU or tracking number"
-          placeholder="Search ref, PO, SKU"
+          placeholder="Ref, PO or SKU"
           leadingIcon={<Search size={15} aria-hidden />}
           value={searchDraft}
           onChange={(e) => setSearchDraft(e.target.value)}
@@ -788,7 +825,7 @@ function Arrivals() {
               <Button
                 size="sm"
                 variant="danger"
-                heldReason={held ?? (purgeable.length === 0 ? 'None of them can be deleted' : purgeTyped.trim() !== PURGE_WORD ? `Type ${PURGE_WORD} to confirm` : undefined)}
+                heldReason={purgeHeld ?? (purgeable.length === 0 ? 'None of them can be deleted' : purgeTyped.trim() !== PURGE_WORD ? `Type ${PURGE_WORD} to confirm` : undefined)}
                 onClick={() => { const picked = purgeable; setPurgeAsk(null); void flipBin('bulk-hard-delete', picked) }}
               >
                 <Trash2 size={13} aria-hidden /> Delete {purgeable.length} permanently
@@ -815,13 +852,22 @@ function Arrivals() {
           )}
         </Modal>
       )}
+      {moveAsk && (
+        <BulkStatusDialog
+          to={moveAsk.to}
+          split={moveAsk.split}
+          held={held ?? null}
+          onClose={() => setMoveAsk(null)}
+          onGo={(reason) => { const { to, split: asked } = moveAsk; setMoveAsk(null); void moveMany(to, asked.go, reason) }}
+        />
+      )}
       {trashAsk && split && (
         <Modal
           open
           onClose={() => setTrashAsk(null)}
           size="md"
           title={`Move ${trashAsk.length} ${trashAsk.length === 1 ? 'shipment' : 'shipments'} to trash?`}
-          subtitle="Trash keeps them 30 days. Restore brings them back as they were."
+          subtitle="They stay in the trash until you delete them for good. Restore brings them back as they were."
           footer={(
             <>
               <Button size="sm" onClick={() => setTrashAsk(null)}>{split.kept.length ? (trashAsk.length === 2 ? 'Keep both' : 'Keep them') : 'Keep them'}</Button>
@@ -852,6 +898,7 @@ function Arrivals() {
         <NewInboundDialog
           open
           warehouses={warehouses}
+          suppliers={suppliers}
           held={held ?? null}
           onClose={() => setState((q) => ({ ...q, newInbound: false }))}
           onCreated={(id) => { go(withWindow(SHIPMENT_WINDOW, serializeArrivalsParams({ ...stateRef.current, newInbound: false }, queryRef.current), id)); refreshAll() }}

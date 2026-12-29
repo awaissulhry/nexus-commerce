@@ -11,6 +11,8 @@ const rows: Record<string, Record<string, unknown>> = {
   amz1: { id: 'amz1', channelType: 'AMAZON', managedBy: 'env', isActive: true, isPrimary: true, accessToken: null, refreshToken: null },
 }
 
+/** What a model counts; everything else is 0. */
+const counted: Record<string, number> = {}
 // Any Prisma model → count() = 0; channelConnection gets findUnique/update.
 const prismaMock = new Proxy(
   {},
@@ -25,7 +27,7 @@ const prismaMock = new Proxy(
             },
             count: async () => 0,
           }
-        : { count: async () => 0, findMany: async () => [] },
+        : { count: async () => counted[model] ?? 0, findMany: async () => [] },
   },
 )
 
@@ -49,6 +51,16 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await app.close()
+})
+
+describe('GET /api/accounts/:id/blast-radius', () => {
+  it('🔴 the numbers stand under `counts`: the window "Disconnect" reads them there (web channels/_connection/disconnectWords.ts)', async () => {
+    counted.channelListing = 1004; counted.order = 7
+    const res = await app.inject({ method: 'GET', url: '/api/accounts/ebay1/blast-radius' })
+    counted.channelListing = 0; counted.order = 0
+    expect(res.json()).toMatchObject({ success: true, accountId: 'ebay1', counts: { listings: 1004, variantListings: 0, memberships: 0, orders: 7, policies: 0, campaigns: 0 } })
+    expect(res.json()).not.toHaveProperty('listings')
+  })
 })
 
 describe('POST /api/accounts/:id/disconnect', () => {

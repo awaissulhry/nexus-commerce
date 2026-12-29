@@ -19,6 +19,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { codeRuleA } from '../../../test-support/code-rule-a.js'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
+import { landAdWrites } from '../../../test-support/land-ad-writes.js'
 import { seedAdsFixture } from '../../../test-support/ads-fixtures.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 
@@ -83,6 +84,8 @@ const approver = person('u-approver', 'app')
 
 type Row = Record<string, any>
 const db = () => database.client
+/** Amazon takes what waits in the queue: only then does a give-back forget the bids it put back. */
+const landed = () => inside(() => landAdWrites(database.client))
 const preview = async (tool: string, args: Record<string, unknown>) => (await inside(() => callTool(claude, tool, args))).raw as Row
 async function ask(tool: string, args: Record<string, unknown>) {
   return inside(async () => {
@@ -421,6 +424,7 @@ describe('create-ad-group — approved', () => {
     expect((await approve(started.approvalId!)).error).toMatch(/never runs by rule/)
     await withCode(started.approvalId!)
     expect(await approve(started.approvalId!)).toMatchObject({ ok: true, status: 'executed', result: { restored: 3 } })
+    await landed()
     const [after] = await sql(`SELECT "defaultBidCents" AS bid, "bidsSuppressedAt" AS at FROM "AdGroup" WHERE id = $1`, [id])
     expect(after).toEqual({ bid: 40, at: null })
     expect((await sql(`SELECT "bidCents" AS bid FROM "AdTarget" WHERE "adGroupId" = $1 AND NOT "isNegative" ORDER BY "bidCents"`, [id])).map((r) => r.bid)).toEqual([40, 55])
@@ -655,6 +659,7 @@ describe('set-ad-group', () => {
     const decide = () => inside(() => decideFleetApproval({ id: asked.approvalId!, decision: 'approve', actor: owner.principal }))
     expect(await decide()).toMatchObject({ ok: true, status: 'scheduled' })
     expect(await commitNow(asked.approvalId!)).toMatchObject({ ok: true })
+    await landed()
     expect(await sql(`SELECT "defaultBidCents" AS bid, "bidsSuppressedAt" AS at FROM "AdGroup" WHERE id = 'g-c-edit-2'`)).toEqual([{ bid: 30, at: null }])
 
     await stopOf('g-c-edit-2')
@@ -668,6 +673,7 @@ describe('set-ad-group', () => {
     expect(await decidePlan()).toMatchObject({ ok: true, status: 'scheduled' })
     expect(await commitNow(queued.approvalId!)).toMatchObject({ ok: true })
     expect(await inside(() => runPlan(queued.approvalId!))).toMatchObject({ finished: true, counts: { done: 1 } })
+    await landed()
     expect(await sql(`SELECT "bidsSuppressedAt" AS at FROM "AdGroup" WHERE id = 'g-c-edit-2'`)).toEqual([{ at: null }])
   })
 })

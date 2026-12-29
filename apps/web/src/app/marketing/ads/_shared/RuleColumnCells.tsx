@@ -43,6 +43,7 @@
  */
 import { useEffect, useState } from 'react'
 import { Shuffle, Sparkles, User, Wallet } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { pct as fractionPct, eur as eurMoney } from '../campaigns/_grid/format'
 
 // AM-30 — the console's one money rendering (€1,234.56).
@@ -529,7 +530,7 @@ export function BudgetRuleCell({ assigned, staged, ruleHref }: {
     const label = <><Wallet size={13} aria-hidden /><span className="t">{r.name}</span></>
     body = ruleHref
       // Its own click target, so following the link never opens the assignment dropdown.
-      ? <a className="h10-rc-bud one" href={ruleHref(r.id)} title={tip} onClick={(e) => e.stopPropagation()}>{label}</a>
+      ? <Link className="h10-rc-bud one" href={ruleHref(r.id)} prefetch={false} title={tip} onClick={(e) => e.stopPropagation()}>{label}</Link>
       : <span className="h10-rc-bud one" title={tip}>{label}</span>
   } else {
     body = (

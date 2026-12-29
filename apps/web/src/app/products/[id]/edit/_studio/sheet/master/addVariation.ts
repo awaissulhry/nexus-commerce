@@ -18,6 +18,9 @@
  *    sibling-copy relationship inside the same transaction as creation.
  */
 
+import { typedAmount } from '@/lib/typed-money'
+
+import { axisId } from '../axisLine'
 import { familyAxes, type FamilyResponse } from './family'
 
 export interface NewVariationDraft {
@@ -54,7 +57,23 @@ export function suggestSku(parentSku: string | undefined, axisValues: Record<str
   const parts = Object.values(axisValues)
     .map((v) => trimmed(v).toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, ''))
     .filter(Boolean)
-  return parts.length > 0 ? `${base}-${parts.join('-')}` : base
+  // Nothing typed yet: no suggestion. The parent's own SKU stood here, and the window opened with "… is already in this family".
+  return parts.length > 0 ? `${base}-${parts.join('-')}` : ''
+}
+
+/** An example for an axis field: a value a child of this family has already, else one that fits the axis. */
+export function axisExample(axis: string, family: FamilyResponse | null): string {
+  const id = axisId(axis)
+  for (const child of family?.children ?? []) {
+    const value = Object.entries(child.variantAttributes ?? {}).find(([name]) => axisId(name) === id)?.[1]
+    if (typeof value === 'string' && value.trim()) return value.trim()
+  }
+  return id === 'size' ? 'L' : id === 'color' ? 'Nero' : ''
+}
+
+/** The problems worth showing now: those of the fields the person was in, or all of them once they pressed Review. */
+export function shownProblems(problems: readonly DraftProblem[], touched: ReadonlySet<DraftProblem['field']>, reviewed: boolean): DraftProblem[] {
+  return reviewed ? [...problems] : problems.filter(p => touched.has(p.field))
 }
 
 /**
@@ -69,37 +88,37 @@ export function validateNewVariation(draft: NewVariationDraft, family: FamilyRes
   const name = trimmed(draft.name)
   const axes = familyAxes(family)
 
-  if (!sku) problems.push({ field: 'sku', level: 'error', message: 'A SKU is required' })
-  else if (/\s/.test(sku)) problems.push({ field: 'sku', level: 'error', message: 'A SKU cannot contain spaces' })
+  if (!sku) problems.push({ field: 'sku', level: 'error', message: 'Type a SKU.' })
+  else if (/\s/.test(sku)) problems.push({ field: 'sku', level: 'error', message: 'A SKU cannot contain spaces.' })
 
-  if (!name) problems.push({ field: 'name', level: 'error', message: 'A name is required' })
+  if (!name) problems.push({ field: 'name', level: 'error', message: 'Type a name.' })
 
   // The server answers 409 for a global duplicate, but it cannot know about the family on screen —
   // and catching it here means the operator is not told "already exists" about a SKU they can see.
   const clash = [...(family?.children ?? []), ...(family?.self ? [family.self] : [])].find(
     (p) => p.sku.trim().toLowerCase() === sku.toLowerCase() && sku !== '',
   )
-  if (clash) problems.push({ field: 'sku', level: 'error', message: `${clash.sku} is already in this family` })
+  if (clash) problems.push({ field: 'sku', level: 'error', message: `${clash.sku} is already in this family.` })
 
   for (const axis of axes) {
     if (!trimmed(draft.axisValues[axis])) {
       // A WARNING, not a block. A family with an unset axis is a real state the catalogue already
       // contains, and refusing to create one would be this lane inventing a rule the server has not
       // got — but a variation the family cannot tell apart from its siblings is worth saying out loud.
-      problems.push({ field: 'axis', level: 'warn', message: `${axis} is not set, so this variation cannot be told apart by it` })
+      problems.push({ field: 'axis', level: 'warn', message: `${axis} is empty. Without it nobody can tell this variation from the others.` })
     }
   }
   if (axes.length === 0) {
-    problems.push({ field: 'axis', level: 'warn', message: 'This family has no variation axes set, so there is nothing to distinguish variations by' })
+    problems.push({ field: 'axis', level: 'warn', message: 'This family has no options (such as colour or size), so nothing tells its variations apart.' })
   }
 
   const price = trimmed(draft.basePrice)
-  if (price && !Number.isFinite(Number(price))) {
-    problems.push({ field: 'basePrice', level: 'error', message: `"${price}" is not a number` })
+  if (typedAmount(price) === undefined) {
+    problems.push({ field: 'basePrice', level: 'error', message: `“${price}” is not a number, or it can be read two ways. Write it like 25,90 or 25.90.` })
   }
   const stock = trimmed(draft.totalStock)
   if (stock && !/^\d+$/.test(stock)) {
-    problems.push({ field: 'totalStock', level: 'error', message: 'Stock must be a whole number' })
+    problems.push({ field: 'totalStock', level: 'error', message: 'Stock must be a whole number.' })
   }
 
   return problems.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1))

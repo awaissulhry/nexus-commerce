@@ -21,7 +21,10 @@ describe('Delete: clear or reset, asked once', () => {
 describe('Set every row…', () => {
   it('names the rows it sets and the locked rows it leaves alone', () => {
     expect(setColumnWords({ label: 'Brand', rows: 38, locked: 3 }, false)).toEqual({ title: 'Set every row · Brand',
-      lead: 'One value for Brand on the 38 rows shown, saved together. 3 locked rows keep their value.', confirm: 'Set 38 rows' })
+      lead: 'One value for Brand on the 38 rows shown, saved together. 3 locked rows keep their value.', confirm: 'Set 38 rows', hint: 'Leave it empty to clear every row.' })
     expect(setColumnWords({ label: 'Brand', rows: 1, locked: 0 }, true).confirm).toBe('Clear 1 row')
+    // A list keeps a value outside it; a number has no list to speak of.
+    expect(setColumnWords({ label: 'Brand', rows: 1, locked: 0, kind: 'select' }, false).hint).toContain('outside the list')
+    expect(setColumnWords({ label: 'Height', rows: 13, locked: 0, kind: 'number' }, false).hint).toBe('Leave it empty to clear every row.')
   })
 })

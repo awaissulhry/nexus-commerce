@@ -12,7 +12,7 @@
  *   readCycleCount         GET /api/fulfillment/cycle-counts/:id  one count with its items (null: not found)
  */
 import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords, withoutStores } from './variant-words.js'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { withMovementNames } from './movement-names.js'
@@ -24,12 +24,14 @@ import { loadPoolSources, summarizePoolSources, type PoolSource } from '../stock
 import { lentUsage } from '../stock-pool/lent-usage.js'
 import { stockBuckets } from '../stock-summary.js'
 import { caseSizesOf, sealedByLevel } from './stock-cases.service.js'
+import { movedSinceCounted } from './moved-since-count.js'
 import { inTransitForRows, inTransitLinesFor, TRANSFER_HOLD_REASON, TRANSFER_HOLD_REFERENCE } from './stock-transfer.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 import { channelLabel } from '@nexus/shared/channel-label'
 import { variationBag } from '../pim/shared-variation-values.js'
 import { variationLabel } from '../pim/publication-history/studio.js'
 import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
+import { listOf } from './day-counts.js'
 import { decodeCursor, encodeCursor } from './stock-movement-query.service.js'
 import { KNOWN_CHANNELS, normalizeMarket } from '../sync-control-core.js'
 
@@ -41,8 +43,10 @@ function safeNum(v: unknown, fallback?: number): number | undefined {
 }
 
 /**
- * Query of GET /api/stock: locationType, locationCode, status, search, page, pageSize; `parents=1` = only the units left
- * on parent rows, which no other stock list shows (the Overview's "Units on a parent").
+ * Query of GET /api/stock: locationType, locationCode, status, search, page, pageSize. Which products: by default the ones
+ * that are no parent. `every=1` = every one (Valuation › Value now: a piece on a parent is a piece). `parents=1` and
+ * `deleted=1` = only the units left on a parent, or on a deleted product, for the Overview's two lists of them (a deleted
+ * parent stands in the second one only). With one of the three a row says `product.deleted`.
  */
 export async function listStockRows(q: Record<string, any>) {
   const page = Math.max(1, Math.floor(safeNum(q.page, 1) ?? 1))
@@ -54,7 +58,12 @@ export async function listStockRows(q: Record<string, any>) {
   // as children under the wrong synthetic parent, creating a merged
   // 3-level mess. isParent: false guarantees the stock table exactly
   // mirrors the variant-level product structure shown in /products.
-  const where: any = q.parents === '1' ? { product: { isParent: true }, quantity: { not: 0 } } : { product: { isParent: false } }
+  const every = q.every === '1'
+  const where: any = every ? {}
+    : q.parents === '1' ? { product: { isParent: true, deletedAt: null }, quantity: { not: 0 } }
+      : q.deleted === '1' ? { product: { deletedAt: { not: null } }, quantity: { not: 0 } }
+        : { product: { isParent: false } }
+  const saysDeleted = every || q.parents === '1' || q.deleted === '1'
 
   // locationType — 'AMAZON_FBA' | 'WAREHOUSE' | ... — filters by
   // location.type. Powers the FBA / Own warehouse tab strip.
@@ -105,6 +114,7 @@ export async function listStockRows(q: Record<string, any>) {
             lowStockThreshold: true, costPrice: true, basePrice: true,
             abcClass: true,
             isParent: true,
+            deletedAt: true,
             parentId: true,
             ...VARIANT_WORDS_SELECT,
             parent: {
@@ -124,14 +134,15 @@ export async function listStockRows(q: Record<string, any>) {
           select: { id: true, sku: true, variationAttributes: true },
         },
       },
-      orderBy: [{ quantity: 'asc' }, { lastUpdatedAt: 'desc' }],
+      // `every` is read page by page and added up: with the id at the end no row can stand on two pages, or on none.
+      orderBy: [{ quantity: 'asc' }, { lastUpdatedAt: 'desc' }, ...(every ? [{ id: 'asc' as const }] : [])],
       skip,
       take: pageSize,
     }),
   ])
 
   return {
-    items: rows.map(({ product, ...r }) => ({
+    items: rows.map(({ product: { deletedAt, ...product }, ...r }) => ({
       id: r.id,
       quantity: r.quantity,
       reserved: r.reserved,
@@ -147,6 +158,7 @@ export async function listStockRows(q: Record<string, any>) {
       location: r.location,
       product: {
         ...withoutStores(product),
+        ...(saysDeleted ? { deleted: !!deletedAt } : {}),
         costPrice: product.costPrice == null ? null : Number(product.costPrice),
         basePrice: product.basePrice == null ? null : Number(product.basePrice),
         thumbnailUrl: product.images?.[0]?.url ?? null,
@@ -659,30 +671,63 @@ export async function listStockTransfers(q: Record<string, any>) {
   return { transfers, count: transfers.length }
 }
 
+/** What makes a hold of each kind on Stock › Reserved (its `reservedModel.ts` names them); with an order's id it is an order's, whatever the reason. */
+const HOLD_KINDS = new Map<string, readonly string[]>([
+  ['order', ['PENDING_ORDER', 'OPEN_ORDER']], ['manual', ['MANUAL_HOLD']], ['promotion', ['PROMOTION']], ['damaged', ['DAMAGED']], ['quarantine', ['QUARANTINE']],
+  ['fbaSend', ['FBA_SEND']], ['transfer', [TRANSFER_HOLD_REASON]], ['cart', ['CART_HOLD']], ['qc', ['QC_HOLD']],
+])
+const MADE_BY_HAND = ['MANUAL_HOLD', 'PROMOTION', 'DAMAGED', 'QUARANTINE']
+/** Where a hold comes from, when it is not an order's (then the source is the order's channel). */
+const HOLD_SOURCES = new Map<string, readonly string[]>([
+  ['HAND', MADE_BY_HAND], ['TRANSFER', [TRANSFER_HOLD_REASON]], ['OUTBOUND', ['FBA_SEND']], ['INBOUND', ['QC_HOLD']],
+])
+const holdStatus = (status: string): Prisma.StockReservationWhereInput =>
+  status === 'active' ? { releasedAt: null, consumedAt: null } : status === 'consumed' ? { consumedAt: { not: null } } : status === 'released' ? { releasedAt: { not: null } } : {}
+
 /**
- * Query of GET /api/stock/reservations: status (active | consumed | released | all), limit (default 100, max 200),
- * cursor (the `nextCursor` of the previous page). Newest hold first (createdAt, then id). `nextCursor` is null on the
- * last page; the first page (no cursor) also carries `total`, every hold the status matches. `count` is the page
+ * The filters of the Reserved page: kind, location (codes), source, each one or several, comma separated, and q (a SKU, a product's name
+ * or an order's number holds it). A hold knows neither its order's channel nor its number, so the ids come from one SQL read (`total`
+ * counts what is left after the cursor); null = no filter is on. An unknown kind or source matches nothing rather than everything.
+ */
+async function filteredHolds(q: Record<string, any>, status: string, take: number, after: { at: Date; id: string } | null): Promise<{ ids: string[]; total: number } | null> {
+  const [kinds, places, sources, find] = [listOf(q.kind), listOf(q.location), listOf(q.source), typeof q.q === 'string' ? q.q.trim().toLowerCase() : '']
+  if (!kinds.length && !places.length && !sources.length && !find) return null
+  const reasons = (list: readonly string[] | undefined) => (list ? Prisma.sql`(r."orderId" IS NULL AND r.reason IN (${Prisma.join([...list])}))` : Prisma.sql`FALSE`)
+  const any = (parts: Prisma.Sql[]) => Prisma.sql`(${Prisma.join(parts, ' OR ')})`
+  const has = (column: Prisma.Sql) => Prisma.sql`strpos(lower(${column}), ${find}) > 0`
+  const channels = sources.filter((s) => !HOLD_SOURCES.has(s))
+  const rows = await prisma.$queryRaw<Array<{ id: string; total: number }>>`
+    SELECT r.id, count(*) OVER ()::int AS total FROM "StockReservation" r
+      JOIN "StockLevel" l ON l.id = r."stockLevelId"
+      JOIN "StockLocation" place ON place.id = l."locationId"
+      LEFT JOIN "Product" p ON p.id = l."productId"
+      LEFT JOIN "Order" o ON o.id = r."orderId"
+    WHERE ${status === 'active' ? Prisma.sql`r."releasedAt" IS NULL AND r."consumedAt" IS NULL` : status === 'consumed' ? Prisma.sql`r."consumedAt" IS NOT NULL` : status === 'released' ? Prisma.sql`r."releasedAt" IS NOT NULL` : Prisma.sql`TRUE`}
+      AND ${kinds.length ? any(kinds.map((k) => k === 'order' ? Prisma.sql`(r."orderId" IS NOT NULL OR ${reasons(HOLD_KINDS.get(k))})`
+        : k === 'other' ? Prisma.sql`(r."orderId" IS NULL AND r.reason NOT IN (${Prisma.join([...HOLD_KINDS.values()].flat())}))` : reasons(HOLD_KINDS.get(k)))) : Prisma.sql`TRUE`}
+      AND ${places.length ? Prisma.sql`place.code IN (${Prisma.join(places)})` : Prisma.sql`TRUE`}
+      AND ${sources.length ? any([...(channels.length ? [Prisma.sql`o.channel::text IN (${Prisma.join(channels)})`] : []), ...sources.filter((s) => HOLD_SOURCES.has(s)).map((s) => reasons(HOLD_SOURCES.get(s)))]) : Prisma.sql`TRUE`}
+      AND ${find ? any([has(Prisma.sql`p.sku`), has(Prisma.sql`p.name`), has(Prisma.sql`o."channelOrderId"`), has(Prisma.sql`o."shopifyMetadata"->>'name'`)]) : Prisma.sql`TRUE`}
+      AND ${after ? Prisma.sql`(r."createdAt", r.id) < (${after.at.toISOString().slice(0, -1)}::timestamp, ${after.id})` : Prisma.sql`TRUE`}
+    ORDER BY r."createdAt" DESC, r.id DESC LIMIT ${take}`
+  return { ids: rows.map((r) => r.id), total: rows[0]?.total ?? 0 }
+}
+
+/**
+ * Query of GET /api/stock/reservations: status (active | consumed | released | all), the filters of `filteredHolds`, limit
+ * (default 100, max 200), cursor (the `nextCursor` of the previous page). Newest hold first (createdAt, then id). `nextCursor` is
+ * null on the last page; the first page (no cursor) also carries `total`, every hold that matches. `count` is the page
  * length. A bad cursor throws StockQueryError.
  */
 export async function listStockReservations(q: Record<string, any>) {
   const status = (q.status as string | undefined) ?? 'all'
   const limit = Math.min(200, Math.max(1, Math.floor(safeNum(q.limit, 100) ?? 100)))
   const cursor = typeof q.cursor === 'string' && q.cursor.trim() ? q.cursor.trim() : undefined
-
-  const where: Prisma.StockReservationWhereInput = {}
-  if (status === 'active') {
-    where.releasedAt = null
-    where.consumedAt = null
-  } else if (status === 'consumed') {
-    where.consumedAt = { not: null }
-  } else if (status === 'released') {
-    where.releasedAt = { not: null }
-  }
   const after = cursor ? decodeCursor(cursor) : null
-  const pageWhere: Prisma.StockReservationWhereInput = after
-    ? { AND: [where, { OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] }] }
-    : where
+  const filtered = await filteredHolds(q, status, limit + 1, after)
+  const pageWhere: Prisma.StockReservationWhereInput = filtered
+    ? { id: { in: filtered.ids } }
+    : after ? { AND: [holdStatus(status), { OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] }] } : holdStatus(status)
 
   const [fetched, total] = await Promise.all([prisma.stockReservation.findMany({
     where: pageWhere,
@@ -699,7 +744,7 @@ export async function listStockReservations(q: Record<string, any>) {
         },
       },
     },
-  }), cursor ? Promise.resolve(undefined) : prisma.stockReservation.count({ where })])
+  }), cursor ? Promise.resolve(undefined) : filtered ? Promise.resolve(filtered.total) : prisma.stockReservation.count({ where: holdStatus(status) })])
   const more = fetched.length > limit
   const rows = fetched.slice(0, limit)
   const last = rows[rows.length - 1]
@@ -710,7 +755,7 @@ export async function listStockReservations(q: Record<string, any>) {
   // buyer field; a pool hold (orderId null, consumerOrderRef) is never resolved: the borrower's order is not ours.
   const productIds = Array.from(new Set(rows.map((r) => r.stockLevel.productId)))
   const orderIds = Array.from(new Set(rows.map((r) => r.orderId).filter((id): id is string => !!id)))
-  const [products, orders, activeMcf, sources] = await Promise.all([
+  const [products, orders, activeMcf, sources, makers] = await Promise.all([
     unlessNone(productIds, () => prisma.product.findMany({
       where: { id: { in: productIds } },
       select: {
@@ -728,6 +773,7 @@ export async function listStockReservations(q: Record<string, any>) {
       select: { orderId: true },
     })),
     holdSources(rows.map((r) => ({ id: r.id, reason: r.reason, productId: r.stockLevel.productId }))),
+    holdMakers(rows.map((r) => ({ id: r.id, reason: r.reason, productId: r.stockLevel.productId }))),
   ])
   const productById = new Map(products.map((p) => [p.id, p]))
   const withActiveMcf = new Set(activeMcf.map((m) => m.orderId))
@@ -776,10 +822,22 @@ export async function listStockReservations(q: Record<string, any>) {
       order: (r.orderId ? orderById.get(r.orderId) : undefined) ?? null,
       /** The transfer or FBA plan this hold is for; null for every other hold. */
       source: sources.get(r.id) ?? null,
+      /** Who made it by hand, and the note they wrote; null for a hold that a flow made, or an old one. */
+      madeBy: makers.get(r.id) ?? null,
     }
   })
 
   return { reservations, count: reservations.length, ...(total === undefined ? {} : { total }), nextCursor, status }
+}
+
+/** The person behind each hold made by hand, by hold id: its RESERVATION_CREATED movement keeps who, and the note after "Reserved 2 for PROMOTION · ". */
+async function holdMakers(rows: Array<{ id: string; reason: string; productId: string }>): Promise<Map<string, { actor: string | null; name: string | null; note: string | null }>> {
+  const byHand = rows.filter((r) => r.reason === 'PENDING_ORDER' || MADE_BY_HAND.includes(r.reason))
+  const made = await unlessNone(byHand.map((r) => r.id), () => prisma.stockMovement.findMany({
+    where: { productId: { in: [...new Set(byHand.map((r) => r.productId))] }, reason: 'RESERVATION_CREATED', reservationId: { in: byHand.map((r) => r.id) } },
+    select: { reservationId: true, actor: true, notes: true },
+  }))
+  return new Map((await withMovementNames(made)).map((m) => [m.reservationId!, { actor: m.actor, name: m.actorName, note: /^Reserved \d+ for .*? · (.+)$/s.exec(m.notes ?? '')?.[1].trim() || null }]))
 }
 
 /** Where a hold comes from: the transfer that holds it at its source, or the FBA plan that sends it (and the plan's shipments). */
@@ -910,6 +968,8 @@ export async function readCycleCount(id: string) {
     : []
   const levelKey = (productId: string, variationId: string | null) => `${productId}:${variationId ?? ''}`
   const onHandByKey = new Map(levels.map((l) => [levelKey(l.productId, l.variationId), l.quantity] as const))
+  // What came or left since each counted line was counted: Apply keeps it, so the page shows what Apply books.
+  const movedSince = await movedSinceCounted(prisma, count.locationId, count.items.filter((i) => i.status === 'COUNTED'))
   const movementIds = count.items.map((i) => i.reconciledMovementId).filter((id): id is string => !!id)
   const movements = movementIds.length > 0
     ? await prisma.stockMovement.findMany({ where: { id: { in: movementIds } }, select: { id: true, change: true, createdAt: true } })
@@ -965,6 +1025,7 @@ export async function readCycleCount(id: string) {
       productName: nameById.get(it.productId) ?? null,
       thumbnailUrl: thumbById.get(it.productId) ?? null,
       onHandNow: onHandByKey.get(levelKey(it.productId, it.variationId)) ?? 0,
+      movedSinceCounted: movedSince.get(it.id) ?? 0,
       /** null: nothing booked (not applied, or applied when the shelf matched on hand). */
       booked: moved ? { change: moved.change, at: moved.createdAt, movementId: moved.id } : null,
       variance:

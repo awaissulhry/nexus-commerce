@@ -176,7 +176,7 @@ export function rolledBackFrom(run: Pick<RunRow, 'actionPayload'>): string | nul
 /** Where a run acted: its channel (and market, when its filter names one), or the shared product. */
 export function runScope(run: Pick<RunRow, 'channel' | 'filters' | 'actionType'>): string {
   if (run.actionType === 'STATUS_UPDATE') return 'Nexus status only'
-  if (!run.channel) return 'Shared product'
+  if (!run.channel) return run.actionType === 'LISTING_BULK_ACTION' ? 'Listings on the channels' : 'Shared product'
   const market = run.filters && typeof run.filters.marketplace === 'string' ? ` ${run.filters.marketplace}` : ''
   return `${channelWords(run.channel)}${market}`
 }
@@ -667,3 +667,12 @@ export const saveCountWords = (n: number) => (n === 1 ? 'save' : 'saves')
 
 export const EDITS_NOTE = 'Every save from Edit in bulk and the studio sheet. One save is one ⌘Z. Open a save to see each cell before → after, grouped by product. Saves made before this page went live show no person.'
 export const CHANNEL_BEFORE_NOTE = 'A listing’s own value is saved without a copy of what it held before, so those cells show only the new value.'
+
+/** A run that a press on Listings made is saved with the code of the press ("Listings: set-price (6)"). In words; every other name as it is. */
+const PRESSES: Record<string, string> = {
+  'set-price': 'Set price', 'follow-master': 'Follow the master price', 'unfollow-master': 'Own price, no master', 'set-pricing-rule': 'Price rule', publish: 'Publish', unpublish: 'Take off sale', resync: 'Send again', undo: 'Undo',
+}
+export function jobTitle(name: string): string {
+  const press = /^Listings: ([a-z-]+) \((\d+)\)$/.exec(name)
+  return press ? `${PRESSES[press[1]] ?? press[1].replace(/-/g, ' ')}, ${Number(press[2]).toLocaleString('en-GB')} ${press[2] === '1' ? 'listing' : 'listings'}` : name
+}

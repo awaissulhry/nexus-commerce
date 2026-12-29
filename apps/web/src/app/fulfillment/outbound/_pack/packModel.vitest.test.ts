@@ -4,11 +4,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  BOX_PRESETS_HELD, MANAGE, countScan, customsCard, customsHold, holdReasonText, holdToast, leftWords, logLine,
+  MANAGE, countScan, customsCard, customsHold, holdReasonText, holdToast, leftWords, logLine,
   labelCard, moveHeld, packBody, packOnlyHeld, parcelRef, phoneHeld, printHeld, printLine, printWord, problemHeld, scanNotice,
-  measure, measureError, notPickedNotice, splitPlan, splitToast, startForm, statusBlock, stepMove, weightGauge, NO_PRODUCT_WEIGHT, whoWords,
+  linesChanged, changedLinesNotice, measure, measureError, notPickedNotice, splitPlan, splitToast, startForm, statusBlock, stepMove, weightGauge, NO_PRODUCT_WEIGHT, whoWords,
   addExtra, lastScanWords, lineCellWords, lineCells, linesWords, ringView, scanFlash, soundOn, SOUND_KEY,
   type CustomsPreflight, type HoldInput, type PackItem, type PackShipment,
+  savedBoxesHeld, withBox,
 } from './packModel'
 import type { RateRead } from './packHomeModel'
 
@@ -101,8 +102,22 @@ describe('box', () => {
     })
   })
 
-  it('Box presets is held as Coming later', () => {
-    expect(BOX_PRESETS_HELD).toBe('Coming later: your saved box sizes are only used for sends to Amazon (Outbound › FBA). Type the size of this box here.')
+  it('the scan log goes with it, the oldest first; none = the body as before', () => {
+    const form = { weight: '1200', length: '', width: '', height: '' }
+    expect(packBody(form, ITEMS, 3, ['14:03 B 1/1', '14:02 A 1/1'])).toMatchObject({ version: 3, scans: ['14:02 A 1/1', '14:03 B 1/1'] })
+    expect(packBody(form, ITEMS, 3)).not.toHaveProperty('scans')
+  })
+
+  it('🔴 a saved box fills the three sides and leaves the weight; it goes to the server like typed numbers', () => {
+    const form = withBox({ weight: '1200', length: '', width: '7', height: '' }, { lengthCm: 55, widthCm: 40.5, heightCm: 12 })
+    expect(form).toEqual({ weight: '1200', length: '55', width: '40.5', height: '12' })
+    expect(packBody(form, ITEMS)).toMatchObject({ weightGrams: 1200, lengthCm: 55, widthCm: 40.5, heightCm: 12 })
+  })
+  it('Saved boxes waits only when there is nothing to pick, and says what to do', () => {
+    const box = { id: 'b1', name: 'Our box M', lengthCm: 55, widthCm: 40, heightCm: 40, emptyKg: 0.4, maxKg: 15 }
+    expect([savedBoxesHeld(null), savedBoxesHeld({ ok: false }), savedBoxesHeld({ ok: true, sizes: [] }), savedBoxesHeld({ ok: true, sizes: [box] })]).toEqual([
+      'Reading the box sizes…', 'The box sizes could not be read. Type the size of this box.', 'No box size is saved yet. Save yours in Outbound › FBA, in a send: Box sizes.', null,
+    ])
   })
 })
 
@@ -286,5 +301,27 @@ describe('the scan visuals (P1 §3.4)', () => {
     expect(soundOn('on')).toBe(true)
     expect(soundOn('off')).toBe(false)
     expect(SOUND_KEY).toBe('nexus.pack.scanSound')
+  })
+})
+
+describe('the parcel changed in the office while the box is open (06-10)', () => {
+  const other: PackItem = { ...PNT, sku: 'AIREON-PNT-GRY-34', productId: 'p9' }
+  it('another product on the same line, another number of pieces, a line less: the ticks are no longer right', () => {
+    expect(linesChanged(ITEMS, [other, VEST])).toBe(true)
+    expect(linesChanged(ITEMS, [PNT, { ...VEST, quantity: 1 }])).toBe(true)
+    expect(linesChanged(ITEMS, [PNT])).toBe(true)
+  })
+  it('the same goods in another order, or with a new photo: nothing changed', () => {
+    expect(linesChanged(ITEMS, [{ ...VEST, thumbnailUrl: 'x' }, PNT])).toBe(false)
+  })
+  it('says loudly what it was and what it is', () => {
+    expect(changedLinesNotice([PNT], [other])).toEqual({
+      tone: 'danger', title: 'Stop: the goods of this parcel changed',
+      detail: 'It was 1 × AIREON-PNT-GRY-32. Now it is 1 × AIREON-PNT-GRY-34. Take the old goods out of the box and scan again: the ticks are gone.',
+    })
+  })
+  it('the pack step says which parcel the packer saw', () => {
+    expect(packBody({ weight: '1200', length: '', width: '', height: '' }, ITEMS, 4)).toMatchObject({ version: 4, weightGrams: 1200 })
+    expect(packBody({ weight: '1200', length: '', width: '', height: '' }, ITEMS)).not.toHaveProperty('version')
   })
 })

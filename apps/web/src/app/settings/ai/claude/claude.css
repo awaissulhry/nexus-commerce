@@ -8,6 +8,8 @@
 .claude-panel { display: grid; gap: var(--nds-space-16); min-width: 0; }
 .claude-card-body { display: grid; gap: var(--nds-space-12); }
 .claude-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+/* What a switch does stands beside it on a phone too; it wraps there, it does not go under the switch. */
+.claude-switch-words { flex: 1 1 0; min-width: 0; }
 .claude-form { display: grid; gap: var(--nds-space-12); }
 .claude-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-12); }
 .claude-grow { flex: 1; }

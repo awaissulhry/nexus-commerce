@@ -62,8 +62,10 @@ function interpolateTemplate(template: string, product: Record<string, unknown>)
   })
 }
 
+/** The file calls our product name "title": "add behind the title" starts from the name, not from nothing. */
+const SOURCE: Record<string, string> = { title: 'name' }
 function resolveSourceValue(field: string, product: Record<string, unknown>): string {
-  const val = getFieldPath(product, field)
+  const val = getFieldPath(product, field) ?? getFieldPath(product, SOURCE[field] ?? field)
   return val != null ? String(val) : ''
 }
 

@@ -303,6 +303,17 @@ describe('a shared listing: the quantity is the shared fan-out\'s only when the 
     expect(m.stamp).toHaveBeenCalledWith({ where: { id: { in: ['mem-1'] } }, data: { lastQtyPushed: 0, lastPushedAt: expect.any(Date), lastError: null } })
   })
 
+  it.each(['STOCK_PUSH_NOW', 'SYNC_LOGS_SEND_AGAIN'])('🔴 a number a person asked for on the Stock page or in Sync Logs (%s) goes out; left to the shared stock it was "queued" and never sent', async (source) => {
+    m.members.mockResolvedValue([membership()])
+    expect(await service.syncToEbay(row('QUANTITY_UPDATE', { quantity: 0, source, marketplace: 'IT' }))).toMatchObject({ success: true, status: 'SUCCESS' })
+    expect(xmlSent()).toContain('<Quantity>0</Quantity>')
+  })
+
+  it('a SKU left out of the shared stock stays held for the Stock page too', async () => {
+    m.members.mockResolvedValue([membership({ followPool: false })])
+    expect(await service.syncToEbay(row('QUANTITY_UPDATE', { quantity: 0, source: 'STOCK_PUSH_NOW', marketplace: 'IT' }))).toMatchObject({ status: 'SKIPPED' })
+  })
+
   it('a stamp that cannot be written does not fail the send', async () => {
     m.members.mockResolvedValue([membership({ productId: null })])
     m.stamp.mockRejectedValue(new Error('database down'))

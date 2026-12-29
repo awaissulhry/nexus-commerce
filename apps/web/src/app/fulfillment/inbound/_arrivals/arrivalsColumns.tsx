@@ -52,6 +52,10 @@ export interface ArrivalVerbs {
   purge: (row: ArrivalRow) => void
   /** The writes are held now (no right, a write running): the reason. */
   held?: string | null
+  /** This person may receive goods; without it the row's button is Open. */
+  mayReceive?: boolean
+  /** Trash: why this person cannot delete for good (its own right, or `held`). */
+  purgeHeld?: string | null
 }
 
 type Cell = ICellRendererParams<ArrivalRow> & { verbs: RefObject<ArrivalVerbs> }
@@ -166,7 +170,7 @@ export const LineQc = memo(function LineQc({ row }: { row: ArrivalLineRow }) {
 /** What stands under a line's name: " · Black · M" after its SKU. */
 export const lineVariant = (row: ArrivalLineRow) => {
   const { variant } = lineView(row)
-  return variant ? <span className={s.cut}> · {variant}</span> : null
+  return variant ? <span className={s.cut} title={variant}> · {variant}</span> : null
 }
 
 /** A column's cell: the shipment's, or (on a line) the line's; a column a line has nothing for stays empty. */
@@ -288,7 +292,7 @@ export function TrashActions({ row, verbs, touch = false }: { row: ArrivalRow; v
       <Button size="sm" touch={touch} onClick={(e) => { e.stopPropagation(); verbs.restore(row) }} heldReason={verbs.held ?? null}>
         <ArchiveRestore size={13} aria-hidden /> Restore
       </Button>
-      <Button size="sm" touch={touch} variant="danger-outline" aria-label={`Delete ${shipmentTitle(row)} permanently`} title="Delete permanently" onClick={(e) => { e.stopPropagation(); verbs.purge(row) }} heldReason={verbs.held ?? purgeBlock(row)}>
+      <Button size="sm" touch={touch} variant="danger-outline" aria-label={`Delete ${shipmentTitle(row)} permanently`} title="Delete permanently" onClick={(e) => { e.stopPropagation(); verbs.purge(row) }} heldReason={verbs.purgeHeld ?? purgeBlock(row)}>
         Delete…
       </Button>
     </span>
@@ -301,10 +305,10 @@ function rowVerbs(row: ArrivalSheetRow, v: ArrivalVerbs | null): RowVerbs<Arriva
   if (v.trash) {
     return [
       { id: 'restore', label: 'Restore', onClick: () => v.restore(row), disabled: () => v.held },
-      { id: 'purge', label: 'Delete…', tone: 'danger', ariaLabel: () => `Delete ${shipmentTitle(row)} permanently`, onClick: () => v.purge(row), disabled: () => v.held ?? purgeBlock(row) },
+      { id: 'purge', label: 'Delete…', tone: 'danger', ariaLabel: () => `Delete ${shipmentTitle(row)} permanently`, onClick: () => v.purge(row), disabled: () => v.purgeHeld ?? purgeBlock(row) },
     ]
   }
-  const a = rowAction(row, v.trash)
+  const a = rowAction(row, v.trash, v.mayReceive)
   if (!a) return []
   if (a.kind === 'decide-qc') return [{ id: 'qc', label: a.label, href: () => v.scoped(v.qcHref) }]
   return [{ id: a.kind, label: a.label, onClick: () => v.open(row.id) }]
@@ -340,12 +344,12 @@ export function arrivalsColumns(verbs: RefObject<ArrivalVerbs>, tree: ChildRowsC
     return <RowIdentity<ArrivalSheetRow> tree={tree} row={row} image={v.photo} title={v.title} sku={v.sku} sub={lineVariant(row)} />
   }
   // Widths at 1440 (board I01, ~1326 px of grid with the 43 px tick): Shipment and Items flex, the rest is fixed; the
-  // actions column fits its own buttons. Shipment holds the chevron's slot (29 px) too.
+  // actions column fits its own buttons. At 1280 (1,216 px of grid) the minimums stand whole beside it: no half column. Shipment holds the chevron's slot (29 px) too.
   const cols: ColDef<ArrivalSheetRow>[] = [
-    { colId: 'shipment', headerName: 'Shipment', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? lineView(p.data).title : shipmentTitle(p.data)) : ''), cellRenderer: cell(Shipment, Line, 'ArrivalShipmentOrLine'), minWidth: trash ? 225 : 240, width: 280, flex: 1.2, lockPosition: 'left' },
+    { colId: 'shipment', headerName: 'Shipment', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? lineView(p.data).title : shipmentTitle(p.data)) : ''), cellRenderer: cell(Shipment, Line, 'ArrivalShipmentOrLine'), minWidth: trash ? 225 : 228, width: 280, flex: 1.2, lockPosition: 'left' },
     { colId: 'status', headerName: 'Status', valueGetter: (p) => (p.data && !isLineRow(p.data) ? statusWords(p.data.status).label : ''), cellRenderer: cell(StatusCell, null, 'ArrivalStatus'), minWidth: closedRows ? 200 : 124, width: closedRows ? 200 : 124 },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? lineView(p.data).expected : itemsView(p.data).title) : ''), cellRenderer: cell(ItemsCell, LineExpected, 'ArrivalItems'), minWidth: trash ? 180 : 200, width: 240, flex: 1 },
-    { colId: 'received', headerName: 'Received', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? p.data.line.quantityReceived : receivedView(p.data).received) : 0), cellRenderer: cell(ReceivedCell, LineReceived, 'ArrivalReceived'), minWidth: 130, width: 130 },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? lineView(p.data).expected : itemsView(p.data).title) : ''), cellRenderer: cell(ItemsCell, LineExpected, 'ArrivalItems'), minWidth: trash ? 180 : 186, width: 240, flex: 1 },
+    { colId: 'received', headerName: 'Received', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? p.data.line.quantityReceived : receivedView(p.data).received) : 0), cellRenderer: cell(ReceivedCell, LineReceived, 'ArrivalReceived'), minWidth: 120, width: 120 },
     trash
       ? { colId: 'eta', headerName: 'When', valueGetter: (p) => (p.data ? shipmentOf(p.data).deletedAt ?? '' : ''), cellRenderer: cell(TrashedCell, null, 'ArrivalTrashed'), minWidth: 124, width: 124 }
       : { colId: 'eta', headerName: done ? 'When' : 'ETA', valueGetter: (p) => (p.data ? shipmentOf(p.data).expectedAt ?? '' : ''), cellRenderer: cell(EtaCell, null, 'ArrivalEta'), minWidth: 170, width: 180 },

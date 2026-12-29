@@ -2,6 +2,7 @@
  * Carrier window › Pickups (O31bCarrierPickups) and Metrics (O31cCarrierMetrics): the rows of GET …/pickups, the cancel's
  * words and answers, the tiles of GET …/metrics (live or kept), and the window's tabs now that both are built.
  */
+import { moneyNotes } from './pickupsMetricsModel'
 import { describe, expect, it } from 'vitest'
 import { carrierTabs, parseCarrierParams } from './carrierWindowModel'
 import type { PickupWarehouse } from './pickupForm'
@@ -23,7 +24,7 @@ describe('the pickups', () => {
     const [r] = pickupRows([{ ...base, id: 'p1', isRecurring: true, daysOfWeek: 31, windowStart: '16:00', windowEnd: '18:00' }], WH, NOW)
     expect(r).toMatchObject({
       when: 'Every Mon–Fri', time: '16:00–18:00', warehouse: 'IT-MAIN', status: { label: 'Active', tone: 'success' },
-      ref: 'Booked each morning', refMono: false, last: 'The daily job books it at 04:00 on each chosen day', open: true, recurring: true,
+      ref: 'Booked each morning', refMono: false, last: 'The daily job books it early on each chosen day, not on a national holiday', open: true, recurring: true,
     })
     const [today] = pickupRows([{ ...base, isRecurring: true, daysOfWeek: 31, externalRef: 'SC-PU-1', lastDispatchAt: new Date(2026, 11, 11, 4, 0).toISOString() }], WH, NOW)
     expect(today).toMatchObject({ ref: 'SC-PU-1', refMono: true, last: 'Booked by the daily job Today 04:00' })
@@ -145,5 +146,15 @@ describe('the window\'s tabs', () => {
     expect(carrierTabs('SENDCLOUD').map((t) => t.id)).toContain('pickups')
     for (const code of ['SENDCLOUD', 'AMAZON_BUY_SHIPPING', 'MANUAL'] as const) expect(carrierTabs(code).map((t) => t.id)).toContain('metrics')
     expect(parseCarrierParams('carrier=AMAZON_BUY_SHIPPING&tab=pickups').tab).toBe('connect')
+  })
+})
+
+describe('labels in other money', () => {
+  it('say how they count: at the rate of their day, or apart in their own money; nothing when all are in euro', () => {
+    expect(moneyNotes({})).toEqual([])
+    expect(moneyNotes({ foreign: { converted: [], apart: [] } })).toEqual([])
+    expect(moneyNotes({ foreign: { converted: [{ currency: 'GBP', count: 2 }], apart: [{ currency: 'SEK', count: 1, totalCostCents: 12000 }] } })).toEqual([
+      '2 labels in GBP count in euro, each at the rate of its day.', expect.stringMatching(/^1 label in SEK for .*120\.00.* is not in the average: Nexus keeps no rate for SEK\.$/),
+    ])
   })
 })

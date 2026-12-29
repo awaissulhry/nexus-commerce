@@ -22,15 +22,16 @@
  *    made confidently.
  */
 import ExcelJS from 'exceljs'
-import { runReport, reportFreshness, type ReportQuery, type ReportResult } from './ads-report-runner.service.js'
+import { consoleDays, runReport, reportFreshness, type ReportQuery, type ReportResult } from './ads-report-runner.service.js'
+import type { Sees } from './ads-report-rights.js'
 import type { ColumnFormat } from './ads-report-specs.js'
 
 export type ExportFormat = 'csv' | 'xlsx'
 
 /** Human unit for a column, stated in the manifest so nothing is guessed. */
-function unitOf(format: ColumnFormat, currency: string): string {
+function unitOf(format: ColumnFormat, currencies: readonly string[]): string {
   switch (format) {
-    case 'money': return `${currency} (decimal, no symbol)`
+    case 'money': return currencies.length > 1 ? 'the currency of its line (decimal, no symbol)' : `${currencies[0]} (decimal, no symbol)`
     case 'pct': return 'ratio 0-1 (0.4053 = 40.53%)'
     case 'ratio': return 'ratio (multiple)'
     case 'int': return 'whole number'
@@ -78,6 +79,10 @@ export interface ExportManifest {
   search: string
   groupedBy: string
   sortedBy: string
+  /** Files of the ads console: lines with more days than this file, and days that are in it twice. Null: there are none. */
+  notWhole: string | null
+  sharedDays: string | null
+  unsure: string | null
   freshness: Array<{ marketplace: string; lastDay: string | null; rows: number }>
   columns: Array<{ label: string; id: string; kind: string; unit: string }>
 }
@@ -86,15 +91,16 @@ function buildManifest(
   result: ReportResult,
   fresh: Awaited<ReturnType<typeof reportFreshness>>,
   truncated: boolean,
+  files: Awaited<ReturnType<typeof consoleDays>>,
 ): ExportManifest {
-  const a = result.applied
+  const a = result.applied, no = files?.notWhole, twice = files?.sharedDays, open = files?.unsure
   return {
     report: result.title,
     reportId: result.reportId,
     generatedAt: new Date().toISOString(),
     rows: result.rows.length,
     truncated,
-    currency: result.currency,
+    currency: result.currencies.length > 1 ? `each line its own: ${result.currencies.join(', ')}` : result.currency,
     requestedWindow: `${a.from ?? 'any'} → ${a.to ?? 'any'}`,
     actualDataWindow: fresh.firstDay && fresh.lastDay ? `${fresh.firstDay} → ${fresh.lastDay}` : 'no rows',
     dataFirstDay: fresh.firstDay,
@@ -104,12 +110,15 @@ function buildManifest(
     search: a.search ?? 'none',
     groupedBy: a.groupBy.join(' + '),
     sortedBy: `${a.sort.col} ${a.sort.dir}`,
+    notWhole: no ? `${no.lines} ${no.lines === 1 ? 'line has' : 'lines have'} one sum for ${no.from} → ${no.to}. That is more than the days of this file, so it is not in it` : null,
+    sharedDays: twice ? `${twice.lines} lines share the days ${twice.from} → ${twice.to}, and each has one sum for all its days. These days are in this file twice` : null,
+    unsure: open ? `${open.lines} lines of ${open.from} → ${open.to} can be the same: one of the files does not name the ad, the product, the keyword or the place. All of them are in this file` : null,
     freshness: fresh.byMarket,
     columns: result.columns.map((c) => ({
       label: c.label,
       id: c.id,
       kind: c.kind,
-      unit: unitOf(c.format, result.currency),
+      unit: unitOf(c.format, result.currencies),
     })),
   }
 }
@@ -160,10 +169,11 @@ async function buildXlsx(result: ReportResult, manifest: ExportManifest): Promis
 
   // Totals, clearly labelled and separated — the same server-computed figures the
   // grid shows, so a reader cannot mistake them for a column sum of the rows.
-  if (result.totals) {
+  // Two currencies: one line for each, never one sum of both.
+  for (const total of result.totals ? [result.totals] : result.totalsPer ?? []) {
     const totalRow = ws.addRow(
       result.columns.map((c, i) =>
-        c.kind === 'metric' ? rawValue(result.totals![c.id], c.format) : i === 0 ? 'TOTAL' : null,
+        c.kind === 'metric' ? rawValue(total[c.id], c.format) : i === 0 ? 'TOTAL' : c.id === 'currency' ? String(total.currency ?? '') : null,
       ),
     )
     totalRow.font = { bold: true }
@@ -203,6 +213,9 @@ async function buildXlsx(result: ReportResult, manifest: ExportManifest): Promis
   kv('Currency', manifest.currency)
 
   heading('Filters applied')
+  if (manifest.notWhole) kv('⚠ Not in it', manifest.notWhole)
+  if (manifest.sharedDays) kv('⚠ Twice in it', manifest.sharedDays)
+  if (manifest.unsure) kv('⚠ Perhaps twice in it', manifest.unsure)
   kv('Requested window', manifest.requestedWindow)
   kv('Actual data window', manifest.actualDataWindow)
   kv('Markets', manifest.markets)
@@ -243,14 +256,16 @@ export interface ExportOutput {
 /** Rows above this are refused rather than silently cut. */
 const ROW_CAP = 100_000
 
-export async function exportReport(q: ReportQuery, format: ExportFormat): Promise<ExportOutput> {
+/** What the one who asks may not see is no column of the file. */
+export async function exportReport(q: ReportQuery, format: ExportFormat, sees: Sees): Promise<ExportOutput> {
   // page: null is the export path through the SAME runner the grid uses.
-  const [result, fresh] = await Promise.all([
-    runReport({ ...q, page: null }),
+  const [whole, fresh, files] = await Promise.all([
+    runReport({ ...q, page: null }, sees),
     reportFreshness(q),
+    consoleDays(q),
   ])
-  const truncated = result.rows.length >= ROW_CAP
-  const manifest = buildManifest(result, fresh, truncated)
+  const result = { ...whole, columns: whole.columns.filter((c) => !c.hidden) }, truncated = result.rows.length >= ROW_CAP
+  const manifest = buildManifest(result, fresh, truncated, files)
 
   // Filename states the report and the window it covers, so a folder of these
   // stays readable months later without opening any of them.

@@ -3,7 +3,8 @@
  * policies): GET /sidebar/counts → operations.shipQueue equals the Ship queue's Ready + Waiting for stock totals
  * (GET /fulfillment/outbound/pending-orders?tab=… counts.tabs) for the same orders. Snoozed, on hold, a live shipment,
  * shipped and Amazon-ships orders are left out; an order whose only shipment is in the bin is back in the queue.
- * operations.pendingOrders (the Orders badge) is unchanged. Invented ids, names and dates only.
+ * orders.needsYou is the number of Orders › Needs you, channels.toSolve the number beside Channels.
+ * Invented ids, names and dates only.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
@@ -91,14 +92,21 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
     await seed()
     app = Fastify()
     app.addHook('preHandler', (request, _reply, done) => {
-      (request as any).authUser = { id: 'test-user-1' }
+      // As the workspace hook leaves a request: the person, what they may do in this business, and the business.
+      Object.assign(request, { authUser: { id: 'test-user-1' }, __rbacResolved: { isOwner: true, permissions: new Set() } })
       withWorkspace(business, done)
     })
     const { default: fulfillmentRoutes } = await import('./fulfillment.routes.js')
     const { default: marketplacesRoutes } = await import('./marketplaces.routes.js')
     await app.register(fulfillmentRoutes, { prefix: '/api' })
     await app.register(marketplacesRoutes, { prefix: '/api' })
+    await app.register((await import('./orders-desk.routes.js')).default, { prefix: '/api' })
+    await app.register((await import('./channel-desk.routes.js')).default, { prefix: '/api' })
+    // A channel whose sign-in ended.
+    await inside(() => database.client.channelConnection.create({ data: { channelType: 'EBAY', managedBy: 'oauth', isActive: true, isPrimary: true, accountLabel: 'Shop', authStatus: 'needs_reauth' } as never }))
     await app.ready()
+    // The first answer loads every tool of Claude (the approvals count): seconds, on a busy machine more than a test may take.
+    await get('/sidebar/counts')
   }, 180_000)
 
   afterAll(async () => {
@@ -110,7 +118,7 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
   it('equals the Ship queue Ready + Waiting totals; snoozed, held, live shipment, shipped and Amazon-ships left out', async () => {
     const queue = await get('/fulfillment/outbound/pending-orders?tab=ready')
     expect(queue.status).toBe(200)
-    expect(queue.body.counts.tabs).toEqual({ ready: 2, waiting: 1, held: 1, snoozed: 1 })
+    expect(queue.body.counts.tabs).toEqual({ ready: 2, waiting: 1, unpaid: 0, held: 1, snoozed: 1 })
 
     const { status, body } = await get('/sidebar/counts')
     expect(status).toBe(200)
@@ -118,9 +126,43 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
     expect(body.operations.shipQueue).toBe(3) // b-ready, b-binned (its shipment is in the bin), b-short
   })
 
-  it('keeps pendingOrders (the Orders badge) as it was: every PENDING order', async () => {
+  it('channels.toSolve is the number beside Channels: problems and ended sign-ins', async () => {
     const { body } = await get('/sidebar/counts')
-    expect(body.operations.pendingOrders).toBe(2) // b-short, b-fba
-    expect(Object.keys(body.operations).sort()).toEqual(['pendingOrders', 'shipQueue'])
+    const { body: desk } = await get('/channel-desk/accounts')
+    expect(desk.toSolve).toBeGreaterThan(0)
+    expect(body.channels).toEqual({ toSolve: desk.toSolve })
+  })
+
+  it('counts only what the menu shows', async () => {
+    const { body } = await get('/sidebar/counts')
+    expect(Object.keys(body).sort()).toEqual(['approvals', 'catalog', 'channels', 'listings', 'messages', 'operations', 'orders', 'returns', 'reviews'])
+  })
+
+  it('orders.needsYou is the number of Needs you: the open orders that wait for a person, never one Amazon ships', async () => {
+    const { body } = await get('/sidebar/counts')
+    const { body: needs } = await get('/orders/needs-you')
+    expect(needs.count).toBeGreaterThan(0)
+    expect(body.orders.needsYou).toBe(needs.count)
+    expect(needs.rows.map((r: { number: string }) => r.number)).toContain('TEST-B-SHORT')
+    expect(needs.rows.map((r: { number: string }) => r.number)).not.toContain('TEST-B-FBA')
+    expect(Object.keys(body.operations)).toEqual(['shipQueue'])
+  })
+
+  it('Products and Listings count what their pages show: a deleted product, its listings and an eBay listing shell are left out (2026-12-24)', async () => {
+    const before = (await get('/sidebar/counts')).body
+    await inside(async () => {
+      const db = database.client
+      const product = (id: string, extra: Record<string, unknown>) => db.product.create({ data: { id, sku: id.toUpperCase(), name: id, basePrice: '10.00', ...extra } as never })
+      await product('test-in-bin', { deletedAt: hours(-1), reviewStatus: 'PENDING_REVIEW' })
+      await product('test-shell', { productType: 'EBAY_LISTING_SHELL' })
+      await product('test-live', {})
+      for (const productId of ['test-in-bin', 'test-live']) {
+        await db.channelListing.create({ data: { productId, channel: 'EBAY', marketplace: 'IT', region: 'IT', channelMarket: 'EBAY_IT', platformAttributes: {} } as never })
+      }
+    })
+    const after = (await get('/sidebar/counts')).body
+    expect(after.catalog).toEqual({ products: before.catalog.products + 1 })
+    expect(after.listings.total).toBe(before.listings.total + 1)
+    expect(after.listings.byChannel.EBAY).toEqual({ total: 1, markets: { IT: 1 } })
   })
 })

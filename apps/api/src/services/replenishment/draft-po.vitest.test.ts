@@ -29,7 +29,7 @@ vi.mock('../../db.js', () => {
   const sel = (po: Po) => ({ id: po.id, poNumber: po.poNumber, supplierId: po.supplierId, _count: { items: po.items.length } })
   const db: Record<string, unknown> = {
     product: {
-      findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => s.products.filter((p) => where.id.in.includes(p.id))),
+      findMany: vi.fn(async ({ where }: { where: { id?: { in: string[] }; OR?: [{ id: { in: string[] } }] } }) => s.products.filter((p) => (where.id ?? where.OR![0].id).in.includes(p.id))),
     },
     replenishmentRule: {
       findMany: vi.fn(async ({ where }: { where: { productId: { in: string[] } } }) => s.rules.filter((r) => where.productId.in.includes(r.productId))),
@@ -39,6 +39,7 @@ vi.mock('../../db.js', () => {
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => s.suppliers.find((x) => x.id === where.id) ?? null),
     },
     supplierProduct: { findMany: vi.fn(async () => []) },
+    warehouse: { findFirst: vi.fn(async () => ({ id: 'wh-main' })) },
     replenishmentRecommendation: {
       findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => s.recs.filter((r) => where.id.in.includes(r.id)).map((r) => ({ id: r.id }))),
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => s.recs.find((r) => r.id === where.id) ?? null),
@@ -55,11 +56,12 @@ vi.mock('../../db.js', () => {
         s.pos.filter((p) => p.supplierId === where.supplierId && p.status === where.status && p.deletedAt == null)
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())),
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => s.pos.find((p) => p.id === where.id) ?? null),
+      findFirst: vi.fn(async () => null), // the new order's number is free
       create: vi.fn(async ({ data }: { data: Omit<Po, 'id' | 'items' | 'deletedAt' | 'createdAt'> & { items: { create: Item[] } } }) => {
         const id = `po-${s.pos.length + 1}`
         const po: Po = { ...data, id, deletedAt: null, createdAt: new Date(), version: 1, items: data.items.create.map((i, n) => ({ ...i, id: `${id}-line-${n}` })) }
         s.pos.push(po)
-        return sel(po)
+        return po
       }),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: { totalCents: { increment: number }; version?: { increment: number }; items?: { create: Item[] } } }) => {
         const po = s.pos.find((p) => p.id === where.id)!
@@ -123,8 +125,8 @@ beforeEach(() => {
     { productId: 'pm', preferredSupplierId: null, isManufactured: true },
   ]
   s.suppliers = [
-    { id: 'sup-a', name: 'Supplier A', email: 'a@example.test', defaultCurrency: 'EUR' },
-    { id: 'sup-b', name: 'Supplier B', email: null, defaultCurrency: 'EUR' },
+    { id: 'sup-a', name: 'Supplier A', email: 'a@example.test', defaultCurrency: 'EUR', isActive: true, leadTimeDays: 20 },
+    { id: 'sup-b', name: 'Supplier B', email: null, defaultCurrency: 'EUR', isActive: true, leadTimeDays: 20 },
   ]
   s.pos = []
   s.workOrders = []

@@ -36,7 +36,8 @@ import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { withLock } from '../../../_shared/hidden/Hidden'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { withWindow } from '../../_area/window/windowParam'
 import { needsPermission } from '../../_lib/heldWords'
@@ -60,7 +61,7 @@ import { PROBLEM_COLUMN_SPECS, PROBLEM_DEFAULT_COLUMNS, problemColumns, type Pro
 import {
   CSV_COLUMNS, PAGE_MOVE_WORDS, answerOf, bulkBody, bulkWords, clearProblemFilters, emptyWords, euros, foreignShipments, hasProblemFilters,
   mergeOpen, moveHeld, movable, parseProblemsParams, problemRow, problemsApiQueries, reasonBars, reopenBody, rowLine, selectionWords,
-  serializeProblemsParams, stakeOf, supplierBars, tabOf, tabTotalOf, tilesOf, arrivedProblems,
+  serializeProblemsParams, stakeOf, stakeSaid, supplierBars, tabOf, tabTotalOf, tilesOf, arrivedProblems,
   type PageMove, type ProblemKpis, type ProblemRow, type ProblemSort, type ProblemsAnswer, type ProblemsParams, type ProblemStatusPick,
 } from './problemsModel'
 import s from './problems.module.css'
@@ -112,7 +113,7 @@ function useProblemsRead(query: string | null) {
 }
 
 function Problems() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { toast } = useToast()
   const narrow = useNarrow()
@@ -258,7 +259,7 @@ function Problems() {
     try {
       if (rowsToMove.length === 1) {
         const r = rowsToMove[0]
-        const body = to === 'REPORTED' ? reopenBody(r.status) : statusBody(r.status, to, note)
+        const body = to === 'REPORTED' ? reopenBody(r.status, note) : statusBody(r.status, to, note)
         const res = await fetch(`${getBackendUrl()}${API}/${encodeURIComponent(r.id)}`, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         })
@@ -474,13 +475,13 @@ function Problems() {
     </span>
   ) : null
   const metrics = tiles.map((t) => ({
-    label: t.label, value: t.value, hint: t.hint, title: t.status ? `Show ${t.label.toLowerCase()}` : undefined,
+    label: t.label, value: withLock(t.value), hint: t.hint, title: t.status ? `Show ${t.label.toLowerCase()}` : undefined,
     onClick: t.status ? () => pickStatus(t.status!) : undefined,
     active: t.id === 'open' ? state.status === 'open' : t.id === 'disputed' ? state.status === 'disputed' : t.id === 'closed' ? state.status === 'closed' : false,
   }))
   const reasonList = (
     <div>
-      <p className={s.barHead}>{narrow ? 'By reason' : 'Open problems by reason'} <span>{openRows ? `${openRows.length} open · ${euros(openStake!.cents)} at stake` : 'Reading…'}</span></p>
+      <p className={s.barHead}>{narrow ? 'By reason' : 'Open problems by reason'} <span>{openRows ? `${openRows.length} open · ${stakeSaid(openStake!.cents, 'at stake')}` : 'Reading…'}</span></p>
       <BarList label="Open problems by reason" format={(n) => String(n)} items={byReason} onPick={(id) => setState((q) => ({ ...q, status: 'open', reason: q.reason === id ? '' : id, page: 1 }))} active={state.reason || null} />
     </div>
   )
@@ -548,7 +549,7 @@ function Problems() {
       type="search"
       fieldClassName={phone ? s.phoneSearch : undefined}
       aria-label="Search reference, PO number, SKU or words"
-      placeholder={phone ? 'Search ref, PO, SKU' : 'Search ref, PO, SKU, words'}
+      placeholder={phone ? 'Ref, PO or SKU' : 'Search ref, PO, SKU, words'}
       leadingIcon={<Search size={phone ? 15 : 13} aria-hidden />}
       value={searchDraft}
       onChange={(e) => setSearchDraft(e.target.value)}
@@ -570,7 +571,7 @@ function Problems() {
         <div className={s.above}>
           <RefreshFailedBanner thing="the problems" error={refreshFailed ? errorWords : null} at={updatedAt} onRetry={refreshAll} reading={loading} />
           <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refreshAll() }} reading={loading} />
-          {readOnly && <ReadOnlyBanner />}
+          {readOnly && !noAccess && <ReadOnlyBanner />}
           <ArrivedBanner
             rows={arrivals}
             touch={narrow}
@@ -688,8 +689,8 @@ function Problems() {
 
 /**
  * Resolve… / Dispute… / Waive… / Reopen… over one or more problems (boards I35, I36, I37). Resolve asks how it ended
- * (Resolved = the supplier made it good · Waived = we let it go). A dispute and a waive need a note; a reopen note is not
- * stored by the server yet (Coming later).
+ * (Resolved = the supplier made it good · Waived = we let it go). A dispute and a waive need a note. A reopen can say why: the
+ * reason stands in the history of the problem, and every earlier note stays there too.
  */
 function MoveDialog({ rows, to: first, held, conflict, onReload, onClose, onSend }: {
   rows: ProblemRow[]; to: PageMove; held: string | null; conflict: string | null; onReload: () => void; onClose: () => void
@@ -745,12 +746,20 @@ function MoveDialog({ rows, to: first, held, conflict, onReload, onClose, onSend
           </div>
         )}
         {to === 'DISPUTED' && (
-          <p className={s.info}><b>The supplier is not told by Nexus.</b> Nexus keeps the dispute and its note. Send the supplier report (PDF) yourself; e-mail from Nexus is Coming later.</p>
+          <p className={s.info}><b>Nexus does not tell the supplier.</b> It keeps the dispute and its note. Send the supplier report (PDF) from your own mail, or write to the supplier in the messages of the order.</p>
         )}
-        {words.note === 'later' ? (
-          <p className={s.info}>Coming later: a note on a reopen. The server keeps notes on Resolved, Disputed and Waived only; the earlier note stays on the problem.</p>
+        {to === 'REPORTED' && n === 1 && rows[0].steps.some((x) => x.note) && (
+          <div>
+            <p className={s.barHead}>What was written before <span>it stays</span></p>
+            <ul className={s.dialogList}>{rows[0].steps.filter((x) => x.note).map((x) => <li key={x.id}>{x.what}: {x.note}</li>)}</ul>
+          </div>
+        )}
+        {to === 'REPORTED' ? (
+          <Field label="Why is it open again? (optional)" hint="It stands in the history of each problem, with the time. The earlier notes stay.">
+            <Textarea data-autofocus rows={3} value={note} onChange={(e) => setNote(e.target.value)} limit={2000} />
+          </Field>
         ) : (
-          <Field label={words.note === 'required' ? 'Resolution note *' : 'Resolution note (optional)'} hint="Saved on each problem with the time; it shows in Closed, on the shipment's Problems tab and in the supplier report.">
+          <Field label={words.note === 'required' ? 'Resolution note *' : 'Resolution note (optional)'} hint="Saved on each problem with the time; it shows in Closed and on the shipment's Problems tab. Earlier notes stay in its history.">
             <Textarea data-autofocus rows={3} value={note} onChange={(e) => setNote(e.target.value)} limit={2000} />
           </Field>
         )}
@@ -768,11 +777,11 @@ function AddProblemPicker({ onClose, onPick }: { onClose: () => void; onPick: (s
     let live = true
     fetch(`${getBackendUrl()}/api/fulfillment/inbound?page=1&pageSize=200&sortBy=updatedAt&sortDir=desc&status=${encodeURIComponent(OPEN_STATUSES.join(','))}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((b: { items?: Array<{ id: string; reference?: string | null; purchaseOrder?: { poNumber?: string | null; supplier?: { name?: string | null } | null } | null }> } | null) => {
+      .then((b: { items?: Array<{ id: string; reference?: string | null; purchaseOrder?: { poNumber?: string | null; supplier?: { name?: string | null } | null } | null; supplier?: { name?: string | null } | null }> } | null) => {
         if (!live) return
         const items = (b?.items ?? []).map((x) => ({
           id: x.id,
-          name: [x.reference?.trim() || (x.purchaseOrder?.poNumber ? `Expected from ${x.purchaseOrder.poNumber}` : 'Shipment'), x.purchaseOrder?.supplier?.name].filter(Boolean).join(' · '),
+          name: [x.reference?.trim() || (x.purchaseOrder?.poNumber ? `Expected from ${x.purchaseOrder.poNumber}` : 'Shipment'), x.purchaseOrder?.supplier?.name ?? x.supplier?.name].filter(Boolean).join(' · '),
         }))
         setList(items)
         setPicked(items[0]?.id ?? '')
@@ -794,6 +803,7 @@ function AddProblemPicker({ onClose, onPick }: { onClose: () => void; onPick: (s
         </>
       )}
     >
+      <div className={s.dialog}>
       <Field label="Shipment" htmlFor="add-problem-shipment">
         <Select id="add-problem-shipment" data-autofocus value={picked} onChange={(e) => setPicked(e.target.value)}>
           {list === null ? <option value="">Reading…</option> : list.length === 0 ? <option value="">No shipments</option> : null}
@@ -802,6 +812,7 @@ function AddProblemPicker({ onClose, onPick }: { onClose: () => void; onPick: (s
       </Field>
       <p className={s.muted}>The shipment opens over this list. Close it to come back here.</p>
       <Link href={INBOUND_ROOT} className={s.muted}>Or find it in Arrivals</Link>
+      </div>
     </Modal>
   )
 }

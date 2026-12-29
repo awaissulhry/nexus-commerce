@@ -15,6 +15,7 @@ import { amazonFulfilledRefusal } from '../../fulfillment/amazon-fulfilled-order
 import { ACTIVE_TRACKING_STATUSES, TRACKING_UPLOAD_CHANNELS, trackingUploadMode } from '../../fulfillment/tracking-upload.service.js'
 import { LEFT_STATUSES, MAX_IDS_PER_CALL, RETRYABLE_STATUSES, retryTrackingUploads, sendMissingTrackingUploads } from '../../fulfillment/tracking-upload-read.service.js'
 import type { AgentTool, ToolResult } from '../tool-types.js'
+import { readAsks } from './ask-first.js'
 import { staleRefusal } from './stale-preview.js'
 
 const no = (error: string): ToolResult => ({ ok: false, error })
@@ -166,10 +167,14 @@ async function previewMcf(a: McfArgs): Promise<ToolResult> {
   if (a.action === 'refresh' && a.reason) return no('reason is only for cancel. Nothing was queued.')
   if ((MCF_DONE_STATUSES as readonly string[]).includes(shipment.status)) return no(`This Amazon order is ended already (${shipment.status}). Nothing was queued.`)
   if (resolveMcfAdapter() === unconfiguredAdapter) return no('Nexus is not connected to Amazon Multi-Channel Fulfilment, so Amazon cannot be asked. Nothing was queued.')
+  // After a cancel the order is ours to ship: why a person must look at it is said here.
+  const order = a.action === 'cancel' ? (await prisma.mCFShipment.findFirst({ where: { id: a.mcfShipmentId }, select: { order: { select: { id: true, channelOrderId: true } } } }))?.order : null
+  const asks = await readAsks([order])
+  if (order) asks.goesOn(order)
   return {
     ok: true,
     preview: {
-      action: a.action, shipment, ...(a.reason ? { reason: a.reason } : {}),
+      action: a.action, shipment, ...(a.reason ? { reason: a.reason } : {}), ...asks.fields(),
       summary: a.action === 'refresh'
         ? `Nexus reads order ${shipment.orderNumber} from Amazon and writes down its state, carrier and tracking number.`
         : `Amazon is asked to cancel order ${shipment.orderNumber}. It can say no when it packs the order already.`,

@@ -1,0 +1,101 @@
+/* The one order window: layout only. Its frame (head, next step, tabs, J and K) is the design system's DetailModal. */
+.lead { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+/* What went wrong at the last press: at the end of the buttons, two lines as high as they are, until the next press. */
+.wrong { flex: 1 1 200px; display: -webkit-box; min-inline-size: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm-plus); line-height: 1.2; overflow-wrap: anywhere; }
+.due { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+.heroBtns { display: flex; gap: var(--nds-space-8); }
+.title { display: block; white-space: normal; overflow-wrap: anywhere; }
+
+.grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: var(--nds-space-14, 14px); align-items: start; }
+.col { display: flex; flex-direction: column; gap: var(--nds-space-14, 14px); min-width: 0; }
+.items, .list { margin: 0; padding: 0; list-style: none; }
+.list { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.list li { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.list .tap { max-inline-size: 100%; min-inline-size: 0; }
+.list li > :last-child:not(:only-child) { flex: none; }
+.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item { display: flex; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-16); }
+.item + .item { border-top: 1px solid var(--nds-border-subtle); }
+.grow { flex: 1; min-width: 0; }
+.name { display: block; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.4; }
+/* A name in the window breaks into a second line and never runs over the price beside it. */
+.name { overflow-wrap: anywhere; }
+.link { color: var(--nds-primary); text-decoration: none; }
+.link:hover { text-decoration: underline; }
+.sub { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.4; }
+.right { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sizes { padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
+.sizesHead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--nds-space-12); margin: 0 0 var(--nds-space-8); color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
+.sizesHead span { color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
+.note { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; }
+.gap { margin-top: var(--nds-space-8); }
+.kvBtns { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); margin-top: var(--nds-space-10); }
+.block { display: block; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+
+.money { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--nds-space-4) var(--nds-space-12); margin: 0; font-size: var(--nds-font-size-base); }
+.money dt { color: var(--nds-text-2); }
+.money dd { margin: 0; color: var(--nds-text); text-align: right; font-variant-numeric: tabular-nums; }
+.money .sum { margin-top: var(--nds-space-4); padding-top: var(--nds-space-6); border-top: 1px solid var(--nds-border-subtle); color: var(--nds-text); font-weight: var(--nds-font-weight-bold); }
+
+.notes { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
+.notes li { display: flex; align-items: flex-start; gap: var(--nds-space-4); }
+.noteWords { flex: 1; min-width: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; overflow-wrap: anywhere; }
+.noteWords b { color: var(--nds-text); }
+.notes li[data-waiting] { opacity: 0.6; }
+.noteRow { display: flex; gap: var(--nds-space-8); }
+.notes + .noteRow { margin-top: var(--nds-space-8); }
+.noteRow > :first-child { flex: 1; min-width: 0; }
+
+/* A line with its state and its one button: papers, returns. */
+.rate { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-8) var(--nds-space-16); min-height: 48px; }
+.rate + .rate { border-top: 1px solid var(--nds-border-subtle); }
+/* Why a line has 0 % VAT: it belongs to the line above it. */
+.why { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+
+/* The chat: short, the write box follows the last message; long, the messages scroll and the write box stays in sight. */
+.chat { max-block-size: calc(min(880px, 100dvh - 40px) - 308px); min-block-size: 0; }
+.chat > section { border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); }
+.waitChat { display: flex; flex-direction: column; gap: var(--nds-space-14, 14px); }
+.beside > :empty { display: none; }
+
+@media (max-width: 719px) {
+  /* A finger needs 44 px: the words stay small, the room around them takes the press. */
+  .tap { position: relative; }
+  .tap::after { position: absolute; inset: -14px -4px; content: ''; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  /* The answer first, then the chat and the write box; the other chats last. */
+  .beside { display: contents; }
+  .beside > :first-child { order: -1; }
+  .beside > :last-child { order: 3; }
+  .chat { max-block-size: none; }
+  .heroBtns { flex-direction: column; inline-size: 100%; }
+  .heroBtns > * { justify-content: center; inline-size: 100%; }
+  .heroBtns > span { display: flex; }
+  .heroBtns > span > * { flex: 1 1 auto; justify-content: center; }
+  /* The window is one page on a phone: its head goes away with the page and only the tabs stay at the top, with Close beside them.
+     Before, the head stood still and the parcels, the papers and the notes were read through a slit of 230 px (25 December 2026). */
+  :global(.nds-modal.detail.is-fixed):has(.lead, .grid) { display: block; overflow-y: auto; overscroll-behavior: contain; }
+  :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-sh) { display: contents; }
+  :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-sh) > .lead,
+  :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-sh) > :global(.nds-nextstep) { margin-inline: var(--nds-space-16); }
+  :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-sh) > :global(.nds-tabs-scroller) { position: sticky; z-index: 2; inset-block-start: 0; margin-inline: 0; padding-inline: var(--nds-space-12) 52px; background: var(--nds-surface); }
+  :global(.nds-modal.detail.is-fixed):has(.lead, .grid) > :global(.nds-modal-b) { overflow: visible; }
+  :global(.nds-modal.detail.is-fixed):has(.lead) > :global(.nds-modal-b) { min-block-size: calc(100dvh - 52px); }
+  :global(.nds-modal.detail.is-fixed):has(.lead, .grid) :global(.nds-modal-x) { position: fixed; z-index: 3; inset-block-start: 4px; inset-inline-end: 4px; margin: 0; border-radius: var(--nds-radius-full); background: var(--nds-surface); box-shadow: 0 0 0 1px var(--nds-border-subtle); }
+  /* The X stands over the page: it is round and has an edge, so a card that goes away under it does not look cut. A long name of a
+     buyer keeps clear of it. */
+  .title { padding-inline-end: 36px; }
+  .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acts > * { justify-content: center; }
+  .more, .more > :first-child { inline-size: 100%; justify-content: center; }
+  .acts > span:not(.wrong) { display: flex; min-width: 0; }
+  .acts > span:not(.wrong) > * { flex: 1 1 auto; justify-content: center; }
+  /* Nobody hovers on a phone: what went wrong stands there with all its words. */
+  .wrong { display: block; flex-basis: 100%; overflow: visible; }
+  .acts > .wrong { grid-column: 1 / -1; }
+  .item { padding-inline: var(--nds-space-12); }
+  .rate { grid-template-columns: minmax(0, 1fr) auto; }
+  .why { grid-template-columns: minmax(0, 1fr); }
+}

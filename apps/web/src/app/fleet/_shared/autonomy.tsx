@@ -26,6 +26,7 @@
  */
 
 import type { ReactNode } from 'react'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 
 export const LEVELS = ['OFF', 'OBSERVE', 'PROPOSE', 'AUTO'] as const
 export type Level = (typeof LEVELS)[number]
@@ -432,7 +433,7 @@ export function ConfirmSpend({
         <div className="acr-pg-confirmbtns">
           <button className="acr-btn" onClick={onCancel} disabled={busy}>Cancel</button>
           <button className="acr-btn go" onClick={onConfirm} disabled={busy}>
-            {busy ? 'Running…' : 'Yes — run it and spend'}
+            <SteadyWords now={busy ? 'Running…' : 'Yes — run it and spend'} all={['Yes — run it and spend', 'Running…']} />
           </button>
         </div>
       </div>

@@ -28,8 +28,13 @@ const SHOTS = join(homedir(), 'nexus-archive', 'outbound-v2', 'queue-order-line'
 const RATE = { source: 'SENDCLOUD', carrier: 'GLS', serviceName: 'GLS Business Parcel 0-2 kg', serviceCode: '101', priceEur: 6.2 }
 
 const grid = (page: Page) => page.getByRole('grid').first()
-const rowOf = (page: Page, ref: string) => grid(page).getByRole('row').filter({ hasText: ref })
-const dataRows = (page: Page) => grid(page).getByRole('row').filter({ has: page.getByRole('gridcell') })
+// The Action column is pinned: the grid draws it in a row of its own, so a button is found by the row's index.
+const dataRows = (page: Page) => grid(page).locator('.ag-row:has([col-id="order"])')
+const rowOf = (page: Page, ref: string) => dataRows(page).filter({ hasText: ref })
+const actionOf = async (page: Page, ref: string) => {
+  const index = await rowOf(page, ref).first().getAttribute('row-index')
+  return grid(page).locator(`.ag-row[row-index="${index}"] [col-id="action"]`)
+}
 
 async function openTab(page: Page, tab: 'ready' | 'waiting' | 'held' | 'snoozed', extra = '') {
   await page.goto(outbound(`?tab=${tab}${extra}`))
@@ -146,7 +151,7 @@ test.describe('Ship queue · order line @outbound', () => {
       await expect(cell).toContainText('Sendcloud')
       await expect(cell).not.toContainText('Reading…')
     }
-    await expect(rowOf(page, '305-6618230-1170045').getByRole('button', { name: 'Release' })).toBeVisible()
+    await expect((await actionOf(page, '305-6618230-1170045')).getByRole('button', { name: 'Release' })).toBeVisible()
   })
 
   test('O06: no active carrier — the eBay row needs a carrier, the Amazon row still reads its rate, the banner says so', async ({ page }) => {
@@ -165,7 +170,7 @@ test.describe('Ship queue · order line @outbound', () => {
     await openTab(page, 'waiting')
     const row = rowOf(page, '402-7710023-9910442')
     await expect(row.locator('[col-id="stock"]')).toContainText(/\d+ of \d+\s*· /)
-    await row.getByRole('button', { name: /Create a shipment for the whole order although 2 units are short/ }).click()
+    await (await actionOf(page, '402-7710023-9910442')).getByRole('button', { name: /Create a shipment for the whole order although 2 units are short/ }).click()
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
     await expect(ask).toContainText('Create a shipment while stock is short?')
     await ask.getByRole('button', { name: 'Cancel' }).click()
@@ -196,7 +201,7 @@ test.describe('Ship queue · order line @outbound', () => {
       return route.fallback()
     })
     const created = page.waitForResponse((r) => /\/shipments\/bulk-create$/.test(r.url()) && r.request().method() === 'POST')
-    await rowOf(page, ref).getByRole('button', { name: 'Create shipment' }).click()
+    await (await actionOf(page, ref)).getByRole('button', { name: 'Create shipment' }).click()
     expect((await created).ok()).toBe(true)
     const banner = page.locator('.nds-banner, [role="status"], [role="alert"]').filter({ hasText: `Shipment created for ${ref}` }).first()
     await expect(banner).toBeVisible()
@@ -379,14 +384,18 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     expect(calls[1]).toEqual(calls[0].slice(0, 3))
   })
 
-  test('O04: three rows ticked — Create 3 shipments, Hold held with its reason, Snooze until…, Clear, Export ticked', async ({ page }) => {
+  test('O04: three rows ticked — Create 3 shipments, Hold asks why and until when, Snooze until…, Clear, Export ticked', async ({ page }) => {
     await openTab(page, 'ready')
     for (const i of [0, 1, 2]) await dataRows(page).nth(i).getByRole('checkbox').click()
     const toolbar = page.locator('.nds-toolbar').first()
     await expect(toolbar.getByRole('button', { name: 'Create 3 shipments' })).toBeVisible()
     const hold = toolbar.getByRole('button', { name: 'Hold' })
-    await expect(hold).toHaveAttribute('aria-disabled', 'true')
-    await expect(hold).toHaveAttribute('aria-description', /An order is held through its shipment/)
+    await hold.click()
+    const asks = page.getByRole('dialog')
+    await expect(asks).toContainText(/Hold (3|\d of 3) orders/)
+    await expect(asks.getByLabel('Why').first()).toBeVisible()
+    await asks.locator('.nds-modal-f').getByRole('button', { name: 'Close' }).click()
+    await expect(hold).toBeFocused()
     await expect(toolbar.getByRole('button', { name: /Export ticked/ })).toBeVisible()
     await toolbar.getByRole('button', { name: 'Snooze the ticked orders until' }).click()
     await expect(page.getByRole('menuitem')).toHaveText(['1 hour', '4 hours', 'Tomorrow 9:00', '3 days'])
@@ -449,7 +458,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await expect(grid(page).getByRole('columnheader', { name: 'Carrier · rate' })).toHaveCount(0)
     const row = rowOf(page, '402-7710023-9910442')
     await expect(row.locator('[col-id="stock"]')).toContainText(/0 of 2\s*· MOSS-BOOT-BRN-43/)
-    await row.getByRole('button', { name: 'Ship what we have' }).click()
+    await (await actionOf(page, '402-7710023-9910442')).getByRole('button', { name: 'Ship what we have' }).click()
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
     await expect(ask).toContainText('Ship what we have for 402-7710023-9910442?')
     await ask.getByRole('button', { name: 'Ship what we have' }).click()
@@ -530,13 +539,10 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await expect(dataRows(page).first()).toBeVisible()
   })
 
-  test('O02c: the Views menu offers Save as view… and holds "Show my views as tabs" with the board\'s reason', async ({ page }) => {
+  test('O02c: the Views menu offers Save as view…', async ({ page }) => {
     await openTab(page, 'ready')
     await page.getByRole('button', { name: /^Views/ }).click()
     await expect(page.getByRole('menuitem', { name: /Save as view…/ })).toBeVisible()
-    const tabs = page.getByRole('menuitem', { name: /Show my views as tabs/ })
-    await expect(tabs).toHaveAttribute('aria-disabled', 'true')
-    await expect(tabs).toContainText('Coming later: views as tabs, each with its own filters and columns, need new backend (size S).')
     await page.keyboard.press('Escape')
   })
 })

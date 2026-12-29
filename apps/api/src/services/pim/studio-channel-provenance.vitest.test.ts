@@ -23,6 +23,9 @@ vi.mock('./product-category-context.js', () => ({ productCategoryContext: async 
 }) }))
 
 import { getStudioSheet } from './studio-sheet.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 beforeEach(() => {
   mocks.listings.mockResolvedValue([{ id: 'listing', productId: 'p', aliasId: null, channel: 'AMAZON', marketplace: 'IT', translations: [], overrideData: { material: null },
@@ -88,7 +91,7 @@ describe('unavailable channel requirements', () => {
     mocks.columns.mockResolvedValue({ ...set, schemaMissing: ['OUTERWEAR'] })
     const sheet = await getStudioSheet({ productId: 'p', scope: 'channel', channel: 'AMAZON', market: 'IT', locale: 'it', includeMapping: false })
     expect(sheet.rows[0].readiness).toMatchObject({ state: 'errors', issues: expect.arrayContaining([
-      expect.objectContaining({ severity: 'error', message: expect.stringContaining('Readiness cannot be verified') }),
+      expect.objectContaining({ severity: 'error', kind: 'rules-missing', message: expect.stringContaining('are not downloaded yet') }),
     ]) })
     expect(sheet.aliases[0].readiness).toMatchObject({ percent: null, state: 'errors' })
   })

@@ -71,7 +71,7 @@ import { isKnownCron } from '../../jobs/cron-registry.js'
 /** Review A5 (Meta step 5) — the checks the watchdog runs, pinned: a check removed from the registry turns this red. */
 const EXPECTED_CHECKS = [
   'cron-runs', 'processes', 'ads-daily-reports', 'ads-report-feeds', 'sqp-feed', 'economics-feed', 'keyword-rank-feed', 'ads-writes', 'queue-drain',
-  'plan-steps', 'ads-rule-gates', 'ads-engines-idle', 'meta-ads',
+  'plan-steps', 'ads-rule-gates', 'ads-engines-idle', 'messages-silent', 'messages-stuck', 'meta-ads',
 ]
 const A = LEGACY_WORKSPACE_ID
 const B = 'platform_health_bravo'

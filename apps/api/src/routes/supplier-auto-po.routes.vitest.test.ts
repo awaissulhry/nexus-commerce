@@ -10,11 +10,14 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
+import { SYSTEM_ROLES, expandPermissions } from '@nexus/shared/permissions'
 
 const state = vi.hoisted(() => ({
   supplier: null as null | Record<string, unknown>,
   updates: [] as Array<{ where: Record<string, unknown>; data: Record<string, unknown> }>,
   audits: [] as Array<Record<string, unknown>>,
+  /** The money rights of the person: they may see what things cost us, unless a test says something else. */
+  rights: new Set(['financials.costs.view']),
   /** Simulates a write by someone else between the read and the update. */
   moveBeforeUpdate: false,
 }))
@@ -49,6 +52,7 @@ async function build() {
   app.addHook('onRequest', async (request) => {
     const user = request.headers['x-test-user']
     if (typeof user === 'string' && user) request.authUser = { id: user, roleKeys: [], permissionsVersion: 1 } as never
+    request.__rbacResolved = { isOwner: false, permissions: state.rights } as never
   })
   await app.register((await import('./supplier-auto-po.routes.js')).default, { prefix: '/api' })
   await app.ready()
@@ -72,6 +76,21 @@ describe('RP-3a supplier auto-PO opt-in writer', () => {
   it('needs replenishment.run (not suppliers.manage); the plain supplier edit keeps its own rule', () => {
     expect(permissionForRoute('PATCH', '/api/fulfillment/suppliers/:id/auto-po')).toBe('replenishment.run')
     expect(permissionForRoute('PATCH', '/api/fulfillment/suppliers/:id')).toBe('suppliers.manage')
+  })
+
+  it('🔴 a person who may not see the euro limit cannot change it: an older page sends an empty box for the limit it does not show', async () => {
+    vi.stubEnv('NEXUS_RBAC_MODE', 'enforce')
+    Object.assign(state.supplier!, { autoTriggerMaxCostCentsPerPo: 1_500_000 })
+    try {
+      state.rights = expandPermissions(SYSTEM_ROLES.OPS_MANAGER.permissions)
+      const refused = await patch({ autoTriggerEnabled: true, autoTriggerMaxCostCentsPerPo: null, expectedUpdatedAt: READ_AT })
+      expect([refused.statusCode, refused.json()]).toEqual([403, { ok: false, code: 'LIMIT_HIDDEN', error: 'You may not see the limit in euro, so you cannot change it. Nothing was saved. Load the page again.' }])
+      expect([state.updates, state.audits, state.supplier!.autoTriggerMaxCostCentsPerPo]).toEqual([[], [], 1_500_000])
+      expect((await patch({ autoTriggerEnabled: true, expectedUpdatedAt: READ_AT })).statusCode).toBe(200)
+      expect(state.supplier).toMatchObject({ autoTriggerEnabled: true, autoTriggerMaxCostCentsPerPo: 1_500_000 })
+      state.rights = new Set([...state.rights, 'financials.costs.view'])
+      expect((await patch({ autoTriggerMaxCostCentsPerPo: null, expectedUpdatedAt: '2026-12-14T10:00:00.000Z' })).statusCode).toBe(200)
+    } finally { state.rights = new Set(['financials.costs.view']); vi.unstubAllEnvs() }
   })
 
   it('🔴 writes only the autoTrigger* columns and one audit row naming the signed-in user', async () => {

@@ -36,12 +36,16 @@ export interface FetchReportArgs {
    *  The Marketplace lookup table maps codes → IDs; pass the resolved value
    *  here, not the country code. */
   marketplaceId: string
+  /** One report for several markets of the account (Amazon: "data for all of the specified marketplaces"). Absent = `marketplaceId` alone. */
+  marketplaceIds?: string[]
   /** Inclusive start of the data window (UTC). */
   dataStartTime: Date
   /** Inclusive end of the data window (UTC). */
   dataEndTime: Date
   /** Optional report-specific options forwarded to createReport.body. */
   reportOptions?: Record<string, unknown>
+  /** The Amazon account whose report it is (ChannelConnection.id); absent = the business's one account. */
+  accountId?: string
 }
 
 export interface FetchReportResult<T = unknown> {
@@ -69,7 +73,7 @@ export async function getSpApiClient(): Promise<SellingPartner> {
   return getClient()
 }
 
-function getClient(): SellingPartner { return amazonSpClient() }
+function getClient(accountId?: string): SellingPartner { return amazonSpClient(accountId) }
 
 /**
  * RPT.9 — how many rows a report actually returned.
@@ -219,7 +223,7 @@ async function doFetchSpApiReport<T = unknown>(
   args: FetchReportArgs,
 ): Promise<FetchReportResult<T>> {
   const startedAt = Date.now()
-  const sp = await getClient()
+  const sp = await getClient(args.accountId)
 
   // ── Step 1: createReport ────────────────────────────────────────
   logger.info('sp-api-reports: createReport', {
@@ -236,7 +240,7 @@ async function doFetchSpApiReport<T = unknown>(
     endpoint: 'reports',
     body: {
       reportType: args.reportType,
-      marketplaceIds: [args.marketplaceId],
+      marketplaceIds: args.marketplaceIds?.length ? args.marketplaceIds : [args.marketplaceId],
       dataStartTime: args.dataStartTime.toISOString(),
       dataEndTime: args.dataEndTime.toISOString(),
       ...(args.reportOptions ? { reportOptions: args.reportOptions } : {}),

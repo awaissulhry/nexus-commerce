@@ -64,7 +64,8 @@ export function startPullPreviewJob(opts: {
     jobId,
     marketplace: opts.marketplace.toUpperCase(),
     productType: opts.productType.toUpperCase(),
-    skus: opts.skus && opts.skus.length > 0 ? opts.skus.slice() : null,
+    // Left out: every product. An empty list is none.
+    skus: opts.skus ? opts.skus.slice() : null,
     status: 'running',
     progress: 0,
     total: 0,

@@ -18,7 +18,7 @@ describe('PageHeader phoneCompact', () => {
     expect(compact).toContain('class="eyebrow"')
     expect(compact).toContain('class="sub"')
     const plain = render(h(PageHeader, { title: 'Removals' }))
-    expect(plain).toMatch(/^<div class="nds-pagehdr"><div><h1>Removals<\/h1>/)
+    expect(plain).toMatch(/^<div class="nds-pagehdr"><div class="nds-pagehdr-words"><h1>Removals<\/h1>/)
   })
 
   it('on a phone: no eyebrow or subtitle, a one-line title with an ellipsis, one sideways-scrolling actions row', () => {

@@ -64,7 +64,7 @@ export interface ReviewsNavGroup {
   collapsible?: boolean
   /** The label stays for screen readers but is not drawn (the top group sits under the column title). */
   hideLabel?: boolean
-  /** The group is not a crumb: "Marketing › Reviews › Amazon › Italy", not "… › Channels › Amazon". */
+  /** The group is not a crumb: "Reviews › Amazon › Italy", not "… › Channels › Amazon". */
   noCrumb?: boolean
   items: readonly ReviewsNavItem[]
 }
@@ -212,8 +212,8 @@ export interface ReviewsCrumb {
 }
 
 /**
- * The crumbs for a (workspace-free) path: Marketing › Reviews › [Requests | Insights] › page. The Overview is
- * "Marketing › Reviews"; a group crumb opens the group's first page; a record under a page (a rule) ends on that page,
+ * The crumbs for a (workspace-free) path: Reviews › [Requests | Insights] › page. The Overview is
+ * "Reviews"; a group crumb opens the group's first page; a record under a page (a rule) ends on that page,
  * which is then a link, not the current page.
  */
 export function reviewsCrumbTrail(path: string): ReviewsCrumb[] {
@@ -222,7 +222,6 @@ export function reviewsCrumbTrail(path: string): ReviewsCrumb[] {
   const group = findReviewsNavGroup(clean)
   const isOverview = item?.href === REVIEWS_ROOT
   const trail: ReviewsCrumb[] = [
-    { label: 'Marketing', href: '/marketing', current: false },
     { label: 'Reviews', href: REVIEWS_ROOT, current: clean === REVIEWS_ROOT },
   ]
   if (!item || isOverview) return trail

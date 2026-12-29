@@ -40,7 +40,7 @@ export function validClassificationChange(body: unknown): body is Classification
 /** One version-checked transaction changes classification; attribute values are untouched. */
 export async function updateProductClassification(productId: string, change: ClassificationChange) {
   const { productEventService } = await import('../product-event.service.js')
-  return prisma.$transaction(async tx => {
+  const result = await prisma.$transaction(async tx => {
     await lockCategoryTree(tx)
     const product = await tx.product.findFirst({ where: { id: productId, deletedAt: null }, select: { parentId: true, familyId: true } })
     if (!product) return { status: 404, error: 'Product not found' }
@@ -55,4 +55,7 @@ export async function updateProductClassification(productId: string, change: Cla
     await productEventService.emitTx(tx, { aggregateId: productId, aggregateType: 'Product', eventType: 'PRODUCT_UPDATED', data: { familyId: change.familyId, categoryIds: change.categoryIds, primaryCategoryId: change.primaryId }, metadata: { source: 'OPERATOR' } })
     return { status: 200, version: change.version + 1 }
   })
+  // Its categories decide each channel's category and rules: the family's dots are checked again without a person.
+  if (result.status === 200) await (await import('./schema-change-impact.service.js')).recheckFamily(productId)
+  return result
 }

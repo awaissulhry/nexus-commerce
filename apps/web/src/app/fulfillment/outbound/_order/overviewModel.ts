@@ -1,20 +1,21 @@
 /**
- * Outbound v2 (U3, ov2/order-overview) — the Overview tab's words, pure (boards O07OrderOverview, O07OrderOverviewPhone).
+ * The lines of an order with their money, and what its stock says. Pure; the order window's tab "Money and papers" reads them
+ * through `orders/_window/detail/orderDetail.ts`.
  *
- *   itemsCard(o)      "2 lines · 2 units", each line (photo, title, SKU, variant, tags, line total, "1 × €189.00", VAT),
- *                     Items · Order total (+ shipping hint) · Tax
- *   stockFacts(o)     Stock (from the parcels: picked / not picked yet), Invoice (+ fiscal line), Returns
- *   shippingFacts(o)  Ship by (+ source), Deliver by, Ordered, Ships from, Flags, Order tags, Buyer note
+ *   itemsCard(o)    "2 lines · 2 units", each line (photo, title, SKU, variant, line total, "1 × €189.00"), the sums
+ *   lineTaxes(o)    the tax that the channel sent for each line, or that there is none
+ *   stockFacts(o)   Stock (from the parcels: picked / not picked yet), Invoice, Returns
  */
+import { lineTotalOf } from '@nexus/shared/order-lines'
 import { moneyWords } from '../../_lib/money'
 import { channelWords, fulfilmentWord, type FulfilmentInput } from '../_lib/outboundWords'
 import { gone, liveParcels, type OutboundOrder, type Tone } from './orderModalModel'
 import type { OrderLineItem, ParcelShipment } from './parcelsModel'
 import { crossLinkHref } from '../../_area/links'
-import { dayWords, whenWords } from '../../_lib/whenWords'
+import { dayWords } from '../../_lib/whenWords'
 
 export interface OverviewOrder extends OutboundOrder {
-  items: ReadonlyArray<OrderLineItem & { price: number; productId?: string | null; itVatRatePct?: number | string | null }>
+  items: ReadonlyArray<OrderLineItem & { price: number; lineTotal?: number; productId?: string | null; itVatRatePct?: number | string | null }>
   shipments: readonly ParcelShipment[]
   customerEmail?: string | null
   purchaseDate?: string | null
@@ -44,14 +45,11 @@ export function flagTags(o: OverviewOrder): Array<{ tone: Tone; word: string }> 
   return t
 }
 
-const vatWords = (rate: number | string | null | undefined) => (rate == null || rate === '' ? 'Tax not stored' : `IT VAT ${Number(rate)} %`)
-
 export function itemsCard(o: OverviewOrder) {
   const units = o.items.reduce((s, it) => s + it.quantity, 0)
-  const itemsTotal = o.items.reduce((s, it) => s + Number(it.price) * it.quantity, 0)
+  const itemsTotal = o.items.reduce((s, it) => s + lineTotalOf(it), 0)
   const shipping = Math.round((Number(o.totalPrice) - itemsTotal) * 100) / 100
   const tags = [{ tone: 'neutral' as Tone, word: channelWords(o.channel, o.marketplace) }, ...flagTags(o)]
-  const anyVat = o.items.some((it) => it.itVatRatePct != null && it.itVatRatePct !== '')
   return {
     sub: `${plural(o.items.length, 'line')} · ${plural(units, 'unit')}`,
     lines: o.items.map((it) => ({
@@ -62,16 +60,35 @@ export function itemsCard(o: OverviewOrder) {
       image: it.thumbnailUrl ?? it.product?.imageUrl ?? null,
       productHref: it.productId ? crossLinkHref('product', it.productId) : null,
       tags,
-      lineTotal: moneyWords(Number(it.price) * it.quantity, o.currencyCode),
+      lineTotal: moneyWords(lineTotalOf(it), o.currencyCode),
       qtyPrice: `${it.quantity} × ${moneyWords(Number(it.price), o.currencyCode)}`,
-      vat: vatWords(it.itVatRatePct),
     })),
     itemsTotal: moneyWords(itemsTotal, o.currencyCode),
     total: moneyWords(Number(o.totalPrice), o.currencyCode),
     totalHint: shipping > 0 ? `Items + shipping ${moneyWords(shipping, o.currencyCode)}, as the channel sent it` : 'Free shipping; as the channel sent it',
-    taxWord: anyVat ? 'IT VAT on each line' : 'Not stored per line',
-    taxHint: anyVat ? 'Stored for Italian VAT only' : `Coming later: tax per line for ${chName(o)}`,
   }
+}
+
+/** A line with what its channel wrote on it (`GET /api/orders/:id` sends the stored fields whole). */
+interface TaxedLine {
+  id: string; sku: string; title?: string | null; product?: { name?: string | null } | null
+  amazonMetadata?: { ItemTax?: { Amount?: unknown; CurrencyCode?: unknown } | null } | null
+  ebayMetadata?: { taxAmount?: unknown } | null
+}
+/**
+ * The tax of each line as the channel sent it. Amazon and eBay send an amount with the line; of a Shopify or Etsy order Nexus keeps none.
+ * An amount of 0 is no tax (inside the EU the price holds the VAT, and the channel names none). Null = an order that no channel sent.
+ */
+export function lineTaxes(o: { channel: string; currencyCode: string | null; items: readonly TaxedLine[] }): { lines: Array<{ key: string; title: string; sku: string; tax: string }>; words: string | null } | null {
+  if (!(o.channel in CH)) return null
+  const name = chName(o), keeps = o.channel === 'AMAZON' || o.channel === 'EBAY'
+  const lines = !keeps ? [] : o.items.flatMap((it) => {
+    const tax = o.channel === 'AMAZON' ? it.amazonMetadata?.ItemTax : { Amount: it.ebayMetadata?.taxAmount, CurrencyCode: o.currencyCode }
+    const amount = Number(tax?.Amount)
+    return tax?.Amount != null && Number.isFinite(amount) && amount > 0
+      ? [{ key: it.id, title: it.title || it.product?.name || it.sku, sku: it.sku, tax: moneyWords(amount, typeof tax.CurrencyCode === 'string' && tax.CurrencyCode ? tax.CurrencyCode : o.currencyCode) }] : []
+  })
+  return { lines, words: lines.length ? null : keeps ? `${name} sent no tax with the lines of this order.` : `Nexus keeps no tax for each line of ${name === 'Etsy' ? 'an' : 'a'} ${name} order. It stands on ${name}.` }
 }
 
 export function stockFacts(o: OverviewOrder) {
@@ -94,34 +111,5 @@ export function stockFacts(o: OverviewOrder) {
     invoice: inv ? `Issued ${inv.invoiceNumber}` : 'Not issued yet',
     fiscal: inv ? `On ${dayWords(inv.issuedAt)}` : o.isBusinessOrder ? 'Business invoice asked' : 'No business invoice asked',
     returns: returns.length ? `${plural(returns.length, 'return')} · latest ${returns[0].status.toLowerCase().replace(/_/g, ' ')}` : 'No returns for this order',
-  }
-}
-
-
-const SHIP_BY_SOURCE: Record<string, (ch: string) => string> = {
-  CHANNEL: (ch) => `Set by ${ch}`,
-  HANDLING_TIME: () => 'From your handling time',
-  BUSINESS_DAY_RULE: () => 'From your shipping-day rule',
-}
-
-export function shippingFacts(o: OverviewOrder, now: number = Date.now()) {
-  const parcels = liveParcels(o) as ParcelShipment[]
-  const wh = parcels.find((p) => p.warehouse?.code)?.warehouse
-  const ch = chName(o)
-  const tags = [...(o.tags ?? []).map((t) => ({ tone: 'neutral' as Tone, word: t.name })),
-    ...(o.repeatBuyer?.otherOrders ? [{ tone: 'info' as Tone, word: 'Repeat buyer' }] : [])]
-  const note = o.channel === 'SHOPIFY'
-    ? (o.buyerNote ? { text: o.buyerNote.text, hint: 'From the Shopify order note' } : { text: 'None', hint: 'No note on the Shopify order' })
-    : o.channel === 'AMAZON' ? { text: 'None', hint: 'Amazon sends no buyer note' } : { text: 'No note stored', hint: `Nexus does not store the ${ch} buyer message yet` }
-  return {
-    shipBy: o.shipByDate ? whenWords(o.shipByDate, { now }) : 'No ship-by date',
-    shipBySource: o.shipByDate ? (SHIP_BY_SOURCE[o.shipBySource ?? '']?.(ch) ?? 'Source not known') : `Not sent by ${ch}`,
-    deliverBy: o.latestDeliveryDate ? dayWords(o.latestDeliveryDate, { now }) : `Not sent by ${ch}`,
-    ordered: o.purchaseDate ? whenWords(o.purchaseDate, { now }) : 'Not known',
-    from: wh?.code ?? 'Not chosen yet',
-    fromHint: wh ? wh.name : 'Routing decides at Create shipment',
-    flags: flagTags(o),
-    tags: tags.length ? tags : [{ tone: 'neutral' as Tone, word: 'No tags' }],
-    note,
   }
 }

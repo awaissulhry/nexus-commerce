@@ -51,16 +51,16 @@ describe('the coordinator — one fitted width per grid and column', () => {
   function fakeGrid(start = 200) {
     let width = start
     const listeners: Record<string, (event: unknown) => void> = {}
-    const setColumnWidths = vi.fn((widths: Array<{ key: string; newWidth: number }>) => { width = widths[0].newWidth })
+    const applyColumnState = vi.fn((to: { state: Array<{ colId: string; width: number }> }) => { width = to.state[0].width })
     const api = {
       isDestroyed: () => false,
       getColumn: () => ({ getActualWidth: () => width }),
-      setColumnWidths,
+      applyColumnState,
       addEventListener: (type: string, listener: (event: unknown) => void) => { listeners[type] = listener },
     } as unknown as GridApi
     const column = { getColId: () => 'actions' }
     return {
-      api, setColumnWidths, width: () => width,
+      api, applyColumnState, width: () => width,
       /** Something else sets the width (a saved layout, a view) and AG says so. */
       resize: (to: number) => { width = to; listeners.columnResized?.({ columns: [column] }) },
       gridSizeChanged: () => listeners.gridSizeChanged?.({}),
@@ -74,12 +74,13 @@ describe('the coordinator — one fitted width per grid and column', () => {
     a.report(172)
     b.report(206)
     await flush()
-    expect(grid.setColumnWidths).toHaveBeenCalledTimes(1)
+    // 🔴 Through the column state: after `setColumnWidths` the `flex` columns kept the room of the wider first paint, and the rest stayed empty.
+    expect(grid.applyColumnState.mock.calls).toEqual([[{ state: [{ colId: 'actions', width: 206 }] }]])
     expect(grid.width()).toBe(206)
     a.report(138)
     await flush()
     expect(grid.width()).toBe(206)
-    expect(grid.setColumnWidths).toHaveBeenCalledTimes(1)
+    expect(grid.applyColumnState).toHaveBeenCalledTimes(1)
   })
 
   it('a width set by anything else — a saved layout of 104, a view — is put straight back', async () => {
@@ -114,6 +115,6 @@ describe('the coordinator — one fitted width per grid and column', () => {
     joinActionsFit(grid.api, 'actions', () => {})
     grid.resize(120)
     await flush()
-    expect(grid.setColumnWidths).not.toHaveBeenCalled()
+    expect(grid.applyColumnState).not.toHaveBeenCalled()
   })
 })

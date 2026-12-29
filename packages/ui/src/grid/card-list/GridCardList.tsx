@@ -164,6 +164,10 @@ export function GridCardList<T>({
   const words = mergeLabels(CARD_LIST_LABELS, labels)
   const fields = useMemo(() => cardFieldsOf(columns, overrides ?? {}), [columns, overrides])
   const [selecting, setSelecting] = useState(selectMode ?? (selection ? selection.selected.length > 0 : false))
+  // The bar has one line in select mode and often two before it: it keeps its height, or the cards jump away under the finger.
+  const bar = useRef<HTMLDivElement>(null)
+  const [barHeight, setBarHeight] = useState<number>()
+  const startSelecting = () => { setBarHeight(bar.current?.offsetHeight); setSelecting(true) }
   // A selection emptied from outside (the page's bulk run, its Clear) ends select mode (`cardSelectModeEnds`); the focus,
   // lost with the bulk bar, goes to Select. A change made on the list itself is marked `own`.
   const own = useRef(false)
@@ -202,7 +206,7 @@ export function GridCardList<T>({
   const toggleRow = (row: T) => {
     if (!selection) return
     if (isRowSelectable?.(row)) return
-    if (!selecting) setSelecting(true)
+    if (!selecting) startSelecting()
     change(cardToggle(selection.selected, rowId(row)))
   }
   const onKey = (event: KeyboardEvent<HTMLLIElement>, row: T) => {
@@ -215,7 +219,7 @@ export function GridCardList<T>({
   const cls = ['nds-cardlist', touch ? 'touch' : '', className ?? ''].filter(Boolean).join(' ')
   return (
     <section className={cls} aria-label={label}>
-      <div className="nds-cardlist-bar">
+      <div ref={bar} className={selecting ? 'nds-cardlist-bar is-selecting' : 'nds-cardlist-bar'} style={selecting ? { minHeight: barHeight } : undefined}>
         {selection && selecting && sel ? (
           <>
             <Checkbox
@@ -245,7 +249,7 @@ export function GridCardList<T>({
             {search != null && <div className="nds-cardlist-search">{search}</div>}
             {tools}
             {selection && (
-              <Button ref={selectButton} size="sm" variant="secondary" onClick={() => setSelecting(true)} heldReason={sel && sel.selectable.length === 0 && rows !== null ? words.nothingToSelect : null}>
+              <Button ref={selectButton} size="sm" variant="secondary" onClick={startSelecting} heldReason={sel && sel.selectable.length === 0 && rows !== null ? words.nothingToSelect : null}>
                 {words.select}
               </Button>
             )}
@@ -298,6 +302,7 @@ export function GridCardList<T>({
             const href = hrefOf?.(row) ?? null
             const name = nameOf(row)
             const metaOfCard = cardMeta?.(row)
+            const hasMeta = metaOfCard != null && metaOfCard !== false && metaOfCard !== ''
             return (
               <li key={id} className={`nds-cardlist-card${on ? ' is-on' : ''}${child ? ' is-child' : ''}`} onKeyDown={(event) => onKey(event, row)}>
                 {selection && selecting && (
@@ -313,11 +318,11 @@ export function GridCardList<T>({
                 )}
                 {picture && <span className="nds-cardlist-photo"><Thumbnail src={picture.src} alt="" /></span>}
                 <div className="nds-cardlist-body">
-                  <div className="nds-cardlist-top">
+                  <div className={byRole('aside').length > 0 && byRole('actions').length === 0 && !hasMeta ? 'nds-cardlist-top aside-alone' : 'nds-cardlist-top'}>
                     <span className="nds-cardlist-title">
                       {title ? href ? <Link className="nds-cardlist-link" href={href}>{name}</Link> : title.draw(row) : href ? <Link className="nds-cardlist-link" href={href}>{name}</Link> : name}
                     </span>
-                    {metaOfCard != null && metaOfCard !== false && metaOfCard !== '' && <span className="nds-cardlist-cardmeta">{metaOfCard}</span>}
+                    {hasMeta && <span className="nds-cardlist-cardmeta">{metaOfCard}</span>}
                     {byRole('aside').map((field) => (
                       <span key={field.id} className="nds-cardlist-aside">{field.draw(row)}</span>
                     ))}

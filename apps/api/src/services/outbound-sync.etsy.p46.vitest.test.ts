@@ -69,6 +69,22 @@ beforeEach(() => {
 })
 afterEach(() => { expect(m.outbound).not.toHaveBeenCalled(); vi.unstubAllEnvs() })
 
+describe('a stock row with no number is refused, never sent as 0', () => {
+  it.each([{}, { quantity: null }])('🔴 %o: refused by name, nothing is sent', async (payload) => {
+    live()
+    const result = await service.syncToEtsy(row({ payload }))
+    expect(result).toMatchObject({ status: 'FAILED', errorCode: 'NO_QUANTITY', retryable: false })
+    expect(result.message).toMatch(/Nothing was sent to Etsy: there is no stock number for RED-S/)
+    expect(m.inventory).not.toHaveBeenCalled()
+  })
+  it('a real 0 still goes out', async () => {
+    live()
+    await service.syncToEtsy(row({ payload: { quantity: 0 } }))
+    expect(m.inventory).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(m.inventory.mock.calls[0])).toContain('"quantity":0')
+  })
+})
+
 describe('P4.6e — the gates, in order', () => {
   it.each(['ACCOUNT_NEEDS_SIGNIN', 'CONNECTION_NEEDS_REAUTH', 'TOKEN_UNAVAILABLE'])('preserves %s through dispatch and parks the queue row without spending retry budget', async code => {
     live()

@@ -21,6 +21,10 @@ import { auditLogService } from '../../audit-log.service.js'
 import { currentInvoiceIssuer, MissingBusinessIdentityError, requireInvoiceIdentity } from '../../business-identity.service.js'
 import { assignInvoiceNumber } from '../../fiscal-invoice.service.js'
 import { assignCreditNoteNumber } from '../../credit-note.service.js'
+import { fiscalYearOf, PaperRefused, sumsForNumber } from '../../fiscal-paper.js'
+import { INVOICE_ORDER_SELECT, whyNoInvoiceNow } from '../../invoice-refusal.js'
+import { businessPlace } from '../../numbers/period.js'
+import { paperRule } from '../../paper-rule.js'
 import { staleRefusal } from './stale-preview.js'
 import type { AgentTool, ToolResult } from '../tool-types.js'
 
@@ -43,7 +47,8 @@ async function preview(a: Args): Promise<ToolResult> {
   if (!orderIds.length && !refundIds.length) return { ok: false, error: 'Name the orders to invoice (orderIds) or the refunds to credit (refundIds). Nothing was queued.' }
   if (!unique(orderIds) || !unique(refundIds)) return { ok: false, error: 'A document is named twice. Nothing was queued.' }
 
-  const orders = await prisma.order.findMany({ where: { id: { in: orderIds }, deletedAt: null }, select: { id: true, channelOrderId: true, status: true } })
+  const orders = await prisma.order.findMany({ where: { id: { in: orderIds }, deletedAt: null }, select: { ...INVOICE_ORDER_SELECT, fiscalInvoice: { select: { id: true } } } })
+  const { on: paidCounts } = await paperRule()
   const missingOrder = orderIds.find((id) => !orders.some((o) => o.id === id))
   if (missingOrder) return { ok: false, error: `Order not found: ${missingOrder}. Nothing was queued.` }
   const refunds = await prisma.refund.findMany({
@@ -54,6 +59,10 @@ async function preview(a: Args): Promise<ToolResult> {
   if (missingRefund) return { ok: false, error: `Refund not found: ${missingRefund}. Nothing was queued.` }
   for (const o of orders) {
     if (NOT_PAID.includes(o.status)) return { ok: false, error: `Order ${o.channelOrderId} is ${o.status}: an invoice is numbered only for a paid order. Nothing was queued.` }
+    // Everything the paper needs must be known before a number is taken: said here, not in the middle of the list.
+    const why = o.fiscalInvoice ? null : await whyNoInvoiceNow(o)
+    if (why) return { ok: false, error: `Order ${o.channelOrderId}: ${why} Nothing was queued.` }
+    if (!o.fiscalInvoice && paidCounts) try { sumsForNumber(o) } catch (error) { if (error instanceof PaperRefused) return { ok: false, error: error.message }; throw error }
   }
   for (const r of refunds) {
     if (r.channelStatus !== 'POSTED') return { ok: false, error: `Refund ${r.id} (return ${r.return.rmaNumber ?? '?'}) is ${r.channelStatus}: a credit note is numbered only for a POSTED refund. Nothing was queued.` }
@@ -85,7 +94,7 @@ async function preview(a: Args): Promise<ToolResult> {
     ok: true,
     preview: {
       action: 'issue-fiscal-document',
-      series: { issuer: currentInvoiceIssuer(), fiscalYear: new Date().getFullYear() },
+      series: { issuer: currentInvoiceIssuer(), fiscalYear: fiscalYearOf(new Date(), (await businessPlace()).timeZone) },
       invoices,
       creditNotes,
       causale: a.causale ?? null,

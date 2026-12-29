@@ -9,9 +9,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const db = vi.hoisted(() => ({
+  /** The name Shopify gave the order (orders/number-for-buyer.ts). */
+  $queryRaw: vi.fn(async () => [] as Array<{ name: string | null }>),
   reviewRequest: { updateMany: vi.fn(async () => ({ count: 0 })), findMany: vi.fn(async () => []), update: vi.fn(async () => ({})) },
   reviewSentimentCheck: { update: vi.fn(async () => ({})) },
   reviewSendWindow: { findMany: vi.fn(async () => [] as unknown[]) },
+  // The shop's own review page (review-links.service.ts): no store, no website.
+  channelConnection: { findMany: vi.fn(async () => [] as unknown[]) },
+  brandSettings: { findFirst: vi.fn(async () => null) },
 }))
 const spies = vi.hoisted(() => ({
   schedulePendingOrders: vi.fn(async () => ({ examined: 0, scheduled: 0, skipped: 0, errors: 0 })),
@@ -47,6 +52,7 @@ const due = (id: string, channel: string, marketplace: string | null, deliveredD
   order: {
     id: `o-${id}`, channel, channelOrderId: `ORDER-${id}`, marketplace, deliveredAt: new Date(Date.now() - deliveredDaysAgo * DAY),
     customerEmail: `${id}@example.com`, customerName: 'Test Buyer', items: [{ product: { name: 'Test jacket', productType: 'jacket' } }],
+    status: 'DELIVERED', cancelledAt: null as Date | null, returns: [] as { status: string; refundStatus: string }[], financialTransactions: [] as { id: string }[], buyerThreads: [] as { topic: string | null; state: string }[],
   },
   ...over,
 })
@@ -122,6 +128,88 @@ describe('runReviewMailerOnce', () => {
     expect(a2.attemptCount).toBeUndefined()
   })
 
+  it('a return, a refund or a cancel since the request was planned: the buyer is not asked, with the reason', async () => {
+    const since = (id: string, channel: string, order: Record<string, unknown>, over: Record<string, unknown> = {}) => {
+      const row = due(id, channel, channel === 'AMAZON' ? 'IT' : null, 12, over)
+      return { ...row, order: { ...row.order, ...order } }
+    }
+    const check = { id: 'c1', token: 'TOKEN', response: 'NONE', sentimentEmailSentAt: null }
+    db.reviewRequest.findMany.mockResolvedValue([
+      since('open', 'SHOPIFY', { returns: [{ status: 'REQUESTED', refundStatus: 'PENDING' }] }),
+      since('open-amazon', 'AMAZON', { returns: [{ status: 'RECEIVED', refundStatus: 'PENDING' }] }),
+      since('open-check', 'SHOPIFY', { returns: [{ status: 'IN_TRANSIT', refundStatus: 'PENDING' }] }, { sentimentCheck: check }),
+      since('paid-back', 'SHOPIFY', { returns: [{ status: 'REFUNDED', refundStatus: 'REFUNDED' }] }),
+      since('paid-back-on-the-shelf', 'SHOPIFY', { returns: [{ status: 'RESTOCKED', refundStatus: 'REFUNDED' }] }),
+      since('money-record', 'AMAZON', { financialTransactions: [{ id: 't1' }] }),
+      since('cancelled', 'SHOPIFY', { status: 'CANCELLED' }),
+      since('sent-back', 'AMAZON', { status: 'RETURNED' }),
+      since('refused-return', 'SHOPIFY', { returns: [{ status: 'REJECTED', refundStatus: 'PENDING' }] }),
+      since('fine', 'AMAZON', {}),
+    ])
+    spies.sendAmazonSolicitation.mockResolvedValue({ ok: true, errorCode: 'OK' })
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
+    spies.sendSentimentCheckEmail.mockResolvedValue({ ok: true, dryRun: false })
+
+    const result = await runReviewMailerOnce()
+
+    expect(spies.sendAmazonSolicitation.mock.calls.map(([call]) => call.amazonOrderId)).toEqual(['ORDER-fine'])
+    // A return that was refused is settled: this buyer is asked as before.
+    expect(spies.sendReviewRequestEmail.mock.calls.map(([call]) => call.to)).toEqual(['refused-return@example.com'])
+    expect(spies.sendSentimentCheckEmail).not.toHaveBeenCalled()
+    const written = Object.fromEntries(db.reviewRequest.update.mock.calls.map(([arg]) => [arg.where.id, arg.data]))
+    const why = Object.fromEntries(Object.entries(written).filter(([, data]) => data.status === 'SUPPRESSED').map(([id, data]) => [id, data.suppressedReason]))
+    expect(why).toEqual({
+      open: 'rule_exclusion:has_active_return', 'open-amazon': 'rule_exclusion:has_active_return', 'open-check': 'rule_exclusion:has_active_return',
+      'paid-back': 'rule_exclusion:has_refund', 'paid-back-on-the-shelf': 'rule_exclusion:has_refund', 'money-record': 'rule_exclusion:has_refund', cancelled: 'rule_exclusion:is_cancelled', 'sent-back': 'rule_exclusion:has_active_return',
+    })
+    expect(result).toMatchObject({ due: 10, sent: 2, skipped: 8, failed: 0 })
+    // What decides is really read: without these fields the check would pass everybody.
+    expect(db.reviewRequest.findMany.mock.calls[0][0].include.order.select).toMatchObject({ status: true, cancelledAt: true, returns: { select: { status: true, refundStatus: true } }, financialTransactions: { where: { transactionType: 'Refund' } } })
+  })
+
+  it('Messages: while a chat about a problem, a return or the size is open the request waits; when it is done the buyer is asked like every buyer', async () => {
+    const since = (id: string, channel: string, chats: { topic: string | null; state: string }[], days = 12) => {
+      const row = due(id, channel, channel === 'AMAZON' ? 'IT' : null, days)
+      return { ...row, order: { ...row.order, buyerThreads: chats } }
+    }
+    db.reviewRequest.findMany.mockResolvedValue([
+      since('broken', 'SHOPIFY', [{ topic: 'PROBLEM', state: 'TO_ANSWER' }]),
+      since('size', 'AMAZON', [{ topic: 'SIZE', state: 'WAITING' }]),
+      since('shop-weeks-ago', 'SHOPIFY', [{ topic: 'RETURN', state: 'TO_ANSWER' }], 50),
+      // Our own mail has a last day too: two months after the delivery nobody is asked any more, open chat or not.
+      since('shop-long-ago', 'SHOPIFY', [{ topic: 'RETURN', state: 'TO_ANSWER' }], 200),
+      since('amazon-last-day', 'AMAZON', [{ topic: 'PROBLEM', state: 'TO_ANSWER' }], 29.9),
+      since('broken-and-settled', 'SHOPIFY', [{ topic: 'PROBLEM', state: 'DONE' }]),
+      since('sent-back-and-settled', 'AMAZON', [{ topic: 'RETURN', state: 'DONE' }]),
+      since('another-topic', 'SHOPIFY', [{ topic: 'SIZE', state: 'DONE' }, { topic: 'DELIVERY', state: 'TO_ANSWER' }]),
+    ])
+    spies.sendAmazonSolicitation.mockResolvedValue({ ok: true, errorCode: 'OK' })
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
+    const result = await runReviewMailerOnce()
+    expect(spies.sendAmazonSolicitation.mock.calls.map(([call]) => call.amazonOrderId)).toEqual(['ORDER-sent-back-and-settled'])
+    expect(spies.sendReviewRequestEmail.mock.calls.map(([call]) => call.to)).toEqual(['broken-and-settled@example.com', 'another-topic@example.com'])
+    const written = (id: string) => db.reviewRequest.update.mock.calls.find(([arg]) => arg.where.id === id)![0].data
+    for (const id of ['broken', 'size', 'shop-weeks-ago']) {
+      expect(written(id)).toEqual({ scheduledFor: expect.any(Date), providerResponseCode: 'CHAT_OPEN' })
+      expect(written(id).scheduledFor.getTime()).toBeGreaterThan(Date.now())
+    }
+    expect(written('amazon-last-day')).toMatchObject({ status: 'SUPPRESSED', providerResponseCode: 'CHAT_OPEN' })
+    expect(written('shop-long-ago')).toMatchObject({ status: 'SUPPRESSED', providerResponseCode: 'TOO_LATE' })
+    expect(result).toMatchObject({ due: 8, sent: 3, skipped: 2, waitingForChat: 3 })
+    expect(db.reviewRequest.findMany.mock.calls[0][0].include.order.select.buyerThreads).toEqual({ where: { kind: 'BUYER', deletedAt: null }, select: { topic: true, state: true } })
+  })
+
+  it('one request a person looked at goes out in spite of the chat, never in spite of a refund', async () => {
+    const row = due('r1', 'SHOPIFY', null, 12)
+    const chat = { ...row, order: { ...row.order, buyerThreads: [{ topic: 'PROBLEM', state: 'TO_ANSWER' }] } }
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
+    db.reviewRequest.findMany.mockResolvedValue([chat])
+    expect(await runReviewMailerOnce({ onlyIds: ['r1'] })).toMatchObject({ sent: 0, waitingForChat: 1 })
+    expect(await runReviewMailerOnce({ onlyIds: ['r1'], afterALook: true })).toMatchObject({ sent: 1 })
+    db.reviewRequest.findMany.mockResolvedValue([{ ...chat, order: { ...chat.order, returns: [{ status: 'REFUNDED', refundStatus: 'REFUNDED' }] } }])
+    expect(await runReviewMailerOnce({ onlyIds: ['r1'], afterALook: true })).toMatchObject({ sent: 0, skipped: 1 })
+  })
+
   it('email sending switched off: our email requests are SKIPPED in words, never SENT', async () => {
     db.reviewRequest.findMany.mockResolvedValue([due('s1', 'SHOPIFY', null, 12), due('s2', 'SHOPIFY', 'IT', 12)])
     spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: true })
@@ -132,6 +220,59 @@ describe('runReviewMailerOnce', () => {
       expect(data).toMatchObject({ status: 'SKIPPED', providerResponseCode: 'EMAIL_OFF', suppressedReason: 'Email sending is off' })
       expect(data.sentAt).toBeUndefined()
     }
+  })
+
+  it('sending opens after a long time: what is too old is not asked, so nothing old goes out in a wave', async () => {
+    const check = { sentimentCheck: { id: 'c1', token: 'TOKEN', response: 'NONE', sentimentEmailSentAt: null } }
+    db.reviewRequest.findMany.mockResolvedValue([
+      due('old', 'SHOPIFY', null, 61), due('old-check', 'SHOPIFY', null, 61, check), due('right', 'SHOPIFY', null, 59),
+      due('late-rule', 'SHOPIFY', null, 61, { rule: { fallbackOnNoResponse: true, sendDelayDays: 55 } }), due('a-old', 'AMAZON', 'IT', 40, check),
+    ])
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
+    await runReviewMailerOnce({ onlyIds: ['old', 'old-check', 'right', 'late-rule', 'a-old'] })
+    expect(spies.sendReviewRequestEmail.mock.calls.map(([m]) => m.channelOrderId)).toEqual(['ORDER-right', 'ORDER-late-rule'])
+    expect(spies.sendSentimentCheckEmail).not.toHaveBeenCalled()
+    expect(spies.sendAmazonSolicitation).not.toHaveBeenCalled()
+    const end = (id: string) => db.reviewRequest.update.mock.calls.filter(([arg]) => arg.where.id === id).at(-1)![0].data
+    for (const id of ['old', 'old-check']) expect(end(id)).toMatchObject({ status: 'SUPPRESSED', providerResponseCode: 'TOO_LATE' })
+    expect(end('a-old')).toMatchObject({ status: 'SKIPPED' })
+  })
+
+  it('one old request a person opened and sent goes out: they looked at it', async () => {
+    db.reviewRequest.findMany.mockResolvedValue([due('old', 'SHOPIFY', null, 90)])
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
+    expect(await runReviewMailerOnce({ onlyIds: ['old'], afterALook: true })).toMatchObject({ sent: 1 })
+  })
+
+  it('email sending switched off: "How was it?" does not wait and pile up; Amazon\'s request waits', async () => {
+    const check = (id: string) => ({ sentimentCheck: { id, token: 'TOKEN', response: 'NONE', sentimentEmailSentAt: null } })
+    db.reviewRequest.findMany.mockResolvedValue([due('s1', 'SHOPIFY', null, 12, check('c1')), due('a1', 'AMAZON', 'IT', 12, check('c2'))])
+    spies.sendSentimentCheckEmail.mockResolvedValue({ ok: true, dryRun: true })
+    expect(await runReviewMailerOnce({ onlyIds: ['s1', 'a1'] })).toMatchObject({ sent: 0, skipped: 2, sentimentEmails: 0 })
+    expect(db.reviewRequest.update.mock.calls.map(([arg]) => [arg.where.id, arg.data.providerResponseCode])).toEqual([['s1', 'EMAIL_OFF']])
+  })
+
+  it('answered "How was it?", happy or not: our own review mail ends the same way; Amazon asks every buyer the same', async () => {
+    const answered = (response: string) => ({ sentimentCheck: { id: `c-${response}`, token: 'TOKEN', response, sentimentEmailSentAt: new Date(Date.now() - DAY) } })
+    db.reviewRequest.findMany.mockResolvedValue([
+      due('happy', 'SHOPIFY', null, 12, answered('POSITIVE')), due('sad', 'SHOPIFY', null, 12, answered('NEGATIVE')),
+      due('a-happy', 'AMAZON', 'IT', 12, answered('POSITIVE')), due('a-sad', 'AMAZON', 'IT', 12, answered('NEGATIVE')),
+    ])
+    spies.sendAmazonSolicitation.mockResolvedValue({ ok: true, status: 'sent' })
+    await runReviewMailerOnce({ onlyIds: ['happy', 'sad', 'a-happy', 'a-sad'] })
+    expect(spies.sendReviewRequestEmail).not.toHaveBeenCalled()
+    expect(spies.sendAmazonSolicitation).toHaveBeenCalledTimes(2)
+    const ends = (id: string) => { const { status, providerResponseCode, suppressedReason } = db.reviewRequest.update.mock.calls.filter(([arg]) => arg.where.id === id).at(-1)![0].data; return { status, providerResponseCode, suppressedReason } }
+    expect(ends('happy')).toMatchObject({ status: 'SKIPPED', providerResponseCode: 'ANSWERED_ON_PAGE' })
+    expect(ends('sad')).toEqual(ends('happy'))
+    expect(ends('a-sad')).toEqual(ends('a-happy'))
+  })
+
+  it('"How was it?" goes out in the language of the buyer\'s country, the one its page speaks', async () => {
+    db.reviewRequest.findMany.mockResolvedValue([due('fr1', 'SHOPIFY', null, 12, { sentimentCheck: { id: 'c1', token: 'TOKEN', response: 'NONE', sentimentEmailSentAt: null } })].map((row) => ({ ...row, order: { ...row.order, shippingAddress: { country_code: 'FR' } } })))
+    spies.sendSentimentCheckEmail.mockResolvedValue({ ok: true, dryRun: false })
+    await runReviewMailerOnce({ onlyIds: ['fr1'] })
+    expect(spies.sendSentimentCheckEmail.mock.calls[0][0]).toMatchObject({ locale: 'fr', channelOrderId: 'ORDER-fr1' })
   })
 
   it('eBay: never e-mailed (Owner, 2026-10-27) — a waiting eBay request ends not asked, before any e-mail, the "How was it?" check included', async () => {
@@ -155,23 +296,32 @@ describe('runReviewMailerOnce', () => {
     const en = { subject: 'How is your {product}?', body: 'Hi {first_name}\n\n{review_button}\n\nStop? {unsubscribe_link}' }
     db.reviewRequest.findMany.mockResolvedValue([
       due('it', 'SHOPIFY', 'IT', 12, { rule: { fallbackOnNoResponse: true, emailText: { it: it_ } } }),
-      due('de', 'SHOPIFY', 'DE', 12, { rule: { fallbackOnNoResponse: true, emailText: { it: it_, en } } }),
-      // A rule with only Italian text of its own: a German buyer (English) gets the standard English text.
+      due('uk', 'SHOPIFY', 'UK', 12, { rule: { fallbackOnNoResponse: true, emailText: { it: it_, en } } }),
+      // A rule with only Italian text of its own: a French buyer gets the standard French text, never the Italian one.
       due('fr', 'SHOPIFY', 'FR', 12, { rule: { fallbackOnNoResponse: true, emailText: { it: it_ } } }),
       // No rule (asked by hand) and a text the check refuses: the standard text.
       due('none', 'SHOPIFY', 'IT', 12, { rule: null }),
       due('bad', 'SHOPIFY', 'UK', 12, { rule: { fallbackOnNoResponse: true, emailText: { en: { ...en, subject: 'Get a discount' } } } }),
     ])
     spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
-    await runReviewMailerOnce({ onlyIds: ['it', 'de', 'fr', 'none', 'bad'] })
+    await runReviewMailerOnce({ onlyIds: ['it', 'uk', 'fr', 'none', 'bad'] })
     const by = Object.fromEntries(spies.sendReviewRequestEmail.mock.calls.map(([arg]) => [arg.channelOrderId, { locale: arg.locale, ruleText: arg.ruleText }]))
     expect(by).toEqual({
       'ORDER-it': { locale: 'it', ruleText: it_ },
-      'ORDER-de': { locale: 'en', ruleText: en },
-      'ORDER-fr': { locale: 'en', ruleText: null },
+      'ORDER-uk': { locale: 'en', ruleText: en },
+      'ORDER-fr': { locale: 'fr', ruleText: null },
       'ORDER-none': { locale: 'it', ruleText: null },
       'ORDER-bad': { locale: 'en', ruleText: null },
     })
+  })
+
+  it('🔴 the buyer reads the number that Shopify told them, never our inner one', async () => {
+    db.$queryRaw.mockResolvedValue([{ name: '#1499' }])
+    db.reviewRequest.findMany.mockResolvedValue([due('n1', 'SHOPIFY', 'IT', 12)])
+    spies.sendReviewRequestEmail.mockResolvedValue({ ok: true, dryRun: false })
+    await runReviewMailerOnce({ onlyIds: ['n1'] })
+    expect(spies.sendReviewRequestEmail.mock.calls[0][0].channelOrderId).toBe('#1499')
+    db.$queryRaw.mockResolvedValue([])
   })
 
   it('paused: nothing is read or sent, also with onlyIds', async () => {

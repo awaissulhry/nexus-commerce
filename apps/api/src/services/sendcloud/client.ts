@@ -148,6 +148,15 @@ export async function voidParcel(
   return { ok: true, status: body?.status?.message ?? 'Cancelled' }
 }
 
+/** Sendcloud's own list of the states a parcel can have: the number and its words (services/fulfillment/sendcloud-status.ts). */
+export async function listParcelStatuses(creds: SendcloudCredentials): Promise<Array<{ id: number; message: string }>> {
+  if (!isReal()) return []
+  const res = await fetch(`${baseUrl()}/parcels/statuses`, { headers: { Authorization: authHeader(creds) }, signal: AbortSignal.timeout(10_000) })
+  if (!res.ok) throw new SendcloudError(`HTTP ${res.status}`, res.status, 'STATUSES')
+  const body: unknown = await res.json()
+  return (Array.isArray(body) ? body : []).filter((s): s is { id: number; message: string } => typeof s?.id === 'number' && typeof s?.message === 'string')
+}
+
 /**
  * Re-fetch a parcel — used by the webhook handler (O.7) to confirm
  * tracking state, and by manual "refresh" actions.
@@ -232,7 +241,7 @@ export async function findParcelsByReference(
  */
 export async function listShippingMethods(
   creds: SendcloudCredentials,
-  filter: { weightKg: number; toCountry: string; fromCountry?: string },
+  filter: { weightKg: number; toCountry: string; fromCountry?: string; /** Methods for the way back only. */ isReturn?: boolean },
 ): Promise<Array<{
   id: number
   name: string
@@ -250,7 +259,7 @@ export async function listShippingMethods(
   }
   // Sendcloud /shipping_methods supports query params for filtering;
   // we keep it simple and filter client-side once we have the list.
-  const res = await fetch(`${baseUrl()}/shipping_methods?to_country=${filter.toCountry}`, {
+  const res = await fetch(`${baseUrl()}/shipping_methods?to_country=${filter.toCountry}${filter.isReturn ? `&is_return=true${filter.fromCountry ? `&from_country=${filter.fromCountry}` : ''}` : ''}`, {
     headers: { Authorization: authHeader(creds) },
   })
   if (!res.ok) {

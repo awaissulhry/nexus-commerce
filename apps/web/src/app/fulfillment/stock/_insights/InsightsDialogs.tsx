@@ -19,7 +19,7 @@ export function MarkdownDialog({ row, userId, onClose, onDone }: { row: SlowRow;
   const [pct, setPct] = useState('10')
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
-  const v = Number(pct)
+  const v = Number(pct.trim().replace(',', '.') || Number.NaN)
   const held = busy ? 'Sending…' : !Number.isFinite(v) || v <= 0 || v >= 100 ? 'Type a markdown between 1 and 99 %.' : null
   const go = async () => {
     if (held) return

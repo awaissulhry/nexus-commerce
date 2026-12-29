@@ -189,7 +189,7 @@ describe('shipping-queue — one tab with the reason', () => {
       const page = await inside(() => shipQueueTab({}, name))
       const out = await tab(name)
       expect(out.orders.map((o: Any) => o.id)).toEqual((page.items as Any[]).map((o) => o.id))
-      expect(out.tabs).toEqual({ ready: 2, waiting: 1, held: 1, snoozed: 1 })
+      expect(out.tabs).toEqual({ ready: 2, waiting: 1, unpaid: 0, held: 1, snoozed: 1 })
     }
     expect((await tab('waiting')).orders[0].waitsFor.lines).toMatchObject([{ sku: 'TEST-JACKET', need: 50, reason: 'SHORT' }])
     expect((await tab('held')).orders[0].hold).toMatchObject({ shipmentId: ids['s-held'], reason: 'Wait for a person in Nexus', warehouseCode: 'TEST-WH' })
@@ -197,6 +197,18 @@ describe('shipping-queue — one tab with the reason', () => {
     const first = await tab('ready', { limit: 1 })
     const second = await tab('ready', { limit: 1, cursor: first.nextCursor })
     expect([...first.orders, ...second.orders].map((o: Any) => o.channelOrderId)).toEqual(['T-ready', 'T-ready2'])
+  })
+
+  it('🔴 held: an order without a parcel that a person holds says why and until when; the buyer is masked in the reason too', async () => {
+    const put = (data: object) => inside(() => database.client.order.update({ where: { id: ids.ready2 }, data }))
+    await put({ shipSnoozeKind: 'HOLD', shipSnoozedUntil: hours(24), shipSnoozeReason: `Check ${BUYER.mail}` })
+    try {
+      const held = await tab('held')
+      expect(held.orders.map((o: Any) => [o.channelOrderId, o.hold === null, o.wait?.kind ?? null])).toEqual([['T-held', false, null], ['T-ready2', true, 'HOLD']])
+      expect(held.orders[1].heldUntil).toEqual(expect.any(String))
+      expect(JSON.stringify(held)).not.toContain(BUYER.mail)
+      expect((await tab('snoozed')).orders.map((o: Any) => o.channelOrderId)).toEqual(['T-snoozed'])
+    } finally { await put({ shipSnoozeKind: null, shipSnoozedUntil: null, shipSnoozeReason: null }) }
   })
 
   it('the buyer: the same masked buyer as the whole queue gives, nothing more', async () => {

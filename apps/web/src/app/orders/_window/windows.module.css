@@ -1,0 +1,37 @@
+/* The small windows of an order (hold, size, tax data, tag, return, pay back): layout only. */
+.form { display: flex; flex-direction: column; gap: var(--nds-space-14, 14px); }
+/* In the foot, left of the buttons: two lines are as high as a button, so nothing moves when it comes. */
+.wrong { flex: 1 1 0; min-inline-size: 0; margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm-plus); line-height: 1.35; text-align: start; overflow-wrap: anywhere; }
+/* Beside three buttons there was room for one word in each line: there it takes a line of its own above them. */
+.wrong[data-line]:not(:empty) { flex-basis: 100%; }
+@media (max-width: 760px) { .wrong:not(:empty) { flex-basis: 100%; } .wrong:empty { display: none; } }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-12); }
+.wide { grid-column: 1 / -1; }
+.note { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; }
+.head { margin: 0; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.choices { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+.line { display: grid; grid-template-columns: auto minmax(0, 1fr) 88px; align-items: center; gap: var(--nds-space-10); }
+/* The sizes: one that cannot be picked is as wide as the others. The picked one has its frame, its ground and its name on the button
+   below: the line "Selected" made its row higher, and everything under it moved at the press. */
+.sizes :global(.nds-selcard) { inline-size: 100%; }
+.sizes :global(.nds-selcard-mark) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.name { display: block; overflow: hidden; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 719px) { .two { grid-template-columns: minmax(0, 1fr); } }
+
+/* The labels to buy: number, state and price in the first line, who, how and why under them. The words had a third of the window and broke
+   into three lines beside an empty place. The state and the price keep their columns: nothing moves when "Buying…" becomes "Bought". */
+.labels { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.labels li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(72px, auto); align-items: center; gap: var(--nds-space-2) var(--nds-space-10); padding: var(--nds-space-8) 0; }
+.labels li + li { border-top: 1px solid var(--nds-border-subtle); }
+.labels li[data-off] { color: var(--nds-text-2); }
+.labels li > b { color: var(--nds-text); overflow-wrap: anywhere; }
+.labels li > .note { grid-column: 1 / -1; grid-row: 2; overflow-wrap: anywhere; }
+.labels li[data-tick] > .note { padding-inline-start: var(--nds-space-24); }
+.labels li > :last-child { justify-self: end; }
+.price { font-variant-numeric: tabular-nums; }
+@media (max-width: 719px) {
+  /* The tick is 44 px high for a finger there (waits.module.css). */
+  :global(.nds-phone-touch) .labels li[data-tick] { padding: 0 0 var(--nds-space-6); }
+  :global(.nds-phone-touch) .labels li[data-tick] > .note { margin-top: calc(-1 * var(--nds-space-10)); pointer-events: none; }
+}

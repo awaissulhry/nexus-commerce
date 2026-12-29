@@ -71,9 +71,9 @@ export function filterNote(
   const shown = filterCoordinates(coordinates, filter)
   const hidden = coordinates.length - shown.length
   if (hidden <= 0) return null
-  const who = filter.scope === MASTER_SCOPE_ID ? 'this scope' : (channelLabel?.(filter.scope) ?? filter.scope)
+  const who = filter.scope === MASTER_SCOPE_ID ? 'this choice' : (channelLabel?.(filter.scope) ?? filter.scope)
   const where = filter.scope !== MASTER_SCOPE_ID && filter.market ? ` · ${filter.market}` : ''
-  return `${hidden} more ${hidden === 1 ? 'coordinate' : 'coordinates'} hidden by the scope bar — showing ${who}${where}. Choose Shared product to see them all.`
+  return `${hidden} more ${hidden === 1 ? 'place is' : 'places are'} not shown — this page shows ${who}${where} now. Choose Shared product to see them all.`
 }
 
 /** The key set the chips, the footer and Export narrow against. */

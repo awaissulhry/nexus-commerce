@@ -12,12 +12,13 @@ import Link from '@/lib/workspaces/Link'
 import { visibleSetup, type SetupProblem } from './overviewModel'
 import { SectionError } from './SectionError'
 import s from './overview.module.css'
+import { keptLong } from '@/lib/workspaces/kept'
 
 const STORAGE_KEY = 'nexus.reviews.overview.hiddenSetup'
 
 function readHidden(): Set<string> {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = keptLong.get(STORAGE_KEY, STORAGE_KEY)
     const list = raw ? (JSON.parse(raw) as unknown) : []
     return new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [])
   } catch {
@@ -26,12 +27,8 @@ function readHidden(): Set<string> {
 }
 
 function writeHidden(hidden: Set<string>): void {
-  try {
-    // Keep the newest 50: an old fingerprint never comes back once its problem changed.
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...hidden].slice(-50)))
-  } catch {
-    /* private window or blocked storage: the banner simply shows again next time */
-  }
+  // Keep the newest 50: an old fingerprint never comes back once its problem changed.
+  keptLong.set(STORAGE_KEY, JSON.stringify([...hidden].slice(-50)))
 }
 
 export interface SetupBannerProps {

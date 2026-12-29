@@ -1,4 +1,8 @@
 /**
+ * 🔴 The menus of the ads console BEFORE the platform's own frame (2026-12-24). No page draws them any more: the menu is
+ * `_frame/menu.ts`. They stay as the list its test holds against the new menu, so no page of today can fall out of it;
+ * they go away with the last page of today.
+ *
  * CBN — the new (Adtomic / "Helium 10 Ads"-matched) ads console, built in isolation at
  * /marketing/ads so the current /marketing/ads-console keeps working; we transfer later.
  * Nav extracted exactly from the H10 source (label · route · FontAwesome icon → lucide).
@@ -55,7 +59,7 @@ export const EBAY_ADS_NAV: NavItem[] = [
  */
 export const GOOGLE_ADS_NAV: NavItem[] = [
   { label: 'Ad Manager', route: 'google', Icon: Table },
-  { label: 'Settings', route: 'google-settings', href: '/settings/channels/google', Icon: Settings },
+  { label: 'Settings', route: 'google-settings', href: '/channels?type=google&part=connection', Icon: Settings },
 ]
 
 /**
@@ -64,7 +68,7 @@ export const GOOGLE_ADS_NAV: NavItem[] = [
  */
 export const META_ADS_NAV: NavItem[] = [
   { label: 'Ad Manager', route: 'meta', Icon: Table },
-  { label: 'Settings', route: 'meta-settings', href: '/settings/channels/meta', Icon: Settings },
+  { label: 'Settings', route: 'meta-settings', href: '/channels?type=meta&part=connection', Icon: Settings },
 ]
 
 export type AdChannel = 'amazon' | 'ebay' | 'google' | 'meta'
@@ -171,7 +175,7 @@ export const ADS_NAV: NavItem[] = [
   // here — the rail is kept short on purpose, and 99% of recorded changes come from one page.
   // The eBay rail keeps its own entry: that console has no equivalent header link.
   { label: 'Training & Resources', route: 'training', Icon: HelpCircle, external: 'https://advertising.amazon.com' },
-  // AM-29 — the advertising settings (connections, read/write state) live at /settings/advertising; this row opened a
-  // "not built yet" stub. Following it leaves the console, like the Agent Fleet row. The old route redirects there.
-  { label: 'Settings', route: 'account-settings', href: '/settings/advertising', Icon: Settings },
+  // AM-29 — the advertising settings (connections, read/write state) are the part Connections of Ads settings; the old
+  // address of Commerce sends on to it.
+  { label: 'Settings', route: 'account-settings', href: '/marketing/ads/settings?tab=connections', Icon: Settings },
 ]

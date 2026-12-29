@@ -8,18 +8,20 @@
  * row reaches the channel method).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const db = vi.hoisted(() => ({
   product: { findFirst: vi.fn() },
   channelListing: { findUnique: vi.fn(), findFirst: vi.fn() },
   productTranslation: { findMany: vi.fn() },
-  marketplace: { findFirst: vi.fn() },
+  marketplace: { findFirst: vi.fn(), findUnique: vi.fn() },
 }))
 vi.mock('../../db.js', () => ({ default: db }))
 vi.mock('@nexus/database', () => ({ default: db, PrismaClient: class {} }))
 
-import { assertListingContentReviewed, requireReviewedContent, ContentReviewRequired } from './publish-review-gate.js'
+import { assertListingContentReviewed, requireReviewedContent, rowTextProblems, ContentReviewRequired } from './publish-review-gate.js'
 
 const draftRow = { language: 'de', name: 'Deutscher KI-Titel', description: 'KI', source: 'ai', reviewedAt: null }
 const reviewedRow = { ...draftRow, reviewedAt: new Date('2026-09-12T00:00:00Z') }
@@ -79,6 +81,28 @@ describe('the one verdict', () => {
     db.product.findFirst.mockResolvedValue(product([reviewedRow]))
     await expect(assertListingContentReviewed({ productId: 'product', channel: 'EBAY', marketplace: 'EBAY_DE' })).resolves.toBeUndefined()
     expect(db.marketplace.findFirst.mock.calls[0][0].where).toMatchObject({ channel: 'EBAY', code: 'DE' })
+  })
+})
+
+describe('only a text that the channel takes can hold it back', () => {
+  const aiBullets = { language: 'de', name: null, description: null, bulletPoints: ['KI'], keywords: ['KI'], source: 'ai', reviewedAt: null }
+  const fields = (channel: string, cells?: Array<{ sourceDependencies?: string[] }>) => rowTextProblems({ channel, marketplace: 'DE', languages: ['de'], product: product([aiBullets]) as never, ...(cells ? { cells } : {}) })
+    .filter(problem => problem.severity === 'error').map(problem => problem.field)
+  it('🔴 unchecked bullet points and search words block Amazon, not eBay or Shopify, which never get them', () => {
+    expect([fields('AMAZON'), fields('ETSY'), fields('EBAY'), fields('SHOPIFY')]).toEqual([['bulletPoints', 'keywords'], ['keywords'], [], []])
+  })
+  it('🔴 a field that is filled from the bullet points takes them along, so they block there too', () => {
+    expect(fields('SHOPIFY', [{ sourceDependencies: ['brand'] }, { sourceDependencies: ['bulletPoints'] }])).toEqual(['bulletPoints'])
+  })
+  it('a door asks the mapping of the place; when it cannot be read, every text is judged', async () => {
+    db.product.findFirst.mockResolvedValue(product([aiBullets]))
+    const door = () => assertListingContentReviewed({ productId: 'product', channel: 'EBAY', marketplace: 'DE' }).then(() => 'goes', (error: Error) => error.message)
+    db.marketplace.findUnique.mockResolvedValue({ schemaMapping: {} })
+    expect(await door()).toBe('goes')
+    db.marketplace.findUnique.mockResolvedValue({ schemaMapping: { version: 1, fields: { eigenschaften: { source: 'bulletPoints', transforms: [] } } } })
+    expect(await door()).toContain('bullet points')
+    db.marketplace.findUnique.mockRejectedValue(new Error('no answer'))
+    expect(await door()).toContain('bullet points')
   })
 })
 
@@ -178,7 +202,19 @@ describe('every named publish path consults the one function', () => {
     expect(/\b(title|description|bulletPoints|keywords)\s*[?:]/.test(images)).toBe(false)
     const syndication = readFileSync(new URL('../../../../../apps/api/src/routes/listings-syndication.routes.ts', import.meta.url), 'utf8')
     const enqueued = [...syndication.matchAll(/syncType:\s*'([A-Z_]+)'/g)].map(match => match[1])
-    expect([...new Set(enqueued)].sort()).toEqual(['PRICE_UPDATE', 'QUANTITY_UPDATE'])
+    expect([...new Set(enqueued)].sort()).toEqual(['QUANTITY_UPDATE'])
+  })
+
+  it('every price goes to a channel through the queue, and the queue drain asks the one function', () => {
+    // 24 December 2026: this route queued a price of its own. Now only the two price doors make a PRICE_UPDATE row, and the
+    // helper of both for a listing that is paused (a row that is never sent). A new one fails here, none writes localized text into it, and what they queue leaves through the drain named above.
+    const root = fileURLToPath(new URL('../../../../../apps/api/src/', import.meta.url))
+    const makes = (readdirSync(root, { recursive: true }) as string[]).filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts')).filter((file) => {
+      // A new row, not a question to the queue: it says how often to try.
+      return /syncType:\s*'PRICE_UPDATE'[^;]{0,400}?(maxRetries|payload: payload)/.test(readFileSync(join(root, file), 'utf8'))
+    })
+    expect(makes.sort()).toEqual(['services/master-price.service.ts', 'services/pim/channel-price-write.service.ts', 'services/pim/follower-price.ts'])
+    for (const file of makes) expect(/\b(title|description|bulletPoints|keywords)\s*[?:]/.test(readFileSync(join(root, file), 'utf8')), file).toBe(false)
   })
 })
 

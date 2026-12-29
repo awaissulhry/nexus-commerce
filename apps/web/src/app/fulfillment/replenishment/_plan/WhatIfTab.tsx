@@ -8,8 +8,10 @@
  *            the shared area footer. A press on a row opens its result below.
  *   Result   "Result · <name>": the last three runs to pick from, Run again; tiles SKUs affected · Units vs real ·
  *            Cost vs real · Run out in this scenario; the changed SKUs (real vs scenario) + Export CSV;
- *            "Show on Cash flow" stays Coming later (Owner H: a scenario's effect on cash).
- *   Later    "Week by week" (the planner returns totals per SKU, no weekly timeline) and "12-month plan" (Owner I).
+ *            "Show on Cash flow" opens Cash flow with the payments of this what-if beside today's plan.
+ *   Weeks    "Week by week": stock and money of each week (ScenarioWeeksCard), counted with the run.
+ *   Year     "12-month plan": what to order in each month, Achievable or At risk (YearPlanCard).
+ *   Ask      a person who may only look sends the open scenario to the people who may order (AskBanner): a notice in the bell.
  *   Form     ScenarioModal; PATCH sends expectedUpdatedAt → a 409 is the one banner with the server's sentence.
  *   States   loading (a run going: skeleton + words) · empty "No scenario yet" · filtered empty · read failed with Try
  *            again (never "no scenario") · refresh failed · 409 · no permission · a failed run ("could not run").
@@ -27,25 +29,26 @@ import type { UsePolledListResult } from '@/lib/sync/use-polled-list'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
+import { withLock } from '../../../_shared/hidden/Hidden'
+import { HIDDEN_HINT, HIDDEN_WORD, isHidden, shownOr } from '../../../_shared/hidden/hiddenMoney'
 import { PLAN_API, type PlanContext } from './PlanClient'
+import { AskBanner } from './AskBanner'
 import { PlanFooter } from './PlanFooter'
 import { ScenarioModal } from './ScenarioModal'
-import { answerError, conflictOf, euros, plural, readFailedWords, signedEuros, signedUnits } from './planWords'
+import { ScenarioWeeksCard } from './ScenarioWeeksCard'
+import { YearPlanCard } from './YearPlanCard'
+import { answerError, conflictOf, plural, readFailedWords, signedUnits } from './planWords'
 import {
-  KINDS, KIND_WORDS, VIEW_WORDS, changedRows, createBody, filterScenarios, kindWords, lastRun, lastRunWords, noteWords, patchBody,
+  KINDS, KIND_WORDS, VIEW_WORDS, changedRows, costSum, costWords, createBody, filterScenarios, kindWords, lastRun, lastRunWords, noteWords, patchBody,
   pickScenario, resultCsv, resultSummary, resultWords, runOutWords, runPickWords, runningWords, scenarioDates, scenarioLine, scenariosCsv,
   type RunDetail, type RunSummary, type Scenario, type ScenarioForm, type ScenarioView, type Supplier,
 } from './whatIfModel'
+import { weeksOf } from './weeksModel'
 import s from './plan.module.css'
 
 const PAGE_SIZE = 25
 const RESULT_ROWS = 12
-const COMING_LATER = {
-  cash: 'Coming later: a scenario\'s effect on cash flow (Owner item H).',
-  week: 'Coming later: the planner returns totals per SKU, with no weekly timeline.',
-  year: 'Coming later: a month-by-month buy plan (Owner item I). Cash flow covers the next 26 weeks today.',
-  admin: 'Coming later: asking an admin from Nexus.',
-}
+const CASH_HELD = 'Cash flow is money, and you may not see what things cost us.'
 
 export interface WhatIfTabProps {
   ctx: PlanContext
@@ -61,7 +64,8 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
   const [view, setView] = useState<ScenarioView>('all')
   const [offset, setOffset] = useState(0)
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
-  const [wanted, setWanted] = useState<string | null>(null)
+  // Which scenario is open stands in the address: a notice in the bell and Back lead to it.
+  const wanted = ctx.scenarioId, show = ctx.show, setWanted = useCallback((id: string | null) => show({ scenario: id }), [show])
   const [editing, setEditing] = useState<Scenario | 'new' | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -79,14 +83,18 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
   // ── The selected scenario's runs and the picked run's output ──
   const runs = usePolledList<{ runs: RunSummary[] }>({ url: selected ? `${PLAN_API}/scenarios/${encodeURIComponent(selected.id)}/runs?limit=3` : null, intervalMs: 0 })
   const [runId, setRunId] = useState<string | null>(null)
-  const runList = useMemo(() => runs.data?.runs ?? [], [runs.data])
+  const runList = useMemo(() => (runs.data?.runs ?? []).filter(r => !r.scenarioId || r.scenarioId === selected?.id), [runs.data, selected?.id])
   useEffect(() => { setRunId(null) }, [selected?.id])
   const pickedRun = runList.find(r => r.id === runId) ?? runList[0] ?? null
   const detail = usePolledList<{ run: RunDetail }>({
     url: selected && pickedRun ? `${PLAN_API}/scenarios/${encodeURIComponent(selected.id)}/runs/${encodeURIComponent(pickedRun.id)}` : null, intervalMs: 0,
   })
 
-  const refresh = useCallback(() => { read.refetch(); runs.refetch(); detail.refetch() }, [read, runs, detail])
+  /** The answer of the run on the screen: not while another run is counted, or when it could not run. */
+  const output = running !== selected?.id && pickedRun?.status !== 'FAILED' && detail.data?.run?.id === pickedRun?.id ? detail.data?.run?.output ?? null : null
+
+  const [tick, setTick] = useState(0)
+  const refresh = useCallback(() => { read.refetch(); runs.refetch(); detail.refetch(); setTick(n => n + 1) }, [read, runs, detail])
 
   // ── Writes ──
   const run = useCallback(async (sc: Scenario) => {
@@ -109,7 +117,7 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
       read.refetch()
       runs.refetch()
     }
-  }, [ctx.canRun, toast, read, runs])
+  }, [ctx.canRun, toast, read, runs, setWanted])
 
   const save = useCallback(async (form: ScenarioForm, andRun: boolean) => {
     if (!ctx.canRun || saving) return
@@ -137,7 +145,7 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
     } finally {
       setSaving(false)
     }
-  }, [ctx.canRun, saving, editing, toast, read, run])
+  }, [ctx.canRun, saving, editing, toast, read, run, setWanted])
 
   const remove = useCallback(async (sc: Scenario) => {
     setDeleting(null)
@@ -151,7 +159,7 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
     } catch {
       toast(`Not sure if ${sc.name} was deleted: Nexus did not answer.`, 'danger')
     }
-  }, [toast, read, wanted])
+  }, [toast, read, wanted, setWanted])
 
   const exportList = useCallback(() => {
     if (!shown.length) return
@@ -251,10 +259,9 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
     <>
       {list && read.error && <RefreshFailedBanner thing="the scenarios" error={readFailedWords(read.error)} at={read.lastFetchedAt} onRetry={refresh} reading={read.loading} />}
       {conflict && <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refresh() }} reading={read.loading} />}
-      {!ctx.canRun && (
-        <Banner tone="info" title="You can look, not change" action={<Button size="sm" heldReason={COMING_LATER.admin}>Ask an admin</Button>}>
-          Your role can read plans and cash flow. Changes need the &quot;Run replenishment&quot; permission. Buttons stay visible but held with this reason.
-        </Banner>
+      {!ctx.canRun && <AskBanner scenario={selected} narrow={ctx.narrow} />}
+      {wanted && list && !list.some(sc => sc.id === wanted) && !read.loading && (
+        <Banner tone="info" title="This scenario is not there any more" action={<Button size="sm" touch={ctx.narrow} onClick={() => setWanted(null)}>Close</Button>}>Somebody deleted it. Below is the last one that ran.</Banner>
       )}
 
       <GridCard
@@ -295,7 +302,7 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
           runsFailed={!!runs.error}
           picked={pickedRun}
           onPick={setRunId}
-          detail={detail.data?.run ?? null}
+          detail={detail.data?.run?.id === pickedRun?.id ? detail.data?.run ?? null : null}
           detailError={detail.error}
           detailReading={detail.loading}
           onRetry={() => { runs.refetch(); detail.refetch() }}
@@ -303,17 +310,13 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
           heldReason={ctx.heldReason ?? (running ? 'A scenario is running…' : null)}
           onRun={() => void run(selected)}
           onEdit={() => { setFormError(null); setEditing(selected) }}
+          onCash={() => ctx.onCashFlow(selected.id)}
         />
       )}
-
-      <div className={s.later}>
-        <Card header="Week by week" description="Stock and cash per week for a scenario" headerAction={<Tag tone="neutral">Coming later</Tag>}>
-          <p className={s.muted}>{COMING_LATER.week}</p>
-        </Card>
-        <Card header="12-month plan" description="A month-by-month buy plan, each month Achievable or At-risk" headerAction={<Tag tone="neutral">Coming later</Tag>}>
-          <p className={s.muted}>{COMING_LATER.year}</p>
-        </Card>
-      </div>
+      {selected && output && (
+        <ScenarioWeeksCard name={selected.name} weeks={weeksOf(output)} narrow={ctx.narrow} heldReason={ctx.heldReason ?? (running ? 'A scenario is running…' : null)} onRun={() => void run(selected)} />
+      )}
+      {list && <YearPlanCard scenario={selected} withScenario={ctx.yearIf && !!selected} onWithScenario={on => ctx.show({ year: on ? 'if' : null, ...(on && selected ? { scenario: selected.id } : {}) })} narrow={ctx.narrow} tick={tick} />}
 
       {editing && (
         <ScenarioModal
@@ -366,9 +369,10 @@ interface ResultCardProps {
   heldReason: string | null
   onRun: () => void
   onEdit: () => void
+  onCash: () => void
 }
 
-function ResultCard({ scenario, runs, runsFailed, picked, onPick, detail, detailError, detailReading, onRetry, running, heldReason, onRun, onEdit }: ResultCardProps) {
+function ResultCard({ scenario, runs, runsFailed, picked, onPick, detail, detailError, detailReading, onRetry, running, heldReason, onRun, onEdit, onCash }: ResultCardProps) {
   const p = scenario.params as { fromDate?: string; toDate?: string } | null
   const window = p?.fromDate || p?.toDate ? `, only between ${scenarioDates(scenario)}` : ''
   const output = detail?.id === picked?.id ? detail?.output ?? null : null
@@ -409,7 +413,7 @@ function ResultCard({ scenario, runs, runsFailed, picked, onPick, detail, detail
           metrics={[
             { label: 'SKUs affected', value: String(summary!.affected), hint: 'with a stored suggestion' },
             { label: 'Units vs real', value: signedUnits(summary!.unitsDelta), hint: `${summary!.baseUnits.toLocaleString('en-GB')} → ${summary!.scenarioUnits.toLocaleString('en-GB')}` },
-            { label: 'Cost vs real', value: signedEuros(summary!.costDeltaCents), hint: `${euros(summary!.baseCostCents)} → ${euros(summary!.scenarioCostCents)}` },
+            { label: 'Cost vs real', ...(isHidden(summary!.costDeltaCents) ? { value: withLock(HIDDEN_WORD), hint: HIDDEN_HINT } : costSum(summary!)) },
             {
               label: 'Run out in this scenario', value: String(summary!.runOut.length), hint: runOutWords(summary!.runOut),
               ...(summary!.runOut.length ? { accent: 'var(--nds-danger)' } : {}),
@@ -431,13 +435,13 @@ function ResultCard({ scenario, runs, runsFailed, picked, onPick, detail, detail
                 r.baselineQty.toLocaleString('en-GB'),
                 <strong key="q">{r.scenarioQty.toLocaleString('en-GB')}</strong>,
                 signedUnits(r.deltaQty),
-                euros(r.baselineCostCents),
-                euros(r.scenarioCostCents),
+                withLock(shownOr(r.baselineCostCents, costWords)),
+                withLock(shownOr(r.scenarioCostCents, costWords)),
                 r.note && /stockout/i.test(r.note) ? <span key="n" className={s.bad}>{noteWords(r)}</span> : noteWords(r),
               ],
             }))}
           />
-        ) : <p className={s.muted}>This scenario changes no suggestion.</p>}
+        ) : <p className={s.muted}>{summary!.affected && isHidden(summary!.costDeltaCents) ? 'This scenario changes only costs, and you may not see them.' : 'This scenario changes no suggestion.'}</p>}
         <div className={s.row}>
           <span className={s.muted}>Showing {shownRows.length} of {plural(rows.length, 'changed SKU', 'changed SKUs')}</span>
           {rows.length > RESULT_ROWS && <Button size="sm" variant="link" onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : 'Show all'}</Button>}
@@ -445,8 +449,8 @@ function ResultCard({ scenario, runs, runsFailed, picked, onPick, detail, detail
         </div>
         {output.warnings?.length > 0 && <Banner tone="warning" title="The planner warns">{output.warnings.join(' · ')}</Banner>}
         <div className={s.row}>
-          <Button size="sm" heldReason={COMING_LATER.cash}>Show on Cash flow</Button>
-          <span className={s.muted}>Lowest cash week with this scenario</span>
+          <Button size="sm" heldReason={isHidden(summary!.costDeltaCents) ? CASH_HELD : null} onClick={onCash}>Show on Cash flow</Button>
+          <span className={s.muted}>What this what-if pays, beside today&apos;s plan. Nothing is saved.</span>
         </div>
       </>
     )

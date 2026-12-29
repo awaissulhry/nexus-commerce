@@ -7,7 +7,8 @@
  * names); view modules (no Amazon call, no market); and every failure answered as a sentence, never thrown, with
  * nothing fetched before the account resolves.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { aroundEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 
 const h = vi.hoisted(() => {
   class AplusError extends Error {
@@ -86,6 +87,8 @@ const PREMIUM_DOCUMENT = {
   ],
 }
 
+// A tool of Claude always runs inside the business of its key.
+aroundEach((call) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, call))
 beforeEach(() => {
   for (const fn of [h.resolve, h.search, h.get, h.relations, h.allRelations, h.records, h.warn]) fn.mockReset()
   h.resolve.mockResolvedValue(IT)

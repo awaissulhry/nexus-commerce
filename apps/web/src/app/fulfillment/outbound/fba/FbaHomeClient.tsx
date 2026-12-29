@@ -34,15 +34,16 @@ import { LiveNote, type DetailNav } from '@/design-system/patterns'
 import { Button, Pill } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandKeyFor, sendCommand } from '@/lib/command-key'
+import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 
 import {
   FBA_ROUTES, commandSlot, isFbaPlanEvent, planProductIds, readOnePlanAnswer, readPlanAnswer, readPlanListAnswer,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { usePageKeys } from '@/lib/page-keys'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import { OutboundFrame } from '../_shell/OutboundShell'
@@ -52,7 +53,7 @@ import { FbaPlanModal } from './FbaPlanModal'
 import { NewSendPicker, startSendNow } from './send/NewSend'
 import { boardOrder, buildBoard, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
 import {
-  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, needsViewWritten, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
+  FBA_HOME_VIEWS, HOME_COPY, VIEW_KEYS, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, needsViewWritten, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
   type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView, type StockRead,
 } from './fbaHome'
 import ProposalsView from './views/ProposalsView'
@@ -67,8 +68,9 @@ import { withViewParams, type FbaViewContext } from './views/viewContext'
 import { ExceptionWindow } from './views/exceptions/ExceptionWindow'
 import { ExceptionsList } from './views/exceptions/ExceptionsList'
 import { codeFilter, exceptionsListRoute, listCards, readExceptionList } from './views/exceptions/exceptionsModel'
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useGet } from './views/useGet'
-import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, withoutCodeNames, writeOutcome, type Notice } from './fbaShipments'
+import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, readCopy, withoutCodeNames, writeOutcome, type Notice } from './fbaShipments'
 import { ReadError } from '../../_ui/ReadError'
 import { readFailedTitle } from '../../_lib/readErrorWords'
 import s from './fbaHome.module.css'
@@ -93,7 +95,7 @@ const openButton = (id: string): HTMLElement | null => document.querySelector<HT
 
 export default function FbaHomeClient() {
   useListingEvents()
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { status: authStatus, has } = useAuth()
   const canManage = authStatus !== 'authed' || has('inbound.manage')
@@ -303,15 +305,37 @@ export default function FbaHomeClient() {
       reload()
     }
   }, [reload])
+  /** A cancelled send starts again as a draft: checked again by the server, nothing goes to Amazon; its window opens. */
+  const copy = useCallback(async (card: BoardCard) => {
+    setBusy(card.id); setNotice(null)
+    try {
+      const { response, body, conflict } = await sendCommand(commandKeyFor(`fba-copy:${card.id}`), `${getBackendUrl()}/api/fba/inbound/plans/${encodeURIComponent(card.id)}/copy`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+      })
+      if (writeOutcome(response.status, body) === 'unknown') { setNotice(NOTICES.unknown('“Copy into a new draft”')); return }
+      const made = response.ok && !conflict ? readCopy(body) : null
+      if (!made) { setNotice({ tone: 'danger', title: 'Nothing was copied', description: conflict ? commandConflictMessage(conflict, 'copy') : (body as { error?: string } | null)?.error ?? `Nexus answered ${response.status}.` }); return }
+      const said = NOTICES.copied(made)
+      setNotice(said)
+      // Everything went in: its window opens. Something is short or left out: the words stay on top, with the way to the draft.
+      if (made.added.length && made.planId && !said.openPlan) go({ plan: made.planId, tab: 'overview' })
+    } catch {
+      setNotice(NOTICES.unknown('“Copy into a new draft”'))
+    } finally {
+      setBusy(null)
+      reload()
+    }
+  }, [go, reload])
   const onAction = useCallback((card: BoardCard, action: CardActionId) => {
     setNotice(null)
     switch (action) {
+      case 'copy': void copy(card); return
       case 'retry': void retry(card); return
       case 'delete': go({ plan: card.id, tab: 'overview', ask: 'delete' }); return
       // Everything else is pressed in the window: the price, the labels, Shipped.
       default: go({ plan: card.id, tab: 'overview' })
     }
-  }, [go, retry])
+  }, [go, retry, copy])
 
   // ── the window ──
   const lastOpen = useRef<string | null>(null)
@@ -388,6 +412,7 @@ export default function FbaHomeClient() {
   const shownAges = readAgesWords(today?.readAges, Date.now(), TIME_ZONE, stockRead) ?? ages
   const narrow = useNarrow()
   const phone = narrow
+  usePageKeys(phone ? null : VIEW_KEYS)
   const pill = automationPill(auto, { timeZone: TIME_ZONE, failed: autoFailed })
   const shipmentsCount = board ? board.total : null
   const tabs = FBA_HOME_VIEWS.map((v) => ({
@@ -445,7 +470,7 @@ export default function FbaHomeClient() {
       {automationMenu}
       {stopButton}
       <Button size="sm" asChild><Link href={fnskuHref()}><Barcode size={13} aria-hidden /> {HOME_COPY.printLabels}</Link></Button>
-      <Button size="sm" variant="primary" heldReason={held ?? (starting ? 'Opening the send…' : null)} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> {starting ? 'Opening…' : HOME_COPY.newDraft}</Button>
+      <Button size="sm" variant="primary" heldReason={held ?? (starting ? 'Opening the send…' : null)} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> <SteadyWords now={starting ? 'Opening…' : HOME_COPY.newDraft} all={[HOME_COPY.newDraft, 'Opening…']} /></Button>
     </>
   )
 
@@ -456,7 +481,12 @@ export default function FbaHomeClient() {
           <Tabs ariaLabel={HOME_COPY.viewsLabel} tabs={tabs} active={state.view} linkAs={Link} overflow="scroll" touch={phone} />
           {!phone && shownAges && <span className={s.ages}>{shownAges}</span>}
         </div>
-        {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
+        {notice && (
+          <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}
+            action={notice.openPlan ? <Button size="sm" touch={phone} onClick={() => go({ plan: notice.openPlan!, tab: 'overview' })}>Open the draft</Button> : undefined}>
+            {notice.description}
+          </Banner>
+        )}
         {showAll && (
           <ExceptionsList
             list={exList.data}

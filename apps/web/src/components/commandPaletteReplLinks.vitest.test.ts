@@ -27,7 +27,10 @@ describe('CommandPalette Replenishment rows', () => {
       '/fulfillment/stock/insights?view=stockouts',
       '/fulfillment/stock/valuation',
       '/fulfillment/stock/locations?view=shopify',
-      '/fulfillment/replenishment/by-supplier',
+      '/fulfillment/replenishment/suppliers',
+      '/fulfillment/replenishment/suppliers?view=all',
+      '/fulfillment/replenishment/purchase-orders',
+      '/fulfillment/replenishment/purchase-orders?view=late',
       '/fulfillment/replenishment/health',
     ]) expect(source).toContain(`href: '${href}'`)
   })

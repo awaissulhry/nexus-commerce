@@ -147,6 +147,8 @@ describe('a transfer opens its products', () => {
 
 describe('the window (S06b)', () => {
   it('the tracker: received is current, late when slow, close short offered', () => {
+    // No step before the one of now is still "to come", also when nobody noted when it was ready.
+    expect(milestones({ ...partly(), readyAt: null }, NOW).find((x) => x.id === 'ready')?.state).toBe('done')
     const m = milestones(partly(), NOW)
     expect(m.map((x) => [x.id, x.state])).toEqual([['draft', 'done'], ['ready', 'done'], ['transit', 'done'], ['received', 'current'], ['closed', 'todo']])
     expect(m[3].note).toBe('7 of 10 at IT-RICCIONE · 4 d in this step')

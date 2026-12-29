@@ -49,14 +49,13 @@ vi.mock('../lib/queue.js', () => {
     redis: { connection: null },
   }
 })
-const channel = vi.hoisted(() => ({ amazon: [] as unknown[][] }))
-vi.mock('../services/order-cancellation/channel-cancel.js', () => ({
-  cancelOnAmazon: vi.fn(async (...args: unknown[]) => {
-    channel.amazon.push(args)
-    return { ok: true, channel: 'AMAZON', channelOrderId: String(args[0]), ackRef: null, dryRun: true }
+const channel = vi.hoisted(() => ({ asked: [] as unknown[][] }))
+vi.mock('../services/order-cancellation/channel-cancel.js', async (original) => ({
+  ...(await original<object>()),
+  cancelAtChannel: vi.fn(async (order: { channel: string; channelOrderId: string; marketplace: string | null }, reason: string) => {
+    channel.asked.push([order.channel, order.channelOrderId, order.marketplace, reason])
+    return { ok: true, channel: order.channel, channelOrderId: order.channelOrderId, ackRef: null, dryRun: true }
   }),
-  cancelOnEbay: vi.fn(async () => { throw new Error('not expected in this suite') }),
-  cancelOnShopify: vi.fn(async () => { throw new Error('not expected in this suite') }),
 }))
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
@@ -74,7 +73,7 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
     } as never,
   })).id)
   const statusOf = (id: string) => inside(() => database.client.order.findUnique({ where: { id }, select: { status: true, cancelledAt: true } }))
-  const cancel = (id: string) => app.inject({ method: 'POST', url: `/api/orders/${id}/cancel`, payload: {} })
+  const cancel = (id: string, reason?: string) => app.inject({ method: 'POST', url: `/api/orders/${id}/cancel`, payload: reason ? { reason } : {} })
 
   beforeAll(async () => {
     database = await formulaDatabase()
@@ -92,7 +91,7 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
 
   beforeEach(() => {
     race.afterFirstOrderRead = null
-    channel.amazon.length = 0
+    channel.asked.length = 0
   })
 
   it('control: a PROCESSING order is cancelled', async () => {
@@ -122,11 +121,24 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
     expect(await statusOf(id)).toEqual({ status: 'SHIPPED', cancelledAt: null })
   })
 
-  it('an Amazon NL order is cancelled with the NL marketplace id, not the Italian one', async () => {
+  it('an eBay order without a clear reason is refused and nothing changes: "out of stock" is never guessed', async () => {
+    const id = await order({ channel: 'EBAY', channelOrderId: 'TEST-EBAY-WHY-1' })
+    for (const reason of [undefined, 'Cancelled by operator']) {
+      const response = await cancel(id, reason)
+      expect(response.statusCode, response.body).toBe(400)
+      expect(response.json().code).toBe('REASON_NEEDED')
+    }
+    expect(await statusOf(id)).toEqual({ status: 'PROCESSING', cancelledAt: null })
+    expect((await cancel(id, 'The buyer asked to cancel')).statusCode).toBe(200)
+    expect((await statusOf(id))?.status).toBe('CANCELLED')
+  })
+
+  // The id that goes out for it: order-cancellation/amazon-cancel.vitest.test.ts.
+  it('an Amazon NL order is asked for its own market, not the Italian one', async () => {
     const id = await order({ channel: 'AMAZON', marketplace: 'NL', channelOrderId: 'TEST-AMZ-NL-1', fulfillmentMethod: 'FBM' })
     const response = await cancel(id)
     expect(response.statusCode, response.body).toBe(200)
-    expect(channel.amazon).toEqual([['TEST-AMZ-NL-1', 'Cancelled by operator', ['A1805IZSGTT6HS']]])
+    expect(channel.asked).toEqual([['AMAZON', 'TEST-AMZ-NL-1', 'NL', 'Cancelled by operator']])
   })
 
   it.each([['XX'], [null]])('an Amazon order whose market (%s) has no known id is refused before anything changes', async (marketplace) => {
@@ -135,7 +147,7 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
     expect(response.statusCode, response.body).toBe(400)
     expect(response.json().code).toBe('UNKNOWN_AMAZON_MARKETPLACE')
     expect(await statusOf(id)).toEqual({ status: 'PROCESSING', cancelledAt: null })
-    expect(channel.amazon).toEqual([])
+    expect(channel.asked).toEqual([])
   })
 
   // 07 O10 (RED before): an order Amazon ships (FBA, or an MCF request alive) and a RETURNED or REFUNDED order were
@@ -151,7 +163,63 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
     expect(response.statusCode, response.body).toBe(400)
     expect(response.json().code).toBe(code)
     expect(await statusOf(id)).toEqual(before)
-    expect(channel.amazon).toEqual([])
+    expect(channel.asked).toEqual([])
+  })
+
+  // One parcel that left does not move the order (the channel does, later), so the order still said "PROCESSING": the cancel
+  // went through, the parcel became CANCELLED and vanished, and the sale was lost.
+  const parcel = (orderId: string, data: Record<string, unknown>) => inside(() => database.client.shipment.create({ data: { orderId, carrierCode: 'MANUAL', ...data } as never }))
+  const parcelStatus = (id: string) => inside(async () => (await database.client.shipment.findUniqueOrThrow({ where: { id }, select: { status: true } })).status)
+  it.each(['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED'])('🔴 a parcel that is %s stops the cancel although the order says "to ship"', async (status) => {
+    const id = await order({ channel: 'SHOPIFY' })
+    const { id: left } = await parcel(id, { status })
+    const response = await cancel(id)
+    expect(response.statusCode, response.body).toBe(409)
+    expect(response.json()).toMatchObject({ code: 'ORDER_TOO_FAR', error: expect.stringContaining('has left') })
+    expect([await statusOf(id), await parcelStatus(left), channel.asked]).toEqual([{ status: 'PROCESSING', cancelledAt: null }, status, []])
+  })
+  it('🔴 the parcel leaves between the read and the write: nothing is cancelled', async () => {
+    const id = await order({})
+    const { id: shipment } = await parcel(id, { status: 'LABEL_PRINTED' })
+    race.afterFirstOrderRead = async () => { await inside(() => database.client.shipment.update({ where: { id: shipment }, data: { status: 'SHIPPED', shippedAt: new Date() } })) }
+    const response = await cancel(id)
+    expect([response.statusCode, response.json().code]).toEqual([409, 'ORDER_TOO_FAR'])
+    expect([(await statusOf(id))?.status, await parcelStatus(shipment)]).toEqual(['PROCESSING', 'SHIPPED'])
+  })
+  it('a label that is being bought makes the cancel wait; a parcel that is only packed or was cancelled does not', async () => {
+    const buying = await order({})
+    await parcel(buying, { status: 'PACKED', labelAttemptId: 'try-1', labelAttemptAt: new Date() })
+    expect((await cancel(buying)).json().code).toBe('LABEL_BUYING')
+    const packed = await order({})
+    await parcel(packed, { status: 'CANCELLED', labelAttemptId: 'try-0' })
+    const { id: open } = await parcel(packed, { status: 'PACKED' })
+    expect((await cancel(packed)).statusCode).toBe(200)
+    expect([(await statusOf(packed))?.status, await parcelStatus(open)]).toEqual(['CANCELLED', 'CANCELLED'])
+  })
+
+  it('🔴 cancelled in Nexus, and the channel says it shipped: a person says so once, and the sale counts again', async () => {
+    const { cancelledButShipped } = await import('../services/order-cancellation/cancelled-but-shipped.js')
+    const answer = (id: string, cancelled: boolean) => app.inject({ method: 'POST', url: `/api/orders/${id}/cancel/answer`, payload: { cancelled } })
+    const off = { status: 'CANCELLED', cancelledAt: new Date(), channel: 'AMAZON', fulfillmentMethod: 'FBM' }
+    const went = await order({ ...off, amazonMetadata: { OrderStatus: 'Shipped' } })
+    const over = await order({ ...off, amazonMetadata: { OrderStatus: 'Canceled' } })
+    const ebay = await order({ ...off, channel: 'EBAY', status: 'DELIVERED', ebayMetadata: { orderStatus: 'COMPLETED', fulfillmentStatus: 'FULFILLED', cancelState: 'NONE_REQUESTED' } })
+    const ebayOver = await order({ ...off, channel: 'EBAY', ebayMetadata: { orderStatus: 'CANCELLED', fulfillmentStatus: 'FULFILLED', cancelState: 'CANCELED' } })
+    const fba = await order({ ...off, fulfillmentMethod: 'FBA', amazonMetadata: { OrderStatus: 'Shipped' } })
+    const rows = await inside(() => database.client.order.findMany({ where: { id: { in: [went, over, ebay, ebayOver, fba] } }, select: { id: true, cancelledAt: true } }))
+    expect([...(await inside(() => cancelledButShipped(rows)))].sort()).toEqual([went, ebay].sort())
+    expect((await app.inject(`/api/orders/${went}/cancel`)).json().went, 'what the window asks').toEqual({ part: false, pieces: 0, shared: 0 })
+    expect((await app.inject(`/api/orders/${over}/cancel`)).json().went).toBeNull()
+    expect((await answer(went, false)).json()).toMatchObject({ ok: true, shipped: true, part: false, took: 0, look: 0 })
+    expect((await answer(ebay, false)).json()).toMatchObject({ ok: true, shipped: true })
+    expect([await statusOf(went), await statusOf(ebay)]).toEqual([{ status: 'SHIPPED', cancelledAt: null }, { status: 'DELIVERED', cancelledAt: null }])
+    expect((await answer(went, false)).json().code, 'a second press').toBe('NOT_OPEN')
+    const undo = await app.inject({ method: 'POST', url: `/api/orders/${went}/cancel/answer/undo` })
+    expect([undo.statusCode, undo.json().code], 'nothing was taken out').toEqual([409, 'NOTHING_TO_UNDO'])
+    const partly = await order({ ...off, amazonMetadata: { OrderStatus: 'PartiallyShipped' } })
+    expect((await answer(partly, false)).json()).toMatchObject({ shipped: true, part: true })
+    expect((await statusOf(partly))?.status, 'a live order again').toBe('PARTIALLY_SHIPPED')
+    expect([(await answer(over, false)).json().code, (await statusOf(over))?.status]).toEqual(['NOT_OPEN', 'CANCELLED'])
   })
 
   it('refuses an eBay order sent to Amazon Multi-Channel Fulfilment (a live MCF request) and changes nothing', async () => {

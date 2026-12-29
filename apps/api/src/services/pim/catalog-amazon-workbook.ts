@@ -12,6 +12,7 @@ import { amazonChannelKey } from '@nexus/shared/channel-mapping'
 import { ignoredReason, unmappedReason, type ReaderMapping } from '../channel-mapping/decisions.js'
 import { AMAZON_LISTING_SKU_KEYS } from '../channel-mapping/defaults.js'
 import { AMAZON_OFFER_FIELDS, AMAZON_SUB_ATTRIBUTE, rootOfLeaf, type AmazonOfferLeaf } from '../amazon/offer-fields.js'
+import { isMoneyKey, moneyReadsTwoWays } from '../../lib/typed-money.js'
 
 /**
  * CFI (R-CFI-1, `docs/channel-file-import/BUILD.md`) — the Owner's native Amazon template, read AS IS.
@@ -120,7 +121,22 @@ export function offerDraftLeafOfColumn(header: string): AmazonOfferLeaf | undefi
   return audience && audience !== 'ALL' ? undefined : offerDraftLeaf(root, path[1])
 }
 const isText = (field: ChannelFieldSpec) => (field.kind === 'text' || field.kind === 'longtext') && !field.options?.length
-const excelDate = (raw: string) => /^\d{5}(\.\d+)?$/.test(raw.trim()) ? new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(raw)) * 86_400_000).toISOString().slice(0, 10) : raw.trim()
+/**
+ * A date of the file as `2026-12-31`: Excel's day number, or a date written as text (a tab file has only those). "03/04/2026" is
+ * April to one person and March to another: it is asked, never guessed. Dots are written in this order only: day, month, year.
+ */
+export function excelDate(raw: string): string {
+  const text = raw.trim()
+  if (/^\d{5}([.,]\d+)?$/.test(text)) return new Date(Date.UTC(1899, 11, 30) + parseInt(text, 10) * 86_400_000).toISOString().slice(0, 10)
+  const m = /^(\d{1,2})([./-])(\d{1,2})\2(\d{4})(?:[ T,].*)?$/.exec(text)
+  if (!m) return text
+  const a = Number(m[1]), b = Number(m[3]), iso = (day: number, month: number) => `${m[4]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  const real = (day: number, month: number) => month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(Number(m[4]), month, 0)).getUTCDate()
+  if (real(a, b) && (m[2] === '.' || a === b || !real(b, a))) return iso(a, b)
+  if (real(a, b)) throw new Error(`${text} can be ${iso(a, b)} or ${iso(b, a)}. Write it like that in the file.`)
+  if (real(b, a) && m[2] !== '.') return iso(b, a)
+  throw new Error(`${text} is not a date. Write it like 2026-12-31.`)
+}
 /**
  * Yes/no words by language — only for files that carry no dictionary of their own (old flat files
  * write "No"/"Sì"; current templates translate through their `attributeSettings` aliases first).
@@ -314,6 +330,7 @@ export function mapAmazonWorkbook(parsed: AmazonTemplateParse, specs: Map<string
   const fileLanguage = parsed.meta.contentLanguageTag ? normalizeLanguage(parsed.meta.contentLanguageTag) : primaryLanguage
   const out: AmazonWorkbookResult = { rows: [], issues: [], exclusions: [], links: [], ledger: [], warnings: [] }
   const sheet = parsed.meta.sheet
+  out.warnings.push(...parsed.meta.notes ?? [])
   if (!parsed.meta.contentLanguageTag) out.warnings.push(`${sheet}: the file does not state its language; its text is read as ${primaryLanguage}, the language of Amazon ${destination.marketplace} in Nexus.`)
   if (!marketLanguages.includes(fileLanguage)) out.warnings.push(`${sheet}: the file is written in ${fileLanguage}, which Amazon ${destination.marketplace} does not carry in Nexus (${marketLanguages.join(', ')}). Its ${fileLanguage} text is refused; its choices, numbers and codes are imported.`)
 
@@ -404,6 +421,9 @@ export function mapAmazonWorkbook(parsed: AmazonTemplateParse, specs: Map<string
     const excludeRest = (reason: string) => { for (const h of populated) if (!logged.has(h)) { exclude(h, reason); log(h, 'excluded', { reason }) } }
 
     if (!fileSku) { issue(skuHeader, 'SKU is required'); refuseRest('the row has no SKU'); continue }
+    // A row whose own SKU (or its parent's) Excel shortened belongs to nobody: it must not become a new product of that name.
+    const damaged = [skuHeader, parentHeader].find(h => h && parsed.meta.errorCells?.[row]?.includes(h))
+    if (damaged) { issue(damaged, `This SKU was damaged before the file came here (${(record[damaged] ?? '').trim()}). Set the column to Text in Excel, type it again and save`); refuseRest('damaged SKU'); continue }
     const repeats = fileSkuRows.get(fileSku) ?? []
     if (repeats.length > 1) { issue(skuHeader, `SKU ${fileSku} appears in rows ${repeats.join(' and ')}. Keep one row per SKU.`); refuseRest('the SKU appears in more than one row'); continue }
     const action = record.__action
@@ -488,7 +508,10 @@ export function mapAmazonWorkbook(parsed: AmazonTemplateParse, specs: Map<string
     for (const header of populated) {
       if (logged.has(header)) continue
       const raw = record[header].trim()
-      if (parsed.meta.errorCells?.[row]?.includes(header)) { issue(header, `The file holds an Excel error value (${raw}) here`); log(header, 'refused', { reason: 'Excel error value' }); continue }
+      if (parsed.meta.errorCells?.[row]?.includes(header)) {
+        issue(header, raw.includes('\uFFFD') ? `Letters of this text were lost before the file came here (${raw.slice(0, 60)})` : /E\+/i.test(raw) ? `Excel shortened this number (${raw}): its last digits are gone. Set the column to Text in Excel and type it again` : `The file holds an Excel error value (${raw}) here`)
+        log(header, 'refused', { reason: 'Excel error value' }); continue
+      }
       const place = placementFor(category, spec, header)
       switch (place.kind) {
         case 'action': { const reason = `Record action honoured (${action === 'replace' ? 'full update: blank cells clear the market value' : 'partial update: blank cells keep Nexus values'}); nothing is sent to Amazon.`; exclude(header, reason); log(header, 'excluded', { reason }); continue }
@@ -585,20 +608,24 @@ export function mapAmazonWorkbook(parsed: AmazonTemplateParse, specs: Map<string
       else { issue(currencyCell.header, `The file's prices are in ${currencyCell.raw}; Amazon ${destination.marketplace} sells in ${destination.currency}`); log(currencyCell.header, 'refused', { reason: 'currency differs from the market' }) }
     }
     if (priceCell) {
-      const value = toNumber(priceCell.raw)
+      const value = toNumber(priceCell.raw), asked = moneyReadsTwoWays(priceCell.raw)
       if (!currencyOk) log(priceCell.header, 'refused', { reason: 'currency differs from the market' })
+      else if (asked) { issue(priceCell.header, asked); log(priceCell.header, 'refused', { reason: 'price reads two ways' }) }
       else if (value === null || value < 0) { issue(priceCell.header, 'Enter the price as a number'); log(priceCell.header, 'refused', { reason: 'price is not a number' }) }
       else { out.rows.push({ ...identityRow, field: 'price', value }); log(priceCell.header, 'row', { field: 'price' }) }
     }
     if (sale.headers.length) {
-      const value = sale.value !== undefined ? toNumber(sale.value) : null
+      const value = sale.value !== undefined ? toNumber(sale.value) : null, asked = moneyReadsTwoWays(sale.value)
       if (!currencyOk) for (const h of sale.headers) log(h, 'refused', { reason: 'currency differs from the market' })
+      else if (asked) { issue(sale.headers[0], asked); for (const h of sale.headers) log(h, 'refused', { reason: 'price reads two ways' }) }
       else if (sale.value === undefined || value === null || !sale.start || !sale.end) {
         issue(sale.headers[0], 'A sale price needs its value, start date and end date together')
         for (const h of sale.headers) log(h, 'refused', { reason: 'incomplete sale window' })
       } else {
-        out.rows.push({ ...identityRow, field: 'sale', value: { value, start: excelDate(sale.start), end: excelDate(sale.end) } })
-        for (const h of sale.headers) log(h, 'row', { field: 'sale' })
+        try {
+          out.rows.push({ ...identityRow, field: 'sale', value: { value, start: excelDate(sale.start), end: excelDate(sale.end) } })
+          for (const h of sale.headers) log(h, 'row', { field: 'sale' })
+        } catch (e) { issue(sale.headers[0], (e as Error).message); for (const h of sale.headers) log(h, 'refused', { reason: 'sale date' }) }
       }
     }
     // A dimension with a value but no unit takes the ONE unit its sibling dimensions give in this row
@@ -608,7 +635,7 @@ export function mapAmazonWorkbook(parsed: AmazonTemplateParse, specs: Map<string
     for (const { field, locale, values } of grouped.values()) {
       values.sort((a, b) => { for (let i = 0; i < Math.max(a.slots.length, b.slots.length); i++) { const d = (a.slots[i] ?? 1) - (b.slots[i] ?? 1); if (d) return d } return 0 })
       const typed = (value: string): unknown => {
-        if (field.kind === 'number') { const number = toNumber(value); if (number === null) throw new Error('Enter a finite number, using a decimal point'); return number }
+        if (field.kind === 'number') { const asked = isMoneyKey(field.attribute) ? moneyReadsTwoWays(value) : null; if (asked) throw new Error(asked); const number = toNumber(value); if (number === null) throw new Error('Enter a finite number, using a decimal point'); return number }
         if (field.kind === 'boolean') { const b = booleanOf(value, fileLanguage); if (b === null) throw new Error('No unambiguous boolean translation exists'); return b }
         if (field.kind === 'date') return excelDate(value)
         return value

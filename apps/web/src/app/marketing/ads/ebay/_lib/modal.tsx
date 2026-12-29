@@ -10,6 +10,7 @@
 import { type ReactNode } from 'react'
 import { Modal } from '@/design-system/components'
 import type { WriteItemOutcome } from './types'
+import './modal.css'
 
 export function H10Modal(props: { open: boolean; onClose: () => void; title: string; subtitle?: string; footer: ReactNode; wide?: boolean; children: ReactNode }) {
   return (

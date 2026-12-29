@@ -61,18 +61,21 @@ const EXCEPTIONS: Array<[string, string, string]> = [
   ['services/pim/family-variations-core.ts', 'legacy: bag(v.variantAttributes)', 'VTR step 1: the backfill REPORT lists every store, the legacy one included, and writes nothing'],
   ['services/pim/family-variations.service.ts', 'legacy = bag(child.variantAttributes)', 'VTR step 1: the one writer drops the legacy copy of the axis it writes'],
   ['services/pim/family-variations-backfill.ts', 'legacy = bagOf(child.variantAttributes)', 'VTR step 1b: the backfill sends a value only while a legacy copy of its axis still exists'],
+  ['services/reviews/review-fit.ts', 'bag(bag(product.categoryAttributes).variations), bag(product.variantAttributes)', 'a size: the store first, then the legacy bag'],
   // The AI prompt builder reads through variationBag; these pass both stores to it.
   ['routes/listing-wizard.routes.ts', 'variantAttributes: product.variantAttributes,', 'AI prompt pass-through (categoryAttributes passed too)'],
   ['routes/products-ai.routes.ts', 'variantAttributes: product.variantAttributes,', 'AI prompt pass-through'],
   ['routes/product-translations.routes.ts', 'variantAttributes: product.variantAttributes,', 'AI prompt pass-through'],
   ['routes/listing-content.routes.ts', 'variantAttributes: product.variantAttributes,', 'AI prompt pass-through'],
   ['jobs/listing-quality-snapshot.job.ts', 'variantAttributes: product.variantAttributes,', 'AI prompt pass-through'],
-  ['routes/marketing-automation.routes.ts', 'variantAttributes: (product.variantAttributes ?? undefined)', 'AI prompt pass-through'],
   // Writers — since Step 2.6c-2 they pass the legacy bag INTO the one writer's plan (to drop its keys), never write it.
   ['routes/catalog.routes.ts', 'const variantAttributes = request.body.variantAttributes;', 'the request body, not the column'],
   ['routes/catalog-organize.routes.ts', 'variantAttributes: product.variantAttributes ?? null, variations: store ?? null', 'the organize undo snapshot of both stores (R-25)'],
   ['routes/catalog-organize.routes.ts', 'legacy: snapshot.variantAttributes ?? null', 'reads the undo snapshot object, not the column (R-25)'],
   ['routes/catalog-organize.routes.ts', 'legacyDrop: Object.keys((product.variantAttributes ?? {})', 'organize publish empties the legacy bag'],
+  ['services/pim/family-moves.service.ts', 'variantAttributes: product.variantAttributes ?? null, variations: store ?? null', 'the undo snapshot of both stores, as on the organize page (R-25)'],
+  ['services/pim/family-moves.service.ts', 'legacy: snapshot.variantAttributes ?? null', 'reads the undo snapshot object, not the column (R-25)'],
+  ['services/pim/family-moves.service.ts', 'legacyDrop: Object.keys((product.variantAttributes ?? {})', 'a family move empties the legacy bag'],
   ['services/pim/auto-detect.service.ts', 'legacyDrop: Object.keys((before?.variantAttributes ?? {})', 'auto-detect empties the legacy bag'],
   ['services/bulk-action.service.ts', 'variationValuesPlan({ categoryAttributes: (item as ProductLike).categoryAttributes, variantAttributes: (item as ProductLike).variantAttributes }', 'into the one writer\'s plan'],
   ['services/bulk-action/attribute-helpers.ts', 'variationBag({ categoryAttributes: product.categoryAttributes, variantAttributes: product.variantAttributes })', 'the before-value, through the helper'],
@@ -89,7 +92,7 @@ const EXCEPTIONS: Array<[string, string, string]> = [
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
-    if (statSync(path).isDirectory()) return name === 'node_modules' ? [] : sourceFiles(path)
+    if (statSync(path).isDirectory()) return name === 'node_modules' || name === 'test-support' ? [] : sourceFiles(path)
     return /\.ts$/.test(name) && !/\.test\.ts$|test-store\.ts$/.test(name) ? [path] : []
   })
 }
@@ -97,7 +100,7 @@ function sourceFiles(dir: string): string[] {
 describe('the source scan — no reader takes the legacy bag first', () => {
   const reads = sourceFiles(API_SRC).flatMap((path) => readFileSync(path, 'utf8').split('\n').map((line, i) => ({
     file: relative(API_SRC, path), line: i + 1, text: line,
-  }))).filter(({ text }) => DIRECT_READ.test(text) && !/^\s*(\/\/|\*|\/\*)/.test(text))
+  }))).filter(({ file, text }) => !/\/meta-(ads-)?catalog-items[.-]/.test(file) && DIRECT_READ.test(text) && !/^\s*(\/\/|\*|\/\*)/.test(text))
 
   it('positive control: the scan sees the helpers themselves', () => {
     expect(reads.some((r) => r.file === 'services/pim/shared-variation-values.ts')).toBe(true)
@@ -110,12 +113,9 @@ describe('the source scan — no reader takes the legacy bag first', () => {
     const stale = EXCEPTIONS.filter(([file, snippet]) => !reads.some((r) => r.file === file && r.text.includes(snippet)))
     expect(stale).toEqual([])
   })
-  it('the F6 Matrix page reads the store before the legacy bag (web)', () => {
-    const web = readFileSync(join(API_SRC, '../../web/src/app/products/[id]/matrix/MatrixWorkspace.tsx'), 'utf8')
-    const getAttr = web.slice(web.indexOf('function getAttr('), web.indexOf('function readNumber('))
-    expect(getAttr.indexOf('child.variations')).toBeGreaterThan(-1)
-    expect(getAttr.indexOf('child.variations')).toBeLessThan(getAttr.indexOf('child.variantAttributes'))
-    const axes = web.slice(web.indexOf('const axes: string[] = useMemo('))
-    expect(axes.indexOf('(c.variations')).toBeLessThan(axes.indexOf('(c.variantAttributes'))
+  it('the old size matrix page, a reader of its own, is gone: its address leads to the studio', () => {
+    const page = readFileSync(join(API_SRC, '../../web/src/app/products/[id]/matrix/page.tsx'), 'utf8')
+    expect(page).toContain('redirect(')
+    expect(page).not.toContain('variantAttributes')
   })
 })

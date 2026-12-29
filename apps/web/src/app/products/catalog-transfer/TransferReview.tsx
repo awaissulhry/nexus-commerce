@@ -5,7 +5,7 @@ import { Button } from '@/design-system/primitives'
 import { Banner, Card, Disclosure, Field, Listbox, MetricStrip, Pagination, ProgressBar, useActionConfirm } from '@/design-system/components'
 import { Checkbox } from '@/design-system/primitives/Checkbox'
 import { DataGrid } from '@/design-system/grid/datagrid'
-import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import type { OutcomePage, TransferJob, TransferOptions, TransferOutcome } from './sourceMapping'
 import { transferApi } from './transferApi'
 import { previewColumns } from './previewColumns'
@@ -170,7 +170,7 @@ export function TransferReview({ jobId, options, onReset, onJob, onSettled, onRe
       </div>}
       <div className={styles.tableTools}>
         <Field label="Record outcomes"><Listbox options={[...(job.hasChangeFilter ? [{ value: 'CHANGED', label: 'Changed values' }, { value: 'UNCHANGED', label: 'Unchanged records' }] : []), { value: '', label: 'All outcomes' }, { value: 'INVALID', label: 'Validation failures / conflicts' }, { value: 'EXCLUDED', label: 'Excluded inputs' }, { value: 'SUCCESS', label: 'Processed successfully' }, { value: 'FAILED', label: 'Apply refusals' }]} value={filter} onChange={v => { setFilter(v); setPage(1) }} disabled={!!job.cells} /></Field>
-        <Button asChild variant="link"><a href={`${getBackendUrl()}/api/catalog-transfer/jobs/${encodeURIComponent(jobId)}/errors`} download>Download all errors</a></Button>
+        <Button asChild variant="link"><a href={fileUrl(`/api/catalog-transfer/jobs/${encodeURIComponent(jobId)}/errors`)} download>Download all errors</a></Button>
       </div>
       <p>{outcomes ? `${outcomes.total.toLocaleString()} matching record outcomes · page ${page} of ${Math.max(1, Math.ceil(outcomes.total / 50))}` : 'Loading outcomes…'}</p>
       {(sku || destination || filter) && <p className={styles.secondary}>{job.state === 'QUEUED' ? words.filtersQueued(counts?.changed ?? 0) : words.filtersDone}</p>}

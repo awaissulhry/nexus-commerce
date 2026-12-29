@@ -8,6 +8,8 @@
  * make something that runs by itself do more. To change an action, move it between `locked` and
  * `follows` here. Nothing else has to change.
  *
+ * Beside the actions, one kind of ORDER locks a request of any tool: `askedOrders` below.
+ *
  * Strict by design: an action that is in neither list, or a call whose action cannot be read, is locked.
  * tool-contract.vitest.test.ts rule 7f holds the list: each tool in it is registered and uses it, and each action a tool
  * offers is in exactly one of the two.
@@ -76,6 +78,21 @@ export function personLocked(tool: PersonLockedTool, args: unknown): boolean {
   const list = (args as Record<string, unknown>)[lock.each]
   return !Array.isArray(list) || !list.length || !list.every((entry) => open((entry as { action?: unknown } | null)?.action))
 }
+
+/** An order that a person must look at before anything goes on with it, with the reason: "902-…", "The buyer wants size M, not S". */
+export interface AskedOrder { orderId: string; order: string; why: string }
+/**
+ * The orders a change goes on with although a person must look at them first: the `askFirst` of its preview (tools/ask-first.ts writes it).
+ * One of them locks the request for every tool: no rule runs it (claude-trust.service.ts `limitsOutside`), and the business's switch does
+ * not either (`alwaysPersonWhy`). Never throws.
+ */
+export function askedOrders(preview: unknown): AskedOrder[] {
+  const list = (preview as { askFirst?: unknown } | null | undefined)?.askFirst
+  return Array.isArray(list) ? list.filter((one): one is AskedOrder => typeof one?.orderId === 'string' && typeof one.why === 'string') : []
+}
+/** "902-…: The buyer wants size M, not S; 903-…: Check this buyer before you ship". */
+export const askedWords = (orders: ReadonlyArray<Pick<AskedOrder, 'order' | 'why'>>, max = 10): string =>
+  `${orders.slice(0, max).map((one) => `${one.order}: ${one.why}`).join('; ')}${orders.length > max ? `; and ${orders.length - max} more` : ''}`
 
 /** A tool's `alwaysPersonFor`, read from the list. */
 export const personLockOf = (tool: PersonLockedTool) => (args: Record<string, unknown>): boolean => personLocked(tool, args)

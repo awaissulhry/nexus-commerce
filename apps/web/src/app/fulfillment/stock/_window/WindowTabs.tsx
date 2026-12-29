@@ -26,8 +26,6 @@ import { Button, Tag } from '@/design-system/primitives'
 import { HeldForNote, LentUsageNote, MovementUsedBy, PoolSourceNote } from '@/app/_shared/stock-pool/PoolSourceTag'
 import { centsWords } from '../../_lib/money'
 import { clockWords, whenWords } from '../../_lib/whenWords'
-import { comingLater } from '../../_lib/heldWords'
-import { stockLink } from '../_overview/overviewLinks'
 import { stockHref } from '../_lib/stockRoutes'
 import {
   channelRows, costView, locationCodes, locationRows, lotRows, movementRows, reservationRows, serialSummary, serialWords,
@@ -102,7 +100,6 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
   const fbaRow = view.apart.find((r) => r.kind === 'fba')
   const fbaHref = stockHref('amazonFba')
   const locHref = stockHref('locations')
-  const countHeld = comingLater('a count of one product. Until then, start a count in Stock › Counts')
   const po = (bundle.atp?.openPurchaseOrders ?? []).find((p) => p.countsAsSupply && p.remainingUnits > 0)
   const ship = (bundle.atp?.openShipments ?? []).find((x) => x.countsAsSupply && x.remainingUnits > 0)
   const incoming = po
@@ -152,7 +149,7 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
     <div className={s.stack}>
       {notes}
       {phone ? locationCards : (
-        <Card title="Stock by location" actions={<Button size="sm" heldReason={countHeld}>Count this product</Button>}
+        <Card title="Stock by location" actions={<Button size="sm" heldReason={adjustHeld} onClick={() => onAdjust(view.own[0]!)}>Count this product</Button>}
           foot="Kept apart rows (lock) are never added to own stock. In transit counts at the receiving warehouse.">
           <div className={s.tableWrap}>
             <SummaryTable label={`Stock of ${bundle.product.sku} by location`} density="roomy"
@@ -234,7 +231,7 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
               <KeyValue columns={2} dense items={[
                 { label: 'Lead time', value: bundle.atp ? `${n(bundle.atp.leadTimeDays)} days` : '—', hint: bundle.atp?.leadTimeSource === 'FALLBACK' ? 'default, no supplier time set' : undefined },
                 { label: 'On order', value: (bundle.atp?.openPurchaseOrders ?? []).filter((p) => p.countsAsSupply).reduce((t, p) => t + p.remainingUnits, 0) || 'none' },
-                { label: 'Reorder at', value: view.own.find((r) => r.reorderAt != null)?.reorderAt != null ? `${n(view.own.find((r) => r.reorderAt != null)!.reorderAt)} per warehouse` : '—', hint: 'moves to Replenishment › Rules later' },
+                { label: 'Reorder at', value: view.own.find((r) => r.reorderAt != null)?.reorderAt != null ? `${n(view.own.find((r) => r.reorderAt != null)!.reorderAt)} per warehouse` : '—', hint: 'marks a low shelf on the Stock pages' },
                 { label: 'ABC', value: bundle.product.abcClass ? `${bundle.product.abcClass} · read only` : '—' },
               ]} />
               {(bundle.atp?.openShipments ?? []).slice(0, 5).map((x) => (
@@ -250,18 +247,19 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
 
 // ── Channels (S03b) ──
 
-export function ChannelsTab({ bundle, syncHref, matrixHref }: { bundle: ProductBundle; syncHref: string; matrixHref: string }) {
+export function ChannelsTab({ bundle, syncHref, matrixHref, pushHeld, onPush }: { bundle: ProductBundle; syncHref: string; matrixHref: string; pushHeld: string | null; onPush: (listingIds: string[]) => void }) {
   const rows = channelRows(bundle)
   const eq = toSellEquation(bundle)
-  const pushHeld = comingLater('a per-product push route is not in this build')
+  const own = rows.filter((r) => !r.fba).map((r) => r.id)
+  const nothing = !rows.length ? 'No listing for this product yet.' : !own.length ? 'Amazon counts FBA stock itself: Nexus never sends it.' : null
   return (
     <div className={s.stack}>
       <Card title="Listings" actions={<>
-        <Button size="sm" heldReason={pushHeld}><RefreshCw size={14} aria-hidden /> Push now</Button>
+        <Button size="sm" heldReason={pushHeld ?? nothing} onClick={() => onPush(own)}><RefreshCw size={14} aria-hidden /> Push now…</Button>
         <Button size="sm" asChild><Link href={syncHref}>Change mode</Link></Button>
       </>}>
         <div className={s.tableWrap}>
-          <SummaryTable label={`Listings of ${bundle.product.sku}`}
+          <SummaryTable stackOnPhone label={`Listings of ${bundle.product.sku}`}
             columns={['Channel · market', 'Listing', 'Shows', 'Should show', 'Mode', 'Last push', 'State']}
             align={[undefined, undefined, 'right', 'right', 'left', 'left', 'left']}
             rows={rows.map((r) => ({ id: r.id, cells: [
@@ -289,7 +287,7 @@ export function ChannelsTab({ bundle, syncHref, matrixHref }: { bundle: ProductB
               <p className={s.note}>Amazon EU sells from one quantity for all EU markets (one list, not per market). A fixed number ignores stock. Amazon FBA is Amazon's own number: read only.</p>
             </div>
           </Card>
-          <p className={s.note}>All listings of this family across markets: <Link className={s.link} href={matrixHref}>Listings › Matrix <ExternalLink size={12} aria-hidden /></Link></p>
+          <p className={s.note}>All listings of this family on every market: <Link className={`${s.link} ${s.oneLine}`} href={matrixHref}>the product’s Matrix <ExternalLink size={12} aria-hidden /></Link></p>
         </div>
       </div>
     </div>
@@ -310,7 +308,7 @@ export function ReservedTab({ bundle, now, reserveHeld, onNew, onRelease, phone 
       <Link className={s.link} href={open}>Open in Reserved</Link>
     </>} foot={others.length ? <span className={s.row}><Info size={14} aria-hidden /> {others.reduce((t, r) => t + r.quantity, 0)} of these units are held for another business: released only there.</span> : undefined}>
       <div className={s.tableWrap}>
-        <SummaryTable label={`Reservations of ${bundle.product.sku}`} density="roomy"
+        <SummaryTable stackOnPhone label={`Reservations of ${bundle.product.sku}`} density="roomy"
           columns={['Why', 'For', 'Where', 'Units', 'Ends', 'Actions']}
           align={[undefined, undefined, undefined, 'right', 'left', 'right']}
           rows={rows.map((r) => {
@@ -359,15 +357,13 @@ export function MovementsTab({ bundle, timeZone }: { bundle: ProductBundle; time
     setPage((p) => (r.ok && r.body ? { ...p, rows: [...p.rows, ...r.body.movements], next: r.body.nextCursor, reading: false } : { ...p, reading: false, failed: true }))
   }
   const rows = movementRows(page.rows, locationCodes(bundle), timeZone)
-  const all = stockLink('movements', { sku: bundle.product.sku })
+  const all = stockHref('movements', { sku: bundle.product.sku })
   const title = page.total != null ? `Movements · last ${rows.length} of ${n(page.total)}` : `Movements · last ${rows.length}`
   return (
-    <Card title={title} actions={all
-      ? <Link className={s.link} href={all}>{page.total != null ? `Open all ${n(page.total)} in Movements` : 'Open in Movements'}</Link>
-      : <Button size="sm" variant="quiet" heldReason={comingLater('the Movements page')}>Open in Movements</Button>}
+    <Card title={title} actions={<Link className={s.link} href={all}>{page.total != null ? `Open all ${n(page.total)} in Movements` : 'Open in Movements'}</Link>}
       foot={page.failed ? 'Could not read the full list: these are the last movements the product read returned.' : undefined}>
       <div className={s.tableWrap}>
-        <SummaryTable label={`Movements of ${bundle.product.sku}`}
+        <SummaryTable stackOnPhone label={`Movements of ${bundle.product.sku}`}
           columns={['When', 'Where', 'Change', 'After', 'Reason', 'By', 'Reference']}
           align={[undefined, undefined, 'right', 'right', 'left', 'left', 'left']}
           rows={rows.map((m) => ({ id: m.id, cells: [
@@ -395,7 +391,7 @@ export function LotsTab({ bundle, now, recallHref }: { bundle: ProductBundle; no
     <Card title={`Lots & serials · ${rows.length + bundle.serials.length}`} actions={<Link className={s.link} href={stockHref('lots')}>Open in Lots & recalls</Link>}
       foot={serialSummary(bundle)}>
       <div className={s.tableWrap}>
-        <SummaryTable label={`Lots of ${bundle.product.sku}`}
+        <SummaryTable stackOnPhone label={`Lots of ${bundle.product.sku}`}
           columns={['Lot', 'Units', 'Received', 'Expires', 'State']}
           align={[undefined, 'right', 'left', 'left', 'left']}
           rows={rows.map((l) => ({ id: l.id, cells: [
@@ -409,7 +405,7 @@ export function LotsTab({ bundle, now, recallHref }: { bundle: ProductBundle; no
       </div>
       {bundle.serials.length > 0 && (
         <div className={s.tableWrap}>
-          <SummaryTable label={`Serials of ${bundle.product.sku}`}
+          <SummaryTable stackOnPhone label={`Serials of ${bundle.product.sku}`}
             columns={['Serial', 'State', 'Lot', 'Received', 'Order']}
             align={[undefined, undefined, undefined, undefined, 'left']}
             rows={bundle.serials.map((x) => ({ id: x.id, cells: [

@@ -19,7 +19,7 @@ export interface PriceDriftView {
   expected: number | null
   /** price − expected, in cents; null when either is unknown. */
   drift: number | null
-  /** The label's tail: "+1.50 vs expected (the master price +10%) 11.00" / "+5.00 vs master". */
+  /** The label's tail: "+1.50 more than expected: 11.00 (the master price +10%)" / "As expected: 10.00" / "+5.00 vs master". */
   label: string | null
 }
 
@@ -37,8 +37,10 @@ export function priceDriftView(listing: {
   const drift = expected != null && price != null && Number.isFinite(price) ? roundCents(price - expected) : null
   if (drift == null) return { expected, drift, label: null }
   const sign = drift > 0 ? '+' : ''
-  const label = following
-    ? `${sign}${drift.toFixed(2)} vs expected (${pricingRuleLabel(listing.pricingRule, listing.priceAdjustmentPercent)}) ${expected!.toFixed(2)}`
-    : `${sign}${drift.toFixed(2)} vs master`
+  const rule = pricingRuleLabel(listing.pricingRule, listing.priceAdjustmentPercent)
+  const meant = `${expected!.toFixed(2)}${rule === 'the master price' ? '' : ` (${rule})`}`
+  const label = !following ? `${sign}${drift.toFixed(2)} vs master`
+    : drift === 0 ? `As expected: ${meant}`
+      : `${sign}${drift.toFixed(2)} ${drift > 0 ? 'more' : 'less'} than expected: ${meant}`
   return { expected, drift, label }
 }

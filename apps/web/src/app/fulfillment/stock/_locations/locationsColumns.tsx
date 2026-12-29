@@ -5,15 +5,14 @@
  *   Locations  Code (default warehouse marked) · Type · Address · Active (the switch opens Edit, where the guard is said) ·
  *              On hand · Reserved · Available · Bins · Sync routes (→ Stock sync) · Edit. FBA: lock, "Amazon-managed",
  *              no Edit (read only here).
- *   Shopify    Location · Mirror (On/Off; Off asks first) · SKUs · Units · Last looked (Coming later)
+ *   Shopify    Location · Mirror (On/Off; Off asks first) · SKUs · Units · From Shopify (when it last sent a number)
  *   Bins       Bin · Zone · Units · SKUs · Active · Edit · Move units… (a switched-off bin: Switch on)
  */
 import { memo, type RefObject } from 'react'
-import { ArrowLeftRight, Lock, Pencil, Play } from 'lucide-react'
+import { ArrowLeftRight, Lock, Pencil, Play, Printer } from 'lucide-react'
 import { numericColumn, rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { comingLater } from '../../_lib/heldWords'
 import type { BinRow, LocationRow, ShopifyRow } from './locationsModel'
 import s from './locations.module.css'
 
@@ -28,6 +27,7 @@ export interface LocationsGridContext {
   onBinEdit: (row: BinRow) => void
   onBinSwitch: (row: BinRow, on: boolean) => void
   onBinMove: (row: BinRow) => void
+  onBinLabel: (row: BinRow) => void
 }
 
 type Ctx = { ref: RefObject<LocationsGridContext> }
@@ -95,16 +95,16 @@ const EditCell = memo(function EditCell({ data, context }: Cell<LocationRow>) {
 })
 
 export const LOCATION_COLUMNS: ColDef<LocationRow>[] = [
-  { colId: 'code', headerName: 'Code', cellRenderer: CodeCell, width: 170, lockVisible: true },
-  { colId: 'type', headerName: 'Type', valueGetter: (p) => p.data?.typeWord, width: 130 },
-  { colId: 'address', headerName: 'Address', valueGetter: (p) => p.data?.address ?? '—', minWidth: 200, flex: 1 },
-  { colId: 'active', headerName: 'Active', cellRenderer: ActiveCell, width: 160, suppressKeyboardEvent: rendererOwnsKeyboard },
-  { colId: 'onHand', headerName: 'On hand', cellRenderer: OnHandCell, width: 100, ...numericColumn },
-  { colId: 'reserved', headerName: 'Reserved', cellRenderer: ReservedCell, width: 100, ...numericColumn },
-  { colId: 'available', headerName: 'Available', cellRenderer: AvailableCell, width: 100, ...numericColumn },
-  { colId: 'bins', headerName: 'Bins', cellRenderer: BinsCell, width: 80, ...numericColumn },
-  { colId: 'routes', headerName: 'Sync routes', cellRenderer: RoutesCell, minWidth: 220, flex: 1, suppressKeyboardEvent: rendererOwnsKeyboard },
-  { colId: 'edit', headerName: '', cellRenderer: EditCell, width: 90, lockVisible: true, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'code', headerName: 'Code', cellRenderer: CodeCell, width: 164, lockVisible: true },
+  { colId: 'type', headerName: 'Type', valueGetter: (p) => p.data?.typeWord, width: 112 },
+  { colId: 'address', headerName: 'Address', valueGetter: (p) => p.data?.address ?? '—', tooltipValueGetter: (p) => p.data?.address ?? null, minWidth: 180, flex: 1 },
+  { colId: 'active', headerName: 'Active', cellRenderer: ActiveCell, width: 144, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'onHand', headerName: 'On hand', cellRenderer: OnHandCell, width: 84, ...numericColumn },
+  { colId: 'reserved', headerName: 'Reserved', cellRenderer: ReservedCell, width: 84, ...numericColumn },
+  { colId: 'available', headerName: 'Available', cellRenderer: AvailableCell, width: 84, ...numericColumn },
+  { colId: 'bins', headerName: 'Bins', cellRenderer: BinsCell, width: 60, ...numericColumn },
+  { colId: 'routes', headerName: 'Sync routes', cellRenderer: RoutesCell, minWidth: 160, flex: 1, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'edit', headerName: '', cellRenderer: EditCell, width: 90, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 // ── Shopify locations ──
@@ -123,8 +123,8 @@ const MirrorCell = memo(function MirrorCell({ data, context }: Cell<ShopifyRow>)
     </span>
   )
 })
-const LastLookedCell = memo(function LastLookedCell() {
-  return <span className={s.muted} title={comingLater('the server does not keep when Shopify was last read per location')}>Last looked · Coming later</span>
+const LastNumberCell = memo(function LastNumberCell({ data }: Cell<ShopifyRow>) {
+  return data ? <span className={s.muted} title="Shopify sends each change of a number by itself. This is the last one that came for this location.">{data.reported}</span> : null
 })
 
 export const SHOPIFY_COLUMNS: ColDef<ShopifyRow>[] = [
@@ -132,7 +132,7 @@ export const SHOPIFY_COLUMNS: ColDef<ShopifyRow>[] = [
   { colId: 'mirror', headerName: 'Mirror', cellRenderer: MirrorCell, width: 110, suppressKeyboardEvent: rendererOwnsKeyboard },
   { colId: 'skus', headerName: 'SKUs', valueGetter: (p) => (p.data ? n(p.data.skus) : ''), width: 80, ...numericColumn },
   { colId: 'units', headerName: 'Units', valueGetter: (p) => (p.data ? n(p.data.units) : ''), width: 80, ...numericColumn },
-  { colId: 'looked', headerName: '', cellRenderer: LastLookedCell, minWidth: 180, flex: 1 },
+  { colId: 'looked', headerName: 'From Shopify', cellRenderer: LastNumberCell, minWidth: 180, flex: 1 },
 ]
 
 // ── Bins ──
@@ -154,6 +154,7 @@ const BinActionsCell = memo(function BinActionsCell({ data, context }: Cell<BinR
   return (
     <span className={s.actions} onClick={stop}>
       <Button size="sm" variant="quiet" heldReason={ctx.held} aria-label={`Edit bin ${data.code}`} onClick={() => ctx.onBinEdit(data)}><Pencil size={13} aria-hidden /> Edit</Button>
+      <Button size="sm" variant="quiet" aria-label={`Print the label of bin ${data.code}`} onClick={() => ctx.onBinLabel(data)}><Printer size={13} aria-hidden /> Label…</Button>
       {data.isActive
         ? <Button size="sm" variant="quiet" heldReason={ctx.moveHeld ?? (data.units > 0 ? null : 'This bin is empty.')} aria-label={`Move units from ${data.code}`} onClick={() => ctx.onBinMove(data)}><ArrowLeftRight size={13} aria-hidden /> Move units…</Button>
         : <Button size="sm" variant="quiet" heldReason={ctx.held} aria-label={`Switch on bin ${data.code}`} onClick={() => ctx.onBinSwitch(data, true)}><Play size={13} aria-hidden /> Switch on</Button>}
@@ -167,7 +168,7 @@ export const BIN_COLUMNS: ColDef<BinRow>[] = [
   { colId: 'units', headerName: 'Units', valueGetter: (p) => (p.data ? n(p.data.units) : ''), width: 80, ...numericColumn },
   { colId: 'skus', headerName: 'SKUs', valueGetter: (p) => (p.data ? n(p.data.skus) : ''), width: 80, ...numericColumn },
   { colId: 'active', headerName: 'Active', cellRenderer: BinActiveCell, width: 120, suppressKeyboardEvent: rendererOwnsKeyboard },
-  { colId: 'actions', headerName: '', cellRenderer: BinActionsCell, width: 230, lockVisible: true, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'actions', headerName: '', cellRenderer: BinActionsCell, width: 316, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 export const LOCATIONS_DEFAULT_COLDEF = { sortable: false, resizable: true, suppressHeaderMenuButton: true }

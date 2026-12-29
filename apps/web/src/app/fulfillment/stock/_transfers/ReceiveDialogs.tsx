@@ -11,17 +11,23 @@
  *   CloseShortDialog  what has not arrived goes back to the source, or is booked lost in transit at cost (COGS).
  *                     POST …/:id/close { version, mode, note }, one key per press. The transfer ends Closed.
  *
+ *   UndoReceiptDialog the last receipt goes back in transit: each line says what is there now and after, and why it cannot (a piece
+ *                     left, the shelf was counted, pieces are reserved). POST …/:id/undo-receipt { version, movementIds }.
+ *
  * The dialogs hand the answer to the screen, which shows the result, the 409 banner or the refusal, and reads again.
  */
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Check, Info, Minus, Plus, ScanLine } from 'lucide-react'
-import { Field, Modal, ProgressBar, SummaryTable, Thumbnail, useNarrow } from '@/design-system/components'
-import { Button, Input, NumberStepper, RadioCard } from '@/design-system/primitives'
+import { Banner, Field, Modal, ProgressBar, SummaryTable, Thumbnail, useNarrow } from '@/design-system/components'
+import { Button, Input, NumberStepper, RadioCard, Skeleton } from '@/design-system/primitives'
+import { whenInSentence } from '../../_lib/whenWords'
+import { ReadError } from '../../_ui/ReadError'
+import { actorWords } from '../_window/productWindowModel'
 import {
-  clampReceive, closeWords, openLinesWords, receiveBody, receiveDraft, receiveTotal, scanReceive, stepBody, transferRow,
-  type ApiTransfer, type CloseMode, type ReceiveDraft, type WriteResult,
+  clampReceive, closeWords, openLinesWords, receiveBody, receiveDraft, receiptUnits, receiveTotal, scanReceive, stepBody, transferRow, undoReceiptBody, undoReceiptHeld,
+  type ApiTransfer, type CloseMode, type LastReceipt, type ReceiveDraft, type WriteResult,
 } from './transferModel'
-import { step } from './transfersApi'
+import { readLastReceipt, step } from './transfersApi'
 import s from './transfers.module.css'
 
 const n = (v: number) => v.toLocaleString('en-GB')
@@ -98,13 +104,12 @@ export function ReceiveDialog({ transfer, start, heldReason, onClose, onDone, on
             onChange={(e) => setCode(e.target.value)}
           />
         </Field>
-        {last && <p className={last.ok ? s.note : s.problem} role="status">{last.ok ? `Last: ${last.words}` : last.words}</p>}
-        {counting && (
-          <span className={s.cardUnits}>
-            <ProgressBar value={row.inTransit ? (100 * got) / row.inTransit : 0} ariaLabel="Counted of in transit" />
-            <span className={s.note}><b>{n(got)}</b> of {n(row.inTransit)} in transit counted</span>
-          </span>
-        )}
+        {/* Both stand here from the start: the first scan must not push the list down under the person's hand. */}
+        <p className={last && !last.ok ? `${s.note} ${s.noteBad}` : s.note} role="status">{last ? (last.ok ? `Last: ${last.words}` : last.words) : 'Nothing scanned yet.'}</p>
+        <span className={s.cardUnits}>
+          <ProgressBar value={row.inTransit ? (100 * got) / row.inTransit : 0} ariaLabel="Counted of in transit" />
+          <span className={s.note}><b>{n(got)}</b> of {n(row.inTransit)} in transit {counting ? 'counted' : 'filled in'}</span>
+        </span>
         {narrow ? (
           <div className={s.phoneLines}>
             {open.map((l) => (
@@ -205,6 +210,83 @@ export function CloseShortDialog({ transfer, heldReason, onClose, onDone }: {
         <Field label="Note (kept in the history)">
           <Input touch={narrow} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
         </Field>
+      </div>
+    </Modal>
+  )
+}
+
+export function UndoReceiptDialog({ transfer, heldReason, onClose, onDone }: {
+  transfer: ApiTransfer
+  heldReason: string | null
+  onClose: () => void
+  onDone: (result: WriteResult, receipt: LastReceipt) => void
+}) {
+  const narrow = useNarrow()
+  const [receipt, setReceipt] = useState<LastReceipt | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const read = useCallback((signal?: AbortSignal) => {
+    setFailed(null)
+    readLastReceipt(transfer.id, signal).then(setReceipt).catch((e: unknown) => { if (!signal?.aborted) setFailed(e instanceof Error ? e.message : 'No answer.') })
+  }, [transfer.id])
+  useEffect(() => {
+    const ctl = new AbortController()
+    read(ctl.signal)
+    return () => ctl.abort()
+  }, [read])
+  const send = async () => {
+    if (busy || !receipt) return
+    setBusy(true)
+    const result = await step('undo-receipt', transfer, undoReceiptBody(receipt))
+    setBusy(false)
+    onDone(result, receipt)
+  }
+  const total = receipt ? receiptUnits(receipt) : 0
+  const why = receipt ? undoReceiptHeld(receipt) : null
+  const held = heldReason ?? (busy ? 'Taking it back…' : failed ? 'The receipt could not be read.' : !receipt ? 'Reading the receipt…' : why)
+  const to = transfer.destinationLocation?.code ?? 'the destination'
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      busy={busy}
+      title={`Undo the last receipt of ${transfer.number}?`}
+      subtitle={receipt?.receivedAt ? `Received ${whenInSentence(receipt.receivedAt)}${receipt.receivedBy ? ` by ${actorWords(receipt.receivedBy)}` : ''}` : `At ${to}`}
+      footer={<>
+        <Button touch={narrow} onClick={onClose}>Keep it</Button>
+        <Button touch={narrow} variant="danger" heldReason={held} onClick={() => void send()}>{total ? `Take back ${n(total)} ${total === 1 ? 'unit' : 'units'}` : 'Take back'}</Button>
+      </>}
+    >
+      <div className={s.form}>
+        {failed ? <ReadError thing="the last receipt" error={failed} shown={false} onRetry={() => read()} reading={false} />
+          : !receipt ? <Skeleton height={120} />
+            : <>
+              {why && <Banner tone="warning" title="This receipt cannot go back">{receipt.why ?? 'Nothing was changed. Move the pieces by hand in Stock, or count the shelf.'}</Banner>}
+              {receipt.lines.length > 0 && (
+                <SummaryTable
+                  label={`What goes back of ${receipt.number}`}
+                  density="roomy"
+                  stackOnPhone
+                  columns={['Product', 'Goes back', `At ${receipt.at} now → after`, 'In transit after']}
+                  align={['left', 'right', 'right', 'right']}
+                  widths={['46%', '14%', '24%', '16%']}
+                  rows={receipt.lines.map((l) => ({
+                    id: l.movementId,
+                    cells: [
+                      <span key="p" className={s.lineProduct}>
+                        <Thumbnail src={l.product.thumbnailUrl} alt={l.product.sku} />
+                        <span className={s.lineText}><span>{l.product.title ?? l.product.sku}</span><span className={s.sku}>{l.product.sku}{l.product.variant ? ` · ${l.product.variant}` : ''}</span>{l.why && <span className={s.noteBad}>{l.why}</span>}</span>
+                      </span>,
+                      <b key="u">{n(l.units)}</b>,
+                      l.why ? n(l.onHand) : <span key="a">{n(l.onHand)} → <b>{n(l.onHandAfter)}</b></span>,
+                      l.why ? '—' : n(l.inTransitAfter),
+                    ],
+                  }))}
+                />
+              )}
+              {receipt.can && <p className={s.note}>The units leave {receipt.at} and are in transit again. The channels get the new number. The first entry stays in the movements, with the new one beside it.</p>}
+            </>}
       </div>
     </Modal>
   )

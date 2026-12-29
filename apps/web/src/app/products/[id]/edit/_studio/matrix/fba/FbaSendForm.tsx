@@ -29,6 +29,7 @@ import {
   OWNER_OPTIONS, caseSteppers, casesOf, locationOption, marketOption, ownersAsked, parseSide, problemBanners, skuBoxes, skuCheck,
   summaryLine, unitsMax, withCases, type SendForm,
 } from './sendToFba'
+import { useNarrowSheet } from '../../sheet/useNarrowSheet'
 import styles from './fba.module.css'
 import dialogs from '../dialogs.module.css'
 
@@ -101,12 +102,15 @@ export function FbaSendForm(p: FbaSendFormProps) {
     for (const s of draft.skus) { out.set(s.productId, next); next += s.caseSizes.length }
     return out
   }, [draft])
+  const phone = useNarrowSheet()
   const severalSizes = draft.skus.some((s) => s.caseSizes.length > 1)
-  const columns: Column<FbaSendSku>[] = [
-    { key: 'sku', label: FBA_SEND_COPY.columns.sku, width: 250, render: (s) => <span className={styles.sku}>{s.sku}</span> },
+  const all: Column<FbaSendSku>[] = [
+    { key: 'sku', label: FBA_SEND_COPY.columns.sku, width: phone ? 140 : 250, render: (s) => (phone
+      ? <span className={styles.skuFree}><span className={styles.sku}>{s.sku}</span><span className={styles.muted}>{FBA_SEND_COPY.columns.free}: {FBA_SEND_COPY.free(s.free, s.freeSealed)}</span></span>
+      : <span className={styles.sku}>{s.sku}</span>) },
     { key: 'free', label: FBA_SEND_COPY.columns.free, width: severalSizes ? 128 : 96, numeric: true, render: (s) => FBA_SEND_COPY.free(s.free, s.freeSealed) },
     {
-      key: 'cases', label: FBA_SEND_COPY.columns.cases, width: severalSizes ? 148 : 128,
+      key: 'cases', label: FBA_SEND_COPY.columns.cases, width: phone ? 170 : severalSizes ? 148 : 128,
       render: (s) => {
         const steppers = caseSteppers(s)
         if (steppers.length === 0) return <span className={styles.muted}>—</span>
@@ -127,7 +131,7 @@ export function FbaSendForm(p: FbaSendFormProps) {
       },
     },
     {
-      key: 'units', label: FBA_SEND_COPY.columns.units, width: 128,
+      key: 'units', label: FBA_SEND_COPY.columns.units, width: phone ? 164 : 128, // a phone's − and + are 44 px each: 128 left room for one digit
       render: (s) => {
         const value = form.lines[s.productId]?.looseUnits ?? 0
         return (
@@ -153,6 +157,10 @@ export function FbaSendForm(p: FbaSendFormProps) {
       ),
     } satisfies Column<FbaSendSku>] : []),
   ]
+  /* On a phone the SKU filled the table, and the field that the foot asks for ("Add units to send") stood outside. The free units
+     stand under the SKU there, and the units come next. */
+  const PHONE = ['sku', 'units', 'cases', 'boxes', 'check', 'remove']
+  const columns = phone ? PHONE.flatMap((key) => all.filter((c) => c.key === key)) : all
 
   /* ── the parts ── */
 
@@ -196,7 +204,7 @@ export function FbaSendForm(p: FbaSendFormProps) {
       )}
       {p.tableActions}
       <div ref={tableRef} className={styles.table} aria-busy={p.reading || undefined}>
-        <DataGrid ariaLabel="SKUs to send" size="sm" headerMenus={false} maxHeight={p.maxHeight ?? 320} columns={columns} rows={draft.skus} rowKey={(s) => s.productId}
+        <DataGrid key={phone ? 'phone' : 'desk'} ariaLabel="SKUs to send" size="sm" headerMenus={false} maxHeight={p.maxHeight ?? 320} columns={columns} rows={draft.skus} rowKey={(s) => s.productId}
           emptyState={p.emptyState ?? <EmptyState title="No SKU to send" description="None of the ticked rows is a SKU this business sells." />} />
       </div>
       {summary && summary.looseUnits > 0 && (

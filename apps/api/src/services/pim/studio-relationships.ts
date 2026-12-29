@@ -9,7 +9,7 @@ export const relationshipColumns: SheetColumn[] = [
   { key: PRODUCT_ROLE_COLUMN, label: 'Product role', width: 135,
     helpText: 'Calculated from the shared product relationship: Standalone, Parent or Child. The percentage measures attribute completeness separately.' },
   { key: PARENT_SKU_COLUMN, label: 'Parent SKU', width: 220,
-    helpText: 'The shared parent of this child, used by every listing alias. Change relationships with Parent SKU in Catalog import & export; preview before applying.' },
+    helpText: 'The parent product of this variation. To move it to another parent, change Parent SKU on the page Import & export.' },
 ].map(col => ({ ...col, writeField: col.key, group: RELATIONSHIP_GROUP.label, groupKey: RELATIONSHIP_GROUP.key,
   kind: 'text', storage: 'column', scope: 'global', requiredBy: [], editable: false, defaultVisible: true }))
 

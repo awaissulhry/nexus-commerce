@@ -5,7 +5,7 @@
  * grid. One card per row:
  *
  *   <order link>                                   [status]
- *   eBay IT · [Own warehouse] [Prime] [Cannot change once sent]
+ *   eBay IT · [Final once sent] [Own warehouse] [Prime]
  *   [thumb]  GALE Touring Jacket  /  GALE-JKT-BLK-M · Black · M · × 1 · +1 more   (OrderLine, list form, card size)
  *   Sendcloud · BRT Express · 00009921447233
  *   eBay refused the carrier name…
@@ -43,9 +43,8 @@ const CARD_COLUMNS: ColDef<TrackingRowView>[] = [
 function cardTags(row: TrackingRowView) {
   if (!row.channel) return row.chmk
   return (
-    <OrderTags channel={row.channel} market={row.market} fulfilment={row.fulfilment} prime={row.prime} business={row.business}>
-      {row.etsy && <Tag tone="warning" title={ETSY_ONCE.tip}>{ETSY_ONCE.label}</Tag>}
-    </OrderTags>
+    <OrderTags channel={row.channel} market={row.market} fulfilment={row.fulfilment} prime={row.prime} business={row.business}
+      state={row.etsy && <Tag tone="warning" title={ETSY_ONCE.tip}>{ETSY_ONCE.label}</Tag>} />
   )
 }
 

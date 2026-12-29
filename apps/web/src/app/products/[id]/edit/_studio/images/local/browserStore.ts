@@ -14,6 +14,7 @@
  * 🔴 **Stored data is parsed as untrusted input**, exactly like a wire payload: it was written by an
  * older version of this code, on a machine we know nothing about, and may be any shape at all.
  */
+import { keptLong, longStore } from '@/lib/workspaces/kept'
 
 /** The sentence every surface backed by this store must show. One wording, one place. */
 export const STORAGE_SCOPE_NOTE =
@@ -29,11 +30,8 @@ export function storageKey(...parts: Array<string | null | undefined>): string {
 /** True when a store is actually usable — not merely present. Probed, not assumed. */
 export function storageAvailable(): boolean {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return false
     const probe = `${PREFIX}:probe`
-    window.localStorage.setItem(probe, '1')
-    window.localStorage.removeItem(probe)
-    return true
+    return keptLong.set(probe, '1') && keptLong.drop(probe)
   } catch {
     // Blocked site data, private mode, quota — all indistinguishable here, and all mean "no".
     return false
@@ -46,8 +44,8 @@ export function storageAvailable(): boolean {
  */
 export function readLocal<T>(key: string, parse: (raw: unknown) => T | null): T | null {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return null
-    const raw = window.localStorage.getItem(key)
+    // A product's id is of one business only, so what was kept before the business stood in the name may be read.
+    const raw = keptLong.get(key, key)
     if (raw === null) return null
     return parse(JSON.parse(raw) as unknown)
   } catch {
@@ -58,22 +56,16 @@ export function readLocal<T>(key: string, parse: (raw: unknown) => T | null): T 
 /** Write. Returns whether it actually landed, so a caller can tell the operator the truth. */
 export function writeLocal(key: string, value: unknown): boolean {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return false
-    window.localStorage.setItem(key, JSON.stringify(value))
-    return true
+    return keptLong.set(key, JSON.stringify(value))
   } catch {
     return false
   }
 }
 
 export function removeLocal(key: string): boolean {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return false
-    window.localStorage.removeItem(key)
-    return true
-  } catch {
-    return false
-  }
+  // The older name too, else the value would come back from there.
+  try { longStore()?.removeItem(key) } catch { return false }
+  return keptLong.drop(key)
 }
 
 /* ── parsing helpers: every field checked, nothing trusted ─────────────────────── */

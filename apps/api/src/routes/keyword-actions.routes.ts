@@ -20,10 +20,15 @@
  * change set — **KT.7 builds no rollback of its own.**
  */
 
-import type { FastifyInstance } from 'fastify'
+import { inPersonsWindow, pressHooks, stopFields } from '../services/advertising/person-window.js'
+import { stopWindowOf } from '../services/advertising/stop-window.js'
+import { olderMoney } from '../services/advertising/older-money.js'
+import { changeWithoutMoney, withoutAmounts } from '../services/advertising/one/history.js'
+import { rightsOf } from './advertising-manager.routes.js'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import prisma from '../db.js'
 import {
-  previewBidChange, proposeBidChange, proposalsFor, committedToday,
+  previewBidChange, proposeBidChange, proposalsFor, committedToday, dismissProposal, restoreProposal,
 } from '../services/advertising/kt6-proposal.service.js'
 import { KT6_BID_FLOOR_CENTS } from '../services/advertising/kt6-bid-action.js'
 import { KT6_CEILING_GRAINS } from '../services/advertising/kt6-spend-ceiling.js'
@@ -58,7 +63,14 @@ function parseBid(raw: string | undefined): { cents: number } | { error: string;
   return { cents: n }
 }
 
+/** Who acts: the signed-in person; without a session (a script) the id the body names. */
+function personOf(request: FastifyRequest, b: Record<string, unknown>): string | null {
+  return (request as { authUser?: { id?: string } }).authUser?.id ?? (typeof b.userId === 'string' && b.userId.trim() ? b.userId.trim() : null)
+}
+
 const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => {
+  olderMoney(fastify) // the older reads: closed, or without the money, for who may not see it
+  pressHooks(fastify) // person-window.ts: one press, one time, one id
   /**
    * The preview. Read-only, and the same code path `POST /propose` re-runs, so the sentence the
    * operator reads and the sentence the proposal records cannot diverge.
@@ -108,6 +120,8 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
         fromCents: t.bidCents, toCents: preview.requestedBidCents, maxBidCents: t.maxBidCents,
       })),
       sampleTargetsTruncated: preview.radius.actionable.length > 25,
+      // `lines=1` (the page Rank & share): what becomes of every line, by its id. No name and no number: the page has them (rank-share/term).
+      ...(q.lines === '1' ? { lines: [...preview.radius.actionable.map((t) => ({ id: t.id, why: null })), ...preview.radius.excluded.map((e) => ({ id: e.target.id, why: e.why }))] } : {}),
     }
   })
 
@@ -131,7 +145,7 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
       marketplace: q.market.toUpperCase(),
       requestedBidCents: bid.cents,
       includeSuppressed: b.includeSuppressed === true,
-      proposedBy: typeof b.userId === 'string' && b.userId.trim() ? b.userId.trim() : null,
+      proposedBy: personOf(request, b),
     })
 
     if (!result.ok) {
@@ -169,6 +183,18 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
   })
 
   /**
+   * A no to a proposal that waits, and the way back (`back: true`: it waits again). It decides a row in Nexus and sends nothing;
+   * a proposal that somebody decided meanwhile is refused with the reason (409).
+   */
+  fastify.post('/advertising/keyword-actions/dismiss', async (request, reply) => {
+    const b = (request.body ?? {}) as Record<string, unknown>, id = String(b.proposalId ?? '')
+    if (!id) { reply.status(400); return { error: 'proposalId is required', code: 'proposal_required' } }
+    const out = b.back === true ? await restoreProposal(id) : await dismissProposal(id, personOf(request, b))
+    if (!out.ok) { reply.status(409); return { error: out.error, code: 'not_waiting' } }
+    return { ok: true, id, status: b.back === true ? 'PROPOSED' : 'DISMISSED' }
+  })
+
+  /**
    * KT.7 — APPLY. 🔴 The one endpoint on this page that writes to Amazon.
    *
    * Every guard is re-evaluated from current state inside `applyProposal`; this handler only
@@ -186,24 +212,20 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
     if (maxTargets != null && (!Number.isInteger(maxTargets) || maxTargets < 1)) {
       reply.status(400); return { error: 'maxTargets must be a whole number of at least 1', code: 'max_targets_invalid' }
     }
-    // 🔴 The actor comes from the BODY, following `/advertising/changes/:actionLogId/undo`'s own
-    // convention (`b.userId ? \`user:${b.userId}\` : 'user:console'`). These routes have no server-side
-    // session: `request.user` is undefined here, which is why a UI apply first recorded the generic
-    // `user:operator`. It is client-supplied and therefore not proof of identity — `ads-write-gate.ts`
-    // says so plainly, "the gate cannot reliably tell a person from an engine: actor is free text" —
-    // but it is what makes an operator row distinguishable from an engine row, which is what D3 needs.
+    // The actor is the signed-in person (personOf): it is what tells a person's row from an engine's.
     const { applyProposal } = await import('../services/advertising/kt7-apply.service.js')
-    const r = await applyProposal({
+    // `stopWindow: 'person'`: each bid waits 20 seconds and can be stopped (`queued`); stop them all and the proposal waits again.
+    const { result: r, queued } = await inPersonsWindow(stopWindowOf(b.stopWindow), () => applyProposal({
       proposalId,
-      actorEmail: typeof b.userId === 'string' && b.userId.trim() ? b.userId.trim() : null,
+      actorEmail: personOf(request, b),
       maxTargets,
       includeSuppressed: b.includeSuppressed === true,
-    })
+    }), { proposalId })
     if (!r.ok) {
       reply.status(409)
       return { error: r.summary, code: r.refusalCode ?? 'refused', applied: r.applied, refused: r.refused, skipped: r.skipped, rows: r.rows }
     }
-    return r
+    return { ...r, ...stopFields(queued) }
   })
 
   /**
@@ -284,7 +306,9 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
       return { id: best.id, changeSetId: best.executionId, rolledBack: best.rolledBackAt != null }
     }
 
-    const items = await Promise.all(res.items.map(async (it) => {
+    // Who may not see ad spend reads that a bid changed, when, by whom, and what became of it; not from what to what, nor why.
+    const sees = rightsOf(request).adSpend, shown = sees ? res.items : res.items.map(changeWithoutMoney)
+    const items = await Promise.all(shown.map(async (it) => {
       const handle = findHandle(it.entity.id, new Date(it.at).getTime())
         ?? (it.undoActionLogId ? { id: it.undoActionLogId, changeSetId: null, rolledBack: false } : null)
       const undo = handle ? await previewRollbackOfAction(handle.id).catch(() => null) : null
@@ -293,9 +317,11 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
         id: it.id, at: it.at, actor: it.actor, source: it.source, origin: it.origin,
         entity: it.entity, campaign: it.campaign, field: it.field,
         oldValue: it.oldValue, newValue: it.newValue, reason: it.reason,
+        // Is it at Amazon? The words of the change log (state, last error), and who stopped it before it went.
+        delivery: it.delivery ? { state: it.delivery.state, lastError: it.delivery.lastError } : null, ...(it.stopped ? { stopped: it.stopped } : {}),
         undo: undo
           ? {
-              eligible: undo.eligible, reason: undo.reason ?? null,
+              eligible: undo.eligible, reason: undo.reason ? (sees ? undo.reason : withoutAmounts(undo.reason)) : null,
               groupedWith: undo.groupedWith ?? 1, changeSetId: undo.changeSetId ?? null,
             }
           // 🔴 no handle is NOT "not undoable" — it is "this row's undo is not offered here".
@@ -324,8 +350,7 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
     const b = (request.body ?? {}) as Record<string, unknown>
     const actionLogId = String(b.actionLogId ?? '')
     if (!actionLogId) { reply.status(400); return { error: 'actionLogId is required', code: 'action_log_required' } }
-    // Same convention as the apply route above, and as the existing undo route.
-    const who = typeof b.userId === 'string' && b.userId.trim() ? b.userId.trim() : 'operator'
+    const who = personOf(request, b) ?? 'operator'
     const { rollbackByActionLogId } = await import('../services/advertising/rollback.service.js')
     const r = await rollbackByActionLogId({
       actionLogId,
@@ -333,6 +358,7 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
       reason: 'Keyword Tracker: undone by the operator',
       manual: true, // 1e — the Undo button is a person's click (isPersonEdit)
       onlyIfStillStands: true, // editing correctness (group 3) — never over a newer write ("Changed since: now …")
+      ownLimits: b.confirmOwnLimits === true ? 'yes' : 'ask',
     })
     if (!r.ok || r.reversed === 0) {
       reply.status(409)
@@ -342,7 +368,7 @@ const keywordActionsRoutes = async (fastify: FastifyInstance): Promise<void> => 
           : 'Nothing was reversed.'),
         // CM-22 — a change that left nothing to put back says so ("Nothing to undo: …"), not "undo failed".
         code: r.expired ? 'undo_window_closed' : r.nothingToUndo ? 'nothing_to_undo' : 'undo_failed',
-        reversed: r.reversed, skipped: r.skipped, failed: r.failed,
+        reversed: r.reversed, skipped: r.skipped, failed: r.failed, ...(r.needsConfirmation ? { needsConfirmation: r.needsConfirmation } : {}),
       }
     }
     // Group 3 review — a set some rows of which changed since: they were not put back, and the answer says so.

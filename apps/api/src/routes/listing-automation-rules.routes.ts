@@ -17,6 +17,7 @@ import { logger } from '../utils/logger.js'
 import { validateConditions, type ConditionsPayload } from '../services/automation/conditions-tree.js'
 import { evaluateRule } from '../services/automation-rule.service.js'
 import { LISTING_TRIGGERS, LISTING_ACTION_TYPES } from '../services/listing-automation/triggers.js'
+import { listListingRules } from '../services/listing-automation/rule-list.js'
 import '../services/listing-automation/action-handlers.js' // side-effect: register handlers
 
 const DOMAIN = 'listings'
@@ -58,15 +59,7 @@ const listingAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       try {
         const q = request.query
-        const where: any = { domain: DOMAIN }
-        if (q.enabled === 'true') where.enabled = true
-        if (q.enabled === 'false') where.enabled = false
-        if (q.trigger) where.trigger = q.trigger
-        const rules = await prisma.automationRule.findMany({
-          where,
-          orderBy: [{ enabled: 'desc' }, { updatedAt: 'desc' }],
-          take: Math.min(Math.max(q.limit ? Number(q.limit) : 100, 1), 500),
-        })
+        const rules = await listListingRules({ enabled: q.enabled === 'true' ? true : q.enabled === 'false' ? false : undefined, trigger: q.trigger, limit: q.limit ? Number(q.limit) || undefined : undefined })
         return reply.send({ success: true, rules, triggers: LISTING_TRIGGERS, actionTypes: LISTING_ACTION_TYPES })
       } catch (e) {
         return reply.code(500).send({ success: false, error: e instanceof Error ? e.message : String(e) })

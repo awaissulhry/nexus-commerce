@@ -38,6 +38,9 @@ import {
 } from './flat-file.service.js'
 import { CategorySchemaService } from '../categories/schema-sync.service.js'
 import { buildPerTypeValidation, checkDeprecatedValues, preflightRow } from '../listing-preflight.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 const feedSvc = new AmazonFlatFileService({} as any, {} as any)
 const build = (rows: any[], feedSchema: any = {}) =>

@@ -17,6 +17,15 @@ export interface LibraryAsset {
   id: string; productId: string; url: string; alt: string | null; mediaType: string
   width: number | null; height: number | null; mimeType: string | null; fileSize: number | null
   languageTag: string; versionGroupId: string | null; label: string
+  /** MAIN, ALT, LIFESTYLE, SWATCH … — what kind of photo it is. */
+  type?: string
+  /** A video's still picture and its length. */
+  posterUrl?: string | null; durationSec?: number | null
+  /** What a screen reader says, per language ("it" → …). */
+  altByLanguage?: Record<string, string> | null
+  createdAt?: string
+  /** The whole name, when `label` is its short form (`shortNames.ts`). */
+  fullName?: string
   /** The same picture stored again (another SKU's copy, or the same bytes at another address): one card, these ids
    *  resolve to it (2026-09-28: the library showed one picture once per SKU). */
   copies?: string[]
@@ -169,12 +178,6 @@ export function setRows(read: MediaRead, view: LayerView, options: { skus?: bool
   return rows
 }
 
-/** Per-SKU sets any layer of the view owns — the fold says how many there are. */
-export function ownedSkuSets(read: MediaRead, view: LayerView) {
-  const stack = viewStack(read, view)
-  return read.family.variants.filter(v => resolveSet(stack, `sku:${v.productId}`).source !== null).length
-}
-
 export function swatchRows(read: MediaRead, view: LayerView) {
   const stack = viewStack(read, view)
   const { axis, values } = viewAxis(read, stack)
@@ -206,7 +209,26 @@ export function libraryUsage(read: MediaRead): Map<string, string[]> {
   }
   const stack = viewStack(read, { layer: 'SHARED' })
   for (const s of swatchRows(read, { layer: 'SHARED' })) if (s.assetId && stack.shared) usage.set(card(s.assetId), [...(usage.get(card(s.assetId)) ?? []), `${s.label} · swatch`])
+  // A photo that only one channel, listing or Amazon market shows is used too (2026-12-24): the window said "Not in any set".
+  for (const layer of read.layers) {
+    if (layer.layer === 'SHARED') continue
+    const place = layerPlace(read, layer)
+    const add = (id: string, where: string) => { for (const member of members(card(id))) if (!usage.get(member)?.includes(`${place}: ${where}`)) usage.set(member, [...(usage.get(member) ?? []), `${place}: ${where}`]) }
+    const each = (label: string, items?: Array<{ assetId: string }>) => items?.forEach((item, i) => add(item.assetId, i === 0 ? `${label} · main` : `${label} · ${i + 1}`))
+    each('Common', layer.plan.sets.common); each('Safety', layer.plan.sets.safety)
+    for (const [key, items] of Object.entries(layer.plan.sets.values ?? {})) each(valueLabel(read, key), items)
+    for (const [id, items] of Object.entries(layer.plan.sets.skus ?? {})) each(read.family.variants.find(v => v.productId === id)?.sku ?? 'One SKU', items)
+    for (const [key, item] of Object.entries(layer.plan.sets.swatches ?? {})) if (item) add(item.assetId, `${valueLabel(read, key)} · swatch`)
+  }
   return usage
+}
+
+/** A stored layer's place in words: "eBay", "Amazon DE", "eBay IT · ① Winter". */
+function layerPlace(read: MediaRead, layer: PlanLayer): string {
+  const channel = CHANNEL_LABEL[layer.channel as MediaChannel] ?? layer.channel
+  if (layer.layer === 'CHANNEL') return channel
+  const d = read.destinations.find(x => x.key === layer.key)
+  return d ? destinationLabel(d) : `${channel} ${layer.marketplace}`
 }
 
 export type LibraryFilter = 'all' | 'unused' | 'used' | 'problems' | 'text' | 'lookalikes'
@@ -338,67 +360,6 @@ export function destinationCells(read: MediaRead, d: MediaDestinationRow): SetCe
     const source = resolved.source === 'LISTING' ? 'own' : resolved.source === 'CHANNEL' ? 'channel' : resolved.source === 'SHARED' ? 'shared' : 'none'
     return { ref: r.ref, label: r.kind === 'safety' ? 'Safety' : r.label, count: resolved.items.length, source }
   })
-}
-
-// ── Compare (P4) ────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** One destination's copy of one set, against the first chosen destination (the reference). */
-export interface CompareCell {
-  key: string
-  /** The channel uses this set (Safety is Amazon's; per-SKU photos are Amazon's and Shopify's). */
-  applies: boolean
-  source: SetCell['source']
-  items: string[]
-  /** Photos this destination has and the reference does not (its own ids), and the reference's photos it lacks (the
-   *  reference's ids) — by photo, not by language version (a photo's versions count as one photo, D6). */
-  added: string[]
-  missing: string[]
-  /** Same photos as the reference, in a different order. */
-  reordered: boolean
-  same: boolean
-}
-export interface CompareRow { ref: MediaSetRef; label: string; kind: SetRow['kind']; same: boolean; cells: CompareCell[] }
-
-const SKU_CHANNELS: ReadonlySet<MediaChannel> = new Set(['AMAZON', 'SHOPIFY'])
-
-/**
- * Images rebuild P4 — Compare (PLAN.md §4.3): the chosen destinations' sets side by side. Each set is one row; each
- * destination's cell says where its photos come from and how it differs from the first chosen destination. Per-SKU
- * sets appear only when a chosen destination has one. Pure: the page and the tests call it the same way.
- */
-export function compareDestinations(read: MediaRead, keys: readonly string[]): CompareRow[] {
-  const chosen = keys.map(k => read.destinations.find(d => d.key === k)).filter((d): d is MediaDestinationRow => !!d?.targetable)
-  if (!chosen.length) return []
-  // One photo: any stored copy of a picture (its library card), and its language versions.
-  const card = cardOf(read)
-  const group = new Map(read.library.map(a => [a.id, a.versionGroupId ?? a.id]))
-  const photo = (id: string) => group.get(card(id)) ?? card(id)
-  const perDestination = chosen.map(d => new Map(setRows(read, { layer: 'LISTING', destination: d.key }, { skus: true }).map(r => [r.ref, r])))
-  const order: SetRow[] = []
-  for (const rows of perDestination) for (const row of rows.values()) if (!order.some(r => r.ref === row.ref)) order.push(row)
-  const applies = (d: MediaDestinationRow, row: SetRow) => row.kind === 'safety' ? d.channel === 'AMAZON' : row.kind === 'sku' ? SKU_CHANNELS.has(d.channel) : true
-  const result: CompareRow[] = []
-  for (const head of order) {
-    const cells = chosen.map((d, i): CompareCell => {
-      const row = perDestination[i].get(head.ref)
-      const source: SetCell['source'] = !row?.source ? 'none' : row.source === 'LISTING' ? 'own' : row.source === 'CHANNEL' ? 'channel' : 'shared'
-      return { key: d.key, applies: !!row && applies(d, row), source, items: row?.items ?? [], added: [], missing: [], reordered: false, same: true }
-    })
-    const used = cells.filter(c => c.applies)
-    // A per-SKU row shows only when some chosen destination that uses SKU photos has that SKU's own set.
-    if (head.kind === 'sku' && !used.some(c => c.source !== 'none')) continue
-    if (!used.length) continue
-    const reference = used[0].items.map(photo)
-    for (const cell of used) {
-      const mine = cell.items.map(photo)
-      cell.added = cell.items.filter(id => !reference.includes(photo(id)))
-      cell.missing = used[0].items.filter(id => !mine.includes(photo(id)))
-      cell.reordered = !cell.added.length && !cell.missing.length && mine.join('|') !== reference.join('|')
-      cell.same = !cell.added.length && !cell.missing.length && !cell.reordered
-    }
-    result.push({ ref: head.ref, label: head.kind === 'safety' ? 'Safety' : head.label, kind: head.kind, same: used.every(c => c.same), cells })
-  }
-  return result
 }
 
 export function checkCounts(checks: readonly MediaCheck[]) {

@@ -11,6 +11,7 @@
  * channel with no account connected (Etsy) shows "Not connected" and Connect, with only the reviews Nexus holds.
  */
 import { useCallback, useMemo } from 'react'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import { Card, EmptyState, StarRating } from '@/design-system/components'
 import { NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Pill, Skeleton } from '@/design-system/primitives'
@@ -154,6 +155,7 @@ export function ChannelTable({ rows, error, loading, period, onRetry }: ChannelT
         <EmptyState title="No channel has reviews or requests yet" description="Channels show here once a review arrives or a review request goes out." />
       ) : (
         <div className={s.tableScroll}>
+          <CardsOnPhone<ChannelViewRow> label="Channels" rows={rowData} rowId={(r) => r.id} columns={columnDefs}>
           <NexusGrid<ChannelViewRow>
             plain
             density="compact"
@@ -164,6 +166,7 @@ export function ChannelTable({ rows, error, loading, period, onRetry }: ChannelT
             onRowClicked={onRowClicked}
             rowClass={s.clickRow}
           />
+          </CardsOnPhone>
         </div>
       )}
       <p className={s.footnote}>

@@ -28,6 +28,7 @@
  *              record; a give-back follows those records back only while a bid still equals its stepped value.
  */
 import prisma from '../../db.js'
+import { isStopped } from './normal-bid.js'
 import { productReadinessReader } from './ads-retail-readiness.service.js'
 import { giveBackBounds, restoreBidsFor, SUPPRESSION_FLOOR_CENTS } from './ads-bid-suppression.service.js'
 import { openStrategy } from './ads-strategy/effective.js'
@@ -163,9 +164,9 @@ export interface StockAdGroup {
 }
 
 const GROUP_SELECT = {
-  id: true, name: true, status: true, defaultBidCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true,
+  id: true, name: true, status: true, defaultBidCents: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true,
   productAds: { where: { status: 'ENABLED' }, select: { productId: true } },
-  campaign: { select: { id: true, name: true, marketplace: true, status: true, type: true, adProduct: true, dailyBudget: true, dailyBudgetCurrency: true, dynamicBidding: true, bidsSuppressedAt: true, bidsSuppressedBy: true } },
+  campaign: { select: { id: true, name: true, marketplace: true, status: true, type: true, adProduct: true, dailyBudget: true, dailyBudgetCurrency: true, dynamicBidding: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true } },
 } as const
 
 /**
@@ -204,12 +205,12 @@ export async function readStockAdGroups(q: { adGroupIds?: readonly string[]; cam
     const risk = adGroupStockRisk(own, unknownAds)
     return {
       id: g.id, name: g.name, status: String(g.status), defaultBidCents: g.defaultBidCents,
-      ownFloor: g.bidsSuppressedAt ? { at: g.bidsSuppressedAt, by: g.bidsSuppressedBy, floorCents: g.bidsSuppressedFloorCents } : null,
+      ownFloor: g.bidsSuppressedAt && isStopped(g) ? { at: g.bidsSuppressedAt, by: g.bidsSuppressedBy, floorCents: g.bidsSuppressedFloorCents } : null,
       campaign: {
         id: g.campaign.id, name: g.campaign.name, marketplace: g.campaign.marketplace, status: String(g.campaign.status),
         type: g.campaign.type == null ? null : String(g.campaign.type), adProduct: g.campaign.adProduct,
         currency: g.campaign.dailyBudgetCurrency?.trim() || 'EUR', dailyBudgetCents: Math.round(Number(g.campaign.dailyBudget) * 100), dynamicBidding: g.campaign.dynamicBidding,
-        floor: g.campaign.bidsSuppressedAt ? { at: g.campaign.bidsSuppressedAt, by: g.campaign.bidsSuppressedBy } : null,
+        floor: g.campaign.bidsSuppressedAt && isStopped(g.campaign) ? { at: g.campaign.bidsSuppressedAt, by: g.campaign.bidsSuppressedBy } : null,
       },
       productIds: known, unknownAds, products: own, risk,
       recovered: !unknownAds && own.length > 0 && own.every((p) => p.recovered),
@@ -408,11 +409,12 @@ export async function stockGiveBackMoves(
 /** Each ad group's own floor now, in the shape a stock change records it (the undo guard compares it). */
 export async function stockFloorsNow(adGroupIds: readonly string[]): Promise<Map<string, { floored: boolean; by: string | null }>> {
   const ids = [...new Set(adGroupIds)]
-  const rows = ids.length ? await prisma.adGroup.findMany({ where: { id: { in: ids } }, select: { id: true, bidsSuppressedAt: true, bidsSuppressedBy: true } }) : []
+  const rows = ids.length ? await prisma.adGroup.findMany({ where: { id: { in: ids } }, select: { id: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true } }) : []
   const byId = new Map(rows.map((r) => [r.id, r]))
   return new Map(ids.map((id) => {
     const r = byId.get(id)
-    return [id, { floored: !!r?.bidsSuppressedAt, by: r?.bidsSuppressedAt ? r.bidsSuppressedBy ?? null : null }]
+    // One being lifted is given back: its bids are on their way, or are asked again until Amazon took them.
+    return [id, { floored: !!r && isStopped(r), by: r && isStopped(r) ? r.bidsSuppressedBy ?? null : null }]
   }))
 }
 

@@ -10,11 +10,14 @@
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { dayOf } from '../numbers/period.js'
 import { endPromotionSales } from '../promotion-scheduler.service.js'
 
 /** GET /api/pricing/promotions — retail events with their active price actions: active, the next 25, the last 25 ended. */
-export async function listPromotions() {
-  const now = new Date()
+export async function listPromotions(now = new Date()) {
+  // Both days are in it, by the clock of the shop: until 31 December holds all of 31 December.
+  const today = dayOf(now, 'Europe/Rome')
+  const day = (at: Date) => at.toISOString().slice(0, 10)
   const events = await prisma.retailEvent.findMany({
     orderBy: [{ startDate: 'asc' }],
     include: {
@@ -30,8 +33,8 @@ export async function listPromotions() {
     ended: [] as typeof events,
   }
   for (const e of events) {
-    if (e.startDate <= now && e.endDate >= now) buckets.active.push(e)
-    else if (e.startDate > now) buckets.upcoming.push(e)
+    if (day(e.startDate) > today) buckets.upcoming.push(e)
+    else if (day(e.endDate) >= today) buckets.active.push(e)
     else buckets.ended.push(e)
   }
   return {

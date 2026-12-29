@@ -12,6 +12,8 @@ import { adWritesCheck, queueDrainCheck } from './checks/writes.checks.js'
 import { enginesIdleCheck, planStepsCheck, ruleGatesCheck } from './checks/automation.checks.js'
 // Meta ads step 5 (2026-10-21): the Meta connection, from Nexus's own records (no Meta call).
 import { metaAdsCheck } from './checks/meta.checks.js'
+// Messages with buyers (2026-12-24): accounts that went silent, messages and mails that are stuck.
+import { messagesSilentCheck, messagesStuckCheck } from './checks/messages.checks.js'
 
 export const HEALTH_CHECKS: readonly AnyHealthCheck[] = [
   cronRunsCheck,
@@ -26,5 +28,7 @@ export const HEALTH_CHECKS: readonly AnyHealthCheck[] = [
   planStepsCheck,
   ruleGatesCheck,
   enginesIdleCheck,
+  messagesSilentCheck,
+  messagesStuckCheck,
   metaAdsCheck,
 ]

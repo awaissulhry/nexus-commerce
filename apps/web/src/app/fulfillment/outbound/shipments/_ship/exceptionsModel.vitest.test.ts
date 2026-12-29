@@ -5,11 +5,11 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  BULK_MAX, contactHint, CONTACT_NO_ORDER, DELETE_WORDS, contactDraft, EXC_WORDS, TRASH_HELD, canRelease, canRetry, canVoid, contactOrderOf,
+  BULK_MAX, CONTACT_NO_ORDER, DELETE_WORDS, contactDraft, EXC_WORDS, TRASH_HELD, canRelease, canRetry, canVoid,
   deleteHeld, excBulk, excKind, excMain, hasLabel, isReturned, releaseAnswer, retryAnswer, trackWords, trashAnswer, trashBulkHeld,
 } from './exceptionsModel'
 import { PRINTED_HELD, VOID_UNSURE } from './printedModel'
-import type { ShipRow } from './shipmentsModel'
+import { exceptionWords, type ShipRow } from './shipmentsModel'
 
 const row = (over: Partial<ShipRow> = {}): ShipRow => ({
   id: 's1', orderId: 'o1', status: 'SHIPPED', carrierCode: 'SENDCLOUD', serviceName: 'GLS Business Parcel 0-2 kg', trackingNumber: 'GLS1',
@@ -71,6 +71,8 @@ describe('Exceptions ticked: Retry tracking (n) · Void labels (n)', () => {
     const b = excBulk([failed('a'), failed('b'), printed('c'), row({ id: 'd' })], {}, false, null)
     expect(b.retry.map((r) => r.id)).toEqual(['a', 'b'])
     expect(b.void.map((r) => r.id)).toEqual(['c'])
+    // Printed and never picked up: many can be marked shipped at once (06-19).
+    expect([b.ship.map((r) => r.id), b.shipHeld]).toEqual([['c'], null])
     expect(b.retryHeld).toBeNull()
     expect(b.voidHeld).toBeNull()
   })
@@ -94,11 +96,11 @@ describe('Retry tracking: every answer kind', () => {
   const one = [failed()]
   it('done: the board’s notice for a row and for the ticked rows; skipped rows named', () => {
     expect(retryAnswer(one, { status: 200, body: { requeued: 1, skipped: [] }, conflict: null })).toEqual({
-      kind: 'done', banner: { tone: 'success', title: 'Retry queued for 13-11901-88730', desc: 'The paced upload job sends it in the next minutes.' },
+      kind: 'done', banner: { tone: 'success', title: 'Retry queued for 13-11901-88730', desc: 'Nexus sends it in the next few minutes.' },
     })
     const two = retryAnswer([failed('a'), failed('b'), failed('c')], { status: 200, body: { requeued: 2, skipped: [{ id: 'u-c', reason: 'ALREADY_SENT' }] }, conflict: null })
-    expect(two).toEqual({ kind: 'done', banner: { tone: 'success', title: 'Retry queued', desc: '2 tracking uploads go out with the paced job. Skipped 1: already sent.' } })
-    expect(retryAnswer([failed('a'), failed('b')], { status: 200, body: { requeued: 1, skipped: [] }, conflict: null }).banner.desc).toBe('1 tracking upload goes out with the paced job.')
+    expect(two).toEqual({ kind: 'done', banner: { tone: 'success', title: 'Retry queued', desc: '2 tracking uploads go out in the next few minutes. Skipped 1: already sent.' } })
+    expect(retryAnswer([failed('a'), failed('b')], { status: 200, body: { requeued: 1, skipped: [] }, conflict: null }).banner.desc).toBe('1 tracking upload goes out in the next few minutes.')
   })
   it('refused: nothing queued (with why), a refusal, a reused key', () => {
     expect(retryAnswer(one, { status: 200, body: { requeued: 0, skipped: [{ id: 'u-s1', reason: 'NOT_RETRYABLE_PENDING' }] }, conflict: null })).toEqual({
@@ -135,14 +137,8 @@ describe('Contact buyer (R8: the order page’s draft modal)', () => {
     expect(contactDraft(row({ status: 'RETURNED', exceptionReason: 'RETURNED' }))).toMatch(/came back to us/)
     expect(contactDraft(row({ exceptionReason: 'RETURNED_TO_SENDER' }))).toMatch(/on its way back to us/)
     expect(contactDraft(row({ exceptionReason: 'DELIVERY_ATTEMPTED' }))).toMatch(/is delayed with the carrier/)
-    // Lead L10: the language is named once (the subtitle); the hint names it only where the words are not in it yet.
-    expect(contactHint({ marketplace: 'IT' })).toBe('These words are in English: change them to Italian before it is sent.')
-    expect(contactHint({ marketplace: 'DE' })).toBe('Ready-made words: change them before it is sent if needed.')
-    expect(contactHint({ marketplace: null })).not.toMatch(/English|language/)
   })
-  it('the order the draft is about; none without an order', () => {
-    expect(contactOrderOf(row())).toEqual({ id: 'o1', channel: 'EBAY', marketplace: 'IT', customerName: 'Carla Esposito' })
-    expect(contactOrderOf(row({ order: null }))).toBeNull()
+  it('a parcel without an order says why there is nobody to write to', () => {
     expect(CONTACT_NO_ORDER).toBe('This parcel has no order to write about')
   })
 })
@@ -166,6 +162,8 @@ describe('Trash (O21)', () => {
   it('Restore n and Delete: held by permission, a running step, a row not settled; the label reason first for Delete', () => {
     expect(trashBulkHeld([binned()], {}, false, null)).toEqual({ restore: null, delete: null })
     expect(trashBulkHeld([binned()], {}, false, 'No permission')).toEqual({ restore: 'No permission', delete: 'No permission' })
+    // Restore stays free for a person who may not delete for good.
+    expect(trashBulkHeld([binned()], {}, false, null, 'Only an admin')).toEqual({ restore: null, delete: 'Only an admin' })
     expect(trashBulkHeld([binned()], {}, true, null)).toEqual({ restore: PRINTED_HELD.running, delete: PRINTED_HELD.running })
     expect(trashBulkHeld([binned()], { s1: 'Working…' }, false, null).restore).toBe(PRINTED_HELD.blocked)
     expect(trashBulkHeld([binned({ labelUrl: 'l' })], {}, true, null)).toEqual({ restore: PRINTED_HELD.running, delete: TRASH_HELD.labelled })
@@ -214,5 +212,19 @@ describe('Trash (O21)', () => {
     expect(trashAnswer('delete', [binned()], 409, { code: 'SHIPMENT_LABELLED', shipments: [{ id: 's9', reason: 'LABELLED' }] })).toMatchObject({ banner: { action: { kind: 'show', ids: ['s9'] } } })
     expect(trashAnswer('delete', [binned()], 400, { error: 'ids[] required' })).toMatchObject({ kind: 'refused', banner: { title: 'ids[] required', desc: 'Nothing was changed.' } })
     expect(trashAnswer('delete', [binned()], null, null).kind).toBe('unsure')
+  })
+})
+
+describe('a label that nobody may send (06-5, 06-6)', () => {
+  const paid = row({ id: 'p', status: 'CANCELLED', exceptionReason: 'LABEL_STILL_PAID', heldReason: 'Cancelled, the label is still paid: Sendcloud refused to take it back: it is with the driver.' })
+  const moved = row({ id: 'm', status: 'LABEL_PRINTED', exceptionReason: 'LABEL_OUTDATED', heldReason: 'New address after the label: …' })
+  it('the main button voids the label; "Mark shipped" never takes these', () => {
+    for (const r of [paid, moved]) expect([excMain(r), canVoid(r)]).toEqual([{ label: 'Void label…', held: null }, true])
+    expect(excBulk([paid, moved], {}, false, null).ship).toEqual([])
+    expect(excBulk([paid, moved], {}, false, null).void.map((r) => r.id)).toEqual(['p', 'm'])
+  })
+  it('the row says not to send it, and why the label is paid', () => {
+    expect(exceptionWords(paid, new Date())).toMatchObject({ text: 'Do not send it: the order is cancelled', tone: 'danger', sub: 'Sendcloud refused to take it back: it is with the driver.' })
+    expect(exceptionWords(moved, new Date()).text).toBe('Do not send it: the buyer has a new address')
   })
 })

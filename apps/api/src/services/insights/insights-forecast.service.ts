@@ -17,6 +17,9 @@
  */
 
 import prisma from '../../db.js'
+import { dayOf } from '../numbers/period.js'
+import { readingContext, readSales } from '../numbers/sales.js'
+import { vatPercentOn } from '../numbers/vat.js'
 import {
   type InsightsFilters,
   resolveWindowRange,
@@ -110,6 +113,17 @@ function bucketAccuracy(
   }
 }
 
+const SIGNALS = ['holiday', 'weather', 'retail', 'season'] as const
+/**
+ * What moved the forecast of a day: a factor that is not 1. Every row holds all factors (and `combined` and `notes`), so until
+ * 25 December 2026 each product showed all six of them, also when nothing was counted in.
+ */
+export function activeSignals(signals: unknown): string[] {
+  if (!signals || typeof signals !== 'object') return []
+  const factors = signals as Record<string, unknown>
+  return SIGNALS.filter((key) => typeof factors[key] === 'number' && Math.abs((factors[key] as number) - 1) >= 0.005)
+}
+
 export async function computeForecastReport(
   filters: InsightsFilters,
 ): Promise<ForecastReport> {
@@ -184,11 +198,7 @@ export async function computeForecastReport(
     }
     if (ageDays < 60) slot.f60 += units
     slot.f90 += units
-    if (row.signals && typeof row.signals === 'object') {
-      for (const k of Object.keys(row.signals as Record<string, unknown>)) {
-        slot.signals.add(k)
-      }
-    }
+    for (const signal of activeSignals(row.signals)) slot.signals.add(signal)
     skuMap.set(row.sku, slot)
 
     const dk = dayKey(row.horizonDay)
@@ -227,6 +237,9 @@ export async function computeForecastReport(
     }
   }
 
+  // What a piece really brought, without VAT, in the last 30 days (services/numbers); else the shared price less the home VAT.
+  const ctx = await readingContext()
+  const homeVat = vatPercentOn(ctx.rates, ctx.home, null, dayOf(new Date(), ctx.place.timeZone)).percent ?? 0
   const [products, stockLevels, recentSales, accuracyRows] = await Promise.all([
     prisma.product.findMany({
       where: { sku: { in: skus } },
@@ -237,17 +250,7 @@ export async function computeForecastReport(
       where: { product: { sku: { in: skus } } },
       _sum: { available: true },
     }),
-    prisma.orderItem.findMany({
-      where: {
-        sku: { in: skus },
-        order: {
-          purchaseDate: { gte: new Date(today.getTime() - 30 * 24 * 3600_000) },
-          deletedAt: null,
-        },
-      },
-      select: { sku: true, quantity: true, price: true },
-      take: 200_000,
-    }),
+    readSales({ from: new Date(today.getTime() - 30 * 24 * 3600_000), to: new Date() }, ctx),
     prisma.forecastAccuracy.findMany({
       where: {
         day: { gte: new Date(today.getTime() - 30 * 24 * 3600_000) },
@@ -274,8 +277,9 @@ export async function computeForecastReport(
   const aovBySku = new Map<string, number>()
   const unitsBySku = new Map<string, number>()
   for (const it of recentSales) {
-    const totalRev = (aovBySku.get(it.sku) ?? 0) + Number(it.price) * it.quantity
-    const totalUnits = (unitsBySku.get(it.sku) ?? 0) + it.quantity
+    if (it.netEur === null) continue
+    const totalRev = (aovBySku.get(it.sku) ?? 0) + it.netEur / 100
+    const totalUnits = (unitsBySku.get(it.sku) ?? 0) + it.pieces
     aovBySku.set(it.sku, totalRev)
     unitsBySku.set(it.sku, totalUnits)
   }
@@ -289,7 +293,7 @@ export async function computeForecastReport(
       totalUnits30 > 0
         ? totalRev30 / totalUnits30
         : product?.basePrice
-          ? Number(product.basePrice)
+          ? Number(product.basePrice) / (1 + homeVat / 100)
           : 0
     const projectedRevenue30 = slot.f30 * unitPrice
     const available = stockMap.get(sku) ?? 0

@@ -1,10 +1,11 @@
 /**
  * R6.2 — refund-deadline tracker cron.
  *
- * Default schedule: hourly, 10 past the hour. Each tick scans
- * Returns approaching or past their channel-specific refund
- * deadline and fires Notifications (severity=warn for
- * approaching, danger for overdue) to the configured ops user.
+ * Default schedule: hourly, 10 past the hour. Each tick closes the
+ * refunds Amazon's money records show as paid, scans the returns
+ * whose deadline is near or over (services/returns/return-clock.ts)
+ * and fires Notifications (severity=warn for near, danger for late)
+ * to the configured ops user.
  *
  * Default-OFF. Operators flip
  *   NEXUS_ENABLE_REFUND_DEADLINE_TRACKER=1
@@ -21,6 +22,7 @@
 import cron from '../lib/cron/clustered.js'
 import { logger } from '../utils/logger.js'
 import { scanAndNotifyRefundDeadlines } from '../services/return-policies/deadline-tracker.service.js'
+import { settleAmazonRefundsFromRecords } from '../services/refunds/settle-refund.service.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
@@ -28,6 +30,7 @@ let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 async function runScan(): Promise<void> {
   const startedAt = Date.now()
   await recordCronRun('refund-deadline-tracker', async () => {
+    await settleAmazonRefundsFromRecords()
     const result = await scanAndNotifyRefundDeadlines()
     logger.info('refund-deadline-tracker cron: tick complete', {
       durationMs: Date.now() - startedAt,

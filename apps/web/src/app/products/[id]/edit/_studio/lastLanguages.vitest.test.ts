@@ -5,8 +5,10 @@ describe('the languages remembered per scope (TOOLBAR REBUILD 2026-09-27)', () =
   let store: Map<string, string>
   beforeEach(() => {
     store = new Map()
-    vi.stubGlobal('window', { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) } } })
+    at('business_a')
   })
+  /** The same browser, another business in the address. */
+  const at = (business: string) => vi.stubGlobal('window', { location: { pathname: `/w/${business}/products/p1/edit` }, localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) } } })
   afterEach(() => { vi.unstubAllGlobals() })
 
   it('keys Shared once and a channel per market', () => {
@@ -26,6 +28,15 @@ describe('the languages remembered per scope (TOOLBAR REBUILD 2026-09-27)', () =
     writeLastLanguages('AMAZON:BE', ['nl', 'fr'])
     expect(readLastLanguages('master', ['it', 'de'])).toEqual(['it'])
     expect(readLastLanguages('AMAZON:BE', ['nl', 'fr'])).toEqual(['nl', 'fr'])
+  })
+
+  it('each business remembers its own', () => {
+    writeLastLanguages('master', ['it'])
+    at('business_b')
+    expect(readLastLanguages('master', ['it', 'de'])).toBeNull()
+    writeLastLanguages('master', ['de'])
+    at('business_a')
+    expect(readLastLanguages('master', ['it', 'de'])).toEqual(['it'])
   })
 
   it('survives storage that throws', () => {

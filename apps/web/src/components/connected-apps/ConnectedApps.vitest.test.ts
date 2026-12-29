@@ -94,10 +94,10 @@ describe('MCP.6 — what the section lists', () => {
     expect(words).toContain('Revoke')
   })
 
-  it('a failed load is shown as a failure, with Retry, never as an empty list', () => {
+  it('a failed load is shown as a failure, with Try again, never as an empty list', () => {
     const html = render(connectedAppsReducer(initialConnectedApps, { type: 'loaded', result: { kind: 'error', message: 'The API is not reachable.' } }))
     expect(html).toContain('role="alert"')
-    expect(text(html)).toContain('The API is not reachable. Retry')
+    expect(text(html)).toContain('The API is not reachable. Try again')
     expect(text(html)).not.toContain('No apps are connected.')
   })
 })
@@ -124,7 +124,7 @@ describe('MCP.6 — revoking', () => {
     const busy = run(asked, { type: 'revoking' })
     const busyHtml = render(busy)
     expect(text(busyHtml)).toContain('Revoking…')
-    expect(busyHtml.match(/<button[^>]*disabled=""[^>]*>(Cancel|Revoking…)<\/button>/g)).toHaveLength(2)
+    expect(busyHtml.match(/<button[^>]*disabled=""[^>]*>(Cancel|<span[^>]*><span aria-hidden="true"[^>]*>Revoke access<\/span><span>Revoking…<\/span><\/span>)<\/button>/g)).toHaveLength(2)
     expect(run(busy, { type: 'cancel' })).toBe(busy) // Escape or Cancel cannot drop an answer in flight
 
     const done = run(busy, { type: 'revoked', result: { kind: 'revoked' } })

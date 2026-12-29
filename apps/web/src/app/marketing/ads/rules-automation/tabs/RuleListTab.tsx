@@ -17,8 +17,11 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { Modal } from '@/design-system/components'
 import { Plus, Trash2, ExternalLink, Clock, X, RotateCcw } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { AdsDataGrid, type GridColumn } from '../../campaigns/_grid/AdsDataGrid'
 import { getBackendUrl } from '@/lib/backend-url'
+import { askedBack } from '../../_shared/askedBack'
+import { serverWords } from '../../_shared/serverWords'
 import { ruleBelongsToTab } from '../_shared/tabs'
 import { RULE_TYPES } from '../_shared/ruleTypes'
 import { eur } from '../../campaigns/_grid/format'
@@ -132,9 +135,9 @@ export function RuleListTab({ noun, seed, onAddRule, liveType, editHref, emptyNo
     const href = editHref && r.live ? editHref(r.id) : null
     return (
       <span className="h10-nt-namew">
-        {href ? <a className="h10-nt-name" href={href}>{r.name}</a> : <a className="h10-nt-name" href="#" onClick={(e) => e.preventDefault()}>{r.name}</a>}
+        {href ? <Link className="h10-nt-name" href={href} prefetch={false}>{r.name}</Link> : <a className="h10-nt-name" href="#" onClick={(e) => e.preventDefault()}>{r.name}</a>}
         <span className="h10-nt-acts">
-          {href ? <a className="h10-nt-open" href={href} onClick={(e) => e.stopPropagation()}><ExternalLink size={11} /> Open</a>
+          {href ? <Link className="h10-nt-open" href={href} prefetch={false} onClick={(e) => e.stopPropagation()}><ExternalLink size={11} /> Open</Link>
             : <a className="h10-nt-open" href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation() }}><ExternalLink size={11} /> Open</a>}
           {r.live && <Button size="xs" className="h10-nt-open hist" onClick={(e) => { e.stopPropagation(); setHistoryRule({ id: r.id, name: r.name }) }}><Clock size={11} /> History</Button>}
         </span>
@@ -307,15 +310,17 @@ export function HistoryDrawer({ rule, onClose }: { rule: { id: string; name: str
   const rollback = async (exec: ExecRow) => {
     setRbBusy(true); setRbError('')
     try {
-      const res = await fetch(`${getBackendUrl()}/api/advertising/actions/${exec.id}/rollback`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: `operator rollback from the rule history drawer (${rule.name})` }),
+      const { status, body: j } = await askedBack(async (yes) => {
+        const res = await fetch(`${getBackendUrl()}/api/advertising/actions/${exec.id}/rollback`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: `operator rollback from the rule history drawer (${rule.name})`, ...yes }),
+        })
+        return { status: res.status, body: await res.json().catch(() => ({})) }
       })
-      const j = await res.json().catch(() => ({}))
-      if (!res.ok) {
+      if (status >= 400) {
         setRbError(j?.error === 'rollback_window_expired'
           ? 'That run is older than 24 hours — the rollback window has closed. Reverse the individual changes from the Change Log instead.'
-          : (j?.error ?? 'Rollback failed.'))
+          : j?.needsConfirmation ? serverWords(j.reason ?? j.error) : (j?.error ?? 'Rollback failed.'))
         return
       }
       setRbResult({ execId: exec.id, r: j as RollbackResult })

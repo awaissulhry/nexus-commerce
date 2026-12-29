@@ -15,6 +15,9 @@ vi.mock('./sheet-columns.service.js', () => ({ getSheetColumns: async () => ({ c
 ] }) }))
 import prisma from '../../db.js'
 import { getFamilyVariationAxes, updateFamilyVariationAxes, validAxisChange } from './family-variation-axes.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
 
 beforeEach(async () => {
   await prisma.productReadCache.deleteMany()

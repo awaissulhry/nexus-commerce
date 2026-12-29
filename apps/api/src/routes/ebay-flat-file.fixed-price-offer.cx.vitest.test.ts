@@ -17,13 +17,13 @@ const s = vi.hoisted(() => {
   return { send, read: vi.fn(), update: vi.fn(), job: vi.fn(), offers: [] as Array<Record<string, unknown>> }
 })
 vi.mock('../db.js', () => ({ default: {
-  product: { findUnique: async () => ({ id: 'p', sku: 'SKU', name: 'Fixture', basePrice: 20, productType: 'COAT', translations: [] }), findFirst: async () => ({ brand: 'Fixture' }) },
+  product: { findUnique: async () => ({ id: 'p', sku: 'SKU', name: 'Fixture', basePrice: 20, productType: 'COAT', translations: [] }), findFirst: async () => ({ brand: 'Fixture' }), findMany: async () => [] },
   channelListing: {
     findMany: async () => [],
     findFirst: async () => ({ id: 'listing', productId: 'p', product: { sku: 'SKU' }, quantity: 2, marketplace: 'IT', region: 'IT' }),
     update: s.update, updateMany: s.update },
   sharedListingMembership: { findMany: async () => [], findFirst: async () => null },
-  marketplace: { findFirst: async ({ where }: { where: { code: string } }) => where.code === 'IT' ? { marketplaceId: 'EBAY_IT', languages: ['it'], language: 'it', currency: 'EUR' } : null },
+  marketplace: { findMany: async () => [{ channel: 'EBAY', code: 'IT', currency: 'EUR' }], findFirst: async ({ where }: { where: { code: string } }) => where.code === 'IT' ? { marketplaceId: 'EBAY_IT', languages: ['it'], language: 'it', currency: 'EUR' } : null },
   stockLevel: { findMany: async () => [] }, fbaInventoryDetail: { findMany: async () => [] },
   ebayPushJob: { findFirst: async () => null, create: async () => ({ id: 'job' }), update: s.job },
 } }))

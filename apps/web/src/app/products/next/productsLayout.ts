@@ -90,6 +90,16 @@ export function buildProductsLayout<TPage extends { lockedColumns: string[] }>(
   return { ...snapshot, gridState, page: { ...snapshot.page, lockedColumns: locks, columnLayout } }
 }
 
+/**
+ * How the grid opens: the newer of the layout the person saved and the one this browser remembers from their last visit; a
+ * default view when they saved none. The saved one used to win always, so after one Save every column moved, resized or
+ * reset by hand came back wrong after a reload.
+ */
+export function openingLayout<T>({ saved, defaultView, last }: { saved: { updatedAt: string; filters: T } | null; defaultView: T | null; last: { savedAt: string; payload: T } | null }): T | null {
+  if (!saved) return defaultView ?? last?.payload ?? null
+  return last && Date.parse(last.savedAt) > Date.parse(saved.updatedAt) ? last.payload : saved.filters
+}
+
 /** Older product views have no group layout; malformed and unrelated payloads stay unsupported. */
 export function readProductsLayout(payload: unknown): SheetLayoutPayload | null {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null

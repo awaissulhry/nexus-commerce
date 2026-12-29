@@ -6,7 +6,7 @@
 // W5.34 + W5.38: catalog edits that silently dropped during a
 // commit while concurrent sessions were also editing the catalogs.
 //
-// Three checks:
+// Two checks:
 //
 // 1. Catalog parity, except the finite D22 English fallback list.
 //    Every other key must exist in both catalogs; deliberate fallbacks
@@ -17,10 +17,7 @@
 //    Catches typos + the W5.34/38 race-loss where the threading
 //    landed but the catalog edits didn't.
 //
-// 3. Dynamic-template t() refs — t(`foo.${x}.bar`) calls where
-//    `x` is one of a small known enumeration. Hand-listed; covers
-//    the namespaces that use this pattern (relations, repricing
-//    strategy, locale, urgency, column labelKey).
+// A key that is put together, t(`foo.${x}.bar`), is not checked: the pages with a known list of those were taken away (27 December 2026).
 //
 // Usage:
 //   node scripts/check-i18n-catalog.mjs        # exit 0 if clean
@@ -133,72 +130,6 @@ if (missingLiteralRefs.size === 0) {
     console.log(`    ${k}`)
     files.slice(0, 3).forEach((f) => console.log(`      ${f}`))
   }
-}
-
-// ── Check 3: known dynamic-template expansions ──────────────────
-// Hand-listed because the static enumeration of `${var}` values
-// isn't extractable from source without a real TS analyser. Each
-// entry must stay in sync with the corresponding source enum.
-const dynamic = [
-  {
-    desc: 'Related-product relation kinds',
-    ns: 'products.drawer.related.kind',
-    codes: ['CROSS_SELL', 'ACCESSORY', 'UPSELL', 'REPLACEMENT', 'BUNDLE_PART', 'RECOMMENDED'],
-    suffixes: ['label', 'hint'],
-  },
-  {
-    desc: 'Repricing strategy codes',
-    ns: 'products.drawer.repricing.strategy',
-    codes: ['match_buy_box', 'beat_lowest_by_pct', 'beat_lowest_by_amount', 'fixed_to_buy_box_minus', 'manual'],
-    suffixes: [''],
-  },
-  {
-    desc: 'Locale display names (TranslationsLens + drawer)',
-    ns: 'products.lens.translations.locale',
-    codes: ['it', 'en', 'de', 'fr', 'es', 'nl', 'sv', 'pl'],
-    suffixes: [''],
-  },
-  {
-    desc: 'Forecast urgency states',
-    ns: 'products.drawer.forecast.urgency',
-    codes: ['critical', 'warn', 'ok', 'unknown'],
-    suffixes: [''],
-  },
-]
-
-let dynamicMissing = 0
-for (const d of dynamic) {
-  for (const code of d.codes) {
-    for (const suffix of d.suffixes) {
-      const k = `${d.ns}.${code}${suffix ? '.' + suffix : ''}`
-      if (!enKeys.has(k)) {
-        console.log(`    MISSING: ${k} (${d.desc})`)
-        dynamicMissing++
-      }
-    }
-  }
-}
-
-// Column labelKey: walk _columns.ts + verify each labelKey resolves
-const colSrc = fs.readFileSync(path.join(webSrc, 'app/products/_columns.ts'), 'utf8')
-const labelKeyRe = /labelKey:\s*'([^']+)'/g
-let colCount = 0
-let m
-while ((m = labelKeyRe.exec(colSrc)) !== null) {
-  colCount++
-  const k = m[1]
-  if (!enKeys.has(k)) {
-    console.log(`    MISSING column labelKey: ${k}`)
-    dynamicMissing++
-  }
-}
-
-if (dynamicMissing === 0) {
-  const totalDynamic =
-    dynamic.reduce((acc, d) => acc + d.codes.length * d.suffixes.length, 0) + colCount
-  pass(`${totalDynamic} dynamic t() expansions all resolve`)
-} else {
-  fail(`${dynamicMissing} dynamic t() expansions miss en.json`)
 }
 
 // ── Summary ─────────────────────────────────────────────────────

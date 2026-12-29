@@ -66,5 +66,5 @@ export function BulkOperationsFrame({ title, subtitle, actions, kind = 'page', c
         }
       />
   )
-  return <AreaFrame ref={root} kind={kind} subheader={subheader}>{children}</AreaFrame>
+  return <AreaFrame ref={root} kind={kind} phoneTouch subheader={subheader}>{children}</AreaFrame>
 }

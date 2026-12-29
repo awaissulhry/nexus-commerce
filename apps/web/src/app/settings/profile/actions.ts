@@ -176,3 +176,16 @@ export async function changePassword(input: {
   revalidatePath('/settings/profile')
   return { success: true as const }
 }
+
+/** Quiet hours of the browser messages ("22:00" to "07:00"); null = always. Kept with the person, so another computer gets them too. */
+export async function saveQuietHours(input: { from: string | null; to: string | null }) {
+  const user = await currentWebProfile()
+  if (!user) return { success: false as const, error: 'Sign in first.' }
+  const time = (v: string | null) => (v && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null)
+  const data = { quietHoursStart: time(input.from), quietHoursEnd: time(input.to) }
+  if (!data.quietHoursStart !== !data.quietHoursEnd) return { success: false as const, error: 'Type both times, or none.' }
+  await prisma.userProfile.update({ where: { id: user.id }, data })
+  await writeSettingsAudit({ key: 'notifications', action: 'update', before: { quietHoursStart: user.quietHoursStart ?? null, quietHoursEnd: user.quietHoursEnd ?? null }, after: data })
+  revalidatePath('/settings/profile')
+  return { success: true as const }
+}

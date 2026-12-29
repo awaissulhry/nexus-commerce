@@ -16,11 +16,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useStudioDiscovery } from '../contracts'
 
-import { GridSheetNote, SHEET_SHORTCUT_HINT, type SheetSaveStatusStore } from '@/design-system/grid'
+import { GridSheetNote, type SheetSaveStatusStore } from '@/design-system/grid'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
-import { readRetired, retiresOnSave, shortcutHintState, writeRetired, type HintRetirement } from './shortcutHint'
+import { readRetired, retiresOnSave, sheetKeysHint, shortcutHintState, writeRetired, type HintRetirement } from './shortcutHint'
 
 /**
  * The hint's three-state rule (not yet read · retired · asked), one implementation. Retires itself
@@ -115,8 +115,9 @@ export function SheetFooterNote({ source, ...props }: SheetFooterNoteProps) {
   </span>
   if (layoutRecovery) return <SavedLayoutNote retry={layoutRecovery.retry} />
   return (
-    <span className="nds-grid-sheet-noteslot">
-      {hint.showHint && <GridSheetNote kind="hint">{SHEET_SHORTCUT_HINT}</GridSheetNote>}
+    // The key hint gives way first: the row count beside it broke into two lines ("13" over "rows").
+    <span className="nds-grid-sheet-noteslot" style={{ flexShrink: 1000 }}>
+      {hint.showHint && <GridSheetNote kind="hint">{sheetKeysHint(typeof navigator === 'undefined' ? null : navigator.platform)}</GridSheetNote>}
       {hint.showHelp && (
         /* 18px square, which no Button size offers. `size` and the class are COUPLED — grid.css
            matches `.nds-btn.xs.nds-grid-sheet-help` to outweigh `.nds-btn.xs`; changing `size`

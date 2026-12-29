@@ -178,12 +178,16 @@ async function maxBids(campaignIds: readonly string[]): Promise<Map<string, numb
   return new Map(rows.flatMap((r) => { const v = r.target ?? r.group; return v != null ? [[r.campaignId, Number(v)] as [string, number]] : [] }))
 }
 
-/** Keywords holding a remembered bid (a stop's memory), per campaign — one statement. */
-async function flooredKeywords(campaignIds: readonly string[]): Promise<Map<string, number>> {
+/**
+ * Keywords holding a remembered bid (a stop's memory), per campaign — one statement. Not one that is archived or gone from
+ * Amazon: its bid never comes back, and its memory would hold the campaign's strategy for ever.
+ */
+export async function flooredKeywords(campaignIds: readonly string[]): Promise<Map<string, number>> {
   if (!campaignIds.length) return new Map()
   const rows = await prisma.$queryRaw<Array<{ campaignId: string; n: number }>>(Prisma.sql`
     SELECT g."campaignId", count(*)::int AS n FROM "AdTarget" t JOIN "AdGroup" g ON g."id" = t."adGroupId"
      WHERE g."campaignId" = ANY(${[...campaignIds]}::text[]) AND t."suppressedFromBidCents" IS NOT NULL
+       AND t."status" <> 'ARCHIVED' AND t."orphanedAt" IS NULL AND g."status" <> 'ARCHIVED' AND g."orphanedAt" IS NULL
      GROUP BY g."campaignId"`)
   return new Map(rows.map((r) => [r.campaignId, Number(r.n)]))
 }

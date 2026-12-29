@@ -10,7 +10,9 @@
  */
 import { memo, useCallback, useMemo, useState, type ComponentProps } from 'react'
 import { Download, MessageSquareReply, Search, UserPlus } from 'lucide-react'
-import { Banner, Field, Listbox, Modal, useToast } from '@/design-system/components'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
+import type { GridCardListProps } from '@/design-system/grid/card-list'
+import { Banner, Field, Listbox, Modal, useToast, useNarrow } from '@/design-system/components'
 import { Lightbox, type LightboxItem } from '@/design-system/patterns'
 import {
   GridCard, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridToolbar, NexusGrid, SelectionLabel, gridGeometry,
@@ -76,12 +78,17 @@ export function ShopReviewList<R extends ShopRow>({ channel, list, error, busy, 
   const getRowId = useCallback((p: { data: R }) => p.data.id, [])
   const onGridReady = useCallback((e: { api: GridApi<R> }) => setApi(e.api), [])
   const onSelectionChanged = useCallback((e: { api: GridApi<R> }) => setTicked(e.api.getSelectedRows()), [])
-  const clear = useCallback(() => { if (api && !api.isDestroyed()) api.deselectAll() }, [api])
+  const clear = useCallback(() => { setTicked([]); if (api && !api.isDestroyed()) api.deselectAll() }, [api])
   const onRowClicked = useCallback((e: { data?: R; event?: Event | null }) => {
     const target = e.event?.target
     if (target instanceof Element && target.closest('a, button, .ag-selection-checkbox, .ag-checkbox, [col-id="ag-Grid-SelectionColumn"]')) return
     if (e.data) router.push(inboxHref({ channel, review: e.data.id }))
   }, [router, channel])
+  // On a phone the words of the buyer are the title of the card and open the review.
+  const cardFields = useMemo<GridCardListProps<R>['fields']>(() => ({
+    review: { role: 'title', draw: (r) => <Link href={inboxHref({ channel, review: r.id })} className={s.cellLink}>{r.snippet || 'No text, stars only'}</Link> },
+    photo: { role: 'aside' }, media: { role: 'aside' }, stars: { role: 'subtitle' }, reply: { role: 'footer' },
+  }), [channel])
   const noRowsParams = useMemo(() => (search.trim()
     ? { title: 'No review matches', message: 'Clear the search to see every review.', action: { label: 'Clear the search', onClick: () => setSearch('') } }
     : empty), [search, empty])
@@ -106,6 +113,20 @@ export function ShopReviewList<R extends ShopRow>({ channel, list, error, busy, 
   }, [photos, photosOf])
 
   const truncated = list && list.total > rows.length
+  const narrow = useNarrow()
+  const tickedButtons = (
+    <>
+      <Button size="sm" aria-label={BULK_LABEL.responded} onClick={() => setBulk('responded')} heldReason={bulkApplyHeld('status', 'RESPONDED', { canManage, rows: ticked })}>
+        <MessageSquareReply size={13} aria-hidden /> <SelectionLabel>{BULK_LABEL.responded}</SelectionLabel>
+      </Button>
+      <Button size="sm" aria-label={BULK_LABEL.assign} onClick={() => setBulk('assign')} heldReason={bulkActionHeld('assign', { canManage, rows: ticked })}>
+        <UserPlus size={13} aria-hidden /> <SelectionLabel>{BULK_LABEL.assign}</SelectionLabel>
+      </Button>
+      <Button size="sm" aria-label="Export" onClick={exportTicked}>
+        <Download size={13} aria-hidden /> <SelectionLabel>Export</SelectionLabel>
+      </Button>
+    </>
+  )
 
   return (
     <>
@@ -118,17 +139,9 @@ export function ShopReviewList<R extends ShopRow>({ channel, list, error, busy, 
               count={ticked.length > 0 ? <><b>{ticked.length.toLocaleString('en')}</b> selected</> : list ? <><b>{rowData.length.toLocaleString('en')}</b> {rowData.length === 1 ? 'review' : 'reviews'}</> : '—'}
               right={<Button asChild size="sm"><Link href={inboxHref({ channel })}>Open in the Inbox</Link></Button>}
             >
-              {ticked.length > 0 ? (
+              {ticked.length > 0 && !narrow ? (
                 <GridSelectionActions>
-                  <Button size="sm" aria-label={BULK_LABEL.responded} onClick={() => setBulk('responded')} heldReason={bulkApplyHeld('status', 'RESPONDED', { canManage, rows: ticked })}>
-                    <MessageSquareReply size={13} aria-hidden /> <SelectionLabel>{BULK_LABEL.responded}</SelectionLabel>
-                  </Button>
-                  <Button size="sm" aria-label={BULK_LABEL.assign} onClick={() => setBulk('assign')} heldReason={bulkActionHeld('assign', { canManage, rows: ticked })}>
-                    <UserPlus size={13} aria-hidden /> <SelectionLabel>{BULK_LABEL.assign}</SelectionLabel>
-                  </Button>
-                  <Button size="sm" aria-label="Export" onClick={exportTicked}>
-                    <Download size={13} aria-hidden /> <SelectionLabel>Export</SelectionLabel>
-                  </Button>
+                  {tickedButtons}
                   <Button size="sm" variant="link" onClick={clear}>Clear</Button>
                 </GridSelectionActions>
               ) : (
@@ -154,6 +167,7 @@ export function ShopReviewList<R extends ShopRow>({ channel, list, error, busy, 
           {!list ? (
             <div className={s.pad}><Skeleton height={200} /></div>
           ) : (
+            <CardsOnPhone<R> label={`Reviews on ${name}`} rows={rowData} rowId={(r) => r.id} columns={columnDefs} context={context} empty={noRowsParams} fields={cardFields} ticked={{ ids: ticked.map((r) => r.id), onChange: (ids) => setTicked(rows.filter((r) => ids.includes(r.id))), actions: tickedButtons }}>
             <NexusGrid<R>
               domLayout="autoHeight"
               rows="media"
@@ -170,6 +184,7 @@ export function ShopReviewList<R extends ShopRow>({ channel, list, error, busy, 
               noRowsOverlayComponent={GridNoRowsOverlay}
               noRowsOverlayComponentParams={noRowsParams}
             />
+            </CardsOnPhone>
           )}
         </GridCard>
       )}

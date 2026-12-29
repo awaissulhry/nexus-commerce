@@ -8,16 +8,10 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { settingsNavPermission } from '@/lib/auth/nav-permissions'
+import { hrefFor, settingsAt, tabsFor } from '../../_lib/settingsRoutes'
 
-let buildSettingsNavigation: typeof import('../../_shell/settings-navigation').buildSettingsNavigation
-beforeAll(async () => {
-  vi.stubEnv('NEXT_PUBLIC_WORKSPACES_ENABLED', '1')
-  vi.resetModules()
-  ;({ buildSettingsNavigation } = await import('../../_shell/settings-navigation'))
-})
-afterAll(() => vi.unstubAllEnvs())
 
 const HERE = import.meta.dirname
 /** The plan's steps moved from the old PlanCard to the approvals grid's drawer (clean-up F, 2026-10-05); the rules stay. */
@@ -28,11 +22,11 @@ const FILES: Array<[string, string]> = [
 ]
 
 describe('C9 — reachable', () => {
-  it('the settings rail lists Claude for a person who may see the assistant; it is its own page', () => {
+  it('Settings leads a person who may see the assistant to Claude; it is its own page, a tab of AI', () => {
+    const mayView = (permission: string) => permission === 'ai.view'
     expect(settingsNavPermission('/settings/ai/claude')).toBe('ai.view')
-    const items = buildSettingsNavigation('/w/business_a/settings/ai/claude', (permission) => permission === 'ai.view').flatMap((group) => group.items)
-    expect(items.find((item) => item.label === 'Claude')).toMatchObject({ href: '/w/business_a/settings/ai/claude', active: true })
-    expect(items.some((item) => item.label === 'AI providers')).toBe(false)
+    expect(settingsAt('/settings/ai/claude')).toMatchObject({ page: 'ai', tab: { label: 'Claude' } })
+    expect([hrefFor('ai', mayView), tabsFor('ai', mayView).map((tab) => tab.label)]).toEqual(['/settings/ai/claude', ['Claude']])
   })
 })
 

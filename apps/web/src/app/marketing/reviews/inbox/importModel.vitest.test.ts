@@ -22,7 +22,7 @@ const state = (over: Partial<ImportState> = {}): ImportState => ({
 
 describe('Import reviews', () => {
   it('four steps; sources and fields as the board names them; review text is required', () => {
-    expect(IMPORT_STEPS).toEqual(['File', 'Match columns', 'Check', 'Done'])
+    expect(IMPORT_STEPS).toEqual(['File', 'Columns', 'Check', 'Done'])
     expect(IMPORT_SOURCES.map((s) => s.title)).toEqual(['Amazon review export', 'Shopify review app', 'Etsy reviews', 'Another file'])
     expect(IMPORT_FIELDS.filter((f) => f.required).map((f) => f.key)).toEqual(['body'])
     expect(fileKindOf('Reviews.TSV')).toBe('tsv')

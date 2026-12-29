@@ -37,19 +37,22 @@ export const newRowHover = (row: NewRow): string | undefined => row.state === 'r
 export const NewRowCell = memo(function NewRowCell({ row, onRemove, expand, noImage }: NewRowCellProps) {
   const pill = newRowPill(row)
   const line = newRowLine(row)
+  /* The row that waits for its SKU says so with words alone: beside the pill the column showed "Type t…" and "New v…",
+     so nobody could read what to do (2026-12-24). Every later state wears its pill. */
+  const waiting = row.state === 'empty'
   return (
     <IdentityBand
       expand={expand}
       noImage={noImage}
       image={null}
       sku={row.sku ? <SkuTag>{row.sku}</SkuTag> : <span className="nds-cell-muted">{NEW_ROWS_WORDS.typeSku}</span>}
-      secondary={line}
+      secondary={waiting ? NEW_ROWS_WORDS.waiting : line}
       secondaryTitle={line}
       /* F8 — a refusal reads as on every first-column cell ("Not saved: …", `identitySkuHover`); the editor leads with it
          when the SKU is typed again, and the store said it as a toast when it happened. */
       title={newRowHover(row)}
       trailing={<>
-        <Pill tone={pill.tone} size="sm">{pill.label}</Pill>
+        {!waiting && <Pill tone={pill.tone} size="sm">{pill.label}</Pill>}
         {removable(row) && (
           <Button size="sm" variant="quiet" className="icon" aria-label={removeRowName(row)}
             onClick={(event) => { event.stopPropagation(); onRemove(row.id) }}>

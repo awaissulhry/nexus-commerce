@@ -47,20 +47,17 @@
   white-space: nowrap;
 }
 
-/* The order's tags after its number (board .kit-tags: 4 px apart, 6 px in). When the column is too narrow for every tag,
-   the last ones wrap to a second line that is out of sight: a tag is whole or gone, never cut mid-word ("Busi", lead L9). */
+/* The order's tags after its number (board .kit-tags: 4 px apart, 6 px in). In a narrow column they end in "…" (_ui/orderTags.module.css):
+   before, the last ones were gone without a sign. */
 .tags {
   display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px 4px;
+  flex: 0 1 auto;
+  gap: 4px;
   min-width: 0;
-  max-height: 22px;
-  overflow: hidden;
 }
 
-/* A tag is whole or out of sight, never squeezed to "F…". */
 .tags > * {
-  flex: none;
+  min-width: 0;
 }
 
 /* The row's buttons (board .kit-actions). */
@@ -110,6 +107,7 @@
 /* A phone card's button (board O18p): the card's width, 44 px for a thumb. */
 .phoneActions {
   display: flex;
+  flex-wrap: wrap; /* two that do not fit beside each other stand under each other, each whole */
   gap: var(--nds-space-8);
   margin-top: 6px;
 }
@@ -124,7 +122,7 @@
 .subLine {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   overflow: hidden;
   white-space: nowrap;
 }
@@ -140,6 +138,13 @@
   white-space: normal;
 }
 .subLineWrap > * { white-space: nowrap; }
+/* Longer than the card itself (a SKU of 40 letters): it breaks into the next line. Cut, its size was gone ("…-BLACK-YELLOW-FL"). */
+.subLineWrap > .keep {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* A phone card's item title: two lines, then "…" (the whole title in its tip), never one cut line (audit r2). */
 .cardTitle {
@@ -151,9 +156,18 @@
   overflow-wrap: anywhere;
 }
 
+.sku {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.skuWords { max-width: calc(100% - 2.4em); }
+.skuQty { max-width: calc(100% - 5em); }
+
 .giveWay {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 1.5em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

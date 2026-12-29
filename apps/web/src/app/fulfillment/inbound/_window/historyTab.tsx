@@ -1,24 +1,25 @@
 'use client'
 
 /**
- * ISR v2 IN-6 — the window's History tab (board I17 WindowHistory): All · Status · Edits · Receipts, newest first, each
- * row "when · icon · what happened · where / how" (`historyModel.historyRows`). QC decisions are not in this list yet
- * (their own table): a held note with the link to Quality check › Decided.
+ * ISR v2 IN-6 — the window's History tab (board I17 WindowHistory): All · Status · Edits · Receipts · Quality, newest first,
+ * each row "when · icon · what happened · where / how" (`historyModel.historyRows`). Under it, where the rest stands: the
+ * decisions of every shipment (Quality check › Decided) and the moves of a problem (the Problems tab).
  */
 import { useState } from 'react'
-import { ArrowRight, FileText, Info, Package, Pencil, ShieldCheck, Trash2, TriangleAlert } from 'lucide-react'
-import { Banner, Card, EmptyState } from '@/design-system/components'
+import { ArrowRight, FileText, Package, Pencil, ShieldCheck, Trash2, TriangleAlert } from 'lucide-react'
+import { Card, EmptyState } from '@/design-system/components'
 import { SegmentedControl } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { HISTORY_FILTERS, QC_NOT_HERE, historyRows, type HistoryFilter, type HistoryKind } from './historyModel'
+import { HISTORY_FILTERS, historyRows, type HistoryFilter, type HistoryKind } from './historyModel'
 import type { WindowShipment } from './windowModel'
 import s from './window.module.css'
 
 const ICON: Record<HistoryKind, typeof Package> = {
-  receipt: Package, hold: ShieldCheck, status: ArrowRight, edit: Pencil, created: FileText, trash: Trash2, late: TriangleAlert,
+  receipt: Package, hold: ShieldCheck, passed: ShieldCheck, scrapped: Trash2, status: ArrowRight, edit: Pencil, created: FileText, trash: Trash2, late: TriangleAlert,
 }
 
-export function HistoryTab({ shipment, decidedHref, showQcNote = true }: { shipment: WindowShipment; decidedHref: string; showQcNote?: boolean }) {
+/** `decidedHref` null: an old send to Amazon, it was never in Quality check. */
+export function HistoryTab({ shipment, decidedHref }: { shipment: WindowShipment; decidedHref: string | null }) {
   const [filter, setFilter] = useState<HistoryFilter>('all')
   const rows = historyRows(shipment, filter)
   return (
@@ -29,7 +30,7 @@ export function HistoryTab({ shipment, decidedHref, showQcNote = true }: { shipm
       </div>
       <Card header="History · newest first" headingLevel={3}>
         {rows.length === 0 ? (
-          <EmptyState title="Nothing here yet" description={filter === 'all' ? 'Status moves, edits and receipts show here.' : 'Nothing of this kind yet. All shows everything.'} />
+          <EmptyState title="Nothing here yet" description={filter === 'all' ? 'Status moves, edits, receipts and decisions of Quality check show here.' : 'Nothing of this kind yet. All shows everything.'} />
         ) : (
           <ol className={s.history}>
             {rows.map((r) => {
@@ -48,10 +49,10 @@ export function HistoryTab({ shipment, decidedHref, showQcNote = true }: { shipm
           </ol>
         )}
       </Card>
-      {showQcNote && (
-        <Banner tone="neutral" icon={<Info size={16} aria-hidden />} title={QC_NOT_HERE.title}>
-          {QC_NOT_HERE.body} <Link href={decidedHref} className={s.inlineLink}>{QC_NOT_HERE.link}</Link>{QC_NOT_HERE.after}
-        </Banner>
+      {decidedHref && (
+        <p className={s.note}>
+          The decisions of every shipment: <Link href={decidedHref} className={s.inlineLink}>Quality check › Decided</Link>. What was done about a problem shows on the Problems tab.
+        </p>
       )}
     </div>
   )

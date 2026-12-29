@@ -40,6 +40,11 @@
 .where { color: var(--nds-text-2); }
 .message { color: var(--nds-text); }
 
+/* A phone's card: the problem, what the channel says, then where it is and the button on one line. */
+.card { display: flex; flex-direction: column; width: 100%; min-width: 0; padding-block: var(--nds-space-8); }
+.cardMessage { margin: 0; font-size: var(--nds-font-size-base); line-height: 1.45; color: var(--nds-text-2); white-space: normal; overflow-wrap: anywhere; }
+.cardFoot { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-10); margin-top: var(--nds-space-4); }
+
 /* The Products view while Problems shows: still mounted (the tiles, the header, the saved views read it), out of sight,
    out of the tab order, taking no room. `visibility` keeps its layout real, so its columns measure true on return. */
 .offstage {

@@ -1,0 +1,9 @@
+.trigger { display: block; inline-size: 100%; min-inline-size: 0; padding: 0; border: 1px solid var(--nds-border-strong); border-radius: var(--nds-radius-md); background: var(--nds-surface); color: var(--nds-text); font: inherit; text-align: start; cursor: pointer; }
+.trigger:hover { border-color: var(--nds-text-muted); }
+.now { display: flex; align-items: center; gap: var(--nds-space-8); min-block-size: 30px; padding: 0 var(--nds-space-8); }
+.now > span { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.now > small { flex: none; max-inline-size: 45%; overflow: hidden; color: var(--nds-text-muted); font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
+.now > svg { flex: none; color: var(--nds-text-muted); }
+.empty { color: var(--nds-text-muted); }
+.panel { inline-size: min(440px, calc(100vw - 24px)); max-inline-size: none; }
+@media (pointer: coarse) { .now { min-block-size: 44px; } }

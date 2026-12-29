@@ -261,6 +261,11 @@ describe('NCF N6 — mapShopifyCsv on an adopted colour family', () => {
     expect(without.rows.find(r => r.sku === 'ACME-RIDE-RED-M' && r.field === 'title')?.value).toBe('Ride jacket – Red')
   })
 
+  it('🔴 a price of "1.200" is asked, never 1.20', () => {
+    const { result } = read(SHOPIFY_SAMPLE_ROWS.map(r => (r['Variant SKU'] === 'ACME-JACKET-L' ? { ...r, 'Variant Price': '1.200' } : r)))
+    expect(cellsOf(result, 'refused', 'Variant Price').map(e => e.reason)).toContain('1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
+    expect(result.rows.some(r => r.sku === 'ACME-JACKET-L' && r.field === 'price')).toBe(false)
+  })
   it('records prices and compare-at prices per size, as for any product', () => {
     const { result } = readColour()
     const prices = result.rows.filter(r => r.field === 'price' || r.field === 'compareAt').map(r => [r.sku, r.field, r.value])

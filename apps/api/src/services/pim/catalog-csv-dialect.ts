@@ -1,4 +1,5 @@
 import { parse } from 'csv-parse/sync'
+import { utf8Bytes } from './text-letters.js'
 
 /**
  * One rule for reading an uploaded catalog CSV, because the operator's spreadsheet decides the file's
@@ -14,7 +15,9 @@ const DELIMITERS = [',', ';', '\t', '|']
 /** Excel's dialect line. It precedes the header and is not data. */
 const SEP_LINE = /^﻿?sep=(.)\r?\n/i
 
-export function readCsvDialect(input: Buffer): { body: Buffer; delimiter: string } {
+export function readCsvDialect(bytes: Buffer): { body: Buffer; delimiter: string } {
+  // Excel's "CSV" is written in the letters of the computer: è and ü of such a file were lost when it was read as UTF-8.
+  const input = utf8Bytes(bytes)
   // A 200-column header stays well inside this slice; body bytes are never copied.
   const head = input.subarray(0, 512 * 1024).toString('utf8')
   const sep = SEP_LINE.exec(head)

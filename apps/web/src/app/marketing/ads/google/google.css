@@ -51,6 +51,16 @@
   gap: var(--nds-space-6);
 }
 
+/* In a cell the words of a change take a second line; they are not cut. A name in them without a place to break ends in "…". */
+.am-look-cell .gads-status {
+  white-space: normal;
+}
+.am-look-cell .gads-status > .gads-dim {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .gads-dim {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-muted);
@@ -138,6 +148,19 @@
   min-width: 0;
 }
 
+/* A name without a place to break stays in its card, and so does a chip with a long sentence. */
+.gads-alert-main,
+.gads-acts-list,
+.gads-card .nds-kv-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gads-card .nds-kv-item .nds-pill {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+}
+
 /* One alert: its pill and title, Google's sentence, a line of numbers, and "Open" at the end. */
 .gads-alerts {
   display: grid;
@@ -222,12 +245,16 @@
   outline-offset: 2px;
 }
 
-/* One line of words in a grid cell, cut with an ellipsis (the whole text is on hover). */
+/* Google's reasons in a grid cell: two lines, and only what is longer than two ends in an ellipsis (the whole text is on hover). */
 .gads-clip {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* The few details under each line of the "Google acts on its own" card (the rest is on the tab). */

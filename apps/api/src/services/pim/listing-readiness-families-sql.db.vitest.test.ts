@@ -34,7 +34,7 @@ import {
 } from './listing-readiness-families.service.js'
 import { listingReadinessWhere } from './listing-readiness.service.js'
 import { attachLive, liveMarketCode, liveScopeOf, readLive, searchProductHits, summarizeLive, type LiveRead } from './listing-readiness-live.service.js'
-import { scopeStateRank } from './readiness-model.js'
+import { foldRank, worstState } from './readiness-model.js'
 import { weakEtag } from '../../utils/list-etag.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -86,12 +86,12 @@ async function inMemoryResult(query: Record<string, unknown>, live = false) {
     const members = summarizeMembers(family, rootId, root.isParent || family.size > 1, id => products.get(id), input.state)
     const listings = members.flatMap(m => m.listings)
     return { id: rootId, root, members, listings, matchingCount: members.filter(m => m.matches).length, pending: listings.some(l => l.pending),
-      state: listings.reduce<ReadinessScopeState>((s, l) => scopeStateRank(s) <= scopeStateRank(l.state) ? s : l.state, 'ready') }
+      state: worstState(listings.map(l => l.state)) }
   })
   // Step 4: each family's sort value.
   const fields = new Map<string, Set<string>>()
   if (input.sort === 'problems') {
-    for (const row of await prisma.readinessIndex.findMany({ where, select: { productId: true, coordinateKey: true, missing: true } })) {
+    for (const row of await prisma.readinessIndex.findMany({ where: { AND: [where, { state: { not: 'absent' } }] }, select: { productId: true, coordinateKey: true, missing: true } })) {
       const root = products.get(row.productId)?.parentId ?? row.productId
       if (!fields.has(root)) fields.set(root, new Set())
       for (const entry of Array.isArray(row.missing) ? row.missing as Array<{ field?: unknown }> : []) fields.get(root)!.add(`${row.coordinateKey}\u0000${typeof entry.field === 'string' ? entry.field : ''}`)
@@ -422,7 +422,7 @@ describe('step 4: the server sorts, in both directions, paged', () => {
     const byState = await scoped(() => readinessFamilyMembers('pq-r1', { limit: '20' }, null))
     expect(byState.rows[0].isParentListing).toBe(true)
     const desc = await scoped(() => readinessFamilyMembers('pq-r1', { sort: 'state', dir: 'desc', limit: '20' }, null))
-    expect(desc.rows.slice(1).map(r => r.state)).toEqual([...byState.rows.slice(1).map(r => r.state)].sort((a, b) => scopeStateRank(b) - scopeStateRank(a)))
+    expect(desc.rows.slice(1).map(r => r.state)).toEqual([...byState.rows.slice(1).map(r => r.state)].sort((a, b) => foldRank(b) - foldRank(a)))
     // A live sort on one destination: each variation's own price, a missing price last.
     const family = (await scoped(() => readinessFamilies({ channel: 'AMAZON', marketplace: 'IT', accountId: 'pq-a1', pageSize: '200' }, null))).rows.find(f => f.variantCount >= 3)!
     const priced = await scoped(() => readinessFamilyMembers(family.id, { channel: 'AMAZON', marketplace: 'IT', accountId: 'pq-a1', sort: 'price', limit: '20' }, null, { live: true }))

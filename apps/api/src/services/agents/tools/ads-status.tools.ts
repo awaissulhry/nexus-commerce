@@ -54,7 +54,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
-import { updateAdGroupWithSync, updateAdTargetWithSync, updateCampaignWithSync, updateProductAdWithSync, type MutationOutcome } from '../../advertising/ads-mutation.service.js'
+import { orNotSent, updateAdGroupWithSync, updateAdTargetWithSync, updateCampaignWithSync, updateProductAdWithSync, type MutationOutcome } from '../../advertising/ads-mutation.service.js'
 import { amountLabel, campaignCurrency, checkLiveReach, type LiveReach } from './ads-tool-guards.js'
 import { approvedRun, canonical, notRun, queuedNote, reachNote, reachRefusal, recheck, ruleFactsFor, ruleRefusal, spOnlyRefusal, adWriteRefusalOf, type RuleWrite, type StoredReach } from './ads-change-kit.js'
 import type { AdWrite } from '@nexus/shared/ads-ad-product'
@@ -976,29 +976,32 @@ async function runApproved(kind: Kind, args: Record<string, unknown>, ctx: ToolC
   const failed: string[] = []
   const done = new Set<string>()
   for (const ad of changing) {
-    let out: MutationOutcome
     // W4-11 — a Sponsored Brands / Display campaign's or keyword's / target's on/off state goes to its own endpoint. P2b —
     // and a Sponsored Display ad group's and product ad's, archive included.
-    if (ad.level === 'campaign') out = await updateCampaignWithSync({ campaignId: ad.id, patch: { status: to }, ...common, confirmOwnLimits: run.confirmOwnLimits, allowSbSd: true })
-    else if (ad.level === 'adGroup') out = await updateAdGroupWithSync({ adGroupId: ad.id, patch: { status: to }, ...common, confirmOwnLimits: run.confirmOwnLimits, allowSbSd: true })
-    else if (ad.level === 'target') {
-      out = await updateAdTargetWithSync({
-        adTargetId: ad.id, patch: { status: to }, ...common, confirmOwnLimits: run.confirmOwnLimits, allowSbSd: true,
-        // A pause that keeps it paused asks the gate first: a refused pause leaves no hold behind (nothing written).
-        ...(keep ? { keepPaused: keep, askGate: true } : {}),
-        ...(kind === 'enable' && ad.hold ? { releaseKeptPaused: true } : {}),
-      })
+    // One that could not be saved is a refused one: the loop goes on, and the record keeps what did change (this is an Undo's loop too).
+    const write = (): Promise<MutationOutcome> => {
+      if (ad.level === 'campaign') return updateCampaignWithSync({ campaignId: ad.id, patch: { status: to }, ...common, confirmOwnLimits: run.confirmOwnLimits, allowSbSd: true })
+      if (ad.level === 'adGroup') return updateAdGroupWithSync({ adGroupId: ad.id, patch: { status: to }, ...common, confirmOwnLimits: run.confirmOwnLimits, allowSbSd: true })
+      if (ad.level === 'target') {
+        return updateAdTargetWithSync({
+          adTargetId: ad.id, patch: { status: to }, ...common, confirmOwnLimits: run.confirmOwnLimits, allowSbSd: true,
+          // A pause that keeps it paused asks the gate first: a refused pause leaves no hold behind (nothing written).
+          ...(keep ? { keepPaused: keep, askGate: true } : {}),
+          ...(kind === 'enable' && ad.hold ? { releaseKeptPaused: true } : {}),
+        })
+      }
+      return updateProductAdWithSync({ productAdId: ad.id, status: to, ...common, allowSbSd: true })
     }
-    else out = await updateProductAdWithSync({ productAdId: ad.id, status: to, ...common, allowSbSd: true })
+    const out = await orNotSent(write())
     if (!out.ok) failed.push(`${ad.label} (${out.error ?? 'refused'})`)
     else done.add(ad.id)
   }
   // Negative Targeting — a hold changed alone (Nexus only): kept paused from now, or its hold ended.
   for (const ad of holdOnly) {
-    const out = await updateAdTargetWithSync({
+    const out = await orNotSent(updateAdTargetWithSync({
       adTargetId: ad.id, patch: keep ? { status: 'PAUSED' } : {}, actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual,
       ...(keep ? { keepPaused: keep } : { releaseKeptPaused: true }),
-    })
+    }))
     // A release no person made changes nothing: the lock's rule (a person releases a hold), said, not counted as done.
     if (!out.ok || out.error === 'no_changes') failed.push(`${ad.label} (${out.ok ? 'only a person releases a kept-paused hold' : out.error ?? 'refused'})`)
     else done.add(ad.id)
@@ -1023,6 +1026,7 @@ async function runApproved(kind: Kind, args: Record<string, unknown>, ctx: ToolC
   }
   if (failed.length) {
     const what = kind === 'pause' ? 'paused' : kind === 'enable' ? 'switched on' : 'archived'
+    if (!done.size) return { ok: false, data, error: `Not run: ${plural(failed.length, ['change', 'changes'])} refused by the write — ${named(failed)}. Everything stays as it was.` }
     return { ok: false, data, change, error: `Partly run: ${ran} ${what}, ${failed.length} refused by the write — ${named(failed)}. The rest stays as it was${kind === 'archive' ? '' : '; undo-change puts back what ran'}.` }
   }
   return { ok: true, data, change }

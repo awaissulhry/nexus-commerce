@@ -66,6 +66,10 @@
       "types": "./dist/business-price.d.ts",
       "default": "./dist/business-price.js"
     },
+    "./price-keep": {
+      "types": "./dist/price-keep.d.ts",
+      "default": "./dist/price-keep.js"
+    },
     "./listing-price": {
       "types": "./dist/listing-price.d.ts",
       "default": "./dist/listing-price.js"
@@ -149,6 +153,94 @@
     "./ads-ad-product": {
       "types": "./dist/ads-ad-product.d.ts",
       "default": "./dist/ads-ad-product.js"
+    },
+    "./ads-places": {
+      "types": "./dist/ads-places.d.ts",
+      "default": "./dist/ads-places.js"
+    },
+    "./ads-limit": {
+      "types": "./dist/ads-limit.d.ts",
+      "default": "./dist/ads-limit.js"
+    },
+    "./ads-stop-window": {
+      "types": "./dist/ads-stop-window.d.ts",
+      "default": "./dist/ads-stop-window.js"
+    },
+    "./ads-top-bar": {
+      "types": "./dist/ads-top-bar.d.ts",
+      "default": "./dist/ads-top-bar.js"
+    },
+    "./ads-makers": {
+      "types": "./dist/ads-makers.d.ts",
+      "default": "./dist/ads-makers.js"
+    },
+    "./ads-manager": {
+      "types": "./dist/ads-manager.d.ts",
+      "default": "./dist/ads-manager.js"
+    },
+    "./ads-month": {
+      "types": "./dist/ads-month.d.ts",
+      "default": "./dist/ads-month.js"
+    },
+    "./ads-overview": {
+      "types": "./dist/ads-overview.d.ts",
+      "default": "./dist/ads-overview.js"
+    },
+    "./ads-one": {
+      "types": "./dist/ads-one.d.ts",
+      "default": "./dist/ads-one.js"
+    },
+    "./ads-goals": {
+      "types": "./dist/ads-goals.d.ts",
+      "default": "./dist/ads-goals.js"
+    },
+    "./ads-insight": {
+      "types": "./dist/ads-insight.d.ts",
+      "default": "./dist/ads-insight.js"
+    },
+    "./ads-brain": {
+      "types": "./dist/ads-brain.d.ts",
+      "default": "./dist/ads-brain.js"
+    },
+    "./ads-settings": {
+      "types": "./dist/ads-settings.d.ts",
+      "default": "./dist/ads-settings.js"
+    },
+    "./ads-calendar": {
+      "types": "./dist/ads-calendar.d.ts",
+      "default": "./dist/ads-calendar.js"
+    },
+    "./ads-goal-part": {
+      "types": "./dist/ads-goal-part.d.ts",
+      "default": "./dist/ads-goal-part.js"
+    },
+    "./ads-ebay-stop": {
+      "types": "./dist/ads-ebay-stop.d.ts",
+      "default": "./dist/ads-ebay-stop.js"
+    },
+    "./ads-left": {
+      "types": "./dist/ads-left.d.ts",
+      "default": "./dist/ads-left.js"
+    },
+    "./ads-products": {
+      "types": "./dist/ads-products.d.ts",
+      "default": "./dist/ads-products.js"
+    },
+    "./ads-works": {
+      "types": "./dist/ads-works.d.ts",
+      "default": "./dist/ads-works.js"
+    },
+    "./ads-room": {
+      "types": "./dist/ads-room.d.ts",
+      "default": "./dist/ads-room.js"
+    },
+    "./ads-today": {
+      "types": "./dist/ads-today.d.ts",
+      "default": "./dist/ads-today.js"
+    },
+    "./ads-rule-maker": {
+      "types": "./dist/ads-rule-maker.d.ts",
+      "default": "./dist/ads-rule-maker.js"
     },
     "./ads-budget-day": {
       "types": "./dist/ads-budget-day.d.ts",
@@ -393,6 +485,70 @@
     "./review-request-text": {
       "types": "./dist/review-request-text.d.ts",
       "default": "./dist/review-request-text.js"
+    },
+    "./messages": {
+      "types": "./dist/messages.d.ts",
+      "default": "./dist/messages.js"
+    },
+    "./orders": {
+      "types": "./dist/orders.d.ts",
+      "default": "./dist/orders.js"
+    },
+    "./returns": {
+      "types": "./dist/returns.d.ts",
+      "default": "./dist/returns.js"
+    },
+    "./order-needs": {
+      "types": "./dist/order-needs.d.ts",
+      "default": "./dist/order-needs.js"
+    },
+    "./channel-links": {
+      "types": "./dist/channel-links.d.ts",
+      "default": "./dist/channel-links.js"
+    },
+    "./order-lines": {
+      "types": "./dist/order-lines.d.ts",
+      "default": "./dist/order-lines.js"
+    },
+    "./vat-reasons": {
+      "types": "./dist/vat-reasons.d.ts",
+      "default": "./dist/vat-reasons.js"
+    },
+    "./buyers": {
+      "types": "./dist/buyers.d.ts",
+      "default": "./dist/buyers.js"
+    },
+    "./today": {
+      "types": "./dist/today.d.ts",
+      "default": "./dist/today.js"
+    },
+    "./message-language": {
+      "types": "./dist/message-language.d.ts",
+      "default": "./dist/message-language.js"
+    },
+    "./message-privacy": {
+      "types": "./dist/message-privacy.d.ts",
+      "default": "./dist/message-privacy.js"
+    },
+    "./message-check": {
+      "types": "./dist/message-check.d.ts",
+      "default": "./dist/message-check.js"
+    },
+    "./message-clock": {
+      "types": "./dist/message-clock.d.ts",
+      "default": "./dist/message-clock.js"
+    },
+    "./size-answer": {
+      "types": "./dist/size-answer.d.ts",
+      "default": "./dist/size-answer.js"
+    },
+    "./size-steps": {
+      "types": "./dist/size-steps.d.ts",
+      "default": "./dist/size-steps.js"
+    },
+    "./copy-for-ai": {
+      "types": "./dist/copy-for-ai.d.ts",
+      "default": "./dist/copy-for-ai.js"
     },
     "./barcode": {
       "types": "./dist/src/barcode/index.d.ts",

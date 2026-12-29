@@ -42,14 +42,15 @@ vi.mock('../../db.js', () => {
           purchaseOrder: { id: p.id, poNumber: p.poNumber, status: p.status, supplierId: p.supplierId },
         })))),
     },
-    supplier: { findUnique: vi.fn(async () => ({ defaultCurrency: 'EUR' })) },
+    supplier: { findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({ id: where.id, name: 'Supplier', isActive: true, leadTimeDays: 14, defaultCurrency: 'EUR' })) },
     supplierProduct: {
       findMany: vi.fn(async ({ where }: { where: { supplierId?: string } }) =>
         where.supplierId ? s.offers.filter((o) => o.supplierId === where.supplierId) : s.offers),
     },
-    product: { findMany: vi.fn(async () => [{ id: 'p1', costPrice: 9.99 }]) },
+    product: { findMany: vi.fn(async () => [{ id: 'p1', sku: 'SKU-1', costPrice: 9.99 }]) },
     warehouse: { findFirst: vi.fn(async () => ({ id: 'wh-main' })) },
     purchaseOrder: {
+      findFirst: vi.fn(async () => null), // the new order's number is free
       create: vi.fn(async ({ data }: { data: Omit<Po, 'id' | 'items'> & { items: { create: Po['items'] } } }) => {
         const po: Po = { ...data, id: `po-${s.pos.length + 1}`, items: data.items.create }
         s.pos.push(po)
@@ -147,6 +148,22 @@ describe('create_po — makes one DRAFT and never sends', () => {
   it("supplierStrategy 'fastest' drafts with the shortest lead time", async () => {
     await createPoAction({ type: 'create_po', supplierStrategy: 'fastest' }, ctx, live)
     expect(s.pos[0]).toMatchObject({ supplierId: 'sup-fast', totalCents: 15_000 })
+  })
+
+  it("🔴 supplierStrategy 'cheapest' drafts at the lowest known price, not at the preferred supplier", async () => {
+    s.offers.push(offer('sup-no-price', 1, 0), { ...offer('sup-same', 9, 900) })
+    const dry = await createPoAction({ type: 'create_po', supplierStrategy: 'cheapest' }, ctx, { ...live, dryRun: true })
+    // How many were compared, never the amount: the test of a rule shows it to people who may not see costs.
+    expect(dry).toMatchObject({ output: { wouldCreateDraftPo: { supplierId: 'sup-same', supplierChoice: 'cheapest of 4 with a known price' } } })
+    await createPoAction({ type: 'create_po', supplierStrategy: 'cheapest' }, ctx, live)
+    expect(s.pos[0]).toMatchObject({ supplierId: 'sup-same', totalCents: 9_000 })
+  })
+
+  it("'cheapest' when nobody's price is known: the preferred supplier, and it says why", async () => {
+    s.offers = [offer('sup-pref', 30, 0), offer('sup-fast', 5, 0)]
+    expect(await createPoAction({ type: 'create_po', supplierStrategy: 'cheapest' }, ctx, { ...live, dryRun: true })).toMatchObject({ output: { wouldCreateDraftPo: { supplierId: 'sup-pref', supplierChoice: 'preferred supplier: no supplier has a known price' } } })
+    s.rule = { preferredSupplierId: null, isManufactured: false }
+    expect(await createPoAction({ type: 'create_po', supplierStrategy: 'cheapest' }, ctx, live)).toMatchObject({ ok: false, error: expect.stringContaining('No supplier') })
   })
 })
 

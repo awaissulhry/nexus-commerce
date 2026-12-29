@@ -4,15 +4,26 @@
  * write to Amazon when publishing is disabled. When gated/dry-run the method
  * short-circuits with dryRun:true and makes NO HTTP call (so no creds/network).
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+// The account comes first (profiles ON): a business with one connected Amazon seller, and no SKU of another account.
+const seller = vi.hoisted(() => ({ id: 'account-of-S', externalAccountId: 'S', region: 'eu', managedBy: 'oauth', connectionMetadata: null }))
+vi.mock('../lib/amazon-sp-client.js', async (original) => ({ ...await original<object>(), amazonAccount: async () => seller, getAmazonRegion: async () => 'eu' }))
+vi.mock('../db.js', () => ({ default: { channelListing: { findMany: async () => [] }, channelConnection: { findMany: async () => [seller] } } }))
 import { amazonSpApiClient } from './amazon-sp-api.client.js'
+import { testsInBusiness } from '../test-support/business.js'
+
+testsInBusiness()
 
 describe('A1.1 — SP-API write methods gate when publishing is disabled', () => {
   const prevFlag = process.env.NEXUS_ENABLE_AMAZON_PUBLISH
+  const http = vi.fn(async () => { throw new Error('No request may leave') })
   beforeEach(() => {
+    http.mockClear(); vi.stubGlobal('fetch', http)
     delete process.env.NEXUS_ENABLE_AMAZON_PUBLISH // → getAmazonPublishMode() === 'gated'
   })
   afterEach(() => {
+    vi.unstubAllGlobals()
+    expect(http).not.toHaveBeenCalled()
     if (prevFlag === undefined) delete process.env.NEXUS_ENABLE_AMAZON_PUBLISH
     else process.env.NEXUS_ENABLE_AMAZON_PUBLISH = prevFlag
   })

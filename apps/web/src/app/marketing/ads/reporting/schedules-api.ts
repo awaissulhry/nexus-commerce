@@ -1,5 +1,6 @@
 /** RPT.6 — client contract for scheduled report delivery. */
 import { getBackendUrl } from '@/lib/backend-url'
+import type { HiddenHere } from './MoneyHidden'
 
 export const WINDOW_MODES = [
   { value: 'last7', label: 'Last 7 days' },
@@ -13,6 +14,8 @@ export const WINDOW_MODES = [
 
 export interface Schedule {
   id: string
+  /** What this mail does not show, and why. */
+  hidden?: HiddenHere | null
   savedReportId: string
   savedReportName: string
   reportId: string
@@ -73,7 +76,11 @@ export const listDeliveries = (id: string) =>
   call<{ items: Delivery[] }>(`${base()}/${id}/deliveries`).then((r) => r.items)
 export const createSchedule = (input: Record<string, unknown>) =>
   call<Schedule>(base(), { method: 'POST', body: JSON.stringify(input) })
+export const updateSchedule = (id: string, input: Record<string, unknown>) =>
+  call<Schedule>(`${base()}/${id}`, { method: 'PATCH', body: JSON.stringify(input) })
 export const deleteSchedule = (id: string) =>
   call<{ ok: boolean }>(`${base()}/${id}`, { method: 'DELETE' })
+/** It becomes the mail of the person who presses, and shows what they may see. */
+export const showMoneyInMail = (id: string) => call<{ ok: boolean }>(`${base()}/${id}/show-money`, { method: 'POST' })
 export const runScheduleNow = (id: string) =>
   call<RunResult>(`${base()}/${id}/run`, { method: 'POST' })

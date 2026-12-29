@@ -27,7 +27,8 @@ export interface InboundStripBody {
   qc: { units: number; over7d: number }
   done: { count: number; closedShort: number; days: number }
   late: { count: number; oldestDays: number | null }
-  problems: { open: number; atStake: Array<{ currencyCode: string; cents: number }>; unpriced: number }
+  /** `atStake` is not there for a person who may not see money: the counts stand all the same. */
+  problems: { open: number; atStake?: Array<{ currencyCode: string; cents: number }>; unpriced: number }
   /**
    * X07 — late shipments that carry an Out / Critical SKU (kpis `lateUrgent`, beside `strip`); null = the supply status is
    * off or failed, or not sent: the Late tile then says nothing about it (never a made-up 0).
@@ -47,8 +48,9 @@ export function inboundStripFrom(body: unknown): InboundStripBody | null {
   if (!ok(s.expected, ['count', 'dueToday']) || !ok(s.inTransit, ['count', 'late', 'units']) || !ok(s.receiving, ['count', 'notStarted'])) return null
   if (!ok(s.qc, ['units', 'over7d']) || !ok(s.done, ['count', 'closedShort', 'days']) || !ok(s.late, ['count'])) return null
   if (!(s.late.oldestDays === null || whole(s.late.oldestDays))) return null
-  if (!ok(s.problems, ['open', 'unpriced']) || !Array.isArray(s.problems.atStake)) return null
-  if (!s.problems.atStake.every(m => typeof m?.currencyCode === 'string' && whole(m.cents))) return null
+  if (!ok(s.problems, ['open', 'unpriced'])) return null
+  const { atStake } = s.problems
+  if (atStake !== undefined && !(Array.isArray(atStake) && atStake.every(m => typeof m?.currencyCode === 'string' && whole(m.cents)))) return null
   const lateUrgent = (body as { lateUrgent?: unknown }).lateUrgent
   return { ...s, lateUrgent: whole(lateUrgent) ? lateUrgent : null }
 }
@@ -95,6 +97,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /** "€1,231 at stake" (biggest currency first, € whole); "+ 2 not priced" when some problems have no amount. */
 export function atStakeWords(p: InboundStripBody['problems']): string | undefined {
   if (p.open === 0) return undefined
+  if (!p.atStake) return 'value hidden'
   const money = p.atStake.filter(m => m.cents > 0).map(m => centsWords(m.cents, m.currencyCode, { decimals: 'whole' }))
   if (money.length === 0) return p.unpriced ? `${p.unpriced} not priced` : undefined
   return `${money.join(' + ')} at stake`

@@ -586,9 +586,10 @@ describe('the bell: a send started by hand tells the person who pressed', () => 
   const notices = (planRowId: string) => inside(() => db().notification.findMany({ where: { entityType: 'FbaInboundPlanV2', entityId: planRowId }, orderBy: { createdAt: 'asc' } }))
   /** The holds "Get Amazon's price" makes: their stock movement keeps who pressed. */
   const pressedBy = (planRowId: string, actor: string) => inside(async () => {
+    await db().stockLocation.upsert({ where: { id: 'loc-holds' }, create: { id: 'loc-holds', type: 'WAREHOUSE', code: 'HOLDS', name: 'Holds' }, update: {} })
     for (const line of await db().fbaInboundPlanLine.findMany({ where: { planRowId } })) {
       const reservationId = `hold-${line.id}`
-      await db().stockMovement.create({ data: { productId: line.productId, change: 0, balanceAfter: 0, reason: 'RESERVATION_CREATED', referenceType: 'StockReservation', referenceId: reservationId, reservationId, actor } })
+      await db().stockMovement.create({ data: { productId: line.productId, locationId: 'loc-holds', change: 0, balanceAfter: 0, reason: 'RESERVATION_CREATED', referenceType: 'StockReservation', referenceId: reservationId, reservationId, actor } })
       await db().fbaInboundPlanLine.update({ where: { id: line.id }, data: { reservationId } })
     }
   })

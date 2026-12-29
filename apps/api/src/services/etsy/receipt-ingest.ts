@@ -11,6 +11,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { normalizeEtsyReceipt, type EtsyReceiptBinding, type EtsyReceiptRefusal } from './receipt-normalizer.js'
 import { writeEtsyReceipt, type EtsyReceiptWrite, type EtsyWriteOutcome } from './order-writer.js'
+import { noteNotTaken, reasonOf, settleNotTaken } from '../orders/not-taken/store.js'
 
 // The switch lives in its own small file: the Etsy stock writer asks it too (a stock write needs order import on).
 export { ETSY_ORDER_INGEST_FLAG, etsyOrderIngestEnabled } from './order-ingest-switch.js'
@@ -110,10 +111,18 @@ export async function ingestEtsyReceipt(args: {
     const refusal = (normalized as Extract<typeof normalized, { ok: false }>).refusal
     const identity = receiptIdentity(args.raw)
     await recordEtsyRefusal({ connectionId: args.connectionId, receiptId: args.expectedReceiptId ?? identity.receiptId, receiptVersion: identity.updatedAt === null ? 'unknown' : String(identity.updatedAt), source: args.source, refusal })
+    // For people: Orders › Needs you and one notice. The ledger above keeps every refused version; nobody reads it.
+    await noteNotTaken({ channel: 'ETSY', connectionId: args.connectionId, channelOrderId: args.expectedReceiptId ?? (identity.receiptId === 'unknown' ? null : identity.receiptId), reason: { code: refusal.code, words: refusal.message } })
     return { kind: 'receipt_refused', refusal }
   }
   const receipt = (normalized as Extract<typeof normalized, { ok: true }>).receipt
-  return writeEtsyReceipt({ connectionId: args.connectionId, receipt, source: args.source, deliveredEvent: args.deliveredEvent, ...(args.locationId !== undefined ? { locationId: args.locationId } : {}) })
+  let outcome: EtsyWriteOutcome
+  try { outcome = await writeEtsyReceipt({ connectionId: args.connectionId, receipt, source: args.source, deliveredEvent: args.deliveredEvent, ...(args.locationId !== undefined ? { locationId: args.locationId } : {}) }) } catch (error) {
+    await noteNotTaken({ channel: 'ETSY', connectionId: args.connectionId, channelOrderId: receipt.receiptId, reason: reasonOf(error) })
+    throw error
+  }
+  if (outcome.kind === 'written' || outcome.kind === 'stale') await settleNotTaken('ETSY', receipt.receiptId)
+  return outcome
 }
 
 // ── E6 — freshness ────────────────────────────────────────────────────────────────────────────

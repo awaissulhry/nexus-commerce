@@ -1017,7 +1017,7 @@ const applyAdsPlaybook: AgentTool = {
         before: { op, playbookId: p.playbook.id, state: p.playbook.state, slots: p.campaigns.map((c) => ({ slot: c.slot, campaignId: c.campaignId, allowlist: c.allowlist, bids: c.bids.does })) },
         after: { op, playbookId: p.playbook.id, market: p.market, productId: p.product.productId, slots: out.done.filter((slot) => p.campaigns.some((c) => c.slot === slot)), state: out.state, ...(a.slots?.length ? {} : { whole: true }) },
       }
-      if (!moved && out.failed.length) return { ok: false, error: `Not ${op === 'start' ? 'started' : 'stopped'}: ${out.failed.map((f) => `${f.slot}: ${f.why}`).join('; ')}`, data, change }
+      if (!moved && out.failed.length) return { ok: false, error: `Not ${op === 'start' ? 'started' : 'stopped'}: ${out.failed.map((f) => `${f.slot}: ${f.why}`).join('; ')}`, data }
       return { ok: true, data, change }
     }
 

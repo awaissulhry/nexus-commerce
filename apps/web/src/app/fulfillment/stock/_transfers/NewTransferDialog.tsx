@@ -65,6 +65,9 @@ export function NewTransferDialog({ warehouses, start, heldReason, onClose, onDo
   const [searchWords, setSearchWords] = useState<string | null>(null)
   const [busy, setBusy] = useState<'draft' | 'ready' | null>(null)
   const [refusal, setRefusal] = useState<string | null>(null)
+  // Escape, the cross or Cancel with lines on the list asks once: scanned lines are work.
+  const [leaving, setLeaving] = useState(false)
+  const close = () => { if (busy) return; if (leaving || form.lines.length === (start?.lines?.length ?? 0)) onClose(); else setLeaving(true) }
   const searchRef = useRef<HTMLInputElement | null>(null)
 
   const source = warehouses.find((w) => w.id === form.from)
@@ -84,6 +87,7 @@ export function NewTransferDialog({ warehouses, start, heldReason, onClose, onDo
   }, [query])
 
   const add = (p: PickProduct) => {
+    setLeaving(false)
     setForm((f) => ({ ...f, lines: addLine(f.lines, p) }))
     setQuery('')
     setPicks(null)
@@ -130,18 +134,22 @@ export function NewTransferDialog({ warehouses, start, heldReason, onClose, onDo
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={close}
       size="xl"
       title="New transfer"
       subtitle={`Draft first. Mark ready reserves the units at ${sourceCode} so no order takes them.`}
       footer={<>
-        <Button touch={narrow} onClick={onClose}>Cancel</Button>
+        <Button touch={narrow} onClick={close}>Cancel</Button>
         <Button touch={narrow} heldReason={held ?? saveReason} onClick={() => void save(false)}><Save size={14} aria-hidden /> Save draft</Button>
         <Button touch={narrow} variant="primary" heldReason={held ?? readyReason} onClick={() => void save(true)}><Lock size={14} aria-hidden /> Save and mark ready</Button>
       </>}
     >
       <form className={s.form} onSubmit={(e) => e.preventDefault()}>
         {refusal && <Banner tone="danger" title={refusal} onDismiss={() => setRefusal(null)} />}
+        {leaving && (
+          <Banner tone="warning" title="Close without saving it? The products on the list are lost."
+            action={<><Button size="sm" onClick={() => setLeaving(false)}>Keep editing</Button> <Button size="sm" variant="danger" onClick={onClose}>Close</Button></>} />
+        )}
         <div className={s.pair}>
           <Field label="From">
             <Select touch={narrow} value={form.from} onChange={(e) => {

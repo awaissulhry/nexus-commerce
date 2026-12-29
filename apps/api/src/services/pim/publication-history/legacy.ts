@@ -5,6 +5,7 @@
  * None of these sources records an account or the person who sent a run (only the Amazon photo review records its
  * person and account). A filter on something a source does not record returns no rows from it — never every row.
  */
+import { variationBag } from '../shared-variation-values.js'
 import { Prisma } from '@prisma/client'
 import type { HistoryCounts, HistoryProductResult, HistoryState } from '@nexus/shared/publication-history'
 import type { StudioChannelIssue } from '@nexus/shared/studio-publication'
@@ -75,8 +76,8 @@ export interface SkuProduct {
 export async function productsBySku(skus: string[]): Promise<Map<string, SkuProduct>> {
   const wanted = [...new Set(skus.filter(Boolean))]
   if (!wanted.length) return new Map()
-  const products = await prisma.product.findMany({ where: { sku: { in: wanted } }, select: { id: true, sku: true, parentId: true, variantAttributes: true } })
-  return new Map(products.map(p => [p.sku, { productId: p.id, variationLabel: p.parentId ? variationLabel(p.variantAttributes) : null }]))
+  const products = await prisma.product.findMany({ where: { sku: { in: wanted } }, select: { id: true, sku: true, parentId: true, variantAttributes: true, categoryAttributes: true } })
+  return new Map(products.map(p => [p.sku, { productId: p.id, variationLabel: p.parentId ? variationLabel(variationBag(p)) : null }]))
 }
 
 /** Failed first, then not sent, unknown, waiting, then the rest; each group by SKU (the order the studio uses). */

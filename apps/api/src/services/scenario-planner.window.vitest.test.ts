@@ -16,6 +16,36 @@ const rec = (over: Partial<BaselineRec> = {}): BaselineRec => ({
   daysOfStockLeft: 20, effectiveStock: 40, ...over,
 })
 
+describe('SUPPLIER_SWAP', () => {
+  it('🔴 a percent only where a cost is known today: never "+Infinity% cost"', () => {
+    const note = (unitCostCents: number) => planScenario({ kind: 'SUPPLIER_SWAP', params: { targetSupplierId: 'sup-b' }, baseline: [rec({ unitCostCents })], targetSupplierCostBySku: new Map([['JKT-1', 1500]]), today }).recommendations[0].note
+    expect([note(0), note(1000), note(2000)]).toEqual(['no cost known today', '+50% cost', '-25% cost'])
+  })
+})
+
+describe('a cost that nobody knows', () => {
+  const plain = rec({ id: 'known' }), blind = rec({ id: 'blind', sku: 'JKT-2', unitCostCents: null }), zero = rec({ id: 'zero', sku: 'JKT-3', unitCostCents: 0 })
+  const rows = (out: ReturnType<typeof planScenario>) => out.recommendations.map((r) => [r.id, r.baselineCostCents, r.scenarioCostCents, r.deltaCostCents])
+  it('🔴 is not 0: the row says "not known" (null), and the sum says how many rows are missing in it', () => {
+    const out = planScenario({ kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 100 }, baseline: [plain, blind, zero], today })
+    expect(rows(out)).toEqual([['known', 10_000, 84_000, 74_000], ['blind', null, null, null], ['zero', null, null, null]])
+    expect(out.summary).toMatchObject({ recsAffected: 3, totalUnitsDelta: 222, totalCostDeltaCents: 74_000, costNotKnown: 2 })
+    expect(out.warnings).toEqual(['The cost of 2 SKUs is not known, so they are not in the cost of this what-if.'])
+  })
+  it('all known: nothing is said; the same pieces cost the same, known or not', () => {
+    expect(planScenario({ kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 100 }, baseline: [plain], today })).toMatchObject({ summary: { costNotKnown: 0 }, warnings: [] })
+    expect(rows(planScenario({ kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 0 }, baseline: [rec({ id: 'blind', unitCostCents: null, reorderQuantity: 90 })], today }))).toEqual([['blind', null, null, 0]])
+    expect(rows(planScenario({ kind: 'LEAD_TIME_DISRUPTION', params: { extraDays: 60 }, baseline: [rec({ id: 'blind', unitCostCents: null })], today }))).toEqual([['blind', null, null, null]])
+  })
+  it('another supplier: his price is known and ours is not, or the other way round', () => {
+    const swap = (unitCostCents: number | null, target?: number) => planScenario({ kind: 'SUPPLIER_SWAP', params: { targetSupplierId: 'sup-b' }, baseline: [rec({ id: 'r', unitCostCents })], targetSupplierCostBySku: new Map(target ? [['JKT-1', target]] : []), today })
+    expect(rows(swap(null, 1500))).toEqual([['r', null, 15_000, null]])
+    expect(swap(null, 1500).summary).toMatchObject({ recsAffected: 1, totalCostDeltaCents: 0, costNotKnown: 1 })
+    expect(rows(swap(1000))).toEqual([['r', 10_000, null, null]])
+    expect(swap(1000).summary).toMatchObject({ recsAffected: 0, costNotKnown: 1 })
+  })
+})
+
 describe('PROMOTIONAL_UPLIFT', () => {
   it('no dates: the whole planning window is lifted (old behaviour)', () => {
     const out = planScenario({ kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 100 }, baseline: [rec()], today })

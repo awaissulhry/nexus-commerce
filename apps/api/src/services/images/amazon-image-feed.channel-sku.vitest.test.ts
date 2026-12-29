@@ -88,6 +88,13 @@ describe('the image feed names each listing\'s seller SKU', () => {
     expect(out.skippedNoAsin).toEqual([])
   }))
 
+  it('an empty list of variations sends no photo, never those of all', () => scoped(async () => {
+    const f = await family('IMGE', [{ size: 'S' }, { size: 'M' }])
+    expect(await submitAmazonImageFeed({ productId: f.root, marketplace: 'IT', mode: 'additive', variantIds: [] })).toMatchObject({ feedId: null, skus: [] })
+    expect(fixture.submit).not.toHaveBeenCalled()
+    expect((await submitAmazonImageFeed({ productId: f.root, marketplace: 'IT', mode: 'additive', variantIds: [f.ids.M] })).skus).toEqual(['IMGE-M'])
+  }))
+
   it('every variation in conflict → nothing is sent, and the job row says why', () => scoped(async () => {
     const f = await family('IMGD', [{ size: 'S', listing: { platformAttributes: { sellerSku: 'D-1' }, flatFileSnapshot: { item_sku: 'D-2' } } }])
     const out = await submitAmazonImageFeed({ productId: f.root, marketplace: 'IT', mode: 'additive' })

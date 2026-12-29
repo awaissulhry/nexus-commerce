@@ -20,7 +20,7 @@
  * Transfer stock to move units between bins.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Boxes, Pencil, Plus, RefreshCw, Search } from 'lucide-react'
+import { Boxes, Pencil, Plus, Printer, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
 import { Banner, EmptyState, Tabs, useNarrow, useToast } from '@/design-system/components'
@@ -35,7 +35,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../_area/pageRouter'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { needsPermission } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
@@ -50,6 +50,7 @@ import { LiveNote } from '../_overview/OverviewHeader'
 import { newRun } from '../_overview/bulkApi'
 import { LOCATIONS_URL, SHOPIFY_URL, WAREHOUSES_URL, discoverShopify, patchBin, readBins, readUnbinned, switchOffBin, switchShopify } from './locationsApi'
 import { BIN_COLUMNS, LOCATIONS_DEFAULT_COLDEF, LOCATION_COLUMNS, SHOPIFY_COLUMNS, columnSpecs, type LocationsGridContext } from './locationsColumns'
+import { BinLabelsDialog } from './BinLabels'
 import { BinDialog, LocationDialog, MoveUnitsDialog, ShopifyOffDialog } from './LocationsDialogs'
 import {
   ACTIVE_CHOICES, ACTIVE_WORDS, LIST_TYPES, LOCATIONS_VIEWS, TYPE_WORDS, VIEW_WORDS, binCover, binRows, binWarehouses, clearedLocations,
@@ -139,9 +140,10 @@ type Pending =
   | { kind: 'shopifyOff'; row: ShopifyRow }
   | { kind: 'bin'; row: BinRow | null }
   | { kind: 'move'; row: BinRow }
+  | { kind: 'labels'; rows: readonly BinRow[] }
 
 export function LocationsScreen() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()
@@ -169,7 +171,7 @@ export function LocationsScreen() {
   // ── Reads ──
   const locations = useAreaLive<{ locations: ApiLocation[] }>({ url: canView ? LOCATIONS_URL : null, stream: 'none', invalidationTypes: INVALIDATE })
   const warehouses = useAreaLive<{ items: ApiWarehouse[] }>({ url: canView ? WAREHOUSES_URL : null, stream: 'none', intervalMs: 120_000 })
-  const shopify = useAreaLive<{ locations: ApiShopifyLocation[] }>({ url: canView ? SHOPIFY_URL : null, stream: 'none', intervalMs: view === 'shopify' ? 30_000 : 120_000 })
+  const shopify = useAreaLive<{ locations: ApiShopifyLocation[]; discoverHeld?: string | null }>({ url: canView ? SHOPIFY_URL : null, stream: 'none', intervalMs: view === 'shopify' ? 30_000 : 120_000 })
   const apiLocations = locations.data?.locations ?? null
   const warehouseList = warehouses.data?.items ?? (warehouses.readFailed ? [] : null)
   const baseRows = useMemo(() => (apiLocations && warehouseList ? locationRows(apiLocations, warehouseList, null) : null), [apiLocations, warehouseList])
@@ -243,6 +245,7 @@ export function LocationsScreen() {
     onBinEdit: (row) => setPending({ kind: 'bin', row }),
     onBinSwitch: (row, on) => void runBinSwitch(row, on),
     onBinMove: (row) => setPending({ kind: 'move', row }),
+    onBinLabel: (row) => setPending({ kind: 'labels', rows: [row] }),
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   const apiRef = useRef<GridApi<unknown> | null>(null)
@@ -357,7 +360,7 @@ export function LocationsScreen() {
           <h2 className={s.cardTitle} id="shopify-title">Shopify locations</h2>
           <p className={s.pageNote}>Discover is safe to run again: it only adds what is new.</p>
         </div>
-        <Button size="sm" touch={phone} heldReason={held ?? (running === 'discover' ? 'Discovering…' : null)} onClick={() => void runDiscover()}><RefreshCw size={14} aria-hidden /> Discover</Button>
+        <Button size="sm" touch={phone} heldReason={held ?? shopify.data?.discoverHeld ?? null} onClick={() => void runDiscover()}><RefreshCw size={14} aria-hidden /> Discover</Button>
       </div>
       {discovered && (
         <Banner tone={discovered.tone} title={discovered.title} onDismiss={() => setDiscover(null)}>
@@ -367,14 +370,15 @@ export function LocationsScreen() {
       {shopify.readFailed
         ? <ReadError thing="the Shopify locations" error={shopify.error ?? READ_WORDS} shown={false} onRetry={shopify.refresh} reading={shopify.loading} />
         : !shopRows ? <GridLoadingOverlay rows={2} />
-          : shopRows.length === 0 ? <GridNoRowsOverlay title="No Shopify locations yet" message="Discover reads them from the connected Shopify store." />
+          : shopRows.length === 0 ? <GridNoRowsOverlay title="No Shopify locations yet" message={shopify.data?.discoverHeld ?? 'Discover reads them from the connected Shopify store.'} />
             : phone
               ? <GridCardList<ShopifyRow> touch className={s.phoneList} label="Shopify locations" rows={shopRows} rowId={(r) => r.id} linkAs={Link}
-                  columns={[{ colId: 'name', headerName: 'Location' }, { colId: 'mirror', headerName: 'Mirror' }, { colId: 'units', headerName: 'Units' }, { colId: 'switch', headerName: '' }]}
+                  columns={[{ colId: 'name', headerName: 'Location' }, { colId: 'mirror', headerName: 'Mirror' }, { colId: 'units', headerName: 'Units' }, { colId: 'looked', headerName: 'From Shopify' }, { colId: 'switch', headerName: '' }]}
                   fields={{
                     name: { role: 'title', draw: (r) => r.name },
                     mirror: { role: 'aside', draw: (r) => <Tag tone={r.isActive ? 'success' : 'neutral'}>{r.isActive ? 'On' : 'Off'}</Tag> },
                     units: { role: 'field', label: 'Units', draw: (r) => `${r.units.toLocaleString('en-GB')} · ${r.skus} SKUs` },
+                    looked: { role: 'subtitle', draw: (r) => r.reported },
                     switch: { role: 'footer', draw: (r) => <Button touch block heldReason={held} onClick={() => ctxRef.current.onShopifySwitch(r, !r.isActive)}>{r.isActive ? 'Switch off' : 'Switch on'}</Button> },
                   }} />
               : <div className={s.cardGrid}><NexusGrid<ShopifyRow> domLayout="autoHeight" rows="two-line" density="compact" rowData={shopRows} getRowId={ROW_ID} columnDefs={SHOPIFY_COLUMNS} defaultColDef={LOCATIONS_DEFAULT_COLDEF} context={context} suppressCellFocus={false} onGridReady={onOtherGrid as never} /></div>}
@@ -383,6 +387,8 @@ export function LocationsScreen() {
   )
 
   // ── Bins card ──
+  // Every active bin the search shows, on all its pages.
+  const labelled = (binList ?? []).filter((b) => b.isActive)
   const cover = binHome && homeBins ? binCover(binHome.onHand, homeBins) : null
   const otherBins = binHomes.filter((r) => r.id !== binHome?.id).map((r) => `${bins.data?.get(r.id)?.filter((b) => b.isActive).length ?? 0} at ${r.code}`)
   const binsCard = (
@@ -402,6 +408,7 @@ export function LocationsScreen() {
             </Select>
             <span className={s.grow}>{searchInput(phone)}</span>
             <span className={s.spacer} />
+            <Button size="sm" touch={phone} heldReason={!binList ? 'Reading the bins…' : labelled.length ? null : 'No active bin is shown.'} onClick={() => setPending({ kind: 'labels', rows: labelled })}><Printer size={14} aria-hidden /> Print labels…</Button>
             <Button size="sm" touch={phone} variant="primary" heldReason={held ?? (binHome ? null : 'Pick a warehouse.')} onClick={() => setPending({ kind: 'bin', row: null })}><Plus size={14} aria-hidden /> New bin</Button>
           </div>
           {bins.error && !homeBins
@@ -419,6 +426,7 @@ export function LocationsScreen() {
                         units: { role: 'field', label: 'Units', draw: (r) => `${r.units.toLocaleString('en-GB')} · ${r.skus} SKUs` },
                         acts: { role: 'footer', draw: (r) => <span className={s.cardButtons}>
                           <Button touch heldReason={held} onClick={() => setPending({ kind: 'bin', row: r })}><Pencil size={15} aria-hidden /> Edit</Button>
+                          <Button touch aria-label={`Print the label of bin ${r.code}`} onClick={() => setPending({ kind: 'labels', rows: [r] })}><Printer size={15} aria-hidden /> Label…</Button>
                           {r.isActive
                             ? <Button touch heldReason={moveHeldWords ?? (r.units > 0 ? null : 'This bin is empty.')} onClick={() => setPending({ kind: 'move', row: r })}>Move units…</Button>
                             : <Button touch heldReason={held} onClick={() => void runBinSwitch(r, true)}>Switch on</Button>}
@@ -464,12 +472,15 @@ export function LocationsScreen() {
           ? <BinDialog row={pending.row} location={binLocation} onClose={() => setPending(null)} onDone={done} />
           : pending.kind === 'move' && binLocation && homeBins
             ? <MoveUnitsDialog from={pending.row} bins={homeBins} location={binLocation} onClose={() => setPending(null)} onDone={done} />
-            : null
+            : pending.kind === 'labels' && binLocation
+              ? <BinLabelsDialog title={pending.rows.length === 1 ? 'Print a bin label' : 'Print bin labels'} bins={pending.rows.map((b) => ({ id: b.id, code: b.code, zone: b.zone, name: b.name, warehouse: binLocation.code }))} onClose={() => setPending(null)} />
+              : null
   )
 
   // ── Header ──
-  const newButton = (block?: boolean) => (
-    <Button size={block ? undefined : 'sm'} touch={block} block={block} variant="primary" heldReason={writeHeld} onClick={() => setPending({ kind: 'location', row: null })}>
+  // On the phone the bar makes it as wide as the page; `block` would put its words to the left.
+  const newButton = (touch?: boolean) => (
+    <Button size={touch ? undefined : 'sm'} touch={touch} variant="primary" heldReason={writeHeld} onClick={() => setPending({ kind: 'location', row: null })}>
       <Plus size={14} aria-hidden /> New location
     </Button>
   )

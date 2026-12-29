@@ -23,6 +23,8 @@ import {
 } from '@nexus/shared/ads-bulksheet'
 import { createWriter, widthFor, type RowCell, type SheetColumnSpec } from './spreadsheet-adapter.js'
 import { coerceCell, SP_SHEET } from './build-workbook.js'
+import { BID_MEMORY_SELECT, normalBidCents, normalDefaultBidCents } from '../normal-bid.js'
+import { neverSent } from '../press-record.js'
 
 export const STATUS_HEADER = '_status'
 export const ERRORS_HEADER = '_errors'
@@ -30,7 +32,7 @@ export const APPLIED_AT_HEADER = '_applied_at'
 export const ERRORS_SHEET = 'Errors'
 
 /** What the operator sees in `_status`. */
-type RowStatus = 'ok' | 'error' | 'skipped' | 'unchanged'
+type RowStatus = 'ok' | 'error' | 'skipped' | 'unchanged' | 'not sent'
 
 interface StagedParsed {
   entity: string | null
@@ -88,8 +90,8 @@ export async function buildAnnotatedWorkbook(prisma: PrismaClient, jobId: string
   const [camps, ags, tgts] = appliedIds.length
     ? await Promise.all([
         prisma.campaign.findMany({ where: { id: { in: appliedIds } }, select: { id: true, name: true, status: true, dailyBudget: true, biddingStrategy: true, portfolioId: true } }),
-        prisma.adGroup.findMany({ where: { id: { in: appliedIds } }, select: { id: true, name: true, status: true, defaultBidCents: true } }),
-        prisma.adTarget.findMany({ where: { id: { in: appliedIds } }, select: { id: true, status: true, bidCents: true } }),
+        prisma.adGroup.findMany({ where: { id: { in: appliedIds } }, select: { id: true, name: true, status: true, defaultBidCents: true, ...BID_MEMORY_SELECT } }),
+        prisma.adTarget.findMany({ where: { id: { in: appliedIds } }, select: { id: true, status: true, bidCents: true, ...BID_MEMORY_SELECT } }),
       ])
     : [[], [], []]
   const campById = new Map(camps.map((c) => [c.id, c]))
@@ -119,14 +121,14 @@ export async function buildAnnotatedWorkbook(prisma: PrismaClient, jobId: string
       return computeBaseline(entity, (h) => ({
         State: (a.status ?? '').toLowerCase(),
         'Ad group name': a.name,
-        'Ad Group Default Bid': a.defaultBidCents / 100,
+        'Ad Group Default Bid': normalDefaultBidCents(a) / 100,
       } as Record<string, unknown>)[h])
     }
     const t = tgtById.get(targetId)
     if (t) {
       return computeBaseline(entity, (h) => ({
         State: (t.status ?? '').toLowerCase(),
-        Bid: t.bidCents / 100,
+        Bid: normalBidCents(t) / 100,
       } as Record<string, unknown>)[h])
     }
     return undefined
@@ -137,7 +139,7 @@ export async function buildAnnotatedWorkbook(prisma: PrismaClient, jobId: string
     ...COLUMNS.map((c) => ({ header: c.header, type: c.type })),
     { header: ROW_KEY_HEADER, type: 'text' as const, hidden: true },
     { header: BASELINE_HEADER, type: 'text' as const, hidden: true },
-    { header: STATUS_HEADER, type: 'text' as const, headerNote: 'ok = applied · error = fix and re-upload · skipped = nothing to do · unchanged = already matches' },
+    { header: STATUS_HEADER, type: 'text' as const, headerNote: 'ok = applied · error = fix and re-upload · skipped = nothing to do · unchanged = already matches · not sent = nothing is wrong with it, send the file again' },
     { header: ERRORS_HEADER, type: 'text' as const, headerNote: 'What went wrong on this row, and what to do about it.' },
     { header: APPLIED_AT_HEADER, type: 'text' as const },
   ]
@@ -155,15 +157,17 @@ export async function buildAnnotatedWorkbook(prisma: PrismaClient, jobId: string
   })
 
   const familyCounts = new Map<string, { count: number; fix: string; example: string }>()
+  const begun = !['PROCESSING', 'PENDING_PREVIEW', 'FAILED'].includes(job.status)
   let errors = 0
   let ok = 0
 
   for (const r of staged) {
     const p = (r.parsedValues ?? {}) as unknown as StagedParsed
     const v = p.values ?? {}
+    // It asks for something, the file was sent, and it had no turn (the sending was stopped, or it waits for a yes): not a mistake, and not "unchanged".
     const status: RowStatus = r.status === 'SUCCESS' ? 'ok'
-      : r.status === 'FAILED' ? 'error'
-      : r.status === 'SKIPPED' ? 'skipped' : 'unchanged'
+      : r.status === 'FAILED' ? (neverSent(r.errorMessage) ? 'not sent' : 'error')
+      : r.status === 'SKIPPED' ? 'skipped' : begun && p.operation ? 'not sent' : 'unchanged'
     if (status === 'error') errors++
     if (status === 'ok') ok++
 

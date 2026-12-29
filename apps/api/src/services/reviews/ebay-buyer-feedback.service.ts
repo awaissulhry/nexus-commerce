@@ -24,7 +24,7 @@ import {
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { UserPrincipal } from '../agents/call-tool.js'
-import { tryResolveConnection } from '../connection-resolver.service.js'
+import { isOwnConnection, listActiveConnections } from '../connection-resolver.service.js'
 import { matchEbayOrderLines } from './adapters/ebay-feedback.adapter.js'
 import { readItemsAwaitingFeedback, type AwaitingLine, type RestDeps } from './adapters/ebay-feedback-rest.adapter.js'
 import { ACTIVE_RETURN_STATUSES } from './review-request.service.js'
@@ -48,12 +48,22 @@ export class BuyerFeedbackInputError extends Error {
  * throws for eBay's sake: eBay off, no account or a refused read comes back as a note.
  */
 export async function refreshEbayBuyerFeedback(deps: RestDeps = {}, now = new Date()): Promise<{ note?: string; lines: number }> {
-  const connection = await tryResolveConnection({ channel: 'EBAY', primary: true })
-  if (!connection) return { note: 'no active eBay connection', lines: 0 }
-  const read = await readItemsAwaitingFeedback(connection.id, deps)
-  if (!read.ok) return { note: (read as Extract<typeof read, { ok: false }>).words, lines: 0 }
-  await storeAwaitingLines(connection.id, read.lines, read.complete, now)
-  return { lines: read.lines.length }
+  // Every eBay account of this business. Only the first one was read before: the buyers of a second shop never stood in the list.
+  const accounts = (await listActiveConnections('EBAY')).filter(isOwnConnection)
+  if (accounts.length === 0) return { note: 'no active eBay connection', lines: 0 }
+  const notes: string[] = []
+  let lines = 0
+  for (const account of accounts) {
+    const read = await readItemsAwaitingFeedback(account.id, deps)
+    if (!read.ok) {
+      const { words } = read as Extract<typeof read, { ok: false }>
+      notes.push(accounts.length > 1 ? `${account.displayName ?? account.ebayStoreName ?? 'an eBay account'}: ${words}` : words)
+      continue
+    }
+    await storeAwaitingLines(account.id, read.lines, read.complete, now)
+    lines += read.lines.length
+  }
+  return { ...(notes.length ? { note: notes.join(' ') } : {}), lines }
 }
 
 /** Stores one read of eBay's list for one account (exported for tests). */

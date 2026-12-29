@@ -13,15 +13,16 @@
  * Conditions schema (all optional; missing = "don't filter"):
  *   channel, marketplace, destinationCountry, weightGramsMin/Max,
  *   orderTotalCentsMin/Max, itemCountMin/Max, isPrime, hasHazmat,
- *   skuMatch
+ *   skuMatch, orderTags (ids of Tag: the order has any of them)
  *
  * Actions schema (all optional; missing = "don't override"):
  *   preferCarrierCode, preferServiceCode, requireSignature,
  *   requireInsurance, insuranceCents, packagingId, holdForReview,
- *   addLabel
+ *   addLabel, useExtras
  *
- * Caller: bulk-create-shipments. The context is built from
- * Order + items; the returned actions override the shipment defaults
+ * Callers: bulk-create-shipments, a new address (ship-to-edit) and the re-run on open
+ * shipments (rerun.service.ts). The context is built in one place (order-facts.ts
+ * loadRuleContexts); the returned actions override the shipment defaults
  * (carrier, service) before the row is created.
  *
  * Bumps ShippingRule.lastFiredAt + triggerCount on a match — best-
@@ -41,6 +42,8 @@ export interface RuleOrderContext {
   isPrime: boolean | null
   hasHazmat: boolean
   skus: string[]
+  /** The tags of the order (Tag ids). Left out = not read: a rule that asks for a tag does not match. */
+  tagIds?: string[]
 }
 
 export interface RuleConditions {
@@ -56,6 +59,8 @@ export interface RuleConditions {
   isPrime?: boolean
   hasHazmat?: boolean
   skuMatch?: { mode: 'any' | 'all'; skus: string[] }
+  /** Tag ids: the order has at least one of them. A tag that is deleted since matches no order. */
+  orderTags?: string[]
 }
 
 export interface RuleActions {
@@ -67,6 +72,8 @@ export interface RuleActions {
   packagingId?: string
   holdForReview?: boolean
   addLabel?: string
+  /** A person switched the outputs beside carrier, service and hold on for this rule (fulfillment/label-extras.ts). Absent = only saved. */
+  useExtras?: boolean
 }
 
 export interface AppliedRule {
@@ -107,7 +114,42 @@ export function matchConditions(c: RuleConditions, ctx: RuleOrderContext): boole
       if (!required.some((s) => ctxSet.has(s))) return false
     }
   }
+  if (c.orderTags?.length && !c.orderTags.some((id) => ctx.tagIds?.includes(id))) return false
   return true
+}
+
+/** A rule as the walk reads it. */
+export interface WalkRule { id: string; name: string; conditions: unknown; actions: unknown }
+
+/** The active rules in the order they are checked. */
+export const activeShippingRules = (): Promise<WalkRule[]> => prisma.shippingRule.findMany({
+  where: { isActive: true },
+  orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
+  select: { id: true, name: true, conditions: true, actions: true },
+})
+
+/** Pure: the first rule whose conditions match, with its actions; null = none does. */
+export function firstMatch(rules: readonly WalkRule[], ctx: RuleOrderContext): AppliedRule | null {
+  const rule = rules.find((r) => matchConditions((r.conditions ?? {}) as RuleConditions, ctx))
+  return rule ? { ruleId: rule.id, ruleName: rule.name, actions: (rule.actions ?? {}) as RuleActions } : null
+}
+
+/**
+ * The carrier and the service a new shipment gets: the rule's, or the default carrier with no service. A service without a
+ * carrier is ignored (the editor says so).
+ */
+export function serviceOfRule(applied: AppliedRule | null): { carrierCode: string; serviceCode: string | null } {
+  const carrierCode = applied?.actions.preferCarrierCode
+  return carrierCode ? { carrierCode, serviceCode: applied.actions.preferServiceCode ?? null } : { carrierCode: 'SENDCLOUD', serviceCode: null }
+}
+
+/** The rule's counter ("Matched 14 times"): never in the way of the shipment, so nobody waits for it. */
+export function countRuleMatch(ruleId: string, times = 1): void {
+  void prisma.shippingRule
+    .update({ where: { id: ruleId }, data: { lastFiredAt: new Date(), triggerCount: { increment: times } } })
+    .catch(() => {
+      /* don't break shipment-create on a counter blip */
+    })
 }
 
 /**
@@ -119,29 +161,9 @@ export function matchConditions(c: RuleConditions, ctx: RuleOrderContext): boole
 export async function applyShippingRules(
   ctx: RuleOrderContext,
 ): Promise<AppliedRule | null> {
-  const rules = await prisma.shippingRule.findMany({
-    where: { isActive: true },
-    orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
-    select: { id: true, name: true, conditions: true, actions: true },
-  })
-
-  for (const rule of rules) {
-    const conditions = (rule.conditions ?? {}) as RuleConditions
-    if (matchConditions(conditions, ctx)) {
-      const actions = (rule.actions ?? {}) as RuleActions
-      // Fire-and-forget counter bump.
-      void prisma.shippingRule
-        .update({
-          where: { id: rule.id },
-          data: { lastFiredAt: new Date(), triggerCount: { increment: 1 } },
-        })
-        .catch(() => {
-          /* don't break shipment-create on a counter blip */
-        })
-      return { ruleId: rule.id, ruleName: rule.name, actions }
-    }
-  }
-  return null
+  const applied = firstMatch(await activeShippingRules(), ctx)
+  if (applied) countRuleMatch(applied.ruleId)
+  return applied
 }
 
 export const __test = { matchConditions }

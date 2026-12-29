@@ -98,10 +98,10 @@ afterAll(async () => {
 })
 
 describe('08 S5 — the pricing read routes answer as before', () => {
-  it('GET /api/pricing-rules and /variation/:id: active rules by priority; a variation\'s active rules', async () => {
+  it('GET /api/pricing-rules and /variation/:id: the rules by priority, copied into the one table and OFF; a variation\'s rules', async () => {
     const { status, body } = await get('/api/pricing-rules')
     expect(status).toBe(200)
-    expect(body.map((r: Json) => [r.name, r.type, r.priority, r.minMarginPercent, r.parameters, r.isActive])).toEqual([['TEST match low', 'MATCH_LOW', 1, '15', { offset: 0.5 }, true]])
+    expect(body.map((r: Json) => [r.name, r.type, r.priority, r.minMarginPercent, r.parameters, r.isActive])).toEqual([['TEST match low', 'MATCH_LOW', 1, '15', { offset: 0.5 }, false], ['TEST idle', 'FIXED_PRICE', 2, null, {}, false]])
     expect(await get('/api/pricing-rules/variation/nope')).toEqual({ status: 200, body: [] })
   })
 
@@ -119,6 +119,16 @@ describe('08 S5 — the pricing read routes answer as before', () => {
     expect(body.active).toEqual([expect.objectContaining({ id: ids.event, name: 'TEST spring sale', priceActions: [expect.objectContaining({ action: 'PERCENT_OFF', value: '10' })] })])
     expect(body.upcoming.map((e: Json) => e.name)).toEqual(['TEST summer sale'])
     expect(body.ended.map((e: Json) => e.name)).toEqual(['TEST winter sale'])
+  })
+
+  it('GET /api/pricing/promotions: a promotion runs all of its last day, by the clock of the shop', async () => {
+    const day = (days: number) => new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() + days * DAY))}T00:00:00Z`)
+    const ends = async (endDate: Date) => { await inside(() => database.client.retailEvent.update({ where: { id: ids.event }, data: { endDate } })); return (await get('/api/pricing/promotions')).body.counts }
+    const was = (await inside(() => database.client.retailEvent.findUnique({ where: { id: ids.event } })))!.endDate
+    try {
+      expect(await ends(day(0))).toMatchObject({ active: 1, ended: 1 })
+      expect(await ends(day(-1))).toMatchObject({ active: 0, ended: 2 })
+    } finally { await ends(was) }
   })
 
   it('GET /api/pricing/price-history: events newest first, a series per channel and market; 400 without a product', async () => {
@@ -202,9 +212,9 @@ describe("08 S5 — Claude's pricing reads", () => {
     expect(out.data.scheduledPriceChanges).toEqual([{ id: ids.price, newPrice: 110, adjustPercent: null, at: expect.any(String), createdBy: 'test' }])
   })
 
-  it('pricing-rules: active rules with their products; nothing sent; the repricer switches; margins only for a person who may see them', async () => {
+  it('pricing-rules: the rules with on or off and their products; nothing sent; the repricer switches; margins only for a person who may see them', async () => {
     const out = await call('pricing-rules')
-    expect(out.data.rules).toEqual([expect.objectContaining({ name: 'TEST match low', type: 'MATCH_LOW', products: 1, skus: ['TEST-SKU-S5-JACKET'], minMarginPercent: 15 })])
+    expect(out.data.rules).toEqual([expect.objectContaining({ name: 'TEST match low', type: 'MATCH_LOW', isOn: false, products: 1, skus: ['TEST-SKU-S5-JACKET'], minMarginPercent: 15 }), expect.objectContaining({ name: 'TEST idle' })])
     expect(out.data.repricer).toMatchObject({ pricingCron: false, live: false, recentRuns: [expect.objectContaining({ runId: 'TEST-RUN-1' })] })
     expect(out.data.sendsNothing).toMatch(/nothing is sent/)
     expect((await call('pricing-rules', { productId: ids.gloves })).data.rules).toEqual([])
@@ -253,6 +263,33 @@ describe("08 S5 — Claude's pricing reads", () => {
     expect(hidden.data.breakdown).not.toHaveProperty('costPrice')
     expect(await call('price-explain', { productId: ids.jacket, channel: 'EBAY', marketplace: 'FR' })).toMatchObject({ ok: false, error: expect.stringContaining('No currency is configured') })
     expect(await call('price-explain', { productId: 'nope', channel: 'EBAY', marketplace: 'IT' })).toEqual({ ok: false, error: 'Product not found' })
+  })
+
+  it('🔴 the floor worked out from the cost: the page and Claude tell it only to a person who may see costs; a typed floor stays', async () => {
+    const db = database.client
+    // 31.17 × 1.1 = 34.287: the floor gives the cost away.
+    const jeans = await inside(() => db.product.create({ data: { sku: 'TEST-SKU-S5-JEANS', name: 'Test jeans', basePrice: '20.00', costPrice: '31.17', minPrice: '18.00' } as never }))
+    const page = async (rights: string[]) => {
+      const one = Fastify()
+      one.addHook('preHandler', (request, _reply, done) => { (request as Json).__rbacResolved = { isOwner: false, permissions: new Set(rights) }; withWorkspace(business, done) })
+      one.addHook('preSerialization', (await import('../../lib/auth/field-filter.js')).financialFilterHook)
+      await one.register((await import('../../routes/pricing.routes.js')).default, { prefix: '/api' })
+      const answer = await one.inject({ method: 'GET', url: '/api/pricing/explain?sku=TEST-SKU-S5-JEANS&channel=EBAY&marketplace=IT' })
+      await one.close()
+      expect(answer.statusCode, answer.body).toBe(200)
+      return answer
+    }
+    vi.stubEnv('NEXUS_RBAC_MODE', 'enforce')
+    try {
+      expect((await page(['pricing.view', 'financials.costs.view'])).json()).toMatchObject({ price: 34.29, constraints: { isClamped: true } })
+      const without = await page(['pricing.view'])
+      expect(without.json()).toMatchObject({ price: 20, constraints: { floor: 18, floorHidden: true, isClamped: false } })
+      expect(without.body).not.toMatch(/31\.17|34\.2/)
+      expect((await call('price-explain', { productId: jeans.id, channel: 'EBAY', marketplace: 'IT' })).data).toMatchObject({ price: 34.29, constraints: { isClamped: true } })
+      const claude = await call('price-explain', { productId: jeans.id, channel: 'EBAY', marketplace: 'IT' }, operator)
+      expect(claude.data).toMatchObject({ price: 20, constraints: { floor: 18, floorHidden: true, isClamped: false } })
+      expect(JSON.stringify(claude)).not.toMatch(/31\.17|34\.2/)
+    } finally { vi.unstubAllEnvs(); await inside(() => db.product.delete({ where: { id: jeans.id } })) }
   })
 
   it('two eBay accounts: price-explain takes the listing\'s own account, asks which one when the product is listed on both, and answers for the one named — never a crash', async () => {

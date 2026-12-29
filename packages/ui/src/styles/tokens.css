@@ -547,7 +547,7 @@
   --nds-font-weight-extrabold: 800;
 }
 
-.dark, .dark body:has(.nds-theme-responsive), .dark body .nds-theme-responsive {
+.dark, .dark body[data-nds-has-theme-responsive], .dark body .nds-theme-responsive {
   --nds-info-strong: var(--nds-text);
   --nds-tonal-bg: var(--nds-primary-soft);
   --nds-tonal-border: var(--nds-border-strong);

@@ -88,10 +88,10 @@ export function TryCard({ form, body, live, ruleId, tryTick }: Props) {
                   />}
             </Field>
           )}
-          {!needsSource(form.trigger) && !result && <p className={s.hint}>{triggerHeld(form.trigger) ?? 'Tries the rule as if it started now.'}</p>}
+          {!needsSource(form.trigger) && !result && <p className={s.hint}>{triggerHeld(form.trigger) ?? (form.trigger === 'bulk_jobs_failing' ? 'Tries the rule with the failed jobs of the last hour, also when there are few.' : 'Tries the rule as if it started now.')}</p>}
           {stale && <Banner tone="neutral">Ran before your changes — try it again to see the new result.</Banner>}
           {result?.error && <Banner tone="danger" title="Try it did not run">{result.error}</Banner>}
-          {result?.value && !result.value.matched && <p className={s.hint}>The rule does not match this {form.trigger === 'schedule_fired' ? 'schedule' : 'job'}: it would not run.</p>}
+          {result?.value && !result.value.matched && <p className={s.hint}>The rule does not match this {form.trigger === 'schedule_fired' ? 'schedule' : form.trigger === 'bulk_jobs_failing' ? 'hour' : 'job'}: it would not run.</p>}
           {result?.value?.matched && result.value.steps.map((step, i) => <StepResult key={i} step={step} index={i} after={tryAfterWords(form, live)} />)}
           {result?.value?.matched && result.value.steps.length === 0 && <p className={s.hint}>The rule matches and has no action.</p>}
         </div>

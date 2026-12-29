@@ -16,6 +16,8 @@ import Link from '@/lib/workspaces/Link'
 import { ArrowLeft, History, AlertTriangle } from 'lucide-react'
 import PageHeader from '@/components/layout/PageHeader'
 import { getBackendUrl } from '@/lib/backend-url'
+import { Button } from '@/design-system/primitives/Button'
+import { undoRun } from '../_components/LookWindow'
 
 interface ExecutionRow {
   id: string
@@ -43,6 +45,11 @@ const STATUS_TONE: Record<string, string> = {
   DEFERRED:
     'bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-300',
 }
+
+/** A real run of a text rule that kept the old texts, and nobody put them back yet. */
+const oldTexts = (exec: ExecutionRow) => !exec.dryRun && Array.isArray(exec.actionResults) && exec.actionResults.some((line) => Object.keys((line as { before?: object } | null)?.before ?? {}).length > 0)
+const putBack = (exec: ExecutionRow) => !!(exec.triggerData as { undoneAt?: string } | null)?.undoneAt
+const undoable = (exec: ExecutionRow) => oldTexts(exec) && !putBack(exec) && exec.status !== 'RUNNING'
 
 async function fetchExecutions(): Promise<{
   executions: ExecutionRow[]
@@ -74,6 +81,9 @@ export default function ExecutionHistoryPage() {
     executions: ExecutionRow[]
     error: string | null
   } | null>(null)
+  const [turn, setTurn] = useState(0)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [said, setSaid] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -83,7 +93,7 @@ export default function ExecutionHistoryPage() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [turn])
 
   if (!result) {
     return (
@@ -120,6 +130,7 @@ export default function ExecutionHistoryPage() {
         description="Every rule firing across the marketing-content domain. Last 200."
       />
 
+      {said && <p role="status">{said}</p>}
       {error && (
         <div
           role="alert"
@@ -191,7 +202,7 @@ export default function ExecutionHistoryPage() {
                       <span className="text-red-600 dark:text-red-400">
                         {exec.errorMessage}
                       </span>
-                    ) : (
+                    ) : undoable(exec) ? null : (
                       <code className="text-[10px]">
                         {Array.isArray(exec.actionResults) &&
                         exec.actionResults[0]
@@ -200,6 +211,10 @@ export default function ExecutionHistoryPage() {
                           : '—'}
                       </code>
                     )}
+                    {undoable(exec) && (
+                      <Button size="xs" heldReason={busy === exec.id ? 'Putting them back…' : null} onClick={() => { setBusy(exec.id); void undoRun(getBackendUrl(), exec.id).then((answer) => { setBusy(null); setSaid(answer.words); if (answer.good) setTurn((n) => n + 1) }) }}>Put the old texts back</Button>
+                    )}
+                    {putBack(exec) && <span>The old texts are back.</span>}
                   </td>
                 </tr>
               ))}

@@ -199,15 +199,26 @@ describe('capture — bids an engine holds at the floor', () => {
     expect(out.warnings).toContain('"TESTPROD | IT | PAT": 1 bid(s) held at the floor; read the bid held before the floor (by an unrecorded owner)')
   })
 
-  it('a floor with nothing remembered keeps the warning; a remembered bid without a floor is not read', () => {
+  it('a floor with nothing remembered keeps the warning; without a floor a leftover below the bid says nothing', () => {
     const atFloor = liveCampaign(NAME('Exact | Category'), [t.keyword('test jacket', 'EXACT', 2)], { dailyBudget: 5, floor: { by: 'automation:test-rank' } })
     atFloor.adGroups[0].defaultBidCents = 2
-    const notFloored = liveCampaign(NAME('Phrase | Category'), [{ ...t.keyword('test coat', 'PHRASE', 40), suppressedFromBidCents: 90 }], { dailyBudget: 5 })
+    const notFloored = liveCampaign(NAME('Phrase | Category'), [{ ...t.keyword('test coat', 'PHRASE', 40), suppressedFromBidCents: 30 }], { dailyBudget: 5 })
     const out = captureTemplate(input({ campaigns: [{ id: 'c1', source: atFloor }, { id: 'c2', source: notFloored }], schedules: [] }))
     expect(out.warnings.join('\n')).toMatch(/"TESTPROD \| IT \| Exact \| Category": every bid is at the floor/)
     expect(out.warnings.join('\n')).not.toMatch(/held before the floor/)
     expect(out.doc!.bids.ladder['exact-category']).toBe(1)
     expect(out.product.baseBidCents).toBe(40)
+  })
+
+  it('a stop that is over, its bids still on their way back, and an hour with bids of its own: the template is the one of a normal day', () => {
+    const day = captureTemplate(input())
+    const over = captureTemplate(input({ campaigns: floored(elevenCampaigns(), 'automation:test-cap').map(({ id, source }) => ({ id, source: { ...source, floor: null } })) }))
+    expect(over.doc).toEqual(day.doc)
+    expect(over.warnings).toContain('"TESTPROD | IT | Exact | Category": 3 bid(s) held at the floor; read the bid held before the floor (by a stop that is over, its bids still on their way back)')
+    const plus = (cents: number | null) => (cents == null ? null : Math.round(cents * 1.2))
+    const hour = captureTemplate(input({ campaigns: elevenCampaigns().map(({ id, source }) => ({ id, source: { ...source, adGroups: source.adGroups.map((g) => ({ ...g, defaultBidCents: plus(g.defaultBidCents), baseBidFromCents: g.defaultBidCents, targets: g.targets.map((x) => (x.isNegative ? x : { ...x, bidCents: plus(x.bidCents), baseBidFromCents: x.bidCents })) })) } })) }))
+    expect(hour.doc).toEqual(day.doc)
+    expect(hour.warnings.join('\n')).not.toMatch(/held at the floor/)
   })
 })
 

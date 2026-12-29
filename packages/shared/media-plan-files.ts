@@ -9,7 +9,8 @@ import type { MediaSetRef } from './media-plan.js'
 export interface FileNameContext {
   /** Values of the picture axis: the label shown, and every name they go by (code, labels per language, synonyms). */
   values: Array<{ key: string; label: string; names: string[] }>
-  skus: Array<{ productId: string; sku: string }>
+  /** `value`: the SKU's value of the picture axis, so the start all SKUs of one colour share names that colour. */
+  skus: Array<{ productId: string; sku: string; value?: string | null }>
 }
 export interface ParsedFileName {
   set: MediaSetRef
@@ -22,6 +23,8 @@ export interface ParsedFileName {
   base: string
   /** What decided the set, in words ("Nero in the name"), or why nothing did. */
   reason: string
+  /** False: the name says nothing (or two things), so `set` is only a default — a person must choose the place. */
+  certain: boolean
 }
 
 const LANGUAGE_WORDS: Record<string, string> = {
@@ -55,6 +58,21 @@ function containsRun(parts: string[], target: string): boolean {
   return false
 }
 
+/**
+ * The value whose SKUs alone start with the beginning of this file's name: `RV-STORM-BK_lining.jpg` is black when every SKU
+ * `RV-STORM-BK-…` is black. Two parts at least (one word could be anything), and never the start that all colours share.
+ */
+function valueBySkuStart(parts: string[], skus: FileNameContext['skus']): { value: string; start: string } | null {
+  for (let length = parts.length; length >= 2; length--) {
+    const start = parts.slice(0, length)
+    const holders = skus.filter(s => { const t = tokens(s.sku); return t.length > length && start.every((part, i) => t[i] === part) })
+    if (!holders.length) continue
+    const values = new Set(holders.map(s => s.value ?? null)), [value] = values
+    return values.size === 1 && value && skus.some(s => (s.value ?? null) !== value) ? { value, start: start.join('-').toUpperCase() } : null
+  }
+  return null
+}
+
 export function parseMediaFileName(fileName: string, ctx: FileNameContext): ParsedFileName {
   const stem = fileName.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]{2,5}$/i, '')
   const parts = tokens(stem)
@@ -70,21 +88,24 @@ export function parseMediaFileName(fileName: string, ctx: FileNameContext): Pars
   else { const n = [...rest].reverse().find(p => /^\d{1,2}$/.test(p)); if (n && Number(n) > 0) position = Number(n) }
 
   const safety = rest.find(p => /^ps0?[1-6]$/.test(p))
-  if (safety) return { set: 'safety', position: Number(safety.replace(/\D/g, '')), language, swatch: false, base, reason: `${safety.toUpperCase()} in the name` }
+  if (safety) return { set: 'safety', position: Number(safety.replace(/\D/g, '')), language, swatch: false, base, reason: `${safety.toUpperCase()} in the name`, certain: true }
 
   const sku = [...ctx.skus].sort((a, b) => b.sku.length - a.sku.length).find(s => containsRun(rest, squash(tokens(s.sku))))
-  if (sku) return { set: `sku:${sku.productId}`, position, language, swatch: false, base, reason: `SKU ${sku.sku} in the name` }
+  if (sku) return { set: `sku:${sku.productId}`, position, language, swatch: false, base, reason: `SKU ${sku.sku} in the name`, certain: true }
 
   const hits = ctx.values.filter(v => [v.label, ...v.names].some(name => containsRun(rest, squash(tokens(name)))))
   const swatch = rest.some(p => SWATCH_WORDS.has(p))
-  if (hits.length === 1) return { set: `value:${hits[0].key}`, position: swatch ? null : position, language, swatch, base, reason: `${hits[0].label} in the name` }
-  if (hits.length > 1) return { set: 'common', position, language, swatch: false, base, reason: `Names more than one value (${hits.map(h => h.label).join(', ')}) — choose one` }
+  if (hits.length === 1) return { set: `value:${hits[0].key}`, position: swatch ? null : position, language, swatch, base, reason: `${hits[0].label} in the name`, certain: true }
+  if (hits.length > 1) return { set: 'common', position, language, swatch: false, base, reason: `Names more than one value (${hits.map(h => h.label).join(', ')}) — choose one`, certain: false }
+  const bySku = valueBySkuStart(rest, ctx.skus)
+  if (bySku) return { set: `value:${bySku.value}`, position: swatch ? null : position, language, swatch, base, reason: `${bySku.start} in the name: ${ctx.values.find(v => v.key === bySku.value)?.label ?? 'one colour'}`, certain: true }
+  const common = rest.some(p => COMMON_WORDS.has(p))
   return { set: 'common', position, language, swatch: false, base,
-    reason: rest.some(p => COMMON_WORDS.has(p)) ? 'Common photo' : 'No value or SKU in the name — check it' }
+    reason: common ? 'Common photo' : 'No value or SKU in the name — check it', certain: common }
 }
 
 /** Files whose names differ only by language become versions of one photo: base → files, when 2+ languages. */
-export function versionGroups(parsed: ReadonlyArray<{ id: string; parsed: ParsedFileName }>): Map<string, string[]> {
+export function versionGroups(parsed: ReadonlyArray<{ id: string; parsed: Pick<ParsedFileName, 'set' | 'base' | 'language'> }>): Map<string, string[]> {
   const byBase = new Map<string, Array<{ id: string; language: string }>>()
   for (const { id, parsed: p } of parsed) byBase.set(`${p.set}|${p.base}`, [...(byBase.get(`${p.set}|${p.base}`) ?? []), { id, language: p.language }])
   const groups = new Map<string, string[]>()

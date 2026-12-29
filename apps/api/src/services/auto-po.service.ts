@@ -20,17 +20,17 @@
  * Re-running the cron mid-day finds no eligible rows.
  */
 
+import { createHash } from 'node:crypto'
 import { Prisma } from '@prisma/client'
+import { FEATURES } from '@nexus/shared/permissions'
+import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import prisma from '../db.js'
 import { pooledProductIds } from './stock-pool/pool-demand.js'
 import { DRAFT_PO_STATUSES } from './atp.service.js'
 import { recomputeStoredRecommendations } from './replenishment/suggestions.service.js'
 import { orderGap, type GapOrder } from './replenishment/order-gap.js'
 import { logger } from '../utils/logger.js'
-import { publishPoEvent } from './po-events.service.js'
-import {
-  attachPoToRecommendation,
-} from './replenishment-recommendation.service.js'
+import { announceOrder, makeOrder } from './buying/make-order.js'
 import { convertCostToEur } from './replenishment-math.service.js'
 import { readFlag, type LiveProcesses } from '../lib/runtime-status/process-snapshot.js'
 
@@ -508,55 +508,37 @@ export async function runAutoPoSweep(args: {
       }
 
       try {
-        const po = await prisma.purchaseOrder.create({
-          data: {
-            poNumber: `AUTO-${Date.now()}-${supplierId.slice(-6)}`,
-            supplierId,
-            status: 'DRAFT',
-            // PO.totalCents stays in supplier currency so it matches
-            // sum(PurchaseOrderItem.unitCostCents). EUR ceiling check
-            // already happened above.
-            totalCents: totalCostCents,
-            currencyCode: supplier.defaultCurrency ?? 'EUR',
-            createdBy: 'auto-replenishment',
-            notes: `Auto-created by R.6 cron at ${new Date().toISOString()} from ${group.length} CRITICAL/HIGH recommendation(s).`,
-            items: {
-              create: group.map((rec) => ({
-                productId: rec.productId,
-                sku: rec.sku,
-                quantityOrdered: rec.reorderQuantity,
-                unitCostCents: rec.unitCostCents,
-              })),
-            },
-          },
-          select: { id: true, poNumber: true },
-        })
+        // The suggestions and their order in one transaction: a second sweep at the same moment finds them taken.
+        const { order: po } = await prisma.$transaction(async (tx) => {
+          const taken = await tx.replenishmentRecommendation.updateMany({
+            where: { id: { in: group.map((r) => r.id) }, status: 'ACTIVE' },
+            data: { status: 'ACTED', actedAt: new Date(), actedByUserId: null },
+          })
+          if (taken.count !== group.length) throw new Error('a suggestion was ordered or dismissed in the meantime')
+          const currency = (supplier.defaultCurrency ?? 'EUR').toUpperCase()
+          const made = await makeOrder({
+            source: 'ROBOT', supplierId, currencyCode: currency, createdBy: 'auto-replenishment',
+            remark: `Auto-created by R.6 cron at ${new Date().toISOString()} from ${group.length} CRITICAL/HIGH recommendation(s).`,
+            // A suggestion's cost can be the product's own, in euro. In an order in dollars that is no price: then the
+            // supplier's price counts, and 0 says "not known".
+            lines: group.map((rec) => ({
+              productId: rec.productId, sku: rec.sku, quantity: rec.reorderQuantity,
+              unitCostCents: (rec.unitCostCurrency ?? 'EUR').toUpperCase() === currency ? rec.unitCostCents : null,
+            })),
+          }, tx)
+          await tx.replenishmentRecommendation.updateMany({ where: { id: { in: group.map((r) => r.id) } }, data: { resultingPoId: made.order.id } })
+          return made
+        }, { maxWait: 10_000, timeout: 30_000 })
+        announceOrder(po)
         createdPoIds.push(po.id)
         detail.decision = 'CREATED'
-        detail.po = { ...plannedPo, id: po.id }
+        detail.po = { ...plannedPo, id: po.id, totalCostCents: po.totalCents }
         for (const rec of group) detail.lines.push(lineDecision(rec, null))
         counters.posCreated++
         counters.totalUnitsCreated += totalQty
         // Counter is in EUR-cents so sums across multi-currency
         // suppliers are comparable.
         counters.totalCostCentsCreated += totalCostCentsEur
-        // FB-2 — the same po.created the manual create path publishes, so the PO pages refresh.
-        publishPoEvent({ type: 'po.created', poId: po.id, poNumber: po.poNumber, ts: Date.now() })
-
-        // Link recs to the PO (status → ACTED).
-        for (const rec of group) {
-          await attachPoToRecommendation({
-            recommendationId: rec.id,
-            poId: po.id,
-            userId: null,
-          }).catch((err) => {
-            logger.warn('auto-po: attach failed', {
-              recId: rec.id,
-              poId: po.id,
-              error: err instanceof Error ? err.message : String(err),
-            })
-          })
-        }
       } catch (err) {
         counters.errorCount++
         decline('PO_CREATE_FAILED', 'FAILED')
@@ -568,21 +550,14 @@ export async function runAutoPoSweep(args: {
       }
     }
 
-    // 6. Notification on real-run with non-zero creations.
-    if (!dryRun && counters.posCreated > 0) {
-      // Use prisma.notification only if the model exists. Soft-fail
-      // otherwise — the run log + the POs themselves are the audit.
+    // 6. The bell, for a run of the night. Who presses "Run now" reads the answer on the page.
+    if (!dryRun && args.triggeredBy === 'cron' && counters.posCreated > 0) {
       try {
-        await (prisma as any).notification?.create?.({
-          data: {
-            kind: 'AUTO_PO_BATCH',
-            title: `${counters.posCreated} draft PO${counters.posCreated === 1 ? '' : 's'} created overnight`,
-            body: `${counters.totalUnitsCreated} units, ${(counters.totalCostCentsCreated / 100).toFixed(2)} EUR. Review at /fulfillment/inbound.`,
-            severity: 'INFO',
-          },
-        })
-      } catch {
-        // Notification model may not exist or shape differs; soft-fail.
+        await tellOfDrafts(startedAt, { orders: counters.posCreated, pieces: counters.totalUnitsCreated, runLogId: runLog.id })
+      } catch (err) {
+        // The orders stand; that nobody was told is said in the run log and in the log of the server.
+        notes.push('the notice for the team could not be saved')
+        logger.error('auto-po: the notice could not be saved', { runLogId: runLog.id, error: err instanceof Error ? err.message : String(err) })
       }
     }
   } catch (err) {
@@ -593,6 +568,32 @@ export async function runAutoPoSweep(args: {
 
   await finalizeRun(runLog.id, counters, createdPoIds, notes)
   return summary(runLog.id, args.triggeredBy, dryRun, counters, createdPoIds, notes, details)
+}
+
+/**
+ * The bell for the people of this business who may send orders to suppliers: the owners, and whoever has the right to make an order. Once
+ * a night for each of them: the id is made of the business, the night and the person, so a run that comes twice rings once. No cost in it
+ * (everybody who may make orders reads it, also without the money right), and no mail.
+ */
+async function tellOfDrafts(night: Date, made: { orders: number; pieces: number; runLogId: string }): Promise<void> {
+  const workspaceId = workspaceIdForQuery()
+  const people = await prisma.workspaceMembership.findMany({
+    where: { workspaceId, status: 'active', user: { status: 'active' }, roles: { some: { role: { OR: [{ key: 'OWNER' }, { permissions: { has: FEATURES.poCreate } }] } } } },
+    select: { userId: true },
+  })
+  const one = made.orders === 1
+  await prisma.notification.createMany({
+    skipDuplicates: true,
+    data: people.map(({ userId }) => ({
+      id: `auto-po-${createHash('sha256').update(JSON.stringify([workspaceId, night.toISOString().slice(0, 10), userId])).digest('hex')}`,
+      userId, type: 'auto-po-drafts', severity: 'info',
+      title: `${made.orders} ${one ? 'order to a supplier was' : 'orders to suppliers were'} made in the night`,
+      body: `${made.pieces} ${made.pieces === 1 ? 'piece' : 'pieces'}. Nothing was sent yet. Look at ${one ? 'it' : 'them'} in Purchase orders › To send.`,
+      entityType: 'AutoPoRunLog', entityId: made.runLogId,
+      // A bare path: the bell's router adds the business prefix.
+      href: '/fulfillment/replenishment/purchase-orders?view=to-send',
+    })),
+  })
 }
 
 function lineDecision(rec: RecRow, skipReason: AutoPoSkipReason | null): AutoPoLineDecision {

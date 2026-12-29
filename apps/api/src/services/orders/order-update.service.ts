@@ -65,9 +65,9 @@ export async function deleteOrderNote(orderId: string, noteId: string): Promise<
  * RV.2.4 — the operator's manual delivery: deliveredAt with source MANUAL (the Amazon sync's higher-authority guard
  * never overwrites it) and status DELIVERED. Null when the order does not exist.
  */
-export async function markOrderDelivered(orderId: string, deliveredAt: Date) {
+export async function markOrderDelivered(orderId: string, deliveredAt: Date, db: Pick<typeof prisma, 'order'> = prisma) {
   try {
-    return await prisma.order.update({
+    return await db.order.update({
       where: { id: orderId },
       data: { deliveredAt, deliveredAtSource: 'MANUAL', status: 'DELIVERED' },
       select: { id: true, channelOrderId: true, deliveredAt: true, deliveredAtSource: true, status: true },
@@ -104,4 +104,21 @@ export async function setOrderTags(orderId: string, add: string[], remove: strin
   const removeIds = remove.map((name) => byName.get(name)).filter((id): id is string => !!id)
   if (removeIds.length) await prisma.orderTag.deleteMany({ where: { orderId, tagId: { in: removeIds } } })
   return { unknown: [], tags: await orderTagNames(orderId) }
+}
+
+/**
+ * The same tags on, or off, many orders at once (Orders › Tag, and the order window). A tag nobody made yet is made here: a
+ * person typed its name. `orders` says exactly which ones changed, so Undo takes back that and nothing else.
+ */
+export async function tagOrders(orderIds: readonly string[], name: string, on: boolean): Promise<{ tag: { id: string; name: string; colour: string | null } | null; orders: string[] }> {
+  const found = await prisma.tag.findFirst({ where: { name: { equals: name, mode: 'insensitive' } }, select: { id: true, name: true, color: true } })
+  // A tag for nobody is not made: the orders are looked for first.
+  if (!found && on && !(await prisma.order.count({ where: { id: { in: [...orderIds] } } }))) return { tag: null, orders: [] }
+  const tag = found ?? (on ? await prisma.tag.create({ data: { name }, select: { id: true, name: true, color: true } }) : null)
+  if (!tag) return { tag: null, orders: [] }
+  const here = await prisma.order.findMany({ where: { id: { in: [...orderIds] }, tags: on ? { none: { tagId: tag.id } } : { some: { tagId: tag.id } } }, select: { id: true } })
+  const orders = here.map((o) => o.id)
+  if (on) await prisma.orderTag.createMany({ data: orders.map((orderId) => ({ orderId, tagId: tag.id })), skipDuplicates: true })
+  else await prisma.orderTag.deleteMany({ where: { tagId: tag.id, orderId: { in: orders } } })
+  return { tag: { id: tag.id, name: tag.name, colour: tag.color }, orders }
 }

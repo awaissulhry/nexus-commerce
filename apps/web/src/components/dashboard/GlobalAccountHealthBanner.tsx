@@ -25,6 +25,7 @@ import { AlertOctagon, ExternalLink } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import { fireBrowserNotification } from '@/lib/notifications/browser-notifications'
+import { keptTab } from '@/lib/workspaces/kept'
 
 interface AccountHealthPayload {
   type: 'account.health.changed'
@@ -39,7 +40,7 @@ const SESSION_KEY = 'nexus.account.health.latest.v1'
 function loadFromSession(): AccountHealthPayload | null {
   if (typeof window === 'undefined') return null
   try {
-    const raw = sessionStorage.getItem(SESSION_KEY)
+    const raw = keptTab.get(SESSION_KEY)
     return raw ? (JSON.parse(raw) as AccountHealthPayload) : null
   } catch {
     return null
@@ -99,7 +100,7 @@ export function GlobalAccountHealthBanner() {
     const handler = (e: MessageEvent) => {
       try {
         const data = JSON.parse(e.data) as AccountHealthPayload
-        sessionStorage.setItem(SESSION_KEY, JSON.stringify(data))
+        keptTab.set(SESSION_KEY, JSON.stringify(data))
         setPayload(data)
         const tone = statusToTone(data.accountStatus)
         if (tone.isCritical) {

@@ -14,7 +14,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  *       memberships), filters channel/market/mode/q, paginated
  *   POST /api/stock/sync-control/market-sources — Step 2 "Sells from": a market's warehouses, in sale order
  */
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply } from 'fastify'
 import prisma from '../db.js'
 import { setMembershipModeByCoordinate } from '../services/sync-control-overrides.service.js'
 import { logger } from '../utils/logger.js'
@@ -32,6 +32,9 @@ import { pickFaceImage, FACE_IMAGE_SELECT, FACE_IMAGE_ORDER_BY } from '../servic
 import { buildSyncControlWorkbook, parseSyncControlWorkbook, normalizeModeCell } from '../services/sync-control-excel.js'
 import { readProductFaces, withProductFaces } from '../services/stock/product-faces.service.js'
 import { excelAuditScopes } from '../services/stock/sync-excel-audit.service.js'
+import { listSyncAudit, syncAuditFacets } from '../services/stock/sync-audit-read.service.js'
+import { stockPushStatus } from '../services/stock/sync-push-status.service.js'
+import { StockQueryError } from '../services/stock/stock-as-of.service.js'
 import { checkExcelPreview, EXCEL_PREVIEW_VALID_MS, excelEbayZeroRefusals, excelPreviewIdOf, locationRoutesNow } from '../services/stock/sync-excel-guards.service.js'
 // MCP full control 08 S7 — the writes (and the rows they act on) live in the service, shared with Claude's tools.
 import {
@@ -51,11 +54,20 @@ function csvFilter(v?: string): string[] {
 export const isSellsFromOnly = (p: { pushesPaused: boolean; newListingDefaultMode: string; sourceLocationCodes: string[] }) =>
   !p.pushesPaused && p.newListingDefaultMode === 'FOLLOW' && (p.sourceLocationCodes ?? []).length > 0
 
+/** A read of the history: a day that is no day is the person's to repair (400), anything else is ours. */
+async function auditRead<T>(reply: FastifyReply, read: () => Promise<T>) {
+  try { return await read() } catch (error) {
+    if (error instanceof StockQueryError) return reply.code(400).send({ error: error.message, code: error.code })
+    throw error
+  }
+}
+
 export default async function syncControlRoutes(app: FastifyInstance): Promise<void> {
   app.get('/stock/sync-control/overview', async () => {
     try {
-      const [rows, locations, allPolicies, audit, uploadVsPool] = await Promise.all([
+      const [rows, pushes, locations, allPolicies, audit, uploadVsPool] = await Promise.all([
         computeRows(),
+        stockPushStatus(),
         prisma.stockLocation.findMany({
           select: {
             code: true, name: true, type: true, isActive: true,
@@ -106,6 +118,8 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
         policyRows,
         sellsFrom,
         audit,
+        // Live or a dry run, the last stock number that arrived, and what failed in 24 hours, per channel.
+        pushes,
         uploadVsPool: await withProductFaces(uploadVsPool),
       }
     } catch (err) {
@@ -390,25 +404,9 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
 
   // ── SCG.2 — full audit history (server-paginated; the History card links
   //    here in a new tab). Read-only; inherits inventoryView via the manifest.
-  app.get('/stock/sync-control/audit', async (request) => {
-    const q = request.query as { page?: string; pageSize?: string; scope?: string; field?: string }
-    const page = Math.max(1, Number.parseInt(q.page ?? '1', 10) || 1)
-    const pageSize = Math.min(500, Math.max(10, Number.parseInt(q.pageSize ?? '50', 10) || 50))
-    const where = {
-      ...(q.scope ? { scopeType: q.scope.toUpperCase() } : {}),
-      ...(q.field ? { field: q.field } : {}),
-    }
-    const [total, rows] = await Promise.all([
-      prisma.syncControlAudit.count({ where }),
-      prisma.syncControlAudit.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-    ])
-    return { total, page, pageSize, rows }
-  })
+  app.get('/stock/sync-control/audit', (request, reply) => auditRead(reply, () => listSyncAudit(request.query as Record<string, unknown>)))
+  // Who made changes (the Actor filter) and the changes of the last 14 days for the same filters.
+  app.get('/stock/sync-control/audit/facets', (request, reply) => auditRead(reply, () => syncAuditFacets(request.query as Record<string, unknown>)))
 
   // ── SC.5 — channel/market policies (kill-switch + new-listing default) ──
   //

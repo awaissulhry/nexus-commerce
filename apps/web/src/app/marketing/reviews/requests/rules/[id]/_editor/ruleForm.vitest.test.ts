@@ -92,6 +92,7 @@ describe('held save', () => {
     expect(saveHeld({ ...f, marketplace: null }, OK)).toBe('Pick the market first: an Amazon rule for one market needs one.')
     expect(saveHeld({ ...f, windowFrom: 20, windowTo: 10 }, OK)).toBe('The window’s first day (20) is after its last day (10).')
     expect(saveHeld({ ...f, minOrderTotal: 'ten' }, OK)).toMatch(/^The minimum order total is not an amount/)
+    expect(saveHeld({ ...f, minOrderTotal: '1.200' }, OK)).toBe('The minimum order total: 1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
     expect(saveHeld({ ...f, firstTryDays: 25, windowTo: 20 }, OK)).toBe('The first try (day 25) is outside the window (day 4–20): it would never go.')
     expect(saveHeld(f, { canManage: true, lint: [{ severity: 'warn', message: 'Long' }, { severity: 'error', message: 'Offers a reward for a review' }] }))
       .toBe('Fix 1 problem in the notes first: Offers a reward for a review')
@@ -101,6 +102,9 @@ describe('held save', () => {
   it('reads amounts with a comma or a dot', () => {
     expect(minTotalCents('49,90')).toBe(4990)
     expect(minTotalCents('')).toBeNull()
+    expect(minTotalCents('1.234,50')).toBe(123450)
+    // It was 1.20 euro: every order got the request.
+    expect(minTotalCents('1.200')).toBeNaN()
     expect(minTotalCents('-1')).toBeNaN()
   })
 })

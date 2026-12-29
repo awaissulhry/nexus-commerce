@@ -8,7 +8,8 @@
  *   - Product.totalStock is the writer's recompute (own WAREHOUSE locations only, FBA left out);
  *   - a row at a SHOPIFY_LOCATION is refused with the writer's own reason (preview and apply), an AMAZON_FBA location
  *     is refused before anything runs;
- *   - a receive row with a unit cost makes a cost layer at that cost; without one, no layer.
+ *   - a receive row with a unit cost makes a cost layer at that cost; without one, at the average cost, marked as no receipt
+ *     (2026-12-25: before, those pieces stood on the shelf and in no layer, so in no year-end value); a decrease uses layers up.
  *
  * Real SQL (PGlite with the production schema); the import and the writer are the real ones.
  */
@@ -66,7 +67,7 @@ describe('Stock breach #16 — the stock import books through the one stock writ
     const rows = await database.client.eventOutbox.findMany({ where: { type: 'inventory.stock_changed' }, select: { payload: true } })
     return rows.map((r) => r.payload as { movementId: string; change: number; quantityAfter: number; poolTotal: number }).filter((p) => movementIds.includes(p.movementId))
   })
-  const layers = (productId: string) => inside(() => database.client.stockCostLayer.findMany({ where: { productId }, select: { unitsReceived: true, unitCost: true, stockMovementId: true } as never }))
+  const layers = (productId: string) => inside(() => database.client.stockCostLayer.findMany({ where: { productId }, select: { unitsReceived: true, unitsRemaining: true, unitCost: true, stockMovementId: true, notes: true } as never }))
 
   beforeAll(async () => {
     database = await formulaDatabase()
@@ -134,17 +135,19 @@ describe('Stock breach #16 — the stock import books through the one stock writ
     expect(await movements(p.id)).toEqual([])
   })
 
-  it('a receive row with a unit cost makes a cost layer at that cost; a row without one, or a decrease, makes none', async () => {
+  it('a receive row with a unit cost makes a cost layer at that cost; a row without one makes one at the average; a decrease makes none and uses the oldest', async () => {
     const p = await product()
     const result = await inside(() => stockImport.applyImport({
       rows: [row(p, 4, { unitCost: 3.25 }), row(p, 2), row(p, -1, { unitCost: 9 })], locationCode: 'TEST-B16-WH', mode: 'ADJUST', target: 'WAREHOUSE',
     }))
     expect(result).toMatchObject({ succeeded: 3, failed: 0 })
     const moved = await movements(p.id)
-    const made = await layers(p.id) as unknown as Array<{ unitsReceived: number; unitCost: unknown; stockMovementId: string }>
-    expect(made).toHaveLength(1)
-    expect(made[0]).toMatchObject({ unitsReceived: 4, stockMovementId: moved[0].id })
-    expect(Number(made[0].unitCost)).toBeCloseTo(3.25)
+    const made = (await layers(p.id) as unknown as Array<{ unitsReceived: number; unitsRemaining: number; unitCost: unknown; stockMovementId: string; notes: string | null }>)
+      .sort((a, b) => b.unitsReceived - a.unitsReceived)
+    expect(made).toHaveLength(2)
+    expect(made[0]).toMatchObject({ unitsReceived: 4, unitsRemaining: 3, stockMovementId: moved[0].id, notes: 'auto-layer: MANUAL_ADJUSTMENT' })
+    expect(made[1]).toMatchObject({ unitsReceived: 2, unitsRemaining: 2, stockMovementId: moved[1].id, notes: 'No receipt: set by hand' })
+    for (const layer of made) expect(Number(layer.unitCost)).toBeCloseTo(3.25)
     expect(await at(p.id, loc.wh)).toBe(15)
   })
 

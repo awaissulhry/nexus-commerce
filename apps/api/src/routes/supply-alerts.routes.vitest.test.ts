@@ -16,6 +16,8 @@ vi.mock('../services/supply/supply-alert-settings.service.js', async () => {
     SupplyAlertError,
     readSupplyAlertSettings: vi.fn(), saveSupplyAlertSettings: vi.fn(), listDeliveries: vi.fn(),
     listMySnoozes: vi.fn(), snoozeSku: vi.fn(), unsnoozeSku: vi.fn(),
+    // The names of the people it can go to: read from the database, proven in supply-alerts-postgres.
+    withPeople: vi.fn(async (view: object) => ({ ...view, people: [{ id: 'u1', name: 'Anna' }] })),
   }
 })
 
@@ -48,7 +50,7 @@ describe('settings', () => {
     vi.mocked(readSupplyAlertSettings).mockResolvedValueOnce({ source: 'DEFAULTS' } as never)
     const r = await app.inject({ method: 'GET', url: '/api/settings/notifications/supply-alerts' })
     expect(r.statusCode).toBe(200)
-    expect(r.json()).toEqual({ source: 'DEFAULTS' })
+    expect(r.json()).toEqual({ source: 'DEFAULTS', people: [{ id: 'u1', name: 'Anna' }] })
   })
 
   it('PUT saves as the session user even when the body names someone; a refusal is 400 with its words', async () => {

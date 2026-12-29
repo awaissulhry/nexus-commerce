@@ -11,6 +11,7 @@
  */
 
 import PDFDocument from 'pdfkit'
+import { lowest, pdfTable, room } from './pdf-table.js'
 import QRCode from 'qrcode'
 import { PDFDocument as PdfLibDocument } from 'pdf-lib'
 import { logger } from '../utils/logger.js'
@@ -74,8 +75,8 @@ export async function renderDevelopmentPackPdf(input: DevPackInput): Promise<Buf
     doc.opacity(1).restore()
   }
   const heading = (t: string) => {
-    if (doc.y > doc.page.height - 120) doc.addPage()
-    doc.moveDown(0.6).fontSize(13).font('Helvetica-Bold').fillColor(HEADER_DARK).text(t)
+    room(doc, 90)
+    doc.moveDown(0.6).fontSize(13).font('Helvetica-Bold').fillColor(HEADER_DARK).text(t, PAGE_MARGIN, doc.y, { width: pageWidth })
     doc.moveTo(PAGE_MARGIN, doc.y + 2).lineTo(doc.page.width - PAGE_MARGIN, doc.y + 2).strokeColor('#e2e8f0').stroke()
     doc.moveDown(0.5)
   }
@@ -114,39 +115,20 @@ export async function renderDevelopmentPackPdf(input: DevPackInput): Promise<Buf
   const sc = input.project.sizeChart
   if (sc && sc.rows.length > 0) {
     heading(L.sizeChart + (sc.tolerance ? `   (${L.tolerance}: ${sc.tolerance})` : ''))
-    const cols = [L.size, ...sc.columns]
-    const colW = pageWidth / cols.length
-    let y = doc.y
-    doc.fontSize(9).font('Helvetica-Bold').fillColor(HEADER_DARK)
-    cols.forEach((c, i) => doc.text(c, PAGE_MARGIN + i * colW, y, { width: colW }))
-    y = doc.y + 4
-    doc.font('Helvetica').fillColor('#0f172a')
-    for (const r of sc.rows) {
-      if (y > doc.page.height - 80) { doc.addPage(); y = PAGE_MARGIN }
-      const cells = [r.size, ...sc.columns.map((_, i) => r.values[i] ?? '')]
-      cells.forEach((cell, i) => doc.text(cell, PAGE_MARGIN + i * colW, y, { width: colW }))
-      y += 16
-    }
-    doc.y = y
+    pdfTable(doc, {
+      x: PAGE_MARGIN,
+      columns: [L.size, ...sc.columns].map((_, i, all) => ({ width: pageWidth / all.length, bold: i === 0 })),
+      heads: [L.size, ...sc.columns], rows: sc.rows.map((r) => [r.size, ...sc.columns.map((_, i) => r.values[i] ?? '')]),
+    })
+    doc.x = PAGE_MARGIN
   }
 
   // ── Materials / BOM ────────────────────────────────────────────────
   const mats = input.project.materials
   if (mats && mats.length > 0) {
     heading(L.materials)
-    const cols = [L.component, L.material, L.spec]
-    const colW = pageWidth / 3
-    let y = doc.y
-    doc.fontSize(9).font('Helvetica-Bold').fillColor(HEADER_DARK)
-    cols.forEach((c, i) => doc.text(c, PAGE_MARGIN + i * colW, y, { width: colW }))
-    y = doc.y + 4
-    doc.font('Helvetica').fillColor('#0f172a')
-    for (const m of mats) {
-      if (y > doc.page.height - 80) { doc.addPage(); y = PAGE_MARGIN }
-      ;[m.component, m.material, m.spec].forEach((cell, i) => doc.text(cell || '—', PAGE_MARGIN + i * colW, y, { width: colW - 6 }))
-      y += 16
-    }
-    doc.y = y
+    pdfTable(doc, { x: PAGE_MARGIN, columns: [0, 1, 2].map(() => ({ width: pageWidth / 3 })), heads: [L.component, L.material, L.spec], rows: mats.map((m) => [m.component || '—', m.material || '—', m.spec || '—']) })
+    doc.x = PAGE_MARGIN
   }
 
   // ── Colorways ──────────────────────────────────────────────────────
@@ -156,12 +138,14 @@ export async function renderDevelopmentPackPdf(input: DevPackInput): Promise<Buf
     let y = doc.y
     doc.fontSize(10).font('Helvetica')
     for (const c of cw) {
-      if (y > doc.page.height - 70) { doc.addPage(); y = PAGE_MARGIN }
+      const words = `${c.name}${c.pantone ? `   ·   Pantone ${c.pantone.replace(/^pantone\s*/i, '')}` : ''}${c.hex ? `   ·   ${c.hex}` : ''}`, height = Math.max(24, doc.heightOfString(words, { width: pageWidth - 24 }) + 10)
+      if (y + height > lowest(doc)) { doc.addPage(); y = PAGE_MARGIN }
       if (c.hex && /^#[0-9a-f]{6}$/i.test(c.hex)) { doc.save(); doc.rect(PAGE_MARGIN, y, 16, 16).fill(c.hex); doc.restore() }
-      doc.fillColor('#0f172a').text(`${c.name}${c.pantone ? `   ·   Pantone ${c.pantone}` : ''}${c.hex ? `   ·   ${c.hex}` : ''}`, PAGE_MARGIN + 24, y + 2)
-      y += 24
+      doc.fillColor('#0f172a').text(words, PAGE_MARGIN + 24, y + 2, { width: pageWidth - 24 })
+      y += height
     }
     doc.y = y
+    doc.x = PAGE_MARGIN
   }
 
   // ── Spec notes ─────────────────────────────────────────────────────

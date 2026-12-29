@@ -39,6 +39,12 @@
   overflow-wrap: anywhere;
 }
 
+.skuFree {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .muted {
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);

@@ -1,7 +1,8 @@
 /** Read live — reader choice, the 30-second window, shared in-flight reads, raw kept server-side (all stubbed). */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const s = vi.hoisted(() => ({ listings: [] as any[], inventory: vi.fn(), trading: vi.fn(), amazon: vi.fn(), etsy: vi.fn(), etsyReads: vi.fn(() => ({ etsyReads: true })) }))
+const s = vi.hoisted(() => ({ business: 'business-a', listings: [] as any[], inventory: vi.fn(), trading: vi.fn(), amazon: vi.fn(), etsy: vi.fn(), etsyReads: vi.fn(() => ({ etsyReads: true })) }))
+vi.mock('../../lib/workspace-context.js', async (original) => ({ ...(await original<object>()), workspaceIdForQuery: () => s.business }))
 vi.mock('../../db.js', () => ({ default: {
   product: { findMany: async () => [{ id: 'family', sku: 'FAM', parentId: null }, { id: 'm', sku: 'FAM-M', parentId: 'family' }, { id: 'l', sku: 'FAM-L', parentId: 'family' }] },
   channelListing: { findMany: async () => s.listings },
@@ -25,7 +26,7 @@ const etsy = { channel: 'ETSY', marketplace: 'GLOBAL', accountId: 'account' }
 const row = (productId: string, extra: object = {}) => ({ productId, externalListingId: '9000000003', platformAttributes: {}, offers: [], ...extra })
 
 beforeEach(() => {
-  resetLiveReadWindow(); vi.clearAllMocks()
+  resetLiveReadWindow(); vi.clearAllMocks(); s.business = 'business-a'
   s.inventory.mockResolvedValue(read('ebay-inventory-group')); s.trading.mockResolvedValue(read('ebay-trading-item')); s.amazon.mockResolvedValue(read('amazon-listings-item'))
   s.etsy.mockResolvedValue(read('etsy-listing'))
   s.listings = [row('family'), row('m'), row('l')]
@@ -64,6 +65,17 @@ describe('readLiveListing', () => {
     expect(s.trading).toHaveBeenCalledTimes(2)
   })
 
+  it('🔴 a kept answer and a read under way never go to another business', async () => {
+    await readLiveListing('family', ebay)
+    s.business = 'business-b'
+    const [other, again] = [readLiveListing('family', ebay), readLiveListing('family', ebay)]
+    expect((await other).cached).toBe(false)
+    await again
+    expect(s.trading).toHaveBeenCalledTimes(2)
+    s.business = 'business-a'
+    expect((await readLiveListing('family', ebay)).cached).toBe(true)
+  })
+
   it('concurrent requests share one channel read', async () => {
     await Promise.all([readLiveListing('family', ebay), readLiveListing('family', ebay), readLiveListing('family', ebay)])
     expect(s.trading).toHaveBeenCalledTimes(1)
@@ -98,7 +110,7 @@ describe('readLiveListing', () => {
   it('Amazon uses the configured marketplace, language and the single active offer SKU as the seller SKU', async () => {
     s.listings = [row('family'), row('m', { offers: [{ sku: 'SELLER-M', isActive: true }] })]
     await readLiveListing('family', { channel: 'AMAZON', marketplace: 'IT', accountId: 'account' })
-    expect(s.amazon).toHaveBeenCalledWith(expect.objectContaining({ marketplaceId: 'MKT-IT', languageTag: 'it_IT', parentSku: 'FAM', expectedSkus: ['SELLER-M'] }), expect.anything())
+    expect(s.amazon).toHaveBeenCalledWith(expect.objectContaining({ marketplaceId: 'MKT-IT', languageTags: ['it_IT'], parentSku: 'FAM', expectedSkus: ['SELLER-M'] }), expect.anything())
   })
 
   it('S7 parity: listings without their own SKU are read under their product SKUs, as before', async () => {

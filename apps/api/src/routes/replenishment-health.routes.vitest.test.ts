@@ -108,6 +108,16 @@ describe('GET /api/fulfillment/replenishment/health', () => {
     for (const job of body.jobs) expect(job.unknown).toEqual([])
   })
 
+  it('the SKUs a run failed on stand apart from its summary; a run that named none says null', async () => {
+    s.runs = [
+      { id: 'r1', jobName: 'forecast', status: 'PARTIAL', startedAt: ago(60), finishedAt: ago(58), outputSummary: 'series=9 rows=700 errors=2 · failed SKUs: GALE-L; GALE-M', errorMessage: null, triggeredBy: 'cron' },
+      { id: 'r2', jobName: 'lead-time-stats', status: 'SUCCESS', startedAt: ago(60), finishedAt: ago(58), outputSummary: 'suppliersUpdated=3 errors=0', errorMessage: null, triggeredBy: 'cron' },
+    ]
+    const byKey = Object.fromEntries((await get()).json().jobs.map((j: any) => [j.key, j]))
+    expect(byKey.forecast.lastRun).toMatchObject({ outcome: 'partial', summary: 'series=9 rows=700 errors=2', failedSkus: { skus: ['GALE-L', 'GALE-M'], more: 0 } })
+    expect(byKey.leadTimeStats.lastRun).toMatchObject({ summary: 'suppliersUpdated=3 errors=0', failedSkus: null })
+  })
+
   it('no live scheduler: gate and scheduled are unknown (null + a reason), never a guessed off', async () => {
     s.live = { snapshots: [], redisUnavailable: 'Redis is not available in this process' }
     const body = (await get()).json()

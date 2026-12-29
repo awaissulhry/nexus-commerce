@@ -22,7 +22,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Play } from 'lucide-react'
 
 import { Banner, Field, KeyValue, Modal } from '@/design-system/components'
-import { SelectableCardGroup } from '@/design-system/components/SelectableCard'
 import { Button, FilterChip, Input, Radio, RadioCard, SegmentedControl, Select, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { sendCommand, useCommandKey } from '@/lib/command-key'
@@ -42,7 +41,6 @@ import s from './rules.module.css'
 type Notice = { tone: 'success' | 'info' | 'warning' | 'danger'; title: string; description?: string }
 
 const UNKNOWN = 'The server did not answer in time. It may have saved it: look at the rules before you press again.'
-const CARRIER_HELD = 'Every rule uses "Cheapest that fits" today: the carrier is not a rule setting yet.'
 
 export default function RuleEditor({ ruleId, rule, rulesRead, settings, limits, isOwner, autoSwitch, lowStockOn, runAt, heldReason, onClose, onChanged }: {
   ruleId: string | null
@@ -180,7 +178,7 @@ export default function RuleEditor({ ruleId, rule, rulesRead, settings, limits, 
   }, [ruleId, rule, onChanged, onClose])
 
   const title = ruleId ? (rule ? RULE_COPY.title(rule.name) : 'Rule') : RULE_COPY.newTitle
-  const saveHeld = heldReason ?? (missing ? 'This rule is not there any more.' : !form ? 'Reading the rule…' : busy ? 'Saving…' : null)
+  const saveHeld = heldReason ?? (missing ? 'This rule is not there any more.' : !form ? 'Reading the rule…' : busy ? 'Saving…' : ruleId && !dirty ? 'Nothing is changed yet.' : null)
   const testHeld = heldReason ?? (!ruleId ? RULE_COPY.testNew : busy ? 'Working…' : null)
   const marketList = markets.data ?? []
   const whList = warehouses.data ?? []
@@ -334,18 +332,7 @@ export default function RuleEditor({ ruleId, rule, rulesRead, settings, limits, 
             <p className={s.sub}>Mixed cartons by volume and weight: ≤ 63.5 cm a side, ≤ 23 kg, &ldquo;Heavy&rdquo; label above 15 kg.{!form.packMode && settings ? ' The business default.' : ''}</p>
 
             <span className={s.h3}>4 · Carrier and prep</span>
-            <SelectableCardGroup
-              label="Carrier"
-              mode="single"
-              value="cheapest"
-              minCardWidth="9rem"
-              onChange={() => undefined}
-              options={[
-                { id: 'parcel', title: 'Parcel', children: <span className={s.stepText}>UPS partnered · void 24 h</span>, held: CARRIER_HELD },
-                { id: 'pallet', title: 'Pallet', children: <span className={s.stepText}>Kuehne+Nagel · void 1 h · a person books</span>, held: CARRIER_HELD },
-                { id: 'cheapest', title: 'Cheapest that fits', children: <span className={s.stepText}>a pallet goes to a person</span> },
-              ]}
-            />
+            <p className={s.fixedLine}><Check size={14} aria-hidden /> <span><b>The cheapest carrier of Amazon’s offer that fits</b>, for every rule. Auto books parcels only; a pallet always waits for a person.</span></p>
             <KeyValue
               columns={2}
               labelCase="sentence"

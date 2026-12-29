@@ -52,6 +52,9 @@ import { useSupplyStatus } from '../../_area/supply/useSupplyStatus'
 import { StockSupplyCard, useStoryCount } from './windowSupply'
 import { sizeSupplies, sizeSupplyRows, windowHero } from './windowSupplyModel'
 import { ChannelsTab, CostTab, LotsTab, MovementsTab, ReservedTab, SizesTab, StockTab } from './WindowTabs'
+import { PushNowDialog } from '../_sync/PushNowDialog'
+import { BinLabelsDialog } from '../_locations/BinLabels'
+import type { BinToLabel } from '../_locations/binLabelsModel'
 import { AdjustDialog, MoveDialog, ReleaseDialog, ReserveDialog, type AdjustResult } from './WindowDialogs'
 import s from './productWindow.module.css'
 
@@ -74,6 +77,7 @@ type Dialog =
   | { kind: 'move'; row: LocationRow | null }
   | { kind: 'reserve'; row: LocationRow | null }
   | { kind: 'release'; id: string; units: number }
+  | { kind: 'labels' }
   | null
 
 interface Conflict { title: string; line: string; retry: { locationId: string; typed: number; current: number | null; reasonId: string } | null }
@@ -100,6 +104,29 @@ function Loading() {
 function rowLink(sku: string): HTMLElement | null {
   const links = document.querySelectorAll<HTMLAnchorElement>('main a[href*="product="]')
   return [...links].find((a) => !a.closest('[role="dialog"]') && new URL(a.href).searchParams.get('product') === sku) ?? null
+}
+
+const NO_ROWS: readonly LocationRow[] = []
+
+/** The labels of the bins where the product lies, in every own warehouse. */
+function ProductBinLabels({ productId, own, onClose }: { productId: string; own: readonly LocationRow[]; onClose: () => void }) {
+  const [bins, setBins] = useState<BinToLabel[] | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [tick, setTick] = useState(0)
+  const places = own.map((r) => `${r.locationId}|${r.code}`).join('\n')
+  useEffect(() => {
+    const ctrl = new AbortController()
+    setFailed(null)
+    void Promise.all(places.split('\n').filter(Boolean).map(async (p) => {
+      const [locationId, warehouse] = p.split('|') as [string, string]
+      const list = await readBins(productId, locationId, ctrl.signal)
+      if (!list) throw new Error('The server did not answer.')
+      return list.map((b): BinToLabel => ({ id: b.binId, code: b.code, zone: b.zone, name: b.name, warehouse }))
+    })).then((lists) => { if (!ctrl.signal.aborted) setBins(lists.flat()) })
+      .catch((e: unknown) => { if (!ctrl.signal.aborted) setFailed(e instanceof Error ? e.message : 'The server did not answer.') })
+    return () => ctrl.abort()
+  }, [productId, places, tick])
+  return <BinLabelsDialog title="Print bin labels" bins={bins} failed={failed} onRetry={() => setTick((t) => t + 1)} binsHref={stockHref('locations', { view: 'bins' })} onClose={onClose} />
 }
 
 export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowProps) {
@@ -219,6 +246,8 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   const permissionHeld = authStatus === 'loading' ? 'Checking your access…'
     : authStatus !== 'authed' || has('inventory.adjust') ? null : needsPermission('Adjust stock', 'change stock here')
   const held = writesHeld(bundle, permissionHeld)
+  const pushHeld = permissionHeld ?? (authStatus !== 'authed' || has('listings.publish') ? null : needsPermission('Publish listings', 'send a stock number to a channel'))
+  const [push, setPush] = useState<string[] | null>(null)
 
   const after = useCallback((words: string) => {
     toast(words, 'success')
@@ -235,7 +264,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
       const w = staleWords(r.where, r.seen, r.typed, a.current)
       setConflict({ title: a.sentence && a.sentence !== w.title ? `${w.title} ${a.sentence}` : w.title, line: w.line, retry: { locationId: r.locationId, typed: r.typed, current: a.current, reasonId: r.reasonId } })
     } else {
-      setConflict({ title: a.sentence, line: a.kind === 'refused' ? `Nothing was saved (${a.code}).` : '', retry: null })
+      setConflict({ title: a.sentence, line: a.kind === 'refused' ? 'Nothing was saved.' : '', retry: null })
     }
     void load(true)
   }
@@ -251,7 +280,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   const masterId = bundle ? (read.state === 'ok' && read.parentId ? read.parentId : bundle.product.id) : null
   const replenishHref = windowHref(SKU_WINDOW, '/fulfillment/replenishment', sku)
   const syncHref = masterId ? `/fulfillment/stock/sync-control/product/${encodeURIComponent(masterId)}` : '/fulfillment/stock/sync-control'
-  const matrixHref = masterId ? `/products/${encodeURIComponent(masterId)}/matrix` : '/products'
+  const matrixHref = masterId ? `/products/${encodeURIComponent(masterId)}/edit/studio?tab=matrix` : '/products'
   const recallHref = (id: string) => stockHref('lots', { view: 'recalls', recall: id })
   const sizeHref = (child: string) => windowHref(PRODUCT_WINDOW, STOCK_ROOT, child)
   const selfHref = windowHref(PRODUCT_WINDOW, STOCK_ROOT, sku, undefined, active)
@@ -262,7 +291,9 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
     ? variantWords(bundle.product.variantWords, bundle.product.sku, ident?.parentId ?? (read.state === 'ok' ? read.parentId : null)) : null
   const title: ReactNode = bundle ? titleOf(bundle.product.name, variant) : row?.title ?? (read.state === 'reading' ? <Skeleton width={260} height={18} /> : sku)
   const subtitle: ReactNode = bundle
-    ? subtitleOf(ident?.amazonAsin && !bundle.product.amazonAsin ? { ...bundle, product: { ...bundle.product, amazonAsin: ident.amazonAsin } } : bundle, mainBin) : sku
+    ? subtitleOf(ident?.amazonAsin && !bundle.product.amazonAsin ? { ...bundle, product: { ...bundle.product, amazonAsin: ident.amazonAsin } } : bundle, mainBin)
+    // A link may carry the product's inside number; it is no SKU, so the head does not show it.
+    : /^c[a-z0-9]{24}$/.test(sku) ? 'Reading the product…' : sku
   const tags = bundle ? tagsOf(bundle) : []
   const meta: ReactNode = bundle ? (
     <>
@@ -279,9 +310,9 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   const menuItems: MenuItemDef[] = [
     { id: 'sheet', label: 'Open in the product sheet', href: workspaceHref(ws, bundle ? `/products/${encodeURIComponent(bundle.product.id)}/edit` : '/products'), disabled: !bundle },
     { id: 'copy', label: 'Copy link', onSelect: () => { void navigator.clipboard?.writeText(`${window.location.origin}${workspaceHref(ws, selfHref)}`).then(() => toast('Link copied', 'success')) } },
-    { id: 'matrix', label: 'Open in Listings › Matrix', href: workspaceHref(ws, matrixHref), disabled: !bundle },
+    { id: 'matrix', label: 'Open in the product’s Matrix', href: workspaceHref(ws, matrixHref), disabled: !bundle },
     { id: 'sep', separator: true },
-    { id: 'label', label: 'Print bin label', disabled: true, description: 'Coming later: bin labels print from Locations › bins.' },
+    { id: 'label', label: 'Print bin labels…', disabled: !bundle || isParent, description: isParent ? 'A family lies in the bins of its sizes. Open a size.' : undefined, onSelect: () => setDialog({ kind: 'labels' }) },
   ]
   const actions = (
     <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menuItems} align="right" open={menuOpen} onOpenChange={setMenuOpen}
@@ -348,7 +379,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
           supply={supplyOn && view ? <StockSupplyCard supply={supply} view={view} storyHref={storyHref} phone={narrow} /> : undefined} />}
         {active === 'reserved' && <ReservedTab bundle={bundle} now={now} phone={narrow} reserveHeld={held.reserve}
           onNew={() => setDialog({ kind: 'reserve', row: null })} onRelease={(id, units) => setDialog({ kind: 'release', id, units })} />}
-        {active === 'channels' && <ChannelsTab bundle={bundle} syncHref={syncHref} matrixHref={matrixHref} />}
+        {active === 'channels' && <ChannelsTab bundle={bundle} syncHref={syncHref} matrixHref={matrixHref} pushHeld={pushHeld} onPush={setPush} />}
         {active === 'movements' && <MovementsTab bundle={bundle} />}
         {active === 'lots' && <LotsTab bundle={bundle} now={now} recallHref={recallHref} />}
         {active === 'cost' && <CostTab bundle={bundle} valuationHref={stockHref('valuation')} recomputeHeld={permissionHeld}
@@ -414,6 +445,10 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
       >
         {body}
       </DetailModal>
+      {bundle && push && (
+        <PushNowDialog listingIds={push} scope={`${bundle.product.sku} · ${push.length} ${push.length === 1 ? 'listing' : 'listings'}`} onClose={() => { setPush(null); void load(true) }}
+          onDone={(words, close) => { toast(words, 'info'); if (close) setPush(null); void load(true) }} />
+      )}
       {bundle && dialog?.kind === 'adjust' && (
         <AdjustDialog productId={bundle.product.id} sku={bundle.product.sku} rows={rows} start={dialog.row} onClose={() => setDialog(null)} onDone={onAdjusted} />
       )}
@@ -422,6 +457,9 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
       )}
       {bundle && dialog?.kind === 'reserve' && (
         <ReserveDialog productId={bundle.product.id} sku={bundle.product.sku} rows={rows} start={dialog.row} onClose={() => setDialog(null)} onDone={onWritten} />
+      )}
+      {bundle && dialog?.kind === 'labels' && (
+        <ProductBinLabels productId={bundle.product.id} own={view?.own ?? NO_ROWS} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'release' && (
         <ReleaseDialog reservationId={dialog.id} units={dialog.units} onClose={() => setDialog(null)} onDone={onWritten} />

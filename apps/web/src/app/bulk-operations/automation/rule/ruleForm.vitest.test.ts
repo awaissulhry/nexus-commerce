@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import {
   NEW_RULE_FORM,
+  TRIGGERS,
   approvalBanner,
   changedFields,
   conditionsOf,
   draftOf,
   editorSubtitle,
+  fieldsOf,
   formFromRule,
   leaveQuestion,
   newStep,
   ruleBody,
   saveHeld,
+  stepAsks,
   type RuleForm,
   type StoredRule,
   type TemplateRow,
@@ -73,6 +76,27 @@ describe('Wait for approval', () => {
   })
 })
 
+describe('a price a rule sets', () => {
+  const step = (over: object) => ({ ...newStep('create_bulk_job'), productType: 'Helmet', how: 'ABSOLUTE', ...over })
+  const held = (over: object) => saveHeld({ ...NEW_RULE_FORM, name: 'Rule', steps: [step(over)] }, ok)
+  const sent = (over: object) => (ruleBody({ ...NEW_RULE_FORM, name: 'Rule', steps: [step(over)] }, templates).actions[0] as { actionPayload: { value: number } }).actionPayload.value
+  it('🔴 "Set to € 1.200" is asked, never a price of 1.20', () => {
+    expect(held({ value: '1.200' })).toBe('Action 1: 1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
+    expect(held({ how: 'DELTA', value: '-1.200' })).toBe('Action 1: -1.200 can be -1200 or -1,2. Type -1200 or -1,2.')
+    expect(held({ value: 'ten' })).toBe('Action 1: enter a number')
+    expect([stepAsks(step({ value: '1.200' })), stepAsks(step({ value: '1200' })), stepAsks(step({ how: 'PERCENT', value: '1.200' }))]).toEqual(['1.200 can be 1200 or 1,2. Type 1200 or 1,2.', undefined, undefined])
+    expect([held({ value: '1.234,50' }), sent({ value: '1.234,50' }), sent({ how: 'DELTA', value: '-2,50' })]).toEqual([null, 1234.5, -2.5])
+    expect(sent({ how: 'PERCENT', value: '1.250' })).toBe(1.25)
+    expect(sent({ jobKind: 'INVENTORY_UPDATE', value: '1.200' })).toBe(1200)
+  })
+  it('🔴 the number of a template too: "2,50" of a flat markup went out as 2', () => {
+    const markup: TemplateRow = { id: 'tpl-markup', name: 'Flat markup', actionType: 'PRICING_UPDATE', actionPayload: { adjustmentType: 'DELTA', value: '${delta}' }, parameters: [{ name: 'delta', label: 'Amount to add', type: 'number', required: true }] }
+    const form = (delta: string): RuleForm => ({ ...NEW_RULE_FORM, name: 'Rule', steps: [{ ...newStep('apply_bulk_template'), templateId: 'tpl-markup', params: { delta } }] })
+    expect(ruleBody(form('2,50'), [markup]).actions[0]).toMatchObject({ params: { delta: '2.5' } })
+    expect(saveHeld(form('1.200'), { ...ok, templates: [markup] })).toBe('Action 1: Amount to add: 1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
+  })
+})
+
 describe('Save is held with the first thing to fix', () => {
   const base: RuleForm = { ...NEW_RULE_FORM, name: 'Rule' }
   it('names, unfinished conditions, steps, cap and the price right, in that order', () => {
@@ -98,5 +122,23 @@ describe('the subtitle', () => {
   it('a link asks before it drops unsaved changes', () => {
     expect(leaveQuestion(1)).toEqual({ level: 'confirm', title: 'Leave without saving?', consequences: ['Your 1 unsaved change will be lost'], confirmLabel: 'Leave without saving' })
     expect(leaveQuestion(3).consequences).toEqual(['Your 3 unsaved changes will be lost'])
+  })
+})
+
+describe('many bulk jobs fail', () => {
+  const stored = { id: 'r', name: 'Stop the plans', description: null, trigger: 'bulk_job_failed_burst', conditions: [], actions: [{ type: 'pause_schedules_matching', confirmAll: true }], enabled: true, dryRun: false, maxExecutionsPerDay: 10 } as unknown as Parameters<typeof formFromRule>[0]
+  it('🔴 a rule from before opens switched off, with no start chosen, and keeps its old name until a person chooses', () => {
+    const form = formFromRule(stored, [])
+    expect([form.trigger, form.enabled]).toEqual(['bulk_job_failed_burst', false])
+    expect(TRIGGERS.map((t) => t.id)).toEqual(['bulk_job_completed', 'bulk_jobs_failing', 'schedule_fired', 'bulk_cron_tick'])
+    expect(changedFields(form, { ...form, trigger: 'bulk_jobs_failing' }, [])).toEqual(['trigger'])
+  })
+  it('the start says the number that the server counts to', async () => {
+    const { readFileSync } = await import('node:fs')
+    const server = readFileSync(new URL('../../../../../../api/src/services/automation/bulk-ops-triggers.ts', import.meta.url), 'utf8')
+    expect(server).toMatch(/FAILING_JOBS = 5\n/)
+    expect(TRIGGERS.find((t) => t.id === 'bulk_jobs_failing')!.desc).toMatch(/5 or more/)
+    // The names of the conditions are the ones of the context.
+    for (const field of fieldsOf('bulk_jobs_failing')) expect(server).toMatch(new RegExp(`jobs: \\{[^]*?\\b${field.id.split('.')[1]}\\b`))
   })
 })

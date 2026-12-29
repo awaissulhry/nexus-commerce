@@ -112,3 +112,17 @@ describe('MCP.12 — what those rules and the Approvals page read stays light un
     expect(unsafe).toEqual([])
   })
 })
+
+/**
+ * 25 December 2026: `.sbw-colsrow.fixed` said "this column is always there". Tailwind's own `.fixed` made it `position: fixed`, and
+ * three rows of the window "Columns" lay on each other. `.outline` drew a second frame, `.inline` took the width limit away.
+ */
+describe('a word that Tailwind owns is no name of ours', () => {
+  const TAILWIND = ['fixed', 'absolute', 'relative', 'static', 'sticky', 'block', 'inline', 'flex', 'grid', 'table', 'contents', 'hidden', 'visible', 'invisible', 'collapse', 'container',
+    'truncate', 'italic', 'underline', 'uppercase', 'lowercase', 'capitalize', 'border', 'rounded', 'shadow', 'outline', 'ring', 'blur', 'filter', 'transition', 'resize', 'isolate', 'grow', 'shrink']
+  const cssUnder = (dir: string): string[] => readdirSync(dir).flatMap((entry) => { const path = join(dir, entry); return statSync(path).isDirectory() ? cssUnder(path) : /\.css$/.test(entry) && !/\.module\.css$/.test(entry) ? [path] : [] })
+  it('no stylesheet of the fleet uses one as a second class', () => {
+    const found = cssUnder(FLEET).flatMap((path) => [...stripComments(read(path)).matchAll(/\.[a-z][\w-]*\.([a-z][\w-]*)/g)].filter((m) => TAILWIND.includes(m[1])).map((m) => `${path.slice(FLEET.length + 1)} ${m[0]}`))
+    expect(found).toEqual([])
+  })
+})

@@ -11,6 +11,7 @@ import type { FbaClaimView, FbaShipmentReconcile } from '@nexus/shared/fba-claim
 import type { FbaPlanView, FbaShipmentView } from '@nexus/shared/fba-send'
 
 import { moneyWords } from '../../../_lib/money'
+import { isHidden } from '../../../../_shared/hidden/hiddenMoney'
 import { shortDay } from '../fbaBoardModel'
 import { isAmazonCancelled } from '../fbaShipments'
 
@@ -162,7 +163,7 @@ export function claimShipments(plan: FbaPlanView, reads: ReadonlyMap<string, Rec
 /** "Claim draft · 4 units · value €287.60" · "Claim · 4 units · value €287.60" once filed. */
 export function claimTitle(claim: Claim, fc: string | null): string {
   const open = claim.status === 'DRAFT' || claim.status === 'READY'
-  return [open ? 'Claim draft' : 'Claim', fc, plural(claim.unitsMissing, 'unit'), claim.expectedCents === null ? 'value not known (no cost)' : `value ${moneyWords(claim.expectedCents / 100, claim.currency, { decimals: 'always' })}`].filter(Boolean).join(' · ')
+  return [open ? 'Claim draft' : 'Claim', fc, plural(claim.unitsMissing, 'unit'), isHidden(claim.expectedCents) ? 'value hidden' : claim.expectedCents === null ? 'value not known (no cost)' : `value ${moneyWords(claim.expectedCents / 100, claim.currency, { decimals: 'always' })}`].filter(Boolean).join(' · ')
 }
 
 export function claimPill(claim: Claim): { words: string; tone: 'warning' | 'info' | 'success' | 'danger' } {

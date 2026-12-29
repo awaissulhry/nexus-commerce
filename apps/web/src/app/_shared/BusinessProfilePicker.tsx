@@ -8,7 +8,7 @@ import type { BusinessProfile } from './ProfileScope'
 import styles from './BusinessProfilePicker.module.css'
 
 /** Shared business search used by navigation and account assignment; data stays in the feature. */
-export function BusinessProfilePicker({ title = 'Choose business profile', value, permission, excludeId, onSelect, onClose }: {
+export function BusinessProfilePicker({ title = 'Choose business', value, permission, excludeId, onSelect, onClose }: {
   title?: string
   value?: string
   permission?: 'connect' | 'owner'
@@ -19,7 +19,7 @@ export function BusinessProfilePicker({ title = 'Choose business profile', value
   const [query, setQuery] = useState('')
   const directory = useProfileDirectory({ q: query, permission })
   return <Modal open title={title} onClose={onClose} size="md" readable>
-    <AsyncListboxPanel label="Search business profiles" query={query} onQueryChange={value => setQuery(value.slice(0, 80))}
+    <AsyncListboxPanel label="Search businesses" query={query} onQueryChange={value => setQuery(value.slice(0, 80))}
       options={directory.profiles.filter(profile => profile.id !== excludeId).map(profile => ({ value: profile.id, label: profile.name, trailing: profile.roleNames.join(' · ') }))}
       value={value} loading={directory.loading} error={directory.error ?? undefined}
       emptyMessage={permission ? 'No profiles with the required access match your search.' : 'No profiles match your search.'}

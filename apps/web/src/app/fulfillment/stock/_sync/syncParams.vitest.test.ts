@@ -51,6 +51,13 @@ describe('Stock sync address — History and Excel (ST-14)', () => {
     expect(parseSyncParams('tab=history&scope=nope&field=a-b%20c')).toMatchObject({ scope: '', field: 'abc' })
   })
 
+  it('History keeps the person, the days and its own search; the listings search stays another word', () => {
+    const s = parseSyncParams('tab=history&actor=anna@example.test,excel:b@example.test&from=2026-12-01&to=2026-12-31&hq=GALE&q=jacket')
+    expect(s).toMatchObject({ actors: ['anna@example.test', 'excel:b@example.test'], from: '2026-12-01', to: '2026-12-31', hq: 'GALE', q: 'jacket' })
+    expect(parseSyncParams(serializeSyncParams(s))).toEqual(s)
+    expect(parseSyncParams('tab=history&from=2026-02-31&to=soon')).toMatchObject({ from: '', to: '' })
+  })
+
   it('the Excel round trip is ?excel=1, one product with &master=', () => {
     const s = parseSyncParams('excel=1&master=abc&market=IT')
     expect(s).toMatchObject({ excel: true, master: 'abc', markets: ['IT'] })

@@ -12,7 +12,7 @@ import { CellSaveTracker, MATRIX_CELL_RENDERERS, matrixBusinessPriceText, matrix
 import { MATRIX_COPY, type BusinessCell, type MatrixCells, type MatrixCoordinate } from '../../matrix/contract'
 import { buildChannelColumns, type BuildChannelColumnsOptions } from '../master/channelColumns'
 import {
-  BUSINESS_SHEET_COPY, businessGesture, businessOpensMatrix, businessTooltip, clearsSelectionOn, fillTargetColumns, openMatrixTab, pasteTargetColumns,
+  BUSINESS_SHEET_COPY, businessGesture, businessOpensMatrix, businessTooltip, clearsSelectionOn, fillTargetColumns, pasteTargetColumns,
   reachesBusiness, withBusinessPaste,
 } from './businessColumns'
 import { takesClearKey } from '../sheetReset'
@@ -223,17 +223,6 @@ describe('set on the Matrix: the way there, and the sentence', () => {
     const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
     expect(read('./useChannelSheetAdapter.tsx')).toContain('clearsSelection: colId => clearsSelectionOn(channel, colId),')
     expect(read('../useSheetControl.tsx')).toContain('takesClearKey(colId, (id) => !!live.current.columnFacts(id), live.current.clearsSelection)')
-  })
-
-  it('the way to the Matrix: the tab — or, while the sheet holds an unsaved change, the sentence to wait (never silence)', () => {
-    const said: string[] = [], opened: string[] = []
-    const say = (m: string) => { said.push(m) }
-    expect(openMatrixTab({ canChangeEditor: () => false, setTab: (t) => { opened.push(t) } }, say)).toBe(false)
-    expect(opened).toEqual([]); expect(said).toEqual(['Wait for the sheet to save, then open the Matrix.'])
-    expect(openMatrixTab({ canChangeEditor: () => true, setTab: (t) => { opened.push(t) } }, say)).toBe(true)
-    expect(openMatrixTab({ setTab: (t) => { opened.push(t) } }, say)).toBe(true)
-    expect(opened).toEqual(['matrix', 'matrix']); expect(said).toHaveLength(1)
-    expect(BUSINESS_SHEET_COPY.waitToOpen).toBe('Wait for the sheet to save, then open the Matrix.')
   })
 
   it('the sentence names the pair, where they are set and how to get there', () => {

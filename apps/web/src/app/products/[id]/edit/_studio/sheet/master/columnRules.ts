@@ -22,6 +22,7 @@ import { columnApplies, columnEditableOnRow, columnRequiredByAny, columnRequired
 /* The provenance VERDICT and its sentence — a pure module (no React), so the node suite still reaches this file. */
 import { classifyProvenance, provenanceLabel, provenanceTooltip, type CellProvenance } from '@/design-system/grid/renderers/provenance'
 import { fallbackLanguage, languageTextName } from '../languages'
+import { openingWidth } from '../headerWidth'
 import type { SheetColumn, StudioCellValue, StudioRow } from './types'
 
 export const cellOf = (row: StudioRow, key: string): StudioCellValue | undefined => row.values[key]
@@ -335,14 +336,40 @@ export function sharedHoverNote(validationMessage: string | null | undefined, no
 }
 
 /**
- * The column's width.
+ * The cell the sheet shows the moment a value is typed on the Shared scope: the facts the next read will carry
+ * (`columnRules.vitest.test.ts` holds real cells from before and after a save).
  *
- * Was `SPEC_WIDTHS` — a one-key override forcing `name` to 220 while the contract served 380.
- * **Deleted**: PES.5 now serves 220 on every scope (§9.3c), so the override would be a client
- * re-asserting a value the server already states, and the next person would have to check both
- * places to learn one number. The fallback stays because a column with no declared width still
- * needs one.
+ * The row stores the value, so it no longer inherits it. Whether a variation's cell then reads as "pinned" depends on how
+ * the field is stored: an ATTRIBUTE of a variation is an override of the family's (layer `variant`, ✎), while a column of
+ * the product (brand, price, length …) or a text (title, description …) is simply the row's own. Until 2026-12-24 every
+ * typed cell read "Pinned on this row — it no longer follows RV-1" while it saved, also on fields that never followed
+ * anything, and the mark went away again with the next read.
+ */
+export function typedSharedCell(previous: StudioCellValue | undefined, value: unknown, col: Pick<SheetColumn, 'writeField'>, isParent: boolean): StudioCellValue {
+  const writeField = previous?.writeField ?? col.writeField
+  const attribute = previous?.source === 'master' || previous?.source === 'variant' || (previous?.source !== 'masterColumn' && !previous?.provenance && writeField.startsWith('attr_'))
+  const override = attribute && !isParent
+  return {
+    ...previous,
+    // A typed value is what publishes: the note about another layer's value goes with the old one.
+    divergence: undefined,
+    value,
+    source: attribute ? (isParent ? 'master' : 'variant') : 'masterColumn',
+    inherited: false,
+    inheritedFrom: null,
+    layer: override ? 'variant' : 'master',
+    pinned: override,
+    ...(previous?.provenance ? { provenance: { ...previous.provenance, member: 'own' } } : {}),
+    editable: previous?.editable ?? true,
+    writeField,
+    writeTarget: previous?.writeTarget ?? 'master',
+  } as StudioCellValue
+}
+
+/**
+ * The column's opening width: the contract's, never narrower than its name or a readable piece of its text
+ * (`headerWidth.ts`). PES.5 serves the widths (§9.3c); the fallback is for a column that declares none.
  */
 export function widthFor(col: SheetColumn, fallback: number): number {
-  return col.width ?? fallback
+  return openingWidth(col, fallback)
 }

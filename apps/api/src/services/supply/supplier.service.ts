@@ -46,10 +46,12 @@ export function supplierFields(body: Record<string, any>): Record<string, any> {
     'name', 'contactName', 'email', 'phone', 'addressLine1', 'city',
     'postalCode', 'country', 'taxId', 'paymentTerms', 'defaultCurrency',
     'leadTimeDays', 'isActive', 'notes',
+    // Buying (2026-12-24) — language of the mails and the smallest order they take.
+    'language', 'minOrderCents',
     // S2 — supplier-level production/shipping defaults (nullable ints).
     'productionTimeDays', 'productionUnitsPerDay', 'shippingTimeDays',
   ] as const
-  const NULLABLE_INTS = new Set(['productionTimeDays', 'productionUnitsPerDay', 'shippingTimeDays'])
+  const NULLABLE_INTS = new Set(['minOrderCents', 'productionTimeDays', 'productionUnitsPerDay', 'shippingTimeDays'])
   const data: Record<string, any> = {}
   for (const k of ALLOWED) {
     if (!(k in body)) continue
@@ -66,6 +68,21 @@ export function supplierFields(body: Record<string, any>): Record<string, any> {
   return data
 }
 
+/** "12,50", "12.50" and "1.250,00" as a person writes them; NaN for what reads two ways ("1.250" is 1250 or 1.25: 1.25 here, as a program writes it). */
+function typedNumber(value: unknown): number {
+  const text = String(value).replace(/[\s\u00a0]/g, '')
+  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(text)) return Number(text.replace(/\./g, '').replace(',', '.'))
+  if (/^\d+,\d{1,4}$/.test(text)) return Number(text.replace(',', '.'))
+  return Number(text)
+}
+
+/**
+ * A price is in the supplier's own money when nobody says another. For a row that exists too: it kept the "EUR" of an old price
+ * under a new price in dollars (2026-12-25).
+ */
+export const inTheirMoney = <T extends Record<string, any>>(data: T, supplier: { defaultCurrency: string | null } | null | undefined): T =>
+  data.costCents == null || data.currencyCode !== undefined || !supplier?.defaultCurrency ? data : { ...data, currencyCode: supplier.defaultCurrency.toUpperCase() }
+
 // Whitelist + validate a SupplierProduct payload. Accepts cost as either
 // costCents (int) or costEur (human-friendly decimal). Returns the
 // sanitized partial or an { error } string.
@@ -76,7 +93,7 @@ export function sanitizeSupplierProductInput(
   if (body.supplierSku !== undefined)
     data.supplierSku = body.supplierSku ? String(body.supplierSku).trim() : null
   if (body.costEur !== undefined && body.costEur !== null && body.costEur !== '') {
-    const eur = Number(body.costEur)
+    const eur = typedNumber(body.costEur)
     if (!Number.isFinite(eur) || eur < 0) return { error: 'costEur must be a non-negative number' }
     data.costCents = Math.round(eur * 100)
   } else if (body.costCents !== undefined) {
@@ -87,12 +104,14 @@ export function sanitizeSupplierProductInput(
       data.costCents = c
     }
   }
-  if (body.currencyCode !== undefined) {
-    const cc = String(body.currencyCode || 'EUR').trim().toUpperCase()
+  // An empty cell says nothing: it was euro by itself, also in the list of a supplier who sells in dollars.
+  if (String(body.currencyCode ?? '').trim()) {
+    const cc = String(body.currencyCode).trim().toUpperCase()
     if (!/^[A-Z]{3}$/.test(cc)) return { error: 'currencyCode must be a 3-letter ISO code' }
     data.currencyCode = cc
   }
-  if (body.moq !== undefined) {
+  // An empty cell of a price list says nothing about the minimum (it refused the whole row before).
+  if (body.moq !== undefined && body.moq !== null && body.moq !== '') {
     const m = Number(body.moq)
     if (!Number.isInteger(m) || m < 1) return { error: 'moq must be an integer >= 1' }
     data.moq = m
@@ -155,4 +174,9 @@ export async function wirePrimarySupplier(
     create: { productId, preferredSupplierId: supplierId },
     update: { preferredSupplierId: supplierId },
   })
+}
+
+/** The star is taken off: Replenishment orders this product here no more. Another supplier's star, set meanwhile, stays. */
+export async function unwirePrimarySupplier(tx: any, productId: string, supplierId: string): Promise<void> {
+  await tx.replenishmentRule.updateMany({ where: { productId, preferredSupplierId: supplierId }, data: { preferredSupplierId: null } })
 }

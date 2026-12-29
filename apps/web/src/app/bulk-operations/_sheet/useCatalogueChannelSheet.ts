@@ -39,9 +39,9 @@ const NO_REPORTER = { pending: () => undefined, resolved: () => undefined }
 const NO_LISTINGS_STARTED = { current: () => undefined }
 
 export function useCatalogueChannelSheet(options: CatalogueChannelSheetOptions) {
-  const { channel, accountId, market, locale, page, limit, search, status, productTypes, brands, listed, priceMin, priceMax, stock, columns, getGridApi } = options
-  const address = useMemo<CatalogueSheetAddress>(() => ({ base: getBackendUrl(), channel, accountId, listed, market, locale, page, limit, search, status, productTypes, brands, priceMin, priceMax, stock, columns }),
-    [channel, accountId, listed, market, locale, page, limit, search, status, productTypes, brands, priceMin, priceMax, stock, columns])
+  const { channel, accountId, market, locale, page, limit, search, status, productTypes, brands, listed, follows, priceMin, priceMax, stock, columns, getGridApi } = options
+  const address = useMemo<CatalogueSheetAddress>(() => ({ base: getBackendUrl(), channel, accountId, listed, follows, market, locale, page, limit, search, status, productTypes, brands, priceMin, priceMax, stock, columns }),
+    [channel, accountId, listed, follows, market, locale, page, limit, search, status, productTypes, brands, priceMin, priceMax, stock, columns])
   const read = useMemo(() => ({ url: (rootIds?: readonly string[]) => catalogueSheetUrl(address, rootIds) }), [address])
   const { data: loaded, loading, switching, error, reload, refresh } = useChannelSheet({ read, channel, marketplace: market, locale, accountId: accountId ?? undefined })
   const data = loaded as CatalogueChannelRead | null

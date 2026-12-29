@@ -15,6 +15,7 @@
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../test-support/formula-database.js'
+import { FIELDS } from '@nexus/shared/permissions'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 import type { GateContext, GateDecision } from '../services/advertising/ads-write-gate.js'
 
@@ -77,6 +78,8 @@ vi.mock('../services/advertising/ads-api-client.js', () => {
 })
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+/** The person of these requests: may see what the ads cost, so a refusal is said with its amounts. */
+const READER = { isOwner: false, permissions: new Set<string>([FIELDS.financialsAdspendView]) }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const ENGINE = 'automation:rule-test' as const
 let app: FastifyInstance
@@ -130,10 +133,10 @@ beforeAll(async () => {
   database = await formulaDatabase()
   const { default: advertisingRoutes } = await import('./advertising.routes.js')
   app = Fastify()
-  app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
+  app.addHook('preHandler', (request, _reply, done) => { request.__rbacResolved = READER; withWorkspace(business, done) })
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.ready()
-  for (const id of ['add-c', 'neg-c', 'undo-c', 'cp-c', 'cp2-c', 'pre-c']) await seedCampaign(id)
+  for (const id of ['add-c', 'neg-c', 'undo-c', 'cp-c', 'cp2-c', 'cp3-c', 'pre-c']) await seedCampaign(id)
   await inside(() => database.client.amazonAdsConnection.create({
     data: { profileId: 'P-IT-TEST', marketplace: 'IT', region: 'EU', mode: 'production', isActive: true, writesEnabledAt: new Date() } as never,
   }))
@@ -272,6 +275,17 @@ describe('the Budget Manager control plane, while the account is halted', () => 
     const bidRow = await drain()
     expect(bidRow.manual).toEqual([true])
     expect(bidRow.rows[0]!.syncStatus).toBe('SUCCESS')
+  })
+
+  it('a person\'s Stop on a campaign an engine holds low already is kept, and the answer says so', async () => {
+    await inside(() => suppressCampaignBids('cp3-c', { actor: ENGINE, reason: 'test: night floor' }))
+    const stop = await post('/advertising/budget-manager/scenario/commit', { changes: [{ entityType: 'campaign', entityId: 'cp3-c', kind: 'suppress' }] })
+    expect(stop.body).toMatchObject({ ok: true, applied: 1, results: [{ kind: 'suppress', ok: true, detail: expect.stringContaining('your stop is kept') }] })
+    await inside(() => restoreCampaignBids('cp3-c', { actor: ENGINE, reason: 'test: morning' }))
+    const c = await inside(() => database.client.campaign.findUniqueOrThrow({ where: { id: 'cp3-c' }, select: { bidsSuppressedBy: true, bidsGiveBackAt: true } }))
+    expect(c).toEqual({ bidsSuppressedBy: 'user:budget-manager', bidsGiveBackAt: null })
+    const gone = await post('/advertising/budget-manager/scenario/commit', { changes: [{ entityType: 'campaign', entityId: 'no-such', kind: 'suppress' }] })
+    expect(gone.body).toMatchObject({ results: [{ ok: false, error: 'campaign not found' }] })
   })
 
   it('an engine\'s restore still waits for Resume (Owner decision S1)', async () => {

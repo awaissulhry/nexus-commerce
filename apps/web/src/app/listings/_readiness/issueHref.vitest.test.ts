@@ -11,7 +11,7 @@ describe('issueFieldHref — an issue opens its exact field in the studio', () =
   it('an alias row keeps its alias in the record id and the URL', () => {
     const url = new URL(issueFieldHref({ productId: 'p1', channel: 'EBAY', aliasKey: 'al2', editorHref: '/products/p1/edit/studio?scope=EBAY&locale=it&tab=errors&market=IT&alias=al2' }, 'brand', null), 'http://x')
     expect(url.searchParams.get('rec')).toBe('al2:p1')
-    expect(url.searchParams.get('alias')).toBe('al2')
+    expect(url.searchParams.get('listing')).toBe('al2')
   })
   it('a shared row opens master at the product itself', () => {
     const url = new URL(issueFieldHref({ productId: 'p1', channel: 'SHARED', aliasKey: '', editorHref: '/products/p1/edit/studio?scope=master&locale=it&tab=errors' }, 'name', null), 'http://x')

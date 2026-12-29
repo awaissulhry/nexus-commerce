@@ -19,9 +19,9 @@ function setup(columns: unknown[] = [base], tracker = new CellSaveTracker(), ove
   return buildChannelColumns(opts)
 }
 describe('LX.11 hoisted channel column factory', () => {
-  it('builds hidden columns too and keeps contract widths and labels', () => {
-    const defs = setup([base, { ...base, key: 'hidden', defaultVisible: false, width: 123 }])
-    expect(defs.map(c => [c.colId, c.headerName, c.width])).toEqual([['title', 'German title', 380], ['hidden', 'German title', 123]])
+  it('builds hidden columns too and keeps contract widths and labels; written text opens wide enough to read', () => {
+    const defs = setup([base, { ...base, key: 'hidden', defaultVisible: false, width: 123 }, { ...base, key: 'price', kind: 'number', label: 'Price', width: 123 }])
+    expect(defs.map(c => [c.colId, c.headerName, c.width])).toEqual([['title', 'German title', 380], ['hidden', 'German title', 240], ['price', 'Price', 123]])
   })
   it('preserves writable veto and mutates the actual row while retaining the content address', () => {
     const [col] = setup()

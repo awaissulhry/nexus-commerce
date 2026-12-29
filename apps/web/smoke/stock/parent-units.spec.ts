@@ -1,5 +1,5 @@
 /**
- * Own units booked on a parent row: no tile and no table shows them, so "Needs a look" must. The chip, the list, the way to
+ * Own units booked on a parent row: the tiles count them and no table shows them, so "Needs a look" must. The chip, the list, the way to
  * the sizes, and the parent's count set to 0 with the window's own dialog. How to run: ../_area/books.ts.
  */
 import type { Page } from '@playwright/test'

@@ -43,10 +43,13 @@ export function autoLoadKey(channel: string, market: string, loadable: readonly 
 
 interface DownloadAnswer { results?: Array<{ productType: string; outcome: string; error?: string }>; remaining?: number; error?: string }
 /** `partial`: the server loads at most 25 lists per call and said how many are left — load again. */
-export type FieldsLoadOutcome = { state: 'loaded' } | { state: 'partial'; remaining: number; message: string } | { state: 'failed'; message: string }
+export type FieldsLoadOutcome = { state: 'loaded' } | { state: 'partial'; remaining: number; message: string } | { state: 'failed'; message: string; signIn?: true }
 
 /** The provider's reason, cut so the banner stays a banner at phone width. */
 const DETAIL_MAX = 120
+
+/** The channel refused the account's login: trying again changes nothing until somebody signs in again. */
+const SIGN_IN_ENDED = /no credentials|reconnect|needs_reauth|invalid_grant|unauthori[sz]ed|\b401\b|token (has )?expired/i
 
 /** What one download answer means for the banner. Anything short of every list loaded is a failure with its reason. */
 export function fieldsLoadOutcome(channel: string, answer: { status: number; body: DownloadAnswer | null; conflict: CommandConflict | null } | 'no-answer'): FieldsLoadOutcome {
@@ -60,6 +63,8 @@ export function fieldsLoadOutcome(channel: string, answer: { status: number; bod
   const remaining = answer.body?.remaining ?? 0
   if (!failed.length && remaining > 0) return { state: 'partial', remaining, message: `${remaining} more ${name} field ${remaining === 1 ? 'list' : 'lists'} to load. Choose ${loadButtonLabel(channel)} again.` }
   if (!failed.length) return { state: 'loaded' }
+  // 2026-12-24 — it said "Try again. (OUTERWEAR: Connection cmx0… has no credentials — reconnect the account.)".
+  if (failed.some(r => r.error && SIGN_IN_ENDED.test(r.error))) return { state: 'failed', signIn: true, message: `${name} does not accept this account's login any more. Sign in again, then load the fields.` }
   const detail = failed.map(r => r.error ? `${r.productType}: ${r.error}` : r.productType).join('; ')
   return { state: 'failed', message: `Could not reach ${name}. Try again. (${detail.length > DETAIL_MAX ? `${detail.slice(0, DETAIL_MAX - 1)}…` : detail})` }
 }

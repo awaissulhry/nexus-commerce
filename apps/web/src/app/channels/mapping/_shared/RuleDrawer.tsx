@@ -28,6 +28,7 @@ import { Button, Input, Textarea } from '@/design-system/primitives'
 import { Banner, Drawer, Field, Listbox } from '@/design-system/components'
 import styles from '../mapping.module.css'
 import * as api from './api'
+import { channelLabel } from '../files/model'
 import { ImpactReview } from './ImpactReview'
 import type { SourceOption } from './api'
 import {
@@ -241,7 +242,7 @@ export function RuleDrawer({
       width={impactId ? 'min(1100px, 96vw)' : 560}
       title={field.label}
       subtitle={`${field.shopifyField?.channelLabel ? `Shopify: ${field.shopifyField.channelLabel} · ` : ''}${field.shopifyField?.definition ? field.shopifyField.source : field.fieldKey} · ${meta.label}${field.maxLength ? ` · max ${field.maxLength} chars` : ''}${field.maxBytes ? ` / ${field.maxBytes} bytes` : ''}`}
-      footer={impactId ? <Button size="sm" onClick={() => setImpactId(null)}>Back to rule</Button> :
+      footer={impactId ? <Button size="sm" onClick={() => setImpactId(null)}>Back to the rule</Button> :
         <>
           {field.rule && (field.ruleOrigin === 'category' || (field.ruleOrigin === 'default' && !productType)) && (
             <Button variant="ghost" size="sm" onClick={clear} disabled={saving}>
@@ -251,13 +252,13 @@ export function RuleDrawer({
           <span className="grow" />
           <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button variant="primary" size="sm" onClick={save} disabled={!candidate || !dirty || saving}>
-            {saving ? <Loader2 size={14} className="spin" /> : <Check size={14} />} Review impact
+            {saving ? <Loader2 size={14} className="spin" /> : <Check size={14} />} See what changes
           </Button>
         </>
       }
     >
       {impactId ? <ImpactReview jobId={impactId} onApplied={onSaved} /> : <div className={styles.drawerBody}>
-        <Banner tone="info" title="Reusable rule">Applies to current and future products matching {productType ? `marketplace category ${productType}` : 'all marketplace categories'} on {channel} · {code}{field.fieldKey.startsWith('shopify_metafield:') ? ', in this connected store' : ', across accounts'}. Shared facts and listing overrides are preserved.</Banner>
+        <Banner tone="info" title="One rule for many products">It works for {productType ? `all products in ${productType}` : 'all categories'} on {channelLabel(channel)} · {code}, today and later{field.fieldKey.startsWith('shopify_metafield:') ? ', in this store' : ', in all accounts'}. Shared data stays as it is, and so does what you typed on a listing.</Banner>
         {field.ruleOrigin === 'master' && <Banner tone="neutral" title="Follows Master automatically">This field already reads the matching Master attribute. Save a rule here to customize that mapping for this scope.</Banner>}
         {field.ruleOrigin === 'default' && productType && <Banner tone="neutral" title="Inherited market rule">This rule applies across categories. Editing here creates a rule for this category; the market rule remains available to other categories.</Banner>}
         {field.ruleOrigin === 'category' && <p className={styles.hint}>Removing this category rule restores the market rule or automatic Master inheritance, when available. Listing overrides stay in place.</p>}
@@ -396,10 +397,10 @@ export function RuleDrawer({
         )}
 
         {kind === 'businessRule' && (
-          <Field label="Business rule" hint="Saved formulas, authored once and reused across fields.">
+          <Field label="Named formula" hint="A formula that you write once and use in many fields.">
             {Object.keys(expressions).length === 0 ? (
               <p className={styles.hint}>
-                No business rules yet on this channel. Create one from “Business rules” in the header,
+                This channel has no named formula yet. Make one with “Named formulas” above the table,
                 then pick it here.
               </p>
             ) : (
@@ -409,8 +410,8 @@ export function RuleDrawer({
                   options={Object.keys(expressions).map((n) => ({ value: n, label: n }))}
                   value={ruleRef}
                   onChange={setRuleRef}
-                  placeholder="Pick a business rule"
-                  ariaLabel="Business rule"
+                  placeholder="Pick a formula"
+                  ariaLabel="Named formula"
                 />
                 {ruleRef && <div className={styles.livePreview} style={{ marginTop: 8 }}>{expressions[ruleRef]}</div>}
               </>

@@ -105,8 +105,8 @@
 .h10-main { --h10-gutter-x: 30px; flex: 1; min-width: 0; min-height: 0; padding: 26px var(--h10-gutter-x); overflow-y: auto; }
 /* Step 4 (2026-10-01) — the global "Ask AI" button floats over the bottom-right corner and covered a table's "Rows per
    page". While it is on screen, the page ends with the button's footprint of room (the DS token), so the last row of
-   controls scrolls clear of it. */
-:root:has([data-nds-fab]) .h10-main { padding-bottom: var(--nds-fab-reserve-block); }
+   controls scrolls clear of it. The button says so on <html> (`data-nds-fab-on-page`, the DS's `lib/fabOnPage.ts`). */
+:root[data-nds-fab-on-page] .h10-main { padding-bottom: var(--nds-fab-reserve-block); }
 /* R11 (Outbound v2, 2026-12-11) — Ask AI never covers a page control. In the app shell the page's scroll area ENDS where
    the button's footprint begins: `#main-content` gives up the bottom strip (72 px desktop, 64 px phone — the DS reserve)
    and the button floats in that strip, beside the page, never over it. A row scrolled to the bottom edge, a sticky
@@ -114,8 +114,8 @@
    (`--nds-shell-fab-strip`) and the reserves are then zeroed inside main: the shell already holds the room, so the
    per-surface reserves (sticky action bar lift, grid status padding, Settings save bar, area-frame padding) would
    otherwise reserve it twice. Routes with their own shell (`.h10-shell`, no app rail) keep their own reserves. */
-:root:has([data-nds-fab]) .app-rail-host { --nds-shell-fab-strip: var(--nds-fab-reserve-block); }
-:root:has([data-nds-fab]) .app-rail-host #main-content {
+:root[data-nds-fab-on-page] .app-rail-host { --nds-shell-fab-strip: var(--nds-fab-reserve-block); }
+:root[data-nds-fab-on-page] .app-rail-host #main-content {
   margin-bottom: var(--nds-shell-fab-strip);
   --nds-fab-reserve-block: 0px;
   --nds-fab-reserve-inline: 0px;
@@ -251,13 +251,14 @@
    have re-frozen every other file's in-flight literals at the same time.
 
    🔴 Adding a `.dark` override to a token in the DS means adding its pin HERE too. */
-/* 🔴 `body:has(.h10-shell)`, not `.h10-shell` alone. Eight DS components portal into
+/* 🔴 The body too (`body[data-nds-has-h10-shell]`), not `.h10-shell` alone. Eight DS components portal into
    `document.body` — Listbox, Menu, Combobox, MultiSelect, HoverCard, Modal, Drawer, Toast — so
    they render OUTSIDE the shell and a pin scoped to `.h10-shell` never reaches them. The result
    was a light console whose every dropdown was dark, which no per-surface contrast probe can
    see: each popover is internally coherent and above AA in both themes. It is a coherence
    failure, not a contrast one. Pinning on the body that CONTAINS a shell covers the portals
-   without any component needing to know about themes. */
+   without any component needing to know about themes. AppShell keeps the attribute true (the DS's `useBodyHolds`); it was
+   `body:has(.h10-shell)`, which cost a big dark page seconds of style work (2026-12-24, `lib/bodyHolds.ts`). */
 /* 🔴 The OTHER light-pinned surface reads this same list (2026-10-01): the fleet `.fleet-surface` /
    `.fleet-portal` (fleet/fleet-pages.css). The Amazon ads console's `.az-root` read it too until the
    console was deleted (2026-10-06). Each pinned its own ground light but only a FEW tokens, so every DS
@@ -268,9 +269,9 @@
    is the half-dark palette the fleet's own comment warns about.
    Inside `:where()` on purpose — zero specificity — so the surface's OWN pin (the fleet's
    ramp-based block) still wins wherever it sets the same token,
-   whatever order the stylesheets load in. Element-scoped, not `body:has()`: the fleet renders
+   whatever order the stylesheets load in. Element-scoped, not on the body: the fleet renders
    inside the app chrome, which must keep following the theme. */
-body:has(.h10-shell),
+body[data-nds-has-h10-shell],
 .h10-shell,
 :where(.fleet-surface, .fleet-portal) {
   --nds-amber-soft: #fdf3d3;
@@ -438,7 +439,7 @@ body:has(.h10-shell),
      so on the product sheet — `.h10-shell nds-theme-responsive` — light mode drew the marks at 4.36 / 3.68:1 while
      every other page drew them at ≥7:1. A twin is declared once in `:root` and never in `.dark`, so it holds the
      light value in both themes, and there is one copy of each value (css-vars.ts). In dark mode the DS `.dark`
-     block still wins: `.dark body:has(.nds-theme-responsive)` (0,2,1) outranks this selector (0,1,1). */
+     block still wins: `.dark body[data-nds-has-theme-responsive]` (0,2,1) outranks this selector (0,1,1). */
   --nds-prov-ai-fg: var(--nds-prov-ai-fg-light);
   --nds-prov-formula-fg: var(--nds-prov-formula-fg-light);
   --nds-prov-inherited-fg: var(--nds-prov-inherited-fg-light);
@@ -467,7 +468,7 @@ body:has(.h10-shell),
  * still holds for their CONTENT. Only the chrome changed.
  *
  * Placed LAST on purpose. Four separate rules above pin `--nds-rail-*`, at three different
- * specificities (`.h10-shell`, `.app-rail-host`, `body:has(.h10-shell)`, and `.dark`-prefixed
+ * specificities (`.h10-shell`, `.app-rail-host`, the body's, and `.dark`-prefixed
  * variants at 0,2,0) — that scatter is exactly why "the rail colour" was never one colour and
  * the bar could only match it on some routes. Rather than edit four blocks whose other
  * declarations (`--nds-primary`, `--nds-shadow-rail`, …) must survive, this states the chrome
@@ -480,11 +481,11 @@ body:has(.h10-shell),
 .nds-chrome-host,
 .app-rail-host,
 .h10-shell,
-body:has(.h10-shell),
+body[data-nds-has-h10-shell],
 .dark .nds-chrome-host,
 .dark .app-rail-host,
 .dark .h10-shell,
-.dark body:has(.h10-shell) {
+.dark body[data-nds-has-h10-shell] {
   --nds-rail-bg: var(--nds-chrome-bg);
   --nds-rail-border: var(--nds-chrome-border);
   --nds-rail-text: var(--nds-chrome-fg);

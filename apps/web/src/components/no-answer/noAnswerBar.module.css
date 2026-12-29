@@ -1,0 +1,26 @@
+/* "Nexus does not answer" (NoAnswerBar.tsx): calm, not red. Nothing is lost. */
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-block-size: 44px;
+  padding: var(--nds-space-4) var(--nds-space-16);
+  background: var(--nds-warning-soft);
+  color: var(--nds-text);
+  border-block-end: 1px solid var(--nds-border);
+  font-family: var(--nds-font-sans);
+  font-size: var(--nds-font-size-base);
+}
+.bar[data-back] { background: var(--nds-success-soft); }
+.bar > svg { flex: none; }
+.text { min-inline-size: 0; margin: 0; }
+.age, .next { color: var(--nds-text-2); }
+.next { font-variant-numeric: tabular-nums; }
+.button { flex: none; }
+
+@media (max-width: 760px) {
+  .bar { padding-inline: var(--nds-space-12); }
+  .text { flex: 1; font-size: var(--nds-font-size-sm); }
+  .bar .button { min-block-size: 44px; }
+}

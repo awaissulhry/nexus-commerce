@@ -58,7 +58,8 @@ export async function fetchFieldHistory(
   const qs = new URLSearchParams({ fieldKey, scope: scope.kind, limit: '50' })
   if (scope.locale) qs.set('locale', scope.locale)
   if (scope.channel) qs.set('channel', scope.channel)
-  if (scope.marketplace) qs.set('marketplace', scope.marketplace)
+  // The Shared product's changes belong to every market; a market here filtered them all away.
+  if (scope.channel && scope.marketplace) qs.set('marketplace', scope.marketplace)
   if (scope.kind === 'channel') qs.set('aliasKey', scope.aliasId ?? '')
   if (scope.accountId !== undefined) qs.set('accountId', scope.accountId)
   if (scope.listingId) qs.set('listingId', scope.listingId)

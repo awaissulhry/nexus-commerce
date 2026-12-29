@@ -1,3 +1,4 @@
+import { numberOf, type Changed } from './yes-shown.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * ES1 — Manual-rule Suggestions.
@@ -9,7 +10,9 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import type { QueuedWrite } from './person-window.js'
 import { EXCLUDE_AMS_DAILY } from '../ads-core/ams-daily.js'
+import { BID_MEMORY_SELECT, isHeldLow, normalBidCents } from './normal-bid.js'
 
 interface Entity { type: string; id: string; name: string | null }
 function extractEntity(context: unknown): Entity | null {
@@ -176,8 +179,9 @@ function createsNothing(output: unknown): boolean {
  */
 export async function mutedKeys(scope: 'rules' | 'ai' | 'recommendations'): Promise<Set<string>> {
   try {
-    const rows = await prisma.adsSuggestionMute.findMany({ where: { scope }, select: { entityType: true, entityId: true } })
-    return new Set(rows.map((r) => `${r.entityType}|${r.entityId}`))
+    const rows = await prisma.adsSuggestionMute.findMany({ where: { scope }, select: { entityType: true, entityId: true, until: true } }), now = Date.now()
+    // One whose end is over counts for nothing any more; the next sweep takes its row away (endQuiet).
+    return new Set(rows.filter((r) => !r.until || r.until.getTime() > now).map((r) => `${r.entityType}|${r.entityId}`))
   } catch {
     // A mute table we cannot read must not silently un-mute the account: callers treat a
     // throw as "unknown" and skip proposing nothing new — but an empty set here would do the
@@ -533,26 +537,36 @@ export function projectBidCents(action: Record<string, unknown>, currentCents: n
   if (type === 'bid_down' && currentCents != null) return Math.round(currentCents * (1 - Number(action.percent ?? 0) / 100))
   if (type === 'bid_up' && currentCents != null) return Math.round(currentCents * (1 + Number(action.percent ?? 0) / 100))
   if (type === 'bid_apply' && Number.isFinite(v)) {
-    if (op === 'setValue') return Math.round(v * 100) // builder bid values are EUR
+    if (op === 'set' || op === 'setValue') return Math.round(v * 100) // builder bid values are EUR; rules store `set`
     if (currentCents == null) return null
     if (op === 'incPct') return Math.round(currentCents * (1 + v / 100))
     if (op === 'decPct') return Math.round(currentCents * (1 - v / 100))
+    if (op === 'incAbs') return Math.round(currentCents + v * 100)
+    if (op === 'decAbs') return Math.round(currentCents - v * 100)
   }
   return null
 }
 
-/** The projected new daily budget for a budget-family action, in EUR. Mirrors the handlers. */
-export function projectBudgetEur(action: Record<string, unknown>, currentEur: number | null): number | null {
+/**
+ * The projected new daily budget for a budget-family action, in EUR. Mirrors the handlers: `budget_apply` counts its step from
+ * the start value of the campaign (`startEur`) when it has one, and holds the result inside the rule's lowest and highest.
+ */
+export function projectBudgetEur(action: Record<string, unknown>, currentEur: number | null, startEur: number | null = null): number | null {
   const type = String(action.type ?? '')
   const op = String(action.op ?? '')
   const v = Number(action.value)
   if (type === 'set_daily_budget' && Number.isFinite(v)) return v
   if (type === 'adjust_ad_budget' && currentEur != null) return Math.max(1, currentEur * (1 + Number(action.percent ?? 0) / 100))
   if (type === 'budget_apply' && Number.isFinite(v)) {
-    if (op === 'setValue') return v
-    if (currentEur == null) return null
-    if (op === 'incPct') return Math.max(1, currentEur * (1 + v / 100))
-    if (op === 'decPct') return Math.max(1, currentEur * (1 - v / 100))
+    const from = startEur ?? currentEur, low = Math.max(1, Number(action.minEur ?? 1) || 1), high = action.maxEur != null && Number.isFinite(Number(action.maxEur)) ? Number(action.maxEur) : Infinity
+    const raw = op === 'set' || op === 'setValue' ? v
+      : from == null ? null
+        : op === 'incPct' ? from * (1 + v / 100)
+          : op === 'decPct' ? from * (1 - v / 100)
+            : op === 'incAbs' ? from + v
+              : op === 'decAbs' ? from - v
+                : null
+    return raw == null ? null : Math.round(Math.min(high, Math.max(low, raw)) * 100) / 100
   }
   return null
 }
@@ -629,7 +643,7 @@ export async function attachDecisionData<T extends DecisionRow>(
       ? prisma.adTarget.findMany({
         where: { id: { in: targetIds } },
         select: {
-          id: true, bidCents: true, status: true, externalTargetId: true,
+          id: true, bidCents: true, ...BID_MEMORY_SELECT, status: true, externalTargetId: true,
           adGroup: { select: { campaign: { select: { dynamicBidding: true } } } },
         },
       })
@@ -637,7 +651,7 @@ export async function attachDecisionData<T extends DecisionRow>(
     campaignIds.length
       ? prisma.campaign.findMany({
         where: { id: { in: campaignIds } },
-        select: { id: true, dailyBudget: true, status: true, externalCampaignId: true, dynamicBidding: true },
+        select: { id: true, dailyBudget: true, budgetBaselineCents: true, status: true, externalCampaignId: true, dynamicBidding: true },
       })
       : [],
   ])
@@ -777,18 +791,21 @@ export async function attachDecisionData<T extends DecisionRow>(
     let metrics: SuggestionMetrics | null = null
     const current: SuggestionCurrent = {}
     const suggested: SuggestionSuggested = {}
+    // What the rule's own dry run wrote on the card, inside every limit it has: it stands while the value it began from does.
+    const card = numberOf(action, { ok: true, output: action }), asked = (unit: 'bid' | 'budget' | 'place', now: number | null | undefined) => (card?.unit === unit && now != null && Math.round(now) === card.now ? card.next : null)
     let volume: number | null = null
     let searchVolumeWeekStart: string | null = null
     if (it.entityType === 'AD_TARGET') {
       const t = targetById.get(it.entityId)
       if (t) {
-        current.bidCents = t.bidCents
+        // Held low by a stop: applied once its bids are back, and counted from the normal bid then.
+        current.bidCents = isHeldLow(t) ? normalBidCents(t) : t.bidCents
         current.entityStatus = t.status
         current.targetAcosPct = asPct((t.adGroup?.campaign?.dynamicBidding as { targetAcos?: unknown } | null)?.targetAcos)
         const p = t.externalTargetId ? perfByExtTarget.get(t.externalTargetId) : undefined
         if (p) metrics = derive(p)
       }
-      suggested.bidCents = projectBidCents(action, current.bidCents ?? null)
+      suggested.bidCents = asked('bid', current.bidCents) ?? projectBidCents(action, current.bidCents ?? null)
     } else if (it.entityType === 'CAMPAIGN') {
       const c = campaignById.get(it.entityId)
       if (c) {
@@ -806,8 +823,9 @@ export async function attachDecisionData<T extends DecisionRow>(
           current.placementPct = Number.isFinite(Number(pct)) ? Number(pct) : 0
         }
       }
-      suggested.budgetEur = projectBudgetEur(action, current.dailyBudgetEur ?? null)
-      suggested.placementPct = projectPlacementPct(action, current.placementPct ?? null)
+      const budget = asked('budget', current.dailyBudgetEur == null ? null : current.dailyBudgetEur * 100)
+      suggested.budgetEur = budget != null ? budget / 100 : projectBudgetEur(action, current.dailyBudgetEur ?? null, c?.budgetBaselineCents != null ? c.budgetBaselineCents / 100 : null)
+      suggested.placementPct = asked('place', current.placementPct) ?? projectPlacementPct(action, current.placementPct ?? null)
     } else if (it.entityType === 'SEARCH_TERM') {
       const p = perfByTermPair.get(it.entityId)
       if (p) metrics = derive(p)
@@ -1037,6 +1055,7 @@ export async function attachDeliveryData<T extends AppliedRow>(
     let delivery: SuggestionDelivery = { state: 'unknown', detail: null }
 
     const qid = typeof out.outboundQueueId === 'string' ? out.outboundQueueId : null
+    const waits = (ar as { waits?: unknown } | null)?.waits != null // the yes itself waits its 20 seconds (waiting-acts.ts)
     const q = qid ? queueById.get(qid) : undefined
     if (q) {
       if (q.syncStatus === 'SUCCESS') delivery = { state: 'delivered', detail: q.syncedAt ? `synced ${q.syncedAt.toISOString()}` : null }
@@ -1044,6 +1063,8 @@ export async function attachDeliveryData<T extends AppliedRow>(
       else if (q.syncStatus === 'SKIPPED' && q.errorCode === 'WRITE_GATE_DENIED') delivery = { state: 'refused', detail: q.errorMessage ?? 'the write gate declined this change after it was approved' }
       else if (q.syncStatus === 'FAILED' || q.isDead) delivery = { state: 'failed', detail: q.errorMessage ?? (q.isDead ? 'dead-lettered after retries' : 'delivery failed') }
       else delivery = { state: 'unknown', detail: `queue: ${q.syncStatus}` }
+    } else if (waits) {
+      delivery = { state: 'pending', detail: 'the yes waits its 20 seconds, so it can be stopped; then it is done' }
     } else if (out.reachedAmazon === true || typeof out.externalTargetId === 'string') {
       delivery = { state: 'delivered', detail: out.alreadyExisted === true ? 'already existed at Amazon' : null }
     } else if (typeof out.confirmed === 'number' || typeof out.failedWrites === 'number') {
@@ -1160,7 +1181,23 @@ export function expiryWindowMs(rule: { actions: unknown } | null | undefined): n
   return Math.max(DEFAULT_EXPIRE_MS, 2 * intervalMs)
 }
 
+/**
+ * A quiet with an end is over: its row goes, and the questions it held are "expired" from now on. So a rule that still wants
+ * one asks it again at its next look, with the numbers of that day, and one that is not true any more stays away. It only lets
+ * questions come back: nothing is written to a campaign and nothing is sent.
+ */
+export async function endQuiet(now = new Date()): Promise<number> {
+  const over = await prisma.adsSuggestionMute.findMany({ where: { until: { not: null, lte: now } }, select: { id: true, scope: true, entityType: true, entityId: true } })
+  for (const m of over) {
+    if (m.scope === 'rules') await prisma.adsRuleSuggestion.updateMany({ where: { entityType: m.entityType, entityId: m.entityId, status: 'muted' }, data: { status: 'expired', decidedAt: now, decidedBy: 'system:quiet-over' } })
+    await prisma.adsSuggestionMute.deleteMany({ where: { id: m.id } })
+  }
+  return over.length
+}
+
 export async function sweepSuggestionLifecycle(now = new Date()): Promise<{ expired: number; reproposed: number }> {
+  // On its own: when it fails, the questions of the day are swept all the same.
+  await endQuiet(now).catch((e: unknown) => logger.warn('[ads-suggestions] the end of quiet could not be looked at', { error: e instanceof Error ? e.message : String(e) }))
   try {
     // Group the rules that still exist by their expiry window; a deleted rule's rows fall into
     // the default group (its lastSeenAt stopped moving the moment it was deleted, which is the
@@ -1205,7 +1242,19 @@ export async function sweepSuggestionLifecycle(now = new Date()): Promise<{ expi
 // ── SG.9 — "stop suggesting for this one" ────────────────────────────────────
 /** Mirrors the routes file's DecideOutcome so the bulk endpoint can treat every verb alike. */
 /** `skipped` (AA-W2-10): the rule's handler passed it over and wrote nothing — a refusal that says why, never "applied". */
-export type DecideResult = { ok: boolean; httpStatus?: number; error?: string; refused?: boolean; skipped?: boolean; result?: unknown }
+export type DecideResult = {
+  ok: boolean; httpStatus?: number; error?: string; refused?: boolean; skipped?: boolean; result?: unknown
+  /** A person's yes that can be stopped: every change it queued, and until when all of them can (person-window.ts). */
+  queued?: QueuedWrite[]; stopUntil?: string | null
+  /** Their own number is past a limit of their own: nothing was written; sent again with `confirmOwnLimits: true` it goes. */
+  needsConfirmation?: { limits: Array<{ limit: string; reason: string }> }
+  /** What to know about a number that was written as it was typed. */
+  warnings?: string[]
+  /** It is not what the page showed any more: nothing was written, and this is what a yes would do now (yes-shown.ts). */
+  changed?: Changed
+  /** The rule's own number was held to the largest step: what it wanted, and what was written. */
+  stepped?: { wantedCents: number; bidCents: number }
+}
 
 /**
  * H10's third verb, at its real meaning. Their KB: *"Pausing a Suggestion means you no longer
@@ -1222,7 +1271,8 @@ export type DecideResult = { ok: boolean; httpStatus?: number; error?: string; r
  * `muted` is out of the lifecycle sweep's reach by construction: the sweep only touches
  * `pending`, `expired`, and `dismissed` rows whose decidedBy is 'operator' or a person's `user:<id>`.
  */
-export async function muteSuggestion(id: string, opts: { by?: string } = {}): Promise<DecideResult> {
+/** `until`: quiet up to that moment; without it for good. */
+export async function muteSuggestion(id: string, opts: { by?: string; until?: Date | null } = {}): Promise<DecideResult> {
   const sug = await prisma.adsRuleSuggestion.findUnique({ where: { id } })
   if (!sug) return { ok: false, httpStatus: 404, error: 'not_found' }
   if (sug.status !== 'pending') return { ok: false, httpStatus: 409, error: `already ${sug.status}` }
@@ -1231,9 +1281,9 @@ export async function muteSuggestion(id: string, opts: { by?: string } = {}): Pr
     create: {
       scope: 'rules', entityType: sug.entityType, entityId: sug.entityId,
       entityName: sug.entityName, marketplace: sug.marketplace,
-      reason: `muted from the Suggestions queue (suggestion ${sug.id})`, createdBy: opts.by ?? 'operator',
+      reason: `muted from the Suggestions queue (suggestion ${sug.id})`, createdBy: opts.by ?? 'operator', until: opts.until ?? null,
     },
-    update: {},
+    update: { until: opts.until ?? null, ...(opts.by ? { createdBy: opts.by } : {}) },
   })
   const { count } = await prisma.adsRuleSuggestion.updateMany({
     where: { entityType: sug.entityType, entityId: sug.entityId, status: 'pending' },

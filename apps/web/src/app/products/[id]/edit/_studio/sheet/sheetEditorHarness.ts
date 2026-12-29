@@ -515,28 +515,32 @@ export function editSession(value: unknown, extra: Props = {}, lifecycle: { isCa
     data: extra.data ?? {}, colDef: {}, column: { getActualWidth: () => 180, getColId: () => 'col', getColDef: () => ({}) },
     api, context: {}, cellStartedEdit: true, eGridCell: undefined,
     onValueChange: (next: unknown) => { session.reported.push(next) },
-    stopEditing: (cancel?: boolean) => end('editor', cancel),
+    // 🔴 AG's own signature (`iCellEditor.d.ts`): the argument says "do not move to the next cell", never "cancel". Only
+    // `api.stopEditing(true)` cancels; an editor that reported a value and then "cancels" through this prop SAVES it.
+    stopEditing: () => end('editor', false),
     parseValue: (v: unknown) => v, formatValue: (v: unknown) => v,
     ...extra,
   }
-  ;(session as EditSession & { endByGrid: () => void }).endByGrid = () => end('grid')
+  ;(session as EditSession & { endByGrid: (cancel?: boolean) => void }).endByGrid = (cancel) => end('grid', cancel)
   return session
 }
 
 /**
- * Enter or Tab, delivered in the browser's order around AG's popup listener (see the header). Returns how the edit ended.
+ * Enter, Tab or Escape, delivered in the browser's order around AG's popup listener (see the header). Returns how the edit ended.
  * `suppressKeyboardEvent` is the column's own: when it answers true, AG leaves the key to the editor.
  */
 export function gridKey(
-  mounted: Mounted, session: EditSession, target: HostNode, key: 'Enter' | 'Tab',
+  mounted: Mounted, session: EditSession, target: HostNode, key: 'Enter' | 'Tab' | 'Escape',
   suppressKeyboardEvent?: (params: { event: KeyEvent; editing: boolean }) => boolean,
 ): EditSession['ended'] {
   const event = mounted.keyEvent(key, target)
   const stopped = mounted.capture(target, event)
   mounted.settle()
+  // Escape reaches the editor's own handler before AG's (measured in the browser, 2026-12-24): a list that answers it ends the edit.
+  if (key === 'Escape' && !stopped && !session.ended) { mounted.bubble(target, event); mounted.settle() }
   if (!stopped && !session.ended) {
     const suppressed = !!suppressKeyboardEvent?.({ event, editing: true })
-    if (!suppressed) (session as EditSession & { endByGrid: () => void }).endByGrid()
+    if (!suppressed) (session as EditSession & { endByGrid: (cancel?: boolean) => void }).endByGrid(key === 'Escape')
     else { mounted.bubble(target, event); mounted.settle() }
   }
   return session.ended

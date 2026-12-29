@@ -31,7 +31,7 @@ POST /api/advertising/suggestions/<id8>/apply → 422 {"error":"no handler for n
 POST /api/advertising/suggestions/<id9>/apply → 200 {"ok":false,"refused":true,"error":"refused at the parity gate","result":{"type":"parity_refuse","ok":false,"error":"refused at the parity gate"}}
 POST /api/advertising/suggestions/<id10>/apply → 200 {"ok":true,"result":{"type":"parity_ok","ok":true,"output":{"applied":"parity"}}}
 POST /api/advertising/suggestions/nope/dismiss → 404 {"error":"not_found"}
-POST /api/advertising/suggestions/<id10>/dismiss → 409 {"error":"already applied"}
+POST /api/advertising/suggestions/<id10>/dismiss → 409 {"error":"already applied by another person"}
 POST /api/advertising/suggestions/<id9>/dismiss → 200 {"ok":true}
 POST /api/advertising/suggestions/<id9>/restore → 200 {"ok":true}
 POST /api/advertising/suggestions/<id11>/restore → 200 {"ok":true}

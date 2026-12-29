@@ -140,9 +140,15 @@ export function median(values: ReadonlyArray<number>): number | null {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
 }
 
+/** " · DE" behind a source; a channel without markets (Shopify's "GLOBAL") says nothing there. */
+export function marketTail(market: string | null | undefined): string {
+  const code = market?.trim().toUpperCase().replace(/^(?:EBAY|SHOPIFY|ETSY)[-_ ]/, '') ?? ''
+  return code && code !== 'GLOBAL' && code !== 'ALL' ? ` · ${code}` : ''
+}
+
 /** Where a quote comes from, in words: "Amazon topic · DE", "eBay feedback · IT", "Imported review · Amazon · FR". */
 export function snippetFrom(source: 'amazon_topic' | 'review', channel: string, market: string | null, ingestSource?: string | null): string {
-  const where = market ? ` · ${market.toUpperCase()}` : ''
+  const where = marketTail(market)
   if (source === 'amazon_topic') return `Amazon topic${where}`
   if (isImportedSource(ingestSource)) return `Imported review · ${channelWords(channel)}${where}`
   return `${channelWords(channel)} ${channel.toUpperCase() === 'EBAY' ? 'feedback' : 'review'}${where}`

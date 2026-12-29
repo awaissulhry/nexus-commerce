@@ -29,6 +29,14 @@ describe('parseVariationsForRename', () => {
   })
 })
 
+describe('the stock a rename sends back', () => {
+  const one = (stock: string) => parseVariationsForRename(`<Variations><Variation><SKU>A</SKU>${stock}</Variation></Variations>`).vars[0].quantity
+  it('🔴 is what is left, never the lifetime total, never below 0; unknown when eBay does not say what was sold', () => {
+    expect([one('<Quantity>43</Quantity><SellingStatus><QuantitySold>40</QuantitySold></SellingStatus>'), one('<Quantity>5</Quantity><SellingStatus><QuantitySold>6</QuantitySold></SellingStatus>'), one('<Quantity>43</Quantity>'), one('')]).toEqual(['3', '0', '', ''])
+    expect(buildAxisRenameReviseXml('1', [{ sku: 'A', specifics: [], ean: 'x', startPrice: '9.90', quantity: '' }], [])).not.toContain('<Quantity>')
+  })
+})
+
 describe('buildAxisRenameReviseXml', () => {
   it('renames the axis in BOTH the set and every variation, keeps SKU + EAN, matches by SKU', () => {
     const { vars, axisSet } = parseVariationsForRename(`<Variations><Variation><SKU>X-NERO</SKU><VariationSpecifics><NameValueList><Name>Color</Name><Value>Nero</Value></NameValueList></VariationSpecifics><VariationProductListingDetails><EAN>Does not apply</EAN></VariationProductListingDetails></Variation><VariationSpecificsSet><NameValueList><Name>Color</Name><Value>Nero</Value></NameValueList></VariationSpecificsSet></Variations>`)
@@ -40,7 +48,7 @@ describe('buildAxisRenameReviseXml', () => {
     expect(xml).not.toContain('<Name>Color</Name>') // no English axis name left anywhere
   })
   it('escapes XML-special characters in SKUs and values', () => {
-    const xml = buildAxisRenameReviseXml('1', [{ sku: 'S&1', specifics: [['Color', 'A<B']], ean: 'x' }], [{ name: 'Color', values: ['A<B'] }])
+    const xml = buildAxisRenameReviseXml('1', [{ sku: 'S&1', specifics: [['Color', 'A<B']], ean: 'x', startPrice: '', quantity: '' }], [{ name: 'Color', values: ['A<B'] }])
     expect(xml).toContain('S&amp;1')
     expect(xml).toContain('A&lt;B')
   })

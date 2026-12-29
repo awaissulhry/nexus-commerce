@@ -55,6 +55,12 @@ export const LISTING_COLUMNS = ['status', 'price', 'qty', 'channelId', 'lastPush
 export type ListingColumn = (typeof LISTING_COLUMNS)[number]
 
 const CHANNEL_ID_WORDS: Record<string, string> = { AMAZON: 'ASIN', EBAY: 'Item ID', SHOPIFY: 'Product ID', ETSY: 'Listing ID' }
+/** What the search box finds, in the words of the page's channel: an Etsy page does not ask for an ASIN. */
+export function searchWords(live: boolean, channel?: string | null): { placeholder: string; label: string } {
+  if (!live) return { placeholder: 'SKU or name', label: 'Search SKU or name' }
+  const ids = channel && CHANNEL_ID_WORDS[channel] ? [CHANNEL_ID_WORDS[channel]] : [CHANNEL_ID_WORDS.AMAZON, CHANNEL_ID_WORDS.EBAY]
+  return { placeholder: `SKU, name, ${ids.join(', ')}…`, label: `Search SKU, name${ids.length > 1 ? ',' : ' or'} ${ids.join(' or ')}` }
+}
 /** The column's words. The channel id is the channel's own name for it ("ASIN", "Item ID") on a store or market page. */
 export function listingColumnLabel(column: ListingColumn, channel?: string | null): string {
   switch (column) {
@@ -82,6 +88,8 @@ export function listingColumnsFor(scope: PageScope, { live, currencies }: { live
 export const listingColumnsShown = (scope: PageScope): boolean => scope === 'market'
 /** The step-3 "On the channel" column: on a market page the Status column says it per listing, so it starts hidden there. */
 export const onChannelShown = (scope: PageScope): boolean => scope !== 'market'
+/** Checked: a market page with live data is whole on a wide screen without it, and Synced stands there. Customise brings it back. */
+export const checkedShown = (scope: PageScope, live: boolean) => !(scope === 'market' && live)
 
 /** The page's columns, in order, for the Customise dialog. Product and Actions stay. On the channel: with live data only. */
 export const READINESS_COLUMN_SPECS = [
@@ -110,7 +118,7 @@ export function readinessColumnSpecs(scope: PageScope, { live, listingColumns, c
       out.push({ key: spec.key, label: spec.label, shown: onChannelShown(scope) })
       continue
     }
-    out.push({ key: spec.key, label: spec.key === 'markets' ? marketsLabel(scope) : spec.label, ...('locked' in spec && spec.locked ? { locked: true as const } : {}), shown: true })
+    out.push({ key: spec.key, label: spec.key === 'markets' ? marketsLabel(scope) : spec.label, ...('locked' in spec && spec.locked ? { locked: true as const } : {}), shown: spec.key !== 'checked' || checkedShown(scope, live) })
   }
   return out
 }

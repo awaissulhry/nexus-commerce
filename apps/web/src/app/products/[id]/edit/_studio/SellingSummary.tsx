@@ -25,7 +25,7 @@
 import type { ReactNode } from 'react'
 import type { SellingState, StatusTarget } from '@nexus/shared/listing-actions'
 import { SEND_MODE_LABEL, type PublishActionCell, type SendMode, type WaitingCounts } from '@nexus/shared/publish-actions'
-import { channelLabel } from '@nexus/shared/channel-label'
+import { channelLabel, channelPlace } from '@nexus/shared/channel-label'
 import { DetailPopover } from '@/design-system/components'
 import {
   PublishActionView, SELLING_STATE_TONE, SELLING_STATE_WORD, STATUS_TARGET_WORD, SellingStatusView, waitingSetPhrase,
@@ -35,6 +35,7 @@ import type { Tone } from '@/design-system/primitives/tone'
 import { statusCellValue } from './sheet/channel/statusColumn'
 import { sheetWaitingMark, waitingTotalOf } from './sheet/usePublishActions'
 import { aliasMarkText } from './listingScope'
+import styles from './sellingSummary.module.css'
 
 // ── Labels and order ─────────────────────────────────────────────────────────────────────────────
 
@@ -46,7 +47,8 @@ type MarketCell = Pick<PublishActionCell, 'channel' | 'marketplace' | 'aliasKey'
  * yet leaves "· alias".
  */
 export function marketLabel(cell: MarketCell): string {
-  const base = `${channelLabel(cell.channel)} · ${cell.marketplace}`
+  // "Shopify", never "Shopify · GLOBAL": one listing there sells in every country.
+  const base = channelPlace(cell.channel, cell.marketplace)
   if (!cell.aliasKey) return base
   const position = typeof cell.aliasPosition === 'number' && cell.aliasPosition > 0 ? cell.aliasPosition : null
   const label = cell.aliasLabel?.trim() || null
@@ -267,7 +269,7 @@ export function SellingSummaryPanel({ sku, cells, familyWaiting, error, onRetry,
                 <span className="nds-detailpop-label">{marketLabel(cell)}</span>
                 {cell.stateReason && <span className="nds-detailpop-reason">{sentence(cell.stateReason)}</span>}
               </span>
-              <span className="nds-selling-visual">
+              <span className={`nds-selling-visual ${styles.state}`}>
                 <SellingStatusView value={statusCellValue(cell, READ_STATE)} now={now} />
                 {/* A row not on the channel: its Status already says what Publish does; its Full update is not repeated here. */}
                 {!cell.create && cell.send.mode !== 'partial' && !cell.send.noLongerApplies && (

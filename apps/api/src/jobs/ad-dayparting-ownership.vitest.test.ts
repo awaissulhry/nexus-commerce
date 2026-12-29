@@ -15,6 +15,7 @@
  * stub and nothing is drained, so every assertion reads Nexus's own copy and the queue rows (what would go to Amazon).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { landAdWrites } from '../test-support/land-ad-writes.js'
 import { formulaDatabase } from '../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
@@ -144,6 +145,9 @@ describe('the window-open restore lifts only a Rank & Dayparting floor', () => {
     await schedule('dp-own-mine-s', 'dp-own-mine', { windows: ALWAYS_OPEN })
     await only('dp-own-mine-s')
     await inside(() => runDaypartingOnce())
+    // Lifted: the bid is on its way, and is remembered until Amazon took it.
+    expect((await state('dp-own-mine')).targets).toEqual([{ bidCents: 35, suppressedFromBidCents: 35 }])
+    await inside(() => landAdWrites(db()))
     expect(await state('dp-own-mine')).toMatchObject({ floored: false, targets: [{ bidCents: 35, suppressedFromBidCents: null }] })
   })
 })

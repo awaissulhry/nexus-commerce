@@ -47,6 +47,7 @@ import { logger } from '../../utils/logger.js'
 import { allowChange, engineGuardNote, nothingHeld, openEngineGuard, type EngineGuardReport } from './ads-engine-guard.js'
 import { brainOwnedCampaignIds } from './bid-brain/live.js'
 import { sqpWeekEnd } from './keyword-rank-feed.service.js'
+import { heldLowSql } from './normal-bid.js'
 
 export type CoverageEngineMode = 'off' | 'observe' | 'auto'
 
@@ -222,11 +223,13 @@ export interface EngineRunSummary {
   guard?: EngineGuardReport
   /** BB-6 — campaigns of its sets the bid brain owns, left to the brain (one writer per campaign). */
   brainOwned?: number
+  /** Terms whose keyword a stop holds low now: not stepped, decided again when the bids are back. */
+  heldLow?: number
 }
 
 /** 1d — the cron's summary line: the counts, plus what the dial or the caps held back (nothing extra on a normal run). */
 export function coverageEngineSummaryLine(r: EngineRunSummary): string {
-  return `mode=${r.mode} sets=${r.setsEnabled} terms=${r.termsEvaluated} up=${r.ups} down=${r.downs} hold=${r.holds} applied=${r.applied} blocked=${r.blocked}${r.brainOwned ? ` brain-owned=${r.brainOwned} (the bid brain runs them)` : ''}${engineGuardNote(r.guard, {
+  return `mode=${r.mode} sets=${r.setsEnabled} terms=${r.termsEvaluated} up=${r.ups} down=${r.downs} hold=${r.holds} applied=${r.applied} blocked=${r.blocked}${r.brainOwned ? ` brain-owned=${r.brainOwned} (the bid brain runs them)` : ''}${r.heldLow ? ` held-low=${r.heldLow} (a stop holds their bid low for now)` : ''}${engineGuardNote(r.guard, {
     suggest: 'nothing is written; the bids it would set are logged, as in observe mode',
     stopped: 'nothing is written; the bids it would set are logged, as in observe mode',
   })}`
@@ -331,10 +334,11 @@ export async function runCoverageEngineOnce(opts: { previewSetId?: string } = {}
       // by the engine ordering (ACOS → spend → impressions). The engine moves ONE bid per
       // term — the champion's — because consolidation already floored the rest.
       const targets = await prisma.$queryRawUnsafe<{
-        id: string; campaign_id: string; bid: number
+        id: string; campaign_id: string; bid: number; held_low?: boolean
         spend_c: bigint; sales_c: bigint; impressions: bigint
       }[]>(`
         SELECT t.id, c.id AS campaign_id, COALESCE(t."bidCents", 0) AS bid,
+               BOOL_OR(c."bidsSuppressedAt" IS NOT NULL OR g."bidsSuppressedAt" IS NOT NULL OR ${heldLowSql('t')}) AS held_low,
                COALESCE(SUM(d."costMicros")/10000, 0) AS spend_c,
                COALESCE(SUM(d."sales7dCents"), 0) AS sales_c,
                COALESCE(SUM(d.impressions), 0) AS impressions
@@ -356,6 +360,9 @@ export async function runCoverageEngineOnce(opts: { previewSetId?: string } = {}
         const ba = Number(b.sales_c) > 0 ? Number(b.spend_c) / Number(b.sales_c) : Number.POSITIVE_INFINITY
         return aa - ba || Number(b.spend_c) - Number(a.spend_c) || Number(b.impressions) - Number(a.impressions)
       })[0]
+      // A bid a stop holds low is no step of the ladder: one step up from 2¢ served in the stopped hour, and the old bid came
+      // back over it. The term is decided again when the bids are back.
+      if (champion.held_low) { summary.heldLow = (summary.heldLow ?? 0) + 1; continue }
 
       // Weekly share for this term through the set's own lens (market once, the set's ASINs summed).
       const termKey = term.term.trim().toLowerCase()

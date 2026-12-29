@@ -14,6 +14,13 @@ export function salePriceEntry(text: string, before: number | null): { value: nu
   if (value !== undefined && value >= 0) return { value, problem: null }
   return {
     value: before,
-    problem: matrixNumberTextAmbiguous(typed) ? 'This reads two ways. Write 1050 or 1,05.' : 'This is not a price. Write it like 139,90.',
+    problem: matrixNumberTextAmbiguous(typed) ? twoWays(typed) : 'This is not a price. Write it like 139,90.',
   }
+}
+
+/** The two numbers THIS text can be: under a typed "1.200" the field said "Write 1050 or 1,05". */
+function twoWays(typed: string): string {
+  const digits = typed.replace(/[^\d.,]/g, '')
+  const whole = digits.replace(/[.,]/, ''), decimal = String(Number(digits.replace(',', '.'))).replace('.', ',')
+  return `${typed} can be ${whole} or ${decimal}. Type ${whole} or ${decimal}.`
 }

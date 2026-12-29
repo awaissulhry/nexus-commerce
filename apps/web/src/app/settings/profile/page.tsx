@@ -1,36 +1,10 @@
-import { currentWebProfile } from '@/lib/workspaces/server'
-import ProfilePageClient from './ProfilePageClient'
+import { loadMyAccount } from '../_account/loadMyAccount'
+import { MyAccount } from '../_account/MyAccount'
 
 export const dynamic = 'force-dynamic'
+export const metadata = { title: 'My account · Nexus' }
 
-export default async function ProfilePage() {
-  // Defensive try/catch — see TECH_DEBT #61.
-  let profile: any = null
-  try {
-    profile = await currentWebProfile()
-  } catch (err) {
-    // eslint-disable-next-line no-console
-    console.error('[settings/profile] prisma error:', err)
-  }
-
-  // 2FA status loads in ProfilePageClient (client-side): the API session
-  // cookie lives on the API origin, so a server-side fetch can never
-  // authenticate — it 401'd and the security section always showed "Enroll".
-  return (
-    <ProfilePageClient
-      profile={profile ? {
-        displayName: profile.displayName ?? '',
-        email: profile.email ?? '',
-        avatarUrl: profile.avatarUrl ?? '',
-        phone: profile.phone ?? '',
-        timezone: profile.timezone ?? '',
-        language: profile.language ?? '',
-        dateFormat: profile.dateFormat ?? '',
-        weekStart: profile.weekStart ?? null,
-        workingHoursStart: profile.workingHoursStart ?? '',
-        workingHoursEnd: profile.workingHoursEnd ?? '',
-        hasPassword: !!profile.passwordHash,
-      } : null}
-    />
-  )
+/** The same page as Settings › My account, for a person without a business in the address (or without the right to open Settings). */
+export default async function PersonalPage() {
+  return <MyAccount me={await loadMyAccount()} />
 }

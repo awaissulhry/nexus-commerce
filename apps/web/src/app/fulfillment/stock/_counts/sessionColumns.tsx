@@ -3,8 +3,8 @@
 /**
  * ISR v2 ST-8 — the count session's columns (board S07a): tick · Product (→ the product window; a recalled lot in red) ·
  * At start HH:MM (the snapshot) · On hand now (+ "1 fewer since 08:40") · Counted (the field: Enter saves and goes to the
- * next line, leaving it saves, Esc puts the number back; "saving…" / "not saved" under it) · Apply books (counted − on
- * hand now) · Status ("−1 booked 09:31 · movement" when applied, the reason when ignored) · Apply / Ignore….
+ * next line, leaving it saves, Esc puts the number back; "saving…" / "not saved" under it) · Apply books (counted, with
+ * what came and left since, against on hand now: "3 left since you counted") · Status ("−1 booked 09:31 · movement" when applied, the reason when ignored) · Apply / Ignore….
  */
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { IdentityCell, SkuTag, numericColumn, rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
@@ -18,6 +18,8 @@ export interface SessionRow extends LineRow {
   draft: string | null
   saving: boolean
   failed: string | null
+  /** Why the line may not be applied or ignored yet (`unsavedWords`): its last number is not on the server. */
+  unsaved: string | null
 }
 
 export interface SessionGridContext {
@@ -70,13 +72,14 @@ const CountedCell = memo(function CountedCell({ data, context }: Cell) {
   if (!data.editable || ctx.held) {
     return <span className={s.num} title={data.editable ? ctx.held ?? undefined : undefined}>{data.counted == null ? '—' : data.counted}</span>
   }
-  const commit = () => { if (text.trim() !== '' && text !== (data.counted == null ? '' : String(data.counted))) ctx.onRecord(data, text) }
+  // Enter on the same number is a new count when something moved since the first: the shelf was looked at again.
+  const commit = (again = false) => { if (text.trim() !== '' && (text !== (data.counted == null ? '' : String(data.counted)) || (again && data.movedSince !== 0))) ctx.onRecord(data, text) }
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') { e.preventDefault(); commit(); focusNext(data.id) }
+    if (e.key === 'Enter') { e.preventDefault(); commit(true); focusNext(data.id) }
     else if (e.key === 'Escape') { e.preventDefault(); setText(shown); box.current?.blur() }
   }
   return (
-    <span className={s.twoLine}>
+    <span className={s.countLine}>
       <Input
         ref={box}
         size="sm"
@@ -87,7 +90,7 @@ const CountedCell = memo(function CountedCell({ data, context }: Cell) {
         value={text}
         placeholder="—"
         onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
+        onBlur={() => commit()}
         onKeyDown={onKeyDown}
         onClick={(e) => e.stopPropagation()}
       />
@@ -100,11 +103,13 @@ const BooksCell = memo(function BooksCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   if (data.status === 'RECONCILED' || data.status === 'IGNORED' || data.books == null) return <span className={s.muted}>—</span>
+  // The difference of the number before is no answer to the one typed now.
+  if (data.unsaved) return <span className={s.muted} title={data.unsaved}>—</span>
   const note = booksNote(data, ctx.snapshotAt)
   return (
     <span className={s.twoLine} style={{ alignItems: 'flex-end' }}>
       {data.books === 0 ? <span><b>0</b> <span className={s.sub}>nothing to book</span></span> : <span className={data.books < 0 ? s.out : s.in}>{signed(data.books)}</span>}
-      {note && <span className={s.sub}>{note}</span>}
+      {note && <span className={s.sub} title={note}>{note}</span>}
     </span>
   )
 })
@@ -126,24 +131,25 @@ const ActionCell = memo(function ActionCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   if (!data.canApply && !data.canIgnore) return <span className={s.muted}>—</span>
-  const busy = data.saving ? 'Saving this line…' : null
+  // The number typed last is not saved: Apply would book the one before it.
+  const wait = data.unsaved
   return (
     <span className={s.actions} onClick={(e) => e.stopPropagation()}>
-      {data.canApply && <Button size="sm" variant={data.books ? 'primary' : 'secondary'} heldReason={ctx.held ?? busy ?? (data.now == null ? 'On hand now was not read: refresh first.' : null)} onClick={() => ctx.onApply(data)} aria-label={`Apply ${data.sku}`}>Apply</Button>}
-      {data.canIgnore && <Button size="sm" variant="quiet" heldReason={ctx.held ?? busy} onClick={() => ctx.onIgnore(data)} aria-label={`Ignore ${data.sku}`}>Ignore…</Button>}
+      {data.canApply && <Button size="sm" variant={data.books ? 'primary' : 'secondary'} heldReason={ctx.held ?? wait ?? (data.now == null ? 'On hand now was not read: refresh first.' : null)} onClick={() => ctx.onApply(data)} aria-label={`Apply ${data.sku}`}>Apply</Button>}
+      {data.canIgnore && <Button size="sm" variant="quiet" heldReason={ctx.held ?? wait} onClick={() => ctx.onIgnore(data)} aria-label={`Ignore ${data.sku}`}>Ignore…</Button>}
     </span>
   )
 })
 
 export function sessionColumns(snapshotAt: string, blind: boolean): ColDef<SessionRow>[] {
   const cols: ColDef<SessionRow>[] = [
-    { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 260, flex: 2 },
-    { colId: 'atStart', headerName: `At start ${clock(snapshotAt)}`, valueGetter: (p) => p.data?.atStart, width: 110, ...numericColumn },
-    { colId: 'now', headerName: 'On hand now', cellRenderer: NowCell, width: 150, ...numericColumn },
-    { colId: 'counted', headerName: 'Counted', cellRenderer: CountedCell, width: 110, suppressKeyboardEvent: rendererOwnsKeyboard },
-    { colId: 'books', headerName: 'Apply books', cellRenderer: BooksCell, minWidth: 170, flex: 1, ...numericColumn },
-    { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, minWidth: 180, flex: 1 },
-    { colId: 'action', headerName: '', cellRenderer: ActionCell, width: 170, suppressKeyboardEvent: rendererOwnsKeyboard },
+    { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 220, flex: 2 },
+    { colId: 'atStart', headerName: `At start ${clock(snapshotAt)}`, valueGetter: (p) => p.data?.atStart, width: 100, ...numericColumn },
+    { colId: 'now', headerName: 'On hand now', cellRenderer: NowCell, width: 136, ...numericColumn },
+    { colId: 'counted', headerName: 'Counted', cellRenderer: CountedCell, width: 148, suppressKeyboardEvent: rendererOwnsKeyboard },
+    { colId: 'books', headerName: 'Apply books', cellRenderer: BooksCell, minWidth: 212, flex: 1, ...numericColumn },
+    { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, minWidth: 150, flex: 1 },
+    { colId: 'action', headerName: '', cellRenderer: ActionCell, width: 170, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
   ]
   return blind ? cols.filter((c) => c.colId !== 'atStart' && c.colId !== 'now' && c.colId !== 'books') : cols
 }

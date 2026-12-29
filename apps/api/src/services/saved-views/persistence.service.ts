@@ -1,7 +1,8 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 
-const LEGACY_OWNER = 'default-user'
+/** Rows from when all people were one user: everybody reads them, nobody changes them. */
+export const LEGACY_OWNER = 'default-user'
 const WORKING_NAME = 'Current layout'
 /**
  * The product sheets: the studio's (`product-edit:…`) and the Bulk Operations page's (`bulk-operations:…`, contract C4) —
@@ -17,6 +18,8 @@ const isSheetViewsSurface = (surface: string) => SHEETS.some((sheet) => surface.
 
 export class SavedViewError extends Error {
   constructor(message: string, readonly status = 400) { super(message) }
+  /** For a route without its own answer to it. */
+  get statusCode() { return this.status }
 }
 
 /** Match the global RBAC rollout: only shadow mode permits an anonymous operator. */
@@ -373,4 +376,19 @@ export async function listSavedViewGroups(userId: string, input: unknown) {
         error: error instanceof SavedViewError ? error.message : 'Saved views could not be read.' }
     }
   }))
+}
+
+/**
+ * The views of one list ("orders", "buyers") for a person who has the right for THAT list: `/api/saved-views` asks for the
+ * products right. The same rows and the same rules (mine to change; an old shared one to read, a change makes my own copy);
+ * a view of another list is "not found" here.
+ */
+export const viewsOf = (surface: string) => {
+  const here = async (id: string) => { if (!(await prisma.savedView.findFirst({ where: { id, surface }, select: { id: true } }))) throw new SavedViewError('View not found', 404) }
+  return {
+    list: (userId: string) => listSavedViews(userId, surface),
+    add: (userId: string, input: SavedViewWriteInput) => writeSavedView(userId, null, { name: input?.name, filters: input?.filters, isDefault: input?.isDefault, surface }),
+    change: async (userId: string, id: string, input: SavedViewWriteInput) => { await here(id); return writeSavedView(userId, id, { name: input?.name, filters: input?.filters, isDefault: input?.isDefault, expectedUpdatedAt: input?.expectedUpdatedAt }) },
+    remove: async (userId: string, id: string) => { await here(id); await deleteSavedView(userId, id) },
+  }
 }

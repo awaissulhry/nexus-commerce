@@ -103,13 +103,14 @@ export default async function pickBatchesRoutes(app: FastifyInstance) {
     }
   })
 
-  // T3 — pickedBy is the signed-in user (403 without one); a picker named in the body is ignored.
+  // T3 — pickedBy is the signed-in user (403 without one); a picker named in the body is ignored. `along`: the shipments whose order a
+  // person must look at first, and that they take along; left out, those stay unpicked and the answer says why (skipped, ASK_FIRST).
   app.post('/fulfillment/pick-batches/:id/picked', async (request, reply) => {
     const { id } = request.params as { id: string }
     const b = (request.body ?? {}) as Record<string, unknown>
     try {
       const actorUserId = requestUserId(request)
-      return { ok: true, ...(await markPickBatchPicked(id, { version: b.version, actorUserId })) }
+      return { ok: true, ...(await markPickBatchPicked(id, { version: b.version, actorUserId, along: b.along })) }
     } catch (error) {
       return answerError(request, reply, error, 'picked')
     }

@@ -33,6 +33,7 @@ vi.mock('../../db.js', () => {
     campaign: { findUnique: h.findUnique, update: h.campaignUpdate },
     campaignBidHistory: { createMany: h.historyCreateMany },
     advertisingActionLog: { create: h.actionLogCreate },
+    adMutation: { findMany: async () => [] }, // no change of a person waits
     amazonAdsConnection: { findFirst: h.connFindFirst },
   } }
 })

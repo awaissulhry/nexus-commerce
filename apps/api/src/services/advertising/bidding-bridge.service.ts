@@ -139,8 +139,10 @@ export async function getBidContexts(
     })
     return []
   }
-  const keywordWhere = { kind: 'KEYWORD' as const, status: 'ENABLED' as const, isNegative: false, externalTargetId: { not: null }, clicks: { gt: 0 } }
-  const campaignFilter = Object.keys(campaignWhere).length ? { campaign: campaignWhere } : {}
+  // A keyword a stop holds low is not handed out either: the engine would work from the stop's 2¢, and its raise reaches
+  // Amazon in the stopped hour, past the write gate. It comes back to the batch when its bid does.
+  const keywordWhere = { kind: 'KEYWORD' as const, status: 'ENABLED' as const, isNegative: false, externalTargetId: { not: null }, clicks: { gt: 0 }, suppressedFromBidCents: null }
+  const campaignFilter = { bidsSuppressedAt: null, campaign: { ...campaignWhere, bidsSuppressedAt: null } }
   const owned = [...brainOwned]
   const adGroupWhere = { ...campaignFilter, ...(owned.length ? { campaignId: { notIn: owned } } : {}) }
 

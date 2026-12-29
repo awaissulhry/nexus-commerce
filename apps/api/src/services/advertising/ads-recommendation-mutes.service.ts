@@ -73,9 +73,10 @@ export async function recommendationMuteKeys(now = new Date()): Promise<{ hidden
   try {
     const rows = await prisma.adsSuggestionMute.findMany({
       where: { scope: RECOMMENDATION_SCOPE, entityType: { in: [RECOMMENDATION_ENTITY, MARKET_ENTITY] } },
-      select: { entityType: true, entityId: true, createdBy: true, createdAt: true },
+      select: { entityType: true, entityId: true, createdBy: true, createdAt: true, until: true, reason: true },
     })
-    const ones = rows.filter((r) => r.entityType === RECOMMENDATION_ENTITY)
+    // One with an end that is over counts for nothing any more.
+    const ones = rows.filter((r) => r.entityType === RECOMMENDATION_ENTITY && (!r.until || r.until > now))
     const key = (r: { entityId: string }) => `${RECOMMENDATION_ENTITY}|${r.entityId}`
     return {
       hidden: new Set(ones.filter((r) => hidesNow(r, now)).map(key)),
@@ -153,14 +154,14 @@ export async function recommendationMuteStates(ids: string[], now = new Date()):
 
 const keyOf = (entityId: string) => ({ scope_entityType_entityId: workspaceKey({ scope: RECOMMENDATION_SCOPE, entityType: RECOMMENDATION_ENTITY, entityId }) })
 
-/** Mute these recommendations (a settle of one becomes a mute: hidden until unmuted). */
-export async function muteRecommendations(items: Array<{ id: string; label?: string | null }>, by: string, reason: string): Promise<number> {
+/** Mute these recommendations (a settle of one becomes a mute): hidden until `until`, or without it until unmuted. */
+export async function muteRecommendations(items: Array<{ id: string; label?: string | null }>, by: string, reason: string, until: Date | null = null): Promise<number> {
   for (const item of items) {
     const label = item.label ? item.label.slice(0, 300) : null
     await prisma.adsSuggestionMute.upsert({
       where: keyOf(item.id),
-      create: { scope: RECOMMENDATION_SCOPE, entityType: RECOMMENDATION_ENTITY, entityId: item.id, entityName: label, reason, createdBy: by },
-      update: { reason, createdBy: by, createdAt: new Date(), ...(label ? { entityName: label } : {}) },
+      create: { scope: RECOMMENDATION_SCOPE, entityType: RECOMMENDATION_ENTITY, entityId: item.id, entityName: label, reason, createdBy: by, until },
+      update: { reason, createdBy: by, until, createdAt: new Date(), ...(label ? { entityName: label } : {}) },
     })
   }
   return items.length
@@ -190,7 +191,7 @@ export async function unsettleRecommendations(ids: string[], approvalId: string)
  * A request carried these recommendations out: settle each, so the feed does not offer it again until the data moves.
  * A person's mute stays as it is. Returns how many were settled.
  */
-export async function settleRecommendations(ids: string[], approvalId: string): Promise<number> {
+export async function settleRecommendations(ids: string[], approvalId: string, labels: ReadonlyMap<string, string> = new Map()): Promise<number> {
   const unique = [...new Set(ids.filter(Boolean))]
   if (!unique.length) return 0
   const existing = await prisma.adsSuggestionMute.findMany({
@@ -205,8 +206,8 @@ export async function settleRecommendations(ids: string[], approvalId: string): 
     if (muted.has(id)) continue
     await prisma.adsSuggestionMute.upsert({
       where: keyOf(id),
-      create: { scope: RECOMMENDATION_SCOPE, entityType: RECOMMENDATION_ENTITY, entityId: id, reason, createdBy: by },
-      update: { reason, createdBy: by, createdAt: new Date() },
+      create: { scope: RECOMMENDATION_SCOPE, entityType: RECOMMENDATION_ENTITY, entityId: id, reason, createdBy: by, ...(labels.get(id) ? { entityName: labels.get(id)!.slice(0, 300) } : {}) },
+      update: { reason, createdBy: by, until: null, createdAt: new Date(), ...(labels.get(id) ? { entityName: labels.get(id)!.slice(0, 300) } : {}) },
     })
     settled++
   }

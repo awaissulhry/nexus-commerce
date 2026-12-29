@@ -1,31 +1,19 @@
 /**
- * H.8 — translate a SavedView.filters JSON into a Prisma where
- * clause that matches the /api/products GET endpoint.
+ * H.8 — a saved view of the products (its `filters` JSON) as the filters of the products grid.
  *
- * Two reasons to share this with /api/products instead of
- * duplicating: (a) the alert evaluator MUST use exactly the same
- * shape the user sees in the grid, otherwise alert counts drift
- * from on-screen reality. (b) it's a real piece of business logic
- * that deserves one home.
+ * 🔴 There is ONE builder of product filters, `resolveProductsScope` (`products/list-products.service.ts`): this file only
+ * translates the words of a saved view into its query. Until 25 December 2026 it had filters of its own, and an alert counted
+ * something else than the grid showed: deleted products too, the stock of the main product without its sizes, "low" as 1 to 5 for
+ * all, the stored fulfilment, tags by their id although people save their names.
  *
  * Filter JSON shapes we accept (saved over time):
- *   canonical (parseFilters)  — { search, status, channel,
- *                                  marketplace, productTypes, brands,
- *                                  fulfillment, tags, stockLevel,
- *                                  hasPhotos }
- *   legacy CSV-list keys      — { statuses, channels, marketplaces,
- *                                  productTypes, brands, ... }
- *
- * Both fold to the same canonical arrays before building the where.
- *
- * Side effects: when `tags` is present we hit ProductTag to resolve
- * matching product ids — the where would otherwise need a relation
- * filter that Prisma can't express on a many-to-many through-table
- * without a composite expression. Cheap (indexed) but it does a DB
- * call, hence the async signature.
+ *   canonical (parseFilters)  — { search, status, channel, marketplace, productTypes, brands, fulfillment, tags, stockLevel, hasPhotos }
+ *   legacy CSV-list keys      — { statuses, channels, marketplaces, productTypes, brands, ... }
  */
 
-import type { PrismaClient, Prisma } from '@prisma/client'
+import type { Prisma } from '@prisma/client'
+import prisma from '../../db.js'
+import type { ProductListQuery } from '../products/list-products.service.js'
 
 export interface SavedViewFiltersInput {
   search?: string
@@ -65,72 +53,42 @@ function asArray(v: unknown): string[] {
 
 const upper = (a: string[]) => a.map((s) => s.toUpperCase())
 
-export async function buildProductWhereFromSavedView(
-  prisma: PrismaClient,
-  filters: SavedViewFiltersInput | null | undefined,
-): Promise<Prisma.ProductWhereInput> {
+/** The channels a market code is looked for on: a view holds the code alone ("IT"), the grid asks for channel and market. */
+const CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY']
+
+/** The query of the products grid that a saved view stands for. */
+export async function savedViewQuery(filters: SavedViewFiltersInput | null | undefined): Promise<ProductListQuery> {
   const f = filters ?? {}
-  const where: any = { parentId: null }
-
+  // The grid reads the live tables and finds a main product through its sizes; so does a view of it.
+  const q: ProductListQuery = { includeSales: '1' }
   const search = (f.search ?? '').trim()
-  if (search) {
-    where.OR = [
-      { sku: { contains: search, mode: 'insensitive' } },
-      { name: { contains: search, mode: 'insensitive' } },
-      { brand: { contains: search, mode: 'insensitive' } },
-      { gtin: { contains: search } },
-    ]
+  if (search) { q.search = search; q.searchSizes = '1' }
+  const list = (key: 'status' | 'listedChannels' | 'fulfillment' | 'markets' | 'tags', values: readonly string[]) => { if (values.length) q[key] = values.join(',') }
+  list('status', upper(asArray(f.status ?? f.statuses)))
+  const channels = upper(asArray(f.channel ?? f.channels))
+  list('listedChannels', channels)
+  list('markets', upper(asArray(f.marketplace ?? f.marketplaces)).flatMap((market) => (channels.length ? channels : CHANNELS).map((channel) => `${channel}:${market}`)))
+  list('fulfillment', upper(asArray(f.fulfillment)))
+  // Names can hold a comma: they travel as a list.
+  const productTypes = asArray(f.productTypes), brands = asArray(f.brands)
+  if (productTypes.length) q.productTypes = productTypes
+  if (brands.length) q.brands = brands
+  const tags = asArray(f.tags)
+  if (tags.length) {
+    const found = await prisma.tag.findMany({ where: { OR: [{ id: { in: tags } }, { name: { in: tags } }] }, select: { id: true } })
+    // A tag that is gone finds nothing; without it the filter would be off and the view would show everything.
+    list('tags', found.length ? found.map((tag) => tag.id) : ['no-such-tag'])
   }
-
-  const statusList = upper(asArray(f.status ?? f.statuses))
-  if (statusList.length > 0) where.status = { in: statusList }
-
-  const channelList = upper(asArray(f.channel ?? f.channels))
-  if (channelList.length > 0) where.syncChannels = { hasSome: channelList }
-
-  const productTypeList = asArray(f.productTypes)
-  if (productTypeList.length > 0) where.productType = { in: productTypeList }
-
-  const brandList = asArray(f.brands)
-  if (brandList.length > 0) where.brand = { in: brandList }
-
-  const fulfillmentList = upper(asArray(f.fulfillment))
-  if (fulfillmentList.length > 0) {
-    where.fulfillmentMethod = { in: fulfillmentList }
-  }
-
-  const marketplaceList = upper(asArray(f.marketplace ?? f.marketplaces))
-  if (marketplaceList.length > 0) {
-    where.channelListings = { some: { marketplace: { in: marketplaceList } } }
-  }
-
-  const tagIdList = asArray(f.tags)
-  if (tagIdList.length > 0) {
-    const productIds = (
-      await prisma.productTag.findMany({
-        where: { tagId: { in: tagIdList } },
-        select: { productId: true },
-        distinct: ['productId'],
-      })
-    ).map((r) => r.productId)
-    where.id = { in: productIds }
-  }
-
-  const hasPhotos =
-    typeof f.hasPhotos === 'string'
-      ? f.hasPhotos === 'true'
-      : f.hasPhotos === true
-        ? true
-        : f.hasPhotos === false
-          ? false
-          : null
-  if (hasPhotos === true) where.images = { some: {} }
-  else if (hasPhotos === false) where.images = { none: {} }
-
+  const hasPhotos = String(f.hasPhotos ?? '')
+  if (hasPhotos === 'true' || hasPhotos === 'false') q.hasPhotos = hasPhotos
   const stockLevel = (f.stockLevel ?? '').toLowerCase()
-  if (stockLevel === 'in') where.totalStock = { gt: 0 }
-  else if (stockLevel === 'low') where.totalStock = { gt: 0, lte: 5 }
-  else if (stockLevel === 'out') where.totalStock = 0
+  if (stockLevel === 'in' || stockLevel === 'low' || stockLevel === 'out') q.stockLevels = stockLevel
+  return q
+}
 
-  return where as Prisma.ProductWhereInput
+/** The same products that the grid would show for this view, as a filter for Prisma. */
+export async function buildProductWhereFromSavedView(filters: SavedViewFiltersInput | null | undefined): Promise<Prisma.ProductWhereInput> {
+  // Asked for at call time: the list service reaches most of the app, and Claude's tools load this file at start.
+  const { resolveProductsScope } = await import('../products/list-products.service.js')
+  return (await resolveProductsScope(await savedViewQuery(filters))).where as Prisma.ProductWhereInput
 }

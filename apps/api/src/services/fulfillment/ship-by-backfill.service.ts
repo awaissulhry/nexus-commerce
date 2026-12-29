@@ -4,7 +4,7 @@
  * Open orders only (not shipped, not cancelled, not in the bin): each gets its ship-by from ship-by.ts as a fresh
  * import would give it, merged so a CHANNEL date is never replaced by a rule or an estimate.
  *   Amazon   the stored order's LatestShipDate (amazonMetadata)              no channel call
- *   Shopify  purchase + 1 business day, Europe/Rome                          no channel call
+ *   Shopify  purchase + 1 working day, Europe/Rome                           no channel call
  *   eBay     one getOrder per order through the gateway (fetchEbayOrderById); unreadable → purchase + handling days
  *   Etsy     one getShopReceipt per order through the gateway (pullEtsyReceipt); unreadable → left as it is
  *

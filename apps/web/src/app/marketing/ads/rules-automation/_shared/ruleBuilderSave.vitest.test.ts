@@ -1,16 +1,12 @@
 /**
- * 4h (review 4.5, 4.9, 4.11) — the rule builder saves honestly: Create never asks for AUTO, the edit radio shows the
- * level the rule really has, "All markets" is sent as null, and a refused save shows the server's own sentence.
+ * How a stored rule runs, and the server's own words for a refused save. What the rule maker does with them (a new rule
+ * never asks for Auto, the mode a rule really has, the notices): `_maker/maker.vitest.test.ts` and `_maker/draft.vitest.test.ts`.
  */
 import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
-import {
-  AUTOMATE_HELD_AT_CREATE, beltToSave, controlForRule, levelNote, levelRefusedNotice, levelToSend, noAnswerNotice,
-  refusalFrom, ruleLevel, saveFailed, saveRefusedNotice, scopeForSave,
-} from './ruleBuilderSave'
+import { refusalFrom, ruleLevel, saveFailed, scopeForSave, storedBelt } from './ruleBuilderSave'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-const builder = read('./RuleBuilder.tsx')
 
 /** 4b's and 4c's refusal body, as `invalidValuesBody` in ads-rule-values.ts writes it. */
 const invalid = (problems: string[]) => ({ error: problems.join(' '), problems })
@@ -44,52 +40,6 @@ describe('ruleLevel — the level a stored rule is at', () => {
   })
 })
 
-describe('controlForRule — what the edit radio shows', () => {
-  const rule = (autonomyLevel: string, control?: string, enabled = true) => ({ enabled, autonomyLevel, dryRun: autonomyLevel !== 'AUTO', actions: [{ type: 'bid', ...(control ? { control } : {}) }] })
-  it('🔴 a rule refused AUTO at create (PROPOSE, belt "automate") opens on Manual, not Automate', () => {
-    expect(controlForRule(rule('PROPOSE', 'automate'))).toBe('manual')
-  })
-  it('Automate only when the rule really applies its actions', () => {
-    expect(controlForRule(rule('AUTO', 'automate'))).toBe('automate')
-    expect(controlForRule(rule('AUTO'))).toBe('automate')
-    // the manual belt makes the engine propose at any level
-    expect(controlForRule(rule('AUTO', 'manual'))).toBe('manual')
-  })
-  it('neither radio for a rule that is Off or on Observe, and the note says which', () => {
-    expect(controlForRule(rule('OFF'))).toBeNull()
-    expect(controlForRule(rule('OBSERVE'))).toBeNull()
-    expect(controlForRule(rule('AUTO', 'automate', false))).toBeNull()
-    expect(levelNote('OFF')).toMatch(/^This rule is Off now/)
-    expect(levelNote('OBSERVE')).toMatch(/^This rule is on Observe now/)
-  })
-})
-
-describe('levelToSend — the level set after the rule saved', () => {
-  it('🔴 a new rule is never sent AUTO, whatever the radio says (D-R1)', () => {
-    expect(levelToSend({ isEdit: false, initial: null, chosen: 'automate' })).toBe('PROPOSE')
-    expect(levelToSend({ isEdit: false, initial: null, chosen: 'manual' })).toBe('PROPOSE')
-  })
-  it('an edit sets a level only when the radio changed', () => {
-    expect(levelToSend({ isEdit: true, initial: 'manual', chosen: 'manual' })).toBeNull()
-    expect(levelToSend({ isEdit: true, initial: null, chosen: null })).toBeNull() // an Off rule, renamed: stays Off
-    expect(levelToSend({ isEdit: true, initial: 'manual', chosen: 'automate' })).toBe('AUTO')
-    expect(levelToSend({ isEdit: true, initial: 'automate', chosen: 'manual' })).toBe('PROPOSE')
-    expect(levelToSend({ isEdit: true, initial: null, chosen: 'manual' })).toBe('PROPOSE')
-  })
-})
-
-describe('beltToSave — actions[0].control', () => {
-  it('a new rule is belted Manual', () => {
-    expect(beltToSave({ isEdit: false, initial: null, chosen: 'automate', stored: null })).toBe('manual')
-  })
-  it('an edit keeps the stored belt unless the radio changed', () => {
-    expect(beltToSave({ isEdit: true, initial: 'manual', chosen: 'manual', stored: 'automate' })).toBe('automate')
-    expect(beltToSave({ isEdit: true, initial: null, chosen: null, stored: 'automate' })).toBe('automate')
-    expect(beltToSave({ isEdit: true, initial: 'manual', chosen: 'automate', stored: 'manual' })).toBe('automate')
-    expect(beltToSave({ isEdit: true, initial: null, chosen: null, stored: null })).toBe('manual')
-  })
-})
-
 describe('refusalFrom — the server says why', () => {
   it('🔴 4c: one problem is shown as its sentence', () => {
     const sentence = 'This rule is scoped to DE, but 3 of its picked campaigns are in ES, FR and IT. Remove those picks, or scope the rule to All markets.'
@@ -116,47 +66,17 @@ describe('refusalFrom — the server says why', () => {
   })
 })
 
-describe('saveFailed and the notices', () => {
+describe('saveFailed', () => {
   it('a 2xx with an error is a failure; a 2xx with the rule is not', () => {
     expect(saveFailed(true, { error: 'x' })).toBe(true)
     expect(saveFailed(true, { rule: { id: 'r1' } })).toBe(false)
     expect(saveFailed(false, {})).toBe(true)
     expect(saveFailed(true, null)).toBe(false)
   })
-  it('a refused save is danger; a refused level after a save is a warning that names the mode kept', () => {
-    expect(saveRefusedNotice(true, 400, invalid(['x y']))).toMatchObject({ tone: 'danger', title: 'Your changes were not saved', sentence: 'x y' })
-    expect(saveRefusedNotice(false, 400, invalid(['x y'])).title).toBe('The rule was not created')
-    expect(levelRefusedNotice({ isEdit: true, stays: 'PROPOSE', status: 409, body: { error: 'gate_not_open', message: 'AUTO only after the graduation gate: a b.' } }))
-      .toEqual({ tone: 'warning', title: 'Your changes are saved, but the mode is still Manual', sentence: 'AUTO only after the graduation gate: a b.', problems: [] })
-    expect(levelRefusedNotice({ isEdit: false, stays: 'OFF', status: 500, body: {} }).title).toBe('The rule is saved, but it is still off')
-  })
-  it('no answer never claims what was stored', () => {
-    expect(noAnswerNotice('save', { isEdit: false, existing: false }).sentence).toMatch(/cannot tell whether the rule was created/)
-    expect(noAnswerNotice('save', { isEdit: true, existing: true }).sentence).toMatch(/cannot tell whether your changes were saved/)
-    expect(noAnswerNotice('level', { isEdit: true, existing: true }).title).toBe('Your changes are saved, but the mode may not have changed')
-  })
 })
 
-describe('RuleBuilder uses them', () => {
-  it('🔴 sends "All markets" as null on every save, and no silent 409 → PROPOSE fallback is left', () => {
-    expect(builder).not.toMatch(/scopeMarketplace: scopeMarket === 'all' \? undefined/)
-    expect(builder).not.toMatch(/if \(scopeMarket !== 'all'\) partial\.scopeMarketplace/)
-    expect(builder.match(/scopeForSave\(scopeMarket\)/g)?.length).toBe(2)
-    expect(builder).not.toMatch(/patchLevel\('PROPOSE'\)/)
-    expect(builder).toContain('levelToSend({ isEdit, initial: initialControl.current, chosen: control })')
-  })
-  it('the edit radio is read from the level, never from actions[0].control', () => {
-    expect(builder).not.toMatch(/setControl\(a\.control === 'automate'/)
-    expect(builder).toContain('const ctl = controlForRule(rule)')
-  })
-  it('Automate is held on a new rule with the gate as its reason, and a refusal is a DS Banner', () => {
-    expect(builder).toContain('? AUTOMATE_HELD_AT_CREATE')
-    expect(AUTOMATE_HELD_AT_CREATE).toMatch(/14 days watched, at least 10 runs and 1 match/)
-    expect(builder).toMatch(/<Banner tone=\{saveNotice\.tone\} title=\{saveNotice\.title\}/)
-  })
-  it('the third cap is named for what it counts, and the spend line says what the ceiling counts', () => {
-    expect(builder).toContain('label="Max matches per day"')
-    expect(builder).not.toContain('Max runs per day')
-    expect(builder).toContain('Dry runs count nothing.')
+describe('storedBelt', () => {
+  it('only the two words the engine knows', () => {
+    expect([storedBelt({ actions: [{ control: 'manual' }] }), storedBelt({ actions: [{ control: 'x' }] }), storedBelt({ actions: null }), storedBelt({})]).toEqual(['manual', null, null, null])
   })
 })

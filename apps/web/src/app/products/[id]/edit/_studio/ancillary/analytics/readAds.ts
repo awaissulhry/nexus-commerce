@@ -22,6 +22,7 @@
  * The query still carries every identifier the product has (the route ORs them), because on a
  * CHILD it is the ASIN that matches and neither `productId` nor `sku` would.
  */
+import { moneyText } from './readAnalytics'
 import type { AdCampaign, AdSearchTerm, AdsSummary, ProductAdsPayload } from './types'
 
 /** Every identifier we hold, because only one of them matches. */
@@ -55,12 +56,19 @@ export function readEfficiency(row: { spendCents: number; adSalesCents: number; 
 /** Money, from the integer cents the wire carries. Never float arithmetic on the way in. */
 export function money(cents: number, currency: string | null): string {
   const value = (cents / 100).toFixed(2)
-  return currency ? `${value} ${currency}` : value
+  return currency ? moneyText(cents / 100, currency) : value
 }
+
+/** The ads' money in ONE currency. Campaigns of two markets can spend in two; those are never added. */
+export interface AdsMoney { currency: string | null; spendCents: number; adSalesCents: number; acos: number | null }
 
 export interface AdsReading {
   hasAds: boolean
+  /** Why the ads are not known: the read failed. `null` = it was read (and there may be none). */
+  failed: string | null
   summary: AdsSummary | null
+  /** One line per currency, the largest spend first. */
+  money: AdsMoney[]
   campaigns: AdCampaign[]
   searchTerms: AdSearchTerm[]
   /** Campaigns that spent money and returned none — the ones worth looking at first. */
@@ -70,17 +78,34 @@ export interface AdsReading {
   windowDays: number
 }
 
-export function readAds(payload: ProductAdsPayload | null): AdsReading {
-  if (!payload || payload.productAds === 0) {
+/**
+ * The totals per currency. One currency (or none named): the server's own summary. More than one: the campaigns' sums per
+ * currency — the summary adds them all into one number and only looked like the first campaign's currency.
+ */
+function moneyPerCurrency(summary: AdsSummary | null, campaigns: readonly AdCampaign[]): AdsMoney[] {
+  const currencies = [...new Set(campaigns.map((c) => c.currencyCode))]
+  if (currencies.length <= 1) return summary ? [{ currency: currencies[0] ?? null, spendCents: summary.totalSpendCents, adSalesCents: summary.totalAdSalesCents, acos: summary.acos }] : []
+  return currencies.map((currency) => {
+    const mine = campaigns.filter((c) => c.currencyCode === currency)
+    const spendCents = mine.reduce((s, c) => s + c.spendCents, 0), adSalesCents = mine.reduce((s, c) => s + c.adSalesCents, 0)
+    return { currency, spendCents, adSalesCents, acos: adSalesCents > 0 ? (spendCents / adSalesCents) * 100 : null }
+  }).sort((a, b) => b.spendCents - a.spendCents)
+}
+
+/** `failure` = the read's own error: the page then says the ads are not known, never "No ads are running". */
+export function readAds(payload: ProductAdsPayload | null, failure: string | null = null): AdsReading {
+  if (failure !== null || !payload || payload.productAds === 0) {
     return {
-      hasAds: false, summary: null, campaigns: [], searchTerms: [],
+      hasAds: false, failed: failure, summary: null, money: [], campaigns: [], searchTerms: [],
       spendingNothingBack: 0, silent: 0, windowDays: payload?.windowDays ?? 0,
     }
   }
   const campaigns = payload.campaigns ?? []
   return {
     hasAds: true,
+    failed: null,
     summary: payload.summary,
+    money: moneyPerCurrency(payload.summary, campaigns),
     campaigns,
     searchTerms: payload.searchTerms ?? [],
     spendingNothingBack: campaigns.filter((c) => c.spendCents > 0 && c.adSalesCents <= 0).length,
@@ -99,22 +124,25 @@ export function adsHeadline(
   reading: AdsReading,
   product?: { isParent: boolean },
 ): string {
+  if (reading.failed !== null) return 'Nexus could not read the ads, so it does not know if this product is advertised.'
   if (!reading.hasAds) {
     return product?.isParent
-      ? 'Advertising is recorded against each variant, and this parent row has none of its own. '
-        + 'Open a variant to see the campaigns running for it. This is not a statement that nothing '
-        + 'is being advertised.'
-      : 'No ads are running against this product.'
+      ? 'Nexus keeps ads per variant. Open a variant in the list above to see its ads.'
+      : 'No ads are running for this product.'
   }
-  const s = reading.summary
-  const spend = s ? money(s.totalSpendCents, reading.campaigns[0]?.currencyCode ?? null) : null
   const bits: string[] = []
-  if (spend) bits.push(`${spend} spent over ${reading.windowDays} days`)
+  if (reading.money.length > 0) bits.push(`${reading.money.map((m) => money(m.spendCents, m.currency)).join(' and ')} spent in ${reading.windowDays} days`)
   if (reading.spendingNothingBack > 0) {
-    bits.push(`${reading.spendingNothingBack} campaign${reading.spendingNothingBack === 1 ? '' : 's'} returned nothing`)
+    bits.push(`${reading.spendingNothingBack} campaign${reading.spendingNothingBack === 1 ? '' : 's'} spent money and sold nothing`)
   }
   if (reading.silent > 0) {
-    bits.push(`${reading.silent} had no impressions at all`)
+    bits.push(`${reading.silent} ${reading.silent === 1 ? 'was' : 'were'} not shown to anyone`)
   }
   return bits.length > 0 ? `${bits.join(' · ')}.` : `${reading.campaigns.length} campaigns.`
+}
+
+/** A search term carries its market and no currency: the one its market's campaigns spend in. */
+export function termCurrency(term: Pick<AdSearchTerm, 'marketplace'>, campaigns: readonly AdCampaign[]): string | null {
+  const found = [...new Set(campaigns.filter((c) => c.marketplace === term.marketplace && c.currencyCode).map((c) => c.currencyCode))]
+  return found.length === 1 ? found[0] : null
 }

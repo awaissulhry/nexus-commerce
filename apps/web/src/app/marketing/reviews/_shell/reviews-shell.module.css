@@ -37,3 +37,26 @@
     display: none;
   }
 }
+
+/* "Updated 9 seconds ago" breaks as a whole; on a phone it always has its own line, so a longer time moves nothing. */
+.updated {
+  white-space: nowrap;
+}
+
+@media (max-width: 759px) {
+  .updated {
+    display: block;
+  }
+
+  .updatedDot {
+    display: none;
+  }
+
+  .updated::first-letter {
+    text-transform: uppercase;
+  }
+}
+
+.phoneCards {
+  padding: var(--nds-space-12);
+}

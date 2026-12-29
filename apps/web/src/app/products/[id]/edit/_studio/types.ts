@@ -12,6 +12,7 @@
 
 // Type-only: the DS component that DRAWS readiness defines its four states and its nullable
 // percentage. The app extends that render contract below rather than re-declaring either half.
+import type { ReadinessVerdict } from '@nexus/shared/listing-readiness'
 import type { ScopeBarReadiness, ScopeReadinessState } from '@/design-system/patterns'
 
 /* ── the coordinate ──────────────────────────────────────────────────────────────────────── */
@@ -137,7 +138,9 @@ export interface StudioScopeOptions {
 export type { ScopeReadinessState }
 
 export interface ScopeReadiness extends ScopeBarReadiness {
-  languages?: Array<{ language: string; pct: number | null; state: ScopeReadinessState }>
+  languages?: Array<{ language: string; pct: number | null; state: ScopeReadinessState; verdict?: ReadinessVerdict }>
+  /** What the dot says, in the server's words (`scopeVerdict`): how many, why, where, and which rows to open. Drawn, never reworded. */
+  verdict?: ReadinessVerdict
   /** The counts the percentage came from, so the chip's tooltip can show its own arithmetic. */
   required?: { filled: number; total: number }
   /**
@@ -200,7 +203,7 @@ export interface ReadinessMatrixEntry extends ScopeReadiness {
    * here and empty — from the set behind the row's required counts. A row written before the flag existed has
    * fewer flagged entries than `required.total − required.filled`; a reader says "not recorded yet".
    */
-  missing: Array<{ productId: string; field: string; label: string; reason: string; kind?: string; requiredEmpty?: true }>
+  missing: Array<{ productId: string; field: string; label: string; reason: string; kind?: string; requiredEmpty?: true; blocks?: true }>
   /**
    * Progress columns (2026-09-26) — the EMPTY optional fields per product, kept apart from `missing` (which is readiness
    * ISSUES). Only products whose optional side is recorded appear; see `byProduct[id].optional`.

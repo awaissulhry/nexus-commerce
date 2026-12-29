@@ -83,11 +83,12 @@ describe('readRuleNumbers — 5.8 one bid floor', () => {
     expect(nums({ bidFloor: '0,02' }).errors.bidFloor).toBe('Min bid must be at least 0.05 (it is 0.02).')
   })
 
-  it('the builder states the same floor it enforces', () => {
-    const builder = read('./RuleBuilder.tsx')
-    expect(builder).not.toContain('Math.max(0.02')
-    expect(builder).not.toContain('Amazon’s minimum is €0.02')
-    expect(builder).toContain('A rule never sets a bid below €0.05')
+  it('the rule maker states the same floor it enforces', () => {
+    const maker = read('../_maker/Limits.tsx') + read('../_maker/problems.ts') + read('../_maker/draft.ts')
+    expect(maker).not.toContain('Math.max(0.02')
+    expect(maker).not.toContain('Amazon’s minimum is €0.02')
+    expect(maker).toContain('A rule never bids under €0.05')
+    expect(maker).toContain("bid: { low: '0.05', high: '' }")
   })
 })
 

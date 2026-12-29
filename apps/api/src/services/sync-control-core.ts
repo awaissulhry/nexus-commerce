@@ -179,7 +179,14 @@ export function locationServes(
   return false
 }
 
-/** Token validation for the future UI (SC.2+): returns per-token problems. */
+const REGIONS = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' })
+/** 'IT', 'UK', 'GLOBAL': a market a listing can stand in. 'EU' is a group of Amazon's, no market: it never matches one. */
+const isMarketCode = (code: string): boolean => code === 'GLOBAL' || (/^[A-Z]{2}$/.test(code) && code !== 'EU' && code !== 'ZZ' && !!REGIONS.of(code))
+
+/**
+ * What is wrong with a location's routes, per token. A route that no listing can match is refused: it would take the warehouse
+ * out of every channel, and its products would go to 0 for buyers, because of one wrong letter.
+ */
 export function validateServesTokens(
   tokens: string[],
   knownChannels: string[] = [...KNOWN_CHANNELS],
@@ -196,13 +203,18 @@ export function validateServesTokens(
       out.push({ token: raw, problem: 'expected MARKET, CHANNEL or CHANNEL:MARKET' })
       continue
     }
-    // Two-part tokens must name a known channel; bare tokens are either a
-    // known channel (channel-wide) or read as a market code — flag only
-    // suspicious shapes (too long to be a market code).
-    if (parts.length === 2 && !knownChannels.includes(parts[0])) {
-      out.push({ token: raw, problem: `unknown channel '${parts[0]}'` })
-    } else if (parts.length === 1 && !knownChannels.includes(parts[0]) && parts[0].length > 8) {
-      out.push({ token: raw, problem: `'${parts[0]}' looks like neither a channel nor a market code` })
+    // Two-part tokens must name a known channel; a bare token is a known channel (channel-wide) or a market code.
+    const [first, market] = parts
+    if (parts.length === 2 && !knownChannels.includes(first)) {
+      out.push({ token: raw, problem: `unknown channel '${first}'` })
+    } else if (market === 'EU' || first === 'EU') {
+      out.push({ token: raw, problem: `name each market, for example ${market ? first : 'AMAZON'}:IT, or ${market ? first : 'AMAZON'} for all of them` })
+    } else if (parts.length === 2 && market.startsWith(`${first}_`)) {
+      out.push({ token: raw, problem: `write ${first}:${market.slice(first.length + 1)}` })
+    } else if (parts.length === 2 && market !== '' && market !== '*' && !isMarketCode(market)) {
+      out.push({ token: raw, problem: `'${market}' is no market` })
+    } else if (parts.length === 1 && !knownChannels.includes(first) && !isMarketCode(first)) {
+      out.push({ token: raw, problem: `'${first}' is no channel and no market` })
     }
   }
   return out

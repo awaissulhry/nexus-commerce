@@ -15,7 +15,7 @@ import { cachedSchemasOnly } from './cached-schema-context.js'
  */
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { TtlCache } from '../../utils/ttl-cache.js'
-import { getSheetColumns, lacksShopifyStoreFields, type SheetColumnSet } from './sheet-columns.service.js'
+import { getSheetColumns, lacksDownloadableRules, lacksShopifyStoreFields, type SheetColumnSet } from './sheet-columns.service.js'
 import { dictionaryVersion } from './dictionary-version.js'
 
 const cache = new TtlCache<Promise<SheetColumnSet>>({ ttlMs: 5 * 60_000, maxEntries: 128 })
@@ -79,7 +79,8 @@ export async function getStudioColumns(input: StudioColumnsInput): Promise<Sheet
 
   const built: Promise<SheetColumnSet> = getSheetColumns(input).then((set) => {
     // A Shopify set built before the store's field list was available is served once, never kept.
-    if (lacksShopifyStoreFields(set) && cache.get(key) === built) cache.delete(key)
+    // The same for a set whose rules are not downloaded yet: "Download rules" must show, and be checked, at once.
+    if ((lacksShopifyStoreFields(set) || lacksDownloadableRules(set)) && cache.get(key) === built) cache.delete(key)
     return set
   }, (err) => {
     cache.delete(key)

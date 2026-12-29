@@ -7,6 +7,10 @@ vi.mock('../ebay-category.service.js', () => ({ EbayCategoryService: class {
   getItemConditionPolicies = conditions
 } }))
 import { CategorySchemaService } from './schema-sync.service.js'
+import { testsInBusiness } from '../../test-support/business.js'
+
+testsInBusiness()
+
 const prisma = { categorySchema: { upsert: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() }, schemaChange: { create: vi.fn() } }
 const service = new CategorySchemaService(prisma as never, {} as never)
 beforeEach(() => {

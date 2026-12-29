@@ -60,8 +60,8 @@ export function ShareLayoutModal({ share, onClose }: { share: Share; onClose: ()
       ? <Button variant="primary" onClick={onClose}>Done</Button>
       : <><Button disabled={busy} onClick={onClose}>Cancel</Button>
         {layout && chosen.length > 0 && <Button variant="primary" disabled={busy} onClick={() => { void run() }}>{busy ? 'Making drafts…' : `Make drafts on ${chosen.length === 1 ? '1 account' : `${chosen.length} accounts`}`}</Button>}</>}>
-    <div className="business-profile-form">
-      {error && <Banner tone="danger" action={layout ? undefined : <Button onClick={() => setAttempt((n) => n + 1)}>Retry</Button>}>{error}</Banner>}
+    <div className="shared-products-form">
+      {error && <Banner tone="danger" action={layout ? undefined : <Button onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}>{error}</Banner>}
       {!layout && !error && <ProgressBar indeterminate ariaLabel={`Reading where ${share.ownerWorkspaceName} lists these products`} />}
       {result && <div role="status"><Banner tone={result.refused.length ? 'warning' : 'success'} title={result.text}>
         {[...result.notes, ...result.refused].map((line) => <p key={line} className="shared-products-note">{line}</p>)}

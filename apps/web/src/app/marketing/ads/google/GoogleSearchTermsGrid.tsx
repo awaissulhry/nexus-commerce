@@ -20,7 +20,9 @@ import {
   fetchAllGooglePages, fetchGoogleBrandSplit, fetchGoogleSearchTerms, GOOGLE_PAGE_LIMIT, type GoogleBrandSplit, type GoogleMetrics,
   type GoogleSearchTerm, type GoogleSearchTermsPage,
 } from '@/lib/google-ads/contract'
-import { AdsDataGrid, type FilterState, type GridColumn, type GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import type { FilterState, GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { LookGrid } from '../campaigns/_manager/look/LookGrid'
+import { Figure, TileRoom } from '../campaigns/_manager/parts'
 import { GoogleGrainState } from './GoogleGrainState'
 import { campaignTypeLabel, coverageNote, formatConversions, formatInt, formatMoney, metricColumns, TYPE_FILTER_OPTIONS } from './googleAds'
 import { BRAND_FILTER_OPTIONS, brandKey, brandLabel, brandRuleText, NOUN, SEARCH_TERM_SCOPE_TEXT } from './googleGrains'
@@ -113,7 +115,7 @@ export function GoogleSearchTermsGrid({ campaignId, account, window: range, curr
       count={data?.items.length ?? 0} windowed truncated={data?.truncated} nextReadAt={nextReadAt}
       above={(
         <>
-          {tiles && <MetricStrip metrics={tiles} />}
+          {tiles && <TileRoom><MetricStrip metrics={tiles.map((t) => ({ ...t, value: typeof t.value === 'string' ? <Figure>{t.value}</Figure> : t.value }))} /></TileRoom>}
           {tiles && splitGapsOwn && <p className="gads-note">Brand split: {splitGapsOwn}</p>}
           {page && split.error && <p className="gads-note">The brand split could not be loaded: {split.error}</p>}
           <p className="gads-brand">
@@ -126,7 +128,7 @@ export function GoogleSearchTermsGrid({ campaignId, account, window: range, curr
         </>
       )}
     >
-      <AdsDataGrid<GoogleSearchTerm>
+      <LookGrid<GoogleSearchTerm>
         rows={data?.items ?? []}
         loading={terms.loading}
         rowId={rowId}
@@ -138,16 +140,12 @@ export function GoogleSearchTermsGrid({ campaignId, account, window: range, curr
         filters={filters}
         filterState={filterState}
         onFilterStateChange={setFilterState}
-        filtersDefaultOpen={false}
-        searchable
-        searchPlaceholder="Search the search terms…"
+        searchPlaceholder="Search these terms…"
         searchValue={searchValue}
         showTotal
         totalFirst="Total of the search terms shown"
         defaultSort={{ key: 'cost', dir: 'desc' }}
         storageKey={page ? 'h10-google-search-terms-cols' : 'h10-google-campaign-search-terms-cols'}
-        // No row checkboxes: nothing here acts on a selection (Nexus only reads Google Ads).
-        selectable={false}
         emptyLabel="No search terms match these filters."
       />
     </GoogleGrainState>

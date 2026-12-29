@@ -168,6 +168,26 @@ describe('BP.S2 — which accounts one person may reach', () => {
     expect(rows.find(r => r.membershipId === ownerMembership)).toMatchObject({ restricted: false, connectionIds: [] })
   })
 
+  it('🔴 a window that is older than the last change does not write over it: it says what it saw', async () => {
+    const shopsNow = async () => (await asOwner(() => service.listMemberAccountAccess())).find(r => r.membershipId === staffMembership)
+    const seen = { restricted: true, connectionIds: [allowed] }
+    // Another owner took this shop away while the window stood open.
+    await asOwner(() => service.setMemberAccountAccess({ membershipId: staffMembership, restricted: true, connectionIds: [denied] }))
+    await expect(asOwner(() => service.setMemberAccountAccess({ membershipId: staffMembership, restricted: false, seen })))
+      .rejects.toMatchObject({ code: 'account_access_changed', statusCode: 409 })
+    expect(await shopsNow()).toMatchObject({ restricted: true, connectionIds: [denied] })
+    // What stands now was seen: it is saved. The order of the list says nothing.
+    await asOwner(() => service.setMemberAccountAccess({ membershipId: staffMembership, restricted: true, connectionIds: [allowed, denied], seen: { restricted: true, connectionIds: [denied] } }))
+    await asOwner(() => service.setMemberAccountAccess({ membershipId: staffMembership, restricted: false, seen: { restricted: true, connectionIds: [denied, allowed] } }))
+    // "All shops" was seen, and it is not so any more.
+    await asOwner(() => service.setMemberAccountAccess({ membershipId: staffMembership, restricted: true, connectionIds: [allowed], seen: { restricted: false, connectionIds: [] } }))
+    await expect(asOwner(() => service.setMemberAccountAccess({ membershipId: staffMembership, restricted: true, connectionIds: [denied], seen: { restricted: false, connectionIds: [] } })))
+      .rejects.toMatchObject({ statusCode: 409 })
+    // A page from before says nothing: it saves as it did.
+    await asOwner(() => service.setMemberAccountAccess({ membershipId: staffMembership, restricted: true, connectionIds: [allowed] }))
+    expect(await shopsNow()).toMatchObject({ restricted: true, connectionIds: [allowed] })
+  })
+
   it('🔴 the restricted member can still read their OWN allow-list — hiding it would lock them out entirely', async () => {
     const own = await asStaff(() => database.client.workspaceMemberAccount.findMany({ where: { membershipId: staffMembership } }))
     expect(own.map(r => r.connectionId)).toEqual([allowed])

@@ -105,7 +105,7 @@ export function SendingBanner({ sending, error, loading, canManage, busy, onRetr
         >
           <p className={s.modalLead}>
             Nothing goes out until someone resumes: not the hourly sender, not Run now, not Send now. Requests keep their place and wait.
-            Amazon’s day-30 limit still counts while sending is paused.
+            Day 30 for Amazon and day 60 for our own emails still count while sending is paused.
           </p>
           <Field label="Why is sending paused?" required hint="Shown on this page to everyone, with your name and the time.">
             <Textarea value={reason} onChange={(e) => setReason(e.target.value)} limit={PAUSE_REASON_MAX} rows={3} />

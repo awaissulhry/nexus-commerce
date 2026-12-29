@@ -1,9 +1,10 @@
 /**
  * The Negative Targeting builder's "Stop waste — may run alone" section (wave 4) — the pure half: the form a starter or a
  * saved rule opens on, the field checks, what the first action carries, and why Automate stays held. Values made up.
+ * The ticks of the ad groups that go off with it, and come back exactly: `_maker/maker.vitest.test.ts`.
  */
 import { describe, expect, it } from 'vitest'
-import { autoHeldBy, EXACT_ONLY_ASKS, exactOnlyBlocks, formOfSaved, formOfStarter, rememberTypes, restoreTypes, sectionProblems, stopWastePayload, windowWords, type MappedGroup, type Starter } from './stopWasteSectionModel'
+import { autoHeldBy, EXACT_ONLY_ASKS, formOfSaved, formOfStarter, sectionProblems, stopWastePayload, type MappedGroup, type Starter } from './stopWasteSectionModel'
 
 const TERM: Starter = { kind: 'NEGATE_TERM', windowDays: 60, minClicks: 20, cpaMultiple: 1.5, spendFloorCents: 1500 }
 const exactOnly: MappedGroup = { look: true, types: { P: false, E: true, product: false } }
@@ -57,33 +58,5 @@ describe('Automate: may run alone, or why it stays held (the API\'s own shape an
   it('"Pause keyword, keep it paused" and the section off are never held here', () => {
     expect(autoHeldBy({ ...on, kind: 'PAUSE_KEYWORD' }, { negationLevel: 'campaign', groups: [] })).toBeNull()
     expect(autoHeldBy({ ...on, on: false }, { negationLevel: 'campaign', groups: [] })).toBeNull()
-  })
-})
-
-describe('audit M2 / S1 — "Negative exact" makes exact negatives only; one window', () => {
-  const g = (P: boolean, E: boolean, product: boolean) => ({ id: 'x', look: true, types: { P, E, product } })
-  it('switches the mapping\'s P and product targets off, E kept; the same blocks back when nothing changes', () => {
-    const blocks = [{ id: 1, groups: [g(true, true, false), g(false, true, true)] }]
-    expect(exactOnlyBlocks(blocks)).toEqual([{ id: 1, groups: [g(false, true, false), g(false, true, false)] }])
-    const clean = [{ id: 1, groups: [g(false, true, false)] }]
-    expect(exactOnlyBlocks(clean)).toBe(clean)
-  })
-  it('the criteria are read over the safe test\'s window, said once', () => {
-    expect(windowWords(formOfStarter(TERM, true))).toMatch(/^With Stop waste on, the criteria are read over the safe test's window: 60 click-days, clicks and spend up to 3 days ago, orders up to today/)
-    expect(windowWords({ ...formOfStarter(TERM, true), windowDays: 'x' })).toMatch(/window: its window,/)
-  })
-})
-
-describe('audit R-S1 — "Negative exact" remembers the ticks it holds and gives them back exactly', () => {
-  const blocks = [{ id: 1, groups: [{ id: 'a', types: { P: true, E: true, product: false } }, { id: 'b', types: { P: false, E: true, product: true } }, { id: 'c', types: { P: false, E: true, product: false } }] }]
-  it('remembers each row\'s P and product before they go off; a row it holds keeps its first memory', () => {
-    const before = rememberTypes(blocks, new Map())
-    expect([...before]).toEqual([['1:a', { P: true, product: false }], ['1:b', { P: false, product: true }]])
-    expect(rememberTypes(exactOnlyBlocks(blocks), before)).toEqual(before)
-  })
-  it('off again: every held row back exactly, the others untouched; nothing remembered, nothing changed', () => {
-    const before = rememberTypes(blocks, new Map())
-    expect(restoreTypes(exactOnlyBlocks(blocks), before)).toEqual(blocks)
-    expect(restoreTypes(blocks, new Map())).toBe(blocks)
   })
 })

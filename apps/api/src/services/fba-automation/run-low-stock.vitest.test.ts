@@ -74,12 +74,12 @@ async function fakeCompute(q: FbaSendQtyQuery): Promise<FbaSendQtyAnswer> {
       ...result, productId, sku: skuOf[productId], name: skuOf[productId], thumbnailUrl: null, amazonInTransit: input.amazonInTransit,
       markedShipped: input.markedShipped, amazonSays: null, sendQty: result.ours?.units ?? null, fromAvailable: input.fromAvailable,
       fromFreeSealed: [...input.freeSealed], inOpenDraftsFromHere: input.inOpenDraftsFromHere, ownChannelsPerDay: input.ownChannelsPerDay,
-    }
+    } as FbaSendQtyRow
   })
   return {
     from: { id: fromId, code: q.from! }, market: q.market ?? 'IT', pool: { locationId: 'pool', code: 'AMAZON-EU-FBA', markets: ['IT'] },
     settings, settingsSource: 'BUSINESS', speedWindowDays: 30, generatedAt: new Date().toISOString(),
-    fbaSync: { lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, errorMessage: null },
+    fbaSync: { lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, notWritten: 0, unknownErrors: 0, notRead: {}, errorMessage: null },
     truncated: false, rows,
   }
 }
@@ -88,7 +88,7 @@ const NOW = new Date('2026-12-14T06:00:00.000Z') // 07:00 Rome
 const state = { level: 'PROPOSE' as 'OFF' | 'OBSERVE' | 'PROPOSE', syncAt: new Date(NOW.getTime() - 2 * 3_600_000) as Date | null, syncFailed: false, sales: true, account: true }
 const deps = () => ({
   compute: fakeCompute,
-  readFbaSync: async () => ({ lastRunAt: state.syncAt?.toISOString() ?? null, finishedAt: null, status: 'SUCCESS' as const, failed: state.syncFailed, errorCount: 0, fetched: 1, errorMessage: null }),
+  readFbaSync: async () => ({ lastRunAt: state.syncAt?.toISOString() ?? null, finishedAt: null, status: 'SUCCESS' as const, failed: state.syncFailed, errorCount: 0, fetched: 1, notWritten: 0, unknownErrors: 0, notRead: {}, errorMessage: null }),
   salesReady: async () => ({ ok: state.sales, salesDay: '2026-12-13', reason: state.sales ? null : 'Sales for 2026-12-13 are not in yet' }),
   amazonAccount: async () => ({ ok: state.account, reason: state.account ? null : 'The Amazon account needs to be reconnected (needs_reauth)' }),
   businessLevel: async () => state.level,
@@ -143,6 +143,7 @@ beforeEach(async () => {
   }
   await inside(async () => {
     const d = db()
+    await d.fbaSendSnooze.deleteMany({})
     await d.fbaAutomationSkuSnapshot.deleteMany({})
     await d.fbaAutomationProposal.deleteMany({})
     await d.fbaAutomationRun.deleteMany({})
@@ -198,6 +199,21 @@ describe('on low stock', () => {
     expect(await runsOf()).toEqual([])
   })
 
+  it('🔴 a run that the database refuses is never silent: an error in the log, with the SKU, and the job fails', async () => {
+    const ruleId = await rule({})
+    const { logger } = await import('../../utils/logger.js')
+    const said = vi.spyOn(logger, 'error').mockImplementation(() => undefined)
+    await database.db.exec(`ALTER TABLE "FbaAutomationRun" ADD CONSTRAINT test_refuses CHECK (kind <> 'LOW_STOCK')`)
+    try {
+      await expect(lowOf(ids.a)).rejects.toThrow(/test_refuses/)
+      expect(said).toHaveBeenCalledWith(expect.stringMatching(/refused by the database/), expect.objectContaining({ ruleId, kind: 'LOW_STOCK', sku: 'AUTO-A' }))
+      expect(await cardsOf(ruleId)).toEqual([])
+    } finally {
+      await database.db.exec('ALTER TABLE "FbaAutomationRun" DROP CONSTRAINT test_refuses')
+      said.mockRestore()
+    }
+  })
+
   it('once per SKU per rule per Rome day: a second event the same day is a DUPLICATE; the next day runs', async () => {
     await rule({})
     expect((await lowOf(ids.a))[0].status).toBe('DONE')
@@ -223,6 +239,20 @@ describe('on low stock', () => {
     const after = linesOf(cards[0])
     expect(after.map((l) => [l.productId, l.units])).toEqual([[ids.a, 98], [ids.b, 50], [ids.d, 78]])
     expect(cards[0].units).toBe(98 + 50 + 78)
+  })
+
+  it('a snoozed SKU is not proposed on low stock either; woken, its fresh line takes the place of the skipped one', async () => {
+    const ruleId = await rule({})
+    await inside(() => run.runRule(ruleId, { kind: 'SCHEDULED', now: NOW }, deps()))
+    const [card] = await cardsOf(ruleId)
+    await inside(() => proposals.skipProposal(card.id, { reason: 'Enough at Amazon', productIds: [ids.a], snooze: true }, { actor: 'owner@example.test', userId: null }))
+    expect((await lowOf(ids.a))[0].counts).toMatchObject({ snoozed: 1, proposals: 0 })
+    const lineOfA = async () => linesOf((await cardsOf(ruleId))[0]).find((l) => l.productId === ids.a)
+    expect(await lineOfA()).toMatchObject({ skipped: true })
+    await inside(() => db().fbaSendSnooze.updateMany({ data: { endedAt: new Date(), endedBy: 'x' } }))
+    await lowOf(ids.a, '2026-12-15')
+    expect(await lineOfA()).toMatchObject({ skipped: false, units: 94 })
+    expect((await cardsOf(ruleId)).map((c) => [c.id, c.status, c.units])).toEqual([[card.id, 'PENDING', 94 + 86 + 78]])
   })
 
   it('a SKU a narrower rule owns runs under it; a SKU no rule matches runs nothing', async () => {

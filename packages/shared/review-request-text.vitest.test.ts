@@ -6,6 +6,7 @@ import {
   STANDARD_REQUEST_TEXT,
   SUBJECT_MAX,
   checkRequestText,
+  fillRequestText,
   isStandardRequestText,
   readRuleEmailText,
   requestTextLanguageFor,
@@ -17,7 +18,7 @@ import {
   type RequestText,
 } from './review-request-text'
 
-const own = (lang: 'it' | 'en', patch: Partial<RequestText> = {}): RequestText => ({ ...STANDARD_REQUEST_TEXT[lang], body: `${STANDARD_REQUEST_TEXT[lang].body}\n\nA line of our own.`, ...patch })
+const own = (lang: 'it' | 'de' | 'fr' | 'es' | 'en', patch: Partial<RequestText> = {}): RequestText => ({ ...STANDARD_REQUEST_TEXT[lang], body: `${STANDARD_REQUEST_TEXT[lang].body}\n\nA line of our own.`, ...patch })
 const codes = (t: RequestText) => checkRequestText(t).map((i) => i.code)
 
 describe('a rule’s own review e-mail text — the check (Reviews N3, 2026-10-27)', () => {
@@ -33,6 +34,12 @@ describe('a rule’s own review e-mail text — the check (Reviews N3, 2026-10-2
     expect(codes(own('en', { body: `${STANDARD_REQUEST_TEXT.en.body}\n\nFeel free to write as much as you like.` }))).toEqual([])
     // Italian "premi il pulsante" (press the button) is no prize.
     expect(codes(own('it', { body: `${STANDARD_REQUEST_TEXT.it.body}\n\nPremi il pulsante qui sopra.` }))).toEqual([])
+  })
+
+  it('🔴 refuses the same offers in German, French and Spanish', () => {
+    for (const [lang, bad] of [['de', '10 € Rabatt für Ihre Bewertung'], ['de', 'Sie bekommen einen Gutschein'], ['fr', 'Un cadeau en échange de votre avis'], ['es', 'Un descuento por su reseña']] as const) expect(codes(own(lang, { body: `${own(lang).body}\n\n${bad}` })), bad).toContain('incentive')
+    for (const [lang, bad] of [['de', 'Wenn Sie zufrieden sind, schreiben Sie uns'], ['fr', 'Si vous êtes satisfait, laissez un avis'], ['es', 'Si está satisfecho, deje una reseña']] as const) expect(codes(own(lang, { body: `${own(lang).body}\n\n${bad}` })), bad).toContain('happy_only')
+    for (const [lang, bad] of [['de', 'Geben Sie uns 5 Sterne'], ['fr', 'Mettez 5 étoiles'], ['es', 'Una reseña positiva']] as const) expect(codes(own(lang, { body: `${own(lang).body}\n\n${bad}` })), bad).toContain('five_stars')
   })
 
   it('refuses asking only happy buyers, or sending unhappy ones elsewhere first', () => {
@@ -76,10 +83,17 @@ describe('a rule’s own review e-mail text — the check (Reviews N3, 2026-10-2
 })
 
 describe('reading a rule’s texts and the language of a buyer', () => {
-  it('Italian for Italy, English for every other market (the sender’s own choice)', () => {
+  it('🔴 every buyer gets the language of their market; a market without one of our languages gets English', () => {
     expect(requestTextLanguageFor('IT')).toBe('it')
     expect(requestTextLanguageFor(null)).toBe('it')
-    expect(['DE', 'FR', 'UK', 'es'].map(requestTextLanguageFor)).toEqual(['en', 'en', 'en', 'en'])
+    expect(['DE', 'AT', 'FR', 'es', 'UK', 'SE', 'PL'].map(requestTextLanguageFor)).toEqual(['de', 'de', 'fr', 'es', 'en', 'en', 'en'])
+  })
+
+  it('🔴 a buyer without a name is greeted without one', () => {
+    for (const lang of REQUEST_TEXT_LANGUAGES) {
+      const first = fillRequestText(STANDARD_REQUEST_TEXT[lang].body, { firstName: '', product: 'P', aspects: 'A' }).split('\n')[0]
+      expect(first, lang).toMatch(/^(Buongiorno,|Guten Tag,|Bonjour,|Hola:|Hello,)$/)
+    }
   })
 
   it('the standard text is no text of the rule’s own; a language left out stays standard', () => {

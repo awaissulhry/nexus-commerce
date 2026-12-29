@@ -14,6 +14,7 @@ import { canonicalVariantAxis } from './variant-attribute-keys.js'
 import { variationBag } from './shared-variation-values.js'
 import { variationAxisValue } from './variation-collisions.js'
 import { skuBeforeTombstone } from '../identity/tombstone-sku.js'
+import { isMoneyKey, moneyReadsTwoWays } from '../../lib/typed-money.js'
 
 /**
  * CFI-5 (R-CFI-1) — our eBay listing workbooks, every family and both shapes the Owner holds:
@@ -188,6 +189,8 @@ function typedValue(field: ChannelFieldSpec, raw: string): unknown {
     return ['true', '1'].includes(raw.trim().toLowerCase())
   }
   if (field.kind === 'number') {
+    const asked = isMoneyKey(field.key) ? moneyReadsTwoWays(raw) : null
+    if (asked) throw new Error(asked)
     const value = Number(raw)
     if (!raw.trim() || !Number.isFinite(value)) throw new Error('Use a finite number with a decimal point')
     return value
@@ -350,6 +353,8 @@ export function mapEbayWorkbook(table: EbayWorkbookTable, targets: EbayWorkbookT
         pricesDone = true
         if (parentage === 'parent' && parentRow.children > 0) { for (const h of prices) exclude(h, `A multi-variation parent has no own price on eBay; each variation carries its price. File value: ${value(r, h)}`); continue }
         const parsed = prices.map(h => ({ h, n: /^\d+(?:\.\d+)?$/.test(value(r, h)) ? Number(value(r, h)) : NaN }))
+        const asked = prices.map(h => moneyReadsTwoWays(value(r, h))).find(Boolean)
+        if (asked) { for (const p of parsed) refuse(p.h, asked); continue }
         const bad = parsed.filter(p => !Number.isFinite(p.n))
         if (bad.length) { for (const p of parsed) refuse(p.h, `Use a number with a decimal point for the price (${prices.map(h => `${h} ${value(r, h)}`).join(', ')})`); continue }
         if (new Set(parsed.map(p => p.n)).size > 1) { for (const p of parsed) refuse(p.h, `The price columns disagree (${prices.map(h => `${h} ${value(r, h)}`).join(', ')}); keep one price`); continue }

@@ -5,7 +5,7 @@
  * every CTA lands on an existing surface where writes are already gated.
  */
 import prisma from '../../db.js'
-import { checkSpendCeilings } from './ebay-ads-automation.service.js'
+import { readSpendCeilings } from './ebay-ads-automation.service.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 
 export interface RecommendationRow {
@@ -17,9 +17,26 @@ export interface RecommendationRow {
   cta: { label: string; href: string }
 }
 
+/** The keyword campaigns of one market (EBAY_IT) in one currency. */
+export interface CpcPlace { marketplace: string; currency: string | null; campaigns: number; dailyBudgetCents: number; ydayFeesCents: number; limitedCount: number }
+export interface CpcCampaign { marketplace: string; currency: string | null; budgetCents: number; ydayFeesCents: number }
+/** "Almost empty": 90% of its day budget was used yesterday. */
+const limited = (c: CpcCampaign) => c.ydayFeesCents >= c.budgetCents * 0.9
+
+/** Pure: the running keyword campaigns by market and currency. */
+export function cpcPlaces(campaigns: readonly CpcCampaign[]): CpcPlace[] {
+  const by = new Map<string, CpcPlace>()
+  for (const c of campaigns) {
+    const key = `${c.marketplace}|${c.currency}`, at = by.get(key) ?? { marketplace: c.marketplace, currency: c.currency, campaigns: 0, dailyBudgetCents: 0, ydayFeesCents: 0, limitedCount: 0 }
+    by.set(key, { ...at, campaigns: at.campaigns + 1, dailyBudgetCents: at.dailyBudgetCents + c.budgetCents, ydayFeesCents: at.ydayFeesCents + c.ydayFeesCents, limitedCount: at.limitedCount + Number(limited(c)) })
+  }
+  return [...by.values()]
+}
+
 export interface PacingPayload {
   ceilings: Array<{ marketplace: string; mtdCents: number; capCents: number; pct: number; projectedCents: number }>
-  cpc: { campaigns: number; dailyBudgetCents: number; ydayFeesCents: number; utilizationPct: number | null; limitedCount: number }
+  /** All markets as one number, as before; `places`: each market with its own money, so that a page can show only the chosen ones and never adds two currencies. */
+  cpc: { campaigns: number; dailyBudgetCents: number; ydayFeesCents: number; utilizationPct: number | null; limitedCount: number; places: CpcPlace[] }
   asOf: string
 }
 
@@ -47,10 +64,10 @@ export async function getEbayAdsDashboard(): Promise<{ recommendations: Recommen
       select: { listingId: true, bidPercentage: true, campaign: { select: { id: true, name: true, status: true, marketplace: true, fundingModel: true, bidPercentage: true } } },
     }),
     prisma.ebayListingIndex.count({ where: { endedAt: null } }),
-    prisma.ebayCampaign.findMany({ where: { status: { in: [...EBAY_MANAGED_STATUSES] } }, select: { id: true, externalCampaignId: true, name: true, marketplace: true, fundingModel: true, dailyBudget: true } }),
+    prisma.ebayCampaign.findMany({ where: { status: { in: [...EBAY_MANAGED_STATUSES] } }, select: { id: true, externalCampaignId: true, name: true, marketplace: true, fundingModel: true, dailyBudget: true, budgetCurrency: true } }),
     prisma.ebayAdsRule.findMany({ where: { enabled: true }, select: { marketplace: true, scope: true } }),
     prisma.ebayAdsProposal.findFirst({ where: { proposedKey: 'coverage:enroll-catch-all', status: 'PENDING' }, select: { id: true } }),
-    checkSpendCeilings(),
+    readSpendCeilings(),
   ])
 
   const promotedListingIds = [...new Set(promotedAds.map((a) => a.listingId!))]
@@ -96,14 +113,14 @@ export async function getEbayAdsDashboard(): Promise<{ recommendations: Recommen
       title: 'Promoted listings without a product match',
       criteria: 'Listings in active campaigns whose index row links to no Nexus product — no cost, no break-even, no margin telemetry.',
       samples: unmatched.slice(0, 3).map(titleOf),
-      cta: { label: 'Match products', href: '/marketing/ads/ebay/products?state=UNMATCHED' }, // ER3.4 — lands pre-filtered on the triage set
+      cta: { label: 'Match products', href: '/marketing/ads?chs=ebay&win=gap-match' }, // ER3.4 — lands pre-filtered on the triage set
     },
     {
       type: 'missing_costs', count: missingCost.length,
       title: 'Promoted listings without product cost',
       criteria: 'Matched listings in active campaigns with no costPrice/WAC — break-even unknown, automation stays manual-only for them.',
       samples: missingCost.slice(0, 3).map(titleOf),
-      cta: { label: 'Enter costs', href: '/marketing/ads/ebay/products' },
+      cta: { label: 'Enter costs', href: '/marketing/ads?chs=ebay&win=gap-cost' },
     },
     {
       type: 'unpromoted_listings', count: unpromotedCount,
@@ -112,7 +129,7 @@ export async function getEbayAdsDashboard(): Promise<{ recommendations: Recommen
       samples: [],
       cta: coverageProposal
         ? { label: 'Review enrollment suggestion', href: '/marketing/ads/ebay/automation' }
-        : { label: 'Start a catch-all campaign', href: '/marketing/ads/ebay/campaigns/new/general' },
+        : { label: 'Start a catch-all campaign', href: '/marketing/ads/create/ebay-general' },
     },
     {
       type: 'campaigns_without_rules', count: withoutRules.length,
@@ -139,15 +156,14 @@ export async function getEbayAdsDashboard(): Promise<{ recommendations: Recommen
     ? await prisma.ebayAdsDailyPerformance.groupBy({ by: ['entityId'], where: { entityType: 'CAMPAIGN', entityId: { in: cpcExtIds }, date: yday }, _sum: { adFeesCents: true } })
     : []
   const ydayBy = new Map(ydayFacts.map((f) => [f.entityId, f._sum.adFeesCents ?? 0]))
-  const dailyBudgetCents = cpcRunning.reduce((s, c) => s + c.budgetCents, 0)
-  const ydayFeesCents = cpcRunning.reduce((s, c) => s + (ydayBy.get(c.externalCampaignId) ?? 0), 0)
-  const limitedCount = cpcRunning.filter((c) => (ydayBy.get(c.externalCampaignId) ?? 0) >= c.budgetCents * 0.9).length
+  const places = cpcPlaces(cpcRunning.map((c) => ({ marketplace: c.marketplace, currency: c.budgetCurrency, budgetCents: c.budgetCents, ydayFeesCents: ydayBy.get(c.externalCampaignId) ?? 0 })))
+  const sum = (of: 'dailyBudgetCents' | 'ydayFeesCents' | 'limitedCount') => places.reduce((n, p) => n + p[of], 0)
 
   return {
     recommendations,
     pacing: {
       ceilings: ceilings.map((cl) => ({ marketplace: cl.marketplace, mtdCents: cl.mtdCents, capCents: cl.capCents, pct: cl.pct, projectedCents: projectMonthEnd(cl.mtdCents) })),
-      cpc: { campaigns: cpcRunning.length, dailyBudgetCents, ydayFeesCents, utilizationPct: budgetUtilizationPct(ydayFeesCents, dailyBudgetCents), limitedCount },
+      cpc: { campaigns: cpcRunning.length, dailyBudgetCents: sum('dailyBudgetCents'), ydayFeesCents: sum('ydayFeesCents'), utilizationPct: budgetUtilizationPct(sum('ydayFeesCents'), sum('dailyBudgetCents')), limitedCount: sum('limitedCount'), places },
       asOf: new Date().toISOString(),
     },
   }

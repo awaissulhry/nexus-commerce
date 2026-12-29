@@ -13,6 +13,8 @@
  */
 
 import prisma from '../../db.js'
+import { COUNTS, SOLD_WHERE } from '../numbers/sales.js'
+import { insightsBook } from './book.js'
 import { type InsightsFilters, resolveWindowRange } from './index.js'
 
 export interface RfmSegment {
@@ -83,6 +85,9 @@ const RFM_LABELS: Record<string, string> = {
   ONE_TIME: 'One-time',
 }
 
+/** One buyer writes their address in more than one way. */
+const keyOf = (email: string | null) => (email ?? '').trim().toLowerCase()
+
 function monthKey(d: Date): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Rome',
@@ -111,24 +116,19 @@ export async function computeCustomerReport(
   const whereMarket =
     filters.markets.length > 0 ? { in: filters.markets } : undefined
 
+  // Sales without VAT and which orders count: the one book (services/numbers). Only the buyer is read here.
+  const book = await insightsBook(filters)
+  const orderValue = new Map<string, { market: string; revenue: number }>()
+  for (const l of book.current.lines) {
+    if (!l.orderId) continue
+    const slot = orderValue.get(l.orderId) ?? { market: l.market, revenue: 0 }
+    slot.revenue += (l.netEur ?? 0) / 100
+    orderValue.set(l.orderId, slot)
+  }
   const [windowOrders, customers] = await Promise.all([
     prisma.order.findMany({
-      where: {
-        purchaseDate: { gte: current.from, lt: current.to },
-        deletedAt: null,
-        ...(whereChannel ? { channel: whereChannel as never } : {}),
-        ...(whereMarket ? { marketplace: whereMarket } : {}),
-      },
-      select: {
-        id: true,
-        customerId: true,
-        customerEmail: true,
-        marketplace: true,
-        totalPrice: true,
-        purchaseDate: true,
-        createdAt: true,
-      },
-      take: 100_000,
+      where: { id: { in: [...orderValue.keys()] } },
+      select: { id: true, customerEmail: true },
     }),
     prisma.customer.findMany({
       select: {
@@ -145,31 +145,29 @@ export async function computeCustomerReport(
     }),
   ])
 
-  const customersByEmail = new Map(customers.map((c) => [c.email, c]))
   const customerStats = new Map<
     string,
     { orders: number; revenue: number; isNew: boolean; geo: string }
   >()
   for (const o of windowOrders) {
-    const key = o.customerEmail
+    const key = keyOf(o.customerEmail)
     if (!key) continue
     const slot = customerStats.get(key) ?? {
       orders: 0,
       revenue: 0,
       isNew: false,
-      geo: o.marketplace ?? 'GLOBAL',
+      geo: orderValue.get(o.id)!.market,
     }
     slot.orders += 1
-    slot.revenue += Number(o.totalPrice ?? 0)
+    slot.revenue += orderValue.get(o.id)!.revenue
     customerStats.set(key, slot)
   }
-  for (const [email, stats] of customerStats.entries()) {
-    const profile = customersByEmail.get(email)
-    if (profile?.firstOrderAt && profile.firstOrderAt >= current.from) {
-      stats.isNew = true
-    }
-  }
-
+  // New = the first order of this buyer ever, on any channel, lies in these days. Asked from the orders: a buyer without a
+  // customer card, or whose card has no first day, counted as "returning" until 25 December 2026.
+  const firsts = customerStats.size ? await prisma.$queryRaw<Array<{ email: string; first: Date }>>`
+    SELECT LOWER(TRIM(o."customerEmail")) AS email, MIN(COALESCE(o."purchaseDate", o."createdAt")) AS first
+      FROM "Order" o WHERE ${COUNTS} AND LOWER(TRIM(o."customerEmail")) = ANY(${[...customerStats.keys()]}::text[]) GROUP BY 1` : []
+  for (const { email, first } of firsts) if (first >= current.from) customerStats.get(email)!.isNew = true
   const rfmCounts = new Map<string, RfmSegment>()
   for (const c of customers) {
     if (!c.rfmLabel) continue
@@ -207,6 +205,7 @@ export async function computeCustomerReport(
   const allOrders = await prisma.order.findMany({
     where: {
       deletedAt: null,
+      ...SOLD_WHERE,
       ...(whereChannel ? { channel: whereChannel as never } : {}),
       ...(whereMarket ? { marketplace: whereMarket } : {}),
     },
@@ -267,10 +266,10 @@ export async function computeCustomerReport(
 
   const byGeoMap = new Map<string, { customers: Set<string>; revenue: number }>()
   for (const o of windowOrders) {
-    const geo = o.marketplace ?? 'GLOBAL'
+    const geo = orderValue.get(o.id)!.market
     const slot = byGeoMap.get(geo) ?? { customers: new Set<string>(), revenue: 0 }
     if (o.customerEmail) slot.customers.add(o.customerEmail)
-    slot.revenue += Number(o.totalPrice ?? 0)
+    slot.revenue += orderValue.get(o.id)!.revenue
     byGeoMap.set(geo, slot)
   }
   const byGeography: GeoBucket[] = [...byGeoMap.entries()]

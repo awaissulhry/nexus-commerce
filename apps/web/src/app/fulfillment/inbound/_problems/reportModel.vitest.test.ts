@@ -3,7 +3,11 @@
  */
 import { describe, expect, it } from 'vitest'
 import { arrivedProblems, emptyWords, parseProblemsParams, tabTotalOf } from './problemsModel'
-import { pdfFailedWords, reportOf, reportPick, scorecardRow, scorecardSuppliers, scorecardsOf, scoreWindowOf, type ReportShipment } from './reportModel'
+import {
+  MAIL_WITHOUT_PDF, NO_ORDER_TO_WRITE, ORDERS_CLOSED, pdfFailedWords, reportOf, reportPick, scorecardRow, scorecardSuppliers, scorecardsOf, scoreWindowOf, supplierMail,
+  type ReportShipment,
+} from './reportModel'
+import { poHref } from '../../replenishment/_orders/ordersParams'
 
 const NOW = Date.parse('2026-12-14T10:00:00Z')
 
@@ -65,7 +69,7 @@ describe('the supplier scorecard (I49)', () => {
     expect(r).toMatchObject({ shipments: '14', lead: '18.2 d', leadSub: 'stated 21 d', onTime: '71 %', defect: '2.9 %', spend: '€24,180.00', spendSub: null, open: 4 })
     const usd = scorecardRow({ supplierId: 'x', supplierName: 'X', windowDays: 90, spend: { totalCents: 100, currencyCode: 'USD' } }, 0)
     expect(usd).toMatchObject({ lead: '—', onTime: '—', defect: '—', spend: '$1.00', spendSub: '(no rate to EUR)' })
-    expect(r.fill).toBeNull()
+    expect(r.fill).toBe('—')
     // IB-7: the server's fill rate and € spend, when it sends them.
     const ib7 = scorecardRow({
       supplierId: 's', supplierName: 'S', windowDays: 90, fillRate: { percent: (28 / 30) * 100, unitsExpected: 30, unitsReceived: 28 },
@@ -104,5 +108,19 @@ describe('IB-8 the scorecard list read', () => {
     expect(scorecardsOf({ windowDays: 90, items: [a, { supplierName: 'no id' }, null] })).toEqual([a])
     expect(scorecardsOf({ items: 'x' })).toEqual([])
     expect(scorecardsOf(null)).toEqual([])
+  })
+})
+
+describe('Write to the supplier', () => {
+  const all = () => true
+  it('goes to the messages of the order: Nexus mails a supplier from there', () => {
+    expect(supplierMail({ purchaseOrderId: 'po1' }, all)).toEqual({ href: poHref('po1', 'messages'), held: null })
+    expect(MAIL_WITHOUT_PDF).toContain('cannot carry the PDF')
+  })
+  it('🔴 no link to a door that is closed: without an order, or for a person who may not open orders, it says what to do', () => {
+    expect(supplierMail({ purchaseOrderId: null }, all)).toEqual({ href: null, held: NO_ORDER_TO_WRITE })
+    const asked: string[] = []
+    expect(supplierMail({ purchaseOrderId: 'po1' }, (href) => { asked.push(href); return false })).toEqual({ href: null, held: ORDERS_CLOSED })
+    expect(asked).toEqual([poHref('po1', 'messages')])
   })
 })

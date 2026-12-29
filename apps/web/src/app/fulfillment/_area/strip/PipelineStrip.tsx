@@ -45,7 +45,7 @@ export function PipelineStrip({ label, status, segments, current, bracket, end, 
         end?.kind === 'failed' ? (
           <span className="nds-stagebar-end is-failed" role="status">
             <AlertCircle aria-hidden /> Counts not read ·{' '}
-            <Button variant="link" size="sm" onClick={onRetry}>Retry</Button>
+            <Button variant="link" size="sm" onClick={onRetry}>Try again</Button>
           </span>
         ) : end?.kind === 'stale' ? (
           <span className="nds-stagebar-end"><span className="nds-stagebar-staledot" aria-hidden />as of {end.at}</span>

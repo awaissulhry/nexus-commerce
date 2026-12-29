@@ -38,6 +38,7 @@
 
 import { useEffect, useState } from 'react'
 import { AlertTriangle, ExternalLink } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { getBackendUrl } from '@/lib/backend-url'
 import type { BindingCampaignRow } from './slot-contract'
 
@@ -186,9 +187,9 @@ export function CampaignBindingRail({ row, loading }: { row: BindingCampaignRow 
 
       {/* The only way out of this rail, and it leaves the page: 4 shows the consequence, 6 owns
           the cause (substrate §4 · D9). Nothing here edits a budget. */}
-      <a className="h10-bsp-raillink" href="/marketing/ads/rules-automation/budget">
+      <Link className="h10-bsp-raillink" href="/marketing/ads/rules-automation/budget">
         What may change this budget <ExternalLink size={12} />
-      </a>
+      </Link>
     </div>
   )
 }

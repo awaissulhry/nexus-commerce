@@ -50,6 +50,8 @@ vi.mock('../services/refunds/refund-publisher.service.js', async (importOriginal
     return channel.fail.has(input.returnId) ? { outcome: 'FAILED', error: 'Test channel refused' } : { outcome: 'OK', channelRefundId: `TEST-REFUND-${channel.calls.length}` }
   }),
 }))
+// Before a new try Nexus reads the order's refunds at the channel (24 December 2026): eBay shows none here.
+vi.mock('../services/refunds/channel-refunds-read.service.js', async (importOriginal) => ({ ...(await importOriginal<object>()), readChannelRefunds: vi.fn(async () => ({ ok: true, refunds: [], refundedCents: 0 })) }))
 vi.mock('../services/credit-note.service.js', () => ({ assignCreditNoteNumber: vi.fn(async () => null) }))
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
@@ -89,9 +91,10 @@ describe('07 O12 — refunds are capped, one at a time, evented; Amazon\'s retur
       ids.fbaOrder = await ret('fba-order', await order('fba-order', { channel: 'AMAZON', fulfillmentMethod: 'FBA' }), { channel: 'AMAZON' })
       ids.unknownAmazon = await ret('unknown-amazon', await order('unknown-amazon', { channel: 'AMAZON', fulfillmentMethod: null }), { channel: 'AMAZON' })
       ids.own = await ret('own', await order('own'))
-      ids.reviewedOrder = await order('reviewed', { deliveredAt: new Date(Date.now() - 10 * 86_400_000) })
-      ids.reviewed = await ret('reviewed', ids.reviewedOrder)
-      await database.client.reviewRequest.create({ data: { orderId: ids.reviewedOrder, channel: 'EBAY', status: 'SCHEDULED', scheduledFor: new Date(Date.now() + 86_400_000) } as never })
+      // A Shopify order: eBay asks its buyers itself, so an eBay order says that instead.
+      ids.reviewedOrder = await order('reviewed', { channel: 'SHOPIFY', deliveredAt: new Date(Date.now() - 10 * 86_400_000) })
+      ids.reviewed = await ret('reviewed', ids.reviewedOrder, { channel: 'SHOPIFY' })
+      await database.client.reviewRequest.create({ data: { orderId: ids.reviewedOrder, channel: 'SHOPIFY', status: 'SCHEDULED', scheduledFor: new Date(Date.now() + 86_400_000) } as never })
       ids.retryOrder = await order('retry')
       ids.retry = await ret('retry', ids.retryOrder, { status: 'RECEIVED', refundStatus: 'CHANNEL_FAILED', refundCents: 500 })
       ids.retryFailing = await ret('retry-failing', await order('retry-failing'), { status: 'RECEIVED', refundStatus: 'CHANNEL_FAILED', refundCents: 500 })
@@ -144,6 +147,7 @@ describe('07 O12 — refunds are capped, one at a time, evented; Amazon\'s retur
       data: {
         id: 'test-order-gbp', channel: 'EBAY', channelOrderId: 'TEST-GBP', marketplace: 'UK', status: 'DELIVERED', currencyCode: 'GBP', totalPrice: '30.00',
         customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: { city: 'Testville' }, fulfillmentMethod: 'MFN',
+        items: { create: [{ sku: 'TEST-SKU-1', productId: 'test-product-1', quantity: 1, price: '30.00' }] },
       } as never,
     }))
     const made = await post('/fulfillment/returns', { orderId: 'test-order-gbp', channel: 'EBAY', marketplace: 'UK', items: [{ sku: 'TEST-SKU-1', quantity: 1 }] })

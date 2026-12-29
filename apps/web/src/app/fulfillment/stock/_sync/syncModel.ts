@@ -18,6 +18,7 @@ import {
   INACTIVE_ROW, MODE_LABEL, actionCounts, actionLabel, listingTarget,
   type Mode, type ProductMaster, type Row, type SyncVariant,
 } from '../sync-control/sync-control-shared'
+import { whenWords, type WhenOptions } from '../../_lib/whenWords'
 import type { SyncParams } from './syncParams'
 
 export type { Mode, ProductMaster, Row, SyncVariant }
@@ -58,6 +59,17 @@ export interface SyncLocation {
   stockUnits: number
 }
 
+/** One channel's way out (absent from an older API). */
+export interface PushStatus {
+  channel: string
+  /** The publish switch the server asks before each write: live · dry-run · sandbox · gated (off). */
+  mode: string
+  /** The newest stock number that arrived there; null = none in the last 30 days (older ones are not kept). */
+  lastSentAt: string | null
+  /** Stock numbers that failed in the last 24 hours and still wait. */
+  failed24h: number
+}
+
 export interface SyncOverview {
   summary: {
     rows: number
@@ -76,6 +88,7 @@ export interface SyncOverview {
   policyRows?: SyncPolicy[]
   sellsFrom?: Array<{ channel: string; marketplace: string; sourceLocationCodes: string[] }>
   audit: SyncAuditRow[]
+  pushes?: PushStatus[]
   uploadVsPool?: Array<{ id: string; createdAt: string; channel: string; errorMessage: string; resolutionStatus: string; productId?: string | null; productSku?: string | null; name?: string | null; imageUrl?: string | null; variant?: string | null }>
 }
 
@@ -200,6 +213,36 @@ export function channelCards(rows: readonly Row[], policies: readonly SyncPolicy
 
 const EU_MARKETS = new Set(['IT', 'DE', 'FR', 'ES', 'NL', 'BE', 'PL', 'SE', 'IE'])
 
+type Said = { words: string; tone: 'success' | 'warning' | 'neutral'; help: string }
+const PUBLISH_SAID: Record<string, Said> = {
+  live: { words: 'Publish: live', tone: 'success', help: 'Nexus may write to this channel: when a stock number changes, it is sent.' },
+  'dry-run': { words: 'Publish: dry run', tone: 'warning', help: 'Nexus does every step but the last one: no stock number reaches this channel.' },
+  sandbox: { words: 'Publish: test site', tone: 'warning', help: 'Nexus writes to the test site of this channel: no buyer sees it.' },
+  gated: { words: 'Publish: off', tone: 'warning', help: 'Publishing to this channel is switched off on the server: no stock number is sent.' },
+}
+
+/** Live, a dry run, the test site or off; a word this page does not know is shown as it is. */
+export function publishSaid(p: PushStatus | undefined): Said {
+  if (!p) return { words: 'Publish: …', tone: 'neutral', help: 'Reading if this channel is live.' }
+  return PUBLISH_SAID[p.mode] ?? { words: `Publish: ${p.mode}`, tone: 'neutral', help: '' }
+}
+
+/** "Sending" only when a number can arrive: on a dry run nothing is sent, whatever the policies say. */
+export function sendingWords(p: PushStatus | undefined, partlyHeld: boolean): string {
+  if (p && p.mode !== 'live') return 'Nothing is sent'
+  return partlyHeld ? 'Sending · part held' : 'Sending'
+}
+
+/** The last stock number that arrived, and what failed: "Today 09:20" + "2 failed in 24 h". */
+export function lastPushWords(p: PushStatus | undefined, when: WhenOptions = {}): { last: string; failed: string; bad: boolean } {
+  if (!p) return { last: '…', failed: '', bad: false }
+  return {
+    last: p.lastSentAt ? whenWords(p.lastSentAt, when) : 'None in 30 days',
+    failed: p.failed24h ? `${p.failed24h.toLocaleString('en-GB')} failed in 24 h` : 'none failed in 24 h',
+    bad: p.failed24h > 0,
+  }
+}
+
 // ── Held banners (Etsy-style, one per held policy) ──
 
 export interface HeldBanner {
@@ -248,7 +291,7 @@ export function numbersTiles(s: SyncOverview['summary'] | null | undefined): Num
     { key: 'held', label: 'Sync held', value: s ? (m.PAUSED ?? 0) + (m.PAUSED_POLICY ?? 0) + (m.EXCLUDED ?? 0) : null, help: 'Listings whose stock sync is held right now: held one by one, held by a channel policy, or excluded shared variants. They keep selling; no quantity is sent.' },
     { key: 'fba', label: 'FBA (excluded)', value: s ? m.FBA ?? 0 : null, help: 'Amazon-managed (FBA) listings. Amazon owns the quantity — Sync Control never writes them.' },
     { key: 'routed', label: 'Routed locations', value: s?.routedLocations ?? null, help: 'Warehouse locations restricted to specific channels/markets. 0 means every location feeds everywhere.' },
-    { key: 'policies', label: 'Policies', value: s?.policies ?? null, help: 'Active channel/market rules (push kill-switches and new-listing defaults).' },
+    { key: 'policies', label: 'Policies', value: s?.policies ?? null, help: 'Rules for a whole channel or market: what is held, and how new listings start.' },
   ]
 }
 
@@ -288,13 +331,14 @@ export function actionTargets(rows: readonly Row[], action: string): ActionTarge
   }
 }
 
+const many = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 /** The confirm's sentence for a Listings-view action (the old words). */
 export function listingConfirmWords(action: string, t: ActionTargets): { title: string; description: string } {
   return {
-    title: `${actionLabel(action)} — ${t.listingCount + t.sharedCount} row(s)`,
+    title: `${actionLabel(action)} — ${many(t.listingCount + t.sharedCount, 'row')}`,
     description:
-      `${t.listingCount - t.amazonManaged} listing row(s)${t.sharedCount ? ` + ${t.sharedCount} shared variant(s)` : ''}` +
-      (t.fbaSkipped ? ` · ${t.fbaSkipped} FBA row(s) skipped (Amazon-managed)` : '') +
+      `${many(t.listingCount - t.amazonManaged, 'listing')}${t.sharedCount ? ` + ${many(t.sharedCount, 'shared variant')}` : ''}` +
+      (t.fbaSkipped ? ` · ${many(t.fbaSkipped, 'FBA row')} skipped (Amazon-managed)` : '') +
       (action === 'ZERO_PIN' ? ' · pushes quantity 0 NOW and pins there (undo with Set Follow)' : '') +
       (action === 'PAUSE' ? ' · freezes current quantities; nothing pushes until Release stock sync' : ''),
   }
@@ -313,7 +357,7 @@ export function productConfirmWords(action: string, products: number, f: Pick<Sy
     description:
       `Applies to every non-FBA listing across ${tickNoun(products, variants)}` +
       (scopeBits.length ? ` matching your filters (${scopeBits.join(', ')}) — other markets/listings stay untouched.` : ` (all channels + markets).`) +
-      ` FBA stays Amazon-managed${amazonRows > 0 && NUMBER_ACTIONS.includes(action) ? ` (${amazonRows} row(s) skipped)` : ''}, and an Inactive listing (selling paused) gets no quantity.` +
+      ` FBA stays Amazon-managed${amazonRows > 0 && NUMBER_ACTIONS.includes(action) ? ` (${many(amazonRows, 'row')} skipped)` : ''}, and an Inactive listing (selling paused) gets no quantity.` +
       (action === 'ZERO_PIN' ? ' · pushes quantity 0 NOW and pins there.' : '') +
       (action === 'PAUSE' ? ' · freezes current quantities; nothing pushes until Release stock sync.' : ''),
   }

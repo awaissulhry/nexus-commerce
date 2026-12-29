@@ -62,6 +62,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
+import Link from '@/lib/workspaces/Link'
 import { Plus, Eye, EyeOff, Info, ExternalLink, Trash2 } from 'lucide-react'
 import { AdsDataGrid, type GridColumn } from '../../campaigns/_grid/AdsDataGrid'
 import { HoverCard } from '../../campaigns/FilterDropdown'
@@ -271,8 +272,8 @@ export function SchedulesSection({ market }: { market?: string }) {
 
   const renderFirst = (r: ScheduleRow): ReactNode => (
     <span className="h10-nt-namew">
-      <a className="h10-nt-name" href={`/marketing/ads/rules-automation/builder/budget-schedule?scheduleId=${r.id}`}>{r.name}</a>
-      <a className="h10-nt-open" href={`/marketing/ads/rules-automation/builder/budget-schedule?scheduleId=${r.id}`}><ExternalLink size={11} /> Open</a>
+      <Link className="h10-nt-name" href={`/marketing/ads/rules-automation/builder/budget-schedule?scheduleId=${r.id}`} prefetch={false}>{r.name}</Link>
+      <Link className="h10-nt-open" href={`/marketing/ads/rules-automation/builder/budget-schedule?scheduleId=${r.id}`} prefetch={false}><ExternalLink size={11} /> Open</Link>
     </span>
   )
 

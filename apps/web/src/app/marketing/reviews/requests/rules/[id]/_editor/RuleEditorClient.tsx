@@ -23,6 +23,7 @@ import { Button, Checkbox, Input, NumberStepper, RadioCard, SegmentedControl, Sk
 import { COUNTRY_NAMES } from '@/app/_shared/app-nav'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
+import { amountError } from '@/lib/typed-money'
 import Link from '@/lib/workspaces/Link'
 import { usePathname, useRouter } from '@/lib/workspaces/navigation'
 import { reviewsGet, reviewsSend } from '../../../../_lib/reviewsFetch'
@@ -306,7 +307,7 @@ function RuleEditor({ id }: { id: string }) {
           <Field label="Product types" hint="Words in the product type. Empty = every product.">
             <TagInput value={form.productTypes} onChange={(tags) => update({ productTypes: tags.map((t) => t.toLowerCase()) })} suggestions={patterns} placeholder="Add a word…" aria-label="Product types" />
           </Field>
-          <Field label="Minimum order total" hint="Skip orders below this total, tax included. Empty = no minimum.">
+          <Field label="Minimum order total" hint="Skip orders below this total, tax included. Empty = no minimum." error={amountError(form.minOrderTotal)}>
             <Input value={form.minOrderTotal} onChange={(e) => update({ minOrderTotal: e.target.value })} prefix="€" inputMode="decimal" placeholder="0.00" fieldClassName={s.money} />
           </Field>
         </div>

@@ -11,7 +11,8 @@
 import { useEffect, useMemo } from 'react'
 import { Pill } from '@/design-system/primitives'
 import { fetchAllGooglePages, fetchGoogleKeywords, GOOGLE_PAGE_LIMIT, type GoogleKeyword, type GoogleKeywordsPage } from '@/lib/google-ads/contract'
-import { AdsDataGrid, type FilterState, type GridColumn, type GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import type { FilterState, GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { LookGrid } from '../campaigns/_manager/look/LookGrid'
 import { GoogleGrainState } from './GoogleGrainState'
 import { formatInt, formatMoney, metricColumns, sortable, STATUS_FILTER_OPTIONS } from './googleAds'
 import { entityStatusWord, keywordWord, MATCH_TYPE_OPTIONS, matchTypeLabel, NOUN } from './googleGrains'
@@ -92,7 +93,7 @@ export function GoogleKeywordsTab({ campaignId, account, window: range, currency
       read={page?.read ?? null} numbersRead={page?.numbersRead ?? null} coverage={page?.coverage ?? null}
       count={page?.items.length ?? 0} windowed truncated={page?.truncated} nextReadAt={nextReadAt}
     >
-      <AdsDataGrid<GoogleKeyword>
+      <LookGrid<GoogleKeyword>
         rows={items ?? []}
         loading={read.loading}
         rowId={rowId}
@@ -103,8 +104,6 @@ export function GoogleKeywordsTab({ campaignId, account, window: range, currency
         columns={columns}
         filters={filters}
         initialFilters={initialFilters}
-        filtersDefaultOpen={!!adGroup}
-        searchable
         searchPlaceholder="Search keywords…"
         searchValue={searchValue}
         showTotal
@@ -112,8 +111,6 @@ export function GoogleKeywordsTab({ campaignId, account, window: range, currency
         defaultSort={{ key: 'cost', dir: 'desc' }}
         enabledFirst={enabledFirst}
         storageKey="h10-google-keywords-cols"
-        // No row checkboxes: nothing here acts on a selection (Nexus only reads Google Ads).
-        selectable={false}
         emptyLabel="No keywords match these filters."
       />
     </GoogleGrainState>

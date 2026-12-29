@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   COST_UNREAD, aliasEntries, applyRows, autoMapHeaders, buildRowsFromParsed, canRevert, changedSincePreview, columnFor, errorsCsv, errorsFirst,
-  failureWords, filterPreview, followWords, headerOrigin, importLocations, jobRef, jobSettings, jobState, kindCounts,
-  loadSavedMapping, needsLook, openUnresolved, parseMoneyCell, parseQuantityCell, progressWords, qtyFromText,
-  retryRows, rowKind, rowTag, rowsForPreview, saveMapping, savedMappingNames, setColumn, speedWords, tierCounts,
+  failureWords, filterPreview, NO_BRAND, previewBrands, previewCsv, followWords, headerOrigin, importLocations, jobRef, jobSettings, jobState, kindCounts,
+  loadSavedMapping, mappingStore, needsLook, openUnresolved, parseMoneyCell, parseQuantityCell, progressWords, qtyFromText,
+  retryRows, rowKind, rowTag, rowsForPreview, saveMapping, savedMappingNames, setColumn, speedWords, tierCounts, wizardSession,
   type ImportJob, type PreviewRow, type ResolvedRow,
 } from './importModel'
 
@@ -92,6 +92,33 @@ describe('saved mappings', () => {
   })
 })
 
+describe('two businesses in one browser tab', () => {
+  const memory = () => { const kept = new Map<string, string>(); return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } }
+  const localStorage = memory(), sessionStorage = memory()
+  const at = (business: string) => vi.stubGlobal('window', { location: { pathname: `/w/${business}/fulfillment/stock/import` }, localStorage, sessionStorage })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('a file that was read in one business never comes back in the next one', () => {
+    at('business_a')
+    wizardSession.keep('{"step":"MAP"}')
+    at('business_b')
+    expect(wizardSession.read()).toBeNull()
+    wizardSession.drop()
+    at('business_a')
+    expect(wizardSession.read()).toBe('{"step":"MAP"}')
+  })
+
+  it('each business has its own column mappings; one from before is read by both', () => {
+    localStorage.setItem('nexus.stockImport.mappings', JSON.stringify({ h: { colMap: { h: 'identifier' }, savedAt: 1, filename: 'old.csv' } }))
+    at('business_a')
+    expect(savedMappingNames(mappingStore)).toHaveLength(1)
+    saveMapping(['x'], { x: 'identifier' }, 'a.csv', mappingStore, 2)
+    expect(savedMappingNames(mappingStore)).toHaveLength(2)
+    at('business_b')
+    expect(savedMappingNames(mappingStore)).toHaveLength(1)
+  })
+})
+
 describe('resolve', () => {
   const rows = [
     resolved(),
@@ -139,6 +166,11 @@ describe('preview', () => {
     expect(errorsFirst(rows, 'WAREHOUSE').map((r) => r._idx)).toEqual([1, 0, 2])
     expect(filterPreview(rows, 'WAREHOUSE', 'zz', null).map((r) => r._idx)).toEqual([1])
     expect(filterPreview(rows, 'WAREHOUSE', '', 'skipped').map((r) => r._idx)).toEqual([2])
+    // 🔴 Brand was held back: "the brand is not shown here yet".
+    const branded = rows.map((r, i) => ({ ...r, brand: ['Zeta', 'Aireon', null][i] ?? null }))
+    expect(filterPreview(branded, 'WAREHOUSE', '', null, ['Zeta', NO_BRAND]).map((r) => r._idx)).toEqual(branded.filter((r) => r.brand !== 'Aireon').map((r) => r._idx))
+    expect(previewBrands(branded).map((b) => b.value)).toEqual(['Aireon', 'Zeta', NO_BRAND])
+    expect(previewCsv(branded.slice(0, 1), 'WAREHOUSE').split(/\r?\n/)[0]).toContain('product,brand,quantity')
   })
   it('a cleared Qty is empty, never 0', () => {
     expect(qtyFromText('')).toEqual({ empty: true })

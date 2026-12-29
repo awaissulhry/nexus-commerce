@@ -66,7 +66,7 @@ vi.mock('./ads-automation-state.service.js', () => ({
   get getAutomationState() { return automationState },
 }))
 
-const { getTodayBoard } = await import('./ads-today-board.service.js')
+const { getTodayBoard, todayBoardWithoutMoney } = await import('./ads-today-board.service.js')
 
 /**
  * A clean account: nothing wasted, no proposals, every product costed, everything serving.
@@ -100,6 +100,16 @@ beforeEach(() => {
   automationState.mockResolvedValue({
     autonomy: 'AUTO', halted: false, haltReason: null, haltedAt: null,
     effectivelyStopped: false, degraded: false,
+  })
+})
+
+describe('who may not see money', () => {
+  it('🔴 reads what Amazon refused without its numbers, also the bare ones', async () => {
+    counts.mutationCount.mockResolvedValue(2)
+    counts.mutationFirst.mockResolvedValue({ createdAt: new Date('2026-10-04T10:00:00Z'), lastError: 'amazon_rejected: HTTP 400: bid 0.4703 is above the maximum of 0.3719, ACoS 12% (EUR 5.10)' })
+    const b = await getTodayBoard(), detail = (x: typeof b) => x.exceptions.find((e) => e.key === 'failed-mutations')!.detail
+    expect(detail(b)).toContain('0.4703')
+    expect(detail(todayBoardWithoutMoney(b))).toBe('Most recent: amazon_rejected: HTTP 400: bid (hidden) is above the maximum of (hidden), ACoS (hidden) ((hidden))')
   })
 })
 
@@ -275,7 +285,7 @@ describe('7b — waste on settled days, per currency', () => {
     expect(b.headline.note).toContain('settled days')
     expect(b.headline.note).toContain('suppression floor')
     // The link stays: Recommendations is a live page.
-    expect(b.exceptions.find((e) => e.key === 'wasted-spend')?.action?.href).toBe('/marketing/ads/recommendations')
+    expect(b.exceptions.find((e) => e.key === 'wasted-spend')?.action?.href).toBe('/marketing/ads/suggestions?view=recommendations')
   })
 })
 

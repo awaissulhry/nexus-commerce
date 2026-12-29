@@ -4,7 +4,7 @@ import type { FbaPlanView } from '@nexus/shared/fba-send'
 
 import {
   PACKING_FEE_ASK, SEND_SKU_NOTE, beforeWords, SEND_STEPS, casesWords, endedBanner, optionName, optionsEnded, packingFeeHeld, packingFeeStop, priceWords, refreshWords, sendBoxRows, sendCostRows, sendNowTitle, sendPill, sendRail, sendRefusal,
-  sendSkuRows, sendStep, sendTabOf, sendTabs, sendWait, shortId, shortTracking, unknownWords,
+  sendSkuRows, sendStep, sendTabOf, sendTabs, sendWait, settledNote, shortId, shortTracking, unknownWords,
 } from './sendFrameModel'
 
 /** FBA v3 FW-27 — the send window's frame, with the numbers of boards F58 / F59 (IT restock 12-15). */
@@ -260,24 +260,39 @@ describe('SKUs · Boxes · Costs (F58)', () => {
     expect(casesWords({ cases: [{ cases: 2, unitsPerCase: 24 }], looseUnits: 4, quantity: 52 })).toBe('2 × 24 + 4 loose')
     expect(casesWords({ cases: [], looseUnits: 9, quantity: 9 })).toBe('9 loose')
     const [first] = sendSkuRows(plan())
-    expect(first).toMatchObject({ sku: 'GALE-JKT-GRY-M', units: '96', whoPreps: 'We prep', barcode: 'FNSKU label', cases: '4 × 24', prepCategory: null, dangerous: null })
+    expect(first).toMatchObject({ sku: 'GALE-JKT-GRY-M', units: '96', whoPreps: 'We prep', barcode: 'FNSKU label', cases: '4 × 24', dangerous: '—' })
+    const line = plan().lines[0]!
+    expect(sendSkuRows({ lines: [{ ...line, barcodeKind: 'MAKER_EAN', dangerousGoods: true, newOnFba: true }] })[0]).toMatchObject({ barcode: 'Maker’s barcode · new at Amazon', dangerous: 'Yes' })
+    expect(sendSkuRows({ lines: [{ ...line, barcodeKind: 'FNSKU_LABEL', dangerousGoods: false, newOnFba: false }] })[0]).toMatchObject({ barcode: 'FNSKU label', dangerous: 'No' })
   })
 
   it('Boxes: numbered 1…n, contents, FC, weighed kg, size, tracking', () => {
     const p = plan({ shipments: [shipment({ tracking: { boxes: [{ boxId: 'b1', trackingId: '1Z999AA10123450121' }], sentAt: null } })] })
-    expect(sendBoxRows(p)[0]).toEqual({ id: 's1:b1', n: 1, contents: 'GALE-JKT-GRY-M × 24', fc: 'MXP5', planKg: null, weighed: '14.9', size: '60 × 40 × 35', tracking: '1Z…0121' })
+    expect(sendBoxRows(p)[0]).toEqual({ id: 's1:b1', n: 1, contents: 'GALE-JKT-GRY-M × 24', fc: 'MXP5', weighed: '14.9', size: '60 × 40 × 35', tracking: '1Z…0121' })
     expect(sendBoxRows(p)[1]).toMatchObject({ n: 2, tracking: '—' })
   })
 
-  it('Costs: at placement from the server, booked from the quotes, settled comes later', () => {
+  it('Costs: at placement from the server, booked from the quotes, settled from Amazon’s settlement', () => {
     const p = plan({
       costs: { currency: 'EUR', mixedCurrency: false, basis: 'CONFIRMED', packing: 0, placementFees: 0, placementDiscounts: 0, carrier: 231.4, total: 231.4, units: 217, perUnit: 1.07, ownCarrier: false, options: [] },
       shipments: [shipment({ transport: { transportationOptionId: 't', carrierName: 'UPS', carrierCode: null, shippingMode: 'SP', shippingSolution: 'AMAZON_PARTNERED_CARRIER', deliveryWindow: null, quote: { amount: 231.4, currency: 'EUR' } } })],
     })
     const rows = sendCostRows(p)
     expect(rows.map((r) => r.label)).toEqual(['Placement', 'Carrier · UPS partnered', 'Prep by Amazon', 'Box content (API)', 'Item labels by Amazon', 'Total'])
-    expect(rows[1]).toMatchObject({ placement: '€231.40', booked: '€231.40', settled: 'Coming later' })
-    expect(rows[5]).toMatchObject({ placement: '€231.40', booked: '€231.40', total: true })
+    expect(rows[1]).toMatchObject({ placement: '€231.40', booked: '€231.40', settled: '—' })
+    expect(rows[5]).toMatchObject({ placement: '€231.40', booked: '€231.40', settled: '—', total: true })
+    // Amazon took more than was booked, and a charge of a kind the board has no row for.
+    const none = { currency: null, settledAt: null, lines: 0, expectedCents: null, expectedBasis: null, diffCents: null, reRatedUp: null, settledCents: null }
+    const settled = {
+      kinds: [{ ...none, kind: 'placement' as const }, { ...none, kind: 'transport' as const, settledCents: 24360, currency: 'EUR', settledAt: '2026-12-16T00:00:00Z', diffCents: 1220, reRatedUp: true },
+        { ...none, kind: 'prep' as const }, { ...none, kind: 'labels' as const }, { ...none, kind: 'other' as const, settledCents: 90, currency: 'EUR' }],
+      totalCents: 24450, currency: 'EUR', settledAt: '2026-12-16T00:00:00Z', reportsRead: 1, reRatedUp: ['transport' as const], toleranceCents: 100, comingLater: [],
+    }
+    const paid = sendCostRows({ ...p, settled })
+    expect(paid.map((r) => [r.id, r.settled])).toEqual([['placement', '—'], ['carrier', '€243.60 · €12.20 more'], ['prep', '—'], ['boxContent', '—'], ['itemLabels', '—'], ['other', '€0.90'], ['total', '€244.50']])
+    expect(settledNote({ status: 'CLOSED', settled }, 'Europe/Rome')).toBe('Settled by Amazon up to 16 Dec.')
+    expect(settledNote({ status: 'CLOSED', settled: { ...settled, settledAt: null, comingLater: [{ field: 'settled', words: 'Amazon settles about every two weeks.' }] } })).toBe('Amazon settles about every two weeks.')
+    expect(settledNote({ status: 'DRAFT', settled: undefined })).toBeNull()
   })
 })
 

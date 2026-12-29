@@ -5,7 +5,7 @@ import { Button, Input } from '../../primitives'
 import { ListboxPanel, type ListboxOption } from '../../components'
 import { FormulaGuidance, formulaSuggestions, useFormulaPreview } from './formulaAssistance'
 import { exprOf, isFormulaDraft, type Applied, type FormulaCandidate } from './formulaEditing'
-import { previewLine, functionHint, type FormulaFunctionDoc, type FormulaPreviewResponse } from './formulaPreview'
+import { previewLine, functionHint, valueWords, type FormulaFunctionDoc, type FormulaPreviewResponse } from './formulaPreview'
 import { callAt, tokenizeForDisplay } from './formulaTokens'
 
 export function FormulaComposer({ text, onChange, candidates, functions, preview, sourceLabel, disabled = false,
@@ -82,7 +82,7 @@ export function FormulaComposer({ text, onChange, candidates, functions, preview
       className="nds-formula-pop" style={{ position: 'static', width: '100%', maxHeight: 168 }} />}
     {formula && hint && <div className="nds-formula-hint"><code>{hint.signature}</code><span>{hint.summary}</span></div>}
     <div id={`${id}-preview`} role="status" aria-live="polite" className={`nds-formula-preview${error || line.kind === 'error' ? ' bad' : ''}`}>
-      {error ?? (!formula ? 'This replaces the formula with a value.' : line.kind === 'idle' ? 'Result will appear here' :
+      {error ?? (!formula ? valueWords(isFormulaDraft(lastSaved.current)) : line.kind === 'idle' ? 'Result will appear here' :
         line.kind === 'checking' ? 'Checking formula…' : line.kind === 'error' ? line.message : line.kind === 'empty' ? 'Result: empty' : `Result: ${line.value}`)}
     </div>
     {response?.retryable && <Button size="xs" disabled={disabled || saving} onClick={retry}>Try again</Button>}

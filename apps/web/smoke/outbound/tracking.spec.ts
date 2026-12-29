@@ -31,12 +31,13 @@ async function open(page: Page, query = '') {
 }
 
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) })
+/** The Action column is pinned: the grid draws it in a row of its own. */
+const ACTION_ROW = '.nds-gridcard .ag-row:has([col-id="action"])'
 /** The first row's cell in a column (the pinned order column sits in its own row element). */
 const cell = (page: Page, colId: string) => page.locator(`.nds-gridcard .ag-row[row-index="0"] [col-id="${colId}"]`).first()
 const rowBoxes = (page: Page) => page.locator('.nds-gridcard .ag-row').getByRole('checkbox')
 const detail = (page: Page) => page.getByRole('dialog', { name: /^Tracking upload · / })
 const uploadParam = (page: Page) => new URL(page.url()).searchParams.get('upload')
-const FIX_HELD = 'Coming later: a shipped parcel keeps its carrier. Settings › Carriers maps carrier names per channel.'
 
 test.describe('Tracking to channels @outbound', () => {
   test('tabs switch by click and by key; channel cards and counts are the server\'s', async ({ page }) => {
@@ -109,7 +110,7 @@ test.describe('Tracking to channels @outbound', () => {
 
   test('the detail opens by click and by Enter; J / K move; Esc and Close give the focus back to Details', async ({ page }) => {
     await open(page, '?tab=sent')
-    const rows = page.locator('.nds-gridcard .ag-row')
+    const rows = page.locator(ACTION_ROW)
     expect(await rows.count()).toBeGreaterThan(1)
     const first = rows.first().getByRole('button', { name: 'Details' })
     const firstId = await first.getAttribute('data-upload-details')
@@ -124,11 +125,11 @@ test.describe('Tracking to channels @outbound', () => {
     const total = Number((await page.locator('.nds-grid-sheetfoot .nds-grid-sheet-status-live').textContent())!.replace(/\D/g, ''))
     await expect(dialog.locator('.nds-detail-pos')).toHaveText(`1 of ${total}`)
 
-    // The tabs: Items lists the parcel; Request and answer is Coming later.
+    // The tabs: Items lists the parcel; Request and answer reads what was told and answered.
     await dialog.getByRole('tab', { name: 'Items' }).click()
     await expect(dialog.getByText('In this parcel')).toBeVisible()
     await dialog.getByRole('tab', { name: /^Request and answer/ }).click()
-    await expect(dialog.getByText('no read serves it to this screen yet', { exact: false })).toBeVisible()
+    await expect(dialog.getByText(/^What Nexus tells /)).toBeVisible()
     await dialog.getByRole('tab', { name: 'Overview' }).click()
 
     // J / K walk the tab's rows (the address follows).
@@ -163,7 +164,7 @@ test.describe('Tracking to channels @outbound', () => {
   test('Failed: the detail holds "Send another carrier name" and retries from the popup', async ({ page }) => {
     reseed()
     await open(page)
-    const details = page.locator('.nds-gridcard .ag-row').first().getByRole('button', { name: 'Details' })
+    const details = page.locator(ACTION_ROW).first().getByRole('button', { name: 'Details' })
     await expect(details).toHaveCount(1)
     const id = await details.getAttribute('data-upload-details')
     await details.click()
@@ -171,15 +172,8 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(dialog).toBeVisible()
     await expect(dialog.getByText(/^Last error from /)).toBeVisible()
 
-    // Held, announced, not clickable: it takes the focus (its reason is read), a press and a click change nothing.
-    const fix = dialog.getByRole('button', { name: /Send another carrier name/ })
-    await expect(fix).toHaveAttribute('aria-disabled', 'true')
-    await expect(fix).toHaveAttribute('aria-description', FIX_HELD)
-    await fix.focus()
-    await expect(fix).toBeFocused()
-    await page.keyboard.press('Enter')
-    await fix.click({ force: true })
-    await expect(dialog).toBeVisible()
+    // It opens its own window (the detail closes first); here only that it can be pressed.
+    await expect(dialog.getByRole('button', { name: 'Send another carrier name' })).toBeVisible()
     await expect.poll(() => uploadParam(page)).toBe(id)
 
     // Retry: the detail closes and the list's confirm asks; Cancel gives the focus back to the row's Details.
@@ -208,7 +202,7 @@ test.describe('Tracking to channels @outbound', () => {
     await theme(page, 'dark')
     await open(page, '?tab=sent')
     await expectTheme(page, 'dark')
-    await page.locator('.nds-gridcard .ag-row').first().getByRole('button', { name: 'Details' }).click()
+    await page.locator(ACTION_ROW).first().getByRole('button', { name: 'Details' }).click()
     const dialog = detail(page)
     await expect(dialog).toBeVisible()
     await expect(dialog).not.toHaveAttribute('data-nds-light', /.*/)
@@ -282,7 +276,7 @@ test.describe('Tracking to channels @outbound', () => {
   test('Missing: a row\'s Send asks with the count and queues it', async ({ page }) => {
     reseed()
     await open(page, '?tab=missing')
-    const send = page.locator('.nds-gridcard .ag-row').first().getByRole('button', { name: 'Send', exact: true })
+    const send = page.locator(ACTION_ROW).first().getByRole('button', { name: 'Send', exact: true })
     await expect(send).toHaveCount(1)
     // A missing row reads like an upload row: the buyer after the channel, the parcel's line, the order's tags.
     await expect(cell(page, 'order').locator('.nds-cell-sub')).toHaveText(/ · \S/)
@@ -311,7 +305,7 @@ test.describe('Tracking to channels @outbound', () => {
     await open(page, '?tab=sent')
     const count = page.locator('.nds-toolbar .cnt')
     const before = await count.textContent()
-    const first = page.locator('.nds-gridcard .ag-row').first().locator('.nds-cell-title-link').first()
+    const first = page.locator('.nds-gridcard .ag-row:has([col-id="order"])').first().locator('.nds-cell-title-link').first()
     const orderNumber = (await first.textContent())?.trim() ?? ''
     expect(orderNumber).not.toBe('')
     const box = page.getByRole('searchbox', { name: 'Search order number, tracking number, customer or SKU' })
@@ -376,7 +370,7 @@ test.describe('Tracking to channels @outbound', () => {
 
   test('Details, the detail\'s Open the order and an order link write the address', async ({ page }) => {
     await open(page, '?tab=sent')
-    const row = page.locator('.nds-gridcard .ag-row').first()
+    const row = page.locator(ACTION_ROW).first()
     await row.getByRole('button', { name: 'Details' }).click()
     await expect(page).toHaveURL(/upload=/)
     // The detail's "Open the order" swaps the detail for the order popup's address.
@@ -392,7 +386,7 @@ test.describe('Tracking to channels @outbound', () => {
     await order.getByRole('button', { name: 'Close' }).click()
     await expect(page).not.toHaveURL(/order=/)
     // The row's order link writes it too.
-    await row.locator('.nds-cell-title-link').first().click()
+    await page.locator('.nds-gridcard .ag-row:has([col-id="order"])').first().locator('.nds-cell-title-link').first().click()
     await expect(page).toHaveURL(/order=/)
   })
 

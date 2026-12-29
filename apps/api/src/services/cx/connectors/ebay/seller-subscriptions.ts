@@ -1,5 +1,7 @@
 /**
- * GAP2 phase 2 — subscribe each eBay account to ORDER_CONFIRMATION with that seller's own sign-in.
+ * GAP2 phase 2 — subscribe each eBay account to the per-seller topics (ORDER_CONFIRMATION, and NEW_MESSAGE since the
+ * Messages area) with that seller's own sign-in. Every rule below holds for each topic on its own; ORDER_CONFIRMATION is
+ * the topic when a caller names none.
  *
  * `ORDER_CONFIRMATION` is a USER topic: eBay delivers it for one seller, so the subscription is
  * made with THAT seller's token (scope `commerce.notification.subscription`), on the one
@@ -29,7 +31,8 @@ import { logger } from '../../../../utils/logger.js'
 import { withWorkspace } from '../../../../lib/workspace-context.js'
 import { legacyIngress } from '../../../../lib/workspace-ingress.js'
 import { isOwnConnection, listActiveConnections } from '../../../connection-resolver.service.js'
-import { EBAY_SCOPE_BASE } from './scopes.js'
+import { EBAY_MESSAGE_TOPIC } from '../../ingress/ebay-message-notice.js'
+import { EBAY_MESSAGE_SCOPE, EBAY_SCOPE_BASE } from './scopes.js'
 import {
   EBAY_NOTIFICATION_ARMED_TOPICS, EbayNotificationHttpError, EbayNotificationNotArmedError,
   armedSellerTopics, createdResourceId, describeEbayNotificationError, ebayNotificationConfig, getEbayDestinations,
@@ -40,6 +43,11 @@ import {
 export const EBAY_ORDER_TOPIC = 'ORDER_CONFIRMATION'
 const SUBSCRIBE_SCOPE = `${EBAY_SCOPE_BASE}/commerce.notification.subscription`
 const FULFILLMENT_SCOPES = [`${EBAY_SCOPE_BASE}/sell.fulfillment`, `${EBAY_SCOPE_BASE}/sell.fulfillment.readonly`]
+/** What a topic needs on the seller's sign-in (one of these scopes), and what its subscription is called in a log. */
+const TOPIC_NEEDS: Record<string, { scopes: string[]; words: string; name: string }> = {
+  [EBAY_ORDER_TOPIC]: { scopes: FULFILLMENT_SCOPES, words: 'a sell.fulfillment permission, which the order topic needs', name: 'order' },
+  [EBAY_MESSAGE_TOPIC]: { scopes: [EBAY_MESSAGE_SCOPE], words: 'the commerce.message permission, which the message topic needs', name: 'message' },
+}
 /** eBay Notification API 403 "Not authorized for this topic" (createSubscription et al.). */
 export const EBAY_MISSING_SCOPE_ERROR_ID = 195011
 /** eBay Notification API 409 "Subscription already exists" (createSubscription). */
@@ -65,7 +73,7 @@ export interface EbaySellerSubscriptionContext {
   environment: EbayEnvironment
   /** Our ENABLED destination at eBay; null when there is none. */
   destinationId: string | null
-  /** eBay's catalogue entry for ORDER_CONFIRMATION; undefined when eBay does not offer it. */
+  /** eBay's catalogue entry for the topic in hand; undefined when eBay does not offer it. */
   topic: EbayTopic | undefined
 }
 
@@ -81,7 +89,7 @@ function coveredScopes(granted: string[]): Set<string> {
 }
 
 /** The account's own facts, from the database only: no token, no eBay call. */
-async function readAccount(connectionId: string): Promise<{ problem: Problem } | { covered: Set<string> }> {
+async function readAccount(connectionId: string, topicId: string): Promise<{ problem: Problem } | { covered: Set<string> }> {
   const row = await prisma.channelConnection.findUnique({
     where: { id: connectionId },
     select: { id: true, channelType: true, isActive: true, authStatus: true, grantedScopes: true },
@@ -94,22 +102,22 @@ async function readAccount(connectionId: string): Promise<{ problem: Problem } |
   if (!covered.has(SUBSCRIBE_SCOPE)) {
     return { problem: { status: 'reconnect_needed', reason: `The sign-in does not record the commerce.notification.subscription permission. ${RECONNECT} No eBay call was made.` } }
   }
-  if (!FULFILLMENT_SCOPES.some(scope => covered.has(scope))) {
-    return { problem: { status: 'reconnect_needed', reason: `The sign-in does not record a sell.fulfillment permission, which the order topic needs. ${RECONNECT} No eBay call was made.` } }
+  if (!TOPIC_NEEDS[topicId]?.scopes.some(scope => covered.has(scope))) {
+    return { problem: { status: 'reconnect_needed', reason: `The sign-in does not record ${TOPIC_NEEDS[topicId]?.words ?? `what ${topicId} needs`}. ${RECONNECT} No eBay call was made.` } }
   }
   return { covered }
 }
 
 /** eBay's word on the topic: offered, per seller, with a JSON/HTTPS payload this account may receive. */
-function topicProblem(topic: EbayTopic | undefined, covered: Set<string>): Problem | null {
-  if (!topic) return { status: 'not_offered', reason: `eBay's topic catalogue has no ${EBAY_ORDER_TOPIC} for this application. No seller call was made.` }
+function topicProblem(topicId: string, topic: EbayTopic | undefined, covered: Set<string>): Problem | null {
+  if (!topic) return { status: 'not_offered', reason: `eBay's topic catalogue has no ${topicId} for this application. No seller call was made.` }
   if ((topic.scope ?? '').toUpperCase() !== 'USER') {
-    return { status: 'failed', reason: `eBay lists ${EBAY_ORDER_TOPIC} with scope ${topic.scope ?? '(none)'}; only USER topics are subscribed per seller. No seller call was made.` }
+    return { status: 'failed', reason: `eBay lists ${topicId} with scope ${topic.scope ?? '(none)'}; only USER topics are subscribed per seller. No seller call was made.` }
   }
-  if (!usableTopicPayloads(topic).length) return { status: 'failed', reason: `eBay lists ${EBAY_ORDER_TOPIC} with no usable JSON/HTTPS payload version. No seller call was made.` }
+  if (!usableTopicPayloads(topic).length) return { status: 'failed', reason: `eBay lists ${topicId} with no usable JSON/HTTPS payload version. No seller call was made.` }
   const needs = topic.authorizationScopes ?? []
   if (needs.length && !needs.some(scope => covered.has(scope))) {
-    return { status: 'reconnect_needed', reason: `eBay's catalogue says ${EBAY_ORDER_TOPIC} needs one of: ${needs.join(', ')}; the sign-in records none. ${RECONNECT} No seller call was made.` }
+    return { status: 'reconnect_needed', reason: `eBay's catalogue says ${topicId} needs one of: ${needs.join(', ')}; the sign-in records none. ${RECONNECT} No seller call was made.` }
   }
   return null
 }
@@ -118,14 +126,14 @@ function topicProblem(topic: EbayTopic | undefined, covered: Set<string>): Probl
  * eBay's 195011 always comes after `readAccount` found the needed scopes recorded on the sign-in,
  * so it is eBay refusing the topic to this app or account: a failure to look at, not a Reconnect.
  */
-function refusedTopic(operation: string): Problem {
-  return { status: 'failed', reason: `eBay refused this topic for the app/account (errorId ${EBAY_MISSING_SCOPE_ERROR_ID} on ${operation}) — not a sign-in problem: the sign-in records the permissions the topic needs, so Reconnect will not fix it. Check that the eBay application is allowed ${EBAY_ORDER_TOPIC}.` }
+function refusedTopic(topicId: string, operation: string): Problem {
+  return { status: 'failed', reason: `eBay refused this topic for the app/account (errorId ${EBAY_MISSING_SCOPE_ERROR_ID} on ${operation}) — not a sign-in problem: the sign-in records the permissions the topic needs, so Reconnect will not fix it. Check that the eBay application is allowed ${topicId}.` }
 }
 
 /** eBay's answer or a thrown refusal, as a result. Only a held sign-in means "reconnect". */
-function problemOf(err: unknown, operation = 'getSubscriptions'): Problem | { status: 'not_armed'; reason: string } {
+function problemOf(topicId: string, err: unknown, operation = 'getSubscriptions'): Problem | { status: 'not_armed'; reason: string } {
   if (err instanceof EbayNotificationNotArmedError) return { status: 'not_armed', reason: err.message }
-  if (err instanceof EbayNotificationHttpError && err.errorIds.includes(EBAY_MISSING_SCOPE_ERROR_ID)) return refusedTopic(operation)
+  if (err instanceof EbayNotificationHttpError && err.errorIds.includes(EBAY_MISSING_SCOPE_ERROR_ID)) return refusedTopic(topicId, operation)
   // The gateway refuses an account that needs signing in before it fetches a token or sends anything.
   if ((err as { code?: unknown } | null)?.code === 'ACCOUNT_NEEDS_SIGNIN') {
     return { status: 'reconnect_needed', reason: `${err instanceof Error ? err.message : 'The account needs signing in.'} ${RECONNECT}` }
@@ -133,8 +141,8 @@ function problemOf(err: unknown, operation = 'getSubscriptions'): Problem | { st
   return { status: 'failed', reason: err instanceof Error ? err.message : String(err) }
 }
 
-function answerProblem(operation: string, answer: NotificationAnswer<unknown>): Problem {
-  if (answer.errorIds.includes(EBAY_MISSING_SCOPE_ERROR_ID)) return refusedTopic(operation)
+function answerProblem(topicId: string, operation: string, answer: NotificationAnswer<unknown>): Problem {
+  if (answer.errorIds.includes(EBAY_MISSING_SCOPE_ERROR_ID)) return refusedTopic(topicId, operation)
   return { status: 'failed', reason: describeEbayNotificationError(operation, answer.status, answer.text) }
 }
 
@@ -142,25 +150,25 @@ function answerProblem(operation: string, answer: NotificationAnswer<unknown>): 
  * eBay's catalogue entry for the topic and our destination, read with the app token (reads only).
  * The nightly job and the admin setup pass what the app-level setup already read instead.
  */
-export async function ebaySellerSubscriptionContext(environment: EbayEnvironment = 'production'): Promise<EbaySellerSubscriptionContext> {
+export async function ebaySellerSubscriptionContext(environment: EbayEnvironment = 'production', topicId: string = EBAY_ORDER_TOPIC): Promise<EbaySellerSubscriptionContext> {
   const { endpoint } = ebayNotificationConfig()
   const topics = await getEbayTopics(environment)
   const destinations = endpoint ? await getEbayDestinations(environment) : []
   const ours = destinations.find(d => d.endpoint === endpoint && (d.status ?? '').toUpperCase() === 'ENABLED')
-  return { environment, destinationId: ours?.destinationId ?? null, topic: topics.find(t => t.topicId === EBAY_ORDER_TOPIC) }
+  return { environment, destinationId: ours?.destinationId ?? null, topic: topics.find(t => t.topicId === topicId) }
 }
 
 const NO_DESTINATION = 'Our eBay destination is missing or not ENABLED; the application-level setup creates it first. No seller call was made.'
 
 /**
- * Subscribe ONE eBay account to ORDER_CONFIRMATION with that seller's own token.
+ * Subscribe ONE eBay account to one per-seller topic with that seller's own token.
  * Never throws: every outcome is a plain result.
  */
 export async function reconcileEbaySellerSubscriptions(
   connectionId: string,
-  options: { context?: EbaySellerSubscriptionContext; environment?: EbayEnvironment } = {},
+  options: { context?: EbaySellerSubscriptionContext; environment?: EbayEnvironment; topicId?: string } = {},
 ): Promise<EbaySellerSubscriptionResult> {
-  const topicId = EBAY_ORDER_TOPIC
+  const topicId = options.topicId ?? EBAY_ORDER_TOPIC
   const result = (status: EbaySellerSubscriptionStatus, extra: { subscriptionId?: string; reason?: string } = {}): EbaySellerSubscriptionResult =>
     ({ connectionId, topicId, status, ...extra })
   // Before anything else: unarmed means no database read of the account, no token, no call.
@@ -168,11 +176,11 @@ export async function reconcileEbaySellerSubscriptions(
     return result('not_armed', { reason: `${EBAY_NOTIFICATION_ARMED_TOPICS} does not arm ${topicId} (or setup is not armed). No eBay call was made.` })
   }
   try {
-    const account = await readAccount(connectionId)
+    const account = await readAccount(connectionId, topicId)
     if ('problem' in account) return result(account.problem.status, { reason: account.problem.reason })
-    const context = options.context ?? await ebaySellerSubscriptionContext(options.environment)
+    const context = options.context ?? await ebaySellerSubscriptionContext(options.environment, topicId)
     const environment = context.environment
-    const blocked = topicProblem(context.topic, account.covered)
+    const blocked = topicProblem(topicId, context.topic, account.covered)
     if (blocked) return result(blocked.status, { reason: blocked.reason })
     if (!context.destinationId) return result('failed', { reason: NO_DESTINATION })
     const payloads = usableTopicPayloads(context.topic!)
@@ -185,10 +193,10 @@ export async function reconcileEbaySellerSubscriptions(
       if ((existing.status ?? '').toUpperCase() === 'ENABLED') return result('subscribed', { subscriptionId: existing.subscriptionId })
       const enable = await sellerNotificationCall(connectionId, environment, 'POST', `/commerce/notification/v1/subscription/${encodeURIComponent(existing.subscriptionId)}/enable`)
       if (enable.status !== 204 && enable.status !== 200) {
-        const problem = answerProblem('enableSubscription', enable)
+        const problem = answerProblem(topicId, 'enableSubscription', enable)
         return result(problem.status, { subscriptionId: existing.subscriptionId, reason: problem.reason })
       }
-      logger.warn('[ebay-seller-subscriptions] a disabled order subscription was enabled', { connectionId })
+      logger.warn(`[ebay-seller-subscriptions] a disabled ${TOPIC_NEEDS[topicId]?.name} subscription was enabled`, { connectionId })
       return result('enabled', { subscriptionId: existing.subscriptionId })
     }
     const ours = (list: EbaySubscription[]) => list.find(s => s.topicId === topicId && s.destinationId === context.destinationId)
@@ -213,15 +221,15 @@ export async function reconcileEbaySellerSubscriptions(
       return result('failed', { reason: `${describeEbayNotificationError('createSubscription', created.status, created.text)} — eBay says the subscription exists, but the account's list shows none for ${topicId}.` })
     }
     if (created.status !== 201 && created.status !== 200) {
-      const problem = answerProblem('createSubscription', created)
+      const problem = answerProblem(topicId, 'createSubscription', created)
       return result(problem.status, { reason: problem.reason })
     }
     const subscriptionId = createdResourceId(created.location, environment, 'subscription') ?? created.body?.subscriptionId
     if (!subscriptionId) return result('failed', { reason: 'eBay created the subscription but returned no usable subscription ID.' })
-    logger.warn('[ebay-seller-subscriptions] order subscription created', { connectionId })
+    logger.warn(`[ebay-seller-subscriptions] ${TOPIC_NEEDS[topicId]?.name} subscription created`, { connectionId })
     return result('created', { subscriptionId })
   } catch (err) {
-    const problem = problemOf(err)
+    const problem = problemOf(topicId, err)
     return result(problem.status, { reason: problem.reason })
   }
 }
@@ -237,13 +245,12 @@ export interface EbaySellerTestNoticeResult {
 }
 
 /**
- * Ask eBay to send its test notice for ONE seller's ORDER_CONFIRMATION subscription on our
+ * Ask eBay to send its test notice for ONE seller's subscription to a per-seller topic on our
  * destination (`POST /subscription/{id}/test`, 202), with that seller's own token. The notice
  * arrives signed at the receiver like a real one. Only an account of the business this runs in is
  * tested; never the app token for the subscription calls.
  */
-export async function sendEbaySellerTestNotice(connectionId: string, environment: EbayEnvironment = 'production'): Promise<EbaySellerTestNoticeResult> {
-  const topicId = EBAY_ORDER_TOPIC
+export async function sendEbaySellerTestNotice(connectionId: string, environment: EbayEnvironment = 'production', topicId: string = EBAY_ORDER_TOPIC): Promise<EbaySellerTestNoticeResult> {
   const refuse = (refused: EbaySellerTestNoticeResult['refused'], error: string, subscriptionId?: string): EbaySellerTestNoticeResult =>
     ({ ok: false, topicId, connectionId, refused, error, ...(subscriptionId ? { subscriptionId } : {}) })
   if (!armedSellerTopics().includes(topicId)) return refuse('not_armed', `${EBAY_NOTIFICATION_ARMED_TOPICS} does not arm ${topicId}. No eBay call was made.`)
@@ -251,9 +258,9 @@ export async function sendEbaySellerTestNotice(connectionId: string, environment
     if (!(await ownEbayAccounts()).some(account => account.id === connectionId)) {
       return refuse('not_own_account', "connectionId is not one of this business's own active eBay accounts. No eBay call was made.")
     }
-    const account = await readAccount(connectionId)
+    const account = await readAccount(connectionId, topicId)
     if ('problem' in account) return refuse('account', account.problem.reason)
-    const context = await ebaySellerSubscriptionContext(environment)
+    const context = await ebaySellerSubscriptionContext(environment, topicId)
     if (!context.destinationId) return refuse('no_subscription', NO_DESTINATION)
     const subscription = (await getEbaySellerSubscriptions(connectionId, environment))
       .find(s => s.topicId === topicId && s.destinationId === context.destinationId)
@@ -262,25 +269,24 @@ export async function sendEbaySellerTestNotice(connectionId: string, environment
     }
     const res = await sellerNotificationCall(connectionId, environment, 'POST', `/commerce/notification/v1/subscription/${encodeURIComponent(subscription.subscriptionId)}/test`)
     if ([200, 202, 204].includes(res.status)) return { ok: true, topicId, connectionId, subscriptionId: subscription.subscriptionId }
-    return { ok: false, topicId, connectionId, subscriptionId: subscription.subscriptionId, error: answerProblem('testSubscription', res).reason }
+    return { ok: false, topicId, connectionId, subscriptionId: subscription.subscriptionId, error: answerProblem(topicId, 'testSubscription', res).reason }
   } catch (err) {
-    const problem = problemOf(err)
+    const problem = problemOf(topicId, err)
     return { ok: false, topicId, connectionId, ...(problem.status === 'not_armed' ? { refused: 'not_armed' as const } : {}), error: problem.reason }
   }
 }
 
 /** One account's subscription as eBay holds it, read with that seller's token. Never writes. */
 export async function inspectEbaySellerSubscription(
-  connectionId: string, context: EbaySellerSubscriptionContext,
+  connectionId: string, context: EbaySellerSubscriptionContext, topicId: string = EBAY_ORDER_TOPIC,
 ): Promise<{ connectionId: string; topicId: string; status: EbaySellerSubscriptionState; reason?: string }> {
-  const topicId = EBAY_ORDER_TOPIC
   const state = (status: EbaySellerSubscriptionState, reason?: string) => ({ connectionId, topicId, status, ...(reason ? { reason } : {}) })
   try {
     // Local facts first, so the list of accounts that need Reconnect is there before arming.
-    const account = await readAccount(connectionId)
+    const account = await readAccount(connectionId, topicId)
     if ('problem' in account) return state(account.problem.status, account.problem.reason)
     if (!armedSellerTopics().includes(topicId)) return state('not_armed', `${EBAY_NOTIFICATION_ARMED_TOPICS} does not arm ${topicId}. No eBay call was made.`)
-    const blocked = topicProblem(context.topic, account.covered)
+    const blocked = topicProblem(topicId, context.topic, account.covered)
     if (blocked) return state(blocked.status, blocked.reason)
     if (!context.destinationId) return state('failed', NO_DESTINATION)
     const ours = (await getEbaySellerSubscriptions(connectionId, context.environment))
@@ -288,7 +294,7 @@ export async function inspectEbaySellerSubscription(
     if (!ours) return state('not_subscribed')
     return state((ours.status ?? '').toUpperCase() === 'ENABLED' ? 'subscribed' : 'disabled')
   } catch (err) {
-    const problem = problemOf(err)
+    const problem = problemOf(topicId, err)
     return state(problem.status, problem.reason)
   }
 }
@@ -298,13 +304,13 @@ export async function inspectEbaySellerSubscription(
  * seller's token, only that seller's subscriptions. If two accounts ever report the same
  * subscription, that rest is gone: the later one is a failure to look at, never "subscribed".
  */
-function refuseSharedSubscription<T extends { connectionId: string; status: string; subscriptionId?: string; reason?: string }>(
+function refuseSharedSubscription<T extends { connectionId: string; topicId: string; status: string; subscriptionId?: string; reason?: string }>(
   seen: Map<string, string>, result: T,
 ): T {
   if (!result.subscriptionId) return result
   const owner = seen.get(result.subscriptionId)
   if (owner && owner !== result.connectionId) {
-    return { ...result, status: 'failed', reason: `eBay reported the same ${EBAY_ORDER_TOPIC} subscription for two eBay accounts; Nexus cannot tell whose it is. Check it at eBay before relying on order notices.` }
+    return { ...result, status: 'failed', reason: `eBay reported the same ${result.topicId} subscription for two eBay accounts; Nexus cannot tell whose it is. Check it at eBay before relying on its notices.` }
   }
   seen.set(result.subscriptionId, result.connectionId)
   return result
@@ -349,14 +355,15 @@ export interface EbaySellerReconcileReport {
 export async function reconcileEbaySellersForSetup(
   setup: EbayNotificationSetupResult, scope: 'every_business' | 'this_business',
 ): Promise<EbaySellerReconcileReport> {
-  if (!armedSellerTopics().includes(EBAY_ORDER_TOPIC)) return { skipped: `${EBAY_NOTIFICATION_ARMED_TOPICS} does not arm ${EBAY_ORDER_TOPIC}; no seller was visited.`, accounts: [] }
+  const armed = armedSellerTopics()
+  if (!armed.length) return { skipped: `${EBAY_NOTIFICATION_ARMED_TOPICS} does not arm ${EBAY_ORDER_TOPIC} or ${EBAY_MESSAGE_TOPIC}; no seller was visited.`, accounts: [] }
   if (!setup.configured || !setup.armed || setup.error || !setup.destinationId) {
     return { skipped: 'The application-level setup did not finish, so no seller was subscribed.', accounts: [] }
   }
-  const context: EbaySellerSubscriptionContext = {
+  const contextOf = (topicId: string): EbaySellerSubscriptionContext => ({
     environment: setup.environment, destinationId: setup.destinationId,
-    topic: (setup.sellerTopics ?? []).find(topic => topic.topicId === EBAY_ORDER_TOPIC),
-  }
+    topic: (setup.sellerTopics ?? []).find(topic => topic.topicId === topicId),
+  })
   const accounts: EbaySellerReconcileReport['accounts'] = []
   const businessErrors: string[] = []
   const seen = new Map<string, string>()
@@ -373,7 +380,7 @@ export async function reconcileEbaySellersForSetup(
       return
     }
     for (const account of own) {
-      accounts.push({ ...refuseSharedSubscription(seen, await reconcileEbaySellerSubscriptions(account.id, { context })), signInName: account.signInName })
+      for (const topicId of armed) accounts.push({ ...refuseSharedSubscription(seen, await reconcileEbaySellerSubscriptions(account.id, { topicId, context: contextOf(topicId) })), signInName: account.signInName })
     }
   })
   return { accounts, ...(businessErrors.length ? { businessErrors } : {}) }

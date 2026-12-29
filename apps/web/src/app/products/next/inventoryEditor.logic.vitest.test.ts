@@ -4,7 +4,7 @@ import { CASE_COPY } from '@nexus/shared/stock-cases'
 
 import {
   availableOf, buildMatrixModel, buildSingleModel, casesKey, casesOf, CASES_EDITOR_COPY, changesOf, countOf, countsCases, deltaOf, familyCaseSizes, farFrom, hasCaseColumns,
-  keepCasesOf, keepRefusedEdits, onHandOf, pendingCellCount, refusedColumn, rowSyncStatus, rowTotalAvailable, stockLevelOf, totalsOf, withCasesEdit, withEdit,
+  undoOf, keepCasesOf, keepRefusedEdits, movedMessage, movedWords, onHandOf, pendingCellCount, refusedColumn, rowSyncStatus, rowTotalAvailable, stockLevelOf, totalsOf, withCasesEdit, withEdit,
   type MatrixModel,
 } from './inventoryEditor.logic'
 import { concernsEditor } from './useInventoryEditor'
@@ -56,6 +56,16 @@ describe('pending edits sit over the server numbers', () => {
     // Back to the base clears the edit, even though the server moved.
     expect(withEdit(p, reread.rows[0], 'it', 10).size).toBe(0)
   })
+  it('🔴 the Undo of an Apply: only what was saved, back to the number of before, and never over a count that moved since', () => {
+    const changes = [
+      { productId: 'p1', locationId: 'it', value: 15, expected: 10 }, { productId: 'p2', locationId: 'it', value: 1, expected: 3 },
+      { productId: 'p1', locationId: 'x', value: 7, expected: 7 }, { productId: 'p2', locationId: 'y', cases: [{ unitsPerCase: 6, cases: 2 }] },
+    ]
+    const results = [{ productId: 'p1', locationId: 'it', ok: true }, { productId: 'p2', locationId: 'it', ok: false }, { productId: 'p1', locationId: 'x', ok: true, noop: true }, { productId: 'p2', locationId: 'y', ok: true }]
+    // `expected` = what this Apply wrote: a sale since then makes the server refuse the cell, by name.
+    expect(undoOf(changes, results, () => 5)).toEqual([{ productId: 'p1', locationId: 'it', value: 10, expected: 15 }, { productId: 'p2', locationId: 'y', cases: [{ unitsPerCase: 6, cases: 5 }] }])
+    expect(undoOf(changes, results.map((r) => ({ ...r, ok: false })), () => 5)).toEqual([])
+  })
   it('after Apply: confirmed cells clear; a STALE_ON_HAND refusal keeps the value on the current number; other refusals keep the cell as it was', () => {
     let p = withEdit(new Map(), model().rows[0], 'it', 15)
     p = withEdit(p, model().rows[1], 'it', 1)
@@ -67,6 +77,29 @@ describe('pending edits sit over the server numbers', () => {
     expect(changesOf(stale)).toEqual([{ productId: 'p1', locationId: 'it', value: 15, expected: 9 }])
     const other = keepRefusedEdits(p, [{ productId: 'p2', locationId: 'it', ok: false, code: 'BELOW_RESERVED' }])
     expect([...other.entries()]).toEqual([['p2:it', { value: 1, seen: 3 }]])
+  })
+  it('🔴 a count typed while Apply is on its way stays, on the number that Apply wrote', () => {
+    const sent = new Map([['p1:it', { value: 9, seen: 10 }], ['p2:it', { value: 1, seen: 3 }]])
+    // Meanwhile: p1 typed again (12), p2 as sent, and another warehouse of p2 typed for the first time.
+    const now = new Map([['p1:it', { value: 12, seen: 10 }], ['p2:it', { value: 1, seen: 3 }], ['p2:out', { value: 5, seen: 0 }]])
+    const answers = [{ productId: 'p1', locationId: 'it', ok: true }, { productId: 'p2', locationId: 'it', ok: true }]
+    expect([...keepRefusedEdits(now, answers, sent)]).toEqual([['p1:it', { value: 12, seen: 9 }], ['p2:out', { value: 5, seen: 0 }]])
+    // Typed back to the old number during the save: the server holds 9 now, so the old number is a change again.
+    expect([...keepRefusedEdits(new Map(), [answers[0]], sent)]).toEqual([['p1:it', { value: 10, seen: 9 }]])
+    // A refused one that was typed again keeps the newer count.
+    expect([...keepRefusedEdits(now, [{ productId: 'p1', locationId: 'it', ok: false, code: 'STALE_ON_HAND', current: 7 }, answers[1]], sent)][0]).toEqual(['p1:it', { value: 12, seen: 7 }])
+  })
+  it('🔴 sealed cases typed while Apply is on its way stay too', () => {
+    const sent = new Map([['p1:it:12', 2], ['p2:it:12', 1]])
+    expect([...keepCasesOf(new Map([['p1:it:12', 3], ['p2:it:12', 1], ['p2:out:12', 4]]), new Set(), sent)]).toEqual([['p1:it:12', 3], ['p2:out:12', 4]])
+    expect([...keepCasesOf(sent, new Set(['p2:it']), sent)]).toEqual([['p2:it:12', 1]])
+  })
+  it('a count that moved while a person typed is asked about, with both numbers', () => {
+    expect(movedWords(8, 7, 10)).toBe('It was 8 when you began to type, now it is 7. Write 10 all the same?')
+    expect(movedMessage([{ sku: 'A-S', code: 'IT-MAIN', seen: 8, now: 7, value: 10 }])).toBe('A-S at IT-MAIN: It was 8 when you began to type, now it is 7. Write 10 all the same? Then press Apply.')
+    expect(movedMessage([{ sku: 'A-S', code: 'IT-MAIN', seen: 8, now: 7, value: 10 }, { sku: 'A-M', code: 'IT-MAIN', seen: 3, now: 5, value: 4 }]))
+      .toBe('2 counts moved while you typed. A-S at IT-MAIN: 8, now 7, yours 10. A-M at IT-MAIN: 3, now 5, yours 4. Write yours all the same? Then press Apply.')
+    expect(movedMessage([])).toBeNull()
   })
   it('typing the server value back clears the edit; invalid input is refused', () => {
     const m = model()
@@ -324,6 +357,14 @@ describe('the count a person types in the stock window', () => {
     expect([farFrom(11, 12), farFrom(11, 11), farFrom(0, 500), farFrom(0, 0)]).toEqual([null, null, null, null])
   })
   // The browser's number box dropped what it did not expect: "1.200" was 100 pieces, "12,5" was 125 and "abc" was 0 (2026-12-24).
+  it('🔴 Redo brings the number back: the grid reads a cell again inside the same edit, before React draws', () => {
+    // The grid keeps for Redo what the cell says right after its setter. Read from the last draw, that was the OLD number.
+    const code = readFileSync(new URL('./InventoryGrid.tsx', import.meta.url), 'utf8')
+    for (const [renewed, told] of [['pendingRef.current = withEdit(', "onEdit(p.data, loc.locationId, n, 'onhand')"], ['pendingCasesRef.current = withCasesEdit(', "onEdit(p.data, loc.locationId, n, 'cases', units)"]]) {
+      expect(code.indexOf(renewed), renewed).toBeGreaterThan(0)
+      expect(code.indexOf(renewed)).toBeLessThan(code.indexOf(told))
+    }
+  })
   it('🔴 the cells are text boxes: what was typed reaches the reader as it was typed', () => {
     const code = readFileSync(new URL('./InventoryGrid.tsx', import.meta.url), 'utf8')
     expect(code).not.toMatch(/cellEditor: 'agNumberCellEditor'/)

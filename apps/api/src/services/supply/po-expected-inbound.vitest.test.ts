@@ -66,7 +66,7 @@ async function purchaseOrder(status = 'APPROVED') {
     const b = await db.product.create({ data: { sku: `TEST-SKU-EXP-${made}-B`, name: `Test expected ${made} B`, basePrice: '10.00' } })
     const po = await db.purchaseOrder.create({
       data: {
-        poNumber: `TEST-PO-EXP-${made}`, status, warehouseId: ids.warehouse, expectedDeliveryDate: new Date('2027-01-15'),
+        poNumber: `TEST-PO-EXP-${made}`, status, warehouseId: ids.warehouse, expectedDeliveryDate: new Date('2099-01-15'),
         items: { create: [
           { productId: a.id, sku: a.sku, quantityOrdered: 6, unitCostCents: 500, lineOrder: 0 },
           { productId: b.id, sku: b.sku, quantityOrdered: 4, unitCostCents: 700, lineOrder: 1 },
@@ -110,7 +110,7 @@ describe('a sent purchase order is Expected on Inbound at once', () => {
     expect((await send(po.id)).status).toBe(200)
     const [s] = await shipmentsOf(po.id)
     expect(s).toMatchObject({ type: 'SUPPLIER', status: 'SUBMITTED', warehouseId: ids.warehouse })
-    expect(s.expectedAt?.toISOString().slice(0, 10)).toBe('2027-01-15')
+    expect(s.expectedAt?.toISOString().slice(0, 10)).toBe('2099-01-15')
     expect(await expectedLines(po.id)).toEqual([['A', 6, 0], ['B', 4, 0]])
     expect(s.items[0]).toMatchObject({ unitCostCents: 500, purchaseOrderItemId: po.items[0].id })
     expect((await send(po.id)).status).toBe(200)

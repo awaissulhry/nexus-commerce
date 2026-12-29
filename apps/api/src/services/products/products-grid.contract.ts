@@ -13,6 +13,8 @@ import { SCOPE_STATES } from '../pim/readiness-model.js'
  * `gridRequestToListQuery` is pure (tested); `resolveGridLookups` is the one database touch.
  */
 import {
+  BAR_CODE_VALUES,
+  CHANNEL_DIFFERS_VALUES,
   AGG_FUNCS,
   catalogLanguageColumn,
   GRID_FILTER_COLUMNS,
@@ -73,7 +75,7 @@ export const GRID_SORT_FIELD: Readonly<Record<string, string>> = {
  */
 export const VARIATION_PREVIEW_CAP = 10
 
-const EMPTY_CONTEXT = { stock: [], fulfillment: [], families: [], workflowStages: [], missingChannels: [], variationMapping: [] }
+const EMPTY_CONTEXT = { stock: [], fulfillment: [], families: [], workflowStages: [], missingChannels: [], variationMapping: [], markets: [], barCode: [], channelDiffers: [] }
 
 /** A number filter's bounds as the list's min/max strings; `null` bounds are "no bound". */
 const numberBounds = (m: Extract<GridFilterModelEntry, { filterType: 'number' }>): { min?: string; max?: string } => {
@@ -190,7 +192,7 @@ export function gridRequestToListQuery(body: ProductsGridRequest | undefined, lo
   const text = fm[PRODUCT_COLUMN_ID]
   if (text && text.filterType === 'text') {
     const search = text.filter.trim()
-    if (search) q.search = search
+    if (search) { q.search = search; q.searchSizes = '1' }
   }
   // A KPI tile is a filter the operator clicked, so it narrows the status list rather than
   // adding to it: "Active" tile + "Draft" in the column filter is an empty set, not a union.
@@ -198,8 +200,9 @@ export function gridRequestToListQuery(body: ProductsGridRequest | undefined, lo
   if (tile === 'active' && status.length && !status.includes('ACTIVE')) q.status = '__none__'
   else list('status', tile === 'active' ? ['ACTIVE'] : status)
   list('listedChannels', set('channels'))
-  list('brands', set('brand'))
-  list('productTypes', set('productType'))
+  // Names can hold a comma ("Rossi, Figli"): they travel as a list.
+  if (set('brand').length) q.brands = set('brand')
+  if (set('productType').length) q.productTypes = set('productType')
   const tagIds: string[] = []
   for (const name of set('tags')) {
     const id = lookups.tagIdsByName.get(name)
@@ -222,7 +225,9 @@ export function gridRequestToListQuery(body: ProductsGridRequest | undefined, lo
   }
 
   // ── page context: the dimensions that are not columns ───────────────────────────────────
-  list('stockLevels', tile === 'out-of-stock' ? ['out'] : cf.stock)
+  // The chip "Out of stock" narrows the filter as the chip "Active" does: with "In stock" ticked nothing is left.
+  if (tile === 'out-of-stock' && cf.stock.length && !cf.stock.includes('out')) q.stockLevels = '__none__'
+  else list('stockLevels', tile === 'out-of-stock' ? ['out'] : cf.stock)
   list('fulfillment', cf.fulfillment)
   list('missingChannels', cf.missingChannels)
   /**
@@ -251,6 +256,16 @@ export function gridRequestToListQuery(body: ProductsGridRequest | undefined, lo
     }
     list('variationMapping', cf.variationMapping ?? [])
   }
+  // The same rule for the three a family answers with its sizes: every word is sent, an unknown one is named.
+  const asked: Array<['markets' | 'barCode' | 'channelDiffers', string, (word: string) => boolean]> = [
+    ['markets', 'market', (word) => /^[^:]+:[^:]+$/.test(word)],
+    ['barCode', 'bar-code', (word) => (BAR_CODE_VALUES as readonly string[]).includes(word)],
+    ['channelDiffers', 'differs', (word) => (CHANNEL_DIFFERS_VALUES as readonly string[]).includes(word)],
+  ]
+  for (const [key, name, known] of asked) {
+    for (const word of cf[key]) if (!known(word)) unsupported.push(`${name}:${word}`)
+    list(key, cf[key])
+  }
   const familyIds: string[] = []
   for (const code of cf.families) {
     if (code === 'null') { familyIds.push('null'); continue }
@@ -268,12 +283,15 @@ export function gridRequestToListQuery(body: ProductsGridRequest | undefined, lo
   }
   list('workflowStages', stageIds)
   if (tile === 'attention') q.photos = 'none'
+  if (tile === 'no-description') q.hasDescription = 'false'
+  if (tile === 'no-brand') q.hasBrand = 'false'
 
   // ── the opened group path narrows the list to that group, over everything above ────────
   if (grouped) {
     groupKeys.slice(0, groupCols.length).forEach((key, i) => {
       const param = GRID_GROUP_COLUMNS[groupCols[i]]
-      ;(q as Record<string, string>)[param] = key === NULL_GROUP_KEY ? NULL_GROUP_KEY : key
+      // A list of one: the name of a group can hold a comma too.
+      ;(q as Record<string, unknown>)[param] = param === 'brands' || param === 'productTypes' ? [key] : key
     })
   }
 

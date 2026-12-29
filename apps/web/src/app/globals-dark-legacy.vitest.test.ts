@@ -141,7 +141,8 @@ describe('inverted buttons (slate-900, dark:slate-100)', () => {
   }
 
   it('none paints white text on the near-white dark-mode fill (control: the pattern is found)', () => {
-    expect(seen).toBeGreaterThan(40)
+    // Fewer with every old page that goes; it only proves that the pattern is still found.
+    expect(seen).toBeGreaterThan(5)
     expect(offenders).toEqual([])
   })
 })

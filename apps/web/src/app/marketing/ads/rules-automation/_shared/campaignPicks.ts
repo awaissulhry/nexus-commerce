@@ -6,7 +6,7 @@
  * Sponsored Brands one (`ruleScopeProblems`). So the picker offers only what the rule can act on, and a draft that still
  * holds such picks (a rule saved before 4c, or a market changed after picking) says so and drops them in one click.
  *
- * Pure: `CampaignSection` and `RuleBuilder` render it; the tests read it without a DOM.
+ * Pure: the rule maker renders it; the tests read it without a DOM.
  */
 import { ALL_MARKETS } from './adsScope'
 import { MARKET_NAME } from '../../_shell/MarketSelect'

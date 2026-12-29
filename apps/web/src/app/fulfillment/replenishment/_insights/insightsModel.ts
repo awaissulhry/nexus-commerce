@@ -6,8 +6,15 @@
  *   eoqRows / eoqNote        GET /stock/analytics/eoq → one row per product and place: yearly units, order cost, unit
  *                            cost, EOQ, the reorder qty set now, and the note OK / Differs / No sales / Not set
  *   cannibalRows             GET …/replenishment/cannibalization → Grew · Shrank · Strength · Since
+ *   jumpRows                 GET …/replenishment/sales-jumps → the SKUs that sell at least twice as fast as in the last 30 days
+ *   fallRows                 GET …/replenishment/sales-falls → the SKUs that sell at most half as fast as before
+ *   steadyOf / xyzMatrix     GET …/replenishment/steadiness → X / Y / Z per SKU, and how many SKUs each of the nine cells has
+ *   insightsParams           ?q= · note= · class=AX,AY : the filters of the order sizes stand in the address
  *   newListingWords          GET …/products/:id/new-listing-demand → like (comparables), first 30 days ≈ units
  */
+
+import { HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
+import { channelWords } from '../../outbound/_lib/outboundWords'
 
 const ROME = 'Europe/Rome'
 
@@ -106,16 +113,22 @@ export interface EoqRow {
   thumbnailUrl: string | null
   place: string | null
   yearlyUnits: number
-  orderCostCents: number
-  unitCostCents: number | null
+  /** Both `undefined` when the server kept them back. */
+  orderCostCents: number | undefined
+  unitCostCents: number | null | undefined
   eoq: number | null
+  /** The reorder quantity of Rules › Reorder settings: one per SKU, for all its places. null = none is set. */
   reorderNow: number | null
   note: EoqNote
+  /** "AX": its ABC class and how steady it sells; null = one of the two is not known. */
+  cell: XyzCell | null
+  steady: Steadiness | null
 }
 
-export function eoqRows(answer: EoqAnswer | null): EoqRow[] | null {
+/** `stored` = the reorder settings (one per SKU); null = not read, then the number the order-size read has. */
+export function eoqRows(answer: EoqAnswer | null, stored: ReadonlyMap<string, { reorderQuantity: number | null }> | null = null, steady: ReadonlyMap<string, Steadiness> | null = null): EoqRow[] | null {
   if (!answer || !Array.isArray(answer.recommendations)) return null
-  return answer.recommendations.map(r => ({
+  return answer.recommendations.map(raw => (stored ? { ...raw, currentReorderQuantity: stored.get(raw.productId)?.reorderQuantity ?? null } : raw)).map(r => ({
     id: r.stockLevelId,
     productId: r.productId,
     sku: r.sku,
@@ -124,20 +137,23 @@ export function eoqRows(answer: EoqAnswer | null): EoqRow[] | null {
     place: r.location?.code ?? r.location?.name ?? null,
     yearlyUnits: Math.round(r.inputs.annualDemand),
     orderCostCents: r.inputs.orderCostCents,
-    unitCostCents: r.inputs.costCents > 0 ? r.inputs.costCents : null,
+    unitCostCents: isHidden(r.inputs.costCents) ? undefined : r.inputs.costCents > 0 ? r.inputs.costCents : null,
     eoq: r.recommendation.eoq,
     reorderNow: r.currentReorderQuantity,
     note: eoqNote(r),
+    steady: steady?.get(r.productId) ?? null,
+    cell: cellOf(steady?.get(r.productId)),
   }))
 }
 
-export function filterEoq(rows: readonly EoqRow[], f: { q: string; notes: readonly EoqNote[] }): EoqRow[] {
+export function filterEoq(rows: readonly EoqRow[], f: { q: string; notes: readonly EoqNote[]; cells?: readonly XyzCell[] }): EoqRow[] {
   const q = f.q.trim().toLowerCase()
-  return rows.filter(r => (!q || `${r.sku} ${r.name}`.toLowerCase().includes(q)) && (!f.notes.length || f.notes.includes(r.note)))
+  return rows.filter(r => (!q || `${r.sku} ${r.name}`.toLowerCase().includes(q)) && (!f.notes.length || f.notes.includes(r.note)) && (!f.cells?.length || (r.cell !== null && f.cells.includes(r.cell))))
 }
 
 /** "€3.10", "€34.50" — a unit price keeps its cents; "—" when not known. */
 export function unitEuros(cents: number | null | undefined): string {
+  if (isHidden(cents)) return HIDDEN_WORD
   if (cents == null || !Number.isFinite(cents)) return '—'
   return `€${(cents / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
@@ -154,11 +170,83 @@ function csvCell(v: unknown): string {
 }
 
 export function eoqCsv(rows: readonly EoqRow[]): string {
-  const head = ['SKU', 'Product', 'Place', 'Yearly units', 'Order cost (EUR)', 'Unit cost (EUR)', 'EOQ', 'Reorder qty now', 'Note']
+  const head = ['SKU', 'Product', 'Place', 'Yearly units', 'Order cost (EUR)', 'Unit cost (EUR)', 'EOQ', 'Reorder qty now', 'Note', 'ABC × XYZ', 'Variation of weekly sales']
   return [head, ...rows.map(r => [
-    r.sku, r.name, r.place ?? '', r.yearlyUnits, (r.orderCostCents / 100).toFixed(2), r.unitCostCents == null ? '' : (r.unitCostCents / 100).toFixed(2),
-    r.eoq ?? '', r.reorderNow ?? '', EOQ_NOTE_WORDS[r.note].word,
+    r.sku, r.name, r.place ?? '', r.yearlyUnits, isHidden(r.orderCostCents) ? HIDDEN_WORD : (r.orderCostCents / 100).toFixed(2), isHidden(r.unitCostCents) ? HIDDEN_WORD : r.unitCostCents === null ? '' : (r.unitCostCents / 100).toFixed(2),
+    r.eoq ?? '', r.reorderNow ?? '', EOQ_NOTE_WORDS[r.note].word, r.cell ?? '', r.steady?.cv ?? '',
   ])].map(r => r.map(csvCell).join(',')).join('\n')
+}
+
+// ── "Use as reorder qty": one SKU, asked with old → new ─────────────────────────────────────────────────────────────
+
+/** What the press changes. A SKU has ONE reorder quantity; an order size is worked out for each place it lies in. */
+export function qtyWords(row: Pick<EoqRow, 'id' | 'productId' | 'sku' | 'place' | 'eoq'>, now: number | null, rows: ReadonlyArray<Pick<EoqRow, 'id' | 'productId' | 'place' | 'eoq'>>): { change: string; text: string; others: string | null } {
+  const others = rows.filter(r => r.productId === row.productId && r.id !== row.id && r.eoq != null && r.eoq !== row.eoq)
+  return {
+    change: `${now ?? 'Not set'} → ${row.eoq}`,
+    text: `It counts for ${row.sku} in all its places: Nexus keeps one reorder quantity for each SKU. From the next suggestions on (04:30) Nexus asks for ${row.eoq} when this SKU must be ordered, more only when that is too little to reach its reorder point, and in whole cases.`,
+    others: others.length ? `This size is worked out for ${row.place ?? 'one place'}. For ${others.map(o => `${o.place ?? 'another place'} it is ${o.eoq}`).join(', for ')}.` : null,
+  }
+}
+
+// ── ABC × XYZ: how steady a SKU sells (GET …/replenishment/steadiness, sales-pattern.service.ts) ─────────────────────
+
+export type Xyz = 'X' | 'Y' | 'Z'
+export const XYZ_CLASSES: readonly Xyz[] = ['X', 'Y', 'Z']
+export type XyzCell = `${'A' | 'B' | 'C'}${Xyz}`
+export const XYZ_CELLS: readonly XyzCell[] = ['AX', 'AY', 'AZ', 'BX', 'BY', 'BZ', 'CX', 'CY', 'CZ']
+export interface Steadiness { productId: string; abc: string | null; xyz: Xyz | null; cv: number | null; weeks: number; perWeek: number }
+export interface SteadinessAnswer { upTo: string | null; weeks: number; minWeeks: number; xMax: number; yMax: number; items: Steadiness[] }
+
+export const XYZ_WORDS: Record<Xyz, string> = { X: 'steady', Y: 'goes up and down', Z: 'now and then' }
+export const cellWords = (c: XyzCell): string => `${c[0]} × ${c[1]}`
+
+const cellOf = (s: Steadiness | null | undefined): XyzCell | null => (s?.xyz && (s.abc === 'A' || s.abc === 'B' || s.abc === 'C') ? `${s.abc}${s.xyz}` : null)
+
+/** null while not read, or a broken answer: that is never "no SKU". */
+export function steadyOf(body: SteadinessAnswer | null): Map<string, Steadiness> | null {
+  return body && Array.isArray(body.items) ? new Map(body.items.map(i => [i.productId, i])) : null
+}
+
+export interface XyzMatrix { counts: Record<XyzCell, number>; placed: number; /** Why SKUs stand in no cell. */ rest: string | null }
+export function xyzMatrix(body: SteadinessAnswer): XyzMatrix {
+  const counts = Object.fromEntries(XYZ_CELLS.map(c => [c, 0])) as Record<XyzCell, number>
+  let none = 0, young = 0, noAbc = 0
+  for (const i of body.items) {
+    const cell = cellOf(i)
+    if (cell) counts[cell]++
+    else if (i.xyz) noAbc++
+    else if (i.weeks > 0 && i.weeks < body.minWeeks) young++
+    else none++
+  }
+  const parts = [
+    none ? `${none.toLocaleString('en-GB')} did not sell in this time` : null,
+    young ? `${young.toLocaleString('en-GB')} sell${young === 1 ? 's' : ''} for less than ${body.minWeeks} weeks` : null,
+    noAbc ? `${noAbc.toLocaleString('en-GB')} ${noAbc === 1 ? 'has' : 'have'} no class A, B or C yet` : null,
+  ].filter(Boolean)
+  return { counts, placed: XYZ_CELLS.reduce((n, c) => n + counts[c], 0), rest: parts.length ? `In no cell: ${parts.join(', ')}.` : null }
+}
+
+/** The rule, said on the page. */
+export function xyzRule(body: Pick<SteadinessAnswer, 'weeks' | 'minWeeks' | 'xMax' | 'yMax' | 'upTo'>): string {
+  const day = body.upTo ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${body.upTo}T12:00:00Z`)).replace(',', '') : null
+  return `How far the weekly sales lie from their average (standard deviation ÷ average), over ${body.weeks} weeks${day ? ` up to ${day}` : ''} and all channels: X up to ${body.xMax}, Y up to ${body.yMax}, Z above. A SKU needs ${body.minWeeks} weeks of sales. A week out of stock counts as a week without sales.`
+}
+export const steadyWords = (s: Steadiness | null): string => (!s ? '—' : s.xyz ? `${s.xyz} · ${s.cv!.toFixed(2)}` : '—')
+
+// ── The filters in the address ───────────────────────────────────────────────────────────────────────────────────────
+
+export interface InsightsParams { q: string; notes: EoqNote[]; cells: XyzCell[] }
+const listIn = <T extends string>(text: string | null, known: readonly T[]): T[] => [...new Set((text ?? '').split(',').map(x => x.trim()))].filter((x): x is T => (known as readonly string[]).includes(x))
+export function parseInsights(query: string): InsightsParams {
+  const p = new URLSearchParams(query)
+  return { q: (p.get('q') ?? '').trim(), notes: listIn(p.get('note'), ['ok', 'differs', 'no-sales', 'not-set'] as const), cells: listIn(p.get('class'), XYZ_CELLS) }
+}
+/** The query with these filters; what else stands in it (the open SKU window) stays. */
+export function insightsQuery(next: InsightsParams, query: string): string {
+  const p = new URLSearchParams(query)
+  for (const [k, v] of [['q', next.q.trim()], ['note', next.notes.join(',')], ['class', XYZ_CELLS.filter(c => next.cells.includes(c)).join(',')]] as const) if (v) p.set(k, v); else p.delete(k)
+  return p.toString().replace(/%2C/g, ',')
 }
 
 // ── Cannibalization ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -184,6 +272,40 @@ export function cannibalRows(body: { findings?: CannibalFinding[] } | null): Can
       strength: v === 0 ? '0 %' : `${v > 0 ? '+' : '−'}${Math.abs(v)} %`,
       since: new Intl.DateTimeFormat('en-GB', { timeZone: ROME, month: 'short', year: 'numeric' }).format(new Date(f.launchDay)),
     }
+  }))
+}
+
+// ── Signals: sales jumps ─────────────────────────────────────────────────────────────────────────────────────────
+
+export interface SalesJump { productId: string; sku: string; name: string; channel: string; marketplace: string; perDayNow: number; perDayBefore: number; ratio: number }
+export interface SalesJumpsAnswer { total: number; jumps: SalesJump[] }
+
+export interface JumpRow { id: string; sku: string; name: string; where: string; speed: string; times: string }
+
+const one = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-GB')
+
+/** null while not read, or a broken answer: that is never "no jump". */
+export function jumpRows(body: SalesJumpsAnswer | null): JumpRow[] | null {
+  if (!body || !Array.isArray(body.jumps)) return null
+  return body.jumps.map(j => ({
+    id: `${j.sku}:${j.channel}:${j.marketplace}`, sku: j.sku, name: j.name,
+    where: channelWords(j.channel, j.marketplace === 'GLOBAL' ? null : j.marketplace), speed: `${one(j.perDayNow)} a day, was ${one(j.perDayBefore)}`, times: `×${one(j.ratio)}`,
+  }))
+}
+
+// ── Signals: falls in sales ──────────────────────────────────────────────────────────────────────────────────────────
+
+export interface SalesFall { productId: string; sku: string; name: string; channel: string; marketplace: string; perDayNow: number; perDayBefore: number; out: boolean }
+export interface SalesFallsAnswer { total: number; falls: SalesFall[]; upTo: string | null }
+export interface FallRow { id: string; sku: string; name: string; where: string; speed: string; down: string; out: boolean }
+
+/** null while not read, or a broken answer: that is never "no fall". */
+export function fallRows(body: SalesFallsAnswer | null): FallRow[] | null {
+  if (!body || !Array.isArray(body.falls)) return null
+  return body.falls.map(f => ({
+    id: `${f.sku}:${f.channel}:${f.marketplace}`, sku: f.sku, name: f.name,
+    where: channelWords(f.channel, f.marketplace === 'GLOBAL' ? null : f.marketplace), speed: `${one(f.perDayNow)} a day, was ${one(f.perDayBefore)}`,
+    down: `−${Math.round((1 - f.perDayNow / f.perDayBefore) * 100)} %`, out: f.out,
   }))
 }
 

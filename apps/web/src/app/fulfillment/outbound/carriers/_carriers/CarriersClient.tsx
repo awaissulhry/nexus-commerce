@@ -26,7 +26,7 @@ import { Button, InfoTip, Pill, Skeleton } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, keepsKey, sendCommand } from '@/lib/command-key'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../../_lib/heldWords'
@@ -50,7 +50,7 @@ const cardButton = (code: string): HTMLElement | null => document.querySelector<
 interface Loaded { answer: CarriersAnswer | null; error: string | null; status: number | null }
 
 export default function CarriersClient() {
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()
   const { status: authStatus, has } = useAuth()
   const canManage = authStatus !== 'authed' || has('carriers.manage')

@@ -23,12 +23,14 @@ import { parseMoney, parseVocabulary, isAdTargetEntity } from '@nexus/shared/ads
 import {
   updateCampaignWithSync, updateAdGroupWithSync, updateAdTargetWithSync, updatePortfolioWithSync,
   updateProductAdWithSync, writeAdvertisingActionLog, isPersonEdit,
-  type AdsActor,
+  type AdsActor, type MutationOutcome,
 } from '../ads-mutation.service.js'
 import type { PreviewRow } from './preview.js'
 import type { NegativeWriteResult } from '../ads-negative-kw.service.js'
 import { applyFields } from './field-map.js'
 import type { OwnLimit } from '../ads-write-gate.js'
+import type { StopWindow } from '../stop-window.js'
+import { pressStoppedWords } from '../yes-answered.js'
 
 export interface ApplyOptions {
   actor: AdsActor
@@ -39,6 +41,8 @@ export interface ApplyOptions {
   manual?: boolean
   /** False (default) queues through the gate without a live Amazon write. */
   applyImmediately: boolean
+  /** The person's 20 seconds to stop a row's write (stop-window.ts). */
+  stopWindow?: StopWindow
   /** All-or-nothing: abort the whole set on the first failure. */
   strict: boolean
   /**
@@ -60,11 +64,17 @@ export interface ApplyRowResult {
   entity: string
   targetId: string | null
   label: string
-  outcome: 'APPLIED' | 'SKIPPED' | 'FAILED' | 'NEEDS_CONFIRMATION'
+  /** NOT_SENT: the press was stopped before this row had its turn. Nothing is wrong with it: the next send takes it. */
+  outcome: 'APPLIED' | 'SKIPPED' | 'FAILED' | 'NEEDS_CONFIRMATION' | 'NOT_SENT'
   message: string
   /** 3A — with NEEDS_CONFIRMATION: the limits it goes past. */
   limits?: OwnLimit[]
+  /** The queued write, and until when it can be stopped (null: it went at once). */
+  outboundQueueId?: string
+  stopUntil?: string | null
 }
+
+type Written = Pick<MutationOutcome, 'ok' | 'error' | 'needsConfirmation' | 'outboundQueueId' | 'stopUntil'>
 
 export interface ApplyResult {
   changeSetId: string
@@ -73,6 +83,8 @@ export interface ApplyResult {
   failed: number
   /** 3A — rows waiting for the person's "Send anyway" (nothing written for them). */
   needsConfirmation: number
+  /** Rows a stop of the press came before: they stay as they were, and the next send takes them. */
+  notSent: number
   aborted: boolean
   results: ApplyRowResult[]
 }
@@ -291,7 +303,7 @@ async function setCreatedState(
   jobId: string,
   changeSetId: string,
 ): Promise<boolean> {
-  const common = { actor: opts.actor, reason: `bulksheet import ${jobId}`, applyImmediately: opts.applyImmediately, changeSetId, manual: opts.manual }
+  const common = { actor: opts.actor, reason: `bulksheet import ${jobId}`, applyImmediately: opts.applyImmediately, stopWindow: opts.stopWindow, changeSetId, manual: opts.manual }
   try {
     if (entity === 'Ad group') return (await updateAdGroupWithSync({ adGroupId: id, patch: { status }, ...common })).ok
     if (entity === 'Product ad') return (await updateProductAdWithSync({ productAdId: id, status, ...common })).ok
@@ -317,7 +329,7 @@ export async function applyPlan(
   // The change set: every AdvertisingActionLog row written below carries it, so
   // /actions/:changeSetId/rollback reverts the entire upload in one call.
   const changeSetId = `import:${jobId}`
-  const out: ApplyResult = { changeSetId, applied: 0, skipped: 0, failed: 0, needsConfirmation: 0, aborted: false, results: [] }
+  const out: ApplyResult = { changeSetId, applied: 0, skipped: 0, failed: 0, needsConfirmation: 0, notSent: 0, aborted: false, results: [] }
   // 3A — the "Send anyway for these rows" pass runs only those rows.
   const only = opts.onlyRows ? new Set(opts.onlyRows) : null
   const confirmRows = new Set(opts.confirmOwnLimitsRows ?? [])
@@ -351,11 +363,13 @@ export async function applyPlan(
      * Routing every outcome through here makes both impossible by construction
      * rather than by remembering.
      */
-    const settle = async (outcome: ApplyRowResult['outcome'], message: string, createdId?: string | null, limits?: OwnLimit[]): Promise<void> => {
+    const settle = async (said: ApplyRowResult['outcome'], message: string, createdId?: string | null, limits?: OwnLimit[], queued?: { outboundQueueId?: string | null; stopUntil?: string | null }): Promise<void> => {
+      const outcome = said === 'FAILED' && pressStoppedWords() ? 'NOT_SENT' : said // refused by the stop, not for what it says
       const targetId = createdId ?? row.targetId
-      out.results.push({ rowIndex: row.rowIndex, entity: row.entity, targetId, label: row.label, outcome, message, ...(limits ? { limits } : {}) })
+      out.results.push({ rowIndex: row.rowIndex, entity: row.entity, targetId, label: row.label, outcome, message, ...(limits ? { limits } : {}), ...(queued?.outboundQueueId ? { outboundQueueId: queued.outboundQueueId, stopUntil: queued.stopUntil ?? null } : {}) })
       // 3A — nothing was written: the staging row stays as it is (not applied), so the confirmed pass can apply it.
       if (outcome === 'NEEDS_CONFIRMATION') { out.needsConfirmation++; return }
+      if (outcome === 'NOT_SENT') { out.notSent++; return }
       if (outcome === 'APPLIED') out.applied++
       else if (outcome === 'SKIPPED') out.skipped++
       else out.failed++
@@ -405,7 +419,7 @@ export async function applyPlan(
      * second time. `conflicts: 'mine'` gets there too, when the value someone
      * else set is the value being forced.
      */
-    const settleWrite = async (res: { ok: boolean; error: string | null; needsConfirmation?: { limits: OwnLimit[] } } | null): Promise<void> => {
+    const settleWrite = async (res: Written | null): Promise<void> => {
       if (res?.needsConfirmation) {
         await settle('NEEDS_CONFIRMATION', res.error ?? 'This goes past your own limits.', null, res.needsConfirmation.limits)
         return
@@ -415,7 +429,7 @@ export async function applyPlan(
         return
       }
       if (res?.ok) {
-        await settle('APPLIED', opts.applyImmediately ? 'Applied (live)' : 'Queued through the write gate (pending)')
+        await settle('APPLIED', opts.applyImmediately ? 'Applied (live)' : 'Queued through the write gate (pending)', null, undefined, res)
         return
       }
       await settle('FAILED', res?.error ?? 'Write refused')
@@ -429,6 +443,9 @@ export async function applyPlan(
       await rec('SKIPPED', `Skipped: ${row.note ?? 'changed on Amazon since download'}`)
       continue
     }
+    // Somebody stopped this press: no row after it is tried, and none of them is a mistake.
+    const stopped = pressStoppedWords()
+    if (stopped) { await rec('NOT_SENT', stopped); continue }
     if (row.status === 'CREATE') {
       const r = await createRow(prisma, row, jobId, opts, changeSetId)
       // The created id is reported, not row.targetId — which is null on a create,
@@ -439,7 +456,7 @@ export async function applyPlan(
     if (!row.targetId) { await rec('SKIPPED', 'No resolved entity to write to'); continue }
 
     try {
-      let res: { ok: boolean; error: string | null; needsConfirmation?: { limits: OwnLimit[] } } | null = null
+      let res: Written | null = null
 
       if (row.entity === 'Campaign') {
         // D2 — every writable column comes from the shared FIELD_MAP, which is
@@ -452,7 +469,7 @@ export async function applyPlan(
         if (!Object.keys(patch).length) { await rec('SKIPPED', 'No writable field changed'); continue }
         res = await updateCampaignWithSync({
           campaignId: row.targetId, patch: patch as Parameters<typeof updateCampaignWithSync>[0]['patch'], actor: opts.actor,
-          reason: `bulksheet import ${jobId}`, applyImmediately: opts.applyImmediately, changeSetId, manual: opts.manual, ...own,
+          reason: `bulksheet import ${jobId}`, applyImmediately: opts.applyImmediately, stopWindow: opts.stopWindow, changeSetId, manual: opts.manual, ...own,
         })
       } else if (row.entity === 'Portfolio') {
         // AX-IE.2 — same rails as everything else: through the write gate and
@@ -482,7 +499,7 @@ export async function applyPlan(
         if (!Object.keys(patch).length) { await rec('SKIPPED', 'No writable field changed'); continue }
         res = await updateAdGroupWithSync({
           adGroupId: row.targetId, patch: patch as Parameters<typeof updateAdGroupWithSync>[0]['patch'], actor: opts.actor,
-          reason: `bulksheet import ${jobId}`, applyImmediately: opts.applyImmediately, changeSetId, manual: opts.manual, ...own,
+          reason: `bulksheet import ${jobId}`, applyImmediately: opts.applyImmediately, stopWindow: opts.stopWindow, changeSetId, manual: opts.manual, ...own,
         })
       } else if (row.entity === 'Product ad') {
         // State-only, so it does not go through applyFields' patch shape —
@@ -494,7 +511,7 @@ export async function applyPlan(
         if (!mapped) { await rec('FAILED', `State "${raw}" is not one we can write`); continue }
         res = await updateProductAdWithSync({
           productAdId: row.targetId, status: mapped, actor: opts.actor,
-          reason: `bulksheet import ${jobId}`, applyImmediately: opts.applyImmediately, changeSetId, manual: opts.manual,
+          reason: `bulksheet import ${jobId}`, applyImmediately: opts.applyImmediately, stopWindow: opts.stopWindow, changeSetId, manual: opts.manual,
         })
       } else if (isAdTargetEntity(row.entity)) {
         // Keyword / Product targeting / the negative variants all live on AdTarget.
@@ -505,7 +522,7 @@ export async function applyPlan(
         if (!Object.keys(patch).length) { await rec('SKIPPED', 'No writable field changed'); continue }
         res = await updateAdTargetWithSync({
           adTargetId: row.targetId, patch: patch as Parameters<typeof updateAdTargetWithSync>[0]['patch'], actor: opts.actor,
-          reason: `bulksheet import ${jobId}`, applyImmediately: opts.applyImmediately, changeSetId, manual: opts.manual, ...own,
+          reason: `bulksheet import ${jobId}`, applyImmediately: opts.applyImmediately, stopWindow: opts.stopWindow, changeSetId, manual: opts.manual, ...own,
         })
       } else {
         // Fail closed. This used to be a bare `else` falling into the AdTarget

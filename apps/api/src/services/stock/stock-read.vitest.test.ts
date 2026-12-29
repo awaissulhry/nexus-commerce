@@ -226,7 +226,11 @@ describe("08 S3 — Claude's stock reads", () => {
     reservations: await database.client.stockReservation.count(),
   }))
   let before: Awaited<ReturnType<typeof ledger>>
-  beforeAll(async () => { before = await ledger() })
+  beforeAll(async () => {
+    // The door loads every tool of Claude: seconds on a busy machine, so it is not in the time of a test.
+    await import('../agents/call-tool.js')
+    before = await ledger()
+  }, 180_000)
 
   it('stock-levels: per location with who owns the number (FBA read-only), totals, holds and the stock source', async () => {
     const out = await call('stock-levels', { productId: ids.jacket })

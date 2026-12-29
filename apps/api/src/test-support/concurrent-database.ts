@@ -4,6 +4,7 @@ import { PRODUCTION_DATABASE_NAME, isProductionDatabaseName, refuseProductionSer
 import { Pool } from 'pg'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { auditRuntimeRole } from '@nexus/database/runtime-role'
 
@@ -191,6 +192,7 @@ export async function concurrentDatabase(options: { maxConnections?: number; tim
     await pool.query(`INSERT INTO "Workspace" (id, name, status, "isLegacy", "createdByUserId", "creationKey", "updatedAt")
       VALUES ('nexus_legacy_workspace', 'Test business', 'active', true, 'test-bootstrap', 'test-bootstrap', CURRENT_TIMESTAMP)`)
     await pool.query(workspacePolicySql())
+    await pool.query(readFileSync(`${root}/packages/database/prisma/live-locks.sql`, 'utf8'))
     // Identifiers and password are generated hexadecimal, never caller input or logged.
     await pool.query(`CREATE ROLE ${runtimeLogin} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '${runtimePassword}'`)
     roleCreated = true

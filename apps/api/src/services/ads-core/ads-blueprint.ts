@@ -94,6 +94,8 @@ export interface SourceTarget {
    * capture (loadSourceCampaigns `withFloorMemory`); absent on the replication paths.
    */
   suppressedFromBidCents?: number | null
+  /** The bid before an hour's change (AdTarget.baseBidFromCents); for a capture only. */
+  baseBidFromCents?: number | null
 }
 /**
  * ADS PLAYBOOK — a floor an engine holds a campaign's (or one ad group's own) bids at: `bidsSuppressedAt` is set, `by`
@@ -109,6 +111,8 @@ export interface SourceAdGroup {
   asins: string[]
   /** ADS PLAYBOOK — the default bid held before a floor (AdGroup.suppressedFromBidCents); for a capture only. */
   suppressedFromBidCents?: number | null
+  /** The default bid before an hour's change (AdGroup.baseBidFromCents); for a capture only. */
+  baseBidFromCents?: number | null
   /** ADS PLAYBOOK — this ad group floored on its own (AdGroup.bidsSuppressedAt); for a capture only. */
   floor?: SourceFloor | null
 }

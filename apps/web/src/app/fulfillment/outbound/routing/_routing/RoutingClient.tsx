@@ -15,7 +15,7 @@
  *   Test     Test routing (DS Modal): channel, market, ships to → Run the test → "Ships from …", Rule match or Scored,
  *            and the score per warehouse when no rule matched (POST routing-rules/preview: the resolve shipment create runs)
  *
- *   Log      `RoutingLog.tsx`: method tiles, the filter, the last 50 decisions with names; the order number opens the
+ *   Log      `RoutingLog.tsx`: the filters, the decisions with names; the order number opens the
  *            order's page (/orders/<id>, board O99), Enter on a row opens the order popup here (`?order=`)
  *
  * The rules read and every write need carriers.manage (the API's permission for /fulfillment/routing*); the log read
@@ -35,8 +35,10 @@ import { Button, Checkbox, Input, Select, Toggle, Tooltip } from '@/design-syste
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, sendCommand } from '@/lib/command-key'
-import { useRouter } from '@/lib/workspaces/navigation'
+import { usePageKeys } from '@/lib/page-keys'
+import { usePageRouter } from '../../../_area/pageRouter'
 import { useSearchParams } from 'next/navigation'
+import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import { withOrder } from '../../_lib/orderParam'
 import { crossLinkHref } from '../../../_area/links'
 import { outboundHref } from '../../_lib/outboundRoutes'
@@ -46,7 +48,7 @@ import { ReadError } from '../../../_ui/ReadError'
 import { MatchesTags, ShipsFrom, TestResult } from './RoutingParts'
 import { RoutingLog, useRoutingLog } from './RoutingLog'
 import { RoutingFlow } from './RoutingFlow'
-import { TABS_LABEL, logRows, logTabCount, methodParam, tabForKey, tabOf, withMethod, withTab, type RoutingTab } from './routingLogModel'
+import { NO_FILTERS, TABS_LABEL, filtersOf, logQuery, logRows, tabForKey, tabOf, withFilters, withTab, type LogFilters, type RoutingTab } from './routingLogModel'
 import {
   CHANNELS, DELETE_WORDS, FOOT_NOTE, KEY_HINTS, PAGE_TITLE, PERMISSION, PERMISSION_NAME, TEST_START, TEST_WORDS,
   FROZEN_HELD, answerFits, blankDraft, channelOptions, countWords, createKeyKept, createNotice, draftBody, draftErrors, draftOf, editorTitle, focusAfterDelete, hasErrors, ruleRows, testBody,
@@ -89,7 +91,7 @@ const NameCell = memo(function NameCell({ data, context }: CellProps) {
       <IdentityCell
         noImage
         title={<Button variant="link" size="sm" inline onClick={() => context.current.edit(data)} heldReason={data.held}>{data.name}</Button>}
-        sub={<span>{data.notes}</span>}
+        sub={data.notes || undefined}
       />
     </span>
   )
@@ -188,7 +190,7 @@ export default function RoutingClient() {
   const phone = useCardList()
 
   // ── The tab (in the address) ──
-  const router = useRouter()
+  const router = usePageRouter()
   const search = useSearchParams()?.toString() ?? ''
   const searchRef = useRef(search)
   searchRef.current = search
@@ -203,15 +205,22 @@ export default function RoutingClient() {
   const openOrder = useCallback((orderId: string) => {
     router.replace(`${ROUTING_PATH}?${withOrder(searchRef.current, orderId)}`, { scroll: false })
   }, [router])
+  useOutboundEvents() // once: the stream that brings shipment.created to the reads of the log
   const log = useRoutingLog()
-  const method = methodParam(search)
-  const goMethod = useCallback((next: string) => {
-    const q = withMethod(searchRef.current, next)
+  const filters = useMemo(() => filtersOf(search), [search])
+  const goFilters = useCallback((next: Partial<LogFilters>) => {
+    const q = withFilters(searchRef.current, next)
     router.replace(q ? `${ROUTING_PATH}?${q}` : ROUTING_PATH, { scroll: false })
   }, [router])
-  // A flow step opens the Log on that step's decisions; the step already shown lets the filter go.
+  // The filtered log is a read of its own, over every decision; the last 50 stay for the flow above and the tab's number.
+  const query = tab === 'log' ? logQuery(filters) : ''
+  const filteredLog = useRoutingLog(query || null)
+  const shownLog = query ? filteredLog : log
+  // A flow step opens the Log on that step's decisions, without the other filters (its number counts them all); the step
+  // already shown lets the filter go.
   const goStep = useCallback((next: string) => {
-    const q = withMethod(withTab(withOrder(searchRef.current, null), 'log'), tabOf(searchRef.current) === 'log' && methodParam(searchRef.current) === next ? '' : next)
+    const shown = tabOf(searchRef.current) === 'log' && filtersOf(searchRef.current).method === next
+    const q = withFilters(withTab(withOrder(searchRef.current, null), 'log'), { ...NO_FILTERS, method: shown ? '' : next })
     router.replace(q ? `${ROUTING_PATH}?${q}` : ROUTING_PATH, { scroll: false })
   }, [router])
   // Opening the Log tab reads the log again (the first read is the page's own).
@@ -454,6 +463,7 @@ export default function RoutingClient() {
   ]
   const modalOpen = !!draft || !!doomed || testOpen || orderOpen
   useGridShortcuts(hostRef, shortcuts, { enabled: tab === 'rules' && !modalOpen, fromPage: true })
+  usePageKeys(narrow || tab !== 'rules' ? null : KEY_HINTS)
   // 1–2 pick a tab from anywhere on the page: never while a window is open, while typing, or with a modifier.
   useEffect(() => {
     if (modalOpen) return
@@ -517,7 +527,7 @@ export default function RoutingClient() {
             rows={flowRows}
             read={log.read?.answer ? log.read.answer.decisions.length : null}
             rulesOn={answer ? answer.rules.filter((r) => r.isActive).length : null}
-            current={tab === 'log' ? method : ''}
+            current={tab === 'log' ? filters.method : ''}
             failed={!!log.read?.error && !log.read.answer}
             onStep={goStep}
           />
@@ -526,7 +536,7 @@ export default function RoutingClient() {
             idBase={TABS_ID}
             tabs={[
               { id: 'rules', label: 'Rules', count: answer ? answer.rules.length : null },
-              { id: 'log', label: 'Log', count: logTabCount(log.read?.answer ? log.read.answer.decisions.length : null) },
+              { id: 'log', label: 'Log', count: log.read?.answer?.total ?? null },
             ]}
             active={tab}
             onChange={(id) => goTab(id as RoutingTab)}
@@ -537,15 +547,15 @@ export default function RoutingClient() {
         {tab === 'log' ? (
           <div className={s.panel} {...tabPanelProps(TABS_ID, 'log')}>
             <RoutingLog
-              read={log.read}
-              reload={log.reload}
+              read={shownLog.read}
+              reload={shownLog.reload}
               rules={answer?.rules ?? []}
               warehouses={answer?.warehouses ?? []}
               hrefFor={hrefFor}
               openOrder={openOrder}
               keysOn={!modalOpen}
-              method={method}
-              onMethod={goMethod}
+              filters={filters}
+              onFilters={goFilters}
             />
           </div>
         ) : (
@@ -609,7 +619,7 @@ export default function RoutingClient() {
                 <Input {...lock} readOnly={frozen} autoFocus value={draft.name} maxLength={120} placeholder="e.g. Italy orders → IT-MAIN" onChange={(e) => set('name', e.target.value)} />
               </Field>
               <Field label="Priority" hint="Lower is checked first" error={shownErrors.priority}>
-                <Input {...lock} readOnly={frozen} type="number" inputMode="numeric" value={draft.priority} onChange={(e) => set('priority', e.target.value)} />
+                <Input {...lock} readOnly={frozen} inputMode="numeric" value={draft.priority} onChange={(e) => set('priority', e.target.value)} />
               </Field>
             </div>
             <div className={s.g3}>

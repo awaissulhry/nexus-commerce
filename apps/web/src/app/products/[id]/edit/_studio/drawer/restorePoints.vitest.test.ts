@@ -49,7 +49,8 @@ describe('RestorePoint mirrors the API', () => {
     const api = members(interfaceBody(SOURCE, 'RestorePoint'))
     expect(api.length).toBeGreaterThan(4)
     // Compile-time mirror, asserted at runtime against the source of truth.
-    const mine: Record<keyof RestorePoint, true> = {
+    // `actorName` is added by the route (product-studio.routes.ts), not by this service.
+    const mine: Record<Exclude<keyof RestorePoint, 'actorName'>, true> = {
       at: true, action: true, actor: true, fields: true, restorableFields: true,
       restorable: true, restoreVia: true, formula: true, layer: true,
     }
@@ -82,7 +83,7 @@ describe('notRestorablePointReason', () => {
 
   it('explains an event row, which has no fields at all', () => {
     const r = notRestorablePointReason(point({ restorable: false, fields: [], restorableFields: [] }))
-    expect(r).toMatch(/records an event/)
+    expect(r).toMatch(/No field value was kept/)
   })
 
   it('names the fields that changed rather than saying only "not restorable"', () => {
@@ -120,7 +121,7 @@ describe('🔴 formula points route to their own verb (#488)', () => {
   it('🔴 a formula point WITHOUT its payload is refused, not fallen through to the master path', () => {
     // The server should never emit this. If it does, the failure must not be a master-field write.
     const orphan = point({ restoreVia: 'formula', restorable: true, formula: undefined })
-    expect(notRestorablePointReason(orphan)).toMatch(/missing the record/)
+    expect(notRestorablePointReason(orphan)).toMatch(/was not kept, so it cannot be put back/)
   })
 
   it('a master point is unaffected', () => {

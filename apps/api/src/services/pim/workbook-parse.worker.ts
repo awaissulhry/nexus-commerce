@@ -26,6 +26,7 @@ import { readCatalogWorkbook, type EditingWorkbookBaseline } from './catalog-wor
 import { readTransferFile, readTransferWorkbook, TRANSFER_MAX_FILE_BYTES } from './catalog-transfer-file.js'
 import { readEbayWorkbook } from './catalog-ebay-workbook.js'
 import { detectAmazonTemplate } from '../amazon/template-workbook.js'
+import { isTabFile, readAmazonTabFile } from '../amazon/template-tab-file.js'
 import { sniffWorkbook, sniffCsv, amazonAttributeSheetDoor, shopifyInventoryDoor } from './channel-file-sniff.js'
 import { readShopifyCsv } from './catalog-shopify-csv.js'
 import type { HostMessage, WorkerMessage, PartOutcome, PartOptions } from './workbook-parse-protocol.js'
@@ -58,6 +59,9 @@ async function readPart(bytes: Uint8Array, filename: string, batchBudgetBytes: n
     if (csv.kind === 'shopify-product-csv') return { kind: 'shopify', table: readShopifyCsv(buffer), expandedBytes: 0 }
     if (csv.kind === 'shopify-inventory-csv') throw new Error(shopifyInventoryDoor(filename))
   }
+  // A tab file (28 December 2026) is Amazon's template saved as text, or the Nexus attribute CSV with tabs.
+  if (isTabFile(filename)) return sniffCsv(buffer).kind === 'nexus-csv' ? { kind: 'transfer', parsed: await readTransferFile(buffer, `${filename}.csv`, { blankPolicy: options.blankPolicy }), expandedBytes: 0 }
+    : { kind: 'amazon', parsed: readAmazonTabFile(buffer, filename), expandedBytes: 0 }
   // CFI-1 — `.xlsm` is Amazon's own template format; it is a workbook like `.xlsx`, never a CSV.
   if (!/\.xls[xm]$/i.test(filename)) return { kind: 'transfer', parsed: await readTransferFile(buffer, filename, { blankPolicy: options.blankPolicy }), expandedBytes: 0 }
 

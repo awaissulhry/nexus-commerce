@@ -37,9 +37,8 @@
  *   E-mail   one per person through the shared transport (services/email/transport.ts sendEmail), from the business's
  *            identity (business-identity.service.ts, O3); without an identity it is FAILED with the reason, never sent
  *            as another business. With outbound e-mail off (NEXUS_ENABLE_OUTBOUND_EMAILS) the transport only logs: the
- *            row is SKIPPED with that reason, never called SENT. BOUNCED: the transport (Resend) returns no bounce and
- *            Nexus has no bounce webhook, so nothing writes BOUNCED yet; a provider bounce hook would set it on the row
- *            whose recipient + dayKey match.
+ *            row is SKIPPED with that reason, never called SENT. The row keeps the mail service's id: when that service
+ *            says at Nexus's mail door that the mail bounced, the row becomes BOUNCED (settings.service markMailBounced).
  *   Webhook  the ONE webhook the settings name (Settings › Webhooks, FB-6 webhookId), signed HMAC-SHA256 through the
  *            existing path (webhook-dispatch.service.ts sendSignedWebhook: secret, signature, lib/outbound-webhook.ts
  *            rules, the subscription's lastStatus / consecutiveFails / auto-pause after 10). X16: one POST per level
@@ -53,6 +52,10 @@
  * digestAt on one of its digestDays, sendSupplyDigest: one e-mail per recipient (X16: the counts, SKUs grouped by the
  * page that acts, top 3 each, links) and one `supply.digest` webhook, deduped by `digest:<dayKey>` — once per business
  * per day; a day with nothing at risk writes one SKIPPED row so the next tick does not read the whole status again.
+ *
+ * REPEATS (settings.repeat, born ONCE = nothing here): a SKU that stays at its level is told again, DAILY_OUT each day while it is
+ * Out, WEEKLY on Mondays while it is Out, Critical or Low; at the digest's time, outside quiet hours, ONE message per person and
+ * channel with all their SKUs, to the people, channels and places of each level (`sendSupplyRepeats`, deduped by `repeat:<dayKey>`).
  *
  * Kill switch: NEXUS_DISABLE_SUPPLY_STATUS=1 (FB-3) stops everything here, as does NEXUS_DISABLE_SUPPLY_ALERTS=1.
  * Never an Amazon call, a stock change, a PO or an FBA quantity.
@@ -72,7 +75,7 @@ import { sendEmail as transportSendEmail } from '../email/transport.js'
 import { sendSignedWebhook } from '../webhook-dispatch.service.js'
 import {
   alertLevelFor, deliveryDedupeKey, readSupplyAlertSettings, snoozeHolds, SupplyAlertError,
-  type AlertChannel, type AlertLevel, type AlertLevelRule, type DeliveryClaim, type SupplyAlertSettings,
+  type AlertChannel, type AlertLevel, type AlertLevelRule, type DeliveryClaim, type SupplyAlertSettings, type SupplyAlertSettingsView,
 } from './supply-alert-settings.service.js'
 import { readSupplyStatuses, type SupplyStatusRead } from './supply-status.service.js'
 
@@ -281,7 +284,7 @@ export async function claimDeliveries(claims: readonly Claim[]): Promise<Claimed
     RETURNING id, channel, recipient, status`
 }
 
-interface Outcome { status: 'SENT' | 'FAILED' | 'SKIPPED'; attempts?: number; answerStatus?: number | null; answerMs?: number | null; error?: string | null; skipReason?: string | null }
+interface Outcome { status: 'SENT' | 'FAILED' | 'SKIPPED'; attempts?: number; answerStatus?: number | null; answerMs?: number | null; error?: string | null; skipReason?: string | null; providerMessageId?: string | null }
 
 async function mark(ids: readonly string[], o: Outcome, incrementBy = 1): Promise<void> {
   if (ids.length === 0) return
@@ -294,6 +297,7 @@ async function mark(ids: readonly string[], o: Outcome, incrementBy = 1): Promis
       ...(o.answerMs !== undefined ? { answerMs: o.answerMs } : {}),
       error: o.error ?? null,
       skipReason: o.skipReason ?? null,
+      ...(o.providerMessageId ? { providerMessageId: o.providerMessageId } : {}),
       ...(o.status === 'SENT' ? { sentAt: deps.now() } : {}),
     },
   })
@@ -419,9 +423,8 @@ async function sendOneEmail(to: string, msg: { from: string | undefined; subject
   try {
     const r = await deps.sendEmail({ to, from: msg.from, subject: msg.subject, html: msg.html, text: msg.text, tag: msg.tag })
     if (r.dryRun) return { status: 'SKIPPED', skipReason: DRY_RUN_WORDS }
-    // Bounces: Resend answers a send with an id only; a bounce arrives later and Nexus has no bounce hook yet, so
-    // BOUNCED is never written here (see the header).
-    return r.ok ? { status: 'SENT' } : { status: 'FAILED', error: (r.error ?? 'The e-mail provider refused it.').slice(0, 500) }
+    // The mail service answers a send with an id only; a bounce arrives later and names this id (see the header).
+    return r.ok ? { status: 'SENT', providerMessageId: r.messageId ?? null } : { status: 'FAILED', error: (r.error ?? 'The e-mail provider refused it.').slice(0, 500) }
   } catch (error) {
     return { status: 'FAILED', error: String(error instanceof Error ? error.message : error).slice(0, 500) }
   }
@@ -430,7 +433,7 @@ async function sendOneEmail(to: string, msg: { from: string | undefined; subject
 function mailFrame(title: string, inner: string, footer: string): string {
   // Plain HTML, no app styles (X16): readable on white in light and dark mail clients.
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#ffffff;color:#0f172a;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5">
-<div style="max-width:600px;margin:0 auto">
+<div style="max-width:600px;margin:0 auto;overflow-wrap:anywhere">
 <h1 style="font-size:18px;margin:0 0 12px">${esc(title)}</h1>
 ${inner}
 <p style="margin:24px 0 0;font-size:12px;color:#475569">${esc(footer)}</p>
@@ -763,7 +766,7 @@ export function renderDigest(i: {
   const byPage: Record<string, number> = {}
   const htmlParts: string[] = []
   const textParts: string[] = []
-  const tile = (n: number, words: string) => `<td style="padding:8px 12px;border:1px solid #e2e8f0"><div style="font-size:20px;font-weight:700">${n}</div><div style="color:#475569">${esc(words)}</div></td>`
+  const tile = (n: number, words: string) => `<td style="padding:8px 12px;border:1px solid #e2e8f0;overflow-wrap:normal"><div style="font-size:20px;font-weight:700">${n}</div><div style="color:#475569">${esc(words)}</div></td>`
   htmlParts.push(`<p style="margin:0 0 12px">Good morning. ${rows.length} SKU${rows.length === 1 ? ' needs' : 's need'} a step today.</p>`)
   htmlParts.push(`<table style="border-collapse:collapse;margin:0 0 16px"><tr>${tile(counts.OUT, 'Out')}${tile(counts.CRITICAL, 'Critical')}${tile(counts.LOW, 'Low')}${tile(counts.BACK_TO_OK, 'Back to OK since yesterday')}</tr></table>`)
   textParts.push(`Good morning. ${rows.length} SKU${rows.length === 1 ? ' needs' : 's need'} a step today.`, `${counts.OUT} Out · ${counts.CRITICAL} Critical · ${counts.LOW} Low · ${counts.BACK_TO_OK} Back to OK since yesterday`)
@@ -869,13 +872,145 @@ export async function sendSupplyDigest(opts: { settings?: SupplyAlertSettings; f
   return result
 }
 
-/** One cron tick for the business in context: release what quiet hours held, then the digest when it is due. */
+// ── Told again: a SKU that stays at its level (settings.repeat) ─────────────────────────────────────────────────
+
+/** Whether a repeat is due: chosen, at or past the digest's time, outside quiet hours; the weekly one on Mondays. Pure. */
+export function repeatDue(at: Date, s: Pick<SupplyAlertSettings, 'repeat' | 'digestAt' | 'quietHoursOn' | 'quietFrom' | 'quietTo' | 'timeZone'>): boolean {
+  if (s.repeat === 'ONCE') return false
+  const z = zoned(at, s.timeZone)
+  return z.minutes >= minutesOf(s.digestAt) && !inQuietHours(at, s) && (s.repeat === 'DAILY_OUT' || z.weekday === 'MON')
+}
+/** The levels a repeat tells of. */
+export const repeatLevels = (r: SupplyAlertSettings['repeat']): AlertLevel[] => (r === 'DAILY_OUT' ? ['OUT'] : r === 'WEEKLY' ? ['OUT', 'CRITICAL', 'LOW'] : [])
+/** A repeat brings no news: every snooze that still runs silences it, for Out too (a level CHANGE to Out breaks a snooze). Pure. */
+export const repeatSnoozed = (s: { mode: string; until: Date | null; levelAtSnooze: string | null }, level: SupplyLevel, now: Date): boolean =>
+  s.mode === 'MUTE' || (s.mode === 'UNTIL' ? !!s.until && s.until.getTime() > now.getTime() : s.mode === 'LEVEL_CHANGE' && s.levelAtSnooze === level)
+
+/** "3 SKUs are still Out" / "5 SKUs are still Out, Critical or Low". Pure. */
+export function stillWords(rows: ReadonlyArray<{ level: SupplyLevel }>): string {
+  const levels = (['OUT', 'CRITICAL', 'LOW'] as const).filter((l) => rows.some((r) => r.level === l)).map((l) => ALERT_WORDS[l])
+  const list = levels.length > 1 ? `${levels.slice(0, -1).join(', ')} or ${levels[levels.length - 1]}` : levels[0] ?? ''
+  return `${rows.length} ${rows.length === 1 ? 'SKU is' : 'SKUs are'} still ${list}`
+}
+
+const REPEAT_LINES = 25
+export type RepeatResult =
+  | { result: 'disabled' | 'not-due' | 'not-seeded' | 'already-sent' | 'nothing' }
+  | { result: 'sent'; skus: number; inApp: number; emails: number; webhook: 'SENT' | 'FAILED' | 'SKIPPED' | null; failed: number }
+
+/** Tell again of the SKUs that stay at their level, when a repeat is chosen and due. Once per business per day. */
+export async function sendSupplyRepeats(view: SupplyAlertSettingsView): Promise<RepeatResult> {
+  if (supplyAlertsDisabled()) return { result: 'disabled' }
+  const s = view.settings
+  const now = deps.now()
+  if (!repeatDue(now, s)) return { result: 'not-due' }
+  // The silent first seed holds here too: levels that stood before the alerts existed are no news of a stopped shelf.
+  if (!view.seededAt) return { result: 'not-seeded' }
+  const dayKey = dayKeyIn(now, s.timeZone)
+  const dedupeKey = deliveryDedupeKey({ kind: 'DIGEST', repeat: true, dayKey })
+  if (await prisma.supplyAlertDelivery.findFirst({ where: { kind: 'DIGEST', dedupeKey }, select: { id: true } })) return { result: 'already-sent' }
+  const nothing = async (why: string): Promise<RepeatResult> => {
+    await claimDeliveries([{ kind: 'DIGEST', repeat: true, channel: 'EMAIL', recipient: '', dayKey, level: 'OUT', status: 'SKIPPED', skipReason: why }])
+    return { result: 'nothing' }
+  }
+
+  const levels = repeatLevels(s.repeat).filter((l) => s.levels[l].inApp || s.levels[l].email || s.levels[l].webhook)
+  let rows = levels.length ? (await deps.readStatuses()).statuses.filter((r) => (levels as readonly string[]).includes(r.level)) : []
+  if (rows.length && s.brands.length) {
+    const brands = new Map((await prisma.product.findMany({ where: { id: { in: rows.map((r) => r.productId) } }, select: { id: true, brand: true } })).map((x) => [x.id, x.brand]))
+    rows = rows.filter((r) => brandPasses(s.brands, brands.get(r.productId)))
+  }
+  if (rows.length) {
+    const sold = await soldSkus(rows.map((r) => r.sku), s.soldWithinDays, now)
+    // A SKU whose change was told today already is no repeat today.
+    const today = new Set((await prisma.supplyAlertDelivery.findMany({ where: { kind: 'LEVEL_CHANGE', dayKey, productId: { in: rows.map((r) => r.productId) } }, select: { productId: true } })).map((r) => r.productId))
+    rows = rows.filter((r) => sold.has(r.sku) && !today.has(r.productId) && wherePasses(s.levels[r.level as AlertLevel].where, r))
+  }
+  if (rows.length === 0) return nothing('No SKU stayed at its level.')
+  rows = [...rows].sort((a, b) => supplySeverity(a.level) - supplySeverity(b.level) || a.sku.localeCompare(b.sku))
+
+  const members = await readMembers()
+  const snoozes = await prisma.supplyAlertSnooze.findMany({ where: { productId: { in: rows.map((r) => r.productId) } } })
+  const quietFor = new Map(snoozes.map((x) => [`${x.userId}\u0000${x.productId}`, x]))
+  const listFor = (m: Member, way: 'inApp' | 'email') => rows.filter((r) => {
+    const rule = s.levels[r.level as AlertLevel]
+    const snooze = quietFor.get(`${m.userId}\u0000${r.productId}`)
+    return rule[way] && peopleFor(rule, [m]).length > 0 && !(snooze && repeatSnoozed(snooze, r.level, now))
+  })
+  const bells = new Map(members.map((m) => [m.userId, listFor(m, 'inApp')] as const).filter(([, list]) => list.length))
+  // One mail per address, also when two members share it.
+  const mails = new Map<string, SupplyStatus[]>()
+  for (const m of members) if (m.email && !mails.has(m.email)) { const list = listFor(m, 'email'); if (list.length) mails.set(m.email, list) }
+  const hookRows = s.webhookId ? rows.filter((r) => s.levels[r.level as AlertLevel].webhook) : []
+  const read = hookRows.length ? await readHook(s.webhookId) : { hook: null, problem: null }
+
+  const row = { kind: 'DIGEST' as const, repeat: true, dayKey, level: rows[0]!.level as AlertLevel }
+  const won = await claimDeliveries([
+    ...[...bells.keys()].map((recipient): Claim => ({ ...row, channel: 'IN_APP', recipient })),
+    ...[...mails.keys()].map((recipient): Claim => ({ ...row, channel: 'EMAIL', recipient })),
+    ...(hookRows.length ? [{ ...row, channel: 'WEBHOOK', recipient: s.webhookId!, ...(read.problem ? { status: 'SKIPPED', skipReason: read.problem } : {}) } as Claim] : []),
+  ])
+  if (won.length === 0) return bells.size || mails.size || hookRows.length ? { result: 'already-sent' } : nothing('Nobody hears about these levels.')
+
+  const out = { result: 'sent' as const, skus: rows.length, inApp: 0, emails: 0, webhook: null as 'SENT' | 'FAILED' | 'SKIPPED' | null, failed: 0 }
+  const biz = won.some((r) => r.channel !== 'IN_APP') ? await businessName() : null
+  const often = s.repeat === 'DAILY_OUT' ? 'each day while a SKU is Out' : 'each Monday while a SKU is Out, Critical or Low'
+  const inApp = won.filter((r) => r.channel === 'IN_APP')
+  if (inApp.length) {
+    await prisma.notification.createMany({
+      data: inApp.map((r) => {
+        const list = bells.get(r.recipient)!
+        return {
+          userId: r.recipient, type: SUPPLY_LEVEL_NOTIFICATION_TYPE, severity: SEVERITY_OF[list[0]!.level as AlertLevel], title: stillWords(list),
+          body: `${list.slice(0, 5).map((x) => x.name?.trim() || x.sku).join(' · ')}${list.length > 5 ? ` and ${list.length - 5} more` : ''}`,
+          href: SUPPLY_DESK_PATH, meta: { deliveryId: r.id, repeat: s.repeat, day: dayKey, skus: list.slice(0, 50).map((x) => x.sku) } as object,
+        }
+      }),
+    })
+    await mark(inApp.map((r) => r.id), { status: 'SENT' })
+    out.inApp = inApp.length
+  }
+  for (const r of won.filter((x) => x.channel === 'EMAIL')) {
+    const list = mails.get(r.recipient)!
+    const lines = list.slice(0, REPEAT_LINES).map((x): ChangeLine => ({
+      sku: x.sku, name: x.name, change: `Still ${SUPPLY_LEVEL_WORDS[x.level]}`, detail: laneWords(x), next: x.next.words, page: x.next.page,
+      link: businessWebLink(x.next.href ?? supplyHref(x.next.page ?? 'stock', { productId: x.productId, sku: x.sku })),
+    }))
+    const desk = businessWebLink(SUPPLY_DESK_PATH)
+    const rest = list.length > lines.length ? `+ ${list.length - lines.length} more in the Supply desk` : 'All of them stand in the Supply desk'
+    const footer = `You get this ${often}. Change it in Nexus › Settings › Notifications (${biz!.name}).`
+    const o: Outcome = biz!.problem ? { status: 'FAILED', error: biz!.problem } : await sendOneEmail(r.recipient, {
+      from: biz!.from, subject: `${biz!.name} · ${stillWords(list)}`, tag: 'supply-repeat',
+      html: mailFrame(stillWords(list), `${lines.map(changeHtml).join('\n')}<p style="margin:16px 0 0">${esc(rest)}${desk ? `: <a href="${esc(desk)}">Open the Supply desk</a>` : ''}</p>`, footer),
+      text: `${stillWords(list)}\n\n${lines.map(changeText).join('\n\n')}\n\n${rest}${desk ? `: ${desk}` : ''}\n\n${footer}`,
+    })
+    await mark([r.id], o)
+    if (o.status === 'SENT') out.emails++
+    else if (o.status === 'FAILED') out.failed++
+  }
+  const post = won.find((x) => x.channel === 'WEBHOOK')
+  if (post && post.status === 'SKIPPED') out.webhook = 'SKIPPED'
+  else if (post && read.hook) {
+    const body = {
+      event: 'supply.repeat', deliveryId: post.id, business: biz!.name, day: dayKey, repeat: s.repeat, total: hookRows.length, url: businessWebLink(SUPPLY_DESK_PATH),
+      skus: hookRows.slice(0, 200).map((x) => ({ sku: x.sku, title: x.name ?? x.sku, level: x.level, next: { words: x.next.words, page: x.next.page ? x.next.page.toUpperCase() : null } })),
+    }
+    const h = await postWithTries(read.hook, body)
+    await mark([post.id], { status: h.ok ? 'SENT' : 'FAILED', attempts: h.attempts, answerStatus: h.answerStatus, answerMs: h.answerMs, error: h.error })
+    out.webhook = h.ok ? 'SENT' : 'FAILED'
+    if (!h.ok) { out.failed++; await tellWebhookFailed(read.hook, h, members) }
+  }
+  return out
+}
+
+/** One cron tick for the business in context: release what quiet hours held, then the digest and the repeat when they are due. */
 export async function supplyAlertsTick(): Promise<string> {
   if (supplyAlertsDisabled()) return 'supply alerts off'
   const view = await readSupplyAlertSettings()
   const released = await releaseHeldAlerts(view.settings)
   const digest = await sendSupplyDigest({ settings: view.settings })
-  return `released=${released.released} sent=${released.sent} failed=${released.failed} digest=${digest.result}`
+  const repeat = await sendSupplyRepeats(view)
+  return `released=${released.released} sent=${released.sent} failed=${released.failed} digest=${digest.result} repeat=${repeat.result}`
 }
 
 // ── Send a test (X15 / X17) ─────────────────────────────────────────────────────────────────────────────────────

@@ -44,6 +44,9 @@ const GATES = {
   'migration gate self-test': nodeTest('scripts/check-migration-expand-contract.test.mjs'),
   'i18n catalog parity': node('scripts/check-i18n-catalog.mjs'),
   'link targets': node('scripts/check-link-targets.mjs'),
+  // 2026-12-24 — a plain link without `/w/<id>` opened in a new tab lands on the business picker; the ads pages hold none.
+  'workspace links (ads pages)': node('scripts/check-workspace-links.mjs', '--check'),
+  'workspace links self-test': node('scripts/check-workspace-links.mjs', '--self-test'),
   'UI token sweep (P3)': node('scripts/p3-token-sweep.mjs', '--check'),
   'DS conformance': node('scripts/ds-conformance-guard.mjs', '--check'),
   'raw hex': node('scripts/check-css-hex-ratchet.mjs', '--check'),
@@ -58,6 +61,9 @@ const GATES = {
   'DS fonts self-test': node('scripts/check-font-families.mjs', '--self-test'),
   'CSS parse': node('scripts/check-css-parse.mjs'),
   'CSS DS shadow': node('scripts/check-css-ds-shadow-ratchet.mjs', '--check'),
+  // 2026-12-24 — a `:has()` on the page root, in the grid, or about any element made big pages freeze for half a minute.
+  'CSS :has() on whole pages': node('scripts/check-css-has-ratchet.mjs', '--check'),
+  'CSS :has() self-test': node('scripts/check-css-has-ratchet.mjs', '--self-test'),
   'silent disabled (U13)': node('scripts/check-silent-disabled.mjs'),
   'button vocabulary (D2c)': node('scripts/check-button-vocabulary.mjs'),
   'help cursor': node('scripts/check-help-cursor.mjs'),

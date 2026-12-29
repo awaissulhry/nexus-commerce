@@ -6,7 +6,7 @@
  *   Warehouse   the To pick read's warehouses ("IT-MAIN · Riccione"); the only one starts chosen, with several the person
  *               chooses (never a silent first one)
  *   Mode        Pick to pile · Pick by order; the hint says what the shared rule suggests and why
- *   Shipments   that warehouse's To pick shipments, every free one ticked; one in another batch is shown with its code
+ *   Shipments   that warehouse's To pick shipments, every free one ticked (not one that a person must look at first: its line says why); one in another batch is shown with its code
  *               and cannot be ticked; more than 500 ticked → the field says so and Create is held (O-14c)
  *   Picker      Nobody yet, then the team by name (GET pick-batches/pickers, `PickerField`): held "Reading the team…" while
  *               it reads; a failed read says so with Try again and the short list (you + the chosen one)
@@ -29,6 +29,7 @@ import type { PickBatchMode } from '@nexus/shared/pick-batch'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { BulkResultModal } from '@/design-system/patterns'
 import { Button, Checkbox, Input, SegmentedControl, Select, Tag } from '@/design-system/primitives'
+import { AskWords } from '../_ui/AskLine'
 import { useCommandKey } from '@/lib/command-key'
 import { createPickBatch, usePickerRead } from './batchApi'
 import { pickerView, shapeStartWarehouse, type PickerView } from './batchDetailModel'
@@ -193,7 +194,7 @@ export function NewBatchModal({ open, onClose, toPick, me, canCreate, onCreated,
                       disabled={!canTick(c, ticked)}
                       aria-description={c.inBatch ? `Already in open batch ${c.inBatch}` : undefined}
                       onChange={() => setTicked((t) => { const n = new Set(t); if (n.has(c.shipmentId)) n.delete(c.shipmentId); else n.add(c.shipmentId); return n })}
-                      label={<span><span className={s.mono}>{c.orderRef}</span> <span className={s.muted}>{c.words}</span></span>}
+                      label={<span><span className={s.mono}>{c.orderRef}</span> <span className={s.muted}>{c.words}</span>{c.askFirst && <><br /><AskWords why={c.askFirst} /></>}</span>}
                     />
                     {c.inBatch && <Tag tone="neutral">Already in open batch {c.inBatch}</Tag>}
                   </li>

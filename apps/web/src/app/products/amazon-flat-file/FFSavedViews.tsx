@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bookmark, BookMarked, Check, ChevronDown, Plus, Trash2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { keptLong } from '@/lib/workspaces/kept'
 import type { FFFilterState } from './FFFilterPanel'
 import type { ConditionalRule } from '@/app/bulk-operations/lib/conditional-format'
 
@@ -58,13 +59,13 @@ const BUILT_IN_VIEWS: FFSavedView[] = [
 
 function loadViews(): FFSavedView[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = keptLong.get(STORAGE_KEY, STORAGE_KEY)
     return raw ? (JSON.parse(raw) as FFSavedView[]) : []
   } catch { return [] }
 }
 
 function saveViews(views: FFSavedView[]) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(views)) } catch {}
+  keptLong.set(STORAGE_KEY, JSON.stringify(views))
 }
 
 // ── Props ──────────────────────────────────────────────────────────────

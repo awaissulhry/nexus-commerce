@@ -20,7 +20,7 @@ function source(connection: ConnectionRow): ShopifyMediaSource {
   const readIssue = !domain ? 'Reconnect this store to verify its Shopify address.'
     : connection.authStatus !== 'connected' ? 'Reconnect this Shopify store before loading its files.'
     : !['read_files', 'write_files'].some(scope => scopes.includes(scope)) ? 'Reconnect this store and grant access to Shopify Files.' : null
-  const uploadIssue = readIssue ?? (!scopes.includes('write_files') ? 'Grant permission to upload Shopify files in Connections.'
+  const uploadIssue = readIssue ?? (!scopes.includes('write_files') ? 'Grant permission to upload Shopify files in Channels.'
     : getShopifyPublishMode() !== 'live' ? 'Shopify uploads are disabled by the server’s publish settings.' : null)
   return { accountId: connection.id, label: connection.accountLabel || connection.displayName || domain || 'Shopify store', domain, isPrimary: connection.isPrimary && isOwnConnection(connection), readIssue, uploadIssue }
 }
@@ -36,7 +36,7 @@ export async function mediaSources(): Promise<MediaSourcesResponse> {
 
 export async function defaultShopifyMediaAccount(): Promise<string | null> {
   const { defaultSource } = await mediaSources()
-  if (defaultSource === null) throw new ShopifyMediaError('Choose a Shopify store in the media library to upload there, or mark one store as primary in Connections.')
+  if (defaultSource === null) throw new ShopifyMediaError('Choose a Shopify store in the media library to upload there, or mark one store as primary in Channels.')
   return defaultSource === 'nexus' ? null : defaultSource
 }
 
@@ -123,12 +123,14 @@ export async function referenceShopifyFile(accountId: string, id: string): Promi
   const file = await getShopifyFile(accountId, id)
   if (file.status !== 'READY' || !file.url) throw new ShopifyMediaError('This file is not ready to use. Refresh after Shopify finishes processing it.')
   const assetId = stableId('shopify', accountId, id)
-  const previous = await prisma.digitalAsset.findUnique({ where: { id: assetId }, select: { metadata: true } })
+  const previous = await prisma.digitalAsset.findUnique({ where: { id: assetId }, select: { metadata: true, label: true, originalFilename: true } })
   const metadata = previous?.metadata && typeof previous.metadata === 'object' && !Array.isArray(previous.metadata) ? previous.metadata : {}
   const data = { label: file.label, type: file.type, mimeType: file.mimeType ?? 'application/octet-stream', sizeBytes: file.sizeBytes ?? 0,
     storageProvider: 'shopify', storageId: id, url: file.url, originalFilename: file.label,
     metadata: { ...metadata, shopifyAccountId: accountId, shopifyFileId: id, remoteUpdatedAt: file.updatedAt, alt: file.alt, width: file.width, height: file.height, previewUrl: file.previewUrl, durationSeconds: file.durationSeconds, sizeKnown: file.sizeBytes !== null } }
-  await prisma.digitalAsset.upsert({ where: { id: assetId }, create: { id: assetId, ...data }, update: data })
+  // A name a person gave in Content › Library stays: the store only knows the file's own name.
+  const named = previous?.label && previous.originalFilename && previous.label !== previous.originalFilename ? { label: previous.label } : {}
+  await prisma.digitalAsset.upsert({ where: { id: assetId }, create: { id: assetId, ...data }, update: { ...data, ...named } })
   return { assetId, url: file.url, label: file.label }
 }
 

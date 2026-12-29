@@ -37,6 +37,13 @@ describe('restoreFbaListings', () => {
     for (const [a] of s.submit.mock.calls) expect(a.payload.patches[0].value[0].fulfillment_channel_code).toBe('AMAZON_EU')
   })
 
+  it('an empty list of SKUs is none of them, never every FBA listing', async () => {
+    s.listings = [listing('one', {}), listing('two', {})]
+    expect(await restoreFbaListings({ skus: [], dryRun: false })).toMatchObject({ processed: 0, sent: 0 })
+    expect(s.submit).not.toHaveBeenCalled()
+    expect(await restoreFbaListings({ skus: ['SKU-two'], dryRun: false })).toMatchObject({ sent: 1 })
+  })
+
   it('names each listing\'s own marketplace and puts no marketplace_id inside the entry (2026-10-07)', async () => {
     s.listings = [
       { ...listing('it', {}), marketplace: 'IT' },

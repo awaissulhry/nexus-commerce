@@ -1,7 +1,7 @@
-/** ER1 — routed ad-group drill-down (C4), mirroring Amazon's AdGroupDetail. */
-import { EbayAdGroupDetail } from './EbayAdGroupDetail'
+/** The page of one ad group of eBay (`campaigns/_one/OneCampaign.tsx`). */
+import { OneCampaign } from '../../../../../campaigns/_one/OneCampaign'
 
 export default async function Page({ params }: { params: Promise<{ id: string; agId: string }> }) {
   const { id, agId } = await params
-  return <EbayAdGroupDetail campaignId={id} adGroupId={agId} />
+  return <OneCampaign id={id} groupId={agId} channel="EBAY" />
 }

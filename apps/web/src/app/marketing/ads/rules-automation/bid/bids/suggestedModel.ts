@@ -17,7 +17,9 @@
 import { reasonText } from '../../../_shared/adsWrite'
 import type { OwnLimitLine } from '../../../_shared/sendAnyway'
 import { money, relWords } from '../_shared/format'
-import { MIN_BID_CENTS, ownerLabel, writerName, type BidGridRow } from './bidsModel'
+import { pressIn, queuedIn, wasStopped, type PressIn } from '../../../_parts/press'
+import type { Queued } from '../../../_parts/stopTime'
+import { waitsNow, MIN_BID_CENTS, normalBid, ownerLabel, writerName, type BidGridRow } from './bidsModel'
 
 export interface SuggestedBid { targetId: string; low?: number | null; mid?: number | null; high?: number | null; theme?: string | null }
 export interface SuggestedAnswer { fetchedAt: string | null; rows: SuggestedBid[]; unavailable: string | null }
@@ -86,7 +88,7 @@ export function movesNext(row: Pick<BidGridRow, 'owner' | 'auto'>): { note: stri
 export function applyPlan(rows: readonly BidGridRow[], cellOf: (row: BidGridRow) => SuggestedCell): { lines: ApplyLine[]; send: ApplyLine[]; manual: number } {
   const lines = rows.map((row): ApplyLine => {
     const cell = cellOf(row)
-    const now = cents(row.bidNow) ? row.bidNow : null
+    const now = normalBid(row) // a bid held low for now: the bid it comes back to
     const next = cell.kind === 'bid' && cents(cell.bid.mid) ? Math.round(cell.bid.mid) : null
     const who = movesNext(row)
     const skip = row.writeBlock ? row.writeBlock
@@ -102,12 +104,21 @@ export function applyPlan(rows: readonly BidGridRow[], cellOf: (row: BidGridRow)
   return { lines, send, manual: send.filter((l) => l.goesManual).length }
 }
 
+/** When the bids go: at once, or — a bid held low for now — when it comes back. */
+export function sentWhen(rows: readonly Pick<BidGridRow, 'bidNormal'>[]): string {
+  const low = rows.filter(waitsNow).length
+  if (!low) return 'Sends to Amazon now.'
+  if (low === rows.length) return `Kept now, sent to Amazon when the low bid${low === 1 ? ' comes' : 's come'} back.`
+  return `Sends to Amazon now; ${low} held low for now ${low === 1 ? 'goes' : 'go'} when ${low === 1 ? 'its bid comes' : 'their bids come'} back.`
+}
+
 /** The review's one line: where it lands, and what else it does. */
 export function applySummary(plan: { send: readonly ApplyLine[]; manual: number }): string {
   if (!plan.send.length) return 'Nothing to apply.'
-  if (!plan.manual) return 'Sends to Amazon now.'
-  if (plan.send.length === 1) return `Sends to Amazon now. ${BRAIN_STOPS}.`
-  return `Sends to Amazon now. The brain stops moving ${plan.manual} of these keywords until you switch them back to Auto.`
+  const when = sentWhen(plan.send.map((l) => l.row))
+  if (!plan.manual) return when
+  if (plan.send.length === 1) return `${when} ${BRAIN_STOPS}.`
+  return `${when} The brain stops moving ${plan.manual} of these keywords until you switch them back to Auto.`
 }
 
 /** Why the left-out bids are left out, each reason once, without a doubled full stop: "Amazon suggests no bid; …". */
@@ -131,14 +142,20 @@ export const applyLabel = (n: number): string => (n === 1 ? 'Apply 1 suggested b
  * One bid of a bulk send: sent (with its change's Undo handle, the change feed's) or not, with why. `queued`: on its way to
  * Amazon (a queue row), not only saved in Nexus.
  */
-export interface SentBid { targetId: string; ok: boolean; words: string; actionLogId: string | null; queued?: boolean }
+export interface SentBid { targetId: string; ok: boolean; words: string; actionLogId: string | null; queued?: boolean; /** The server had this press already: how many of its bids wait, not which. */ known?: number; /** Saved as the normal bid: a stop holds the row low, so it goes when that ends. */ kept?: true; /** The largest change of one step was sent instead. */ stepped?: Stepped; /** It waits its time in the queue: what stops it, and until when. */ queue?: Queued }
+/** An answer that says until when it can be stopped. */
+export function queueOf(o: { ok?: boolean; outboundQueueId?: string | null; stopUntil?: string | null }, press: PressIn | null = null): { queue?: Queued } {
+  const queue = o.ok === false ? null : queuedIn(press, o)
+  return queue ? { queue } : {}
+}
+export interface Stepped { wantedCents: number; bidCents: number }
 /** A row that waits on his own limits (3A): his "Send anyway" sends it again. */
 export interface BulkWait { adTargetId: string; limits: OwnLimitLine[] }
 
 interface BulkAnswer {
   ok?: boolean
   error?: unknown
-  outcomes?: Array<{ ok: boolean; actionLogId?: string | null; error?: string | null; outboundQueueId?: string | null }>
+  outcomes?: Array<{ ok: boolean; actionLogId?: string | null; error?: string | null; outboundQueueId?: string | null; keptForAfterStop?: unknown; stepped?: Stepped; stopUntil?: string | null }>
   needsConfirmation?: BulkWait[]
 }
 
@@ -148,7 +165,8 @@ interface BulkAnswer {
  */
 export function readBulkBid(list: ReadonlyArray<{ targetId: string }>, status: number, raw: unknown): { results: SentBid[]; waits: BulkWait[] } {
   const body = (raw ?? {}) as BulkAnswer
-  if (status >= 400 || body.ok === false) {
+  // `ok: false` beside an answer per line is "not all of them": the lines say which.
+  if (status >= 400 || (body.ok === false && !Array.isArray(body.outcomes))) {
     const words = reasonText(body.error, status)
     return { results: list.map((e) => ({ targetId: e.targetId, ok: false, words, actionLogId: null })), waits: [] }
   }
@@ -156,11 +174,12 @@ export function readBulkBid(list: ReadonlyArray<{ targetId: string }>, status: n
   const outcomes = Array.isArray(body.outcomes) ? body.outcomes : []
   const heldBack = new Set(waits.slice(0, Math.max(0, list.length - outcomes.length)).map((w) => w.adTargetId))
   const waiting = new Set(waits.map((w) => w.adTargetId))
-  const results: SentBid[] = []
+  const results: SentBid[] = [], press = pressIn(raw)
   list.filter((e) => !heldBack.has(e.targetId)).forEach((e, i) => {
     const o = outcomes[i]
     if (!o || waiting.has(e.targetId)) return
-    results.push({ targetId: e.targetId, ok: !!o.ok, words: o.ok ? (o.outboundQueueId ? 'Sent' : 'Saved') : reasonText(o.error), actionLogId: o.actionLogId ?? null, queued: !!o.ok && !!o.outboundQueueId })
+    if (wasStopped(press, { ok: !!o.ok, queued: !!o.outboundQueueId, error: o.error })) { results.push({ targetId: e.targetId, ok: false, words: press!.why!, actionLogId: null }); return }
+    results.push({ targetId: e.targetId, ok: !!o.ok, words: o.ok ? (o.outboundQueueId ? 'Sent' : 'Saved') : reasonText(o.error), actionLogId: o.actionLogId ?? null, queued: !!o.ok && !!o.outboundQueueId, ...(o.ok && o.keptForAfterStop ? { kept: true as const } : {}), ...(o.stepped ? { stepped: o.stepped } : {}), ...queueOf(o, press) })
   })
   return { results, waits }
 }

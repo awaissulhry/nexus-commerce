@@ -15,6 +15,8 @@
  *   3. If yes AND lastDispatchAt < today, fire sendcloud.requestPickup
  *      for that warehouse's bound senderAddressId, setting today as
  *      the pickup date.
+ *      A national holiday in the business's country is skipped (Italy: @nexus/shared/fba-working-day, the list of the ship-by
+ *      day too): no courier drives, and the next chosen day books again. A one-time pickup is a person's own word and stays.
  *   4. Persist externalRef + lastDispatchAt on success, or
  *      lastDispatchErr on failure.
  *
@@ -28,11 +30,13 @@
  * NEXUS_ENABLE_PICKUP_DISPATCH_CRON=0.
  */
 
+import { italianHolidayOn } from '@nexus/shared/fba-working-day'
 import cron from '../lib/cron/clustered.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import * as sendcloud from '../services/sendcloud/index.js'
 import { pickupCarrierCode } from '../services/fulfillment/pickup.service.js'
+import { businessPlace } from '../services/numbers/period.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
@@ -79,6 +83,14 @@ export async function runPickupDispatchSweep(): Promise<{
     where: { status: 'ACTIVE', isRecurring: true },
     include: { carrier: { select: { code: true } } },
   })
+
+  // Only looked up when a pickup could be booked today.
+  const due = rows.some((row) => !!row.daysOfWeek && (row.daysOfWeek & today) !== 0)
+  const holiday = due && (await businessPlace()).country === 'IT' ? italianHolidayOn(todayDate) : null
+  if (holiday) {
+    logger.info('pickup-dispatch: a national holiday, no weekly pickup is booked', { day: todayDate, holiday })
+    return { scanned: rows.length, dispatched: 0, failed: 0, skipped: rows.length }
+  }
 
   let dispatched = 0
   let failed = 0

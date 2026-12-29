@@ -324,3 +324,22 @@ describe('paramsForChange / holdsChange / restoreWrites — the business verbs',
     expect(restoreWrites('r', IT, none, live)).toEqual([{ kind: 'cell', cell: 'businessPrice', value: null }])
   })
 })
+
+describe('a price for many rows stays in Change history after the window is closed', () => {
+  it('🔴 the run keeps what each listing had; the window\'s Undo and the one of Pricing are the same Undo', async () => {
+    const { planUndo, undoPrices } = await import('../pricing/prices/price-change.js')
+    const at = (key: string) => scoped(async () => { const l = await prisma.channelListing.findUniqueOrThrow({ where: { id: ids[key] } }); return [Number(l.price), l.followMasterPrice] })
+    await scoped(() => prisma.channelListing.update({ where: { id: ids.b }, data: { followMasterPrice: true, priceOverride: null, price: 105 } }))
+    const before = [await at('a'), await at('b')]
+    const run = await commit(await preview({ verb: 'set-price', value: 99 }, ['a', 'b']))
+    expect(run.operation.applied).toBe(2)
+    expect((await scoped(() => planUndo(run.operation.id)))!.goes.map((l) => [l.sku, l.where, l.priceCents, l.follow, l.nextCents])).toEqual([[SKU('a'), 'Amazon IT', 10500, false, 9900], [SKU('b'), 'Amazon IT', 10500, true, 9900]])
+    await revert(run.operation.id)
+    expect([await at('a'), await at('b')]).toEqual(before)
+    expect(await scoped(() => undoPrices(run.operation.id, 'person-1'))).toMatchObject({ back: 0, already: true })
+
+    const later = await commit(await preview({ verb: 'adjust-prices', percent: -10 }, ['a', 'b']))
+    expect(await scoped(() => undoPrices(later.operation.id, 'person-1'))).toMatchObject({ back: 2, left: [] })
+    expect([await at('a'), await at('b')]).toEqual(before)
+  }, 60_000)
+})

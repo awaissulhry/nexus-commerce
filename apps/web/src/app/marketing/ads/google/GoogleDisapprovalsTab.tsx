@@ -9,7 +9,8 @@ import { useMemo } from 'react'
 import { Banner, Card, EmptyState } from '@/design-system/components'
 import { Button, Pill, Skeleton } from '@/design-system/primitives'
 import { fetchGoogleDisapprovals, type GoogleAdIssue, type GoogleDisapprovals, type GoogleProductIssue } from '@/lib/google-ads/contract'
-import { AdsDataGrid, type GridColumn, type GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import type { GridColumn, GridFilter } from '../campaigns/_grid/AdsDataGrid'
+import { LookGrid } from '../campaigns/_manager/look/LookGrid'
 import { formatDay } from './googleAds'
 import {
   DISAPPROVALS_INTRO,
@@ -78,7 +79,7 @@ function AdIssues({ data, nextReadAt }: { data: GoogleDisapprovals; nextReadAt: 
       {!data.read.ads.readAt ? <NotRead note={note} /> : (
         <>
           {note && <Banner tone={note.tone} title={note.title}>{note.text}</Banner>}
-          <AdsDataGrid<GoogleAdIssue>
+          <LookGrid<GoogleAdIssue>
             rows={data.ads}
             rowId={(r) => r.adId}
             noun="Ad"
@@ -92,11 +93,9 @@ function AdIssues({ data, nextReadAt }: { data: GoogleDisapprovals; nextReadAt: 
             firstSortValue={(r) => (r.adType ?? '').toLowerCase()}
             columns={columns}
             filters={filters}
-            filtersDefaultOpen={false}
             defaultSort={{ key: 'status', dir: 'asc' }}
             storageKey="h10-google-ad-issues-cols"
             rowHeight={56}
-            selectable={false}
             emptyLabel="Google reported no disapproved or limited ads."
           />
         </>
@@ -135,7 +134,7 @@ function ProductIssues({ data, nextReadAt }: { data: GoogleDisapprovals; nextRea
       {!data.read.products.readAt ? <NotRead note={note} /> : (
         <>
           {note && <Banner tone={note.tone} title={note.title}>{note.text}</Banner>}
-          <AdsDataGrid<ProductRow>
+          <LookGrid<ProductRow>
             rows={rows}
             rowId={(r) => r.rowKey}
             noun="Product"
@@ -147,14 +146,12 @@ function ProductIssues({ data, nextReadAt }: { data: GoogleDisapprovals; nextRea
               </span>
             )}
             firstSortValue={(r) => (r.title ?? r.itemId).toLowerCase()}
-            searchable
             searchPlaceholder="Search products…"
             searchValue={(r) => `${r.title ?? ''} ${r.itemId}`}
             columns={columns}
             defaultSort={{ key: 'status', dir: 'asc' }}
             storageKey="h10-google-product-issues-cols"
             rowHeight={56}
-            selectable={false}
             emptyLabel="Google reported no products it will not show."
           />
         </>

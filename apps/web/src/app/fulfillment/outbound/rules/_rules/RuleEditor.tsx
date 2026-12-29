@@ -5,9 +5,9 @@
  *
  *   Name* · Description
  *   When the order has   Channel (ticks) · Market · Ships to · Order total from / up to · Prime · Order lines from / up
- *                        to · Order tag (Coming later) · Weight from / up to · Hazmat · SKUs (any / all) · SKU list
- *   Then                 Carrier · Service · Hold for review · Label extras ("Saved, not applied yet": signature,
- *                        insurance, insured up to, packaging, extra label)
+ *                        to · Order tag (any of) · Weight from / up to · Hazmat · SKUs (any / all) · SKU list
+ *   Then                 Carrier · Service · Hold for review · Label extras (signature, insurance, insured up to,
+ *                        packaging, extra label) · Use these for the next shipments
  *   Foot                 Cancel · Save rule
  *
  * A save reads the rule again first and writes only what the person changed (ruleForm.saveBody): an untouched field and
@@ -15,16 +15,16 @@
  * change may have been saved. Closing with changes asks first (Keep editing / Discard changes).
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Banner, Field, Modal } from '@/design-system/components'
-import { Button, Checkbox, Input, Select, Tag } from '@/design-system/primitives'
+import { Banner, Field, Modal, MultiSelect } from '@/design-system/components'
+import { Button, Checkbox, Input, Select } from '@/design-system/primitives'
 import { createRule, patchRule, readRules, readSendcloudServices } from './rulesApi'
 import {
-  DISCARD, FIELD_ORDER, HAZMAT_OPTIONS, LATER_WORDS, PRIME_OPTIONS, SKU_MODE_OPTIONS, TAG_HELD, WHEN_HINT,
-  bottomPriority, carrierOptions, channelChecks, editorSubtitle, editorTitle, formErrors, goneProblem, isDirty,
-  notReadProblem, saveBody, saveProblem, savedNotice, serviceCountry, serviceHint, serviceMissing, serviceOptions, toForm, type FormErrors, type RuleForm, type SaveProblem,
+  DISCARD, EXTRAS_WORDS, FIELD_ORDER, HAZMAT_OPTIONS, NO_TAGS, PRIME_OPTIONS, SKU_MODE_OPTIONS, TAG_HINT, USE_EXTRAS, WHEN_HINT,
+  bottomPriority, carrierOptions, channelChecks, editorSubtitle, editorTitle, formErrors, goneProblem, hasExtras, isDirty,
+  notReadProblem, saveBody, saveProblem, savedNotice, serviceCountry, serviceHint, serviceMissing, serviceOptions, tagOptions, tagsPicked, toForm, useExtrasHint, type FormErrors, type RuleForm, type SaveProblem,
 } from './ruleForm'
 import { needsPermission } from '../../../_lib/heldWords'
-import { LATER_TAG, errorWords, type Notice, type ShippingRule } from './rulesModel'
+import { errorWords, type Notice, type RuleTag, type ShippingRule } from './rulesModel'
 import s from './rules.module.css'
 
 export interface RuleEditorProps {
@@ -32,6 +32,8 @@ export interface RuleEditorProps {
   rule: ShippingRule | null
   /** The list on screen (a new rule's place when Nexus cannot be read just before the save). */
   rules: readonly ShippingRule[]
+  /** The tags of the business, by name. */
+  tags: readonly RuleTag[]
   onClose: () => void
   onSaved: (notice: Notice) => void
   /** The list must be read again (the rule is gone, or a save got no answer). */
@@ -40,7 +42,7 @@ export interface RuleEditorProps {
 
 const id = (k: keyof RuleForm) => `sr-${k}`
 
-export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEditorProps) {
+export function RuleEditor({ rule, rules, tags, onClose, onSaved, onReload }: RuleEditorProps) {
   const isNew = !rule
   // The form as it opened: what "changed" means for the save and for the question on close (a re-read of the list
   // while the editor is open does not move it).
@@ -136,7 +138,7 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
         footer={(
           <>
             <Button onClick={requestClose} heldReason={saving ? 'Saving…' : null}>Cancel</Button>
-            <Button variant="primary" onClick={() => void save()} heldReason={saving ? 'Saving…' : null}>Save rule</Button>
+            <Button variant="primary" onClick={() => void save()} heldReason={saving ? 'Saving…' : !isNew && !isDirty(form, start) ? 'Nothing is changed yet.' : null}>Save rule</Button>
           </>
         )}
       >
@@ -190,8 +192,16 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
               <Field label="Order lines up to" error={errors.itMax}>
                 <Input {...text('itMax')} inputMode="numeric" />
               </Field>
-              <Field label="Order tag" hint="Not passed to rules yet">
-                <Input id="sr-tag" readOnly value="" placeholder="Coming later" aria-disabled="true" aria-description={TAG_HELD} fieldClassName="disabled" />
+              <Field label="Order tag" hint={TAG_HINT} htmlFor={id('tags')}>
+                <MultiSelect
+                  id={id('tags')}
+                  options={tagOptions(tags, form.tags)}
+                  value={form.tags}
+                  onChange={(next) => set('tags', next)}
+                  placeholder="Any order"
+                  formatLabel={(v) => tagsPicked(tags, v)}
+                  heldReason={tags.length === 0 && form.tags.length === 0 ? NO_TAGS : null}
+                />
               </Field>
             </div>
             <div className={s.g3}>
@@ -214,7 +224,7 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
                 </Select>
               </Field>
               <Field label="SKU list" hint="Comma between; capitals do not matter">
-                <Input {...text('skus')} placeholder="XAVIA-HLM-WHT-M, XAVIA-HLM-WHT-L" />
+                <Input {...text('skus')} placeholder="JACKET-BLK-M, JACKET-BLK-L" />
               </Field>
             </div>
           </section>
@@ -235,8 +245,8 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
             </div>
             <Checkbox label="Hold the shipment for review (a person releases it)" checked={form.hold} onChange={(e) => set('hold', e.target.checked)} />
             <div className={s.later}>
-              <div className={s.laterH}><b>Label extras</b><Tag tone="warning">{LATER_TAG}</Tag></div>
-              <p className={s.p}>{LATER_WORDS}</p>
+              <div className={s.laterH}><b>Label extras</b></div>
+              <p className={s.p}>{EXTRAS_WORDS}</p>
               <div className={s.checks}>
                 <Checkbox label="Signature on delivery" checked={form.sig} onChange={(e) => set('sig', e.target.checked)} />
                 <Checkbox label="Insurance" checked={form.ins} onChange={(e) => set('ins', e.target.checked)} />
@@ -252,6 +262,8 @@ export function RuleEditor({ rule, rules, onClose, onSaved, onReload }: RuleEdit
                   <Input {...text('label')} placeholder="e.g. Fragile" />
                 </Field>
               </div>
+              <Checkbox label={USE_EXTRAS} checked={form.useExtras} onChange={(e) => set('useExtras', e.target.checked)} />
+              {hasExtras(form) && useExtrasHint(rule, form.useExtras) && <p className={s.p}>{useExtrasHint(rule, form.useExtras)}</p>}
             </div>
           </section>
         </div>

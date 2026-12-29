@@ -11,9 +11,12 @@ import {
 } from 'lucide-react'
 import { Listbox } from '@/design-system/components/Listbox'
 import { cn } from '@/lib/utils'
+import { isMoneyColumn } from '../[id]/edit/_studio/sheet/moneyFields'
+import { TypedNumberInput } from './TypedNumberInput'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { type ChannelGroup } from '../[id]/list-wizard/components/ChannelGroupsManager'
+import wizard from '../[id]/list-wizard/wizard.module.css'
 
 // Mirrors UnionField on the backend (apps/api/src/services/listing-
 // wizard/schema-parser.service.ts). Kept as plain interfaces here so
@@ -372,7 +375,8 @@ export function FieldGroupSection({
   return (
     <div
       className={cn(
-        'border rounded-lg bg-white dark:bg-slate-900 overflow-hidden',
+        // Nothing here hides what leaves the box: the menu of the last field hangs out of it.
+        'border rounded-lg bg-white dark:bg-slate-900',
         (unsatisfiedCount ?? 0) > 0 ? 'border-amber-200 dark:border-amber-900' : 'border-default dark:border-slate-700',
       )}
     >
@@ -522,7 +526,7 @@ export function FieldCard({
       )}
     >
       <div className="mb-1.5 flex items-baseline justify-between gap-3 flex-wrap">
-        <label className="text-md font-medium text-slate-900 dark:text-slate-100">
+        <label className={cn('text-md font-medium text-slate-900 dark:text-slate-100', wizard.words)}>
           {field.label}
           {(viewMode === 'base'
             ? field.requiredFor.length > 0
@@ -586,7 +590,7 @@ export function FieldCard({
             onClick={onAIGenerate}
             loading={aiBusy}
             icon={!aiBusy ? <Sparkles className="w-3 h-3" /> : undefined}
-            className="!h-6 !px-2 !text-sm !text-blue-700 dark:text-blue-300 !border-blue-200 dark:border-blue-900 hover:!bg-blue-50 dark:bg-blue-950/40"
+            className="!h-6 !px-2 !text-sm"
             title={`Generate ${field.label} with AI for the first selected channel`}
           >
             AI generate
@@ -598,7 +602,7 @@ export function FieldCard({
         <FieldInput field={field} value={baseValue} onChange={onBaseChange} />
       ) : (
         <div className="flex items-center gap-2">
-          <div className="flex-1">
+          <div className={cn('flex-1', wizard.pick)}>
             <FieldInput
               field={field}
               value={channelOverrideValue}
@@ -678,7 +682,7 @@ export function FieldCard({
             ) : (
               <ChevronRight className="w-3 h-3" />
             )}
-            Override per channel
+            <span className={wizard.whole}>Override per channel</span>
             {overrideCount > 0 && (
               <span className="text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 px-1 py-0.5 rounded">
                 {overrideCount}
@@ -699,10 +703,11 @@ export function FieldCard({
                     key={channelKey}
                     className={cn(
                       'flex items-center gap-2',
+                      wizard.perPlace,
                       isUnsatisfied && 'bg-amber-50/40 -mx-2 px-2 rounded',
                     )}
                   >
-                    <span className="text-sm font-mono text-slate-600 dark:text-slate-400 w-24 flex-shrink-0">
+                    <span className={cn('text-sm font-mono text-slate-600 dark:text-slate-400', wizard.place)}>
                       {channelKey}
                     </span>
                     <FieldInput
@@ -761,19 +766,19 @@ export function FieldCard({
 
       {showVariantSection && (
         <div className="mt-3 border-t border-subtle dark:border-slate-800 pt-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className={cn('flex items-center justify-between gap-2', wizard.wrap)}>
             <button
               type="button"
               onClick={onToggleVariants}
               aria-expanded={variantsExpanded}
-              className="text-base text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 inline-flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded"
+              className={cn('text-base text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 inline-flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 rounded', wizard.wrap)}
             >
               {variantsExpanded ? (
                 <ChevronDown className="w-3 h-3" />
               ) : (
                 <ChevronRight className="w-3 h-3" />
               )}
-              Override per variation
+              <span className={wizard.whole}>Override per variation</span>
               {variantOverrideCount > 0 && (
                 <span className="text-xs font-medium text-purple-700 bg-purple-50 px-1 py-0.5 rounded">
                   {variantOverrideCount} of {variations.length}
@@ -781,13 +786,13 @@ export function FieldCard({
               )}
               {!field.variantEligible ? (
                 <span
-                  className="text-xs uppercase tracking-wide font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-1 py-0.5 rounded"
+                  className={cn('text-xs uppercase tracking-wide font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-1 py-0.5 rounded', wizard.whole)}
                   title="Amazon rejects per-variant values on this field. Override at your own risk — Shopify and other channels may accept it."
                 >
                   not Amazon-eligible
                 </span>
               ) : (
-                <span className="text-xs text-tertiary dark:text-slate-500 italic">
+                <span className={cn('text-xs text-tertiary dark:text-slate-500 italic', wizard.whole)}>
                   (variant-eligible)
                 </span>
               )}
@@ -852,9 +857,9 @@ export function FieldCard({
                   )
                   .map((other) => other.id)
                 return (
-                  <div key={v.id} className="flex items-center gap-2">
+                  <div key={v.id} className={cn('flex items-center gap-2', wizard.perPlace)}>
                     <div className="w-32 flex-shrink-0 min-w-0">
-                      <div className="font-mono text-sm text-slate-700 dark:text-slate-300 truncate">
+                      <div className="font-mono text-sm text-slate-700 dark:text-slate-300 truncate" title={v.sku}>
                         {v.sku}
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -864,7 +869,7 @@ export function FieldCard({
                       </div>
                     </div>
                     <div className="flex-1 flex items-center gap-1">
-                      <div className="flex-1">
+                      <div className={cn('flex-1', wizard.pick)}>
                         <FieldInput
                           field={field}
                           value={value}
@@ -943,17 +948,7 @@ export function FieldInput({
     }
     return (
       <div className="flex items-center gap-2">
-        <input
-          type="number"
-          step="any"
-          value={numVal}
-          placeholder={placeholder ?? '0'}
-          onChange={(e) => emit(e.target.value, unitVal)}
-          className={cn(
-            'flex-1 px-2 text-md border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500',
-            compact ? 'h-7' : 'h-8',
-          )}
-        />
+        <TypedNumberInput value={String(numVal)} placeholder={placeholder ?? '0'} onChange={(v) => emit(v, unitVal)} />
         {field.unitOptions && field.unitOptions.length > 0 ? (
           <Listbox
             options={field.unitOptions.map((u) => ({ value: u, label: u }))}
@@ -1058,7 +1053,7 @@ export function FieldInput({
                 }
                 onChange(next.length === 0 ? '' : JSON.stringify(next))
               }}
-              className="flex-1 px-2 py-1 text-md border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className={cn('flex-1 px-2 py-1 text-md border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500', wizard.pick)}
             />
             {field.maxLength && (
               <span className="text-xs font-mono text-tertiary dark:text-slate-500 mt-2 tabular-nums w-12 text-right flex-shrink-0">
@@ -1074,23 +1069,7 @@ export function FieldInput({
   if (field.kind === 'number') {
     const v = value === undefined ? '' : String(value)
     return (
-      <input
-        type="number"
-        value={v}
-        placeholder={placeholder}
-        onChange={(e) => {
-          const raw = e.target.value
-          if (raw === '') onChange('')
-          else {
-            const n = Number(raw)
-            if (!Number.isNaN(n)) onChange(n)
-          }
-        }}
-        className={cn(
-          'w-full px-2 text-md border border-default dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500',
-          compact ? 'h-7' : 'h-8',
-        )}
-      />
+      <TypedNumberInput money={isMoneyColumn({ key: field.id, kind: 'number' })} value={v} placeholder={placeholder} onChange={(raw) => onChange(raw === '' ? '' : Number(raw))} />
     )
   }
 
@@ -1405,8 +1384,8 @@ export function OverrideMenu({
                     className="w-full text-left px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
                   >
                     <span className="font-mono text-sm">{k}</span>
-                    <span className="block text-xs text-slate-500 dark:text-slate-400 truncate">
-                      {String(otherValues[k]).slice(0, 40)}
+                    <span className={cn('block text-xs text-slate-500 dark:text-slate-400 truncate', wizard.menuValue)} title={String(otherValues[k])}>
+                      {String(otherValues[k])}
                     </span>
                   </button>
                 ))}

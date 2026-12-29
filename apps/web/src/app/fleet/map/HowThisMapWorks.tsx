@@ -18,7 +18,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, ChevronDown, ChevronUp } from 'lucide-react'
-import { Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 import { DEFINITIONS } from './definitions'
 import { CHIPS } from './lib'
 

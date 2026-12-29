@@ -1,11 +1,8 @@
-import { redirect } from 'next/navigation'
+/** The settings of the ads have one home now: Ads settings. */
+import { movedTo, type OldQuery } from '../_shared/movedTo'
 
-/**
- * AM-29 — the advertising settings live at /settings/advertising (connections and their read/write state). This
- * route was a "This page is not built yet." stub the ads rail opened; it now redirects there, as the old console's
- * Settings already did, so a bookmark still lands on the real page.
- */
 export const dynamic = 'force-dynamic'
-export default function Page() {
-  redirect('/settings/advertising')
+
+export default async function Page({ searchParams }: { searchParams: OldQuery }) {
+  return movedTo('/marketing/ads/settings', searchParams)
 }

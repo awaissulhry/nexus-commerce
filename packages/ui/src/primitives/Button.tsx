@@ -1,5 +1,6 @@
 import { cloneElement, forwardRef, isValidElement } from 'react'
 import type { ButtonHTMLAttributes, MouseEvent, ReactElement, ReactNode } from 'react'
+import { PressButton } from './PressButton'
 import type { Tone } from './tone'
 import { Tooltip } from './Tooltip'
 
@@ -139,18 +140,15 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     .filter(Boolean)
     .join(' ')
   if (heldReason) {
+    if (!(asChild && isValidElement(children))) return <PressButton ref={ref} heldReason={heldReason} className={cls} {...rest}>{children}</PressButton>
     // Held: focusable, announced with its reason, and inert to a click (a link child does not navigate).
     const held = { ...rest }
     delete held.onClick
     delete held.disabled
     const stop = (e: MouseEvent<HTMLElement>) => e.preventDefault()
     const heldProps = { ...held, 'aria-disabled': true as const, 'aria-description': heldReason, onClick: stop }
-    const control = asChild && isValidElement(children)
-      ? cloneElement(children as ReactElement<{ className?: string }>, {
-          ...heldProps,
-          className: [cls, (children as ReactElement<{ className?: string }>).props.className].filter(Boolean).join(' '),
-        })
-      : <button ref={ref} type="button" className={cls} {...heldProps}>{children}</button>
+    const child = children as ReactElement<{ className?: string }>
+    const control = cloneElement(child, { ...heldProps, className: [cls, child.props.className].filter(Boolean).join(' ') })
     return <Tooltip label={heldReason} portal>{control}</Tooltip>
   }
   if (asChild && isValidElement(children)) {
@@ -161,8 +159,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     })
   }
   return (
-    <button ref={ref} type={type} className={cls} {...rest}>
+    <PressButton ref={ref} type={type} className={cls} {...rest}>
       {children}
-    </button>
+    </PressButton>
   )
 })

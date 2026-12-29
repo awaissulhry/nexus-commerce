@@ -5,7 +5,8 @@
  * Nothing is sent and nothing is written. A rule that is off still shows, but never sends. "Queue these N…" asks first,
  * then adds the orders to the queue (`POST /api/review-rules/:id/run`) as the scheduler would: each on its "First try"
  * day, the rule's "How was it?" check first, only the orders this rule decides; an order a running timing test covers
- * goes to its group, and its holdout is recorded as not asked (PR J).
+ * goes to its group, and its holdout is recorded as not asked (PR J). The number is what goes out: the server counts it with
+ * the plan that the queue then does.
  * Several ticked rules show one after another.
  */
 import { useCallback, useEffect, useState } from 'react'
@@ -14,6 +15,7 @@ import { Button, Skeleton } from '@/design-system/primitives'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { reviewsSend } from '../../../_lib/reviewsFetch'
 import { channelMarketWords } from '../../../_lib/reviewWords'
+import { leftOutWords, type LeftOut } from './rulesModel'
 import s from './rules.module.css'
 
 export interface DryRunSample {
@@ -29,7 +31,10 @@ export interface DryRun {
   rule: { id: string; name: string }
   /** Why this rule asks nobody (an eBay rule: eBay asks its buyers itself); null otherwise. */
   held?: string | null
+  /** The orders that would be asked now: the number on "Queue these". */
   matchCount: number
+  /** Orders the rule matches and that are not asked: a more specific rule decides, a timing test holds out, the sender would stop. */
+  leftOut?: LeftOut
   sample: DryRunSample[]
 }
 
@@ -79,7 +84,7 @@ export function TestRunModal({ rules, onClose, canManage }: TestRunModalProps) {
       title: `Queue ${matches} ${matches === 1 ? 'order' : 'orders'} for “${rule.name}”?`,
       confirmLabel: `Queue ${matches}`,
       consequences: [
-        `Adds up to ${matches} ${matches === 1 ? 'order' : 'orders'} to the queue, each on its “First try” day (a day already past goes at the next send hour)`,
+        `Adds ${matches} ${matches === 1 ? 'order' : 'orders'} to the queue, each on its “First try” day (a day already past goes at the next send hour)`,
         'Where the rule asks “How was it?” and Nexus has the buyer’s e-mail, that email goes first — never on Amazon: Amazon gives Nexus no buyer e-mail',
         'They go out with the sender (every hour), unless sending is paused',
         'Left out: orders that already have a request (one per order) and orders a more specific rule decides',
@@ -120,7 +125,7 @@ export function TestRunModal({ rules, onClose, canManage }: TestRunModalProps) {
                 ) : (
                   <>
                     <p className={s.bigNumber}>
-                      <strong>{data.matchCount.toLocaleString('en-IE')}</strong> {data.matchCount === 1 ? 'order matches' : 'orders match'} this rule today
+                      <strong>{data.matchCount.toLocaleString('en-IE')}</strong> {data.matchCount === 1 ? 'order' : 'orders'} would be asked today
                     </p>
                     {shown.length > 0 && (
                       <SummaryTable
@@ -131,6 +136,7 @@ export function TestRunModal({ rules, onClose, canManage }: TestRunModalProps) {
                     )}
                     <p className={s.muted}>
                       {data.matchCount > shown.length ? `Showing ${shown.length} of ${data.matchCount}. ` : ''}
+                      {leftOutWords(data.leftOut)}
                       Times are the buyer’s local time. Orders that already have a request, or that the rule skips, do not count.
                       {rule.isActive ? '' : ' This rule is off: it never sends on its own.'}
                     </p>

@@ -8,14 +8,20 @@
 .section { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; scroll-margin-top: 120px; }
 .sectionHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-12); }
 .sectionTitle { margin: 0; font-size: var(--nds-font-size-lg); font-weight: 650; }
-.twoCol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 34%); gap: var(--nds-space-12); align-items: start; }
+/* Two cards beside each other while both have room. The room decides, not the window: with the side menu open the same screen
+   has 220 px less, and then the second one goes below as a whole. */
+.twoCol { display: flex; flex-wrap: wrap; gap: var(--nds-space-12); align-items: flex-start; }
+.twoCol > * { flex: 1 1 300px; min-width: 0; }
+.twoCol > :first-child { flex: 2 1 700px; }
 .side { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
 .card { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-12) var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); min-width: 0; }
 .cardTitle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); margin: 0; font-size: var(--nds-font-size-md); font-weight: 650; }
 .cardHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--nds-space-8); }
 .cardActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--nds-space-8); margin-top: var(--nds-space-6); }
 .headerEnd { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); }
-.filterRow { display: flex; align-items: center; min-width: 0; padding: 0 var(--nds-space-12) var(--nds-space-10); }
+.filterRow { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; padding: 0 var(--nds-space-12) var(--nds-space-10); }
+/* The order stands beside the filters: in the count it pushed "Export CSV" out of the card on a screen of 1280. */
+.order { flex: none; margin-inline-start: auto; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .emptyCentre { display: flex; align-items: center; justify-content: center; min-height: 220px; padding: var(--nds-space-24); }
 .note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .sub { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); font-weight: 400; }
@@ -50,6 +56,8 @@
 .plainList li { display: flex; flex-direction: column; gap: 2px; padding: var(--nds-space-8) 0; border-top: 1px solid var(--nds-border); }
 .plainList li:first-child { border-top: 0; }
 .listNums { font-variant-numeric: tabular-nums; }
+/* A SKU goes to the next line as a whole: a phone broke it at its hyphens. */
+.whole { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 
 /* ── Phone (S10P) ── */
 .viewPick { display: flex; flex-direction: column; gap: 4px; }
@@ -57,9 +65,6 @@
 .phoneMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .phoneTiles :global(.nds-metrics) { grid-template-columns: 1fr 1fr; }
 
-@media (max-width: 1100px) {
-  .twoCol { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 600px) {
   .factsGrid { grid-template-columns: 1fr; }
   .turnGrid { height: auto; }

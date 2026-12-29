@@ -54,6 +54,7 @@ vi.mock('../pim/readiness-index.service.js', async () => (await import('../../te
 import { __stepUpTest } from '../../lib/auth/step-up.js'
 import { __test as cryptoTest } from '../../lib/crypto.js'
 import { commitScheduledApproval, scheduleApproval, UNDO_WINDOW_MS } from '../agent-fleet/approval-inbox.service.js'
+import { queueDetail } from '../agent-fleet/approval-queue.service.js'
 import type { McpPrincipal } from '../mcp/mcp-auth.js'
 import { runToolForClaude } from '../mcp/mcp-tool-call.js'
 import { getTool } from './tool-registry.js'
@@ -887,6 +888,69 @@ describe('NA — "Claude\'s changes need no approval": every change Claude asks 
       })
       expect(await approvalOf(answer.approvalId)).toMatchObject({ status: 'pending', decisionVia: null })
       expect(await skuOf(product.id)).toBe(product.sku)
+    })
+  })
+
+  describe('an order that a person must look at first (person-locks.ts askedOrders)', () => {
+    const WHY = 'The buyer wants size 43, not 42'
+    let made = 0
+    /** An order of its own; `wants`: the buyer asks for 43 in a chat that nobody answered. */
+    const order = (wants = false) => inside(async () => {
+      await db().product.upsert({ where: { id: 'ask-42' }, create: { id: 'ask-42', sku: 'ask-42', name: 'Stivale 42', basePrice: '1', variantAttributes: { Taglia: '42' } } as never, update: {} })
+      const number = `ASK-${++made}`
+      const { id } = await db().order.create({
+        data: { channel: 'MANUAL', channelOrderId: number, status: 'PROCESSING', totalPrice: '10', currencyCode: 'EUR', customerName: 'Marco Prova', customerEmail: `${number}@example.test`, shippingAddress: {}, items: { create: [{ sku: 'ask-42', productId: 'ask-42', quantity: 1, price: '10' }] } } as never,
+      })
+      const write = () => inside(() => db().buyerThread.create({ data: { channel: 'MANUAL', threadKey: `order:${id}`, orderId: id, state: 'TO_ANSWER', topic: 'SIZE', sizeAnswer: { kind: 'OTHER', size: '43', by: 'RULE' }, lastInAt: new Date() } as never }))
+      if (wants) await write()
+      return { id, number, write }
+    })
+    const LOOK = (number: string) => new RegExp(`${number}: ${WHY}; a person approves it in Nexus$`)
+
+    it('🔴 the switch on: the order stays out of a request for many; taken along by name, or alone, the request waits for a person who reads why', async () => {
+      await switchTo(true)
+      const [free, asks] = [await order(), await order(true)]
+      const many = await call('create-shipments', { orderIds: [free.id, asks.id] })
+      expect(many.answer).toMatchObject({ status: 'runs_by_rule', preview: { create: [{ orderId: free.id }], leftOut: [{ orderId: asks.id, order: asks.number, why: WHY }] } })
+      const named = await call('create-shipments', { orderIds: [free.id, asks.id], takeAlong: [asks.id] })
+      expect(named.answer).toMatchObject({ status: 'waiting_for_approval', trust: { level: 'ask', why: expect.stringMatching(LOOK(asks.number)) }, preview: { askFirst: [{ order: asks.number, why: WHY }] } })
+      // What the person reads on the Approvals page, before every other line; never approved together with others.
+      const card = await inside(() => queueDetail(named.answer.approvalId, { ...claude(), via: 'app' }))
+      expect(card).toMatchObject({ changes: [{ label: `Look first · ${asks.number}`, from: null, to: WHY }], bulkApprovable: false, bulkBlockedWhy: expect.stringContaining('a person must look at first') })
+      const one = await call('cancel-order', { orderId: asks.id, reason: 'out of stock' })
+      expect(one.answer).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringMatching(LOOK(asks.number)) } })
+      // A plan waits whole, names its step, and says it in its own line.
+      const plan = await call('submit-change-plan', { title: 'Ship', steps: [{ tool: 'create-shipments', args: { orderIds: [asks.id], takeAlong: [asks.id] } }] })
+      expect(plan.answer).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringMatching(/^step 1 \(create-shipments\) waits for a person/) }, plan: { summary: expect.stringMatching(`^Look first: step 1, ${asks.number}: ${WHY}\\. 1 change`) } })
+      for (const out of [named, one, plan]) expect(await approvalOf(out.answer.approvalId)).toMatchObject({ status: 'pending', decisionVia: null })
+      // A hold only stops the parcel, and a note leaves it as it is: the reason is said, and the switch decides as always.
+      const note = await call('update-order', { orderId: asks.id, note: 'Called the buyer' })
+      expect(note.answer).toMatchObject({ status: 'runs_by_rule', preview: { aboutOrders: [{ order: asks.number, why: WHY }] } })
+    })
+
+    it('🔴 the rule (auto) leaves it to a person too; at confirm, the line that the code is bound to says why', async () => {
+      const [free, asks] = [await order(), await order(true)]
+      await setLevel('create-shipments', 'auto')
+      expect((await call('create-shipments', { orderIds: [free.id, asks.id] })).answer.status).toBe('runs_by_rule')
+      const named = await call('create-shipments', { orderIds: [asks.id], takeAlong: [asks.id] })
+      expect(named.answer).toMatchObject({ status: 'waiting_for_approval', trust: { level: 'auto', why: expect.stringMatching(LOOK(asks.number)) } })
+      await setLevel('create-shipments', 'confirm')
+      const confirm = await call('create-shipments', { orderIds: [asks.id], takeAlong: [asks.id] })
+      expect((await approvalOf(confirm.answer.approvalId)).summary).toMatch(new RegExp(`^Look first: ${asks.number}: ${WHY}\\. `))
+    })
+
+    it('🔴 the buyer writes inside the window: nothing runs', async () => {
+      await switchTo(true)
+      const [many, one] = [await order(), await order()]
+      const make = await call('create-shipments', { orderIds: [many.id] })
+      const cancel = await call('cancel-order', { orderId: one.id, reason: 'out of stock' })
+      for (const out of [make, cancel]) expect(out.answer.status).toBe('runs_by_rule')
+      await many.write()
+      await one.write()
+      expect(await windowCloses(make.answer.approvalId)).toMatchObject({ ok: false, error: expect.stringContaining(`A person must look first: ${many.number}: ${WHY}`) })
+      expect(await windowCloses(cancel.answer.approvalId)).toMatchObject({ ok: false, error: expect.stringContaining(`since you approved it, a person must look first: ${one.number}: ${WHY}`) })
+      expect(await inside(() => db().shipment.count({ where: { orderId: many.id } }))).toBe(0)
+      expect(await inside(() => db().order.findUniqueOrThrow({ where: { id: one.id }, select: { status: true } }))).toEqual({ status: 'PROCESSING' })
     })
   })
 

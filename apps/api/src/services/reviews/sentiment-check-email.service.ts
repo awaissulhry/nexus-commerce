@@ -1,9 +1,9 @@
 /**
  * RV.6.3 / RV.9.3 — "How was it?" sentiment check email.
  *
- * Pre-Solicitations diversion email: two big buttons. Happy → thank-you
- * page (fires Amazon Solicitations or our own review request
- * downstream). Unhappy → short feedback form that emails support.
+ * Two big buttons. Happy → a thank-you page; unhappy → "What went wrong?", which
+ * becomes a chat in Messages. BOTH pages carry the same link to a public review
+ * (the Owner, 24 December 2026): never only the happy buyers are asked.
  *
  * Localized per Amazon marketplace — IT/DE/FR/ES (Xavia's active EU
  * markets) — with English secondary block for buyers in mixed-locale
@@ -12,8 +12,10 @@
  * Gated by NEXUS_ENABLE_OUTBOUND_EMAILS + RESEND_API_KEY.
  */
 
+import { scopePublicToken } from '../../lib/workspace-public-links.js'
 import { sendEmail } from '../email/transport.js'
 import { requireBusinessIdentity, resolveBusinessIdentity, type BusinessIdentity } from '../business-identity.service.js'
+import { firstNameOf } from '../messages/automation/rule-text.js'
 import { isEmailSuppressed, unsubscribeTokenFor } from './email-suppression.service.js'
 
 export type SentimentEmailLocale = 'it' | 'de' | 'fr' | 'es' | 'en'
@@ -24,16 +26,13 @@ export interface SentimentEmailContext {
   productName: string | null
   /** Token-based URL — both /r/{token}/positive and /r/{token}/negative. */
   baseUrl: string
+  /** As the buyer knows it (orders/number-for-buyer.ts). */
   channelOrderId: string | null
   /** Resolved customer locale; defaults to 'it' (Xavia primary). */
   locale?: SentimentEmailLocale
 }
 
-/**
- * Map an Amazon marketplace code (or eBay site) to a sentiment-email
- * locale. Unknown markets fall back to Italian (Xavia primary). Kept
- * narrow on purpose — only the markets Xavia actually sells in.
- */
+/** The language a REPLY to a review is written in, by market (review-reply.service.ts); a mail takes the order's (outside/buyer-language.ts). */
 export function resolveLocaleForMarketplace(
   marketplace: string | null | undefined,
 ): SentimentEmailLocale {
@@ -67,97 +66,91 @@ interface LocaleCopy {
 const COPY: Record<SentimentEmailLocale, LocaleCopy> = {
   it: {
     htmlLang: 'it',
-    subject: 'Come è andata? — Xavia',
-    greeting: (n) => (n ? `Ciao ${n},` : 'Ciao motociclista,'),
-    body: "Speriamo che {product} sia all'altezza delle aspettative. La tua opinione conta — ci aiuta a migliorare e aiuta altri motociclisti a scegliere bene.",
-    productFallback: 'la tua attrezzatura',
-    ctaPositive: '😊 Adoro',
+    subject: 'È tutto a posto? — Xavia',
+    greeting: (n) => (n ? `Buongiorno ${n},` : 'Buongiorno,'),
+    body: 'speriamo che {product} sia come se lo aspettava. La sua opinione conta: ci aiuta a migliorare e aiuta altri motociclisti a scegliere bene.',
+    productFallback: 'il suo acquisto',
+    ctaPositive: '😊 Va tutto bene',
     ctaNegative: '😕 Qualcosa non va',
     orderLabel: 'Ordine',
     enHint: {
-      positive: "we'll send a short review invitation",
+      positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
-    footer: "Xavia — abbigliamento moto Made in Italy.\nQuesta è un'email automatica. Non rispondere — usa i pulsanti sopra.",
-    textPrompt: "Come è andata con {product}?",
+    footer: 'Xavia — abbigliamento moto.\nQuesta è un’e-mail automatica: non risponda, usi i pulsanti qui sopra.',
+    textPrompt: 'Va tutto bene con {product}?',
   },
   de: {
     htmlLang: 'de',
-    subject: 'Wie war es? — Xavia',
-    greeting: (n) => (n ? `Hallo ${n},` : 'Hallo Biker,'),
-    body: 'Wir hoffen, dass {product} Deinen Erwartungen entspricht. Deine Meinung zählt — sie hilft uns, besser zu werden, und anderen Bikern bei der Wahl.',
-    productFallback: 'Deine Ausrüstung',
-    ctaPositive: '😊 Top',
+    subject: 'Ist alles in Ordnung? — Xavia',
+    greeting: (n) => (n ? `Guten Tag ${n},` : 'Guten Tag,'),
+    body: 'wir hoffen, dass {product} Ihren Erwartungen entspricht. Ihre Meinung zählt: Sie hilft uns, besser zu werden, und anderen Motorradfahrern bei der Wahl.',
+    productFallback: 'Ihre Bestellung',
+    ctaPositive: '😊 Alles gut',
     ctaNegative: '😕 Etwas stimmt nicht',
     orderLabel: 'Bestellung',
     enHint: {
-      positive: "we'll send a short review invitation",
+      positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
-    footer: 'Xavia — italienische Motorradausrüstung.\nDies ist eine automatisch versendete E-Mail. Bitte nicht antworten — nutze die Buttons oben.',
-    textPrompt: 'Wie war es mit {product}?',
+    footer: 'Xavia — Motorradbekleidung.\nDiese E-Mail wurde automatisch gesendet. Bitte antworten Sie nicht darauf, sondern nutzen Sie die Schaltflächen oben.',
+    textPrompt: 'Ist mit {product} alles in Ordnung?',
   },
   fr: {
     htmlLang: 'fr',
-    subject: 'Comment ça s\'est passé ? — Xavia',
-    greeting: (n) => (n ? `Salut ${n},` : 'Salut motard,'),
-    body: "Nous espérons que {product} est à la hauteur de tes attentes. Ton avis compte — il nous aide à nous améliorer et aide d'autres motards à bien choisir.",
-    productFallback: 'ton équipement',
-    ctaPositive: '😊 J\'adore',
+    subject: 'Est-ce que tout va bien ? — Xavia',
+    greeting: (n) => (n ? `Bonjour ${n},` : 'Bonjour,'),
+    body: 'Nous espérons que {product} répond à vos attentes. Votre avis compte : il nous aide à nous améliorer et aide d’autres motards à bien choisir.',
+    productFallback: 'votre commande',
+    ctaPositive: '😊 Tout va bien',
     ctaNegative: '😕 Un souci',
     orderLabel: 'Commande',
     enHint: {
-      positive: "we'll send a short review invitation",
+      positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
-    footer: "Xavia — équipement moto italien.\nCeci est un e-mail automatique. Ne pas répondre — utilise les boutons ci-dessus.",
-    textPrompt: "Comment s'est passé {product} ?",
+    footer: 'Xavia — équipement moto.\nCet e-mail est automatique : merci de ne pas y répondre et d’utiliser les boutons ci-dessus.',
+    textPrompt: 'Est-ce que tout va bien avec {product} ?',
   },
   es: {
     htmlLang: 'es',
-    subject: '¿Qué tal fue? — Xavia',
-    greeting: (n) => (n ? `Hola ${n},` : 'Hola motero,'),
-    body: 'Esperamos que {product} esté a la altura. Tu opinión cuenta — nos ayuda a mejorar y ayuda a otros moteros a elegir bien.',
-    productFallback: 'tu equipamiento',
-    ctaPositive: '😊 Me encanta',
+    subject: '¿Está todo bien? — Xavia',
+    greeting: (n) => (n ? `Hola ${n}:` : 'Hola:'),
+    body: 'Esperamos que {product} sea lo que usted esperaba. Su opinión cuenta: nos ayuda a mejorar y ayuda a otros motoristas a elegir bien.',
+    productFallback: 'su pedido',
+    ctaPositive: '😊 Todo bien',
     ctaNegative: '😕 Algo va mal',
     orderLabel: 'Pedido',
     enHint: {
-      positive: "we'll send a short review invitation",
+      positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
-    footer: 'Xavia — equipamiento moto italiano.\nEste es un correo automático. No respondas — usa los botones de arriba.',
-    textPrompt: '¿Qué tal con {product}?',
+    footer: 'Xavia — ropa de moto.\nEste correo es automático: no responda, use los botones de arriba.',
+    textPrompt: '¿Está todo bien con {product}?',
   },
   en: {
     htmlLang: 'en',
     subject: 'How was it? — Xavia',
-    greeting: (n) => (n ? `Hi ${n},` : 'Hi rider,'),
-    body: 'We hope {product} is everything you needed. Your opinion helps us improve and helps other riders choose well.',
-    productFallback: 'your gear',
-    ctaPositive: '😊 Love it',
+    greeting: (n) => (n ? `Hello ${n},` : 'Hello,'),
+    body: 'We hope {product} is what you expected. Your opinion helps us improve and helps other riders choose well.',
+    productFallback: 'your order',
+    ctaPositive: '😊 All is well',
     ctaNegative: '😕 Something\'s wrong',
     orderLabel: 'Order',
     enHint: {
-      positive: "we'll send a short review invitation",
+      positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
-    footer: 'Xavia — Italian motorcycle gear.\nThis is an automated email. Don\'t reply — use the buttons above.',
+    footer: 'Xavia — motorcycle gear.\nThis is an automatic e-mail: please do not reply, use the buttons above.',
     textPrompt: 'How was {product}?',
   },
 }
 
-function firstNameOf(fullName: string | null): string | null {
-  if (!fullName) return null
-  const trimmed = fullName.trim().split(/\s+/)[0]
-  return trimmed || null
-}
-
 const UNSUBSCRIBE_LABEL: Record<SentimentEmailLocale, string> = {
-  it: 'Annulla iscrizione',
+  it: 'Annulli l’iscrizione',
   de: 'Abmelden',
   fr: 'Se désinscrire',
-  es: 'Cancelar suscripción',
+  es: 'Darse de baja',
   en: 'Unsubscribe',
 }
 
@@ -174,18 +167,19 @@ function footerFor(copy: LocaleCopy, identity: BusinessIdentity): string {
 function buildHtml(ctx: SentimentEmailContext, identity: BusinessIdentity): string {
   const locale = ctx.locale ?? 'it'
   const copy = COPY[locale]
-  const positiveUrl = `${ctx.baseUrl}/positive`
-  const negativeUrl = `${ctx.baseUrl}/negative`
+  // The page behind the button speaks the language of this mail.
+  const positiveUrl = `${ctx.baseUrl}/positive?lang=${locale}`
+  const negativeUrl = `${ctx.baseUrl}/negative?lang=${locale}`
   const webBase = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
-  const unsubUrl = `${webBase}/api/email/unsubscribe?token=${unsubscribeTokenFor(ctx.to)}&channel=review-sentiment-check`
+  const unsubUrl = `${webBase}/api/email/unsubscribe?token=${unsubscribeTokenFor(ctx.to)}&channel=review-sentiment-check&lang=${locale}`
   const productStrong = ctx.productName
     ? `<strong>${escapeHtml(ctx.productName)}</strong>`
     : copy.productFallback
-  const productEn = ctx.productName ? `<strong>${escapeHtml(ctx.productName)}</strong>` : 'your gear'
+  const productEn = ctx.productName ? `<strong>${escapeHtml(ctx.productName)}</strong>` : 'your order'
   const greeting = copy.greeting(firstNameOf(ctx.customerName))
   const greetingEn = COPY.en.greeting(firstNameOf(ctx.customerName))
   const orderRef = ctx.channelOrderId
-    ? `<span style="color:#888">${copy.orderLabel} #${escapeHtml(ctx.channelOrderId)}</span>`
+    ? `<span style="color:#888">${copy.orderLabel} ${ctx.channelOrderId.startsWith('#') ? '' : '#'}${escapeHtml(ctx.channelOrderId)}</span>`
     : ''
   const bodyHtml = copy.body.replace('{product}', productStrong)
   const showEnSecondary = locale !== 'en'
@@ -200,7 +194,7 @@ function buildHtml(ctx: SentimentEmailContext, identity: BusinessIdentity): stri
 <body style="margin:0;padding:0;background:#f5f5f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1a1a1a;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f5f5f5;">
     <tr><td align="center" style="padding:24px 12px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:100%;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:100%;max-width:560px;overflow-wrap:anywhere;word-break:break-word;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.05);">
 
         <tr><td style="padding:32px 32px 8px;text-align:center;border-bottom:3px solid #c62828;">
           <h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:0.05em;color:#c62828;">${escapeHtml(identity.brandMark)}</h1>
@@ -220,14 +214,14 @@ function buildHtml(ctx: SentimentEmailContext, identity: BusinessIdentity): stri
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="${positiveUrl}" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="${positiveUrl}" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   ${escapeHtml(copy.ctaPositive)}
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="${negativeUrl}" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="${negativeUrl}" style="display:block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   ${escapeHtml(copy.ctaNegative)}
                 </a>
               </td>
@@ -266,11 +260,12 @@ function buildHtml(ctx: SentimentEmailContext, identity: BusinessIdentity): stri
 function buildText(ctx: SentimentEmailContext, identity: BusinessIdentity): string {
   const locale = ctx.locale ?? 'it'
   const copy = COPY[locale]
-  const positiveUrl = `${ctx.baseUrl}/positive`
-  const negativeUrl = `${ctx.baseUrl}/negative`
+  // The page behind the button speaks the language of this mail.
+  const positiveUrl = `${ctx.baseUrl}/positive?lang=${locale}`
+  const negativeUrl = `${ctx.baseUrl}/negative?lang=${locale}`
   const product = ctx.productName ?? copy.productFallback
   const webBase = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
-  const unsubUrl = `${webBase}/api/email/unsubscribe?token=${unsubscribeTokenFor(ctx.to)}&channel=review-sentiment-check`
+  const unsubUrl = `${webBase}/api/email/unsubscribe?token=${unsubscribeTokenFor(ctx.to)}&channel=review-sentiment-check&lang=${locale}`
   const lines = [
     copy.greeting(firstNameOf(ctx.customerName)),
     '',
@@ -320,7 +315,7 @@ export async function renderSentimentCheckPreview(opts: {
     to: 'preview@xavia.it',
     customerName: opts.customerName ?? 'Test Operator',
     productName: opts.productName ?? (identity.xavia ? 'Casco Xavia Carbon' : 'Test product'),
-    baseUrl: (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '') + '/r/__test__',
+    baseUrl: (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '') + `/r/${scopePublicToken('__test__')}`,
     channelOrderId: 'TEST-PREVIEW',
     locale: opts.locale,
   }, identity)
@@ -357,7 +352,7 @@ export async function sendSentimentCheckEmail(
     text: buildText(ctx, identity),
     tag: 'review-sentiment-check',
     ...(identity.emailFrom ? { from: identity.emailFrom } : {}),
-    headers: buildUnsubscribeHeaders(ctx.to, identity),
+    headers: buildUnsubscribeHeaders(ctx.to, identity, locale),
   })
   return { ok: result.ok, dryRun: result.dryRun, error: result.error }
 }
@@ -367,10 +362,10 @@ export async function sendSentimentCheckEmail(
  * unlock the one-click "Unsubscribe" button in Gmail / Apple Mail. Bare
  * `mailto:` is the legacy fallback for ancient clients.
  */
-function buildUnsubscribeHeaders(to: string, identity: BusinessIdentity): Record<string, string> {
+function buildUnsubscribeHeaders(to: string, identity: BusinessIdentity, locale: SentimentEmailLocale): Record<string, string> {
   const webBase = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
   const token = unsubscribeTokenFor(to)
-  const httpUrl = `${webBase}/api/email/unsubscribe?token=${token}&channel=review-sentiment-check`
+  const httpUrl = `${webBase}/api/email/unsubscribe?token=${token}&channel=review-sentiment-check&lang=${locale}`
   const mailto = `mailto:${identity.unsubscribeEmail}?subject=unsubscribe`
   return {
     'List-Unsubscribe': `<${httpUrl}>, <${mailto}>`,

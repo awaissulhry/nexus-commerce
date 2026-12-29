@@ -12,6 +12,8 @@
  * mounted the answer is "no", so nothing is ever sent past a limit without the person seeing it.
  */
 
+import type { Queued } from '../_parts/stopTime'
+
 export interface OwnLimitLine { limit: string; reason: string }
 
 /** The limits a write waits on, from its answer; null when it does not wait on any. Pure. */
@@ -24,8 +26,10 @@ export function readNeedsConfirmation(status: number, body: unknown): OwnLimitLi
     .map((l) => ({ limit: String(l.limit ?? ''), reason: l.reason }))
 }
 
-/** What the dialog shows: every limit, once, and how many changes wait. */
-export interface SendAnywayAsk { changes: number; limits: OwnLimitLine[] }
+/** Changes of the same press that went already, while this question waits. `stopped` is called when the person stopped them there; `was`: which of them (none named: all). */
+export interface Gone { /** One for each change that can still be stopped. */ queued: Queued[]; /** How many went, also those that nothing can stop. */ n: number; stopped: (was?: (q: Queued) => boolean) => void }
+/** What the dialog shows: every limit, once, how many changes wait, and what went already. */
+export interface SendAnywayAsk { changes: number; limits: OwnLimitLine[]; gone?: Gone[]; /** It is a way back: old values that are past a limit now. Their money, when it is the same one for all. */ back?: { currency: string | null } }
 export type SendAnywayAsker = (ask: SendAnywayAsk) => Promise<boolean>
 
 let asker: SendAnywayAsker | null = null
@@ -34,30 +38,37 @@ export function setSendAnywayAsker(next: SendAnywayAsker | null): void {
   asker = next
 }
 
-let batch: { changes: number; limits: OwnLimitLine[]; waiters: Array<(yes: boolean) => void> } | null = null
+let batch: { changes: number; limits: OwnLimitLine[]; gone: Gone[]; waiters: Array<(yes: boolean) => void> } | null = null
+/** The question that stands. A second one waits for its answer: drawn over the first, it would leave that one without any. */
+let stands: Promise<unknown> = Promise.resolve()
+const inTurn = (ask: SendAnywayAsk): Promise<boolean> => { const said = stands.then(() => (asker ? asker(ask) : false)).catch(() => false); stands = said; return said }
 
 /** Ask once for every write that waits at the same moment. Resolves false without a host. */
-export function askSendAnyway(limits: OwnLimitLine[], changes = 1): Promise<boolean> {
+export function askSendAnyway(limits: OwnLimitLine[], changes = 1, gone?: Gone): Promise<boolean> {
   if (!asker) return Promise.resolve(false)
   return new Promise<boolean>((resolve) => {
     if (!batch) {
-      batch = { changes: 0, limits: [], waiters: [] }
+      batch = { changes: 0, limits: [], gone: [], waiters: [] }
       const open = batch
       // Writes started together answer within a few milliseconds of each other: one dialog for all of them.
       setTimeout(() => {
         batch = null
         const seen = new Set<string>()
         const unique = open.limits.filter((l) => (seen.has(l.reason) ? false : (seen.add(l.reason), true)))
-        const ask = asker
-        void (ask ? ask({ changes: open.changes, limits: unique }) : Promise.resolve(false))
-          .catch(() => false)
-          .then((yes) => { for (const w of open.waiters) w(yes) })
+        void inTurn({ changes: open.changes, limits: unique, ...(open.gone.length ? { gone: open.gone } : {}) }).then((yes) => { for (const w of open.waiters) w(yes) })
       }, 40)
     }
     batch.changes += changes
     batch.limits.push(...limits)
+    if (gone?.n) batch.gone.push(gone)
     batch.waiters.push(resolve)
   })
+}
+
+/** The same question about old values that go back (`askedBack.ts`). `went`: how many of the same press went back already. */
+export function askBackAnyway(limits: readonly OwnLimitLine[], changes: number, currency: string | null, went = 0): Promise<boolean> {
+  if (!asker) return Promise.resolve(false)
+  return inTurn({ changes, limits: [...new Map(limits.map((l) => [l.reason, l])).values()], back: { currency }, ...(went ? { gone: [{ n: went, queued: [], stopped: () => {} }] } : {}) })
 }
 
 /** The body sent again after "Send anyway". Pure. */

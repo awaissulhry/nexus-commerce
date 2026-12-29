@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  deliverAnswer, deliverAsk,
   PRINTED_HELD, SHIP_UNSURE, VOID_MOVED, VOID_UNSURE, bulkShipOutcomes, printedBulkHeld, reprintUrl, reprintWords, settleVoidMarks, shipAnswer, voidCheckedAnswer, voidHeldIds,
   shipLine, shipTrackingLine, shipTrackingWords, stepResultWords, voidAnswer, voidKeepsKey, voidKeyName, voidLine, voidOutcome,
 } from './printedModel'
@@ -140,6 +141,7 @@ describe('Void', () => {
   it('the confirm lines', () => {
     expect(voidLine(row())).toBe('402-1 · Sendcloud GLS Business Parcel 0-2 kg · GLS1')
     expect(shipLine(row())).toBe('402-1 · XAVIA-GLV-RED-S × 1')
+    expect(shipLine(row({ askFirst: 'Check this buyer before you ship' })), 'ticked by hand: the question says why once more').toBe('402-1 · XAVIA-GLV-RED-S × 1 · Check this buyer before you ship')
   })
 })
 
@@ -150,13 +152,14 @@ describe('Reprint', () => {
     expect(reprintUrl(null, null)).toBeNull()
   })
   it('honest about blocked tabs and unreadable labels; never says a label is bought', () => {
-    expect(reprintWords(3, 3, 0)).toEqual({ tone: 'success', title: '3 labels opened', desc: 'One tab each. One merged PDF is coming later.' })
-    expect(reprintWords(3, 1, 1)).toEqual({ tone: 'warning', title: '1 of 3 labels opened', desc: 'The browser blocked 1 tab: allow pop-ups for Nexus and press Reprint again. 1 label could not be read: open its order. No new label is bought.' })
+    expect(reprintWords(3, 3, 0)).toEqual({ tone: 'success', title: '3 labels opened', desc: 'All in one PDF. No new label is bought.' })
+    expect(reprintWords(3, 0, 1)).toEqual({ tone: 'warning', title: '0 of 3 labels opened', desc: 'The browser blocked the new tab: allow pop-ups for Nexus and press Reprint again. 1 label could not be read: open its order. No new label is bought.' })
+    expect(reprintWords(3, 2, 1)).toEqual({ tone: 'warning', title: '2 of 3 labels opened', desc: '1 label could not be read: open its order. No new label is bought.' })
   })
 })
 
 describe('Held reasons on Label printed', () => {
-  it('Hold and Move to trash: void the label first; Mark delivered: Coming later', () => {
+  it('Hold and Move to trash: void the label first', () => {
     expect(PRINTED_HELD.hold).toBe('A parcel with a label cannot be held. Void the label first.')
     expect(PRINTED_HELD.trash).toBe('A parcel with a label never goes to the trash. Void the label first.')
   })
@@ -214,5 +217,22 @@ describe('A void with no known outcome (kept marks, settleVoidMarks)', () => {
     const reused = bulkShipOutcomes(rows, 422, { error: 'x' }, 'reused')
     expect(reused.map((o) => o.kind)).toEqual(['refused', 'refused'])
     expect(reused[0].reason).toContain('was not applied')
+  })
+})
+
+describe('Mark delivered, one parcel (In transit)', () => {
+  it('asks first: it cannot be taken back, who says it by himself, and what starts from that day', () => {
+    const own = deliverAsk(row({ carrierCode: 'MANUAL' })), theirs = deliverAsk(row({ carrierCode: 'SENDCLOUD' }))
+    expect(own.title).toBe('Did the buyer get this parcel?')
+    expect(own.consequences[0]).toContain('You cannot take it back.')
+    expect(own.consequences[1]).toContain('Your own courier tells Nexus nothing')
+    expect(theirs.consequences[1]).toContain('press this only when it did not')
+    expect(own.consequences[2]).toContain('Your review rules count from that day.')
+  })
+  it('the answer: delivered, the order too with its last parcel; no answer is not a no', () => {
+    expect(deliverAnswer(200, { orderDelivered: true }, 'TEST-1').banner.desc).toBe('It was the last one: the order is delivered too.')
+    expect(deliverAnswer(200, { orderDelivered: false }, 'TEST-1').banner.desc).toBe('It moved to Delivered.')
+    expect(deliverAnswer(null, null, 'TEST-1').kind).toBe('unsure')
+    expect(deliverAnswer(409, { error: 'Only a parcel that is on its way can be marked delivered.', code: 'SHIPMENT_STATE' }, 'TEST-1').kind).toBe('refused')
   })
 })

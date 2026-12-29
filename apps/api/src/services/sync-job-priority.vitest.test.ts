@@ -67,8 +67,10 @@ describe('SAFE-3b — no outbound job without a priority', () => {
         adds.push({ at: `${relative(src, file)}:${text.slice(0, i).split('\n').length}`, call: text.slice(i, Math.min(end === -1 ? text.length : end, i + 700)) })
       }
     }
-    // 13 adds today (a new one is welcome: it only has to carry its priority).
-    expect(adds.length).toBeGreaterThanOrEqual(13)
+    // Every add to the outbound queue is one of these: a job under another name would go past the check below without its priority.
+    const toTheQueue = files(src).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/addJobSafely\(\s*outboundSyncQueue\b|\boutboundSyncQueue\s*\.\s*add(?:Bulk)?\(/g)].map(() => relative(src, file)))
+    expect(toTheQueue.length).toBeGreaterThanOrEqual(12)
+    expect(adds.map((add) => add.at.split(':')[0]).sort()).toEqual(toTheQueue.sort())
     expect(adds.filter(add => !add.call.includes('withOutboundPriority(')).map(add => add.at)).toEqual([])
   })
 })

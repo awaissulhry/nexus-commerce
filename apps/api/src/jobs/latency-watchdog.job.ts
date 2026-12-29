@@ -34,7 +34,7 @@ import {
   evaluateLatencyBreach,
   type OutboundLatencyRow,
 } from '../services/sync-metrics.js'
-import { listActiveConnections } from '../services/connection-resolver.service.js'
+import { isOwnConnection, listActiveConnections } from '../services/connection-resolver.service.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 
@@ -233,7 +233,7 @@ export async function runLatencyWatchdog(): Promise<void> {
         // MAP.3 — a readiness check genuinely asks "is ANY eBay account live",
         // which is account-agnostic. Through the resolver so it cannot drift from
         // what every other caller counts as active.
-        const activeEbay: number = (await listActiveConnections('EBAY')).length
+        const activeEbay: number = (await listActiveConnections('EBAY')).filter(isOwnConnection).length
         const ebayNotificationsActive: boolean | null =
           activeEbay > 0 ? Boolean(process.env.EBAY_NOTIFICATION_VERIFICATION_TOKEN) : null
 

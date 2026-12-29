@@ -76,6 +76,8 @@ const ACCENT: Record<LiveTileKey, string> = {
   outOfSync: 'var(--nds-warning)',
 }
 export const liveTileAccent = (tile: LiveTileKey): string => ACCENT[tile]
+/** The same colour by its name, for a chip's dot. */
+export const liveTileTone = (tile: LiveTileKey): 'success' | 'warning' | 'danger' => (tile === 'live' ? 'success' : tile === 'outOfSync' ? 'warning' : 'danger')
 
 /* ── Filters › Channel state ──────────────────────────────────────────────────────────────────────────────────────── */
 

@@ -11,7 +11,8 @@
  * review). Every link goes through `_lib/reviewsLinks.ts`, so it opens a page that exists today.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AsOf, MetricStrip, StarRating, type Metric } from '@/design-system/components'
+import { Updated } from '@/app/marketing/reviews/_shell/Updated'
+import { MetricStrip, StarRating, type Metric } from '@/design-system/components'
 import { PageHeader } from '@/design-system/patterns'
 import { Button, SegmentedControl, Skeleton, TokenChip } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -231,7 +232,7 @@ export function OverviewClient() {
   const loadingAll = !current
 
   const subtitle = current?.data
-    ? <>{headerSubtitle(period, tiles, sectionData(sections?.channels))} · Updated <AsOf at={current.data.generatedAt} kind="event" /></>
+    ? <>{headerSubtitle(period, tiles, sectionData(sections?.channels))}<Updated at={current.data.generatedAt} /></>
     : failedWhole ? overviewPeriodWords(period).label.replace(/^\w/, (c) => c.toUpperCase()) : 'Loading…'
 
   const actions = (

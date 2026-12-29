@@ -7,30 +7,29 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { AdsPageHeader } from '../../_shell/AdsPageHeader'
 import '../ebay.css'
 import { postEbayAds, getEbayAds, useWriteMode, SandboxBanner } from '../_lib'
 import { PostureBand, type StatePayload } from './PostureBand'
 import { RulesTab } from './tabs/RulesTab'
-import { SuggestionsTab } from './tabs/SuggestionsTab'
-import { AppliedTab } from './tabs/AppliedTab'
 import { DriftTab } from './tabs/DriftTab'
 import { Button } from '@/design-system/primitives'
-import { Tabs } from '@/design-system/components'
+import { Banner, Tabs } from '@/design-system/components'
+import { AdsLink, AdsPage } from '../../_frame'
+import { RefreshCw } from 'lucide-react'
+import { StepUp, type Higher } from '../../rules-automation/_rules/StepUp'
+import { ebayWrite, haltNow, startEbay } from './_lib/press'
+import { haltWords } from './_lib/rules'
+import { spentMarkets } from '../../_shared/ebayMonth'
 
 const TABS = [
   { key: 'rules', label: 'Rules' },
-  { key: 'suggestions', label: 'Suggestions' },
-  { key: 'applied', label: 'Applied' },
-  { key: 'drift', label: 'Drift' },
+  { key: 'drift', label: 'Changed at eBay' },
 ]
 
 export function EbayAutomationHub() {
   const writeMode = useWriteMode()
-  // ER3.5 — digest deep links: ?tab=suggestions&highlight=<proposalId>
   const sp = useSearchParams()
   const urlTab = sp.get('tab')
-  const highlightId = sp.get('highlight')
   const [tab, setTab] = useState(TABS.some((t) => t.key === urlTab) ? urlTab! : 'rules')
   const [state, setState] = useState<StatePayload | null>(null)
   const [counts, setCounts] = useState<{ suggestions: number; drift: number }>({ suggestions: 0, drift: 0 })
@@ -57,23 +56,26 @@ export function EbayAutomationHub() {
     try { await fn(); if (done) say(done); setBump((b) => b + 1) } catch (e) { say((e as Error).message) } finally { setBusy(false) }
   }, [say])
 
+  // Started again, every rule on Auto works at once: that is looked at and ticked first.
+  const [up, setUp] = useState<Higher | null>(null)
+  const resume = () => void act(async () => {
+    const now = await haltNow()
+    if (now) setUp({
+      id: 'ebay', name: 'eBay automation', what: 'The stop of eBay', ask: 'Start eBay again?', yes: 'Yes, start it', now: 'Stopped', next: 'Running', note: now.note, ack: 'I understand: rules on Auto change my eBay ads by themselves again.',
+      save: startEbay, back: () => ebayWrite('/automation/state', { halted: true, haltReason: now.reason ?? 'operator kill switch' }),
+    })
+  })
+
+  const spent = spentMarkets(state?.ceilings)
   return (
+    <AdsPage title="eBay rules" subtitle="A rule asks you, or works alone inside your limits. You see each change, and you can take it back." actions={<Button size="sm" onClick={() => void act(() => postEbayAds('/automation/evaluate', {}), 'The rules looked.')} title="Every rule that is on looks now. One on Auto may change your ads"><RefreshCw size={13} aria-hidden /> Look now</Button>}>
     <div className="h10-rules-page eb-root">
-      <AdsPageHeader
-        channel="ebay"
-        title="eBay Rules & Automation"
-        subtitle="Rules propose; you approve — or grant autopilot within hard margin guardrails. Everything is audited and reversible."
-        markets={['EBAY_IT']} market="EBAY_IT" onMarketChange={() => {}}
-        showDataSync={false} showDateRange={false}
-        primaryAction={{ label: 'Evaluate now', onClick: () => void act(() => postEbayAds('/automation/evaluate', {}), 'evaluation run') }}
-      />
       <SandboxBanner mode={writeMode} />
 
       {state?.state.halted && (
-        <div className="dash-banner" role="alert">
-          <b>Automation HALTED</b> — {state.state.haltReason ?? 'no reason recorded'} · <Button variant="link" onClick={() => void act(() => postEbayAds('/automation/state', { halted: false }), 'resumed')}>Resume</Button>
-        </div>
+        <div className="eb-halted"><Banner tone="danger" title="All eBay rules are stopped" action={<Button size="sm" onClick={resume}>Start again…</Button>}>{spent ? `The month limit of ${spent} is used up. Raise it below first: over the limit, eBay stops again at once.` : haltWords(state.state.haltReason)}</Banner></div>
       )}
+      {up && <StepUp up={up} onChanged={() => {}} onClose={() => { setUp(null); setBump((b) => b + 1) }} />}
 
       <PostureBand state={state} busy={busy} act={act} />
 
@@ -88,18 +90,19 @@ export function EbayAutomationHub() {
           id: t.key,
           label: <>
             {t.label}
-            {t.key === 'suggestions' && counts.suggestions > 0 && <span className="h10-cd-new">{counts.suggestions}</span>}
             {t.key === 'drift' && counts.drift > 0 && <span className="h10-cd-new">{counts.drift}</span>}
           </>,
         }))}
       />
 
+      {/* The questions of these rules, and what became of a yes, stand with all other questions. */}
+      <p className="nds-field-hint">{counts.suggestions > 0 ? `${counts.suggestions} ${counts.suggestions === 1 ? 'question waits' : 'questions wait'} for a yes or no. ` : 'No question waits. '}<AdsLink href="/marketing/ads/suggestions?chs=ebay">Open Suggestions</AdsLink>{' · '}<AdsLink href="/marketing/ads/suggestions?chs=ebay&view=you">Done by you</AdsLink></p>
+
       {tab === 'rules' && <RulesTab busy={busy} act={act} bump={bump} />}
-      {tab === 'suggestions' && <SuggestionsTab busy={busy} act={act} bump={bump} highlightId={highlightId} />}
-      {tab === 'applied' && <AppliedTab busy={busy} act={act} bump={bump} />}
       {tab === 'drift' && <DriftTab busy={busy} act={act} bump={bump} />}
 
       {toast && <div className="h10-am-toast" role="status">{toast}</div>}
     </div>
+    </AdsPage>
   )
 }

@@ -10,6 +10,7 @@
  */
 import { useCallback, useMemo, useState, type MouseEvent } from 'react'
 import { ChevronDown, ExternalLink } from 'lucide-react'
+import { CardsOnPhone } from '@/app/marketing/reviews/_shell/CardsOnPhone'
 import {
   Banner, Card, Disclosure, EmptyState, Listbox, Menu, MetricStrip, PerformanceGraph, RatingBars, Sparkline, StarRating,
   type ChartSeries, type MenuItemDef, type Metric, type RatingStars,
@@ -544,6 +545,7 @@ function WatchCard({ lock, period, sections, busy, onRetry }: Omit<CardProps, 'c
         <EmptyState title="No products to watch" description="Products show here once reviews are imported for them, or Amazon gives topics for them." />
       ) : (
         <div className={s.tableScroll}>
+          <CardsOnPhone<WatchView> label="Products to watch" rows={rowData} rowId={(r) => r.id} columns={columnDefs}>
           <NexusGrid<WatchView>
             plain
             density="compact"
@@ -555,6 +557,7 @@ function WatchCard({ lock, period, sections, busy, onRetry }: Omit<CardProps, 'c
             onRowClicked={onRowClicked}
             rowClass={s.clickRow}
           />
+          </CardsOnPhone>
         </div>
       )}
     </Card>

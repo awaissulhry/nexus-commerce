@@ -27,11 +27,12 @@ vi.mock('../../../lib/queue.js', () => ({
   searchIndexQueue: null, readCacheQueue: null, readinessQueue: null,
   addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
-const channel = vi.hoisted(() => ({ calls: [] as string[], fail: new Set<string>() }))
+const channel = vi.hoisted(() => ({ calls: [] as string[], fail: new Set<string>(), silent: new Set<string>() }))
 vi.mock('../../refunds/refund-publisher.service.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   publishRefundToChannel: vi.fn(async (input: { returnId: string }) => {
     channel.calls.push(input.returnId)
+    if (channel.silent.has(input.returnId)) return { outcome: 'UNKNOWN', error: 'eBay did not answer clearly. The money may be paid.' }
     return channel.fail.has(input.returnId) ? { outcome: 'FAILED', error: 'Test eBay refused' } : { outcome: 'OK', channelRefundId: `TEST-EBAY-REFUND-${channel.calls.length}` }
   }),
 }))
@@ -172,6 +173,26 @@ describe('dispose-return-items (07 O12)', () => {
     expect([await statusOf(restock), await statusOf(scrap)]).toEqual(['RESTOCKED', 'SCRAPPED'])
   })
 
+  // 24 December 2026 — grade AND place decide, and a refund does not close the goods.
+  it('a Good item meant for Quarantine stays out of stock; a refunded return is still received, inspected and restocked', async () => {
+    const { orderId } = await order()
+    const mixed = await aReturn(orderId, {}, [
+      { sku: 'TEST-SKU-1', productId: 'test-o12-product', quantity: 1, conditionGrade: 'GOOD', disposition: 'SELLABLE' },
+      { sku: 'TEST-SKU-1', productId: 'test-o12-product', quantity: 3, conditionGrade: 'GOOD', disposition: 'QUARANTINE' },
+    ])
+    const before = await stock()
+    const asked = await dryRun('dispose-return-items', { returns: [{ returnId: mixed, action: 'restock' }] })
+    expect(asked.preview).toMatchObject({ unitsBackInStock: 1, returns: [{ items: [{ outcome: 'back in stock' }, { outcome: 'skipped: place Quarantine' }] }] })
+    expect((await run('dispose-return-items', { returns: [{ returnId: mixed, action: 'restock' }] }, asked.preview)).ok).toBe(true)
+    expect(await stock()).toBe(before + 1)
+    const refunded = await aReturn(orderId, { status: 'REFUNDED', refundStatus: 'REFUNDED' }, [{ id: 'test-o12-item-r', sku: 'TEST-SKU-1', productId: 'test-o12-product', quantity: 1 }])
+    expect((await approved('update-return', { returns: [{ returnId: refunded, action: 'receive' }] })).ok).toBe(true)
+    expect((await approved('update-return', { returns: [{ returnId: refunded, action: 'inspect', items: [{ itemId: 'test-o12-item-r', grade: 'NEW' }] }] })).ok).toBe(true)
+    expect((await approved('dispose-return-items', { returns: [{ returnId: refunded, action: 'restock' }] })).ok).toBe(true)
+    expect(await stock()).toBe(before + 2)
+    expect(await statusOf(refunded)).toBe('REFUNDED')
+  })
+
   it('refused before inspection, for an ungraded item and for an FBA return — no stock moves; it always waits for a person', async () => {
     const before = await stock()
     const { orderId } = await order()
@@ -225,6 +246,17 @@ describe('issue-refund (07 O12)', () => {
     const failed = await approved('issue-refund', { returnId: id, amount: 5 })
     expect(failed.ok).toBe(false)
     expect(failed.error).toMatch(/^The channel refused the refund: Test eBay refused\. No money moved/)
+  })
+
+  // 24 December 2026 — "no answer" is not "failed": Claude said "No money moved" while eBay may have paid.
+  it('no answer from the channel: never "No money moved", and no second refund before a person checked', async () => {
+    const id = await aReturn((await order()).orderId)
+    channel.silent.add(id)
+    const unclear = await approved('issue-refund', { returnId: id, amount: 5 })
+    expect(unclear.ok).toBe(false)
+    expect(unclear.error).toMatch(/^eBay did not answer clearly\. The money may be paid\./)
+    expect(unclear.error).not.toMatch(/No money moved/)
+    expect((await dryRun('issue-refund', { returnId: id, amount: 5 })).error).toMatch(/its last refund has no clear answer from the channel: the money may be paid/)
   })
 
   it('Amazon "in Seller Central"; Shopify only while its switch is live; Etsy not wired; a return without an order', async () => {

@@ -131,7 +131,7 @@ describe('SheetWriter — reconciling an unreachable write', () => {
     await vi.advanceTimersByTimeAsync(2_200)
     expect(t.get('r1', 'name')?.state).toBe('refused')
     // It says what happened AND what to do. "Not saved" alone leaves them looking for a button.
-    expect(t.get('r1', 'name')?.reason).toMatch(/stored value differs.*review/i)
+    expect(t.get('r1', 'name')?.reason).toMatch(/server now holds another value.*type it again/i)
   })
 
   it('🔴 keeps asking while the read fails — 2s, 4s, 8s, capped at 30s', async () => {
@@ -256,7 +256,7 @@ describe('SheetWriter — reconciling an unreachable write', () => {
     w.set('r1', 'brand', 'What I typed', { row: { id: 'r1' } })
     await vi.advanceTimersByTimeAsync(2_200)
     expect(t.get('r1', 'brand')?.state).toBe('refused')
-    expect(t.get('r1', 'brand')?.reason).toMatch(/stored value differs.*review/i)
+    expect(t.get('r1', 'brand')?.reason).toMatch(/server now holds another value.*type it again/i)
   })
 
   it('a host with no readRow paints unknown and claims no outage — it cannot know', async () => {

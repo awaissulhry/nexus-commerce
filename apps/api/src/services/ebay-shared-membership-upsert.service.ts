@@ -18,6 +18,7 @@
 
 import prisma from '../db.js'
 import { Prisma } from '@prisma/client'
+import { parseLocaleNumber } from '../lib/parse-locale-number.js'
 
 export interface SharedMembershipUpsertResult {
   families: number
@@ -173,7 +174,8 @@ export async function upsertSharedMembershipsFromRows(
       continue
     }
     const priceRaw = str(t.row[`${prefix}_price`]) || str(t.row.price)
-    const priceNum = priceRaw === '' ? null : Number(priceRaw.replace(',', '.'))
+    // The reader of this save's own listing: "1.200" is 1200 there, and was 1.20 here.
+    const priceNum = parseLocaleNumber(priceRaw)
     // Round-trip integrity (2026-07-17): persist the FULL row as saved (minus
     // _internal keys) — the Lane-B twin of ChannelListing.flatFileSnapshot.
     // Row synthesis overlays it verbatim, so save→reload reproduces exactly

@@ -43,8 +43,17 @@ export interface LinkedListingWork {
   content?: { title?: string | null; description?: string | null; metafields: Array<{ namespace: string; key: string; type: string; value: string }> }
   /** PRICE_UPDATE: the price to set. */
   price?: number | null
+  /** PRICE_UPDATE of a sale: the struck-through price beside it, or null to take it away. Absent: Shopify's own stays. */
+  compareAtPrice?: number | null
   /** Stock: the quantity to set (already buffered and clamped by the caller). */
   quantity?: number | null
+}
+
+/** The struck-through price as Shopify takes it, only when the row says one (a sale begins or ends). */
+export const struckThrough = (from: unknown): { compareAtPrice?: string | null } => {
+  const value = (from as { compareAtPrice?: unknown } | null | undefined)?.compareAtPrice
+  if (value === null) return { compareAtPrice: null }
+  return value !== undefined && Number.isFinite(Number(value)) ? { compareAtPrice: Number(value).toFixed(2) } : {}
 }
 
 const VARIANT_QUERY = `query NexusVariant($id: ID!, $location: ID!) { productVariant(id: $id) { id sku price product { id } inventoryItem { id inventoryLevel(locationId: $location) { quantities(names: ["available"]) { name quantity } } } } }`
@@ -220,7 +229,7 @@ async function syncShopifyLinkedListingInner(row: LinkedListingRow, accountId: s
     if (price == null || !Number.isFinite(Number(price)) || Number(price) < 0) throw new Error(`A valid price is required for ${sku}.`)
     const priceStr = Number(price).toFixed(2)
     checked((await gql(`mutation NexusVariantPriceSet($productId: ID!, $variants: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $productId, variants: $variants) { productVariants { id price } userErrors { field message } } }`, {
-      productId: ids.productId, variants: [{ id: ids.variantId, price: priceStr }],
+      productId: ids.productId, variants: [{ id: ids.variantId, price: priceStr, ...struckThrough(work) }],
     })).productVariantsBulkUpdate, 'Update variant price')
     const after = (await gql(VARIANT_PRICE_QUERY, { id: ids.variantId })).productVariant
     if (Number(after?.price) !== Number(priceStr)) throw new Error(`Shopify price read-back for ${sku} differs from ${priceStr}.`)

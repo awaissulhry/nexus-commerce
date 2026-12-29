@@ -26,6 +26,8 @@ import { logTraceEvent } from './trace-log.js'
 
 export interface CronRunOptions {
   triggeredBy?: 'cron' | 'manual'
+  /** The RUNNING row that the press which asked for this run made already, so that a second press finds it. Absent: made here. */
+  runId?: string
 }
 
 /**
@@ -62,7 +64,7 @@ export async function recordCronRun<T extends CronHandlerResult>(
   // "show every API call this cron tick made" view in the hub.
   const tickId = newTickId()
   return runWithRequestId(tickId, triggeredBy === 'manual' ? 'manual' : 'cron', () =>
-    runCronRunInner(jobName, handler, triggeredBy),
+    runCronRunInner(jobName, handler, triggeredBy, options.runId),
   )
 }
 
@@ -70,9 +72,10 @@ async function runCronRunInner<T extends CronHandlerResult>(
   jobName: string,
   handler: () => Promise<T>,
   triggeredBy: 'cron' | 'manual',
+  madeId?: string,
 ): Promise<T> {
-  let runId: string | null = null
-  try {
+  let runId: string | null = madeId ?? null
+  if (!runId) try {
     const row = await prisma.cronRun.create({
       data: {
         jobName,

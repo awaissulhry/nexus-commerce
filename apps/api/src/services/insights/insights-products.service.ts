@@ -15,12 +15,8 @@
  */
 
 import prisma from '../../db.js'
-import {
-  type InsightsFilters,
-  resolveWindowRange,
-  resolveCompareRange,
-  deltaPct,
-} from './index.js'
+import { type InsightsFilters, resolveWindowRange, deltaPct } from './index.js'
+import { insightsBook } from './book.js'
 
 export type Lifecycle =
   | 'NEW'
@@ -85,15 +81,6 @@ export interface ProductReport {
   pairs: CoOccurrencePair[]
 }
 
-function dayKey(d: Date): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Rome',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(d)
-}
-
 interface SkuAgg {
   revenue: number
   units: number
@@ -105,108 +92,24 @@ function emptyAgg(): SkuAgg {
   return { revenue: 0, units: 0, orderIds: new Set(), byDay: new Map() }
 }
 
-async function loadOrderItems(
-  from: Date,
-  to: Date,
-  filters: InsightsFilters,
-): Promise<
-  Array<{
-    orderId: string
-    sku: string
-    quantity: number
-    price: number
-    productId: string | null
-    productName: string | null
-    brand: string | null
-    productType: string | null
-    parentId: string | null
-    createdAt: Date
-  }>
-> {
-  const whereChannel =
-    filters.channels.length > 0
-      ? { in: filters.channels as Array<'AMAZON' | 'EBAY' | 'SHOPIFY'> }
-      : undefined
-  const whereMarket =
-    filters.markets.length > 0 ? { in: filters.markets } : undefined
-
-  const items = await prisma.orderItem.findMany({
-    where: {
-      order: {
-        purchaseDate: { gte: from, lt: to },
-        deletedAt: null,
-        ...(whereChannel ? { channel: whereChannel as never } : {}),
-        ...(whereMarket ? { marketplace: whereMarket } : {}),
-      },
-    },
-    select: {
-      orderId: true,
-      sku: true,
-      quantity: true,
-      price: true,
-      product: {
-        select: {
-          id: true,
-          name: true,
-          brand: true,
-          productType: true,
-          parentId: true,
-        },
-      },
-      order: { select: { purchaseDate: true, createdAt: true } },
-    },
-    take: 200_000,
-  })
-  return items
-    .map((it) => ({
-      orderId: it.orderId,
-      sku: it.sku,
-      quantity: it.quantity ?? 0,
-      price: Number(it.price ?? 0),
-      productId: it.product?.id ?? null,
-      productName: it.product?.name ?? null,
-      brand: it.product?.brand ?? null,
-      productType: it.product?.productType ?? null,
-      parentId: it.product?.parentId ?? null,
-      // Surface the buyer purchase date; fallback to DB ingest for legacy rows.
-      createdAt: it.order.purchaseDate ?? it.order.createdAt,
-    }))
-    .filter((it) =>
-      !filters.brands.length
-        ? true
-        : it.brand && filters.brands.includes(it.brand),
-    )
-}
-
 export async function computeProductReport(
   filters: InsightsFilters,
 ): Promise<ProductReport> {
+  const book = await insightsBook(filters)
   const current = resolveWindowRange(filters)
-  const compare = resolveCompareRange(filters, current)
-
-  const [currentItems, compareItems] = await Promise.all([
-    loadOrderItems(current.from, current.to, filters),
-    compare ? loadOrderItems(compare.from, compare.to, filters) : Promise.resolve([]),
-  ])
 
   const bySku = new Map<string, SkuAgg>()
   const byPrev = new Map<string, SkuAgg>()
-  for (const it of currentItems) {
-    const s = bySku.get(it.sku) ?? emptyAgg()
-    const line = it.price * it.quantity
-    s.revenue += line
-    s.units += it.quantity
-    s.orderIds.add(it.orderId)
-    const dk = dayKey(it.createdAt)
-    s.byDay.set(dk, (s.byDay.get(dk) ?? 0) + line)
-    bySku.set(it.sku, s)
-  }
-  for (const it of compareItems) {
-    const s = byPrev.get(it.sku) ?? emptyAgg()
-    s.revenue += it.price * it.quantity
-    s.units += it.quantity
-    s.orderIds.add(it.orderId)
-    byPrev.set(it.sku, s)
+  for (const [into, lines] of [[bySku, book.current.lines], [byPrev, book.compare?.lines ?? []]] as const) {
+    for (const l of lines) {
+      const s = into.get(l.sku) ?? emptyAgg()
+      const line = (l.netEur ?? 0) / 100
+      s.revenue += line
+      s.units += l.pieces
+      if (l.orderId) s.orderIds.add(l.orderId)
+      s.byDay.set(l.day, (s.byDay.get(l.day) ?? 0) + line)
+      into.set(l.sku, s)
+    }
   }
 
   const skus = [...bySku.keys()]
@@ -279,11 +182,7 @@ export async function computeProductReport(
     stockLevels.map((s) => [s.productId, s._sum.available ?? 0]),
   )
 
-  const dayMs = 24 * 3600_000
-  const days: string[] = []
-  for (let t = current.from.getTime(); t < current.to.getTime(); t += dayMs) {
-    days.push(dayKey(new Date(t)))
-  }
+  const days = book.days
 
   const rows: ProductPerfRow[] = skus.map((sku) => {
     const slot = bySku.get(sku)!
@@ -336,7 +235,7 @@ export async function computeProductReport(
       brand: product?.brand ?? null,
       productType: product?.productType ?? null,
       parentSku: product?.parent?.sku ?? null,
-      revenue: Math.round(slot.revenue),
+      revenue: Math.round(slot.revenue * 100) / 100,
       unitsSold: slot.units,
       orders: slot.orderIds.size,
       deltaRevPct: deltaPct(slot.revenue, prev),
@@ -385,29 +284,26 @@ export async function computeProductReport(
     }
   })
 
-  const ordersToSkus = new Map<string, Set<string>>()
-  for (const it of currentItems) {
-    const s = ordersToSkus.get(it.orderId) ?? new Set<string>()
-    s.add(it.sku)
-    ordersToSkus.set(it.orderId, s)
+  // Orders that hold both products, and what these two brought in exactly those orders.
+  const ordersToSkus = new Map<string, Map<string, number>>()
+  for (const l of book.current.lines) {
+    if (!l.orderId) continue
+    const own = ordersToSkus.get(l.orderId) ?? new Map<string, number>()
+    own.set(l.sku, (own.get(l.sku) ?? 0) + (l.netEur ?? 0) / 100)
+    ordersToSkus.set(l.orderId, own)
   }
   const pairCounts = new Map<
     string,
     { skuA: string; skuB: string; count: number; revenue: number }
   >()
-  for (const skuSet of ordersToSkus.values()) {
-    const arr = [...skuSet].sort()
+  for (const own of ordersToSkus.values()) {
+    const arr = [...own.keys()].sort()
     for (let i = 0; i < arr.length; i++) {
       for (let j = i + 1; j < arr.length; j++) {
         const key = `${arr[i]}|${arr[j]}`
-        const slot = pairCounts.get(key) ?? {
-          skuA: arr[i]!,
-          skuB: arr[j]!,
-          count: 0,
-          revenue: 0,
-        }
+        const slot = pairCounts.get(key) ?? { skuA: arr[i]!, skuB: arr[j]!, count: 0, revenue: 0 }
         slot.count += 1
-        slot.revenue += (bySku.get(arr[i]!)?.revenue ?? 0) / Math.max(arr.length, 1)
+        slot.revenue += own.get(arr[i]!)! + own.get(arr[j]!)!
         pairCounts.set(key, slot)
       }
     }
@@ -415,7 +311,7 @@ export async function computeProductReport(
   const pairs = [...pairCounts.values()]
     .sort((a, b) => b.count - a.count)
     .slice(0, 20)
-    .map((p) => ({ ...p, revenue: Math.round(p.revenue) }))
+    .map((p) => ({ ...p, revenue: Math.round(p.revenue * 100) / 100 }))
 
   const buyBoxRates = rows
     .map((r) => r.buyBoxWinRate)
@@ -434,9 +330,7 @@ export async function computeProductReport(
 
   return {
     window: { from: current.from.toISOString(), to: current.to.toISOString() },
-    compare: compare
-      ? { from: compare.from.toISOString(), to: compare.to.toISOString() }
-      : null,
+    compare: book.compareWindow,
     currency: 'EUR',
     totals: {
       activeSkus: rows.filter((r) => r.unitsSold > 0).length,

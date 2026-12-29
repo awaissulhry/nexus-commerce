@@ -1,8 +1,8 @@
-import { MetaAdsClient } from './MetaAdsClient'
+/** Meta stands in the Ad Manager now. */
+import { movedTo, type OldQuery } from '../_shared/movedTo'
 
 export const dynamic = 'force-dynamic'
 
-/** Meta ads step 2 — the read-only Meta tab of the Ads console. */
-export default function Page() {
-  return <MetaAdsClient />
+export default async function Page({ searchParams }: { searchParams: OldQuery }) {
+  return movedTo('/marketing/ads/campaigns?chs=meta', searchParams)
 }

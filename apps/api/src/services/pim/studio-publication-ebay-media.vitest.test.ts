@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
  * serialiser are REAL; only the database loaders and the plan's storage are replaced by a fixture.
  */
 const m = vi.hoisted(() => ({
-  onPlan: true, axis: 'color' as string | null, calls: [] as any[], plan: null as any,
+  photosMissing: false, onPlan: true, axis: 'color' as string | null, calls: [] as any[], plan: null as any,
   variants: [] as Array<{ id: string; sku: string; included: boolean; axisValues: Record<string, string> }>,
   keys: {} as Record<string, Record<string, string>>, order: {} as Record<string, string[]>,
 }))
@@ -17,7 +17,7 @@ const m = vi.hoisted(() => ({
 vi.mock('../../db.js', () => ({ default: { marketplace: { findFirst: async () => ({ languages: ['it'] }) }, customAttribute: { findMany: async () => [] }, channelListing: { findFirst: async () => null }, channelMappingSet: { findMany: async () => [] }, channelMappingField: { findMany: async () => [] } } }))
 vi.mock('../ebay-publish-gate.service.js', () => ({ getEbayPublishMode: () => 'live' }))
 vi.mock('../ebay-auth.service.js', () => ({ ebayAuthService: { getValidToken: async () => 'token' } }))
-vi.mock('../ebay-description-theme.service.js', () => ({ renderListingDescriptionSafe: async (_db: unknown, input: { body: string }) => ({ html: `<p>${input.body}</p>`, warnings: [] }) }))
+vi.mock('../ebay-description-theme.service.js', () => ({ renderListingDescriptionSafe: async (_db: unknown, input: { body: string }) => ({ html: `<p>${input.body}</p>`, warnings: [], ...(m.photosMissing ? { photosMissing: true } : {}) }) }))
 vi.mock('./studio-publication-media.js', () => ({ publicationImages: () => ['https://img.example/old-gallery.jpg'] }))
 vi.mock('../stock-pool/sync-ledgers.js', () => ({ loadSyncLedgers: async () => new Map() }))
 // Audit P3 — a new listing with no location reads the account's from eBay; this account has none there.
@@ -98,7 +98,7 @@ const sets = (xml: string) => [...xml.matchAll(/<VariationSpecificPictureSet>\s*
 
 beforeEach(() => {
   process.env.NEXUS_EBAY_REAL_API = 'true'; delete process.env.EBAY_SANDBOX
-  m.onPlan = true; m.axis = 'color'; m.calls = []
+  m.photosMissing = false; m.onPlan = true; m.axis = 'color'; m.calls = []
   m.variants = [
     { id: 'c1', sku: 'FAM-NERO-M', included: true, axisValues: { Colore: 'Nero', Taglia: 'M' } },
     { id: 'c2', sku: 'FAM-ARANCIA-M', included: true, axisValues: { Colore: 'Arancia', Taglia: 'M' } },
@@ -130,6 +130,14 @@ describe('eBay Trading publish of a family on the media plan', () => {
   it('refuses to send when the plan has a blocking problem — a value with no photos', async () => {
     m.plan.sets.values['color:orange'] = []
     await expect(prepareEbayPublication(facts())).rejects.toThrow('has no photos — eBay would show "no picture available"')
+  })
+  it('🔴 a live listing without a photo in Nexus: its description waits (it would lose its photos), a price can go', async () => {
+    m.photosMissing = true; m.plan.sets = { common: [], values: {} }
+    const live = facts(); live.listings[0].externalListingId = '110000000001'
+    const plan = await prepareEbayPublication(live)
+    const said = (plan.issues ?? []).filter((issue: { field?: string }) => issue.field === 'description').map((issue: { message: string }) => issue.message)
+    expect(said).toEqual([expect.stringContaining('Nexus has none for this product')])
+    expect((plan.issues ?? []).some((issue: { field?: string }) => issue.field === 'pictures' || issue.field === 'price')).toBe(false)
   })
   it('a family not on the plan keeps its old gallery path, untouched', async () => {
     m.onPlan = false

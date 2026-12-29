@@ -1,6 +1,6 @@
 import cron from '../lib/cron/clustered.js'
 import { recordCronRun } from '../utils/cron-observability.js'
-import { countPendingReadinessFamilies, drainPendingReadiness, READINESS_DRAIN_MIN_AGE_MS, reconcileReadinessFootprint } from '../services/pim/readiness-index.service.js'
+import { countPendingReadinessFamilies, drainPendingReadiness, markStaleReadinessRules, READINESS_DRAIN_MIN_AGE_MS, reconcileReadinessFootprint } from '../services/pim/readiness-index.service.js'
 import { logger } from '../utils/logger.js'
 import { describeSweep } from '../services/pim/resumable-sweep.js'
 
@@ -38,6 +38,14 @@ export function startReadinessPendingCron() {
       }
     } catch (error) {
       logger.warn('[readiness] channel footprint check failed; retried next minute', { error: error instanceof Error ? error.message : String(error) })
+    }
+    // 2026-12-24 — then the rows other rules wrote (a release changed them, `READINESS_RULES_VERSION`): marked pending, so
+    // the drain below writes them again. The first minutes after such a release are its whole cost; nobody runs anything.
+    try {
+      const stale = await markStaleReadinessRules()
+      if (stale) logger.info('[readiness] rows of older rules are being written again', { pendingFamilies: stale })
+    } catch (error) {
+      logger.warn('[readiness] the check for rows of older rules failed; retried next minute', { error: error instanceof Error ? error.message : String(error) })
     }
     // A quiet minute writes nothing: the run is recorded only when there is pending work old enough for the drain.
     if (!(await countPendingReadinessFamilies(READINESS_DRAIN_MIN_AGE_MS))) return

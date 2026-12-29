@@ -8,6 +8,11 @@ import { WorkspaceError, workspaceContext, type WorkspaceContext } from './works
 type Client = PrismaClient | Prisma.TransactionClient
 type Operation = { model: string | null; method: string; args: unknown[] }
 const modelNames = new Set(Prisma.dmmf.datamodel.models.map(model => model.name[0].toLowerCase() + model.name.slice(1)))
+/**
+ * The buyer's name and address on tax papers. Many answers send a whole row of an order or an invoice; these columns are in one
+ * only when the query names them (`select: { invoiceBuyer: true }`, or `omit: { invoiceBuyer: false }`).
+ */
+const PERSONAL = { order: { invoiceBuyer: true }, fiscalInvoice: { words: true }, creditNote: { words: true } } as const
 const sameScope = (a?: WorkspaceContext, b?: WorkspaceContext) => a?.workspaceId === b?.workspaceId && a?.actorUserId === b?.actorUserId
 
 function invoke(client: Client, operation: Operation): unknown {
@@ -78,7 +83,7 @@ export function workspacePrisma(pool: Pool): PrismaClient {
       entry = clients.get(key)
     }
     if (!entry) {
-      entry = { client: scopedPrisma(new PrismaClient({ adapter: new WorkspacePg(pool, scope), log: ['error'] }), scope), active: 0, used: Date.now() }
+      entry = { client: scopedPrisma(new PrismaClient({ adapter: new WorkspacePg(pool, scope), log: ['error'], omit: PERSONAL }) as unknown as PrismaClient, scope), active: 0, used: Date.now() }
       clients.set(key, entry)
     }
     entry.active++

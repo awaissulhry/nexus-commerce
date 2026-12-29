@@ -1,0 +1,3 @@
+/* The old kit's main and danger button wear the design system's colours: white on the bright blue it had was 3.68 : 1 in dark. */
+.primary { border-color: var(--nds-primary); background: var(--nds-primary); color: var(--nds-text-inverse); }
+.primary:hover:not(:disabled) { border-color: var(--nds-primary-hover); background: var(--nds-primary-hover); }

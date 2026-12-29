@@ -27,30 +27,31 @@ import { usePresentationNavigationGuard } from '../Presentation/usePresentationN
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Copy, Loader2, Monitor, Plus, RefreshCw, Send, Smartphone, Star, Trash2, X } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { Copy, Monitor, Plus, RefreshCw, Send, Smartphone, Star, Trash2, X } from 'lucide-react'
 import { Drawer } from '@/design-system/components/Drawer'
 import { Banner } from '@/design-system/components/Banner'
+import { Disclosure } from '@/design-system/components/Disclosure'
 import { Field } from '@/design-system/components/Field'
 import { EmptyState } from '@/design-system/components/EmptyState'
+import { Listbox } from '@/design-system/components/Listbox'
 import { Button } from '@/design-system/primitives/Button'
 import { Checkbox } from '@/design-system/primitives/Checkbox'
 import { Input } from '@/design-system/primitives/Input'
 import { Pill } from '@/design-system/primitives/Pill'
 import { SegmentedControl } from '@/design-system/primitives/SegmentedControl'
-import { Select } from '@/design-system/primitives/Select'
 import { Skeleton } from '@/design-system/primitives/Skeleton'
 import { Textarea } from '@/design-system/primitives/Textarea'
 import { getBackendUrl } from '@/lib/backend-url'
 import { EBAY_MARKETPLACES } from '../ebay-columns'
 import { fetchJson } from './fetchJson'
 import { ProductLookup } from './ProductLookup'
-import { PushResults } from './PushResults'
-import { StalenessPill } from './StalenessPill'
+import { hasMismatch, PushResults, pushSummary } from './PushResults'
+import { neverSent, StalenessPill } from './StalenessPill'
 import { StatusStrip, type RenderStatus } from './StatusStrip'
 import { useStudioConfirm } from './StudioConfirm'
-import { noteIsFlagged, splitThemeNote, ThemeNote } from './ThemeNote'
-import { THEME_TOKEN_INFO, THEME_TOKENS } from './tokens'
+import { noteIsFlagged, ThemeNote } from './ThemeNote'
+import { THEME_TOKEN_INFO, THEME_TOKEN_NAME, THEME_TOKENS } from './tokens'
+import { sayReason } from './words'
 import styles from './description-studio.module.css'
 import {
   MAX_PUSH_PRODUCTS,
@@ -138,7 +139,7 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
   useEffect(() => { onPendingChange?.(dirty || busy || pushBusy) }, [onPendingChange, dirty, busy, pushBusy])
   useEffect(() => () => onPendingChange?.(false), [onPendingChange])
 
-  const editorBoxRef = useRef<HTMLDivElement>(null)
+  const htmlRef = useRef<HTMLTextAreaElement>(null)
   const previewBoxRef = useRef<HTMLDivElement>(null)
   const pushOutcomeRef = useRef<HTMLDivElement>(null)
   const [previewBox, setPreviewBox] = useState({ w: 0, h: 0 })
@@ -282,7 +283,7 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
       all.push({ id: p.productId, sku: p.sku })
     }
     if (all.length === 0 && sampleProductId) {
-      all.push({ id: sampleProductId, sku: sampleProductSku ?? 'Current grid family' })
+      all.push({ id: sampleProductId, sku: sampleProductSku ?? 'This product' })
     }
     return { chips: all.slice(0, MAX_PUSH_PRODUCTS), total: all.length }
   }, [seedProducts, sampleProductId, sampleProductSku])
@@ -292,7 +293,7 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
 
   const capNoteFor = (total: number): string | null =>
     total > MAX_PUSH_PRODUCTS
-      ? `Showing the first ${MAX_PUSH_PRODUCTS} of ${total} families — remove some or add specific ones via search`
+      ? `These are the first ${MAX_PUSH_PRODUCTS} of ${total} products. Take some out, then add the ones you want.`
       : null
 
   // Star seed: the grid's sampleProductId if it made the chip set, else chip #1.
@@ -340,9 +341,9 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
       const shown = dropped.slice(0, 6).map((p) => p.sku).join(', ')
         + (dropped.length > 6 ? ` … and ${dropped.length - 6} more` : '')
       const ok = await confirm({
-        title: 'Reload families from the flat file?',
-        body: `Re-syncing replaces the chip set with the sheet's ${Math.min(total, MAX_PUSH_PRODUCTS)} eligible famil${Math.min(total, MAX_PUSH_PRODUCTS) === 1 ? 'y' : 'ies'} and removes ${dropped.length} chip${dropped.length === 1 ? '' : 's'} not in that set (manually added, or beyond the ${MAX_PUSH_PRODUCTS}-family cap): ${shown}.`,
-        confirmLabel: 'Reload & replace',
+        title: 'Take the products of the file again?',
+        body: `The list becomes the ${Math.min(total, MAX_PUSH_PRODUCTS)} products of the file. ${dropped.length === 1 ? 'This one goes' : `These ${dropped.length} go`} from the list: ${shown}.`,
+        confirmLabel: 'Take the products of the file',
         tone: 'warning',
         testId: 'studio-confirm-reload',
       })
@@ -360,9 +361,9 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
   const guardDirty = useCallback(async (): Promise<boolean> => {
     if (!dirty) return true
     return confirm({
-      title: 'Discard unsaved changes?',
-      body: `"${draft.name || 'New theme'}" has unsaved edits. Discarding throws away the editor's HTML, name, notes and Active flag — the saved version stays exactly as it is.`,
-      confirmLabel: 'Discard edits',
+      title: 'Throw away your changes?',
+      body: `${draft.name || 'The new theme'} has changes that are not saved. The saved version stays as it is.`,
+      confirmLabel: 'Throw away',
       cancelLabel: 'Keep editing',
       tone: 'warning',
       testId: 'studio-confirm-discard',
@@ -407,7 +408,7 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
 
   const save = useCallback(async () => {
     if (busy) return
-    if (!draft.name.trim() || !draft.html.trim()) { setActionError('Name and HTML are required'); return }
+    if (!draft.name.trim() || !draft.html.trim()) { setActionError('Give the theme a name and some HTML first.'); return }
     setBusy(true); setActionError(null); setConflict(null)
     const r = isNew
       ? await fetchJson<{ theme: Theme }>(`${getBackendUrl()}/api/ebay/description-themes`, {
@@ -426,7 +427,7 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
         const cv = (r.body as { currentVersion?: number } | null)?.currentVersion
         setConflict({ currentVersion: typeof cv === 'number' ? cv : null })
       } else {
-        setActionError(`Save failed: ${r.error}`)
+        setActionError(`The theme was not saved. ${r.error}`)
       }
       return
     }
@@ -440,12 +441,12 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
   // version (the label says it discards the local draft — that IS the action).
   const reloadTheme = useCallback(async () => {
     const r = await fetchJson<{ themes: Theme[] }>(`${getBackendUrl()}/api/ebay/description-themes`)
-    if (!r.ok) { setActionError(`Reload failed: ${r.error}`); return }
+    if (!r.ok) { setActionError(`The theme could not be read again. ${r.error}`); return }
     setThemesError(null)
     setThemes(r.data.themes)
     const fresh = r.data.themes.find((t) => t.id === selectedIdRef.current)
     if (fresh) applyThemeToEditor(fresh)
-    else setActionError('Reload found no such theme any more — it was deleted elsewhere.')
+    else setActionError('This theme is not there any more: somebody deleted it.')
     setConflict(null)
   }, [])
 
@@ -453,7 +454,7 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
     setBusy(true); setActionError(null)
     const r = await fetchJson<{ ok: boolean }>(`${getBackendUrl()}/api/ebay/description-themes/${t.isDefault ? 'none' : t.id}/default`, { method: 'POST' })
     setBusy(false)
-    if (!r.ok) { setActionError(`Set-default failed: ${r.error}`); return }
+    if (!r.ok) { setActionError(`The standard theme was not changed. ${r.error}`); return }
     refetchAll('mutation')
     onChanged?.()
   }
@@ -461,23 +462,15 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
   const remove = async (t: Theme) => {
     const assigned = usage?.byThemeId[t.id] ?? 0
     const ok = await confirm({
-      title: `Delete theme "${t.name}"?`,
+      title: `Delete ${t.name}?`,
       body: (
-        <div className="flex flex-col gap-2">
-          <p>
-            Listings assigned to it fall back to the default theme at their next push. Live descriptions
-            already on eBay are NOT changed by this — they keep the HTML that was pushed until something
-            re-pushes them.
-          </p>
-          {assigned > 0 && (
-            <p className="font-semibold text-amber-700 dark:text-amber-400">
-              {assigned} {market} listing famil{assigned === 1 ? 'y is' : 'ies are'} currently assigned to this theme.
-            </p>
-          )}
-          <p className="font-semibold">This cannot be undone.</p>
-        </div>
+        <>
+          <p>Listings with this theme use the standard theme the next time they are sent. The descriptions that are on eBay now do not change.</p>
+          {assigned > 0 && <p><strong>{assigned} {assigned === 1 ? 'product has' : 'products have'} this theme on {market}.</strong></p>}
+          <p><strong>This cannot be undone.</strong></p>
+        </>
       ),
-      confirmLabel: 'Delete theme',
+      confirmLabel: 'Delete the theme',
       tone: 'danger',
       testId: 'studio-confirm-delete',
     })
@@ -485,7 +478,7 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
     setBusy(true); setActionError(null)
     const r = await fetchJson<{ ok: boolean }>(`${getBackendUrl()}/api/ebay/description-themes/${t.id}`, { method: 'DELETE' })
     setBusy(false)
-    if (!r.ok) { setActionError(`Delete failed: ${r.error}`); return }
+    if (!r.ok) { setActionError(`The theme was not deleted. ${r.error}`); return }
     // Clear the refs BEFORE the refetch so loadThemes reselects the default.
     setSelectedId(null); selectedIdRef.current = null
     setDirty(false); dirtyRef.current = false
@@ -510,16 +503,16 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
   // ── unified chip set — add / remove / star (never a silent no-op) ──────────
   const addProduct = useCallback((p: PreviewProduct) => {
     if (products.some((x) => x.id === p.id)) {
-      setAddFeedback({ text: `${p.sku} is already in the set.`, tone: 'info' })
+      setAddFeedback({ text: `${p.sku} is already in the list.`, tone: 'info' })
       return
     }
     if (products.length >= MAX_PUSH_PRODUCTS) {
-      setAddFeedback({ text: `Cap reached — max ${MAX_PUSH_PRODUCTS} products per push (the server refuses more). Remove one first.`, tone: 'warn' })
+      setAddFeedback({ text: `The list holds ${MAX_PUSH_PRODUCTS} products. Take one out first.`, tone: 'warn' })
       return
     }
     setProducts([...products, p])
     if (starredId === null) setStarredId(p.id)
-    setAddFeedback({ text: `Added ${p.sku} — previewed and pushed with the set.`, tone: 'info' })
+    setAddFeedback({ text: `${p.sku} was added.`, tone: 'info' })
     refetchAll('selection')
   }, [products, starredId, refetchAll])
 
@@ -573,7 +566,7 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
       setRender({
         phase: 'ok',
         html: r.data.html,
-        renderedAt: new Date().toLocaleTimeString(),
+        renderedAt: new Date().toLocaleTimeString('en-GB'),
         themed: r.data.themed,
         themeName: r.data.themeName,
         themeVersion: r.data.themeVersion,
@@ -615,18 +608,14 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
     const pos = pendingCaretRef.current
     if (pos == null) return
     pendingCaretRef.current = null
-    const el = editorBoxRef.current?.querySelector<HTMLTextAreaElement>('textarea[data-role="theme-html"]')
+    const el = htmlRef.current
     if (!el) return
     el.focus()
     el.selectionStart = el.selectionEnd = pos
   }, [draft.html])
 
   const insertToken = (token: string) => {
-    // DS Textarea doesn't forward refs (React 18) — reach the element through
-    // the wrapper so insert-at-cursor keeps working on the DS primitive. The
-    // [data-role] is required: the notes field is a <textarea> too, and the
-    // bare tag selector would target THAT one.
-    const el = editorBoxRef.current?.querySelector<HTMLTextAreaElement>('textarea[data-role="theme-html"]')
+    const el = htmlRef.current
     if (!el) return
     const start = el.selectionStart ?? draft.html.length
     const end = el.selectionEnd ?? start
@@ -639,18 +628,16 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
   const frameScale = previewBox.w > 24 ? Math.min(1, (previewBox.w - 24) / frameW) : 1
   const frameH = Math.max(360, previewBox.h - 24)
 
-  // ── push — the SAVED theme only, danger-gated (verbatim from the modal) ────
+  // ── send — the SAVED theme only, behind a question ─────────────────────────
   const pushDraftCopy = noteIsFlagged(selected?.notes)
-  const pushBlockReason = !allowPublish
-    ? 'Save the library item here. Publication is a separate destination review in the listing workflow.'
-    : isNew
-    ? 'Save the theme first — the push sends a SAVED theme, and this new theme has no saved version yet.'
+  const pushBlockReason = isNew
+    ? 'Save the theme first. A send takes the saved theme.'
     : dirty
-      ? `Unsaved edits — the push would send the last SAVED version of "${selected?.name ?? draft.name}", not what the editor shows. Save (or discard) your edits first.`
+      ? 'Save or throw away your changes first. A send takes the saved theme.'
       : selected && !selected.active
-        ? 'This theme is inactive — inactive themes never render. Activate and save it before pushing.'
+        ? 'This theme is switched off. Switch it on and save it first.'
         : pushProducts.length === 0
-          ? 'Check at least one product family for this listing update.'
+          ? 'Tick at least one product in the list above.'
           : null
 
   /** Staleness across the whole chip set — drives the dock pill AND the
@@ -662,59 +649,24 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
 
   const runPush = async () => {
     if (!allowPublish || !selected || dirty || pushProducts.length === 0 || pushBusy) return
-    // The confirmation lives INSIDE the drawer (DS-6) and scrolls, so the full
-    // family list is shown — no "… and N more" the operator can't inspect.
+    const families = `${pushProducts.length} ${pushProducts.length === 1 ? 'product' : 'products'}`
     const ok = await confirm({
-      title: `Revise LIVE eBay descriptions on ${market}?`,
+      title: `Change the live descriptions on eBay ${market}?`,
       tone: 'danger',
       testId: 'studio-confirm-push',
-      confirmLabel: pushDraftCopy
-        ? `Push DRAFT copy to ${market} live listings`
-        : `Revise ${market} live descriptions`,
-      cancelLabel: 'Cancel — send nothing',
-      acknowledge: pushDraftCopy
-        ? 'I have read the draft-copy warning and accept putting this text on live listings'
-        : undefined,
+      confirmLabel: pushDraftCopy ? 'Send the unchecked text to eBay' : 'Change the descriptions',
+      cancelLabel: 'Cancel, send nothing',
+      acknowledge: pushDraftCopy ? 'I read the warning. This text may go on live listings.' : undefined,
       body: (
-        <div className="flex flex-col gap-2.5">
-          <p>
-            This revises the description of <span className="font-semibold">EVERY live eBay listing</span> (primary
-            + adopted shared listings) of these {pushProducts.length} product famil
-            {pushProducts.length === 1 ? 'y' : 'ies'} on {market}:
-          </p>
-          <div className="max-h-40 overflow-y-auto rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1.5 flex flex-wrap gap-1">
-            {pushProducts.map((p) => (
-              <span key={p.id}
-                className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-0.5 text-[11px] font-medium">
-                {p.sku}
-                {p.hasEbayListing === false && (
-                  <span className="text-[9px] uppercase text-amber-700 dark:text-amber-400"
-                    title="No eBay listing yet — the push reports this honestly, it cannot create one">
-                    no listing
-                  </span>
-                )}
-              </span>
-            ))}
-          </div>
-          <p>
-            Theme <span className="font-semibold">"{selected.name}"</span> (v{selected.version}) is assigned to each
-            family and wraps each listing's own body copy. Only the description changes —{' '}
-            <span className="font-semibold">price, quantity, title and variations are untouched</span>. Each revise
-            is read back from eBay (parity check) and reported per listing below.
-          </p>
-          {staleSummary.total > 0 && staleSummary.stale === 0 && (
-            <p className="text-slate-500 dark:text-slate-400">
-              All {staleSummary.total} checked famil{staleSummary.total === 1 ? 'y is' : 'ies are'} already in sync
-              with the last push — re-pushing is safe but may be unnecessary.
-            </p>
-          )}
-          {pushDraftCopy && (
-            <div className="rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-2 text-amber-900 dark:text-amber-200">
-              <p className="text-[12px] font-bold mb-1">⚠ DRAFT COPY — not signed off</p>
-              <ThemeNote notes={selected.notes} />
-            </div>
-          )}
-        </div>
+        <>
+          <p><strong>Every live listing</strong> of {families === '1 product' ? 'this product' : `these ${families}`} gets the theme {selected.name} (version {selected.version}) around its own text:</p>
+          <ul className={styles.confirmList}>
+            {pushProducts.map((p) => <li key={p.id}>{p.sku}{p.hasEbayListing === false && ' (not on eBay yet: nothing is sent)'}</li>)}
+          </ul>
+          <p>Only the description changes. The price, the stock, the title and the variants stay. Nexus reads each listing back and shows the result here.</p>
+          {staleSummary.total > 0 && staleSummary.stale === 0 && <p>eBay already has the newest description of {staleSummary.total === 1 ? 'this product' : 'these products'}. A second send is safe, but not needed.</p>}
+          {pushDraftCopy && <Banner tone="warning" title="Nobody signed off this text yet"><ThemeNote notes={selected.notes} /></Banner>}
+        </>
       ),
     })
     if (!ok) return
@@ -728,12 +680,12 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
     })
     setPushBusy(false)
     if (!r.ok || !Array.isArray(r.data?.listings)) {
-      setPushError(r.ok ? 'Push returned an unexpected payload (no listings array)' : r.error)
+      setPushError(r.ok ? 'The server did not say what happened to the listings. Look at the listings on eBay before you send again.' : r.error)
       return
     }
     // DS-4 — full date + time: push results persist until the drawer closes,
     // so a bare time ("14:03") loses its meaning across day boundaries.
-    setPushResult({ res: r.data, themeName: selected.name, at: new Date().toLocaleString() })
+    setPushResult({ res: r.data, themeName: selected.name, at: new Date().toLocaleString('en-GB') })
     refetchAll('mutation') // theme assignments + staleness stamps changed server-side
     onChanged?.()
     onPushed?.()
@@ -748,470 +700,217 @@ export function EbayDescriptionStudio({ open, accountId, aliasKey = '', allowPub
     return () => clearTimeout(t)
   }, [pushResult, pushError])
 
-  // Collapsed-dock aggregate pill: last push outcome wins; else selection staleness.
+  /** The state of the send on the closed section: the last result first, else how old the texts on eBay are. */
   const dockPill = useMemo(() => {
     if (pushResult) {
-      const ls = pushResult.res.listings
-      const failed = ls.filter((l) => l.outcome === 'failed').length
-      const parity = ls.filter((l) => l.warnings.some((w) => w.includes('PARITY MISMATCH'))).length
-      const prodErr = pushResult.res.products.filter((p) => p.error).length
-      if (failed + parity + prodErr > 0) return { tone: 'danger' as const, label: `last push: ${failed} failed · ${parity} parity · ${prodErr} product errors` }
-      // A listing handed off to Full Publish, or skipped for an empty body, is
-      // NOT "clean" — it still needs the operator. Saying "clean" here while
-      // the body says "1 needs a Full Publish" is the exact kind of glance-lie
-      // this dock exists to prevent.
-      const revised = ls.filter((l) => l.outcome === 'revised').length
-      const needsFullPublish = ls.filter((l) => l.outcome === 'inventory-managed').length
-      const emptyBody = ls.filter((l) => l.outcome === 'skipped-empty-body').length
-      if (needsFullPublish + emptyBody > 0) {
-        return {
-          tone: 'warning' as const,
-          label: `last push: ${revised} revised`
-            + (needsFullPublish > 0 ? ` · ${needsFullPublish} need${needsFullPublish === 1 ? 's' : ''} Full Publish` : '')
-            + (emptyBody > 0 ? ` · ${emptyBody} skipped (empty body)` : ''),
-        }
-      }
-      return { tone: 'success' as const, label: `last push clean — ${ls.length} listing${ls.length === 1 ? '' : 's'}` }
+      const { listings, products: sent } = pushResult.res
+      const bad = listings.filter((l) => l.outcome === 'failed' || hasMismatch(l)).length + sent.filter((p) => p.error).length
+      const waiting = listings.filter((l) => l.outcome === 'inventory-managed' || l.outcome === 'skipped-empty-body').length
+      return { tone: bad ? 'danger' as const : waiting || !listings.length ? 'warning' as const : 'success' as const, label: pushSummary(listings) }
     }
     if (pushProducts.length === 0) return null
-    if (stalenessError) return { tone: 'neutral' as const, label: 'staleness unknown' }
+    if (stalenessError) return { tone: 'neutral' as const, label: 'Not known if eBay has the newest text' }
     if (staleSummary.total === 0) return null
     return staleSummary.stale > 0
-      ? { tone: 'warning' as const, label: `${staleSummary.stale}/${staleSummary.total} stale` }
-      : { tone: 'success' as const, label: 'in sync' }
+      ? { tone: 'warning' as const, label: `${staleSummary.stale} of ${staleSummary.total} not the newest on eBay` }
+      : { tone: 'success' as const, label: 'eBay has the newest' }
   }, [pushResult, pushProducts.length, staleSummary, stalenessError])
 
   if (!open) return null
+  const workingReason = busy ? 'Saving. Wait a moment.' : pushBusy ? 'Nexus is sending to eBay. Wait for the result.' : confirmOpen ? 'Answer the question first.' : null
+  const edit = (patch: Partial<typeof draft>) => { setDraft((d) => ({ ...d, ...patch })); setDirty(true) }
+
+  const themeRail = (
+    <section className={styles.library} aria-label="Themes">
+      <Button size="sm" block onClick={() => void startNew()}><Plus size={14} aria-hidden /> New theme</Button>
+      <div className={styles.themes}>
+        {themesError ? (
+          <Banner tone="danger" title="The themes could not be read" action={<Button size="sm" onClick={() => { setThemesError(null); setThemes(null); void loadThemes(true) }}>Try again</Button>}>{themesError}</Banner>
+        ) : themes === null ? (
+          <div className={styles.loading} role="status" aria-label="Reading the themes">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={40} />)}</div>
+        ) : themes.length === 0 ? (
+          <EmptyState title="No themes yet" description="Press New theme to make the first one." />
+        ) : themes.map((t) => {
+          const assigned = usage?.byThemeId[t.id] ?? 0
+          return (
+            <button key={t.id} type="button" className={styles.theme} aria-current={selectedId === t.id || undefined} onClick={() => void selectTheme(t)}>
+              <span className={styles.themeName}>{t.name}</span>
+              <span className={styles.themeMeta}>
+                {t.isDefault && <Pill tone="success">Standard</Pill>}
+                {!t.active && <Pill tone="warning">Off</Pill>}
+                {noteIsFlagged(t.notes) && <Pill tone="warning">Text not checked</Pill>}
+                <span className={styles.muted}>
+                  {[t.builtIn ? 'Made by Nexus' : null, usage ? `${assigned} ${assigned === 1 ? 'product' : 'products'}${t.isDefault && usage.default > 0 ? ` and ${usage.default} without a choice` : ''}` : null].filter(Boolean).join(' · ')}
+                </span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <p className={styles.muted}>
+        {usageError ? 'Nexus could not read which products use a theme.'
+          : usage ? `${market}: ${usage.total} ${usage.total === 1 ? 'product' : 'products'} · ${usage.default} without a choice · ${usage.raw} with no theme` : ''}
+      </p>
+    </section>
+  )
+
+  const editor = (
+    <section className={styles.editor} aria-label="The theme">
+      <div className={styles.editorHead}>
+        <Input value={draft.name} placeholder="Name of the theme" aria-label="Name of the theme" fieldClassName={styles.grow} onChange={(e) => edit({ name: e.target.value })} />
+        {selected && <>
+          <Button size="sm" onClick={() => void startNew(selected)}><Copy size={14} aria-hidden /> Copy</Button>
+          <Button size="sm" aria-pressed={selected.isDefault} active={selected.isDefault} heldReason={workingReason} onClick={() => void setDefault(selected)}
+            title={selected.isDefault ? 'Press to have no standard theme' : 'Listings without a choice of their own use the standard theme'}>
+            <Star size={14} aria-hidden /> {selected.isDefault ? 'Standard theme' : 'Make it the standard'}
+          </Button>
+          {!selected.builtIn && <Button size="sm" tone="danger" heldReason={workingReason} onClick={() => void remove(selected)}><Trash2 size={14} aria-hidden /> Delete</Button>}
+          <Checkbox checked={draft.active} label="On" title="A theme that is off is not used: its listings use the standard theme" onChange={(e) => edit({ active: e.target.checked })} />
+        </>}
+      </div>
+      {actionError && <Banner tone="danger" title="That did not work" onDismiss={() => setActionError(null)}>{actionError}</Banner>}
+      {conflict && (
+        <Banner tone="danger" title={`Somebody changed this theme${conflict.currentVersion != null ? ` (version ${conflict.currentVersion})` : ''}`}
+          action={<Button size="sm" onClick={() => void reloadTheme()}>Show the newest version</Button>}>
+          Nothing was saved. Your text is still here. Copy it first if you want to keep it: the newest version takes its place.
+        </Banner>
+      )}
+      <Field label="Note">
+        <Textarea value={draft.notes} rows={2} honourRows spellCheck={false} placeholder="For your team. Put ⚠ before a text that somebody must check." onChange={(e) => edit({ notes: e.target.value })} />
+      </Field>
+      {noteIsFlagged(draft.notes) && <Banner tone="warning" title="Somebody must check the text of this theme before listings use it"><ThemeNote notes={draft.notes} /></Banner>}
+      <div className={styles.tokens} role="group" aria-label="Put a field into the theme">
+        <span className={styles.muted}>Put in:</span>
+        {THEME_TOKENS.map((token) => (
+          // The press must not take the cursor out of the HTML: the field lands where the cursor is.
+          <Button key={token} size="xs" onMouseDown={(e) => e.preventDefault()} onClick={() => insertToken(token)} title={`${token} — ${THEME_TOKEN_INFO[token]}`}>{THEME_TOKEN_NAME[token]}</Button>
+        ))}
+      </div>
+      <Textarea ref={htmlRef} value={draft.html} spellCheck={false} aria-label="HTML of the theme" data-role="theme-html" className={styles.html} placeholder="The HTML of the theme. The buttons above put a field of the product in." onChange={(e) => edit({ html: e.target.value })} />
+    </section>
+  )
+
+  const preview = (
+    <section className={styles.preview} aria-label="Preview">
+      <div className={styles.previewHead}>
+        <strong>{previewProduct ? `${previewProduct.sku} on eBay ${market}` : 'Preview'}</strong>
+        <SegmentedControl ariaLabel="Preview width" size="sm" value={previewWidth} onChange={(v) => setPreviewWidth(v as 'desktop' | 'mobile')}
+          options={[{ value: 'desktop', label: 'Computer', icon: <Monitor size={13} aria-hidden /> }, { value: 'mobile', label: 'Phone', icon: <Smartphone size={13} aria-hidden /> }]} />
+        <Button size="sm" heldReason={render.phase === 'rendering' ? 'The preview is being drawn.' : null} onClick={() => setRefreshTick((n) => n + 1)}><RefreshCw size={14} aria-hidden /> Draw again</Button>
+      </div>
+      <div ref={previewBoxRef} className={styles.stage}>
+        {srcDoc ? (
+          // A failed drawing dims the last good picture, it never empties the frame.
+          <div className={styles.sheet} data-old={render.phase === 'failed' || undefined} style={{ width: Math.round(frameW * frameScale), height: frameH }}>
+            <iframe title="Preview of the description" sandbox="" srcDoc={srcDoc} style={{ width: frameW, height: frameH / frameScale, transform: `scale(${frameScale})` }} />
+          </div>
+        ) : (
+          <p className={styles.stageText}>
+            {render.phase === 'rendering' ? 'Drawing the preview…'
+              : render.phase === 'failed' ? 'There is no preview. The reason is below.'
+                : !previewProduct ? 'Find a product above. The preview shows its own photos and text.'
+                  : !draft.html.trim() ? 'Write the HTML of the theme first.'
+                    : 'The preview comes when you type.'}
+          </p>
+        )}
+      </div>
+      {frameScale < 1 && srcDoc && <p className={styles.muted}>Shown at {Math.round(frameScale * 100)}% of its size.</p>}
+      <StatusStrip render={render} onRetryRender={() => setRefreshTick((n) => n + 1)} dirty={dirty} isNew={isNew} savedName={selected?.name ?? null} savedVersion={selected?.version ?? null}
+        themeInactive={!!selected && !selected.active} staleEntry={previewProduct ? staleness[previewProduct.id] ?? null : null} stalenessError={previewProduct ? stalenessError : null} skuById={skuById} allowPublish={allowPublish} />
+    </section>
+  )
+
   return (
     <Drawer
       mode={embedded ? 'embedded' : 'modal'}
       open
       onClose={requestClose}
-      title="Description Studio"
-      subtitle={embedded ? undefined : "Themes wrap each market's description body at push time — galleries, specs and policies fill in automatically."}
+      // The channel's own page has its header above this panel.
+      title={embedded && allowPublish ? 'All themes' : 'Description themes'}
+      subtitle={embedded && allowPublish ? undefined : "A theme puts the photos, the details and your policies around the text of a listing."}
       width={embedded ? '100%' : 'min(1440px, 96vw)'}
-      // DS-6 — confirmations render inside the panel instead of behind it.
+      // Questions are asked inside the panel, never behind it.
       overlay={confirmOverlay}
       footer={
         <>
-          <span className="mr-auto text-[10.5px] text-tertiary">
-            {pushBusy ? 'Pushing to eBay — the Studio stays open until every listing has reported.' : '⌘S / Ctrl+S saves'}
+          <span className={styles.footNote} role="status">
+            {pushBusy ? 'Nexus is sending to eBay. This stays open until every listing has its result.' : dirty ? 'Your changes are not saved.' : 'Ctrl+S or ⌘S saves.'}
           </span>
-          <Button size="sm" variant="ghost" onClick={requestClose} disabled={busy || pushBusy || confirmOpen}>Close</Button>
-          <Button size="sm" variant="primary" onClick={() => void save()} disabled={busy || pushBusy || confirmOpen || !dirty}>
-            {busy
-              ? <span className="flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" />Saving…</span>
-              : isNew ? 'Create theme' : 'Save changes'}
+          <Button onClick={requestClose} heldReason={workingReason}>Close</Button>
+          <Button variant="primary" onClick={() => void save()} aria-busy={busy || undefined} heldReason={workingReason ?? (dirty ? null : 'There is nothing to save.')}>
+            {busy ? 'Saving…' : isNew && themes !== null ? 'Create the theme' : 'Save the theme'}
           </Button>
         </>
       }
     >
       <div className={styles.workspace}>
-        <Banner tone="info" title={embedded ? 'Shared description-theme library' : undefined}>{allowPublish
-          ? 'The star selects a preview product. Checkboxes select families for a one-time listing update. Save changes updates the shared theme; publication is a separate step.'
-          : 'The selected product supplies preview content. Save changes edits this shared theme for every product that uses it. Return to Presentation to change only this listing’s assignment or review publication.'}</Banner>
-        <div className="shrink-0 flex flex-wrap items-start gap-3">
-          <div className="flex-1 min-w-[280px] flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <ProductLookup onSelect={addProduct} disabled={pushBusy}
-                placeholder="Add a product — search by SKU or title…" />
-              <span className="shrink-0 text-[10px] text-tertiary" title={`Server cap: ${MAX_PUSH_PRODUCTS} products per push`}>
-                {products.length}/{MAX_PUSH_PRODUCTS}
-              </span>
-              {(seedProducts?.length ?? 0) > 0 && (
-                <button type="button" onClick={() => void reloadFamilies()} disabled={pushBusy}
-                  title="Re-sync the chip set with the flat file's current eligible families (asks first if any chip would be removed)"
-                  className="shrink-0 inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50">
-                  <RefreshCw className="w-3 h-3" /> Reload families ({seedInfo.total})
-                </button>
-              )}
+        <Banner tone="info">{allowPublish
+          ? 'The star shows a product in the preview. Tick a product to send its description to eBay. Saving a theme sends nothing.'
+          : 'These themes are shared. A change here changes every listing that uses the theme. Which theme this listing uses is on the page before this one.'}</Banner>
+        <div className={styles.bar}>
+          <div className={styles.barMain}>
+            <div className={styles.barLine}>
+              <ProductLookup onSelect={addProduct} />
+              {(seedProducts?.length ?? 0) > 0 && <Button size="sm" heldReason={workingReason} onClick={() => void reloadFamilies()}><RefreshCw size={14} aria-hidden /> Products of the file ({seedInfo.total})</Button>}
+              {allowPublish && <span className={styles.muted}>{products.length} of {MAX_PUSH_PRODUCTS}</span>}
             </div>
             {products.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1">
+              <ul className={styles.products} aria-label="Products in the preview">
                 {products.map((p) => {
-                  const starred = p.id === starredId
-                  const st = staleness[p.id]
+                  const shown = p.id === starredId
+                  const entry = staleness[p.id]
                   return (
-                    <span key={p.id}
-                      className={cn('inline-flex items-center gap-1 rounded border pl-1 pr-1 py-0.5 text-xs',
-                        starred
-                          ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-slate-800 dark:text-slate-100'
-                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200')}>
-                      {allowPublish && <Checkbox checked={pushSelection.has(p.id)} disabled={pushBusy}
-                        aria-label={`Include ${p.sku} in the listing update`}
-                        onChange={event => setPushSelection(previous => {
+                    <li key={p.id} className={styles.product} data-shown={shown || undefined}>
+                      {allowPublish && <Checkbox checked={pushSelection.has(p.id)} disabled={pushBusy} aria-label={`Send the description of ${p.sku}`}
+                        onChange={(event) => setPushSelection((previous) => {
                           const next = new Set(previous)
-                          event.target.checked ? next.add(p.id) : next.delete(p.id)
+                          if (event.target.checked) next.add(p.id); else next.delete(p.id)
                           return next
                         })} />}
-                      <button type="button" onClick={() => starProduct(p.id)}
-                        title={starred ? `Previewing ${p.sku}` : `Preview ${p.sku} instead (moves the star)`}
-                        className="p-0.5 rounded hover:bg-amber-100 dark:hover:bg-amber-900/40">
-                        <Star className={cn('w-3 h-3', starred ? 'fill-current text-amber-500' : 'text-slate-400')} />
-                      </button>
-                      {stalenessError ? (
-                        <span title={`Staleness unknown — check failed: ${stalenessError}`}
-                          className="w-1.5 h-1.5 rounded-full shrink-0 bg-slate-400" />
-                      ) : st ? (
-                        <span
-                          title={st.stale ? `Stale: ${st.reasons.join(' · ')}` : 'In sync with the last description push'}
-                          className={cn('w-1.5 h-1.5 rounded-full shrink-0', st.stale ? 'bg-amber-400' : 'bg-emerald-400')}
-                        />
-                      ) : null}
-                      <span className="font-semibold">{p.sku}</span>
-                      {p.hasEbayListing === false && (
-                        <span className="text-[9px] uppercase px-1 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
-                          title="No eBay listing yet — the push will report this honestly, it cannot create one">
-                          no listing
-                        </span>
-                      )}
-                      <button type="button" onClick={() => removeProduct(p.id)} disabled={pushBusy}
-                        title={`Remove ${p.sku} from ${allowPublish ? 'preview AND push' : 'preview'}`}
-                        className="p-0.5 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50">
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
+                      <Button size="xs" variant="ghost" aria-pressed={shown} aria-label={shown ? `${p.sku} is in the preview` : `Show ${p.sku} in the preview`} onClick={() => starProduct(p.id)}>
+                        <Star size={13} fill={shown ? 'currentColor' : 'none'} aria-hidden /> {p.sku}
+                      </Button>
+                      {p.hasEbayListing === false ? <Pill tone="neutral">Not on eBay yet</Pill>
+                        : !stalenessError && entry?.stale && <span title={entry.reasons.map(sayReason).join(' ')}><Pill tone="warning">{neverSent(entry) ? 'Not sent yet' : 'Older on eBay'}</Pill></span>}
+                      <Button size="xs" variant="ghost" aria-label={`Take ${p.sku} out of the list`} heldReason={pushBusy ? workingReason : null} onClick={() => removeProduct(p.id)}><X size={13} aria-hidden /></Button>
+                    </li>
                   )
                 })}
-              </div>
-            ) : (
-              <p className="text-xs text-amber-600 dark:text-amber-400">
-                Search for a product to preview.{allowPublish && ' Check its box only when you want to include its listings in an explicit update.'}
-              </p>
-            )}
-            {/* DS-5 — honest truncation: the cap note persists (no silent cut). */}
-            {seedCapNote && (
-              <p className="text-[11px] text-amber-600 dark:text-amber-400">{seedCapNote}</p>
-            )}
-            {addFeedback && (
-              <p className={cn('text-[11px]', addFeedback.tone === 'warn' ? 'text-amber-600 dark:text-amber-400' : 'text-tertiary')}>
-                {addFeedback.text}
-              </p>
-            )}
+              </ul>
+            ) : <p className={styles.muted}>Find a product to see the theme with its own photos and text.</p>}
+            {seedCapNote && <p className={styles.muted}>{seedCapNote}</p>}
+            <p className={styles.muted} role="status">{addFeedback?.text ?? ''}</p>
           </div>
-          <Field label={allowPublish ? "Market — preview & push" : "Preview market"}>
-            <Select disabled={lockMarketplace} value={market} onChange={(e) => { setMarket(e.target.value); setPushSelection(new Set()); refetchAll('selection') }}
-              aria-label={allowPublish ? "Market — preview & push" : "Preview market"}>
-              {EBAY_MARKETPLACES.map((m) => <option key={m} value={m}>{m}</option>)}
-            </Select>
-          </Field>
-          <Field label="Preview width">
-            <SegmentedControl ariaLabel="Preview width" size="sm" value={previewWidth} onChange={(v) => setPreviewWidth(v as 'desktop' | 'mobile')}
-              options={[
-                { value: 'desktop', label: `Desktop ${DESKTOP_W}px`, icon: <Monitor size={13} /> },
-                { value: 'mobile', label: `Mobile ${MOBILE_W}px`, icon: <Smartphone size={13} /> },
-              ]} />
+          <Field label="Market">
+            <Listbox size="sm" ariaLabel="Market" value={market} disabled={lockMarketplace} options={EBAY_MARKETPLACES.map((m) => ({ value: m, label: m }))}
+              onChange={(m) => { setMarket(m); setPushSelection(new Set()); refetchAll('selection') }} />
           </Field>
         </div>
 
-        {/* ── 3-pane body ── */}
-        <div className={styles.panes}>
-          {/* LEFT — theme rail (240px) */}
-          <div className={cn(styles.library, 'shrink-0 border-r border-slate-200 dark:border-slate-700 pr-3 flex flex-col gap-1 min-h-0')}>
-            <Button size="sm" onClick={() => void startNew()} className="justify-start">
-              <Plus className="w-3.5 h-3.5" /> New theme
-            </Button>
-            <div className="mt-1 flex-1 min-h-0 overflow-y-auto space-y-0.5">
-              {themesError ? (
-                <Banner tone="danger" title="Themes failed to load"
-                  action={<Button size="sm" onClick={() => { setThemesError(null); setThemes(null); void loadThemes(true) }}>Retry</Button>}>
-                  {themesError}
-                </Banner>
-              ) : themes === null ? (
-                <div className="flex flex-col gap-2 px-1 py-2" aria-label="Loading themes">
-                  {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={34} radius={6} />)}
-                </div>
-              ) : themes.length === 0 ? (
-                <EmptyState title="No themes yet" description="Create one — the built-in starters seed on the next load." />
-              ) : (
-                themes.map((t) => {
-                  const assignedCount = usage?.byThemeId[t.id] ?? 0
-                  return (
-                    <button key={t.id} type="button"
-                      onClick={() => void selectTheme(t)}
-                      className={cn('w-full text-left px-2 py-1.5 rounded text-xs transition-colors',
-                        selectedId === t.id
-                          ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-200'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300')}>
-                      <span className={cn('block truncate font-medium', !t.active && 'line-through opacity-60')}>{t.name}</span>
-                      <span className="flex flex-wrap gap-1 mt-0.5">
-                        {t.isDefault && <span className="text-[9px] uppercase px-1 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Default</span>}
-                        {t.builtIn && <span className="text-[9px] uppercase px-1 rounded bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">Built-in</span>}
-                        {!t.active && <span className="text-[9px] uppercase px-1 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Inactive</span>}
-                        {/* Tooltip carries the ⚠ FLAGS, not the whole note — a
-                            2,000-character native tooltip is unreadable. */}
-                        {noteIsFlagged(t.notes) && (
-                          <span className="text-[9px] px-1 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
-                            title={splitThemeNote(t.notes).flags.map((f) => `⚠ ${f}`).join('\n\n')}>
-                            ⚠ draft copy
-                          </span>
-                        )}
-                        {usage && (
-                          <span className="text-[9px] px-1 rounded bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300"
-                            title={`eBay listing families on ${market} explicitly assigned to this theme`}>
-                            {assignedCount} listing{assignedCount === 1 ? '' : 's'}
-                          </span>
-                        )}
-                        {usage && t.isDefault && usage.default > 0 && (
-                          <span className="text-[9px] px-1 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
-                            title="Listings with no explicit pick — this default theme wraps them at push">
-                            +{usage.default} default
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  )
-                })
-              )}
-            </div>
-            {usageError ? (
-              <div className="mt-1 pt-1.5 border-t border-slate-200 dark:border-slate-700 px-1">
-                <Pill tone="neutral" >
-                  <span title={`Usage counts failed to load: ${usageError}`}>usage unavailable</span>
-                </Pill>
-              </div>
-            ) : usage ? (
-              <p className="mt-1 pt-1.5 border-t border-slate-200 dark:border-slate-700 text-[10px] leading-4 text-tertiary px-1"
-                title={`Counts read from each ${market} eBay listing family's theme assignment`}>
-                {usage.total} {market} families in this selection · {usage.default} on default · {usage.raw} raw (no theme)
-              </p>
-            ) : null}
-          </div>
+        <div className={styles.panes}>{themeRail}{editor}{preview}</div>
 
-          {/* CENTER — editor.
-              The scroll container is load-bearing: a long theme note (the
-              built-in "Xavia Modernist" note is ~2,000 chars) used to grow the
-              banners past this column's height and, with nothing clipping it,
-              paint straight over the push dock below — two texts on top of each
-              other, neither readable. `overflow-y-auto` (not `hidden`) so that
-              when the push dock expands and squeezes this column, the editor
-              SCROLLS instead of losing its bottom half. */}
-          <div ref={editorBoxRef} className={cn(styles.editor, 'flex-1 min-w-0 flex flex-col gap-2 min-h-0 overflow-y-auto overflow-x-hidden')}>
-            <div className="shrink-0 flex items-center gap-2">
-              <Input value={draft.name} placeholder="Theme name…" aria-label="Theme name"
-                onChange={(e) => { setDraft((d) => ({ ...d, name: e.target.value })); setDirty(true) }}
-                fieldClassName="flex-1 min-w-0" />
-              {dirty && (
-                <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-amber-600 dark:text-amber-400"
-                  title="Unsaved edits — ⌘S / Ctrl+S or the Save button persists them" data-testid="description-dirty-dot">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" aria-hidden /> unsaved
-                </span>
-              )}
-              {selected && (
-                <>
-                  <Button size="sm" variant="ghost" title="Duplicate into a new theme" onClick={() => void startNew(selected)}>
-                    <Copy className="w-3.5 h-3.5" />
-                  </Button>
-                  <Button size="sm" variant={selected.isDefault ? 'primary' : 'ghost'}
-                    title={selected.isDefault ? 'Unset as default' : 'Set as the default theme (wraps every listing without its own pick)'}
-                    onClick={() => void setDefault(selected)} disabled={busy}>
-                    <Star className={cn('w-3.5 h-3.5', selected.isDefault && 'fill-current')} />
-                  </Button>
-                  <Checkbox checked={draft.active} label="Active"
-                    title="Inactive themes never render — listings fall back to the default"
-                    onChange={(e) => { setDraft((d) => ({ ...d, active: e.target.checked })); setDirty(true) }} />
-                  {!selected.builtIn && (
-                    <Button size="sm" variant="ghost" title="Delete theme" onClick={() => void remove(selected)} disabled={busy}>
-                      <Trash2 className="w-3.5 h-3.5 text-red-500" />
-                    </Button>
-                  )}
-                </>
-              )}
-            </div>
-            {/* Notes hold multi-paragraph design/compliance records — a
-                single-line Input made them unreadable and unreviewable. */}
-            <Textarea value={draft.notes} rows={2} spellCheck={false}
-              placeholder="Notes (optional)… a ⚠ marks copy that still needs operator sign-off"
-              aria-label="Theme notes"
-              className="shrink-0 w-full text-[11.5px] leading-5 resize-y"
-              // The DS textarea floors at 168px — right for a paste box, far
-              // too tall for a 2-line notes field. Inline so it beats the
-              // stylesheet regardless of CSS load order.
-              style={{ minHeight: 52 }}
-              onChange={(e) => { setDraft((d) => ({ ...d, notes: e.target.value })); setDirty(true) }} />
-
-            {/* Bounded, scrollable banner stack — see the column comment above. */}
-            <div className="shrink-0 max-h-[32vh] overflow-y-auto flex flex-col gap-2 empty:hidden">
-              {/* a ⚠ in the notes marks copy pending operator sign-off */}
-              {noteIsFlagged(draft.notes) && (
-                <Banner tone="warning" title="Draft copy — operator sign-off required before assigning to live listings">
-                  <ThemeNote notes={draft.notes} />
-                </Banner>
-              )}
-              {actionError && (
-                <Banner tone="danger" title="Action failed" onDismiss={() => setActionError(null)}>
-                  {actionError}
-                </Banner>
-              )}
-              {conflict && (
-                <Banner tone="danger"
-                  title={`Save conflict — this theme was modified elsewhere${conflict.currentVersion != null ? ` (now v${conflict.currentVersion})` : ''}`}
-                  action={<Button size="sm" onClick={() => void reloadTheme()}>Reload theme (discards draft)</Button>}>
-                  Nothing was saved; the editor still shows YOUR draft. Reload to take the other session's version, or
-                  copy your HTML out before reloading.
-                </Banner>
-              )}
-            </div>
-
-            {/* Fixed-size palette (17 tokens) — never capped: clipping a token
-                row mid-glyph reads as a rendering fault, and the list can't
-                grow at runtime. */}
-            <div className="shrink-0 flex flex-wrap gap-1">
-              {THEME_TOKENS.map((t) => (
-                <button key={t} type="button" onClick={() => insertToken(t)}
-                  // Keep the textarea focused so "insert at the cursor" means
-                  // the operator's cursor, not wherever a blur left it.
-                  onMouseDown={(e) => e.preventDefault()}
-                  title={`${THEME_TOKEN_INFO[t]}\n\nClick to insert at the cursor.`}
-                  className="px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300 text-[10px] font-mono hover:bg-violet-100 dark:hover:bg-violet-900/40">
-                  {t}
-                </button>
-              ))}
-            </div>
-            <Textarea value={draft.html} spellCheck={false} aria-label="Theme HTML"
-              // insertToken() finds THIS textarea by role — the notes field is
-              // also a <textarea> now, and a bare querySelector('textarea')
-              // would paste tokens into the notes instead of the HTML.
-              data-role="theme-html"
-              onChange={(e) => { setDraft((d) => ({ ...d, html: e.target.value })); setDirty(true) }}
-              className="flex-1 w-full text-xs font-mono resize-none"
-              // Overrides the DS 168px floor so the editor can give height back
-              // to the banner stack instead of overflowing the pane.
-              style={{ minHeight: 150 }}
-              placeholder="Theme HTML with {{tokens}}…" />
-          </div>
-
-          {/* RIGHT — always-mounted preview + status strip. Same rule as the
-              editor: contained, and scrolls rather than clipping the status
-              strip away when the dock takes the height. */}
-          <div className={cn(styles.preview, 'flex-1 min-w-0 flex flex-col gap-2 min-h-0 overflow-y-auto overflow-x-hidden')}>
-            <div className="shrink-0 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Preview (as pushed){previewProduct ? ` — ★ ${previewProduct.sku} · ${market}` : ''}
-              </span>
-              <button type="button" onClick={() => setRefreshTick((n) => n + 1)} disabled={render.phase === 'rendering'} title="Re-render now"
-                className="shrink-0 inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50">
-                <RefreshCw className={cn('w-3 h-3', render.phase === 'rendering' && 'animate-spin')} /> Refresh
-              </button>
-            </div>
-            <div ref={previewBoxRef} className="flex-1 min-h-[180px] overflow-auto rounded border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/60 p-3">
-              {srcDoc ? (
-                // A FAILED render dims the last good frame — never blanks it.
-                <div className={cn('mx-auto overflow-hidden rounded shadow-sm transition-opacity', render.phase === 'failed' && 'opacity-40')}
-                  style={{ width: Math.round(frameW * frameScale), height: frameH }}>
-                  <div style={{ transform: `scale(${frameScale})`, transformOrigin: 'top left', width: frameW, height: frameH / frameScale }}>
-                    <iframe title="Description preview (as pushed)" sandbox="" srcDoc={srcDoc}
-                      className="bg-white border-0" style={{ width: frameW, height: frameH / frameScale }} />
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-tertiary px-2 py-6 text-center">
-                  {render.phase === 'rendering'
-                    ? 'Rendering exactly what a push would send…'
-                    : render.phase === 'failed'
-                      ? 'Render failed before any preview existed — the status strip below has the exact error.'
-                      : !previewProduct
-                        ? 'Add a product above and star it — previews render with a real product’s images, specs and content.'
-                        : !draft.html.trim()
-                          ? 'Add theme HTML in the editor first.'
-                          : 'Nothing rendered yet — the preview updates automatically as you type.'}
-                </p>
-              )}
-            </div>
-            {frameScale < 1 && srcDoc && (
-              <p className="shrink-0 text-[10px] text-tertiary text-center">Desktop frame is {frameW}px, scaled to {Math.round(frameScale * 100)}% to fit.</p>
-            )}
-            <StatusStrip
-              render={render}
-              onRetryRender={() => setRefreshTick((n) => n + 1)}
-              dirty={dirty}
-              isNew={isNew}
-              savedName={selected?.name ?? null}
-              savedVersion={selected?.version ?? null}
-              themeInactive={!!selected && !selected.active}
-              staleEntry={previewProduct ? staleness[previewProduct.id] ?? null : null}
-              stalenessError={previewProduct ? stalenessError : null}
-              skuById={skuById}
-            />
-          </div>
-        </div>
-
-        {/* ── push dock (collapsible).
-            Opaque, and stacked above the panes: this is the surface that gets
-            read while a live write is being decided, so nothing may ever show
-            through it. */}
-        {allowPublish && <div className="shrink-0 relative z-[1] bg-[var(--surface-card)] border-t border-slate-200 dark:border-slate-700 pt-1.5 flex flex-col">
-          <button type="button" onClick={() => setDockOpen((v) => !v)}
-            className="w-full flex items-center gap-2 px-1 py-1 text-left rounded hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
-            aria-expanded={dockOpen}>
-            {dockOpen ? <ChevronDown className="w-3.5 h-3.5 text-slate-400" /> : <ChevronUp className="w-3.5 h-3.5 text-slate-400" />}
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-              Push to eBay — {pushProducts.length} product{pushProducts.length === 1 ? '' : 's'} · {market}
-            </span>
-            {dockPill && <Pill tone={dockPill.tone}>{dockPill.label}</Pill>}
-            <span className="ml-auto text-[10px] text-tertiary">{dockOpen ? 'collapse' : 'expand'}</span>
-          </button>
-
-          {dockOpen && (
-            <div className="max-h-[42vh] overflow-y-auto pr-1 mt-1.5 flex flex-col gap-2">
-              {/* The theme's ⚠ draft-copy note repeats HERE, inside the push
-                  flow — the flags in full, the long-form record one click away
-                  (ThemeNote). Dumping the whole note inline is what buried this
-                  dock under a wall of amber text. */}
+        {allowPublish && (
+          <Disclosure className={styles.dock} open={dockOpen} onToggle={(e) => setDockOpen(e.currentTarget.open)}
+            summary={<span className={styles.dockHead}><strong>Send to eBay: {pushProducts.length} {pushProducts.length === 1 ? 'product' : 'products'} on {market}</strong>{dockPill && <Pill tone={dockPill.tone}>{dockPill.label}</Pill>}</span>}>
+            <div className={styles.dockBody}>
               {selected && pushDraftCopy && (
-                <Banner tone="warning" title={`Draft copy — theme "${selected.name}" is flagged ⚠ in its notes`}>
-                  <div className="flex flex-col gap-1.5">
-                    <p>Pushing puts this DRAFT text on live listings. The confirmation step repeats it before anything is sent.</p>
-                    <ThemeNote notes={selected.notes} />
-                  </div>
-                </Banner>
+                <Banner tone="warning" title={`Nobody signed off the text of ${selected.name} yet`}><ThemeNote notes={selected.notes} /></Banner>
               )}
-              <p className="text-[11px] text-tertiary">
-                Each chip resolves to its whole family: the push revises the description of EVERY live eBay
-                listing of that family on {market} — the primary listing plus adopted shared listings. Price,
-                quantity, title and variations never change. Max {MAX_PUSH_PRODUCTS} products per push.
-              </p>
-              <StalenessPill
-                entries={pushProducts.map((p) => staleness[p.id]).filter((e): e is StalenessEntry => !!e)}
-                skuById={skuById}
-                checkError={pushProducts.length > 0 ? stalenessError : null}
-              />
-              <div className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-3 flex flex-col gap-1.5">
-                {/* Always-present push button — blocked states DISABLE it with the reason underneath, never hide it.
-                    `variant="danger"` is the DS token now; this used to carry a
-                    stack of !important red overrides that no theme could touch. */}
-                <Button size="sm" variant="danger" className="self-start max-w-full"
-                  disabled={!!pushBlockReason || pushBusy || confirmOpen}
-                  data-testid="description-push-button"
-                  onClick={() => void runPush()}>
-                  {pushBusy
-                    ? <span className="flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" />Pushing…</span>
-                    : <><Send className="w-3.5 h-3.5" /><span className="truncate">{`Push descriptions — ${pushProducts.length} product${pushProducts.length === 1 ? '' : 's'} → all live listings · theme "${selected?.name ?? (draft.name || '—')}" · ${market}`}</span></>}
+              <p>Nexus changes the description of <strong>every live listing</strong> of the ticked products on {market}. The price, the stock, the title and the variants stay.</p>
+              <StalenessPill entries={pushProducts.map((p) => staleness[p.id]).filter((e): e is StalenessEntry => !!e)} skuById={skuById} checkError={pushProducts.length > 0 ? stalenessError : null} />
+              <div>
+                <Button variant="danger" aria-busy={pushBusy || undefined} heldReason={pushBusy || confirmOpen ? workingReason : pushBlockReason} data-testid="description-push-button" onClick={() => void runPush()}>
+                  <Send size={14} aria-hidden /> {pushBusy ? 'Sending…' : `Send ${pushProducts.length === 1 ? 'the description' : `${pushProducts.length} descriptions`} to eBay…`}
                 </Button>
-                {pushBlockReason ? (
-                  <p className="text-xs text-amber-600 dark:text-amber-400">{pushBlockReason}</p>
-                ) : (
-                  <p className="text-[10px] text-tertiary">
-                    Revises LIVE listings after an explicit confirmation. The exact listing count is resolved at
-                    push time — every ItemID then appears below with its outcome and every warning, verbatim.
-                  </p>
-                )}
               </div>
-              {/* Outcome lands here — scrolled into view automatically, because
-                  the dock scrolls and a per-listing report the operator never
-                  sees is the same as no report. */}
-              <div ref={pushOutcomeRef} className="flex flex-col gap-2 empty:hidden">
-                {pushError && (
-                  <Banner tone="danger" title="Push request failed — nothing was confirmed as revised">
-                    {pushError}
-                  </Banner>
-                )}
-                {/* Results persist until the drawer closes. */}
+              {pushBlockReason && <p className={styles.muted}>{pushBlockReason}</p>}
+              <div ref={pushOutcomeRef} className={styles.results}>
+                {pushError && <Banner tone="danger" title="Nexus does not know if the descriptions were sent">{pushError}</Banner>}
                 {pushResult && <PushResults res={pushResult.res} themeName={pushResult.themeName} at={pushResult.at} />}
               </div>
             </div>
-          )}
-        </div>}
+          </Disclosure>
+        )}
       </div>
     </Drawer>
   )

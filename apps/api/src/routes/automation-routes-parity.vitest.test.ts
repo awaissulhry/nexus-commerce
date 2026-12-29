@@ -70,6 +70,8 @@ async function ask(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: str
   return res
 }
 
+/** What an own number asked of the budget handler. */
+const budgetAsked: Array<{ op: unknown; value: unknown }> = []
 const seeded = { campaignId: '', ruleBoard: '', rulePause: '', ruleGate: '', sugOk: '', sugRefuse: '', sugNoHandler: '', sugDone: '', sugBulk1: '', sugBulk2: '', sugDismissed: '' }
 
 beforeAll(async () => {
@@ -79,6 +81,11 @@ beforeAll(async () => {
   ACTION_HANDLERS.parity_ok = (async (action: { type: string }) => ({ type: action.type, ok: true, output: { applied: 'parity' } })) as never
   ACTION_HANDLERS.parity_refuse = (async (action: { type: string }) => ({ type: action.type, ok: false, error: 'refused at the parity gate' })) as never
 
+  // An own number on a yes turns the ask into a budget write. A real one opens a second connection beside its transaction, and
+  // this database has one: here the handler only says what reached it.
+  await import('../services/advertising/automation-action-handlers.js') // registers the real one, so ours comes after it
+  ACTION_HANDLERS.budget_apply = (async (action: Record<string, unknown>) => { budgetAsked.push({ op: action.op, value: action.value }); return { type: action.type, ok: true, output: { applied: 'parity' } } }) as never
+
   const [{ default: advertisingRoutes }, { default: advertisingIntelRoutes }, { default: ebayAdsRoutes }] = await Promise.all([
     import('./advertising.routes.js'),
     import('./advertising-intel.routes.js'),
@@ -86,7 +93,8 @@ beforeAll(async () => {
   ])
   app = Fastify()
   // Every request runs inside the business, as the global workspace preHandler does in production.
-  app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
+  // The owner asks, as the sign-in says it: with business profiles on, a request without a person sees no money.
+  app.addHook('preHandler', (request, _reply, done) => { Object.assign(request, { __rbacResolved: { isOwner: true, permissions: new Set() } }); withWorkspace(business, done) })
   await app.register(ebayAdsRoutes, { prefix: '/api' })
   await app.register(advertisingRoutes, { prefix: '/api' })
   await app.register(advertisingIntelRoutes, { prefix: '/api' })
@@ -250,6 +258,8 @@ describe('R4 — the automation routes answer as before the move', () => {
     await ask('GET', '/api/ebay-ads/automation/rules')
 
     expect(answers.length).toBe(76)
+    // The number a person typed is the number the handler sets: `set` is the only word it knows for that.
+    expect(budgetAsked).toEqual([{ op: 'set', value: 12 }])
   }, 120_000)
 
   it('every answer is the one the routes gave before the move', () => {

@@ -197,7 +197,7 @@ describe.skipIf(!concurrentDatabaseUrl())('non-executable eBay erasure review ca
   beforeEach(() => vi.stubEnv('NEXUS_ENABLE_EBAY_PRIVACY_REVIEW', '1'))
   afterEach(async () => {
     h.beforeCreate = undefined; h.failNoticeForUser = null; h.failAudit = false; vi.restoreAllMocks()
-    await q(`UPDATE "Workspace" SET status='paused' WHERE status='active' AND id <> 'nexus_legacy_workspace'`)
+    await q(`UPDATE "Workspace" SET status='archived' WHERE status='active' AND id <> 'nexus_legacy_workspace'`)
     await q(`UPDATE "EbayNoticeQuarantine" SET "reviewedAt"=(clock_timestamp() AT TIME ZONE 'UTC'),"reviewOutcome"='unmatched',"reviewNextAt"=NULL
       WHERE "signatureOk" AND topic='MARKETPLACE_ACCOUNT_DELETION' AND ("reviewedAt" IS NULL OR "reviewedAt" < (clock_timestamp() AT TIME ZONE 'UTC') - interval '1 day')`)
   })
@@ -866,7 +866,7 @@ describe.skipIf(!concurrentDatabaseUrl())('non-executable eBay erasure review ca
     const a = await profile(), subject = `changed-${randomUUID()}`, source = await order(a.id, subject), id = await retained(body(subject))
     const blocker = await database.pool.connect()
     await blocker.query('BEGIN')
-    if (target === 'workspace') await blocker.query(`UPDATE "Workspace" SET status='paused' WHERE id=$1`, [a.id])
+    if (target === 'workspace') await blocker.query(`UPDATE "Workspace" SET status='archived' WHERE id=$1`, [a.id])
     if (target === 'account-environment') await blocker.query(`UPDATE "ChannelConnection" SET "connectionMetadata"='{"environment":"sandbox"}' WHERE id=$1`, [source.account])
     if (target === 'buyer-username') await blocker.query(`UPDATE "Order" SET "ebayMetadata"='{"buyer":{"username":"someone-else"}}' WHERE id=$1`, [source.id])
     const pending = reviewEbayDeletion(id)
@@ -908,7 +908,7 @@ describe.skipIf(!concurrentDatabaseUrl())('non-executable eBay erasure review ca
     const id = await retained(body(subject))
     await expect(reviewEbayDeletion(id)).resolves.toMatchObject({ workspacesExamined: 53, requestsCreated: 1, noticesCreated: 1 })
     expect(await requests(a.id)).toHaveLength(1); expect(await notices(a.id)).toHaveLength(1)
-  }, 20_000)
+  }, 60_000) // 53 businesses, one after the other: 21 seconds on a full machine
 
 
   it.each(['', ' invalid ', 'x'.repeat(1025)])('rejects an invalid internal quarantine identifier before private reads', async id => {

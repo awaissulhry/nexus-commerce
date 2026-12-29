@@ -1,0 +1,3 @@
+/* A window of words and fields: one space between all of them. */
+.body { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.body p { margin: 0; }

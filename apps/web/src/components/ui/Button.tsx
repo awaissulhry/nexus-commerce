@@ -3,6 +3,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import s from './button.module.css'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 type Size = 'sm' | 'md' | 'lg'
@@ -15,11 +16,11 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 // P1 — semantic tokens. secondary/ghost auto-flip in dark via the
-// surface/text tokens (no dark: variants needed); the solid primary/
-// danger keep a dark step for a brighter fill on dark canvas.
+// surface/text tokens (no dark: variants needed); primary takes the
+// design system's blue (button.module.css); the solid danger keeps a
+// dark step for a brighter fill on dark canvas.
 const VARIANT: Record<Variant, string> = {
-  primary:
-    'bg-info-600 hover:bg-info-700 text-white border-info-600 dark:bg-info-500 dark:hover:bg-info-600 dark:border-info-500',
+  primary: s.primary,
   secondary:
     'bg-card hover:bg-sunken dark:hover:bg-raised text-primary border-default',
   ghost:

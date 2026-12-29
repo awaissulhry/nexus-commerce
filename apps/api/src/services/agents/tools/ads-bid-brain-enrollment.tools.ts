@@ -14,7 +14,7 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
 import { inDatabaseTransaction } from '../../../lib/database-context.js'
 import { logger } from '../../../utils/logger.js'
-import { updateAdGroupWithSync, updateAdTargetWithSync } from '../../advertising/ads-mutation.service.js'
+import { orNotSent, updateAdGroupWithSync, updateAdTargetWithSync } from '../../advertising/ads-mutation.service.js'
 import { giveBackStopMemory } from '../../advertising/bid-brain/stop-memory.js'
 import { updatePlacementBidding } from '../../advertising/ads-create.service.js'
 import { recordCampaignBidsChoice } from '../../advertising/brain/enrollment.js'
@@ -110,12 +110,12 @@ export async function putBack(campaignId: string, plan: Awaited<ReturnType<typeo
   const refused: string[] = []
   const common = { actor: run.actor, reason: `bid brain give-back — ${run.reason}`.slice(0, 480), changeSetId: run.changeSetId, manual: run.manual, confirmOwnLimits: run.confirmOwnLimits, applyImmediately: true }
   for (const t of plan.targets) {
-    const r = await updateAdTargetWithSync({ adTargetId: t.id, patch: { bidCents: t.toCents }, force: true, ...common })
+    const r = await orNotSent(updateAdTargetWithSync({ adTargetId: t.id, patch: { bidCents: t.toCents }, force: true, ...common }))
     if (r.ok) sent++
     else if (refused.length < 3) refused.push(r.error ?? 'refused')
   }
   for (const g of plan.adGroups) {
-    const r = await updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: g.toCents }, force: true, ...common })
+    const r = await orNotSent(updateAdGroupWithSync({ adGroupId: g.id, patch: { defaultBidCents: g.toCents }, force: true, ...common }))
     if (r.ok) sent++
     else if (refused.length < 3) refused.push(r.error ?? 'refused')
   }

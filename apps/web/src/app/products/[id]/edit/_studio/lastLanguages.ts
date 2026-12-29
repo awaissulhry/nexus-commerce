@@ -9,6 +9,7 @@
  *
  * Best-effort: a private window or blocked storage throws or returns null, and the studio then opens on its default.
  */
+import { keptLong } from '@/lib/workspaces/kept'
 
 const KEY = 'nexus:studio:languages:v1'
 
@@ -18,7 +19,7 @@ export function languagesKey(scope: string, market: string | null): string {
 
 function readAll(): Record<string, string[]> {
   try {
-    const raw = window.localStorage.getItem(KEY)
+    const raw = keptLong.get(KEY, KEY)
     const parsed: unknown = raw ? JSON.parse(raw) : null
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string[]>) : {}
   } catch {
@@ -36,11 +37,7 @@ export function readLastLanguages(key: string, supported: readonly string[]): st
 }
 
 export function writeLastLanguages(key: string, codes: readonly string[]): void {
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify({ ...readAll(), [key]: [...codes] }))
-  } catch {
-    /* not remembering is not an error worth surfacing */
-  }
+  keptLong.set(KEY, JSON.stringify({ ...readAll(), [key]: [...codes] }))
 }
 
 /**

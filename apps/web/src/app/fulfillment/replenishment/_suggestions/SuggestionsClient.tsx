@@ -7,12 +7,13 @@
  *   Banners       read failed (ReadError, never "Nothing to reorder") · refresh failed · 409 conflict · event deadline
  *   Tiles         Order-by passed · Stockout in 7 d · Value to order · Working capital · Forecast error · Lost sales;
  *                 a number no read gives is "—"
- *   Supply bar    the DS SupplyLadderBar (FBA v3 X09): Out · Critical · Low · OK · Over, a press filters; presets, Basis
- *                 chip, shared stock. The statuses are put on the rows (`useSuggestionsSupply`): one level everywhere
- *   Grid          family rows (SUM), Why?, one-press Draft PO / Raise PO / Work order (ONE Idempotency-Key per press), "…" menu;
+ *   Supply bar    the DS SupplyLadderBar (FBA v3 X09): Out · Critical · Low · OK · Over, a press filters; presets (Over
+ *                 cover and New SKUs say their rule in the line of the bar, whole behind its "i"), Basis chip, shared stock. The statuses are put on the rows
+ *                 (`useSuggestionsSupply`): one level everywhere
+ *   Grid          family rows (SUM), Why?, one button "Order · n" / "Raise PO" (both open the ONE Order window) or Work order, "…" menu;
  *                 toolbar = count · search · chips (Supply status · Channel·market · Supplier · More · Sort) · Clear |
  *                 Views · Columns · Export CSV; footer = the shared area footer with the keys
- *   Bulk          Draft POs (grouped by supplier NAME, one POST) · Dismiss with a reason
+ *   Bulk          Order (one order for each supplier, the same window) · Dismiss with a reason
  *   Phone         the DS card list, "Select" → ticks → the bottom bulk bar
  *
  * Every filter, sort, view and page sits in the address (replParams + suggestionsModel). The pure logic lives in
@@ -29,7 +30,7 @@ import {
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, LiveNote, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input } from '@/design-system/primitives'
+import { Button, InfoTip, Input } from '@/design-system/primitives'
 import type { GridDensityName } from '@/design-system/tokens/grid'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -40,6 +41,7 @@ import { usePoEvents } from '@/lib/sync/use-po-events'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { withLock } from '../../../_shared/hidden/Hidden'
 import { windowHref as areaWindowHref } from '../../_area/window/windowParam'
 import { keyHintWords } from '../../_lib/keyHintWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
@@ -55,6 +57,10 @@ import { useScopedHref } from '../_lib/useScopedHref'
 import { useTreeTicks } from '../_lib/useTreeTicks'
 import { ReplFrame } from '../_shell/ReplShell'
 import { BasisChip } from './BasisChip'
+import { useOrderWindow } from '../_buying/OrderDialog'
+import { NO_CREATE } from '../_buying/useOrderActions'
+import { PO_PAGE, poHref as purchaseOrderHref } from '../_orders/ordersParams'
+import { SUPPLIERS_PAGE } from '../_suppliers/suppliersParams'
 import { BulkDraftModal } from './BulkDraftModal'
 import { DismissModal } from './DismissModal'
 import { dismissReason, dismissedWords } from './bulkModel'
@@ -66,7 +72,8 @@ import {
   eventBanner, filterRows, filterRowsExceptLevel, focusTarget, groupSorted, sortRows, fromChannelMarket, hasFilters, orderStepOf, presetCounts,
   readFailedWords, readState, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickNode, tiles,
   viewStateOf, viewUnderAddress, whyNotHere,
-  type DisplayRow, type Family, type KpisAnswer, type MoreKey, type Preset, type StockoutSummary, type SuggestionRow,
+  PRESET_RULES, PRESET_SHORT, holdsTooMuch, withLevel, withLevels, withPreset,
+  type DisplayRow, type Family, type KpisAnswer, type MoreKey, type NewSkusAnswer, type Preset, type StockoutSummary, type SuggestionRow,
   type SuggestionsAnswer, type SuggestionsState, type UpcomingEvent, type ViewState,
 } from './suggestionsModel'
 import { LEVEL_WORDS, ladderCounts } from './supplyModel'
@@ -76,20 +83,19 @@ import s from './suggestions.module.css'
 
 const API = '/api/fulfillment/replenishment'
 const RUN_HELD = 'You need the "Run replenishment" permission to draft or dismiss.'
-const COMING_LATER = {
-  overCover: 'Coming later: Nexus does not yet say which SKUs hold too much stock.',
-  newSkus: 'Coming later: Nexus does not yet keep the day a SKU first sold.',
-}
 const INVALIDATES: InvalidationType[] = [
   'stock.adjusted', 'stock.transferred', 'product.updated', 'product.created', 'pim.changed',
   'inbound.created', 'inbound.updated', 'inbound.received', 'inbound.cancelled',
   'po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received', 'replenishment.suggestion_changed',
 ]
-const PRESET_WORDS: Record<Preset, string> = { 'order-now': 'Order now', 'out-of-stock': 'Out of stock', 'no-supplier': 'No supplier' }
+const PRESET_WORDS: Record<Preset, string> = { 'order-now': 'Order now', 'out-of-stock': 'Out of stock', 'no-supplier': 'No supplier', 'over-cover': 'Over cover', 'new-skus': 'New SKUs' }
+const NOTHING_TO_ORDER = 'More than enough stock: nothing to order'
 const MORE_WORDS: Record<MoreKey, string> = {
   buy: 'Bought from a supplier', make: 'Made in-house', forecast: 'From the forecast', trailing: 'From past sales (no forecast)', all: 'Also SKUs that need nothing',
 }
 const rowIdOf = (d: DisplayRow) => d.id
+/** "4 suppliers": how many orders a press makes. */
+const suppliersOf = (rows: readonly SuggestionRow[]) => { const n = new Set(rows.flatMap(r => (r.preferredSupplierId && !r.isManufactured ? [r.preferredSupplierId] : []))).size; return `${n} ${n === 1 ? 'supplier' : 'suppliers'}` }
 const dismissedIds = (rows: readonly SuggestionRow[]) => rows.filter(r => r.dismissed).map(r => r.recommendationId).filter((x): x is string => !!x)
 const isFamily = (d: DisplayRow) => d.kind === 'family'
 const sizesOf = (d: DisplayRow) => (d.kind === 'family' ? d.sizes : null)
@@ -140,6 +146,7 @@ function SuggestionsPage() {
   const kpis = usePolledList<KpisAnswer>({ url: authed && canView ? `${API}/command-center/kpis` : null, intervalMs: 60_000, invalidationTypes: INVALIDATES })
   const lost = usePolledList<StockoutSummary>({ url: authed && canView ? `${API}/stockouts/summary?windowDays=30` : null, intervalMs: 300_000 })
   const events = usePolledList<{ events: UpcomingEvent[] }>({ url: authed && canView ? `${API}/upcoming-events` : null, intervalMs: 300_000 })
+  const fresh = usePolledList<NewSkusAnswer>({ url: authed && canView ? `${API}/new-skus` : null, intervalMs: 600_000, invalidationTypes: ['product.created'] })
   const facets = usePolledList<{ marketplaces: string[] }>({ url: authed && canView ? '/api/fulfillment/facets' : null, intervalMs: 600_000 })
   const salesQ = new URLSearchParams({ preset: String(state.salesDays) })
   if (state.channel) salesQ.set('channel', state.channel)
@@ -149,7 +156,15 @@ function SuggestionsPage() {
   const answer = list.data && Array.isArray(list.data.suggestions) ? list.data : null
   const listed = useMemo(() => answer?.suggestions ?? [], [answer])
   // X09: the supply status of each row, read again with every list read.
-  const all = useSuggestionsSupply(listed, { everyRow: state.more.includes('all'), enabled: authed && canView, stamp: list.lastFetchedAt })
+  // Too much stock needs no order, so its status is read only when these SKUs are asked for.
+  const everyRow = state.more.includes('all') || state.preset === 'over-cover'
+  const judged = useSuggestionsSupply(listed, { everyRow, enabled: authed && canView, stamp: list.lastFetchedAt })
+  const newOnes = fresh.data && Array.isArray(fresh.data.products) ? fresh.data : null
+  const all = useMemo(() => {
+    if (!newOnes?.products.length) return judged
+    const day = new Map(newOnes.products.map(p => [p.productId, p.firstSoldOn]))
+    return judged.map(r => (day.has(r.productId) ? { ...r, isNew: { firstSoldOn: day.get(r.productId) ?? null } } : r))
+  }, [judged, newOnes])
   const eventList = useMemo(() => events.data?.events ?? [], [events.data])
   const filtered = useMemo(() => filterRows(all, state, eventList), [all, state, eventList])
   const beforeLevel = useMemo(() => filterRowsExceptLevel(all, state, eventList), [all, state, eventList])
@@ -192,23 +207,48 @@ function SuggestionsPage() {
   const [conflict, setConflict] = useState<string | null>(null)
   const [bulkRows, setBulkRows] = useState<SuggestionRow[] | null>(null)
   const [dismissRows, setDismissRows] = useState<SuggestionRow[] | null>(null)
-  const heldReason = !canRun ? RUN_HELD : null
+  const heldReason = !canRun ? RUN_HELD : authed && !has('po.create') ? NO_CREATE : null
+
+  const listRef = useRef<() => void>(() => undefined)
+  const order = useOrderWindow({ onDone: useCallback(() => listRef.current(), []), onOpenOrder: id => router.push(id ? purchaseOrderHref(id) : `${PO_PAGE}?view=all`) })
+  const { open: openOrder } = order
+
+  /** Several products: one order for each supplier. What we make ourselves goes to the work orders. */
+  const orderMany = useCallback((asked: readonly SuggestionRow[]) => {
+    const rows = asked.filter(r => !holdsTooMuch(r))
+    if (asked.length && !rows.length) { toast(`${NOTHING_TO_ORDER}.`, 'info'); return }
+    const buy = rows.filter(r => ['draft', 'raise'].includes(orderStepOf(r).kind))
+    const make = rows.filter(r => r.isManufactured)
+    const nobody = rows.filter(r => orderStepOf(r).kind === 'supplier').length
+    if (buy.length) {
+      // A draft that holds a part already: only the rest is new.
+      const quantities = Object.fromEntries(buy.map(r => { const step = orderStepOf(r); return [r.productId, step.kind === 'raise' ? step.raise.to - step.raise.from : step.kind === 'draft' ? step.ask : r.reorderQuantity] }))
+      openOrder({ ask: { productIds: buy.map(r => r.productId), quantities }, source: 'SUGGESTIONS' })
+    }
+    if (make.length && !buy.length) setBulkRows([...make])
+    else if (make.length) toast(<span className={s.mutedLine}>{make.length} {make.length === 1 ? 'product is' : 'products are'} made by us. <Button size="xs" onClick={() => setBulkRows([...make])}>Plan work orders</Button></span>, 'info', { duration: 12_000 })
+    if (!buy.length && !make.length) toast(nobody ? `${nobody} ${nobody === 1 ? 'product has' : 'products have'} no supplier. Set it in the product's window first.` : 'These products wait in a draft already.', 'info')
+    else if (nobody) toast(`${nobody} ${nobody === 1 ? 'product has' : 'products have'} no supplier: left out.`, 'warning', { duration: 8000 })
+  }, [openOrder, toast])
 
   const draftOne = useCallback(async (r: SuggestionRow) => {
     if (!canRun || busyRef.current.has(r.productId)) return // one press, one draft: a second press while it runs sends nothing
     // The P key reaches every row: it does what the row's own button does, and never drafts a PO that nobody gets.
+    if (holdsTooMuch(r)) { toast(`${r.sku}: ${NOTHING_TO_ORDER.toLowerCase()}.`, 'info'); return }
     const step = orderStepOf(r)
     if (step.kind === 'open') { toast(`${r.sku} is already in ${step.draft.poNumber}. Nothing new was made.`, 'info'); return }
     if (step.kind === 'supplier') { open(r.sku, 'supplier'); return }
+    // What we buy goes through the ONE Order window: the person sees every size, the price and the day before anything is made.
+    if (step.kind === 'raise') { openOrder({ ask: { orderIds: [step.raise.poId], quantities: { [r.productId]: step.raise.to } }, source: 'SUGGESTIONS' }); return }
+    if (step.kind === 'draft') { openOrder({ ask: { productIds: [r.productId], quantities: { [r.productId]: step.ask } }, source: 'SUGGESTIONS' }); return }
     busyRef.current.add(r.productId)
     setBusy(new Set(busyRef.current))
     const qty = step.ask
-    const raisePoId = step.kind === 'raise' ? step.raise.poId : undefined
     let out
     try {
-      const res = await sendCommand<RowDraftAnswer>(commandKeyFor(draftIntent(r.productId, qty, r.isManufactured ? 'wo' : 'po', raisePoId)), `${getBackendUrl()}${API}/${encodeURIComponent(r.productId)}/draft-po`, {
+      const res = await sendCommand<RowDraftAnswer>(commandKeyFor(draftIntent(r.productId, qty, 'wo')), `${getBackendUrl()}${API}/${encodeURIComponent(r.productId)}/draft-po`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quantity: qty, supplierId: r.preferredSupplierId ?? undefined, recommendationId: r.recommendationId ?? undefined, raisePoId }),
+        body: JSON.stringify({ quantity: qty, supplierId: r.preferredSupplierId ?? undefined, recommendationId: r.recommendationId ?? undefined }),
       })
       out = res.conflict ? { kind: 'conflict' as const, sentence: commandConflictMessage(res.conflict, 'draft') } : rowDraftWords(r.sku, qty, res.response.status, res.body)
     } catch {
@@ -220,7 +260,7 @@ function SuggestionsPage() {
     if (out.kind === 'made') { toast(out.text, 'success'); list.refetch() }
     else if (out.kind === 'conflict') setConflict(out.sentence)
     else toast(out.text, 'danger')
-  }, [canRun, toast, list, open])
+  }, [canRun, toast, list, open, openOrder])
 
   // Undo, and Bring back in the Dismissed list: one request, one key.
   const bringBack = useCallback(async (ids: string[]) => {
@@ -275,7 +315,10 @@ function SuggestionsPage() {
     }
   }, [toast, list, clearTicks])
 
-  const draftFamily = useCallback((f: Family) => setBulkRows(all.filter(r => f.childIds.includes(r.productId) && waitsForOrder(r))), [all])
+  const draftFamily = useCallback((f: Family) => orderMany(all.filter(r => f.childIds.includes(r.productId) && waitsForOrder(r))), [all, orderMany])
+  listRef.current = () => { clearTicks(); list.refetch() }
+  /** Everything we buy that waits for an order ("Order all"). */
+  const waiting = useMemo(() => all.filter(r => waitsForOrder(r) && !r.isManufactured && !!r.preferredSupplierId && orderStepOf(r).kind !== 'open'), [all])
   const bringBackFamily = useCallback((f: Family) => void bringBack(dismissedIds(all.filter(r => f.childIds.includes(r.productId)))), [all, bringBack])
   const salesMap = useMemo(() => {
     if (state.salesDays === 30 || !sales.data?.items) return null
@@ -358,11 +401,7 @@ function SuggestionsPage() {
     api.ensureIndexVisible(index)
     api.setFocusedCell(index, cell?.column ?? 'product')
   }, [])
-  const toggleLevel = useCallback((level: SupplyLevel | null) => setState(q => {
-    if (!level) return { ...q, supply: [], filter: null, page: 1 }
-    const on = q.supply.includes(level)
-    return { ...q, supply: SUPPLY_LEVELS.filter(l => (l === level ? !on : q.supply.includes(l))), filter: null, page: 1 }
-  }), [setState])
+  const toggleLevel = useCallback((level: SupplyLevel | null) => setState(q => withLevel(q, level)), [setState])
   const windowOpen = new URLSearchParams(query).has('sku')
   const dismissedList = state.filter === 'DISMISSED'
   const shortcuts: GridShortcut[] = [
@@ -371,7 +410,7 @@ function SuggestionsPage() {
     { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
     { key: 'x', label: 'Tick the row', run: () => { const d = focused(); if (d) ticks.toggle(d.id) } },
     { key: 'Enter', label: 'Open the SKU', run: () => { const d = focused(); if (d?.kind === 'sku') open(d.row.sku); else if (d) toggleRow(d) } },
-    { key: 'p', label: 'Draft PO for the row', run: () => { const d = focused(); if (d?.kind === 'sku') void draftOne(d.row); else if (d) draftFamily(d.family) }, disabled: dismissedList ? 'Bring the suggestion back first' : heldReason ?? false },
+    { key: 'p', label: 'Order the row', run: () => { const d = focused(); if (d?.kind === 'sku') void draftOne(d.row); else if (d) draftFamily(d.family) }, disabled: dismissedList ? 'Bring the suggestion back first' : heldReason ?? false },
     { key: 'd', label: 'Dismiss…', run: () => { const d = focused(); if (d?.kind === 'sku' && d.row.recommendationId) setDismissRows([d.row]) }, disabled: dismissedList ? 'Already dismissed' : heldReason ?? false },
     ...SUPPLY_LEVELS.map((l, i) => ({ key: String(i + 1), label: `${LEVEL_WORDS[l]} only`, run: () => toggleLevel(l) })),
     { key: '0', label: 'Every supply status', run: () => toggleLevel(null) },
@@ -386,12 +425,26 @@ function SuggestionsPage() {
   const tileFilter: Record<string, SuggestionsState['filter']> = { orderByPassed: 'ORDER_BY_PASSED', stockout7: 'COVER_UNDER_7' }
   const metrics = tileList.map(t => {
     const f = tileFilter[t.id]
-    if (f) return { label: t.label, value: t.value, hint: t.hint, active: state.filter === f, onClick: () => setState(q => ({ ...q, filter: q.filter === f ? null : f, page: 1 })) }
-    if (t.id === 'lost') return { label: t.label, value: t.value, hint: t.hint, href: '/fulfillment/stock/insights' }
-    return { label: t.label, value: t.value, hint: t.hint }
+    if (f) return { label: t.label, value: withLock(t.value), hint: t.hint, active: state.filter === f, onClick: () => setState(q => ({ ...q, filter: q.filter === f ? null : f, page: 1 })) }
+    if (t.id === 'lost') return { label: t.label, value: withLock(t.value), hint: t.hint, href: '/fulfillment/stock/insights' }
+    return { label: t.label, value: withLock(t.value), hint: t.hint }
   })
   const ladder = ladderCounts(beforeLevel)
-  const presets = presetCounts(beforeLevel)
+  const presets = presetCounts(all, state, eventList, { over: everyRow && all.every(r => r.supplyNote !== 'Reading…'), isNew: !!newOnes })
+  const rule = state.preset === 'over-cover' ? PRESET_RULES['over-cover'] : state.preset === 'new-skus' ? PRESET_RULES['new-skus'](newOnes?.days ?? 30, state.more.includes('all')) : null
+  const ruleLine = rule && (
+    <p className={s.presetRule}>
+      {rule}
+      {state.preset === 'over-cover' && <> <Link href={`${REPL_ROOT}/insights`} className="nds-cell-title-link">Insights › Slow movers</Link></>}
+      {state.preset === 'new-skus' && fresh.error && !newOnes && <> The new SKUs could not be read ({readFailedWords(fresh.error)}).</>}
+    </p>
+  )
+  const levelOn = (l: SupplyLevel) => state.supply.includes(l) || (l === 'OVER' && state.preset === 'over-cover')
+  const newNotRead = state.preset === 'new-skus' && !!fresh.error && !newOnes
+  // The short rule stands in the line of the bar and the whole one behind its "i", so nothing below moves when a preset is pressed.
+  const waitWords = rule === null ? 'to decide' : (
+    <>{newNotRead ? 'to decide: the new SKUs could not be read' : state.preset === 'over-cover' ? PRESET_SHORT['over-cover'] : PRESET_SHORT['new-skus'](newOnes?.days ?? 30)} <span className={s.ruleTip}><InfoTip tip={rule} /></span></>
+  )
   const banner = eventBanner(eventList)
   const shared = answer?.sharedStock && answer.sharedStock.products > 0 ? answer.sharedStock : null
 
@@ -403,9 +456,9 @@ function SuggestionsPage() {
   }, [all])
   const dimensions: FilterDimension[] = [
     {
-      key: 'supply', label: 'Supply status', kind: 'multiselect', allLabel: 'Every supply status', value: state.supply,
-      options: SUPPLY_LEVELS.map(l => ({ value: l, label: LEVEL_WORDS[l], count: answer ? ladder.levels[l] : undefined })),
-      onChange: next => setState(q => ({ ...q, supply: SUPPLY_LEVELS.filter(l => next.includes(l)), filter: null, page: 1 })),
+      key: 'supply', label: 'Supply status', kind: 'multiselect', allLabel: 'Every supply status', value: SUPPLY_LEVELS.filter(levelOn),
+      options: SUPPLY_LEVELS.map(l => ({ value: l, label: LEVEL_WORDS[l], count: answer && (l !== 'OVER' || everyRow) ? ladder.levels[l] : undefined })),
+      onChange: next => setState(q => withLevels(q, next)),
     },
     {
       key: 'channel', label: 'Channel · market', kind: 'select', value: channelMarketValue(state),
@@ -414,6 +467,11 @@ function SuggestionsPage() {
     },
     { key: 'supplier', label: 'Supplier', kind: 'multiselect', allLabel: 'Every supplier', searchable: true, value: state.supplier, options: supplierOptions, onChange: next => setState(q => ({ ...q, supplier: [...next], page: 1 })) },
     { key: 'more', label: 'More', kind: 'multiselect', value: state.more, options: MORE.map(m => ({ value: m, label: MORE_WORDS[m] })), onChange: next => setState(q => ({ ...q, more: MORE.filter(m => next.includes(m)), page: 1 })) },
+  ]
+  // On a phone the presets are a filter of the sheet: their buttons stand beside the bar on a computer only.
+  const phoneDimensions: FilterDimension[] = [
+    { key: 'preset', label: 'Preset', kind: 'select', value: state.preset ?? '', options: [{ value: '', label: 'None' }, ...PRESETS.map(p => ({ value: p, label: PRESET_WORDS[p], ...(answer && presets[p] != null ? { count: presets[p]! } : {}) }))], onChange: next => setState(q => withPreset({ ...q, preset: null }, PRESETS.find(p => p === next) ?? null)) },
+    ...dimensions,
   ]
   const sortValue = sorts.join(',')
   const sortChip = {
@@ -437,6 +495,8 @@ function SuggestionsPage() {
     <EmptyState icon={<Inbox size={20} aria-hidden />} title="Nothing to reorder" description="Every SKU has enough stock and stock on the way for its lead time. Nexus checks again with every sale and every delivery." />
   ) : read === 'filtered-empty' && dismissedList ? (
     <EmptyState title="Nothing is dismissed" description="A suggestion that somebody dismisses stays here for 14 days, or until it turns more urgent." action={<Button size="sm" onClick={clearAll}>Show what to decide</Button>} />
+  ) : read === 'filtered-empty' && state.preset === 'over-cover' && activeCount === 1 ? (
+    <EmptyState title="No SKU has too much stock" description={PRESET_RULES['over-cover']} action={<Button size="sm" onClick={clearAll}>Show what to decide</Button>} />
   ) : read === 'filtered-empty' ? (
     <EmptyState title="No suggestion matches" description="Clear a filter or the search to see more." action={<Button size="sm" onClick={clearAll}>Clear filters</Button>} />
   ) : null
@@ -480,12 +540,14 @@ function SuggestionsPage() {
     <span className={s.headActions}>
       {liveNote}
       <Button size="sm" asChild><Link href="/fulfillment/outbound/fba?view=skus"><Truck size={13} aria-hidden /> Send to FBA</Link></Button>
-      <Button size="sm" asChild><Link href="/fulfillment/replenishment/by-supplier"><Users size={13} aria-hidden /> By supplier</Link></Button>
+      <Button size="sm" asChild><Link href={SUPPLIERS_PAGE}><Users size={13} aria-hidden /> Suppliers</Link></Button>
+      <Button size="sm" variant="primary" heldReason={heldReason ?? (waiting.length ? null : answer ? 'Nothing to order' : 'Reading…')} onClick={() => orderMany(waiting)}><ShoppingCart size={13} aria-hidden /> Order all{waiting.length > 0 && ` · ${suppliersOf(waiting)}`}</Button>
     </span>
   )
 
   const dialogs = (
     <>
+      {order.window}
       {bulkRows && (
         <BulkDraftModal
           rows={bulkRows}
@@ -513,6 +575,7 @@ function SuggestionsPage() {
 
   const tickedDismissable = selected.filter(r => r.recommendationId)
   const bulkHeld = heldReason ?? (busy.size ? 'Working…' : null)
+  const orderHeld = bulkHeld ?? (selected.length && selected.every(holdsTooMuch) ? NOTHING_TO_ORDER : null)
 
   // ── Phone (≤ 760 px, board R16) ──
   if (narrow) {
@@ -521,7 +584,7 @@ function SuggestionsPage() {
         {dismissedList
           ? <Button variant="primary" touch heldReason={bulkHeld} onClick={() => void bringBack(dismissedIds(selected))}><Undo2 size={15} aria-hidden /> Bring back · {selected.length}</Button>
           : <>
-            <Button variant="primary" touch heldReason={bulkHeld} onClick={() => setBulkRows(selected)}><ShoppingCart size={15} aria-hidden /> Draft POs · {selected.length}</Button>
+            <Button variant="primary" touch heldReason={orderHeld} onClick={() => orderMany(selected)}><ShoppingCart size={15} aria-hidden /> Order · {suppliersOf(selected)}</Button>
             <Button touch heldReason={bulkHeld ?? (tickedDismissable.length ? null : 'No ticked suggestion is stored yet')} onClick={() => setDismissRows(tickedDismissable)}>Dismiss</Button>
           </>}
         <Button variant="link" onClick={clearTicks}>Clear</Button>
@@ -542,11 +605,12 @@ function SuggestionsPage() {
           {banners}
           {!dismissedList && <div className={s.chipsScroll} role="group" aria-label="Supply status">
             {SUPPLY_LEVELS.map(l => (
-              <Button key={l} touch size="sm" active={state.supply.includes(l)} aria-pressed={state.supply.includes(l)} onClick={() => toggleLevel(l)}>
-                <span className={s.tierDot} data-level={l} aria-hidden /> {LEVEL_WORDS[l]}{answer ? ` ${ladder.levels[l]}` : ''}
+              <Button key={l} touch size="sm" active={levelOn(l)} aria-pressed={levelOn(l)} onClick={() => toggleLevel(l)}>
+                <span className={s.tierDot} data-level={l} aria-hidden /> {LEVEL_WORDS[l]}{answer && (l !== 'OVER' || everyRow) ? ` ${ladder.levels[l]}` : ''}
               </Button>
             ))}
           </div>}
+          {!dismissedList && ruleLine}
           <SuggestionCards
             rows={read === 'failed' ? [] : answer ? tree.list : null}
             tree={tree.cardTree}
@@ -554,7 +618,7 @@ function SuggestionsPage() {
             count={answer && dismissedList ? `${view.total} dismissed` : answer ? <span className={s.phoneHead}>{numbers}<span>{ladder.atRisk} out or critical · {sortWords}</span></span> : undefined}
             meta={liveNote}
             search={<Input ref={searchRef} type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU, title or supplier" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />}
-            tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />}
+            tools={<FilterBar layout="chips" dimensions={phoneDimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />}
             state={read === 'failed' ? readFailed : emptyState}
             selected={ticks.rowIds}
             selectedCount={selected.length}
@@ -573,7 +637,7 @@ function SuggestionsPage() {
   // ── Desktop (board R01) ──
   const count = selected.length
     ? `${selected.length} ${selected.length === 1 ? 'SKU' : 'SKUs'} ticked`
-    : read === 'failed' ? 'Not read' : answer ? `${view.total} ${dismissedList ? 'dismissed' : 'to decide'}` : 'Reading…'
+    : read === 'failed' ? 'Not read' : answer ? `${view.total} ${dismissedList ? 'dismissed' : state.preset === 'over-cover' ? 'over cover' : 'to decide'}` : 'Reading…'
   const bulkActions = selected.length === 0 ? null : (
     <GridSelectionActions>
       {dismissedList ? (
@@ -582,8 +646,8 @@ function SuggestionsPage() {
         </Button>
       ) : (
         <>
-          <Button size="sm" variant="primary" heldReason={bulkHeld} onClick={() => setBulkRows(selected)}>
-            <ShoppingCart size={13} aria-hidden /> <SelectionLabel>Draft POs · {selected.length}</SelectionLabel>
+          <Button size="sm" variant="primary" heldReason={orderHeld} onClick={() => orderMany(selected)}>
+            <ShoppingCart size={13} aria-hidden /> <SelectionLabel>Order · {suppliersOf(selected)}</SelectionLabel>
           </Button>
           <Button size="sm" heldReason={bulkHeld ?? (tickedDismissable.length ? null : 'No ticked suggestion is stored yet')} onClick={() => setDismissRows(tickedDismissable)}>
             <XCircle size={13} aria-hidden /> <SelectionLabel>Dismiss</SelectionLabel>
@@ -602,22 +666,21 @@ function SuggestionsPage() {
           {/* The numbers, the ladder and the presets speak of what waits for a decision: not of the Dismissed list. */}
           {!dismissedList && <MetricStrip metrics={metrics} linkAs={Link} size="sm" />}
           {!dismissedList && <div className={s.tierRow}>
-            <SuggestionsLadder rows={answer ? beforeLevel : null} selected={state.supply} onSelect={toggleLevel} failed={read === 'failed'} />
+            <SuggestionsLadder rows={answer ? beforeLevel : null} selected={SUPPLY_LEVELS.filter(levelOn)} onSelect={toggleLevel} failed={read === 'failed'} words={waitWords} />
             <div className={s.presetSide}>
               <div className={s.presets}>
                 <span className={s.presetsLabel}>Presets</span>
                 {PRESETS.map(p => (
-                  <Button key={p} size="sm" active={state.preset === p} aria-pressed={state.preset === p} onClick={() => setState(q => ({ ...q, preset: q.preset === p ? null : p, page: 1 }))}>
-                    {PRESET_WORDS[p]}{answer ? ` · ${presets[p]}` : ''}
+                  <Button key={p} size="sm" active={state.preset === p} aria-pressed={state.preset === p} onClick={() => setState(q => withPreset(q, p))}>
+                    {PRESET_WORDS[p]}{answer && presets[p] != null ? ` · ${presets[p]}` : ''}
                   </Button>
                 ))}
-                <Button size="sm" heldReason={COMING_LATER.overCover}>Over cover</Button>
-                <Button size="sm" heldReason={COMING_LATER.newSkus}>New SKUs</Button>
               </div>
               <div className={s.basisLine}>
                 <BasisChip state={state} onChange={b => setState(q => ({ ...q, ...b, page: 1 }))} />
                 {shared && <span>{shared.products} SKUs restocked by {shared.lenders.join(', ') || 'another business'} (shared stock) are not listed here.</span>}
                 <WhyNotHerePopover rows={all} shared={shared?.products ?? 0} />
+                {state.preset === 'over-cover' && <Link href={`${REPL_ROOT}/insights`} className="nds-cell-title-link">Insights › Slow movers</Link>}
               </div>
             </div>
           </div>}
@@ -645,7 +708,7 @@ function SuggestionsPage() {
               {bulkActions ?? (
                 <>
                   <span className={s.search}>
-                    <Input ref={searchRef} size="sm" type="search" fieldClassName={s.searchField} aria-label="Search SKU, title or supplier" placeholder="SKU, title, supplier" leadingIcon={<Search size={13} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />
+                    <Input ref={searchRef} size="sm" type="search" fieldClassName={s.searchField} aria-label="Search SKU, title or supplier" placeholder="SKU or title" leadingIcon={<Search size={13} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />
                   </span>
                   <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />
                 </>

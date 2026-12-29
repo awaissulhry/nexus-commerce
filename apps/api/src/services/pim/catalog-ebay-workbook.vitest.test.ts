@@ -61,6 +61,13 @@ describe('legacy eBay workbook import identities and values', () => {
     expect(result.exclusions.filter(r => r.field === 'Price (€)')).toHaveLength(5)
     expect(result.exclusions.filter(r => r.field === 'Qty')).toHaveLength(105)
   })
+  it('🔴 a price of "1.200" is asked, never 1.20', () => {
+    const input = fixture()
+    set(input.sheet, 3, 'Price (€)', '1.200')
+    const result = parse(input)
+    expect(result.rows.some(r => r.row === 3 && r.field === 'price')).toBe(false)
+    expect(result.issues.filter(i => i.row === 3).map(i => i.message)).toEqual(['1.200 can be 1200 or 1,2. Type 1200 or 1,2.'])
+  })
   it('names a custom specific without the header\'s marks or its "(English name)"', () => {
     const input = fixture(), col = headers.length + 1
     input.sheet.getCell(1, col).value = 'Colore esterno (Outer colour) ⚠'

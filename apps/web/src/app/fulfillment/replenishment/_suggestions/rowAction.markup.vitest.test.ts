@@ -25,9 +25,9 @@ const gap = { need: 22, held: 1, covered: false, ask: 22, noSupplier: false, arr
 const NOTHING_HELD = { ...gap, held: 0, draft: null, raise: null }
 
 describe('the row button', () => {
-  it('the live case: need 22, a draft of 1 with no supplier → Draft PO · 22, no link to the old draft', () => {
+  it('the live case: need 22, a draft of 1 with no supplier → Order · 22, no link to the old draft', () => {
     const b = draw({ openPurchaseOrders: [{ ...po, supplierId: null }], orderGap: NOTHING_HELD })
-    expect(b.words).toBe('Draft PO · 22')
+    expect(b.words).toBe('Order · 22')
     expect(b.html).not.toContain('purchase-orders')
   })
   it('the same, and the SKU has no supplier either → Set supplier, on the Supplier tab', () => {
@@ -43,6 +43,6 @@ describe('the row button', () => {
   it('only a draft that covers the need is just opened', () => {
     const b = draw({ openPurchaseOrders: [{ ...po, remainingUnits: 22 }], orderGap: { ...gap, held: 22, covered: true, ask: 0, raise: null } })
     expect(b.words).toBe('Open PO-1')
-    expect(b.html).toContain('/fulfillment/purchase-orders/po1')
+    expect(b.html).toContain('/fulfillment/replenishment/purchase-orders?view=all&amp;po=po1')
   })
 })

@@ -59,8 +59,6 @@ describe.skipIf(!serverUrl)(`FBA packed boxes on real PostgreSQL (needs ${CONCUR
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 6 })
     svc = await import('./packing.service.js')
-    // The test database is built from schema.prisma, which has no CHECKs: add the migration's own.
-    for (const line of `${MIGRATION}\n${MIGRATION_Q}`.split('\n').filter((l) => /^ALTER TABLE "(FbaPackedBox|BoxSize)" ADD CONSTRAINT "\w+_check" CHECK/.test(l))) await q(line)
     await q('INSERT INTO "Workspace" (id,name,"createdByUserId","creationKey","updatedAt") VALUES ($1,\'Other business fixture\',\'test\',$1,now())', [OTHER_WS])
   }, 180_000)
 

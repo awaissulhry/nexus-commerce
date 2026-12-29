@@ -11,6 +11,8 @@ export interface PauseResult {
   units: number
   skipped: number
   failed: Array<{ sku: string; location: string; reason: string }>
+  /** Each shelf Pause set down: Undo writes `before` back while it still shows `after`. Absent from an older API. */
+  levels?: Array<{ productId: string; locationId: string; sku: string; location: string; before: number; after: number }>
   /** Null when the server could not count them: the sentence is left out rather than guessed. */
   notFollowing: number | null
 }

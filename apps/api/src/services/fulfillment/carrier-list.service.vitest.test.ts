@@ -4,10 +4,15 @@
  * Invented keys only.
  */
 import { Prisma } from '@prisma/client'
-import { describe, expect, it, vi } from 'vitest'
+import { aroundEach, describe, expect, it, vi } from 'vitest'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+// Every real caller runs inside a business (the workspace hook of a request, or the clock of the jobs).
+aroundEach((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 const findFirst = vi.fn()
-vi.mock('../../db.js', () => ({ default: { trackingEvent: { findFirst: (...args: unknown[]) => findFirst(...args) } } }))
+const lastMessage = vi.fn(async (..._args: unknown[]): Promise<unknown> => null)
+vi.mock('../../db.js', () => ({ default: { trackingEvent: { findFirst: (...args: unknown[]) => findFirst(...args) }, webhookEvent: { findFirst: (...args: unknown[]) => lastMessage(...args) } } }))
 
 const { carrierListExtras, carrierListExtrasFrom } = await import('./carrier-list.service.js')
 
@@ -62,7 +67,10 @@ describe('carrierListExtrasFrom', () => {
     expect(rotated.webhook).toMatchObject({ secret: 'nexus', secretEnd: 'a91c' })
     expect(JSON.stringify(rotated)).not.toContain('test-secret')
     expect(carrierListExtrasFrom([sendcloud()], null, { NEXUS_SENDCLOUD_WEBHOOK_SECRET: 'x' }).webhook).toMatchObject({ secret: 'server', secretEnd: null })
-    expect(carrierListExtrasFrom([sendcloud()], null, {}).webhook).toMatchObject({ secret: 'none', secretEnd: null })
+    // The secret of the server belongs to the first business. Another one has the secret key of its own Sendcloud keys, or nothing.
+    expect(carrierListExtrasFrom([sendcloud()], null, { NEXUS_SENDCLOUD_WEBHOOK_SECRET: 'x' }, undefined, false).webhook).toMatchObject({ secret: 'key', secretEnd: null })
+    expect(carrierListExtrasFrom([sendcloud()], null, {}).webhook).toMatchObject({ secret: 'key', secretEnd: null })
+    expect(carrierListExtrasFrom([sendcloud({ credentialsEncrypted: null })], null, {}).webhook).toMatchObject({ secret: 'none', secretEnd: null })
   })
 
   it('names the last status update Sendcloud sent, or none', () => {
@@ -83,5 +91,11 @@ describe('carrierListExtras', () => {
       where: { source: 'SENDCLOUD', carrierRawPayload: { not: Prisma.AnyNull } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, description: true, code: true },
     })
     expect(extras.webhook.lastUpdate).toBe('Delivered')
+  })
+  it('the newest message counts, also when Nexus knows no such parcel; it is of this business only', async () => {
+    findFirst.mockResolvedValueOnce({ createdAt: new Date('2026-12-10T09:31:00Z'), description: 'Delivered', code: 'DELIVERED' })
+    lastMessage.mockResolvedValueOnce({ createdAt: new Date('2026-12-11T09:31:00Z'), payload: { parcel: { id: 1, status: { message: 'On the way' } } } })
+    expect((await carrierListExtras([sendcloud()], {})).webhook).toMatchObject({ lastUpdateAt: '2026-12-11T09:31:00.000Z', lastUpdate: 'On the way' })
+    expect(lastMessage.mock.lastCall![0]).toMatchObject({ where: { channel: 'SENDCLOUD', eventType: 'parcel_status_changed' } })
   })
 })

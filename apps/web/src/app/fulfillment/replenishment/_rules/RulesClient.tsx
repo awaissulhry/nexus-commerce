@@ -15,14 +15,13 @@
  *
  * Never offered here: the auto-PO business switch (NEXUS_ENABLE_AUTO_PO_CRON, server only — RULINGS O8).
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { RefreshCw } from 'lucide-react'
 import { EmptyState, Tabs, ToastProvider, useNarrow } from '@/design-system/components'
 import { LiveNote } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { getBackendUrl } from '@/lib/backend-url'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import { usePoEvents } from '@/lib/sync/use-po-events'
 import { useRouter } from '@/lib/workspaces/navigation'
@@ -32,8 +31,9 @@ import { AutomationTab } from './AutomationTab'
 import { AutoPoTab } from './AutoPoTab'
 import { ReorderTab } from './ReorderTab'
 import type { AutoRule } from './automationModel'
-import type { ReorderSource, StoredRule } from './reorderModel'
+import type { ReorderSource } from './reorderModel'
 import s from './rules.module.css'
+import { useStoredRules } from './useStoredRules'
 import { RULES_API, RULES_PATH, RUN_HELD, type RulesContext, type RulesHead, type StoredRulesRead } from './rulesShared'
 
 export { RULES_API, RULES_PATH, RUN_HELD, type RulesContext, type RulesHead, type StoredRulesRead }
@@ -50,39 +50,6 @@ export function RulesClient() {
       <RulesPage />
     </ToastProvider>
   )
-}
-
-const MAX_PAGES = 40
-
-function useStoredRules(enabled: boolean): StoredRulesRead {
-  const [state, setState] = useState<Omit<StoredRulesRead, 'refetch'>>({ data: null, error: null, loading: false, lastFetchedAt: null })
-  const [tick, setTick] = useState(0)
-  const run = useRef(0)
-  useEffect(() => {
-    if (!enabled) return
-    const id = ++run.current
-    setState(x => ({ ...x, loading: true }))
-    void (async () => {
-      try {
-        const map = new Map<string, StoredRule>()
-        let cursor: string | null = null
-        for (let page = 0; page < MAX_PAGES; page++) {
-          const res: Response = await fetch(`${getBackendUrl()}${RULES_API}/rules?limit=500${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { cache: 'no-store' })
-          if (!res.ok) throw new Error(`HTTP ${res.status}`)
-          const body = (await res.json()) as { items?: StoredRule[]; nextCursor?: string | null }
-          if (!Array.isArray(body.items)) throw new Error('Nexus answered without a list.')
-          for (const r of body.items) map.set(r.productId, r)
-          cursor = body.nextCursor ?? null
-          if (!cursor) break
-        }
-        if (id === run.current) setState({ data: map, error: null, loading: false, lastFetchedAt: Date.now() })
-      } catch (err) {
-        if (id === run.current) setState(x => ({ ...x, loading: false, error: err instanceof Error ? err.message : String(err) }))
-      }
-    })()
-  }, [enabled, tick])
-  const refetch = useCallback(() => setTick(t => t + 1), [])
-  return { ...state, refetch }
 }
 
 function RulesPage() {
@@ -144,7 +111,7 @@ function RulesPage() {
   }
 
   const ctx: RulesContext = { tab, narrow, canRun, heldReason, frame }
-  if (tab === 'automation') return <AutomationTab ctx={ctx} read={rules} list={ruleList} />
+  if (tab === 'automation') return <AutomationTab ctx={ctx} read={rules} list={ruleList} skus={Array.isArray(suggestions.data?.suggestions) ? suggestions.data!.suggestions : null} />
   if (tab === 'auto-po') return <AutoPoTab ctx={ctx} enabled={on} suggestions={suggestions} />
   return <ReorderTab ctx={ctx} enabled={on} stored={stored} read={suggestions} />
 }

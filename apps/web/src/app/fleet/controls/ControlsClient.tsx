@@ -24,7 +24,8 @@ import {
   AlertTriangle, Ban, Bot, Check, Play, RefreshCw, ShieldAlert, ShieldCheck,
 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
-import { GLOSSARY, Term } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { GLOSSARY } from '@/app/marketing/ads/rules-automation/fleet/glossary'
+import { Term } from '../_shared/Term'
 import {
   applyAutonomy,
   AutonomyDial,
@@ -264,8 +265,8 @@ export function ControlsClient() {
         <header className="acr-fl-head">
           <h3><Bot size={15} /> What each worker may do</h3>
           <div className="acr-fl-headright">
-            <button className="acr-btn" onClick={() => void load()} disabled={loading}>
-              <RefreshCw size={13} /> {loading ? 'Refreshing…' : 'Refresh'}
+            <button className="acr-btn" onClick={() => void load()} disabled={loading} aria-busy={loading}>
+              <RefreshCw size={13} className={loading ? 'acr-spin' : undefined} aria-hidden /> Refresh
             </button>
           </div>
         </header>

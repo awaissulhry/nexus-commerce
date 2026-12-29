@@ -9,7 +9,7 @@ import { ladderCounts, outOrCritical } from '../_suggestions/supplyModel'
 import { waitsForOrder } from '../_lib/dismissed'
 import type { SuggestionRow } from '../_suggestions/suggestionsModel'
 import { toMake } from './inHouseModel'
-import { bySupplierAddress, bySupplierQuery, filterGroups, filterWords, supplierGroups, suppliersCsv, worstWords } from './supplierModel'
+import { supplierGroups } from './supplierModel'
 
 const status = (level: SupplyLevel) => ({ level, rule: `rule ${level}`, where: { fba: null } }) as unknown as SupplyStatus
 const row = (sku: string, urgency: SuggestionRow['urgency'], level: SupplyLevel | null, over: Partial<SuggestionRow> = {}): SuggestionRow => ({
@@ -47,23 +47,9 @@ describe('out or critical is one set of SKUs', () => {
     expect(ladderCounts(rows.filter(waitsForOrder)).atRisk).toBe(strip.length)
   })
 
-  it('the rows say it, sort by it and filter by it', () => {
+  it('the groups and their lines sort by it', () => {
     expect(groups.map(g => [g.key, g.worst])).toEqual([['s1', 'OUT'], ['s3', 'OUT'], ['s2', 'LOW'], ['none', 'OUT']])
     expect(groups[0]!.lines.map(l => l.row.sku)).toEqual(['A-OUT', 'A-CRIT', 'A-LOW', 'A-OK'])
-    expect(groups.map(worstWords)).toEqual(['4 SKUs · 2 out or critical', '2 SKUs · 2 out or critical', '1 SKU · 1 low', '1 SKU · 1 out or critical'])
-    const at = (q: string) => filterGroups(groups, bySupplierAddress(q)).map(g => g.key)
-    expect(at('supply=CRITICAL')).toEqual(['s1', 's3'])
-    expect(at('supply=LOW')).toEqual(['s1', 's2'])
-    // An old link: its Critical held the SKUs with nothing to sell too.
-    expect(at('urgency=CRITICAL')).toEqual(['s1', 's3', 'none'])
-    expect(bySupplierQuery(bySupplierAddress('urgency=critical,high'))).toBe('supply=OUT%2CCRITICAL%2CLOW')
-    expect(filterWords(bySupplierAddress('supply=OUT,CRITICAL'))).toBe('Supply status: Out, Critical')
-  })
-
-  it('the CSV says it too', () => {
-    const [head, ...lines] = suppliersCsv(groups).split('\n')
-    expect(head!.split(',')[3]).toBe('Supply status')
-    expect(lines.slice(0, 4).map(l => l.split(',')[3])).toEqual(['Out', 'Critical', 'Low', 'OK'])
   })
 
   it('made in house sorts by it', () => {

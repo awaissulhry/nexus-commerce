@@ -12,7 +12,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 
 import prisma from '../../db.js'
-import { createParcel, fetchParcel, findParcelsByReference, voidParcel, fetchLabelPdf, listShippingMethods, listSenderAddresses, listContracts, requestPickup, cancelPickup, verifyCredentials } from './client.js'
+import { createParcel, fetchParcel, findParcelsByReference, listParcelStatuses, voidParcel, fetchLabelPdf, listShippingMethods, listSenderAddresses, listContracts, requestPickup, cancelPickup, verifyCredentials } from './client.js'
 import { decryptSecret, encryptSecret, isEncrypted } from '../../lib/crypto.js'
 import {
   SendcloudCredentials,
@@ -21,6 +21,7 @@ import {
 } from './types.js'
 
 export {
+  listParcelStatuses,
   createParcel,
   fetchParcel,
   findParcelsByReference,

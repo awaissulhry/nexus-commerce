@@ -8,10 +8,11 @@
  * sideways inside itself (ST-3 fix: the first card starts within 600 px at 390 px).
  */
 import { Fragment, type ReactNode } from 'react'
-import { AlertOctagon, ArrowLeftRight, ClipboardCheck, History, Lock, PackageOpen, TrendingDown, XCircle, type LucideIcon } from 'lucide-react'
+import { AlertOctagon, ArrowLeftRight, ClipboardCheck, History, Lock, PackageOpen, PackageX, TrendingDown, XCircle, type LucideIcon } from 'lucide-react'
 import { MetricStrip, Menu, type MenuItemDef, type Metric } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { withLock } from '../../../_shared/hidden/Hidden'
 import { stockLink } from './overviewLinks'
 import { tilesOf, type LookChip, type StockKpis, type Tile } from './overviewModel'
 import s from './overview.module.css'
@@ -25,15 +26,15 @@ const TILE_LINKS: Record<string, () => string | null> = {
 
 const LOOK_ICON: Record<string, LucideIcon> = {
   recallsOpen: AlertOctagon, pushFailures: XCircle, stockoutRisk: TrendingDown, allocationGaps: ArrowLeftRight,
-  unitsOnParents: PackageOpen, countsOpen: ClipboardCheck, fbaChanges24h: History,
+  unitsOnParents: PackageOpen, unitsOnDeleted: PackageX, countsOpen: ClipboardCheck, fbaChanges24h: History,
 }
 
 const ACCENT: Record<string, string> = { reserved: 'var(--nds-warning)', inTransit: 'var(--nds-primary)' }
 
 function metric(t: Tile): Metric {
   const href = TILE_LINKS[t.id]?.() ?? null
-  const label = t.locked ? <span className={s.lockLabel}><Lock size={12} aria-hidden />{t.label}</span> : t.label
-  const base = { label, value: t.value, hint: t.hint, accent: ACCENT[t.id], title: t.locked ? `${t.label}: shown apart, never added to own stock` : undefined }
+  // The lock stands in the head of the group ("Kept apart"): in the tile it broke the name into two lines and pushed the number down.
+  const base = { label: t.label, value: withLock(t.value), hint: t.hint, accent: ACCENT[t.id], title: t.locked ? `${t.label}: shown apart, never added to own stock` : undefined }
   return href ? { ...base, href } : base
 }
 
@@ -85,7 +86,7 @@ export function OverviewTiles({ kpis, warehouses, chips, readFailed, phone, supp
     return (
       <>
         <div className={s.phoneTiles} role="group" aria-label="Own warehouses (scrolls sideways)">
-          <MetricStrip size="sm" metrics={tiles.own.map((t) => ({ label: t.label, value: t.value }))} />
+          <MetricStrip size="sm" metrics={tiles.own.map((t) => ({ label: t.label, value: withLock(t.value) }))} />
         </div>
         <div className={s.apartLine}>
           <Lock size={12} aria-hidden /> <b>Kept apart:</b>

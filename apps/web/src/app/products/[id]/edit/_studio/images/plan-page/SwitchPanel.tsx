@@ -1,14 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChannelMediaLayout, MediaAsset, MediaCheck } from '@nexus/shared/media-plan-channels'
 
 import { Banner, MediaStrip } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { Button, Spinner } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { apiGet, apiSend } from '../api'
 import { CHANNEL_LABEL, checkCounts, layoutSummary, type MediaChannel } from './model'
+import { decideRows, type DecideRow, type PlaceToDecide } from './switchWords'
 import styles from './planPage.module.css'
 
 interface PreviewDestination {
@@ -16,7 +19,7 @@ interface PreviewDestination {
   alias: { id: string; label: string } | null; source: string; layout: ChannelMediaLayout; checks: MediaCheck[]
 }
 type SwitchPreview = { rootId: string; switched: true } | {
-  rootId: string; switched: false; revision: string; sharedSource: string; imports: number; report: string[]
+  rootId: string; switched: false; revision: string; sharedSource: string; imports: number; report: string[]; decide: PlaceToDecide[]; undone: boolean
   layers: Array<{ key: string; label: string; source: string }>; destinations: PreviewDestination[]; assets: Record<string, MediaAsset>
 }
 
@@ -31,7 +34,8 @@ function firstPhotos(layout: ChannelMediaLayout): string[] {
 /**
  * P3a/P3b — a family not on the photo plan yet: what each destination would get, next to where its photos come from
  * today, and ONE explicit switch (docs/images-studio-rebuild/P3-PLAN.md). The switch writes the plan only; nothing is
- * sent to any channel, and publishing stays its own step.
+ * sent to any channel, and publishing stays its own step. Every place keeps its photos of today; one that cannot is
+ * shown first, old → new, and then the product does not start by itself.
  */
 export function SwitchPanel({ productId, onSwitched }: { productId: string; onSwitched(): void }) {
   const [state, setState] = useState<{ status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; preview: SwitchPreview }>({ status: 'loading' })
@@ -47,14 +51,9 @@ export function SwitchPanel({ productId, onSwitched }: { productId: string; onSw
   // Someone else switched it meanwhile: show the page.
   useEffect(() => { if (state.status === 'ready' && state.preview.switched) onSwitched() }, [state, onSwitched])
 
-  if (state.status === 'loading') return <section className={styles.switch} aria-busy="true"><Spinner size={14} /> Building the preview…</section>
-  if (state.status === 'error') return <Banner tone="danger" title="The photo plan preview could not be built" action={<Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>}>{state.message}</Banner>
-  const preview = state.preview
-  if (preview.switched) return null
-
-  const start = async () => {
+  const start = useCallback(async (revision: string) => {
     setBusy(true); setError(null)
-    const res = await apiSend<{ layers: number; imported: number; report: string[] }>(`/api/products/${encodeURIComponent(productId)}/media/switch`, 'POST', { revision: preview.revision })
+    const res = await apiSend<{ layers: number; imported: number; report: string[] }>(`/api/products/${encodeURIComponent(productId)}/media/switch`, 'POST', { revision })
     setBusy(false)
     if (!res.ok) {
       setError(res.message)
@@ -63,13 +62,32 @@ export function SwitchPanel({ productId, onSwitched }: { productId: string; onSw
       return
     }
     onSwitched()
-  }
+  }, [load, onSwitched, productId])
+  // Nothing to read and nothing to decide: the product starts by itself. It writes the photo plan only; no channel hears of
+  // it, and each place goes on getting its photos of today. A product that a person put back waits for a person.
+  const canEdit = usePermission('products.images.edit'), started = useRef(false)
+  const calm = state.status === 'ready' && !state.preview.switched && !state.preview.report.length && !state.preview.decide.length && !state.preview.undone ? state.preview.revision : null
+  useEffect(() => { if (calm && canEdit && !started.current) { started.current = true; void start(calm) } }, [calm, canEdit, start])
+
+  if (state.status === 'loading' || (calm && busy)) return <section className={styles.switch} aria-busy="true"><span className={styles.muted}><Spinner size={14} /> Getting the photos of this product ready…</span></section>
+  if (state.status === 'error') return <Banner tone="danger" title="The photo plan preview could not be built" action={<Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>}>{state.message}</Banner>
+  const preview = state.preview
+  if (preview.switched) return null
 
   const url = (id: string) => preview.assets[id]?.url ?? null
+  const nameOf = (d: PreviewDestination, market: string | null = null) => `${CHANNEL_LABEL[d.channel]}${market ? ` ${market}` : d.marketplace === 'GLOBAL' ? d.channel === 'AMAZON' ? ` (${d.markets.join(' ')})` : '' : ` ${d.marketplace}`} · ${d.accountLabel ?? 'Unknown account'}${d.alias ? ` · ${d.alias.label}` : ''}`
+  const strip = (label: string, ids: string[]) => ids.length ? <MediaStrip label={label} limit={8} items={ids.map(id => ({ id, type: preview.assets[id]?.mediaType ?? 'IMAGE', preview: url(id), alt: preview.assets[id]?.label }))} /> : <span className={styles.muted}>No photos</span>
+  const placeOf = (key: string) => preview.destinations.find(d => d.key === key)
+  const toDecide = decideRows(preview.decide, (key, market) => { const d = placeOf(key); return d ? nameOf(d, market) : key }, key => placeOf(key)?.channel ?? 'EBAY')
+  const decideColumns: Array<Column<DecideRow>> = [
+    { key: 'place', label: 'Place', render: row => <span className={styles.destination}><span>{row.place}</span>{row.text.map(line => <span key={line} className={styles.muted}>{line}</span>)}</span> },
+    { key: 'before', label: 'Today', render: row => row.same ? <span className={styles.muted}>The same photos</span> : strip(`Photos of today, ${row.place}`, row.before) },
+    { key: 'after', label: 'After the start', render: row => row.same ? <span className={styles.muted}>The same photos</span> : strip(`Photos after the start, ${row.place}`, row.after) },
+  ]
   const columns: Array<Column<PreviewDestination>> = [
-    { key: 'destination', label: 'Destination', render: d => `${CHANNEL_LABEL[d.channel]}${d.marketplace === 'GLOBAL' ? ` (${d.markets.join(' ')})` : ` ${d.marketplace}`} · ${d.accountLabel ?? 'Unknown account'}${d.alias ? ` · ${d.alias.label}` : ''}` },
+    { key: 'destination', label: 'Place', render: d => nameOf(d) },
     { key: 'source', label: 'Photos come from', render: d => d.source },
-    { key: 'sends', label: 'Would send', render: d => <span className={styles.destination}>
+    { key: 'sends', label: 'Gets', render: d => <span className={styles.destination}>
       <span>{layoutSummary(d.channel, d.layout)}</span>
       <MediaStrip label={`First photos for ${CHANNEL_LABEL[d.channel]}`} limit={8} items={[...new Set(firstPhotos(d.layout))].map(id => ({ id, type: preview.assets[id]?.mediaType ?? 'IMAGE', preview: url(id), alt: preview.assets[id]?.label }))} />
     </span> },
@@ -80,18 +98,24 @@ export function SwitchPanel({ productId, onSwitched }: { productId: string; onSw
   ]
 
   return <section className={styles.switch} aria-label="Start using the photo plan">
-    <Banner tone="info" title="This product does not use the photo plan yet">
-      With the photo plan you place each photo once and every channel, market and listing follows it. Below is what each
-      destination would get. Starting changes no listing: nothing is sent to any channel, and publishing stays a separate step.
+    <Banner tone="info" title="This product moves to the new photo page">
+      You place each photo once and every place can follow it. Nothing is sent to any channel now.{toDecide.length ? '' : ' Every place keeps the photos it has today.'}
     </Banner>
-    <p>Shared photos would come from: <strong>{preview.sharedSource}</strong>. Layers written: {preview.layers.map(l => `${l.label} (${l.source})`).join(', ')}.
+    {preview.undone && <Banner tone="info" title="A person put this product back">It keeps its older photo lists until you press Start.</Banner>}
+    {toDecide.length > 0 && <>
+      <Banner tone="warning" title={`Look at ${preview.decide.length === 1 ? '1 place' : `${preview.decide.length} places`} before you start`}>
+        This is what buyers get today and after the start. Press Start when it is right. If not, leave this page: every place then goes on as today.
+      </Banner>
+      <DataGrid ariaLabel="Places that would get other photos" columns={decideColumns} rows={toDecide} rowKey={row => row.id} />
+    </>}
+    <p>The Shared photos come from: <strong>{preview.sharedSource}</strong>.
       {preview.imports > 0 && ` ${preview.imports} photo${preview.imports > 1 ? 's' : ''} from older listings will be added to the library (the same file is reused, never copied twice).`}</p>
     {preview.report.length > 0 && <Banner tone="warning" title="Read before you start"><ul className={styles.checkList}>{preview.report.map(line => <li key={line}>{line}</li>)}</ul></Banner>}
-    <DataGrid ariaLabel="What each destination would get" columns={columns} rows={preview.destinations} rowKey={d => d.key}
+    <DataGrid ariaLabel="What each place gets after the start" columns={columns} rows={preview.destinations} rowKey={d => d.key}
       emptyState={<span className={styles.muted}>This product has no listings yet. The plan starts from the library order.</span>} />
     {error && <Banner tone="danger" title="Not started">{error}</Banner>}
     <div className={styles.switchActions}>
-      <Button variant="primary" disabled={busy} onClick={() => void start()}>{busy ? 'Starting…' : 'Start using the photo plan'}</Button>
+      <Button variant="primary" disabled={busy} onClick={() => void start(preview.revision)}><SteadyWords now={busy ? 'Starting…' : 'Start'} all={['Start', 'Starting…']} /></Button>
       <Button variant="ghost" onClick={() => void load()} disabled={busy}>Refresh the preview</Button>
     </div>
   </section>

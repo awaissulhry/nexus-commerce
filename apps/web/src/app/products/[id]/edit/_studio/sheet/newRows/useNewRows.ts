@@ -24,6 +24,7 @@ import { channelLabel } from '@nexus/shared/channel-label'
 import { unsavedOf } from './newRowsGrid'
 import { collapsedAncestors, type LandingRowNode } from '@/design-system/grid'
 import type { ChannelScopeChannel } from '../channel/types'
+import type { PlaceGuard, PlaceGuardOptions } from '../../placeChange'
 import {
   NEW_ROWS_WORDS, ROWS_TO_ADD_DEFAULT, clampRowsToAdd, landedRows, makeNewRows, newRowSkuProblem, pasteSentence, pastedSkus, planPaste,
   removable, takesSku, type NewRow, type NewRowKind, type NewRowState, type PastePlan,
@@ -425,7 +426,7 @@ export interface UseNewRowsOptions extends Omit<NewRowsHost, 'api'> {
   kinds: readonly NewRowKind[]
   api?: NewRowsApi
   /** The studio's scope guard (`useStudioScope().registerScopeChangeGuard`). */
-  registerScopeChangeGuard?: (guard: () => boolean) => () => void
+  registerScopeChangeGuard?: (guard: PlaceGuard, options?: PlaceGuardOptions) => () => void
   /** The sheet's grid: after "Add rows" the first new row's SKU cell takes the focus (`focusNewRow`). */
   getGridApi?: () => NewRowFocusApi | null | undefined
 }
@@ -457,11 +458,8 @@ export function useNewRows(options: UseNewRowsOptions): NewRowsHandle {
   const rows = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const [count, setCount] = useState(ROWS_TO_ADD_DEFAULT)
   const register = options.registerScopeChangeGuard
-  useEffect(() => register?.(() => {
-    if (!store.busy) return true
-    latest.current.say(NEW_ROWS_WORDS.wait, 'warning')
-    return false
-  }), [register, store])
+  // The studio says the words (`placeChange.ts`); the record panel beside the sheet loses nothing of the new rows.
+  useEffect(() => register?.(() => store.busy ? NEW_ROWS_WORDS.wait : true, { holdsRecord: false }), [register, store])
   const { kinds, target } = options
   const unavailable = Object.fromEntries(kinds.map((kind) => {
     const answer = target(kind)

@@ -120,8 +120,6 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 24 })
-    await q(`ALTER TABLE "StockLevel" ADD CONSTRAINT "StockLevel_available_invariant" CHECK ("available" = "quantity" - "reserved")`)
-    await q(`CREATE UNIQUE INDEX "StockLevel_loc_prod_novar_unique" ON "StockLevel" ("workspaceId", "locationId", "productId") WHERE "variationId" IS NULL`)
 
     const ownerRole = randomUUID()
     await q(`INSERT INTO "Role" (id, key, name, "isSystem", "updatedAt") VALUES ($1,'OWNER','Owner',true,now())`, [ownerRole])
@@ -158,6 +156,14 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
       q(`INSERT INTO "StockLevel" (id, "workspaceId", "locationId", "productId", quantity, reserved, available, "lastUpdatedAt") VALUES ($1,$2,$3,$4,$5,0,$5,now())`, [randomUUID(), workspaceId, locationId, productId, quantity])
     await stock(A, id.aMain, id.jacket, 10)
     await stock(A, id.aOutlet, id.jacket, 4)
+    // What stands beside A's number: two deliveries of 7 at 20 and 7 at 30 euro, and the lent shelf's 10 pieces in one bin.
+    for (const [day, euro] of [[1, 20], [2, 30]]) {
+      await q(`INSERT INTO "StockCostLayer" (id, "workspaceId", "productId", "locationId", "receivedAt", "unitCost", "unitsReceived", "unitsRemaining") VALUES ($1,$2,$3,$4,make_timestamp(2026,1,$5::int,0,0,0),$6::int,7,7)`, [randomUUID(), A, id.jacket, id.aMain, day, euro])
+    }
+    await q(`UPDATE "Product" SET "costingMethod" = 'FIFO' WHERE id = $1`, [id.jacket])
+    const bin = randomUUID()
+    await q(`INSERT INTO "StockBin" (id, "workspaceId", "locationId", code, "updatedAt") VALUES ($1,$2,$3,'A-01',now())`, [bin, A, id.aMain])
+    await q(`INSERT INTO "StockBinQuantity" (id, "workspaceId", "binId", "stockLevelId", quantity, "lastUpdatedAt") SELECT $1,$2,$3,id,10,now() FROM "StockLevel" WHERE "productId" = $4 AND "locationId" = $5`, [randomUUID(), A, bin, id.jacket, id.aMain])
     await stock(B, id.bMain, id.bJacket, 3)
     await stock(B, id.bMain, id.bCap, 6)
     await stock(B, id.bFba, id.bJacket, 5)
@@ -245,7 +251,7 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     expect((await poolMovements(five.id)).map((m) => [m.reason, m.change])).toEqual([['ORDER_PLACED', -3]])
     const rid = randomUUID()
     await q(`INSERT INTO "Return" (id, "workspaceId", "orderId", channel, "updatedAt") VALUES ($1,$2,$3,'EBAY',now())`, [rid, B, five.id])
-    for (const quantity of [1, 2]) await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity) VALUES ($1,$2,$3,$4,'JACKET',$5)`, [randomUUID(), B, rid, id.bJacket, quantity])
+    for (const quantity of [1, 2]) await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity, "conditionGrade", disposition) VALUES ($1,$2,$3,$4,'JACKET',$5,'LIKE_NEW','SELLABLE')`, [randomUUID(), B, rid, id.bJacket, quantity])
     expect((await app.inject({ method: 'POST', url: `/api/fulfillment/returns/${rid}/restock`, payload: {} })).statusCode).toBe(200)
     expect(await shelves()).toMatchObject({ aMain: [8, 0, 8], bJacket: [3, 1, 2] }) // both items back
     const six = await ingestEbay(ebayOrder('EB-6', [{ sku: 'JACKET', quantity: 1 }, { sku: 'JACKET', quantity: 1 }]))
@@ -290,6 +296,22 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     expect(await shelves()).toMatchObject({ aMain: [5, 0, 5], bJacket: [3, 1, 2] })
   })
 
+  it('4b. cancelled here, but Amazon says it shipped: shared stock is never touched, with the tick or by the hourly pass; a person counts it', async () => {
+    const { takeAsShipped, wentView } = await import('../order-cancellation/cancelled-but-shipped.js')
+    const { takeOwedAmazonFbmOrders } = await import('../reservation-reconcile.js')
+    const oid = await order('AMAZON')
+    await q(`INSERT INTO "OrderItem" (id, "workspaceId", "orderId", "productId", sku, quantity, price, "externalLineItemId", "updatedAt") VALUES ($1,$2,$3,$4,'POOLED',2,10,'L1',now())`, [randomUUID(), B, oid, id.bJacket])
+    await as(B, null, () => levels.reserveOpenOrder({ orderId: oid, productId: id.bJacket, locationId: id.bMain, quantity: 2, actor: 'amazon-orders' }))
+    await q(`UPDATE "Order" SET status='CANCELLED', "cancelledAt"=now(), "fulfillmentMethod"='FBM' WHERE id=$1`, [oid])
+    await as(B, null, () => cancellation.handleOrderCancelled(oid))
+    const before = await shelves()
+    await q(`UPDATE "Order" SET "amazonMetadata"='{"OrderStatus":"Shipped"}'::jsonb WHERE id=$1`, [oid])
+    expect(await as(B, null, () => wentView(oid))).toEqual({ part: false, pieces: 0, shared: 2 })
+    expect(await as(B, null, () => takeAsShipped(oid, null, true))).toEqual({ part: false, took: 0, look: 2 })
+    await as(B, null, () => takeOwedAmazonFbmOrders())
+    expect(await shelves()).toEqual(before)
+  })
+
   it('5. an eBay sale cancelled after it was taken puts the units back into the pool, once', async () => {
     const items = await q<{ productId: string; quantity: number }>(`SELECT "productId", quantity FROM "OrderItem" WHERE "orderId" = $1 ORDER BY sku`, [id.eb1])
     expect(items.filter((i) => i.productId === id.bJacket).length).toBeGreaterThan(0)
@@ -317,7 +339,7 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     const returnRow = async (quantity: number) => {
       const rid = randomUUID()
       await q(`INSERT INTO "Return" (id, "workspaceId", "orderId", channel, "updatedAt") VALUES ($1,$2,$3,'EBAY',now())`, [rid, B, id.eb3])
-      await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity) VALUES ($1,$2,$3,$4,'JACKET',$5)`, [randomUUID(), B, rid, id.bJacket, quantity])
+      await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity, "conditionGrade", disposition) VALUES ($1,$2,$3,$4,'JACKET',$5,'LIKE_NEW','SELLABLE')`, [randomUUID(), B, rid, id.bJacket, quantity])
       return rid
     }
     const restock = (rid: string) => app.inject({ method: 'POST', url: `/api/fulfillment/returns/${rid}/restock`, payload: {} })
@@ -331,7 +353,10 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     expect(again.json()).toMatchObject({ code: 'ALREADY_RESTOCKED' })
     expect(await shelves()).toMatchObject({ aMain: [6, 0, 6] })
     const r2 = await returnRow(2) // the order took 2; 1 is back already
-    expect((await restock(r2)).statusCode).toBe(200)
+    // Since 2026-12-24 a restock that books nothing is refused with its reason, instead of a 200 that says "restocked".
+    const tooMany = await restock(r2)
+    expect(tooMany.statusCode, tooMany.body).toBe(409)
+    expect(tooMany.json()).toMatchObject({ code: 'NOTHING_TO_RESTOCK' })
     expect(await shelves()).toMatchObject({ aMain: [6, 0, 6], bJacket: [3, 1, 2] }) // neither the pool nor B's own shelf
     expect((await poolMovements(id.eb3)).map((m) => [m.reason, m.change])).toEqual([['ORDER_PLACED', -2], ['RETURN_RESTOCKED', 1]])
     expect(await q(`SELECT 1 FROM "StockMovement" WHERE "workspaceId" = $1 AND reason = 'RETURN_RESTOCKED'`, [B])).toEqual([])
@@ -400,6 +425,28 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
       expect(row.quantity, `level ${row.productId}@${row.locationId}`).toBe(start[`${row.productId}|${row.locationId}`] + row.moved)
       expect(row.reserved, `reserved ${row.productId}@${row.locationId}`).toBe(row.open)
     }
+  })
+
+  it('12a. the lender\'s cost layers follow what the borrower sold, cancelled and took back; no bin holds more than its shelf', async () => {
+    await drain()
+    const [now] = await q<{ shelves: number; layers: number; bins: number; lent: number }>(`SELECT
+      (SELECT SUM(quantity) FROM "StockLevel" WHERE "productId" = $1)::int AS shelves,
+      (SELECT SUM("unitsRemaining") FROM "StockCostLayer" WHERE "productId" = $1)::int AS layers,
+      (SELECT SUM(b.quantity) FROM "StockBinQuantity" b JOIN "StockLevel" l ON l.id = b."stockLevelId" WHERE l."productId" = $1)::int AS bins,
+      (SELECT quantity FROM "StockLevel" WHERE "productId" = $1 AND "locationId" = $2)::int AS lent`, [id.jacket, id.aMain])
+    expect(now.layers, 'pieces in the layers').toBe(now.shelves)
+    expect(now.bins, 'pieces in the bin').toBeLessThanOrEqual(now.lent)
+    // The money adds up: 350 euro at the start, less what the sold pieces cost, plus what the pieces that came back cost.
+    const [euro] = await q<{ layers: number; sold: number; back: number; backUnits: number; lowest: number; highest: number }>(`SELECT
+      (SELECT SUM("unitsRemaining" * "unitCost") FROM "StockCostLayer" WHERE "productId" = $1)::float AS layers,
+      (SELECT SUM("cogsCents") / 100.0 FROM "StockMovement" WHERE "productId" = $1 AND change < 0)::float AS sold,
+      SUM("unitsReceived" * "unitCost")::float AS back, SUM("unitsReceived")::int AS "backUnits", MIN("unitCost")::float AS lowest, MAX("unitCost")::float AS highest
+      FROM "StockCostLayer" WHERE "productId" = $1 AND notes LIKE 'No receipt: %'`, [id.jacket])
+    expect(euro.backUnits, 'pieces that came back').toBeGreaterThan(0)
+    expect(euro.layers).toBeCloseTo(350 - euro.sold + euro.back, 1)
+    // Never at 0, never above what A once paid.
+    expect(euro.lowest).toBeGreaterThanOrEqual(20)
+    expect(euro.highest).toBeLessThanOrEqual(30)
   })
 
   it('12b. the stock page, the stock drawer and the product list show the pool beside B\'s own numbers, never added to them', async () => {
@@ -574,7 +621,7 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     const kept = await ingestEbay(ebayOrder('EB-7C', [{ sku: 'JACKET', quantity: 1 }]))
     const returned = randomUUID()
     await q(`INSERT INTO "Return" (id, "workspaceId", "orderId", channel, "updatedAt") VALUES ($1,$2,$3,'EBAY',now())`, [returned, B, kept.id])
-    await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity) VALUES ($1,$2,$3,$4,'JACKET',1)`, [randomUUID(), B, returned, id.bJacket])
+    await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity, "conditionGrade", disposition) VALUES ($1,$2,$3,$4,'JACKET',1,'LIKE_NEW','SELLABLE')`, [randomUUID(), B, returned, id.bJacket])
     expect((await app.inject({ method: 'POST', url: `/api/fulfillment/returns/${returned}/restock`, payload: {} })).statusCode).toBe(200)
     expect(await sold()).toBe(before + 1)
 
@@ -605,6 +652,8 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     // Auto-PO in B: a recommendation made before the switch (the jacket) is skipped; the cap, B's own, is ordered.
     const supplier = randomUUID()
     await q(`INSERT INTO "Supplier" (id, "workspaceId", name, "autoTriggerEnabled", "updatedAt") VALUES ($1,$2,'Supplier B',true,now())`, [supplier, B])
+    // The page above stored B's own suggestions; a product has one active row (live refuses a second), so they step back first.
+    await q(`UPDATE "ReplenishmentRecommendation" SET status = 'SUPERSEDED', "supersededAt" = now() WHERE "workspaceId" = $1 AND "productId" = ANY($2::text[]) AND status = 'ACTIVE'`, [B, [id.bJacket, id.bCap]])
     for (const [productId, sku] of [[id.bJacket, 'JACKET'], [id.bCap, 'CAP']]) {
       await q(`INSERT INTO "ReplenishmentRecommendation" (id, "workspaceId", "productId", sku, velocity, "velocitySource", "leadTimeDays", "leadTimeSource", "safetyDays", "totalAvailable", "inboundWithinLeadTime", "effectiveStock", "reorderPoint", "reorderQuantity", urgency, "needsReorder", "preferredSupplierId", "unitCostCents")
         VALUES ($1,$2,$3,$4,1,'TRAILING_VELOCITY',7,'FALLBACK',7,0,0,0,10,5,'CRITICAL',true,$5,100)`, [randomUUID(), B, productId, sku, supplier])

@@ -18,6 +18,7 @@
  * Shopify mirror and a shared pool are shown apart and never added in. FBA is read only everywhere: nothing here builds
  * a write for it.
  */
+import { HIDDEN_HINT, HIDDEN_WORD, isHidden } from '../../../_shared/hidden/hiddenMoney'
 import type { SupplyRow } from '../../_area/supply/stockSupplyModel'
 import { whenWords } from '../../_lib/whenWords'
 import type { OverviewParams, OverviewSort } from '../_lib/stockParams'
@@ -51,9 +52,12 @@ export interface ApiProduct {
   abcClass: 'A' | 'B' | 'C' | 'D' | null
   fulfillmentMethod: 'FBA' | 'FBM' | 'BOTH' | null
   lowStockThreshold: number
-  costPrice: number | null
+  /** Not there for a person who may not see costs. */
+  costPrice?: number | null
   thumbnailUrl: string | null
   childCount: number
+  /** The search found a size of this family, not the family's own words. */
+  bySize?: boolean
   totalStock: number
   totalReserved: number
   totalAvailable: number
@@ -66,13 +70,15 @@ export interface ApiProduct {
   stockLevels: ApiLevel[]
 }
 
-export interface ProductsAnswer { items: ApiProduct[]; total: number; page: number; pageSize: number; totalPages: number }
+export interface ProductsAnswer { /** The words this answer was searched with. */ search?: string | null; items: ApiProduct[]; total: number; page: number; pageSize: number; totalPages: number }
 
 export interface StockKpis {
   totalStockUnits: number
-  totalStockValue: number
-  /** Own units left on a parent row: in no tile and no table (`?look=parent-units` lists them). */
+  /** Not there for a person who may not see costs. */
+  totalStockValue?: number
+  /** Of the own units: those on a parent, and those on a deleted product. No table has a row for them (`?look=` lists them). */
   unitsOnParents?: number
+  unitsOnDeleted?: number
   /** Products with units on the shelf and no cost price (none, or 0). */
   skusWithoutCost?: number
   totalReserved: number
@@ -110,11 +116,13 @@ export interface ByProductAnswer { locations: ApiLocation[]; products: ByProduct
  * those locations (on screen). A family's sizes (`parentId`) follow the page's filters but not the search (a size rarely
  * repeats the family words). `ids`: the supply Status filter's matching products (null = no filter; '' = none match).
  */
-export function productsQuery(state: OverviewParams, parentId?: string, ids?: string | null): string {
+/** `searched`: the family stands here because of a size, so its sizes are searched too and the one that was typed is shown. */
+export function productsQuery(state: OverviewParams, parentId?: string, ids?: string | null, searched = false): string {
   const q = new URLSearchParams()
   if (parentId) {
     q.set('parentId', parentId)
     q.set('pageSize', '200')
+    if (searched && state.q) q.set('search', state.q)
   } else {
     q.set('page', String(state.page))
     q.set('pageSize', String(Math.min(200, state.pageSize)))
@@ -127,20 +135,24 @@ export function productsQuery(state: OverviewParams, parentId?: string, ids?: st
   return q.toString()
 }
 
-/** Matrix and Cards: the page and its size (§6.2 #8: the old page stopped at 100), the supply filter's ids and the search. */
+/** At most this many families open by themselves after a search. */
+export const OPEN_AFTER_SEARCH = 5
+/** The families to open because the search found a size in them; none when there are too many to look through. */
+export function familiesBySize(items: readonly ApiProduct[]): string[] {
+  const ids = items.filter((p) => p.bySize).map((p) => p.id)
+  return ids.length <= OPEN_AFTER_SEARCH ? ids : []
+}
+
+/** Matrix and Cards: the page and its size (§6.2 #8: the old page stopped at 100), the supply filter's ids, the search, ABC and fulfilment. */
 export function byProductQuery(state: OverviewParams, ids?: string | null): string {
   const q = new URLSearchParams()
   q.set('page', String(state.page))
   q.set('pageSize', String(Math.min(200, state.pageSize)))
   if (ids != null) q.set('ids', ids)
   if (state.q) q.set('search', state.q)
+  if (state.abc.length) q.set('abcClass', state.abc.join(','))
+  if (state.fulfilment.length) q.set('fulfillmentMethod', state.fulfilment.join(','))
   return q.toString()
-}
-
-/** Matrix and Cards cannot filter ABC or fulfilment yet (the by-product read has no such filter): said, never hidden. */
-export function matrixIgnores(state: OverviewParams): string | null {
-  const off = [state.abc.length ? 'ABC' : '', state.fulfilment.length ? 'Fulfilment' : ''].filter(Boolean)
-  return off.length ? `${off.join(' and ')} filter${off.length > 1 ? 's' : ''} apply in Table only for now.` : null
 }
 
 // ── Rows ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -171,7 +183,7 @@ export interface OverviewRow {
   shared: number | null
   /** Units on open transfers (first row of a product only, never added). */
   inTransit: number | null
-  /** The reorder point (RULING O4: kept here, "moves later"); a family: none. */
+  /** The shelf's own reorder point, else the product's low-stock number; a family: none. */
   reorderAt: number | null
   /** The own-warehouse stock level this row is (bulk Set reorder point writes it); null for a family or no shelf. */
   levelId: string | null
@@ -179,7 +191,7 @@ export interface OverviewRow {
   levelReorderAt: number | null
   /** Amazon's number, read only (first row of a product only). */
   fba: number | null
-  /** Own on hand × unit cost; null when the cost is not known. */
+  /** Own on hand × unit cost; null when the cost is not known; NaN when the server kept it back. */
   value: number | null
   abc: 'A' | 'B' | 'C' | 'D' | null
   /** The level's own last write (not the largest level's, §6.2 #16). */
@@ -213,7 +225,7 @@ export function sizeTitle(child: Pick<ApiProduct, 'sku' | 'name'>, parentSku: st
 
 const ownLevels = (p: ApiProduct) => p.stockLevels.filter((l) => l.location.type === 'WAREHOUSE')
 /** A cost of 0 is a cost nobody filled in: no value, never €0. */
-const money = (units: number, cost: number | null) => (!cost ? null : Math.round(units * cost * 100) / 100)
+const money = (units: number, cost: number | null | undefined) => (isHidden(cost) ? NaN : !cost ? null : Math.round(units * cost * 100) / 100)
 
 export interface RowOptions {
   /** Location codes the page shows (the Location chip); empty = all. */
@@ -276,7 +288,7 @@ type SortKey = Exclude<OverviewSort, 'product'>
 const SORT_VALUE: Record<SortKey, (r: OverviewRow) => number> = {
   'on-hand': (r) => r.onHand,
   available: (r) => r.available,
-  value: (r) => r.value ?? -1,
+  value: (r) => (Number.isNaN(r.value) ? -1 : r.value ?? -1),
   'last-move': (r) => (r.lastMove ? Date.parse(r.lastMove) || 0 : 0),
 }
 
@@ -344,13 +356,15 @@ export function tilesOf(k: StockKpis | null, warehouses: readonly string[] = [])
   const v = (x: number | undefined, f: (x: number) => string = n) => (k && x != null ? f(x) : NOT_READ)
   const whWords = warehouses.length ? `${warehouses.length} warehouse${warehouses.length === 1 ? '' : 's'} · ${warehouses.join(', ')}` : 'own warehouses'
   const transfers = k?.inTransitTransfers ?? 0
+  // Pieces on a parent or on a deleted product are here, but no channel sells them.
+  const noChannel = (k?.unitsOnParents ?? 0) + (k?.unitsOnDeleted ?? 0) > 0
   return {
     own: [
       { id: 'onHand', label: 'On hand', value: v(k?.totalStockUnits), hint: whWords },
       { id: 'reserved', label: 'Reserved', value: v(k?.totalReserved), hint: 'kept for orders and reservations' },
-      { id: 'available', label: 'Available', value: v(k?.totalAvailable), hint: 'what the channels may sell' },
+      { id: 'available', label: 'Available', value: v(k?.totalAvailable), hint: noChannel ? 'on hand less reserved' : 'what the channels may sell' },
       { id: 'inTransit', label: 'In transit', value: v(k?.inTransitUnits), hint: `${n(transfers)} transfer${transfers === 1 ? '' : 's'} between our warehouses` },
-      { id: 'value', label: 'Value at cost', value: v(k?.totalStockValue, euros), hint: `own stock only · product cost price${k?.skusWithoutCost ? ` · ${n(k.skusWithoutCost)} without a cost` : ''}` },
+      { id: 'value', label: 'Value at cost', value: k && isHidden(k.totalStockValue) ? HIDDEN_WORD : v(k?.totalStockValue, euros), hint: k && isHidden(k.totalStockValue) ? HIDDEN_HINT : `own stock${k?.skusWithoutCost ? ` · ${n(k.skusWithoutCost)} without a cost` : ' only'}` },
     ],
     apart: [
       { id: 'fba', label: 'Amazon FBA', value: v(k?.fbaOnHand), hint: 'Amazon’s number · read only', locked: true },
@@ -369,6 +383,7 @@ export interface LookInputs {
   recallsOpen?: number | null
   pushFailures?: number | null
   unitsOnParents?: number | null
+  unitsOnDeleted?: number | null
   stockoutRisk?: number | null
   allocationGaps?: number | null
   fbaChanges24h?: number | null
@@ -381,6 +396,7 @@ export function lookChips(i: LookInputs, hrefs: Readonly<Record<keyof LookInputs
     ['recallsOpen', 'Recalled lot', 'danger'],
     ['pushFailures', 'Push failures', 'danger'],
     ['unitsOnParents', 'Units on a parent', 'warning'],
+    ['unitsOnDeleted', 'Units on a deleted product', 'warning'],
     ['stockoutRisk', 'Stockout risk', 'warning'],
     ['allocationGaps', 'Allocation gaps', 'warning'],
     ['countsOpen', 'Counts open', 'neutral'],
@@ -485,7 +501,7 @@ export const csvColumns = (supplyWords: (r: OverviewRow) => string): readonly Cs
   { header: 'In transit', value: (r) => r.inTransit },
   { header: 'Reorder at', value: (r) => r.reorderAt },
   { header: 'Amazon FBA (read only)', value: (r) => r.fba },
-  { header: 'Value at cost EUR (own)', value: (r) => r.value },
+  { header: 'Value at cost EUR (own)', value: (r) => (Number.isNaN(r.value) ? HIDDEN_WORD : r.value) },
   { header: 'ABC', value: (r) => r.abc },
   { header: 'Last move', value: (r) => r.lastMove },
 ]

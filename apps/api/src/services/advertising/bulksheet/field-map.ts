@@ -37,8 +37,9 @@ const STATE_TO_DB: Record<string, 'ENABLED' | 'PAUSED' | 'ARCHIVED'> = {
   enabled: 'ENABLED', paused: 'PAUSED', archived: 'ARCHIVED',
 }
 const STRATEGY_TO_DB: Record<string, 'LEGACY_FOR_SALES' | 'AUTO_FOR_SALES' | 'MANUAL'> = {
-  'Dynamic bids - down only': 'LEGACY_FOR_SALES',
-  'Dynamic bids - up and down': 'AUTO_FOR_SALES',
+  // With the dash of the vocabulary (U+2013): parseVocabulary gives that one, whatever dash the file has.
+  'Dynamic bids \u2013 down only': 'LEGACY_FOR_SALES',
+  'Dynamic bids \u2013 up and down': 'AUTO_FOR_SALES',
   'Fixed bid': 'MANUAL',
 }
 

@@ -14,7 +14,7 @@ const ARM = `(() => {
     const refusal = footer.querySelector('.nds-grid-sheet-status-refused, .nds-grid-sheet-note.refusal, .nds-grid-sheet-note.offline');
     if (refusal) { state.failed = refusal.textContent?.trim() || 'Save refused or unconfirmed'; return; }
     if (footer.querySelector('.nds-grid-sheet-status-pending')) { state.pending ??= performance.now(); return; }
-    if (state.pending !== null && [...footer.children].some(node => node.matches('span.nds-cell-muted') && /^Saved [0-9]{2}:[0-9]{2}/.test(node.textContent?.trim() ?? ''))) state.saved = performance.now();
+    if (state.pending !== null && [...footer.querySelectorAll(':scope > span.nds-cell-muted, .nds-grid-sheet-status-live > span.nds-cell-muted')].some(node => /^Saved [0-9]{2}:[0-9]{2}/.test(node.textContent?.trim() ?? ''))) state.saved = performance.now();
   };
   const key = event => {
     if (state.start !== null || event.key !== 'Enter' || event.isComposing) return;

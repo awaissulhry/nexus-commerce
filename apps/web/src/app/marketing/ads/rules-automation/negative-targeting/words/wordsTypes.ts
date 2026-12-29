@@ -21,6 +21,8 @@ export interface WordRow {
   terms: number
   /** Of those, the ones that sold in their window. */
   sold: number
+  /** Two of them by name, the most spend first. Absent from an older server. */
+  examples?: string[]
   d: RowNumbers
   places: { adGroups: number; campaigns: number; open: number; blocked: number }
   products: number

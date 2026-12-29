@@ -1,3 +1,4 @@
+import { OldPageLine } from '../_transfer/OldPageLine'
 import EbayFlatFileClient from './EbayFlatFileClient'
 
 export const dynamic = 'force-dynamic'
@@ -16,10 +17,13 @@ export default async function EbayFlatFilePage({ searchParams }: PageProps) {
   const { marketplace = DEFAULT_MARKETPLACE, familyId } = await searchParams
 
   return (
-    <EbayFlatFileClient
-      initialRows={[]}
-      initialMarketplace={marketplace.toUpperCase()}
-      familyId={familyId}
-    />
+    <>
+      <OldPageLine />
+      <EbayFlatFileClient
+        initialRows={[]}
+        initialMarketplace={marketplace.toUpperCase()}
+        familyId={familyId}
+      />
+    </>
   )
 }

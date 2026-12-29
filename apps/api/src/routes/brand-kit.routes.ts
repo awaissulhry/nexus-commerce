@@ -17,7 +17,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
-import { checkBrandConsistency } from '../services/brand-consistency.service.js'
+import { followsKit } from '../services/content/brand-kit.service.js'
 
 const brandKitRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/brand-kits', async () => {
@@ -248,8 +248,8 @@ const brandKitRoutes: FastifyPluginAsync = async (fastify) => {
     '/brand-kits/:brand/consistency',
     async (request) => {
       const { brand } = request.params as { brand: string }
-      const result = await checkBrandConsistency(brand)
-      return { result }
+      // One check for the old address and the page Content › Brand kit.
+      return { lines: await followsKit(brand) }
     },
   )
 

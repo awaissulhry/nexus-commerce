@@ -2,7 +2,7 @@
  * PA.4 — Portfolio Intelligence API routes.
  *
  *   GET /api/analytics/portfolio — cross-catalog health ranking
- *     Computes health score per product from DailySalesAggregate +
+ *     Computes health score per product from the one sum of sales (services/numbers) +
  *     StockLevel + ListingQualitySnapshot. Returns sorted by health
  *     score ascending (worst first) so the "needs attention" view is
  *     immediately actionable.
@@ -17,6 +17,9 @@
 import type { FastifyPluginAsync } from 'fastify'
 import prisma from '../db.js'
 import { Prisma } from '@prisma/client'
+import { readBook, tally } from '../services/numbers/numbers.js'
+import { addDays, dayOf, rangeOfDays, startOf } from '../services/numbers/period.js'
+import { readingContext } from '../services/numbers/sales.js'
 import { computeHealthScore, stockoutRisk } from '../services/product-analytics.service.js'
 
 interface PortfolioRow {
@@ -45,11 +48,7 @@ const analyticsRoutes: FastifyPluginAsync = async (fastify) => {
       channel,
       limit = '200',
       format,
-      // AL.3 — dual-source: `official` uses Amazon's T+1 sales report
-      // (DailySalesAggregate, default), `live` uses Order/OrderItem
-      // direct (real-time but excludes refunds/returns). `auto` picks
-      // official when DSA has rows in the window, else falls back to
-      // live so brand-new sellers still see something useful.
+      // Read no more: there is one source, the orders themselves (services/numbers).
       source = 'auto',
     } = request.query as {
       attention?: string
@@ -74,7 +73,7 @@ const analyticsRoutes: FastifyPluginAsync = async (fastify) => {
         brand: true,
         channelListings: {
           select: { channel: true },
-          where: { status: 'ACTIVE' } as never,
+          where: { listingStatus: 'ACTIVE' },
           take: 10,
         },
       },
@@ -85,71 +84,12 @@ const analyticsRoutes: FastifyPluginAsync = async (fastify) => {
     const productIds = products.map((p) => p.id)
     const skus = products.map((p) => p.sku)
 
-    // ── Load sales aggregates (30d) ──────────────────────────────────────
-    // AL.3 — official path (DailySalesAggregate, Amazon T+1 report)
-    const salesWhere: Record<string, unknown> = {
-      sku: { in: skus },
-      day: { gte: cutoff },
-    }
-    if (channel) salesWhere.channel = channel.toUpperCase()
-
-    const officialRows = await prisma.dailySalesAggregate.groupBy({
-      by: ['sku'],
-      where: salesWhere,
-      _sum: { unitsSold: true, grossRevenue: true },
-    })
-    const officialBySku = new Map(
-      officialRows.map((r) => [r.sku, { units: r._sum.unitsSold ?? 0, revenue: Number(r._sum.grossRevenue ?? 0) }]),
-    )
-    const officialDataAt = await prisma.dailySalesAggregate.findFirst({
-      where: salesWhere,
-      orderBy: { day: 'desc' },
-      select: { day: true },
-    })
-
-    // AL.3 — live path (Order + OrderItem direct). Excludes terminal-
-    // negative statuses to stay consistent with OX.17's "All" totals.
-    let liveBySku = new Map<string, { units: number; revenue: number }>()
-    let liveDataAt: Date | null = null
-    const needLive = source === 'live' || (source === 'auto' && officialRows.length === 0)
-    if (needLive) {
-      const channelClause = channel
-        ? prisma.$queryRaw`AND o."channel" = ${channel.toUpperCase()}`
-        : prisma.$queryRaw``
-      const liveRows = await prisma.$queryRaw<
-        Array<{ sku: string; units: bigint; revenue: number }>
-      >`
-        SELECT oi."sku",
-               SUM(oi."quantity")::bigint AS units,
-               SUM(oi."price" * oi."quantity")::float AS revenue
-          FROM "OrderItem" oi
-          JOIN "Order" o ON o.id = oi."orderId"
-         WHERE oi."sku" = ANY(${skus})
-           AND o."deletedAt" IS NULL
-           AND o."status" NOT IN ('CANCELLED', 'REFUNDED', 'RETURNED')
-           AND o."purchaseDate" >= ${cutoff}
-           ${channel ? prisma.$queryRaw`AND o."channel" = ${channel.toUpperCase()}` : prisma.$queryRaw``}
-         GROUP BY oi."sku"
-      `
-      liveBySku = new Map(liveRows.map((r) => [r.sku, { units: Number(r.units), revenue: r.revenue }]))
-      const latest = await prisma.order.findFirst({
-        where: {
-          deletedAt: null,
-          status: { notIn: ['CANCELLED', 'REFUNDED', 'RETURNED'] as any },
-          purchaseDate: { gte: cutoff },
-          ...(channel ? { channel: channel.toUpperCase() as any } : {}),
-        },
-        orderBy: { purchaseDate: 'desc' },
-        select: { purchaseDate: true },
-      })
-      liveDataAt = latest?.purchaseDate ?? null
-    }
-
-    // Resolved source the response actually used + which map feeds
-    // the rest of the computation.
-    const resolvedSource: 'live' | 'official' =
-      source === 'live' || (source === 'auto' && officialRows.length === 0) ? 'live' : 'official'
-    const salesBySku = resolvedSource === 'live' ? liveBySku : officialBySku
+    // ── Sales of the last 30 days, today included: the one sum of services/numbers, without VAT ──
+    const ctx = await readingContext()
+    const today = dayOf(new Date(), ctx.place.timeZone)
+    const book = await readBook(rangeOfDays(addDays(today, 1 - days), today, ctx.place.timeZone), { channels: channel ? [channel.toUpperCase()] : [], markets: [] }, { ctx, costs: false })
+    const wanted = new Set(skus)
+    const salesBySku = new Map([...tally(book, (f) => (f.kind === 'SALE' && wanted.has(f.sku) ? f.sku : null))].map(([sku, t]) => [sku, { units: t.pieces, revenue: t.sales / 100 }]))
 
     // ── Load stock ────────────────────────────────────────────────────────
     const stockRows = await prisma.stockLevel.groupBy({
@@ -292,25 +232,16 @@ const analyticsRoutes: FastifyPluginAsync = async (fastify) => {
         .send(lines.join('\n'))
     }
 
-    // AL.3 — dataFreshness lets the UI render an "Official report ·
-    // yesterday" vs "Live preview · 3 min ago" badge so operators
-    // know which numbers they're looking at.
-    const lastDataAt =
-      resolvedSource === 'live'
-        ? liveDataAt?.toISOString() ?? null
-        : officialDataAt?.day?.toISOString() ?? null
+    const lastLine = book.lines.reduce<string | null>((last, l) => (last === null || l.day > last ? l.day : last), null)
     return {
       products: filtered,
       roasTable: roasRows,
       total: filtered.length,
       dataFreshness: {
-        source: resolvedSource,
+        source: 'live',
         requestedSource: source,
-        lastDataAt,
-        label:
-          resolvedSource === 'live'
-            ? 'Live preview · includes today'
-            : 'Official report · Amazon T+1',
+        lastDataAt: lastLine && startOf(lastLine, ctx.place.timeZone).toISOString(),
+        label: 'All orders · includes today',
       },
     }
   })

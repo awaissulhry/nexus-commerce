@@ -11,7 +11,8 @@
  * or imports reviews, and when a review arrives (SSE). The sections are AmazonTools.tsx / EbayTools.tsx.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AsOf, Tabs, ToastProvider } from '@/design-system/components'
+import { Updated } from '@/app/marketing/reviews/_shell/Updated'
+import { Tabs, ToastProvider } from '@/design-system/components'
 import { PageHeader } from '@/design-system/patterns'
 import { SegmentedControl, Skeleton } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -114,7 +115,7 @@ function ChannelPage({ lock }: { lock: ReviewsLock }) {
       ? ebaySubtitle(lock, readState, sectionData(ebay.summary))
       : null
   const subtitle = data && words
-    ? <>{words} · Updated <AsOf at={data.generatedAt} kind="event" /></>
+    ? <>{words}<Updated at={data.generatedAt} /></>
     : failed ? 'Could not load' : 'Loading…'
 
   const actions = (

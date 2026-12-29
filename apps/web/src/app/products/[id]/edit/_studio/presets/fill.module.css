@@ -1,0 +1,21 @@
+/* Fill from a preset: the presets of this market, then each field now → after. */
+.body { display: flex; flex-direction: column; gap: var(--nds-space-14); min-block-size: 260px; color: var(--nds-text); font-size: var(--nds-font-size-base); }
+.body h3 { margin: 0 0 var(--nds-space-6); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
+.quiet { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; }
+.presets, .lines, .stays { margin: 0; padding: 0; list-style: none; }
+.presets { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.presets li { display: flex; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
+.presets li > span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.presets li > :last-child { flex: none; }
+.presets b { margin-inline-end: var(--nds-space-8); font-weight: var(--nds-font-weight-semibold); }
+.presets small, .lines small { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.lines li { display: grid; grid-template-columns: minmax(130px, 0.9fr) minmax(0, 1fr) 14px minmax(0, 1.1fr); align-items: center; gap: var(--nds-space-10); min-block-size: 44px; padding-block: var(--nds-space-6); border-block-start: 1px solid var(--nds-border-subtle); }
+.lines li > * { min-inline-size: 0; overflow-wrap: anywhere; }
+.lines svg { color: var(--nds-text-2); }
+.lines b { font-weight: var(--nds-font-weight-semibold); }
+.was { color: var(--nds-text-2); }
+.stays { padding-inline-start: var(--nds-space-16); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.5; list-style: disc; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .lines li { grid-template-columns: 14px minmax(0, 1fr); }
+  .lines .what, .lines .was { grid-column: 1 / -1; }
+}

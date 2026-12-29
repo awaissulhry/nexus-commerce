@@ -7,6 +7,7 @@
  */
 import { useState } from 'react'
 
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { Button } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
@@ -73,7 +74,7 @@ export function SendNeedButton({ label, heldReason, phone, block, size = 'sm', c
       heldReason={heldReason ?? (busy ? 'Opening the send…' : null)}
       onClick={(e) => { e.stopPropagation(); void press(need) }}
     >
-      {busy ? 'Opening…' : label}
+      <SteadyWords now={busy ? 'Opening…' : label} all={[label, 'Opening…']} />
     </Button>
   )
 }

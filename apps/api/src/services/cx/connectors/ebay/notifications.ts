@@ -144,7 +144,8 @@ export interface EbayTopicWish {
  * ready and per-seller: each eBay account is subscribed with its own sign-in
  * (`seller-subscriptions.ts`), only when the Owner names it in the armed list; a stored order
  * notice stays held behind NEXUS_ENABLE_EBAY_ORDER_NOTICES, and the 5-minute poll stays as the
- * safety net. ITEM_PRICE_REVISION and ITEM_AVAILABILITY are buy-side item topics a seller has
+ * safety net. NEW_MESSAGE (Messages, 2026-12-24) is per-seller and armed the same way; it is a hint only, held behind
+ * NEXUS_ENABLE_EBAY_MESSAGE_NOTICES, and the 5-minute read brings every message without it. ITEM_PRICE_REVISION and ITEM_AVAILABILITY are buy-side item topics a seller has
  * no use for, so they are gone.
  */
 export const EBAY_DESIRED_TOPICS: EbayTopicWish[] = [
@@ -163,6 +164,8 @@ export const EBAY_DESIRED_TOPICS: EbayTopicWish[] = [
   },
   // eBay release 1.6.6 (2025-12-01): developer.ebay.com/develop/api/notification/release-notes
   { topicId: 'ORDER_CONFIRMATION', purpose: 'A buyer completed checkout and payment cleared — read that one order and take its stock.', evidence: 'documented', delivery: 'user' },
+  // Offered since November 2025. No real notice was seen yet: `getTopics` settles the name, a test notice the shape.
+  { topicId: 'NEW_MESSAGE', purpose: 'Somebody wrote to a seller — look at that one conversation now, not at the next 5-minute read.', evidence: 'documented', delivery: 'user' },
 ]
 
 export const EBAY_NOTIFICATION_SETUP_SWITCH = 'NEXUS_ENABLE_EBAY_NOTIFICATION_SETUP'
@@ -182,7 +185,7 @@ export interface EbayNotificationSetupGate {
  * from before it became opt-in (571371bfc), and this release makes a topic ready, so that
  * stale value would create the destination and subscription at the first 03:55 run. Setup
  * also needs `NEXUS_EBAY_NOTIFICATION_ARMED_TOPICS`, a variable no release before this one
- * read, naming each topic the Owner arms (`AUTHORIZATION_REVOCATION`, `ORDER_CONFIRMATION`).
+ * read, naming each topic the Owner arms (`AUTHORIZATION_REVOCATION`, `ORDER_CONFIRMATION`, `NEW_MESSAGE`).
  * Naming topics, not a boolean, means a later release that makes another topic ready does
  * not arm it. Every entry must be a ready application-level or per-seller (USER) topic, or
  * nothing is armed. A portal topic is never armed. Which token a topic is subscribed with
@@ -194,7 +197,7 @@ export function ebayNotificationSetupGate(env: NodeJS.ProcessEnv = process.env):
   if (env[EBAY_NOTIFICATION_SETUP_SWITCH] !== '1') return refuse(`${EBAY_NOTIFICATION_SETUP_SWITCH} is not exactly 1.`)
   const entries = [...new Set((env[EBAY_NOTIFICATION_ARMED_TOPICS] ?? '').split(',').map(entry => entry.trim()).filter(Boolean))]
   if (!entries.length) {
-    return refuse(`${EBAY_NOTIFICATION_ARMED_TOPICS} names no topic. The Owner arms setup by naming each topic (AUTHORIZATION_REVOCATION, ORDER_CONFIRMATION).`)
+    return refuse(`${EBAY_NOTIFICATION_ARMED_TOPICS} names no topic. The Owner arms setup by naming each topic (AUTHORIZATION_REVOCATION, ORDER_CONFIRMATION, NEW_MESSAGE).`)
   }
   for (const entry of entries) {
     const name = /^[A-Z][A-Z0-9_]{0,63}$/.test(entry) ? entry : 'an entry that is not a topic id'

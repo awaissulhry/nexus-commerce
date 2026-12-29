@@ -66,7 +66,8 @@ import { logger } from '../../../utils/logger.js'
 import { updateAdGroupWithSync } from '../../advertising/ads-mutation.service.js'
 import { AdSkuConflictError, resolveSellerSku } from '../../advertising/ads-create.service.js'
 import { campaignNameProblem } from '@nexus/shared/ads-campaign-name'
-import { lowerAdGroupBids, markAdGroupBornAtFloor, rememberPlannedBid, restoreAdGroupBids, restoreBidsFor, SUPPRESSION_FLOOR_CENTS } from '../../advertising/ads-bid-suppression.service.js'
+import { isStopped, normalDefaultBidCents } from '../../advertising/normal-bid.js'
+import { lowerAdGroupBids, markAdGroupBornAtFloor, newGiveBackOut, rememberPlannedBid, restoreAdGroupBids, restoreBidsFor, SUPPRESSION_FLOOR_CENTS } from '../../advertising/ads-bid-suppression.service.js'
 import { AD_GROUP_CAMPAIGN_SELECT, adGroupForChange, adGroupNamedInCampaign, adGroupState, campaignAdGroupsForRead, ownFloorsOf } from '../../advertising/ad-group-lookup.service.js'
 import { groupSelfCompetition, type SelfCompetitionConflict } from '../../advertising/campaign-settings.service.js'
 import { negativeKeywordTextProblem, protectedNegativeRefusal } from '../../advertising/ads-negation-policy.js'
@@ -141,7 +142,7 @@ interface CampaignRow {
 
 interface GroupRow {
   id: string; name: string; status: unknown; defaultBidCents: number; externalAdGroupId: string | null; orphanedAt: Date | null
-  suppressedFromBidCents: number | null; bidsSuppressedAt: Date | null; bidsSuppressedBy: string | null; bidsSuppressedFloorCents: number | null
+  suppressedFromBidCents: number | null; baseBidFromCents: number | null; bidsSuppressedAt: Date | null; bidsSuppressedBy: string | null; bidsSuppressedFloorCents: number | null
   campaignId: string; campaign: CampaignRow
 }
 
@@ -1265,7 +1266,7 @@ async function editPreview(a: SetArgs, group: GroupRow, ctx: Pick<ToolContext, '
     // group — is his own limit (W4-4, bidStepOf, as set-target-bid): a person's approval sends the bid asked for, the card
     // warning him past the step; a run by rule writes the stepped bid. The write gate judges the band either way.
     const strategy = await bidLimitsFor({ marketplace: campaign.marketplace, adGroupId: group.id, campaignId: campaign.id })
-    const step = bidStepOf({ currentCents: current, wantedCents: a.defaultBidCents, dynamicBidding: campaign.dynamicBidding, strategy, label: `the default bid of ad group "${group.name}"`, currency })
+    const step = bidStepOf({ currentCents: current, normalCents: normalDefaultBidCents(group), wantedCents: a.defaultBidCents, dynamicBidding: campaign.dynamicBidding, strategy, label: `the default bid of ad group "${group.name}"`, currency })
     // No-pause: a bid a floor holds is never raised here; the floor's own give-back lifts it.
     const verdict = suppressionOf({ id: group.id, bidCents: current, suppressedFromBidCents: group.suppressedFromBidCents }, step.personCents)
     if (verdict !== 'ok' || ((group.bidsSuppressedAt || campaign.bidsSuppressedAt) && step.personCents > current)) {
@@ -1510,7 +1511,7 @@ interface SetState { adGroupId: string; op: SetOp; defaultBidCents: number | nul
 
 async function setStateNow(adGroupId: string, op: SetOp): Promise<SetState> {
   const g = await adGroupState(adGroupId)
-  return { adGroupId, op, defaultBidCents: g?.defaultBidCents ?? null, name: g?.name ?? null, floored: !!g?.bidsSuppressedAt, by: g?.bidsSuppressedAt ? g.bidsSuppressedBy ?? null : null }
+  return { adGroupId, op, defaultBidCents: g?.defaultBidCents ?? null, name: g?.name ?? null, floored: !!g && isStopped(g), by: g && isStopped(g) ? g.bidsSuppressedBy ?? null : null }
 }
 
 /**
@@ -1579,10 +1580,12 @@ async function runSet(args: Record<string, unknown>, ctx: ToolContext): Promise<
   if (ctx.decidedVia === 'auto' && (fresh.preview as { floorOrigin?: unknown }).floorOrigin !== 'stop') return notRun(`Not run: ${START_NEVER_BY_RULE.replace(/; a person decides$/, '')}.`)
   const gate = await codeGate(ctx, fresh.preview)
   if ('refusal' in gate) return notRun(gate.refusal)
-  const restored = await restoreAdGroupBids(p.adGroup.id, write)
+  const back = newGiveBackOut()
+  const restored = await restoreAdGroupBids(p.adGroup.id, { ...write, out: back })
   const after = await setStateNow(p.adGroup.id, 'start')
   const change = { before, after }
-  if (after.floored) return { ok: false, error: `Partly given back: ${plural(restored, 'bid')} put back, some not; the ad group stays at its floor until all are. Approve again to retry.`, change }
+  if (!restored && after.floored) return { ok: false, error: 'Not given back: no bid was put back; the ad group stays at its floor. Approve again to retry.' }
+  if (after.floored || back.failed) return { ok: false, error: `Partly given back: ${plural(restored, 'bid')} put back, some not; the ad group stays at its floor until all are. Nexus asks for the rest again by itself; ask for the start again to retry at once.`, change }
   return { ok: true, data: { adGroupId: p.adGroup.id, restored, reach: p.reach, changeSetId: run.changeSetId, note: 'Bids given back; each is sent to Amazon at once.' }, change }
 }
 

@@ -95,7 +95,7 @@ beforeEach(async () => {
     await d.fbaAutomationRun.deleteMany({})
     await d.fbaAutomationRule.deleteMany({})
     await d.fbaInboundPlanV2.deleteMany({})
-    await d.auditLog.deleteMany({})
+    await database.db.exec('TRUNCATE "AuditLog"') // a row of it cannot be deleted (audit_log_no_delete)
     await d.automationSwitch.deleteMany({})
     await d.fbaMarketSetting.deleteMany({})
     await d.brandSettings.deleteMany({})

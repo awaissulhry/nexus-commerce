@@ -53,6 +53,25 @@ export function fitSelectionBar(el: HTMLElement | null): void {
   })
   el.setAttribute('data-fit', fit)
   el.removeAttribute('data-measure')
+  nameIcons(el, fit.includes('icons'))
+}
+
+const NAMED = 'data-selbar-name'
+/**
+ * A button whose label is folded away tells it itself: as its name (a screen reader) and as its hint (the mouse). On a tablet six
+ * icons without a word stood there (2026-12-27). A name or a hint of its own stays, and a held button shows its reason, not this.
+ */
+function nameIcons(el: HTMLElement, icons: boolean): void {
+  for (const label of el.querySelectorAll('.nds-grid-selbar-lbl')) {
+    const button = label.closest('button, a'), words = label.textContent?.trim()
+    if (!button || !words) continue
+    const mine = (button.getAttribute(NAMED) ?? '').split(' ')
+    const wants = icons ? ['aria-label', ...(button.getAttribute('aria-disabled') === 'true' ? [] : ['title'])].filter((a) => mine.includes(a) || !button.hasAttribute(a)) : []
+    for (const a of mine) if (a && !wants.includes(a)) button.removeAttribute(a)
+    for (const a of wants) button.setAttribute(a, words)
+    if (wants.length) button.setAttribute(NAMED, wants.join(' '))
+    else button.removeAttribute(NAMED)
+  }
 }
 
 export const GridSelectionActions = memo(function GridSelectionActions({ children }: { children: ReactNode }) {

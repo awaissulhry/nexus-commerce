@@ -181,12 +181,12 @@ async function alertIfStale(connectionId: string): Promise<void> {
 
 export interface EtsyPollReport { enabled: boolean; accounts: EtsyPollOutcome[] }
 
-/** Every active Etsy account of the business being visited. */
+/** Every active Etsy account the business being visited owns (the orders of a lent shop come in at its owner). */
 export async function pollEtsyReceipts(options: { pageCap?: number } = {}): Promise<EtsyPollReport> {
   if (!etsyOrderIngestEnabled()) return { enabled: false, accounts: [] }
-  const { listActiveConnections } = await import('../services/connection-resolver.service.js')
+  const { isOwnConnection, listActiveConnections } = await import('../services/connection-resolver.service.js')
   const accounts: EtsyPollOutcome[] = []
-  for (const connection of await listActiveConnections('ETSY')) {
+  for (const connection of (await listActiveConnections('ETSY')).filter(isOwnConnection)) {
     try {
       accounts.push(await pollEtsyConnection(connection.id, options))
     } catch (error) {

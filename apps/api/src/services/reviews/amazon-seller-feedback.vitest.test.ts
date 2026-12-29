@@ -4,7 +4,11 @@
  * (nothing reaches Amazon: `fetchSpApiReport` is replaced), the per-market state in words, and "Fetch now" held while
  * the deployment has seller feedback off. The database is an in-memory stand-in; nothing is written anywhere.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { aroundEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+// Every real caller runs inside a business (the workspace hook of a request, or the clock of the jobs).
+aroundEach((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 // ── In-memory stand-ins ─────────────────────────────────────────────────────────────────────────────────────────
 

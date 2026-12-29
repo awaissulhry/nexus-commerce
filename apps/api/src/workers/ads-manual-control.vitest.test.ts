@@ -7,7 +7,8 @@
  *   CM-10  a halt or autonomy OFF refused his edits as if he were an engine — his pass it now, engines still do not;
  *   CM-19  a 5¢ floor of Nexus's own refused the 2¢ bids Amazon accepts (his off switch) — he may go to Amazon's minimum;
  *   CM-19  the campaign's `maxBidChangePct` step clamp rewrote his bid without a word — it now binds engines only;
- *   CM-9   a bid he set while the no-pause floor held was overwritten by the restore — the restore now puts back his.
+ *   CM-9   a bid he set while the no-pause floor held was overwritten by the restore — the restore now puts back his own. The
+ *          bid waits for that restore: sent at once, it ended the stop on that keyword in the middle of the low hour.
  *
  * PGlite with the production schema. The gate is a stand-in that answers as a HALTED gate does (ACR.0.7 + 1e: a
  * suppression or a person's own edit passes, everything else is refused); the real gate's own arms in
@@ -16,6 +17,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
+import { landAdWrites } from '../test-support/land-ad-writes.js'
 import type { GateContext, GateDecision } from '../services/advertising/ads-write-gate.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -277,10 +279,11 @@ describe('CM-9 — a bid he sets while the no-pause floor holds survives the res
     // During the floor he raises one keyword and the ad group's default bid.
     expect((await inside(() => updateAdTargetWithSync({ adTargetId: 'floor-c-t1', patch: { bidCents: 50 }, actor: OWNER, manual: true }))).ok).toBe(true)
     expect((await inside(() => updateAdGroupWithSync({ adGroupId: 'floor-c-g', patch: { defaultBidCents: 30 }, actor: OWNER, manual: true }))).ok).toBe(true)
-    expect(await bidOf('floor-c-t1')).toEqual({ bidCents: 50, suppressedFromBidCents: 50 })
-    expect(await groupOf('floor-c-g')).toEqual({ defaultBidCents: 30, suppressedFromBidCents: 30 })
+    expect(await bidOf('floor-c-t1')).toEqual({ bidCents: 2, suppressedFromBidCents: 50 }) // the stop holds; this bid is what comes back
+    expect(await groupOf('floor-c-g')).toEqual({ defaultBidCents: 2, suppressedFromBidCents: 30 })
 
     await inside(() => restoreCampaignBids('floor-c', { actor: ENGINE, reason: 'test: morning restore' }))
+    await inside(() => landAdWrites(database.client))
     expect(await bidOf('floor-c-t1')).toEqual({ bidCents: 50, suppressedFromBidCents: null }) // his, not the old 35
     expect(await bidOf('floor-c-t2')).toEqual({ bidCents: 60, suppressedFromBidCents: null }) // untouched by him: remembered
     expect(await groupOf('floor-c-g')).toEqual({ defaultBidCents: 30, suppressedFromBidCents: null })
@@ -292,10 +295,11 @@ describe('CM-9 — a bid he sets while the no-pause floor holds survives the res
     await inside(() => suppressCampaignBids('floor-c', { actor: ENGINE, reason: 'test: night floor 2' }))
     expect(await bidOf('floor-c-t2')).toEqual({ bidCents: 2, suppressedFromBidCents: 60 })
     const r = await inside(() => updateAdTargetWithSync({ adTargetId: 'floor-c-t2', patch: { bidCents: 2 }, actor: OWNER, manual: true }))
-    expect(r).toMatchObject({ ok: true, outboundQueueId: null, error: 'no_changes' })
+    expect(r).toMatchObject({ ok: true, outboundQueueId: null, keptForAfterStop: { bidCents: 2, nowCents: 2 } })
     expect(await bidOf('floor-c-t2')).toEqual({ bidCents: 2, suppressedFromBidCents: 2 })
 
     await inside(() => restoreCampaignBids('floor-c', { actor: ENGINE, reason: 'test: morning restore 2' }))
+    await inside(() => landAdWrites(database.client))
     expect(await bidOf('floor-c-t2')).toEqual({ bidCents: 2, suppressedFromBidCents: null })
     expect((await bidOf('floor-c-t1')).bidCents).toBe(50)
   })
@@ -351,13 +355,14 @@ describe('1e (CM-9) — undoing a bid he set during the floor puts the floor\'s 
   it('Undo returns the bid to the floor AND the restore again restores the bid from before the floor', async () => {
     await inside(() => suppressCampaignBids('undo-c', { actor: ENGINE, reason: 'test: night floor' }))
     const edit = await inside(() => updateAdTargetWithSync({ adTargetId: 'undo-c-t1', patch: { bidCents: 50 }, actor: OWNER, manual: true }))
-    expect(await bidOf('undo-c-t1')).toEqual({ bidCents: 50, suppressedFromBidCents: 50 })
+    expect(await bidOf('undo-c-t1')).toEqual({ bidCents: 2, suppressedFromBidCents: 50 })
 
     const undo = await inside(() => rollbackByActionLogId({ actionLogId: edit.actionLogId!, actor: OWNER, reason: 'test undo', manual: true }))
     expect(undo.reversed).toBe(1)
     expect(await bidOf('undo-c-t1')).toEqual({ bidCents: 2, suppressedFromBidCents: 35 })
 
     await inside(() => restoreCampaignBids('undo-c', { actor: ENGINE, reason: 'test: morning restore' }))
+    await inside(() => landAdWrites(database.client))
     expect(await bidOf('undo-c-t1')).toEqual({ bidCents: 35, suppressedFromBidCents: null })
   })
 })

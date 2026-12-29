@@ -258,3 +258,26 @@ describe('set-ads-brain set-value of a keyword\'s own goal or max — the produc
     expect(tool.planEntities!({ op: 'set-value', market: 'IT', ref: 'target:t-auto' }, { brain: { productId: 'kapib-jacket' } })).toEqual({ reads: ['ads-brain:kapib-jacket@IT'], writes: ['ads-brain:kapib-jacket@IT'] })
   })
 })
+
+describe('POST /api/advertising/bids/modes — many keywords in one request', () => {
+  const many = (changes: unknown) => app.inject({ method: 'POST', url: '/api/advertising/bids/modes', headers: { 'x-actor-id': 'u-owner' }, payload: { changes } as object })
+  it('each line has the answer it would have alone: one is saved, one is refused with its reason, one is not in this business', async () => {
+    await mode('t-auto', { mode: 'AUTO' })
+    const res = await many([{ targetId: 't-auto', mode: 'MANUAL' }, { targetId: 't-it', mode: 'MANUAL' }, { targetId: 't-nowhere', mode: 'AUTO' }])
+    expect(res.statusCode, res.body).toBe(200)
+    const [saved, refused, unknown] = res.json().results
+    expect(saved).toMatchObject({ targetId: 't-auto', ok: true, before: 'AUTO', words: expect.any(String) })
+    expect(refused).toMatchObject({ targetId: 't-it', ok: false, before: null })
+    expect(refused.words).toBe((await mode('t-it', { mode: 'MANUAL' })).json().error)
+    expect(unknown).toMatchObject({ targetId: 't-nowhere', ok: false })
+    expect((await rows()).get('t-auto')).toMatchObject({ auto: 'MANUAL' })
+    await mode('t-auto', { mode: 'AUTO' })
+  })
+  it('takes 1 to 200 lines and nothing else, and needs the permission of one', async () => {
+    expect((await many([])).statusCode).toBe(400)
+    expect((await many([{ targetId: 't-auto', mode: 'OFF' }])).statusCode).toBe(400)
+    expect((await many(Array.from({ length: 201 }, () => ({ targetId: 't-auto', mode: 'AUTO' })))).statusCode).toBe(400)
+    const { permissionForRoute } = await import('../lib/auth/permissions-manifest.js')
+    expect(permissionForRoute('POST', '/api/advertising/bids/modes')).toBe(permissionForRoute('POST', '/api/advertising/bids/t-auto/mode'))
+  })
+})

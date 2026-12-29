@@ -11,6 +11,7 @@
  * An ACTIVE or RETIRED version, and the SKU / product-type / action columns, are read-only here — the
  * drawer says why and, for a frozen version, offers the one way to change it (a new version).
  */
+import { SteadyWords } from '@/app/_shared/steady-words/SteadyWords'
 import { useEffect, useId, useState } from 'react'
 import type { MappingFieldRow, MappingSetDetail } from '@nexus/shared/channel-mapping'
 import { Button, Input, RadioCard, Textarea } from '@/design-system/primitives'
@@ -85,9 +86,9 @@ export function DecisionDrawer({ set, row, targets, onNeedTargets, onClose, onMa
     ...(initialDraft(row).choice === 'current'
       ? [{ value: 'current' as const, title: `Keep: ${targetLabel(row, set.channel)}`, description: 'Set by the rules. This screen does not author this kind of mapping.' }]
       : []),
-    { value: 'field', title: 'Map to a field', description: 'A field of the channel schema for this form.' },
+    { value: 'field', title: 'Map to a field', description: 'A field that the channel has for this form.' },
     ...(set.channel === 'EBAY'
-      ? [{ value: 'specific' as const, title: 'Map as an item specific', description: 'A name buyers see on eBay, outside the category schema.' }]
+      ? [{ value: 'specific' as const, title: 'Map as an item specific', description: 'A name buyers see on eBay, outside the fields of the category.' }]
       : []),
     { value: 'ignored', title: 'Ignore', description: 'Not read or written. Say why.' },
     { value: 'managed', title: 'Managed elsewhere', description: 'Another Nexus workflow owns it, such as prices, stock or parentage. Say which.' },
@@ -97,7 +98,7 @@ export function DecisionDrawer({ set, row, targets, onNeedTargets, onClose, onMa
   const footer = editable ? (
     <>
       <Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={!body || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save decision'}</Button>
+      <Button variant="primary" disabled={!body || saving} onClick={() => void save()}><SteadyWords now={saving ? 'Saving…' : 'Save decision'} all={['Saving…', 'Save decision']} /></Button>
     </>
   ) : (
     <Button onClick={onClose}>Close</Button>
@@ -184,7 +185,7 @@ function TargetPicker({ targets, value, onRetry, onChange }: {
     searchText: [t.key, t.label, t.englishLabel ?? '', ...t.productTypes].join(' '),
   }))
   // A current target the stored schema no longer lists stays visible, and says so.
-  if (value && ready && !list.some(t => t.key === value)) options.unshift({ value, label: `${value} (current; not in the stored schema)`, trailing: '', searchText: value })
+  if (value && ready && !list.some(t => t.key === value)) options.unshift({ value, label: `${value} (now; the channel does not name it any more)`, trailing: '', searchText: value })
   return (
     <>
       <Field label="Channel field" required hint={ready ? `${num(list.length)} fields of this form's product types.` : 'Loading the channel fields…'}>

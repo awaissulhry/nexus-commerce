@@ -1,0 +1,51 @@
+/*
+ * AskLine.tsx: why a person must look at an order first, in one line. In the second line of a cell it ends in "…" when the column is
+ * narrow (the whole words on hover and by keyboard); on a card and in a list it stands whole.
+ */
+.words {
+  color: var(--nds-warning-text);
+}
+
+.cut {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* The tip around it takes the height of a line away inside a grid cell (made for a chip). */
+  line-height: 1.3;
+}
+
+/* Inside the line: outside, the cell would cut the ring. */
+.cut:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: -2px;
+}
+
+/* After other words in the same line: those give way first. */
+.beside {
+  display: flex;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.beside > :first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* It does not shrink with them: a hundredth of a pixel would already end it in "…". */
+.beside > :last-child {
+  flex: none;
+  max-width: calc(100% - 8ch);
+}
+
+/* CountConfirm.tsx: the orders that wait, apart from what stands above them. */
+.waiting:not(:first-child) {
+  margin-top: var(--nds-space-14);
+}

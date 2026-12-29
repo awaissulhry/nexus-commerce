@@ -28,7 +28,7 @@
  *            Esc gives the focus back to the row.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
-import { ArchiveRestore, Ban, ExternalLink, Inbox, Lock, MoreHorizontal, Pencil, ScanLine, Trash2, TriangleAlert, Truck } from 'lucide-react'
+import { ArchiveRestore, Ban, Check, ExternalLink, Inbox, Lock, MoreHorizontal, Pencil, ScanLine, Trash2, TriangleAlert, Truck } from 'lucide-react'
 import { Banner, EmptyState, Menu, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
@@ -36,6 +36,7 @@ import { DetailModal } from '@/design-system/patterns'
 import { Button, Pill, Skeleton, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '@/lib/file-url'
 import { emitInvalidation, useInvalidationChannel, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import Link from '@/lib/workspaces/Link'
@@ -45,7 +46,7 @@ import { ConflictBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
 import { liveNoteWords } from '../_arrivals/arrivalsModel'
 import { receiveHref as receiveDeskHref } from '../_lib/inboundParams'
-import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
+import { INBOUND_ROOT } from '../_lib/inboundRoutes'
 import { qcHref as qcPage } from '../_qc/qcModel'
 import { COSTS_FOOT, CostsTab, saveCosts, useCostsDraft } from './costsTab'
 import { CloseShortDialog } from '../_closeShort/CloseShortDialog'
@@ -68,6 +69,7 @@ import {
   milestonesOf, receiptCount, receivingSheetHtml, notesOn, refusalWords, undoBody, undoOf, windowTab,
   type ExpectedEditOutcome, type WindowFlash, type WindowLine, type WindowShipment, type WindowTab,
 } from './windowModel'
+import { poHref as purchaseOrderHref } from '../../replenishment/_orders/ordersParams'
 import s from './window.module.css'
 
 /** IN-12: the window opened on one line from Quality check (`_qc/RowWindow`). */
@@ -99,8 +101,6 @@ type Flash = WindowFlash
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 const EVENTS: InvalidationType[] = ['inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled']
 const MANAGE = needsPermission('Manage inbound', 'receive or change inbound shipments')
-const PO_ROOT = '/fulfillment/purchase-orders'
-const PROBLEMS_HELD = 'Coming later: the Problems page.'
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; status: number; body: any }> {
   const res = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
@@ -220,7 +220,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
   const qcHref = qcPage({ shipment: shipmentId })
   const decidedHref = qcPage({ tab: 'decided' })
   // All problems → the Problems page searched by this shipment's PO number or reference (`?shipment=` opens this window).
-  const problemsHref = inboundRoute('problems').live ? problemsPageHref(data) : null
+  const problemsHref = problemsPageHref(data)
   const receivable = !!data && canReceive(data)
   const receiveHeld = !canManage ? MANAGE : busy ? 'Working…' : null
   // The Receive desk (IN-7) with this shipment open; a line's "Receive n" adds `&line=` (linesTab).
@@ -253,7 +253,8 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
   const send = useCallback(async (ask: WriteAsk): Promise<ExpectedEditOutcome> => {
     let outcome: ExpectedEditOutcome = 'refused'
     await run(async () => {
-      const res = await fetch(api(ask.path), { method: ask.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ask.body ?? {}) })
+      const sent: RequestInit = ask.body instanceof FormData ? { body: ask.body } : ask.body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ask.body) }
+      const res = await fetch(api(ask.path), { method: ask.method, ...sent })
       const body = await res.json().catch(() => null)
       if (!res.ok) {
         if (res.status === 409) { outcome = 'conflict'; setConflict(refusalWords(body, res.status)); return null }
@@ -265,6 +266,14 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
     return outcome
   }, [run])
 
+  const markExpected = () => void run(async () => {
+    const r = await post(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/transition`, { status: 'SUBMITTED' })
+    if (!r.ok) {
+      if (r.status === 409) { setConflict(refusalWords(r.body, r.status)); return null }
+      return { tone: 'danger', title: 'It is still a draft', desc: refusalWords(r.body, r.status) }
+    }
+    return { tone: 'success', title: 'Expected now', desc: 'Its units show as coming in. When it is at the door, mark it arrived.' }
+  })
   const markArrived = () => void run(async () => {
     const r = await post(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/transition`, { status: 'ARRIVED' })
     if (!r.ok) {
@@ -330,9 +339,9 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
     return outcome
   }, [run, shipmentId])
 
-  // IN-4 — I10 Cancel: transition CANCELLED (no version or reason on the route yet: NEED backend S).
-  const doCancel = () => void run(async () => {
-    const r = await post(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/transition`, { status: 'CANCELLED' })
+  // IN-4 — I10 Cancel: transition CANCELLED with its reason (kept on the history row).
+  const doCancel = (reason: string) => void run(async () => {
+    const r = await post(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/transition`, { status: 'CANCELLED', reason })
     setDialog(null)
     if (!r.ok) {
       if (r.status === 409) { setConflict(refusalWords(r.body, r.status)); return null }
@@ -382,7 +391,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
   // ── Header ──
   const rowTitle = row?.title ?? null
   const title: ReactNode = head ? <span className={s.title}>{head.title}</span> : loading && !rowTitle ? <Skeleton width={200} height={18} /> : <span className={s.title}>{rowTitle ?? 'Shipment'}</span>
-  const poHref = data?.purchaseOrderId ? `${PO_ROOT}/${encodeURIComponent(data.purchaseOrderId)}` : null
+  const poHref = data?.purchaseOrderId ? purchaseOrderHref(data.purchaseOrderId) : null
   const subtitle: ReactNode = head ? (
     <>
       {oldFba && data ? oldFbaSubtitle(data) : head.subtitle}
@@ -393,7 +402,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
     <>{head.tags.map((t) => (t.dot ? <Pill key={t.word} tone={t.tone} dot size="sm">{t.word}</Pill> : <Tag key={t.word} tone={t.tone}>{t.word}</Tag>))}</>
   ) : null
 
-  const reportHref = api(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/discrepancies/report.pdf`)
+  const reportHref = fileUrl(`/api/fulfillment/inbound/${encodeURIComponent(shipmentId)}/discrepancies/report.pdf`)
   const menuItems: MenuItemDef[] = [
     { id: 'report', label: 'Discrepancy report (PDF)', description: 'Every problem with SKU, quantity and cost', href: reportHref, target: '_blank' },
     { id: 'print', label: 'Print receiving sheet', onSelect: print, disabled: !data },
@@ -426,6 +435,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
     const a = hero.action
     if (a.kind === 'qc') heroButton = <Button variant="primary" touch={narrow} asChild><Link href={qcHref}>{a.label}</Link></Button>
     else if (a.kind === 'arrive') heroButton = <Button variant="primary" touch={narrow} onClick={markArrived} heldReason={!canManage ? MANAGE : busy ? 'Working…' : null}><Truck size={14} aria-hidden /> {a.label}</Button>
+    else if (a.kind === 'expect') heroButton = <Button variant="primary" touch={narrow} onClick={markExpected} heldReason={!canManage ? MANAGE : busy ? 'Working…' : null}><Check size={14} aria-hidden /> {a.label}</Button>
     else heroButton = <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant="primary"><ScanLine size={14} aria-hidden /> {a.label}</ReceiveLink>
   }
   const lead: ReactNode = failed ? null : linePart && data && !oldFba ? linePart.lead(data) : oldFba && data ? (
@@ -483,15 +493,15 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
         )}
         {flash && <Banner tone={flash.tone} title={flash.title} onDismiss={() => note({ type: 'dismiss' })}>{flash.desc}</Banner>}
         {oldFba ? (
-          tab === 'history' ? <HistoryTab shipment={data} decidedHref={decidedHref} showQcNote={false} /> : <OldFbaLinesTab shipment={data} />
+          tab === 'history' ? <HistoryTab shipment={data} decidedHref={null} /> : <OldFbaLinesTab shipment={data} />
         ) : tab === 'receipts' ? (
           <ReceiptsTab shipment={data} undo={undo} undoHeld={receiveHeld} onUndo={() => setUndoOpen(true)} onLot={setLot} />
         ) : tab === 'problems' ? (
-          <ProblemsTab shipment={data} reportHref={reportHref} allHref={problemsHref} allHeld={PROBLEMS_HELD} held={writeHeld} send={send} meId={user?.id ?? null} />
+          <ProblemsTab shipment={data} reportHref={reportHref} allHref={problemsHref} held={writeHeld} send={send} meId={user?.id ?? null} />
         ) : tab === 'costs' ? (
           costs ? <CostsTab shipment={data} state={costs} held={writeHeld} /> : null
         ) : tab === 'files' ? (
-          <FilesTab shipment={data} held={writeHeld} send={send} meId={user?.id ?? null} />
+          <FilesTab shipment={data} held={writeHeld} send={send} meId={user?.id ?? null} seesWhatWePay={authStatus !== 'authed' || has('financials.suppliers.view')} />
         ) : tab === 'history' ? (
           <HistoryTab shipment={data} decidedHref={decidedHref} />
         ) : linePart ? (
@@ -534,7 +544,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
         <Button touch={narrow} onClick={() => setDialog('close')} heldReason={!canManage ? MANAGE : busy ? 'Working…' : null}>Close short…</Button>
       )}
       {receivable && (
-        <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant={hero?.action?.kind === 'arrive' ? 'secondary' : 'primary'}
+        <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} wide={false} variant={hero?.action?.kind === 'arrive' || hero?.action?.kind === 'expect' ? 'secondary' : 'primary'}
           title="Opens Receive for this shipment">
           <ScanLine size={14} aria-hidden /> Receive
         </ReceiveLink>

@@ -45,8 +45,6 @@ describe.skipIf(!serverUrl)(`FBA market settings on real PostgreSQL (needs ${CON
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 4 })
     svc = await import('./market-settings.service.js')
-    // The test database is built from schema.prisma, which has no CHECKs: add the migration's own CHECK lines.
-    for (const line of MIGRATION.split('\n').filter((l) => /^ALTER TABLE "FbaMarketSetting" ADD CONSTRAINT "\w+_check" CHECK/.test(l))) await q(line)
     await q('INSERT INTO "Workspace" (id,name,"createdByUserId","creationKey","updatedAt") VALUES ($1,\'Other business fixture\',\'test\',$1,now())', [OTHER_WS])
     for (const ws of [WS, OTHER_WS]) {
       await q(`INSERT INTO "Marketplace" (id, "workspaceId", channel, code, name, region, currency, language, "updatedAt")

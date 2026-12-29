@@ -40,11 +40,13 @@ describe('parseStartPrice — value, currency and eBay\'s own text', () => {
     const xml = '<GetItemResponse><Item><StartPrice currencyID="EUR">9.90</StartPrice><Variations><Variation><SKU>A</SKU><StartPrice currencyID="EUR">12.50</StartPrice><Quantity>1</Quantity></Variation></Variations></Item></GetItemResponse>'
     expect(parseGetItemQuantities(xml).prices).toEqual({ item: { value: 9.9, currency: 'EUR' }, variations: [{ sku: 'A', value: 12.5, currency: 'EUR' }], hasVariations: true })
   })
-  it('the axis rename echoes eBay\'s text verbatim (a rename never moves money); absent → omitted', () => {
-    const { vars, axisSet } = parseVariationsForRename('<Variations><Variation><SKU>A</SKU><StartPrice currencyID="EUR">29.90</StartPrice><Quantity>3</Quantity><VariationSpecifics><NameValueList><Name>Color</Name><Value>Nero</Value></NameValueList></VariationSpecifics></Variation><Variation><SKU>B</SKU><Quantity>1</Quantity></Variation><VariationSpecificsSet><NameValueList><Name>Color</Name><Value>Nero</Value></NameValueList></VariationSpecificsSet></Variations>')
-    expect(vars.map((v) => v.startPrice)).toEqual(['29.90', ''])
+  it('🔴 the axis rename echoes eBay\'s price text verbatim and the pieces that are LEFT (43 listed, 40 sold = 3); absent → omitted', () => {
+    const { vars, axisSet } = parseVariationsForRename('<Variations><Variation><SKU>A</SKU><StartPrice currencyID="EUR">29.90</StartPrice><Quantity>43</Quantity><SellingStatus><QuantitySold>40</QuantitySold></SellingStatus><VariationSpecifics><NameValueList><Name>Color</Name><Value>Nero</Value></NameValueList></VariationSpecifics></Variation><Variation><SKU>B</SKU><Quantity>1</Quantity><SellingStatus><QuantitySold>0</QuantitySold></SellingStatus></Variation><Variation><SKU>C</SKU><Quantity>9</Quantity></Variation><VariationSpecificsSet><NameValueList><Name>Color</Name><Value>Nero</Value></NameValueList></VariationSpecificsSet></Variations>')
+    expect(vars.map((v) => v.startPrice)).toEqual(['29.90', '', ''])
     const xml = buildAxisRenameReviseXml('1', vars, axisSet)
     expect(xml).toContain('<SKU>A</SKU><StartPrice>29.90</StartPrice><Quantity>3</Quantity>')
     expect(xml).toContain('<SKU>B</SKU><Quantity>1</Quantity>')
+    // eBay did not say how many of C were sold: no number goes out for it (and the live call then stays here as a whole).
+    expect(xml).toContain('<SKU>C</SKU><VariationSpecifics>')
   })
 })
