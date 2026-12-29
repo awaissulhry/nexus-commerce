@@ -323,7 +323,11 @@ async function answer(caller: CommandCaller, scenarioId: string, replayed: boole
   })
 }
 
-const audited = (row: Pick<ScenarioRow, 'status' | 'version'>, moves: number) => ({ status: row.status, version: row.version, moves })
+/** The scenario before a change, in the log; moves in an older form, that the change leaves out, are named beside the others. */
+const audited = (row: Pick<ScenarioRow, 'status' | 'version' | 'moves'>) => {
+  const { moves, unread } = storedMoves(row.moves)
+  return { status: row.status, version: row.version, moves: moves.length, ...(unread > 0 ? { unread } : {}) }
+}
 
 /** POST /planning/schedule/what-ifs: a private DRAFT on the site's working plan as it is now. */
 export async function createWhatIf(caller: CommandCaller, body: CreateWhatIfBody, idempotencyKey?: string) {
@@ -377,7 +381,7 @@ export async function setWhatIfMoves(caller: CommandCaller, scenarioId: string, 
     const merged = mergeMoves(previous, moves)
     const { count } = await tx.whatIfScenario.updateMany({ where: { id: row.id, version: row.version, status: 'DRAFT' }, data: { moves: merged as unknown as Prisma.InputJsonValue, version: row.version + 1, updatedAt: now } })
     if (count !== 1) throw new StaleVersionError('WhatIfScenario', row.id, row.version + 1, body.version)
-    tools.audit({ action: 'planning.whatif.try', recordType: 'WhatIfScenario', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: audited(row, previous.length), after: { status: row.status, version: row.version + 1, moves: merged.length } })
+    tools.audit({ action: 'planning.whatif.try', recordType: 'WhatIfScenario', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: audited(row), after: { status: row.status, version: row.version + 1, moves: merged.length } })
     return { moves: merged.length }
   })
   return answer(caller, target.id, replayed)
@@ -469,7 +473,7 @@ export async function applyWhatIf(caller: CommandCaller, scenarioId: string, bod
       recordId: row.id,
       companyId: row.companyId,
       siteId: row.siteId,
-      before: audited(row, moves.length),
+      before: audited(row),
       after: { status: 'APPLIED', planVersion: plan.version, applied, skipped: clashes.map((clash) => ({ index: clash.index, code: clash.code })), changes: changes.map((change) => ({ kind: change.kind, slotId: change.slotId })), overloadReason: overs.length > 0 ? reason : null },
     })
     // B-W2b-329: a logged change's slot and work order may be null (a publish's); a what-if's never are.
@@ -489,7 +493,7 @@ export async function discardWhatIf(caller: CommandCaller, scenarioId: string, b
     assertDraft(row, body.version, row.version, row.id)
     const { count } = await tx.whatIfScenario.updateMany({ where: { id: row.id, version: row.version, status: 'DRAFT' }, data: { status: 'DISCARDED', discardedAt: now, discardedById: context.actorId, version: row.version + 1, updatedAt: now } })
     if (count !== 1) throw new StaleVersionError('WhatIfScenario', row.id, row.version + 1, body.version)
-    tools.audit({ action: 'planning.whatif.discard', recordType: 'WhatIfScenario', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: audited(row, movesOf(row.moves).length), after: { status: 'DISCARDED', version: row.version + 1 } })
+    tools.audit({ action: 'planning.whatif.discard', recordType: 'WhatIfScenario', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: audited(row), after: { status: 'DISCARDED', version: row.version + 1 } })
     return { scenario: { id: row.id, status: 'DISCARDED' as const, version: row.version + 1, discardedAt: toUtcIso(now) } }
   })
   return { ...result, replayed }
