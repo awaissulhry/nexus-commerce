@@ -66,12 +66,16 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
   const alone = narrow && open !== null
   const paneRef = useRef<HTMLElement>(null)
   const came = useRef<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const cameRow = useRef<Element | null>(null)
   const openKey = open ? rowId(open) : null
   useEffect(() => {
     if (!narrow) {
       // Beside the pane the list is narrower and its rows are higher (or low again, once it is closed): the row of the thing stays in sight.
-      const row = openKey ?? came.current
-      if (row) document.getElementById(row)?.scrollIntoView({ block: 'nearest' })
+      // The row itself, never its name: what is on hold or of a customer has a row of its own beside the free one of the same thing.
+      const row = openKey ? (document.activeElement?.closest('tr[data-chosen]') ?? listRef.current?.querySelector('tr[data-chosen]') ?? null) : cameRow.current
+      row?.scrollIntoView({ block: 'nearest' })
+      cameRow.current = openKey ? row : null
       came.current = openKey
       return
     }
@@ -144,7 +148,7 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
               </span>
             </div>
             <div className="fw-sn-split" data-open={open !== null && !narrow ? '' : undefined}>
-              <div className="fw-sn-main fw-bn-list" hidden={alone}>
+              <div ref={listRef} className="fw-sn-main fw-bn-list" hidden={alone}>
                 {list.beyond.length > 0 ? <BeyondRows rows={list.beyond} prefix={model.prefix} say={say} /> : null}
                 {groups.length === 0 && list.beyond.length === 0 ? <EmptyState title={t(model.show === 'missing' && model.q === '' ? 'now.nothingMissing' : model.show === 'hold' && model.q === '' ? 'now.nothingHeld' : 'noMatch')} /> : null}
                 {groups.length > 0 ? (

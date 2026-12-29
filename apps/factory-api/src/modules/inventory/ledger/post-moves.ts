@@ -24,7 +24,7 @@ import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools, CommandTx } from '../../../core/command'
 // B-W2b-407
 import { landedForLotCost } from '../../costing/landed/lot-cost'
-import { honourPeriodLocks, lockDayOf, lockDaysOf } from '../../accounting/period-guard'
+import { hardLockOn, honourPeriodLocks, lockDayOf, lockDaysOf, PeriodLockedError, type DatedWrite } from '../../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 // B-W2b-22: the one valuation of a finished garment (its company's frozen standard in force on the day).
 import { standardCostFor } from '../finished/post'
@@ -416,16 +416,14 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
   // moves are dated now and the floor reads no lock (the trigger skips them).
   if (context.audience !== 'floor') {
     const zoneOf = await companyZones(tx)
-    await honourPeriodLocks(
-      tools,
-      // B-W2b-314: the day it counts on (its posting date, else the day it happened), as the database's period lock reads it.
-      rows.flatMap((row, index) => {
-        const [own, italy] = postingDay ? [postingDay] : lockDaysOf(row.occurredAt, zoneOf(row.companyId))
-        const words = italy === undefined ? dayWords(own!) : `${dayWords(own!)} (${dayWords(italy)} in Italy)`
-        return [own!, ...(italy === undefined ? [] : [italy])].map((day) => ({ companyId: row.companyId, day, refused: `the stock move (${row.reason.toLowerCase().replace(/_/g, ' ')}) dated ${words} is not posted`, path: postingDay ? (options.postingDatePath ?? 'body/postingDate') : `${at(index)}/occurredAt`, record: { type: 'StockMove', id: row.id } }))
-      }),
-      options.periodLockOverride,
-    )
+    // B-W2b-314: the day it counts on (its posting date, else the day it happened at its company), as the database's period lock reads it.
+    const written = (row: (typeof rows)[number], index: number, day: DatedWrite['day'], words: string): DatedWrite => ({ companyId: row.companyId, day, refused: `the stock move (${row.reason.toLowerCase().replace(/_/g, ' ')}) dated ${words} is not posted`, path: postingDay ? (options.postingDatePath ?? 'body/postingDate') : `${at(index)}/occurredAt`, record: { type: 'StockMove', id: row.id } })
+    const ownDays = rows.map((row) => postingDay ?? lockDayOf(row.occurredAt, zoneOf(row.companyId)))
+    // A move dated by its moment: the database refuses it in a HARD lock of Italy's day too. A SOFT one is asked on the company's day alone.
+    const italy = postingDay ? [] : rows.flatMap((row, index) => lockDaysOf(row.occurredAt, zoneOf(row.companyId)).slice(1).map((day) => written(row, index, day, `${dayWords(ownDays[index]!)} (${dayWords(day)} in Italy)`)))
+    const closed = await hardLockOn(tx, context, italy)
+    if (closed) throw new PeriodLockedError(closed.words, closed.write.path)
+    await honourPeriodLocks(tools, rows.map((row, index) => written(row, index, ownDays[index]!, dayWords(ownDays[index]!))), options.periodLockOverride)
   }
 
   // Never below zero: lock what the batch takes, read it, refuse before the insert.

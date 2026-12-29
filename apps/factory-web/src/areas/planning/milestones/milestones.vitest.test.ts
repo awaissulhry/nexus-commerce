@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { refusalOf as boardRefusalOf } from '../board/model'
 import { FIXTURES } from './fixtures'
-import { bodyOf, canOf, controlsOf, draftHeld, emptyDraft, everyOrder, heldOf, kindsLeft, milestoneName, queryOf, reasonHeld, refusalOf, rowsOf, selectableHeld, stateTone, trackerSteps, visibleRows } from './model'
+import { bodyOf, canOf, controlsOf, draftHeld, emptyDraft, everyOrder, heldOf, kindsLeft, milestoneName, queryOf, reasonHeld, refusalOf, rowsOf, selectableHeld, todayOfGates, stateTone, trackerSteps, visibleRows } from './model'
 // F-PR-19
 import { GATE_KINDS, isSampleGate, shapeRefusal } from '@nexus/factory-domain/planning/milestones/rules'
 import { SAMPLE_KINDS } from '@nexus/factory-domain/sales/samples/rules'
@@ -54,6 +54,12 @@ describe('rows and filters', () => {
     const at = (today: string) => [{ ...waits, order: { ...waits.order, today } }]
     expect(visibleRows(at('2027-12-31'), { tile: null, f: 'target:late' }, waits.target!)).toHaveLength(1)
     expect(visibleRows(at(waits.target!), { tile: null, f: 'target:late' }, '2027-12-31')).toHaveLength(0)
+  })
+  it('"Done today" is the day at the order’s company; of two companies the earlier one, never a day to come for one of them', () => {
+    const [first, second] = FIXTURES.ORDERS
+    const orders = [{ ...first!, today: '2027-01-01' }, { ...second!, today: '2026-12-31' }]
+    const [one, two] = [first!.gates[0]!.id, second!.gates[0]!.id]
+    expect([todayOfGates(orders, [one], '2026-12-31'), todayOfGates(orders, [one, two], '2026-12-31'), todayOfGates([first!], [one], '2026-12-30')]).toEqual(['2027-01-01', '2026-12-31', first!.today ?? '2026-12-30'])
   })
   it('N33: a dialog knows every order once: the one the answer says, and those the filters left out', () => {
     const [first, second] = FIXTURES.ORDERS

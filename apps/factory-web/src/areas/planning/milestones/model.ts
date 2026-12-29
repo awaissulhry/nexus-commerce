@@ -85,6 +85,10 @@ export function rowsOf(world: Pick<Milestones, 'orders'> | null): MilestoneRow[]
 /** N33: every order a dialog may speak of: the answer's, and those the filters leave out that the page read for it. */
 export const everyOrder = (orders: readonly Order[], outside: readonly Order[] = []): Order[] => [...new Map([...outside, ...orders].map((order) => [order.id, order])).values()]
 
+/** Today for these gates: the day at the company of their order; of several companies the earliest, so it is no future day for any of them. */
+export const todayOfGates = (orders: readonly Order[], gateIds: readonly string[], today: string): string =>
+  orders.filter((order) => order.gates.some((gate) => gateIds.includes(gate.id))).map((order) => order.today ?? today).sort()[0] ?? today
+
 /** A gate counts for a tile while it waits and falls in the tile's group. */
 const inTile = (gate: Gate, tile: WaitingTile): boolean => gate.state === 'WAITING' && tileOf(gate.kind, gate.leather) === tile
 
