@@ -116,7 +116,7 @@ export async function completeFile(request: FastifyRequest, workOrderId: string,
   // owr-f1-wall2: only a file shared with this site's floor (the mark every floor note photo is born with, announceFile above): an
   // office-only file of the work order — available or still pending — is the same "File not found." as an unknown id, never confirmed.
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'WorkOrder', recordId: workOrder.id, kind: 'PHOTO', ...sharedWithFloorAt(workOrder.siteId) }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
+  if (!file) throw new NotFoundError('File not found.')
   // owr-f1-wall2: the floor's view of the file (the system uploader answers with the office's columns).
   return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }
@@ -171,7 +171,7 @@ export async function postFloorNote(caller: CommandCaller, workOrderId: string, 
   if (input.bundleId && !place.bundle) throw new NotFoundError('Bundle not found on this work order.', 'Su questo ordine di lavoro il fascio non c’è.')
   // owr-s5-25 step 1: the basket's chat holds the note only while the site's floor chat is on (else My work, as before).
   const basket = place.bundle && (await floorChatOn(caller)) ? ({ kind: 'Bundle', id: place.bundle.id } as const) : null
-  if (input.workOrderOperationId && !place.operation) throw new NotFoundError('Operation not found on this work order.', 'Su questo ordine di lavoro la fase non c’è.')
+  if (input.workOrderOperationId && !place.operation) throw new NotFoundError('Operation not found on this work order.')
   const notNamed = subjectRefusal({ scanSubject: place.scanSubject, workerId: context.actorId, acknowledged: place.acknowledged, stationId: place.stationId })
   if (notNamed) refuse(notNamed)
   const author: MessageInput['author'] = place.scanSubject === 'WORKER' ? { kind: 'WORKER', id: context.actorId, name: place.name } : { kind: 'SYSTEM', id: null, name: place.stationCode }

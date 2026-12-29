@@ -1,5 +1,5 @@
 import { PAYABLES_APPROVE } from '@nexus/factory-domain/payables/permissions'
-import { approvalProblems, saysItself, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Refusal, isOwnWork, isTyped } from '@nexus/factory-domain/payables/rules'
+import { approvalProblems, saysItself, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Refusal, isOwnWork } from '@nexus/factory-domain/payables/rules'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { whoMay, type NamedPerson } from '../../../platform/auth/roles/who'
 import { firstYesOf } from '../approve'

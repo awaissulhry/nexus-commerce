@@ -296,7 +296,7 @@ async function loadInCommand(tools: CommandTools, context: OfficeContext | Floor
   await lockTrolleyBundle(tx, context.tenantId, bundleId)
   const bundle = (await readBundles(tx, [bundleId])).get(bundleId)!
   const order = (await readOrder(tx, bundle.workOrderId))!
-  if (order.siteId !== siteId) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+  if (order.siteId !== siteId) throw new NotFoundError('Bundle not found.')
   let issue = await openIssueOf(tx, siteId, code)
   const before = issue ? (await readIssueLines(tx, [issue.id])).length : 0
   const stop = trolleyLoadRefusal(openFacts(issue, before), code)

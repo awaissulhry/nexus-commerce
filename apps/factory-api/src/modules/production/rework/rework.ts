@@ -111,8 +111,8 @@ async function openTarget(caller: CommandCaller, body: OpenInput): Promise<Order
       ? (await caller.withClient((client) => readBundleLive(client, body.bundleId!)))?.workOrderId
       : body.workOrderId
   if (!workOrderId) {
-    if (body.sourceScanId) throw new NotFoundError('Scan not found.', 'Registrazione non trovata.')
-    if (body.bundleId) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+    if (body.sourceScanId) throw new NotFoundError('Scan not found.')
+    if (body.bundleId) throw new NotFoundError('Bundle not found.')
     throw bodyIssue('workOrderId', 'Name the scan whose rework count sends the garments back, or the work order and cell.')
   }
   const order = await caller.withClient((client) => readOrder(client, workOrderId))
@@ -132,10 +132,10 @@ async function openInCommand(tools: CommandTools, order: OrderRow, body: OpenInp
 
   // The source scan, or the cell and bundle named.
   const source = body.sourceScanId ? await readSourceScan(tx, body.sourceScanId) : null
-  if (body.sourceScanId && (!source || source.workOrderId !== workOrder.id)) throw new NotFoundError('Scan not found.', 'Registrazione non trovata.')
+  if (body.sourceScanId && (!source || source.workOrderId !== workOrder.id)) throw new NotFoundError('Scan not found.')
   const bundleId = source ? source.bundleId : (body.bundleId ?? null)
   const bundle = bundleId ? await readBundleLive(tx, bundleId) : null
-  if (bundleId && (!bundle || bundle.workOrderId !== workOrder.id)) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+  if (bundleId && (!bundle || bundle.workOrderId !== workOrder.id)) throw new NotFoundError('Bundle not found.')
   const cellId = bundle?.workOrderSizeId ?? body.workOrderSizeId
   if (!cellId) throw bodyIssue('workOrderSizeId', 'Name the cell (colourway and size) of the garments, or their bundle.')
   const cell = await tx.workOrderSize.findUnique({ where: { id: cellId }, select: { id: true, workOrderId: true } })

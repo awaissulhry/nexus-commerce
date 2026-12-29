@@ -84,7 +84,7 @@ export async function workOrderChecklists(caller: CommandCaller, workOrderId: st
   const workOrder = await scanWorkOrder(caller, workOrderId, 'workorders.view')
   return caller.withClient(async (db) => {
     const bundle = isUuid(bundleId) ? await db.bundle.findFirst({ where: { id: bundleId, workOrderId: workOrder.id }, select: { id: true, code: true } }) : null
-    if (!bundle) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+    if (!bundle) throw new NotFoundError('Bundle not found.')
     const ticks = await readBundleTicks(db, bundle.id)
     const who = await workerGateFor(db, workOrder.siteId)
     const names = await workerNames(db, who.lookup(ticks.map((tick) => tick.workerId)))

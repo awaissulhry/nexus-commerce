@@ -51,7 +51,7 @@ export async function setInspectionsDue(caller: CommandCaller, body: DueBody, id
       await tx.$queryRaw`SELECT "id" FROM "Inspection" WHERE "id" = ${entry.id}::uuid FOR UPDATE`
       const row = await readInspection(tx, entry.id)
       // B-PR-06: the brand wall too (another customer's inspection is not found, as an unknown one).
-      if (!row || !can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_VIEW, row))) throw new NotFoundError('Inspection not found.', 'Collaudo non trovato.')
+      if (!row || !can(actorOf(context), QUALITY_INSPECTIONS_VIEW, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_VIEW, row))) throw new NotFoundError('Inspection not found.')
       if (!can(actorOf(context), QUALITY_INSPECTIONS_RECORD, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_RECORD, row))) throw new ForbiddenError("Setting by when an inspection is due needs the right to record inspections over its company and site.", 'Per dire entro quando va fatta un’ispezione serve il diritto di fare ispezioni per la sua azienda e il suo stabilimento.')
       if (row.version !== entry.version) throw new StaleVersionError('Inspection', row.id, row.version, entry.version)
       const label = row.number ?? row.id.slice(0, 8)

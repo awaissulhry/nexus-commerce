@@ -103,7 +103,7 @@ export async function openSheet(caller: CommandCaller, body: SheetBody, idempote
     if ((await scanSubjectFor(db, access.employee.siteId)) === 'STATION') return refuse(STATION_SITE)
     const employee = await db.employee.findUnique({ where: { id: access.employee.id }, select: { displayName: true } })
     const site = (await sitesById(db, [access.employee.siteId])).get(access.employee.siteId)
-    if (!employee || !site) throw new NotFoundError('Person not found.', 'Persona non trovata.')
+    if (!employee || !site) throw new NotFoundError('Person not found.')
     const workers = await db.worker.findMany({ where: { employeeId: access.employee.id }, select: { id: true } })
     return { employeeId: access.employee.id, name: employee.displayName, companyId: access.employee.companyId, siteId: site.id, timezone: site.timezone, workerIds: workers.map((row) => row.id) } satisfies SheetPerson
   })

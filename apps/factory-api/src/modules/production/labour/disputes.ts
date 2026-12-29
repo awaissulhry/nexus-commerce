@@ -267,13 +267,13 @@ async function ownRecord(db: Reader, context: FloorContext, recordType: DisputeR
   if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
   if (recordType === 'OffStandardEntry') {
     const block: BlockRow | null = isUuid(recordId) ? await db.offStandardEntry.findUnique({ where: { id: recordId }, select: BLOCK }) : null
-    if (!block || block.siteId !== context.siteId) throw new NotFoundError('Record not found.', 'Registrazione non trovata.')
+    if (!block || block.siteId !== context.siteId) throw new NotFoundError('Record not found.')
     if (block.workerId !== context.actorId) refuse(NOT_YOURS)
     if (block.status === 'OPEN' || !block.endedAt) refuse(NOT_DISPUTABLE)
     return { recordId: block.id, lineId: block.lineId, workDate: block.workDate }
   }
   const scan = isUuid(recordId) ? await db.operationScan.findUnique({ where: { id: recordId }, select: SCAN }) : null
-  if (!scan || scan.siteId !== context.siteId || !(COUNT_KINDS as readonly string[]).includes(scan.kind)) throw new NotFoundError('Record not found.', 'Registrazione non trovata.')
+  if (!scan || scan.siteId !== context.siteId || !(COUNT_KINDS as readonly string[]).includes(scan.kind)) throw new NotFoundError('Record not found.')
   const chain = await chainsOf(db, [scan])
   const report = reportOf(toLabourScan(scan), new Map(chain.map((row) => [row.id, toLabourScan(row)])))
   const root = report ? chain.find((row) => row.id === report.id) : undefined

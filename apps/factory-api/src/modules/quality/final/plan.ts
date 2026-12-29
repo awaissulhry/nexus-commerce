@@ -82,9 +82,9 @@ export const checkOf = (row: CheckDbRow): PlanCheck => ({
 
 export async function readBinding(db: Reader, planVersionId: string): Promise<Binding> {
   const version = await db.inspectionPlanVersion.findUnique({ where: { id: planVersionId }, select: VERSION_COLUMNS })
-  if (!version) throw new NotFoundError('The plan version of this inspection was not found.', 'La versione del piano di questo collaudo non è stata trovata.')
+  if (!version) throw new NotFoundError('The plan version of this inspection was not found.')
   const plan = await db.inspectionPlan.findUnique({ where: { id: version.planId }, select: { id: true, code: true, name: true } })
-  if (!plan) throw new NotFoundError('The plan of this inspection was not found.', 'Il piano di questo collaudo non è stato trovato.')
+  if (!plan) throw new NotFoundError('The plan of this inspection was not found.')
   const rows = await db.inspectionPlanCheck.findMany({ where: { planVersionId }, select: CHECK_COLUMNS, orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }] })
   return { version, plan, checks: rows.map(checkOf), words: new Map(rows.map((row) => [row.id, wordsOf(row.labelI18n)])) }
 }

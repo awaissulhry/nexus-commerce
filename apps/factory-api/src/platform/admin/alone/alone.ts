@@ -54,7 +54,7 @@ async function workersOfMyName(db: Db, context: OfficeContext, companyId: string
 
 async function reached(caller: CommandCaller, context: OfficeContext, companyId: string): Promise<void> {
   const found = await caller.withClient((db) => db.company.findUnique({ where: { id: companyId }, select: { id: true } }))
-  if (!found || !can(actorOf(context), 'companies.view', { companyId })) throw new NotFoundError('Company not found.', 'Società non trovata.')
+  if (!found || !can(actorOf(context), 'companies.view', { companyId })) throw new NotFoundError('Company not found.')
 }
 
 export async function getAlone(caller: CommandCaller, companyId: string) {

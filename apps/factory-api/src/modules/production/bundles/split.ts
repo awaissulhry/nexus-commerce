@@ -65,11 +65,11 @@ export async function splitInCommand(
   const context = tools.context as Worker
   const { tx } = tools
   const before = await readBundle(tx, args.parentId)
-  if (!before) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+  if (!before) throw new NotFoundError('Bundle not found.')
   await lockCells(tx, context.tenantId, before.siteId, [before.workOrderSizeId])
   const parent = (await lockBundle(tx, args.parentId))!
   const workOrder = (await readHeader(tx, parent.workOrderId))!
-  if (!mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+  if (!mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.')
   const children = await tx.bundle.findMany({ where: { parentBundleId: parent.id }, select: { quantity: true, status: true } })
   const refusal = splitRefusal({ bundle: parent, workOrder: { number: workOrder.number, status: workOrder.status, holdReason: await holdReasonOf(tools, workOrder.id) }, children, quantity: args.quantity })
   if (refusal) refused(refusal)
@@ -144,7 +144,7 @@ async function splitTarget(caller: CommandCaller, bundleId: string): Promise<{ b
   const context = workerOf(caller)
   const bundle = await caller.withClient((client) => readBundle(client, bundleId))
   const workOrder = bundle ? await caller.withClient((client) => readHeader(client, bundle.workOrderId)) : null
-  if (!bundle || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+  if (!bundle || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.')
   return { bundle, workOrder }
 }
 
