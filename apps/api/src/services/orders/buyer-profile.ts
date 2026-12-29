@@ -7,6 +7,7 @@
  * got, but it is an order they made.
  */
 import prisma from '../../db.js'
+import { likeEscaped } from '../../lib/like-pattern.js'
 import { LTV_EXCLUDE_STATUSES } from '../customer-cache.service.js'
 import { convertCentsToEur } from '../fx-rate.service.js'
 import { REAL_RETURN } from '../returns/rest-of-refund.js'
@@ -15,7 +16,7 @@ const SHOWN = 50
 
 export async function buyerProfile(email: string, excludeOrderId?: string) {
   // The parcel of a swap is no order of its own: nobody bought it, and its price is 0.
-  const where = { customerEmail: { equals: email, mode: 'insensitive' as const }, deletedAt: null, replacesReturnId: null }
+  const where = { customerEmail: { equals: likeEscaped(email), mode: 'insensitive' as const }, deletedAt: null, replacesReturnId: null }
   const [orders, money, byChannel, returnsCount, refundedOrders, orderCount, span] = await Promise.all([
     prisma.order.findMany({
       where: { ...where, ...(excludeOrderId ? { id: { not: excludeOrderId } } : {}) }, orderBy: [{ purchaseDate: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }], take: SHOWN,

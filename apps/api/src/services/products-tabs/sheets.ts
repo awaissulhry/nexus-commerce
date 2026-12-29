@@ -3,6 +3,7 @@
  * the pages of `sheetPages`; "Download" and "Send by mail" make the same pages as a PDF on the server.
  */
 import prisma from '../../db.js'
+import { likeEscaped } from '../../lib/like-pattern.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { envEnabled } from '../../utils/env-flag.js'
 import { logger } from '../../utils/logger.js'
@@ -66,7 +67,7 @@ export async function sheetsPdf(ids: readonly string[], ask: SheetAsk): Promise<
 export async function mailSheets(ids: readonly string[], ask: SheetAsk, mail: { to: string; words: string }, actor: Actor & { email?: string | null }): Promise<{ to: string; pages: number }> {
   const to = mail.to.trim().toLowerCase()
   if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/.test(to)) throw new SheetError('This is not an e-mail address.', 400)
-  if (ask.who === 'INSIDE') { const inTeam = await prisma.workspaceMembership.count({ where: { workspaceId: workspaceIdForQuery(), status: 'active', user: { status: 'active', email: { equals: to, mode: 'insensitive' } } } }); if (!inTeam) throw new SheetError('“Inside” sheets show your cost. They go only to people of your team.', 403) }
+  if (ask.who === 'INSIDE') { const inTeam = await prisma.workspaceMembership.count({ where: { workspaceId: workspaceIdForQuery(), status: 'active', user: { status: 'active', email: { equals: likeEscaped(to), mode: 'insensitive' } } } }); if (!inTeam) throw new SheetError('“Inside” sheets show your cost. They go only to people of your team.', 403) }
   if (!(await lands())) throw new SheetError(await heldMail())
   const found = await resolveBusinessIdentity()
   if (!found.ok) throw new SheetError('Settings › Company needs a name and an e-mail first: the shop must see who writes.')
