@@ -273,7 +273,7 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
   const waiting = wanted.has('PURCHASES_JOURNAL')
     ? await db.supplierInvoice.findMany({ where: { companyId: company.id, receivedOn: inPeriod(period), status: 'RECEIVED' }, select: { id: true, number: true }, orderBy: [{ receivedOn: 'asc' }, { number: 'asc' }] })
     : []
-  const own = wanted.has('VAT_REGISTERS') ? await readOwnDocuments(db, company, period) : []
+  const own = wanted.has('VAT_REGISTERS') || wanted.has('PURCHASES_JOURNAL') ? await readOwnDocuments(db, company, period) : []
   const asksSelf = (wanted.has('PURCHASES_JOURNAL') || wanted.has('VAT_REGISTERS')) && (await madeByOf(db, [company.id])).get(company.id) !== 'ACCOUNTANT'
   const selfInvoicesMissing = asksSelf ? await selfInvoiceNeeds(db, { companyId: company.id, receivedOn: inPeriod(period) }) : []
   const intrastat = wanted.has('INTRASTAT') ? await readIntrastat(db, issued) : null
