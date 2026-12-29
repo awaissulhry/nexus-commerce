@@ -599,7 +599,7 @@ body {
 /* The buttons in the head of a window leave its name at least ten letters: where that is too little room they go on the line below. Close keeps its
    corner. (On a phone "Photo 1 of 2" stood letter under letter beside "Full size".) */
 @media (max-width: 719px) {
-  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions):has(> .nds-modal-x) {
+  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions):has(.nds-modal-x) {
     position: relative;
     flex-wrap: wrap;
     padding-inline-end: 64px;
@@ -607,9 +607,14 @@ body {
   .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions) > .nds-modal-hl {
     flex: 1 1 10em;
   }
-  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions) > .nds-modal-x {
+  /* While something is saved Close is held, and stands inside its hint: the same corner. */
+  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions) > :is(.nds-modal-x, .nds-tooltip:has(> .nds-modal-x)) {
     position: absolute;
     inset: 12px 14px auto auto;
+  }
+  /* Beside an icon tile it stands at the middle of the tile. */
+  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions):has(.fw-wtile) > :is(.nds-modal-x, .nds-tooltip:has(> .nds-modal-x)) {
+    inset: 22px 20px auto auto;
   }
 }
 
