@@ -1,3 +1,4 @@
+import type { SystemSays } from '@nexus/factory-domain/threads/system-says'
 import { productNamesIn, type ReaderLocale, wordsSaidFor } from '../portal/product-name'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ, THREADS_MANAGE, THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -1000,6 +1001,8 @@ export interface MessageInput {
   readonly bodyHtml?: string | null
   /** Checked people (`mentionProblems`); internal notes only. */
   readonly mentions?: readonly string[]
+  /** A note of the system: what the notice of those people says, in their language (threads/system-says). */
+  readonly says?: SystemSays
   /** Checked files (`attachmentProblems`). */
   readonly attachments?: readonly string[]
   /** The tablets read it too (B-W2b-F5): an internal note of a work order only. Default: it stays in the office. */
@@ -1191,7 +1194,7 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
     })
     for (const userId of told) await followInCommand(tools, { type: thread.recordType, id: thread.recordId, companyId: thread.companyId, siteId: thread.siteId, livePartyId: liveParty /* B-SA-002 */ }, userId, 'MENTIONED', input.author.id)
   }
-  for (const userId of told) tools.emit(eventFor(userMentioned, { ...where, payload: { ...about, userId, authorId: input.author.id } }))
+  for (const userId of told) tools.emit(eventFor(userMentioned, { ...where, payload: { ...about, userId, authorId: input.author.id, ...(input.says ? { says: { ...input.says, supplier: input.says.supplier.slice(0, 300) } } : {}) } }))
   return row
 }
 

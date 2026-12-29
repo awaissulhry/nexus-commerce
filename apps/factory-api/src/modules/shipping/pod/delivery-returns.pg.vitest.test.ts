@@ -21,9 +21,10 @@ import { followOrder } from '../../sales/orders/moves'
 import { runDeliveryCheck, trackingProblemsHandler } from '../exceptions/check'
 import { createCarrierRuntime, useCarrier, type CarrierRuntime } from '../labels/carrier'
 import { pollShipment } from '../labels/poll'
-import { customerNoticeHandler } from '../notices/handler'
 import { returnLabelsUsedHandler } from '../return-labels/used'
-import { trackingLinkHandler } from '../tracking-link/handler'
+import { processEmail } from '../../../platform/email-out/service'
+import { readShipment } from '../store'
+import { mailParcelLeft } from '../tracking-link/handler'
 import { carrierPodHandler } from './handler'
 
 /**
@@ -195,21 +196,33 @@ afterAll(async () => {
 }, 60_000)
 
 describe('the shipping notice to the customer (LOG-061)', () => {
-  it('goes by itself only with the site switch on, once, in the customer language with the tracking numbers', async () => {
-    await handle(customerNoticeHandler({ clock: h.clock }), 'shipment.status_changed', { shipmentId: SH1, number: 'SEED-SH-0001', from: 'PACKED', to: 'SHIPPED' })
+  it('is part of the one mail that says that the goods left, only with the site switch on, once, in the customer language with the tracking numbers', async () => {
+    /** The mail that the goods left, as the worker's job sends it for the event of the ship command. */
+    const left = async () => {
+      const caller = callerFor(h.database, systemContext(T, newId()))
+      await mailParcelLeft({ caller, email: processEmail, clock: h.clock }, { eventId: newId() }, (await caller.withClient((client) => readShipment(client, SH1)))!)
+    }
+    const leaving = () => h.ses.mails.filter((mail) => mail.templateKey === 'shipping.tracking_link' && mail.to.includes(BUYER_MAIL))
+    await left()
     expect(notices()).toHaveLength(0)
+    expect(leaving()).toHaveLength(1)
+    expect(textOf(leaving()[0]!.raw)).not.toContain(labels[1]!.trackingNumber)
     const off = await desk.get(`/shipping/shipments/${SH1}/notice`)
     expect(off.status).toBe(200)
     expect(off.body).toMatchObject({ switchOn: false, automaticHeld: 'SWITCH_OFF', sendHeld: null, mayManage: true, mails: [] })
 
+    // Switched on (and the customer not told yet): still one mail, and it lists every parcel with its number.
+    await asReplica(() => admin(`UPDATE "OneOffLink" SET "revokedAt" = now() WHERE "recordId" = $1`, [SH1]))
     await admin(`UPDATE "ShippingSettings" SET "customerNoticeOn" = true WHERE id = $1`, [siteA1])
-    await handle(customerNoticeHandler({ clock: h.clock }), 'shipment.status_changed', { shipmentId: SH1, number: 'SEED-SH-0001', from: 'PACKED', to: 'SHIPPED' })
+    await left()
     expect(notices()).toHaveLength(1)
+    expect(leaving()).toHaveLength(1)
     const text = textOf(notices()[0]!.raw)
     expect(text).toContain(labels[0]!.trackingNumber)
     expect(text).toContain(labels[1]!.trackingNumber)
+    expect(text).toContain('#token=')
     // A second event sends nothing again.
-    await handle(customerNoticeHandler({ clock: h.clock }), 'shipment.status_changed', { shipmentId: SH1, number: 'SEED-SH-0001', from: 'PACKED', to: 'SHIPPED' })
+    await left()
     expect(notices()).toHaveLength(1)
     const read = await desk.get(`/shipping/shipments/${SH1}/notice`)
     expect(read.body.mails).toHaveLength(1)
@@ -250,7 +263,8 @@ describe('the shipping notice to the customer (LOG-061)', () => {
       expect(refused.body.error.issues[0].path).toBe('refusal/TEST_LABELS')
       expect((await desk.get(`/shipping/shipments/${SH1}/notice`)).body.sendHeld).toBe('TEST_LABELS')
       const before = h.ses.mails.length
-      await handle(trackingLinkHandler({ clock: h.clock }), 'shipment.status_changed', { shipmentId: SH1, number: 'SEED-SH-0001', from: 'PACKED', to: 'SHIPPED' })
+      const caller = callerFor(h.database, systemContext(T, newId()))
+      await mailParcelLeft({ caller, email: processEmail, clock: h.clock }, { eventId: newId() }, (await caller.withClient((client) => readShipment(client, SH1)))!)
       expect(h.ses.mails.length).toBe(before)
       // The daily check raises nothing for it either (no carrier ever had it).
       const run = await runDeliveryCheck({ database: h.database, log: { info() {}, warn() {}, error() {} } as never, clock: h.clock })

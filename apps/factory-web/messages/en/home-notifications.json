@@ -422,8 +422,15 @@
         "workInProgress": "Change order {record} was released: {title}. It decides what happens to work orders {kind}"
       },
       "purchasing": {
+        "notGone": "{record} did not go to {supplier}: read why, and send it again",
+        "mailNotGone": "{record} is written down, but its mail did not reach {supplier}: send the mail again",
+        "approvedNotGone": "{record} has its yes, but it could not go to {supplier}: read why",
+        "deliveryNotTold": "{supplier} does not know about the bad delivery {record} yet: read why, and tell them",
         "requestOrdered": "Your request to buy {record} was put on purchase order {title}",
-        "requestRefused": "{actor} refused your request to buy {record}"
+        "requestRefused": "{actor} refused your request to buy {record}",
+        "confirmed": "{supplier} confirmed {record}: everything as asked",
+        "changesProposed": "{supplier} asks for changes to {record}: accept or refuse them",
+        "declined": "{supplier} does not accept {record}: change it and send it again, or cancel it"
       },
       "claims": {
         "credit": "{supplier} says yes to claim {record}: a credit note comes",

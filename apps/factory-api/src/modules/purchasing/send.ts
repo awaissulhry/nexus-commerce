@@ -258,7 +258,7 @@ export function inlineDisposition(fileName: string): string {
 export async function previewOrderPdf(caller: CommandCaller, orderId: string, language: 'it' | 'en' | undefined): Promise<{ pdf: Buffer; fileName: string }> {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId)
-  if (!seesCost(context)) throw new ForbiddenError('The order’s PDF prints its prices: it needs the cost grain.')
+  if (!seesCost(context)) throw new ForbiddenError('The order’s PDF prints its prices: it needs the cost grain.', 'Il PDF dell’ordine mostra i prezzi: serve il permesso di vedere i costi.')
   const today = await caller.withClient((client) => companyDay(client, order.companyId, serverClock.now()))
   const company = await companyLegalOf(caller, order.companyId, { partyId: null })
   const problems = legalProblems(company)
@@ -368,7 +368,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
   // owr-ov-f1: the warnings passed with a reason when the order is only asked for its yes (in the command, before it waits).
   let asked: SendOverrides['warnings'] = []
   const changeNote = body.changeNote?.trim() ? body.changeNote.trim() : null
-  if (changeNote !== null && changeNote.length > MAX_CHANGE_NOTE) throw new ValidationError('The change note is too long.', [{ path: 'body/changeNote', message: `At most ${MAX_CHANGE_NOTE} characters.` }])
+  if (changeNote !== null && changeNote.length > MAX_CHANGE_NOTE) throw new ValidationError('The change note is too long.', [{ path: 'body/changeNote', message: `At most ${MAX_CHANGE_NOTE} characters.` }], 'La nota di modifica è troppo lunga.')
   // B-W2b-305: the gate (an order that waits for its yes is refused here in words; one a rule holds for is asked).
   const gate = order.version === body.version ? await caller.withClient((client) => sendGate(client, order, context.actorId, now)) : null
   if (order.version === body.version) {
@@ -583,10 +583,10 @@ export async function sendNewLink(request: FastifyRequest, orderId: string, body
       const { facts, file } = read
       const contact = facts.contact
       if (!contact?.email || contact.status !== 'ACTIVE') refused = new DomainError('conflict', 'Choose an active contact with an e-mail: the link goes to them.', [{ path: 'contactId', message: 'No e-mail.' }])
-      else if (!file) refused = new InvalidStateError("The order's PDF is not available: it cannot be sent again.")
+      else if (!file) refused = new InvalidStateError("The order's PDF is not available: it cannot be sent again.", 'Il PDF dell’ordine non c’è: non si può inviare di nuovo.')
       else {
         const pdf = await processEmail().files().read(caller, file.storeAccountId, file.storageKey, file.sizeBytes)
-        if (!pdf) throw new InvalidStateError("The order's PDF is missing from the file store.")
+        if (!pdf) throw new InvalidStateError("The order's PDF is missing from the file store.", 'Il PDF dell’ordine manca nell’archivio dei file.')
         const language = supplierLanguageOf(contact.language, facts.party.language)
         const terms = confirmLinkTerms(today, latestNeedOf(facts), now)
         const mail = purchaseOrderMail({ language, number: purchaseOrderDocumentNumber(order.number, order.revision), recipientName: contact.name, linkUntil: businessDate(terms.expiresAt, zone), message: body.message ?? null, resend: true })
@@ -599,7 +599,7 @@ export async function sendNewLink(request: FastifyRequest, orderId: string, body
     caller,
     { name: 'purchasing.sendLink', idempotencyKey, input: { orderId, ...body }, record: { type: 'PurchaseOrder', id: order.id, expectedVersion: body.version } },
     async (tools) => {
-      if (!plan) throw refused ?? new InvalidStateError('The order changed: reload it.')
+      if (!plan) throw refused ?? new InvalidStateError('The order changed: reload it.', 'L’ordine è cambiato: ricaricalo.')
       const current = (await readOrder(tools.tx, order.id))!
       const problem = newLinkProblem(current.status as PurchaseOrderStatus)
       if (problem) throw new InvalidStateError(problem)

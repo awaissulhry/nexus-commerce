@@ -1,3 +1,4 @@
+import type { SystemSays } from '@nexus/factory-domain/threads/system-says'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import type { MessageKey } from '@nexus/factory-domain/notifications/rules'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
@@ -12,6 +13,7 @@ import type { Draft, FanOutRule, RuleContext } from '../fan-out'
 import { changeWhatOf, orderChangeBatch } from '@nexus/factory-domain/notifications/rules'
 import { EVERY_PARTY_MARKER } from '../../../modules/quality/wall'
 import { wallPartyOf, type WallScope } from '../../threads/records'
+import { standsAt } from '../../threads/reads'
 // ---- end B-SA-051
 // ---- B-CP-079: a customer's ask of its factory designer tells who asks and on which record, never the note's words.
 import { isDesignerAskNote } from '@nexus/factory-domain/threads/designer/rules'
@@ -21,7 +23,8 @@ import { toldOfAnswer, toldOfAsk } from './customer-answers' // owr-s3-asks
 
 /**
  * Notes and mail on a record (COL-006 mentions, COL-011 followers):
- *   thread.user_mentioned   MENTION to the person mentioned, while they may still read the thread
+ *   thread.user_mentioned   MENTION to the person mentioned, while they may still read the thread; none when the chat stood open and a
+ *                           person's words were the newest on their screen (seen later, they are done with that: platform/threads/reads)
  *   thread.message_posted   FOLLOWING to the record's followers who did not mute it, may read it, and are neither its
  *                           author nor mentioned in it (they have their mention): a note, a mail sent, a reply in
  *
@@ -114,7 +117,7 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
     name: 'threads.mentioned',
     events: ['thread.user_mentioned'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
-      const payload = payloadOf('thread.user_mentioned').parse(raw) as unknown as { threadId: string; messageId: string; userId: string; authorId: string | null; batchId?: string }
+      const payload = payloadOf('thread.user_mentioned').parse(raw) as unknown as { threadId: string; messageId: string; userId: string; authorId: string | null; batchId?: string; says?: SystemSays }
       const thread = await threadOf(context, payload.threadId)
       const reader = thread ? await context.reader(payload.userId) : null
       if (!thread || !reader || !(await mayOnConversation(context.tx, officeReaderOf(reader.actor, payload.userId), THREADS_READ, { type: thread.recordType, id: thread.recordId }, await wallScopeOf(context.tx, thread)))) return []
@@ -122,7 +125,9 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
       if (label === null) return []
       // ---- B-CP-079 (lead pick B6): the note of a customer's ask (its own shape) reads "<customer> asks you, the factory designer, on
       // <record>" — the customer by its name (the reader reads its record), never the note's excerpt.
-      const message = await context.tx.message.findUnique({ where: { id: payload.messageId }, select: { direction: true, authorKind: true, authorName: true, /* the designer's wall */ audience: true, eventKey: true, authorId: true } })
+      const message = await context.tx.message.findUnique({ where: { id: payload.messageId }, select: { id: true, direction: true, authorKind: true, authorName: true, /* the designer's wall */ audience: true, eventKey: true, authorId: true } })
+      // The chat stood open when it came, and they read it there: nothing waits for them.
+      if (message && !payload.says && message.authorKind === 'USER' && (await standsAt(context.tx, thread.id, payload.userId, message.id))) return []
       // The designer's wall: a mention in words this designer does not read rings nothing.
       if (message && !readsMessage(reader.actor, thread.recordType, await wallScopeOf(context.tx, thread), message)) return []
       const party = message?.authorKind === 'SYSTEM' && thread.partyId !== null ? await context.tx.party.findUnique({ where: { id: thread.partyId }, select: { legalName: true, tradeName: true } }) : null
@@ -136,8 +141,8 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
           record: { type: thread.recordType, id: thread.recordId, label },
           companyId: thread.companyId,
           anchor: await conversationAnchor(context.tx, thread, payload.messageId),
-          messageKey: asked ? 'notifications.designerAsked' : 'notifications.mentioned', // B-CP-079
-          params: asked ? { customer: asked.customer, messageId: payload.messageId } : { actorId: payload.authorId, messageId: payload.messageId },
+          messageKey: asked ? 'notifications.designerAsked' : (payload.says?.key ?? 'notifications.mentioned'), // B-CP-079
+          params: asked ? { customer: asked.customer, messageId: payload.messageId } : payload.says ? { supplier: payload.says.supplier, messageId: payload.messageId } : { actorId: payload.authorId, messageId: payload.messageId },
           actorId: payload.authorId,
           // B-TH-045: "mentioned you on 12 orders" is one bell item.
           batchId: payload.batchId ?? null,

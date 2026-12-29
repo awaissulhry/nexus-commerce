@@ -18,6 +18,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant, type TestUser } from '../../../platform/auth/sessions/testing/harness'
+import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { proveKept } from '../../../platform/outbox/testing/worker'
 import { emailSendHandler } from '../../../platform/email-out/outbound'
@@ -85,6 +86,8 @@ const wall = async (session: string, method: Method, url: string, payload?: unkn
 
 const eventsOf = async (type: string, subject: string) => admin<{ id: string; occurredAt: Date; payload: Json }>('SELECT id, "occurredAt", payload FROM "OutboxEvent" WHERE type = $1 AND subject = $2 ORDER BY "occurredAt", id', [type, subject])
 const system = () => callerFor(h.database, systemContext(tenant, `test-order-now-${newId()}`))
+const envelopeOf = (row: Json) =>
+  ({ eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: new Date(row.occurredAt).toISOString(), payload: row.payload }) as Parameters<typeof fanOut>[1]
 const statusOf = async (id: string) => (await admin<{ status: string }>(`SELECT status::text AS status FROM "PurchaseOrder" WHERE id = $1`, [id]))[0]!.status
 /** The worker's job of an order's newest press, as it runs when the wait is over. */
 async function goes(orderId: string) {
@@ -295,8 +298,25 @@ describe('one press', () => {
       expect(await statusOf(pressed.order.id)).toBe('DRAFT')
       expect((await eventsOf('purchase_order.going_held', pressed.order.id)).map((event) => event.payload.codes)).toEqual([['PERSON_MAY_NOT']])
       expect(await mentioned(pressed.order.id)).toEqual([colleague.id])
+      // Their notice says who and what, in their own language; the note says why, in the company's.
+      const [told] = await admin<{ says: Json }>(`SELECT payload->'says' AS says FROM "OutboxEvent" WHERE type = 'thread.user_mentioned' AND payload->>'recordId' = $1`, [pressed.order.id])
+      expect(told!.says).toEqual({ key: 'notifications.purchasing.notGone', supplier: expect.stringMatching(/\S/) })
+      const [row] = await admin<Json>(`SELECT * FROM "OutboxEvent" WHERE type = 'thread.user_mentioned' AND payload->>'recordId' = $1`, [pressed.order.id])
+      expect(await fanOut(system(), envelopeOf(row!))).toBe(1)
+      expect(await admin(`SELECT "userId", category, "messageKey", params->>'supplier' AS supplier FROM "Notification" WHERE "recordId" = $1`, [pressed.order.id])).toEqual([{ userId: colleague.id, category: 'MENTION', messageKey: 'notifications.purchasing.notGone', supplier: told!.says.supplier }])
+      // It asks for a step: looking at the note does not end it, the order's going does.
+      const waits = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = 'notifications.purchasing.notGone' AND "doneAt" IS NULL`, [pressed.order.id]))[0]!.n
+      expect(await waits()).toBe(1)
+      const [why] = await admin<{ bodyText: string }>(`SELECT s."bodyText" FROM "Message" s JOIN "Thread" t ON t.id = s."threadId" WHERE t."recordId" = $1 AND s."authorKind" = 'SYSTEM' AND s.direction = 'INTERNAL_NOTE' ORDER BY s."createdAt" DESC LIMIT 1`, [pressed.order.id])
+      expect(why!.bodyText).toMatch(/^L'ordine PO-\S+ non è partito per il fornitore: .+ ha premuto "Invia" e non può più inviare ordini\./)
       // The colleague's list shows it as not sent: the buyer (or they) sends it from there.
       expect((await as('GET', '/purchasing/ordered')).orders.find((row: Json) => row.id === pressed.order.id)?.state).toBe('NOT_SENT')
+      // Somebody cancels it: nothing is to be done any more, and the notice is over by itself.
+      const { version } = (await as('GET', `/purchasing/orders/${pressed.order.id}`)).order
+      await as('POST', `/purchasing/orders/${pressed.order.id}/cancel`, { version, reason: 'Not needed any more' })
+      const [cancelled] = await admin<Json>(`SELECT * FROM "OutboxEvent" WHERE subject = $1 AND type = 'purchase_order.cancelled'`, [pressed.order.id])
+      await fanOut(system(), envelopeOf(cancelled!))
+      expect(await waits()).toBe(0)
     }
     expect(h.ses.mails.length).toBe(mails)
   })

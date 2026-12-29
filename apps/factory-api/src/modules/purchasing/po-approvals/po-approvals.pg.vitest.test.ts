@@ -289,7 +289,7 @@ describe('the yes stands until the order changes', () => {
       expect((await record(order.id)).status).toBe('PENDING_APPROVAL')
       expect(await eventsOf('purchase_order.send_held', order.id)).toEqual([{ purchaseOrderId: order.id, number: order.number, taskId: asked.approval.taskId, codes: expect.any(Array) }])
       const notes = await admin<{ bodyText: string }>(`SELECT m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m.direction = 'INTERNAL_NOTE'`, [order.id])
-      expect(notes.map((note) => note.bodyText)).toEqual([expect.stringMatching(/^It was approved, but it could not be sent: .+ Fix it and press Send/)])
+      expect(notes.map((note) => note.bodyText)).toEqual([expect.stringMatching(/^È stato approvato, ma non è potuto partire: .+ Sistemalo e premi Invia/)])
       expect((await as(buyer, 'GET', `${orderUrl(order.id)}/send-check`)).ready).toBe(false)
     } finally {
       await force(`UPDATE "PartyContact" SET email = 'orders.p2@example.com' WHERE id = $1`, [P2orders])
