@@ -29,6 +29,7 @@ import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
 import { useLive } from '../hooks'
 import { touchesShipment } from '../queue/shared/depth'
 import { useCreditYes } from '../holds/use-credit-yes'
+import { useAddedWord } from '../holds/use-added-word'
 import { CREDIT_NS } from '../holds/view/CreditYes'
 import { readProblem, writeProblem } from '../model'
 import { mergeShipment, readMoveTargets, type MoveTargets } from '../queue/move/api'
@@ -198,6 +199,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     () => void load(),
   )
 
+  const addedWord = useAddedWord(reads, holdOf(reads?.holds ?? null)?.yes?.added ?? null)
   const door = useDoor({ busy, reload: () => load() })
   // "Yes, let it go" / "Ask for a yes" on the app's own hold for credit.
   const credit = useCreditYes(
@@ -230,6 +232,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       await work(now.shipment)
       if (done) toast(done, 'success')
       onChanged?.()
+      addedWord(holdOf(now.holds)?.yes?.added ?? 0)
       await load()
       return true
     } catch (error) {
@@ -384,7 +387,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   // owr-s3-15 (D1; ship.js:29 shChip): a shipment that left wears the order's life chip; any other state its own words on a line chip.
   const life = shipment ? chipLifeOf(shipment.status, atOurWarehouse) : null
   const toOurWarehouse = leg !== null && leg.state === 'ON_THE_WAY'
-  const may = mayOf(phase, held, rights)
+  // Goods that wait for a yes to the credit alone change as a draft does: a piece added by mistake comes off again, and fewer pieces need no yes.
+  const forYes = waitsForCreditOnly((reads?.holds?.holds ?? []).filter((entry) => entry.inForce))
+  const may = mayOf(phase, held && !forYes, rights)
   const parcels = shipment ? parcelsOf(shipment, reads?.transport ?? null) : []
   const day = (at: string) => formatDate(at, { locale })
   const orders = shipment ? Math.max(1, shipment.salesOrders?.length ?? 1) : 0
@@ -438,7 +443,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     collectionFailed: reads?.collectionFailed ?? null,
     may,
     // Held for the credit limit alone, packed goods with their paper answer the press: the yes is asked, or somebody said no.
-    foot: footOf(phase, { held: held && !(phase === 'packed' && !noPaperOf(reads) && waitsForCreditOnly((reads?.holds?.holds ?? []).filter((entry) => entry.inForce))), rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings: null, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),
+    foot: footOf(phase, { held: held && !(phase === 'packed' && !noPaperOf(reads) && forYes), rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings: null, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),
     href: ref && session.company ? shipmentHref(prefix, session.company.id, ref) : null,
     docsHref: ref && session.company ? shipmentTabHref(prefix, session.company.id, ref, 'documents') : null,
     busy,

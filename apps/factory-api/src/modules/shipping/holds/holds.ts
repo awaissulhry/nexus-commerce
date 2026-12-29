@@ -19,6 +19,7 @@ import {
   type HoldRefusalCode,
   type ShipmentHoldReason,
 } from '@nexus/factory-domain/shipping/holds/holds'
+import { addedAfterYes } from '@nexus/factory-domain/shipping/holds/system'
 import { SHIPPING_HOLDS_MANAGE } from '@nexus/factory-domain/shipping/holds/permissions'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
@@ -26,7 +27,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { readShipment } from '../store'
-import { isHere, letGo, standingYesFor, takeYesBack } from './let-go'
+import { isHere, letGo, standingYesFor, takeYesBack, type SaidYes } from './let-go'
 import { factsOf, holdView, lockShipmentRow, namesOf, placeHoldInCommand, readHolds, releaseHoldInCommand, type HoldRow, type LockedShipment } from './store'
 // B-OP-041 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipments } from '../shipments/orders-of'
@@ -67,7 +68,7 @@ async function holdsView(caller: CommandCaller, context: OfficeContext, shipment
     const views = rows.map((row) => {
       const live = row.releasedAt === null
       const needsYes = goesWithAYes({ reason: row.reason, bySystem: row.placedById === null })
-      return { ...holdView(row, names), mayRelease: live && !needsYes && allowed(releasePermissionFor(row.reason as ShipmentHoldReason, row.placedById === null)), yes: live && needsYes ? yes : null }
+      return { ...holdView(row, names), mayRelease: live && !needsYes && allowed(releasePermissionFor(row.reason as ShipmentHoldReason, row.placedById === null)), yes: live && needsYes && yes ? { ...yes, added: addedAfterYes(row.words) } : null }
     })
     const inForce = views.filter((view) => view.inForce)
     return {
@@ -149,9 +150,9 @@ export async function releaseHold(caller: CommandCaller, shipmentId: string, hol
 }
 
 /** POST …/holds/:holdId/let-go: "Yes, let it go" to goods the app holds for the customer's credit (./let-go.ts). */
-export async function sayLetGo(request: FastifyRequest, shipmentId: string, holdId: string, body: { readonly note?: string | null | undefined }, stepUp: () => Date, idempotencyKey?: string): Promise<{ holds: ShipmentHoldsView }> {
-  const { context, shipment } = await letGo(request, shipmentId, holdId, body, stepUp, idempotencyKey)
-  return { holds: await holdsView(request, context, shipment) }
+export async function sayLetGo(request: FastifyRequest, shipmentId: string, holdId: string, body: { readonly note?: string | null | undefined }, stepUp: () => Date, idempotencyKey?: string): Promise<{ holds: ShipmentHoldsView; said: SaidYes | null }> {
+  const { context, shipment, said } = await letGo(request, shipmentId, holdId, body, stepUp, idempotencyKey)
+  return { holds: await holdsView(request, context, shipment), said }
 }
 
 /** POST …/holds/:holdId/let-go/undo: the yes taken back by who said it (./let-go.ts). */

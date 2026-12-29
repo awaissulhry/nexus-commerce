@@ -83,6 +83,8 @@ export const designScreen = defineDesignScreen<ShipmentWindowModel>({
       ['held-credit-asked', 'Held for credit: asked, and who says yes', 'asked', {}],
       ['held-credit-no', 'Held for credit: somebody said no, and why', 'no', {}],
       ['held-credit-own', 'Held for credit: goods they planned alone; somebody else says yes', 'own', {}],
+      ['held-credit-added', 'Held for credit: pieces were added after the yes', 'added', {}],
+      ['held-credit-ask-first', 'Held for credit: nobody known planned the goods; somebody asks first', 'askFirst', {}],
       ['held-credit-nobody', 'Held for credit: nobody else may say yes', 'nobody', {}],
       ['held-credit-refused', 'Held for credit: the yes was refused, in words', 'may', { problem: 'You cannot say yes to these goods. Here is who can.' }],
     ] as const).map(([id, label, yes, state]) => ({ id, label, model: { ...base, noCarrier: null, hold: { by: null, why: null, mayLift: false, yes: { of: CREDIT_YES[yes], state: { ...CREDIT_STATE, ...state } } }, may: { edit: false, open: true, track: true }, foot: { act: null, more: null, planner: false } } })),

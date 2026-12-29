@@ -2,7 +2,7 @@
 
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { OpenPoints } from '../../../leaving/view/OpenPoints'
-import { useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import Link from 'next/link'
 import { Boxes, Check, CheckCheck, FileText, Landmark, Package, Pause, Play, Plus, Route, Truck, Undo2, Warehouse, X, XCircle, type LucideIcon } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
@@ -16,7 +16,7 @@ import { PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { MoveTargets } from '../../queue/move/api'
 import type { CreditYes } from '../../holds/api'
-import { CREDIT_NS, CreditYesPart, type CreditYesActions, type CreditYesState } from '../../holds/view/CreditYes'
+import { CREDIT_NS, CreditYesPart, leadOf, type CreditYesActions, type CreditYesState } from '../../holds/view/CreditYes'
 import type { CollectionModel } from '../../collection/model'
 import { CollectionPart, type CollectionActions } from '../../collection/view/CollectionPart'
 import { cancelReasonOf, CARRIER_CHIPS, splitOk, type CarrierChip, type FootAct, type FootMore, type MoreOrder, type ParcelBox, type ShipmentLife } from '../model'
@@ -132,6 +132,11 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
   const t = useT('shipment-window')
   const s = useT('shipments')
   const c = useT(CREDIT_NS)
+  // A refusal stands at the top of the window; whoever pressed further down is brought to it.
+  const refused = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (model.problem) refused.current?.scrollIntoView({ block: 'center' })
+  }, [model.problem])
   const [why, setWhy] = useState('')
   const [liftWhy, setLiftWhy] = useState('')
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
@@ -199,7 +204,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
             {/* owr-s3-10 (owr-b-13 13.2; prototype ship.js:182 `.note.warn`): the window's notes are the design's note — its icon, the bold
                 first sentence, the rest in one paragraph. */}
             {model.hold?.yes ? (
-              <Note tone="warn" icon={<Pause aria-hidden />} lead={c('lead')}>
+              <Note tone="warn" icon={<Pause aria-hidden />} lead={c(leadOf(model.hold.yes.of))}>
                 <CreditYesPart yes={model.hold.yes.of} state={{ ...model.hold.yes.state, busy: model.busy || model.hold.yes.state.busy }} actions={actions.credit} />
               </Note>
             ) : model.hold ? (
@@ -228,14 +233,16 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
               </Note>
             ) : null}
             {model.problem ? (
-              <Note tone="stop" icon={<XCircle aria-hidden />} lead={s(model.problem.key)}>
-                {model.problem.detail}{' '}
-                {model.docsHref ? (
-                  <Link className="fw-sw-link" href={model.docsHref}>
-                    {t('problem.link', { number: model.number })}
-                  </Link>
-                ) : null}
-              </Note>
+              <div ref={refused} role="alert">
+                <Note tone="stop" icon={<XCircle aria-hidden />} lead={s(model.problem.key)}>
+                  {model.problem.detail}{' '}
+                  {model.docsHref ? (
+                    <Link className="fw-sw-link" href={model.docsHref}>
+                      {t('problem.link', { number: model.number })}
+                    </Link>
+                  ) : null}
+                </Note>
+              </div>
             ) : null}
 
             <Section id="fw-sw-travel" title={t('travel.title')} icon={<Route />} tone="blue" info={<p>{t('travel.info')}</p>}>

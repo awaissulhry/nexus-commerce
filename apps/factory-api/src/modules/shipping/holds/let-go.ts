@@ -9,7 +9,7 @@ import { serverClock } from '../../../core/time'
 import { approveTask } from '../../../platform/approvals/tasks'
 import { asContext } from '../../../platform/branding/branding'
 import { systemContext } from '../../../platform/outbox/system'
-import { askCreditForInCommand, holdCreditAgainInCommand, newestCheck } from '../../sales/credit/check'
+import { askCreditForInCommand, holdCreditAgainInCommand, standingYes } from '../../sales/credit/check'
 import { standingYesOf, type StandingYes } from '../../sales/credit/yes'
 import { assertMay, officeContextOf } from '../access'
 import { creditOf } from '../shipments/credit-of'
@@ -41,11 +41,23 @@ export async function standingYesFor(caller: CommandCaller, context: OfficeConte
   })
 }
 
-const saidYes = (caller: CommandCaller, shipment: Shipment): Promise<boolean> =>
-  caller.withClient(async (db) => Boolean((await newestCheck(db, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId }))?.overridesCheckId))
+/** Whose yes lets the goods go now (null: nobody's). `mine`: the reader's own, which they may take back. */
+export interface SaidYes {
+  readonly by: string | null
+  readonly mine: boolean
+}
+const saidYes = (caller: CommandCaller, context: OfficeContext, shipment: Shipment): Promise<SaidYes | null> =>
+  caller.withClient(async (db) => {
+    const yes = await standingYes(db, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId })
+    if (!yes) return null
+    const check = yes.checkId ? await db.creditCheck.findUnique({ where: { id: yes.checkId }, select: { overrideTaskId: true } }) : null
+    const task = check?.overrideTaskId ? await db.approvalTask.findUnique({ where: { id: check.overrideTaskId }, select: { decidedById: true } }) : null
+    const who = task?.decidedById ? await db.user.findUnique({ where: { id: task.decidedById }, select: { displayName: true } }) : null
+    return { by: who?.displayName ?? yes.by, mine: task?.decidedById === context.actorId }
+  })
 
 /** POST /shipping/shipments/:shipmentId/holds/:holdId/let-go (approvals.decide, and the approval rule's own person): answers the shipment. */
-export async function letGo(request: FastifyRequest, shipmentId: string, holdId: string, body: { readonly note?: string | null | undefined }, stepUp: () => Date, idempotencyKey?: string): Promise<{ context: OfficeContext; shipment: Shipment }> {
+export async function letGo(request: FastifyRequest, shipmentId: string, holdId: string, body: { readonly note?: string | null | undefined }, stepUp: () => Date, idempotencyKey?: string): Promise<{ context: OfficeContext; shipment: Shipment; said: SaidYes | null }> {
   const context = officeContextOf(request)
   const found = await request.withClient((db) => readShipment(db, shipmentId))
   assertMay(context, SHIPPING_VIEW, SHIPPING_VIEW, found)
@@ -55,7 +67,8 @@ export async function letGo(request: FastifyRequest, shipmentId: string, holdId:
   if (!goesWithAYes({ reason: hold.reason, bySystem: hold.placedById === null })) throw refused('NOT_FOR_A_YES', `This hold of shipment ${shipment.number} was placed by a person: it is released, with words.`)
   if (!inForce(hold)) {
     // Pressed twice, or somebody else said yes meanwhile: they go, and that is what was asked for.
-    if (await saidYes(request, shipment)) return { context, shipment }
+    const said = await saidYes(request, context, shipment)
+    if (said) return { context, shipment, said }
     throw refused('NOT_IN_FORCE', `This hold of shipment ${shipment.number} was released already.`)
   }
   if (!isHere(shipment.status)) throw refused('NOT_OPEN', `Shipment ${shipment.number} is ${shipment.status}: its goods wait for nothing.`)
@@ -72,7 +85,13 @@ export async function letGo(request: FastifyRequest, shipmentId: string, holdId:
     if (task) await sayYes(request, shipment, task, body.note?.trim() || null, stepUp, idempotencyKey)
   }
   await syncSystemHolds(system, [shipment.id])
-  return { context, shipment }
+  const said = await saidYes(request, context, shipment)
+  // Nothing was asked and nothing lets them go: the approval rules changed in this moment.
+  if (!said && (await request.withClient((db) => readHolds(db, [shipment.id]))).some((row) => row.id === hold.id && inForce(row))) {
+    const message = `Nobody else may say yes to shipment ${shipment.number}: an administrator names somebody in the approval rules.`
+    throw new DomainError('conflict', message, [{ path: 'credit/NOBODY', message }])
+  }
+  return { context, shipment, said }
 }
 
 /** POST …/holds/:holdId/let-go/undo: the yes taken back by who said it, before the goods left. */
@@ -85,13 +104,13 @@ export async function takeYesBack(request: FastifyRequest, shipmentId: string, h
     const now = await lockShipmentRow(tools.tx, shipment.id)
     const hold = isUuid(holdId) ? (await readHolds(tools.tx, [shipment.id])).find((row) => row.id === holdId) : undefined
     if (!hold) throw new NotFoundError('Hold not found.')
-    const last = await newestCheck(tools.tx, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId })
-    const check = last?.overridesCheckId ? await tools.tx.creditCheck.findUnique({ where: { id: last.id }, select: { overrideTaskId: true } }) : null
+    const yes = await standingYes(tools.tx, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId })
+    const check = yes?.checkId ? await tools.tx.creditCheck.findUnique({ where: { id: yes.checkId }, select: { overrideTaskId: true } }) : null
     const task = check?.overrideTaskId ? await tools.tx.approvalTask.findUnique({ where: { id: check.overrideTaskId }, select: { decidedById: true } }) : null
     if (!isHere(now.status)) throw refused('NOT_OPEN', `Shipment ${now.number} is ${now.status}: the goods are not here any more.`)
     if (task?.decidedById !== context.actorId) throw refused('NO_YES_TO_TAKE_BACK', `There is no yes of yours to take back on shipment ${now.number}.`)
     if (!(await holdCreditAgainInCommand(tools, creditOf(shipment)))) throw refused('NO_YES_TO_TAKE_BACK', `The credit lets shipment ${now.number} go by itself now: it needs no yes any more. Put it on hold by hand to keep it here.`)
-    tools.audit({ action: 'shipping.yesTakenBack', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { holdId, creditCheckId: last!.id }, after: { held: true } })
+    tools.audit({ action: 'shipping.yesTakenBack', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { holdId, creditCheckId: yes!.checkId }, after: { held: true } })
     return { id: shipment.id }
   })
   await syncSystemHolds(asContext(request, systemContext(context.tenantId, context.requestId)), [shipment.id])
@@ -114,7 +133,7 @@ async function sayYes(request: FastifyRequest, shipment: Shipment, task: { reado
     await approveTask(request, task.id, { version: task.version, comment }, stepUp, idempotencyKey)
   } catch (error) {
     // Two people at once: the other one's yes is the same yes.
-    if (error instanceof DomainError && error.code === 'conflict' && (await saidYes(request, shipment))) return
+    if (error instanceof DomainError && error.code === 'conflict' && (await saidYes(request, officeContextOf(request), shipment))) return
     throw error
   }
 }

@@ -9,7 +9,7 @@ import { StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
-import { useReadFirst } from '../../../home/approvals/read-first'
+import { useReadFirst } from '../../../../lib/read-first/read-first'
 import { isStepUpCancelled, useStepUp } from '../../../quality/_shared/hooks'
 import { useAskAgain } from '../../leaving/ask-again'
 import { askCredit } from '../api'
@@ -68,7 +68,9 @@ export function useCreditYes(goods: CreditGoods | null, hold: Pick<Hold, 'id' | 
         void run(async () => {
           if (!goods || !hold || waits) return
           const key = newIdempotencyKey()
-          const holds = await guard('stepUp.title', () => letGo(api, goods.id, hold.id, key))
+          const { holds, said } = await guard('stepUp.title', () => letGo(api, goods.id, hold.id, key))
+          // Not by this press: somebody else said it in the same moment, or the credit is fine again. There is nothing of theirs to take back.
+          if (!said?.mine) return void toast(said?.by ? t('done.already', { name: said.by, number: goods.number }) : t('done.FREE', { number: goods.number }), 'success')
           doneWithUndo({
             message: t(holds.held ? 'done.yesStill' : 'done.yes', { number: goods.number }),
             undone: t('done.undone', { number: goods.number }),

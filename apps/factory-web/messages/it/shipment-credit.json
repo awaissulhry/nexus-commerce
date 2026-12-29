@@ -1,10 +1,23 @@
 {
-  "lead": "Bloccata: il cliente è oltre il fido.",
+  "lead": {
+    "OVER_LIMIT": "Bloccata: il cliente è oltre il fido.",
+    "OVERDUE": "Bloccata: il cliente ha fatture in ritardo.",
+    "ON_HOLD": "Bloccata: il conto del cliente è fermo per il fido."
+  },
+  "money": {
+    "over": "Aperti {open} tra ordini e fatture: {over} oltre il fido di {limit}.",
+    "open": "Aperti {open} tra ordini e fatture, il fido è di {limit}.",
+    "late": "Non pagati: {amount}, la fattura più vecchia è in ritardo dal {day}.",
+    "notPaid": "Non ancora pagati: {amount}, la fattura più vecchia è del {day}."
+  },
+  "added_one": "Dopo il sì è stato aggiunto {count} capo: serve un nuovo sì.",
+  "added_other": "Dopo il sì sono stati aggiunti {count} capi: serve un nuovo sì.",
   "nobody": "Nessuno ha ancora chiesto il sì.",
   "asked": "{name} ha chiesto il sì, {when}.",
   "askedSome": "Il sì è stato chiesto, {when}.",
   "who": "Può dire di sì: {people}.",
   "own": "Hai pianificato o chiesto tu questa merce, quindi il sì lo dice un’altra persona: {people}.",
+  "askFirst": "Prima lo chiede chi spedisce la merce; poi puoi dire di sì.",
   "noOther": "Nessun altro può dire di sì. La merce parte quando il cliente paga, quando il fido viene alzato, o quando un amministratore indica chi decide.",
   "yes": "Sì, lasciala partire",
   "ask": "Chiedi il sì",
@@ -12,7 +25,7 @@
   "reading": "Lettura di chi può dire di sì…",
   "title": "Merce ferma per il fido",
   "bySystem": "Oltre il fido",
-  "words": "Il cliente è oltre il fido. La merce parte con un sì, con un pagamento o con un fido più alto.",
+  "words": "Il fido del cliente ora non lo permette. La merce parte con un sì, con un pagamento o con un fido più alto.",
   "goesWith": "Si sblocca con un sì al fido",
   "ended": {
     "credit": "Il fido la lascia partire",
@@ -20,6 +33,7 @@
   },
   "done": {
     "yes": "{number} può partire.",
+    "already": "{name} ha già detto di sì: {number} può partire.",
     "yesStill": "Il tuo sì c’è, ma {number} è bloccata anche per un altro motivo.",
     "undone": "Annullato: {number} è di nuovo bloccata.",
     "ASKED": "Il sì per {number} è stato chiesto.",

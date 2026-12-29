@@ -1,10 +1,23 @@
 {
-  "lead": "On hold: the customer is over the credit limit.",
+  "lead": {
+    "OVER_LIMIT": "On hold: the customer is over the credit limit.",
+    "OVERDUE": "On hold: the customer has invoices that are late.",
+    "ON_HOLD": "On hold: the customer’s account is on hold for credit."
+  },
+  "money": {
+    "over": "{open} is open in orders and invoices: {over} over the limit of {limit}.",
+    "open": "{open} is open in orders and invoices, the limit is {limit}.",
+    "late": "Not paid: {amount}, the oldest invoice is late since {day}.",
+    "notPaid": "Not paid yet: {amount}, the oldest invoice is of {day}."
+  },
+  "added_one": "{count} piece was added after the yes: it needs a new one.",
+  "added_other": "{count} pieces were added after the yes: they need a new one.",
   "nobody": "Nobody was asked yet.",
   "asked": "{name} asked for a yes, {when}.",
   "askedSome": "A yes was asked, {when}.",
   "who": "{people} can say yes.",
   "own": "You planned these goods or asked for them, so somebody else says yes: {people}.",
+  "askFirst": "Somebody who sends the goods asks first; then you can say yes.",
   "noOther": "Nobody else can say yes to them. They go when the customer pays, when the limit is raised, or when an administrator names somebody for it.",
   "yes": "Yes, let it go",
   "ask": "Ask for a yes",
@@ -12,7 +25,7 @@
   "reading": "Reading who can say yes…",
   "title": "Goods held for credit",
   "bySystem": "Over the credit limit",
-  "words": "The customer is over the credit limit. The goods go with a yes, with a payment or with a higher limit.",
+  "words": "The customer’s credit does not allow it now. The goods go with a yes, with a payment or with a higher limit.",
   "goesWith": "It goes with a yes to the credit",
   "ended": {
     "credit": "The credit lets them go",
@@ -20,6 +33,7 @@
   },
   "done": {
     "yes": "{number} may go.",
+    "already": "{name} said yes already: {number} may go.",
     "yesStill": "Your yes is in, but {number} is on hold for another reason too.",
     "undone": "Taken back: {number} is on hold again.",
     "ASKED": "The yes for {number} is asked.",

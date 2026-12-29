@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { placeProblems, placeRefusal, reasonsInForce, releasePermissionFor, releaseProblems, releaseRefusal, waitsForCreditOnly, type HoldFacts } from './holds'
 import { SHIPPING_HOLDS_ADDS, SHIPPING_HOLDS_MANAGE, SHIPPING_HOLDS_RELEASE } from './permissions'
-import { LIFT_WORDS, systemHoldPlan, wantedHolds, type SystemHoldFacts } from './system'
+import { addedAfterYes, addedWords, COUNTED_AGAIN_WORDS, LIFT_WORDS, OFF_AGAIN_WORDS, systemHoldPlan, wantedHolds, whoSaidYes, yesWords, type SystemHoldFacts } from './system'
 
 // Made-up facts: dates, numbers and codes are invented for the test.
 const at = (iso: string) => new Date(iso)
@@ -95,5 +95,15 @@ describe("the system's holds (FIN-079, LQ1:01)", () => {
     // Without the credit check's hold, its own CREDIT hold lifts too (its words as before).
     expect(systemHoldPlan({ ...base, holds: [credit] }).lift.map((row) => row.id)).toEqual(['c'])
     expect(LIFT_WORDS.CREDIT).toBe("The customer's credit allows the shipment now: the account hold for credit is released and the credit check lets it go.")
+  })
+})
+
+describe('the words of a hold for the credit are read back as they were written', () => {
+  it('who said yes, and how many pieces were added after it; no other words are taken for either', () => {
+    expect(whoSaidYes(yesWords('Seed Fiona'))).toBe('Seed Fiona')
+    expect(addedAfterYes(addedWords(3))).toBe(3)
+    for (const words of [null, '', ...Object.values(LIFT_WORDS), OFF_AGAIN_WORDS, COUNTED_AGAIN_WORDS]) expect([whoSaidYes(words), addedAfterYes(words)]).toEqual([null, null])
+    expect(addedAfterYes(yesWords('Seed Fiona'))).toBeNull()
+    expect(whoSaidYes(addedWords(3))).toBeNull()
   })
 })

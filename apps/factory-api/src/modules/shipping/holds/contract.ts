@@ -1,11 +1,13 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { money } from '@nexus/factory-domain/money/marked'
+import { CREDIT_FINDINGS } from '@nexus/factory-domain/sales/credit/credit'
 import { HOLD_LIMITS, HOLD_REFUSALS, SHIPMENT_HOLD_REASONS } from '@nexus/factory-domain/shipping/holds/holds'
 import { shipmentOrdersSchema, statusSchema } from '../views'
 
 /**
  * Shipment holds (B-W2b-386; LOG-017, FIN-079; design warehouse.shipments selection row "Hold", the ready check "no hold").
- * No money. A refusal is a 409 whose issue path names its code (`refusal/<CODE>`, factory-domain shipping/holds
+ * No money, but what a customer over the credit limit has open, for who may see prices. A refusal is a 409 whose issue path names its code (`refusal/<CODE>`, factory-domain shipping/holds
  * HOLD_REFUSALS); a request that misses its words is a 400.
  */
 
@@ -35,11 +37,26 @@ const holdSchema = output({
    * may say it now, or could but asked for it or planned the goods alone (`own`); who may, by name. null: any other hold.
    */
   yes: output({
+    why: z.enum(CREDIT_FINDINGS).nullable(),
     asked: output({ by: z.string().nullable(), at: instant(), note: z.string().nullable() }).nullable(),
     no: output({ en: z.string(), it: z.string() }).nullable(),
     may: z.boolean(),
     own: z.boolean(),
+    /** The reader could say it, but nobody asked and nobody is known who planned the goods: somebody asks first. */
+    askFirst: z.boolean(),
+    /** So many pieces were added after a yes: they need a new one. */
+    added: z.number().int().nullable(),
     people: z.array(z.string()),
+    /** What is open and since when (minor units of `currency`): null for who may not see prices. */
+    money: output({
+      currency: z.string(),
+      open: money.price(z.number().int()),
+      limit: money.price(z.number().int().nullable()),
+      overBy: money.price(z.number().int()),
+      notPaid: money.price(z.number().int()),
+      since: businessDate().nullable(),
+      late: z.boolean(),
+    }).nullable(),
   }).nullable(),
 })
 
@@ -75,7 +92,8 @@ export const releaseHoldContract = defineContract({
 export const letGoContract = defineContract({
   params: input({ shipmentId: id(), holdId: id() }),
   body: input({ note: words.nullish() }),
-  response: { 200: output({ holds: holdsSchema }) },
+  /** `said`: whose yes lets them go now (somebody else's, pressed in the same moment); null: the credit lets them go by itself. */
+  response: { 200: output({ holds: holdsSchema, said: output({ by: z.string().nullable(), mine: z.boolean() }).nullable() }) },
 })
 
 export const undoLetGoContract = defineContract({

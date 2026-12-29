@@ -74,6 +74,18 @@ export const LIFT_WORDS: Readonly<Record<ShipmentHoldReason, string>> = Object.f
 export const yesWords = (name: string): string => `${name} said yes.`
 export const whoSaidYes = (words: string | null): string | null => /^(.+) said yes\.$/.exec(words ?? '')?.[1] ?? null
 
+/**
+ * A yes covers what was there when it was said. Pieces that a person adds afterwards need a new one: the system holds the shipment again and its
+ * words say how many. Taken off again, the first yes stands as before (`OFF_AGAIN_WORDS`): fewer pieces never need a yes.
+ */
+export const addedWords = (pieces: number): string => `${pieces} added after the yes: a new yes is needed.`
+export const addedAfterYes = (words: string | null): number | null => {
+  const count = /^(\d+) added after the yes: a new yes is needed\.$/.exec(words ?? '')?.[1]
+  return count === undefined ? null : Number(count)
+}
+export const OFF_AGAIN_WORDS = 'What was added after the yes is off again: the yes stands.'
+export const COUNTED_AGAIN_WORDS = 'What was added after the yes is counted again.'
+
 export interface SystemHoldPlan {
   readonly place: readonly WantedHold[]
   /** The system's holds in force whose cause is gone. */

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CREDIT_FINDINGS } from '@nexus/factory-domain/sales/credit/credit'
 import { HOLD_REFUSALS, SHIPMENT_HOLD_REASONS } from '@nexus/factory-domain/shipping/holds/holds'
 import { SHIPMENT_STATUSES } from '@nexus/factory-domain/shipping/shipments'
 import type { ApiClient } from '../../../../lib/api/client'
@@ -12,11 +13,18 @@ import type { ApiClient } from '../../../../lib/api/client'
 const reason = z.enum(SHIPMENT_HOLD_REASONS)
 
 const creditYesSchema = z.object({
+  why: z.enum(CREDIT_FINDINGS).nullable(),
   asked: z.object({ by: z.string().nullable(), at: z.string(), note: z.string().nullable() }).nullable(),
   no: z.object({ en: z.string(), it: z.string() }).nullable(),
   may: z.boolean(),
   own: z.boolean(),
+  /** The reader could say it, but nobody asked and nobody is known who planned the goods. */
+  askFirst: z.boolean(),
+  /** So many pieces were added after a yes. */
+  added: z.number().nullable(),
   people: z.array(z.string()),
+  /** What is open and since when, in minor units; null for who may not see prices. */
+  money: z.object({ currency: z.string(), open: z.number(), limit: z.number().nullable(), overBy: z.number(), notPaid: z.number(), since: z.string().nullable(), late: z.boolean() }).nullable(),
 })
 /** Who asked for the yes to goods held for credit, or who said no; whether the reader may say it now, and who may. */
 export type CreditYes = z.infer<typeof creditYesSchema>
@@ -66,8 +74,11 @@ export function releaseHold(api: ApiClient, shipmentId: string, holdId: string, 
 }
 
 /** "Yes, let it go": the yes to the credit where the hold stands (a fresh code when the rule asks for one). */
-export function letGo(api: ApiClient, shipmentId: string, holdId: string, idempotencyKey: string): Promise<Holds> {
-  return api.post(`${base(shipmentId)}/${encodeURIComponent(holdId)}/let-go`, { body: {}, schema: z.object({ holds: holdsSchema }), idempotencyKey }).then((answer) => answer.holds)
+const saidSchema = z.object({ holds: holdsSchema, said: z.object({ by: z.string().nullable(), mine: z.boolean() }).nullable() })
+/** `said`: whose yes lets the goods go now (somebody else's, pressed in the same moment); null: the credit lets them go by itself. */
+export type LetGo = z.output<typeof saidSchema>
+export function letGo(api: ApiClient, shipmentId: string, holdId: string, idempotencyKey: string): Promise<LetGo> {
+  return api.post(`${base(shipmentId)}/${encodeURIComponent(holdId)}/let-go`, { body: {}, schema: saidSchema, idempotencyKey })
 }
 /** Undo of it, by who said it, while the goods are here. */
 export function takeYesBack(api: ApiClient, shipmentId: string, holdId: string, idempotencyKey: string): Promise<Holds> {

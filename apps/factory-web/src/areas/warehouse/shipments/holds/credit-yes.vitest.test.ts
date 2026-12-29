@@ -7,12 +7,13 @@ import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
-import { STANDS_MS } from '../../../home/approvals/read-first'
+import { STANDS_MS } from '../../../../lib/read-first/read-first'
 import type { CreditYes, Hold } from './api'
 import { CREDIT_STATE, CREDIT_YES } from './fixtures'
 import { creditEndOf } from './model'
+import { useAddedWord } from './use-added-word'
 import { creditProblem, useCreditYes } from './use-credit-yes'
-import { CREDIT_NS, CreditYesPart, type CreditYesState } from './view/CreditYes'
+import { CREDIT_NS, CreditYesPart, leadOf, type CreditYesState } from './view/CreditYes'
 
 /**
  * Goods that the app holds for the customer's credit: what each reader sees where the hold stands, and what one press does. The hook runs in React's
@@ -70,6 +71,22 @@ describe('what stands beside the hold', () => {
     expect(textOf(draw(CREDIT_YES.may, { problem: 'You cannot say yes to these goods.' }))).toContain('You cannot say yes to these goods.')
   })
 
+  it('how much is open and since when stands before the yes, only for who may see prices', () => {
+    expect(textOf(draw(CREDIT_YES.mayAsked)).replaceAll('\u00a0', ' ')).toMatch(/€ ?25,195\.76 is open in orders and invoices: € ?5,195\.76 over the limit of € ?20,000\.00\..*Not paid: € ?2,542\.80, the oldest invoice is late since 12\/10\/2026\./)
+    expect(textOf(draw(CREDIT_YES.may, {}, 'it')).replaceAll('\u00a0', ' ')).toMatch(/Non ancora pagati: 2\.?542,80 €, la fattura più vecchia è del 03\/11\/2026\./)
+    // Late invoices alone hold them too: nothing is said to be over a limit.
+    expect(textOf(draw(CREDIT_YES.own)).replaceAll('\u00a0', ' ')).toContain('the limit is € 30,000.00.')
+    for (const yes of [CREDIT_YES.toAsk, CREDIT_YES.asked, CREDIT_YES.no]) expect(textOf(draw(yes))).not.toMatch(/€|EUR|limit of/)
+    expect([CREDIT_YES.may, CREDIT_YES.own].map(leadOf)).toEqual(['lead.OVER_LIMIT', 'lead.OVERDUE'])
+  })
+
+  it('pieces that were added after the yes are counted before the next one; goods nobody known planned are asked for first', () => {
+    expect(textOf(draw(CREDIT_YES.added))).toMatch(/^3 pieces were added after the yes: they need a new one\./)
+    expect(textOf(draw({ ...CREDIT_YES.added, added: 1 }, {}, 'it'))).toMatch(/^Dopo il sì è stato aggiunto 1 capo: serve un nuovo sì\./)
+    expect(textOf(draw(CREDIT_YES.askFirst))).toContain('Somebody who sends the goods asks first; then you can say yes.')
+    expect(buttons(draw(CREDIT_YES.askFirst))).toEqual([])
+  })
+
   it('a hold that ended says how in the reader’s language; any other hold keeps its own words', () => {
     const ended = { reason: 'CREDIT', bySystem: true, releasedBySystem: true } as const
     expect(creditEndOf({ ...ended, releaseWords: yesWords('Fiona Finanza') })).toEqual({ yes: 'Fiona Finanza' })
@@ -112,7 +129,7 @@ describe('one press', () => {
   })
 
   it('is the yes: sent once, the page reads again, and Undo takes it back', async () => {
-    h.answer = () => ({ holds: { held: false } }) as never
+    h.answer = () => ({ holds: { held: false }, said: { by: 'Fiona Finanza', mine: true } }) as never
     await show(CREDIT_YES.mayAsked)
     await act(async () => {
       press.actions.onYes!()
@@ -125,10 +142,20 @@ describe('one press', () => {
   })
 
   it('goods that another hold keeps here are not said to go', async () => {
-    h.answer = () => ({ holds: { held: true } }) as never
+    h.answer = () => ({ holds: { held: true }, said: { by: 'Fiona Finanza', mine: true } }) as never
     await show(CREDIT_YES.may)
     await act(async () => press.actions.onYes!())
     expect(h.bar!.message).toBe('Your yes is in, but SH-1 is on hold for another reason too.')
+  })
+
+  it('somebody else pressed in the same moment: it says whose yes it is, and offers no Undo of it; the credit alone is said too', async () => {
+    h.answer = () => ({ holds: { held: false }, said: { by: 'Otto Demo', mine: false } }) as never
+    await show(CREDIT_YES.may)
+    await act(async () => press.actions.onYes!())
+    expect([h.said, h.bar, press.state.problem]).toEqual([['Otto Demo said yes already: SH-1 may go.'], null, null])
+    h.answer = () => ({ holds: { held: false }, said: null }) as never
+    await act(async () => press.actions.onYes!())
+    expect(h.said.at(-1)).toBe('SH-1 may go: the credit is fine again.')
   })
 
   it('a refusal is said beside the button in the reader’s words, and who can say yes is read again', async () => {
@@ -149,5 +176,27 @@ describe('one press', () => {
     await act(async () => press.actions.onAsk!())
     expect(h.sent).toHaveLength(1)
     expect(h.asks).toEqual([[{ id: 's1', number: 'SH-1', customer: 'Seed Racing', no: CREDIT_YES.no.no }]])
+  })
+
+  it('pieces added after the yes are said with the press, whichever reading arrives; fewer pieces and readings nobody pressed for say nothing', async () => {
+    let pressed: (before: number) => void = () => {}
+    const Added = ({ reading, added }: { reading: object; added: number | null }) => {
+      pressed = useAddedWord(reading, added)
+      return null
+    }
+    const read = (added: number | null) =>
+      act(async () => root!.render(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', CREDIT_NS]) }, createElement(Added, { reading: {}, added }))))
+    await read(null)
+    await read(1) // somebody else's piece, read live
+    expect(h.said).toEqual([])
+    pressed(1)
+    await read(2) // a live reading that overtook the press's own
+    await read(2)
+    expect(h.said).toEqual(['2 pieces were added after the yes: they need a new one.'])
+    pressed(2)
+    await read(1)
+    pressed(1)
+    await read(null)
+    expect(h.said).toHaveLength(1)
   })
 })

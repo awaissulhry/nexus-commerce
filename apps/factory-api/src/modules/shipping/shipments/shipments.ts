@@ -16,6 +16,7 @@ import { lineProblems, lineQuantityProblems, shipmentMachine, type ShipmentStatu
 // B-OP-040 (order page N6, lines-derived): several orders of one customer (on since B-OP-047).
 import { joinProblems, type JoinShipment } from '@nexus/factory-domain/shipping/shipments'
 import { withdrawCreditAsk } from '../../sales/credit/check'
+import { fewerAfterYesInCommand, moreAfterYesInCommand } from '../holds/more-goods'
 import { billedOfWithoutDdt, billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { joinOrderOf, joinOrdersOf, joinShipmentFacts, orderRefsOfShipment, orderRefsOfShipments, ordersChanged, ordersOfShipment, shipmentsOfOrderWhere } from './orders-of'
 import { repairCellWords } from '@nexus/factory-domain/shipping/shipments/backorder'
@@ -744,6 +745,7 @@ export async function addLines(caller: CommandCaller, shipmentId: string, body: 
     const before = await ordersOfShipment(tools.tx, current) // B-OP-040
     const added = await addGarments(tools, current, byCell, cells, body.override)
     tools.audit({ recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { lines: added } })
+    await moreAfterYesInCommand(tools, current.id, added.reduce((sum, line) => sum + line.quantity, 0))
     changed(tools, current, current.status, 'lines')
     ordersChanged(tools, current, before, await ordersOfShipment(tools.tx, current)) // B-OP-040
     return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, current.id))!) }
@@ -781,6 +783,8 @@ export async function changeLine(caller: CommandCaller, shipmentId: string, line
       await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: body.quantity, version: { increment: 1 } }, select: { id: true } })
       // Box labels (2026-12-22): in a closed box, its scans and its printed label follow.
       if (line.parcelId !== null) boxes = await settleBoxes(tools, current.id, [line.parcelId])
+      await moreAfterYesInCommand(tools, current.id, body.quantity - line.quantity)
+      await fewerAfterYesInCommand(tools, current.id, line.quantity - body.quantity)
     }
     if (cap) unreleasedShipped(tools, current, cap, () => line.workOrderSize.workOrder.id)
     tools.audit({ recordType: 'ShipmentLine', recordId: line.id, companyId: current.companyId, siteId: current.siteId, before: { quantity: line.quantity }, after: { quantity: body.quantity, ...(boxes?.labelsDue.length ? { boxesLabelDue: boxes.labelsDue } : {}), ...(boxes?.reopened.length ? { boxesReopened: boxes.reopened } : {}) } })
@@ -808,6 +812,7 @@ export async function removeLine(caller: CommandCaller, shipmentId: string, line
     await unpackSerialsOf(tools, current, line.serials.map((serial) => ({ ...serial, lineId: line.id })))
     await tools.tx.shipmentLine.delete({ where: { id: line.id }, select: { id: true } })
     if (line.parcelId !== null) await draftLabelsDue(tools.tx, { shipmentId: current.id, parcelIds: [line.parcelId] })
+    await fewerAfterYesInCommand(tools, current.id, line.quantity)
     tools.audit({ recordType: 'ShipmentLine', recordId: line.id, companyId: current.companyId, siteId: current.siteId, before: { shipmentId: current.id, workOrderSizeId: line.workOrderSizeId, quantity: line.quantity, parcelId: line.parcelId } })
     changed(tools, current, current.status, 'lines')
     // B-OP-040: an order leaves with its last line (the first order stays the shipment's).

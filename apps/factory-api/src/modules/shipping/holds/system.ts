@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { LIFT_WORDS, systemHoldPlan, yesWords, type SystemHoldFacts, type SystemHoldPlan } from '@nexus/factory-domain/shipping/holds/system'
+import { addedAfterYes, LIFT_WORDS, systemHoldPlan, yesWords, type SystemHoldFacts, type SystemHoldPlan } from '@nexus/factory-domain/shipping/holds/system'
 import { HOLDABLE_STATUSES } from '@nexus/factory-domain/shipping/holds/holds'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { callerFor, command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -9,7 +9,7 @@ import type { Log } from '../../../core/queue'
 import { serverClock } from '../../../core/time'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
-import { creditAllowsInCommand, newestCheck, planCredit } from '../../sales/credit/check'
+import { creditAllowsInCommand, planCredit, standingYes } from '../../sales/credit/check'
 import { factsOf, lockShipmentRow, placeHoldInCommand, readHolds, releaseHoldInCommand, type LockedShipment } from './store'
 // B-OP-041 (order page N6, lines-derived): a shipment's orders are its lines' orders.
 import { orderIdsOfShipments, shipmentsOfOrderWhere } from '../shipments/orders-of'
@@ -84,8 +84,7 @@ async function factsFor(db: Reader, shipment: ShipmentFacts, now: Date, credit: 
   let creditHeld: SystemHoldFacts['creditHeld'] = null
   if (await credit.get(key)!) {
     // A yes given on this shipment's last HOLD lets it through (the leaving gate does the same).
-    const last = await newestCheck(db, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId })
-    if (!last?.overridesCheckId) {
+    if (!(await standingYes(db, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId }))) {
       const newest = await db.creditCheck.findFirst({ where: { partyId: shipment.partyId, companyId: shipment.companyId, result: 'HOLD' }, select: { checkedAt: true }, orderBy: [{ checkedAt: 'desc' }, { id: 'desc' }] })
       creditHeld = { since: newest?.checkedAt ?? null }
     }
@@ -114,7 +113,7 @@ export async function syncSystemHoldsInCommand(tools: CommandTools, shipmentIds:
     for (const hold of plan.lift) {
       const row = (await readHolds(tools.tx, [shipment.id])).find((candidate) => candidate.id === hold.id)
       if (!row || row.releasedAt !== null) continue
-      await releaseHoldInCommand(tools, shipment, row, { words: hold.reason === 'CREDIT' ? await creditLetsGoInCommand(tools, shipment) : LIFT_WORDS[hold.reason], bySystem: true })
+      await releaseHoldInCommand(tools, shipment, row, { words: hold.reason === 'CREDIT' ? await creditLetsGoInCommand(tools, shipment, row.words) : LIFT_WORDS[hold.reason], bySystem: true })
       lifted++
     }
     for (const hold of plan.place) {
@@ -126,15 +125,15 @@ export async function syncSystemHoldsInCommand(tools: CommandTools, shipmentIds:
 }
 
 /** Why the hold for credit goes, in words: somebody said yes, or the credit allows it. Then a yes that is still asked is needed no more. */
-async function creditLetsGoInCommand(tools: CommandTools, shipment: LockedShipment): Promise<string> {
-  const last = await newestCheck(tools.tx, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId })
-  if (last?.overridesCheckId) {
-    const check = await tools.tx.creditCheck.findUnique({ where: { id: last.id }, select: { overrideTaskId: true } })
+async function creditLetsGoInCommand(tools: CommandTools, shipment: LockedShipment, words: string | null): Promise<string> {
+  const yes = await standingYes(tools.tx, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, partyId: shipment.partyId })
+  if (yes?.checkId) {
+    const check = await tools.tx.creditCheck.findUnique({ where: { id: yes.checkId }, select: { overrideTaskId: true } })
     const task = check?.overrideTaskId ? await tools.tx.approvalTask.findUnique({ where: { id: check.overrideTaskId }, select: { decidedById: true } }) : null
     const by = task?.decidedById ? await tools.tx.user.findUnique({ where: { id: task.decidedById }, select: { displayName: true } }) : null
     return by ? yesWords(by.displayName) : LIFT_WORDS.CREDIT
   }
-  await creditAllowsInCommand(tools, creditOf(shipment))
+  await creditAllowsInCommand(tools, creditOf(shipment), addedAfterYes(words) !== null)
   return LIFT_WORDS.CREDIT
 }
 

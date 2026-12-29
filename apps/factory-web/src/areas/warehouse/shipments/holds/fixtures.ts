@@ -41,17 +41,23 @@ const held: Holds = {
 const creditHold = (yes: CreditYes | null, over: Partial<Hold> = {}): Hold => ({ id: uid(14), reason: 'CREDIT', words: 'SEED-P1 is over the credit limit: the shipment waits.', inForce: true, bySystem: true, placedAt: '2026-11-14T08:05:00.000Z', placedBy: null, releasedAt: null, releasedBySystem: false, releasedBy: null, releaseWords: null, version: 1, mayRelease: false, yes, ...over })
 const heldForCredit = (yes: CreditYes): Holds => ({ ...free, held: true, reasons: ['CREDIT'], holds: [creditHold(yes)] })
 const NO = { en: 'Held for credit. Fiona Finanza said no: “Two invoices are 60 days late.”', it: 'Fermo per il fido. Fiona Finanza ha detto di no: «Due fatture sono in ritardo di 60 giorni.»' }
+const OVER = { why: 'OVER_LIMIT', money: null, askFirst: false, added: null } as const
+/** What who may see prices reads: over the limit, and since when an invoice is late. */
+const MONEY = { currency: 'EUR', open: 2519576, limit: 2000000, overBy: 519576, notPaid: 254280, since: '2026-10-12', late: true }
 export const CREDIT_YES = {
   /** Who may say yes, before anybody asked. */
-  may: { asked: null, no: null, may: true, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
+  may: { ...OVER, money: { ...MONEY, late: false, since: '2026-11-03' }, asked: null, no: null, may: true, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
   /** Who planned the goods, before they asked. */
-  toAsk: { asked: null, no: null, may: false, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
-  asked: { asked: { by: 'Marta Demo', at: '2026-11-14T10:42:00.000Z', note: null }, no: null, may: false, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
-  mayAsked: { asked: { by: 'Marta Demo', at: '2026-11-14T10:42:00.000Z', note: 'They pay on Friday.' }, no: null, may: true, own: false, people: ['Fiona Finanza'] },
-  no: { asked: null, no: NO, may: false, own: false, people: ['Fiona Finanza'] },
+  toAsk: { ...OVER, asked: null, no: null, may: false, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
+  asked: { ...OVER, asked: { by: 'Marta Demo', at: '2026-11-14T10:42:00.000Z', note: null }, no: null, may: false, own: false, people: ['Fiona Finanza', 'Otto Demo'] },
+  mayAsked: { ...OVER, money: MONEY, asked: { by: 'Marta Demo', at: '2026-11-14T10:42:00.000Z', note: 'They pay on Friday.' }, no: null, may: true, own: false, people: ['Fiona Finanza'] },
+  no: { ...OVER, asked: null, no: NO, may: false, own: false, people: ['Fiona Finanza'] },
+  /** Three pieces were added after a yes. */
+  added: { ...OVER, money: MONEY, added: 3, asked: null, no: null, may: true, own: false, people: ['Fiona Finanza'] },
+  askFirst: { ...OVER, askFirst: true, asked: null, no: null, may: false, own: false, people: ['Fiona Finanza'] },
   /** Who could say it, but planned the goods alone. */
-  own: { asked: null, no: null, may: false, own: true, people: ['Otto Demo'] },
-  nobody: { asked: null, no: null, may: false, own: true, people: [] },
+  own: { ...OVER, why: 'OVERDUE', money: { ...MONEY, overBy: 0, limit: 3000000 }, asked: null, no: null, may: false, own: true, people: ['Otto Demo'] },
+  nobody: { ...OVER, asked: null, no: null, may: false, own: true, people: [] },
 } satisfies Record<string, CreditYes>
 export const CREDIT_STATE: CreditYesState = { busy: false, waits: false, problem: null, mayAsk: true }
 
