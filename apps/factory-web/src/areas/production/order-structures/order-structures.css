@@ -783,8 +783,9 @@ button.fw-ostr-use:focus-visible {
 }
 /* owb-ss-lm4h (lead 88 + S2 after #2241): the page is the kit's `pt` room, as a tab's `.fw-pt`, so the record-sections phone rule
    reaches its marked heads: on a phone "New structure…" comes under the title and the ⓘ stays at the title line's right. Only the
-   container: the page keeps its own gap. */
-.fw-ostr-page { container: pt / inline-size; }
+   container: the page keeps its own gap. It is the room (`fwroom`) of its rules too: they stand one under the other on a tablet, and beside
+   an open chat. */
+.fw-ostr-page { container: pt fwroom / inline-size; }
 
 /*
  * owr-s3-5 step 3 (R6 B6, G5; prototype rules.js `.plsteps`, `.rdiff`) — a structure's route as department chips in their order (on the
