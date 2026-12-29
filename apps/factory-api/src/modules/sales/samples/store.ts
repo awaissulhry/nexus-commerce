@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -42,8 +42,8 @@ export class SampleRefusedError extends ConflictError {
   override name = 'SampleRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: SampleRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

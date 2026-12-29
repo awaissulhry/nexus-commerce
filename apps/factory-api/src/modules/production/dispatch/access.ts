@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, type Issue, saidWith } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { DispatchRefusal } from '@nexus/factory-domain/production/dispatch/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -67,10 +67,10 @@ export class DispatchRefusedError extends ConflictError {
   override name = 'DispatchRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: DispatchRefusal, detail?: string) {
-    const message = detail ? `${refusal.message} (${detail})` : refusal.message
-    super(message)
+    const said = saidWith(refusal, detail)
+    super(said.message, said.words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message },
+      { path: `refusal/${refusal.code}`, ...said },
       { path: 'fix', message: refusal.fix },
     ]
   }

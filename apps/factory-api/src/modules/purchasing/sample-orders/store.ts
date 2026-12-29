@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { PRODUCTION_ORDER_KINDS, planLinesRefusal, type DevelopmentFacts, type SampleOrderRefusal } from '@nexus/factory-domain/purchasing/sample-orders/rules'
 import type { SampleKind, SampleStage } from '@nexus/factory-domain/sales/samples/rules'
 import type { OrderRow, Reader } from '../store'
@@ -20,8 +20,8 @@ export class SampleOrderRefusedError extends ConflictError {
     readonly refusal: SampleOrderRefusal,
     path?: string,
   ) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }, ...(path ? [{ path, message: refusal.message }] : [])]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }, ...(path ? [{ path, message: refusal.message }] : [])]
   }
 }
 

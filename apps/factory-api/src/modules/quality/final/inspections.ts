@@ -98,9 +98,9 @@ import { makersOf, readDefects, readInspection, readWorkOrderInspections, type D
 export class SamplingRefusedError extends ConflictError {
   override name = 'SamplingRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(code: 'PROFILE_BOUND' | 'PLAN_BOUND' | 'PLAN_CHECKS', message: string, fields: readonly string[]) {
-    super(message)
-    this.issues = [{ path: `refusal/${code}`, message }, ...fields.map((field) => ({ path: `body/${field}`, message }))]
+  constructor(code: 'PROFILE_BOUND' | 'PLAN_BOUND' | 'PLAN_CHECKS', message: string, fields: readonly string[], it?: string) {
+    super(message, it)
+    this.issues = [{ path: `refusal/${code}`, message, ...(it ? { words: { en: message, it } } : {}) }, ...fields.map((field) => ({ path: `body/${field}`, message }))]
   }
 }
 
