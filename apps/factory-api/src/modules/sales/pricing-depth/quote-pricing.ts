@@ -25,7 +25,8 @@ import { companyDay } from '../../../core/zones'
  *   the break       of the entry's own breaks and its version's breaks for every price, for the pieces of every goods
  *                   line of the version that this price prices (SAL-166)
  *   the surcharges  per size of the line: the version's for the style, the version's for every style, the style's own
- *   the steps       LIST → BREAK → SIZE_SURCHARGE → NET on the version's price basis (factory-db QuoteLine.priceSteps)
+ *   the steps       LIST → BREAK → SIZE_SURCHARGE → NET on the version's price basis (factory-db QuoteLine.priceSteps); one piece made to
+ *                   measure takes the surcharge of the size it is graded from as a change of its own price
  */
 
 /** The VAT rate a GROSS (consumer) quote's list figures take: the customer's standard treatment, when taxable. */
@@ -74,6 +75,7 @@ export async function linePricesOf(client: Reader, quote: QuoteRow, version: Ver
         styleId: line.styleId,
         quantity: entry ? breakQuantityOf(counted, entry.id) : line.quantity,
         sizes: line.sizes.map((size) => size.size),
+        gradedFrom: line.kind === 'MADE_TO_MEASURE' ? line.baseSize : null,
         currency: version.currency,
         onBasis,
       }),

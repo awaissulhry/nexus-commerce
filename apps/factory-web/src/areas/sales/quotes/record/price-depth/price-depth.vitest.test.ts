@@ -13,7 +13,7 @@ import { designScreen as floorsScreen } from '../../../settings/floors/fixtures'
 import { draftOf as floorDraftOf, floorsBody, floorsChanged, floorsHeld, lowers } from '../../../settings/floors/model'
 import { quote } from '../fixtures'
 import { LIST_PRICES, PRICING, REASONS, designScreen } from './fixtures'
-import { breakOf, costBreakdown, discountOf, lineDiscount, lineFlag, lineHeld, manualOf, netBody, netProblems, optionsOf, PRICE_DEPTH_NS, pricesBySize, pricingRows, reasonLabel, sizeOrder, sizeSurchargesOf, startOf, stepWords } from './model'
+import { breakOf, costBreakdown, discountOf, lineDiscount, lineFlag, lineHeld, manualOf, netBody, netProblems, optionsOf, ownSizeOf, PRICE_DEPTH_NS, pricesBySize, pricingRows, reasonLabel, sizeBody, sizeChoice, sizeOrder, sizeSurchargesOf, startOf, stepWords } from './model'
 import { priceProblem } from './problems'
 
 /**
@@ -87,6 +87,27 @@ describe('a manual change keeps how the price was reached (SAL-175)', () => {
     expect(netProblems({ ...draft, text: '430', reasonCode: 'OTHER' }, '440', REASONS).map((entry) => entry.key)).toEqual(['manual.problem.note'])
     expect(netProblems({ ...draft, text: '430', reasonCode: 'OTHER', note: 'Fiera' }, '440', REASONS)).toEqual([])
     expect(netProblems({ ...draft, text: '430', reasonCode: 'GONE' }, '440', REASONS).map((entry) => entry.key)).toEqual(['manual.problem.reason'])
+  })
+
+  it('a piece made to measure: the surcharge of its size is a step like the others, taken off and put in with one press; where the person said the price, nothing is offered', () => {
+    const steps = [{ kind: 'LIST' as const, unitPrice: '470' }, { kind: 'DISCOUNT' as const, delta: '-47', pct: '10', unitPrice: '423' }, { kind: 'SIZE_SURCHARGE' as const, delta: '30', unitPrice: '453', sizes: { '60': '30' } }, { kind: 'NET' as const, unitPrice: '453' }]
+    const piece = { kind: 'MADE_TO_MEASURE', steps, fromList: steps, unitPrice: '453', listUnitPrice: '470' }
+    const off = { ...piece, steps: [steps[0]!, steps[1]!, { kind: 'NET' as const, unitPrice: '423' }], unitPrice: '423' }
+    expect(stepWords(steps, null, String)[2]).toMatchObject({ name: { key: 'step.SIZE_SURCHARGE', params: { sizes: '60' } }, bar: 'step', amount: 30 })
+    expect([ownSizeOf(steps), sizeSurchargesOf(steps)]).toEqual([{ size: '60', amount: '30' }, {}])
+    expect([sizeChoice(piece), sizeChoice(off)]).toEqual([{ size: '60', amount: '30', on: true }, { size: '60', amount: '30', on: false }])
+    expect(sizeBody(piece, false)).toEqual({ start: 'LIST', sizeSurcharge: false, discount: { pct: '10' } })
+    // Its net changed by hand: what was taken off stays off.
+    expect(netBody(off, '400', 'VOLUME', null)).toMatchObject({ start: 'LIST', sizeSurcharge: false })
+    expect(netBody(piece, '400', 'VOLUME', null)).not.toHaveProperty('sizeSurcharge')
+    // Added before the list had it, at the list's price: offered. Typed by hand, from the cost, a net typed, a line of sizes, a list without one: not.
+    expect(sizeChoice({ ...piece, steps: null, unitPrice: '470' })).toMatchObject({ on: false })
+    for (const other of [{ ...piece, steps: null }, { ...piece, steps: [{ kind: 'MANUAL' as const, unitPrice: '453', reasonCode: 'VOLUME' }, steps[3]!] }, { ...piece, steps: [...steps.slice(0, 3), { kind: 'MANUAL' as const, delta: '-3', unitPrice: '450', reasonCode: 'VOLUME' }, steps[3]!] }, { ...piece, kind: 'SIZE_GRID' }, { ...off, fromList: off.steps }]) expect(sizeChoice(other)).toBeNull()
+    // A net typed that is just what the steps make: NET says its reason, and nothing is offered either.
+    const typed = [steps[0]!, steps[1]!, { kind: 'NET' as const, unitPrice: '423', reasonCode: 'VOLUME', note: 'Made-up words.' }]
+    expect(sizeChoice({ ...off, steps: typed })).toBeNull()
+    expect(stepWords(typed, null, (code) => `made-up ${code}`)[2]).toMatchObject({ name: { key: 'step.NET' }, note: { key: 'step.reasonNote', params: { reason: 'made-up VOLUME', note: 'Made-up words.' } } })
+    expect(stepWords(off.steps, null, String)[2]!.note).toBeNull()
   })
 
   it('holds a fee, a line no list prices, a line without a cost', () => {
@@ -237,6 +258,11 @@ describe('every design case draws in both languages with no key left on screen',
     expect(drawn('drawer-measured', 'en')).toContain('An extra for the measures is not in it.')
     expect(drawn('drawer-measured', 'it')).toContain('Un supplemento per le misure non è compreso.')
     expect(drawn('drawer', 'en')).not.toContain('An extra for the measures')
+    // Where the list asks more for the size it is graded from: how much, in the price or not, and the press.
+    expect(drawn('drawer-own-size', 'en')).toContain('Take it off')
+    expect(drawn('drawer-own-size', 'it')).toContain('Sviluppato dalla taglia 60')
+    expect(drawn('drawer-own-size-off', 'en')).toContain('Put it in')
+    expect(drawn('drawer-own-size', 'en')).not.toContain('An extra for the measures')
   })
 
   it('uses the step\'s screen ids: parts of SCR-035 and SCR-235', () => {
