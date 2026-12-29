@@ -120,6 +120,7 @@ describe('an order whose delivery address is still to follow', () => {
     expect(made.body).toMatchObject({ leg: { warehouseSiteId: WAREHOUSE }, shipment: { shipToAddressId: null, shipTo: { line1: 'Demo Street 1' } } })
     expect((await placeOf(w.orders.alpha2))?.line1).toBe('Via Seconda 2')
     const id = made.body.shipment.id as string
+    expect((await w.office('warehouse', 'PUT', `/shipping/shipments/${id}/ddt-required`, { required: false, reason: 'an immediate invoice travels' })).status).toBe(200)
     for (const [act, body] of [[`/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '3' }], transport: { kind: 'OUR_DRIVER' }, print: false }], [`/shipping/shipments/${id}/ship`], [`/shipping/shipments/${id}/arrived`], [`/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null }]] as [string, Json?][]) {
       const done = await post(act, body)
       expect(done.status, `${act} ${done.text}`).toBeLessThan(300)
