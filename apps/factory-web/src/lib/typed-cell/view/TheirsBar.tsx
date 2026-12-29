@@ -18,9 +18,11 @@ export interface TheirsBarProps {
   readonly onTheirs: () => void
   /** Hands the way to end it from outside: the person answered in the field. */
   readonly onReady: (end: () => void) => void
+  /** The field has the keys Enter and Esc for the two (default); a whole form has not. */
+  readonly keys?: boolean
 }
 
-export function TheirsBar({ said, mine, theirs, onMine, onTheirs, onReady }: TheirsBarProps) {
+export function TheirsBar({ said, mine, theirs, onMine, onTheirs, onReady, keys = true }: TheirsBarProps) {
   const [over, setOver] = useState(false)
   useEffect(() => onReady(() => setOver(true)), [])
   if (over) return <span className="fw-undo-over" />
@@ -34,10 +36,10 @@ export function TheirsBar({ said, mine, theirs, onMine, onTheirs, onReady }: The
         <span>{said}</span>
         <span className="fw-undo-acts">
           <Button size="sm" variant="secondary" onClick={press(onMine)}>
-            {mine} <kbd className="fw-typed-key">Enter</kbd>
+            {mine} {keys && <kbd className="fw-typed-key">Enter</kbd>}
           </Button>
           <Button size="sm" variant="secondary" onClick={press(onTheirs)}>
-            {theirs} <kbd className="fw-typed-key">Esc</kbd>
+            {theirs} {keys && <kbd className="fw-typed-key">Esc</kbd>}
           </Button>
         </span>
       </span>
