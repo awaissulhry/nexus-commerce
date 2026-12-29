@@ -23,6 +23,7 @@ import {
   type LabelTemplateStatus,
   type LayoutPreset,
 } from './rules'
+import { endOnLabel, fibresOnLabel, pointOnLabel } from './words'
 import { sizeShown } from '../../product/sizes/shown'
 
 /**
@@ -271,11 +272,11 @@ export function manufactureText(date: BusinessDate, format: 'QUARTER' | 'MONTH')
 }
 
 /** The body measures as printed: "chest 100-104 cm, height 176-182 cm" of a size, "chest 102 cm, height 179 cm" of one person. */
-export function bodyMeasuresText(measures: LabelBodyMeasures | null): string | null {
+export function bodyMeasuresText(measures: LabelBodyMeasures | null, languages: readonly string[] = ['en']): string | null {
   const entries = Object.entries(measures ?? {}).filter(([, range]) => range.min !== null || range.max !== null)
   const rangeText = (range: LabelBodyMeasures[string]): string =>
-    range.min !== null && range.min === range.max ? range.min : range.min !== null && range.max !== null ? `${range.min}-${range.max}` : range.min !== null ? `from ${range.min}` : `up to ${range.max}`
-  return entries.length === 0 ? null : entries.map(([point, range]) => `${point} ${rangeText(range)} ${range.unit}`).join(', ')
+    range.min !== null && range.min === range.max ? range.min : range.min !== null && range.max !== null ? `${range.min}-${range.max}` : range.min !== null ? `${endOnLabel('from', languages)} ${range.min}` : `${endOnLabel('upTo', languages)} ${range.max}`
+  return entries.length === 0 ? null : entries.map(([point, range]) => `${pointOnLabel(point, languages)} ${rangeText(range)} ${range.unit}`).join(', ')
 }
 
 /** A label can say which body the size is for: at least one measure says from where to where. */
@@ -427,12 +428,12 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
                   : 'The garment is made to measure, and the record of measures lacks one that the PPE label shows: the height and the chest or waist, of gloves the hand, of boots the foot (EN ISO 13688 size designation).',
             })
           }
-          const text = person.state === 'READY' ? bodyMeasuresText(person.measures) : null
-          const blank = designationOf(classification.standardCode).needs.map((points) => `${points[0]} --- cm`)
+          const text = person.state === 'READY' ? bodyMeasuresText(person.measures, template.languages) : null
+          const blank = designationOf(classification.standardCode).needs.map((points) => `${pointOnLabel(points[0]!, template.languages)} --- cm`)
           add({ value: text, lines: wrap(text ?? blank.join(', ')), graphic: null, placeholder: text === null, source: { kind: 'MEASUREMENTS', words: 'From the record of measures the garment is made to.', recordType: 'MeasurementProfile', recordId: person.profileId }, height: 0 })
           break
         }
-        const text = size ? bodyMeasuresText(size.bodyMeasures) : null
+        const text = size ? bodyMeasuresText(size.bodyMeasures, template.languages) : null
         const open = openMeasures(size?.bodyMeasures ?? null)
         if (size && classification.isPpe && size.waitsForALook) {
           problems.push({ path: 'bodyMeasuresToCheck', message: `The body measures of size ${sizeShown(size.code)} in size scale ${size.scaleCode} are the usual ones for men, and nobody of the maker said yet that they are right: the label waits (EN ISO 13688 size designation).` })
@@ -529,7 +530,13 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
         })
         break
       case 'composition': {
-        const parts = template.composition.map((part) => `${part.part}: ${part.fibres.map((fibre) => `${percentText(fibre.percent)}% ${fibre.fibre}`).join(', ')}`)
+        const { lines: parts, unnamed } = fibresOnLabel(template.composition, template.languages, percentText)
+        for (const { language, fibres } of unnamed) {
+          warnings.push({
+            path: `composition/${language}`,
+            message: `The fibres are not on the label in ${language.toUpperCase()}: the official name of ${fibres.join(', ')} in that language is not on file here. A country asks for its own language (Reg. (EU) 1007/2011 art. 16(3)): type the part and its fibres by hand in it too.`,
+          })
+        }
         add({
           value: parts.join('; '),
           lines: parts.flatMap((part) => wrap(part)),

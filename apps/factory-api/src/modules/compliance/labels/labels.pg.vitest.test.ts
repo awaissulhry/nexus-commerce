@@ -161,7 +161,7 @@ describe('a preview of the seed jacket (PRD-331)', () => {
     })
     expect(blockOf(label, 'standard')).toMatchObject({ value: 'EN 17092-3:2020', source: { kind: 'STYLE', words: 'From style SEED-JKT-01: EN 17092 part 3, edition 2020.', recordId: jacket } })
     expect(blockOf(label, 'size')).toMatchObject({ value: '52', source: { kind: 'SIZE_SCALE', words: 'From size scale SEED-EU-JKT: size 52.', recordType: 'SizeScale', recordId: scale } })
-    expect(blockOf(label, 'bodyMeasures')).toMatchObject({ value: 'chest 100-104 cm, height 176-182 cm', source: { kind: 'SIZE_SCALE' } })
+    expect(blockOf(label, 'bodyMeasures')).toMatchObject({ value: 'petto / chest 100-104 cm, altezza / height 176-182 cm', source: { kind: 'SIZE_SCALE' } })
     expect(blockOf(label, 'batchOrSerial')).toMatchObject({ value: null, placeholder: true, lines: [{ text: 'LOT ________' }], source: { kind: 'SAMPLE' } })
     expect(blockOf(label, 'maker')).toMatchObject({ value: 'Seed Customer One S.r.l.', source: { kind: 'TEMPLATE', recordType: 'Party', recordId: brand } })
     expect(blockOf(label, 'animalOrigin').lines.map((line: Json) => line.language)).toEqual(['it', 'en'])
@@ -453,7 +453,7 @@ describe('test labels and the garment label at the final operation', () => {
     await admin(`UPDATE "MeasurementProfile" SET "reviewStatus" = 'CONFIRMED', "reviewedAt" = now(), "reviewedById" = $2 WHERE id = $1`, [again, newId()])
     const ready = await label()
     expect(ready.problems.map((problem) => problem.path).filter((path) => path.startsWith('person'))).toEqual([])
-    expect([field(ready, 'size').lines.map((line) => line.text).join(' '), field(ready, 'bodyMeasures').value]).toEqual(['Su misura / Made to measure', 'chest 102.5 cm, height 179 cm, waist 88 cm'])
+    expect([field(ready, 'size').lines.map((line) => line.text).join(' '), field(ready, 'bodyMeasures').value]).toEqual(['Su misura / Made to measure', 'petto / chest 102.5 cm, altezza / height 179 cm, vita / waist 88 cm'])
     // What is read, on the paper and on a screen (the ids beside it may hold any digits).
     const read = (of: { readonly blocks: readonly { readonly value: string | null; readonly lines: readonly { readonly text: string }[] }[] }) => of.blocks.flatMap((block) => [block.value ?? '', ...block.lines.map((line) => line.text)]).join('\n')
     expect(read(labelView(ready))).not.toMatch(/102\.5|179|Seed Rider/)

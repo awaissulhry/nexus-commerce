@@ -311,6 +311,8 @@ export const partText = (part: string, fibres: readonly { readonly fibre: string
 /** The tolerance between a label's share and a share computed by weight: art. 20's manufacturing tolerance, 3 points. */
 export const WEIGHT_TOLERANCE = new Decimal(3)
 
+/** The words typed for a part name this one. */
+export const partIs = (typed: string, component: Component): boolean => partMatches(typed, component)
 const partMatches = (typed: string, component: Component): boolean => {
   const words = normalisedWords(typed)
   return COMPONENT_WORDS[component].typed.some((word) => words === word || words.includes(word))
