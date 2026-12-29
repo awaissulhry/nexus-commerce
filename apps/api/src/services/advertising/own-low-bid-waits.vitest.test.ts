@@ -117,11 +117,11 @@ describe.each(BOTH)('%s: its own bid is as low as the stop\'s, and a person sets
     const r = await inside(() => (id === 'g' ? updateAdGroupWithSync({ adGroupId: 'g', patch: { defaultBidCents: 45, status: 'PAUSED' }, ...KIM }) : updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: 45, status: 'PAUSED' }, ...KIM }))); await drain()
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining('the stop was lifted meanwhile') }); expect(await row(id)).toEqual([2, null]); expect(sentFor(id).filter((c) => c !== 2)).toEqual([])
   })
-  it('a bid that the stop could not get down: a lower one goes out at once, a higher one waits', async () => {
-    world.refuses.set(`X-${id}`, (n) => (n === 2 ? 'HTTP 400 INVALID_ARGUMENT bid' : null)); await normal(id, 40); await HAND.begin(); world.sent = []; expect(((await row(id)) as number[])[0]).toBe(40)
-    expect(await set(id, 50)).toMatchObject({ ok: true, outboundQueueId: null, keptForAfterStop: { bidCents: 50, nowCents: 40 } }); await drain(); expect(sentFor(id)).toEqual([])
-    await normal(id, 40); await inside(() => (id === 'g' ? db().adGroup.update({ where: { id }, data: { suppressedFromBidCents: null } }) : db().adTarget.update({ where: { id }, data: { suppressedFromBidCents: null } })))
-    expect(await set(id, 30)).toMatchObject({ ok: true, outboundQueueId: expect.any(String) }); await drain(); expect(atAmazon(id)).toBe(30)
+  describe('a bid that the stop could not get down (Amazon refused the 2 cents): 40 is still in force', () => {
+    beforeEach(async () => { world.refuses.set(`X-${id}`, (n) => (n === 2 ? 'HTTP 400 INVALID_ARGUMENT bid' : null)); await normal(id, 40); await HAND.begin(); world.sent = []; expect(((await row(id)) as number[])[0]).toBe(40) })
+    it('🔴 a higher one waits', async () => { expect(await set(id, 50)).toMatchObject({ ok: true, outboundQueueId: null, keptForAfterStop: { bidCents: 50, nowCents: 40 } }); await drain(); expect(sentFor(id)).toEqual([]) })
+    // On purpose: waiting would leave the higher bid in force, all the time that the stop is on.
+    it('a LOWER one goes out at once, in the middle of the stop', async () => { expect(await set(id, 30)).toMatchObject({ ok: true, outboundQueueId: expect.any(String) }); await drain(); expect(sentFor(id)).toEqual([30]); expect(atAmazon(id)).toBe(30); expect((await nexus()).stop).toBe('on') })
   })
   it('🔴 a pause and a bid in one: the pause goes now, the bid waits, and "Take back" takes both', async () => {
     await normal(id, 2); await HAND.begin(); world.sent = []; const r = await inside(() => (id === 'g' ? updateAdGroupWithSync({ adGroupId: 'g', patch: { defaultBidCents: 45, status: 'PAUSED' }, ...KIM }) : updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: 45, status: 'PAUSED' }, ...KIM })))
