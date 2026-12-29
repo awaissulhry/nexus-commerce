@@ -46,6 +46,17 @@
     "set_other": "{country} · {count} sites",
     "noAddress_one": "{country} · {count} site · the address is missing",
     "noAddress_other": "{country} · {count} sites · the address is missing",
+    "lacks": {
+      "legalName": "{country} · its papers need the legal name",
+      "address": "{country} · its papers need the whole address",
+      "vatNumber": "{country} · its papers need the VAT number",
+      "taxNumber": "{country} · its papers need the tax number",
+      "fiscalCode": "{country} · its papers need the codice fiscale",
+      "register": "{country} · its papers need the REA number",
+      "shareCapital": "{country} · the share capital is not an amount",
+      "currency": "{country} · its papers need the currency"
+    },
+    "lacksMany": "{country} · its papers need {missing} more things",
     "noSite_one": "{country} · it has no site yet",
     "noSite_other": "{country} · it has no site yet",
     "noNumbers_one": "{country} · {count} site · {missing} papers have no numbers yet",

@@ -7,7 +7,7 @@ import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { brand, login, MOTO, PAOLO, VERA } from '../../sales/customers/logins/fixtures'
 import { BARE, contextOf, designScreen, EMPTY_SETUP, FULL_SETUP, LOGINS, RUNNING } from '../overview/fixtures'
-import type { Read } from '../overview/model'
+import { PAPER_FIELDS, type Read } from '../overview/model'
 import { COMPANIES, DEVICES, NOW, PREFIX, PRINTERS, WORKERS } from '../shared/fixtures'
 import { CARD_RIGHTS, cardsFor, companiesCard, connectionsCard, floorCard, loginsCard, outsideFilesRow, papersCard, peopleCard, type CardFacts, type CardModel, type CardRow } from './cards'
 
@@ -90,6 +90,19 @@ describe('my companies', () => {
     const mine = companiesCard(facts({ setup: numbers(true) }), owner).rows[0]
     expect([words(mine), goes(mine)]).toEqual([['warn', 'companies.noNumbers', 'fillIn'], 'fill'])
     expect(words(companiesCard(facts({ setup: numbers(false) }), owner).rows[0])).toEqual(['warn', 'companies.noNumbersNotMine', null])
+  })
+
+  it('is not ready while its papers lack something: the same rule as "Get the factory ready", and the press opens the very field', () => {
+    const lacking = (over: Partial<typeof first>, person = owner) => companiesCard(facts({ companies: ok([{ ...first, ...over }]) }), person).rows[0]
+    const register = lacking({ reaNumber: null })
+    expect([words(register), goes(register)]).toEqual([['warn', 'companies.lacks.register', 'add'], `${PREFIX}/admin/companies/${first.id}?tab=legal&field=reaNumber`])
+    expect(words(lacking({ fiscalCode: null }))).toEqual(['warn', 'companies.lacks.fiscalCode', 'add'])
+    const two = lacking({ fiscalCode: null, reaOffice: null })
+    expect([words(two), two?.detail.params?.missing]).toEqual([['warn', 'companies.lacksMany', 'add'], 2])
+    // Who may not change a company reads it, without the button.
+    expect(words(lacking({ reaNumber: null }, only('companies.view')))).toEqual(['warn', 'companies.lacks.register', null])
+    // Every word the rule can say stands in both languages.
+    for (const locale of LOCALES) for (const field of PAPER_FIELDS) expect(CATALOGUE[locale]?.['settings-page']?.[`companies.lacks.${field}`] ?? '', `${locale} ${field}`).toContain('{country}')
   })
 
   it('"ready to take orders" is only said when the numbers were read', () => {

@@ -330,6 +330,7 @@
       "country": "Paese",
       "company": "Società",
       "line1Why": "L’azienda non ha ancora un indirizzo. Lo chiedono l’etichetta del capo, il documento di trasporto e la fattura.",
+      "line1Same": "L’indirizzo della società. Se lo stabilimento sta altrove, scrivi il suo.",
       "siteName": "Nome",
       "kind": "Tipo",
       "timezone": "Fuso orario",
@@ -432,8 +433,14 @@
     },
     "country": {
       "ask": {
-        "OUT": { "title": "{name} non è un’azienda italiana?", "body": "Da ora: niente IVA italiana e niente fattura elettronica. Le sue fatture seguono le regole delle aziende fuori dall’Italia." },
-        "IN": { "title": "{name} è un’azienda italiana?", "body": "Da ora: IVA italiana, regime fiscale e fattura elettronica. Le sue fatture seguono le regole italiane." },
+        "OUT": {
+          "title": "{name} non è un’azienda italiana?",
+          "body": "Da ora: niente IVA italiana e niente fattura elettronica. Le sue fatture seguono le regole delle aziende fuori dall’Italia."
+        },
+        "IN": {
+          "title": "{name} è un’azienda italiana?",
+          "body": "Da ora: IVA italiana, regime fiscale e fattura elettronica. Le sue fatture seguono le regole italiane."
+        },
         "yes": "Sì, cambia il paese"
       },
       "stop": {
@@ -487,6 +494,12 @@
     },
     "structure": {
       "empty": "Questa sede non ha ancora linee né postazioni",
+      "none": {
+        "WAREHOUSE": "Un magazzino è fatto di posti, non di linee",
+        "OFFICE": "Un ufficio non ha bisogno di linee"
+      },
+      "places": "Scaffali, zone e ripiani: lì l’app dice dove sta la merce.",
+      "toPlaces": "Fai i posti…",
       "emptyCentres": "L’app può creare per te i centri di lavoro abituali, oppure li aggiungi a mano.",
       "fill": "Inserisci le cose abituali…",
       "hint": "Tablet, persone e avvisi sono legati a queste postazioni.",

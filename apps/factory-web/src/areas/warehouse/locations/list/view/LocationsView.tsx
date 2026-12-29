@@ -18,6 +18,7 @@ import { movesHref, unitTotals } from '../../../../_shared/stock/model'
 import { NoAccess, ReadFailed, StockMessages } from '../../../../_shared/stock/parts'
 import { archivedSwitched, barRows, LOCATIONS_NAMESPACES, placeRows, searchRows, showsArchived, type ListAddress, type LocationsCan, type PlaceRow, type locationWriteProblem } from '../../model'
 import { LocationDialogs, type DialogActions, type LocationDialog } from '../../view/LocationDialogs'
+import { noSiteYet } from '../../../../_shared/no-site-yet'
 import '../../locations.css'
 // B-W2b-327: Status (blocked), Default for, the label code, Block / Unblock, Print labels and the bin labels PDF.
 import type { DefaultView, PartyChoice, PlaceSite, PlaceView } from '../../depth/api'
@@ -33,6 +34,8 @@ import { KeyText } from '../../../../../lib/keys/keys'
 
 export interface LocationsListModel {
   prefix: string
+  /** The company whose sites are shown. */
+  companyId?: string | null
   can: LocationsCan
   sites: { status: 'loading' } | { status: 'ready'; items: (SiteLocations | PlaceSite)[] } | { status: 'error'; problem: string }
   /** The site shown (the address's, else the first); its places carry their label code and block (B-W2b-327). */
@@ -302,7 +305,7 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
 
   let state = null
   if (model.sites.status === 'error') state = <ReadFailed problem={model.sites.problem} onRetry={actions?.onRetry} />
-  else if (model.sites.status === 'ready' && model.sites.items.length === 0) state = <EmptyState icon={<MapPin size={22} aria-hidden />} title={t('lc.noSites.title')} description={t('lc.noSites.body')} />
+  else if (model.sites.status === 'ready' && model.sites.items.length === 0) state = <EmptyState icon={<MapPin size={22} aria-hidden />} {...noSiteYet(model.prefix, model.can.addSite, t, 'lc', model.companyId)} />
   else if (model.site && all.length === 0)
     state = (
       <EmptyState

@@ -15,6 +15,10 @@
     },
     "stepUp": {
       "codeHint": "The 6-digit code we sent you by e-mail."
+    },
+    "codeInput": {
+      "hint": "{length} digits. You can paste the whole code.",
+      "resendIn": "You can ask for a new code in {left}"
     }
   },
   "last-message": {

@@ -19,8 +19,11 @@
       "body": "Il tuo ruolo non può vedere le regole di reparto. Chiedi a un amministratore se ti serve questa pagina."
     },
     "noSites": {
-      "title": "Nessuna sede da mostrare",
-      "body": "Il tuo ruolo non raggiunge nessuna sede di questa azienda."
+      "title": "Nessuno stabilimento da mostrare",
+      "body": "Questa società non ha ancora uno stabilimento, oppure il tuo ruolo non ne raggiunge nessuno.",
+      "yet": "Ancora nessuno stabilimento",
+      "add": "Nuovo stabilimento…",
+      "yetBody": "Le regole di reparto sono per stabilimento. Prima si crea lo stabilimento, poi le sue regole."
     },
     "ready": {
       "title": "Pronta per il lavoro in reparto?",

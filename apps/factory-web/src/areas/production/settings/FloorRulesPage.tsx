@@ -202,6 +202,7 @@ function Container() {
 
   const model: FloorRulesModel = {
     prefix,
+    companyId,
     can,
     tab,
     timeZone: pageTimeZone(),

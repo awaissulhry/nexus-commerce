@@ -23,6 +23,7 @@ import { PageOnly, RuleCard, useOneCard } from '../../../../lib/one-card/OneCard
 import { pageTimeZone } from '../../../../lib/i18n/clock'
 import { readyListHref } from '../../../../lib/one-card/PointPage'
 import { NamesQuestion } from './NamesQuestion'
+import { noSiteYet } from '../../../_shared/no-site-yet'
 import '../floor-rules.css'
 
 /** The card of who floor records name, where a page asks only that (`?card=names`). */
@@ -35,6 +36,8 @@ export interface Part<T> {
 
 export interface FloorRulesModel {
   prefix: string
+  /** The company whose sites are shown. */
+  companyId?: string | null
   can: FloorRulesCan
   tab: Tab
   timeZone: string
@@ -123,7 +126,7 @@ function FloorRules({ model, actions, codes, offstd, routing, cutting }: { model
     return (
       <div className="fw-fr">
         <Card padded>
-          <EmptyState icon={<SlidersHorizontal size={22} aria-hidden />} title={t('fr.noSites.title')} description={t('fr.noSites.body')} />
+          <EmptyState icon={<SlidersHorizontal size={22} aria-hidden />} {...noSiteYet(model.prefix, model.can.addSite, t, 'fr', model.companyId)} />
         </Card>
       </div>
     )

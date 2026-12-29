@@ -13,7 +13,7 @@ import { SiteRecordView } from './view/SiteRecordView'
 const company = { id: COMPANIES[0]!.id, code: COMPANIES[0]!.code, legalName: COMPANIES[0]!.legalName, country: COMPANIES[0]!.country }
 const structure: SiteStructure = { site: SITES[0]!, company, lines: LINES, workCentres: CENTRES, stations: STATIONS }
 const bare: SiteStructure = { site: { ...SITES[2]!, companyId: COMPANIES[1]!.id }, company: { id: COMPANIES[1]!.id, code: COMPANIES[1]!.code, legalName: COMPANIES[1]!.legalName, country: COMPANIES[1]!.country }, lines: [], workCentres: [], stations: [] }
-const CAN = { manage: true, viewDevices: true, manageDevices: true, viewPrinters: true }
+const CAN = { manage: true, viewDevices: true, manageDevices: true, viewPrinters: true, places: true }
 const SETTINGS = { siteId: SITES[0]!.id, idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: false, crewMaxMembers: 4, timeZone: 'Europe/Rome', emergency: { siteId: SITES[0]!.id, number: '112', start: '112', confirmed: false }, version: 2 }
 
 const site = (over: Partial<SiteRecordModel> = {}): SiteRecordModel => ({
@@ -62,6 +62,7 @@ export const designScreen = defineDesignScreen<SiteCase>({
     { id: 'calendars-editing', label: 'Calendars: a wrong time held', model: site({ tab: 'calendars', floorDraft: { idleMinutes: 0, shiftEnds: ['14:00', '14:00'], badgeOnlySignIn: false, crewMaxMembers: 4 } }) },
     { id: 'calendars-no-right', label: 'Calendars without devices rights', model: site({ tab: 'calendars', can: { ...CAN, viewDevices: false, manageDevices: false } }) },
     { id: 'devices', label: 'Devices: tablets and printers here', model: site({ tab: 'devices' }) },
+    { id: 'warehouse-empty', label: 'A new warehouse: it is made of places, not of lines', model: site({ structure: { ...bare, site: { ...bare.site, kind: 'WAREHOUSE' } }, devices: loaded([]), printers: loaded([]) }) },
     { id: 'devices-empty', label: 'Devices: none yet', model: site({ tab: 'devices', structure: bare, devices: loaded([]), printers: loaded([]) }) },
     // ---- B-TH-269: Activity went (its tools are in the thread's "⋯"); the thread docks beside every tab.
     {

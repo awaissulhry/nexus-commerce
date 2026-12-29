@@ -1,6 +1,7 @@
 import { departmentOfAnswer } from '../../../lib/department/model'
+import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import type { SetupAnswer } from '../overview/api'
-import type { Read } from '../overview/model'
+import { fieldsForPapers, type Read } from '../overview/model'
 import type { Address } from '../shared/api'
 import { adminHref } from '../shared/model'
 import type { Logins } from '../../sales/customers/logins/api'
@@ -56,7 +57,7 @@ export interface CardModel {
 
 export interface CardFacts {
   readonly companies: Read<
-    ReadonlyArray<{
+    ReadonlyArray<CompanyLegal & {
       readonly id: string
       readonly legalName: string
       readonly tradeName: string | null
@@ -171,6 +172,12 @@ export function companiesCard(facts: CardFacts, context: CardContext): CardModel
     const base = { id: `company:${company.id}`, title: { name: nameOf(company) }, ...at(admin(`/companies/${company.id}`, '/admin/companies')) }
     if (!company.address) return { ...base, state: 'warn', detail: said('companies.noAddress', place), ...(can('companies.manage') ? go('add', admin(`/companies/${company.id}?tab=legal`, '/admin/companies')) : {}) }
     if (sites.length === 0) return { ...base, state: 'warn', detail: said('companies.noSite', place), ...(can('sites.manage') ? go('add', admin(`/companies?new=site&company=${company.id}`, '/admin/companies')) : {}) }
+    // The same rule as "Get the factory ready": without the register, the VAT number … no paper leaves, so it is not ready for an order.
+    const lacks = fieldsForPapers(company)
+    if (lacks.length > 0) {
+      const detail = lacks.length === 1 ? said(`companies.lacks.${lacks[0]!.key}`, { country: place.country }) : said('companies.lacksMany', { country: place.country, missing: lacks.length })
+      return { ...base, state: 'warn', detail, ...(can('companies.manage') ? go('add', admin(`/companies/${company.id}?tab=legal&field=${lacks[0]!.field}`, '/admin/companies')) : {}) }
+    }
     if (own && own.missing.length > 0) {
       const missing = { ...place, missing: own.missing.length }
       return own.may ? { ...base, state: 'warn', detail: said('companies.noNumbers', missing), action: { label: 'fillIn', act: { kind: 'fill' } } } : { ...base, state: 'warn', detail: said('companies.noNumbersNotMine', missing) }

@@ -46,6 +46,17 @@
     "set_other": "{country} · {count} siti",
     "noAddress_one": "{country} · {count} sito · manca l’indirizzo",
     "noAddress_other": "{country} · {count} siti · manca l’indirizzo",
+    "lacks": {
+      "legalName": "{country} · manca il nome legale per i documenti",
+      "address": "{country} · l’indirizzo non basta per i documenti",
+      "vatNumber": "{country} · manca la partita IVA per i documenti",
+      "taxNumber": "{country} · manca il numero fiscale per i documenti",
+      "fiscalCode": "{country} · manca il codice fiscale per i documenti",
+      "register": "{country} · manca il numero REA per i documenti",
+      "shareCapital": "{country} · il capitale sociale non è un importo",
+      "currency": "{country} · manca la valuta per i documenti"
+    },
+    "lacksMany": "{country} · mancano {missing} dati per i documenti",
     "noSite_one": "{country} · non ha ancora un sito",
     "noSite_other": "{country} · non ha ancora un sito",
     "noNumbers_one": "{country} · {count} sito · {missing} documenti non hanno ancora i numeri",
