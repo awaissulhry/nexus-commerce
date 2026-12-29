@@ -23,8 +23,8 @@ type Row = Pick<OfficeRequestRow, 'companyId' | 'partyId' | 'counterApprovalId'>
 
 export const REFUSE_AGREED_WORDS = Object.freeze({
   noRight: saidAlways('The customer said yes to our counter-offer. Refusing it now puts that yes back, which needs the right to override for customers (a production manager or an admin).', 'Il cliente ha detto sì alla nostra controproposta. Rifiutare adesso annulla quel sì: lo può fare un responsabile di produzione o un amministratore.'),
-  secondPerson: saidAlways('This customer needs a second person to put its yes back: put the answer back first (its counter-offer in Home › Approvals); once granted, refuse the request.', 'Per annullare il sì di questo cliente serve una seconda persona: prima annulla la risposta in Home › Approvazioni, poi rifiuta la richiesta.'),
-  pending: saidAlways('Putting the customer’s yes back waits for a second person already: see it in Home › Approvals.', 'Il sì del cliente aspetta già una seconda persona per essere annullato: guarda in Home › Approvazioni.'),
+  secondPerson: saidAlways('This customer needs a second person to put its yes back: put the answer back first (its counter-offer in Today › Approvals); once granted, refuse the request.', 'Per annullare il sì di questo cliente serve una seconda persona: prima annulla la risposta in Oggi › Approvazioni, poi rifiuta la richiesta.'),
+  pending: saidAlways('Putting the customer’s yes back waits for a second person already: see it in Today › Approvals.', 'Il sì del cliente aspetta già una seconda persona per essere annullato: guarda in Oggi › Approvazioni.'),
   changed: saidAlways('The customer’s answer to our counter-offer changed since you read it. Read it again.', 'La risposta del cliente alla nostra controproposta è cambiata mentre la leggevi. Rileggila.'),
 })
 

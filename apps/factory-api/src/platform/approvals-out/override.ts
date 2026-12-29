@@ -81,7 +81,7 @@ export interface ReverseBody {
 
 const EVIDENCE_WORDS = saidAlways("Add the customer's mail or PDF to this request first, for the office only, and pick it here.", 'Prima aggiungi a questa richiesta l’e-mail o il PDF del cliente, solo per l’ufficio, poi sceglilo qui.') // owr-buildc-ns9f
 const NO_RIGHT_WORDS = saidAlways("Deciding for a customer, or putting its answer back, needs the right to override for customers (a production manager's or an admin's).", 'Decidere per un cliente, o annullare la sua risposta, lo può fare un responsabile di produzione o un amministratore.')
-const PENDING_WORDS = saidAlways('What we do for the customer on this request waits for a second person already: see it in Home › Approvals.', 'Quello che facciamo per il cliente su questa richiesta aspetta già una seconda persona: guarda in Home › Approvazioni.')
+const PENDING_WORDS = saidAlways('What we do for the customer on this request waits for a second person already: see it in Today › Approvals.', 'Quello che facciamo per il cliente su questa richiesta aspetta già una seconda persona: guarda in Oggi › Approvazioni.')
 const NO_GRANTER_WORDS =
   saidAlways("This customer needs a second person for what we do for them, and no office role may grant it: give a role the right to override for customers and the right to decide approvals (Admin › Roles), or switch the customer's second person off on its limits card.", 'Per questo cliente serve una seconda persona, ma nessun ruolo dell’ufficio può dare il sì: dai a un ruolo i due permessi (Sistema › Ruoli e permessi), oppure togli la seconda persona dai limiti del cliente.')
 

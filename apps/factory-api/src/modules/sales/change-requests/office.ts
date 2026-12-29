@@ -418,7 +418,7 @@ async function openRequestIn(tools: CommandTools, requestId: string, version: nu
   // B-PR-27b: but ship what is ready (SPLIT_SHIPMENT) is Sales' to accept (orders.manage).
   if (isProductionAccept(row.kind)) {
     const words = ORDER_REQUEST_KIND_WORDS[row.kind as OrderRequestKind]
-    throw new DomainError('invalid_state', `This is a production ask ("${words.en}"): it is answered in Home › Approvals, not here.`, [{ path: 'request/PRODUCTION_ASK', ...inWords('A production ask is answered in Home › Approvals.', 'A una richiesta per la produzione si risponde in Oggi › Approvazioni.') }], { en: `This is a production ask ("${words.en}"): it is answered in Home › Approvals, not here.`, it: `Questa è una richiesta per la produzione («${words.it}»): si risponde in Oggi › Approvazioni, non qui.` })
+    throw new DomainError('invalid_state', `This is a production ask ("${words.en}"): it is answered in Today › Approvals, not here.`, [{ path: 'request/PRODUCTION_ASK', ...inWords('A production ask is answered in Today › Approvals.', 'A una richiesta per la produzione si risponde in Oggi › Approvazioni.') }], { en: `This is a production ask ("${words.en}"): it is answered in Today › Approvals, not here.`, it: `Questa è una richiesta per la produzione («${words.it}»): si risponde in Oggi › Approvazioni, non qui.` })
   }
   // B-PR-26: a countered request is accepted once the customer said yes (carried out with the counter), refused once it lapsed.
   if (row.status === 'COUNTERED') return (await answerableIn(tools, requestId, version, answer)).row

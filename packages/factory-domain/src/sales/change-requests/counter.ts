@@ -243,7 +243,7 @@ export function officeAnswerProblem(answer: OfficeAnswer, request: { readonly ki
 }
 
 /** The generic "Ask for approval" never asks a counter-offer: only our answer to a customer's request does. */
-export const ASKED_ONLY_FROM_COUNTER = saidAlways('A counter-offer is made from the customer’s request in Home › Approvals, not asked here.', 'Una controproposta si fa dalla richiesta del cliente in Home › Approvazioni, non qui.')
+export const ASKED_ONLY_FROM_COUNTER = saidAlways('A counter-offer is made from the customer’s request in Today › Approvals, not asked here.', 'Una controproposta si fa dalla richiesta del cliente in Oggi › Approvazioni, non qui.')
 
 /** Why a counter-offer takes no answer now: the request no longer waits for it (answered, withdrawn), in the reader's words. */
 export function counterGoneWords(locale: ApprovalLocale): string {
