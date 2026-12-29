@@ -417,7 +417,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       if (change.type === 'material.approval_changed') reloadApprovals.current()
       if (change.fields.styleId !== styleId) return
       if (inFlight.current > 0) return
-      if (dialog) setChanged({ at: new Date().toISOString() })
+      if (dialog) void (change.own || setChanged({ at: new Date().toISOString() }))
       else reloadAll()
     },
     onReconnect: () => {

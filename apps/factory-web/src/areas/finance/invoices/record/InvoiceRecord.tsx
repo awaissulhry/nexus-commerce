@@ -176,7 +176,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
     (change) => {
       if (!knownRef.current || !recordTouched(change, knownRef.current)) return
       const open = dialogRef.current
-      if (open && (open.kind === 'lines' || open.kind === 'details' || open.kind === 'credit' || open.kind === 'fix')) setChanged({ at: new Date().toISOString() })
+      if (open && (open.kind === 'lines' || open.kind === 'details' || open.kind === 'credit' || open.kind === 'fix')) void (change.own || setChanged({ at: new Date().toISOString() }))
       else reread()
     },
     () => void load(),

@@ -141,7 +141,7 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
   useLive(
     (change) => {
       if (!change.type.startsWith('price_list.') || change.fields.listId !== listId || inFlight.current > 0) return
-      if (dialog) setChangedAt(new Date().toISOString())
+      if (dialog) void (change.own || setChangedAt(new Date().toISOString()))
       else {
         void loadList()
       }

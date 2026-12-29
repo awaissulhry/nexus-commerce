@@ -241,6 +241,8 @@ export function timelineKinds(filter: TimelineFilter): string | undefined {
 export interface LiveChange {
   type: string
   fields: Readonly<Record<string, unknown>>
+  /** This page did it itself, or may have done it (shell/live/bus.ts). */
+  own?: boolean
 }
 
 export type PanelPart = 'thread' | 'files' | 'timeline' | 'emails'

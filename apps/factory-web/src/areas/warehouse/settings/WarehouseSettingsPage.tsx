@@ -282,12 +282,12 @@ export function WarehouseSettingsPage() {
       if (change.type === 'quality.settings_changed') return void loadCrVi()
       const held = dirtyRef.current
       if (change.type === 'inventory.default_location_changed') {
-        if (held.includes('defaults')) return void setChangedElsewhere(true)
+        if (held.includes('defaults')) return void (change.own || setChangedElsewhere(true))
         void loadDefaults()
         void loadAudit()
         return
       }
-      if (held.some((card) => card !== 'defaults')) return void setChangedElsewhere(true)
+      if (held.some((card) => card !== 'defaults')) return void (change.own || setChangedElsewhere(true))
       void loadRules()
       void loadSeparation()
       void loadAudit()

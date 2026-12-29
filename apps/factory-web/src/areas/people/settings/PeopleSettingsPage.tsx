@@ -179,7 +179,7 @@ export function PeopleSettingsPage() {
 
   const live = useLive(
     (change) => {
-      if (liveMatches(change, LIVE) && Date.now() > ownUntil.current) setChangedElsewhere(true)
+      if (liveMatches(change, LIVE) && Date.now() > ownUntil.current) void (change.own || setChangedElsewhere(true))
     },
     () => undefined,
     can.privacy || can.attendance || can.limits || can.payroll || can.review,

@@ -89,7 +89,7 @@ function Container({ lists, initialList, onListChange }: ReasonListsEditorProps)
         echoes.current.set(key, waiting - 1)
         return
       }
-      setChangedElsewhere(true)
+      if (!change.own) setChangedElsewhere(true)
     },
     () => void read(),
   )
