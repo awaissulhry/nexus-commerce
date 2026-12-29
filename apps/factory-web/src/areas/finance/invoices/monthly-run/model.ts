@@ -92,6 +92,9 @@ export function issuedWords(answer: Pick<IssuedRun, 'issued' | 'held'>): Phrase[
 export function runProblem(error: unknown): DepthProblem {
   if (isApiError(error) && error.kind === 'conflict') {
     const paths = error.issues.map(issuePath)
+    // Nothing was issued: a person switches the link on, or takes the tick away and issues for the customers only.
+    if (paths.includes('press/LINK_PAUSED')) return { key: scoped('run.problem.linkPaused'), reload: false }
+    if (paths.includes('press/LINK_SEVERAL')) return { key: scoped('run.problem.linkSeveral'), reload: false }
     if (paths.some((path) => path.startsWith('body/partyIds'))) return { key: scoped('run.problem.otherRun'), reload: true }
     if (!paths.some((path) => path.split(/[./]/).includes('version'))) return { key: scoped('run.problem.state'), reload: true }
   }

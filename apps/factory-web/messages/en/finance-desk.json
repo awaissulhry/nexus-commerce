@@ -21,11 +21,13 @@
     "yesterday": "yesterday"
   },
   "done": {
+    "invoicesBoth": "{count} invoices go out to the customers and to the tax office.",
+    "invoicesCustomers": "{count} invoices go out to the customers only.",
+    "invoicesSome": "{count} invoices go out: {there} to the tax office too, the others to the customers only.",
     "invoiceBoth": "{number} goes to {customer} and to the tax office.",
     "invoiceMail": "{number} goes to {customer}.",
     "invoiceOnly": "{number} for {customer} gets its number.",
     "invoiceTax": "{number} goes to the tax office.",
-    "invoices": "{count} invoices go out.",
     "reminder": "The reminder goes to {customer}.",
     "reminders": "{count} reminders go out."
   },

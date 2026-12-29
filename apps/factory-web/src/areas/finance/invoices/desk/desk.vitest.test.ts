@@ -118,7 +118,11 @@ describe('before and after the press', () => {
     const { going, refused } = answerOf(asked)
     expect(saidOf(going)).toEqual({ key: 'done.invoiceMail', params: { number: PRESS.number, customer: PRESS.party.name } })
     expect(saidOf([{ ...PRESS, taxOffice: { state: null, problem: null } }]).key).toBe('done.invoiceBoth')
-    expect(saidOf([PRESS, PRESS])).toEqual({ key: 'done.invoices', params: { count: 2 } })
+    const customersOnly = { ...PRESS, taxOffice: { state: 'NOT_ASKED' as const, problem: null } }
+    const both = { ...PRESS, taxOffice: { state: null, problem: null } }
+    expect(saidOf([customersOnly, customersOnly])).toEqual({ key: 'done.invoicesCustomers', params: { count: 2, there: 0 } })
+    expect(saidOf([both, both, both]).key).toBe('done.invoicesBoth')
+    expect(saidOf([both, customersOnly, both])).toEqual({ key: 'done.invoicesSome', params: { count: 3, there: 2 } })
     expect(pressProblemOf(refused[0]!.problems[0]!)).toEqual({ from: 'finance-desk', key: 'why.PRESSED_ALREADY' })
     expect(pressProblemOf({ code: 'BUYER', path: 'party', message: '' })).toEqual({ from: 'finance', key: 'check.BUYER' })
     expect(pressProblemOf({ code: 'version', path: 'body/version', message: '' }).key).toBe('why.VERSION')

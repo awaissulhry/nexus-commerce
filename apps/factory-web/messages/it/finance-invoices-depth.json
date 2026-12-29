@@ -195,6 +195,8 @@
       "why": "Perché"
     },
     "problem": {
+      "linkPaused": "Non è stata emessa nessuna fattura e nessun numero è stato preso: il collegamento con il fisco è in pausa. Riattivalo, oppure togli la spunta “Invia subito ogni fattura allo SDI”.",
+      "linkSeveral": "Non è stata emessa nessuna fattura e nessun numero è stato preso: l’azienda ha più di un collegamento con il fisco. Lasciane uno, oppure togli la spunta “Invia subito ogni fattura allo SDI”.",
       "otherRun": "Alcuni di questi clienti sono in un'altra anteprima di questo mese: emetti o cambia prima quella fatturazione.",
       "state": "La fatturazione non può farlo ora (è cambiata nel frattempo): è stata riletta."
     }

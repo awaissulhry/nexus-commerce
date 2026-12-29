@@ -248,8 +248,21 @@ describe('the monthly invoice run (FIN-068): pick customers, preview, issue and 
   it('issues the run with a step-up: the draft gets its number and files; the run is ISSUED and frozen', async () => {
     const noStepUp = await finance.post(`/invoicing/runs/${S.run.id}/issue`, { version: S.run.version, send: false })
     expect(noStepUp.status).toBe(403)
+    // A paused link is said before the first number, for the whole run; to the customers only is a person's word.
+    const link = (state: string) => admin(`UPDATE "IntegrationAccount" SET status = $2 WHERE "companyId" = $1 AND provider = 'SDI'`, [A.companyA, state])
+    const [had] = await admin(`SELECT status::text AS status FROM "IntegrationAccount" WHERE "companyId" = $1 AND provider = 'SDI'`, [A.companyA])
+    expect(had).toBeDefined()
+    await link('PAUSED')
+    for (const body of [{ version: S.run.version }, { version: S.run.version, send: true }]) {
+      await stepUp(h, finance, secret)
+      expect((await refused('POST', `/invoicing/runs/${S.run.id}/issue`, body, 409)).issues[0].path).toBe('press/LINK_PAUSED')
+    }
+    expect((await as('GET', `/invoicing/invoices/${S.runInvoice.id}`)).invoice).toMatchObject({ status: 'DRAFT', number: null })
+    expect((await as('GET', `/invoicing/runs/${S.run.id}`)).run.status).toBe('PREVIEW')
     await stepUp(h, finance, secret)
     const issued = await as('POST', `/invoicing/runs/${S.run.id}/issue`, { version: S.run.version, send: false })
+    await link(had!.status)
+    expect(await admin(`SELECT after FROM "AuditLog" WHERE action = 'invoices.customerOnly' AND "recordId" = $1`, [S.runInvoice.id])).toEqual([{ after: { taxOffice: false, link: 'paused' } }])
     expect(issued.held).toEqual([])
     expect(issued.issued).toEqual([expect.objectContaining({ invoiceId: S.runInvoice.id, number: expect.stringMatching(/^FT-/), filesPending: false, sent: false, sendProblem: null })])
     expect(issued.run).toMatchObject({ status: 'ISSUED', counts: { drafts: 0, issued: 1 }, can: { pick: false, issue: false, delete: false } })

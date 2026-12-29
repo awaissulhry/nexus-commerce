@@ -1,5 +1,6 @@
 import { inItaly } from '@nexus/factory-domain/documents/legal'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
+import type { CommandTools } from '../../core/command'
 import type { Reader } from './store'
 
 /**
@@ -20,6 +21,10 @@ export async function taxOfficeOf(db: Reader, companyId: string): Promise<TaxOff
 export const goesThere = (way: TaxOfficeWay): boolean => way === 'linked' || way === 'practice'
 /** Why an invoice may not go out in silence: its company has a link that does not work now. Null: it works, or there is none. */
 export const linkStops = (way: TaxOfficeWay): 'LINK_PAUSED' | 'LINK_SEVERAL' | null => (way === 'paused' ? 'LINK_PAUSED' : way === 'several' ? 'LINK_SEVERAL' : null)
+
+/** One row in the history of the invoice: a person sent it to the customer only, though its company has a link (one that works, or not now). */
+export const writeCustomerOnly = (tools: Pick<CommandTools, 'audit'>, invoice: { readonly id: string; readonly companyId: string }, link: TaxOfficeWay): void =>
+  tools.audit({ action: 'invoices.customerOnly', recordType: 'Invoice', recordId: invoice.id, companyId: invoice.companyId, after: { taxOffice: false, link } })
 
 /** The history row of "It went another way" (work/tax-office.ts). */
 export const SENT_ELSEWHERE = 'invoices.sentElsewhere'

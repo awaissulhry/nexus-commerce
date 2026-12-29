@@ -15,7 +15,7 @@ import { readDdts } from '../from-shipment/store'
 import { draftFromShipmentInCommand } from '../from-shipment/without-ddt'
 import { draftChecks, refusal } from '../issue'
 import { assertMay, officeContextOf, officeInvoice, readInvoice, readLines, type InvoiceRow } from '../store'
-import { goesThere, linkStops, taxOfficeOf } from '../tax-office'
+import { goesThere, linkStops, taxOfficeOf, writeCustomerOnly } from '../tax-office'
 import { insertPress, pressViews, problemRows, readPress, type PressProblem, type PressView } from './store'
 
 /**
@@ -124,7 +124,7 @@ async function askOne(caller: CommandCaller, item: AskInput['items'][number], bo
         if (!goesThere(way)) throw new ValidationError('This company has no connection to the tax office.', [{ path: 'body/taxOffice', message: 'Leave it out: the e-invoice file goes another way.' }])
       }
       // Written down: a person sent it to the customer only, though the company has a link (one that works, or one that does not now).
-      if (body.taxOffice === false && (stops || goesThere(way))) tools.audit({ action: 'invoices.customerOnly', recordType: 'Invoice', recordId: invoice.id, companyId: invoice.companyId, after: { taxOffice: false, link: way } })
+      if (body.taxOffice === false && (stops || goesThere(way))) writeCustomerOnly(tools, invoice, way)
       const asked = { day: checks.issueDate, mail: body.mail, taxOffice, ...(item.contactId ? { contactId: item.contactId } : {}), ...(body.message ? { message: body.message } : {}), ...(body.override ? { override: body.override } : {}), ...(body.periodLockOverride ? { periodLockOverride: body.periodLockOverride } : {}) }
       return { pressId: await insertPress(tools, goesAt, { companyId: invoice.companyId, partyId: invoice.buyerPartyId, kind: 'INVOICE_SEND', recordId: invoice.id, recordVersion: invoice.version, madeRecord: draft === null, asked: asked as unknown as Prisma.InputJsonObject }) }
     },

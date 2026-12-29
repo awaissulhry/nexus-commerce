@@ -195,6 +195,8 @@
       "why": "Why"
     },
     "problem": {
+      "linkPaused": "Nothing was issued and no number was taken: the link to the tax office is paused. Switch it on, or take away the tick “Send each invoice to SDI at once”.",
+      "linkSeveral": "Nothing was issued and no number was taken: the company has more than one link to the tax office. Leave one, or take away the tick “Send each invoice to SDI at once”.",
       "otherRun": "Some of these customers are in another preview of this month: issue or change that run first.",
       "state": "The run cannot do this now (it changed meanwhile): it was read again."
     }

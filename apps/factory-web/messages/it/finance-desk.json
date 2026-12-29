@@ -21,11 +21,13 @@
     "yesterday": "ieri"
   },
   "done": {
+    "invoicesBoth": "{count} fatture partono ai clienti e al fisco.",
+    "invoicesCustomers": "{count} fatture partono solo ai clienti.",
+    "invoicesSome": "{count} fatture partono: {there} anche al fisco, le altre solo ai clienti.",
     "invoiceBoth": "{number} va a {customer} e al fisco.",
     "invoiceMail": "{number} va a {customer}.",
     "invoiceOnly": "{number} per {customer} prende il suo numero.",
     "invoiceTax": "{number} va al fisco.",
-    "invoices": "{count} fatture stanno partendo.",
     "reminder": "Il sollecito va a {customer}.",
     "reminders": "{count} solleciti stanno partendo."
   },

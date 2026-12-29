@@ -119,8 +119,8 @@ async function ask(items: Json[], over: Json = {}, browser = finance): Promise<J
 /** The delivery notes whose goods wait for an invoice, no draft on them. */
 const goods = async (): Promise<string[]> => (await as('GET', '/invoicing/shipped-not-invoiced')).customers.flatMap((customer: Json) => customer.ddts.filter((row: Json) => row.drafts.length === 0).map((row: Json) => row.ddtId))
 /** A draft typed by hand: what the presses on a draft are tried on. */
-const draft = async (): Promise<Json> =>
-  (await as('POST', '/invoicing/invoices', { companyId: A.companyA, buyerPartyId: A.brand, docType: 'TD01', payment: { method: 'MP05', dueDate: `${YEAR}-12-31` }, lines: [{ description: 'Made-up repair', quantity: '1', unitPrice: '100', vatRatePct: '22' }] }, 201)).invoice
+const draft = async (companyId = A.companyA, browser = finance): Promise<Json> =>
+  (await as('POST', '/invoicing/invoices', { companyId, buyerPartyId: A.brand, docType: 'TD01', payment: { method: 'MP05', dueDate: `${YEAR}-12-31` }, lines: [{ description: 'Made-up repair', quantity: '1', unitPrice: '100', vatRatePct: '22' }] }, 201, browser)).invoice
 
 async function packAndShip(shipmentId: string, parcels: { lineIds?: string[]; serial?: string; parcelId?: string; weight: string }[]): Promise<Json> {
   for (const parcel of parcels) {
@@ -594,6 +594,46 @@ describe('an invoice that is not at the tax office', () => {
     }
     expect(await customerOnly(one.invoiceId)).toEqual([])
     expect((await as('GET', '/invoicing/presses')).presses.filter((row: Json) => [one, two, three].some((mine) => mine.invoiceId === row.recordId))).toEqual([])
+  })
+
+  it('two companies in one press: each invoice goes as its own company is linked, and one company’s paused link holds only its own', async () => {
+    const boss = await addUser(h, { id: A.tenant, slug: ns.a, companies: [{ id: A.companyA, code: 'A' }, { id: A.companyB, code: 'B' }] }, { email: 'both.companies@press-a.example.com', role: 'owner' })
+    const owner = new Browser(h.app)
+    await owner.signIn(ns.a, boss.email, boss.password)
+    const bossSecret = await enrolTotp(h, owner)
+    const made = async (companyId: string) => {
+      const row = await draft(companyId, owner)
+      return { companyId, goods: { invoiceId: row.id as string, version: row.version as number } }
+    }
+    const pressed = async (rows: { goods: Json }[]) => {
+      await stepUp(h, owner, bossSecret)
+      return ask(rows.map((row) => row.goods), { mail: false, taxOffice: undefined }, owner)
+    }
+    expect((await admin(`SELECT 1 FROM "IntegrationAccount" WHERE provider = 'SDI' AND "companyId" = $1`, [A.companyB]))).toEqual([])
+    // A is linked, B is not: one press, two answers.
+    const [a1, b1] = [await made(A.companyA), await made(A.companyB)]
+    const first = await pressed([b1, a1])
+    expect(first.map((row) => row.problems)).toEqual([[], []])
+    for (const row of first) expect(await go(row.press.id)).toBe('done')
+    expect((await press(first[0]!.press.id)).outcome.taxOffice).toBeUndefined()
+    expect((await press(first[1]!.press.id)).outcome.taxOffice).toMatchObject({ state: 'SENT' })
+    // Its bookkeeper sends B's: it waits here for nobody.
+    await as('POST', '/invoicing/invoices/sent-elsewhere', { invoiceIds: [b1.goods.invoiceId], sent: true }, 200, owner)
+    // Now B is linked and A's link is paused: B's goes there, A's waits and takes no number.
+    const account = newId()
+    const [a2, b2] = [await made(A.companyA), await made(A.companyB)]
+    await admin(`INSERT INTO "IntegrationAccount" SELECT (jsonb_populate_record(NULL::"IntegrationAccount", to_jsonb(t) || $2::jsonb)).* FROM "IntegrationAccount" t WHERE provider = 'SDI' AND "companyId" = $1 LIMIT 1`, [A.companyA, JSON.stringify({ id: account, code: 'sdi-b', companyId: A.companyB })])
+    try {
+      await admin(`UPDATE "IntegrationAccount" SET status = 'PAUSED' WHERE provider = 'SDI' AND "companyId" = $1`, [A.companyA])
+      const [held, goes] = await pressed([a2, b2])
+      expect([held!.press, held!.problems[0].code]).toEqual([null, 'LINK_PAUSED'])
+      expect(await go(goes!.press.id)).toBe('done')
+      expect((await press(goes!.press.id)).outcome.taxOffice).toMatchObject({ state: 'SENT' })
+      expect(await invoice(a2.goods.invoiceId)).toMatchObject({ status: 'DRAFT', number: null })
+    } finally {
+      await admin(`UPDATE "IntegrationAccount" SET status = 'ACTIVE' WHERE provider = 'SDI' AND "companyId" = $1`, [A.companyA])
+      await admin(`UPDATE "IntegrationAccount" SET status = 'DISABLED' WHERE id = $1`, [account])
+    }
   })
 
   it('the invoice of a deposit that nobody sent goes with the invoice that takes it off, and before it', async () => {

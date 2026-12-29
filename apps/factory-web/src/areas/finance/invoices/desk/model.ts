@@ -184,7 +184,12 @@ export function answerOf(asked: Asked): { readonly going: Press[]; readonly refu
 /** What the message at the foot says after a press. */
 export function saidOf(going: readonly Press[]): Phrase {
   const first = going[0]
-  if (going.length !== 1 || !first) return { key: going[0]?.kind === 'REMINDER_SEND' ? 'done.reminders' : 'done.invoices', params: { count: going.length } }
+  if (going.length !== 1 || !first) {
+    if (first?.kind === 'REMINDER_SEND') return { key: 'done.reminders', params: { count: going.length } }
+    // What is true of them all: how many of them the tax office gets.
+    const there = going.filter((press) => press.taxOffice.state !== 'NOT_ASKED').length
+    return { key: there === 0 ? 'done.invoicesCustomers' : there === going.length ? 'done.invoicesBoth' : 'done.invoicesSome', params: { count: going.length, there } }
+  }
   if (first.kind === 'REMINDER_SEND') return { key: 'done.reminder', params: { customer: first.party.name } }
   const taxOffice = first.taxOffice.state !== 'NOT_ASKED'
   const mail = first.mail.state !== 'NOT_ASKED'
