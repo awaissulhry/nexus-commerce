@@ -76,7 +76,7 @@ describe('the next point', () => {
     expect(certificate).not.toContain('Next: ')
     expect(draw('it', { kind: 'list' })).toContain('href="/w/A/admin"')
     // On the phone it stands over the bottom bar.
-    expect(readFileSync(new URL('./view/next.css', import.meta.url), 'utf8')).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-ready-next \{ bottom: calc\(64px \+ env\(safe-area-inset-bottom\)/)
+    expect(css).toContain('bottom: calc(var(--fw-foot-bar, 0px) + var(--nds-space-12) + env(safe-area-inset-bottom))')
     expect(draw('en', { kind: 'all', later: 0 })).toContain('Every point is done')
     expect(draw('en', { kind: 'all', later: 2 })).toContain('What is left stands on Later: 2 points')
     const wait = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['factory-setup']) }, createElement(NextLine, { done: 'product', next: { kind: 'point', id: 'mail', href: '/m' }, listHref: '/w/A/admin', onLater: () => undefined }))).replace(/<!-- -->/g, '')
