@@ -1,6 +1,7 @@
+import { printerIs, printJobIs } from '@nexus/factory-domain/core/italian-states'
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_LABELS, PRINT_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -79,7 +80,7 @@ export async function setPrinterMode(caller: CommandCaller, printerId: string, b
   if (before.mode === body.mode) return { printer: printerView(before), mode: before.mode, changed: false }
   const problem = modeProblem({ kind: before.kind, relayTarget: before.relayTarget ?? '' }, body.mode)
   if (problem) throw new ConflictError(problem)
-  if (before.status === 'ARCHIVED') throw new ConflictError('This printer is archived: it takes no jobs and keeps its mode.')
+  if (before.status === 'ARCHIVED') throw new ConflictError('This printer is archived: it takes no jobs and keeps its mode.', 'Questa stampante è archiviata: non prende stampe e resta com’è.')
   const { result } = await command(
     caller,
     { name: 'print.setMode', idempotencyKey, input: { printerId, ...body }, record: { type: 'Printer', id: printerId, expectedVersion: body.version } },
@@ -131,7 +132,7 @@ async function readDirect(caller: CommandCaller, jobId: string) {
   const job = await caller.withClient((client) => client.printJob.findUnique({ where: { id: jobId }, select: { ...JOB, zpl: true, printer: { select: PRINTER } } }))
   if (!job) throw new NotFoundError('Print job not found.')
   if (!can(actorOf(context), PRINT_LABELS, { companyId: job.companyId, siteId: job.siteId })) throw new ForbiddenError()
-  if (job.printer.mode !== 'DIRECT') throw new ConflictError(job.printer.mode === 'PDF' ? 'This printer prints from the browser as a PDF: no station sends it a job.' : "This printer is reached through the site's relay: the worker sends it the job, not a station.")
+  if (job.printer.mode !== 'DIRECT') throw new ConflictError(job.printer.mode === 'PDF' ? 'This printer prints from the browser as a PDF: no station sends it a job.' : "This printer is reached through the site's relay: the worker sends it the job, not a station.", job.printer.mode === 'PDF' ? 'Questa stampante stampa dal browser in PDF: nessuna postazione le manda una stampa.' : 'Questa stampante riceve le stampe dal sistema dello stabilimento, non da una postazione.')
   return job
 }
 
@@ -144,14 +145,14 @@ export async function takeDirectJob(callers: Callers, jobId: string, idempotency
   if (job.status !== 'QUEUED') {
     throw new ConflictError(
       job.status === 'SENT'
-        ? `A station took this job at ${at(job.sentAt)}: it is being printed there.`
+        ? said(`A station took this job at ${at(job.sentAt)}: it is being printed there.`, `Una postazione ha preso questa stampa alle ${at(job.sentAt)}: la sta stampando.`)
         : job.status === 'PRINTED'
-          ? `This job was printed at ${at(job.printedAt)}: print the label again with a reason to print another.`
-          : 'This job failed: send it again first (retry), then take it.',
+          ? said(`This job was printed at ${at(job.printedAt)}: print the label again with a reason to print another.`, `Questa stampa è già uscita alle ${at(job.printedAt)}: per averne un’altra ristampa l’etichetta e scrivi il motivo.`)
+          : said('This job failed: send it again first (retry), then take it.', 'Questa stampa non è riuscita: prima mandala di nuovo, poi prendila.'),
     )
   }
-  if (job.printer.status !== 'ACTIVE') throw new ConflictError(`This printer is ${job.printer.status.toLowerCase()}; it takes no jobs now.`)
-  if (job.payloadKind !== 'ZPL' || job.zpl === null) throw new ConflictError('Only a label (ZPL) is sent straight to a printer.')
+  if (job.printer.status !== 'ACTIVE') throw new ConflictError(`This printer is ${job.printer.status.toLowerCase()}; it takes no jobs now.`, `Questa stampante è ${printerIs(job.printer.status)}: adesso non prende stampe.`)
+  if (job.payloadKind !== 'ZPL' || job.zpl === null) throw new ConflictError('Only a label (ZPL) is sent straight to a printer.', 'A una stampante si manda direttamente solo un’etichetta (ZPL).')
   const writer = writerOf(callers)
   // The printer's address: a floor device has no grant on it, so it is read here by the writer.
   const address = await writer.withClient((client) => client.printer.findUnique({ where: { id: job.printerId }, select: { relayTarget: true } }))
@@ -159,7 +160,7 @@ export async function takeDirectJob(callers: Callers, jobId: string, idempotency
   const relayJobId = directRelayId(holder)
   const { result } = await command(writer, { name: 'print.directTake', idempotencyKey, input: { jobId, holder: relayJobId }, record: { type: 'PrintJob', id: jobId } }, async ({ tx, audit, emit, now }) => {
     const current = await tx.printJob.findUniqueOrThrow({ where: { id: jobId }, select: { status: true } })
-    if (current.status !== 'QUEUED') throw new ConflictError('Another station took this job a moment ago: it is being printed there.')
+    if (current.status !== 'QUEUED') throw new ConflictError('Another station took this job a moment ago: it is being printed there.', 'Un’altra postazione ha preso questa stampa un momento fa: la sta stampando.')
     const row = await tx.printJob.update({ where: { id: jobId }, data: { status: 'SENT', attempts: { increment: 1 }, relayJobId, sentAt: now, lastError: null }, select: JOB })
     audit({
       recordType: 'PrintJob',
@@ -186,12 +187,12 @@ export async function reportDirectJob(callers: Callers, jobId: string, body: { o
   const holder = holderOf(callers.caller)
   const job = await readDirect(callers.caller, jobId)
   if (job.status !== 'SENT' || !job.relayJobId?.startsWith(DIRECT_PREFIX)) {
-    throw new ConflictError(job.status === 'QUEUED' ? 'No station has taken this job yet: take it first.' : `This job is ${job.status.toLowerCase()} already: nothing to report.`)
+    throw new ConflictError(job.status === 'QUEUED' ? 'No station has taken this job yet: take it first.' : `This job is ${job.status.toLowerCase()} already: nothing to report.`, job.status === 'QUEUED' ? 'Nessuna postazione ha ancora preso questa stampa: prima prendila.' : `Questa stampa è ${printJobIs(job.status)}: non c’è niente da comunicare.`)
   }
-  if (job.relayJobId !== directRelayId(holder)) throw new ConflictError('Another station took this job: that station reports how it went.')
+  if (job.relayJobId !== directRelayId(holder)) throw new ConflictError('Another station took this job: that station reports how it went.', 'Questa stampa l’ha presa un’altra postazione: è lei che dice com’è andata.')
   const { result } = await command(writerOf(callers), { name: 'print.directReport', idempotencyKey, input: { jobId, ...body }, record: { type: 'PrintJob', id: jobId } }, async ({ tx, audit, emit, now }) => {
     const current = await tx.printJob.findUniqueOrThrow({ where: { id: jobId }, select: { status: true } })
-    if (current.status !== 'SENT') throw new ConflictError(`This job is ${current.status.toLowerCase()} already: nothing to report.`)
+    if (current.status !== 'SENT') throw new ConflictError(`This job is ${current.status.toLowerCase()} already: nothing to report.`, `Questa stampa è ${printJobIs(current.status)}: non c’è niente da comunicare.`)
     const data: Prisma.PrintJobUpdateInput = body.outcome === 'PRINTED' ? { status: 'PRINTED', printedAt: now } : { status: 'FAILED', failedAt: now, lastError: stationFailure(body.message) }
     const row = await tx.printJob.update({ where: { id: jobId }, data, select: JOB })
     audit({

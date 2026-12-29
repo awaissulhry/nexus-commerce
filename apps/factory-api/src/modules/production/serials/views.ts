@@ -1,7 +1,7 @@
 import { PRINT_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import type { RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { onPrinter } from '@nexus/factory-domain/compliance/labels/zpl'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -106,7 +106,7 @@ export async function labelsOfWorkOrder(caller: CommandCaller, workOrderId: stri
   const gates = await (context.audience === 'floor' ? asTenantSystem(caller) : caller).withClient((client) => certificatesOfCells(client, new Map(garments.map((cell) => [cell.id, { ...cell, styleId: header.styleId }])), date))
   return caller.withClient(async (db) => {
     const facts = await labelFacts(db, header)
-    if (query.cellId !== undefined && !facts.cells.some((cell) => cell.cellId === query.cellId)) throw new ValidationError('Not a cell of this work order.', [{ path: 'querystring/cellId', message: 'Pick a cell of this work order.' }])
+    if (query.cellId !== undefined && !facts.cells.some((cell) => cell.cellId === query.cellId)) throw new ValidationError('Not a cell of this work order.', [{ path: 'querystring/cellId', ...inWords('Pick a cell of this work order.', 'Scegli un colore e una taglia di questo ordine di lavoro.') }], 'Questo colore e taglia non è di questo ordine di lavoro.')
     const template = header.labelTemplateId ? await readTemplateSize(db, header.labelTemplateId) : null
     const blocked = workOrderRefusal(facts.workOrder)
     const identification = facts.style.tracking === 'BATCH' ? batchIdentification(header) : probeIdentification(header, context.tenantId)
@@ -192,7 +192,7 @@ export async function scanForLabels(caller: CommandCaller, code: string) {
     const number = code.trim()
     const rows = (await db.workOrder.findMany({ where: { number }, select: LABEL_HEADER, take: 5 })).filter(visible)
     if (rows.length === 1) return { scanned: number, kind: 'WORK_ORDER' as const, workOrderId: rows[0]!.id, number: rows[0]!.number, workOrderSizeId: null, bundle: null, serial: null }
-    if (rows.length > 1) throw new ValidationError('Several work orders have this number.', [{ path: 'querystring/code', message: 'Scan a bundle ticket of the work order instead.' }])
+    if (rows.length > 1) throw new ValidationError('Several work orders have this number.', [{ path: 'querystring/code', ...inWords('Scan a bundle ticket of the work order instead.', 'Scansiona invece il cartellino di un cesto dell’ordine di lavoro.') }], 'Più ordini di lavoro hanno questo numero.')
     if (!parsed.ok && parsed.problem !== 'format') throw new NotFoundError(parsed.message)
     throw new NotFoundError('No work order, bundle or serial has this code.')
   })

@@ -83,7 +83,7 @@ describe('the office’s product list (the lead’s e): this customer’s and th
   it('the draft page and the Confirm window both read it; the brand wall stands behind it', () => {
     for (const path of ['../../../areas/sales/orders/draft/OfficeDraftPage.tsx', '../../../areas/sales/orders/confirm-row/api.ts']) {
       expect(source(path), path).toContain('findCustomerStyles(api, ')
-      expect(source(path), path).toContain('mapStylesOf(all, ')
+      expect(source(path), path).toContain('mapStylesOf(')
     }
     expect(source('../../../areas/sales/orders/draft/ConfirmOrderWindow.tsx')).toContain('readStyleChoices(api, office.request.party.id, ')
   })

@@ -58,7 +58,7 @@ import { pastePlan, writesOfPaste, type PasteColumn } from '../paste'
 import { createGridWriter } from '../writer'
 import { controlBeside } from '../leave-grid'
 import { useRowLeaves } from '../../typed-cell/use-row-leaves'
-import { cellKey, heldBack, waitingCells, writtenMeanwhile, type OpenedCell } from '../opened-cell'
+import { cellKey, columnIn, heldBack, waitingCells, writtenMeanwhile, type OpenedCell } from '../opened-cell'
 import { GridCell, markOf, refusalOf, savedSeen, typedSeen, typedText, type GridCellContext } from './cells'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 import { quickStepsOf } from '../quick'
@@ -219,7 +219,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     return row?.line && column ? savedSeen(column, row.line, localeRef.current) : ''
   }, [])
   const rowOf = useCallback((key: string) => rowsRef.current.find((row) => row.key === key), [])
-  const [waiting] = useState(waitingCells)
+  const [waiting] = useState(() => waitingCells((cell) => byIdRef.current.get(columnIn(cell))?.edit?.kind === 'number'))
   const [writer] = useState(() =>
     createGridWriter({
       write: () => propsRef.current.onWrite,

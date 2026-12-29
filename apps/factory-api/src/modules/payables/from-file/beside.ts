@@ -43,3 +43,7 @@ export async function contradicted(db: Reader, companyIds: readonly string[]): P
     return beside ? [[beside.invoiceId, beside] as const] : []
   }))
 }
+
+/** Whether the tax office contradicts this one: only an invoice that came from a file can be. */
+export const isContradicted = async (db: Reader, invoice: { readonly id: string; readonly companyId: string; readonly source: string; readonly xmlFileId: string | null }): Promise<boolean> =>
+  invoice.source !== 'SDI' && invoice.xmlFileId !== null && (await contradicted(db, [invoice.companyId])).has(invoice.id)

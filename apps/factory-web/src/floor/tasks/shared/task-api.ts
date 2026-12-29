@@ -93,6 +93,8 @@ export function taskProblemOf(error: unknown): TaskProblem {
       const warnings = overrideWarningsOf(error)
       const passable = warnings ? { warnings } : {}
       if (refusal) return { kind: 'refused', ...refusal, ...(others.length > 0 ? { others } : {}), ...passable }
+      // Who made the garments never checks them; `alone`: nobody else in the company could, and the office may switch it on for them.
+      if (path === 'maker') return { kind: 'refused', code: error.issues.some((issue) => issuePath(issue) === 'alone') ? 'MADE_IT_ALONE' : 'MADE_IT', message: first ? issueSaid(first) : '', fix: null, ...passable }
       return { kind: 'conflict', message: first ? issueSaid(first) || null : null, ...passable }
     }
     case 'invalid':

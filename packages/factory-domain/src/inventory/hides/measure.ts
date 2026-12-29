@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import { QUANTITY_SCALE } from '../../product/units/units'
@@ -85,15 +86,15 @@ export function measureRefusal(hide: { readonly code: string; readonly state: st
       return null
     case 'PARTLY_CUT':
     case 'REMNANT':
-      return `Hide ${hide.code} was cut already: only a whole hide is measured against the tannery's area.`
+      return said(`Hide ${hide.code} was cut already: only a whole hide is measured against the tannery's area.`, `La pelle ${hide.code} è già stata tagliata: con l’area della conceria si confronta solo una pelle intera.`)
     case 'CONSUMED':
-      return `Hide ${hide.code} is used up: there is nothing left to measure.`
+      return said(`Hide ${hide.code} is used up: there is nothing left to measure.`, `La pelle ${hide.code} è finita: non c’è più niente da misurare.`)
     case 'SCRAPPED':
-      return `Hide ${hide.code} was scrapped: it is not measured any more.`
+      return said(`Hide ${hide.code} was scrapped: it is not measured any more.`, `La pelle ${hide.code} è stata scartata: non si misura più.`)
     case 'RETURNED':
-      return `Hide ${hide.code} went back to the supplier: it is not measured any more.`
+      return said(`Hide ${hide.code} went back to the supplier: it is not measured any more.`, `La pelle ${hide.code} è tornata al fornitore: non si misura più.`)
     default:
-      return `Hide ${hide.code} is ${hide.state}: it is not measured.`
+      return said(`Hide ${hide.code} is ${hide.state}: it is not measured.`, `La pelle ${hide.code} non si può misurare adesso.`)
   }
 }
 

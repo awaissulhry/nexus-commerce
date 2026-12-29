@@ -11,10 +11,11 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { useSizeCopy } from '../../../../../lib/order-draft/view/RowWindows'
 import { useFlowWords } from '../../record/flow-words'
 import { currencyMarkOf } from '../../record/lines-charge'
-import { cellsOf, colourNowOf, coloursOf, groupOf, kindNowOf, offeredSizesOf, onlySizeOf, sameProductAs, shapeOf, sizesTextOf, type LineAsk, type LineFacts, type LinesEntry } from '../model'
+import { cellsOf, colourNowOf, coloursOf, groupOf, kindNowOf, offeredSizesOf, onlySizeOf, priceOf, sameProductAs, shapeOf, sizesTextOf, type LineAsk, type LineFacts, type LinesEntry } from '../model'
 import type { ConfirmLinesActions } from '../use-lines'
 import type { ConfirmWhy, LineWhy } from '../why'
 import { sized } from '../../../../../lib/size'
+import { paidWithVat } from '../../../../../lib/lines-grid/vat-on-top'
 import './confirm-lines.css'
 
 /** A line with what the window says of it beside its fields. */
@@ -35,6 +36,10 @@ export interface ConfirmLineView {
   readonly choices: string | null
   /** The price it has now, written; the price right only. */
   readonly priceNow: string | null
+  /** The same as a plain number, without VAT. */
+  readonly priceNet?: string | null
+  /** The same as a person types it: it stands in the empty field. */
+  readonly priceTyped?: string | null
   /** What becomes of the size it was asked in, while nothing else is typed or picked. */
   readonly sizeHint?: string | null
   /** The host's own act on this line ("Refuse…"), at the end of its head. */
@@ -60,6 +65,8 @@ export interface ConfirmLinesModel {
   readonly seesPrices: boolean
   /** The order's currency (its mark stands before the price). */
   readonly currency: string
+  /** A private customer: the VAT (percent) they pay on top of each price here. */
+  readonly vatOnTop?: string | null
   readonly why: readonly LineWhy[]
 }
 
@@ -109,9 +116,11 @@ function ConfirmLine({ line, model, actions }: { readonly line: ConfirmLineView;
   const offered = offeredSizesOf(entry, colour, facts)
   const guess = ask.close[0] ?? null
 
+  const paid = paidWithVat(entry.unitPrice.trim() === '' ? line.priceNet : priceOf(entry.unitPrice), model.vatOnTop, model.currency, locale)
+  const priceHint = line.priceNow ? f('cr.priceNow', { price: line.priceNow }) : f(isNew ? 'cr.priceHintNew' : 'cr.priceHint')
   const price = model.seesPrices ? (
-    <Field label={f('cr.price')} hint={line.priceNow ? f('cr.priceNow', { price: line.priceNow }) : f(isNew ? 'cr.priceHintNew' : 'cr.priceHint')}>
-      <Input value={entry.unitPrice} inputMode="decimal" maxLength={20} prefix={currencyMarkOf(model.currency, locale)} className="fw-money-input" onChange={(event) => actions?.onEntry(ask, { unitPrice: event.target.value })} />
+    <Field label={f('cr.price')} hint={model.vatOnTop ? `${priceHint} ${paid ? f('cr.priceVat', { price: paid }) : f('cr.priceNoVat')}` : priceHint}>
+      <Input value={entry.unitPrice} inputMode="decimal" maxLength={20} placeholder={line.priceTyped ?? undefined} prefix={currencyMarkOf(model.currency, locale)} className="fw-money-input" onChange={(event) => actions?.onEntry(ask, { unitPrice: event.target.value })} />
     </Field>
   ) : null
   const pieces = (

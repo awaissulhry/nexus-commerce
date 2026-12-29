@@ -1,5 +1,5 @@
 import type { MachineStatus as DbMachineStatus, MaintenanceJobType, MaintenancePriority, Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PLANT_JOBS_MANAGE, PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_SIGN_SAFE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import {
@@ -21,6 +21,7 @@ import {
   type MachineStatus,
   type Priority,
 } from '@nexus/factory-domain/plant/rules'
+import { cancelledJobReason, retiredByJobReason } from '@nexus/factory-domain/plant/said'
 import { closeFacts, handBackProblems, minutesSpentOf, workDoneOf, type HandBackAction } from '@nexus/factory-domain/plant/jobs/close'
 import { depthRefusal } from '@nexus/factory-domain/plant/requests/refusals'
 import { REPAIR_JOB_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
@@ -31,6 +32,7 @@ import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/wh
 import { assertMay, assertMayWrite, assertVersion, bodyIssue, byOf, contextOf, may, officeOf, problemsError, refused, scopeOf, type PlantContext } from '../access'
 import { assignedEvent, checkAssignee, makeJobInCommand, type Assignee } from '../making'
 import { mediaOf } from '../requests/files'
+import { machineWordsFor } from '../said'
 import { JOB_COLUMNS, jobViews, lockJob, lockMachine, locksOf, machineCard, machineViews, moveMachine, ownershipOf, readJob, readMachine, readRequest, REQUEST_COLUMNS, requestViews, type JobRow, type MachineRow } from '../store'
 
 /**
@@ -166,7 +168,7 @@ export async function jobRecord(caller: CommandCaller, jobId: string) {
       canManage: context.audience === 'office' && isOpenJob(row.status) && may(context, PLANT_JOBS_MANAGE, row),
       canWork: isOpenJob(row.status) && may(context, PLANT_JOBS_WORK, row) && (context.audience === 'office' || ownershipOf(row, context) !== 'OTHER'),
       lock: lockRow
-        ? { request: (await requestViews(client, [lockRow], context, now, { record: true }))[0]!, since: lockRow.reportedAt.toISOString(), reason: machine?.statusReason ?? null, canSignSafe: may(context, PLANT_SIGN_SAFE, row) }
+        ? { request: (await requestViews(client, [lockRow], context, now, { record: true }))[0]!, since: lockRow.reportedAt.toISOString(), reason: machine?.statusReason ? (await machineWordsFor(client, context))(machine.statusReason) : null, canSignSafe: may(context, PLANT_SIGN_SAFE, row) }
         : null,
       files: await mediaOf(client, 'MaintenanceJob', row.id),
       requestFiles,
@@ -226,7 +228,7 @@ export async function createJob(caller: CommandCaller, body: CreateBody, idempot
   const { result, replayed } = await command(caller, { name: 'plant.createJob', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const machine = (await lockMachine(tx, context, known.id))!
-    if (machine.status === 'RETIRED') throw new ConflictError(`Machine ${machine.assetNumber} is retired: it takes no more jobs.`)
+    if (machine.status === 'RETIRED') throw new ConflictError(`Machine ${machine.assetNumber} is retired: it takes no more jobs.`, `La macchina ${machine.assetNumber} è dismessa: non prende altri lavori.`)
     if (body.symptomId) {
       const symptom = await tx.machineSymptom.findUnique({ where: { id: body.symptomId }, select: { classId: true, active: true } })
       if (!symptom || !symptom.active) throw bodyIssue('symptomId', 'Not an active symptom of the group.')
@@ -281,7 +283,7 @@ export async function updateJob(caller: CommandCaller, jobId: string, body: Upda
     const machine = (await lockMachine(tx, context, known.machineId))!
     const job = (await lockJob(tx, jobId))!
     assertVersion('job', job.version, body.version)
-    if (!isOpenJob(job.status)) throw new ConflictError(`Job ${job.number} is ${job.status === 'CLOSED' ? 'closed' : 'cancelled'}: it never changes.`)
+    if (!isOpenJob(job.status)) throw new ConflictError(`Job ${job.number} is ${job.status === 'CLOSED' ? 'closed' : 'cancelled'}: it never changes.`, `Il lavoro ${job.number} è ${job.status === 'CLOSED' ? 'chiuso' : 'annullato'}: non cambia più.`)
     const data: Prisma.MaintenanceJobUncheckedUpdateInput = { version: { increment: 1 }, updatedAt: now }
     const fields: string[] = []
     if (body.type !== undefined && body.type !== job.type) (data.type = body.type as MaintenanceJobType), fields.push('type')
@@ -326,8 +328,8 @@ export async function assignJobs(caller: CommandCaller, body: { readonly jobs: r
   const known = await caller.withClient((client) => client.maintenanceJob.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, siteId: true, machineId: true } }))
   body.jobs.forEach((entry, index) => {
     const job = known.find((row) => row.id === entry.id)
-    if (!job || !may(context, PLANT_VIEW, job)) throw new ValidationError('A job named is not there.', [{ path: `body/jobs/${index}`, message: 'Job not found.' }])
-    if (!may(context, PLANT_JOBS_MANAGE, job)) throw new ValidationError('A job named is of a site you do not plan.', [{ path: `body/jobs/${index}`, message: 'Assigned only by a role that plans its jobs.' }])
+    if (!job || !may(context, PLANT_VIEW, job)) throw new ValidationError('A job named is not there.', [{ path: `body/jobs/${index}`, ...inWords('Job not found.', 'Lavoro non trovato.') }], 'Uno dei lavori indicati non c’è.')
+    if (!may(context, PLANT_JOBS_MANAGE, job)) throw new ValidationError('A job named is of a site you do not plan.', [{ path: `body/jobs/${index}`, ...inWords('Assigned only by a role that plans its jobs.', 'Lo assegna solo chi pianifica i suoi lavori.') }], 'Uno dei lavori indicati è di uno stabilimento che non pianifichi tu.')
   })
   const { result, replayed } = await command(caller, { name: 'plant.assignJobs', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
@@ -340,7 +342,7 @@ export async function assignJobs(caller: CommandCaller, body: { readonly jobs: r
     for (const [index, entry] of body.jobs.entries()) {
       const job = locked.get(entry.id)!
       const at = (message: string) => new ValidationError(message, [{ path: `body/jobs/${index}`, message }])
-      if (job.version !== entry.version) throw new ConflictError(`Job ${job.number} changed since you read it (version ${job.version}, not ${entry.version}): read it again.`)
+      if (job.version !== entry.version) throw new ConflictError(`Job ${job.number} changed since you read it (version ${job.version}, not ${entry.version}): read it again.`, `Il lavoro ${job.number} è cambiato da quando lo hai letto (versione ${job.version}, non ${entry.version}): rileggilo.`)
       if (!isOpenJob(job.status)) throw at(`Job ${job.number} is ${job.status === 'CLOSED' ? 'closed' : 'cancelled'}.`)
       const next = await checkAssignee(tx, context.tenantId, machines.get(job.machineId)!, body, now)
       answers.push(job.id)
@@ -417,7 +419,7 @@ export async function moveJobInCommand(tools: CommandTools, context: PlantContex
   const otherStarted = move === 'cancel' ? await tx.maintenanceJob.count({ where: { machineId: machine.id, id: { not: job.id }, status: { in: [...STARTED_JOB_STATUSES] } } }) : 0
   const to = statusAfterJobMove({ move, status: machine.status as MachineStatus, machineAfter, floor: context.audience === 'floor', otherStartedJob: otherStarted > 0 })
   if (to) {
-    const reason = to === 'DO_NOT_USE' ? handBackReason(job.number, machineAfter ?? 'DO_NOT_USE', workDone ?? job.workDone ?? '') : to === 'RETIRED' ? `Retired: handed back as retired (job ${job.number}).` : to === 'DOWN' ? `Down: job ${job.number} was cancelled before the machine was handed back.` : null
+    const reason = to === 'DO_NOT_USE' ? handBackReason(job.number, machineAfter ?? 'DO_NOT_USE', workDone ?? job.workDone ?? '') : to === 'RETIRED' ? retiredByJobReason(job.number) : to === 'DOWN' ? cancelledJobReason(job.number) : null
     await moveMachine(tools, machine, to, { reason, cause: 'JOB', recordType: 'MaintenanceJob', recordId: job.id, by: byOf(context) })
   }
   const scope = { companyId: job.companyId, siteId: job.siteId }

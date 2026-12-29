@@ -127,9 +127,8 @@ function DesignPage({ page, customerCode }: { page: PrintSheetViewModel['pages']
       {page.failed ? <span className="fw-psheet-wait">{t('sheet.pageFailed')}</span> : null}
       <span className="fw-psheet-foot">
         <span>
-          {page.measurements ? `${customerCode} · ${page.label} · ` : ''}
-          {page.styleCode} · {page.workOrderNumber}
-          {page.measurements ? ` · ${t('sheet.measurementPage')}` : ''}
+          {/* A long foot is cut at its end: what finds the work stands first. */}
+          {page.measurements ? [page.workOrderNumber, page.styleCode, page.label, customerCode, t('sheet.measurementPage')].join(' · ') : `${page.styleCode} · ${page.workOrderNumber}`}
         </span>
         {page.mark ? <b>{t('sheet.mark', { n: page.mark.printNo, day: formatDate(page.mark.at, { locale }) })}</b> : null}
       </span>

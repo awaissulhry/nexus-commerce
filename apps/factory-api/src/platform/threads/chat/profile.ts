@@ -117,7 +117,9 @@ async function messageCountOf(reader: ChatReader, threadId: string | null): Prom
          AND m."authorKind" <> 'SYSTEM'
          AND (${portal}::boolean = false OR m."audience" = 'PARTNER')
          AND (${held}::boolean = false OR m."audience" = 'OFFICE') -- the designer's wall
-         AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${reader.userId}::uuid)`
+         AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${reader.userId}::uuid)
+         -- a mail of theirs that the office took out again is not on their page at all (./deleted.ts noTakenOutMail)
+         AND NOT (${portal}::boolean AND m."direction" = 'INBOUND' AND m."channel" = 'EMAIL' AND EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m."id"))`
   })
   return rows[0]?.n ?? 0
 }

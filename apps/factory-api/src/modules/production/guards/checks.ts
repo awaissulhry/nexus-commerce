@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
   componentDecision,
@@ -82,7 +83,7 @@ export async function guardReport(tx: CommandTx, work: GuardWork): Promise<Guard
   if (held && work.override) {
     // The team leader signed outside the command: still an active worker of the site now.
     const lead = await tx.worker.findUnique({ where: { id: work.override.leadWorkerId }, select: { status: true, siteId: true } })
-    if (!lead || lead.status !== 'ACTIVE' || lead.siteId !== work.workOrder.siteId) refuse({ code: 'OVERRIDE_NOT_LEAD', message: 'This person may not override floor checks.', fix: 'Ask a team leader of this site to sign.', final: true })
+    if (!lead || lead.status !== 'ACTIVE' || lead.siteId !== work.workOrder.siteId) refuse({ code: 'OVERRIDE_NOT_LEAD', ...inWords('This person may not override floor checks.', 'Questa persona non può superare i controlli del reparto.'), fix: 'Ask a team leader of this site to sign.', final: true })
   }
 
   const garments = garmentsGoingOn(work.counts)

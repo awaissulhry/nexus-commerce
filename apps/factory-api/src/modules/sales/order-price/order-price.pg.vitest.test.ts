@@ -845,6 +845,41 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await inTenant(h, world, async (client) => pricesToldOf(client, await confirmed(quiet)))).toBe('NOW')
   })
 
+  it('a private customer: their yes to a price without VAT is a yes to the order that stands with it; a price lowered on the draft holds no invoice', async () => {
+    const mode = await one<{ mode: string }>('SELECT "taxMode"::text AS mode FROM "PartyTaxIdentity" WHERE "partyId" = $1 LIMIT 1', [world.p1])
+    await force(`UPDATE "PartyTaxIdentity" SET "taxMode" = 'IT_B2C' WHERE "partyId" = $1`, [world.p1])
+    try {
+      const order = await sentOrder('Made-up suit for a private rider')
+      await setPrice(order, '450')
+      const [ask] = await asksOn(order.id)
+      // On the request the question says the price without VAT, and so it was answered.
+      expect(JSON.stringify(await as(buyer, 'GET', `/portal/approvals/${ask!.id}`))).toContain('In tutto, senza IVA')
+      await answer(ask!.id, 'APPROVED')
+      const { version } = await one<{ version: number }>('SELECT version FROM "PortalOrderRequest" WHERE id = $1', [order.id])
+      const look = await as(owner, 'POST', `/sales/order-requests/${order.id}/confirm/look`, { version, as: 'ORDER', promiseDate: '2099-03-01', map: [{ lineId: order.lineId, into: [{ styleId: G.style, colourwayId: G.black }] }] })
+      expect(look.prices.lines).toEqual([expect.objectContaining({ from: 'HAND', price: '549', seen: true })])
+      const orderId = await confirmed(order)
+      const lines = await linesNow(orderId)
+      expect(lines.map((line) => Number(line.price))).toEqual([549])
+      expect(await as(sales, 'GET', `${priceUrl('ORDER', orderId)}/state`)).toMatchObject({ state: 'YES' })
+      expect(await holdsOf(lines.map((line) => line.id))).toEqual({})
+      expect(await inTenant(h, world, (client) => pricesToldOf(client, orderId))).toBeNull()
+      // The question they answered reads on the order's page as the order stands: with VAT, and it says so.
+      const page = JSON.stringify(await as(buyer, 'GET', `/portal/approvals/${ask!.id}`))
+      expect(page).toContain('In tutto, IVA inclusa')
+      expect(page).toContain('549')
+      // Nobody was asked, the price went down on the draft: nothing went up on the order.
+      const lowered = await sentOrder('Made-up suit, a lower price')
+      await setPrice(lowered, '500', false)
+      await setPrice(lowered, '450', false)
+      const lower = await linesNow(await confirmed(lowered))
+      expect(lower.map((line) => Number(line.price))).toEqual([549])
+      expect(await holdsOf(lower.map((line) => line.id))).toEqual({})
+    } finally {
+      await force(`UPDATE "PartyTaxIdentity" SET "taxMode" = $2::"PartyTaxMode" WHERE "partyId" = $1`, [world.p1, mode.mode])
+    }
+  })
+
   it('a price of the list is one answer everywhere: the card, who sets prices, the Confirm window before the press, the order, the customer’s news', async () => {
     const order = await sentOrder('Made-up jackets, a product with no colour picked')
     // The product stands on the line, its colour does not; the product is not in the customer's catalogue (its papers are not released).

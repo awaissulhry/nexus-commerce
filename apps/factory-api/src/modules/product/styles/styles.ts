@@ -79,6 +79,8 @@ import {
   withRefs,
   typeNameOf,
 } from './store'
+import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
+import { saidWhileAlone } from '../../../platform/approvals/alone'
 
 /**
  * Styles (plan A1 §2.4 B; A2 SCR-040 "Styles", SCR-041 "Style › Overview & variants"; features PRD-001, PRD-002,
@@ -348,7 +350,8 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
   if (colourways.length > 0) {
     await tx.colourway.createMany({ data: colourways.map((colourway) => ({ id: newId(), styleId: id, ...colourway, createdAt: now, updatedAt: now, createdById })) })
   }
-  tools.audit({ recordType: 'Style', recordId: id, companyId, after: { ...style, status: 'DRAFT', productTypeProfileId: typeId, colourways: colourways.map((colourway) => ({ ...colourway })) } })
+  const said = tools.context.audience === 'office' && style.protectionSaid && style.ppeCategory === 'NOT_PPE' ? await saidWhileAlone(tools.tx, { companyId, personId: tools.context.actorId, permission: QUALITY_INSPECTIONS_RECORD }) : {}
+  tools.audit({ recordType: 'Style', recordId: id, companyId, after: { ...said, ...style, status: 'DRAFT', productTypeProfileId: typeId, colourways: colourways.map((colourway) => ({ ...colourway })) } })
   tools.emit({ type: 'style.created', subject: id, companyId, payload: { styleId: id, code: style.code } })
   if (body.generateSkus) {
     const rows = await tx.colourway.findMany({ where: { styleId: id }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
@@ -452,7 +455,10 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       // A product of one brand is never for every customer: the tick goes with the label (style-texts/private-label).
       await tx.style.update({ where: { id: styleId }, data: { ...columnsOf(after), ...(changed.includes('brandPartyId') && next.brandPartyId !== null ? { forEveryCustomer: false } : {}) }, select: { id: true } })
       if (after.nameI18n === null) await clearStyleNames(tx, styleId)
-      tools.audit({ recordType: 'Style', recordId: styleId, companyId: row.companyId, before, after }) // owr-s4-eb: the kit adds `overridden`
+      // "It does not protect" lets who is alone check their own work: said so.
+      const no = next.protectionSaid && next.ppeCategory === 'NOT_PPE' && (changed.includes('protectionSaid') || changed.includes('ppeCategory'))
+      const said = no && context.audience === 'office' ? await saidWhileAlone(tx, { companyId: row.companyId, personId: context.actorId, permission: QUALITY_INSPECTIONS_RECORD }) : {}
+      tools.audit({ recordType: 'Style', recordId: styleId, companyId: row.companyId, before, after: { ...after, ...said } }) // owr-s4-eb: the kit adds `overridden`
       if (changed.length > 0) tools.emit({ type: 'style.updated', subject: styleId, companyId: row.companyId, payload: { styleId, code: next.code, fields: [...changed] } })
 
       if (changed.includes('sizes')) {

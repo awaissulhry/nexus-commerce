@@ -46,6 +46,8 @@ import { defaultPlaceFor } from '../../inventory/locations-depth/defaults'
 // B-PR-21: a work order leaves ON_HOLD only when no hold names it any more (quality's and the plain production holds).
 import { afterHoldEnds } from '@nexus/factory-domain/production/holds/rules'
 import { lockWorkOrderRow, standingHoldsOf } from '../../production/holds/standing'
+import { aloneSays, isAloneFor, othersIfJoined } from '../../../platform/approvals/alone'
+import { madeAlone, madeAloneSays, type MadeSays } from '../final/alone'
 
 /**
  * Quality holds: place, change, release, close (B-W2a-26; QHS-074, MES-008; design quality.holds qh-place, qh-release,
@@ -462,14 +464,17 @@ async function heldWorkOrders(db: Reader, hold: Pick<HoldRow, 'subjectType' | 's
 }
 
 /** What must be true to release the hold, for this office person (the GateExplainer of qh-release). */
-export async function releaseChecksFor(db: Reader, hold: HoldRow, releaser: { readonly userId: string }, notMakerStatement: boolean): Promise<ReleaseCheck[]> {
+export async function releaseChecksFor(db: Reader, hold: HoldRow, releaser: { readonly userId: string }, notMakerStatement: boolean): Promise<{ readonly checks: ReleaseCheck[]; /** Their own work or their own hold stops them no more: they are alone, and nothing of it protects. */ readonly alone: boolean }> {
   const identity = await identityOf(db, { userId: releaser.userId, workerId: null })
   const placedByReleaser = hold.placedById !== null ? identity.userIds.has(hold.placedById) : hold.placedByWorkerId !== null && identity.workerIds.has(hold.placedByWorkerId)
   let madeBy: string[] | null = null
   let makersUnnamed = false
+  let orderIds: string[] = []
   if (GARMENT_SUBJECTS.includes(hold.subjectType as HoldSubjectType)) {
     madeBy = []
-    for (const order of await heldWorkOrders(db, hold)) {
+    const orders = await heldWorkOrders(db, hold)
+    orderIds = orders.map((order) => order.id)
+    for (const order of orders) {
       const makers = await makersOf(db, order.id)
       if (madeAny(identity, makers)) madeBy.push(order.number)
       makersUnnamed ||= makers.unnamed
@@ -489,9 +494,41 @@ export async function releaseChecksFor(db: Reader, hold: HoldRow, releaser: { re
     }
   }
   // B-W2b-17: the company's rule may let the person who placed it release it (QualitySettings.placerMayRelease).
-  const placerMayRelease = placedByReleaser ? (await placerMayReleaseOf(db, hold.companyId)).placerMayRelease : false
-  return releaseChecks({ status: hold.status as 'ACTIVE' | 'RELEASED' | 'CLOSED', subjectType: hold.subjectType as HoldSubjectType, placedByReleaser, madeBy, makersUnnamed, notMakerStatement, crViOpen, reinspectionOpen, placerMayRelease })
+  const ruled = placedByReleaser ? (await placerMayReleaseOf(db, hold.companyId)).placerMayRelease : false
+  // Alone in the company (quality/final/alone): their own work, and a hold they placed themselves. Never on what protects its rider.
+  const own = (placedByReleaser && !ruled) || (madeBy ?? []).length > 0 || (makersUnnamed && !notMakerStatement)
+  const alone = own && (orderIds.length > 0 ? await madeAlone(db, { identity, workOrderIds: orderIds, permission: QUALITY_HOLDS_RELEASE }) : await lotsAlone(db, hold, releaser.userId))
+  const placerMayRelease = ruled || alone
+  const facts = { status: hold.status as 'ACTIVE' | 'RELEASED' | 'CLOSED', subjectType: hold.subjectType as HoldSubjectType, placedByReleaser, madeBy, makersUnnamed, notMakerStatement, crViOpen, reinspectionOpen, placerMayRelease }
+  return { checks: releaseChecks({ ...facts, alone }), alone }
 }
+
+/**
+ * What the hold's page says to who is stopped by their own hold or their own work: SWITCH, the company's switch would let
+ * them; PROTECTS, they are alone, but something of it protects its rider: then a second person always does it; or null.
+ */
+export async function holdAloneSays(db: Reader, context: OfficeContext, hold: HoldRow, checks: readonly ReleaseCheck[]): Promise<MadeSays> {
+  if (!checks.some((check) => !check.ok && (check.key === 'NOT_PLACER' || check.key === 'NOT_MAKER'))) return null
+  if (hold.status !== 'ACTIVE' || !can(actorOf(context), QUALITY_HOLDS_RELEASE, { companyId: hold.companyId, siteId: hold.siteId })) return null
+  const asked = { companyId: hold.companyId, permission: QUALITY_HOLDS_RELEASE } as const
+  if (GARMENT_SUBJECTS.includes(hold.subjectType as HoldSubjectType)) {
+    const says = await Promise.all((await heldWorkOrders(db, hold)).map((order) => madeAloneSays(db, context, { ...asked, workOrderId: order.id })))
+    if (says.length === 0 || says.includes(null)) return null
+    return says.includes('PROTECTS') ? 'PROTECTS' : says.every((entry) => entry === 'SWITCH') ? 'SWITCH' : null
+  }
+  if (!(await lotsProtect(db, hold))) return aloneSays(db, context, asked)
+  const lots = hold.subjectType === 'Lot' || hold.subjectType === 'Hide'
+  return lots && !(await othersIfJoined(db, { ...asked, personId: context.actorId })) ? 'PROTECTS' : null
+}
+
+/** A lot or hide it holds is a part that protects (or it holds something else: the strict side). The database asks the same at the release. */
+async function lotsProtect(db: Reader, hold: Pick<HoldRow, 'id'>): Promise<boolean> {
+  const [row] = await db.$queryRaw<{ protects: boolean }[]>`SELECT "factory_held_protects"("tenantId", "subjectType"::text, "subjectIds") AS "protects" FROM "QualityHold" WHERE "id" = ${hold.id}::uuid`
+  return row?.protects !== false
+}
+
+const lotsAlone = async (db: Reader, hold: HoldRow, personId: string): Promise<boolean> =>
+  !(await lotsProtect(db, hold)) && (await isAloneFor(db, { companyId: hold.companyId, personId, permission: QUALITY_HOLDS_RELEASE }))
 
 /** A release refused by its checks: a 409 with `release/<CHECK>` and its words. */
 export class ReleaseRefusedError extends ConflictError {
@@ -521,7 +558,7 @@ export async function releaseHold(caller: CommandCaller, holdId: string, body: R
   const { result } = await command(caller, { name: 'quality.releaseHold', idempotencyKey, input: { holdId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockActiveHold(tools, row.id, body.version)
-    const checks = await releaseChecksFor(tx, current, { userId: context.actorId }, body.notMakerStatement === true)
+    const { checks, alone } = await releaseChecksFor(tx, current, { userId: context.actorId }, body.notMakerStatement === true)
     // owr-ov-d2 (BLOCKS D10): the re-inspection not yet signed is a warning (409 override/HOLD_REINSPECTION_OPEN until the
     // releaser says why: the defects sorted out by hand); every other check refuses as before.
     const split = holdReleaseStops(checks)
@@ -533,10 +570,10 @@ export async function releaseHold(caller: CommandCaller, holdId: string, body: R
       .digest('hex')
     const after = await tx.qualityHold.update({
       where: { id: current.id },
-      data: { status: 'RELEASED', releasedAt: now, releasedById: context.actorId, releaseNote: note, releaseSignatureSha256: signature, notMakerStatement: body.notMakerStatement === true, version: { increment: 1 }, updatedAt: now },
+      data: { status: 'RELEASED', releasedAt: now, releasedById: context.actorId, releaseNote: note, releaseSignatureSha256: signature, notMakerStatement: body.notMakerStatement === true, saidAlone: alone, version: { increment: 1 }, updatedAt: now },
       select: HOLD_COLUMNS,
     })
-    tools.audit({ recordType: 'QualityHold', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'ACTIVE' }, after: { status: 'RELEASED', releaseSignatureSha256: signature, checks: checks.map((check) => check.words) }, ...(note ? { reason: note } : {}) })
+    tools.audit({ recordType: 'QualityHold', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'ACTIVE' }, after: { status: 'RELEASED', ...(alone ? { alone: true } : {}), releaseSignatureSha256: signature, checks: checks.map((check) => check.words) }, ...(note ? { reason: note } : {}) })
     const lifted = await liftWorkOrders(tools, after, note ?? 'Hold released.')
     tools.emit({ type: 'quality.hold_released', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { holdId: current.id, partyIds: await holdPartyIds(tx, current) /* B-PR-09 */, subjectType: current.subjectType as HoldSubjectType, subjectIds: [...current.subjectIds], workOrdersLifted: lifted.map((entry) => entry.id) } })
     return { hold: await detailOf(tx, after, now), workOrdersLifted: lifted.map((entry) => ({ id: entry.id, number: entry.number, to: entry.to })), checks }

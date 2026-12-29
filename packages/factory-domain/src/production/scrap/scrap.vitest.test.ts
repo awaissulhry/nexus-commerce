@@ -76,6 +76,6 @@ describe('replacing scrapped garments (MES-130)', () => {
     expect(recutDoneRefusal(base)).toBeNull()
     expect(recutDoneRefusal({ ...base, entryAfterRequest: false })?.code).toBe('CUT_BEFORE_REQUEST')
     expect(recutDoneRefusal({ ...base, entryUsedByOther: true })?.code).toBe('CUT_USED')
-    expect(recutDoneRefusal({ ...base, quantity: 3 })).toEqual({ code: 'CUT_TOO_FEW', message: 'That cut log entry cut 2 of BLK 50 (sleeve); this recut asks 3.' })
+    expect(recutDoneRefusal({ ...base, quantity: 3 })).toMatchObject({ code: 'CUT_TOO_FEW', message: 'That cut log entry cut 2 of BLK 50 (sleeve); this recut asks 3.' })
   })
 })

@@ -49,7 +49,10 @@ describe('F-OL-04: Order facts\' small windows and the requested date — the am
     const address = { id: 'a1', kinds: ['SHIP_TO'], name: 'Magazzino Esempio', line1: 'Via Prova 1', postalCode: '00100', city: 'Roma', country: 'IT', status: 'ACTIVE', isDefaultShipTo: false, approval: null }
     const read0 = render(createElement(ShipToDialog, { order: production, model: { ...sales, dialog: { kind: 'shipTo' }, split: { addresses: { value: [address], problem: null }, refusals: [], made: null } } }), 'en')
     expect(textOf(read0)).toContain('Magazzino Esempio · Via Prova 1 · 00100 Roma')
-    expect(read0).toContain('aria-description="Pick an address"')
+    // The only one stands chosen: the button waits for nothing.
+    expect(read0).not.toContain('aria-description="Pick an address"')
+    const two = render(createElement(ShipToDialog, { order: production, model: { ...sales, dialog: { kind: 'shipTo' }, split: { addresses: { value: [address, { ...address, id: 'a2', line1: 'Via Prova 2' }], problem: null }, refusals: [], made: null } } }), 'en')
+    expect(two).toContain('aria-description="Pick an address"')
   })
 
   it('the sources: the amendment with no lines for the PO and the address; the doors open the windows', () => {

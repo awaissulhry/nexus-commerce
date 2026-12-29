@@ -48,11 +48,11 @@ export interface CauseDraft extends Omit<WordsDraft, 'icon' | 'colour'> {
 export function causeDraftProblems(draft: CauseDraft, creating: boolean): Issue[] {
   const problems: Issue[] = []
   if (creating) {
-    if (draft.code === undefined || !CAUSE_CODE.test(draft.code)) problems.push({ path: 'code', ...inWords('A code is 2 to 40 upper-case letters, digits, hyphens and underscores, starting with a letter (SEW-ERROR).', 'Un codice è di 2-40 maiuscole, cifre, trattini e trattini bassi, e inizia con una lettera (SEW-ERROR).') })
-    if (draft.process === undefined || !isCauseProcess(draft.process)) problems.push({ path: 'process', ...inWords('Say which process answers for it: material, supplier, cutting, sewing, finishing, handling, design or measurement.', 'Indica da quale processo viene: materiale, fornitore, taglio, cucitura, finitura, movimentazione, progetto o misura.') })
+    if (draft.code === undefined || !CAUSE_CODE.test(draft.code)) problems.push({ path: 'code', ...inWords('A code is 2 to 40 upper-case letters, digits, hyphens and underscores, starting with a letter (SEW-ERROR).', 'Un codice ha da 2 a 40 lettere maiuscole, cifre, trattini e trattini bassi, e inizia con una lettera (SEW-ERROR).') })
+    if (draft.process === undefined || !isCauseProcess(draft.process)) problems.push({ path: 'process', ...inWords('Say which process answers for it: material, supplier, cutting, sewing, finishing, handling, design or measurement.', 'Indica quale processo ne risponde: materiale, fornitore, taglio, cucitura, finitura, movimentazione, disegno o misure.') })
   } else {
     for (const field of ['code', 'process'] as const) {
-      if (draft[field] !== undefined) problems.push({ path: field, ...inWords('The code and its process never change (records and reports keep them): retire it and add another.', 'Il codice e il suo processo non cambiano mai (restano su documenti e rapporti): ritiralo e aggiungine un altro.') })
+      if (draft[field] !== undefined) problems.push({ path: field, ...inWords('The code and its process never change (records and reports keep them): retire it and add another.', 'Il codice e il suo processo non cambiano mai (registrazioni e rapporti li conservano): ritiralo e aggiungine un altro.') })
     }
   }
   problems.push(...wordsProblems(draft, 'cause'))
@@ -60,7 +60,7 @@ export function causeDraftProblems(draft: CauseDraft, creating: boolean): Issue[
     if (draft.labelIt === undefined) problems.push({ path: 'labelIt', ...inWords('Name the cause in Italian.', 'Scrivi il nome della causa in italiano.') })
     if (draft.labelEn === undefined) problems.push({ path: 'labelEn', ...inWords('Name the cause in English.', 'Scrivi il nome della causa in inglese.') })
   }
-  if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1_000_000)) problems.push({ path: 'sortOrder', ...inWords('A whole number from 0.', 'Un numero intero da 0.') })
+  if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1_000_000)) problems.push({ path: 'sortOrder', ...inWords('A whole number from 0.', 'Un numero intero, da 0 in su.') })
   return problems
 }
 

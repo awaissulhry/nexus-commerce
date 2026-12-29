@@ -327,8 +327,8 @@ export function foundIn(groups: readonly CustomerGroup[], q: string): CustomerGr
 }
 
 /** The ticked orders of ONE customer for the window "Pack…". */
-export const packOrdersOf = (orders: readonly ReadyOrder[], orderIds: readonly string[]): { readonly id: string; readonly number: string; readonly lines: { workOrderSizeId: string; quantity: number }[] }[] =>
-  orderIds.flatMap((id) => orders.filter((order) => order.salesOrderId === id)).slice(0, MAX_ORDERS).map((order) => ({ id: order.salesOrderId, number: order.number, lines: [...linesOf(order.cells)] }))
+export const packOrdersOf = (orders: readonly ReadyOrder[], orderIds: readonly string[]): { readonly id: string; readonly number: string; readonly partyId: string; readonly lines: { workOrderSizeId: string; quantity: number }[] }[] =>
+  orderIds.flatMap((id) => orders.filter((order) => order.salesOrderId === id)).slice(0, MAX_ORDERS).map((order) => ({ id: order.salesOrderId, number: order.number, partyId: order.partyId, lines: [...linesOf(order.cells)] }))
 
 /** A customer who has something to send. */
 export interface HasGoods {

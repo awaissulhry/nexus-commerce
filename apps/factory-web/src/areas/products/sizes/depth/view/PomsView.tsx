@@ -204,10 +204,10 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
     return [
       { colId: 'code', headerName: t('poms.col.code'), field: 'code', minWidth: 170, flex: 1, pinned: 'left', cellRenderer: CodeCell, ...plain, sortable: true },
       { colId: 'name', headerName: t('poms.col.name'), field: 'name', minWidth: 200, flex: 1.4, cellRenderer: NameCell, ...plain },
-      // The value names the picture too: a picture added to a row redraws its cell.
-      { colId: 'howTo', headerName: t('poms.col.howTo'), minWidth: 260, flex: 2, autoHeight: true, valueGetter: (params) => `${params.data?.howTo ?? ''}${params.data?.hasPicture ? ' ·' : ''}`, cellRenderer: HowToCell, ...plain },
       { colId: 'uom', headerName: t('poms.col.uom'), field: 'uom', minWidth: 96, maxWidth: 120, cellRenderer: UnitCell, ...plain },
       { colId: 'tolerance', headerName: t('poms.col.tolerance'), field: 'defaultTolerance', minWidth: 180, flex: 0.9, cellRenderer: ToleranceCell, ...plain },
+      // The value names the picture too: a picture added to a row redraws its cell.
+      { colId: 'howTo', headerName: t('poms.col.howTo'), minWidth: 260, flex: 2, autoHeight: true, valueGetter: (params) => `${params.data?.howTo ?? ''}${params.data?.hasPicture ? ' ·' : ''}`, cellRenderer: HowToCell, ...plain },
       { colId: 'body', headerName: t('poms.col.body'), minWidth: 130, flex: 0.8, valueGetter: (params) => params.data?.bodyPoint?.code ?? '', cellRenderer: BodyCell, ...plain },
       { colId: 'status', headerName: t('poms.col.status'), field: 'status', minWidth: 110, maxWidth: 130, cellRenderer: StatusCell, ...plain },
       actionsColumn<PomRow>({

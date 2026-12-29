@@ -63,7 +63,7 @@ export const holdSchema = z.object({
 })
 export type Hold = z.infer<typeof holdSchema>
 
-const check = z.object({ key: z.enum(RELEASE_CHECKS), ok: z.boolean(), words: z.string() })
+const check = z.object({ key: z.enum(RELEASE_CHECKS), ok: z.boolean(), words: z.string(), /** It holds only because this person is alone in the company. */ alone: z.literal(true).optional() })
 export type HoldCheck = z.infer<typeof check>
 
 export const holdDetailSchema = z.object({
@@ -72,7 +72,7 @@ export const holdDetailSchema = z.object({
     z.object({ id: z.string(), number: z.string(), status: woStatus, heldFromStatus: woStatus.nullable(), holdReason: z.string().nullable(), heldByThis: z.boolean(), batchNumber: z.string().nullable().optional().default(null) }),
   ),
   /** B-W2b-17: `placerMayRelease` — the company's rule lets the person who placed a hold release it too. */
-  release: z.object({ checks: z.array(check), releasable: z.boolean(), mayRelease: z.boolean(), placerMayRelease: z.boolean().optional().default(false) }),
+  release: z.object({ checks: z.array(check), releasable: z.boolean(), mayRelease: z.boolean(), placerMayRelease: z.boolean().optional().default(false), /** Their own hold or work stops them, and they are alone in the company: MAY, SWITCH (the company's switch would let them), or PROTECTS (a second person all the same). */ alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullable().optional() }),
   canChange: z.boolean(),
   /** B-W2b-114: a stock hold's stock by place and the site's quarantine places (null: not stock, not active). */
   stock: z

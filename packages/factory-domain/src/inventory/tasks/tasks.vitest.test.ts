@@ -25,7 +25,7 @@ describe('steps', () => {
 
   it('confirms a quarantine move only by the place scan; a put-away by a tap only once nothing is left', () => {
     expect(doneByTapRefusal('QUARANTINE', null, { label: 'Lot L-1', at: null })).toMatchObject({ code: 'SCAN_THE_PLACE' })
-    expect(doneByTapRefusal('PUT_AWAY', '12.5', { label: 'Lot L-1', at: 'DOCK' })).toEqual({ code: 'STILL_THERE', message: 'Lot L-1 still lies at DOCK: scan it, then scan the place you put it in.' })
+    expect(doneByTapRefusal('PUT_AWAY', '12.5', { label: 'Lot L-1', at: 'DOCK' })).toMatchObject({ code: 'STILL_THERE', message: 'Lot L-1 still lies at DOCK: scan it, then scan the place you put it in.' })
     expect(doneByTapRefusal('PUT_AWAY', '0', { label: 'Lot L-1', at: 'DOCK' })).toBeNull()
     expect(doneByTapRefusal('PICK', '3', { label: 'x', at: null })).toBeNull()
     expect(TASK_ACTS.QUARANTINE).toEqual({ permission: 'inventory.transfer', doneBy: 'PLACE_SCAN' })
@@ -64,7 +64,7 @@ describe('the inbox', () => {
   })
 
   it('checks a task by hand: a role or a person, two places, a hide with its lot', () => {
-    expect(taskShapeProblems({ assignedRoleId: 'r', assignedWorkerId: 'w' })).toEqual([{ path: 'assignedWorkerId', message: 'A task is for a role or for one person, not both.' }])
+    expect(taskShapeProblems({ assignedRoleId: 'r', assignedWorkerId: 'w' })).toMatchObject([{ path: 'assignedWorkerId', message: 'A task is for a role or for one person, not both.' }])
     expect(taskShapeProblems({ fromLocationId: 'p', toLocationId: 'p' })[0]!.path).toBe('toLocationId')
     expect(taskShapeProblems({ hideId: 'h' })[0]!.path).toBe('lotId')
     expect(taskShapeProblems({ quantity: '0' })[0]!.path).toBe('quantity')

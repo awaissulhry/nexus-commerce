@@ -259,6 +259,9 @@ services:
     # question waits. The largest file that the programs take is 200 MB. One that goes over a limit is never called clean.
     # MaxFileSize stands above MaxScanSize, so that one that goes over a limit is always said.
     # When it ended in the middle (no memory), it waits five minutes: else it would fill the memory again and again.
+    # Signatures that come while it still loads the old ones (on a first start they often do) it would never see by itself: what it finds after loading is
+    # what it compares with from then on. So once a minute the number of the list in the folder is held against the one it uses, and it is told to load
+    # a newer one: once for each number, for while it loads nobody's file is looked at.
     command:
       - |
         set -eu
@@ -270,6 +273,20 @@ services:
         clamd --config-file=/tmp/clamd.conf &
         scanner=$$!
         trap 'echo stopped >/tmp/state; kill "$$scanner"; wait "$$scanner"; exit 0' TERM INT
+        told=
+        while sleep 60 && kill -0 "$$scanner" 2>/dev/null; do
+          has=0
+          for list in /var/lib/clamav/daily.c[lv]d; do
+            number=$$(head -c 200 "$$list" 2>/dev/null | cut -d: -f3 | head -n 1)
+            if [ "$${number:-0}" -gt "$$has" ] 2>/dev/null; then has=$$number; fi
+          done
+          uses=$$(echo VERSION | nc -w 10 127.0.0.1 3310 2>/dev/null | cut -d/ -f2)
+          if [ "$$has" -gt "$${uses:-$$has}" ] 2>/dev/null && [ "$$has" != "$$told" ]; then
+            echo "scanner: it uses the signatures $$uses, and $$has are there; it loads them now"
+            echo RELOAD | nc -w 10 127.0.0.1 3310 || true
+            told=$$has
+          fi
+        done &
         wait "$$scanner"
     healthcheck:
       test: ['CMD-SHELL', 'echo PING | nc 127.0.0.1 3310 | grep -q PONG']

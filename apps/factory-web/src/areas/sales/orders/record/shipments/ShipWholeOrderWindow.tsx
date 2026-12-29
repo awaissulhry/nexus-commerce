@@ -17,10 +17,8 @@ import { shipmentHref } from './view/hrefs'
 import { pictureReader } from '../../../../../lib/record-picture/api'
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // F1 (owr-f1-a): the customer's SHORT name (ONE rule)
 import { defaultSiteOf, joinableIds, piecesOf, SHIP_WAYS, shipBodyOf, titleOf, togetherRowsOf, wayHeld, waysOf, type ShipWay, type WarehouseChoice, type WaysChoice } from './ways/model'
-import { addAddress, getParty, type Party } from '../../../../parties/_shared/api'
-import { addressBody, problemKey } from '../../../../parties/_shared/model'
-import { AddressModal } from '../../../../parties/_shared/view/dialogs'
-import { addedOf, asksWhere, onlyOne, whereChoices } from './ways/where'
+import { useWhere } from './ways/use-where'
+import { asksWhere } from './ways/where'
 import { PackWindow } from '../../../../warehouse/pack-window/PackWindow'
 import { ShipWaysView, type ShipWaysViewModel } from './ways/view/ShipWaysView'
 
@@ -83,8 +81,8 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
   // anyway…" for the way pressed; its press makes the same shipment with the reason.
   const [anyway, setAnyway] = useState<{ readonly way: ShipWay; readonly warnings: readonly OverrideWarning[]; readonly pieces: number; readonly shipToAddressId?: string } | null>(null)
   // The order has no delivery address yet: where it goes is asked here, for the way that was pressed; the address typed is the customer's.
-  const [where, setWhere] = useState<{ readonly way: ShipWay; readonly override: OverrideInput | null; readonly party: Party | null; readonly failed: boolean } | null>(null)
-  const [adding, setAdding] = useState<{ readonly busy: boolean; readonly problem: string | null } | null>(null)
+  const pressed = useRef<{ readonly way: ShipWay; readonly override: OverrideInput | null } | null>(null)
+  const where = useWhere((addressId) => (pressed.current ? void make(pressed.current.way, pressed.current.override ?? undefined, addressId) : undefined))
   // One key per choice: a lost answer sent again is answered from its receipt; a new choice is a new shipment.
   const key = useRef<{ body: string; key: string } | null>(null)
 
@@ -145,29 +143,16 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
         return
       }
       setAnyway(null)
-      if (asksWhere(error) && !shipToAddressId) return void askWhere(way, override ?? null)
+      if (asksWhere(error) && !shipToAddressId) {
+        pressed.current = { way, override: override ?? null }
+        return where.ask(order.partyId)
+      }
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })
     } finally {
       setBusy(false)
     }
   }
-
-  /** The customer's addresses: one is taken at once, none is typed here, several are chosen from. */
-  const askWhere = async (way: ShipWay, override: OverrideInput | null) => {
-    setWhere({ way, override, party: null, failed: false })
-    try {
-      const party = await getParty(api, order!.partyId)
-      setWhere({ way, override, party, failed: false })
-      const choices = whereChoices(party)
-      const one = onlyOne(choices)
-      if (one) return void make(way, override ?? undefined, one)
-      if (choices.length === 0 && mayAdd) setAdding({ busy: false, problem: null })
-    } catch {
-      setWhere({ way, override, party: null, failed: true })
-    }
-  }
-  const mayAdd = session.permissions.includes('parties.manage')
 
   const model: ShipWaysViewModel = {
     open,
@@ -184,7 +169,7 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
     writeProblem: problem,
     made,
     pictures,
-    where: where ? { choices: where.party ? whereChoices(where.party) : null, mayAdd, failed: where.failed } : null,
+    where: where.model,
   }
   if (packing) return <PackWindow target={{ kind: 'shipment', ...packing }} onClose={onClose} {...(onMade ? { onDone: onMade } : {})} />
   return (
@@ -200,34 +185,10 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
             setProblem(null)
           },
           onMake: (way) => void make(way),
-          onWhere: (addressId) => (where ? void make(where.way, where.override ?? undefined, addressId) : undefined),
-          onAddWhere: () => setAdding({ busy: false, problem: null }),
+          ...where.actions,
         }}
       />
-      {where?.party && adding ? (
-        <AddressModal
-          open
-          editing={false}
-          busy={adding.busy}
-          problem={adding.problem}
-          partyCountry={where.party.country}
-          first={where.party.addresses.length === 0}
-          onClose={() => setAdding(null)}
-          onSave={async (draft) => {
-            const before = where.party!
-            setAdding({ busy: true, problem: null })
-            try {
-              const party = await addAddress(api, before.id, { ...addressBody(draft), isDefaultBillTo: draft.isDefaultBillTo, isDefaultShipTo: draft.isDefaultShipTo })
-              setAdding(null)
-              setWhere({ ...where, party })
-              const added = addedOf(before, party)
-              if (added) void make(where.way, where.override ?? undefined, added)
-            } catch (error) {
-              setAdding({ busy: false, problem: problemKey(error) })
-            }
-          }}
-        />
-      ) : null}
+      {where.window}
       <DoItAnywayWindow
         open={anyway !== null}
         onClose={() => setAnyway(null)}

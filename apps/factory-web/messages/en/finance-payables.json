@@ -368,6 +368,8 @@
     "notYet": "Not approved yet",
     "note": "Note",
     "registered": "Registered",
+    "alone": "One person did it alone",
+    "aloneSaid": "Entered or checked, and approved, by one person: nobody else in the company could.",
     "registeredBy": "Typed by {name}",
     "registeredFile": "Brought from its file by {name}",
     "registeredSdi": "Delivered by SDI (nobody of the office typed it)",
@@ -637,6 +639,7 @@
     "other": "The change was refused as it stands.",
     "SECOND_APPROVER": "You gave the first approval: someone else gives the second.",
     "SECOND_APPROVAL": "Approved once: the total is above the amount that needs two people, so a second person approves it now.",
+    "TAX_OFFICE_OTHER": "This one is from a file, and the tax office says something else. The one of the tax office counts: cancel this one, then get the new ones. Is this one right? Then take the tax office’s one off its list, with a reason.",
     "OWN_SUPPLIER": "You added this supplier, and this is its first invoice: somebody else says yes.",
     "KNOW_SUPPLIER": "You added this supplier, this is its first invoice, and nobody else may say yes: tick that you know them.",
     "OWN_ACCEPTANCE": "You accepted one of its differences, so someone else approves it."

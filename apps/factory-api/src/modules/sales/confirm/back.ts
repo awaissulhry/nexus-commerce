@@ -26,7 +26,7 @@ import { lockOrder, readOrder, readOrderFacts, type OrderRow, type Reader } from
  *                  order's paper by mail gets a short mail. Undone in the first seconds, nobody hears anything.
  *   a reason       asked only then; it stays in the history.
  */
-export const REASON_WORDS = Object.freeze({ en: 'The customer was told that this order is confirmed: write why it is taken back.', it: 'Il cliente sa già che questo ordine è confermato: scrivete perché lo annullate.' })
+export const REASON_WORDS = Object.freeze({ en: 'The customer was told that this order is confirmed: write why it is taken back.', it: 'Il cliente sa già che questo ordine è confermato: scrivi perché lo annulli.' })
 
 const PAID_LABEL = 'Deposit'
 

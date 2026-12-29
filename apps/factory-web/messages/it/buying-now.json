@@ -207,8 +207,8 @@
       "yetBody": "La merce arriva in uno stabilimento. Aggiungi il primo, poi ordina.",
       "add": "Aggiungi l’indirizzo della fabbrica…"
     },
-    "making_one": "I tuoi capi sono promessi per il {day}; per farli serve {count} giorno di lavoro.",
-    "making_other": "I tuoi capi sono promessi per il {day}; per farli servono {count} giorni di lavoro.",
+    "making_one": "I tuoi capi devono essere pronti il {day}; per farli serve {count} giorno di lavoro.",
+    "making_other": "I tuoi capi devono essere pronti il {day}; per farli servono {count} giorni di lavoro.",
     "potential": {
       "title": "{supplier} è ancora un fornitore potenziale",
       "once": "Ogni ordine chiede perché, finché qualcuno non lo approva. Basta una volta.",

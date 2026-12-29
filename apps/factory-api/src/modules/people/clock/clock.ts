@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { DomainError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import {
@@ -373,9 +373,9 @@ export async function scanClock(auth: OfficeAuth, request: FastifyRequest, body:
   refuseByMode(place, null)
   const offlineAt = body.occurredAt ? parseInstant(body.occurredAt) : null
   if (offlineAt && body.workerId !== undefined) {
-    throw new ValidationError('Clocking by name needs the network: the PIN is never kept on the tablet.', [{ path: 'occurredAt', message: 'A name and PIN are sent online only.' }])
+    throw new ValidationError('Clocking by name needs the network: the PIN is never kept on the tablet.', [{ path: 'occurredAt', ...inWords('A name and PIN are sent online only.', 'Nome e PIN si mandano solo con la rete.') }], 'Per timbrare con il nome serve la rete: il PIN non resta mai sul tablet.')
   }
-  if (offlineAt && !body.action) throw new ValidationError('An event kept offline says what it was (in, out or a break).', [{ path: 'action', message: 'Required with occurredAt.' }])
+  if (offlineAt && !body.action) throw new ValidationError('An event kept offline says what it was (in, out or a break).', [{ path: 'action', ...inWords('Required with occurredAt.', 'Serve insieme all’ora.') }], 'Una timbratura tenuta senza rete deve dire che cos’era (entrata, uscita o pausa).')
   const tenantId = place.device.tenantId
   const system = asContext(request, systemContext(tenantId, String(request.id)))
   const { gate } = await system.withClient((db) => legalGateFor(db, place.device.siteId, 'ATTENDANCE'))

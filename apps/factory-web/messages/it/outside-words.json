@@ -571,7 +571,9 @@
     "undo": "Annullate",
     "again": "Riprovate",
     "leave": "Lasciate com'è",
-    "changed": "Nel frattempo è cambiato. Guardate com'è ora prima di continuare."
+    "changed": "Nel frattempo è cambiato. Guardate com'è ora prima di continuare.",
+    "samePress": "Alle {time} avete premuto e non è arrivata una risposta chiara. Quella volta e questa valgono come una sola. La volete una seconda volta? Rifatelo.",
+    "openAgain": "Riaprite la pagina"
   },
   "record-thread-attach": {
     "tray": {

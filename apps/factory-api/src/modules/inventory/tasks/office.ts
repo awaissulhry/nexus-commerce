@@ -1,5 +1,5 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -141,7 +141,7 @@ interface TaskFields {
 }
 
 const issues = (problems: readonly Issue[]): void => {
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The task is not complete.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The task is not complete.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : 'Il compito non è completo.')
 }
 
 /** What a task names is of its site, as a person typed it (the database checks the same at the write). */
@@ -151,32 +151,32 @@ async function checkNames(tx: CommandTx, site: SiteRow, fields: TaskFields): Pro
     const id = fields[key]
     if (!id) continue
     const place = await tx.location.findUnique({ where: { id }, select: { siteId: true, status: true } })
-    if (!place || place.siteId !== site.id) problems.push({ path: key, message: 'Not a place of this site.' })
-    else if (place.status !== 'ACTIVE') problems.push({ path: key, message: 'The place is archived.' })
+    if (!place || place.siteId !== site.id) problems.push({ path: key, ...inWords('Not a place of this site.', 'Non è un posto di questo stabilimento.') })
+    else if (place.status !== 'ACTIVE') problems.push({ path: key, ...inWords('The place is archived.', 'Il posto è archiviato.') })
   }
   let uom = fields.uom ?? null
   if (fields.itemId) {
     const item = await tx.item.findUnique({ where: { id: fields.itemId }, select: { baseUom: true } })
-    if (!item) problems.push({ path: 'itemId', message: 'Item not found.' })
+    if (!item) problems.push({ path: 'itemId', ...inWords('Item not found.', 'Articolo non trovato.') })
     else if (fields.quantity && !uom) uom = item.baseUom as string
   }
   if (fields.lotId) {
     const lot = await tx.lot.findUnique({ where: { id: fields.lotId }, select: { siteId: true, itemId: true } })
-    if (!lot || lot.siteId !== site.id || lot.itemId !== fields.itemId) problems.push({ path: 'lotId', message: 'Not a lot of this item at this site.' })
+    if (!lot || lot.siteId !== site.id || lot.itemId !== fields.itemId) problems.push({ path: 'lotId', ...inWords('Not a lot of this item at this site.', 'Non è un lotto di questo articolo in questo stabilimento.') })
   }
   if (fields.hideId) {
     const hide = await tx.hide.findUnique({ where: { id: fields.hideId }, select: { lotId: true } })
-    if (!hide || hide.lotId !== fields.lotId) problems.push({ path: 'hideId', message: 'Not a hide of this lot.' })
+    if (!hide || hide.lotId !== fields.lotId) problems.push({ path: 'hideId', ...inWords('Not a hide of this lot.', 'Non è una pelle di questo lotto.') })
   }
   if (fields.assignedRoleId) {
     const role = await tx.role.findUnique({ where: { id: fields.assignedRoleId }, select: { audience: true } })
-    if (!role || role.audience !== 'FLOOR') problems.push({ path: 'assignedRoleId', message: 'A task is for a floor role (its workers at the site).' })
+    if (!role || role.audience !== 'FLOOR') problems.push({ path: 'assignedRoleId', ...inWords('A task is for a floor role (its workers at the site).', 'Un compito va a un ruolo del reparto (ai suoi operatori nello stabilimento).') })
   }
   if (fields.assignedWorkerId) {
     const worker = await tx.worker.findUnique({ where: { id: fields.assignedWorkerId }, select: { siteId: true, status: true } })
-    if (!worker || worker.siteId !== site.id || worker.status !== 'ACTIVE') problems.push({ path: 'assignedWorkerId', message: 'Not an active worker of this site.' })
+    if (!worker || worker.siteId !== site.id || worker.status !== 'ACTIVE') problems.push({ path: 'assignedWorkerId', ...inWords('Not an active worker of this site.', 'Non è un operatore attivo di questo stabilimento.') })
   }
-  if (fields.quantity && !uom) problems.push({ path: 'uom', message: 'Say the unit of the quantity.' })
+  if (fields.quantity && !uom) problems.push({ path: 'uom', ...inWords('Say the unit of the quantity.', 'Indica l’unità della quantità.') })
   issues(problems)
   return { uom }
 }
@@ -190,7 +190,7 @@ async function sourceOfSite(tx: CommandTx, site: SiteRow, source: { readonly typ
         : source.type === 'GoodsReceipt'
           ? await tx.goodsReceipt.findUnique({ where: { id: source.id }, select: { siteId: true } })
           : await tx.transferOrder.findUnique({ where: { id: source.id }, select: { fromSiteId: true, toSiteId: true } }).then((row) => (row ? { siteId: row.fromSiteId === site.id ? row.fromSiteId : row.toSiteId } : null))
-  if (!at || at.siteId !== site.id) issues([{ path: 'source/id', message: 'Not a record of this site.' }])
+  if (!at || at.siteId !== site.id) issues([{ path: 'source/id', ...inWords('Not a record of this site.', 'Non è una registrazione di questo stabilimento.') }])
 }
 
 const dateOf = (value: string | null | undefined): Date | null | undefined => (value === undefined ? undefined : value === null ? null : parseInstant(value))
@@ -209,9 +209,9 @@ export async function createTask(caller: CommandCaller, body: CreateBody, idempo
   const { result } = await command(caller, { name: 'inventory.makeWarehouseTask', idempotencyKey, input: body }, async (tools) => {
     // FR-1f: another customer's record or lot is not one this person may name: refused as one that is not of the site.
     const named = { id: 'new', companyId: site.companyId, siteId: site.id, sourceType: null, sourceId: null, lotId: null, itemId: null }
-    if (body.source && (await taskHidden(tools.tx, actorOf(context), INVENTORY_TASKS_MANAGE, { ...named, sourceType: body.source.type, sourceId: body.source.id }))) issues([{ path: 'source/id', message: 'Not a record of this site.' }])
-    if (body.lotId && (await taskHidden(tools.tx, actorOf(context), INVENTORY_TASKS_MANAGE, { ...named, lotId: body.lotId }))) issues([{ path: 'lotId', message: 'Not a lot of this item at this site.' }])
-    if (body.itemId && (await taskHidden(tools.tx, actorOf(context), INVENTORY_TASKS_MANAGE, { ...named, itemId: body.itemId }))) issues([{ path: 'itemId', message: 'Item not found.' }])
+    if (body.source && (await taskHidden(tools.tx, actorOf(context), INVENTORY_TASKS_MANAGE, { ...named, sourceType: body.source.type, sourceId: body.source.id }))) issues([{ path: 'source/id', ...inWords('Not a record of this site.', 'Non è una registrazione di questo stabilimento.') }])
+    if (body.lotId && (await taskHidden(tools.tx, actorOf(context), INVENTORY_TASKS_MANAGE, { ...named, lotId: body.lotId }))) issues([{ path: 'lotId', ...inWords('Not a lot of this item at this site.', 'Non è un lotto di questo articolo in questo stabilimento.') }])
+    if (body.itemId && (await taskHidden(tools.tx, actorOf(context), INVENTORY_TASKS_MANAGE, { ...named, itemId: body.itemId }))) issues([{ path: 'itemId', ...inWords('Item not found.', 'Articolo non trovato.') }])
     const { uom } = await checkNames(tools.tx, site, body)
     if (body.source) await sourceOfSite(tools.tx, site, body.source)
     const row = await createTaskInCommand(tools, { ...body, companyId: site.companyId, siteId: site.id, uom, dueAt: dateOf(body.dueAt) ?? null, source: body.source ?? null })

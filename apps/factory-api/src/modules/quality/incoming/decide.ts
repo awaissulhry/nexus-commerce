@@ -57,8 +57,8 @@ import { holdNotAcceptedHides } from './hold'
  * system caller (the floor has no grant on the subcontract tables), naming the signed-in worker as before.
  */
 
-const invalid = (problems: readonly Issue[], words: string, it?: string) =>
-  new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })), problems.length === 1 ? undefined : it)
+const invalid = (problems: readonly Issue[], words: string, it: string) =>
+  new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })), problems.length === 1 ? problems[0]!.words?.it : it)
 
 /** The e-signature: SHA-256 of what was signed, by whom, when. */
 const signatureOf = (what: unknown): string => createHash('sha256').update(JSON.stringify(what)).digest('hex')
@@ -106,16 +106,16 @@ const linesOf = (receipt: ReceiptRow): ReceiptLineFact[] =>
 function problemsOf(body: DecideBody, row: IncomingRow, subject: Subject, facts: Facts, concession = false): { problems: Issue[]; rejected: ReadonlySet<string> } {
   const problems = decisionProblems(body, facts.decision, { concession })
   const rollsOpen = facts.rolls.filter((roll) => roll.decision === null).map((roll) => roll.rollRef)
-  if (rollsOpen.length > 0) problems.push({ path: 'rolls', ...inWords(`Decide every roll first: ${rollsOpen.join(', ')} ${rollsOpen.length === 1 ? 'has' : 'have'} no decision.`, `Prima decidi per ogni rotolo: ${rollsOpen.join(', ')} ${rollsOpen.length === 1 ? 'non ha' : 'non hanno'} una decisione.`) })
+  if (rollsOpen.length > 0) problems.push({ path: 'rolls', ...inWords(`Decide every roll first: ${rollsOpen.join(', ')} ${rollsOpen.length === 1 ? 'has' : 'have'} no decision.`, `Prima decidi ogni rotolo: ${rollsOpen.join(', ')} ${rollsOpen.length === 1 ? 'è' : 'sono'} senza decisione.`) })
   const componentsOpen = facts.components.filter((component) => component.decision === null).map((component) => String(component.seq))
-  if (componentsOpen.length > 0) problems.push({ path: 'components', ...inWords(`Decide every component check first: line ${componentsOpen.join(', ')} ${componentsOpen.length === 1 ? 'has' : 'have'} no decision.`, `Prima decidi per ogni componente: riga ${componentsOpen.join(', ')} senza decisione.`) })
+  if (componentsOpen.length > 0) problems.push({ path: 'components', ...inWords(`Decide every component check first: line ${componentsOpen.join(', ')} ${componentsOpen.length === 1 ? 'has' : 'have'} no decision.`, `Prima decidi ogni controllo dei componenti: ${componentsOpen.length === 1 ? 'la riga' : 'le righe'} ${componentsOpen.join(', ')} ${componentsOpen.length === 1 ? 'è' : 'sono'} senza decisione.`) })
   if (subject.lot && isRollLot(row.uom)) problems.push(...rollDecisionProblems(body, { lotSize: row.lotSize.toString(), uom: row.uom, sampleSize: row.sampleSize, rolls: facts.rolls.map((roll) => ({ lengthM: roll.lengthM.toFixed(2), decision: (roll.decision as 'ACCEPTED' | 'REJECTED' | 'TO_SORT' | null) ?? null })) }))
   let rejected: ReadonlySet<string> = new Set()
   if (subject.receipt) {
     const split = receiptDecision(body, linesOf(subject.receipt))
     problems.push(...split.problems)
     rejected = split.rejected
-  } else if (body.rejectedLines !== undefined) problems.push({ path: 'rejectedLines', ...inWords('Only goods back from a workshop are decided by their receipt lines.', 'Solo la merce tornata da un terzista si decide riga per riga.') })
+  } else if (body.rejectedLines !== undefined) problems.push({ path: 'rejectedLines', ...inWords('Only goods back from a workshop are decided by their receipt lines.', 'Solo la merce tornata da un laboratorio si decide riga per riga.') })
   return { problems, rejected }
 }
 
@@ -276,7 +276,7 @@ export async function decideIncoming(caller: CommandCaller, inspectionId: string
       },
       select: { computedResult: true },
     })
-    if (decided.computedResult !== facts.facts.computed.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.', 'Il risultato calcolato non è più quello: ricarica l’ispezione.')
+    if (decided.computedResult !== facts.facts.computed.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.', 'Il risultato calcolato è diverso da quello delle regole: ricarica l’ispezione.')
     const next = nextStepOf(quantities, row.lotSize.toString())
     // B-W2b-111 hook (purchasing/subcontracting inspection.ts): goods back from a workshop released bundle by bundle.
     const released = receipt && row.subcontractReceiptId ? await releaseReceiptInCommand(tools, { id: row.id, number: row.number, subcontractReceiptId: row.subcontractReceiptId }, again.rejected) : null

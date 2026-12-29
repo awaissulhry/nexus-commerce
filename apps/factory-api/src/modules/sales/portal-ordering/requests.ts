@@ -86,7 +86,7 @@ import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads'
 import { outsideUploadsWords, outsideUploadsWordsIn } from '../../../platform/files/multipart/outside'
 // B-CP-075: every kind of line, the people of a by-person line, the parts sent later, who saved it last, a 409 that names them.
-import { StaleVersionError } from '../../../core/command'
+import { answeredBefore, StaleVersionError } from '../../../core/command'
 import { isBlankPerson, PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
@@ -1538,10 +1538,17 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
   const reader = portalReader(app, request)
   const writer = portalWriter(app, request) // od-s s.2: the draft's reads through the portal's writer
   const { session } = reader
-  const row = await ownDraft(writer, requestId)
-  if (row.version !== version) throw await staleDraftError(writer, row.id) // B-CP-075: names who changed it
   const p = portalOf(app)
-  await p.auth.command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portalOrdering.send', idempotencyKey, input: { requestId, version, sessionId: session.id } }, async (tools) => {
+  const sender = p.auth.contextFor(request, session.tenantId, session.userId)
+  const row = await ownRequest(writer, requestId)
+  // This very press again, after its answer was lost: it is sent already, and the command gives the first answer again. "No longer a draft" would be its own act.
+  // Asked after the read: when the first press ends in between, its receipt is seen.
+  const answered = () => p.auth.inTenant(session.tenantId, session.userId, (client) => answeredBefore({ factoryContext: sender, withClient: (work) => work(client) }, 'portalOrdering.send', idempotencyKey))
+  if ((row.status !== 'DRAFT' || row.version !== version) && !(await answered())) {
+    draftOnly(writer, row)
+    throw await staleDraftError(writer, row.id) // B-CP-075: names who changed it
+  }
+  await p.auth.command(sender, { name: 'portalOrdering.send', idempotencyKey, input: { requestId, version, sessionId: session.id } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockRequest(tx, requestId, version)
     if (current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')

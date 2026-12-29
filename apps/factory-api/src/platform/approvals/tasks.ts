@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { APPROVALS_REQUEST, APPROVALS_VIEW } from '@nexus/factory-domain/approvals/permissions'
+import { APPROVALS_DECIDE, APPROVALS_REQUEST, APPROVALS_VIEW } from '@nexus/factory-domain/approvals/permissions'
 import { APPROVAL_REFUSALS, APPROVAL_TILES, ownRequestWords, staleWords, type ApprovalTaskKind, type ApprovalTile } from '@nexus/factory-domain/approvals/rules'
 import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
@@ -8,6 +8,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { activeReasonCodes } from '../reasons/service'
+import { aloneCompanies } from './alone'
 import { askApproval, markApproved, markRejected, markStale, markWithdrawn, recheck, taskInCommand } from './engine'
 import { historyOf, historySourceOf, reachesHistory } from './history/registry'
 import { kindOf } from './kinds'
@@ -63,9 +64,11 @@ const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
   }
 }
 
+const aloneIn = (db: Reader, context: OfficeContext) => aloneCompanies(db, { personId: context.actorId, permission: APPROVALS_DECIDE })
+
 async function viewOf(db: Reader, context: OfficeContext): Promise<ViewContext> {
   const now = serverClock.now()
-  return { context, roles: await approverRolesOf(db, context.actorId, now), now }
+  return { context, roles: await approverRolesOf(db, context.actorId, now), now, aloneIn: await aloneIn(db, context) }
 }
 
 function tileWhere(tile: ApprovalTile, context: OfficeContext, roles: readonly HeldApproverRole[], now: Date): Prisma.ApprovalTaskWhereInput {
@@ -174,12 +177,13 @@ async function refuse(db: Reader, context: OfficeContext, task: TaskRow, code: '
 }
 
 /** The checks every decision makes inside its command, in this order: still pending, not one's own, one's to decide. */
-async function decidable(tools: CommandTools, context: OfficeContext, taskId: string): Promise<TaskRow> {
+/** `decision`: a no to one's own ask is a withdrawal, alone or not. */
+async function decidable(tools: CommandTools, context: OfficeContext, taskId: string, decision: 'YES' | 'NO'): Promise<{ readonly task: TaskRow; readonly alone: boolean }> {
   const task = await taskInCommand(tools.tx, taskId)
   const roles = await approverRolesOf(tools.tx, context.actorId, tools.now)
-  const check = decideCheck(context, task, await askersOfTask(tools.tx, task), roles)
-  if (!check.allowed) await refuse(tools.tx, context, task, check.code, tools.now)
-  return task
+  const check = decideCheck(context, task, await askersOfTask(tools.tx, task), roles, decision === 'YES' ? await aloneIn(tools.tx, context) : undefined)
+  if (!check.allowed) return refuse(tools.tx, context, task, check.code, tools.now)
+  return { task, alone: check.alone === true }
 }
 
 /** Read before the command: a request decided already answers in words (the version bump would meet the guard first). */
@@ -210,7 +214,7 @@ export async function approveTask(caller: CommandCaller, taskId: string, body: {
   await preflight(caller, context, taskId)
   const { result } = await guarded(() =>
     command(caller, { name: 'approvals.decide', idempotencyKey, input: { ...body, decision: 'APPROVE' }, record: { type: 'ApprovalTask', id: taskId, expectedVersion: body.version, holdFirst: (tx) => holdFirst(tx, taskId) } }, async (tools): Promise<Outcome> => {
-      const task = await decidable(tools, context, taskId)
+      const { task, alone } = await decidable(tools, context, taskId, 'YES')
       const kind = kindOf(task.kind)
       if (!kind || kind.recordType !== task.recordType) throw new DomainError('conflict', APPROVAL_REFUSALS.NO_KIND, [{ path: 'refusal/NO_KIND', message: APPROVAL_REFUSALS.NO_KIND }])
       await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.approvals', ${context.tenantId}::text, ${task.recordType}::text, ${task.recordId}::text), 0))`
@@ -229,7 +233,7 @@ export async function approveTask(caller: CommandCaller, taskId: string, body: {
       }
       // The re-check first (a request that changed needs no code: it is asked again); then the signature's fresh code.
       const stepUpAt = task.requireStepUp ? stepUp() : null
-      await markApproved(tools, task, { deciderId: context.actorId, comment: body.comment, stepUpAt })
+      await markApproved(tools, task, { deciderId: context.actorId, comment: body.comment, stepUpAt, alone })
       return { outcome: 'APPROVED' }
     }),
   )
@@ -244,7 +248,7 @@ export async function rejectTask(caller: CommandCaller, taskId: string, body: { 
   await preflight(caller, context, taskId)
   await guarded(() =>
     command(caller, { name: 'approvals.decide', idempotencyKey, input: { ...body, decision: 'REJECT' }, record: { type: 'ApprovalTask', id: taskId, expectedVersion: body.version } }, async (tools): Promise<Outcome> => {
-      const task = await decidable(tools, context, taskId)
+      const { task } = await decidable(tools, context, taskId, 'NO')
       const codes = await activeReasonCodes(tools.tx, 'APPROVAL_REJECT')
       if (!codes.has(body.reasonCode)) throw new ValidationError(APPROVAL_REFUSALS.REASON_CODE, [{ path: 'body/reasonCode', message: APPROVAL_REFUSALS.REASON_CODE }])
       await markRejected(tools, task, { deciderId: context.actorId, reasonCode: body.reasonCode, reason: body.reason })

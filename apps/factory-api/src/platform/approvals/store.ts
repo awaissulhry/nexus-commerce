@@ -1,5 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { APPROVALS_DECIDE, APPROVALS_VIEW } from '@nexus/factory-domain/approvals/permissions'
+import { mayBeAlone } from '@nexus/factory-domain/approvals/alone'
 import { askersOf, isOwnRequest, type ApprovalField } from '@nexus/factory-domain/approvals/rules'
 import { GRAINS, grainPermission, isGrain, type Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
@@ -200,6 +201,7 @@ export const TASK_COLUMNS = {
   status: true,
   decidedAt: true,
   decidedById: true,
+  decidedAlone: true,
   comment: true,
   rejectReasonCode: true,
   rejectReason: true,
@@ -228,14 +230,25 @@ export async function askersOfTask(db: Reader, task: Pick<TaskRow, 'requestedByI
 export const isApprover = (task: Pick<TaskRow, 'approverUserId' | 'approverRoleId' | 'companyId' | 'siteId'>, userId: string, roles: readonly HeldApproverRole[]): boolean =>
   task.approverUserId !== null ? task.approverUserId === userId : roles.some((held) => held.roleId === task.approverRoleId && roleReaches(held, task))
 
-export type DecideCheck = { readonly allowed: true } | { readonly allowed: false; readonly code: 'NOT_PENDING' | 'OWN_REQUEST' | 'NOT_APPROVER' }
+export type DecideCheck = { readonly allowed: true; /** It is their own ask, and nobody else in the company could say the yes (./alone.ts). */ readonly alone?: true } | { readonly allowed: false; readonly code: 'NOT_PENDING' | 'OWN_REQUEST' | 'NOT_APPROVER' }
 
+const NOWHERE: ReadonlySet<string> = new Set()
 /** Whether the reader may decide the request now (the database holds the same rule for every login). */
-export function decideCheck(context: OfficeContext, task: Pick<TaskRow, 'status' | 'approverUserId' | 'approverRoleId' | 'companyId' | 'siteId'>, askers: readonly string[], roles: readonly HeldApproverRole[]): DecideCheck {
+export function decideCheck(
+  context: OfficeContext,
+  task: Pick<TaskRow, 'status' | 'approverUserId' | 'approverRoleId' | 'companyId' | 'siteId'> & Partial<Pick<TaskRow, 'kind'>>,
+  askers: readonly string[],
+  roles: readonly HeldApproverRole[],
+  /** The companies in which this person may say yes to their own ask. */
+  aloneIn: ReadonlySet<string> = NOWHERE,
+): DecideCheck {
   if (task.status !== 'PENDING') return { allowed: false, code: 'NOT_PENDING' }
-  if (isOwnRequest(askers, context.actorId)) return { allowed: false, code: 'OWN_REQUEST' }
-  if (!isApprover(task, context.actorId, roles) || !can(actorOf(context), APPROVALS_DECIDE, { companyId: task.companyId, siteId: task.siteId })) return { allowed: false, code: 'NOT_APPROVER' }
-  return { allowed: true }
+  const own = isOwnRequest(askers, context.actorId)
+  if (own && !(aloneIn.has(task.companyId) && task.kind !== undefined && mayBeAlone(task.kind))) return { allowed: false, code: 'OWN_REQUEST' }
+  // Alone, their request waits for nobody, whatever role it names: no other person of the company could say the yes.
+  const addressed = isApprover(task, context.actorId, roles) || (own && task.approverUserId === null)
+  if (!addressed || !can(actorOf(context), APPROVALS_DECIDE, { companyId: task.companyId, siteId: task.siteId })) return { allowed: false, code: 'NOT_APPROVER' }
+  return own ? { allowed: true, alone: true } : { allowed: true }
 }
 
 /**

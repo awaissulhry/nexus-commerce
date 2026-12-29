@@ -1,5 +1,5 @@
 import { dayOf } from '@nexus/factory-domain/calendars/working-time'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { hourSpan, hourStateOf, shiftAt, workingMinutesByHour } from '@nexus/factory-domain/production/boards/hourly'
@@ -89,10 +89,10 @@ export interface SetTargetsBody {
 export async function setTargets(caller: CommandCaller, body: SetTargetsBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const line = await knownLine(caller, context, body.lineId, PRODUCTION_BOARDS_VIEW)
-  if (!may(context, PRODUCTION_BOARDS_TARGETS, { companyId: line.companyId, siteId: line.siteId })) throw new ForbiddenError("A line's hourly targets are set with the right to set them.")
+  if (!may(context, PRODUCTION_BOARDS_TARGETS, { companyId: line.companyId, siteId: line.siteId })) throw new ForbiddenError("A line's hourly targets are set with the right to set them.", 'Gli obiettivi orari di una linea li cambia solo chi ha il diritto di farlo.')
   if (line.status !== 'ACTIVE') refuse(BOARD_REFUSALS.NOT_LINE_OF_SITE)
   const problems = targetDraftProblems(body.hours)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The targets have problems.', problems.map((issue) => ({ ...issue, path: `body/${issue.path}` })))
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The targets have problems.', problems.map((issue) => ({ ...issue, path: `body/${issue.path}` })), problems.length === 1 ? undefined : 'Negli obiettivi c’è qualcosa da correggere.')
   const { result, replayed } = await command(caller, { name: 'production.setLineTargets', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const site = (await siteRow(tx, line.siteId))!
@@ -103,7 +103,7 @@ export async function setTargets(caller: CommandCaller, body: SetTargetsBody, id
       stored.map((row) => ({ id: row.id, hour: row.hour, targetPieces: row.targetPieces, version: row.version, reasonGiven: row.shortReasonAt !== null })),
       body.hours,
     )
-    if (plan.stale) refuse({ code: 'STALE', message: `The target of ${hourLabel(plan.stale.hour)} changed since you read it (version ${plan.stale.stored}, not ${plan.stale.sent}).`, fix: 'Read the day again.' })
+    if (plan.stale) refuse({ code: 'STALE', ...inWords(`The target of ${hourLabel(plan.stale.hour)} changed since you read it (version ${plan.stale.stored}, not ${plan.stale.sent}).`, `L’obiettivo delle ${hourLabel(plan.stale.hour)} è cambiato da quando lo hai letto (versione ${plan.stale.stored}, non ${plan.stale.sent}).`), fix: 'Read the day again.' })
     if (plan.refusal) refuse(plan.refusal.refusal, hourLabel(plan.refusal.hour))
     const scope = { companyId: line.companyId, siteId: line.siteId }
     for (const entry of plan.create) {
@@ -113,12 +113,12 @@ export async function setTargets(caller: CommandCaller, body: SetTargetsBody, id
     }
     for (const entry of plan.change) {
       const { count } = await tx.lineTarget.updateMany({ where: { id: entry.target.id, version: entry.target.version }, data: { targetPieces: entry.targetPieces, version: { increment: 1 }, updatedAt: now } })
-      if (count !== 1) refuse({ code: 'STALE', message: `The target of ${hourLabel(entry.target.hour)} changed while saving.`, fix: 'Read the day again.' })
+      if (count !== 1) refuse({ code: 'STALE', ...inWords(`The target of ${hourLabel(entry.target.hour)} changed while saving.`, `L’obiettivo delle ${hourLabel(entry.target.hour)} è cambiato mentre salvavi.`), fix: 'Read the day again.' })
       tools.audit({ recordType: 'LineTarget', recordId: entry.target.id, ...scope, before: { targetPieces: entry.target.targetPieces }, after: { targetPieces: entry.targetPieces } })
     }
     for (const target of plan.remove) {
       const { count } = await tx.lineTarget.deleteMany({ where: { id: target.id, version: target.version, shortReasonAt: null } })
-      if (count !== 1) refuse({ code: 'STALE', message: `The target of ${hourLabel(target.hour)} changed while saving.`, fix: 'Read the day again.' })
+      if (count !== 1) refuse({ code: 'STALE', ...inWords(`The target of ${hourLabel(target.hour)} changed while saving.`, `L’obiettivo delle ${hourLabel(target.hour)} è cambiato mentre salvavi.`), fix: 'Read the day again.' })
       tools.audit({ action: 'production.removeLineTarget', recordType: 'LineTarget', recordId: target.id, ...scope, before: { lineId: line.id, workDate: body.date, hour: target.hour, targetPieces: target.targetPieces } })
     }
     const set = [...plan.create.map((entry) => entry.hour), ...plan.change.map((entry) => entry.target.hour)].sort((a, b) => a - b)
@@ -180,7 +180,7 @@ export async function giveReason(caller: CommandCaller, targetId: string, body: 
       const { tx, now: at } = tools
       await lockLineDay(tx, context.tenantId, line.id, day)
       const current = (await targetRow(tx, targetId))!
-      if (current.targetPieces !== known.targetPieces) refuse({ code: 'STALE', message: `The target of ${hourLabel(known.hour)} changed since you read it.`, fix: 'Read the hour again.' })
+      if (current.targetPieces !== known.targetPieces) refuse({ code: 'STALE', ...inWords(`The target of ${hourLabel(known.hour)} changed since you read it.`, `L’obiettivo delle ${hourLabel(known.hour)} è cambiato da quando lo hai letto.`), fix: 'Read the hour again.' })
       const listedNow = await tx.reasonCode.findFirst({ where: { list: SHORT_REASON_LIST, code, active: true }, select: { id: true } })
       if (!listedNow) refuse(BOARD_REFUSALS.CODE_NOT_LISTED)
       await tx.lineTarget.updateMany({ where: { id: targetId }, data: { shortReasonCode: code, shortNote: note, shortReasonAt: at, shortReasonById: context.actorId, updatedAt: at } })

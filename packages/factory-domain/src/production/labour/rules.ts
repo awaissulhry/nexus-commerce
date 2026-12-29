@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { businessDate, type BusinessDate } from '../../core/time'
 import { Dec, type Decimal } from '../../tax/decimal'
 
@@ -313,6 +313,14 @@ const BLOCKER_WORDS: Readonly<Record<DayBlocker, readonly [string, string]>> = O
   ATTENDANCE_ANOMALY: ['attendance anomaly to fix', 'attendance anomalies to fix'],
 })
 
+const BLOCKERS_IT: typeof BLOCKER_WORDS = Object.freeze({
+  OFF_STANDARD_RUNNING: ['blocco fuori standard ancora aperto', 'blocchi fuori standard ancora aperti'],
+  OFF_STANDARD_WAITING: ['blocco fuori standard da approvare', 'blocchi fuori standard da approvare'],
+  CORRECTION_WAITING: ['richiesta di correzione da decidere', 'richieste di correzione da decidere'],
+  DISPUTE_OPEN: ['contestazione senza risposta', 'contestazioni senza risposta'],
+  REFUSED_SCAN: ['scansione rifiutata da sistemare', 'scansioni rifiutate da sistemare'],
+  ATTENDANCE_ANOMALY: ['presenza da correggere', 'presenze da correggere'],
+})
 export const blockerWords = (kind: DayBlocker, count: number): string => `${count} ${BLOCKER_WORDS[kind][count === 1 ? 0 : 1]}`
 
 export interface LineDayFacts {
@@ -337,13 +345,13 @@ export function offStandardCoded(facts: LineDayFacts): { readonly coded: boolean
 
 /** Why a line's day cannot close now; null when it can. */
 export function closeRefusal(input: { readonly facts: LineDayFacts; readonly workDate: BusinessDate; readonly today: BusinessDate; readonly lineCode: string }): LabourRefusal | null {
-  if (input.facts.closed) return { code: 'ALREADY_CLOSED', message: `The day ${input.workDate} of line ${input.lineCode} is closed already.`, fix: 'Nothing to do; reopen it with a reason to change it.' }
-  if (input.workDate > input.today) return { code: 'NOT_YET', message: `The day ${input.workDate} of line ${input.lineCode} has not come yet.`, fix: 'Close a day once its work is done.' }
+  if (input.facts.closed) return { code: 'ALREADY_CLOSED', ...inWords(`The day ${input.workDate} of line ${input.lineCode} is closed already.`, `Il giorno ${input.workDate} della linea ${input.lineCode} è già chiuso.`), fix: 'Nothing to do; reopen it with a reason to change it.' }
+  if (input.workDate > input.today) return { code: 'NOT_YET', ...inWords(`The day ${input.workDate} of line ${input.lineCode} has not come yet.`, `Il giorno ${input.workDate} della linea ${input.lineCode} non è ancora arrivato.`), fix: 'Close a day once its work is done.' }
   const blockers = blockersOf(input.facts)
   if (blockers.length > 0) {
     return {
       code: 'HELD',
-      message: `The day ${input.workDate} of line ${input.lineCode} closes once its off-standard time is coded and its anomalies are cleared: ${blockers.map((blocker) => blocker.words).join(', ')}.`,
+      ...inWords(`The day ${input.workDate} of line ${input.lineCode} closes once its off-standard time is coded and its anomalies are cleared: ${blockers.map((blocker) => blocker.words).join(', ')}.`, `Il giorno ${input.workDate} della linea ${input.lineCode} si chiude quando il suo fuori standard ha un codice e le sue anomalie sono risolte: ${blockers.map((blocker) => `${blocker.count} ${BLOCKERS_IT[blocker.kind][blocker.count === 1 ? 0 : 1]}`).join(', ')}.`),
       fix: 'Decide them in the queue, then close the day.',
     }
   }
@@ -351,7 +359,7 @@ export function closeRefusal(input: { readonly facts: LineDayFacts; readonly wor
 }
 
 export function reopenRefusal(input: { readonly closed: boolean; readonly workDate: BusinessDate; readonly lineCode: string }): LabourRefusal | null {
-  return input.closed ? null : { code: 'NOT_CLOSED', message: `The day ${input.workDate} of line ${input.lineCode} is not closed.`, fix: 'Only a closed day is reopened.' }
+  return input.closed ? null : { code: 'NOT_CLOSED', ...inWords(`The day ${input.workDate} of line ${input.lineCode} is not closed.`, `Il giorno ${input.workDate} della linea ${input.lineCode} non è chiuso.`), fix: 'Only a closed day is reopened.' }
 }
 
 /** A day of a list of line days: key `<lineId>|<day>`. */
@@ -365,8 +373,8 @@ export function addDays(day: BusinessDate, delta: number): BusinessDate {
 }
 
 export function rangeProblems(from: BusinessDate, to: BusinessDate, at = 'querystring'): Issue[] {
-  if (from > to) return [{ path: `${at}/from`, message: 'The range starts after it ends.' }]
-  if (addDays(from, LABOUR_LIMITS.daysPerList - 1) < to) return [{ path: `${at}/to`, message: `A list spans at most ${LABOUR_LIMITS.daysPerList} days.` }]
+  if (from > to) return [{ path: `${at}/from`, ...inWords('The range starts after it ends.', 'L’inizio viene dopo la fine.') }]
+  if (addDays(from, LABOUR_LIMITS.daysPerList - 1) < to) return [{ path: `${at}/to`, ...inWords(`A list spans at most ${LABOUR_LIMITS.daysPerList} days.`, `Un elenco copre al massimo ${LABOUR_LIMITS.daysPerList} giorni.`) }]
   return []
 }
 
@@ -441,38 +449,38 @@ export function readDisputeMessage(message: string): { readonly reason: DisputeR
 export function raiseProblems(input: { readonly recordType: DisputeRecordType; readonly reason: unknown; readonly words: unknown }, at = 'body'): Issue[] {
   const problems: Issue[] = []
   const allowed = DISPUTE_REASONS_FOR[input.recordType]
-  if (!isDisputeReason(input.reason) || !allowed.includes(input.reason)) problems.push({ path: `${at}/reason`, message: `Pick what is wrong: ${allowed.map((reason) => DISPUTE_REASON_WORDS[reason].toLowerCase()).join(', ')}.` })
+  if (!isDisputeReason(input.reason) || !allowed.includes(input.reason)) problems.push({ path: `${at}/reason`, ...inWords(`Pick what is wrong: ${allowed.map((reason) => DISPUTE_REASON_WORDS[reason].toLowerCase()).join(', ')}.`, 'Scegli che cosa non va dall’elenco.') })
   const words = typeof input.words === 'string' ? input.words.trim() : ''
-  if (input.words !== undefined && input.words !== null && typeof input.words !== 'string') problems.push({ path: `${at}/message`, message: 'Words, if any.' })
-  else if (words.length > LABOUR_LIMITS.message) problems.push({ path: `${at}/message`, message: `Keep it to ${LABOUR_LIMITS.message} characters.` })
-  else if (input.reason === 'OTHER' && words === '') problems.push({ path: `${at}/message`, message: 'Say what is wrong.' })
+  if (input.words !== undefined && input.words !== null && typeof input.words !== 'string') problems.push({ path: `${at}/message`, ...inWords('Words, if any.', 'Due parole, se vuoi.') })
+  else if (words.length > LABOUR_LIMITS.message) problems.push({ path: `${at}/message`, ...inWords(`Keep it to ${LABOUR_LIMITS.message} characters.`, `Al massimo ${LABOUR_LIMITS.message} caratteri.`) })
+  else if (input.reason === 'OTHER' && words === '') problems.push({ path: `${at}/message`, ...inWords('Say what is wrong.', 'Di’ che cosa non va.') })
   return problems
 }
 
 export function answerProblems(input: { readonly outcome: unknown; readonly answer: unknown; readonly correcting: boolean; readonly recordType: string }, at = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (!(DISPUTE_OUTCOMES as readonly unknown[]).includes(input.outcome)) problems.push({ path: `${at}/outcome`, message: 'Upheld or rejected.' })
+  if (!(DISPUTE_OUTCOMES as readonly unknown[]).includes(input.outcome)) problems.push({ path: `${at}/outcome`, ...inWords('Upheld or rejected.', 'Accolta o respinta.') })
   const answer = typeof input.answer === 'string' ? input.answer.trim() : ''
-  if (answer === '') problems.push({ path: `${at}/answer`, message: 'Say the answer in words: it is sent to the worker.' })
-  else if (answer.length > LABOUR_LIMITS.answer) problems.push({ path: `${at}/answer`, message: `Keep it to ${LABOUR_LIMITS.answer} characters.` })
-  if (input.correcting && input.outcome !== 'UPHELD') problems.push({ path: `${at}/correction`, message: 'Only an upheld dispute corrects its record.' })
-  if (input.correcting && input.recordType !== 'OffStandardEntry') problems.push({ path: `${at}/correction`, message: "A report's counts change through its correction (the worker asks, a lead approves): answer the dispute in words." })
+  if (answer === '') problems.push({ path: `${at}/answer`, ...inWords('Say the answer in words: it is sent to the worker.', 'Scrivi la risposta: arriva a chi lavora.') })
+  else if (answer.length > LABOUR_LIMITS.answer) problems.push({ path: `${at}/answer`, ...inWords(`Keep it to ${LABOUR_LIMITS.answer} characters.`, `Al massimo ${LABOUR_LIMITS.answer} caratteri.`) })
+  if (input.correcting && input.outcome !== 'UPHELD') problems.push({ path: `${at}/correction`, ...inWords('Only an upheld dispute corrects its record.', 'Solo una contestazione accolta corregge la sua registrazione.') })
+  if (input.correcting && input.recordType !== 'OffStandardEntry') problems.push({ path: `${at}/correction`, ...inWords("A report's counts change through its correction (the worker asks, a lead approves): answer the dispute in words.", 'I conteggi di un lavoro cambiano con la loro correzione (chi lavora la chiede, un capo la approva): rispondi alla contestazione a parole.') })
   return problems
 }
 
 export const STATION_SITE: LabourRefusal = Object.freeze({
   code: 'STATION_SITE',
-  message: 'This site records stations, not people: there is no personal list.',
+  ...inWords('This site records stations, not people: there is no personal list.', 'Questo stabilimento registra le postazioni, non le persone: non c’è un elenco personale.'),
   fix: 'Per-person sheets and disputes exist only where the site records workers (Production › Settings).',
 })
-export const NOT_YOURS: LabourRefusal = Object.freeze({ code: 'NOT_YOURS', message: 'This record is not yours: you dispute only your own records.', fix: 'Pick one of your own records.' })
-export const NOT_DISPUTABLE: LabourRefusal = Object.freeze({ code: 'NOT_DISPUTABLE', message: 'This entry cannot be disputed: an undone scan or a block still running counts nothing yet.', fix: 'End the block first, or dispute the report itself.' })
-export const DISPUTE_NOT_OPEN: LabourRefusal = Object.freeze({ code: 'DISPUTE_NOT_OPEN', message: 'This dispute is answered or withdrawn already.', fix: 'Raise a new dispute if something is still wrong.' })
-export const OWN_DISPUTE: LabourRefusal = Object.freeze({ code: 'OWN_DISPUTE', message: 'You raised this dispute, or it is about your own record: the team leader or HR answers it.', fix: 'Ask another person to answer it.' })
-export const BLOCK_RUNNING: LabourRefusal = Object.freeze({ code: 'BLOCK_RUNNING', message: 'The block is still running: its times are corrected once it ended.', fix: 'End the block first.' })
+export const NOT_YOURS: LabourRefusal = Object.freeze({ code: 'NOT_YOURS', ...inWords('This record is not yours: you dispute only your own records.', 'Questa registrazione non è tua: contesti solo le tue.'), fix: 'Pick one of your own records.' })
+export const NOT_DISPUTABLE: LabourRefusal = Object.freeze({ code: 'NOT_DISPUTABLE', ...inWords('This entry cannot be disputed: an undone scan or a block still running counts nothing yet.', 'Questa registrazione non si contesta: una scansione annullata o un blocco ancora aperto non conta ancora niente.'), fix: 'End the block first, or dispute the report itself.' })
+export const DISPUTE_NOT_OPEN: LabourRefusal = Object.freeze({ code: 'DISPUTE_NOT_OPEN', ...inWords('This dispute is answered or withdrawn already.', 'Questa contestazione ha già una risposta, o è stata ritirata.'), fix: 'Raise a new dispute if something is still wrong.' })
+export const OWN_DISPUTE: LabourRefusal = Object.freeze({ code: 'OWN_DISPUTE', ...inWords('You raised this dispute, or it is about your own record: the team leader or HR answers it.', 'Questa contestazione è tua, o riguarda un tuo dato: risponde il capo squadra o l’ufficio del personale.'), fix: 'Ask another person to answer it.' })
+export const BLOCK_RUNNING: LabourRefusal = Object.freeze({ code: 'BLOCK_RUNNING', ...inWords('The block is still running: its times are corrected once it ended.', 'Il blocco è ancora aperto: i suoi orari si correggono quando è finito.'), fix: 'End the block first.' })
 
 export function dayClosedRefusal(lineCode: string, workDate: BusinessDate): LabourRefusal {
-  return { code: 'DAY_CLOSED', message: `The day ${workDate} of line ${lineCode} is closed (closed days feed pay): nothing of it changes until it is reopened with a reason.`, fix: 'Reopen the day first (Labour & corrections › Line days).' }
+  return { code: 'DAY_CLOSED', ...inWords(`The day ${workDate} of line ${lineCode} is closed (closed days feed pay): nothing of it changes until it is reopened with a reason.`, `Il giorno ${workDate} della linea ${lineCode} è chiuso (i giorni chiusi vanno in paga): non cambia niente finché qualcuno non lo riapre con un motivo.`), fix: 'Reopen the day first (Labour & corrections › Line days).' }
 }
 
 // ---- the queue ------------------------------------------------------------------------------------------------------

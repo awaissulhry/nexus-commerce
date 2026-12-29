@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit'
 import { create as createQr } from 'qrcode'
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { LABEL_DPIS, MAX_LABEL_COPIES, MAX_LABEL_MM, MIN_LABEL_WIDTH_MM, zplText, type LabelStock } from '@nexus/factory-domain/labels/zpl'
 import type { CartonMarks } from '@nexus/factory-domain/shipping/cartons/marks'
 import { PDF_CREATOR } from '../../documents/pdf'
@@ -47,12 +47,12 @@ const scaleOn = (stock: LabelStock): number => Math.min(1, stock.widthMm / MARKS
 /** What is wrong with a label printer's stock for this label (empty when it prints well on it). */
 export function marksStockProblems(marks: CartonMarks, stock: LabelStock, at = 'body/printerId'): Issue[] {
   const problems: Issue[] = []
-  if (!(LABEL_DPIS as readonly number[]).includes(stock.dpi)) problems.push({ path: at, message: `A label printer prints at ${LABEL_DPIS.join(', ')} dpi.` })
+  if (!(LABEL_DPIS as readonly number[]).includes(stock.dpi)) problems.push({ path: at, ...inWords(`A label printer prints at ${LABEL_DPIS.join(', ')} dpi.`, `Una stampante di etichette stampa a ${LABEL_DPIS.join(', ')} dpi.`) })
   const scale = Math.max(MIN_SCALE, marks.link === null ? 0 : (qrModules(marks.link).size * MIN_MODULE_MM) / (QR_SIDE * MM_PER_UNIT))
   const width = Math.max(MIN_LABEL_WIDTH_MM, Math.ceil(MARKS_PAGE_WIDTH_MM * scale))
   const height = Math.ceil(MARKS_PAGE_HEIGHT_MM * scale)
   if (stock.widthMm < width || stock.widthMm > MAX_LABEL_MM || stock.heightMm < height || stock.heightMm > MAX_LABEL_MM) {
-    problems.push({ path: at, message: `These marks need a label at least ${width} mm wide and ${height} mm high: choose a printer with such labels, or print the PDF.` })
+    problems.push({ path: at, ...inWords(`These marks need a label at least ${width} mm wide and ${height} mm high: choose a printer with such labels, or print the PDF.`, `Per questi segni serve un’etichetta larga almeno ${width} mm e alta almeno ${height} mm: scegli una stampante con etichette così, o stampa il PDF.`) })
   }
   return problems
 }

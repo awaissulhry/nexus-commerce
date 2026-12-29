@@ -152,7 +152,7 @@ const MOVED = { en: 'Something changed since this window opened: the drawing, th
 
 const olderWords = (lines: readonly { readonly seq: number; readonly name: string }[]) => ({
   en: `A newer drawing has the customer’s yes. Say that the older page is right for ${lines.map((line) => `line ${line.seq} · ${line.name}`).join(', ')}, or choose the newer one.`,
-  it: `Un disegno più nuovo ha il sì del cliente. Dite che la pagina più vecchia va bene per ${lines.map((line) => `riga ${line.seq} · ${line.name}`).join(', ')}, o scegliete quella nuova.`,
+  it: `Un disegno più nuovo ha il sì del cliente. Di' che la pagina più vecchia va bene per ${lines.map((line) => `riga ${line.seq} · ${line.name}`).join(', ')}, o scegli quella nuova.`,
 })
 
 interface ToCut {

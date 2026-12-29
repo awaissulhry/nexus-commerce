@@ -59,27 +59,27 @@ export function textsOf(value: unknown): SeverityTexts {
 /** Every problem of a set of texts at once (paths `texts/<CLASS>/<part>/<language>`); none: it may be saved. */
 export function severityTextsProblems(texts: unknown): Issue[] {
   if (texts === null) return []
-  if (!isObject(texts)) return [{ path: 'texts', ...inWords('The words per class, or null for the standard texts.', 'Le parole per ogni gravità, o vuoto per i testi standard.') }]
+  if (!isObject(texts)) return [{ path: 'texts', ...inWords('The words per class, or null for the standard texts.', 'Scrivi le parole di ogni classe, o lascia vuoto per i testi standard.') }]
   const problems: Issue[] = []
   const languages = new Set<string>()
   for (const [klass, entry] of Object.entries(texts)) {
     const at = `texts/${klass}`
     if (!(DEFECT_CLASSES as readonly string[]).includes(klass)) {
-      problems.push({ path: at, ...inWords('A class is critical, major or minor.', 'Una gravità è critica, maggiore o minore.') })
+      problems.push({ path: at, ...inWords('A class is critical, major or minor.', 'Una classe è critica, maggiore o minore.') })
       continue
     }
     if (!isObject(entry)) {
-      problems.push({ path: at, ...inWords('Its words and what it means, per language.', 'Il nome e il significato, per ogni lingua.') })
+      problems.push({ path: at, ...inWords('Its words and what it means, per language.', 'Le sue parole e che cosa significa, in ogni lingua.') })
       continue
     }
     for (const [part, values] of Object.entries(entry)) {
       const partAt = `${at}/${part}`
       if (!(TEXT_PARTS as readonly string[]).includes(part)) {
-        problems.push({ path: partAt, ...inWords('A class has its words and what it means.', 'Ogni gravità ha un nome e un significato.') })
+        problems.push({ path: partAt, ...inWords('A class has its words and what it means.', 'Una classe ha le sue parole e che cosa significa.') })
         continue
       }
       if (klass === 'CRITICAL' && part === 'meaning') {
-        problems.push({ path: partAt, ...inWords(`What critical means is locked (a safety or compliance failure, never accepted: ${SAFETY_LAW}): only how it is called is yours.`, 'Il significato di critico è fisso (un difetto di sicurezza o di conformità, mai accettato): puoi cambiare solo il nome.') })
+        problems.push({ path: partAt, ...inWords(`What critical means is locked (a safety or compliance failure, never accepted: ${SAFETY_LAW}): only how it is called is yours.`, `Che cosa significa «critico» è fisso (un difetto di sicurezza o di legge, mai accettato: ${SAFETY_LAW}): puoi cambiare solo il nome.`) })
         continue
       }
       if (!isObject(values)) {
@@ -91,7 +91,7 @@ export function severityTextsProblems(texts: unknown): Issue[] {
         const textAt = `${partAt}/${language}`
         languages.add(language)
         if (!LANGUAGE.test(language)) problems.push({ path: textAt, ...inWords('A language is a code of two or three lower-case letters.', 'Una lingua è un codice di due o tre lettere minuscole.') })
-        else if (typeof text !== 'string' || text.trim() === '') problems.push({ path: textAt, ...inWords('Write the text, or leave the language out for the standard one.', 'Scrivi il testo, oppure togli la lingua per usare quello standard.') })
+        else if (typeof text !== 'string' || text.trim() === '') problems.push({ path: textAt, ...inWords('Write the text, or leave the language out for the standard one.', 'Scrivi il testo, o togli la lingua per usare quello standard.') })
         else if (text.trim().length > limit) problems.push({ path: textAt, ...inWords(`At most ${limit} characters.`, `Al massimo ${limit} caratteri.`) })
       }
     }
@@ -174,7 +174,7 @@ export async function saveSeverityWords(caller: CommandCaller, body: SeverityWor
   const context = officeOf(caller)
   assertManage(context)
   const problems = severityTextsProblems(body.texts)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The severity words are not valid.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : 'Le parole delle gravità non sono valide.')
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The severity words are not valid.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : 'Le parole della gravità non sono valide.')
   const next = keptTexts(body.texts)
   const id = context.tenantId
   await command(caller, { name: 'quality.severityWords.save', idempotencyKey, input: body }, async (tools) => {
@@ -192,7 +192,7 @@ export async function saveSeverityWords(caller: CommandCaller, body: SeverityWor
       await tx.qualitySettings
         .create({ data: { id, companyId: null, ...(value === null ? {} : { severityTexts: value }), createdAt: now, updatedAt: now, createdById: context.actorId }, select: { id: true } })
         .catch((error: unknown) => {
-          if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('The severity words were just saved by someone else: read them again.', 'Qualcun altro ha appena salvato queste parole: ricarica la pagina.')
+          if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('The severity words were just saved by someone else: read them again.', 'Un’altra persona ha appena salvato le parole della gravità: rileggile.')
           throw error
         })
     }

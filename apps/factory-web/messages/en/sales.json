@@ -615,6 +615,7 @@
     "loading": "Making the PDF…",
     "problem": {
       "needs": "The PDF needs the invoice and delivery addresses and a validity: fill them on Terms & delivery.",
+      "company": "The PDF needs your company’s own letterhead: complete it in Admin › Companies & sites.",
       "frozen": "The sent PDF couldn't be opened. Try again, or download it from Versions."
     },
     "link": {

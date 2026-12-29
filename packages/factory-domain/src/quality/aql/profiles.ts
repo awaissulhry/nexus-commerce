@@ -44,9 +44,10 @@ export interface ProfileDraft {
 }
 
 export interface ProfileProblem {
+  /** The message in both languages, where it has them. */
+  readonly words?: BothWords | undefined
   readonly path: string
   readonly message: string
-  readonly words?: BothWords
 }
 
 /** Critical is locked at 0, in words with its law (QHS-002). */
@@ -82,7 +83,7 @@ export function profileDraftProblems(draft: ProfileDraft, creating: boolean): Pr
 /** A written reason (a profile other than the one the chain gives): 3 to 500 characters; null when fine. */
 export function reasonProblem(reason: string | null | undefined, path = 'reason'): ProfileProblem | null {
   const text = reason?.trim() ?? ''
-  if (text.length < PROFILE_LIMITS.reasonMin) return { path, ...inWords(`Say why, in at least ${PROFILE_LIMITS.reasonMin} characters.`, `Scrivi il motivo, almeno ${PROFILE_LIMITS.reasonMin} caratteri.`) }
+  if (text.length < PROFILE_LIMITS.reasonMin) return { path, ...inWords(`Say why, in at least ${PROFILE_LIMITS.reasonMin} characters.`, `Scrivi perché, con almeno ${PROFILE_LIMITS.reasonMin} caratteri.`) }
   if (text.length > PROFILE_LIMITS.reason) return { path, ...inWords(`At most ${PROFILE_LIMITS.reason} characters.`, `Al massimo ${PROFILE_LIMITS.reason} caratteri.`) }
   return null
 }

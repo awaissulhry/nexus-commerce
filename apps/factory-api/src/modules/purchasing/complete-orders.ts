@@ -82,7 +82,7 @@ export async function runCompleteOrders(options: CompleteOrdersOptions): Promise
             const status = await caller.withClient((db) => statusFromReceipts(db, { ...row, status: turn.from, confirmed: row.confirmedAt !== null }))
             if (status === turn.to && (await turnOne(caller, row.id, turn))) sum[turn.to === 'RECEIVED' ? 'completed' : 'opened']++
           } catch (error) {
-            options.log.error({ err: error, orderId: row.id }, 'a purchase order could not be read again from its receipts')
+            options.log.error({ err: error, tenantId, orderId: row.id }, 'a purchase order could not be read again from its receipts')
           }
         }
         after = page.length === PAGE ? page.at(-1)!.id : null

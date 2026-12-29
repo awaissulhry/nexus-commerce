@@ -116,7 +116,10 @@ describe('deciding: four eyes, the re-check, Approve N of one kind', () => {
     expect(heldOf(CHANGE_ORDER, free)).toBe('inbox.held.ownPage')
     expect(heldOf(byKey(PRICE_KEYS[0]!), free)).toBeNull()
     const task = byKey(PRICE_KEYS[0]!).task!
-    expect(heldOf({ ...byKey(PRICE_KEYS[0]!), task: { ...task, requester: { ...task.requester, me: true } } }, free)).toBe('inbox.held.own')
+    const mine = { ...task, requester: { ...task.requester, me: true } }
+    expect(heldOf({ ...byKey(PRICE_KEYS[0]!), task: { ...mine, approve: { allowed: false, why: 'x' } } }, free)).toBe('inbox.held.own')
+    // My own, and the server lets the yes through: I am alone in the company, which switched it on.
+    expect(heldOf({ ...byKey(PRICE_KEYS[0]!), task: { ...mine, approve: { allowed: true, why: null } } }, free)).toBeNull()
     expect(heldOf({ ...byKey(PRICE_KEYS[0]!), task: { ...task, approve: { allowed: false, why: 'x' } } }, free)).toBe('inbox.held.notYours')
     expect(heldOf(CHANGED, free)).toBe('inbox.held.changed')
     expect(heldOf({ ...byKey(PRICE_KEYS[0]!), task: { ...task, recheck: 'GONE' } }, free)).toBe('inbox.held.gone')

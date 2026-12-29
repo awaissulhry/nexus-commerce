@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { composeLabel, type LabelInput, type LabelLanguage } from '@nexus/factory-domain/labels/model'
@@ -205,7 +205,7 @@ async function issueInCommand(tools: CommandTools, workOrderId: string, body: Is
   const all = await readBundles(tx, workOrder.id)
   const asked = body.bundleIds ? [...new Set(body.bundleIds)] : all.filter((bundle) => bundle.status === 'ACTIVE').map((bundle) => bundle.id)
   const unknown = asked.filter((id) => !all.some((bundle) => bundle.id === id))
-  if (unknown.length > 0) throw new ValidationError('These are not bundles of this work order.', unknown.map((id) => ({ path: 'body/bundleIds', message: `${id} is not a bundle of work order ${workOrder.number}.` })))
+  if (unknown.length > 0) throw new ValidationError('These are not bundles of this work order.', unknown.map((id) => ({ path: 'body/bundleIds', ...inWords(`${id} is not a bundle of work order ${workOrder.number}.`, `${id} non è un fascio dell’ordine di lavoro ${workOrder.number}.`) })), 'Questi fasci non sono di questo ordine di lavoro.')
   // The bundles locked in id order: a void, a reprint or another issue of one of them waits for this one.
   for (const id of [...asked].sort()) await lockBundle(tx, id)
   const refusal = couponsRefusal({ mode: await bundleCodeModeFor(tx, workOrder.siteId), workOrder })
@@ -220,7 +220,7 @@ async function issueInCommand(tools: CommandTools, workOrderId: string, body: Is
   }))
   const total = plan.reduce((sum, entry) => sum + entry.operations.length, 0)
   if (total === 0) refused(nothingToCoupon(bundles.length))
-  if (total > MAX_COUPONS_PER_ISSUE) throw new ValidationError(`${total} coupons at once is too many (at most ${MAX_COUPONS_PER_ISSUE}): name fewer bundles.`, [{ path: 'body/bundleIds', message: 'Name fewer bundles.' }])
+  if (total > MAX_COUPONS_PER_ISSUE) throw new ValidationError(`${total} coupons at once is too many (at most ${MAX_COUPONS_PER_ISSUE}): name fewer bundles.`, [{ path: 'body/bundleIds', ...inWords('Name fewer bundles.', 'Scegli meno fasci.') }], `${total} coupon in una volta sono troppi (al massimo ${MAX_COUPONS_PER_ISSUE}): scegli meno fasci.`)
   const createdById = await createdByOf(tools, workOrder.siteId)
   const taken = [...(await allocateScanIds(tools, 'COUPON', total)).codes]
   const made: CouponRow[] = []
@@ -266,7 +266,7 @@ async function namedCoupon(caller: CommandCaller, couponId: string): Promise<{ c
   const context = workerOf(caller)
   const coupon = await caller.withClient((client) => readCoupon(client, couponId))
   const workOrder = coupon ? await caller.withClient((client) => readHeader(client, coupon.workOrderId)) : null
-  if (!coupon || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Coupon not found.')
+  if (!coupon || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Coupon not found.', 'Coupon non trovato.')
   return { coupon, workOrder }
 }
 

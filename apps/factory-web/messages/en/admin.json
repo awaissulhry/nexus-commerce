@@ -1043,6 +1043,7 @@
       "own": "Nobody manages their own badge, PIN or roles.",
       "inactive": "Only for an active worker."
     },
+    "aloneBanner": "This worker is you, and you are alone here: you may manage your own badge, PIN and roles. The history says so.",
     "ownBanner": "This worker is linked to your own account: someone else manages their badge, PIN and roles.",
     "siteHint": "Moving to another site means a new worker there.",
     "badge": {
@@ -1085,7 +1086,18 @@
       "body": "They can sign in on a tablet again.",
       "action": "Reactivate worker"
     },
+    "apart": {
+      "own": "This worker is you: another administrator takes them apart.",
+      "title": "Joined to an office login",
+      "body": "The program knows that this worker and a login of the office are one person: who made a garment does not check it. Take them apart if they are two people.",
+      "action": "Take apart…"
+    },
     "confirm": {
+      "apart": {
+        "title": "Are {name} and the office login two people?",
+        "body": "From now on they count as two people. What was done before stays as it is.",
+        "go": "Take apart"
+      },
       "badge": {
         "title": "Issue a badge for {name}?",
         "body": "A new badge replaces the old one, which stops working at once. Its code is shown once: print it right away.",
@@ -1116,6 +1128,7 @@
       "stepUp": "It may ask for a fresh code from your authenticator app."
     },
     "done": {
+      "apart": "They are two people again.",
       "saved": "Saved.",
       "lost": "Badge marked lost. The PIN stopped too.",
       "roles": "Floor roles saved.",

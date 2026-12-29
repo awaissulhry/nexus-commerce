@@ -246,15 +246,20 @@ const SOON_MS = 80_000
 async function settle(timeoutMs = 90_000): Promise<{ failures: string[]; retried: string[] }> {
   const until = Date.now() + timeoutMs
   let quiet = 0
+  let events = -1
   while (Date.now() < until) {
-    const pending = (await db.admin.query(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE status = 'PENDING'`)).rows as { n: number }[]
-    let busy = pending[0]?.n ?? 0
+    const outbox = (await db.admin.query(`SELECT count(*) FILTER (WHERE status = 'PENDING')::int AS pending, count(*)::int AS total FROM "OutboxEvent"`)).rows as { pending: number; total: number }[]
+    // A job that ended between two looks and wrote its next event is work too: with one event more than at the last look, nothing was idle.
+    const total = outbox[0]?.total ?? 0
+    let busy = (outbox[0]?.pending ?? 0) + (total === events ? 0 : 1)
+    events = total
     for (const name of ['events', 'event-handlers'] as const) {
-      const counts = await kit.queue(name).getJobCounts('waiting', 'active', 'prioritized', 'waiting-children')
-      busy += Object.values(counts).reduce((sum, value) => sum + value, 0)
       // What waits for its moment on purpose (an invoice that comes by itself some minutes later, a reminder of tomorrow) is not waited for here; what is due
       // within the minute (an Undo that runs out, a second try) is.
       busy += (await kit.queue(name).getDelayed(0, 500)).filter((job) => job && job.timestamp + (job.delay ?? 0) - Date.now() < SOON_MS).length
+      // After the ones that wait for their moment: a job goes from there to here, never back unseen.
+      const counts = await kit.queue(name).getJobCounts('waiting', 'active', 'prioritized', 'waiting-children')
+      busy += Object.values(counts).reduce((sum, value) => sum + value, 0)
     }
     quiet = busy === 0 ? quiet + 1 : 0
     if (quiet >= 2) return { failures: [...failures], retried: [...retried] }

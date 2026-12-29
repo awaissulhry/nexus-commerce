@@ -5,7 +5,7 @@ import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { unitPriceText } from '../model'
-import { diffText, matchKey, matchTone, priceCardOf, yourTotalOf, sourceKey, type PortalPriceCheck, type PriceDraft, type PriceMatch } from '../price-check'
+import { diffText, matchKey, matchTone, priceCardOf, saidKeyOf, yourTotalOf, sourceKey, type PortalPriceCheck, type PriceDraft, type PriceMatch } from '../price-check'
 import { useOrderWords } from '../words'
 import { Section } from './sections' // owb-po-lm4: the design's section look
 
@@ -95,7 +95,7 @@ export function PriceCheckSection({ model, actions, pricesHref = null }: { model
       icon={<ArrowLeftRight aria-hidden />}
       tone={card?.tone === 'danger' ? 'yellow' : card?.tone === 'success' ? 'emerald' : 'slate'}
       count={card?.key === 'priceCheck.differ' ? (card.count ?? null) : null}
-      answer={card ? <b>{t(card.key, card.count !== undefined ? { count: card.count } : undefined)}</b> : undefined}
+      answer={card ? <b>{t(saidKeyOf(card.key, model.access === 'read'), card.count !== undefined ? { count: card.count } : undefined)}</b> : undefined}
       buttons={[button, open].filter((door) => door !== null)}
       wide={false}
     >
@@ -136,7 +136,7 @@ function PriceCheckBody({ check }: { check: PortalPriceCheck }) {
   const yours = yourTotalOf(check)
   return (
     <>
-      {card.missing > 0 && card.key !== 'priceCheck.none' ? <p className="fw-pord-hint">{t('priceCheck.missing', { missing: card.missing, lines })}</p> : null}
+      {card.missing > 0 && card.key !== 'priceCheck.none' ? <p className="fw-pord-hint">{t('priceCheck.missing', { count: card.missing, lines })}</p> : null}
       {check.total.priceOtherCurrency > 0 ? <p className="fw-pord-hint">{t('priceCheck.otherCurrency', { count: check.total.priceOtherCurrency })}</p> : null}
       <dl className="fw-pord-pricecheck-total">
         <div>

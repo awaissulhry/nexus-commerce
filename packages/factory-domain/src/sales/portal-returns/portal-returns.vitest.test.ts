@@ -110,7 +110,17 @@ describe('a complaint in customer words', () => {
     expect(steps).toHaveLength(8)
     expect(disciplinesOf('EIGHT_D', 'CANCELLED', reached)).toBeNull()
     expect(disciplinesOf('EIGHT_D', 'CLOSED', reached)!.every((step) => step.state === 'DONE')).toBe(true)
-    expect(stageReachedWords('EIGHT_D', 'D4')?.en).toBe('D4 Root cause')
+    expect(stageReachedWords('EIGHT_D', 'D4')?.en).toBe('Why it happened')
+  })
+
+  it('a step that runs never says that it is done, and no step says a code of ours', () => {
+    const running = (['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8'] as const).map((stage) => stageReachedWords('EIGHT_D', stage)!)
+    for (const words of running) {
+      expect(words.en, words.en).not.toMatch(/\b(stopped|closed|done|fixed|solved)\b|\bD\d\b|8D/i)
+      expect(words.it, words.it).not.toMatch(/\b(fermat|chius|fatt|risolt|sistemat)[oaie]\b|\bD\d\b|8D/i)
+    }
+    // The bar of the list finds the step by its words.
+    expect(new Set([...running, stageReachedWords('EIGHT_D', 'CLOSED')!].flatMap((words) => [words.en, words.it])).size).toBe(18)
   })
 })
 

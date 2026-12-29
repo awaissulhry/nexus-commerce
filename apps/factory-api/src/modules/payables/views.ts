@@ -3,7 +3,8 @@ import { openCreditsOf, settledWithInvoice, transferOf } from './pay-with'
 import { wentOutFor } from './to-pay/claims'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { matchWords, sameFacts } from '@nexus/factory-domain/payables/match'
-import { actionProblems, approvalProblems, saysItself, type InvoiceKind, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
+import { actionProblems, approvalProblems, saysItself, type InvoiceKind, type InvoiceSource, type InvoiceStatus, isOwnWork, isTyped } from '@nexus/factory-domain/payables/rules'
+import { PAYABLES_APPROVE } from '@nexus/factory-domain/payables/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
 import { serverClock } from '../../core/time'
@@ -14,6 +15,11 @@ import { sdiRuleRefusals } from './settings'
 import { notGoodOf } from './not-good'
 import { dayOf, peopleNames, preparationOf, readLines, readMatches, type InvoiceRow, type LineRow, type Reader } from './store'
 import { newSupplierRefusals, whoSaysYes } from './to-pay/who-says-yes'
+import { isContradicted } from './from-file/beside'
+import type { OfficeContext } from '../../core/context'
+import { aloneSays } from '../../platform/approvals/alone'
+import { mayOn } from './store'
+import { needsSecondApproval } from '@nexus/factory-domain/payables/proposal/approvals'
 
 /**
  * What the answers show of a supplier invoice (design finance.payables: the grid's row; the record's Lines, Match,
@@ -144,7 +150,7 @@ async function linesOf(db: Reader, lines: readonly LineRow[]) {
 }
 
 /** The record: header, files, lines, the three-way match per line, approval, payment and what may be done now. */
-export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readonly userId: string; readonly seesCost: boolean }) {
+export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readonly userId: string; readonly seesCost: boolean; readonly office: OfficeContext | null }) {
   const lines = await readLines(db, invoice.id)
   const matches = await readMatches(db, invoice.id)
   const names = await namesOf(db, [invoice])
@@ -176,6 +182,7 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
     linesNet,
     netTotal: invoice.netTotal,
     lines: lines.length,
+    taxOfficeOther: await isContradicted(db, invoice),
   }
   // B-W2b-21: the payables settings' SDI rule (LISTED approvers, not the buyer) after the four eyes.
   const approval = [
@@ -185,6 +192,12 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
     ...(invoice.status === 'RECEIVED' ? await receiverRefusals(db, invoice, viewer.userId, 'APPROVE') : []),
     ...(await newSupplierRefusals(db, invoice, viewer.userId, serverClock.now())),
   ]
+  // What they did themselves is no stop for a person who is alone and may say so; the page tells which of the two it is.
+  const own = approval.some(isOwnWork)
+  // Two people say yes above the amount: alone there is one, and the record says so.
+  const two = invoice.kind === 'INVOICE' && needsSecondApproval(invoice.grossTotal, invoice.currency)
+  const alone = viewer.office && invoice.status === 'RECEIVED' && (own || two) && mayOn(viewer.office, PAYABLES_APPROVE, invoice) ? await aloneSays(db, viewer.office, { companyId: invoice.companyId, permission: PAYABLES_APPROVE }) : null
+  const stops = alone === 'MAY' ? approval.filter((problem) => !isOwnWork(problem)) : approval
   const held = actionProblems(facts)
   const settings = await matchSettingsFor(db, invoice.companyId)
 
@@ -269,8 +282,11 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
       approvedBy: person(invoice.approvedById),
       note: invoice.approvalNote,
       /** Whether the viewer may approve it now (their permission is the route's), and why not, in words. */
-      ready: approval.length === 0,
-      problems: approval,
+      ready: stops.length === 0,
+      problems: stops,
+      alone,
+      /** The person who prepared it said the yes: nobody else in the company could. */
+      saidAlone: invoice.approvedAlone,
       /** It waits for a yes: whose, by name (none: nobody may say it yet). Null: it waits for something else first. */
       whose: invoice.kind === 'INVOICE' ? ((await whoSaysYes(db, invoice, serverClock.now()))?.map((who) => who.name) ?? null) : null,
     },

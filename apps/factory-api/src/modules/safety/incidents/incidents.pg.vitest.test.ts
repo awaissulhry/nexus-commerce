@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { lockDescription } from '@nexus/factory-domain/plant/requests/lock'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -713,15 +714,17 @@ describe('actions become a job, a measure or a training session in one step; clo
 
 describe('a machine locked as unsafe opens a hazard report when the site asks for one', () => {
   it('opens one hazard, from the system, linked to the request; never twice; nothing when the site does not ask', async () => {
-    const reported = await ok('officer', 'POST', '/plant/requests', { machineId: plant.machineIds[2], unsafe: true, down: false, description: 'Made-up loose blade cover' }, 201)
+    const reported = await ok('officer', 'POST', '/plant/requests', { machineId: plant.machineIds[2], unsafe: true, down: false, description: lockDescription('Made-up loose blade cover', null) }, 201)
     const requestId = reported.request.id
     const system = callerFor(database, systemContext(T.tenant, newId()))
     const payload = { requestId, machineId: plant.machineIds[2], assetNumber: reported.machine.assetNumber }
     expect(await hazardOnLock(system, { ...payload, hazardReport: false })).toBeNull()
     const incidentId = await hazardOnLock(system, { ...payload, hazardReport: true })
     expect(incidentId).not.toBeNull()
-    const [row] = await admin(`SELECT kind::text AS kind, "reportedVia"::text AS via, "reportedById", "maintenanceRequestId", "machineId", "immediateAction" FROM "Incident" WHERE id = $1`, [incidentId])
+    const [row] = await admin(`SELECT kind::text AS kind, "reportedVia"::text AS via, "reportedById", "maintenanceRequestId", "machineId", "immediateAction", what FROM "Incident" WHERE id = $1`, [incidentId])
     expect(row).toMatchObject({ kind: 'HAZARD', via: 'OFFICE', reportedById: SYSTEM_ACTOR_ID, maintenanceRequestId: requestId, machineId: plant.machineIds[2] })
+    // The lock's own sentence is English in the request; the report of an Italian company says all of it in Italian.
+    expect(row!.what).toBe(`Macchina ${payload.assetNumber} bloccata perché non sicura: Bloccata come non sicura dall’ufficio dopo la segnalazione “Made-up loose blade cover”.`)
     expect(await hazardOnLock(system, { ...payload, hazardReport: true })).toBeNull()
     expect((await ok('viewer', 'GET', `/safety/incidents/${incidentId}`)).incident.reporter.kind).toBe('SYSTEM')
   })

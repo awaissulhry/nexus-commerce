@@ -18,7 +18,7 @@ const base: OpenFacts = {
 describe('opening a rework', () => {
   it('takes rework a scan counted, up to what is not sent back yet', () => {
     expect(openRefusal(base)).toBeNull()
-    expect(openRefusal({ ...base, quantity: 3 })).toEqual({ code: 'MORE_THAN_COUNTED', message: 'That scan counted 3 garments as rework; 2 not yet sent back, 3 asked.' })
+    expect(openRefusal({ ...base, quantity: 3 })).toMatchObject({ code: 'MORE_THAN_COUNTED', message: 'That scan counted 3 garments as rework; 2 not yet sent back, 3 asked.' })
     expect(openRefusal({ ...base, source: { ...base.source!, opened: 3 } })?.message).toBe('Every garment that scan counted as rework (3) is sent back already.')
     expect(openRefusal({ ...base, source: { ...base.source!, voided: true } })?.code).toBe('NOT_A_REWORK_SCAN')
     expect(openRefusal({ ...base, source: { ...base.source!, kind: 'UNDO' } })?.code).toBe('NOT_A_REWORK_SCAN')
@@ -57,13 +57,13 @@ describe('moving a rework', () => {
     expect(statusAfter('start')).toBe('IN_PROGRESS')
     expect(moveRefusal({ workOrder: order, rework, move: 'start' })).toBeNull()
     expect(moveRefusal({ workOrder: order, rework, move: 'done', good: 2, scrap: 1 })).toBeNull()
-    expect(moveRefusal({ workOrder: order, rework, move: 'done', good: 2, scrap: 0 })).toEqual({ code: 'COUNTS_DO_NOT_ADD_UP', message: 'This rework sent back 3 garments: good and scrapped add up to them (2 + 0 given).' })
+    expect(moveRefusal({ workOrder: order, rework, move: 'done', good: 2, scrap: 0 })).toMatchObject({ code: 'COUNTS_DO_NOT_ADD_UP', message: 'This rework sent back 3 garments: good and scrapped add up to them (2 + 0 given).' })
     expect(moveRefusal({ workOrder: order, rework: { ...rework, status: 'DONE' }, move: 'cancel' })?.code).toBe('WRONG_STATE')
     expect(moveRefusal({ workOrder: order, rework: { ...rework, status: 'IN_PROGRESS' }, move: 'start' })?.code).toBe('WRONG_STATE')
   })
 
   it('moves on only while the work order is RELEASED or IN_PROGRESS: a hold in words; a cancel any time', () => {
-    expect(moveRefusal({ workOrder: { number: 'WO-7', status: 'ON_HOLD', holdReason: 'NCR 12' }, rework, move: 'start' })).toEqual({
+    expect(moveRefusal({ workOrder: { number: 'WO-7', status: 'ON_HOLD', holdReason: 'NCR 12' }, rework, move: 'start' })).toMatchObject({
       code: 'WORK_ORDER_ON_HOLD',
       message: 'Work order WO-7 is on hold (NCR 12): its rework moves on once the hold is lifted.',
     })

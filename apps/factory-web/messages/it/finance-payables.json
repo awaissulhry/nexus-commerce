@@ -368,6 +368,8 @@
     "notYet": "Non ancora approvata",
     "note": "Nota",
     "registered": "Registrata",
+    "alone": "Una sola persona",
+    "aloneSaid": "Inserita o controllata, e approvata, da una sola persona: nell’azienda nessun altro poteva.",
     "registeredBy": "Digitata da {name}",
     "registeredFile": "Portata dal suo file da {name}",
     "registeredSdi": "Consegnata dallo SDI (nessuno dell'ufficio l'ha digitata)",
@@ -637,6 +639,7 @@
     "other": "La modifica è stata rifiutata così com'è.",
     "SECOND_APPROVER": "Hai dato la prima approvazione: la seconda la dà un'altra persona.",
     "SECOND_APPROVAL": "Approvata una volta: il totale supera l'importo che richiede due persone, quindi ora la approva una seconda persona.",
+    "TAX_OFFICE_OTHER": "Questa viene da un file, e l’Agenzia delle Entrate dice altro. Vale quella dell’Agenzia: annulla questa, poi prendi quelle nuove. È giusta questa? Allora togli quella dell’Agenzia dalla sua lista, con un motivo.",
     "OWN_SUPPLIER": "Hai aggiunto tu questo fornitore e questa è la sua prima fattura: dice di sì un’altra persona.",
     "KNOW_SUPPLIER": "Hai aggiunto tu questo fornitore, questa è la sua prima fattura e nessun altro può dire di sì: spunta che lo conosci.",
     "OWN_ACCEPTANCE": "Hai accettato una delle sue differenze, quindi la approva un'altra persona."

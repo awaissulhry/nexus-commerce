@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, reachesEveryParty, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -121,13 +121,13 @@ export async function writeNote(caller: CommandCaller, body: WriteBody, idempote
     const ours = { OR: [{ companyId: null }, { companyId: site.companyId }] }
     if (body.supplierId) {
       const supplier = await tx.party.findFirst({ where: { id: body.supplierId, roles: { has: 'SUPPLIER' }, status: { in: ['ACTIVE', 'PROSPECT'] }, ...ours }, select: { id: true } })
-      if (!supplier || !can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id, partyId: supplier.id })) problems.push({ path: 'body/supplierId', message: 'Pick one of our suppliers, or write the name.' })
+      if (!supplier || !can(actor, INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id, partyId: supplier.id })) problems.push({ path: 'body/supplierId', ...inWords('Pick one of our suppliers, or write the name.', 'Scegli uno dei nostri fornitori, o scrivi il nome.') })
     }
     const items = new Map((await tx.item.findMany({ where: { id: { in: body.lines.flatMap((line) => (line.itemId ? [line.itemId] : [])) }, kind: { not: 'FINISHED' }, ...ours }, select: { id: true, baseUom: true, colours: { select: { id: true } } } })).map((item) => [item.id, item]))
     const lines = body.lines.map((line, index): NoteLine => {
       const item = line.itemId ? items.get(line.itemId) : undefined
-      if (line.itemId && !item) problems.push({ path: `body/lines/${index}/itemId`, message: 'Not one of our materials.' })
-      if (line.itemColourId && !item?.colours.some((colour) => colour.id === line.itemColourId)) problems.push({ path: `body/lines/${index}/itemColourId`, message: 'Not a colour of this material.' })
+      if (line.itemId && !item) problems.push({ path: `body/lines/${index}/itemId`, ...inWords('Not one of our materials.', 'Non è uno dei nostri materiali.') })
+      if (line.itemColourId && !item?.colours.some((colour) => colour.id === line.itemColourId)) problems.push({ path: `body/lines/${index}/itemColourId`, ...inWords('Not a colour of this material.', 'Non è un colore di questo materiale.') })
       return { name: plain(line.name), itemId: line.itemId ?? null, itemColourId: line.itemColourId ?? null, kind: line.kind ?? null, uom: line.uom ?? item?.baseUom ?? null, quantity: quantityOf(line.quantity)!, hides: line.hides ?? null }
     })
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -196,7 +196,7 @@ export async function ownNoteOf(caller: CommandCaller, noteId: string) {
 export async function closeNote(caller: CommandCaller, noteId: string, body: { readonly version: number; readonly word: string }, idempotencyKey?: string) {
   const person = personOf(caller)
   const seen = await seenBy(caller, person, noteId)
-  if (!reachesNote(actorOf(person), INVENTORY_UNPLANNED_DECIDE, seen)) throw new ForbiddenError('Saying that goods are not ours needs the right to decide on them.')
+  if (!reachesNote(actorOf(person), INVENTORY_UNPLANNED_DECIDE, seen)) throw new ForbiddenError('Saying that goods are not ours needs the right to decide on them.', 'Per dire che la merce non è nostra serve il diritto di decidere su queste merci.')
   const { result } = await command(caller, { name: 'inventory.closeDoorNote', idempotencyKey, input: { noteId, ...body } }, async (tools) => {
     await end(tools, await lockWaiting(tools, noteId, body.version), 'SENT_BACK', person.actorId, { word: body.word.trim() })
     return { note: await viewOf(tools.tx, person, await rowOf(tools.tx, noteId)) }
@@ -207,7 +207,7 @@ export async function closeNote(caller: CommandCaller, noteId: string, body: { r
 export async function takeNoteBack(caller: CommandCaller, noteId: string, body: { readonly version: number }, idempotencyKey?: string) {
   const person = personOf(caller)
   const seen = await seenBy(caller, person, noteId)
-  if (!isMine(person, seen)) throw new ForbiddenError('Only who wrote it takes it back.')
+  if (!isMine(person, seen)) throw new ForbiddenError('Only who wrote it takes it back.', 'La ritira solo chi l’ha scritta.')
   const { result } = await command(callerOf(caller, person), { name: 'inventory.takeDoorNoteBack', idempotencyKey, input: { noteId, ...body, by: person.actorId } }, async (tools) => {
     await end(tools, await lockWaiting(tools, noteId, body.version), 'TAKEN_BACK', person.actorId)
     return { note: await viewOf(tools.tx, person, await rowOf(tools.tx, noteId)) }
@@ -222,7 +222,7 @@ export async function takeNoteBack(caller: CommandCaller, noteId: string, body: 
 export async function useNoteInCommand(tools: CommandTools, noteId: string, receipt: { readonly id: string; readonly siteId: string }, person: OfficeContext): Promise<void> {
   const seen = await tools.tx.doorNote.findUnique({ where: { id: noteId }, select: SELECT })
   if (!seen || seen.siteId !== receipt.siteId || !mayRead(person, seen)) throw new NotFoundError('Note not found.')
-  if (!mayUse(person, seen)) throw new ForbiddenError('Taking the goods of a note in needs the right to add its supplier and its materials.')
+  if (!mayUse(person, seen)) throw new ForbiddenError('Taking the goods of a note in needs the right to add its supplier and its materials.', 'Per prendere in carico la merce di una nota serve il diritto di aggiungere il fornitore e i materiali.')
   if (seen.status !== 'WAITING') throw new InvalidStateError(ENDED(seen))
   await end(tools, await lockWaiting(tools, noteId, null), 'USED', person.actorId, { receiptId: receipt.id })
 }

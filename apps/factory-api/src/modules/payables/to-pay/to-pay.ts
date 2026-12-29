@@ -83,7 +83,11 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     const creditNotes = await openCreditsOf(db, ids)
     const bank = await bankSaysOf(db, shown, creditNotes)
     const claims = await claimsBeside(db, shown)
-    const other = await contradicted(db, [...new Set(shown.map((row) => row.companyId))])
+    const other = await contradicted(db, [...new Set([...shown, ...paid].map((row) => row.companyId))])
+    const taxOfficeOf = (id: string) => {
+      const says = other.get(id)
+      return says ? { why: says.why, amount: asMoney('cost', says.now), currency: says.nowCurrency } : null
+    }
     const kept = await keptRows(db, { AND: base })
     const lines = paid.length === 0 ? [] : await db.bankMatch.findMany({ where: { AND: [namesSupplierInvoice(paid.map((row) => row.id))], acceptedAt: { not: null }, reversedAt: null }, select: { supplierInvoiceId: true, moreSupplierInvoiceIds: true } })
     const byBank = new Set(lines.flatMap(invoicesOfMatch))
@@ -132,7 +136,7 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
             yes: yes ? { id: yes, name: people.get(yes) ?? null } : null,
             mine: row.createdById === context.actorId,
             account: accounts.get(`${row.partyId}|${row.currency}`) ?? null,
-            taxOffice: other.has(row.id) ? { why: other.get(row.id)!.why, amount: asMoney('cost', other.get(row.id)!.now), currency: other.get(row.id)!.nowCurrency } : null,
+            taxOffice: taxOfficeOf(row.id),
             inList: lists.get(row.id) ?? null,
             creditNotes: (creditNotes.get(row.id) ?? []).map((credit) => ({ ...credit, amount: asMoney('cost', credit.amount) })),
             claims: (claims.get(row.id) ?? []).map((claim) => ({ id: claim.id, number: claim.number, status: claim.status, net: asMoney('cost', claim.net), gross: asMoney('cost', claim.gross), keep: claim.keep, creditHere: claim.creditHere })),
@@ -145,7 +149,7 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     return {
       rows,
       kept: kept.map(keptView),
-      paid: paid.map((row) => ({ ...baseOf(row), wentOut: asMoney('cost', wentOut(row)), paidOn: dayOf(row.paidOn)!, byBank: byBank.has(row.id), words: row.paymentRef !== null && isOwnReference(row.paymentRef) ? null : row.paymentRef })),
+      paid: paid.map((row) => ({ ...baseOf(row), wentOut: asMoney('cost', wentOut(row)), paidOn: dayOf(row.paidOn)!, byBank: byBank.has(row.id), words: row.paymentRef !== null && isOwnReference(row.paymentRef) ? null : row.paymentRef, taxOffice: taxOfficeOf(row.id) })),
       credits,
       weekEnds: weekEnd(today),
       nextDue: rows.find((row) => row.part === 'LATER')?.dueDate ?? null,

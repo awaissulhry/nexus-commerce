@@ -1,6 +1,9 @@
 {
   "other": {
     "OTHER_SUM": "Do not pay it: this one is from a file, and the tax office says another sum, {amount}.",
+    "PAID_SUM": "Paid, but the tax office says {amount}: ask the supplier for the difference.",
+    "PAID_SUM_NO_SUM": "Paid, but the tax office says another sum: ask the supplier for the difference.",
+    "PAID_ACCOUNT": "Paid, but the tax office says another bank account: call the supplier.",
     "OTHER_SUM_NO_SUM": "Do not pay it: this one is from a file, and the tax office says another sum.",
     "OTHER_ACCOUNT": "Do not pay it: this one is from a file, and the tax office says another bank account.",
     "what": "The one of the tax office counts: cancel this one, then press “Bring in the new ones”.",
@@ -312,6 +315,7 @@
       "OWN_ACCEPTANCE": "You took a difference of it: somebody else says yes.",
       "OWN_INVOICE": "You added it: somebody else says yes.",
       "OWN_MAPPING": "You said which order it is for: somebody else says yes.",
+      "TAX_OFFICE_OTHER": "The tax office says something else, and its one counts: cancel this one, then get the new ones.",
       "OWN_SUPPLIER": "You added this supplier, and this is its first invoice: somebody else says yes.",
       "SECOND_APPROVER": "You said yes already: one more person is needed.",
       "WAITING_GOODS": "The goods are not all here yet."
@@ -373,6 +377,7 @@
       "NEW_KNOWN_CLOSED": "they are blocked or closed in our records: open them first",
       "NEW_TAX_NUMBERS": "the tax numbers in the file are not right: add them by hand in Suppliers",
       "NEW_NO_FILE": "the file cannot be read now: try again in a moment",
+      "TAX_OFFICE_OTHER": "the tax office says something else, and its one counts. Cancel this one, then get the new ones",
       "BANK_SAYS_PAID": "the bank has a payment for it already. Press \"Yes, it is this one\", or tick that this is another one",
       "BANK_AMOUNT": "the bank paid another amount: look at the two in Bank",
       "BANK_LINE_CHANGED": "the bank’s line changed meanwhile: look again",

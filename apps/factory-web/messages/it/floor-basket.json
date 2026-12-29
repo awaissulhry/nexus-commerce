@@ -520,6 +520,8 @@
     "ASKED_ALREADY": "Il capo squadra ha già il nuovo conteggio di questo cesto. Va avanti dopo il suo sì.",
     "WAITS_INSPECTION": "Questo cesto aspetta il Collaudo finale. Quando è superato, va avanti da solo.",
     "SIGN_AGAIN": "Questo cesto è tornato alla Qualità. Chi lo controlla firma di nuovo.",
+    "MADE_IT": "Su questi capi hai lavorato tu. Li controlla chi non ci ha lavorato.",
+    "MADE_IT_ALONE": "Su questi capi hai lavorato tu, e qui nessun altro può controllarli. In ufficio: Società, la tua società, Valori predefiniti, «Quando ci sei solo tu».",
     "NOT_CHECKED": "Non ancora controllato. Riporta il cesto alla Qualità.",
     "COUNT_WAITS": "Un nuovo conteggio aspetta il tuo sì o no: è su questa pagina.",
     "OPEN_BY_OTHER": "Un’altra persona sta lavorando su questo cesto. Chiedi al capo squadra.",
@@ -620,8 +622,8 @@
     "cancel": "Annulla"
   },
   "check": {
-    "pinHolds_one": "Qualità: {name}, ancora {count} minuto. Il prossimo controllo non chiede il PIN.",
-    "pinHolds_other": "Qualità: {name}, ancora {count} minuti. Il prossimo controllo non chiede il PIN.",
+    "pinHolds_one": "Qualità: {name}, ancora {count} minuto. Se va tutto bene, il controllo non chiede il PIN.",
+    "pinHolds_other": "Qualità: {name}, ancora {count} minuti. Se va tutto bene, il controllo non chiede il PIN.",
     "size": "Taglia",
     "sizeWords": "taglia {size}",
     "back": "Indietro",

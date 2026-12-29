@@ -388,6 +388,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
   'LEFT_SIGN_IN_OPEN.OPEN': 'The last day of {name} was {day}. Their office sign-in still works.',
   'LEFT_SIGN_IN_OPEN.blocks': 'They can still read what the office reads: close the sign-in.',
+  'SAID_ALONE.OPEN': '{name} said yes to their own asks, because nobody else in {company} could.',
+  'SAID_ALONE.blocks': 'Now you are here too: look at them once.',
   'OWNER_UNREACHED.NEWS': 'The news about the bank account of {company} did not reach {name} by mail, and they did not read it in the app.',
   'OWNER_UNREACHED.NEWS.blocks': 'Tell them yourself, by phone or in person. The row goes when they open the news in the app.',
   'OWNER_UNREACHED.BLOCKED': 'No mail goes to {name}: {address} is blocked.',
@@ -487,6 +489,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.INAIL_DEADLINE.safety_incidents_people': "You keep this site's reports to INAIL.",
   'why.HURT_REPORT.safety_incidents_manage': "You keep this site's incidents.",
   'why.LEFT_SIGN_IN_OPEN.users_deactivate': 'You look after the sign-ins.',
+  'why.SAID_ALONE.approvals_decide': 'You may say yes too.',
   'why.OWNER_UNREACHED.users_deactivate': 'You look after the sign-ins.',
   'SUPPLIER_INVOICE_YES.WAITING': 'Invoice {number} of {supplier} waits for your yes.',
   'SUPPLIER_INVOICE_YES.SECOND': 'Invoice {number} of {supplier}: {first} said yes, and one more yes is needed.',
@@ -885,6 +888,11 @@ export const ownerUnreachedWords = (facts: { readonly state: 'NEWS' | 'BLOCKED' 
 
 export function leftSignInWords(facts: { readonly name: string; readonly day: string }): RowWords {
   return { sentence: phrase('LEFT_SIGN_IN_OPEN.OPEN', { ...facts }), blocks: phrase('LEFT_SIGN_IN_OPEN.blocks') }
+}
+
+/** Yeses one person said alone: who, and in which company. */
+export function saidAloneWords(facts: { readonly name: string; readonly company: string }): RowWords {
+  return { sentence: phrase('SAID_ALONE.OPEN', { ...facts }), blocks: phrase('SAID_ALONE.blocks') }
 }
 
 /** Products about which nobody said yet if they protect their rider; `company`: its name, where the reader has a row for more than one. */

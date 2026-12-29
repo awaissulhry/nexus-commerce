@@ -270,13 +270,15 @@ describe('the unsafe lock from the office (QHS-183) and photos and voice notes (
     lockRequest = locked.lock
     expect(locked).toMatchObject({ joined: true, from: { status: 'MERGED', mergedIntoId: lockRequest.id }, machine: { status: 'DO_NOT_USE', locked: true } })
     expect(lockRequest).toMatchObject({ unsafe: true, locking: true, reportedBy: { kind: 'USER' } })
-    expect(lockRequest.description).toBe('Locked as unsafe from the office after the report "Belt cover cracked": cover may fly off')
+    // In the record in English, once; the manager reads Italian. What was typed stays as it was typed.
+    expect(lockRequest.description).toBe('Bloccata come non sicura dall’ufficio dopo la segnalazione “Belt cover cracked”: cover may fly off')
+    expect((await admin<{ description: string }>('SELECT description FROM "MaintenanceRequest" WHERE id = $1', [lockRequest.id]))[0]!.description).toBe('Locked as unsafe from the office after the report "Belt cover cracked": cover may fly off')
     expect((await outbox('maintenance_request.locked', lockRequest.id)).map((row) => row.payload)).toEqual([expect.objectContaining({ fromRequestId: plain.id, hazardReport: true, by: 'OFFICE' })])
     expect(refusalOf(await no('manager', 'POST', `/plant/requests/${lockRequest.id}/lock`, { version: lockRequest.version }, 409))).toBe('refusal/LOCKED_ALREADY')
     const locks = (await ok('manager', 'GET', `/plant/requests/locks?siteId=${A.siteA1}`)).locks
     expect(locks.map((row: Json) => row.machine.id)).toEqual(expect.arrayContaining([sewMachine, pressMachine]))
     // The job's record shows the machine's lock (the job is the machine's, handed back before the lock).
-    expect((await ok('manager', 'GET', `/plant/jobs/${job.id}`)).lock).toMatchObject({ request: { id: lockRequest.id }, reason: expect.stringContaining('Marked unsafe') })
+    expect((await ok('manager', 'GET', `/plant/jobs/${job.id}`)).lock).toMatchObject({ request: { id: lockRequest.id }, reason: expect.stringMatching(/^Segnata come non sicura: .+; non usarla finché un tecnico non la firma sicura\.$/) })
     // A viewer never locks.
     expect(await no('viewer', 'POST', `/plant/requests/${lockRequest.id}/lock`, { version: lockRequest.version }, 403)).toMatchObject({ code: 'forbidden' })
   })
