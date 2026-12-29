@@ -129,7 +129,9 @@ function Row({ row, can, open, onOpen }: { readonly row: OrderMarginRow; readonl
           {row.order.number}
         </button>
         <span className="fw-cst-sub">
-          <span className="fw-fin-hint fw-fin-ellipsis">{[row.order.party.name, m(`status.${row.order.status}`)].join(' · ')}</span>
+          <span className="fw-fin-hint fw-fin-ellipsis" title={[row.order.party.name, m(`status.${row.order.status}`)].join(' · ')}>
+            {[row.order.party.name, m(`status.${row.order.status}`)].join(' · ')}
+          </span>
           {row.belowFloor === true && <Pill tone="warning">{t('row.belowGoal')}</Pill>}
         </span>
       </span>

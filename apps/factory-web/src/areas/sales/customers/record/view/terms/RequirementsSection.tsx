@@ -177,7 +177,7 @@ function RequirementRowView({ row, marked, say, actions }: { row: RequirementRow
       <div className="fw-ctr-file">
         {row.file ? (
           row.fileDoor ? (
-            <Button size="sm" variant="link" onClick={() => actions?.onOpenFile?.(row.file!.id)}>
+            <Button size="sm" variant="link" inline wrap onClick={() => actions?.onOpenFile?.(row.file!.id)}>
               <FileText size={13} aria-hidden /> {row.file.name}
             </Button>
           ) : (

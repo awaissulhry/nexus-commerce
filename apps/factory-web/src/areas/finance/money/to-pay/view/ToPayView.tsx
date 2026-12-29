@@ -460,7 +460,7 @@ function Bar({ model, actions }: { readonly model: ToPayModel; readonly actions?
       </span>
       <span className="fw-mtp-fields">
         <DateField value={model.day} onChange={(day) => actions?.onDay?.(day)} max={model.today} locale={INTL_LOCALE[locale]} ariaLabel={t('bar.day')} />
-        <Input value={model.words} onChange={(event) => actions?.onWords?.(event.target.value)} aria-label={t('bar.words')} placeholder={t('bar.words')} maxLength={120} autoComplete="off" />
+        <Input fieldClassName="fw-mtp-words" value={model.words} onChange={(event) => actions?.onWords?.(event.target.value)} aria-label={t('bar.words')} placeholder={t('bar.words')} maxLength={120} autoComplete="off" />
       </span>
       {model.bankOther !== null && model.bankOther !== undefined && <Checkbox checked={model.bankOther} label={t('bar.bankOther')} onChange={(event) => actions?.onBankOther?.(event.target.checked)} />}
       {model.lessClaims && (
