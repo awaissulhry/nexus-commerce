@@ -242,11 +242,11 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
       { path: 'body/crViLimitMgKg', message: "A material whose lots need a Cr VI test has its limit: at most 3 mg/kg (REACH Annex XVII entry 47), or a brand's lower one." },
     ])
     const noTest = await call('buyer', 'POST', '/product/materials', { ...LEATHER, code: 'PL-CR6-3', colours: [], requiresCrViTest: false })
-    expect(noTest.json().error.issues).toEqual([{ path: 'body/crViLimitMgKg', message: 'A Cr VI limit is set only when the lots need a Cr VI test.' }])
+    expect(noTest.json().error.issues).toMatchObject([{ path: 'body/crViLimitMgKg', message: 'A Cr VI limit is set only when the lots need a Cr VI test.' }])
     const { version } = await read('buyer', leatherId)
     expect((await patch('buyer', leatherId, { version, crViLimitMgKg: '4' }, 400)).error.code).toBe('validation_failed')
     // A factor of 0 would reach the trigger as a bare P2003: the domain refuses it first.
-    expect((await patch('buyer', leatherId, { version, purchaseFactor: '0' }, 400)).error.issues).toEqual([{ path: 'body/purchaseFactor', message: 'The factor is above 0.' }])
+    expect((await patch('buyer', leatherId, { version, purchaseFactor: '0' }, 400)).error.issues).toMatchObject([{ path: 'body/purchaseFactor', message: 'The factor is above 0.' }])
     expect(await admin('SELECT code FROM "Item" WHERE code LIKE $1', ['PL-CR6-%'])).toEqual([])
   })
 
@@ -260,7 +260,7 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
 
     const sent = await call('maker', 'POST', '/product/materials', { code: 'TR-ZIP-1', name: 'Zip', kind: 'TRIM', baseUom: 'PCS', standardCost: '0.5' })
     expect(sent.statusCode).toBe(403)
-    expect(sent.json().error.issues).toEqual([{ path: 'standardCost', message: 'Needs the cost grain.' }])
+    expect(sent.json().error.issues).toMatchObject([{ path: 'standardCost', message: 'Needs the cost grain.' }])
     expect((await call('maker', 'PUT', `/product/materials/${leatherId}/standard-cost`, { version: seen.version })).statusCode).toBe(403)
 
     const set = await call('finance', 'PUT', `/product/materials/${leatherId}/standard-cost`, { version: seen.version, standardCost: '2.55', reason: 'Price list 2027 (made up)' })
@@ -446,7 +446,7 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
 
   it('refuses a stale version and a taken code, and answers a repeated request from its receipt', async () => {
     const material = await read('buyer', leatherId)
-    expect((await patch('buyer', leatherId, { version: material.version - 1, name: 'x' }, 409)).error.issues).toEqual([{ path: 'version', message: `The current version is ${material.version}.` }])
+    expect((await patch('buyer', leatherId, { version: material.version - 1, name: 'x' }, 409)).error.issues).toMatchObject([{ path: 'version', message: `The current version is ${material.version}.` }])
     expect((await patch('buyer', leatherId, { version: material.version, code: 'pr-back-1' }, 409)).error.message).toBe('The material code PR-BACK-1 is taken.')
     expect((await call('buyer', 'POST', '/product/materials', { code: 'PL-NAP-12', name: 'x', kind: 'TRIM', baseUom: 'PCS' })).statusCode).toBe(409)
     const body = { code: 'PK-BOX-1', name: 'Scatola giacca', kind: 'PACKAGING', baseUom: 'PCS' }

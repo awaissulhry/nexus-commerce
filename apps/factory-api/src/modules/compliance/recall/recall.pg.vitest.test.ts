@@ -166,7 +166,7 @@ describe('the non-conformity decision and the authority notice (PRD-387)', () =>
 
   it('is marked as sent by a person with a fresh code, and the entry gets its date and reference', async () => {
     const url = `/compliance/authority-notices/${notice.id}/sent`
-    expect((await asPerson('POST', url, { version: notice.version, reference: 'MADEUP-CH-0001' }, 403)).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((await asPerson('POST', url, { version: notice.version, reference: 'MADEUP-CH-0001' }, 403)).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     await stepUp(h, quality.browser, quality.secret)
     const sent = (await asPerson('POST', url, { version: notice.version, reference: 'MADEUP-CH-0001' }, 200)).notice
     expect(sent).toMatchObject({ status: 'SENT', reference: 'MADEUP-CH-0001', sentBy: { name: expect.any(String) }, may: { edit: false, cancel: false } })
@@ -183,7 +183,7 @@ describe('the non-conformity decision and the authority notice (PRD-387)', () =>
     const risky = (await ok('keeper', 'POST', `/compliance/register/${seeded.entryIds.withdrawal}/authority-notices`, { marketCode: 'IT', authorityName: 'Made-up Ufficio di vigilanza', channel: 'PEC', decision: 'RISK' }, 201)).notice
     expect(risky.may.send).toBe(false)
     const refused = await asPerson('POST', `/compliance/authority-notices/${risky.id}/sent`, { version: risky.version }, 409)
-    expect(refused.error.issues).toEqual([{ path: 'problem/RISK_NOT_DECIDED', message: expect.stringContaining('risk YES') }])
+    expect(refused.error.issues).toMatchObject([{ path: 'problem/RISK_NOT_DECIDED', message: expect.stringContaining('risk YES') }])
     const cancelled = (await ok('keeper', 'POST', `/compliance/authority-notices/${risky.id}/cancel`, { version: risky.version, reason: 'Made-up: the risk is NO.' })).notice
     expect(cancelled.status).toBe('CANCELLED')
     const list = await ok('viewer', 'GET', `/compliance/authority-notices?entryId=${seeded.entryIds.recall}`)

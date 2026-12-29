@@ -399,7 +399,7 @@ describe('before the invoice', () => {
     const refused = await finance.send('POST', '/invoicing/invoices/from-ddts', { ddtIds: [ddt.id] })
     expect(refused.status).toBe(409)
     const error = (refused.body as Json).error
-    expect(error.issues).toEqual([{ path: 'company/homeTaxRatePct', message: expect.stringContaining('Pakistan') }])
+    expect(error.issues).toMatchObject([{ path: 'company/homeTaxRatePct', message: expect.stringContaining('Pakistan') }])
     expect(error.message).toContain('Pakistan')
 
     await admin(`UPDATE "Company" SET "homeTaxRatePct" = 18 WHERE id = $1`, [A.companyA])

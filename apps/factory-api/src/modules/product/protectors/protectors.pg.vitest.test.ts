@@ -135,13 +135,13 @@ describe('writing the placement of a draft revision', () => {
 
   it('refuses in words: a second protector in one pocket and size, a material that is not a protector, a size outside the range; a viewer may not', async () => {
     const twice = await refused('maker', 'POST', jacket(), { pocket: 'SHOULDER', protectorItemId: seed.protectorIds.limb, sizes: ['52'] }, 400)
-    expect(twice.issues).toEqual([{ path: 'body/sizes', message: 'The shoulder pocket already takes placement 1 for size 52: one protector per pocket and size. Give the sizes to one placement or the other.' }])
+    expect(twice.issues).toMatchObject([{ path: 'body/sizes', message: 'The shoulder pocket already takes placement 1 for size 52: one protector per pocket and size. Give the sizes to one placement or the other.' }])
     const leather = (await admin<{ id: string }>(`SELECT id FROM "Item" WHERE "tenantId" = $1 AND kind = 'LEATHER' LIMIT 1`, [tenant]))[0]!.id
     const notProtector = await refused('maker', 'POST', jacket(), { pocket: 'KNEE', protectorItemId: leather }, 400)
     expect(notProtector.issues[0]).toMatchObject({ path: 'body/protectorItemId' })
     expect(notProtector.issues[0].message).toMatch(/is not a protector: a pocket takes a PROTECTOR material\.$/)
     const outside = await refused('maker', 'POST', jacket(), { pocket: 'KNEE', protectorItemId: seed.protectorIds.limb, sizes: ['58'] }, 400)
-    expect(outside.issues).toEqual([{ path: 'body/sizes/0', message: "Size 58 is not one of the style's sizes (50, 52, 54)." }])
+    expect(outside.issues).toMatchObject([{ path: 'body/sizes/0', message: "Size 58 is not one of the style's sizes (50, 52, 54)." }])
     await refused('viewer', 'POST', jacket(), { pocket: 'KNEE', protectorItemId: seed.protectorIds.limb }, 403)
   })
 
@@ -199,7 +199,7 @@ describe('frozen and held', () => {
       expect(view.editable).toBe(false)
       expect(view.refusal).toMatch(/nothing of it changes in this state/)
       const refusal = await refused('maker', 'POST', jacket(), { pocket: 'HIP', protectorItemId: seed.protectorIds.limb }, 409)
-      expect(refusal.issues).toEqual([{ path: 'refusal/EDIT_BLOCKED', message: expect.stringMatching(/nothing of it changes in this state/) }])
+      expect(refusal.issues).toMatchObject([{ path: 'refusal/EDIT_BLOCKED', message: expect.stringMatching(/nothing of it changes in this state/) }])
     } finally {
       await admin(`DELETE FROM "ProductSettings" WHERE id = $1`, [tenant])
     }

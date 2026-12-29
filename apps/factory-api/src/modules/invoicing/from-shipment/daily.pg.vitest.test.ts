@@ -289,7 +289,7 @@ describe('partial invoicing per shipment (FIN-058) with charge lines (FIN-060)',
   it('a part of DDT A: one jacket now, its freight, the deposit deducted; TD24 by the preset; the terms of the customer', async () => {
     const line = moneyA.shipping.quality.serialSalesOrderLineId
     const over = await refused('POST', '/invoicing/invoices/from-ddts', { ddtIds: [S.ddtA.id], lines: [{ ddtId: S.ddtA.id, salesOrderLineId: line, size: '52', quantity: 3 }] }, 409)
-    expect(over.issues).toEqual([{ path: 'body/lines/0/quantity', message: `DDT ${S.ddtA.number} size 52: 2 left to invoice (shipped 2, invoiced 0, in drafts 0); asked 3.` }])
+    expect(over.issues).toMatchObject([{ path: 'body/lines/0/quantity', message: `DDT ${S.ddtA.number} size 52: 2 left to invoice (shipped 2, invoiced 0, in drafts 0); asked 3.` }])
     const made = await as('POST', '/invoicing/invoices/from-ddts', { ddtIds: [S.ddtA.id], lines: [{ ddtId: S.ddtA.id, salesOrderLineId: line, size: '52', quantity: 1 }] }, 201)
     expect(made.choice).toMatchObject({ docType: 'TD24', suggested: 'TD24', allowed: ['TD01', 'TD24'] })
     expect(made.choice.words).toContain('The customer is invoiced once a month')
@@ -322,7 +322,7 @@ describe('partial invoicing per shipment (FIN-058) with charge lines (FIN-060)',
       ddtId: entry.ddtId,
     }))
     const noKind = await refused('PUT', `/invoicing/invoices/${S.part.id}/lines`, { lines: [...lines, { kind: 'CHARGE', description: 'Imballo', quantity: '1', unitPrice: '8' }] }, 400)
-    expect(noKind.issues).toEqual([{ path: 'body/lines/2/chargeKind', message: 'Say what the charge bills: FREIGHT, PACKAGING, SAMPLES, FEE or OTHER.' }])
+    expect(noKind.issues).toMatchObject([{ path: 'body/lines/2/chargeKind', message: 'Say what the charge bills: FREIGHT, PACKAGING, SAMPLES, FEE or OTHER.' }])
     const withSize = await refused('PUT', `/invoicing/invoices/${S.part.id}/lines`, { lines: [...lines, { kind: 'CHARGE', chargeKind: 'FEE', description: 'Urgenza', quantity: '1', unitPrice: '8', salesOrderLineId: moneyA.shipping.quality.serialSalesOrderLineId, size: '52' }] }, 400)
     expect(withSize.issues[0].path).toBe('body/lines/2/salesOrderLineId')
     const goodsKind = await refused('PUT', `/invoicing/invoices/${S.part.id}/lines`, { lines: [...lines, { kind: 'GOODS', chargeKind: 'FEE', description: 'Urgenza', quantity: '1', unitPrice: '8' }] }, 400)

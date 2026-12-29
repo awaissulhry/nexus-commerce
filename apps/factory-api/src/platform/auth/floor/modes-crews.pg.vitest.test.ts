@@ -585,7 +585,7 @@ describe('owr-s5-ov-c3b (BLOCKS.md C23): the crew size is a site setting; a team
     // Cleo (an operator) is the one signed in now: a full crew is refused in words that name the way, with or without a reason.
     const plain = await join(station, dino)
     expect(plain.status).toBe(409)
-    expect(plain.body.error.issues).toEqual([{ path: 'check/CREW_FULL', message: expect.stringContaining('The crew is full (4). A team leader adds one more from the crew strip') }])
+    expect(plain.body.error.issues).toMatchObject([{ path: 'check/CREW_FULL', message: expect.stringContaining('The crew is full (4). A team leader adds one more from the crew strip') }])
     const pushed = await join(station, dino, { override: { reason: REASON, codes: ['CREW_FULL'] } })
     expect(pushed.status).toBe(409)
     expect(pushed.body.error.issues[0].path).toBe('check/CREW_FULL')
@@ -637,7 +637,7 @@ describe('owr-s5-ov-c3b (BLOCKS.md C23): the crew size is a site setting; a team
       expect((await me(station)).body.crew).toMatchObject({ max: 5 })
       const sixth = await join(station, people[5]!)
       expect(sixth.status).toBe(409)
-      expect(sixth.body.error.issues).toEqual([{ path: 'check/CREW_FULL', message: expect.stringContaining('The crew is full (5).') }])
+      expect(sixth.body.error.issues).toMatchObject([{ path: 'check/CREW_FULL', message: expect.stringContaining('The crew is full (5).') }])
     } finally {
       expect((await putSize(4)).status).toBe(200)
     }

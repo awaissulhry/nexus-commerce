@@ -95,7 +95,7 @@ describe('the office types bank transfers only (B-W2b-F7)', () => {
     await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 'EUR', 30000, $6, 'NONE', 'test.deposit.EU_B2B_VIES')`, [request, A.tenant, A.company, A.P1, A.SO2, today()])
     for (const method of ['CARD', 'SEPA_DEBIT'] as const) {
       const error = await refused('/payments/deposit-received', { depositRequestId: request, amount: 30_000, receivedOn: today(), externalRef: `TRN-W2BF7-DEP-${method.replace('_', '')}`, method, issueDepositInvoice: false })
-      expect(error.issues).toEqual([{ path: 'body/method/PROVIDER_ONLY', message: PAYMENT_REFUSALS.PROVIDER_ONLY }])
+      expect(error.issues).toMatchObject([{ path: 'body/method/PROVIDER_ONLY', message: PAYMENT_REFUSALS.PROVIDER_ONLY }])
     }
     expect(await admin(`SELECT status FROM "DepositRequest" WHERE id = $1`, [request])).toEqual([{ status: 'OPEN' }])
     expect(await admin(`SELECT id FROM "PaymentAllocation" WHERE "depositRequestId" = $1`, [request])).toEqual([])

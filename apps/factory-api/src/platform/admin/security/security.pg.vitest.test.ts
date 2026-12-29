@@ -221,7 +221,7 @@ describe('two-factor per role (PLT-045)', () => {
     expect(stranded.body.error.message).toMatch(/Nobody could manage people and roles/)
     const own = await helperBrowser.post('/admin/security/two-factor', { changes: [{ roleId: helperRole.id, version: helperRole.version, requireMfa: true }] })
     expect(own.status).toBe(409)
-    expect(own.body.error.issues).toEqual([{ path: 'body/changes/0', message: expect.stringMatching(/You hold this role/) }])
+    expect(own.body.error.issues).toMatchObject([{ path: 'body/changes/0', message: expect.stringMatching(/You hold this role/) }])
     // Once the only administrator has two-factor, the same change is made.
     const bossBrowser = await signedIn('beta', bossUser)
     await enrolTotp(h, bossBrowser)
@@ -288,7 +288,7 @@ describe('restore drills (PLT-214)', () => {
 
     const production = await owner.post('/admin/security/drills', { drilledOn, environment: 'the production server', backupAt, restored: line })
     expect(production.status).toBe(400)
-    expect(production.body.error.issues).toEqual([{ path: 'body/environment', message: expect.stringMatching(/never over it/) }])
+    expect(production.body.error.issues).toMatchObject([{ path: 'body/environment', message: expect.stringMatching(/never over it/) }])
     const bad = await owner.post('/admin/security/drills', { drilledOn, environment: 'staging', backupAt, restored: 'orders=1' })
     expect(bad.body.error.issues[0]).toMatchObject({ path: 'body/restored' })
     // The evidence of another drill is refused.

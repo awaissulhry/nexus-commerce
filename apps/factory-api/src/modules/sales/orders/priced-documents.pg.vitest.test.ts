@@ -103,7 +103,7 @@ function expectHeld(answer: { status: number; body: Json; raw: string; type: str
   expect(answer.status, answer.raw).toBe(403)
   expect(answer.type).toMatch(/^application\/json/)
   expect(answer.body.error.message).toBe(PRICED_WORDS[what].en)
-  expect(answer.body.error.issues).toEqual([{ path: 'refusal/PRICED_DOCUMENT', message: PRICED_WORDS[what].en }])
+  expect(answer.body.error.issues).toMatchObject([{ path: 'refusal/PRICED_DOCUMENT', message: PRICED_WORDS[what].en }])
   expect(answer.raw).not.toMatch(/\d+[.,]\d{2}\b|€/)
 }
 

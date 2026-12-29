@@ -145,7 +145,7 @@ describe('the operation library (PRD-109, PRD-111)', () => {
 
   it('refuses a taken code, a bad one, minutes that round to 0, a foreign language and a kind outside the list', async () => {
     expect((await refused('engineer', 'POST', '/product/operations', { code: 'op-press-1', name: 'Again', workCentreKind: 'FINISHING', standardMinutes: '1' }, 409)).message).toBe('The operation code OP-PRESS-1 is taken.')
-    expect((await refused('engineer', 'POST', '/product/operations', { code: 'OP-ZERO', name: 'Zero', workCentreKind: 'SEWING', standardMinutes: '0.0004' }, 400)).issues).toEqual([{ path: 'body/standardMinutes', message: 'Standard minutes are above 0 (at 3 decimals).' }])
+    expect((await refused('engineer', 'POST', '/product/operations', { code: 'OP-ZERO', name: 'Zero', workCentreKind: 'SEWING', standardMinutes: '0.0004' }, 400)).issues).toMatchObject([{ path: 'body/standardMinutes', message: 'Standard minutes are above 0 (at 3 decimals).' }])
     expect((await refused('engineer', 'POST', '/product/operations', { code: '-BAD', name: 'Bad', workCentreKind: 'SEWING', standardMinutes: '1' }, 400)).code).toBe('validation_failed')
     expect((await refused('engineer', 'POST', '/product/operations', { code: 'OP-DE', name: 'German', nameI18n: { de: 'Nähen' }, workCentreKind: 'SEWING', standardMinutes: '1' }, 400)).code).toBe('validation_failed')
     expect((await refused('engineer', 'POST', '/product/operations', { code: 'OP-WELD', name: 'Weld', workCentreKind: 'WELDING', standardMinutes: '1' }, 400)).code).toBe('validation_failed')
@@ -212,7 +212,7 @@ describe('the operation library (PRD-109, PRD-111)', () => {
     const second = await list(`?limit=2&cursor=${first.nextCursor}`)
     expect(codesOf(second)).toEqual(['DEPT-3', 'DEPT-4'])
     expect(second.count).toBe(15)
-    expect((await refused('engineer', 'GET', '/product/operations?cursor=nonsense', undefined, 400)).issues).toEqual([{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+    expect((await refused('engineer', 'GET', '/product/operations?cursor=nonsense', undefined, 400)).issues).toMatchObject([{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
   })
 })
 

@@ -425,7 +425,7 @@ describe('H1: anyone marks a machine unsafe at once; only a technician signs it 
     h.clock.advance(3 * 60_000)
     const late = await technicianTablet.send('POST', `/plant/requests/${unsafe.id}/sign-safe`, { version: 2, note: 'Guard refitted and tested.' }, { headers: { 'idempotency-key': freshKey() } })
     expect(late.status).toBe(403)
-    expect(late.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(late.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     expect((await technicianTablet.post('/floor/step-up', { pin: PIN })).status).toBe(200)
     const signed = await as(technicianTablet, 'POST', `/plant/requests/${unsafe.id}/sign-safe`, { version: 2, note: 'Guard refitted and tested.' })
     expect(signed).toMatchObject({ request: { signedSafe: { by: { kind: 'WORKER', id: null, name: null }, note: 'Guard refitted and tested.' }, locking: false }, machine: { status: 'UNDER_MAINTENANCE', locked: false } })

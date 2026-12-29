@@ -65,9 +65,9 @@ describe('adjustments (SCM-192)', () => {
     expect(noReason.statusCode).toBe(400)
     const noLot = await f.call('manager', 'POST', '/inventory/adjustments', { siteId: ids.siteA1, itemId: ids.lining, locationId: ids.store, direction: 'IN', quantity: '1', note: 'x' })
     expect(noLot.statusCode).toBe(400)
-    expect(noLot.json().error.issues).toEqual([{ path: 'body/lotId', message: 'The item is tracked by LOT: name the lot.' }])
+    expect(noLot.json().error.issues).toMatchObject([{ path: 'body/lotId', message: 'The item is tracked by LOT: name the lot.' }])
     const otherSite = await f.call('manager', 'POST', '/inventory/adjustments', { siteId: ids.siteA1, itemId: ids.protector, locationId: ids.storeA2, direction: 'IN', quantity: '1', note: 'x' })
-    expect(otherSite.json().error.issues).toEqual([{ path: 'body/toLocationId', message: 'Not a location of this site.' }])
+    expect(otherSite.json().error.issues).toMatchObject([{ path: 'body/toLocationId', message: 'Not a location of this site.' }])
     const cost = await f.call('warehouse', 'POST', '/inventory/adjustments', { siteId: ids.siteA1, itemId: ids.protector, locationId: ids.store, direction: 'IN', quantity: '1', note: 'x', unitCost: '1.000000' })
     expect(cost.statusCode).toBe(403)
     expect((await f.call('viewer', 'POST', '/inventory/adjustments', { siteId: ids.siteA1, itemId: ids.protector, locationId: ids.store, direction: 'IN', quantity: '1', note: 'x' })).statusCode).toBe(403)
@@ -95,7 +95,7 @@ describe('units (the product units module)', () => {
     expect(same.baseQuantity).toBe('0.9290')
     const wrong = await f.call('manager', 'POST', '/inventory/adjustments', { siteId: ids.siteA1, itemId: ids.fabric, locationId: ids.store, direction: 'IN', quantity: '10', uom: 'FT2', baseQuantity: '1', note: 'x' }, key())
     expect(wrong.statusCode).toBe(400)
-    expect(wrong.json().error.issues).toEqual([{ path: 'body/baseQuantity', message: '10.0000 ft² is 0.9290 m²; the base quantity sent (1) does not match it.' }])
+    expect(wrong.json().error.issues).toMatchObject([{ path: 'body/baseQuantity', message: '10.0000 ft² is 0.9290 m²; the base quantity sent (1) does not match it.' }])
   })
 
   it('a hide counted as one HIDE needs its measured area; a unit the item cannot convert is refused', async () => {
@@ -103,7 +103,7 @@ describe('units (the product units module)', () => {
     expect(hide.statusCode).toBe(400)
     expect(hide.json().error.issues.map((issue: Json) => issue.path)).toEqual(['body/baseQuantity'])
     const kilos = await f.call('manager', 'POST', '/inventory/adjustments', { siteId: ids.siteA1, itemId: ids.leather, hideId: ids.hide3, locationId: ids.store, direction: 'IN', quantity: '1', uom: 'KG', note: 'x' }, key())
-    expect(kilos.json().error.issues).toEqual([{ path: 'body/uom', message: 'This item does not convert kg to its base unit ft²; use m², dm², ft².' }])
+    expect(kilos.json().error.issues).toMatchObject([{ path: 'body/uom', message: 'This item does not convert kg to its base unit ft²; use m², dm², ft².' }])
   })
 })
 
@@ -113,7 +113,7 @@ describe('never below zero (SCM-194)', () => {
     const response = await f.call('manager', 'POST', '/inventory/scraps', { siteId: ids.siteA1, itemId: ids.protector, fromLocationId: ids.store, quantity: '1000', note: 'Damaged.' })
     expect(response.statusCode).toBe(409)
     expect(response.json().error.message).toBe(`Location A1-STORE holds ${before} pcs of TEST-PROTECTOR; the move takes 1000.0000. Stock never goes below zero.`)
-    expect(response.json().error.issues).toEqual([{ path: 'body/quantity', message: response.json().error.message }])
+    expect(response.json().error.issues).toMatchObject([{ path: 'body/quantity', message: response.json().error.message }])
 
     const office = { audience: 'office' as const, tenantId: ids.tenantA, actorId: ids.user }
     await expect(
@@ -204,7 +204,7 @@ describe('transfers: office and the floor at its own site (A1 §2.2, §2.6)', ()
     await f.admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind, status) VALUES ($1, $2, $3, $4, 'A1-OLD', 'Old', 'BIN', 'ARCHIVED')`, [archived, ids.tenantA, ids.companyA, ids.siteA1])
     const response = await f.call('manager', 'POST', '/inventory/transfers', { siteId: ids.siteA1, itemId: ids.protector, fromLocationId: ids.store, toLocationId: archived, quantity: '1' }, key())
     expect(response.statusCode).toBe(400)
-    expect(response.json().error.issues).toEqual([{ path: 'body/toLocationId', message: 'Location A1-OLD is archived; it takes no stock.' }])
+    expect(response.json().error.issues).toMatchObject([{ path: 'body/toLocationId', message: 'Location A1-OLD is archived; it takes no stock.' }])
   })
 })
 

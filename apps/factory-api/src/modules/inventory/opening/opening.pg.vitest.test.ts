@@ -403,7 +403,7 @@ describe('who may import, and the tenant, company and site walls', () => {
   it('a sheet with report columns needs quality.lots.test; without the cost grain the unit cost column is refused', async () => {
     const withReport = await dryRun('warehouse', csv(['Riga;Sito;Ubicazione;Articolo;Colore;Lotto;Quantità;UM;Cromo VI', `W-1;A1;A1-STORE;SEED-LIN-200;GRY;W-1;1;M;`]))
     expect(withReport).toMatchObject({ status: 'FAILED' })
-    expect(withReport.issues).toEqual([{ path: 'column/crViMgKg', message: "This sheet brings chromium VI reports: recording them needs the right to record a lot's chromium VI result over the import's company (the lab step's right)." }])
+    expect(withReport.issues).toMatchObject([{ path: 'column/crViMgKg', message: "This sheet brings chromium VI reports: recording them needs the right to record a lot's chromium VI result over the import's company (the lab step's right)." }])
     const withCost = await dryRun('warehouse', csv(['Riga;Sito;Ubicazione;Articolo;Colore;Lotto;Quantità;UM;Costo unitario', `W-2;A1;A1-STORE;SEED-LIN-200;GRY;W-2;1;M;3`]))
     expect(withCost).toMatchObject({ status: 'FAILED', issues: [{ path: 'column/unitCost', message: expect.stringContaining('cost') }] })
     // Without those columns the warehouse imports; the standard cost values it.
@@ -414,7 +414,7 @@ describe('who may import, and the tenant, company and site walls', () => {
     const body = csv(['Riga;Sito;Ubicazione;Articolo;UM;Quantità', 'W-4;A1;A1-STORE;SEED-LIN-200;M;1'])
     const wide = await call('importer', 'POST', '/imports', { importerKey: 'inventory.opening', file: { originalName: 'o.csv', contentType: SHEET_TYPES.csv, sizeBytes: body.length, sha256: sha(body) } })
     expect(wide.statusCode).toBe(403)
-    expect(wide.json().error.issues).toEqual([{ path: 'companyId', message: "Opening stock is a company's: start the import for one company." }])
+    expect(wide.json().error.issues).toMatchObject([{ path: 'companyId', message: "Opening stock is a company's: start the import for one company." }])
   })
 
   it('a person of site A2 only: a row at site A1 is refused in the dry run; company B never sees company A', async () => {

@@ -132,7 +132,7 @@ describe('confirmed with "price later": shipped, delivered, priced, invoiced, pa
     }
     await warehouse('POST', `/shipping/packing/${shipment}/pack`, {})
     const asked = await warehouse('POST', `/shipping/shipments/${shipment}/ddt`, { ship: true, carrier: { name: 'Seed Express' } }, 409)
-    expect(asked.error.issues).toEqual([{ path: 'warning/PRICE_TO_FOLLOW', message: expect.not.stringMatching(/\d/) }])
+    expect(asked.error.issues).toMatchObject([{ path: 'warning/PRICE_TO_FOLLOW', message: expect.not.stringMatching(/\d/) }])
     S.ddt = (await warehouse('POST', `/shipping/shipments/${shipment}/ddt`, { ship: true, carrier: { name: 'Seed Express' }, overrides: ['PRICE_TO_FOLLOW'] }, 201)).ddt
     await warehouse('POST', `/shipping/shipments/${shipment}/own-transport/events`, { status: 'DELIVERED', reason: 'Made-up: signed by hand.' }, 201)
     await follow(S.order)

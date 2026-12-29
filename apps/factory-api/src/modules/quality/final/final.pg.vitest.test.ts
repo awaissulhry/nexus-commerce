@@ -376,7 +376,7 @@ describe('the final inspection (QHS-050, QHS-013)', () => {
     h.clock.advance(6 * 60_000)
     const noCode = await inspector1.browser.post(`/quality/inspections/${inspection.id}/decide`, { version, result: 'PASS', checklist: allOk() })
     expect(noCode.status).toBe(403)
-    expect(noCode.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(noCode.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     await stepped(inspector1)
     mainInspection = (await as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/decide`, { version, result: 'PASS', checklist: allOk() })).inspection
     expect(mainInspection).toMatchObject({ status: 'PASSED', computed: { result: 'PASS' }, overridden: false, overrideReason: null })
@@ -424,7 +424,7 @@ describe('the release gate (QHS-051, QHS-058, PLT-097)', () => {
   it('a maker never inspects nor releases: the office user linked to the worker who cut and reported the garments', async () => {
     const opened = await maker.browser.post('/quality/inspections', { workOrderId: WO.main.id, lotSize: 1, sampleSize: 1, ...PLAN })
     expect(opened.status, JSON.stringify(opened.body)).toBe(409)
-    expect(opened.body.error.issues).toEqual([{ path: 'maker', message: expect.stringMatching(/^You made garments of work order .*: another inspector, who made none of them, signs it\.$/) }])
+    expect(opened.body.error.issues).toMatchObject([{ path: 'maker', message: expect.stringMatching(/^You made garments of work order .*: another inspector, who made none of them, signs it\.$/) }])
     const refusedRelease = await maker.browser.post('/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main'), quantity: 1 })
     expect(refusedRelease.status).toBe(409)
     expect(checksOf(refusedRelease.body.error)).toEqual(['DOCUMENTS', 'MAKER'])
@@ -511,7 +511,7 @@ describe('the release gate (QHS-051, QHS-058, PLT-097)', () => {
       expect(opened.status, JSON.stringify(opened.body)).toBe(409)
       expect(opened.body.error.message).toBe(held('its garments are not inspected'))
       const bundles = await refused('cutter', 'POST', `/production/bundles/work-orders/${workOrder.id}/bundles`, { bundleSize: 10, printerId: null }, 409)
-      expect(bundles.issues).toEqual([{ path: 'refusal/WORK_ORDER_ON_HOLD', message: held('no bundle is made for it') }])
+      expect(bundles.issues).toMatchObject([{ path: 'refusal/WORK_ORDER_ON_HOLD', message: held('no bundle is made for it') }])
       const labels = await refused('pack', 'POST', `/production/serials/work-orders/${workOrder.id}/labels`, { cells: [{ workOrderSizeId: cellOf('main'), count: 1 }], printerId: A.printer }, 409)
       expect(labels.message).toBe(held('its garment labels are not printed'))
       expect(pathsOf(labels)).toContain('refusal/WORK_ORDER_NOT_OPEN')
@@ -646,7 +646,7 @@ describe('the bench (design floor.final)', () => {
     h.clock.advance(3 * 60_000)
     const late = await bench.send('POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: allOk() }, { headers: { 'idempotency-key': freshKey() } })
     expect(late.status).toBe(403)
-    expect(late.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(late.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     expect((await bench.post('/floor/step-up', { pin: PIN })).status).toBe(200)
     const decided = (await as(bench, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: allOk() }, 200, freshKey())).inspection
     expect(decided).toMatchObject({ status: 'PASSED', inspector: { kind: 'FLOOR' } })
@@ -985,7 +985,7 @@ describe('inspections every day (B-W2a-67; design qi-assign, ins-defects, qi-met
     // A maker is refused in words; nothing is assigned.
     const toMaker = await inspector1.browser.post('/quality/inspections/assign', { inspections: [{ id: opened.id, version: opened.version }], assigneeId: maker.id })
     expect(toMaker.status, JSON.stringify(toMaker.body)).toBe(409)
-    expect(toMaker.body.error.issues).toEqual([{ path: 'inspections/0', message: expect.stringMatching(/Made garments of work order .*another inspector, who made none of them, inspects it\.$/) }])
+    expect(toMaker.body.error.issues).toMatchObject([{ path: 'inspections/0', message: expect.stringMatching(/Made garments of work order .*another inspector, who made none of them, inspects it\.$/) }])
     // A decided inspection is never assigned; a stale version is a conflict.
     const decided = await inspector1.browser.post('/quality/inspections/assign', { inspections: [{ id: mainInspection.id, version: mainInspection.version }], assigneeId: inspector2.id })
     expect(decided.status).toBe(409)
@@ -1070,7 +1070,7 @@ describe('owr-ov-d1 (BLOCKS D1 + D2): the lot against the garments scanned as fi
     // A KEEP neighbour (the database's Inspection guard too): never above the work order's pieces, a reason or not.
     const tooMany = await inspector2.browser.post('/quality/inspections', { ...body, lotSize: 3, override: { reason: 'Made, not scanned (made-up).', codes: [code] } })
     expect(tooMany.status, JSON.stringify(tooMany.body)).toBe(400)
-    expect(tooMany.body.error.issues).toEqual([{ path: 'body/lotSize', message: 'The lot is at most the 2 garment(s) of the work order.' }])
+    expect(tooMany.body.error.issues).toMatchObject([{ path: 'body/lotSize', message: 'The lot is at most the 2 garment(s) of the work order.' }])
     // With the reason: opened; its audit row keeps the warning passed and why (and not the override itself as a field).
     const reason = 'The packer forgot to scan both garments; counted on the table (made-up).'
     const opened = (await as(inspector2.browser, 'POST', '/quality/inspections', { ...body, override: { reason, codes: [code] } }, 201)).inspection

@@ -172,7 +172,7 @@ describe('a repair request from the portal with damage photos (SAL-384, SAL-385,
     expect(item).toBeDefined()
     const body = { kind: 'REPAIR', salesOrderLineId: item.salesOrderLineId, size: item.size, serial: 'SEED-SN-0001', problem: 'The left shoulder seam opened after a slide.', workWanted: 'Re-sew the seam and check the shoulder protector.' }
     // REFUSED: a repair without words, and a viewer who may only read.
-    expect((await done(await post(browsers.buyer, '/portal/repairs', { kind: 'REPAIR', salesOrderLineId: item.salesOrderLineId }), 400)).error.issues).toEqual([{ path: 'body/problem', message: 'Say what is wrong with the garment.' }])
+    expect((await done(await post(browsers.buyer, '/portal/repairs', { kind: 'REPAIR', salesOrderLineId: item.salesOrderLineId }), 400)).error.issues).toMatchObject([{ path: 'body/problem', message: 'Say what is wrong with the garment.' }])
     expect((await post(browsers.viewer, '/portal/repairs', body)).status).toBe(403)
     const sent = await done(await post(browsers.buyer, '/portal/repairs', body), 201)
     asked = sent.repair

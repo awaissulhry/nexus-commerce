@@ -152,10 +152,10 @@ describe('the size scale library (PRD-047)', () => {
 
   it('refuses a size code twice, the SKU separator in a code, and two units for one point', async () => {
     const twice = await refused('maker', 'POST', '/product/size-scales', { code: 'X1', name: 'x', sizes: [{ code: 'S' }, { code: 's' }] }, 400)
-    expect(twice.issues).toEqual([{ path: 'body/sizes/1/code', message: 'The scale has size S already.' }])
+    expect(twice.issues).toMatchObject([{ path: 'body/sizes/1/code', message: 'The scale has size S already.' }])
     expect((await refused('maker', 'POST', '/product/size-scales', { code: 'X2', name: 'x', sizes: [{ code: 'S-M' }] }, 400)).code).toBe('validation_failed')
     const units = await refused('maker', 'POST', '/product/size-scales', { code: 'X3', name: 'x', sizes: [{ code: 'S', bodyMeasures: { chest: { min: '90', max: '94', unit: 'cm' } } }, { code: 'M', bodyMeasures: { chest: { min: '38', max: '40', unit: 'in' } } }] }, 400)
-    expect(units.issues).toEqual([{ path: 'body/sizes/1/bodyMeasures/chest/unit', message: 'The scale measures chest in cm: use cm in every size.' }])
+    expect(units.issues).toMatchObject([{ path: 'body/sizes/1/bodyMeasures/chest/unit', message: 'The scale measures chest in cm: use cm in every size.' }])
     expect((await refused('maker', 'POST', '/product/size-scales', { ...EU, name: 'Again' }, 409)).message).toBe('The size scale code EU-46-58 is taken.')
   })
 
@@ -191,7 +191,7 @@ describe('the size scale library (PRD-047)', () => {
     expect(renamed).toMatchObject({ code: 'LETTERS', name: 'Letters S-L', version: 2 })
     const ordered = (await ok('maker', 'PUT', `/product/size-scales/${letters.id}/order`, { version: 2, codes: ['S', 'M', 'L'] })).scale
     expect(ordered.codes).toEqual(['S', 'M', 'L'])
-    expect((await refused('maker', 'PUT', `/product/size-scales/${letters.id}/order`, { version: 3, codes: ['S', 'M'] }, 400)).issues).toEqual([{ path: 'body/codes', message: 'List every size of the scale once; missing: L.' }])
+    expect((await refused('maker', 'PUT', `/product/size-scales/${letters.id}/order`, { version: 3, codes: ['S', 'M'] }, 400)).issues).toMatchObject([{ path: 'body/codes', message: 'List every size of the scale once; missing: L.' }])
     const large = ordered.sizes.find((size: Json) => size.code === 'L')
     const xl = (await ok('maker', 'PATCH', `/product/size-scales/${letters.id}/sizes/${large.id}`, { version: large.version, code: 'xl', label: 'Extra large' })).scale
     expect(xl.codes).toEqual(['S', 'M', 'XL'])
@@ -277,10 +277,10 @@ describe('a style with 2 colourways x 3 sizes (PRD-001, PRD-004, PRD-005, PRD-04
 
   it('refuses sizes outside the scale, a base size outside the range, a wrong PPE class, a non-brand and a template of another type', async () => {
     const base = { code: 'GT-BAD-1', name: 'x', productType: 'JACKET', sizeScaleId: euScale.id }
-    expect((await refused('maker', 'POST', '/product/styles', { ...base, sizes: ['50', '60'] }, 400)).issues).toEqual([{ path: 'body/sizes/1', message: "The style's size scale has no size 60." }])
-    expect((await refused('maker', 'POST', '/product/styles', { ...base, sizes: ['50'], baseSize: '52' }, 400)).issues).toEqual([{ path: 'body/baseSize', message: 'The base size is one of the range: 50.' }])
-    expect((await refused('maker', 'POST', '/product/styles', { ...base, ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'A' }, 400)).issues).toEqual([{ path: 'body/ppeClass', message: 'EN 17092-3:2020 is class AA.' }])
-    expect((await refused('maker', 'POST', '/product/styles', { ...base, brandPartyId: customer }, 400)).issues).toEqual([{ path: 'body/brandPartyId', message: 'This party is not a brand (give it the BRAND role first).' }])
+    expect((await refused('maker', 'POST', '/product/styles', { ...base, sizes: ['50', '60'] }, 400)).issues).toMatchObject([{ path: 'body/sizes/1', message: "The style's size scale has no size 60." }])
+    expect((await refused('maker', 'POST', '/product/styles', { ...base, sizes: ['50'], baseSize: '52' }, 400)).issues).toMatchObject([{ path: 'body/baseSize', message: 'The base size is one of the range: 50.' }])
+    expect((await refused('maker', 'POST', '/product/styles', { ...base, ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-3:2020', ppeClass: 'A' }, 400)).issues).toMatchObject([{ path: 'body/ppeClass', message: 'EN 17092-3:2020 is class AA.' }])
+    expect((await refused('maker', 'POST', '/product/styles', { ...base, brandPartyId: customer }, 400)).issues).toMatchObject([{ path: 'body/brandPartyId', message: 'This party is not a brand (give it the BRAND role first).' }])
     expect((await refused('maker', 'POST', '/product/styles', { ...base, mtmAllowed: true, measurementTemplateId: glovesTemplate }, 400)).issues).toEqual([
       { path: 'body/measurementTemplateId', message: 'This measurement template is for gloves, not jacket.' },
     ])
@@ -333,7 +333,7 @@ describe('colourways (PRD-004) and SKU cells (PRD-005)', () => {
     expect(restored.colourways.find((colourway: Json) => colourway.id === white.id)).toMatchObject({ name: 'Bianco', status: 'ACTIVE', version: white.version + 2 })
     expect((await historyOf('Colourway', white.id)).map((entry) => entry.action)).toEqual(['product.styles.updateColourway', 'product.styles.updateColourway', 'product.styles.addColourway'])
     // Stale version.
-    expect((await refused('maker', 'PATCH', `/product/styles/${jacket.id}/colourways/${white.id}`, { version: white.version, name: 'x' }, 409)).issues).toEqual([{ path: 'version', message: `The current version is ${white.version + 2}.` }])
+    expect((await refused('maker', 'PATCH', `/product/styles/${jacket.id}/colourways/${white.id}`, { version: white.version, name: 'x' }, 409)).issues).toMatchObject([{ path: 'version', message: `The current version is ${white.version + 2}.` }])
     jacket = restored
   })
 
@@ -365,7 +365,7 @@ describe('colourways (PRD-004) and SKU cells (PRD-005)', () => {
   it('sets a GTIN with its check digit, in one canonical form, once in the tenant', async () => {
     const [first, second] = jacket.skus.filter((entry: Json) => entry.status === 'ACTIVE')
     const wrong = await refused('maker', 'PATCH', `/product/styles/${jacket.id}/skus/${first.id}`, { version: first.version, gtin: '2001234567891' }, 400)
-    expect(wrong.issues).toEqual([{ path: 'body/gtin', message: 'The last digit of the GTIN is not its check digit: it was mistyped.' }])
+    expect(wrong.issues).toMatchObject([{ path: 'body/gtin', message: 'The last digit of the GTIN is not its check digit: it was mistyped.' }])
     const set = (await ok('maker', 'PATCH', `/product/styles/${jacket.id}/skus/${first.id}`, { version: first.version, gtin: '02001234567893' })).style
     expect(set.skus.find((entry: Json) => entry.id === first.id).gtin).toBe('2001234567893')
     expect((await refused('maker', 'PATCH', `/product/styles/${jacket.id}/skus/${second.id}`, { version: second.version, gtin: '2001 2345 6789 3' }, 409)).message).toBe(

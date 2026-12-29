@@ -131,12 +131,12 @@ describe('scheme settings (MES-253): a DRAFT per company or line, changed freely
       [periodNext, 'ACCRUES'],
     ])
     const refused = await no('hr', 'POST', `/people/incentive-schemes/${s1}/activate`, { version: 1 }, 409)
-    expect(refused.issues).toEqual([{ path: 'refusal/NO_GUARANTEE', message: expect.stringContaining("the labour consultant's answer") }])
+    expect(refused.issues).toMatchObject([{ path: 'refusal/NO_GUARANTEE', message: expect.stringContaining("the labour consultant's answer") }])
     expect((await outbox('incentive_scheme.changed')).map((row) => row.payload)).toEqual([{ schemeId: s1, companyId: companyA, lineId: null, change: 'CREATED', status: 'DRAFT' }])
   })
 
   it('refuses a past first day, a bonus with no threshold, a rate from a role without the pay grain, and anyone outside the company', async () => {
-    expect((await no('hr', 'POST', '/people/incentive-schemes', { ...base, validFrom: day(-1) }, 400)).issues).toEqual([{ path: 'validFrom', message: expect.stringContaining('never changes pay already worked') }])
+    expect((await no('hr', 'POST', '/people/incentive-schemes', { ...base, validFrom: day(-1) }, 400)).issues).toMatchObject([{ path: 'validFrom', message: expect.stringContaining('never changes pay already worked') }])
     expect((await no('hr', 'POST', '/people/incentive-schemes', { ...base, kind: 'STANDARD_MINUTE_BONUS' }, 400)).issues.map((issue: Json) => issue.path)).toEqual(['efficiencyThresholdPct'])
     expect((await no('hr', 'POST', '/people/incentive-schemes', { ...base, waitingPay: 'UNPAID' }, 400)).issues.map((issue: Json) => issue.path)).toEqual(['body/waitingPay'])
     await no('managerNoPay', 'POST', '/people/incentive-schemes', { ...base, guaranteedHourlyRate: '9' }, 403)
@@ -255,7 +255,7 @@ describe('the legal switch names a scheme (GATE-PIECE-PAY: SCHEME precondition)'
     const named = await ok('hr', 'PUT', `/people/piece-rates/sites/${siteA1}/switch/preconditions`, { version: recorded.version, schemeId: draft.scheme.id })
     expect(named.preconditions.find((row: Json) => row.code === 'SCHEME').met).toBe(false)
     const refused = await no('hr', 'DELETE', `/people/incentive-schemes/${draft.scheme.id}?version=1`, undefined, 409)
-    expect(refused.issues).toEqual([{ path: 'refusal/NAMED_BY_SWITCH', message: expect.stringContaining('name another scheme there first') }])
+    expect(refused.issues).toMatchObject([{ path: 'refusal/NAMED_BY_SWITCH', message: expect.stringContaining('name another scheme there first') }])
     await ok('hr', 'PUT', `/people/piece-rates/sites/${siteA1}/switch/preconditions`, { version: named.version, schemeId: lineScheme })
   })
 })

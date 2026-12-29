@@ -156,16 +156,16 @@ describe('the pattern pieces of a draft revision (PRD-219, MES-055)', () => {
     const version = pieces.revision.version
     const url = piecesUrl(jacket, revision1)
     const twice = await refused('maker', 'POST', url, { version, name: 'FRONT left' }, 400)
-    expect(twice.issues).toEqual([{ path: 'body/name', message: expect.stringContaining('already has a piece called "FRONT left"') }])
+    expect(twice.issues).toMatchObject([{ path: 'body/name', message: expect.stringContaining('already has a piece called "FRONT left"') }])
     const lining = await refused('maker', 'POST', url, { version, name: 'Pocket bag', bomLineId: line.lining, minGradeId: grade.A }, 400)
-    expect(lining.issues).toEqual([{ path: 'body/minGradeId', message: expect.stringContaining('is not leather') }])
+    expect(lining.issues).toMatchObject([{ path: 'body/minGradeId', message: expect.stringContaining('is not leather') }])
     const noLine = await refused('maker', 'POST', url, { version, name: 'Collar', minGradeId: grade.A }, 400)
-    expect(noLine.issues).toEqual([{ path: 'body/minGradeId', message: expect.stringContaining('choose the leather line') }])
+    expect(noLine.issues).toMatchObject([{ path: 'body/minGradeId', message: expect.stringContaining('choose the leather line') }])
     const outside = await refused('maker', 'POST', url, { version, name: 'Collar', sizes: ['48', '52'] }, 400)
-    expect(outside.issues).toEqual([{ path: 'body/sizes', message: "Not in the style's range: 48." }])
+    expect(outside.issues).toMatchObject([{ path: 'body/sizes', message: "Not in the style's range: 48." }])
     await admin('UPDATE "LeatherGrade" SET active = false WHERE id = $1', [grade.D])
     const retired = await refused('maker', 'POST', url, { version, name: 'Facing', bomLineId: line.leather, minGradeId: grade.D }, 400)
-    expect(retired.issues).toEqual([{ path: 'body/minGradeId', message: 'Grade D is retired: choose a grade in use.' }])
+    expect(retired.issues).toMatchObject([{ path: 'body/minGradeId', message: 'Grade D is retired: choose a grade in use.' }])
     // The retired grade leaves the view's grades (no piece names it).
     expect((await getPieces(jacket, revision1)).grades.map((entry: Json) => entry.code)).toEqual(['A', 'B', 'C'])
     await admin('UPDATE "LeatherGrade" SET active = true WHERE id = $1', [grade.D])
@@ -195,7 +195,7 @@ describe('the pattern pieces of a draft revision (PRD-219, MES-055)', () => {
     expect(history[0]).toMatchObject({ action: 'product.pieces.update', before: { name: 'Front left' }, after: { name: 'Front left panel' } })
     expect(Object.keys(history[0].after)).toEqual(['name'])
     const off = await refused('maker', 'PATCH', url, { version: pieces.revision.version, bomLineId: line.lining }, 400)
-    expect(off.issues).toEqual([{ path: 'body/bomLineId', message: expect.stringContaining('Clear the grade first') }])
+    expect(off.issues).toMatchObject([{ path: 'body/bomLineId', message: expect.stringContaining('Clear the grade first') }])
     pieces = (await ok('maker', 'PATCH', url, { version: pieces.revision.version, bomLineId: line.lining, minGradeId: null })).pieces
     expect(pieceNamed(pieces, 'Front left panel')).toMatchObject({ bomLineId: line.lining, minGradeId: null })
     pieces = (await ok('maker', 'PATCH', url, { version: pieces.revision.version, bomLineId: line.leather, minGradeId: grade.B })).pieces

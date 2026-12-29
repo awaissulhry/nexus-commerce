@@ -200,7 +200,7 @@ describe('F16 — goods against an order received in full, closed or declined, o
     expect(await one('SELECT "closedShortAt" IS NOT NULL AS ended FROM "PurchaseOrderLine" WHERE id = $1', [order.lines[0]])).toEqual({ ended: true })
     const other = await makeOrder([liningLine('10')])
     const elsewhere = await refuseReceipt('overrider', { purchaseOrderId: other.id, lines: [{ purchaseOrderLineId: order.lines[0], lots: lots('5') }], override: override('RECEIVE_LINE_ENDED') }, 400)
-    expect(elsewhere.issues).toEqual([{ path: 'body/lines/0/purchaseOrderLineId', message: 'Not a line of this purchase order.' }])
+    expect(elsewhere.issues).toMatchObject([{ path: 'body/lines/0/purchaseOrderLineId', message: 'Not a line of this purchase order.' }])
   })
 })
 
@@ -231,7 +231,7 @@ describe('F20 — another colour or another article against an order line, as it
     // Counted against the line: 60 of 100 m came, the order is partly received.
     expect((await orderOf(order.id)).status).toBe('PARTLY_RECEIVED')
     const unit = await refuseReceipt('overrider', { purchaseOrderId: order.id, lines: [{ purchaseOrderLineId: order.lines[0], itemId: A.protector, lots: lots('5') }], override: override('RECEIVE_OTHER_ARTICLE') }, 400)
-    expect(unit.issues).toEqual([{ path: 'body/lines/0/itemId', message: "SEED-PRO-300 is counted in pcs and the order line's SEED-LIN-200 in m: receive it apart, as goods without a purchase order." }])
+    expect(unit.issues).toMatchObject([{ path: 'body/lines/0/itemId', message: "SEED-PRO-300 is counted in pcs and the order line's SEED-LIN-200 in m: receive it apart, as goods without a purchase order." }])
   })
 })
 

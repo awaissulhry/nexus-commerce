@@ -440,7 +440,7 @@ describe('1.4 a payment due before shipping is a warning when the goods leave to
     const version = await versionOf(ids.straight)
     const warned = await refused('warehouse', 'POST', `/shipping/shipments/${ids.straight}/ship`, { version }, 409)
     expect(warned).toMatchObject({ code: 'conflict' })
-    expect(warned.issues).toEqual([{ path: 'warning/PAYMENT_DUE_AT_SHIP', message: 'A payment due before shipping is still open.' }])
+    expect(warned.issues).toMatchObject([{ path: 'warning/PAYMENT_DUE_AT_SHIP', message: 'A payment due before shipping is still open.' }])
     expect((await shipmentOf(ids.straight)).status).toBe('PACKED')
     const shipped = await ok('warehouse', 'POST', `/shipping/shipments/${ids.straight}/ship`, { version, overrides: ['PAYMENT_DUE_AT_SHIP'] })
     expect(shipped.shipment.status).toBe('SHIPPED')

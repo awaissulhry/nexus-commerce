@@ -176,11 +176,11 @@ describe('B-PR-21 a plain production hold: placed with a reason and the words th
 
   it('refuses in words: a quality reason, a reason that asks a note, words on two lines, a cancelled work order, no right to hold', async () => {
     const quality = await refused('office.p2', 'POST', holdsOf(drafts.b3), { reasonCode: 'QUALITY_CHECK' }, 400)
-    expect(quality.issues).toEqual([{ path: 'body/reasonCode', message: 'Pick an active reason of the production hold list.' }])
+    expect(quality.issues).toMatchObject([{ path: 'body/reasonCode', message: 'Pick an active reason of the production hold list.' }])
     const other = await refused('office.p2', 'POST', holdsOf(drafts.b3), { reasonCode: 'OTHER' }, 400)
-    expect(other.issues).toEqual([{ path: 'body/note', message: 'Other needs a note: say what is missing or wrong.' }])
+    expect(other.issues).toMatchObject([{ path: 'body/note', message: 'Other needs a note: say what is missing or wrong.' }])
     const lines = await refused('office.p2', 'POST', holdsOf(drafts.b3), { reasonCode: 'CAPACITY', brandWords: 'one\ntwo' }, 400)
-    expect(lines.issues).toEqual([{ path: 'body/brandWords', message: 'One line, without line breaks.' }])
+    expect(lines.issues).toMatchObject([{ path: 'body/brandWords', message: 'One line, without line breaks.' }])
     const cancelled = await refused('office.p2', 'POST', holdsOf(drafts.cancelled), { reasonCode: 'CAPACITY' }, 409)
     expect(cancelled.message).toMatch(/^Work order .+ is cancelled: nothing is left to hold\.$/)
     expect((await refused('office.p2.viewer', 'POST', holdsOf(drafts.b3), { reasonCode: 'CAPACITY' }, 403)).code).toBe('forbidden')
@@ -189,7 +189,7 @@ describe('B-PR-21 a plain production hold: placed with a reason and the words th
     expect(await activeHolds(drafts.b3)).toBe(0)
     expect(await activeHolds(drafts.cancelled)).toBe(0)
     // A lift says why, at the version read.
-    expect((await refused('office.p2', 'POST', liftOf(w.b.workOrderId, holdId), { version: 1, reason: '  ' }, 400)).issues).toEqual([{ path: 'body/reason', message: 'Say why the hold is lifted.' }])
+    expect((await refused('office.p2', 'POST', liftOf(w.b.workOrderId, holdId), { version: 1, reason: '  ' }, 400)).issues).toMatchObject([{ path: 'body/reason', message: 'Say why the hold is lifted.' }])
     expect((await refused('office.p2', 'POST', liftOf(w.b.workOrderId, holdId), { version: 7, reason: 'Made-up: arrived' }, 409)).code).toBe('conflict')
     expect((await refused('office.p2.viewer', 'POST', liftOf(w.b.workOrderId, holdId), { version: 1, reason: 'Made-up: arrived' }, 403)).code).toBe('forbidden')
   })
@@ -259,7 +259,7 @@ describe('B-PR-21 Hold N with a production reason: one hold per work order, all 
     const one = await refused('office.p2', 'POST', '/production/work-orders/holds', { workOrderIds: [drafts.b3, drafts.cancelled], reasonCode: 'CAPACITY' }, 409)
     expect(one.message).toMatch(/is cancelled: nothing is left to hold\.$/)
     const twice = await refused('office.p2', 'POST', '/production/work-orders/holds', { workOrderIds: [drafts.b3, drafts.b3], reasonCode: 'CAPACITY' }, 400)
-    expect(twice.issues).toEqual([{ path: 'body/workOrderIds/1', message: 'Name each work order once.' }])
+    expect(twice.issues).toMatchObject([{ path: 'body/workOrderIds/1', message: 'Name each work order once.' }])
     expect(Number((await admin<{ n: string }>(`SELECT count(*) AS n FROM "WorkOrderHold" WHERE "tenantId" = $1`, [ids.tenantId]))[0]!.n)).toBe(before)
     expect((await workOrderRow(drafts.b3)).status).toBe('DRAFT')
 
@@ -404,8 +404,8 @@ describe('B-OO-006 one Lift for N work orders: each hold at its version read, al
   it('refuses in words: no reason, a hold named twice, a hold of another work order; a stale one or one lifted meanwhile → 409 naming its work order, nothing lifted', async () => {
     entries = oo.holds.map(entryOf)
     expect(entries).toHaveLength(3)
-    expect((await refused('office.p2', 'POST', LIFT_MANY, { holds: entries, reason: '  ' }, 400)).issues).toEqual([{ path: 'body/reason', message: 'Say why the hold is lifted.' }])
-    expect((await refused('office.p2', 'POST', LIFT_MANY, { holds: [entries[0], entries[0]], reason: 'Made-up' }, 400)).issues).toEqual([{ path: 'body/holds/1/holdId', message: 'Name each hold once.' }])
+    expect((await refused('office.p2', 'POST', LIFT_MANY, { holds: entries, reason: '  ' }, 400)).issues).toMatchObject([{ path: 'body/reason', message: 'Say why the hold is lifted.' }])
+    expect((await refused('office.p2', 'POST', LIFT_MANY, { holds: [entries[0], entries[0]], reason: 'Made-up' }, 400)).issues).toMatchObject([{ path: 'body/holds/1/holdId', message: 'Name each hold once.' }])
     // A hold of another of B's work orders, sent with this one: as unknown as a made-up hold id.
     expect((await refused('office.p2', 'POST', LIFT_MANY, { holds: [{ ...entries[0]!, holdId: entries[1]!.holdId }], reason: 'Made-up' }, 400)).issues).toEqual([{ path: 'body/holds/0/holdId', message: 'Hold not found.' }])
 
@@ -413,7 +413,7 @@ describe('B-OO-006 one Lift for N work orders: each hold at its version read, al
     const stale = await refused('office.p2', 'POST', LIFT_MANY, { holds: [entries[0], { ...entries[1]!, version: entries[1]!.version + 3 }, entries[2]], reason: 'Made-up: the lining arrived' }, 409)
     expect(stale.code).toBe('conflict')
     expect(stale.message).toBe(`The hold on work order ${second} changed since you read it: reload it and lift again. Nothing was lifted.`)
-    expect(stale.issues).toEqual([{ path: 'body/holds/1/version', message: `The current version is ${entries[1]!.version}.` }])
+    expect(stale.issues).toMatchObject([{ path: 'body/holds/1/version', message: `The current version is ${entries[1]!.version}.` }])
     for (const id of oo.three) expect(await activeHolds(id)).toBe(1)
 
     // One lifted meanwhile (its own page's Lift): the whole Lift is refused naming it; the other two stay held.

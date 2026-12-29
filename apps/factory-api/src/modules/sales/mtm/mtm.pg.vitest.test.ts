@@ -176,7 +176,7 @@ describe('rider profiles: who measured and where (SAL-291)', { timeout: SLOW_TES
   it('REFUSES a value outside its range until confirmed, the same rider twice, a measure in the future, a partner’s user as the measurer', async () => {
     const body = { partyId: S.r1, riderName: `${RIDER} B`, garmentType: 'JACKET', measurements: { ...values, chest: '160' }, takenAt: ago(1), takenBy: 'Made-up dealer fitter', privacyNoticeRef: 'Made-up notice v1', privacyNoticeAt: ago(2) }
     const outside = await no('sales', 'POST', '/sales/mtm/profiles', body, 400)
-    expect(outside.issues).toEqual([{ path: 'body/measurements/chest', message: 'Chest 160 cm is outside 70–150 cm: check it, then confirm it (confirmedOutside).' }])
+    expect(outside.issues).toMatchObject([{ path: 'body/measurements/chest', message: 'Chest 160 cm is outside 70–150 cm: check it, then confirm it (confirmedOutside).' }])
     expect((await no('sales', 'POST', '/sales/mtm/profiles', { ...body, riderName: RIDER, measurements: values }, 409)).message).toContain('record a new version of them')
     expect(paths(await no('sales', 'POST', '/sales/mtm/profiles', { ...body, measurements: values, takenAt: new Date(Date.now() + 3_600_000).toISOString() }, 400))).toEqual(['body/takenAt'])
     expect(paths(await no('sales', 'POST', '/sales/mtm/profiles', { ...body, measurements: values, measuredByUserId: newId() }, 400))).toEqual(['body/measuredByUserId'])

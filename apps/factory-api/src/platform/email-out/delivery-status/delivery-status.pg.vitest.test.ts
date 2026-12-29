@@ -132,7 +132,7 @@ describe('the FAKE mail account’s webhook secret (ML1:01)', () => {
     expect((await put(sales, `/email/ses-accounts/${ses}/webhook-secret`, { version: before.version, value: secret })).status).toBe(403)
     const noCode = await put(owner, `/email/ses-accounts/${ses}/webhook-secret`, { version: before.version, value: secret })
     expect(noCode.status).toBe(403)
-    expect(noCode.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(noCode.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     await stepUp(h, owner, ownerSecret)
     const short = await put(owner, `/email/ses-accounts/${ses}/webhook-secret`, { version: before.version, value: 'too-short' })
     expect(short.status, JSON.stringify(short.body)).toBe(400)

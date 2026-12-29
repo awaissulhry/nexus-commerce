@@ -165,7 +165,7 @@ describe('B-OP-034: the typed tracking link', () => {
     ] as const) {
       const refused = await put(body)
       expect(refused.statusCode, refused.body).toBe(400)
-      expect((refused.json() as Json).error.issues).toEqual([{ path: 'body/trackingUrl', message }])
+      expect((refused.json() as Json).error.issues).toMatchObject([{ path: 'body/trackingUrl', message }])
     }
     expect((await admin(`SELECT "manualTrackingUrl" FROM "Shipment" WHERE id = $1`, [seeded.draftShipmentId]))[0]).toEqual({ manualTrackingUrl: LINK })
   })

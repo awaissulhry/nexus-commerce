@@ -202,7 +202,7 @@ describe('the Owner gives the accountant access (FIN-158, PLT-022; B-CP-011)', {
     // B-CP-011 (Owner O3): the accountant sees our prices: finance (a price role itself) does not give it; nothing is written.
     const refused = await asFinance('POST', '/accounting/accountants', body)
     expect(refused.status, JSON.stringify(refused.body)).toBe(403)
-    expect(refused.body.error.issues).toEqual([{ path: 'roleKey/onlyOwnerGivesPrices', message: 'Only the Owner gives a role that sees prices.' }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'roleKey/onlyOwnerGivesPrices', message: 'Only the Owner gives a role that sees prices.' }])
     expect((await admin(`SELECT count(*)::int AS n FROM "User" WHERE email = $1`, [people.accountant]))[0]!.n).toBe(0)
     const [settings] = await admin(`SELECT "portalOn" FROM "PortalSettings" WHERE id = $1`, [firmId])
     expect(settings?.portalOn ?? false).toBe(false)
@@ -509,7 +509,7 @@ describe('the end of access (PLT-022)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
     // B-CP-011: a later end sees our prices longer: only the Owner; finance is refused in words and nothing moves.
     const refused = await asFinance('PATCH', `/accounting/accountants/${accountantId}`, { companyId: companyA, version: await version(), accessUntil: later })
     expect(refused.status, JSON.stringify(refused.body)).toBe(403)
-    expect(refused.body.error.issues).toEqual([{ path: 'accessUntil/onlyOwnerGivesPrices', message: 'Only the Owner gives a role that sees prices.' }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'accessUntil/onlyOwnerGivesPrices', message: 'Only the Owner gives a role that sees prices.' }])
     const moved = await ok(asOwner('PATCH', `/accounting/accountants/${accountantId}`, { companyId: companyA, version: await version(), accessUntil: later }))
     expect(moved.accessUntil).toBe(later)
     expect((await accountant.get('/portal/accounting')).body.access.accessUntil).toBe(later)

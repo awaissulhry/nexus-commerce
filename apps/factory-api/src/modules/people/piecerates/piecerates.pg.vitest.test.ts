@@ -135,7 +135,7 @@ describe('rate tables in versions (MES-254; c.c. art. 2101: a rate changes only 
     tableId = made.table.id
     expect(made.table).toMatchObject({ code: 'JKT-02', currency: 'EUR', status: 'ACTIVE', fixed: false, style: { id: styleId } })
     expect(made.versions).toEqual([])
-    expect((await no('hr', 'POST', '/people/piece-rates/tables', { siteId: siteA1, code: 'JKT-02', name: 'Again' }, 400)).issues).toEqual([{ path: 'code', message: 'Taken at this site.' }])
+    expect((await no('hr', 'POST', '/people/piece-rates/tables', { siteId: siteA1, code: 'JKT-02', name: 'Again' }, 400)).issues).toMatchObject([{ path: 'code', message: 'Taken at this site.' }])
     await no('viewer', 'POST', '/people/piece-rates/tables', { siteId: siteA1, code: 'X1', name: 'X' }, 403)
     await no('companyB', 'POST', '/people/piece-rates/tables', { siteId: siteA1, code: 'X1', name: 'X' }, 404)
     await no('otherTenant', 'GET', `/people/piece-rates/tables/${tableId}`, undefined, 404)

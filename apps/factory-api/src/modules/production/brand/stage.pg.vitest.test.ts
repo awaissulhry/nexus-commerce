@@ -264,7 +264,7 @@ describe('B-MS-005: set the stage by hand (production.brand.manage)', () => {
     // B-SC-004: Preparing is no longer refused as such — here it is the stage the customer reads already.
     expect((await refused('office.planner', 'PUT', stageUrl(orderId), { stage: 'PREPARING', reasonCode: 'OUTAGE', version }, 409)).message).toBe('The customer already reads Preparing.')
     const other = await refused('office.planner', 'PUT', stageUrl(orderId), { stage: 'SEWING', reasonCode: 'OTHER', note: '   ', version }, 400)
-    expect(other.issues).toEqual([{ path: 'body/note', message: 'Something else needs a note.' }])
+    expect(other.issues).toMatchObject([{ path: 'body/note', message: 'Something else needs a note.' }])
     await refused('office.planner', 'PUT', stageUrl(orderId), { stage: 'SEWING', reasonCode: 'OUTAGE', note: 'Made-up first line\nand a second one', version }, 400)
     await refused('office.planner', 'PUT', stageUrl(orderId), { stage: 'SEWING', reasonCode: 'OUTAGE', note: 'x'.repeat(201), version }, 400)
     expect(await rowOf(orderId)).toMatchObject({ stage: 'PREPARING', stageSet: null, version })

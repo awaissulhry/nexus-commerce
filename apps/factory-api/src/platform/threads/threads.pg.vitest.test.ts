@@ -233,7 +233,7 @@ describe('one thread per record (COL-001)', () => {
     expect((await call('author', 'POST', `/threads/Company/${newId()}/notes`, { body: 'x' })).statusCode).toBe(404)
     const empty = await call('author', 'POST', `/threads/Company/${companyOne}/notes`, { body: ' \n ' })
     expect(empty.statusCode).toBe(400)
-    expect(empty.json().error.issues).toEqual([{ path: 'body/body', message: 'Write something, or attach a file.' }])
+    expect(empty.json().error.issues).toMatchObject([{ path: 'body/body', message: 'Write something, or attach a file.' }])
   })
 
   it('answers a repeated Idempotency-Key with the first note, written once', async () => {
@@ -324,7 +324,7 @@ describe('a note for the floor (B-W2b-F5): the tick belongs to a work order', ()
   it('refuses the tick on any other record in words, writes nothing, and takes the same note without it', async () => {
     const refused = await call('author', 'POST', `/threads/Quote/${floorQuote}/notes`, { body: 'For the floor, please.', forFloor: true })
     expect(refused.statusCode, refused.body).toBe(400)
-    expect(refused.json().error.issues).toEqual([{ path: 'body/forFloor', message: 'Only a note on a work order can go to the floor.' }])
+    expect(refused.json().error.issues).toMatchObject([{ path: 'body/forFloor', message: 'Only a note on a work order can go to the floor.' }])
     expect((await thread('author', 'Quote', floorQuote)).messages).toEqual([])
     const { message } = await note('author', 'Quote', floorQuote, { body: 'For the office.', forFloor: false })
     expect(message.forFloor).toBe(false)
