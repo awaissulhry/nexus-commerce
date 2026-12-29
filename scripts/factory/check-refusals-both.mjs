@@ -27,7 +27,22 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
 /** The folders (or files) where every refusal has both languages. */
-export const DONE = []
+export const DONE = [
+  'apps/factory-api/src/modules/sales/change-requests/',
+  'apps/factory-api/src/modules/sales/customer-file-asks/',
+  'apps/factory-api/src/modules/sales/line-asks/',
+  'apps/factory-api/src/modules/sales/portal-documents/',
+  'apps/factory-api/src/modules/sales/portal-ordering/',
+  'apps/factory-api/src/modules/sales/portal-orders/',
+  'apps/factory-api/src/modules/sales/portal-requests/',
+  'apps/factory-api/src/modules/sales/portal-returns/',
+  'apps/factory-api/src/modules/sales/portal-samples/',
+  'packages/factory-domain/src/sales/change-requests/',
+  'packages/factory-domain/src/sales/line-asks/',
+  'packages/factory-domain/src/sales/portal-ordering/',
+  'packages/factory-domain/src/sales/portal-requests/',
+  'packages/factory-domain/src/sales/portal-returns/',
+]
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const TREES = ['apps/factory-api/src', 'packages/factory-domain/src']

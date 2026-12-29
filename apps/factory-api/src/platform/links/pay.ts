@@ -20,9 +20,10 @@ export class LinkRefusedError extends ConflictError {
     readonly refusal: string,
     message: string,
     more: readonly Issue[] = [],
+    it?: string,
   ) {
-    super(message)
-    this.issues = [{ path: `refusal/${refusal}`, message }, ...more]
+    super(message, it)
+    this.issues = [{ path: `refusal/${refusal}`, message, ...(it ? { words: { en: message, it } } : {}) }, ...more]
   }
 }
 

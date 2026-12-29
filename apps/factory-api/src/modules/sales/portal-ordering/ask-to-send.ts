@@ -27,7 +27,7 @@ export async function askToSend(app: FastifyInstance, request: FastifyRequest, r
   const writer = portalWriter(app, request)
   const row = await ownRequest(writer, requestId)
   const place = { companyId: writer.companyId, partyId: writer.partyId }
-  if (writer.preview) throw new ForbiddenError('A preview reads the portal; it asks nobody.')
+  if (writer.preview) throw new ForbiddenError('A preview reads the portal; it asks nobody.', 'Questa è solo un’anteprima del portale: non chiede niente a nessuno.')
   const own = asPerson(request, { ...portalWho(request), userId: writer.userId })
   const { result } = await commandOn(app, own.caller, { name: ACTION, idempotencyKey, input: { requestId, userId: writer.userId } }, async (tools) => {
     if (row.status !== 'DRAFT') throw new InvalidStateError(WORDS.NOT_DRAFT[writer.locale])

@@ -103,7 +103,7 @@ export interface MakeMeasureLink {
 export async function makeMeasureLinkInCommand(tools: CommandTools, input: MakeMeasureLink): Promise<MadeMeasureLink> {
   await assertNoPayByLink(tools.tx, { recordType: PROFILE_RECORD, recordId: input.profile.id })
   if (!(await measureNotice(tools.tx, input.companyId))) throw new LinkRefusedError('NO_NOTICE', NO_NOTICE)
-  if (input.send && input.to && (await suppressedAmong(tools.tx, [input.to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
+  if (input.send && input.to && (await suppressedAmong(tools.tx, [input.to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.', [], 'Le e-mail a questo indirizzo non arrivano: prima correggilo.')
   // B-TH-004 (WALL-G05, the brand wall): a rider's measurement link goes only to its customer's addresses unless the person ticks
   // "Send outside this customer" (recorded below).
   const sentOutside = input.to ? await checkRecipientRule(tools.tx, { recordParty: input.profile.partyId, to: [input.to], sendOutside: input.sendOutside, pathOf: () => (input.contactId ? 'body/contactId' : 'body/email') }) : []

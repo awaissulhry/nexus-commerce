@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { NumberFormat } from '@nexus/factory-domain/imports/cells'
 import { mapHeaders } from '@nexus/factory-domain/imports/headers'
 import type { CsvEncoding } from '@nexus/factory-domain/imports/job'
@@ -69,14 +69,14 @@ export interface UploadBody {
 }
 
 /** We could not read this file: the problem in words (400). */
-const unreadable = (message: string, issues: readonly { path: string; message: string }[] = [{ path: 'body/content', message }]): DomainError => new DomainError('bad_request', `We could not read this file: ${message}`, issues)
+const unreadable = (message: string, issues: readonly { path: string; message: string }[] = [{ path: 'body/content', message }]): DomainError => new DomainError('bad_request', `We could not read this file: ${message}`, issues, { en: `We could not read this file: ${message}`, it: `Non riusciamo a leggere questo file: ${message}` })
 
 export async function uploadSheet(app: FastifyInstance, request: FastifyRequest, requestId: string, body: UploadBody, idempotencyKey?: string) {
   const reader = portalReader(app, request)
   const writer = portalWriter(app, request)
   const row = await ownRequest(writer, requestId)
-  if (row.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.')
-  if (body.apply && body.version === undefined) throw new ValidationError('Adding the rows needs the draft\'s version.', [{ path: 'body/version', message: 'Required to add the rows.' }])
+  if (row.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.', 'Questa richiesta non è più una bozza.')
+  if (body.apply && body.version === undefined) throw new ValidationError('Adding the rows needs the draft\'s version.', [{ path: 'body/version', ...inWords('Required to add the rows.', 'Serve per aggiungere le righe.') }], 'La bozza va riletta prima di aggiungere le righe.')
   const bytes = Buffer.from(body.content, 'base64')
   if (bytes.length === 0) throw unreadable('the file is empty.')
   if (bytes.length > UPLOAD_MAX_BYTES) throw unreadable(`it is larger than ${Math.round(UPLOAD_MAX_BYTES / 1024)} KB; split it into smaller sheets.`)
@@ -111,12 +111,12 @@ export async function uploadSheet(app: FastifyInstance, request: FastifyRequest,
     ignored: mapping.ignored.map((entry) => entry.header).filter((header) => header !== ''),
   }
   if (!body.apply) return { dryRun, applied: false as const, record: null }
-  if (lines.length === 0) throw new InvalidStateError('No row of this sheet is ready: nothing to add.')
+  if (lines.length === 0) throw new InvalidStateError('No row of this sheet is ready: nothing to add.', 'Nessuna riga di questo foglio è pronta: non c’è niente da aggiungere.')
   const withNotes = lines.map((line) => ({ ...line, sourceOrderLineId: null }))
   const prices = pricesFor(withNotes, catalogue, reader.seesPrices)
   const { result } = await commandOn(app, request, { name: 'portalOrdering.upload', idempotencyKey, input: { requestId, fileName: body.fileName, rows: verdicts.length, version: body.version }, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: body.version! } }, async (tools) => {
     const current = await readRequest(tools.tx, row.id)
-    if (current?.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.')
+    if (current?.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.', 'Questa richiesta non è più una bozza.')
     const outcome = await addLinesInCommand(tools, row, withNotes, prices, reader.session.userId, true)
     await markEdited(tools.tx, row.id, reader.session.userId, tools.now) // B-CP-075
     tools.audit({

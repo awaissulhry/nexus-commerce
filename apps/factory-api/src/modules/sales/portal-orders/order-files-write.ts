@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -148,7 +148,7 @@ const fileView = (row: FileRow) => ({
 async function uploadPlace(app: FastifyInstance, request: FastifyRequest) {
   const reader = portalReader(app, request)
   const locale = partnerLocaleOf(reader.session.person.locale)
-  if (reader.session.preview) throw new ForbiddenError('A preview of the portal sends no file.')
+  if (reader.session.preview) throw new ForbiddenError('A preview of the portal sends no file.', 'Questa è solo un’anteprima del portale: non manda file.')
   return { reader, locale }
 }
 
@@ -174,9 +174,9 @@ export async function announceOrderFile(files: FilesRuntime, app: FastifyInstanc
   assertOutsideUploadsOpen()
   const { reader, order, lineIds, uploader } = await ownOrderToFile(app, request, orderId)
   const lineId = body.group === 'LINES' ? (body.lineId ?? null) : null
-  if (body.group === 'LINES' && lineId === null) throw new ValidationError('Choose the line the file is for.', [{ path: 'body/lineId', message: 'Choose the line the file is for.' }])
+  if (body.group === 'LINES' && lineId === null) throw new ValidationError('Choose the line the file is for.', [{ path: 'body/lineId', ...inWords('Choose the line the file is for.', 'Scegliete la riga a cui serve il file.') }])
   // A line of THIS order only (another order's, another customer's: not found, as a wrong id).
-  if (lineId !== null && !lineIds.includes(lineId)) throw new NotFoundError('Line not found.')
+  if (lineId !== null && !lineIds.includes(lineId)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
   const contentType = normaliseContentType(body.contentType)
   // owr-s1-p3 (FINISH PORTAL H6; P/files.js:31 "Attach a mockup", P/rec.js "An A4 PDF, a JPG or a PNG"): a line's mockup is ARTWORK.
   const mockup = body.mockup === true && lineId !== null
@@ -207,10 +207,10 @@ export async function announceOrderFile(files: FilesRuntime, app: FastifyInstanc
 /** POST /portal/sales-orders/:orderId/files/:fileId/complete */
 export async function completeOrderFile(files: FilesRuntime, app: FastifyInstance, request: FastifyRequest, orderId: string, fileId: string, idempotencyKey?: string) {
   const { reader, order, lineIds, uploader } = await ownOrderToFile(app, request, orderId)
-  if (!isUuid(fileId)) throw new NotFoundError('File not found.')
+  if (!isUuid(fileId)) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const where = { id: fileId, partyId: reader.session.partyId, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...(lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: lineIds } }] : [])] }
   const before = await uploader.withClient((client) => client.storedFile.findFirst({ where, select: { ...FILE_COLUMNS, category: true } }))
-  if (!before) throw new NotFoundError('File not found.')
+  if (!before) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const arrived = await completeUpload(files, uploader, fileId, idempotencyKey)
   const lineId = before.recordType === 'SalesOrderLine' ? before.recordId : null
   // A new design on a line of an order that is printed: its papers do not show it, so the office and the floor hear of it as of a replaced

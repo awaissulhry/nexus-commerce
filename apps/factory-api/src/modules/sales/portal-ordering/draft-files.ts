@@ -91,7 +91,7 @@ export interface DraftFileBody {
  * office person with files.upload over the draft's company and customer.
  */
 async function filePlace(writer: DraftWriter, requestId: string, sentSheet = false): Promise<RequestRow> {
-  if (writer.preview) throw new ForbiddenError('A preview of the portal sends no file.')
+  if (writer.preview) throw new ForbiddenError('A preview of the portal sends no file.', 'Questa è solo un’anteprima del portale: non manda file.')
   // owr-s5-f1011 (row 39): with `sentSheet` the office reaches a SENT request too (editableRequest; the portal: DRAFT only, as ownDraft).
   const row = sentSheet ? await editableRequest(writer, requestId) : await ownDraft(writer, requestId)
   const scope = { companyId: row.companyId, partyId: row.partyId }
@@ -118,10 +118,10 @@ const uploaderOf = (writer: DraftWriter, row: RequestRow, more: Parameters<typeo
 
 /** The draft's file (its own or one of its lines', the party's), or 404 as a wrong id. */
 async function draftFile(uploader: CommandCaller, row: RequestRow, fileId: string) {
-  if (!isUuid(fileId)) throw new NotFoundError('File not found.')
+  if (!isUuid(fileId)) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const lineIds = (await uploader.withClient((client) => readLines(client, [row.id]))).map((line) => line.id)
   const file = await uploader.withClient((client) => client.storedFile.findFirst({ where: { AND: [draftFilesWhere([row.id], lineIds), { id: fileId, partyId: row.partyId }] }, select: DRAFT_FILE_COLUMNS }))
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'Il file non si trova.')
   return { file, lineId: file.recordType === DRAFT_FILE_RECORDS.line ? file.recordId : null }
 }
 
@@ -171,7 +171,7 @@ export async function announceDraftFile(files: FilesRuntime, writer: DraftWriter
   const lines = await uploader.withClient((client) => readLines(client, [row.id]))
   // W-CP-3: a line of this draft only (another draft's, another customer's: not found, as a wrong id).
   const lineId = body.lineId ?? null
-  if (lineId !== null && !lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.')
+  if (lineId !== null && !lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
   const contentType = normaliseContentType(body.contentType)
   sentFileOnly(row, { sheet: body.part === 'SHEET', lineId, picture: body.part === 'REFERENCE' && isOrderPictureType(contentType) }) // owr-s5-f1011 (row 39), owr-s1-r5-6
   const category = DRAFT_FILE_CATEGORY[body.part]
@@ -259,7 +259,7 @@ export async function moveDraftFile(writer: DraftWriter, requestId: string, file
     try {
       await commandOn(writer.app, mover, { name: 'portalOrdering.moveDraftFile', idempotencyKey, input: { requestId, fileId, part: body.part, version: body.version }, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: body.version } }, async (tools) => {
         const current = await readRequest(tools.tx, row.id)
-        if (current?.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.')
+        if (current?.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.', 'Questa richiesta non è più una bozza.')
         await tools.tx.storedFile.update({ where: { id: file.id }, data: { category: DRAFT_FILE_CATEGORY[body.part] }, select: { id: true } })
         await markEdited(tools.tx, row.id, writer.userId, tools.now) // who saved it: the person, not the system
         tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, after: { fileId: file.id, lineId, part: body.part, from, by: writer.userId, ...(writer.door === 'office' ? { byOffice: true } : {}) } })

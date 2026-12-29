@@ -6,7 +6,7 @@ describe('the cancel fee', () => {
   it('takes 0 to 100 with at most 4 decimals, or none; refuses the rest in words', () => {
     for (const fine of [null, '0', '15', '12.5', '99.9999', '100']) expect(cancelFeeProblems(fine)).toEqual([])
     for (const wrong of ['-1', '100.0001', '12.34567', 'fifteen', '', 15]) {
-      expect(cancelFeeProblems(wrong)).toEqual([{ path: 'body/cancelFeePct', message: 'A percentage from 0 to 100, at most 4 decimals, or none (free).' }])
+      expect(cancelFeeProblems(wrong)).toEqual([{ path: 'body/cancelFeePct', message: 'A percentage from 0 to 100, at most 4 decimals, or none (free).', words: { en: 'A percentage from 0 to 100, at most 4 decimals, or none (free).', it: 'Una percentuale da 0 a 100, con al massimo 4 decimali, oppure vuota (gratis).' } }])
     }
   })
 

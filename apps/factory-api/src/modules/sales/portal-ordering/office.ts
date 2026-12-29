@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DISCARD_WORDS } from '@nexus/factory-domain/sales/portal-ordering/discard'
 import { dropEmptyRowsInCommand, filledByMap, valuedLines } from './empty-rows' // s2-grid (N3)
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, NO_ROWS, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -390,10 +390,10 @@ async function draftViews(caller: CommandCaller, actor: Actor, rows: readonly Re
  */
 async function listDrafts(caller: CommandCaller, context: OfficeContext, partyId: string | undefined, typed: string | undefined) {
   const actor = actorOf(context)
-  if (!partyId) throw new ValidationError('Drafts are listed per customer.', [{ path: 'querystring/partyId', message: 'Drafts are listed per customer.' }])
+  if (!partyId) throw new ValidationError('Drafts are listed per customer.', [{ path: 'querystring/partyId', ...inWords('Drafts are listed per customer.', 'Le bozze si leggono un cliente alla volta.') }])
   const party = isUuid(partyId) ? await caller.withClient((client) => client.party.findUnique({ where: { id: partyId }, select: { id: true, code: true, legalName: true, tradeName: true } })) : null
   // owb- po2.4 (R20): orders.view over the customer, or orders.view.own (then only the drafts the reader is on: the scope below).
-  if (!party || !(can(actor, ORDERS_VIEW, { partyId }) || can(actor, ORDERS_VIEW_OWN, { partyId }))) throw new NotFoundError('Customer not found.')
+  if (!party || !(can(actor, ORDERS_VIEW, { partyId }) || can(actor, ORDERS_VIEW_OWN, { partyId }))) throw new NotFoundError('Customer not found.', 'Il cliente non si trova.')
   const scope = await seenRequestsWhere(caller, context)
   const q = typed?.trim()
   const rows = await caller.withClient((client) =>
@@ -440,7 +440,7 @@ export async function officeRequest(caller: CommandCaller, requestId: string) {
   // od-s s.3: + the style drafts made for it (office only: the partner role cannot read styleIds).
   const row = isUuid(requestId) ? await caller.withClient((client) => client.portalOrderRequest.findUnique({ where: { id: requestId }, select: { ...REQUEST_COLUMNS, decidedById: true, styleIds: true } })) : null
   // B-CP-071 (D10): a draft is read too (read-only: a decision on it is held by decisionProblem); out of reach is not found.
-  if (!row) throw new NotFoundError('Order request not found.')
+  if (!row) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
   // owb- po2.4 (R20): orders.view over it, or orders.view.own while the reader is on it (S2's ONE rule) — else not found.
   await caller.withClient((client) => assertSees(client, context, ORDERS_VIEW, { companyId: row.companyId, partyId: row.partyId }, { requestId: row.id }, 'Order request'))
   return { context, row }
@@ -758,8 +758,8 @@ async function checkMapped(tx: CommandTx, row: Pick<RequestRow, 'companyId' | 'p
       const stops = as === 'ORDER' ? await targetStopIssues(tx, row.companyId, { styleId: line.styleId, colourwayId: line.colourwayId, sizes: madeToMeasure ? [] : line.sizes.map((size) => size.size) }, null) : []
       const target = stops.length > 0 ? null : await lineTarget(tx, row.companyId, { styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: undefined }, null, line.at)
       const style = await tx.style.findUnique({ where: { id: line.styleId }, select: { code: true, brandPartyId: true } })
-      if (style && style.brandPartyId !== null && style.brandPartyId !== row.partyId) issues.push({ path: `${line.at}/styleId`, message: `${style.code} is another customer's own label: it is not made for this customer.` })
-      if (target && !madeToMeasure) for (const ask of line.sizes) if (!target.grid.range.includes(ask.size) || !target.grid.offered.has(ask.size)) issues.push({ path: `${line.at}/sizes`, message: `Size ${sizeShown(ask.size)} is not offered for ${target.style.code} in this colourway.` })
+      if (style && style.brandPartyId !== null && style.brandPartyId !== row.partyId) issues.push({ path: `${line.at}/styleId`, ...inWords(`${style.code} is another customer's own label: it is not made for this customer.`, `${style.code} è il marchio di un altro cliente: per questo cliente non si fa.`) })
+      if (target && !madeToMeasure) for (const ask of line.sizes) if (!target.grid.range.includes(ask.size) || !target.grid.offered.has(ask.size)) issues.push({ path: `${line.at}/sizes`, ...inWords(`Size ${sizeShown(ask.size)} is not offered for ${target.style.code} in this colourway.`, `La taglia ${sizeShown(ask.size)} non c’è per ${target.style.code} in questo colore.`) })
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error
       issues.push(...(error.issues && error.issues.length > 0 ? error.issues : [{ path: line.at, message: error.message }]))
@@ -775,7 +775,7 @@ function byPlannedLine(error: ValidationError, planned: readonly PlannedLine[]):
   const issues = (error.issues ?? []).map((issue) => {
     const found = /^body\/lines\/(\d+)(\/.*)?$/.exec(issue.path)
     const line = found ? planned[Number(found[1])] : undefined
-    return line ? { path: `${line.at}${found![2] ?? ''}`, message: `Line ${line.requestSeq}: ${issue.message}` } : issue
+    return line ? { path: `${line.at}${found![2] ?? ''}`, ...inWords(`Line ${line.requestSeq}: ${issue.message}`, `Riga ${line.requestSeq}: ${issue.words?.it ?? issue.message}`) } : issue
   })
   return new ValidationError(issues[0]?.message ?? error.message, issues)
 }
@@ -1154,7 +1154,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, se
   const { context, row } = await officeRequest(caller, requestId)
   const scope = { companyId: row.companyId, partyId: row.partyId }
   assertMay(context, ORDERS_MANAGE, scope, 'Order request')
-  if (sent.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.')
+  if (sent.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.', 'Per fare un’offerta a questo cliente ti serve il diritto di fare offerte.')
   const problem = decisionProblem(row.status as RequestStatus)
   if (problem) throw new InvalidStateError(problem)
   // B-CP-077: the lines and their map judged first (400 / 409 in words, nothing written); again inside the command.
@@ -1382,7 +1382,7 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, t
   const { context, row } = await officeRequest(caller, requestId)
   const scope = { companyId: row.companyId, partyId: row.partyId }
   assertMay(context, ORDERS_MANAGE, scope, 'Order request')
-  if (typed.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.')
+  if (typed.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.', 'Per fare un’offerta a questo cliente ti serve il diritto di fare offerte.')
   if (row.status !== 'DRAFT' && row.status !== 'SENT') throw new InvalidStateError(decisionProblem(row.status as RequestStatus) ?? 'This request is no longer open.')
   const sent = withPriceLater(typed)
   // s2-lines-tabs (D3): a body that makes a product or a colour is judged inside the command only, once they are made.

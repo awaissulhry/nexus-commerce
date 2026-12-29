@@ -33,7 +33,7 @@ export async function portalRequestFilesZip(app: FastifyInstance, request: Fasti
   const reader = portalReader(app, request)
   const locale = partnerLocaleOf(reader.session.person.locale)
   const row = isUuid(requestId) ? await request.withClient((client) => client.portalOrderRequest.findFirst({ where: { id: requestId, companyId: reader.session.company.id }, select: { id: true, companyId: true, status: true, customerSeq: true, customerRef: true } })) : null
-  if (!row) throw new NotFoundError('Order not found.')
+  if (!row) throw new NotFoundError('Order not found.', 'L’ordine non si trova.')
   // The Files tab's list (the draft record's files: the draft's own and its live lines'), then the walls of a download, in the party's scope.
   const listed = await request.withClient(async (client) => readDraftFiles(client, [row.id], (await readLines(client, [row.id])).map((line) => line.id)))
   const shared = await request.withClient((client) =>

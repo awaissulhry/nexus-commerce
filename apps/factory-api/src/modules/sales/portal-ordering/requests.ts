@@ -14,7 +14,7 @@ import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past or
 import { graphicsHelpWaiting } from '../orders/graphics-help'
 import { designerHelpsOf } from '../orders/designer-helps' // owr-s1-p2 (FINISH PORTAL H9): "The designer helps" on a Draft / Sent order
 import { shareLevelOf } from '../portal-orders/store' // owr-s1-p4 (owr-portal-fb's ask): the customer's share level, the order read's own rule
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s2-ov1a
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -176,14 +176,14 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
  */
 export async function ownRequest(writer: DraftWriter, requestId: string): Promise<RequestRow> {
   const row = await ownRequestAsKept(writer, requestId)
-  if (writer.door === 'portal' && row.discardAt !== null) throw new NotFoundError('Order request not found.') // deleted by its people: gone for them
+  if (writer.door === 'portal' && row.discardAt !== null) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.') // deleted by its people: gone for them
   return row
 }
 
 /** `ownRequest`, a draft its person deleted a moment ago too (./discard-held.ts brings it back). */
 export async function ownRequestAsKept(writer: DraftWriter, requestId: string): Promise<RequestRow> {
   const row = await writer.scoped((client) => readRequest(client, requestId))
-  if (!row || row.companyId !== writer.companyId || row.partyId !== writer.partyId) throw new NotFoundError('Order request not found.')
+  if (!row || row.companyId !== writer.companyId || row.partyId !== writer.partyId) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
   return row
 }
 
@@ -829,13 +829,13 @@ async function headerIssues(writer: DraftWriter, body: HeaderBody, day: Business
   const issues: Issue[] = []
   if (body.shipToAddressId) {
     const address = isUuid(body.shipToAddressId) ? await writer.scoped((client) => client.partyAddress.findFirst({ where: { id: body.shipToAddressId!, partyId: writer.partyId }, select: { status: true, kinds: true } })) : null
-    if (!address || address.status !== 'ACTIVE' || !address.kinds.includes('SHIP_TO')) issues.push({ path: 'body/shipToAddressId', message: 'Choose one of your active delivery addresses.' })
+    if (!address || address.status !== 'ACTIVE' || !address.kinds.includes('SHIP_TO')) issues.push({ path: 'body/shipToAddressId', ...inWords('Choose one of your active delivery addresses.', 'Scegliete uno dei vostri indirizzi di consegna in uso.') })
   }
-  if (body.requestedDate && body.requestedDate < day) issues.push({ path: 'body/requestedDate', message: 'The requested delivery date is today or later.' })
-  if (body.subject && body.subject.trim().length > SUBJECT_MAX) issues.push({ path: 'body/subject', message: `A subject is at most ${SUBJECT_MAX} characters.` }) // od-s s.3
-  if (body.customerRef && body.customerRef.trim().length > ORDERING_LIMITS.customerRef) issues.push({ path: 'body/customerRef', message: `At most ${ORDERING_LIMITS.customerRef} characters.` })
-  if (body.note && body.note.trim().length > ORDERING_LIMITS.note) issues.push({ path: 'body/note', message: `At most ${ORDERING_LIMITS.note} characters.` })
-  if (body.laterParts && new Set(body.laterParts).size !== body.laterParts.length) issues.push({ path: 'body/laterParts', message: 'Name each part sent later once.' }) // B-CP-075
+  if (body.requestedDate && body.requestedDate < day) issues.push({ path: 'body/requestedDate', ...inWords('The requested delivery date is today or later.', 'La data di consegna chiesta è oggi o dopo.') })
+  if (body.subject && body.subject.trim().length > SUBJECT_MAX) issues.push({ path: 'body/subject', ...inWords(`A subject is at most ${SUBJECT_MAX} characters.`, `Il titolo ha al massimo ${SUBJECT_MAX} caratteri.`) }) // od-s s.3
+  if (body.customerRef && body.customerRef.trim().length > ORDERING_LIMITS.customerRef) issues.push({ path: 'body/customerRef', ...inWords(`At most ${ORDERING_LIMITS.customerRef} characters.`, `Al massimo ${ORDERING_LIMITS.customerRef} caratteri.`) })
+  if (body.note && body.note.trim().length > ORDERING_LIMITS.note) issues.push({ path: 'body/note', ...inWords(`At most ${ORDERING_LIMITS.note} characters.`, `Al massimo ${ORDERING_LIMITS.note} caratteri.`) })
+  if (body.laterParts && new Set(body.laterParts).size !== body.laterParts.length) issues.push({ path: 'body/laterParts', ...inWords('Name each part sent later once.', 'Ogni parte che mandate dopo si dice una volta sola.') }) // B-CP-075
   return issues
 }
 
@@ -919,8 +919,8 @@ export async function ownDraft(writer: DraftWriter, requestId: string): Promise<
 function draftOnly(writer: DraftWriter, row: RequestRow): RequestRow {
   if (row.status !== 'DRAFT') {
     // od-s s.2: after Send the customer reads only; the office types a late detail in the Confirm window or on the order.
-    if (writer.door === 'office') throw new InvalidStateError(row.status === 'SENT' ? OFFICE_DRAFT_WORDS.SENT.en : 'This request is no longer a draft.')
-    throw new InvalidStateError(row.status === 'SENT' ? 'This request was sent. Take it back to change it, or ask us.' : 'This request is no longer a draft.')
+    if (writer.door === 'office') throw new InvalidStateError(row.status === 'SENT' ? OFFICE_DRAFT_WORDS.SENT.en : 'This request is no longer a draft.', row.status === 'SENT' ? OFFICE_DRAFT_WORDS.SENT.it : 'Questa richiesta non è più una bozza.')
+    throw new InvalidStateError(row.status === 'SENT' ? 'This request was sent. Take it back to change it, or ask us.' : 'This request is no longer a draft.', row.status === 'SENT' ? 'Questa richiesta è già mandata. Per cambiarla riprendetela, oppure scriveteci.' : 'Questa richiesta non è più una bozza.')
   }
   return row
 }
@@ -971,7 +971,7 @@ export async function onDraft<Result>(writer: DraftWriter, name: `${string}.${st
   try {
     return await commandOn(writer.app, writer.request, { name, idempotencyKey, input, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: version } }, async (tools) => {
       const current = await readRequest(tools.tx, row.id)
-      if (current?.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.')
+      if (current?.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.', 'Questa richiesta non è più una bozza.')
       const result = await work(tools)
       await markEdited(tools.tx, row.id, editorId, tools.now) // B-CP-075
       draftChanged(tools, row) // B-CP-071
@@ -989,12 +989,12 @@ export async function onDraft<Result>(writer: DraftWriter, name: `${string}.${st
  */
 export async function staleDraftError(writer: DraftWriter, requestId: string): Promise<DomainError> {
   const current = await writer.scoped((client) => readRequest(client, requestId))
-  if (!current) return new NotFoundError('Order request not found.')
+  if (!current) return new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
   const saved = await savedByOf(writer, current.partyId, current.lastEditedById)
   const self = saved.who === 'YOU'
   const name = self ? null : saved.name
   const words = writer.door === 'portal' ? draftStaleWords({ name, self, factory: saved.who === 'FACTORY', version: current.version })[writer.locale] : officeDraftStaleWords({ name, self, version: current.version }).en
-  return new DomainError('conflict', words, [{ path: 'version', message: `The current version is ${current.version}.` }, ...(name ? [{ path: 'lastEditedBy', message: name }] : [])])
+  return new DomainError('conflict', words, [{ path: 'version', ...inWords(`The current version is ${current.version}.`, 'Nel frattempo è cambiata: rileggetela.') }, ...(name ? [{ path: 'lastEditedBy', message: name }] : [])])
 }
 // ---- end B-CP-075
 
@@ -1056,9 +1056,9 @@ export function checkNewLines(lines: readonly NewLine[], catalogue: CustomerCata
   for (const [index, line] of lines.entries()) {
     for (const message of lineShapeProblems(line)) issues.push({ path: `${at}/${index}`, message })
     const facts = factsOf(catalogue, line.styleId, line.colourwayId)
-    if (!facts || !facts.sold) issues.push({ path: `${at}/${index}/styleId`, message: 'Not a style of your catalogue.' })
-    else if (catalogue.colourways.get(line.colourwayId)?.styleId !== line.styleId || !facts.colourwayActive) issues.push({ path: `${at}/${index}/colourwayId`, message: `Not an available colour of ${facts.styleCode}.` })
-    else for (const ask of line.sizes) if (!facts.offered.includes(ask.size.trim())) issues.push({ path: `${at}/${index}/sizes`, message: `Size ${sizeShown(ask.size)} is not offered for ${facts.styleCode}.` })
+    if (!facts || !facts.sold) issues.push({ path: `${at}/${index}/styleId`, ...inWords('Not a style of your catalogue.', 'Questo modello non è nel vostro catalogo.') })
+    else if (catalogue.colourways.get(line.colourwayId)?.styleId !== line.styleId || !facts.colourwayActive) issues.push({ path: `${at}/${index}/colourwayId`, ...inWords(`Not an available colour of ${facts.styleCode}.`, `Questo colore non c’è per ${facts.styleCode}.`) })
+    else for (const ask of line.sizes) if (!facts.offered.includes(ask.size.trim())) issues.push({ path: `${at}/${index}/sizes`, ...inWords(`Size ${sizeShown(ask.size)} is not offered for ${facts.styleCode}.`, `La taglia ${sizeShown(ask.size)} non c’è per ${facts.styleCode}.`) })
   }
   return issues
 }
@@ -1110,7 +1110,7 @@ export async function addLinesInCommand(tools: CommandTools, row: RequestRow, li
     }
     const same = line.ownDesign ? undefined : byKey.get(key)
     if (same) {
-      if (!merge) throw new ValidationError('This style and colour is already on the request: change its sizes there.', [{ path: `body/lines/${index}`, message: `Already on line ${same.seq}: change its sizes there.` }])
+      if (!merge) throw new ValidationError('This style and colour is already on the request: change its sizes there.', [{ path: `body/lines/${index}`, ...inWords(`Already on line ${same.seq}: change its sizes there.`, `È già nella riga ${same.seq}: cambiate le taglie lì.`) }], 'Questo modello in questo colore è già nella richiesta: cambiate le taglie lì.')
       const fresh = line.sizes.filter((ask) => !same.sizes.has(ask.size))
       for (const ask of line.sizes) if (same.sizes.has(ask.size)) kept.push({ lineId: same.id, size: ask.size })
       if (fresh.length > 0) {
@@ -1123,7 +1123,7 @@ export async function addLinesInCommand(tools: CommandTools, row: RequestRow, li
       }
       continue
     }
-    if (lineCount >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/lines', message: `At most ${ORDERING_LIMITS.lines} lines per request.` }]) // B-CP-005: every line
+    if (lineCount >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/lines', ...inWords(`At most ${ORDERING_LIMITS.lines} lines per request.`, `Al massimo ${ORDERING_LIMITS.lines} righe per richiesta.`) }]) // B-CP-005: every line
     lineCount += 1 // B-CP-005
     seq += 1
     if (line.ownDesign) {
@@ -1166,7 +1166,7 @@ export async function addLines(writer: DraftWriter, requestId: string, body: { r
 
 async function ownLine(tx: Reader, row: RequestRow, lineId: string): Promise<LineRow> {
   const line = isUuid(lineId) ? (await readLines(tx, [row.id])).find((entry) => entry.id === lineId) : undefined
-  if (!line) throw new NotFoundError('Line not found.')
+  if (!line) throw new NotFoundError('Line not found.', 'La riga non si trova.')
   return line
 }
 
@@ -1174,7 +1174,7 @@ async function ownLine(tx: Reader, row: RequestRow, lineId: string): Promise<Lin
 // size grid of the catalogue to change here (B-CP-075 edits it by its kind).
 async function ownCatalogueLine(tx: Reader, row: RequestRow, lineId: string): Promise<CatalogueLineRow> {
   const line = await ownLine(tx, row, lineId)
-  if (!isCatalogueLine(line)) throw new InvalidStateError(`Line ${line.seq} is not from the catalogue: it has no colour or sizes of a catalogue style to change here.`)
+  if (!isCatalogueLine(line)) throw new InvalidStateError(`Line ${line.seq} is not from the catalogue: it has no colour or sizes of a catalogue style to change here.`, `La riga ${line.seq} non viene dal catalogo: qui non ha un colore o taglie da cambiare.`)
   return line
 }
 // end B-CP-005
@@ -1218,7 +1218,7 @@ export async function changeLine(
   if (colourChanged) {
     // B-CP-005: a duplicate is another catalogue line of the same style and colour.
     const duplicate = catalogueLines(await writer.scoped((client) => readLines(client, [row.id]))).find((entry) => entry.id !== line.id && entry.styleId === next.styleId && entry.colourwayId === next.colourwayId)
-    if (duplicate) throw new ValidationError('This colour is already on the request.', [{ path: 'body/colourwayId', message: `Already on line ${duplicate.seq}.` }])
+    if (duplicate) throw new ValidationError('This colour is already on the request.', [{ path: 'body/colourwayId', ...inWords(`Already on line ${duplicate.seq}.`, `È già nella riga ${duplicate.seq}.`) }], 'Questo colore è già nella richiesta.')
   }
   // owr-s4-1: a new colour takes the ONE price of the line (its leather, the pieces of its key over the request).
   let price = priceOrNull(line.unitPriceShown) // od-s s.2 (W4)
@@ -1409,9 +1409,9 @@ export async function putBackLine(writer: DraftWriter, requestId: string, lineId
   const sentWords = row.status === 'SENT' ? { line: (await removedLinesOf(writer, row)).find((line) => line.id === lineId)?.words ?? null, afterSend: true } : {} // s2-sent-lines: the history says which line
   await onEdit(writer, { draft: 'portalOrdering.putBackLine', sent: SENT_LINE_PUT_BACK_ACTION }, row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
     const line = isUuid(lineId) ? await tools.tx.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId: row.id }, select: { id: true, seq: true, removedAt: true } }) : null
-    if (!line) throw new NotFoundError('Line not found.')
+    if (!line) throw new NotFoundError('Line not found.', 'La riga non si trova.')
     if (line.removedAt === null) throw new InvalidStateError(LINE_MOVE_WORDS.NOT_TAKEN_OUT[writer.locale])
-    if (!mayComeBack(row, line)) throw new NotFoundError('Line not found.')
+    if (!mayComeBack(row, line)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
     await assertRoomForLine(tools.tx, row, writer.locale)
     await tools.tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { removedAt: null, removedById: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, seq: line.seq, takenOut: true }, after: { lineId: line.id, seq: line.seq, putBack: true, ...sentWords } })
@@ -1424,7 +1424,7 @@ export async function putBackLine(writer: DraftWriter, requestId: string, lineId
 /** "Prices changed since you started — Review": every line takes the customer's price today. */
 export async function takeTodaysPrices(writer: DraftWriter, requestId: string, version: number, idempotencyKey?: string) {
   const row = await ownDraft(writer, requestId)
-  if (!writer.seesPrices) throw new InvalidStateError('Prices are not part of your access: the factory confirms them.')
+  if (!writer.seesPrices) throw new InvalidStateError('Prices are not part of your access: the factory confirms them.', 'Il vostro accesso non comprende i prezzi: li conferma la fabbrica.')
   // B-CP-005: a list price is a catalogue line's; a described or made-to-measure line has none to take.
   const lines = catalogueLines(await writer.scoped((client) => readLines(client, [row.id])))
   const catalogue = await writer.inTenant(async (db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: await companyDay(db, row.companyId, appClock(writer.app).now()), styleIds: lines.map((line) => line.styleId) }))
@@ -1467,7 +1467,7 @@ export async function discardDraft(writer: DraftWriter, requestId: string, versi
   await commandOn(writer.app, writer.request, { name: 'portalOrdering.discardDraft', idempotencyKey, input: { requestId, version } }, async (tools) => {
     await passChecks(tools, checks, override) // owr-s2-ov1a: without a reason 409 override/CUSTOMER_DRAFT; with one the audit carries it
     const current = await readRequest(tools.tx, row.id)
-    if (!current || current.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.')
+    if (!current || current.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.', 'Questa richiesta non è più una bozza.')
     if (current.version !== version) throw new StaleVersionError('PortalOrderRequest', row.id, current.version, version) // B-CP-075: named below
     await deleteDraftInCommand(tools, row)
     draftChanged(tools, row) // B-CP-071
@@ -1489,7 +1489,7 @@ async function withdrawNumberedDraft(writer: DraftWriter, row: RequestRow, versi
   await commandOn(writer.app, writer.request, { name: 'portalOrdering.withdraw', idempotencyKey, input: { requestId: row.id, version, draft: true } }, async (tools) => {
     await passChecks(tools, checks, override) // owr-s2-ov1a
     const current = await lockRequest(tools.tx, row.id, version)
-    if (current.partyId !== writer.partyId || current.status !== 'DRAFT' || current.number === null) throw new InvalidStateError('This request is no longer a draft.')
+    if (current.partyId !== writer.partyId || current.status !== 'DRAFT' || current.number === null) throw new InvalidStateError('This request is no longer a draft.', 'Questa richiesta non è più una bozza.')
     await tools.tx.portalOrderRequest.update({ where: { id: row.id }, data: { status: 'WITHDRAWN', withdrawnAt: tools.now, version: current.version + 1 }, select: { id: true } })
     tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: current.companyId, before: { status: 'DRAFT' }, after: { status: 'WITHDRAWN', number: current.number, ...(writer.door === 'portal' ? { byPartner: true } : { byOffice: true }) } })
     tools.emit({ type: 'portal_order_request.withdrawn', subject: row.id, companyId: current.companyId, payload: { requestId: row.id, number: current.number, partyId: current.partyId } })
@@ -1540,8 +1540,8 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
   await p.auth.command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portalOrdering.send', idempotencyKey, input: { requestId, version, sessionId: session.id } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockRequest(tx, requestId, version)
-    if (current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Order request not found.')
-    if (current.status !== 'DRAFT') throw new InvalidStateError('This request was already sent.')
+    if (current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
+    if (current.status !== 'DRAFT') throw new InvalidStateError('This request was already sent.', 'Questa richiesta è già stata mandata.')
     const day = await companyDay(tx, current.companyId, now)
     await dropEmptyRowsInCommand(tools, current, session.userId) // s2-grid (N3): a row with no value is never sent
     const lines = await readLines(tx, [current.id])
@@ -1619,7 +1619,7 @@ export async function takeBackRequest(app: FastifyInstance, request: FastifyRequ
   if (before) throw takeBackRefused(before, writer.locale)
   await commandOn(app, request, { name: TAKE_BACK_ACTION, idempotencyKey, input: { requestId, version } }, async (tools) => {
     const current = await lockRequest(tools.tx, requestId, version)
-    if (current.partyId !== writer.partyId || current.companyId !== writer.companyId) throw new NotFoundError('Order request not found.')
+    if (current.partyId !== writer.partyId || current.companyId !== writer.companyId) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
     // The status again under the lock (the partner scope reads no style drafts: the database's G1 (c2) is the last word on those).
     const again = takeBackProblem({ status: current.status as RequestStatus, designStarted: false })
     if (again) throw takeBackRefused(again, writer.locale)
@@ -1666,10 +1666,10 @@ function mtmClosed(writer: DraftWriter): DomainError {
  */
 function rowKindOf(kind: CustomLineKind | undefined, sizing: CustomLineInput['sizing']): CustomLineKind {
   if (sizing === 'MADE_TO_MEASURE') {
-    if (kind === 'DESCRIBED') throw new ValidationError('A custom-size row is made to measure.', [{ path: 'body/line/kind', message: 'A custom-size row is made to measure.' }])
+    if (kind === 'DESCRIBED') throw new ValidationError('A custom-size row is made to measure.', [{ path: 'body/line/kind', ...inWords('A custom-size row is made to measure.', 'Una riga con taglie speciali si fa su misura.') }])
     return 'MADE_TO_MEASURE'
   }
-  if (sizing !== undefined && kind === 'MADE_TO_MEASURE') throw new ValidationError('A made-to-measure row has custom sizes.', [{ path: 'body/line/sizing', message: 'A made-to-measure row has custom sizes.' }])
+  if (sizing !== undefined && kind === 'MADE_TO_MEASURE') throw new ValidationError('A made-to-measure row has custom sizes.', [{ path: 'body/line/sizing', ...inWords('A made-to-measure row has custom sizes.', 'Una riga su misura ha taglie speciali.') }])
   return kind ?? 'DESCRIBED'
 }
 
@@ -1690,7 +1690,7 @@ export async function addCustomLine(writer: DraftWriter, requestId: string, body
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   await onDraft(writer, 'portalOrdering.addCustomLine', row, body.version, { requestId, line }, idempotencyKey, async (tools) => {
     const existing = await readLines(tools.tx, [row.id])
-    if (existing.length >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/line', message: `At most ${ORDERING_LIMITS.lines} lines per request.` }])
+    if (existing.length >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/line', ...inWords(`At most ${ORDERING_LIMITS.lines} lines per request.`, `Al massimo ${ORDERING_LIMITS.lines} righe per richiesta.`) }])
     const seq = await nextLineSeq(tools.tx, row.id) // owb- po1.3: a line taken out keeps its place
     const id = await insertCustomLine(tools.tx, row, line, seq, writer.userId, tools.now)
     tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, after: { added: id, seq, kind: line.kind, ...customLineData(line), sizes: line.sizes ?? [], choices: line.choices ?? null, brandUnitPrice: markMoney('price', line.brandUnitPrice ?? null) /* B-CP-076 */ } })
@@ -1728,7 +1728,7 @@ export async function addSentLine(writer: DraftWriter, row: RequestRow, body: Pa
       const current = await readRequest(tools.tx, row.id)
       if (current?.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.NOT_SENT.en)
       const existing = await readLines(tools.tx, [row.id])
-      if (existing.length >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/line', message: `At most ${ORDERING_LIMITS.lines} lines per request.` }])
+      if (existing.length >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/line', ...inWords(`At most ${ORDERING_LIMITS.lines} lines per request.`, `Al massimo ${ORDERING_LIMITS.lines} righe per richiesta.`) }])
       const seq = await nextLineSeq(tools.tx, row.id)
       const id = await insertCustomLine(tools.tx, row, line, seq, writer.userId, tools.now)
       tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, after: { added: id, seq, kind: line.kind, ...customLineData(line), sizes: line.sizes ?? [] /* owb-of-wf5 */, choices: line.choices ?? null, afterSend: true } })
@@ -1745,7 +1745,7 @@ export async function addSentLine(writer: DraftWriter, row: RequestRow, body: Pa
 /** The draft's described or made-to-measure line (a catalogue line keeps its own editor: PUT …/lines/:lineId). */
 async function ownCustomLine(db: Reader, row: RequestRow, lineId: string): Promise<LineRow & { readonly kind: CustomLineKind }> {
   const line = await ownLine(db, row, lineId)
-  if (!isCustomLine(line)) throw new InvalidStateError(`Line ${line.seq} is from the catalogue: change its colour and sizes there.`)
+  if (!isCustomLine(line)) throw new InvalidStateError(`Line ${line.seq} is from the catalogue: change its colour and sizes there.`, `La riga ${line.seq} viene dal catalogo: cambiate lì colore e taglie.`)
   return line
 }
 
@@ -1796,7 +1796,7 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
     const current = await ownCustomLine(tx, row, lineId)
     if (current.byPerson && next.byPerson === false) {
       const roster = await tx.portalOrderRequestPerson.findMany({ where: { lineId }, select: PERSON_COLUMNS })
-      if (roster.some((person) => !isBlankPerson(person))) throw new InvalidStateError(`Line ${current.seq} has its people: take them off before it stops being by person.`)
+      if (roster.some((person) => !isBlankPerson(person))) throw new InvalidStateError(`Line ${current.seq} has its people: take them off before it stops being by person.`, `La riga ${current.seq} ha i nomi delle persone: prima toglieteli, poi la riga può tornare senza nomi.`)
       // s2-sent-lines: people counted but never filled in (a number typed on a made-to-measure row) go with it, as in the grid's write (rows.ts).
       if (roster.length > 0) {
         await tx.portalOrderRequestPerson.deleteMany({ where: { id: { in: roster.map((person) => person.id) }, lineId } })
@@ -1846,7 +1846,7 @@ async function checkPerson(writer: DraftWriter, row: RequestRow, person: PersonI
   if (fileId !== null) {
     if (writer.door === 'office' && !can(writer.actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError(OFFICE_DRAFT_WORDS.SHEET_HELD.en)
     const lineIds = (await writer.scoped((client) => readLines(client, [row.id]))).map((line) => line.id)
-    if (!(await writer.scoped((client) => isDraftSheet(client, row, lineIds, fileId)))) throw new NotFoundError('File not found.') // W-CP-3
+    if (!(await writer.scoped((client) => isDraftSheet(client, row, lineIds, fileId)))) throw new NotFoundError('File not found.', 'Il file non si trova.') // W-CP-3
   }
 }
 
@@ -1878,7 +1878,7 @@ export async function addPeople(writer: DraftWriter, requestId: string, lineId: 
 
 async function ownPerson(db: Reader, lineId: string, personId: string): Promise<PersonRow> {
   const person = isUuid(personId) ? await db.portalOrderRequestPerson.findFirst({ where: { id: personId, lineId }, select: PERSON_COLUMNS }) : null
-  if (!person) throw new NotFoundError('Person not found.')
+  if (!person) throw new NotFoundError('Person not found.', 'La persona non si trova.')
   return person
 }
 

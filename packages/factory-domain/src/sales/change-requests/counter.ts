@@ -1,5 +1,5 @@
 import type { ApprovalDecision, ApprovalLocale } from '../../approvals-out/kinds'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { ASK_RULES, dayWords, ORDER_REQUEST_KIND_WORDS, type OrderRequestKind, type RequestStatus, type Words } from './rules'
 
@@ -46,15 +46,15 @@ export const counterOf = (draft: CounterDraft): Counter => ({ date: draft.date ?
 
 /** The problems of a counter-offer, in words, by path (the office's dialog). */
 export function counterProblems(request: { readonly kind: OrderRequestKind; readonly status: RequestStatus }, draft: CounterDraft, today: BusinessDate): Issue[] {
-  if (request.status === 'COUNTERED') return [{ path: 'body', message: 'We countered this request already: the customer answers it.' }]
-  if (request.status !== 'OPEN') return [{ path: 'body', message: `This request is ${request.status.toLowerCase()}: only a request that waits for our answer is countered.` }]
-  if (!isCounterable(request.kind)) return [{ path: 'body', message: 'A resume is accepted or refused: the pause is the customer’s to end.' }]
+  if (request.status === 'COUNTERED') return [{ path: 'body', ...inWords('We countered this request already: the customer answers it.', 'A questa richiesta abbiamo già fatto una controproposta: ora risponde il cliente.') }]
+  if (request.status !== 'OPEN') return [{ path: 'body', ...inWords(`This request is ${request.status.toLowerCase()}: only a request that waits for our answer is countered.`, 'Questa richiesta non aspetta più la nostra risposta: una controproposta si fa solo mentre aspetta.') }]
+  if (!isCounterable(request.kind)) return [{ path: 'body', ...inWords('A resume is accepted or refused: the pause is the customer’s to end.', 'A chi chiede di riprendere si dice sì o no: la pausa la toglie il cliente.') }]
   const counter = counterOf(draft)
   const issues: Issue[] = []
-  if (counter.date === null && counter.fee === null && counter.note === null) issues.push({ path: 'body', message: 'Say what you offer instead: a date, a price or words.' })
-  if (counter.date !== null && counter.date < today) issues.push({ path: 'body/date', message: 'A date from today on.' })
-  if (counter.fee !== null && (!Number.isInteger(counter.fee) || counter.fee < 0 || counter.fee > COUNTER_LIMITS.fee)) issues.push({ path: 'body/fee', message: 'A price of 0 or more, in whole cents.' })
-  if (counter.note !== null && counter.note.length > COUNTER_LIMITS.note) issues.push({ path: 'body/note', message: `At most ${COUNTER_LIMITS.note} characters.` })
+  if (counter.date === null && counter.fee === null && counter.note === null) issues.push({ path: 'body', ...inWords('Say what you offer instead: a date, a price or words.', 'Scrivi che cosa offri tu: una data, un prezzo o due parole.') })
+  if (counter.date !== null && counter.date < today) issues.push({ path: 'body/date', ...inWords('A date from today on.', 'Una data da oggi in poi.') })
+  if (counter.fee !== null && (!Number.isInteger(counter.fee) || counter.fee < 0 || counter.fee > COUNTER_LIMITS.fee)) issues.push({ path: 'body/fee', ...inWords('A price of 0 or more, in whole cents.', 'Un prezzo da 0 in su.') })
+  if (counter.note !== null && counter.note.length > COUNTER_LIMITS.note) issues.push({ path: 'body/note', ...inWords(`At most ${COUNTER_LIMITS.note} characters.`, `Al massimo ${COUNTER_LIMITS.note} caratteri.`) })
   return issues
 }
 
@@ -225,9 +225,9 @@ export type OfficeAnswer = 'ACCEPTED' | 'REFUSED' | 'COUNTERED'
 export function officeAnswerProblem(answer: OfficeAnswer, request: { readonly kind: OrderRequestKind; readonly status: RequestStatus }, counter: CounterState | null): Issue | null {
   const may = officeAnswersOf(request, counter)
   if (answer === 'ACCEPTED' ? may.accept : answer === 'REFUSED' ? may.refuse : may.counter) return null
-  if (request.status === 'WITHDRAWN') return { path: 'request/WITHDRAWN', message: 'This request is withdrawn.' }
-  if (request.status === 'ACCEPTED' || request.status === 'REFUSED') return { path: `request/${request.status}`, message: 'This request is already answered.' }
-  if (request.status === 'OPEN') return { path: 'request/RESUME', message: 'A resume is accepted or refused: the pause is the customer’s to end.' }
+  if (request.status === 'WITHDRAWN') return { path: 'request/WITHDRAWN', ...inWords('This request is withdrawn.', 'Questa richiesta è stata ritirata.') }
+  if (request.status === 'ACCEPTED' || request.status === 'REFUSED') return { path: `request/${request.status}`, ...inWords('This request is already answered.', 'Questa richiesta ha già una risposta.') }
+  if (request.status === 'OPEN') return { path: 'request/RESUME', ...inWords('A resume is accepted or refused: the pause is the customer’s to end.', 'A chi chiede di riprendere si dice sì o no: la pausa la toglie il cliente.') }
   const state = counter ?? 'LAPSED'
   const message =
     state === 'WAITING'

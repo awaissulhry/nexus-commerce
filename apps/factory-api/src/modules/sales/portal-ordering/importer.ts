@@ -1,4 +1,4 @@
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { PORTAL_CATALOGUE_VIEW, PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 import { portalOrderLinesImporter } from '@nexus/factory-domain/sales/portal-ordering/upload'
 import type { ImportAdapter } from '../../../platform/imports/registry'
@@ -18,9 +18,9 @@ export const portalOrderLinesImportAdapter: ImportAdapter = Object.freeze({
   importer: portalOrderLinesImporter,
   permission: PORTAL_ORDER_DRAFTS_EDIT, // B-CP-070: who fills a draft uploads its sheet
   viewPermission: PORTAL_CATALOGUE_VIEW,
-  authorize: () => [{ path: 'importerKey', message: 'Order sheets are uploaded by the customer in the portal, on its order request: there is no office import of them.' }],
+  authorize: () => [{ path: 'importerKey', ...inWords('Order sheets are uploaded by the customer in the portal, on its order request: there is no office import of them.', 'I fogli d’ordine li carica il cliente nel portale, nella sua richiesta: dall’ufficio non si importano.') }],
   load: async () => [],
   write: async () => {
-    throw new InvalidStateError('Order sheets are added to an order request in the customer portal.')
+    throw new InvalidStateError('Order sheets are added to an order request in the customer portal.', 'I fogli d’ordine si aggiungono a una richiesta nel portale del cliente.')
   },
 })
