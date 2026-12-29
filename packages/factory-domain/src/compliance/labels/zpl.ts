@@ -2,6 +2,7 @@ import { asBodyData, dotsOf, LABEL_DPIS, MAX_LABEL_COPIES, zplText } from '../..
 import { barsNeed, barsOnPrinter, careSpots, CE_NUMBER, graphicHeight } from './geometry'
 import { hundredthsOf, LAYOUT_PRESETS, mmText } from './rules'
 import type { RenderedLabel } from './render'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The garment label as ZPL II for a label printer (B-W1-19; plan A1 §3.9), pure: the rendered label's blocks top to
@@ -86,7 +87,7 @@ export function garmentLabelZpl(label: RenderedLabel, dpi: number, copies = 1): 
   const dots = (hundredths: number): number => dotsOf(hundredths, dpi)
   const preset = LAYOUT_PRESETS[label.preset]
   const inner = width - 2 * preset.margin
-  const text = (x: number, y: number, size: number, value: string): string => `^FO${dots(x)},${dots(y)}^A0N,${dots(size)},${dots(size)}^FH^FD${zplText(value)}^FS`
+  const text = (x: number, y: number, size: number, value: string): string => `^FO${dots(x)},${dots(y)}^A0N,${dots(size)},${dots(size)}^FH^FD${zplText(sizeShown(value))}^FS`
   const box = (x: number, y: number, w: number, h: number): string => `^FO${dots(x)},${dots(y)}^GB${dots(w)},${dots(h)},${Math.max(1, dots(20))}^FS`
 
   const commands = ['^XA', '^CI28', `^PW${dots(width)}`, `^LL${dots(height)}`, '^LH0,0']

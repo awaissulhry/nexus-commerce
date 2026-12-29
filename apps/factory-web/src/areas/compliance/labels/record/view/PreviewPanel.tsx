@@ -11,6 +11,7 @@ import type { LabelDetail, LabelIssue, PreviewAsk, Rendered } from '../../api'
 import { checkRows, familyOf, languagesTyped, PASSED_FAMILIES, sheetSize, type CheckFamily } from '../../model'
 import { LabelSheet } from '../../view/parts'
 import type { LabelRecordActions, LabelRecordModel } from '../../view-model'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The builder's right side (design lb-builder preview + lb-checks): which garment the preview is drawn for (colourway,
@@ -68,7 +69,7 @@ export function PreviewPanel({ detail, model, actions, label, activation, warnin
                     {style.sizes.length === 0 && <option value="">{t('preview.noSize')}</option>}
                     {style.sizes.map((size) => (
                       <option key={size} value={size}>
-                        {size}
+                        {sized(size)}
                       </option>
                     ))}
                   </Select>
@@ -129,7 +130,7 @@ export function PreviewPanel({ detail, model, actions, label, activation, warnin
           <ChecksList problems={activation} warnings={warnings} />
           {cellOnly.length > 0 && (
             <>
-              <h3 className="fw-lb-h3">{t('checks.cellTitle', { cell: cell ? `${preview?.values.colourway?.code ?? '—'} ${cell.size ?? '—'}` : '—' })}</h3>
+              <h3 className="fw-lb-h3">{t('checks.cellTitle', { cell: cell ? `${preview?.values.colourway?.code ?? '—'} ${sized(cell.size) ?? '—'}` : '—' })}</h3>
               <p className="fw-q-hint">{t('checks.cellIntro')}</p>
               <CheckList
                 label={t('checks.cellTitle', { cell: '' })}

@@ -6,6 +6,7 @@ import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Input } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { baseStepCells, baseStepOf, toleranceCells, toleranceOf, typedTolerance, type SpecActions, type SpecRow } from '../spec-model'
+import { sized } from '../../../../../../lib/size'
 
 /**
  * owb-pd-lm3 (look match A5, prototype prodSizesTab "Size table") — one row per point: its name (code under it), Base and Step (a draft:
@@ -35,7 +36,7 @@ export function SizeTable({ rows, sizes, base, editable, held, actions }: { rows
               <th className="fw-pt-x">{t('spec.col.step')}</th>
               {sizes.map((size) => (
                 <th key={size} className={size === base ? 'fw-pt-x is-base' : 'fw-pt-x'}>
-                  {size}
+                  {sized(size)}
                 </th>
               ))}
               <th className="fw-pt-x">{t('spec.col.plusMinus')}</th>

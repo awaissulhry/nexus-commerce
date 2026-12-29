@@ -12,6 +12,7 @@ import { formatDate } from '../../../../lib/i18n/format'
 import type { ProtectorRow } from '../api'
 import { area, orderLineChoices, protectorTone, visibleProtectors, type Words } from '../model'
 import type { LeatherActions, LeatherModel } from '../view-model'
+import { sized } from '../../../../lib/size'
 
 /**
  * Certified protectors (design planning.leather sec:protectors; PLN-114): per open order line, the armour its style's BOM names
@@ -48,7 +49,7 @@ export function ProtectorsSection({ model, actions, words }: { model: LeatherMod
           {data.style.code} · {data.colourway?.name ?? '—'}
         </span>
         {/* owr-gh-s2-s4v-planning (visual review V09-P07): a protector for every size comes as size "*": said in words ("all sizes × 8"), never a bare "* × 8" */}
-        <span className="fw-lp-sub fw-lp-ellipsis">{data.sizes.map((size) => (size.size === '*' ? t('protectors.everySize', { pieces: size.pieces }) : `${size.size} × ${size.pieces}`)).join(' · ')}</span>
+        <span className="fw-lp-sub fw-lp-ellipsis">{data.sizes.map((size) => (size.size === '*' ? t('protectors.everySize', { pieces: size.pieces }) : `${sized(size.size)} × ${size.pieces}`)).join(' · ')}</span>
       </span>
     ) : null
   const PartCell = ({ data }: ICellRendererParams<ProtectorRow>) =>

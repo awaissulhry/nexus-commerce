@@ -17,6 +17,7 @@ import { countryName, PAPERS_NS } from '../../papers-needed/model'
 import type { Pieces } from '../api'
 import { OpenPoints } from '../../leaving/view/OpenPoints'
 import { asksOf, addressOf, chosen, crossesBorder, everything, freeOf, numbersToChoose, packageOf, PIECES_NS, placeOf, withPackage, type PiecesDraft, type PiecesProblem } from '../model'
+import { sized } from '../../../../lib/size'
 import '../../pack-window/pack-window.css'
 import '../send-pieces.css'
 
@@ -129,7 +130,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
         <ul className="fw-pww-in fw-sendpc-list">
           {facts.goods.filter((row) => pack === null || (draft.pieces[row.shipmentLineId] ?? 0) > 0).map((row) => {
             const quantity = draft.pieces[row.shipmentLineId] ?? 0
-            const name = [`${row.name} ${row.colour}`.trim(), row.size].filter(Boolean).join(', ')
+            const name = [`${row.name} ${row.colour}`.trim(), sized(row.size)].filter(Boolean).join(', ')
             const put = (next: number) => set({ pieces: { ...draft.pieces, [row.shipmentLineId]: next } })
             return (
               <li key={row.shipmentLineId}>
@@ -149,8 +150,8 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
           })}
         </ul>
         {numbersToChoose(facts, draft).map((row) => (
-          <div key={row.shipmentLineId} className="fw-pww-numbers" role="group" aria-label={`${row.name} ${row.size}`}>
-            <span>{t('what.numbers', { count: draft.pieces[row.shipmentLineId] ?? 0, piece: `${row.name} ${row.colour}, ${row.size}` })}</span>
+          <div key={row.shipmentLineId} className="fw-pww-numbers" role="group" aria-label={`${row.name} ${sized(row.size)}`}>
+            <span>{t('what.numbers', { count: draft.pieces[row.shipmentLineId] ?? 0, piece: `${row.name} ${row.colour}, ${sized(row.size)}` })}</span>
             <span className="fw-pww-chips">
               {row.serials.map((serial) => (
                 <FilterChip key={serial} checked={draft.serials.includes(serial)} onClick={() => toggle(serial)}>

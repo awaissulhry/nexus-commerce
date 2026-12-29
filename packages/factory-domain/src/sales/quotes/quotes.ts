@@ -9,6 +9,7 @@ import { Dec, HUNDRED, parseDecimal, sum, ZERO, type Decimal } from '../../tax/d
 import { computeVat, vatOn, type AmountLine, type PriceBasis } from '../../tax/vat-summary'
 import { nonTaxable, type VatTreatment } from '../../tax/vat-treatment'
 import type { QuoteRules } from './rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Quotes (B-W1-21; plan A1 §2.4 C, §2.5 "Quote", §2.6; SAL-143, SAL-172, SAL-184, SAL-203, SAL-268, GAP-001, FIN-023),
@@ -204,10 +205,10 @@ export function sizeGrid(sizes: readonly SizeInput[], facts: GridFacts, at: stri
   const seen = new Set<string>()
   sizes.forEach((row, index) => {
     const path = `${at}/${index}`
-    if (seen.has(row.size)) issues.push({ path: `${path}/size`, message: `Size ${row.size} is in the grid twice.` })
+    if (seen.has(row.size)) issues.push({ path: `${path}/size`, message: `Size ${sizeShown(row.size)} is in the grid twice.` })
     seen.add(row.size)
     if (!facts.range.includes(row.size)) issues.push({ path: `${path}/size`, message: `Not a size of this style's range (${facts.range.join(', ')}).` })
-    else if (!facts.offered.has(row.size)) issues.push({ path: `${path}/size`, message: `Size ${row.size} is not offered in this colourway (no active SKU).` })
+    else if (!facts.offered.has(row.size)) issues.push({ path: `${path}/size`, message: `Size ${sizeShown(row.size)} is not offered in this colourway (no active SKU).` })
     if (!Number.isInteger(row.quantity) || row.quantity < 0 || row.quantity > MAX_SIZE_QUANTITY) issues.push({ path: `${path}/quantity`, message: `Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.` })
     if (row.unitPrice !== undefined && row.unitPrice !== null && !fitsPrice(row.unitPrice)) issues.push({ path: `${path}/unitPrice`, message: 'A unit price of 0 or more with at most 6 decimals.' })
   })
@@ -650,7 +651,7 @@ export function quoteIssues(facts: IssueFacts): QuoteIssue[] {
     else if (line.costMissing.length > 0) add('COST_INCOMPLETE', 'WARNING', `${at}/cost`, `Line ${line.seq} (${line.label}): the cost is incomplete — ${line.costMissing.join('; ')} The margin is not known: an approver decides.`, line.id)
     else if (line.costRevision === 'DRAFT') add('COST_ESTIMATE', 'INFO', `${at}/styleRevisionId`, `Line ${line.seq} (${line.label}) is costed from a draft version: an estimate until the style is released.`, line.id)
     for (const certificate of line.certificates) {
-      if (certificate.reasons.length > 0) add('CERTIFICATE', 'WARNING', `${at}/sizes/${certificate.size}`, `Line ${line.seq} (${line.label}), size ${certificate.size}: not covered by a valid certificate — ${certificate.reasons.join('; ')}`, line.id, certificate.size)
+      if (certificate.reasons.length > 0) add('CERTIFICATE', 'WARNING', `${at}/sizes/${certificate.size}`, `Line ${line.seq} (${line.label}), size ${sizeShown(certificate.size)}: not covered by a valid certificate — ${certificate.reasons.join('; ')}`, line.id, certificate.size)
     }
   })
   if (party.taxMode === 'EU_B2B' && !party.viesValid) add('VIES_NOT_PROVEN', 'WARNING', 'party/vies', `VAT is charged at 22 % until VIES confirms the VAT number. ${party.viesMessage ?? ''}`.trim())

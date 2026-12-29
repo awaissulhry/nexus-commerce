@@ -1,4 +1,5 @@
 import { Dec } from '../tax/decimal'
+import { sizeShown } from '../product/sizes/shown'
 
 /**
  * B-SA-041 (sales page plan, lead picks P6', R1; 13-backend B4b; review 17-review P6-1…P6-9, C-4, C-11, C-16), pure: the gap an
@@ -294,7 +295,7 @@ export const CHANGE_WORDS = {
   /** "Work order change · WO-…" (Home › Approvals, B-SA-044). */
   title: (number: string | null): Words => (number ? { en: `Work order change · ${number}`, it: `Modifica dell'ordine di lavoro · ${number}` } : { en: 'Work order change · new work order', it: "Modifica dell'ordine di lavoro · nuovo ordine di lavoro" }),
   /** What a change does, per cell: "M 40 → 36". */
-  cells: (cells: readonly Pick<ChangeCell, 'size' | 'from' | 'to'>[]): string => cells.map((cell) => `${cell.size} ${cell.from} → ${cell.to}`).join(', '),
+  cells: (cells: readonly Pick<ChangeCell, 'size' | 'from' | 'to'>[]): string => cells.map((cell) => `${sizeShown(cell.size)} ${cell.from} → ${cell.to}`).join(', '),
   /**
    * owr-s1-s7-2 (no-stops S7; honest until B3, a leftover's home and a charge's invoice): each outcome says what really happens.
    * LEFTOVER keeps its code but no code acts on it yet: the pieces stay on their work order and production decides. SCRAP stops
@@ -311,7 +312,7 @@ export const CHANGE_WORDS = {
             ? { en: 'Leave the 1 piece in the works to production', it: 'Lascia 1 pezzo in lavorazione alla produzione' }
             : { en: `Leave the ${pieces} pieces in the works to production`, it: `Lascia i ${pieces} pezzi in lavorazione alla produzione` }
         : { en: 'Scrap them: stop their work orders', it: 'Scartali: ferma i loro ordini di lavoro' },
-  extra: (count: number, size: string): Words => ({ en: `Extra pieces: ${count} ${size} already in the works`, it: `Pezzi in più: ${count} ${size} già in lavorazione` }),
+  extra: (count: number, size: string): Words => ({ en: `Extra pieces: ${count} ${sizeShown(size)} already in the works`, it: `Pezzi in più: ${count} ${sizeShown(size, 'it')} già in lavorazione` }),
   /** owr-s1-s7-2 (no-stops S7): a work order cancelled with its cut pieces scrapped (the cancel's reason, after the change's own). */
   scrapped: (count: number): Words => (count === 1 ? { en: '1 piece in the works scrapped', it: '1 pezzo in lavorazione scartato' } : { en: `${count} pieces in the works scrapped`, it: `${count} pezzi in lavorazione scartati` }),
   /** Round 4: Accept stays held until what happens to the extra pieces is chosen. op-fx3: one piece is said in the singular (the

@@ -13,6 +13,7 @@ import { useDepthWords } from '../../record/lines-depth/words'
 import { leftOutWords, openLines, type LinePick, type NewFromKind, type NewFromModel, type StartDone } from '../model'
 import '../../record/lines-depth/depth.css'
 import { readsLists } from '../../../../../lib/i18n/program-lists'
+import { sized } from '../../../../../lib/size'
 
 readsLists(DEPTH_NS)
 
@@ -151,7 +152,7 @@ function TemplateStart({ model, companyId, actions }: { model: NewFromModel; com
                     {line.sizes === null && (
                       <div className="fw-qd-delivery-sizes" role="group" aria-label={t('from.piecesOf', { line: line.seq })}>
                         {offered.map((size) => (
-                          <Field key={size} label={size}>
+                          <Field key={size} label={sized(size)}>
                             <Input size="sm" inputMode="numeric" placeholder="0" value={chosen.sizes[size] ?? ''} onChange={(event) => actions?.onLinePick?.(line.id, { sizes: { ...chosen.sizes, [size]: event.target.value } })} />
                           </Field>
                         ))}

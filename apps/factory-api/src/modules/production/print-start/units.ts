@@ -5,6 +5,7 @@ import type { Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { certificatesOfCells } from '../../compliance/certificates/of-cell'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * What the start of a made-to-measure piece says of it before the leather is cut, by whatever door ("Print and start the work", "Make one first",
@@ -39,7 +40,7 @@ async function startSizeProblems(db: Reader, lines: readonly Unit[]): Promise<Ex
     // A product with no sizes has none to start from: nothing is guessed.
     const size = style ? (style.baseSize ?? style.sizes[0]) : undefined
     if (!size) return []
-    const words = { en: `Line ${seq}: no start size is written. ${size} is used.`, it: `Riga ${seq}: non è scritta la taglia di partenza. Si usa la ${size}.` }
+    const words = { en: `Line ${seq}: no start size is written. ${sizeShown(size)} is used.`, it: `Riga ${seq}: non è scritta la taglia di partenza. Si usa la ${sizeShown(size, 'it')}.` }
     return [{ code: NO_START_SIZE, override: NO_START_SIZE, ...said(words), params: { line: seq, size } }]
   })
 }

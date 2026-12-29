@@ -1,6 +1,7 @@
 import { shipToSnapshot, type AddressFacts, type ShipToSnapshot } from '../quotes/send'
 import { PEOPLE_LIMITS } from './people'
 import type { CustomLineKind, LineKind, SizeAsk, Words } from './rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * s2-grid (session 2 PR 1, the Owner's plan of 2026-12-17: N3, N4, N8, D1, D4, D8): the pure rules of the lines GRID — the one table
@@ -389,7 +390,7 @@ const GRID_ROW_WORDS: Readonly<Record<GridRowCode, Words>> = Object.freeze({
 /** Why a row was not saved, in words (SIZE_TWICE names its size, PEOPLE_NAMED the people: `who`). */
 export function gridRowWords(code: GridRowCode, size = '', who: Words = { it: '', en: '' }): Words {
   const words = GRID_ROW_WORDS[code]
-  return { it: words.it.replace('{size}', () => size).replace('{who}', () => who.it), en: words.en.replace('{size}', () => size).replace('{who}', () => who.en) }
+  return { it: words.it.replace('{size}', () => sizeShown(size, 'it')).replace('{who}', () => who.it), en: words.en.replace('{size}', () => sizeShown(size)).replace('{who}', () => who.en) }
 }
 
 /**

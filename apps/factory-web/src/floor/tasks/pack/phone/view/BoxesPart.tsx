@@ -12,6 +12,7 @@ import { isSizeCode, SizeChip } from '../../../../basket/check/SizeChip'
 import type { Boxes, BoxRow } from '../api'
 import { dayWord } from '../model'
 import { BOX_NS, boxLine, OnlyNamedBox, PiecePic, shortDay } from './parts'
+import { sized } from '../../../../../lib/size'
 import './box.css'
 
 /**
@@ -162,7 +163,7 @@ function FirstBox({ row, today, t, now, onOpen }: { readonly row: BoxRow; readon
             <PiecePic piece={piece} size="board" now={now} />
             <span className="fw-px-pic-words">
               {piece.size ? `${t('size')} ` : t('madeToMeasure')}
-              {piece.size ? <bdi>{piece.size}</bdi> : null}
+              {piece.size ? <bdi>{sized(piece.size)}</bdi> : null}
               {piece.quantity > 1 ? <strong>{` × ${piece.quantity}`}</strong> : null}
             </span>
           </li>

@@ -8,6 +8,7 @@ import type { RecutLot, RecutMaterial } from '@nexus/factory-domain/production/r
 import type { CommandTx } from '../../../core/command'
 import { BUNDLE_COLUMNS, readBundle, readBundleByCode, type BundleRow } from '../bundles/store'
 import { cellCustomerOf } from '../../inventory/trace/wall' // FR-1j: every cell's customer, as the database
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The reads after the cut (B-W2b-117): the work orders, cells and bundles the recut tickets, secondary processes and trolleys
@@ -69,7 +70,7 @@ export async function readCells(db: Reader, cellIds: readonly string[]): Promise
   return new Map(cells.map((cell) => [cell.id, { id: cell.id, workOrderId: cell.workOrderId, colourwayCode: colourways.get(cell.colourwayId) ?? '', size: cell.size, quantity: cell.quantity }]))
 }
 
-export const cellText = (cell: Pick<CellWords, 'colourwayCode' | 'size'> | undefined): string => (cell ? `${cell.colourwayCode} ${cell.size}`.trim() : '')
+export const cellText = (cell: Pick<CellWords, 'colourwayCode' | 'size'> | undefined): string => (cell ? `${cell.colourwayCode} ${sizeShown(cell.size)}`.trim() : '')
 
 /** A bundle by its id or a ticket's code (its current code, an old one, or a coupon), as the caller sees it. */
 export async function findBundle(db: Reader, by: { readonly bundleId?: string | null | undefined; readonly code?: string | null | undefined }): Promise<BundleRow | null> {

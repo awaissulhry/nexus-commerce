@@ -8,6 +8,7 @@ import { basketNameOf } from '../../../../basket/model'
 import { BasketPic } from '../../../../basket/parts'
 import type { BoxPiece, BoxRow } from '../api'
 import { progressOf, type PieceRow, type Progress } from '../model'
+import { sized } from '../../../../../lib/size'
 import './box.css'
 
 /** What the parts of the packing pages share: the head of a box, its bars, a piece's row. */
@@ -100,7 +101,7 @@ export function PieceLine({ row, t, now, choose, onOpen }: { readonly row: Piece
   const state = row.done ? (row.saved > 0 ? 'saved' : 'in') : 'out'
   return (
     <li>
-      <button type="button" className="fw-px-piece" data-state={state} data-choose={choose && !row.done ? 'true' : undefined} onClick={onOpen} aria-label={`${pieceName(t, row.name)}${row.size ? `, ${t('size')} ${row.size}` : ''}: ${t('box.in', { packed: inside, pieces: row.quantity })}`}>
+      <button type="button" className="fw-px-piece" data-state={state} data-choose={choose && !row.done ? 'true' : undefined} onClick={onOpen} aria-label={`${pieceName(t, row.name)}${row.size ? `, ${t('size')} ${sized(row.size)}` : ''}: ${t('box.in', { packed: inside, pieces: row.quantity })}`}>
         <PiecePic piece={row} size="lineLarge" now={now} />
         <span className="fw-px-piece-text">
           <strong>{pieceName(t, row.name)}</strong>

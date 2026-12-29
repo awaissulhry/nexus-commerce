@@ -41,6 +41,7 @@ import {
 import { NS } from '../model'
 import { goHref, mayGo, useWhereWords } from './doors'
 import type { TechPackTabActions, TechPackTabModel } from './TechPackTabView'
+import { sized } from '../../../../../lib/size'
 
 /** Each part's mark (prototype TECH_PARTS): its icon and its tone; yellow when it has a gap. */
 const MARK: Readonly<Record<TechPackSection, { icon: ReactNode; tone: SectionTone }>> = {
@@ -421,7 +422,7 @@ function Sizes({ copy, model }: { copy: TechPackView; model: TechPackTabModel })
       <SummaryTable
         label={t('techpack.face.part.SIZE_SPEC')}
         stackOnPhone
-        columns={[t('techpack.face.sizes.col.point'), ...spec.sizes.map((size) => (size === spec.baseSize ? t('techpack.face.sizes.col.base', { size }) : size)), t('techpack.face.sizes.col.tolerance')]}
+        columns={[t('techpack.face.sizes.col.point'), ...spec.sizes.map((size) => (size === spec.baseSize ? t('techpack.face.sizes.col.base', { size }) : sized(size))), t('techpack.face.sizes.col.tolerance')]}
         align={['left', ...spec.sizes.map(() => 'right' as const), 'right']}
         rows={spec.points.map((point) => ({
           id: point.code,

@@ -5,6 +5,7 @@ import type { CellChange, CellInput, RowCells, RowTone } from '../model'
 import { typedText } from '../view/cells'
 import { isOrderLine, type OrderGridLine } from './model'
 import { isNewKey, isTypedOut, type TypedLine } from './typed'
+import { sized } from '../../size'
 
 /**
  * Session 2 PR 4 (design 3 and 4) — what a cell of a confirmed order's Lines tab says, pure: the line's own value, what the customer asks
@@ -26,7 +27,7 @@ export function ownWordsOf(row: OrderGridLine, cell: OrderCell, t: Words): strin
     case 'colour':
       return row.colour?.name ?? row.colourText ?? ''
     case 'size':
-      return row.size === MTM_VALUE ? t('draft.toMeasure') : (row.size ?? (row.madeToMeasure ? t('draft.toMeasure') : ''))
+      return row.size === MTM_VALUE ? t('draft.toMeasure') : (sized(row.size) ?? (row.madeToMeasure ? t('draft.toMeasure') : ''))
     case 'pieces':
       return row.pieces === null ? '' : String(row.pieces)
     case 'note':
@@ -44,7 +45,7 @@ function askedWordsOf(row: OrderGridLine, cell: OrderCell, t: Words): string | n
   if (cell === 'deliver') return asked.deliver === undefined ? null : deliverWords(asked.deliver, t)
   if (cell === 'product') return null
   const value = asked[cell]
-  return value === undefined ? null : String(value)
+  return value === undefined ? null : cell === 'size' ? sized(String(value)) : String(value)
 }
 
 /** A typed cell in words, as the cell will read. */

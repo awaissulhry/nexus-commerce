@@ -2,6 +2,7 @@ import { CHANGE_WORDS, type Words } from '@nexus/factory-domain/order-apply/rule
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { storedGapLines, workCellsOf } from '../../production/work-order-changes/propose'
 import type { Reader } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * B-SA-043 (sales page plan, lead pick R1; review 17-review P6-3, P6-4, P6-5): extra pieces told honestly, OFFICE ONLY. Once a
@@ -31,7 +32,7 @@ export const MADE_EXTRA_WORDS = {
   // Walk follow-up (W04): the size named, then its count — "1 48 more than…" ran the count and the size together. One wording with the
   // web's (progress.extraSize + progress.madeExtra). A unit with no size (made to measure): its count alone.
   madeExtra: (count: number, size: string): Words =>
-    size ? { en: `Size ${size}: ${count} more than ordered (cut or planned to cut)`, it: `Taglia ${size}: ${count} in più dell'ordine (tagliati o da tagliare)` } : { en: `${count} more than ordered (cut or planned to cut)`, it: `${count} in più dell'ordine (tagliati o da tagliare)` },
+    size ? { en: `Size ${sizeShown(size)}: ${count} more than ordered (cut or planned to cut)`, it: `Taglia ${sizeShown(size, 'it')}: ${count} in più dell'ordine (tagliati o da tagliare)` } : { en: `${count} more than ordered (cut or planned to cut)`, it: `${count} in più dell'ordine (tagliati o da tagliare)` },
   usedForExtra: (): Words => ({ en: 'Used for extra pieces', it: 'Usato per pezzi in più' }),
 } as const
 

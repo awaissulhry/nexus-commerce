@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Archive, Package, Plus, RotateCcw, WifiOff } from 'lucide-react'
 import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
 import { Button, Checkbox, Input, Radio, Tag } from '@nexus/ui/primitives'
 import { PREPACK_LIMITS } from '@nexus/factory-domain/product/prepacks/rules'
 import { CellSaveMark, Modal, useDsWords } from '../../../../../../lib/i18n/ds-parts'
@@ -37,7 +36,9 @@ import {
   type PrepacksActions,
   type PrepacksModel,
 } from '../prepacks-model'
+import { sized } from '../../../../../../lib/size'
 import '../prepacks.css'
+import { sizeColumns } from '../../../../../../lib/size-columns'
 
 type TooltipParams = Parameters<NonNullable<ColDef<PrepackView>['tooltipValueGetter']>>[0]
 
@@ -380,7 +381,7 @@ function PrepackDialog({ view, prepack, preset, canManage, busy, actions }: { vi
                 <th scope="col">{draft.byColour ? t('prepacks.dialog.colourway') : t('prepacks.dialog.pieces')}</th>
                 {sizes.map((size) => (
                   <th key={size} scope="col">
-                    {size}
+                    {sized(size)}
                   </th>
                 ))}
               </tr>

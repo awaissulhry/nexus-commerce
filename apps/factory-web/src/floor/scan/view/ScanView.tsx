@@ -17,6 +17,7 @@ import { useFloorFormatLocale } from '../../use-floor-locale'
 import { dataWords, useDataLanguage } from '../../../lib/floor-words/data-words'
 import { rowLookOf } from '../../leader/model'
 import { BasketCardRow } from '../../leader/view/parts'
+import { sized } from '../../../lib/size'
 
 /**
  * SCR-024 — scan anything (design floor.scan; PLT-126, PLT-155, PLT-243, SCM-273, MES-016, MES-074): one big field for
@@ -309,7 +310,7 @@ function WorkOrderFacts({ card, t, timeZone }: { card: WorkOrderCard; t: Transla
         { label: t('scan.fact.colourways'), value: card.colourways.join(', ') || '—' },
         { label: t('scan.fact.pieces'), value: floorNumber(card.pieces, locale) },
         { label: t('scan.fact.toCut'), value: floorNumber(card.toCut, locale) },
-        { label: t('scan.fact.sizesLeft'), value: card.sizesLeft.join(', ') || t('scan.fact.none') },
+        { label: t('scan.fact.sizesLeft'), value: sized(card.sizesLeft.join(', ')) || t('scan.fact.none') },
       ]}
     />
   )

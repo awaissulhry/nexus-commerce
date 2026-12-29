@@ -3,6 +3,7 @@ import type { PpeCategory } from '../../product/styles/rules'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { listPriceText } from '../pricelists/pricelists'
 import { MAX_QUOTE_LINES, MAX_SIZE_QUANTITY, MAX_TEXT } from '../quotes/quotes'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Portal ordering's rules (B-W2b-190; SAL-071, SAL-072, SAL-073, SAL-074; design portal.customer.catalogue and
@@ -148,16 +149,16 @@ export function lineShapeProblems(line: LineInput): string[] {
   for (const ask of line.sizes) {
     const size = ask.size.trim()
     if (size === '' || size.length > ORDERING_LIMITS.size) out.push('A size is 1 to 40 characters.')
-    if (seen.has(size)) out.push(`Size ${size} is asked twice on the line.`)
+    if (seen.has(size)) out.push(`Size ${sizeShown(size)} is asked twice on the line.`)
     seen.add(size)
-    if (!Number.isInteger(ask.quantity) || ask.quantity < 1 || ask.quantity > ORDERING_LIMITS.quantity) out.push(`Size ${size}: 1 to ${ORDERING_LIMITS.quantity} pieces.`)
+    if (!Number.isInteger(ask.quantity) || ask.quantity < 1 || ask.quantity > ORDERING_LIMITS.quantity) out.push(`Size ${sizeShown(size)}: 1 to ${ORDERING_LIMITS.quantity} pieces.`)
   }
   if (line.note && line.note.trim().length > ORDERING_LIMITS.lineNote) out.push(`A line's note is at most ${ORDERING_LIMITS.lineNote} characters.`)
   return out
 }
 
 /** Session 2 PR 2: a size outside the style's list ("54 long") is asked as it is typed — a notice, no error: the factory decides at Confirm. */
-const madeToOrderWords = (size: string, styleCode: string): Words => ({ it: `La taglia ${size} non è nell'elenco di ${styleCode}: si fa su ordinazione e la fabbrica la conferma.`, en: `Size ${size} is not in the list of ${styleCode}: it is made to order, and the factory confirms it.` })
+const madeToOrderWords = (size: string, styleCode: string): Words => ({ it: `La taglia ${sizeShown(size, 'it')} non è nell'elenco di ${styleCode}: si fa su ordinazione e la fabbrica la conferma.`, en: `Size ${sizeShown(size)} is not in the list of ${styleCode}: it is made to order, and the factory confirms it.` })
 
 /** The problems of a line against the catalogue today (the price only for a person who sees prices). */
 export function lineProblems(line: { readonly id: string; readonly sizes: readonly SizeAsk[]; readonly unitPriceShown: string | null }, facts: LineFacts | null, seesPrices: boolean): Problem[] {

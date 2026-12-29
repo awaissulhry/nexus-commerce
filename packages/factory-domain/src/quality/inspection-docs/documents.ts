@@ -5,6 +5,7 @@ import { GARMENT_ZONES } from '../defects/rules'
 import { decimalWords } from '../final/plan'
 import type { Uom } from '../../product/units/units'
 import { Dec } from '../../tax/decimal'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The quality documents for a customer (B-W2b-123; QHS-055 "Inspection report PDF for customers"; QHS-059 "Certificate of
@@ -500,7 +501,7 @@ export function conformityCertificate(input: CertificateInput): QualityDocument 
     ],
     rows: input.lines.map((line) => [
       `${line.style.code} ${line.style.name}${line.style.revision === null ? '' : ` · ${w.revision} ${line.style.revision}`}`,
-      `${line.colourway} ${line.size}`,
+      `${line.colourway} ${sizeShown(line.size)}`,
       String(line.garments),
       `${line.workOrder}${line.batchNumber ? ` · ${line.batchNumber}` : ''}`,
       line.inspections.join(', ') || '-',

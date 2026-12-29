@@ -3,6 +3,7 @@
 import { Ruler } from 'lucide-react'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { BASKET_NS } from '../parts'
+import { sized } from '../../../lib/size'
 import './check.css'
 
 /** A size is a code of a few signs ("52", "XXL", "38/32"). A size that is words ("Made to measure") does not go into the small box at the end of a row: it stands on a line of its own. */
@@ -24,7 +25,7 @@ export function SizeChip({ size, toMeasure = false, stacked = false }: { readonl
   return (
     <span className="fw-ck-size" data-stacked={stacked ? 'true' : undefined}>
       <span>{fw('check.size')}</span>
-      <bdi>{size}</bdi>
+      <bdi>{sized(size)}</bdi>
     </span>
   )
 }

@@ -10,6 +10,7 @@ import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import type { InquiryLine, StyleDetail, StyleOption } from '../api'
 import { ANY_COLOUR, emptyLine, lineProblem, linePieces, sizesText, type LineDraft } from '../model'
 import { useWords } from '../parts'
+import { sized } from '../../../../lib/size'
 
 /** A style's detail as the container read it (its sizes and colourways). */
 export type StyleRead = { readonly status: 'loading' } | { readonly status: 'ready'; readonly value: StyleDetail } | { readonly status: 'error' }
@@ -152,7 +153,7 @@ export function LinesEditor({ model, actions }: { model: LinesModel; actions?: L
               <div className="fw-inq-bleed">
                 <SizeGridEditor
                   colours={[row]}
-                  sizes={style.sizes.map((size) => ({ key: size, label: size }))}
+                  sizes={style.sizes.map((size) => ({ key: size, label: sized(size) }))}
                   value={{ [row.key]: line.sizes }}
                   onChange={(next) => set(line.key, { sizes: Object.fromEntries(Object.entries(next[row.key] ?? {}).filter(([, pieces]) => pieces > 0)) })}
                   max={100_000}
@@ -217,7 +218,7 @@ export function LinesRead({ lines }: { lines: readonly InquiryLine[] }) {
             <div className="fw-inq-bleed" key={`grid-${line.id}`}>
               <SizeGridView
                 colours={[{ key, label: line.colourway ? `${line.colourway.code} · ${line.colourway.name}` : (line.colourText ?? t('grid.anyColour')) }]}
-                sizes={Object.keys(line.sizes).map((size) => ({ key: size, label: size }))}
+                sizes={Object.keys(line.sizes).map((size) => ({ key: size, label: sized(size) }))}
                 value={{ [key]: line.sizes }}
                 locale={INTL_LOCALE[locale]}
                 copy={copy}

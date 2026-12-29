@@ -10,6 +10,7 @@ import { customerRefOrDash } from '../customer-numbers'
 import type { DepositKind, SaleTaxMode } from './quotes'
 import type { BillToSnapshot, ShipToSnapshot } from './send'
 import { clausesText, type QuoteTerms } from './terms'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The quote the customer receives (B-W1-24; SAL-157, SAL-192; GAP-001, GAP-008), pure: one model of a frozen version —
@@ -122,7 +123,7 @@ export function quoteDocument(quote: CustomerQuote): Omit<DocumentInput, 'compan
   const lines: DocumentLine[] = quote.lines.map((line) => ({
     code: line.code,
     // B-W2b-330 (SAL-181): a fee line has no sizes to print.
-    description: [line.description, ...(line.sizes.length > 0 ? [`${words.sizes}: ${sizesText(line.sizes, quote.currency, quote.language)}`] : []), ...(line.note ? [line.note] : [])].join(' — '),
+    description: sizeShown([line.description, ...(line.sizes.length > 0 ? [`${words.sizes}: ${sizesText(line.sizes, quote.currency, quote.language)}`] : []), ...(line.note ? [line.note] : [])].join(' — ')),
     quantity: String(line.quantity),
     uom: words.pieces,
     unitPrice: line.unitPrice,

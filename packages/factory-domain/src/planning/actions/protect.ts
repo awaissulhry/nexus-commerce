@@ -1,6 +1,7 @@
 import { daysFrom, plusDays } from '../../calendars/dates'
 import type { BusinessDate } from '../../core/time'
 import { MAX_SIZES, PROTECTABLE_FIELDS, type PeggedDemand, type PlannedOrderKind, type SizeQuantity } from '../planned-orders/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * A planner's edits kept across runs (B-W2b-306; PLN-076 "protect planner edits across reruns", PLN-078 "bulk edit planned
@@ -136,10 +137,10 @@ export function editProblems(next: PlanFields, changed: readonly ProtectableFiel
     const codes = new Set<string>()
     if (next.sizes.length === 0 || next.sizes.length > MAX_SIZES) issues.push({ field: 'sizes', message: `A size run has 1 to ${MAX_SIZES} sizes.` })
     for (const row of next.sizes) {
-      if (codes.has(row.size)) issues.push({ field: 'sizes', message: `Size ${row.size} is named twice.` })
+      if (codes.has(row.size)) issues.push({ field: 'sizes', message: `Size ${sizeShown(row.size)} is named twice.` })
       codes.add(row.size)
-      if (!facts.styleSizes.includes(row.size)) issues.push({ field: 'sizes', message: `Size ${row.size} is not one of the style's sizes (${facts.styleSizes.join(', ')}).` })
-      if (!Number.isSafeInteger(row.quantity) || row.quantity < 1 || row.quantity > MAX_SIZE_QUANTITY) issues.push({ field: 'sizes', message: `Size ${row.size} makes whole garments from 1.` })
+      if (!facts.styleSizes.includes(row.size)) issues.push({ field: 'sizes', message: `Size ${sizeShown(row.size)} is not one of the style's sizes (${sizeShown(facts.styleSizes.join(', '))}).` })
+      if (!Number.isSafeInteger(row.quantity) || row.quantity < 1 || row.quantity > MAX_SIZE_QUANTITY) issues.push({ field: 'sizes', message: `Size ${sizeShown(row.size)} makes whole garments from 1.` })
     }
   }
   // PLN-083: nothing planned before today (a date the plan keeps from before is left as it is).

@@ -5,6 +5,7 @@ import { CASE_KINDS, CASE_VIEWS, COVER_STATES, type CaseKind, type CaseView, typ
 import { SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 import { listCases, type ListQuery } from '../../../modules/sales/service/list'
 import { barTerm, defineExportSource } from '../source'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Sales › After-sales › Warranty & service (`/sales/service`, the service.grid; B-W2b-345): the export of the list as the screen
@@ -49,7 +50,7 @@ export const serviceCases = defineExportSource<Query, Row>({
     case: { value: (row) => (row.summary ? `${row.number} · ${row.summary}` : row.number) },
     customer: { value: (row, words) => (row.party ? row.party.legalName : words('customer.none')) },
     serial: { value: (row) => row.garmentSerial ?? row.serial ?? row.garmentBatch ?? row.batchNumber },
-    style: { value: (row) => (row.style ? `${row.style.code}${row.size ? ` · ${row.size}` : ''}` : row.size) },
+    style: { value: (row) => (row.style ? `${row.style.code}${row.size ? ` · ${sizeShown(row.size)}` : ''}` : row.size) },
     cover: { value: (row, words) => [words(`cover.${row.cover.state}`), row.cover.decision ? words(`decision.${row.cover.decision}`) : words('decision.none')].join(' · ') },
     status: { value: (row, words) => words(`status.${row.status}`) },
     opened: { value: (row) => ({ day: businessDate(new Date(row.openedAt)) }) },

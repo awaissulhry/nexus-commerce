@@ -11,6 +11,7 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { numberText } from '../../../../sizes/depth/model'
 import type { MeasurementSpecView } from '../api'
 import { addPlan, fillCells, gradeHeld, gradeLines, missingCount, pasteCells, toleranceCells, toleranceOf, typedTolerance, type AddLine, type SpecActions, type SpecModel, type SpecRow } from '../spec-model'
+import { sized } from '../../../../../../lib/size'
 
 /**
  * The Measurement spec's pop-ups (B-W2b-240): Start the spec (its base size, a grade rule of the scale, or a copy of an
@@ -127,7 +128,7 @@ function StartDialog({ view, model, held, actions, onClose }: DialogProps) {
           <Select value={baseSize} onChange={(event) => setBase(event.target.value)}>
             {view.sizes.map((size) => (
               <option key={size.code} value={size.code}>
-                {size.label ? `${size.code} · ${size.label}` : size.code}
+                {size.label && size.label !== sized(size.code) ? `${sized(size.code)} · ${size.label}` : sized(size.code)}
               </option>
             ))}
           </Select>
@@ -179,7 +180,7 @@ function SettingsDialog({ view, model, held, actions, onClose }: DialogProps) {
           <Select value={baseSize} onChange={(event) => setBase(event.target.value)}>
             {view.sizes.map((size) => (
               <option key={size.code} value={size.code}>
-                {size.label ? `${size.code} · ${size.label}` : size.code}
+                {size.label && size.label !== sized(size.code) ? `${sized(size.code)} · ${size.label}` : sized(size.code)}
               </option>
             ))}
           </Select>
@@ -293,7 +294,7 @@ function GradeDialog({ view, model, held, actions, onClose }: DialogProps) {
             label={t('spec.grade.review', { count: lines!.written.length })}
             changes={lines!.written.map((cell) => ({
               id: `${cell.pointOfMeasureId}:${cell.size}`,
-              where: `${cell.code} · ${cell.size}`,
+              where: `${cell.code} · ${sized(cell.size)}`,
               what: t(`spec.grade.action.${cell.action}`),
               now: numbers(cell.before, cell.pointOfMeasureId),
               next: numbers(cell.after, cell.pointOfMeasureId),
@@ -301,8 +302,8 @@ function GradeDialog({ view, model, held, actions, onClose }: DialogProps) {
             }))}
             warnings={[
               ...(lines!.kept > 0 ? [t('spec.grade.kept', { count: lines!.kept })] : []),
-              ...(lines!.notReached.length > 0 ? [t('spec.grade.notReached', { count: lines!.notReached.length, cells: lines!.notReached.slice(0, 6).map((cell) => `${cell.code} ${cell.size}`).join(', ') })] : []),
-              ...(lines!.outOfRange.length > 0 ? [t('spec.grade.outOfRange', { count: lines!.outOfRange.length, cells: lines!.outOfRange.slice(0, 6).map((cell) => `${cell.code} ${cell.size}`).join(', ') })] : []),
+              ...(lines!.notReached.length > 0 ? [t('spec.grade.notReached', { count: lines!.notReached.length, cells: lines!.notReached.slice(0, 6).map((cell) => `${cell.code} ${sized(cell.size)}`).join(', ') })] : []),
+              ...(lines!.outOfRange.length > 0 ? [t('spec.grade.outOfRange', { count: lines!.outOfRange.length, cells: lines!.outOfRange.slice(0, 6).map((cell) => `${cell.code} ${sized(cell.size)}`).join(', ') })] : []),
               ...(value!.notInRule.length > 0 ? [t('spec.grade.notInRule', { codes: value!.notInRule.map((point) => point.code).join(', ') })] : []),
               ...(value!.noBase.length > 0 ? [t('spec.grade.noBase', { codes: value!.noBase.map((point) => point.code).join(', '), base: value!.baseSize })] : []),
             ]}
@@ -327,7 +328,7 @@ function PasteDialog({ view, model, held, actions, onClose }: DialogProps) {
   return (
     <Modal open onClose={onClose} size="lg" title={t('spec.pasteDialog.title')} footer={<Footer onClose={onClose} label={t('spec.pasteDialog.go', { count: result.cells.length })} held={pasteHeld} onGo={go} />}>
       <div className="fw-spc-dialog" onKeyDown={onCmdEnter(go)}>
-        <p className="fw-spc-sub">{t('spec.pasteDialog.intro', { sizes: view.sizes.map((size) => size.code).join(' ') })}</p>
+        <p className="fw-spc-sub">{t('spec.pasteDialog.intro', { sizes: view.sizes.map((size) => sized(size.code)).join(' ') })}</p>
         <Refused model={model} />
         <Field label={t('spec.pasteDialog.field')} hint={t('spec.pasteDialog.hint')}>
           <Textarea value={text} rows={8} autoFocus onChange={(event) => setText(event.target.value)} className="fw-spc-mono" />

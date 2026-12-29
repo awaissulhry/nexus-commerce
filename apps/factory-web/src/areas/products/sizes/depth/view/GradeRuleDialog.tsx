@@ -4,7 +4,6 @@ import { useMemo, useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { actionsColumn, NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
 import { Button, Input, Pill, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import type { GradeFormat } from '@nexus/factory-domain/product/grading/rules'
 import { DetailModal, useDsWords } from '../../../../../lib/i18n/ds-parts'
@@ -14,6 +13,8 @@ import type { RuleView } from '../api'
 import { allowedRows, bothWays, droppedSteps, givenKeys, offsetsOf, ruleChanged, ruleHeld, signedText, STANDARD, stepColumns, stepEnds, stepKey, stepLabel, stepRowsOf, unitText, type DepthCan, type StepRow } from '../model'
 import type { OpenRule, RulesActions } from './RulesView'
 import { ProblemBanner } from './parts'
+import { sized } from '../../../../../lib/size'
+import { sizeColumns } from '../../../../../lib/size-columns'
 
 export interface RuleFields {
   name: string
@@ -207,7 +208,7 @@ function Ready({ rule, open, nav, can, actions }: { rule: RuleView; open: OpenRu
             <Select value={fields.baseSize} disabled={!editable} onChange={(event) => setFields((current) => ({ ...current, baseSize: event.target.value }))}>
               {active.map((size) => (
                 <option key={size.code} value={size.code}>
-                  {size.label ? `${size.code} · ${size.label}` : size.code}
+                  {size.label && size.label !== sized(size.code) ? `${sized(size.code)} · ${size.label}` : sized(size.code)}
                 </option>
               ))}
             </Select>
@@ -263,7 +264,7 @@ function Ready({ rule, open, nav, can, actions }: { rule: RuleView; open: OpenRu
                   <option value="">{t('rules.add.from')}</option>
                   {active.map((size) => (
                     <option key={size.code} value={size.code}>
-                      {size.code}
+                      {sized(size.code)}
                     </option>
                   ))}
                 </Select>
@@ -271,7 +272,7 @@ function Ready({ rule, open, nav, can, actions }: { rule: RuleView; open: OpenRu
                   <option value="">{t('rules.add.to')}</option>
                   {active.map((size) => (
                     <option key={size.code} value={size.code}>
-                      {size.code}
+                      {sized(size.code)}
                     </option>
                   ))}
                 </Select>
@@ -297,7 +298,7 @@ function Ready({ rule, open, nav, can, actions }: { rule: RuleView; open: OpenRu
             <SummaryTable
               label={t('rules.grades.title')}
               stackOnPhone
-              columns={[t('rules.grid.point'), ...active.map((size) => (size.code === fields.baseSize ? t('rules.grades.base', { size: size.code }) : size.code))]}
+              columns={[t('rules.grid.point'), ...active.map((size) => (size.code === fields.baseSize ? t('rules.grades.base', { size: size.code }) : sized(size.code)))]}
               align={['left', ...active.map(() => 'right' as const)]}
               rows={rows.map((row) => {
                 const offsets = offsetsOf(row, fields, sizes)

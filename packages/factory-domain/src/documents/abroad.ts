@@ -2,6 +2,7 @@ import { parseDecimal } from '../tax/decimal'
 import type { DocumentLanguage, DocumentLine } from './model'
 import { TO_MEASURE_SIZE } from '../product/styles/to-measure'
 import { unitShort } from '../product/units/words'
+import { sizeShown } from '../product/sizes/shown'
 
 /**
  * What a company outside Italy prints in words, in the language of its paper: its units ("pieces", never the Italian code "PZ") and the
@@ -31,5 +32,5 @@ export function unitInWords(uom: string, quantity: string, language: DocumentLan
 export function sizeInWords(line: Pick<DocumentLine, 'size' | 'madeToMeasure'>, language: DocumentLanguage): string | null {
   if (line.madeToMeasure === true || line.size?.trim() === TO_MEASURE_SIZE) return WORDS[language].madeToMeasure
   const size = line.size?.trim()
-  return size ? `${WORDS[language].size} ${size}` : null
+  return size ? `${WORDS[language].size} ${sizeShown(size)}` : null
 }

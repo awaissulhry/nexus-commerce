@@ -5,7 +5,6 @@ import { Plus } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { actionsColumn, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
 import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
-import { sizeColumnGroup } from '@nexus/ui/grid/size-columns/index'
 import { Button, Select, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -13,6 +12,7 @@ import { effectDraftFrom, effectsInOrder, surchargeEditText, surchargeOf, surcha
 import type { GroupRecordActions, GroupRecordModel } from '../../view-model'
 import { manageHeld } from './GroupRecordView'
 import { cellRules, cellTip } from './cells'
+import { sizeColumnGroup } from '../../../../../lib/size-columns'
 
 /**
  * Option group › Price & BOM effects (design rec tab option.effects, PRD-208, PRD-081; autosave per cell): what each option

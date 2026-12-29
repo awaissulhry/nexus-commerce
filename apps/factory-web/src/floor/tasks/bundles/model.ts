@@ -2,6 +2,7 @@ import { MAX_BUNDLE_SIZE, splitBundles } from '@nexus/factory-domain/production/
 import { liveGarments, SPLIT_REASONS, type SplitReason } from '@nexus/factory-domain/production/bundles/split'
 import type { LabelBlock, LabelLayout } from '@nexus/ui/components/LabelPreview/index'
 import type { QueueItem } from '../../queue/model'
+import { sized } from '../../../lib/size'
 
 /**
  * Bundles & tickets (SCR-095; MES-065, MES-066, MES-068, MES-073; design floor.bundles), the rules without a screen:
@@ -151,7 +152,7 @@ export interface TicketWords {
 export function ticketLayout(ticket: TicketContent, words: TicketWords): LabelLayout {
   const fields = [
     { label: words.workOrder, value: ticket.workOrder.batchNumber ? `${ticket.workOrder.number} · ${ticket.workOrder.batchNumber}` : ticket.workOrder.number },
-    { label: words.size, value: ticket.size, size: 'xl' as const },
+    { label: sized(words.size), value: sized(ticket.size), size: 'xl' as const },
     { label: words.colour, value: ticket.colourway },
     { label: words.pieces, value: ticket.part ? `${ticket.quantity} · ${ticket.part}` : String(ticket.quantity), size: 'xl' as const },
   ]

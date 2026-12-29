@@ -11,6 +11,7 @@ import { SHEET_MAX_BYTES, type UploadAnswer, type Verdict } from '../api'
 import { verdictReason, verdictTone } from '../model'
 import { useOrderingWords } from '../words'
 import { Loading } from './parts'
+import { sized } from '../../../../lib/size'
 
 /**
  * sec:upload (design portal.customer.neworder "Spreadsheet orders for big size runs, with a dry run", SAL-073): the order
@@ -52,7 +53,7 @@ export function UploadPanel({ model, actions }: { model: UploadModel; actions?: 
       { colId: 'verdict', headerName: t('upload.col.verdict'), cellRenderer: VerdictCell, width: 130, minWidth: 120, sortable: false, valueGetter: ({ data }) => (data ? data.status : '') },
       { colId: 'style', headerName: t('upload.col.style'), flex: 0.8, minWidth: 110, sortable: false, valueGetter: ({ data }) => data?.style ?? '—' },
       { colId: 'colour', headerName: t('upload.col.colour'), flex: 0.7, minWidth: 100, sortable: false, valueGetter: ({ data }) => data?.colour ?? '—' },
-      { colId: 'size', headerName: t('upload.col.size'), flex: 0.4, minWidth: 80, sortable: false, valueGetter: ({ data }) => data?.size ?? '—' },
+      { colId: 'size', headerName: t('upload.col.size'), flex: 0.4, minWidth: 80, sortable: false, valueGetter: ({ data }) => sized(data?.size) ?? '—' },
       { colId: 'quantity', headerName: t('upload.col.quantity'), flex: 0.5, minWidth: 90, sortable: false, valueGetter: ({ data }) => (data?.quantity === null || data?.quantity === undefined ? '—' : words.pieces(data.quantity)) },
       { colId: 'yourCode', headerName: t('upload.col.yourCode'), flex: 0.7, minWidth: 110, sortable: false, valueGetter: ({ data }) => data?.yourCode ?? '—' },
       { colId: 'reason', headerName: t('upload.col.reason'), cellRenderer: ReasonCell, flex: 2, minWidth: 240, sortable: false, autoHeight: true, wrapText: true, valueGetter: ({ data }) => (data ? data.reasons.map((reason) => verdictReason(reason, locale, t)).join(' ') : '') },

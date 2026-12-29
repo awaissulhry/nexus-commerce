@@ -6,6 +6,7 @@ import { useT } from '../../../../../../lib/i18n/provider'
 import { Section } from '../../../../../../lib/record-sections/Kit'
 import { rich } from '../../now/view/rich'
 import type { SizeCosts } from '../model'
+import { sized } from '../../../../../../lib/size'
 import '../../now/cost.css'
 
 /**
@@ -56,7 +57,7 @@ export function SizeCostCard({ model }: { model: SizeCostModel }) {
                 <tr key={row.size} className={row.base ? 'fw-ct-base' : undefined}>
                   <td>
                     <span className="fw-ct-name">
-                      <b>{row.size}</b>
+                      <b>{sized(row.size)}</b>
                       {row.base && <Tag tone="neutral">{t('size.base')}</Tag>}
                     </span>
                   </td>

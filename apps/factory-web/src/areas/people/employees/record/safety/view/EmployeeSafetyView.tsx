@@ -14,6 +14,7 @@ import { WithMessages } from '../../../../../../record-panels/i18n'
 import { useDay, useTrainingWords, useWhen } from '../../../../skills/training/view/parts'
 import type { PersonRoleSheet, PpeCard } from '../api'
 import { itemName, missingKit, outcomeKey, ppeRowsOf, receiptTone, SAFETY_NAMESPACES, type FitnessState, type SafetyCan } from '../model'
+import { sized } from '../../../../../../lib/size'
 
 /** A section's read, never drawn as empty when it failed. */
 export type SafetySection<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string } | { status: 'restricted' }
@@ -215,7 +216,7 @@ function PpeSection({ model, actions }: { model: EmployeeSafetyModel; actions?: 
               stackOnPhone
               rows={rows.map((row) => {
                 const tone = receiptTone(row.receipt)
-                return { id: row.id, cells: [when(row.issuedAt), itemName(row.item, locale), row.size ?? '—', String(row.quantity), <Pill key="r" tone={tone.tone}>{t(tone.key)}</Pill>] }
+                return { id: row.id, cells: [when(row.issuedAt), itemName(row.item, locale), sized(row.size) ?? '—', String(row.quantity), <Pill key="r" tone={tone.tone}>{t(tone.key)}</Pill>] }
               })}
             />
           )}

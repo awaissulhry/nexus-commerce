@@ -17,6 +17,7 @@ import type { LabelLayout } from '@nexus/ui/components/LabelPreview/index'
 // B-W2b-259 (MES-140): the label reconciliation and Log spoiled labels.
 import type { ReconcileModel, SpoilReason } from '../reconcile'
 import { ReconcilePanel, SpoilStep, type SpoilStepModel } from './ReconcileParts'
+import { sized } from '../../../../lib/size'
 import '../labels.css'
 
 /**
@@ -235,7 +236,7 @@ export function LabelsView({ model, onAction, onFrame, camera }: LabelsViewProps
 
     case 'labels': {
       const { order, groups, picked, gate, main } = step
-      const cell = picked ? `${picked.colourwayCode} ${picked.size}` : ''
+      const cell = picked ? `${picked.colourwayCode} ${sized(picked.size)}` : ''
       const params = { size: picked?.size ?? '', colour: picked?.colourwayName ?? '', style: order.style.name, number: order.number }
       const refusedHere = gate?.kind === 'refused' ? refusalWords(gate, t, params, locale) : null
       // A pick still to make comes first (nothing prints before it); once picked, the printer line follows the sizes.
@@ -265,7 +266,7 @@ export function LabelsView({ model, onAction, onFrame, camera }: LabelsViewProps
                 <SizeButtons
                   key={group.code}
                   label={groups.length > 1 ? t('sizes.colour', { colour: group.name, code: group.code }) : t('sizes.label')}
-                  sizes={group.sizes.map((size) => ({ id: size.id, label: size.size, ...(size.labelled > 0 || (size.finished ?? 0) > 0 ? { remaining: size.toLabel } : {}), hint: size.finished === null ? t('sizes.notScanned') : size.finished === 0 ? t('sizes.noneFinished') : t('sizes.of', { count: size.finished }) }))}
+                  sizes={group.sizes.map((size) => ({ id: size.id, label: sized(size.size), ...(size.labelled > 0 || (size.finished ?? 0) > 0 ? { remaining: size.toLabel } : {}), hint: size.finished === null ? t('sizes.notScanned') : size.finished === 0 ? t('sizes.noneFinished') : t('sizes.of', { count: size.finished }) }))}
                   value={picked && group.sizes.some((size) => size.id === picked.id) ? picked.id : null}
                   onChange={(id) => send({ type: 'pick', cellId: id })}
                   remainingLabel={(count) => t('sizes.toLabel', { count })}
@@ -286,7 +287,7 @@ export function LabelsView({ model, onAction, onFrame, camera }: LabelsViewProps
                   {t('sizes.overLabelled', { count: picked.overLabelled, size: cell })}
                 </TaskLine>
               ) : null}
-              {picked && picked.labelled > 0 ? <p className="fw-floor-muted">{[t(order.tracking === 'SERIAL' ? 'sizes.labelledSerial' : 'sizes.labelled', { count: picked.labelled, size: cell }), picked.reprinted > 0 ? t('sizes.again', { count: picked.reprinted }) : null].filter(Boolean).join(' · ')}</p> : null}
+              {picked && picked.labelled > 0 ? <p className="fw-floor-muted">{sized([t(order.tracking === 'SERIAL' ? 'sizes.labelledSerial' : 'sizes.labelled', { count: picked.labelled, size: cell }), picked.reprinted > 0 ? t('sizes.again', { count: picked.reprinted }) : null].filter(Boolean).join(' · '))}</p> : null}
               {step.reconcile ? <ReconcilePanel model={step.reconcile} onLog={() => send({ type: 'spoil' })} /> : null}
               {needsPick ? null : <PrinterLine choice={step.printer} t={t} send={send} />}
               {!model.online ? <HeldLine text={t('held.offline')} /> : null}
@@ -352,7 +353,7 @@ export function LabelsView({ model, onAction, onFrame, camera }: LabelsViewProps
 
     case 'reprint': {
       const { size, order } = step
-      const cell = `${size.colourwayCode} ${size.size}`
+      const cell = `${size.colourwayCode} ${sized(size.size)}`
       const question = step.serial
         ? t('reprint.serialQuestion', { serial: step.serial })
         : step.printedAt
@@ -492,7 +493,7 @@ function RefusedList({ refused, groups, order, t }: { refused: readonly Refusal[
         const words = refusalWords(entry, t, { size: size?.size ?? '', colour: size?.colourwayName ?? '', style: order.style.name, number: order.number })
         return (
           <TaskLine key={`${entry.code}-${entry.workOrderSizeId ?? index}`} tone="danger" icon={<CircleAlert />}>
-            {size ? t('refused.line', { size: `${size.colourwayCode} ${size.size}`, words: `${words.title} ${words.body}` }) : `${words.title} ${words.body}`}
+            {size ? t('refused.line', { size: `${size.colourwayCode} ${sized(size.size)}`, words: `${words.title} ${words.body}` }) : `${words.title} ${words.body}`}
           </TaskLine>
         )
       })}

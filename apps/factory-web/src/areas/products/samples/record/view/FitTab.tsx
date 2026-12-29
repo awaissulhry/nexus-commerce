@@ -5,7 +5,6 @@ import { useMemo } from 'react'
 import { Banner, Card, EmptyState, Field, SummaryTable } from '@nexus/ui/components'
 import { SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
-import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
 import { Button, Input, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Textarea, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../../lib/i18n/format'
@@ -14,6 +13,7 @@ import type { RoundView } from '../../api'
 import { fitCellEditable, fitHeld, fitRowsOf, signedText, type FitRow } from '../../model'
 import { useWords } from '../../parts'
 import type { SampleRecordActions, SampleRecordModel } from '../view-model'
+import { sizeColumns } from '../../../../../lib/size-columns'
 
 const decimal = (value: string, locale: 'it' | 'en') => (locale === 'it' ? value.replace('.', ',') : value)
 

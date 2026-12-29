@@ -111,6 +111,7 @@ import { hiddenFilesOf } from './shown-files' // s2-request-files
 import { messageOf, pictureSetOf } from '../orders/message' // s3-page (N9, N32)
 import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { orderWaitsOf, waitsView, writerWaitsReader } from '../orders/waits' // s3-page (N14)
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The customer's order requests in the portal (B-W2b-190; SAL-074 "portal orders arrive as requests", the draft of
@@ -1057,7 +1058,7 @@ export function checkNewLines(lines: readonly NewLine[], catalogue: CustomerCata
     const facts = factsOf(catalogue, line.styleId, line.colourwayId)
     if (!facts || !facts.sold) issues.push({ path: `${at}/${index}/styleId`, message: 'Not a style of your catalogue.' })
     else if (catalogue.colourways.get(line.colourwayId)?.styleId !== line.styleId || !facts.colourwayActive) issues.push({ path: `${at}/${index}/colourwayId`, message: `Not an available colour of ${facts.styleCode}.` })
-    else for (const ask of line.sizes) if (!facts.offered.includes(ask.size.trim())) issues.push({ path: `${at}/${index}/sizes`, message: `Size ${ask.size} is not offered for ${facts.styleCode}.` })
+    else for (const ask of line.sizes) if (!facts.offered.includes(ask.size.trim())) issues.push({ path: `${at}/${index}/sizes`, message: `Size ${sizeShown(ask.size)} is not offered for ${facts.styleCode}.` })
   }
   return issues
 }

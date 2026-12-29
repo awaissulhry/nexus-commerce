@@ -7,6 +7,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { CODE_PART, logoPart, type LabelBlock, type LabelForm, type LabelPart, type LabelPicture as Picture } from '../model'
 import '../box-labels.css'
 import { useWordsIn } from '../../../../lib/i18n/words-in'
+import { sized } from '../../../../lib/size'
 
 /**
  * The live label (design 2): 100 × 150 mm, black on white in light and in dark (it is paper), in the printer's order and sizes
@@ -153,11 +154,11 @@ export function LabelPicture({ form, picture, pictures, signIn, chosen, label, p
                 )}
                 {Part({
                   id: block.sizes,
-                  text: group.sizes.map((entry) => `${entry.size} ${entry.quantity}`).join(', '),
+                  text: group.sizes.map((entry) => `${sized(entry.size)} ${entry.quantity}`).join(', '),
                   className: 'fw-bxl-cells',
                   children: group.sizes.map((entry) => (
                     <span key={entry.size} data-big={block.big || undefined}>
-                      <i>{entry.size}</i>
+                      <i>{sized(entry.size)}</i>
                       <b>{entry.quantity}</b>
                     </span>
                   )),

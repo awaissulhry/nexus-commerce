@@ -3,6 +3,8 @@ import { CELL_META, cell, plainDecimal, readNumberText, type CellInput, type Cel
 import { defineImporter, diffPlan, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { Dec, parseDecimal } from '../../tax/decimal'
 import { unitCell } from '../materials/importer'
+import { sizeKept } from '../sizes/read'
+import { sizeShown } from '../sizes/shown'
 import { normaliseSizeCode, SIZE_CODE } from '../sizes/rules'
 import { COLOURWAY_CODE, MAX_COLOURWAYS } from '../styles/colourways'
 import { MAX_RANGE_SIZES, STYLE_CODE } from '../styles/rules'
@@ -68,7 +70,7 @@ function pairsCell(options: { readonly what: string; readonly example: string; r
 }
 
 const sizeKey = (text: string): string | null => {
-  const code = normaliseSizeCode(text)
+  const code = normaliseSizeCode(sizeKept(text))
   return SIZE_CODE.test(code) ? code : null
 }
 const sizeQuantity = (text: string, format: NumberFormat): string | null => {
@@ -221,7 +223,7 @@ export function exportedValues(line: ExportedLine, format: NumberFormat): Partia
   }
   if (!line.sizeDependent) values.qty = line.qty
   if (line.placement !== null) values.placement = line.placement
-  if (line.sizeDependent && line.sizes.length > 0) values.sizes = line.sizes.map((row) => `${row.size}=${numberText(row.qty, format)}`).join('; ')
+  if (line.sizeDependent && line.sizes.length > 0) values.sizes = line.sizes.map((row) => `${sizeShown(row.size)}=${numberText(row.qty, format)}`).join('; ')
   if (line.colourDependent && line.colours.length > 0) values.colours = line.colours.map((cell) => `${cell.colourway}=${cell.colour}`).join('; ')
   if (line.colour !== null) values.colour = line.colour
   if (line.colourway !== null) values.colourway = line.colourway

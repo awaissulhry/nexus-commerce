@@ -5,6 +5,7 @@ import type { Department } from '../../../../lib/department/model'
 import type { BomLine, BomView, RoutingView } from '../api'
 import { decimalInput } from '../model'
 import type { Look, Saved, SaveOut, WaitingOrder } from './api'
+import { sized } from '../../../../lib/size'
 
 /**
  * "How it is made", pure: the route as tiles and the materials as rows, what the person changed on them, the changes in words, and what one
@@ -188,7 +189,7 @@ export function changesOf(draft: Draft, facts: Facts): readonly Words[] {
   const lines = facts.bom?.lines ?? []
   const changed = changedAmounts(draft, facts.bom)
   for (const { line, next } of changed.one) words.push({ key: 'change.amount', params: { name: lineName(line, lines), from: facts.amount(line.qty, line.uom), to: facts.amount(next, line.uom) } })
-  for (const { line, cells } of changed.sizes) words.push({ key: 'change.sizes', params: { name: lineName(line, lines), sizes: cells.map((cell) => cell.size).join(', ') } })
+  for (const { line, cells } of changed.sizes) words.push({ key: 'change.sizes', params: { name: lineName(line, lines), sizes: cells.map((cell) => sized(cell.size)).join(', ') } })
   for (const line of lines) if (draft.swaps[line.id] && !draft.out.includes(line.id)) words.push({ key: 'change.swap', params: { from: lineName(line, lines), to: draft.swaps[line.id]!.name } })
   for (const line of lines) if (draft.out.includes(line.id)) words.push({ key: 'change.materialOut', params: { name: lineName(line, lines) } })
   for (const row of draft.add) words.push({ key: 'change.materialIn', params: { name: row.name } })

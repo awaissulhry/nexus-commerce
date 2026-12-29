@@ -16,6 +16,7 @@ import { words, type ApprovalRecord, type RecordAdapter, type RecordReverseFacts
 import { readCuts } from '../change-requests/store'
 import { readRoundRow, type Reader } from '../samples/store'
 import { readSwatchRow, swatchCompanyOf, swatchFacts, waitingRequest } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The brand decides a sample round or a swatch through the approvals engine (B-W2b-184; B-W2b-252 SAL-312, SAL-314; design
@@ -54,7 +55,7 @@ import { readSwatchRow, swatchCompanyOf, swatchFacts, waitingRequest } from './s
 
 const sizesWords = (cells: unknown, colourways: ReadonlyMap<string, string>): string =>
   cellsOf(cells)
-    .map((cell) => `${cell.colourwayId ? `${colourways.get(cell.colourwayId) ?? ''} ` : ''}${cell.size} ×${cell.quantity}`)
+    .map((cell) => `${cell.colourwayId ? `${colourways.get(cell.colourwayId) ?? ''} ` : ''}${sizeShown(cell.size)} ×${cell.quantity}`)
     .join(', ')
 
 const roundWords = (round: { number: string; kind: string; roundNo: number }) => ({

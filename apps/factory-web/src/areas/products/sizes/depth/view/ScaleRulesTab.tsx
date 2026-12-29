@@ -8,6 +8,7 @@ import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { RuleRow } from '../api'
 import { depthSearch, NO_DEPTH_FILTERS } from '../model'
+import { sized } from '../../../../../lib/size'
 import '../depth.css'
 
 export interface ScaleRulesModel {
@@ -84,7 +85,7 @@ function Body({ prefix, scaleId, model, canManage, onRetry }: { prefix: string; 
                 </Link>
                 <span className="fw-szd-sub">{rule.name}</span>
               </span>,
-              rule.baseSize,
+              sized(rule.baseSize),
               t('rules.points', { count: rule.points }),
               t(`format.${rule.format}`),
               <Pill key="s" tone={rule.status === 'ACTIVE' ? 'success' : 'neutral'}>

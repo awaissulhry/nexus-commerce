@@ -5,6 +5,7 @@ import { formatDateTime } from '../../../../lib/i18n/format'
 import type { PromiseHistory } from '../api'
 import { dayWords, sizeName, type Words } from '../model'
 import type { HistoryPopover, PromiseActions } from '../view-model'
+import { sized } from '../../../../lib/size'
 
 const proposalTone = (state: PromiseHistory['proposals'][number]['state']): 'info' | 'success' | 'neutral' | 'danger' => (state === 'WAITING' ? 'info' : state === 'ACCEPTED' ? 'success' : state === 'DECLINED' ? 'danger' : 'neutral')
 
@@ -85,7 +86,7 @@ export function HistoryPanel({ history, actions, words }: { history: HistoryPopo
               <li key={proposal.id} className="fw-pdt-pop-row">
                 <span className="fw-pdt-pop-main">
                   <Pill tone={proposalTone(proposal.state)}>{t(`proposal.${proposal.state}`)}</Pill>
-                  <span>{proposal.sizes.map((entry) => t('history.move', { size: sizeName(entry.size, t, mtm), from: day(entry.from), to: day(entry.to) })).join(', ')}</span>
+                  <span>{sized(proposal.sizes.map((entry) => t('history.move', { size: sizeName(entry.size, t, mtm), from: day(entry.from), to: day(entry.to) })).join(', '))}</span>
                 </span>
                 <span className="fw-pdt-sub">
                   {[

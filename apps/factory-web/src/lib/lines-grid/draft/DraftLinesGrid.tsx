@@ -28,6 +28,7 @@ import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoo
 import { QuickField } from '../view/QuickField'
 import { HiddenCell } from '../view/HiddenCell' // N22 (session 6)
 import { CELL_OF_FIELD, cellFilesOf, copyOfRow, copyWayOf, draftGridLinesOf, isHiddenShipTo, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, priceFromWords, productFaceOfLine, refusedWordsOf, shipToWords, shownShipTo, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type DraftLinesActions, type DraftLinesModel, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
+import { sized } from '../../size'
 
 /** What a host gives the draft's grid beyond the lines' model and actions. */
 export interface DraftGridHost {
@@ -280,7 +281,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         label: t('col.size'),
         width: 124,
         cardAt: 1,
-        text: (line) => line?.size ?? (line?.sizing === 'MADE_TO_MEASURE' ? t('draft.toMeasure') : ''),
+        text: (line) => sized(line?.size) ?? (line?.sizing === 'MADE_TO_MEASURE' ? t('draft.toMeasure') : ''),
         editText: (line) => line?.size ?? (line?.sizing === 'MADE_TO_MEASURE' ? t('draft.mtm') : ''),
         ownWords: (line) => !!line?.size && !line.offered.includes(line.size),
         nothing: '—',
@@ -288,7 +289,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         heldWhy: byPersonWhy,
         edit: {
           kind: 'list',
-          options: (line, cells) => (products.offered(line, cells)?.sizes ?? []).map((size) => ({ value: size, label: size })),
+          options: (line, cells) => (products.offered(line, cells)?.sizes ?? []).map((size) => ({ value: size, label: sized(size) })),
           words: true,
           chips: {
             title: (line, cells) => {
@@ -564,7 +565,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
       />
       {filesLine && grid.files ? (
         <FilesWindow
-          title={[fc('window.title', { n: filesLine.seq }), filesLine.product?.name ?? filesLine.words, filesLine.person ? personCell(filesLine.person) : filesLine.size].filter(Boolean).join(' · ')}
+          title={[fc('window.title', { n: filesLine.seq }), filesLine.product?.name ?? filesLine.words, filesLine.person ? personCell(filesLine.person) : sized(filesLine.size)].filter(Boolean).join(' · ')}
           files={cellFilesOf(filesLine, mayWrite && !model.writeHeld && fileHeldOf(filesLine) === null)}
           uploads={[...grid.files.uploads, ...(grid.files.each?.going ?? [])].filter((upload) => upload.lineId === filesLine.lineId)}
           door={{

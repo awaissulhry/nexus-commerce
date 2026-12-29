@@ -4,6 +4,7 @@ import { csvOf, type LibraryCan } from '../library/model'
 import { SIZE_SCALE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import type { BodyMeasures, ScaleQuery, ScaleRow, ScaleView, SizeView } from './api'
+import { sizeCodeOf } from '@nexus/factory-domain/product/commerce-import/size-lists'
 
 /**
  * Sizes & measurements rules (SCR-049, size scales), pure: the saved views, sizes typed or pasted in order ("44, 46, 48"
@@ -54,7 +55,8 @@ export function parseSizes(text: string): string[] {
   const seen = new Set<string>()
   return text
     .split(/[\s,;]+/)
-    .map((part) => part.trim().toUpperCase())
+    // "39-42" and "S/M" are sizes as a shop writes them: kept by their safe code, shown as typed.
+    .map((part) => (/[-–/]/.test(part) ? (sizeCodeOf(part) ?? part.trim().toUpperCase()) : part.trim().toUpperCase()))
     .filter((part) => part !== '' && !seen.has(part) && (seen.add(part), true))
 }
 

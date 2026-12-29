@@ -16,6 +16,7 @@ import { askDefaultOf, feeProblem, openAskWordsOf, reasonOf } from '../../lines-
 import type { LinesTabActions, ReviewState } from '../../lines-tab-model'
 import './review-save.css' // owr-s2-42 item 4: the window's own rules (it opens from the orders sheet too)
 import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b2 (BLOCKS B45)
+import { sized } from '../../../../../../lib/size'
 import '../../../orders.css'
 
 /** One change of the table, in words: "Line 10 · Race suit No. 27" · Factory price · before → after. */
@@ -153,13 +154,13 @@ export function ReviewSave({ order, subject = null, rows, labelOf, review, seesP
                     {row.field ? <span className="fw-lt-review-muted"> · {row.field}</span> : null}
                   </td>
                   <td className="fw-lt-review-muted" data-l={t('review.colBefore')}>
-                    {row.before || '—'}
+                    {sized(row.before) || '—'}
                   </td>
                   <td className="fw-lt-review-arrow" aria-hidden="true">
                     <ArrowRight size={14} />
                   </td>
                   <td className="fw-lt-review-after" data-l={t('review.colAfter')}>
-                    {row.after || '—'}
+                    {sized(row.after) || '—'}
                   </td>
                   <td className="fw-lt-review-end">
                     <Tag tone="success">{t('review.appliesNow')}</Tag>

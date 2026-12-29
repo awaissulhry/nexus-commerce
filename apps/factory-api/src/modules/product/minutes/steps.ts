@@ -26,6 +26,7 @@ import { serverClock } from '../../../core/time'
 import { findRevision, STYLE_COLUMNS, type BomStyleRow, type RevisionRow } from '../bom/store'
 import { assertMayWrite, lockDraft, readRevisionFor } from '../routing/store'
 import { contextOf, MINUTES_OPERATION_COLUMNS, readVersionsOf, smvOnDay, storedMinutesOf, todayOf, type VersionRecord } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * A routing's times (B-W2b-215; PRD-111, PRD-113, PRD-114, PRD-126; design products.styles › Operations (routing) "SMV
@@ -86,7 +87,7 @@ async function sizeTimesOf(client: FactoryClient | CommandTx, where: Prisma.Rout
 
 async function routingTimesOf(client: FactoryClient | CommandTx, style: BomStyleRow, revision: RevisionRow, query: RoutingTimesQuery, today: BusinessDate): Promise<RoutingTimesView> {
   if (query.size !== undefined && !style.sizes.includes(query.size)) {
-    throw new ValidationError('No such size.', [{ path: 'querystring/size', message: `Size ${query.size} is not in the style's range (${style.sizes.join(', ')}).` }])
+    throw new ValidationError('No such size.', [{ path: 'querystring/size', message: `Size ${sizeShown(query.size)} is not in the style's range (${sizeShown(style.sizes.join(', '))}).` }])
   }
   const steps = await client.routingOperation.findMany({ where: { revisionId: revision.id }, select: STEP_TIME_COLUMNS, orderBy: { seq: 'asc' } })
   const sizeTimes = await sizeTimesOf(client, { revisionId: revision.id })

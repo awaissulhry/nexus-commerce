@@ -5,6 +5,7 @@ import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import { releaseMoreHref } from '../../../../products/styles/release/model'
 import type { QuoteDetail, QuoteLine } from '../../api'
 import type { BulkProblem, DeliveryInput, LineSchedule, QuoteTerms, QuoteWarning, WarningSeverity } from './api'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The quote record's W2b rules (B-W2b-316), pure: the Warnings section in this screen's words (codes, never the API's
@@ -115,7 +116,7 @@ export function sizesText(sizes: Readonly<Record<string, number>>, order: readon
   return Object.entries(sizes)
     .filter(([, pieces]) => pieces > 0)
     .sort(([a], [b]) => rank(a) - rank(b))
-    .map(([size, pieces]) => `${size} ${pieces}`)
+    .map(([size, pieces]) => `${sized(size)} ${pieces}`)
     .join(' · ')
 }
 
@@ -298,7 +299,7 @@ export function lineLabel(quote: Pick<QuoteDetail, 'lines'>, lineId: string): st
 
 /** Pieces per size before → after, only the sizes that move: "52 6 → 8 · 54 0 → 2". */
 export function movesText(moves: ReadonlyArray<{ size: string; from: number; to: number }>): string {
-  return moves.map((move) => `${move.size} ${move.from} → ${move.to}`).join(' · ')
+  return moves.map((move) => `${sized(move.size)} ${move.from} → ${move.to}`).join(' · ')
 }
 
 // ---- the reviews' state, in words the view translates -------------------------------------------------------------------

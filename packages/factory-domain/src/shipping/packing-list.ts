@@ -4,6 +4,7 @@ import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentParty, Docu
 import { customerOrderRefOf } from '../sales/customer-numbers'
 import { Dec, sum } from '../tax/decimal'
 import { sizeSaid } from '../product/styles/to-measure'
+import { sizeShown } from '../product/sizes/shown'
 
 /**
  * A shipment's packing list (B-W1-46; LOG-039: one consignment of several boxes), the PACKING_LIST document of
@@ -52,11 +53,11 @@ export function packingListDocument(input: PackingListInput): Omit<DocumentInput
     .map((line) => ({
       parcel: String(seqOf.get(line.parcelId) ?? ''),
       code: line.styleCode,
-      description: [
+      description: sizeShown([
         `${line.styleName}, ${line.colourway}, ${sizeSaid(words.size, line.size, input.language)}`,
         ...(line.batchNumber ? [`${words.batch} ${line.batchNumber}`] : []),
         ...(line.serials.length > 0 ? [`${words.serials} ${[...line.serials].sort().join(', ')}`] : []),
-      ].join(' - '),
+      ].join(' - ')),
       quantity: String(line.quantity),
       uom: 'PCS',
     }))

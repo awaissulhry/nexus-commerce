@@ -23,6 +23,7 @@ import { AnswerLine, rich, Row, RowGroup, Section } from './sections'
 import { AddFilesButton, FilesToasts, OrderFilesBody } from '../../../../lib/record-thread/files-view/view/FilesView'
 import { orderFilesOf } from '../../../../lib/record-thread/files-view/model'
 import { fileOpenOf } from '../file-open' // owr-s1-f14a: a shared file in the ONE viewer, a library document as before
+import { sized } from '../../../../lib/size'
 import './order-tabs.css'
 
 /**
@@ -283,7 +284,7 @@ export function Waiting({ asks, lines = [], acts, actions }: { asks: readonly Po
               }
             >
               <b>{lineName(line, words.t)}</b>
-              <small>{[noMockup ? page('filesTab.waiting.noMockup') : '', sizesLater ? page('filesTab.waiting.sizesLater') : '', page('filesTab.waiting.uploadsYou')].filter(Boolean).join(' · ')}</small>
+              <small>{sized([noMockup ? page('filesTab.waiting.noMockup') : '', sizesLater ? page('filesTab.waiting.sizesLater') : '', page('filesTab.waiting.uploadsYou')].filter(Boolean).join(' · '))}</small>
             </Row>
           ))}
         </RowGroup>

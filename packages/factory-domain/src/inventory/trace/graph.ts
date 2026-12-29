@@ -18,6 +18,7 @@ import {
   type TraceSide,
   type TraceStartKind,
 } from './rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The trace graph (B-W2a-27; SCM-240, SCM-241), pure: given the rows the API read around a start (TraceFacts), the nodes
@@ -904,7 +905,7 @@ class Walk {
           else if (status === 'SHIPPED' || status === 'DELIVERED') shipped += line.quantity
           else if (status === 'RETURNED') returned += line.quantity
         }
-        return { ...base, code: `${cell.colourwayCode} ${cell.size}`, cell: { ...cell, serials, packed, shipped, returned } }
+        return { ...base, code: `${cell.colourwayCode} ${sizeShown(cell.size)}`, cell: { ...cell, serials, packed, shipped, returned } }
       }
       case 'BUNDLE': {
         const { id: _id, code, cutLogIds: _cuts, ...bundle } = index.bundles.get(node.id)!

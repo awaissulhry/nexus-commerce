@@ -41,6 +41,7 @@ import {
 import type { RecordActions, RecordModel } from '../view-model'
 import { DeclarationsMessages, GateBanner, ProblemList, SourceTag, StatusPill, useDay, useLanguage, useWords } from './parts'
 import { MultiSelect } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
+import { sized } from '../../../../lib/size'
 
 /**
  * SCR-052-record — a declaration or a leaflet (design compliance.declarations › rec:Declaration; PRD-292, PRD-293, PRD-295,
@@ -373,7 +374,7 @@ function ProtectorsPart({ record }: { record: RecordDoc }) {
           columns={[t('protectors.col.zone'), t('protectors.col.protector'), t('protectors.col.level'), t('protectors.col.sizes'), t('protectors.col.note')]}
           rows={record.positions.map((position) => ({
             id: position.placementId,
-            cells: [t(`zone.${position.pocket}`), `${position.protector.code} · ${position.protector.name}`, `${position.standard} ${position.level}`, position.sizes.join(', ') || t('protectors.everySize'), position.note ?? '—'],
+            cells: [t(`zone.${position.pocket}`), `${position.protector.code} · ${position.protector.name}`, `${position.standard} ${position.level}`, sized(position.sizes.join(', ')) || t('protectors.everySize'), position.note ?? '—'],
           }))}
         />
       )}

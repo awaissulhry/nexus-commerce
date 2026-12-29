@@ -6,6 +6,7 @@ import { certificateWords, endsBefore, type LineCertificateCheck, type NamedCert
 import type { LineKindCheck } from './codes'
 import { rollsQuantity, rollsWords, type Rolls } from './rolls'
 import { withUnit } from '../../product/units/words'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * What a send checks of the lines by kind (B-W2b-328; SCM-076, SCM-077, SCM-186), and what the supplier reads of them on the
@@ -88,11 +89,11 @@ export interface KindWordsFacts {
 
 const WORDS = {
   it: {
-    variant: (code: string, size: string | null, supplier: string | null) => `variante ${code}${size ? ` taglia ${size}` : ''}${supplier ? ` (cod. fornitore ${supplier})` : ''}`,
+    variant: (code: string, size: string | null, supplier: string | null) => `variante ${code}${size ? ` taglia ${sizeShown(size, 'it')}` : ''}${supplier ? ` (cod. fornitore ${supplier})` : ''}`,
     certificate: (standard: string, number: string) => `protettore certificato ${standard}, certificato n. ${number}`,
   },
   en: {
-    variant: (code: string, size: string | null, supplier: string | null) => `variant ${code}${size ? ` size ${size}` : ''}${supplier ? ` (supplier code ${supplier})` : ''}`,
+    variant: (code: string, size: string | null, supplier: string | null) => `variant ${code}${size ? ` size ${sizeShown(size)}` : ''}${supplier ? ` (supplier code ${supplier})` : ''}`,
     certificate: (standard: string, number: string) => `certified protector ${standard}, certificate no. ${number}`,
   },
 } as const

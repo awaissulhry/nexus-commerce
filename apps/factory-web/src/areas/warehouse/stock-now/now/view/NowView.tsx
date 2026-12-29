@@ -15,6 +15,7 @@ import type { Act, Beyond, CountScope, ItemRef, NowRow, StockItem, StockNow } fr
 import { coverWords, groupsOf, refOf, sameRef, STOCK_SHOWS, stillToAsk, thingName, type StockShow } from '../model'
 import type { Say } from '../say'
 import { ItemPane } from './ItemPane'
+import { sized } from '../../../../../lib/size'
 
 export interface NowModel {
   readonly prefix: string
@@ -308,7 +309,7 @@ function BeyondRows({ rows, prefix, say }: { readonly rows: readonly Beyond[]; r
       return {
         icon: Shirt,
         tone: 'violet',
-        name: [row.what, row.size].filter(Boolean).join(', '),
+        name: [row.what, sized(row.size)].filter(Boolean).join(', '),
         under: [row.orderNumber ? t('deliveries.order', { number: row.orderNumber }) : null, row.customer, t('now.beyond.basket', { name: row.name })].filter(Boolean).join(' · '),
         where: row.where ? row.where[locale === 'it' ? 'it' : 'en'] : '–',
         whereUnder: row.ready ? t('now.beyond.ready') : row.since ? t('now.beyond.since', { when: say.when(row.since) }) : '',

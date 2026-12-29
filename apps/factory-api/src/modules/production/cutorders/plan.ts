@@ -31,6 +31,7 @@ import { garmentsElsewhere, lockCells, readCells, readCutOrder, readLays, readLi
 import { emitOrder, emitTicket } from './emit'
 import { fabricOrderCut } from '@nexus/factory-domain/production/cutorders/tickets'
 import { unitShort } from '@nexus/factory-domain/product/units/words'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Planning cut orders (B-W2b-112; MES-034; design production.cutting pop "New cut order", the Cut record's head): the office
@@ -115,7 +116,7 @@ async function checkedLines(tools: CommandTools, context: OfficeContext, materia
     const refusal = workOrderRefusal(cell.workOrder)
     if (refusal) refuse(refusal)
     if (cell.materials.length === 0) {
-      refuse({ code: 'NOT_THE_MATERIAL', message: `${cell.workOrder.number} ${cell.colourway.code} ${cell.size} does not take this material${material.itemColourId ? ' in this colour' : ''}: a cut order groups work orders of one material and colour.` })
+      refuse({ code: 'NOT_THE_MATERIAL', message: `${cell.workOrder.number} ${cell.colourway.code} ${sizeShown(cell.size)} does not take this material${material.itemColourId ? ' in this colour' : ''}: a cut order groups work orders of one material and colour.` })
     }
     const quantity = body.plies !== undefined && line.ratio !== undefined ? fabricGarments(line.ratio, body.plies) : (line.quantity ?? 0)
     const others = elsewhere.get(cell.id) ?? 0

@@ -11,6 +11,7 @@ import type { CaseKind, CasePriority, CaseRecord, CaseWish } from '../../api'
 import { actionHeld, caseChangesOf, caseDraftOf, caseDraftProblems, personPhrase, type CaseDraft } from '../../model'
 import { useWords } from '../../parts'
 import type { ServiceRecordActions, ServiceRecordModel } from '../view-model'
+import { sized } from '../../../../../lib/size'
 
 /**
  * Case (design case.case "What the customer reports", explicit save: the DS EditModeBar, ⌘S): the customer and contact, the
@@ -165,7 +166,7 @@ export function CaseTab({ model, record, actions }: { model: ServiceRecordModel;
                     { label: t('new.priority'), value: t(`priority.${record.priority}`) },
                     { label: t('garment.serial'), value: record.serial ?? '—' },
                     { label: t('new.batch'), value: record.batchNumber ?? '—' },
-                    { label: t('new.size'), value: record.size ?? '—' },
+                    { label: t('new.size'), value: sized(record.size) ?? '—' },
                     { label: t('new.wish'), value: record.customerWants ? t(`wish.${record.customerWants}`) : t('wish.none') },
                     { label: t('new.owner'), value: say(personPhrase(record.people, record.ownerId, model.me)) },
                     { label: t('col.opened'), value: day(record.openedAt) }, // owr-b-22a (B3): "Opened", out of the band
@@ -195,7 +196,7 @@ export function CaseTab({ model, record, actions }: { model: ServiceRecordModel;
                   { label: t('garment.serial'), value: serial.serial },
                   { label: t('garment.style'), value: record.style ? `${record.style.code} · ${record.style.name}` : '—' },
                   { label: t('garment.colourway'), value: record.colourway ? `${record.colourway.code} · ${record.colourway.name}` : '—' },
-                  { label: t('new.size'), value: record.size ?? '—' },
+                  { label: t('new.size'), value: sized(record.size) ?? '—' },
                   { label: t('garment.madeOn'), value: day(serial.madeOn) },
                   { label: t('garment.workOrder'), value: serial.workOrderNumber ?? '—' },
                   { label: t('garment.batch'), value: serial.batchNumber ?? '—' },

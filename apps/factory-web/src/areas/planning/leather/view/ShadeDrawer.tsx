@@ -14,6 +14,7 @@ import { quantity } from '../../../_shared/buying/model'
 import type { NeedRow } from '../api'
 import { area, feasibilityTone, gradeMixWords, lotWords, pct, shadeOptions, sizesWords, splitWords, type ShadeOption, type Words } from '../model'
 import type { LeatherActions, LeatherModel } from '../view-model'
+import { sized } from '../../../../lib/size'
 
 const OPTION_ICONS: Record<ShadeOption, typeof Split> = { reserve: PackageCheck, split: Split, buy: ShoppingCart, ask: MessageSquare }
 
@@ -33,7 +34,7 @@ export function ShadeDrawer({ model, actions, words, row, order }: { model: Leat
   const options = row ? shadeOptions(row, model.can) : []
   const grid = useMemo(() => {
     if (!row) return null
-    const sizes = row.sizes.map((size) => ({ key: size.size, label: size.size }))
+    const sizes = row.sizes.map((size) => ({ key: size.size, label: sized(size.size) }))
     const colours = row.parts.map((part) => ({ key: part.part, label: part.part }))
     const value = Object.fromEntries(row.parts.map((part) => [part.part, Object.fromEntries(part.sizes.map((size) => [size.size, Math.round(Number(size.area))]))]))
     return { sizes, colours, value }

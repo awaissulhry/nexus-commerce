@@ -38,6 +38,7 @@ import {
   type MeasureUnit,
   type ScaleTab,
 } from '../../model'
+import { sized } from '../../../../../lib/size'
 
 export type ScaleLoad = { status: 'loading' } | { status: 'ready'; value: ScaleView } | { status: 'error'; problem: string } | { status: 'notFound' } | { status: 'forbidden' }
 
@@ -260,7 +261,7 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
         {/* owr-b-22a (brief owr-b-22 B3): the scale's facts that left the record band — how many sizes, the range, how many styles.
             owr-b-28 (28.4; look B-14f, B6): the style count said once — while the lock line right under it says "n styles use this
             scale …", the hint leaves its "· n styles" out. */}
-        <p className="fw-lib-hint">{[t('sizes.list.sizeCount', { count: scale.codes.length }), rangeText(scale.codes), ...(lockLine ? [] : [t('sizes.list.styles', { count: scale.styleCount })])].join(' · ')}</p>
+        <p className="fw-lib-hint">{sized([t('sizes.list.sizeCount', { count: scale.codes.length }), rangeText(scale.codes), ...(lockLine ? [] : [t('sizes.list.styles', { count: scale.styleCount })])].join(' · '))}</p>
         {lockLine && <p className="fw-lib-hint">{t('scale.held.order', { count: scale.styleCount })}</p>}
         <div className="fw-lib-scroll">
           {/* owr-gh-s2-s4v-products (visual review V10-P17#1): at phone width the sizes table keeps one line a row — the Actions header
@@ -286,7 +287,7 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
                   <tr key={size.id}>
                     <th scope="row" className={archived ? 'is-archived' : undefined}>
                       <span className="fw-lib-inline">
-                        <b>{size.code}</b>
+                        <b>{sized(size.code)}</b>
                         {size.inUse && <Lock size={12} aria-label={t('scale.sizes.inUse')} />}
                       </span>
                     </th>
@@ -384,7 +385,7 @@ function WhereUsedTab({ scale, model }: { scale: ScaleView; model: ScaleRecordVi
                 {style.code} · {style.name}
               </Link>,
               rangeText(style.sizes.length ? style.sizes : scale.codes),
-              style.baseSize ?? '—',
+              sized(style.baseSize) ?? '—',
               t(`styleStatus.${style.status}`),
             ],
           }))}

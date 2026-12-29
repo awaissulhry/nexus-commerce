@@ -1,6 +1,7 @@
 import type { LabelBlock, LabelLayout } from '@nexus/ui/components/LabelPreview/index'
 import type { ScanRead } from '../../scan/scan-model'
 import type { JobStatus, LabelPrinter, LabelsView, PrintedLine, RenderedLabel, Tracking, ViewCell } from './api'
+import { sized } from '../../../lib/size'
 
 /**
  * The garment labels' rules at the final operation (SCR-096; design floor.labels), pure: what a scan opens, each size's
@@ -227,7 +228,7 @@ export const jobMoving = (status: JobStatus): boolean => status === 'QUEUED' || 
 /** The jobs of a print's answer, one per size (BATCH: N copies) or one per serial. */
 export function jobsOf(lines: readonly PrintedLine[], reprint = false): JobModel[] {
   return lines.flatMap((line): JobModel[] => {
-    const what = `${line.colourwayCode} ${line.size}`
+    const what = `${line.colourwayCode} ${sized(line.size)}`
     if (line.serials.length > 0) return line.serials.flatMap((serial): JobModel[] => (serial.job ? [{ id: serial.job.id, what, serial: serial.serial, copies: serial.job.copies, status: serial.job.status, detail: serial.job.lastError ?? serial.problem, version: serial.job.version, reprint }] : []))
     return line.job ? [{ id: line.job.id, what, serial: null, copies: line.job.copies, status: line.job.status, detail: line.job.lastError ?? line.problem, version: line.job.version, reprint }] : []
   })
@@ -236,7 +237,7 @@ export function jobsOf(lines: readonly PrintedLine[], reprint = false): JobModel
 /** Labels of a print that made no job (the label was refused when it was rendered again after the commit). */
 export function problemsOf(lines: readonly PrintedLine[]): { what: string; problem: string }[] {
   return lines.flatMap((line) => {
-    const what = `${line.colourwayCode} ${line.size}`
+    const what = `${line.colourwayCode} ${sized(line.size)}`
     if (line.serials.length > 0) return line.serials.flatMap((serial) => (!serial.job && serial.problem ? [{ what: `${what} · ${serial.serial}`, problem: serial.problem }] : []))
     return !line.job && line.problem ? [{ what, problem: line.problem }] : []
   })

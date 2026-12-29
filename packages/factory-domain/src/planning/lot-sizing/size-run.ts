@@ -1,5 +1,6 @@
 import type { Issue } from '../../core/errors'
 import { SIZE_RUN_RULES, type SizeRunRule } from '../planned-orders/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The site's size-run rule as a setting (B-W2b-318, closing B-W2b-293's gap; PLN-068; PlanningSettings.sizeRunRule and
@@ -44,8 +45,8 @@ export function sizeRunProblems(values: SizeRunValues, base = 'body'): Issue[] {
   values.sizeGroups.forEach((group, index) => {
     if (group.length < codes.min || group.length > codes.max) problems.push({ path: `${base}/sizeGroups/${index}`, message: `A size group lists ${codes.min} to ${codes.max} size codes.` })
     for (const size of group) {
-      if (size.length < 1 || size.length > code || /\s/.test(size)) problems.push({ path: `${base}/sizeGroups/${index}`, message: `A size code is 1 to ${code} characters with no space (“${size}” is not).` })
-      else if (seen.has(size)) problems.push({ path: `${base}/sizeGroups/${index}`, message: `Size ${size} is in two groups: a size is in one group only.` })
+      if (size.length < 1 || size.length > code || /\s/.test(size)) problems.push({ path: `${base}/sizeGroups/${index}`, message: `A size code is 1 to ${code} characters with no space (“${sizeShown(size)}” is not).` })
+      else if (seen.has(size)) problems.push({ path: `${base}/sizeGroups/${index}`, message: `Size ${sizeShown(size)} is in two groups: a size is in one group only.` })
       seen.add(size)
     }
   })

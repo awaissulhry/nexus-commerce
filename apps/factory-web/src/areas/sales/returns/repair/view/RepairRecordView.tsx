@@ -19,6 +19,7 @@ import { DayText, GateChecklist, InstantText, RepairStagePill, ReturnsMessages, 
 import { workHeldWords } from '../../estimate/model'
 import { EstimateTab } from '../../estimate/view/EstimateTab'
 import { RepairDialogs } from './RepairDialogs'
+import { sized } from '../../../../../lib/size'
 
 /**
  * A repair or alteration's record (SCR-112, design sales.returns › Repair order, `?tab=intake|estimate|work|safety|return`; B-TH-259: on
@@ -264,7 +265,7 @@ function IntakeTab({ model, actions, held, run }: { model: RepairModel; actions?
               items={[
                 { label: t('newRepair.kind'), value: t(`kind.${repair.kind}`) }, // owr-b-22a (B3): the kind, out of the band
                 { label: t('intake.serial'), value: repair.garment.serial ?? '—' },
-                { label: t('intake.garment'), value: [repair.garment.style ? `${repair.garment.style.code} · ${repair.garment.style.name}` : null, repair.garment.colourway?.name, repair.garment.size].filter(Boolean).join(' · ') || t('intake.unknownStyle') },
+                { label: t('intake.garment'), value: [repair.garment.style ? `${repair.garment.style.code} · ${repair.garment.style.name}` : null, repair.garment.colourway?.name, sized(repair.garment.size)].filter(Boolean).join(' · ') || t('intake.unknownStyle') },
                 { label: t('intake.made'), value: found ? t('newRepair.garmentFacts', { day: dayWords(found.madeOn), workOrder: found.workOrderNumber ?? '—', batch: found.batchNumber ?? '—' }) : repair.garment.hidden ? t(`intake.hidden.${repair.garment.hidden}`) : t('intake.notOurs') }, // FR-1
                 { label: t('intake.received'), value: repair.receivedAt ? <InstantText value={repair.receivedAt} /> : t('stage.AWAITING_GOODS') },
                 { label: t('intake.ddt'), value: repair.inboundDdt ? t('intake.ddtValue', { number: repair.inboundDdt.number, date: repair.inboundDdt.date ? dayWords(repair.inboundDdt.date) : '—' }) : repair.receivedAt ? t('intake.noDdt') : '—' },

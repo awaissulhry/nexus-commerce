@@ -16,6 +16,7 @@ import type { KeptDocument, ReceiptAnswer } from '../../api'
 import { issuedByText, itemName, RECEIPT_TONE, type Problem } from '../../model'
 import '../../ppe.css'
 import { NoPpeAccess, PPE_NAMESPACES, problemText, useDay, useWhen, useWords } from '../../view/parts'
+import { sized } from '../../../../../lib/size'
 
 /** SCR-211-receipt — the receipt window's view model (one or several receipts, one at a time). */
 export interface ReceiptTabModel {
@@ -204,7 +205,7 @@ function Receipt({ model, actions }: { model: ReceiptTabModel; actions?: Receipt
               stackOnPhone
               rows={receipt.lines.map((line) => ({
                 id: line.id,
-                cells: [`${line.item.code} · ${itemName(line.item, locale)}`, line.size ?? t('issues.oneSize'), String(line.quantity), t(`reason.${line.reason}`), line.voided ? `${t('issues.voidedOn', { date: day(line.voided.at) })}: ${line.voided.reason ?? '—'}` : '—'],
+                cells: [`${line.item.code} · ${itemName(line.item, locale)}`, sized(line.size) ?? t('issues.oneSize'), String(line.quantity), t(`reason.${line.reason}`), line.voided ? `${t('issues.voidedOn', { date: day(line.voided.at) })}: ${line.voided.reason ?? '—'}` : '—'],
               }))}
             />
           </div>

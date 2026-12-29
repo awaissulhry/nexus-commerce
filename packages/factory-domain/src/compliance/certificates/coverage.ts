@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * What a certificate covers (QHS-103, PRD-281, PRD-288; Reg. (EU) 2016/425 Annex V 6.2(c)): one style, in some of its
@@ -45,7 +46,7 @@ export function coverageProblems(input: CoverageInput, style: CoveredStyle | nul
       if (!style.colourwayIds.includes(value)) problems.push({ path: `colourwayIds/${index}`, message: 'Not a colourway of the style.' })
     })
     sizes.forEach((value, index) => {
-      if (!style.sizes.includes(value)) problems.push({ path: `sizes/${index}`, message: `Size ${value} is not in the style's size range (${style.sizes.join(', ') || 'none'}).` })
+      if (!style.sizes.includes(value)) problems.push({ path: `sizes/${index}`, message: `Size ${value} is not in the style's size range (${sizeShown(style.sizes.join(', ')) || 'none'}).` })
     })
   }
   return problems

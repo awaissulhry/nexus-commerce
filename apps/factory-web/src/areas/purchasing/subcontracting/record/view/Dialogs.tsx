@@ -13,6 +13,7 @@ import { dateLocale, gridCopy } from './OperationsTab'
 import { DialogProblem, useSay } from './parts'
 import { ReceiveDialog } from './ReceiveDialog'
 import { SendKitDialog } from './SendKitDialog'
+import { sized } from '../../../../../lib/size'
 
 export interface DialogProps {
   order: SubcontractOrder
@@ -210,7 +211,7 @@ function SizesDialog({ order, model, actions, dialog }: DialogProps & { dialog: 
       ) : (
         <>
           <SizeGridEditor colours={colours} sizes={sizes} value={draft.value} onChange={(value) => actions?.onDialog?.({ kind: 'sizes', draft: { ...draft, value } })} locale={dateLocale(locale)} copy={gridCopy(t)} caption={t('sizes.caption')} />
-          <p className="fw-by-hint">{t('sizes.max', { cells: cells.map((cell) => `${cell.colourway} ${cell.size} ≤ ${cell.quantity}`).join(' · ') })}</p>
+          <p className="fw-by-hint">{t('sizes.max', { cells: cells.map((cell) => `${cell.colourway} ${sized(cell.size)} ≤ ${cell.quantity}`).join(' · ') })}</p>
         </>
       )}
     </Frame>

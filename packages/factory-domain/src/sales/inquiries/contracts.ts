@@ -42,7 +42,7 @@ export const mailParams = input({ inboundEmailId: id() })
 
 /** Pieces per size code: { "50": 5, "52": 10 } (at most 60 sizes, 1 to 100 000 each). */
 export const sizesBody = z
-  .record(z.string().regex(SIZE_CODE, 'A size code: letters, digits, space . / + - (up to 20).'), z.number().int().min(1).max(INQUIRY_LIMITS.sizePieces))
+  .record(z.string().regex(SIZE_CODE, 'A size code: letters, digits, space . _ / + - (up to 20).'), z.number().int().min(1).max(INQUIRY_LIMITS.sizePieces))
   .refine((sizes) => Object.keys(sizes).length <= INQUIRY_LIMITS.sizes, { message: `At most ${INQUIRY_LIMITS.sizes} sizes.` })
 
 /** One thing asked: a style (in a colourway, or a colour in words) or words; the pieces by size, or in all. */

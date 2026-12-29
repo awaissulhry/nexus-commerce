@@ -1,5 +1,6 @@
 import type { WorkOrder, WorkOrderWip } from '../../_shared/api'
 import { percentOf } from '../../_shared/model'
+import { sized } from '../../../../lib/size'
 
 /**
  * F-PR-06 — Operations & WIP without a screen (06-tree A.4 Tab 4, O-WO-ops): ONE operation table — the By operation / By size
@@ -75,7 +76,7 @@ export function operationRows(workOrder: Pick<WorkOrder, 'spec' | 'pieces'>, wip
     progress: percentOf(op.good, workOrder.pieces),
     sizes: wip.cells.flatMap((cell) => {
       const at = op.cells.find((entry) => entry.workOrderSizeId === cell.workOrderSizeId)
-      return at ? [{ id: cell.workOrderSizeId, cell: `${cell.colourwayCode} ${cell.size}`, quantity: cell.quantity, good: at.good, waiting: at.waiting, scrap: at.scrap, rework: at.rework }] : []
+      return at ? [{ id: cell.workOrderSizeId, cell: `${cell.colourwayCode} ${sized(cell.size)}`, quantity: cell.quantity, good: at.good, waiting: at.waiting, scrap: at.scrap, rework: at.rework }] : []
     }),
   }))
 }

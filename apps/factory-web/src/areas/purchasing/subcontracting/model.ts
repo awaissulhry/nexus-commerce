@@ -6,6 +6,7 @@ import { rightRef } from '../../../lib/i18n/rights'
 // N33: the filter bars of the page's three grids.
 import { SUBCONTRACT_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
+import { sized } from '../../../lib/size'
 
 /**
  * Purchasing › Subcontract orders (SCR-128 list + record, SCR-129 stock at the subcontractors; design
@@ -343,4 +344,4 @@ export function sizeRun(sizes: readonly OperationSize[]): { colours: { key: stri
 }
 
 /** "BLK 50 ×1 · BLK 52 ×2" for a short line (a list cell, a dialog's summary). */
-export const sizesLine = (sizes: readonly OperationSize[]): string => sizes.map((size) => `${size.colourway} ${size.size} ×${size.pieces}`).join(' · ')
+export const sizesLine = (sizes: readonly OperationSize[]): string => sizes.map((size) => `${size.colourway} ${sized(size.size)} ×${size.pieces}`).join(' · ')

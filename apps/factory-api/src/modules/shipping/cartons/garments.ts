@@ -11,6 +11,7 @@ import { assertMay, shippingContextOf, type ShippingContext } from '../access'
 import { passStoredUnreleased } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { holdInForce, type BenchLine } from './store'
+import { skusMeant } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * The packing bench's shared steps (B-W2b-384): who may work on a shipment, a refusal in words with its code, the hold
@@ -107,7 +108,7 @@ async function pieceOf(tx: CommandTx, code: string, cellId: string | null, lines
       workOrderId: serial.workOrderSize.workOrderId,
     }
   }
-  const variant = await tx.variant.findFirst({ where: { OR: [{ sku: { in: codes } }, { gtin: { in: codes } }] }, select: { size: true, colourway: { select: { id: true, code: true, style: { select: { id: true, code: true } } } } } })
+  const variant = await tx.variant.findFirst({ where: { OR: [{ sku: { in: codes.flatMap(skusMeant) } }, { gtin: { in: codes } }] }, select: { size: true, colourway: { select: { id: true, code: true, style: { select: { id: true, code: true } } } } } })
   if (variant) {
     return { kind: 'SKU', code: code.trim(), styleId: variant.colourway.style.id, styleCode: variant.colourway.style.code, colourwayId: variant.colourway.id, colourwayCode: variant.colourway.code, size: variant.size }
   }

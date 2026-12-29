@@ -6,6 +6,7 @@ import type { InquiriesCan, Loaded, Notice, Phrase } from './model'
 import type { AcceptMapBody, CatalogueCustomLine, StyleOption } from './api'
 import { newLineKey, parseSizes } from './model'
 import type { StyleRead } from './view/LinesEditor'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 // ---- end F-CP-157
 
 /**
@@ -173,7 +174,7 @@ export function mapBodyOf(record: CatalogueRecord, draft: AcceptDraft, can: Pick
       if (!one.styleId || !one.colourwayId) return []
       const sizes = parseSizes(one.sizesText) ?? {}
       const price = draft.as === 'ORDER' && can.price ? typedPrice(one.price) : null
-      return [{ styleId: one.styleId, colourwayId: one.colourwayId, ...(Object.keys(sizes).length > 0 ? { sizes: Object.entries(sizes).map(([size, quantity]) => ({ size, quantity })) } : {}), ...(price ? { unitPrice: price } : {}) }]
+      return [{ styleId: one.styleId, colourwayId: one.colourwayId, ...(Object.keys(sizes).length > 0 ? { sizes: Object.entries(sizes).map(([size, quantity]) => ({ size: sizeKept(size), quantity })) } : {}), ...(price ? { unitPrice: price } : {}) }]
     })
     return into.length > 0 ? [{ lineId: line.id, into }] : []
   })

@@ -76,6 +76,7 @@ import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-
 import { workDepartmentsOf } from './departments'
 import { onItsDay, sitesToday, type GroupToday } from '../../../core/today'
 import { siteZone } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The office's work orders (B-W1-38; MES-001, MES-002, MES-007, MES-305; A2 SCR-069, SCR-070): the list, the record,
@@ -934,10 +935,10 @@ export async function createSampleWorkOrder(
   body.cells.forEach((cell, index) => {
     const at = `body/cells/${index}`
     if (!colourways.has(cell.colourwayId)) problems.push({ path: `${at}/colourwayId`, message: `Not a colourway of style ${style.code}.` })
-    if (!style.sizes.includes(cell.size)) problems.push({ path: `${at}/size`, message: `Size ${cell.size} is not in the style's size range.` })
+    if (!style.sizes.includes(cell.size)) problems.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} is not in the style's size range.` })
     if (!Number.isSafeInteger(cell.quantity) || cell.quantity < 1 || cell.quantity > MAX_CELL_PIECES) problems.push({ path: `${at}/quantity`, message: `Expected whole pieces from 1 to ${MAX_CELL_PIECES}.` })
     const key = `${cell.colourwayId}\u0000${cell.size}`
-    if (seen.has(key)) problems.push({ path: at, message: `Size ${cell.size} of this colourway is named twice: one cell per colourway and size.` })
+    if (seen.has(key)) problems.push({ path: at, message: `Size ${sizeShown(cell.size)} of this colourway is named twice: one cell per colourway and size.` })
     seen.add(key)
   })
   if (body.cells.length === 0 || body.cells.length > MAX_CELLS) problems.push({ path: 'body/cells', message: `Name 1 to ${MAX_CELLS} cells.` })

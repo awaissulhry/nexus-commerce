@@ -24,6 +24,7 @@ import { ORDERS_NAMESPACE } from '../../../cutting/orders/model'
 import { BundlesSection } from '../../bundles/view/BundlesSection'
 import { cutCellsOf, cutCellsTotal, partPhrases, type CutCellRow } from '../model'
 import { CutOrdersCard, LotYieldCard, RecutsCard } from './CutParts'
+import { sized } from '../../../../../lib/size'
 // ---- end F-PR-06
 
 /**
@@ -101,7 +102,7 @@ function CellsCard({ rows }: { rows: readonly CutCellRow[] }) {
               cells: [
                 <span key="c" className="fw-pr-cell">
                   <span>
-                    {row.colourwayCode} {row.size}
+                    {row.colourwayCode} {sized(row.size)}
                   </span>
                   {row.parts.length > 0 && <span className="nds-summary-sub">{row.parts.map((part) => partPhrases(part).map((words) => t(words.key, words.params)).join(', ')).join(' · ')}</span>}
                 </span>,

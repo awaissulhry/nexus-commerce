@@ -4,7 +4,6 @@ import { useMemo, useRef, type MouseEvent } from 'react'
 import { Archive, ArchiveRestore, BarChart3, Plus } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
 import { Button, Pill, SegmentedControl, Select } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
@@ -21,6 +20,7 @@ import { curvesShown, movableCurves, scalesOf, type CurveStatusFilter } from '..
 import { CurveDialog, type CurveDialogActions, type CurveDialogModel } from './CurveDialog'
 import '../../../quotes/record/lines-depth/depth.css'
 import '../../../quotes/quotes.css'
+import { sizeColumns } from '../../../../../lib/size-columns'
 
 export interface CurvesModel {
   curves: { status: 'loading' } | { status: 'ready'; value: SizeCurve[] } | { status: 'error'; problem: string }

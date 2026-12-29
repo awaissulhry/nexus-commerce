@@ -9,6 +9,7 @@ import { Modal } from '../../../../lib/i18n/ds-parts'
 import { brokenRules, quoteHeld, ruleWords, type MtmCan } from '../model'
 import { MtmMessages, NoticeLine, useSubmitKey, useWords } from '../parts'
 import type { QuoteDialogActions, QuoteDialogModel } from '../view-model'
+import { sized } from '../../../../lib/size'
 
 /**
  * Use in a new quote (design mtm.grid#2 row verb, the Orders tab's empty state): a made-to-measure unit of a style flagged made
@@ -75,7 +76,7 @@ function Dialog({ model, can, companyId, actions }: { model: QuoteDialogModel; c
           </Select>
         </Field>
         <Field label={t('quote.baseSize')} htmlFor={ids.base} hint={suggested ? t(model.check?.baseSize.how === 'INSIDE' ? 'new.suggestedInside' : 'new.suggestedNearest', { size: suggested }) : t('quote.baseSizeHint')}>
-          <Input id={ids.base} size="sm" value={model.draft.baseSize} placeholder={suggested ?? ''} onChange={(event) => actions?.onDraft?.({ baseSize: event.target.value })} />
+          <Input id={ids.base} size="sm" value={sized(model.draft.baseSize)} placeholder={sized(suggested) ?? ''} onChange={(event) => actions?.onDraft?.({ baseSize: event.target.value })} />
         </Field>
         {model.checking && (
           <p className="fw-mtm-hint" role="status">

@@ -3,6 +3,7 @@ import type { FrameAction } from '../../frame/view/FloorFrameView'
 import { CUT_OVERRIDE_REASONS, CUT_WARNING_KINDS, measuredThicknessProblem, thicknessCheck, type CutOverrideReasonCode, type CutWarningKind } from '@nexus/factory-domain/production/cutting/checks'
 import { minimumRemnantIn } from '@nexus/factory-domain/inventory/remnants/rules'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
+import { sized } from '../../../lib/size'
 
 /**
  * SCR-094 Hide check & cut log (design floor.hidecut; MES-051, MES-056, MES-058, SCM-194, SCM-253), the rules without a
@@ -75,7 +76,7 @@ export interface CutCell {
 /** "52", or "NERO 52" when the work order cuts this leather for more than one colourway. */
 export function cellLabelOf(cell: Pick<CutCell, 'colourwayCode' | 'size'>, cells: readonly Pick<CutCell, 'colourwayCode'>[]): string {
   const colours = new Set(cells.map((entry) => entry.colourwayCode))
-  return colours.size > 1 ? `${cell.colourwayCode} ${cell.size}` : cell.size
+  return colours.size > 1 ? `${cell.colourwayCode} ${sized(cell.size)}` : cell.size
 }
 
 /** The draft's lines in the cells' order: "52 × 2 · 54 × 1", and the cut's body lines. */

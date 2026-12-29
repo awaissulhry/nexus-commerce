@@ -16,6 +16,7 @@ import type { WorkOrderRecordActions, WorkOrderRecordModel } from '../../record/
 import { bundlesOnHold, DAILY_NAMESPACE, splitHeld } from '../../daily/model'
 import { say } from '../../daily/view/DailyParts'
 import { SHIFT_NAMESPACE } from '../../every-shift/model'
+import { sized } from '../../../../../lib/size'
 
 /**
  * SCR-071 — the Bundles section of the work order's Cutting & bundles tab (F-PR-06: Cutting and Bundles are one tab; design
@@ -62,7 +63,7 @@ function BundleList({ workOrder, data, model, actions }: { workOrder: WorkOrder;
       row ? (
         <span className="fw-pr-cell">
           <span>
-            {row.colourwayCode} {row.size}
+            {row.colourwayCode} {sized(row.size)}
           </span>
           <span className="fw-pr-cell-sub">{row.part ? t('bundles.part', { part: row.part }) : t('bundles.whole')}</span>
         </span>
@@ -193,7 +194,7 @@ function BundleDetail({ data, workOrder, model, actions }: { data: WorkOrderBund
       open
       onClose={() => actions?.onOpenBundle?.(null)}
       title={t('bundles.detailTitle', { code: bundle.code })}
-      subtitle={`${bundle.colourwayCode} ${bundle.size}${bundle.part ? ` · ${bundle.part}` : ''} · ${t('bundles.pieces', { count: bundle.quantity })}`}
+      subtitle={`${bundle.colourwayCode} ${sized(bundle.size)}${bundle.part ? ` · ${bundle.part}` : ''} · ${t('bundles.pieces', { count: bundle.quantity })}`}
       size="lg"
       footer={
         <>

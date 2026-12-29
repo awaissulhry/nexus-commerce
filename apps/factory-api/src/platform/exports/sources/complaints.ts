@@ -5,6 +5,7 @@ import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, COMPLAINT_VIEWS, type Compl
 import { COMPLAINT_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { listComplaints, type ListQuery } from '../../../modules/quality/complaints/list'
 import { barTermWith, defineExportSource } from '../source'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Quality › Complaints (`/quality/complaints`, the cmp-grid): the export of the list as the screen shows it. The address is
@@ -58,7 +59,7 @@ export const complaints = defineExportSource<Query, Row>({
     order: { value: (row) => (row.order || row.shipment ? [row.order?.number, row.shipment?.number ?? row.return?.number].filter(Boolean).join(' · ') : (row.return?.number ?? null)) },
     garment: {
       value: (row, words) => {
-        const style = row.style ? `${row.style.code}${row.size ? ` · ${row.size}` : ''}` : row.size
+        const style = row.style ? `${row.style.code}${row.size ? ` · ${sizeShown(row.size)}` : ''}` : row.size
         const garment = row.serial ? fill(words('garment.serial'), { serial: row.serial }) : row.batchNumber ? fill(words('garment.batch'), { batch: row.batchNumber }) : null
         return [style, garment].filter(Boolean).join(' · ') || null
       },

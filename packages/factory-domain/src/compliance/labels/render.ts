@@ -23,6 +23,7 @@ import {
   type LabelTemplateStatus,
   type LayoutPreset,
 } from './rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The garment label of one cell, rendered (B-W1-19; PRD-331; design 02 `lb-builder`: "every auto value shows where it
@@ -319,7 +320,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
   const blocks: RenderedBlock[] = []
   const styleRecord = { recordType: 'Style', recordId: style.id }
   const textHeight = (lines: number) => lines * preset.line
-  const cell = values.colourway && values.size ? `${values.colourway.code} ${values.size.code}` : 'this cell'
+  const cell = values.colourway && values.size ? `${values.colourway.code} ${sizeShown(values.size.code)}` : 'this cell'
 
   const covered = values.certificate?.outcome === 'covered' ? values.certificate.certificate : null
   const styleClass = classification.ppeClass ?? classification.partClass
@@ -403,7 +404,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
         }
         add(
           size
-            ? { value: size.code, lines: wrap(size.label ?? size.code), graphic: null, placeholder: false, source: { kind: 'SIZE_SCALE', words: `From size scale ${size.scaleCode}: size ${size.code}.`, recordType: 'SizeScale', recordId: size.scaleId }, height: 0 }
+            ? { value: size.code, lines: wrap(size.label ?? size.code), graphic: null, placeholder: false, source: { kind: 'SIZE_SCALE', words: `From size scale ${size.scaleCode}: size ${sizeShown(size.code)}.`, recordType: 'SizeScale', recordId: size.scaleId }, height: 0 }
             : { value: null, lines: wrap('--'), graphic: null, placeholder: true, source: { kind: 'SAMPLE', words: 'The size of the garment fills it at print.', recordType: null, recordId: null }, height: 0 },
         )
         break
@@ -434,15 +435,15 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
         const text = size ? bodyMeasuresText(size.bodyMeasures) : null
         const open = openMeasures(size?.bodyMeasures ?? null)
         if (size && classification.isPpe && size.waitsForALook) {
-          problems.push({ path: 'bodyMeasuresToCheck', message: `The body measures of size ${size.code} in size scale ${size.scaleCode} are the usual ones for men, and nobody of the maker said yet that they are right: the label waits (EN ISO 13688 size designation).` })
+          problems.push({ path: 'bodyMeasuresToCheck', message: `The body measures of size ${sizeShown(size.code)} in size scale ${size.scaleCode} are the usual ones for men, and nobody of the maker said yet that they are right: the label waits (EN ISO 13688 size designation).` })
         }
         if (size && classification.isPpe && !hasWholeRange(size.bodyMeasures)) {
           problems.push({
             path: 'bodyMeasures',
             message:
               open.length > 0
-                ? `Size ${size.code} in size scale ${size.scaleCode} gives one end only: ${open.map(({ point, missing }) => `${point} has no ${missing === 'min' ? 'smallest' : 'largest'} value`).join(', ')}. The PPE label shows from which body measure to which the size is for (EN ISO 13688 size designation).`
-                : `Size ${size.code} has no body measures in size scale ${size.scaleCode}: the PPE label shows the body measures the size is for (EN ISO 13688 size designation).`,
+                ? `Size ${sizeShown(size.code)} in size scale ${size.scaleCode} gives one end only: ${open.map(({ point, missing }) => `${point} has no ${missing === 'min' ? 'smallest' : 'largest'} value`).join(', ')}. The PPE label shows from which body measure to which the size is for (EN ISO 13688 size designation).`
+                : `Size ${sizeShown(size.code)} has no body measures in size scale ${size.scaleCode}: the PPE label shows the body measures the size is for (EN ISO 13688 size designation).`,
           })
         }
         add({
@@ -450,7 +451,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
           lines: text ? wrap(text) : [],
           graphic: null,
           placeholder: size === null,
-          source: size ? { kind: 'SIZE_SCALE', words: `From size scale ${size.scaleCode}: the body measures of size ${size.code}.`, recordType: 'SizeScale', recordId: size.scaleId } : { kind: 'SAMPLE', words: 'The size of the garment fills it at print.', recordType: null, recordId: null },
+          source: size ? { kind: 'SIZE_SCALE', words: `From size scale ${size.scaleCode}: the body measures of size ${sizeShown(size.code)}.`, recordType: 'SizeScale', recordId: size.scaleId } : { kind: 'SAMPLE', words: 'The size of the garment fills it at print.', recordType: null, recordId: null },
           height: 0,
         })
         break
@@ -704,7 +705,7 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
     problems.push({ path: 'styleId', message: `Label ${template.code} r${template.revision} is another style's label, not style ${values.style.code}'s.` })
   }
   if (values.certificate?.outcome === 'refused') {
-    const cell = values.colourway && values.size ? `${values.colourway.code} ${values.size.code}` : 'this cell'
+    const cell = values.colourway && values.size ? `${values.colourway.code} ${sizeShown(values.size.code)}` : 'this cell'
     problems.push({
       path: 'certificate',
       message: values.certificate.held ? `The garment label of ${cell} of style ${values.style.code} is not printed yet: ${values.certificate.reasons.join(' ')}` : `No valid certificate covers ${cell} of style ${values.style.code} on ${values.certificate.date}: its garment label is not printed (Reg. (EU) 2016/425 art. 17). ${values.certificate.reasons.join(' ')}`.trim(),

@@ -12,6 +12,7 @@ import type { StyleView } from '../../api'
 import { complianceAfterRelease, draftOf, issueHash, issueTab, issueWords, nextRevisionNumber, releaseHeld, releasedOf, revisionInView } from '../../model'
 import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 import { Swatch } from './VariantsTab'
+import { sized } from '../../../../../lib/size'
 
 const COLOURWAY_CODE = /^[A-Z0-9](?:[A-Z0-9._]{0,10}[A-Z0-9])?$/
 
@@ -341,7 +342,7 @@ function GenerateDialog({ style, model, actions, onClose }: { style: StyleView; 
         <ul className="fw-st-list">
           {missing.map((row) => (
             <li key={row.code}>
-              <b>{row.code}</b> — {row.sizes.join(', ')}
+              <b>{row.code}</b> — {sized(row.sizes.join(', '))}
             </li>
           ))}
         </ul>

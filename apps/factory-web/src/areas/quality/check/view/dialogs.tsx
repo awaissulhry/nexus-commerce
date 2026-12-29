@@ -10,6 +10,7 @@ import { basketNameOf } from '../../../../lib/production/basket-name'
 import { backMoves, backStepsOf, CHECK_NS, faulted, onePerOrder, pointsOf } from '../model'
 import { usePointWords } from './CheckPane'
 import type { OnAction, QualityCheckModel } from './model'
+import { sized } from '../../../../lib/size'
 
 /**
  * "Not good…" on a group: which piece (when several are chosen) and which point. A small point may then pass with a few words, written in
@@ -54,7 +55,7 @@ export function NotGoodDialog({ model, onAction }: { readonly model: QualityChec
             <fieldset>
               <legend>{t('whichPiece')}</legend>
               {rows.map((member) => (
-                <Radio key={member.bundleId} name="fw-qc-piece" label={`${basketNameOf(member.code)} · ${member.size}`} checked={state.bundleId === member.bundleId} onChange={() => onAction({ type: 'notGood', state: { ...state, bundleId: member.bundleId } })} />
+                <Radio key={member.bundleId} name="fw-qc-piece" label={`${basketNameOf(member.code)} · ${sized(member.size)}`} checked={state.bundleId === member.bundleId} onChange={() => onAction({ type: 'notGood', state: { ...state, bundleId: member.bundleId } })} />
               ))}
             </fieldset>
           ) : null}

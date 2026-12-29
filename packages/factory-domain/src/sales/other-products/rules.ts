@@ -3,6 +3,8 @@ import type { PPE_CATEGORIES, PRODUCT_TYPES } from '../../product/styles/rules'
 import type { Words } from '../change-requests/rules'
 import { SIZE_WORDS_MAX } from './custom-size'
 import { lineNameIn } from './size-not-named'
+import { sizeShown } from '../../product/sizes/shown'
+import { sizeRead } from '../../product/sizes/read'
 
 /**
  * s2-lines-tabs (session 2 PR 3, the Owner's plan of 2026-12-17: D3, D7, N13) — an "Other" row at Confirm, the pure rules:
@@ -183,11 +185,16 @@ export function sizeOnLine(asked: string | null, facts: SizeFacts): SizeOnLine |
   const sizes = [...facts.range, ...facts.scale.filter((size) => !facts.range.includes(size))]
   if (sizes.length === 0) return null
   const typed = asked?.trim() ?? ''
-  const exact = sizes.find((size) => same(size, typed))
+  // As the pages say it ("39-42" of 39_42, "S/M" of S_M) comes before its parts: an "S/M" is never made as an S.
+  const exact = sizes.find((size) => same(size, typed)) ?? sizeRead(typed, sizes) ?? undefined
   if (exact !== undefined) return { size: exact, words: null }
   const guessed = facts.baseSize !== null && sizes.includes(facts.baseSize) ? 'BASE' : 'FIRST'
   const base = guessed === 'BASE' ? facts.baseSize! : sizes[0]!
   if (typed === '') return { size: base, words: null }
+  for (const part of typed.split(/[\s,;:()+]+/).filter(Boolean)) {
+    const found = sizeRead(part, sizes)
+    if (found !== null) return { size: found, words: typed }
+  }
   const parts = typed.split(/[\s,;:/()+]+/).filter(Boolean)
   for (const part of parts) {
     const found = sizes.find((size) => same(size, part))
@@ -223,8 +230,8 @@ export function sizesOnLine(asked: readonly { readonly size: string; readonly qu
 }
 
 export const sizeInWordsWarning = (line: string, words: string, size: string): Words => ({
-  it: `${lineNameIn(line, 'it')}: la taglia “${words}” non è nella scala del prodotto. La riga si fa come taglia ${size} e tiene le parole “${words}”.`,
-  en: `${line}: the size “${words}” is not in the product’s scale. The line is made as size ${size} and keeps the words “${words}”.`,
+  it: `${lineNameIn(line, 'it')}: la taglia “${words}” non è nella scala del prodotto. La riga si fa come taglia ${sizeShown(size, 'it')} e tiene le parole “${words}”.`,
+  en: `${line}: the size “${words}” is not in the product’s scale. The line is made as size ${sizeShown(size)} and keeps the words “${words}”.`,
 })
 
 /** The words of what the Confirm cannot do with an Other row for this person, or at all. */

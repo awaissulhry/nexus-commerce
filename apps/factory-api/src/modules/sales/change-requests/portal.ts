@@ -108,6 +108,7 @@ import {
   type Reader, // B-SA-046
   type RequestRow,
 } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The customer's side (B-W2b-183; SAL-077, SAL-078; design portal.customer.orders "Ask for a change", "Ask to cancel"): a
@@ -634,7 +635,7 @@ export function askMessageText(kind: OrderRequestKind, cells: readonly AskedCell
   if (kind === 'CANCEL' && cells.length === 0) parts.push(it ? "l'intero ordine" : 'the whole order')
   for (const [lineId, own] of lines) {
     const sized = own.filter((cell) => cell.size !== null && (kind === 'CHANGE' ? cell.quantity !== cell.quantityBefore : kind === 'SPLIT_SHIPMENT'))
-    const what = sized.map((cell) => (kind === 'CHANGE' ? `${cell.size} ${cell.quantityBefore} → ${cell.quantity}` : `${cell.size} ${cell.quantity}`))
+    const what = sized.map((cell) => (kind === 'CHANGE' ? `${sizeShown(cell.size)} ${cell.quantityBefore} → ${cell.quantity}` : `${sizeShown(cell.size)} ${cell.quantity}`))
     const coloured = own.some((cell) => (cell.colourwayId ?? null) !== null)
     // s2-lines-tabs: the line as a whole — its note, its material, where it goes (the order's conversation is the customer's own).
     const asked = lineFieldAsksOf(own).flatMap((ask) => [

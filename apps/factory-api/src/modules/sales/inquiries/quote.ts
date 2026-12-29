@@ -19,6 +19,7 @@ import { emitClosed, lockForChange, viewInCommand, writeInquiry } from './inquir
 import { databaseRefusal, dayOrNull, factsOf, INQUIRY_COLUMNS, LINE_COLUMNS, may, officeInquiry, officeOf, refuse } from './store'
 import type { Reader } from './store' // B-PT-013
 import { price, techPackOf } from './views'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * The quote an inquiry becomes, and the inquiry a quote or an order came from (B-W2b-295; SAL-032 "make a quote from it, and
@@ -84,7 +85,7 @@ export async function quoteInquiry(caller: CommandCaller, inquiryId: string, bod
           note: null,
           unitPrice: '0',
           listUnitPrice: '0',
-          sizes: Object.entries(line.sizes).map(([size, quantity]) => ({ size, quantity, unitPrice: null })),
+          sizes: Object.entries(line.sizes).map(([size, quantity]) => ({ size: sizeKept(size), quantity, unitPrice: null })),
         })),
       },
       // B-TH-009 (L2-G01): the customer's own reference carries to the quote unless the office types another.

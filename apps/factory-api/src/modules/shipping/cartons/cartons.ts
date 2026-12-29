@@ -13,6 +13,7 @@ import { removeParcelInCommand } from '../packing/packing'
 import { printMarks } from './marks'
 import { benchView, cartonLinesOf, cartonParcelsOf, defaultCartonFor, draftLabelsDue, pdfPrintedBoxes, readBench, renumberCartons, scannedOf, settleBaskets } from './store'
 import { hasBoxTypes } from './typed-sizes'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The packing bench's cartons (B-W2b-384; LOG-007, LOG-010, LOG-013, LOG-008; design floor.pack "Scan into the carton",
@@ -155,7 +156,7 @@ export async function closeCarton(callers: { caller: CommandCaller; system: (ten
       if (garments === 0) refused(cartonRefusal('EMPTY_CARTON', { seq: parcel.seq }))
       const unscanned = inCarton.filter((line) => scannedOf(bench, line.id) < line.quantity)
       if (unscanned.length > 0) {
-        const what = unscanned.map((line) => `${line.quantity - scannedOf(bench, line.id)} × ${line.workOrderSize.workOrder.style.code} ${line.workOrderSize.colourway.code} ${line.size}`).join(', ')
+        const what = unscanned.map((line) => `${line.quantity - scannedOf(bench, line.id)} × ${sizeShown(line.workOrderSize.workOrder.style.code)} ${sizeShown(line.workOrderSize.colourway.code)} ${sizeShown(line.size)}`).join(', ')
         refused({ code: 'NOT_SCANNED', message: `Carton ${parcel.seq} holds garments not scanned (${what}): scan them, or take them out of the carton.` })
       }
 

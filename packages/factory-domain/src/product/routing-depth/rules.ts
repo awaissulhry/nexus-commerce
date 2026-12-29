@@ -6,6 +6,7 @@ import { STAGE_WORDS, type Frequency, type PlanStage } from '../../quality/plans
 import { frequencyText, RECORD_KIND_WORDS, recordKindOf, type RecordKind } from '../../quality/triggers/rules'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { decimalText } from '../units/units'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * A routing in depth (B-W2b-225; features PRD-118, PRD-119, PRD-124, PRD-128; design products.operations › Machine &
@@ -167,7 +168,7 @@ export function planVariants(input: StepVariants, style: { readonly sizes: reado
   once(input.sizes, 'sizes', 'Size')
   once(input.colourwayIds, 'colourwayIds', 'Colourway')
   input.sizes.forEach((size, index) => {
-    if (!style.sizes.includes(size)) issues.push({ path: `sizes/${index}`, message: `Size ${size} is not in the style's range (${style.sizes.join(', ')}).` })
+    if (!style.sizes.includes(size)) issues.push({ path: `sizes/${index}`, message: `Size ${sizeShown(size)} is not in the style's range (${sizeShown(style.sizes.join(', '))}).` })
   })
   input.colourwayIds.forEach((colourwayId, index) => {
     if (!style.colourwayIds.includes(colourwayId)) issues.push({ path: `colourwayIds/${index}`, message: 'Not a colourway of this style.' })

@@ -1,6 +1,7 @@
 import { Decimal } from 'decimal.js'
 import type { Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * Points of measure and the measurement spec (B-W2b-224; PRD-062, PRD-063, PRD-069; design products.sizes "Points of
@@ -315,9 +316,9 @@ export function planCells(
     if (!point) problems.push(issue(`${at}/pointOfMeasureId`, 'No such point of measure.'))
     else if (point.kind !== 'GARMENT') problems.push(issue(`${at}/pointOfMeasureId`, `${point.code} is a body point: a measurement spec measures the garment (body measures stay on the size scale).`))
     else if (!inSpec.has(point.id) && point.status !== 'ACTIVE') problems.push(issue(`${at}/pointOfMeasureId`, `${point.code} is archived: it is not added to a spec.`))
-    if (!context.sizes.includes(size)) problems.push(issue(`${at}/size`, `Not a size of the style's range: ${cell.size} (${context.sizes.join(', ')}).`))
+    if (!context.sizes.includes(size)) problems.push(issue(`${at}/size`, `Not a size of the style's range: ${sizeShown(cell.size)} (${sizeShown(context.sizes.join(', '))}).`))
     const id = key(cell.pointOfMeasureId, size)
-    if (seen.has(id)) problems.push(issue(`${at}/size`, `${point?.code ?? 'This point'} of size ${size} is given twice.`))
+    if (seen.has(id)) problems.push(issue(`${at}/size`, `${point?.code ?? 'This point'} of size ${sizeShown(size)} is given twice.`))
     seen.add(id)
     if (problems.length > before || !point) return
     const current = existing.get(id) ?? null
@@ -389,7 +390,7 @@ export function approvalProblems(values: readonly Pick<SpecValue, 'pointOfMeasur
     values.filter((value) => context.sizes.includes(value.size)),
     context.sizes,
   )
-  for (const gap of gaps) problems.push(issue(`points/${gap.pointOfMeasureId}`, `${context.codeOf(gap.pointOfMeasureId)} has no value for ${gap.sizes.join(', ')}${gap.sizes.includes(context.baseSize) ? ' (the base size among them)' : ''}.`))
+  for (const gap of gaps) problems.push(issue(`points/${gap.pointOfMeasureId}`, `${context.codeOf(gap.pointOfMeasureId)} has no value for ${sizeShown(gap.sizes.join(', '))}${gap.sizes.includes(context.baseSize) ? ' (the base size among them)' : ''}.`))
   return problems
 }
 

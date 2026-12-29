@@ -3,6 +3,7 @@ import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { formatDate } from '../../documents/format'
 import { addDays, type QuoteVersionStatus } from '../quotes/quotes'
 import { customerPaperNumber } from '../quotes/document'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * A quote's delivery terms, its delivery schedule per line and its validity (B-W2b-294; SAL-145, SAL-151, SAL-162; design
@@ -145,8 +146,8 @@ export function planSchedule(line: ScheduleLine, input: readonly DeliveryInput[]
     const sizes = Object.entries(entry.sizes ?? {}).filter(([, pieces]) => pieces !== 0)
     if (sizes.length === 0) issues.push({ path: `${path}/sizes`, message: `The delivery of ${day} brings no pieces: give the pieces of each size it brings.` })
     for (const [size, pieces] of sizes) {
-      if (!Number.isInteger(pieces) || pieces < 1) issues.push({ path: `${path}/sizes/${size}`, message: `Size ${size}: whole pieces from 1.` })
-      else if (!have.has(size)) issues.push({ path: `${path}/sizes/${size}`, message: `Line ${line.seq} has no size ${size}.` })
+      if (!Number.isInteger(pieces) || pieces < 1) issues.push({ path: `${path}/sizes/${size}`, message: `Size ${sizeShown(size)}: whole pieces from 1.` })
+      else if (!have.has(size)) issues.push({ path: `${path}/sizes/${size}`, message: `Line ${line.seq} has no size ${sizeShown(size)}.` })
       else planned.set(size, (planned.get(size) ?? 0) + pieces)
     }
     const sizeQuantities = Object.fromEntries(sizes.filter(([, pieces]) => Number.isInteger(pieces) && pieces >= 1))
@@ -154,7 +155,7 @@ export function planSchedule(line: ScheduleLine, input: readonly DeliveryInput[]
   })
   for (const [size, pieces] of planned) {
     const most = have.get(size) ?? 0
-    if (pieces > most) issues.push({ path: `${at}`, message: `Size ${size}: the deliveries bring ${pieces} pieces, the line has ${most}.` })
+    if (pieces > most) issues.push({ path: `${at}`, message: `Size ${sizeShown(size)}: the deliveries bring ${pieces} pieces, the line has ${most}.` })
   }
   return { deliveries: [...deliveries].sort((a, b) => (a.deliveryDate < b.deliveryDate ? -1 : a.deliveryDate > b.deliveryDate ? 1 : 0)), issues }
 }
@@ -180,7 +181,7 @@ export function scheduleFitProblem(line: Pick<ScheduleLine, 'seq'>, nextSizes: r
   for (const delivery of deliveries) for (const [size, pieces] of Object.entries(delivery.sizeQuantities ?? {})) planned.set(size, (planned.get(size) ?? 0) + pieces)
   for (const [size, pieces] of planned) {
     const most = next.get(size) ?? 0
-    if (pieces > most) return `Line ${line.seq}: its delivery schedule brings ${pieces} pieces of size ${size}, the line would have ${most}. Change the schedule first (Terms & delivery), then the sizes.`
+    if (pieces > most) return `Line ${line.seq}: its delivery schedule brings ${pieces} pieces of size ${sizeShown(size)}, the line would have ${most}. Change the schedule first (Terms & delivery), then the sizes.`
   }
   return null
 }

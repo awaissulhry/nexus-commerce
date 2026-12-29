@@ -14,6 +14,7 @@ import type { Actions, Board, Expiries, Feed } from '../../api'
 import { boardAsked, marketName, TILE_KEYS, tileNumber, type StatusAddress } from '../../model'
 import { cellOfLine, cellWord, lineHead, monthLabel } from '../../view/Panels'
 import { usePrintedWhen } from '../../../../../lib/session/printed-when'
+import { sized } from '../../../../../lib/size'
 import '../../status.css'
 
 /** SCR-314 — the status board on paper or as a PDF (design tab:cs-print "for a management review; filters written at the top"). */
@@ -160,7 +161,7 @@ function Print({ model }: { model: StatusPrintModel }) {
                   cells: [
                     formatDateTime(event.at, { locale }),
                     `${t(`gate.${event.gate}`)} · ${event.subject.number ?? '—'}${event.site?.code ? ` · ${event.site.code}` : ''}`,
-                    [event.style?.code, event.colourway, event.size, event.marketCode].filter(Boolean).join(' · ') || '—',
+                    [event.style?.code, event.colourway, sized(event.size), event.marketCode].filter(Boolean).join(' · ') || '—',
                     `${event.requirement.code} · ${event.reason}`,
                     t(`feed.state.${event.state}`),
                   ],

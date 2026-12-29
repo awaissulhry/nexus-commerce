@@ -14,6 +14,7 @@ import { currencyMarkOf } from '../../record/lines-charge'
 import { cellsOf, colourNowOf, coloursOf, groupOf, kindNowOf, offeredSizesOf, onlySizeOf, sameProductAs, shapeOf, sizesTextOf, type LineAsk, type LineFacts, type LinesEntry } from '../model'
 import type { ConfirmLinesActions } from '../use-lines'
 import type { ConfirmWhy, LineWhy } from '../why'
+import { sized } from '../../../../../lib/size'
 import './confirm-lines.css'
 
 /** A line with what the window says of it beside its fields. */
@@ -226,7 +227,7 @@ function ConfirmLine({ line, model, actions }: { readonly line: ConfirmLineView;
                 <SizeGridEditor
                   layout="auto"
                   colours={[{ key: ask.id, label: colour?.by === 'ID' ? (detail?.colourways.find((own) => own.id === colour.id)?.name ?? productName) : colour?.by === 'WORDS' ? colour.words : productName, offered: [...new Set([...offered, ...Object.keys(cellsOf(entry.sizesText))])] }]}
-                  sizes={[...new Set([...offered, ...Object.keys(cellsOf(entry.sizesText))])].map((name) => ({ key: name, label: name }))}
+                  sizes={[...new Set([...offered, ...Object.keys(cellsOf(entry.sizesText))])].map((name) => ({ key: name, label: sized(name) }))}
                   value={{ [ask.id]: cellsOf(entry.sizesText) }}
                   onChange={(next) => actions?.onEntry(ask, { sizesText: sizesTextOf(next[ask.id] ?? {}) })}
                   issues={[]}

@@ -1,6 +1,7 @@
 import type { ApprovalLocale, ApprovalStatus, Words } from '../../approvals-out/kinds'
 import { PROMISE_REASON_CODES, PROMISE_REASON_WORDS, type PromiseReasonCode } from '../promise/rules'
 import { longDay, type ProposalSize, orderWordsOf, productWordsOf, referenceWordsOf, type CustomerLine } from './repromise'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * B-PR-28 (production plan §3 "Brand alone: accept or refuse a new date", plain rule "A brand's 'no' to a new date does not
@@ -47,7 +48,7 @@ const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${wo
 
 const reasonOf = (code: string, locale: ApprovalLocale): string => PROMISE_REASON_WORDS[(PROMISE_REASON_CODES as readonly string[]).includes(code) ? (code as PromiseReasonCode) : 'PLANNING'][locale]
 
-const sizeLabel = (size: string | null, locale: ApprovalLocale): string => (size === null ? (locale === 'it' ? 'Capo' : 'Garment') : locale === 'it' ? `Taglia ${size}` : `Size ${size}`)
+const sizeLabel = (size: string | null, locale: ApprovalLocale): string => (size === null ? (locale === 'it' ? 'Capo' : 'Garment') : locale === 'it' ? `Taglia ${sizeShown(size, 'it')}` : `Size ${sizeShown(size)}`)
 
 const fromTo = (entry: ProposalSize, locale: ApprovalLocale): string => `${entry.from ? `${longDay(entry.from, locale)} → ` : ''}${longDay(entry.to, locale)}`
 
@@ -114,7 +115,7 @@ export const CUSTOMER_ANSWER_WORDS: Readonly<Record<CustomerAnswer, string>> = O
 
 /** The follow-up task when the customer refuses (the office's words; their own words are on the order's thread). */
 export function refusalTaskOf(input: { readonly orderNumber: string; readonly lineSeq: number; readonly sizes: readonly ProposalSize[]; readonly answer: string | null }): { readonly title: string; readonly description: string } {
-  const dates = input.sizes.map((entry) => `${entry.size ?? 'every size'}: ${entry.to}`).join('; ')
+  const dates = input.sizes.map((entry) => `${sizeShown(entry.size) ?? 'every size'}: ${entry.to}`).join('; ')
   const words = input.answer?.trim() ? ` Their words: “${input.answer.trim().slice(0, 1500)}”.` : ''
   return {
     title: `The customer did not accept the new date: ${input.orderNumber} line ${input.lineSeq}`.slice(0, 200),

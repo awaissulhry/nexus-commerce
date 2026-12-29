@@ -14,6 +14,7 @@ import { mayWrite } from '../../product/materials/store'
 import { refused } from '../sheet-versions/refusals'
 import { costsOf, linesOf, readSheetFor, splitView, textOrNull, weightSourceOf, weightsFor, type Reader } from '../sheet-versions/store'
 import { readStyleFor } from '../store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Size weights and the cost by size (B-W2b-420; FIN-016; design products.styles › Cost "Cost by size"): a style's size mix per
@@ -101,10 +102,10 @@ export async function costBySize(caller: CommandCaller, sheetId: string) {
     const current = suggested.length === 0 ? [] : await db.sizeSurcharge.findMany({ where: { styleId: sheet.styleId, versionId: null, size: { in: suggested.map((row) => row.size) } }, select: { size: true, surchargeAmount: true, currency: true, surchargePct: true } })
     const words =
       baseCost === null
-        ? `The base size ${sheet.baseSize} misses an input: no surcharge is suggested until its cost is complete.`
+        ? `The base size ${sizeShown(sheet.baseSize)} misses an input: no surcharge is suggested until its cost is complete.`
         : suggested.length === 0
-          ? `No size after the base size ${sheet.baseSize} costs ${SURCHARGE_FROM_PCT} % or more above it: no surcharge is suggested.`
-          : `${suggested.length === 1 ? '1 size costs' : `${suggested.length} sizes cost`} ${SURCHARGE_FROM_PCT} % or more above the base size ${sheet.baseSize}: a surcharge is suggested${sheet.targetMarginPct === null ? ' (give the version a target margin to see the price surcharge that keeps it)' : ''}.`
+          ? `No size after the base size ${sizeShown(sheet.baseSize)} costs ${SURCHARGE_FROM_PCT} % or more above it: no surcharge is suggested.`
+          : `${suggested.length === 1 ? '1 size costs' : `${suggested.length} sizes cost`} ${SURCHARGE_FROM_PCT} % or more above the base size ${sizeShown(sheet.baseSize)}: a surcharge is suggested${sheet.targetMarginPct === null ? ' (give the version a target margin to see the price surcharge that keeps it)' : ''}.`
     return {
       sheet: { id: sheet.id, sheetVersion: sheet.sheetVersion, state: sheet.state, currency: sheet.currency, baseSize: sheet.baseSize, styleId: sheet.styleId },
       sizes: [...style.sizes],

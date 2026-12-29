@@ -11,6 +11,7 @@ import { cardPictureOf } from '../../baskets/model'
 import { PageBand } from '../../baskets/parts/PageBand'
 import type { Chain, ChainBehalf, ChainLine, ChainPicture } from '../api'
 import { CHAINS_NAMESPACE, cellFull, cellOf, cellShare, chainCodeLineOf, chainFacts, chainNameOf, chainPicturesOf, chainPlaceOf, chainToneOf, countBarOf, countHeld, lotNameOf, madeOnChain, mayCount, selectionOf, stepShare, whoOf, type ChainSel, type Phrase } from '../model'
+import { sized } from '../../../../lib/size'
 import '../../../../lib/department/department.css'
 import '../../../../lib/dept-solid/dept-solid.css'
 import '../chains.css'
@@ -228,7 +229,7 @@ export function ChainsView({ model, onLine, onRetry, count }: { model: ChainsMod
                             {/* owr-s5-20 step 11b (look W-8 (2b)): every lot its model's picture (or the shirt mark) and the model's name */}
                             <OrderPic id={lot.workOrderSizeId} number={lotNameOf(lot)} picture={lot.picture ?? null} size="line" />
                             <span>
-                              <span className="fw-chains-model">{lotNameOf(lot)}</span> <span className="fw-chains-size">{lot.size}</span>
+                              <span className="fw-chains-model">{lotNameOf(lot)}</span> <span className="fw-chains-size">{sized(lot.size)}</span>
                               {lot.quantity !== undefined ? <span className="fw-chains-pieces">{t('chain.pieces', { count: lot.quantity })}</span> : null}
                             </span>
                           </span>

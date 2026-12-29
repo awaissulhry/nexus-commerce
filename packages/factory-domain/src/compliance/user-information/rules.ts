@@ -19,6 +19,7 @@ import { fillWords } from '../declarations/template'
 import { WARNING_PHRASE_KEYS, warningsAsked } from '../label-rules/marking'
 import { levelServes, standardFamily } from '../../product/protectors/rules'
 import { builtInWords, missingPlaceholders, SECTION_KEYS, TEMPLATE_ID, zoneKey, type SectionKey } from './template'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The user information builder's rules (B-W2b-258; PRD-350, PRD-353, PRD-354; Reg. (EU) 2016/425 art. 8(7), Annex II 1.4 and
@@ -378,7 +379,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
     put(
       'protectors',
       revisionSource,
-      facts.placements.map((placement) => ({ field: 'position', value: `${placement.pocket.toLowerCase()} ${placement.standard} ${placement.level}${placement.sizes.length > 0 ? ` (${placement.sizes.join(', ')})` : ''}`, source: source('PROTECTOR_PLACEMENT', 'ProtectorPlacement', placement.id) })),
+      facts.placements.map((placement) => ({ field: 'position', value: `${placement.pocket.toLowerCase()} ${placement.standard} ${placement.level}${placement.sizes.length > 0 ? ` (${sizeShown(placement.sizes.join(', '))})` : ''}`, source: source('PROTECTOR_PLACEMENT', 'ProtectorPlacement', placement.id) })),
       (words) => {
         const lines = facts.placements.map((placement) => {
           const sizeWords = placement.sizes.length === 0 ? words('userinfo.sizes-every') : words('userinfo.sizes-some', { sizes: placement.sizes.join(', ') })

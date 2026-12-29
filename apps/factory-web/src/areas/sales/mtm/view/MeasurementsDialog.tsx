@@ -12,6 +12,8 @@ import { basicsOf, formProblems, type Measurer } from '../model'
 import { MtmMessages, NoticeLine, StartedTag, useSubmitKey, useWords } from '../parts'
 import type { MeasurementsDialogActions, MeasurementsDialogModel } from '../view-model'
 import { MeasurementForm } from './MeasurementForm'
+import { sized } from '../../../../lib/size'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * New measurements (design pop:mtm.new) and the record's New revision: the customer (team, dealer or private rider) and the
@@ -198,8 +200,8 @@ function Dialog({ model, actions }: { model: MeasurementsDialogModel; actions?: 
         <div className="fw-mtm-fields">
           <Field label={t('new.baseSize')} htmlFor={ids.base} hint={model.suggested?.size ? t(model.suggested.how === 'INSIDE' ? 'new.suggestedInside' : 'new.suggestedNearest', { size: model.suggested.size }) : t('new.baseSizeHint')}>
             <span className="fw-mtm-row">
-              <Input id={ids.base} size="sm" value={model.draft.baseSize} onChange={(event) => actions?.onDraft?.({ baseSize: event.target.value })} />
-              {model.suggested?.size && model.suggested.size !== model.draft.baseSize && (
+              <Input id={ids.base} size="sm" value={sized(model.draft.baseSize)} onChange={(event) => actions?.onDraft?.({ baseSize: event.target.value })} />
+              {model.suggested?.size && model.suggested.size !== sizeKept(model.draft.baseSize) && (
                 <Button size="sm" variant="secondary" onClick={() => actions?.onDraft?.({ baseSize: model.suggested?.size ?? '' })}>
                   {t('new.useSuggested', { size: model.suggested.size })}
                 </Button>

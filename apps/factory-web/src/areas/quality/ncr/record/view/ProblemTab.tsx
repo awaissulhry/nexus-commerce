@@ -12,6 +12,7 @@ import { ContainmentDue, DecidedBar, QuantityText, SeverityTag, zoneWords } from
 import { changesOf, draftHeld, draftOf, recordHref, ZONES, type NcrRecordActions, type NcrRecordModel, type ProblemDraft } from '../view-model'
 import { codeLabel, type RecordWords } from './words'
 import { GrowingTitle } from '../../../_shared/GrowingTitle'
+import { sized } from '../../../../../lib/size'
 
 const STEPS = ['OPEN', 'CONTAINED', 'DECIDED', 'CLOSED'] as const
 
@@ -59,7 +60,7 @@ export function ProblemTab({ model, record, words, actions }: { model: NcrRecord
         ),
     },
     ...(model.site ? [{ label: t('col.site'), value: `${model.site.code} · ${model.site.name}` }] : []),
-    { label: r('fact.style'), value: ncr.style ? [`${ncr.style.code} · ${ncr.style.name}`, ncr.colourway?.code, ncr.size].filter(Boolean).join(' · ') : '—', hint: ncr.style?.ppe ? r('fact.ppe') : undefined },
+    { label: r('fact.style'), value: ncr.style ? [`${ncr.style.code} · ${ncr.style.name}`, ncr.colourway?.code, sized(ncr.size)].filter(Boolean).join(' · ') : '—', hint: ncr.style?.ppe ? r('fact.ppe') : undefined },
     { label: r('fact.serial'), value: ncr.serial ?? '—' },
     { label: r('fact.workOrder'), value: ncr.workOrder ? <Link className="fw-q-link" href={recordHref(model.prefix, { type: 'WorkOrder', id: ncr.workOrder.id, label: ncr.workOrder.number })}>{ncr.workOrder.number}</Link> : '—' },
     { label: r('fact.lot'), value: ncr.lot ? <Link className="fw-q-link" href={recordHref(model.prefix, { type: 'Lot', id: ncr.lot.id, label: ncr.lot.code })}>{ncr.lot.code}</Link> : '—' },

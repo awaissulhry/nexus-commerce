@@ -15,6 +15,7 @@ import type { SplitPreview } from '../api'
 import { HAND_REASONS, handTotals, splitHeld, type SplitActions, type SplitModel } from '../model'
 import { cappedGroups, groupsOf, INTO_MAX, roomOf } from '../model' // F-OS-302
 import { splitReasonKey } from '../model' // os-fx7 (W-03): one word per reason, on Split and Move
+import { sized } from '../../../../../../lib/size'
 import '../../../shipments.css'
 import '../../shared/depth.css'
 
@@ -118,7 +119,7 @@ function Split({ model, actions }: { model: SplitModel; actions?: SplitActions }
               cells: [
                 <span key="l" className="fw-sh-cell">
                   <span>
-                    {line.label} · {line.size}
+                    {line.label} · {sized(line.size)}
                   </span>
                   <span className="fw-sh-cell-sub fw-shd-wrap" /* os-fx7 (W-17): said whole, never cut */>{t('split.lineFacts', { quantity: line.quantity, packed: line.packed, serials: line.serials })}</span>
                 </span>,

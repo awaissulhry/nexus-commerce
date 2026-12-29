@@ -13,6 +13,7 @@ import { basicLines, beyondPoints, brokenRules, formPoints, historyOf, measureLi
 import { ReviewPill, useWords } from '../../parts'
 import type { ProfileRecordActions, ProfileRecordModel } from '../view-model'
 import { Listbox } from '../../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
+import { sized } from '../../../../../lib/size'
 
 /**
  * The rider profile's Measurements tab (design rider.measurements): the revision read (a Listbox of every revision; Compare two;
@@ -104,7 +105,7 @@ export function MeasurementsTab({ model, record, actions }: { model: ProfileReco
             <dl className="fw-mtm-measures">
               <div className="fw-mtm-measure">
                 <dt>{t('meas.baseSize')}</dt>
-                <dd>{shown.baseSize ?? '—'}</dd>
+                <dd>{sized(shown.baseSize) ?? '—'}</dd>
               </div>
               <div className="fw-mtm-measure">
                 <dt>{t('meas.measuredBy')}</dt>

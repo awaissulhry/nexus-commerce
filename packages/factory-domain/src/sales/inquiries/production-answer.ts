@@ -5,6 +5,7 @@ import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { isoWeekKey, weekStart } from '../../planning/settings/buckets'
 // B-PR-24: the one reading of planning's answer that leaves planning — a date only, never a load (shared with the customer's ask).
 import { dateOnly, type DatedLine } from '../../planning/promise/date-only'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * B-TH-094 (threads plan TH-9, N17, X-G04; features O-SAL-INQ-LIST.list-F10 "a 'Production' column with his answer",
@@ -156,8 +157,8 @@ export const LEFT_OUT_WORDS = Object.freeze({
 
 /** A line whose sizes are not all in its style's range. */
 export const sizesOutsideWords = (sizes: readonly string[], range: readonly string[]): Words => ({
-  it: `Taglie fuori dalla gamma del modello (${range.join(', ')}): ${sizes.join(', ')}.`,
-  en: `Sizes outside the style's range (${range.join(', ')}): ${sizes.join(', ')}.`,
+  it: `Taglie fuori dalla gamma del modello (${range.join(', ')}): ${sizeShown(sizes.join(', '), 'it')}.`,
+  en: `Sizes outside the style's range (${range.join(', ')}): ${sizeShown(sizes.join(', '))}.`,
 })
 
 /** The export's words of the Production column (`production.OK`, `production.NOT_BEFORE` + the week key). */

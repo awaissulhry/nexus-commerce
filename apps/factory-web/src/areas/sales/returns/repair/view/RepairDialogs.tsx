@@ -9,6 +9,7 @@ import { ddtProblems, MOVE_OF, noteKeyOf } from '../../model'
 import type { RepairActions, RepairDialog, RepairModel } from '../../view-model'
 import { DdtFields } from '../../view/DdtFields'
 import { InstantText, say, useWords } from '../../view/parts'
+import { sized } from '../../../../../lib/size'
 
 /**
  * The repair record's dialogs (SCR-112): Receive the garment (the customer's DDT), a stage move with the note it needs
@@ -235,7 +236,7 @@ function SheetDialog({ model, dialog, actions }: { model: RepairModel; dialog: E
         {model.dialogProblem && <Banner tone="danger" title={say(t, model.dialogProblem)} />}
         <p className="fw-q-hint">{t('sheet.what')}</p>
         <p>
-          <strong>{[garment.style ? `${garment.style.code} ${garment.style.name}` : null, garment.colourway?.name, garment.size, garment.serial].filter(Boolean).join(' · ') || model.repair.number}</strong>
+          <strong>{[garment.style ? `${garment.style.code} ${garment.style.name}` : null, garment.colourway?.name, sized(garment.size), garment.serial].filter(Boolean).join(' · ') || model.repair.number}</strong>
         </p>
         {!garment.serial && <Banner tone="warning" title={t('sheet.noSerial', { number: model.repair.number })} />}
         {fitting.points.length > 0 && (

@@ -9,6 +9,7 @@ import { Dec, HUNDRED } from '../../tax/decimal'
 import type { PriceBasis } from '../../tax/vat-summary'
 import { customerOrderRefOf } from '../customer-numbers'
 import { customerPaperNumber, lineAmountOf, sizesText, type CustomerSize } from '../quotes/document'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The order confirmation (B-W2b-303; SAL-208; design order.docs.confirmation "The confirmation PDF with lines, sizes, prices,
@@ -126,13 +127,13 @@ export function confirmationDocument(order: CustomerOrder, money: (minor: MinorU
   const words = WORDS[order.language]
   const lines: DocumentLine[] = order.lines.map((line) => ({
     code: line.code,
-    description: [
+    description: sizeShown([
       line.description,
       ...(line.sizes.length > 0 ? [`${words.sizes}: ${sizesText(line.sizes, order.currency, order.language)}`] : []),
       ...(line.ppe ? [line.ppe] : []),
       ...(line.priceToFollow ? [words.later] : []),
       ...(line.deliveries.length > 0 ? [`${words.deliveries}: ${line.deliveries.map((delivery) => `${delivery.date} × ${delivery.quantity}`).join(' · ')}`] : []),
-    ].join(' — '),
+    ].join(' — ')),
     quantity: String(line.quantity),
     uom: words.pieces,
     ...(line.priceToFollow ? { priceToFollow: true as const } : {}),

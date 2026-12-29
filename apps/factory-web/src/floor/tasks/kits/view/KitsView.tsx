@@ -67,6 +67,7 @@ import {
 } from '../model'
 import '../kits.css'
 import { type NoticeHeld } from '../../../model'
+import { sized } from '../../../../lib/size'
 
 /**
  * SCR-181 — Subcontract kits on the floor (design floor.kits; SCM-140, SCM-142, SCM-145): two tiles, Send a kit · Receive
@@ -371,7 +372,7 @@ function Kits({ model, onAction, onFrame, camera }: KitsViewProps) {
                     tone={on ? 'success' : 'neutral'}
                     selected={on}
                     title={<span className="fw-floor-code">{bundle.code}</span>}
-                    meta={[`${bundle.colourway} ${bundle.size}`.trim(), bundle.part ? t('kit.part', { part: bundle.part }) : t('kit.wholeGarments')].join(' · ')}
+                    meta={[`${bundle.colourway} ${sized(bundle.size)}`.trim(), bundle.part ? t('kit.part', { part: bundle.part }) : t('kit.wholeGarments')].join(' · ')}
                     status={on ? t('kit.tickedOne') : t('kit.toTick')}
                     count={bundle.quantity}
                     countLabel={t('kit.garments', { count: bundle.quantity })}
@@ -492,7 +493,7 @@ function Kits({ model, onAction, onFrame, camera }: KitsViewProps) {
       ]
       body = (
         <div className="fw-floor-stack">
-          <TaskCard icon={<Layers />} type={t('reject.type')} code={bundle.code} big={{ value: String(total), label: t('kit.garments', { count: total }) }} facts={[{ label: t('back.cell'), value: `${bundle.colourway} ${bundle.size}`.trim() }]} />
+          <TaskCard icon={<Layers />} type={t('reject.type')} code={bundle.code} big={{ value: String(total), label: t('kit.garments', { count: total }) }} facts={[{ label: t('back.cell'), value: `${bundle.colourway} ${sized(bundle.size)}`.trim() }]} />
           <ReasonGrid label={t('reject.kind')} reasons={kinds} value={panel.kind} onChange={(id) => send({ type: 'rejectKind', kind: id as RejectKind })} words={reasonWords} locale={intl} />
           <QuantityPad label={t('reject.count')} value={panel.count} onChange={(value) => send({ type: 'rejectCount', value })} min={0} max={total} expected={total} expectedLabel={(value) => t('reject.of', { count: value })} {...padWords} />
           {rejectPicker ? (
@@ -565,7 +566,7 @@ function Kits({ model, onAction, onFrame, camera }: KitsViewProps) {
                       selected={Boolean(entry)}
                       title={
                         <>
-                          <span className="fw-floor-code">{bundle.code}</span> · {`${bundle.colourway} ${bundle.size}`.trim()}
+                          <span className="fw-floor-code">{bundle.code}</span> · {`${bundle.colourway} ${sized(bundle.size)}`.trim()}
                         </>
                       }
                       meta={t('back.row', { out: bundle.quantity, back: before.good + (entry?.good ?? 0), rejected: before.defective + before.scrapped + (entry ? entry.defective + entry.scrapped : 0) })}

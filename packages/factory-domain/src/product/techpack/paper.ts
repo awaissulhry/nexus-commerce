@@ -3,6 +3,7 @@ import type { TechPackBomLine, TechPackPicture, TechPackView } from './contracts
 import { isPartnerAudience, stepNamesOnly, TECH_PACK_SECTIONS, type TechPackAudience, type TechPackLanguage, type TechPackSection } from './rules'
 import { withoutMoney } from './view'
 import { unitShort, withUnit } from '../units/words'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * The tech pack PDF (B-W2b-230; PRD-131 tech pack PDF, PRD-133 per audience, PRD-138 a QR to the current version on every
@@ -429,7 +430,7 @@ const refText = (value: { readonly code: string; readonly name?: string | undefi
 function scopeText(view: TechPackView, w: Words): string {
   const { scopeColourways, scopeSizes } = view.revision
   if (scopeColourways.length === 0 && scopeSizes.length === 0) return w.everyCell
-  return `${scopeColourways.length === 0 ? w.everyColourway : scopeColourways.join(', ')} · ${w.sizesWord} ${scopeSizes.length === 0 ? w.every : scopeSizes.join(', ')}`
+  return `${scopeColourways.length === 0 ? w.everyColourway : scopeColourways.join(', ')} · ${w.sizesWord} ${scopeSizes.length === 0 ? w.every : sizeShown(scopeSizes.join(', '))}`
 }
 
 /** The PPE classification, in the paper's words. */

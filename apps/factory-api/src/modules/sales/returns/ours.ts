@@ -14,6 +14,7 @@ import { lockCells } from '../../shipping/cells'
 import { heldMovesOf, heldRows, waitingNumbers } from '../../shipping/shipments/held-back'
 import { finishedInStockByCell } from '../../shipping/shipments/stock'
 import type { Reader } from './store'
+import { skusMeant } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * "It is ours" (factory-domain sales/returns/ours): WHICH GARMENT IS IT, by what stands on its label (its own number, or its item code or barcode),
@@ -80,7 +81,7 @@ export async function oursOf(db: Reader, actor: Actor, ask: OursAsk): Promise<Ou
   if (forms[0] === '') return refusedOurs('WHICH')
   const label = ask.label.trim()
   const serial = (await db.garmentSerial.findMany({ where: { serial: { in: forms } }, select: SERIAL }))[0] ?? null
-  const cell = serial?.workOrderSize ?? (await db.variant.findFirst({ where: { OR: [{ sku: { in: forms } }, { gtin: { in: forms } }] }, select: { styleId: true, colourwayId: true, size: true } }))
+  const cell = serial?.workOrderSize ?? (await db.variant.findFirst({ where: { OR: [{ sku: { in: forms.flatMap(skusMeant) } }, { gtin: { in: forms } }] }, select: { styleId: true, colourwayId: true, size: true } }))
   if (!cell || !(await reachesStyleBrand(db, actor, SALES_RETURNS_DECIDE, cell.styleId))) return refusedOurs('UNKNOWN', label)
   const style = await db.style.findUnique({ where: { id: cell.styleId }, select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true, companyId: true } })
   const colourway = await db.colourway.findUnique({ where: { id: cell.colourwayId }, select: { id: true, code: true, name: true } })

@@ -1,6 +1,7 @@
 import { DEFAULT_LOCALE, INTL_LOCALE, LOCALES, type FloorLocale, type Locale } from './locales'
 // B-W2b-F51: a right in words, never its code (rights.ts).
 import { rightOf, wordsOfRight } from './rights'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 import { isSaidLater, sayLater } from './say-later'
 import { isList, listsOf, listsReady, loadLists, noteOfList, readList } from '#word-lists'
 
@@ -125,6 +126,12 @@ export function messagesFor(locale: Locale | FloorLocale, namespaces: readonly s
 
 const PLACEHOLDER = /\{(\w+)\}/g
 
+/** A size in a sentence as the shop writes it ("39-42", never the code 39_42), whatever the sentence calls it: no page has to think of it. */
+const withSizes = (locale: Locale | FloorLocale, params: Params | undefined): Params | undefined => {
+  if (!params || !Object.values(params).some((value) => typeof value === 'string' && value.includes('_'))) return params
+  return Object.fromEntries(Object.entries(params).map(([name, value]) => [name, typeof value === 'string' && rightOf(value) === null ? sizeShown(value, locale) : value]))
+}
+
 /** `{name}` → its value. A placeholder with no value is left as it is, so a missing parameter shows. */
 export function interpolate(text: string, params?: Params): string {
   if (!params) return text
@@ -167,7 +174,7 @@ export function createTranslator(locale: Locale, dictionary: Dictionary): Transl
     if (text === undefined && params && typeof params.count === 'number') {
       text = dictionary[`${key}_${plurals.select(params.count)}`] ?? dictionary[`${key}_other`]
     }
-    return text === undefined ? key : interpolate(text, withRights(locale, params))
+    return text === undefined ? key : interpolate(text, withRights(locale, withSizes(locale, params)))
   }
 }
 

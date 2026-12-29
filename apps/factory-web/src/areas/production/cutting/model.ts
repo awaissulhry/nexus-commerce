@@ -10,6 +10,7 @@ import { rightRef } from '../../../lib/i18n/rights'
 import { CUTTING_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { sized } from '../../../lib/size'
 
 /**
  * Production › Cutting room › Cutting (SCR-238; design production.cutting): the rules without a screen. What a person may
@@ -332,7 +333,7 @@ export function recutHeld(recut: Replacement, log: CutLog | null, can: CuttingCa
   if (!log) return phrase('held.loading')
   // owr-s5-gh-walkfix (end-to-end walk E13): a recut of whole garments has no part — its own words, not "pieces of  for".
   if (recutEntries(log, recut).length === 0) {
-    const cell = `${recut.cell.colourwayCode} ${recut.cell.size}`
+    const cell = `${recut.cell.colourwayCode} ${sized(recut.cell.size)}`
     return recut.part ? phrase('held.recut.noEntry', { cell, part: recut.part }) : phrase('held.recut.noEntryWhole', { cell })
   }
   return null

@@ -48,6 +48,7 @@ import { formatMoney } from '../../../lib/i18n/format'
 import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
 import { parsePrice } from '../../../lib/typed-price'
 import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { sized } from '../../../lib/size'
 
 /**
  * Sales › Inquiries (SCR-105, B-W2b-322 on B-W2b-295's API), pure: who may do what, the page's address (the tiles = the API's
@@ -712,7 +713,7 @@ export const emptyLine = (key: string = newLineKey()): LineDraft => ({ key, styl
 
 export const sizesText = (sizes: Readonly<Record<string, number>>): string =>
   Object.entries(sizes)
-    .map(([code, pieces]) => `${code}:${pieces}`)
+    .map(([code, pieces]) => `${sized(code)}:${pieces}`)
     .join(' ')
 
 /** `50:5 52:10` (or with `=` / `x`, commas) → pieces per size; null when it does not read as sizes. */

@@ -6,6 +6,7 @@ import { decimalText, roundTo } from '@nexus/factory-domain/product/units/units'
 import type { CommandCaller } from '../../../core/command'
 import { readStructures, readTargets, type Reader, type StructureRecord, type TargetRecord } from '../bom-structure/store'
 import { readLinesOf, readMaterials, readRevisionFor, ROUND, type LineRecord, type MaterialFacts } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The multi-level BOM explosion (B-W2b-223; PRD-078): a revision and every sub-assembly below it read level by level (W1's
@@ -101,7 +102,7 @@ export async function explosionFor(caller: CommandCaller, styleId: string, revis
     if (!colourway) throw new ValidationError('The explosion is not valid.', [{ path: 'querystring/colourwayId', message: query.colourwayId === undefined ? 'The style has no colourway yet.' : 'No such colourway of this style.' }])
     const sizes = query.sizes ?? [...style.sizes]
     const outside = sizes.filter((size) => !style.sizes.includes(size))
-    if (outside.length > 0) throw new ValidationError('The explosion is not valid.', [{ path: 'querystring/sizes', message: `Not in the style's range (${style.sizes.join(', ') || 'none yet'}): ${outside.join(', ')}.` }])
+    if (outside.length > 0) throw new ValidationError('The explosion is not valid.', [{ path: 'querystring/sizes', message: `Not in the style's range (${sizeShown(style.sizes.join(', ')) || 'none yet'}): ${outside.join(', ')}.` }])
     const options = new Set(query.options ?? [])
     const input = {
       top,

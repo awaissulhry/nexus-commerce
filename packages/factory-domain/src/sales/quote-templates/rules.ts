@@ -3,6 +3,7 @@ import { fitsDecimal } from '../../core/money'
 import { parseDecimal } from '../../tax/decimal'
 import { SALES_FEE_KINDS, type SalesFeeKind } from '../quotes/quotes'
 import { deliveryTermsProblems, type StoredAcceptanceMode } from '../quote-terms/rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Quote templates (B-W2b-294; SAL-144 "Templates speed daily quoting", SAL-252 "Company-scoped templates"; design
@@ -98,7 +99,7 @@ export function templateLineProblems(lines: readonly TemplateLineInput[], at = '
       if (entries.length === 0 || entries.length > TEMPLATE_LIMITS.sizes) issues.push({ path: `${path}/sizes`, message: `Pieces for 1 to ${TEMPLATE_LIMITS.sizes} sizes, or none (typed when the quote is made).` })
       for (const [size, pieces] of entries) {
         if (!SIZE_CODE.test(size)) issues.push({ path: `${path}/sizes/${size}`, message: 'A size code of at most 40 characters, no space.' })
-        if (!Number.isInteger(pieces) || pieces < 1 || pieces > TEMPLATE_LIMITS.pieces) issues.push({ path: `${path}/sizes/${size}`, message: `Size ${size}: whole pieces from 1 to ${TEMPLATE_LIMITS.pieces}.` })
+        if (!Number.isInteger(pieces) || pieces < 1 || pieces > TEMPLATE_LIMITS.pieces) issues.push({ path: `${path}/sizes/${size}`, message: `Size ${sizeShown(size)}: whole pieces from 1 to ${TEMPLATE_LIMITS.pieces}.` })
       }
     }
     if (line.unitPrice !== null) {

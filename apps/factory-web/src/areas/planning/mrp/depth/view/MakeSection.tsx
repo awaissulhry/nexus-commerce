@@ -41,6 +41,7 @@ import {
   type DepthModel,
 } from '../model'
 import { useDepthSay } from './words'
+import { sized } from '../../../../../lib/size'
 import '../depth.css'
 
 const MESSAGE_TONE = { EXPEDITE: 'warning', DEFER: 'info', CANCEL: 'danger', INCREASE: 'warning', DECREASE: 'info', NEW: 'neutral' } as const
@@ -120,7 +121,7 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
             <div className="fw-mrd-popbody">
               <SizeGridView
                 colours={[{ key: data.colourway.id, label: data.colourway.code }]}
-                sizes={data.sizes.map((entry) => ({ key: entry.size, label: entry.size }))}
+                sizes={data.sizes.map((entry) => ({ key: entry.size, label: sized(entry.size) }))}
                 value={{ [data.colourway.id]: Object.fromEntries(data.sizes.map((entry) => [entry.size, entry.quantity])) }}
                 caption={t('sizes.caption', { label: `${data.style.code} ${data.colourway.code}` })}
                 showCaption

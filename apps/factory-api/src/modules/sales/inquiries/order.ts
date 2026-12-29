@@ -16,6 +16,7 @@ import type { Reader } from '../portal-ordering/store'
 import { carryFiles, requestFiles, type CarriedFiles } from './carry'
 import { emitClosed, lockForChange, viewInCommand, writeInquiry } from './inquiries'
 import { databaseRefusal, dayOrNull, factsOf, LINE_COLUMNS, officeInquiry, readInquiryRow, refuse, type InquiryData, type LineData } from './store'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * B-TH-025 (threads plan TH-2, G3; design O-SAL-INQ-LIST.pane-actions-F02 "Make order"; wall W37) — owr-s2-ov1c (BLOCKS A3; the order
@@ -42,13 +43,15 @@ import { databaseRefusal, dayOrNull, factsOf, LINE_COLUMNS, officeInquiry, readI
 /** What the customer's catalogue holds of each line today, and the draft line it becomes. */
 function draftLinesOf(lines: readonly LineData[], catalogue: CustomerCatalogue): DraftLineOf[] {
   return lines.map((line) => {
-    const sizes = Object.entries(sizesOf(line.sizes)).map(([size, quantity]) => ({ size: size.trim(), quantity }))
+    // Of a product's line a size is one of its list, also when the request says it as the shop writes it ("39-42").
+    const asked = Object.fromEntries(Object.entries(sizesOf(line.sizes)).map(([size, quantity]) => [line.styleId ? sizeKept(size) : size.trim(), quantity]))
+    const sizes = Object.entries(asked).map(([size, quantity]) => ({ size, quantity }))
     const style = line.styleId ? catalogue.styles.get(line.styleId) : undefined
     const code = line.styleId ? catalogue.codes.get(line.styleId) : undefined
     const colourway = line.colourwayId ? catalogue.colourways.get(line.colourwayId) : undefined
     const complete = line.styleId !== null && line.colourwayId !== null && sizes.length > 0 && checkNewLines([{ styleId: line.styleId, colourwayId: line.colourwayId, sizes, note: null }], catalogue).length === 0
     return draftLineOf(
-      { seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, colourText: line.colourText, description: line.description, sizes: sizesOf(line.sizes), quantity: line.quantity, note: line.note },
+      { seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, colourText: line.colourText, description: line.description, sizes: asked, quantity: line.quantity, note: line.note },
       {
         complete,
         style: style !== undefined,
