@@ -10,7 +10,7 @@ import { useFloorWindowLabels } from '../../basket/parts'
 import { floorDate, floorNumber } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
-import { amount, Shelf, unitAlone, WAREHOUSE_NS } from '../view/parts'
+import { amount, dotted, own, Shelf, unitAlone, WAREHOUSE_NS } from '../view/parts'
 import type { DeliveryLine, DeliveryPage, TakenIn } from './api'
 import { asksArea, cameState, decimalsOf, mayBeBad, NOT_GOOD_FAULTS, openCount, readyCounts, unitOf, type Came, type NotGoodFault } from './model'
 
@@ -134,7 +134,7 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
           <section role="alert" className="fw-wh-ask">
             <strong>{t('delivery.over.title')}</strong>
             {model.over.map(({ line: entry, over }) => (
-              <span key={entry.id}>{t('delivery.over.line', { thing: nameOf(entry), quantity: amount(tu, over, asksArea(entry) ? entry.uom : unitOf(entry), locale) })}</span>
+              <span key={entry.id}>{t('delivery.over.line', { thing: own(nameOf(entry), locale), quantity: amount(tu, over, asksArea(entry) ? entry.uom : unitOf(entry), locale) })}</span>
             ))}
             <span className="fw-wh-sub">{t('delivery.over.what')}</span>
             <FloorButton size="lg" variant="primary" block icon={<Check />} heldReason={!model.online ? t('delivery.needsNetwork') : model.busy ? t('busy') : null} onClick={() => onAction({ type: 'onlyOrdered' })}>
@@ -250,7 +250,7 @@ function CameRow({ line, agreed, came, locale, onAction }: { readonly line: Deli
         <FloorButton size="md" variant="secondary" icon={<Minus />} aria-label={t('one.less')} heldReason={now.count === null || now.count === 0 ? t('one.least') : null} onClick={() => onAction({ type: 'step', lineId: line.id, by: -1 })} />
         <FloorButton size="md" variant="quiet" className="fw-wh-number" aria-label={t('delivery.type', { quantity: what })} onClick={() => onAction({ type: 'pad', lineId: line.id })}>
           <span>{now.count === null ? '?' : floorNumber(now.count, locale, { maximumFractionDigits: decimalsOf(line) })}</span>
-          <small>{what.replace(/^[\d.,\s]+/, '')}</small>
+          <small>{what.replace(/[\u2068\u2069]/g, '').replace(/^[\d.,\s]+/, '')}</small>
         </FloorButton>
         <FloorButton size="md" variant="secondary" icon={<Plus />} aria-label={t('one.more')} onClick={() => onAction({ type: 'step', lineId: line.id, by: 1 })} />
       </span>
@@ -438,7 +438,7 @@ function DonePart({ model, done, locale, onAction }: { readonly model: DeliveryV
         </span>
         <span className="fw-wh-words">
           <strong>{t('delivery.in', { count: done.things })}</strong>
-          <span className="fw-wh-sub">{[done.number, done.labels !== null && done.labels > 0 ? t('delivery.labels', { count: done.labels }) : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-wh-sub">{dotted([done.number, done.labels !== null && done.labels > 0 ? t('delivery.labels', { count: done.labels }) : null], locale)}</span>
         </span>
       </section>
       {trouble ? (
@@ -446,13 +446,13 @@ function DonePart({ model, done, locale, onAction }: { readonly model: DeliveryV
           {done.missing.map((part) => (
             <p key={`m-${part.name}`} className="fw-wh-trouble">
               <CircleAlert aria-hidden="true" />
-              {t('delivery.missing', { thing: part.name, quantity: amount(tu, part.quantity, part.uom, locale) })}
+              {t('delivery.missing', { thing: own(part.name, locale), quantity: amount(tu, part.quantity, part.uom, locale) })}
             </p>
           ))}
           {done.onHold.map((part) => (
             <p key={`h-${part.name}`} className="fw-wh-trouble">
               <TriangleAlert aria-hidden="true" />
-              {t('delivery.onHold', { thing: part.name, quantity: amount(tu, part.quantity, part.uom, locale), place: part.place })}
+              {t('delivery.onHold', { thing: own(part.name, locale), quantity: amount(tu, part.quantity, part.uom, locale), place: own(part.place, locale) })}
             </p>
           ))}
           <p className="fw-wh-told" role="status">
@@ -500,7 +500,7 @@ function DonePart({ model, done, locale, onAction }: { readonly model: DeliveryV
           </ul>
         </section>
       ) : null}
-      {done.waiting ? <p className="fw-wh-note"><Info aria-hidden="true" />{t('delivery.waiting', { count: done.waiting.things, place: done.waiting.place })}</p> : null}
+      {done.waiting ? <p className="fw-wh-note"><Info aria-hidden="true" />{t('delivery.waiting', { count: done.waiting.things, place: own(done.waiting.place, locale) })}</p> : null}
       {done.atDoor > 0 ? <p className="fw-wh-note"><Info aria-hidden="true" />{t('delivery.atDoor', { count: done.atDoor })}</p> : null}
     </>
   )

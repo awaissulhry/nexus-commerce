@@ -104,7 +104,7 @@ export function Papers({ id, held, onGo, onChanged }: { id: string; held: string
           {show === 'ending' && names(ending.map((x) => ({ id: x.id, name: `${x.name} · ${x.until}` })))}
           <div className={s.all}><span><b>{without.length ? `${plural(without.length, 'product')} ${without.length === 1 ? 'has' : 'have'} no CE test paper` : 'Every protective product has its CE test paper'}</b><small>{without.length ? (unfinished ? `${unfinished} of them ${unfinished === 1 ? 'is' : 'are'} not finished yet` : someNames(without)) : 'Nothing to do'}</small></span>{without.length > 0 && toggle('without')}</div>
           {show === 'without' && names(without)}
-          <div className={s.all}><span><b>Nexus tells you {page.warn.days} days before a paper ends</b><small>In the bell{page.warn.mail ? ' and by e-mail' : ''}, to {people.length ? people.join(' and ') : 'nobody yet'}</small></span>{toggle('warn', 'Change')}</div>
+          <div className={s.all}><span><b>Nexus tells you {page.warn.days} days before a paper ends</b><small>In the bell{page.warn.mail ? ` and by e-mail${page.warn.mailsOn === false ? ' (when Nexus can send mails)' : ''}` : ''}, to {people.length ? people.join(' and ') : 'nobody yet'}</small></span>{toggle('warn', 'Change')}</div>
           {show === 'warn' && warn && (
             <div className={s.warn}>
               <Field label="Days before" error={daysOk ? undefined : 'Between 7 and 365.'}><Input size={size} touch={narrow} inputMode="numeric" value={warn.days} onChange={(e) => setWarn({ ...warn, days: e.target.value.trim() })} /></Field>

@@ -30,14 +30,24 @@ export interface MissingStation {
   readonly name: string
 }
 
+/** The longest name a station takes (platform/admin/org). */
+const NAME_MAX = 200
+
 type Reads = Pick<CommandTx, 'site' | 'department' | 'station'>
 
-/** The name of a station of this kind at a company that speaks this language. */
+/**
+ * The name of a station of this kind at a company that speaks this language. One table serves every department of its kind, so it carries the
+ * names of all of them ("Pattern, Cutting"): who stands at Pattern finds their station, and a call from there names their place too.
+ */
 function nameOf(departments: readonly { readonly name: string; readonly nameI18n: unknown; readonly workCentreKind: string }[], kind: Kind, locale: string): string {
   const own = departments.filter((department) => department.workCentreKind === kind)
-  if (own.length !== 1) return centreNameOf(kind, locale)
-  const words = own[0]!.nameI18n && typeof own[0]!.nameI18n === 'object' ? (own[0]!.nameI18n as Record<string, unknown>)[locale] : undefined
-  return typeof words === 'string' && words.trim() !== '' ? words : own[0]!.name
+  if (own.length === 0) return centreNameOf(kind, locale)
+  const names = own.map(({ name, nameI18n }) => {
+    const words = nameI18n && typeof nameI18n === 'object' ? (nameI18n as Record<string, unknown>)[locale] : undefined
+    return typeof words === 'string' && words.trim() !== '' ? words : name
+  })
+  const all = [...new Set(names)].join(', ')
+  return all.length <= NAME_MAX ? all : centreNameOf(kind, locale)
 }
 
 const DEPARTMENTS = { where: { status: 'ACTIVE' as const }, orderBy: [{ seq: 'asc' as const }, { number: 'asc' as const }], select: { id: true, name: true, nameI18n: true, workCentreKind: true } }

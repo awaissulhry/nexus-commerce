@@ -88,6 +88,15 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
+  min-width: 0;
+  max-width: 100%;
+}
+/* The customer's name is in the button: a long one goes on below, inside it. */
+.fw-bo-actions > .nds-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
 }
 
 .fw-bo-quietdoor {

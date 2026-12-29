@@ -157,6 +157,22 @@ export async function resolveBusinessIdentity(): Promise<IdentityResult> {
 }
 
 /**
+ * O15 — who writes through Amazon's or eBay's own messaging. The channel carries the message and shows its own name of the shop, so
+ * no address is needed: only a name, the company's, else the one this business has in Nexus. Never another business's. `supportEmail`
+ * may be '': nothing that goes this way prints it.
+ */
+export async function resolveMarketplaceIdentity(): Promise<IdentityResult> {
+  const whole = await resolveBusinessIdentity()
+  if (whole.ok === true) return whole
+  const workspaceId = workspaceIdForQuery()
+  const company = text((await companySettings())?.companyName)
+  if (workspaceId === LEGACY_WORKSPACE_ID) return { ok: true, identity: xaviaIdentity('', company) }
+  const name = company || text((await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } }))?.name)
+  if (!name) return { ok: false, reason: missingForBuyers(['company name']) }
+  return { ok: true, identity: { workspaceId, xavia: false, brandName: name, brandMark: name.toUpperCase(), emailFrom: undefined, supportEmail: '', unsubscribeEmail: '' } }
+}
+
+/**
  * Who a buyer's own page (parcel tracking, "you are unsubscribed") names, and where the buyer can write to: the identity the
  * e-mails of this business carry. Null when the business has not said who it is: the page then names nobody, never another
  * business.

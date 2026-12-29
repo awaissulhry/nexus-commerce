@@ -326,6 +326,37 @@ describe('a colour added at Confirm (D7)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
 
   // PR-3 (B7 = R2 D7; the hard review's claims 3 and 4): the price stop came only after the first "Do it anyway…" fixed the product — a
   // second window, and with the web's old resend a loop. Now ONE 409 names the size stop AND the price stop; one press with both makes it.
+  it('a product nobody ordered yet: its own sizes are no question to who manages the products; a size it was not made with still is', async () => {
+    // A copy of a product of our range, with no SKU: as a person makes one in the window "A new product".
+    const like = await one<{ id: string; sizes: string[]; colourwayId: string }>(
+      `SELECT s.id, s.sizes, c.id AS "colourwayId" FROM "Style" s JOIN "Colourway" c ON c."styleId" = s.id
+        WHERE s."tenantId" = $1 AND s."brandPartyId" IS NULL AND s.status = 'ACTIVE' AND c."brandPartyId" IS NULL AND c.status = 'ACTIVE' AND cardinality(s.sizes) > 2 ORDER BY s.code, c.code LIMIT 1`,
+      [T],
+    )
+    // Its last size is the one it was not made with.
+    const range = { id: newId(), colourwayId: newId(), sizes: like.sizes.slice(0, -1), outside: like.sizes.at(-1)! }
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "Style" SELECT (jsonb_populate_record(s, jsonb_build_object('id', '${range.id}', 'code', 'SEED-FIRST-1', 'sizes', '${JSON.stringify(range.sizes)}'::jsonb, 'baseSize', NULL))).* FROM "Style" s WHERE s.id = '${like.id}';
+      INSERT INTO "Colourway" SELECT (jsonb_populate_record(c, jsonb_build_object('id', '${range.colourwayId}', 'styleId', '${range.id}'))).* FROM "Colourway" c WHERE c.id = '${like.colourwayId}'; COMMIT;`)
+    const ask = async (size: string, by: CommandCaller) => {
+      const rows = await draft('bBuyer', [{ description: 'Made-up: the first of these', sizes: [{ size, quantity: 1 }] }])
+      const body: SentAcceptBody = { version: await versionOf(rows.id), as: 'ORDER', map: [{ lineId: rows.lines[0]!, into: [{ styleId: range.id, colourwayId: range.colourwayId, unitPrice: '10' }] }] }
+      return { rows, body, by }
+    }
+    const pathsOf = async ({ rows, body, by }: Awaited<ReturnType<typeof ask>>) => ((((await thrown(confirmRequest(by, rows.id, body))) as Json).issues ?? []) as Json[]).map((issue) => issue.path as string).join(' ')
+    expect(await pathsOf(await ask(range.outside, office()))).toMatch(/SIZE_NOT_IN_RANGE/)
+    expect(await admin('SELECT id FROM "Variant" WHERE "styleId" = $1', [range.id])).toEqual([])
+    // Who may not change the products is told as before, and makes nothing.
+    expect(await pathsOf(await ask(range.sizes[0]!, office(SELLS)))).toMatch(/SIZE_/)
+    expect(await admin('SELECT id FROM "Variant" WHERE "styleId" = $1', [range.id])).toEqual([])
+    const first = await ask(range.sizes[0]!, office())
+    // No question at all: the press makes the order.
+    const done = await confirmRequest(office(), first.rows.id, first.body)
+    expect(done.made.salesOrderId).toEqual(expect.any(String))
+    const made = await admin<{ size: string; status: string }>('SELECT size, status::text AS status FROM "Variant" WHERE "styleId" = $1 AND "colourwayId" = $2', [range.id, range.colourwayId])
+    expect(made.map((row) => row.size).sort()).toEqual([...range.sizes].sort())
+  })
+
   it('a range colour with no price and a size without its SKU: ONE 409 names SIZE_NOT_OFFERED and PRICE_TO_FOLLOW; both passed, the order is made', async () => {
     // A colour of our range (no brand) and a size of the range with no active SKU in it; customer B has no price for the range product.
     const target = await one<{ styleId: string; colourwayId: string; size: string }>(

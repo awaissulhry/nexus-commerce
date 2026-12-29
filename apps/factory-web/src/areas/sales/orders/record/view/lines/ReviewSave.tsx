@@ -2,7 +2,7 @@
 
 import { ArrowRight, Check, List, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, CheckboxCard, Input, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, CheckboxCard, Input, Spinner, Tag, Textarea } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { orderTitleWith } from '../../../../../../lib/order-cells/order-title' // owr-s2-42 item 4: the ONE "<number> · <subject>" rule
@@ -234,7 +234,7 @@ export function ReviewSave({ order, subject = null, rows, labelOf, review, seesP
             the box takes no words — nothing would carry them (honest UI); the words typed stay for when the tick is on again. */}
         {order.party && (
           <Field label={t('review.wordsFor')}>
-            <Input value={review.tell.words} maxLength={2000} autoComplete="off" placeholder={t('review.wordsHolder')} disabled={!ask} onChange={(event) => actions?.onReviewTell?.({ words: event.target.value })} />
+            <Textarea rows={2} value={review.tell.words} maxLength={2000} autoComplete="off" placeholder={t('review.wordsHolder')} disabled={!ask} onChange={(event) => actions?.onReviewTell?.({ words: event.target.value })} />
           </Field>
         )}
       </div>

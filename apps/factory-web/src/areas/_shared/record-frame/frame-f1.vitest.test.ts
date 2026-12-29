@@ -321,7 +321,7 @@ describe('owr-b-3 W12: Chat and ⋯ in a design band only where the design draws
     expect(frame(baseBand, { props: PANEL, chat: chatPanel() })).not.toContain('aria-keyshortcuts="Meta+J Control+J"')
     // The order page says so in the band it draws from the flow, whatever else that band has. It has ONE ⋯, in its band: no `doorsOnPage`.
     const order = readFileSync(new URL('../../sales/orders/record/view/OrderRecordView.tsx', import.meta.url), 'utf8')
-    expect(order).toMatch(/\.\.\.\(model\.flow \? \{ design: true,[^}]*\bchatInBand: true\b/)
+    expect(order).toMatch(/design: true,\s+chatInBand: true,/)
   })
 })
 

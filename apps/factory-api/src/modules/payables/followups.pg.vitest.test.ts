@@ -22,6 +22,7 @@ import { startHarness, type Harness } from '../../platform/auth/sessions/testing
 import { createGateway } from '../../platform/gateway/gateway'
 import { createPayablesSdi, usePayablesSdi } from './sdi'
 import { putPayablesSettings } from './settings'
+import { readableText } from '../../testing/readable'
 
 /**
  * B-W2b-21 — payables follow-ups on the local stack, through the app's real routes (a throwaway PostgreSQL 17 database
@@ -276,7 +277,7 @@ describe('the first invoice of a supplier nobody typed in yet', () => {
     expect(seen).toMatchObject({ may: true, who: [], rows: [{ sender: { name: 'Conceria Fittizia S.r.l.', taxNumber: 'IT00000006064' }, known: null, invoices: [{ number: 'NEW-2026-1', kind: 'INVOICE', amount: 6100, currency: 'EUR' }] }] })
     expect(await list('finance')).toMatchObject({ may: false, rows: [{ itemId: seen.rows[0].itemId }] })
     // Without the cost grain no amount travels; a person of one supplier reads nothing of the others.
-    expect(JSON.stringify(await list('viewer'))).not.toMatch(/6100|"amount"/)
+    expect(readableText(await list('viewer'))).not.toMatch(/6100|"amount"/)
     expect(await list('limited')).toEqual({ rows: [], may: false, who: [] })
     expect((await add('finance', seen.rows[0], 403)).code).toBe('forbidden')
   })

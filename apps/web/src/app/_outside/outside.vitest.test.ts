@@ -120,6 +120,12 @@ describe('signing in', () => {
 })
 
 describe('a new password', () => {
+  it('🔴 without mail the page says so, and never that a link is on the way', () => {
+    const page = file('../forgot-password/Forgot.tsx')
+    expect(page).toMatch(/if \(mails === false\) \{ setSentTo\(null\); setState\('noMail'\); return \}/)
+    expect(page.indexOf('mails === false')).toBeLessThan(page.indexOf('setSentTo(email)'))
+    expect(file('../../../../api/src/routes/auth.routes.ts')).toContain('return { ok: true, mails }')
+  })
   it('the address kept on this device is used only when it is the one of the link', () => {
     expect(fits('Marco@Shop.example', 'm•••@shop.example')).toBe(true)
     expect(fits('marco@other.example', 'm•••@shop.example')).toBe(false); expect(fits('paola@shop.example', 'm•••@shop.example')).toBe(false); expect(fits('', 'm•••@shop.example')).toBe(false)

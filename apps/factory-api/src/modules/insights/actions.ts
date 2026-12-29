@@ -57,7 +57,7 @@ export const MAX_ASSIGNABLE = 500
 export async function rowFor(caller: CommandCaller, viewer: OfficeViewer, key: string): Promise<{ readonly candidate: AttentionCandidate; readonly item: AttentionItem }> {
   const parsed = parseRowKey(key)
   if (!parsed || !sourcesFor(viewer.actor).includes(parsed.kind)) throw new NotFoundError(NOT_ON_TODAY)
-  const answer = await SOURCES[parsed.kind]({ caller, viewer })
+  const answer = await SOURCES[parsed.kind]({ caller, viewer, record: parsed.recordId })
   const candidate = answer.candidates.find((entry) => rowKeyOf(entry) === key)
   const item = candidate ? attentionFor(viewer, [candidate])[0] : undefined
   if (!candidate || !item) throw new NotFoundError(NOT_ON_TODAY)

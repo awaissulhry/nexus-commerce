@@ -116,12 +116,18 @@
   justify-content: flex-end;
 }
 
+/* On a phone's card "Saving…" goes on below the field: beside it, it stood letter by letter. */
+.nds-cardlist-card .fw-plist-price {
+  flex-wrap: wrap;
+}
+
 .fw-plist-price-input {
   max-width: 128px;
   text-align: right;
 }
 
 .fw-plist-mark {
+  flex: none;
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-muted);
 }

@@ -12,6 +12,7 @@ import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { urgencyWorld, type UrgencyWorld } from '../../production/testing/urgency-world'
 import { askHandlers } from './asks-follow'
 import { NOTICE_PRICE_WORDS } from './notices'
+import { readableText } from '../../../testing/readable'
 
 /**
  * owr-s3-asks (Owner round 2026-12-17, N14 "The asks that break") — every ask reaches the people who can act, once, and ends by itself;
@@ -144,7 +145,7 @@ describe('AB-1, AB-2: "I paid" and our answer', { timeout: SLOW_TEST_TIMEOUT_MS 
     for (const row of rows) {
       expect(row).toMatchObject({ recordId: orders.paid.orderId, recordLabel: orders.paid.number })
       expect(Object.keys(row.params)).toEqual(['customer'])
-      expect(JSON.stringify(row)).not.toMatch(/4321|43[.,]21/)
+      expect(readableText(row)).not.toMatch(/4321|43[.,]21/)
     }
     await nothingToB(events)
   })
@@ -158,7 +159,7 @@ describe('AB-1, AB-2: "I paid" and our answer', { timeout: SLOW_TEST_TIMEOUT_MS 
     const rows = await toldOf(events, 'payment_notice.answered')
     expect(who(rows, 'portal.payment.not_found')).toEqual([buyerA.id])
     expect(rows[0]!.params).toMatchObject({ reason: 'Please send us the bank slip' })
-    expect(JSON.stringify(rows)).not.toMatch(/4321|43[.,]21/)
+    expect(readableText(rows)).not.toMatch(/4321|43[.,]21/)
     await nothingToB(events)
   })
 })
@@ -182,7 +183,7 @@ describe('AB-3: a deposit asked for', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const events = await relay()
     const rows = (await toldOf(events, 'partner_task.opened')).filter((row) => row.recordId === orders.paid.orderId)
     expect(rows.map((row) => row.userId)).toEqual([buyerA.id])
-    expect(JSON.stringify(rows)).not.toMatch(/9876|98[.,]76/)
+    expect(readableText(rows)).not.toMatch(/9876|98[.,]76/)
     const listed = async (person: Portal) => JSON.stringify(await ok(person, 'GET', '/portal/tasks'))
     expect(await listed(buyerA)).toContain(task.id)
     for (const person of [productionA, buyerB]) expect(await listed(person)).not.toContain(task.id)

@@ -301,6 +301,20 @@ describe('nobody is signed in, and a person is hurt', () => {
     expect((await tablet.get(URL)).body).toMatchObject({ call: null, closed: { id: call.id } })
   })
 
+  it('two said that they come, five minutes ago. One of them was there and the person calls again: the wait for both begins with that press; nobody was there: it goes on', async () => {
+    const tablet = await browserOf(tokens.loose!)
+    const other = idOf('worker:A1:operator')
+    for (const [there, minutes] of [[true, 0], [false, 5]] as const) {
+      const { call } = (await tablet.post(URL, press())).body
+      await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '6 minutes', "createdAt" = now() - interval '6 minutes' WHERE id = $1`, [call.id])
+      for (const [person, here] of [[lead, there], [other, false]] as const) await replica(`INSERT INTO "HelpCallComer" (id, "tenantId", "siteId", "callId", "personId", "comingAt", "hereAt") VALUES ($1, $2, $3, $4, $5, now() - interval '5 minutes', CASE WHEN $6::boolean THEN now() - interval '4 minutes' END)`, [newId(), T, siteA1, call.id, person, here])
+      expect((await tablet.get(URL)).body.call.comers.map((comer: { here: boolean }) => comer.here)).toEqual([there, false])
+      expect((await tablet.post(URL, press())).body).toMatchObject({ existing: true })
+      expect((await tablet.get(URL)).body.call.comers).toEqual([{ minutes, here: false }, { minutes, here: false }])
+      await replica(`UPDATE "HelpCall" SET status = 'SOLVED', "solvedAt" = now(), "solvedById" = $2 WHERE id = $1`, [call.id, lead])
+    }
+  })
+
   it('a call that nobody closed in a whole shift does not hide what became of the one of today', async () => {
     const tablet = await browserOf(tokens.loose!)
     const old = (await tablet.post(URL, press())).body.call.id

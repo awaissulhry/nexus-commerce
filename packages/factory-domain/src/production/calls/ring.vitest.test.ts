@@ -114,12 +114,18 @@ describe('who waits beside the person does not wait for ever for who said that t
     expect(nobodyCameFrom([])).toBeNull()
     expect(nobodyCameFrom([comer(3), comer(4, true)])).toBeNull()
   })
-  it('they had said "I am here", and the person called again: the wait begins with that press; for who never said it nothing changes', () => {
+  it('somebody was there, and the person called again: the wait begins with that press, for each who is not there', () => {
     const pressed = { pressedAgainAt: at(10) }
-    expect(comingSince(pressed, { comingAt: at(1), hereAt: at(3) })).toEqual(at(10))
-    expect(comingSince(pressed, { comingAt: at(1), hereAt: null })).toEqual(at(1))
-    expect(comingSince(pressed, { comingAt: at(1), hereAt: at(11) })).toEqual(at(1))
-    expect(comingSince({ pressedAgainAt: null }, { comingAt: at(1), hereAt: at(3) })).toEqual(at(1))
+    const [was, never, late] = [{ comingAt: at(1), hereAt: at(3) }, { comingAt: at(2), hereAt: null }, { comingAt: at(11), hereAt: null }]
+    for (const one of [was, never]) expect(comingSince(pressed, [was, never, late], one)).toEqual(at(10))
+    expect(comingSince(pressed, [was, never, late], late)).toEqual(at(11))
+  })
+  it('nobody was there yet: a press takes nothing from the time they have waited already', () => {
+    const never = { comingAt: at(1), hereAt: null }
+    expect(comingSince({ pressedAgainAt: at(10) }, [never], never)).toEqual(at(1))
+    expect(comingSince({ pressedAgainAt: null }, [{ comingAt: at(1), hereAt: at(3) }, never], never)).toEqual(at(1))
+    // Somebody is there since the press: nobody waits.
+    expect(comingSince({ pressedAgainAt: at(10) }, [{ comingAt: at(1), hereAt: at(11) }, never], never)).toEqual(at(1))
   })
   it('the first one takes it back: it counts from who still comes', () => {
     expect(nobodyCameFrom([comer(4.9)])).toBe(6.9 * MIN)

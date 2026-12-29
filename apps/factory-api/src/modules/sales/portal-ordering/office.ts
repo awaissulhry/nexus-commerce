@@ -84,7 +84,7 @@ import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } fr
 import type { Words } from '@nexus/factory-domain/sales/change-requests/rules' // s2-lines-tabs: the answer's warnings in both languages
 import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
 import { passChecks } from '../../../platform/overrides/overrides'
-import { targetStopIssues } from '../line-checks/target-overrides'
+import { readyForFirstOrder, targetStopIssues } from '../line-checks/target-overrides'
 // owr-s2-ov2b (BLOCKS A11, A13): a row with its count and not every size is an order line whose sizes follow (SIZES_TO_FOLLOW).
 import { countedRow, countOfRow } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { SIZES_TO_FOLLOW, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
@@ -1229,6 +1229,7 @@ async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: A
   // The press refuses one that was not read (passConfirmChecks), and nothing of this stays.
   const { waiting: newAddresses } = await approveReadAddresses(tools, { ...(await addressesOf(tx, current)), read: 'LOOK' })
   const { read, plan, mtm, sizes, sizeQuestions } = await acceptPlanIn(tx, current, body, true)
+  if (body.as === 'ORDER') await readyForFirstOrder(tools, current.companyId, plan.lines.filter((line) => line.kind !== 'MADE_TO_MEASURE' && line.madeToMeasure !== true).map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((row) => row.size) })))
   if (mtm) checks.push(mtm)
   if (sizes) checks.push(sizes) // s2-lines-tabs: "as the sample" names no size
   // The order's own stops while nothing hard stops the Confirm (TOO_MANY_LINES refuses as it is; the rest is asked once it is fixed).
