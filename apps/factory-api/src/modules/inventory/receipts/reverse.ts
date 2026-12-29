@@ -20,6 +20,7 @@ import { reopenNoticeAfterReversal } from '../receiving/from-ship-notice'
 import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS, type ReceiptRow } from './store'
 import { lockOrder, sayAllInCommand } from './customer'
 import { lockGoodsOf, recountInCommand } from '../../sales/customer-materials/store' // owr-s5-gh-server-p2 (S5-21)
+import { noteWaitsAgainInCommand } from '../door-notes/notes'
 import { untoldGoesToo } from './untold'
 import { waitAgain } from '../unplanned/again'
 
@@ -158,6 +159,8 @@ export async function reverseReceiptInCommand(
     siteId: receipt.siteId,
     payload: { receiptId: receipt.id, number: receipt.number, purchaseOrderId: receipt.purchaseOrderId, purchaseOrderStatus: orderStatus, lotIds: lots.map((lot) => lot.id), moveIds: posted.map((move) => move.id), postedBy: by.audience },
   })
+  // Taken in from what was written at the door: that waits again. (Goods that wait aside again are asked for already: unplanned/again.ts.)
+  if (receipt.kind === 'STANDARD' && receipt.purchaseOrderId === null) await noteWaitsAgainInCommand(tools, receipt.id)
   // owr-s5-gh-server-p2 (glitch hunt S5-21): a customer's own goods reversed — its orders' customer materials are counted again in the
   // same command (as the customer receipt and return do), not left "received" until someone presses Recount.
   const { kind } = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: { kind: true } }))!
