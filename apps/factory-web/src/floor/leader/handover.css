@@ -141,7 +141,7 @@
   border-radius: var(--nds-radius-pill);
   background: var(--fw-dept-solid, var(--nds-text-2));
   color: var(--nds-surface);
-  font-size: var(--nds-font-size-sm);
+  font-size: 0.875rem;
   line-height: 1.5rem;
   text-align: center;
 }

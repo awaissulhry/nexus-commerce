@@ -66,6 +66,14 @@ describe('the page "Ordered"', () => {
     expect(html).toContain('price not written')
     expect(html).not.toContain('Send…')
   })
+  it('in the seconds after the press the order says that its price is being written, with no button to write it again', () => {
+    const order = orderedRow({ state: 'NOT_SENT', goodsHere: true, sentAt: null })
+    const html = render(createElement(OrderedView, { model: page({ list: { ...page().list!, orders: [order] }, going: [order.id] }), onAction: nothing }))
+    expect(html).toContain('its price is being written')
+    for (const text of ['price not written', 'Write it again', 'Send…', 'goes now']) expect(html, text).not.toContain(text)
+    // The row of another order does not change with it.
+    expect(render(createElement(OrderedView, { model: page({ list: { ...page().list!, orders: [order] }, going: ['po-other'] }), onAction: nothing }))).toContain('Write it again')
+  })
 })
 
 describe('the window', () => {

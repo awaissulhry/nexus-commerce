@@ -49,4 +49,27 @@ describe('what has the focus stands below the head that stays at the top', () =>
     expect(read('./head-room.ts')).toContain("box.style.setProperty('--fw-head-room', `${room}px`)")
     expect(read('../../shell/base.css')).toMatch(/:is\(\.fw-office-subheader, \.fw-pband\) :is\(a, button, input, select, textarea, \[tabindex\]\) \{\s*scroll-margin-block-start: calc\(-1 \* var\(--fw-head-room, 0px\)\);/)
   })
+
+  it('no panel that stays beside a list hides its first lines behind that head: it starts under it', () => {
+    const src = fileURLToPath(new URL('../..', import.meta.url))
+    const wrong: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(join(src, dir), { withFileTypes: true })) {
+        const path = posix.join(dir, entry.name)
+        // The tablets and phones of the floor, and the pages of a link, have a head of their own.
+        if (entry.isDirectory()) {
+          if (path !== 'floor' && path !== 'links') walk(path)
+        } else if (path.endsWith('.css')) {
+          const css = readFileSync(join(src, path), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+          for (const [, name, body] of css.matchAll(/([^{}]+)\{([^{}]*position: sticky[^{}]*)\}/g)) {
+            const top = /(?:^|;)\s*(?:top|inset-block-start): ([^;}]+)/.exec(body!)?.[1]
+            // 0 is the head itself, or the head of a window or of a table, which scroll on their own.
+            if (top && top !== '0' && !/var\(--fw-(?:head-room|rcf-top|prf-top|prjr-top)\b/.test(top)) wrong.push(`${path} ${name!.trim()} ${top}`)
+          }
+        }
+      }
+    }
+    walk('')
+    expect(wrong).toEqual([])
+  })
 })

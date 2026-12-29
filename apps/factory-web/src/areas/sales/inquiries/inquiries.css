@@ -357,7 +357,7 @@
 /* The pane stays in view while the list scrolls (the page scrolls under the shell's sticky band, 48 px). */
 .fw-inq-pane {
   position: sticky;
-  top: calc(48px + var(--nds-space-12));
+  top: calc(var(--fw-head-room, 0px) + var(--nds-space-4));
   height: calc(100dvh - var(--nds-topbar-h) - 48px - var(--nds-space-24) - var(--nds-space-12));
   min-height: 560px;
   min-width: 0;

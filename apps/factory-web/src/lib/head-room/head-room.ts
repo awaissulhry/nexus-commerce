@@ -22,6 +22,8 @@ export function useHeadRoom(frame: RefObject<HTMLElement | null>, scrolls: strin
       box.style.scrollPaddingTop = room > 0 ? `${room}px` : ''
       // What stands in the head itself is never covered by it (shell/base.css): the browser would bring the page up to show it.
       box.style.setProperty('--fw-head-room', `${room}px`)
+      // A panel that stays beside a list is no higher than what is left under the head: its foot is seen too.
+      box.style.setProperty('--fw-page-room', `${box.clientHeight - room}px`)
     }
     const watch = new ResizeObserver(look)
     watch.observe(top)
@@ -34,6 +36,7 @@ export function useHeadRoom(frame: RefObject<HTMLElement | null>, scrolls: strin
       line.disconnect()
       box.style.scrollPaddingTop = ''
       box.style.removeProperty('--fw-head-room')
+      box.style.removeProperty('--fw-page-room')
     }
     // Another page may bring another head.
   }, [frame, scrolls, head, page])

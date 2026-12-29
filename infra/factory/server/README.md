@@ -91,7 +91,9 @@ the pages first, the worker and the scheduler after them. When the pages never o
 with its data, and that build is not tried again. Once they were open nothing goes back without a person.
 
 `LIVE` is written by a pull request of its own, after the whole test of the factory was green on exactly these files and the
-images stand. Every line counts; a line that is not as below makes all of it no build:
+images stand. `node scripts/factory/live-file.mjs <the whole commit> now` (or `quiet`) writes it: it asks ghcr.io for the
+fingerprints and compares them with what the push job wrote down. Every line counts; a line that is not as below makes all of
+it no build:
 
     commit 0123456789012345678901234567890123456789
     when now                  # or: when quiet (only between 20:00 and 03:00 UTC); no words after it

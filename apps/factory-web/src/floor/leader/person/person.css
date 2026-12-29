@@ -96,7 +96,7 @@
   min-height: 1.5rem;
   padding: 2px var(--nds-space-10) 2px 3px;
   border: 1px solid var(--fw-dept-rule, var(--nds-border));
-  font-size: var(--nds-font-size-sm);
+  font-size: 0.9375rem;
 }
 [dir='rtl'] .fw-ld-chip.fw-ld-pw-dept {
   padding: 2px 3px 2px var(--nds-space-10);
