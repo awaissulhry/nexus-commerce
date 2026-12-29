@@ -368,7 +368,7 @@ describe('a mail of a customer is for who looks after that customer; a strangerâ
     const shut = await listed('another', theirMail.id)
     expect(shut).toMatchObject({ closed: true, may: { passOn: true }, subject: null, from: { address: null, name: null }, thread: null, inquiry: null, attachmentCount: 0, state: 'OPEN' })
     const one = (await ok('another', 'GET', `/email/inbound/${theirMail.id}`)).mail
-    expect(one).toMatchObject({ closed: true, subject: null, excerpt: '', bodyText: null, bodyHtml: null, to: [], cc: [], attachments: [], thread: null, threadId: null, messageId: null, matchedBy: null, suggestion: { partyId: null, contactId: null } })
+    expect(one).toMatchObject({ closed: true, teamInboxId: inbox(), subject: null, excerpt: '', bodyText: null, bodyHtml: null, to: [], cc: [], attachments: [], thread: null, threadId: null, messageId: null, matchedBy: null, suggestion: { partyId: null, contactId: null } })
     const list = await ok('another', 'GET', `/email/inbound?status=${theirMail.status}&companyId=${companyA}&limit=200`)
     for (const answer of [shut, one, list.mails.find((mail: Json) => mail.id === theirMail.id)]) {
       expect(answer.closed).toBe(true)

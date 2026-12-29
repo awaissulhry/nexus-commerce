@@ -69,6 +69,7 @@ const SUMMARY = {
   senderPartyId: true,
   senderContactId: true,
   attachments: true,
+  teamInboxId: true,
   version: true,
 } as const satisfies Prisma.InboundEmailSelect
 type SummaryRow = Prisma.InboundEmailGetPayload<{ select: typeof SUMMARY }>
@@ -120,6 +121,7 @@ function summaryOf(row: SummaryRow): InboundSummaryView {
     putAway: row.status === 'TRIAGE' && row.thread?.company?.status === 'ARCHIVED',
     suggestion: { partyId: row.senderPartyId, contactId: row.senderContactId },
     attachmentCount: attachmentsOf(row).length,
+    teamInboxId: row.teamInboxId,
     closed: false,
     may: { passOn: row.status !== 'REJECTED' },
     version: row.version,
