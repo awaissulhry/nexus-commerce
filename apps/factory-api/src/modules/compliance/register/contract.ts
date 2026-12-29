@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { REGISTER_KINDS, REGISTER_LIMITS, REGISTER_RISKS, REGISTER_SOURCE_TYPES, REGISTER_STATUSES } from '@nexus/factory-domain/compliance/register/rules'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
  * The PPE register's contracts (B-W1-43; QHS-118; Reg. (EU) 2016/425 art. 8(4), 8(8)). Instants are UTC ISO strings;
@@ -113,10 +113,10 @@ export const traceView = output({
     customers: z.number().int(),
   }),
   shippedGoods: z.boolean(),
-  problems: z.array(output({ path: z.string(), code: z.string(), message: z.string() })),
+  problems: z.array(output({ path: z.string(), code: z.string(), message: z.string(), words: bothWords().optional() })),
 })
 
-const problem = output({ code: z.string(), message: z.string() })
+const problem = output({ code: z.string(), message: z.string(), words: bothWords().optional() })
 
 export const entryDetail = entryView.extend({
   trace: traceView,

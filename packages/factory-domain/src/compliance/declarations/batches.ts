@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -48,29 +49,29 @@ export function recordRefusal(facts: RecordFacts): { code: string; message: stri
   if (document.status === 'SUPERSEDED' && !madeWhileInForce(facts)) {
     return {
       code: 'NOT_IN_FORCE',
-      message: `This document was superseded: only a batch made while it was in force ships with it (a work order made to its version ${document.revision}, or a batch recorded with it before). Record this batch with the declaration in force.`,
+      ...inWords(`This document was superseded: only a batch made while it was in force ships with it (a work order made to its version ${document.revision}, or a batch recorded with it before). Record this batch with the declaration in force.`, `Questo documento è stato sostituito: vale solo per i lotti fatti quando era in vigore (versione ${document.revision}). Registra questo lotto con la dichiarazione in vigore.`),
     }
   }
   if (document.status !== 'ISSUED' && document.status !== 'SUPERSEDED') {
-    return { code: 'NOT_ISSUED', message: `This document is ${document.status}: a batch is recorded only with an issued (signed) document, the one in force.` }
+    return { code: 'NOT_ISSUED', ...inWords(`This document is ${document.status}: a batch is recorded only with an issued (signed) document, the one in force.`, 'Un lotto si registra solo con un documento firmato, quello in vigore.') }
   }
-  if (workOrder && facts.batchNumber !== null) return { code: 'BOTH', message: 'Name the work order or type a batch number, not both.' }
-  if (!workOrder && facts.batchNumber === null) return { code: 'NO_BATCH', message: 'Name the work order that made the batch, or type its batch number.' }
+  if (workOrder && facts.batchNumber !== null) return { code: 'BOTH', ...inWords('Name the work order or type a batch number, not both.', 'Indica l’ordine di lavoro o scrivi un numero di lotto, non tutti e due.') }
+  if (!workOrder && facts.batchNumber === null) return { code: 'NO_BATCH', ...inWords('Name the work order that made the batch, or type its batch number.', 'Indica l’ordine di lavoro che ha fatto il lotto, o scrivi il numero di lotto.') }
   if (workOrder) {
-    if (workOrder.styleId !== document.styleId) return { code: 'OTHER_STYLE', message: `Work order ${workOrder.number} makes another style.` }
-    if (!workOrder.batchNumber) return { code: 'NOT_RELEASED', message: `Work order ${workOrder.number} has no batch number yet: it is given at release.` }
+    if (workOrder.styleId !== document.styleId) return { code: 'OTHER_STYLE', ...inWords(`Work order ${workOrder.number} makes another style.`, `L’ordine di lavoro ${workOrder.number} è di un altro modello.`) }
+    if (!workOrder.batchNumber) return { code: 'NOT_RELEASED', ...inWords(`Work order ${workOrder.number} has no batch number yet: it is given at release.`, `L’ordine di lavoro ${workOrder.number} non ha ancora un numero di lotto: lo prende al rilascio.`) }
     if (workOrder.frozenRevision !== document.revision) {
       return {
         code: 'OTHER_REVISION',
-        message: `Work order ${workOrder.number} made version ${workOrder.frozenRevision ?? '(none)'}; this document is of version ${document.revision}: record the batch with its own version's document.`,
+        ...inWords(`Work order ${workOrder.number} made version ${workOrder.frozenRevision ?? '(none)'}; this document is of version ${document.revision}: record the batch with its own version's document.`, `L’ordine di lavoro ${workOrder.number} ha fatto la versione ${workOrder.frozenRevision ?? '(nessuna)'}; questo documento è della versione ${document.revision}: usa il documento della sua versione.`),
       }
     }
   } else {
     const typed = facts.batchNumber!.trim()
-    if (typed === '' || typed.length > BATCH_NUMBER_MAX) return { code: 'BATCH_NUMBER', message: `The batch number: 1 to ${BATCH_NUMBER_MAX} characters.` }
+    if (typed === '' || typed.length > BATCH_NUMBER_MAX) return { code: 'BATCH_NUMBER', ...inWords(`The batch number: 1 to ${BATCH_NUMBER_MAX} characters.`, `Il numero di lotto: da 1 a ${BATCH_NUMBER_MAX} caratteri.`) }
   }
   if (facts.shipment) {
-    if (facts.shipment.status === 'CANCELLED') return { code: 'SHIPMENT_CANCELLED', message: `Shipment ${facts.shipment.number} is cancelled.` }
+    if (facts.shipment.status === 'CANCELLED') return { code: 'SHIPMENT_CANCELLED', ...inWords(`Shipment ${facts.shipment.number} is cancelled.`, `La spedizione ${facts.shipment.number} è annullata.`) }
     if (facts.shipment.carriesWorkOrder === false) return { code: 'NOT_ON_SHIPMENT', message: `Shipment ${facts.shipment.number} carries no garment of work order ${workOrder?.number ?? ''}.`.replace(/ \.$/, '.') }
   }
   return null

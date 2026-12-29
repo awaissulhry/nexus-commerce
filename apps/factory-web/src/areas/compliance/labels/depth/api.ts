@@ -1,3 +1,4 @@
+import { bothWords, readersOwn } from '../../../../lib/api/readers-own'
 import { z } from 'zod'
 import { WARNING_REASONS } from '@nexus/factory-domain/compliance/label-rules/marking'
 import { FINDING_SEVERITIES, LABEL_RULE_KEYS, LABEL_RULE_OUTCOMES } from '@nexus/factory-domain/compliance/label-rules/rules'
@@ -34,7 +35,7 @@ const ruleCheckSchema = z.object({
   blocks: z.boolean(),
   words: z.string(),
   law: z.array(lawSchema),
-  findings: z.array(z.object({ path: z.string(), message: z.string(), severity: z.enum(FINDING_SEVERITIES) })),
+  findings: z.array(z.object({ path: z.string(), message: z.string(), words: bothWords.optional(), severity: z.enum(FINDING_SEVERITIES) }).transform(readersOwn)),
 })
 export type RuleCheck = z.infer<typeof ruleCheckSchema>
 
@@ -103,7 +104,7 @@ export function saveMarking(api: ApiClient, template: Pick<LabelDetail, 'id' | '
 
 // ---- the textile, leather and origin checks (B-W2b-208) ---------------------------------------------------------------
 
-const textileFindingSchema = z.object({ path: z.string(), message: z.string(), severity: z.enum(['FAIL', 'WARN']) })
+const textileFindingSchema = z.object({ path: z.string(), message: z.string(), words: bothWords.optional(), severity: z.enum(['FAIL', 'WARN']) }).transform(readersOwn)
 export const TEXTILE_OUTCOMES = ['PASS', 'FAIL', 'WARN', 'UNKNOWN', 'NOT_APPLICABLE', 'OFF'] as const
 
 const partSchema = z.object({

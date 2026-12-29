@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { DECLARATION_KINDS, SUBSTANCE_UNITS, type DeclarationKind, type SubstanceUnit } from '../substances/rules'
 
@@ -87,21 +87,21 @@ export interface AskDraft {
 /** What is wrong with a Request declarations (every problem at once; `body/…` paths). */
 export function askProblems(draft: AskDraft, today: BusinessDate, at = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (draft.kinds.length === 0) problems.push({ path: `${at}/kinds`, message: 'Ask for at least one kind of declaration.' })
+  if (draft.kinds.length === 0) problems.push({ path: `${at}/kinds`, ...inWords('Ask for at least one kind of declaration.', 'Chiedi almeno un tipo di dichiarazione.') })
   draft.kinds.forEach((kind, index) => {
-    if (!(DECLARATION_KINDS as readonly string[]).includes(kind)) problems.push({ path: `${at}/kinds/${index}`, message: `One of ${DECLARATION_KINDS.join(', ')}.` })
-    else if (draft.kinds.indexOf(kind) !== index) problems.push({ path: `${at}/kinds/${index}`, message: `${kind} is asked once.` })
+    if (!(DECLARATION_KINDS as readonly string[]).includes(kind)) problems.push({ path: `${at}/kinds/${index}`, ...inWords(`One of ${DECLARATION_KINDS.join(', ')}.`, 'Scegli uno dei tipi proposti.') })
+    else if (draft.kinds.indexOf(kind) !== index) problems.push({ path: `${at}/kinds/${index}`, ...inWords(`${kind} is asked once.`, 'Ogni tipo si chiede una volta sola.') })
   })
-  if (!DAY.test(draft.dueOn)) problems.push({ path: `${at}/dueOn`, message: 'A day (YYYY-MM-DD).' })
-  else if (draft.dueOn < today) problems.push({ path: `${at}/dueOn`, message: 'The due day is today or later.' })
-  else if (draft.dueOn > addDays(today, DECLARATION_LIMITS.dueDays)) problems.push({ path: `${at}/dueOn`, message: `At most ${DECLARATION_LIMITS.dueDays} days from today.` })
+  if (!DAY.test(draft.dueOn)) problems.push({ path: `${at}/dueOn`, ...inWords('A day (YYYY-MM-DD).', 'Un giorno.') })
+  else if (draft.dueOn < today) problems.push({ path: `${at}/dueOn`, ...inWords('The due day is today or later.', 'La scadenza è oggi o più avanti.') })
+  else if (draft.dueOn > addDays(today, DECLARATION_LIMITS.dueDays)) problems.push({ path: `${at}/dueOn`, ...inWords(`At most ${DECLARATION_LIMITS.dueDays} days from today.`, `Al massimo tra ${DECLARATION_LIMITS.dueDays} giorni.`) })
   const every = draft.reminderEveryDays
   if (every !== null && every !== undefined && (!Number.isInteger(every) || every < DECLARATION_LIMITS.reminderMin || every > DECLARATION_LIMITS.reminderMax)) {
-    problems.push({ path: `${at}/reminderEveryDays`, message: `Remind every ${DECLARATION_LIMITS.reminderMin} to ${DECLARATION_LIMITS.reminderMax} days, or never.` })
+    problems.push({ path: `${at}/reminderEveryDays`, ...inWords(`Remind every ${DECLARATION_LIMITS.reminderMin} to ${DECLARATION_LIMITS.reminderMax} days, or never.`, `Un promemoria ogni ${DECLARATION_LIMITS.reminderMin}-${DECLARATION_LIMITS.reminderMax} giorni, o mai.`) })
   }
-  if (!wordsOk(draft.message, DECLARATION_LIMITS.message, true)) problems.push({ path: `${at}/message`, message: `Up to ${DECLARATION_LIMITS.message} characters.` })
-  if (draft.channel === 'LINK') problems.push({ path: `${at}/channel`, message: 'Asking by link is not offered yet: ask in the supplier portal (PORTAL) or by e-mail (OFFICE).' })
-  else if (draft.channel !== null && draft.channel !== undefined && !(ASK_CHANNELS as readonly string[]).includes(draft.channel)) problems.push({ path: `${at}/channel`, message: 'PORTAL or OFFICE.' })
+  if (!wordsOk(draft.message, DECLARATION_LIMITS.message, true)) problems.push({ path: `${at}/message`, ...inWords(`Up to ${DECLARATION_LIMITS.message} characters.`, `Al massimo ${DECLARATION_LIMITS.message} caratteri.`) })
+  if (draft.channel === 'LINK') problems.push({ path: `${at}/channel`, ...inWords('Asking by link is not offered yet: ask in the supplier portal (PORTAL) or by e-mail (OFFICE).', 'Non si può ancora chiedere con un link: chiedi sul portale del fornitore o per e-mail.') })
+  else if (draft.channel !== null && draft.channel !== undefined && !(ASK_CHANNELS as readonly string[]).includes(draft.channel)) problems.push({ path: `${at}/channel`, ...inWords('PORTAL or OFFICE.', 'Sul portale o per e-mail.') })
   return problems
 }
 
@@ -269,24 +269,24 @@ export function lineAnswer(answer: LineAnswer, kind: DeclarationKind, at: string
   const concentration = blank(answer.concentration)
   const unit = blank(answer.concentrationUnit)
   const note = blank(answer.note)
-  if (!wordsOk(note, DECLARATION_LIMITS.note, true)) problems.push({ path: `${at}/note`, message: `Up to ${DECLARATION_LIMITS.note} characters.` })
+  if (!wordsOk(note, DECLARATION_LIMITS.note, true)) problems.push({ path: `${at}/note`, ...inWords(`Up to ${DECLARATION_LIMITS.note} characters.`, `Al massimo ${DECLARATION_LIMITS.note} caratteri.`) })
   if (answer.contains !== true) {
-    if (answer.aboveThreshold !== null && answer.aboveThreshold !== undefined) problems.push({ path: `${at}/aboveThreshold`, message: 'Only when it contains what was asked.' })
-    if (answer.substanceId || name || concentration || unit) problems.push({ path: `${at}/substanceId`, message: 'A substance and its concentration only when it contains what was asked.' })
+    if (answer.aboveThreshold !== null && answer.aboveThreshold !== undefined) problems.push({ path: `${at}/aboveThreshold`, ...inWords('Only when it contains what was asked.', 'Solo quando contiene quello che è stato chiesto.') })
+    if (answer.substanceId || name || concentration || unit) problems.push({ path: `${at}/substanceId`, ...inWords('A substance and its concentration only when it contains what was asked.', 'Una sostanza e la sua concentrazione solo quando contiene quello che è stato chiesto.') })
     return { answer: { contains: answer.contains, aboveThreshold: null, substanceId: null, substanceName: null, concentration: null, concentrationUnit: null, note }, problems }
   }
-  if (!answer.substanceId && !name) problems.push({ path: `${at}/substanceName`, message: 'Name the substance (of the list, or as the supplier wrote it).' })
-  if (name !== null && !wordsOk(name, DECLARATION_LIMITS.substanceName)) problems.push({ path: `${at}/substanceName`, message: `Up to ${DECLARATION_LIMITS.substanceName} characters.` })
-  if ((concentration === null) !== (unit === null)) problems.push({ path: `${at}/concentration`, message: 'A concentration with its unit, or neither.' })
-  if (concentration !== null && !NUMBER.test(concentration)) problems.push({ path: `${at}/concentration`, message: 'A number from 0, up to 6 decimals.' })
-  if (unit !== null && !(SUBSTANCE_UNITS as readonly string[]).includes(unit)) problems.push({ path: `${at}/concentrationUnit`, message: `One of ${SUBSTANCE_UNITS.join(', ')}.` })
+  if (!answer.substanceId && !name) problems.push({ path: `${at}/substanceName`, ...inWords('Name the substance (of the list, or as the supplier wrote it).', 'Indica la sostanza (dell’elenco, o come l’ha scritta il fornitore).') })
+  if (name !== null && !wordsOk(name, DECLARATION_LIMITS.substanceName)) problems.push({ path: `${at}/substanceName`, ...inWords(`Up to ${DECLARATION_LIMITS.substanceName} characters.`, `Al massimo ${DECLARATION_LIMITS.substanceName} caratteri.`) })
+  if ((concentration === null) !== (unit === null)) problems.push({ path: `${at}/concentration`, ...inWords('A concentration with its unit, or neither.', 'Una concentrazione con la sua unità, oppure niente.') })
+  if (concentration !== null && !NUMBER.test(concentration)) problems.push({ path: `${at}/concentration`, ...inWords('A number from 0, up to 6 decimals.', 'Un numero da 0, fino a 6 decimali.') })
+  if (unit !== null && !(SUBSTANCE_UNITS as readonly string[]).includes(unit)) problems.push({ path: `${at}/concentrationUnit`, ...inWords(`One of ${SUBSTANCE_UNITS.join(', ')}.`, 'Scegli una delle unità proposte.') })
   let above = answer.aboveThreshold ?? null
   if (kind === 'REACH_SVHC' && unit === 'PERCENT_WW' && concentration !== null && NUMBER.test(concentration)) {
     const over = Number(concentration) > 0.1
     if (above === null) above = over
-    else if (above !== over) problems.push({ path: `${at}/aboveThreshold`, message: `${concentration} % w/w is ${over ? 'over' : 'not over'} the 0.1 % threshold of REACH art. 33.` })
+    else if (above !== over) problems.push({ path: `${at}/aboveThreshold`, ...inWords(`${concentration} % w/w is ${over ? 'over' : 'not over'} the 0.1 % threshold of REACH art. 33.`, `${concentration} % p/p ${over ? 'supera' : 'non supera'} la soglia dello 0,1 % (REACH art. 33).`) })
   }
-  if (above === null) problems.push({ path: `${at}/aboveThreshold`, message: 'Say whether it is above the threshold (0.1 % w/w for an SVHC, the rule\'s limit otherwise).' })
+  if (above === null) problems.push({ path: `${at}/aboveThreshold`, ...inWords('Say whether it is above the threshold (0.1 % w/w for an SVHC, the rule\'s limit otherwise).', 'Indica se è sopra la soglia (0,1 % p/p per una SVHC, altrimenti il limite della regola).') })
   return {
     answer: { contains: true, aboveThreshold: above, substanceId: answer.substanceId ?? null, substanceName: name, concentration, concentrationUnit: unit as SubstanceUnit | null, note },
     problems,

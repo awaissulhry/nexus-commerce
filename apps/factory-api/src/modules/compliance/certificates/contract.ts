@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { GATE_REASON_CODES } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { CERTIFICATE_STATUSES } from '@nexus/factory-domain/compliance/certificates/rules'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { fileView, presignedView } from '../../../platform/files/contract'
 
 /**
@@ -200,7 +200,7 @@ export const gateContract = defineContract({
       /** Why no certificate is needed (outcome not_required). */
       message: z.string().nullable(),
       /** Every reason found (outcome refused). */
-      reasons: z.array(output({ code: z.enum(GATE_REASON_CODES), message: z.string(), certificateId: id().optional(), point: z.string().optional() })),
+      reasons: z.array(output({ code: z.enum(GATE_REASON_CODES), message: z.string(), words: bothWords().optional(), certificateId: id().optional(), point: z.string().optional() })),
     }),
   },
 })

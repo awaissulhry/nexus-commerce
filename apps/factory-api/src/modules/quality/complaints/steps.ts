@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { customerSaid } from '@nexus/factory-domain/compliance/recall/register-words'
 import { REGISTER_LIMITS, type RegisterRisk } from '@nexus/factory-domain/compliance/register/rules'
 import { REGISTER_MANAGE } from '@nexus/factory-domain/compliance/register/permissions'
-import { ForbiddenError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -61,7 +61,7 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
 
 function noteOf(value: string | null | undefined): string | null {
   const note = blank(value)
-  if (note && note.length > COMPLAINT_LIMITS.note) refuse([{ path: 'body/note', message: `At most ${COMPLAINT_LIMITS.note} characters.` }], 'The note is too long.')
+  if (note && note.length > COMPLAINT_LIMITS.note) refuse([{ path: 'body/note', ...inWords(`At most ${COMPLAINT_LIMITS.note} characters.`, `Al massimo ${COMPLAINT_LIMITS.note} caratteri.`) }], 'The note is too long.', 'La nota è troppo lunga.')
   return note
 }
 
@@ -114,7 +114,7 @@ export async function changeComplaint(caller: CommandCaller, complaintId: string
   const { result } = await command(caller, { name: 'complaints.change', idempotencyKey, input: { complaintId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockComplaint(tools, seen.id, body.version)
-    if (row.status !== 'NEW' && !mayOn(context, QUALITY_COMPLAINTS_MANAGE, row)) throw new ForbiddenError('Once triaged, a complaint is changed by quality.')
+    if (row.status !== 'NEW' && !mayOn(context, QUALITY_COMPLAINTS_MANAGE, row)) throw new ForbiddenError('Once triaged, a complaint is changed by quality.', 'Dopo lo smistamento il reclamo lo cambia la qualità.')
     const receivedAt = body.receivedAt !== undefined ? parseInstant(body.receivedAt) : undefined
     const problems: Issue[] = factProblems({ ...body, receivedAt: receivedAt ?? undefined }, now, false)
     const data: Prisma.ComplaintUncheckedUpdateInput = {}
@@ -147,7 +147,7 @@ export async function changeComplaint(caller: CommandCaller, complaintId: string
       fields.push('channel')
     }
     if (receivedAt && receivedAt.getTime() !== row.receivedAt.getTime()) {
-      if (row.answerDueOn && (await companyDay(tx, row.companyId, receivedAt)) > dayOf(row.answerDueOn)) problems.push({ path: 'body/receivedAt', message: `The answer is due on ${dayOf(row.answerDueOn)}: the complaint came in on or before that day.` })
+      if (row.answerDueOn && (await companyDay(tx, row.companyId, receivedAt)) > dayOf(row.answerDueOn)) problems.push({ path: 'body/receivedAt', ...inWords(`The answer is due on ${dayOf(row.answerDueOn)}: the complaint came in on or before that day.`, `La risposta scade il ${dayOf(row.answerDueOn)}: il reclamo è arrivato quel giorno o prima.`) })
       data.receivedAt = receivedAt
       fields.push('receivedAt')
     }
@@ -174,7 +174,7 @@ export async function changeComplaint(caller: CommandCaller, complaintId: string
         { actor: actorOf(context), permission: QUALITY_COMPLAINTS_LOG }, // FR-1: words of a garment the person reaches only
       )
     }
-    if (problems.length > 0) refuse(problems, 'The complaint cannot be changed like this.')
+    if (problems.length > 0) refuse(problems, 'The complaint cannot be changed like this.', 'Il reclamo così non si può cambiare.')
     if (fields.length === 0) throw new NothingChanged(warnings)
     const after = await touchComplaint(tools, row, data)
     const before: Record<string, unknown> = {}
@@ -212,10 +212,10 @@ export interface TriageBody {
 /** The owner must be an ACTIVE office person whose live roles let them see this complaint. */
 async function ownerProblems(tools: Pick<CommandTools, 'tx' | 'now' | 'context'>, ownerId: string, row: ComplaintRow): Promise<Issue[]> {
   const owner = isUuid(ownerId) ? await tools.tx.user.findUnique({ where: { id: ownerId }, select: { status: true } }) : null
-  if (!owner || owner.status !== 'ACTIVE') return [{ path: 'body/ownerId', message: 'An active person of the office.' }]
+  if (!owner || owner.status !== 'ACTIVE') return [{ path: 'body/ownerId', ...inWords('An active person of the office.', 'Una persona attiva dell’ufficio.') }]
   const tenantId = 'tenantId' in tools.context ? tools.context.tenantId : ''
   const actor = { audience: 'office' as const, tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tools.tx, ownerId, tools.now), true) }
-  return can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: row.companyId, partyId: row.partyId }) ? [] : [{ path: 'body/ownerId', message: "Their roles do not show them this customer's complaints." }]
+  return can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: row.companyId, partyId: row.partyId }) ? [] : [{ path: 'body/ownerId', ...inWords("Their roles do not show them this customer's complaints.", 'Con i suoi ruoli questa persona non vede i reclami di questo cliente.') }]
 }
 
 /** The register entry a safety complaint opens, inside the triage's command (W1's hook: one entry per complaint). */
@@ -249,9 +249,9 @@ export async function triageComplaint(caller: CommandCaller, complaintId: string
     const problems: Issue[] = [...triageProblems({ category: body.category, severity: body.severity, answerDueOn: body.answerDueOn, styleId }, await companyDay(tx, row.companyId, row.receivedAt)), ...(await ownerProblems(tools, body.ownerId, row))]
     if (body.styleId && body.styleId !== row.styleId) {
       const style = isUuid(body.styleId) ? await tx.style.findUnique({ where: { id: body.styleId }, select: { id: true } }) : null
-      if (!style) problems.push({ path: 'body/styleId', message: 'Not a style of the tenant.' })
+      if (!style) problems.push({ path: 'body/styleId', ...inWords('Not a style of the tenant.', 'Non è un nostro modello.') })
     }
-    if (problems.length > 0) refuse(problems, 'The triage cannot be saved like this.')
+    if (problems.length > 0) refuse(problems, 'The triage cannot be saved like this.', 'Lo smistamento così non si può salvare.')
     const raising = body.category === 'SAFETY' && row.safetyRaisedAt === null
     const from = row.status as ComplaintStatus
     const to: ComplaintStatus = from === 'NEW' ? 'TRIAGED' : from
@@ -363,7 +363,7 @@ export async function closeComplaint(caller: CommandCaller, complaintId: string,
 /** POST /quality/complaints/:complaintId/register: a complaint that raised no alert, added to the register by hand. */
 export async function registerComplaint(caller: CommandCaller, complaintId: string, body: { readonly version: number; readonly risk?: RegisterRisk | undefined }, idempotencyKey?: string) {
   const { context, complaint: seen } = await officeComplaint(caller, complaintId, QUALITY_COMPLAINTS_MANAGE)
-  if (!can(actorOf(context), REGISTER_MANAGE, { companyId: seen.companyId, partyId: seen.partyId })) throw new ForbiddenError('Adding to the PPE register also needs the right to keep the PPE register.')
+  if (!can(actorOf(context), REGISTER_MANAGE, { companyId: seen.companyId, partyId: seen.partyId })) throw new ForbiddenError('Adding to the PPE register also needs the right to keep the PPE register.', 'Per aggiungere al registro DPI serve anche il permesso di tenere il registro DPI.')
   const { result } = await command(caller, { name: 'complaints.register', idempotencyKey, input: { complaintId, ...body } }, async (tools) => {
     const row = await lockComplaint(tools, seen.id, body.version)
     const inRegister = (await readEntryBySource(tools.tx, COMPLAINT_RECORD, row.id)) !== null

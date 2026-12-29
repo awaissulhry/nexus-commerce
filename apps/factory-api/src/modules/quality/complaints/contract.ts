@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { REGISTER_RISKS } from '@nexus/factory-domain/compliance/register/rules'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money } from '@nexus/factory-domain/money/marked'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
@@ -34,7 +34,7 @@ const status = z.enum(COMPLAINT_STATUSES)
 const category = z.enum(COMPLAINT_CATEGORIES)
 const severity = z.enum(COMPLAINT_SEVERITIES)
 const channel = z.enum(COMPLAINT_CHANNELS)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const complaintParams = input({ complaintId: id() })
 const party = output({ id: id(), code: z.string(), legalName: z.string() })
 const person = output({ id: id(), name: z.string() })

@@ -32,7 +32,7 @@ export const rulesClock = (): Clock => clock
 /** The permission over the row's company; a tenant-wide row (null) needs a grant over every company. 403 in words. */
 export function assertMayKeep(context: OfficeContext, permission: Permission, companyId: string | null, what: string): void {
   if (!mayWrite(actorOf(context), permission, companyId)) {
-    throw new ForbiddenError(companyId === null ? `${what} for every company is kept only by a role over every company.` : undefined)
+    throw new ForbiddenError(companyId === null ? `${what} for every company is kept only by a role over every company.` : undefined, companyId === null ? 'Quello che vale per tutte le società lo tiene solo chi ha un ruolo su tutte.' : undefined)
   }
 }
 

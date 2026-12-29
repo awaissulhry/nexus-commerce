@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import {
   checkRefusal as pointCheckRefusal,
@@ -229,14 +229,14 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
   const product = productName(style, language)
   const styleSource = source('STYLE', 'Style', style.id)
 
-  if (style.protectionSaid === false) blocking.push({ code: 'NOT_SAID', point: null, message: `Nobody said yet if ${style.code} protects its rider: say it on the product's page first.` })
-  else if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, message: `Style ${style.code} is not PPE: it has no PPE user information (Annex II 1.4).` })
-  if (!declaration.revision) blocking.push({ code: 'NO_REVISION', point: null, message: `Style ${style.code} has no version to write the user information of.` })
+  if (style.protectionSaid === false) blocking.push({ code: 'NOT_SAID', point: null, ...inWords(`Nobody said yet if ${style.code} protects its rider: say it on the product's page first.`, `Nessuno ha ancora detto se ${style.code} protegge chi lo porta: prima scrivilo sulla pagina del prodotto.`) })
+  else if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, ...inWords(`Style ${style.code} is not PPE: it has no PPE user information (Annex II 1.4).`, `Il modello ${style.code} non è un DPI: non ha una nota informativa.`) })
+  if (!declaration.revision) blocking.push({ code: 'NO_REVISION', point: null, ...inWords(`Style ${style.code} has no version to write the user information of.`, `Il modello ${style.code} non ha una versione di cui scrivere la nota informativa.`) })
   if (!declaration.maker) {
     blocking.push({
       code: 'NO_MAKER',
       point: 'maker',
-      message: `The manufacturer of ${style.code} is not known: add a MANUFACTURER row in Rules & markets › Operators, or give the company or brand its registered address (Annex II 1.4).`,
+      ...inWords(`The manufacturer of ${style.code} is not known: add a MANUFACTURER row in Rules & markets › Operators, or give the company or brand its registered address (Annex II 1.4).`, `Non si sa chi è il fabbricante di ${style.code}: aggiungilo in Regole e mercati › Operatori, o dai alla società o al marchio la sua sede legale.`),
     })
   }
   const certified = category === 'CATEGORY_II' || category === 'CATEGORY_III'
@@ -250,7 +250,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
     let first: Wording | null = null
     const words = (phraseKey: string, values: Readonly<Record<string, string>> = {}): string => {
       const choice = wordsFor(book, phraseKey, language)
-      if (choice.problem) warnings.push({ code: 'PHRASE_PLACEHOLDERS', point: key, message: `${choice.problem}: fix the translation in Rules & markets › Phrases.` })
+      if (choice.problem) warnings.push({ code: 'PHRASE_PLACEHOLDERS', point: key, ...inWords(`${choice.problem}: fix the translation in Rules & markets › Phrases.`, 'Una traduzione non va bene: correggila in Regole e mercati › Frasi.') })
       if (choice.words === null) {
         lacking.push(phraseKey)
         return ''
@@ -268,7 +268,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
       }
       if (!original) {
         for (const phraseKey of new Set(lacking)) {
-          blocking.push({ code: 'PHRASE_MISSING', point: key, message: `Phrase ${phraseKey} has no words in ${language}: add its translation in Rules & markets › Phrases (or generate the original in Italian or English and translate it).` })
+          blocking.push({ code: 'PHRASE_MISSING', point: key, ...inWords(`Phrase ${phraseKey} has no words in ${language}: add its translation in Rules & markets › Phrases (or generate the original in Italian or English and translate it).`, `La frase ${phraseKey} non ha parole in ${language}: aggiungi la traduzione in Regole e mercati › Frasi (o fai l’originale in italiano o in inglese e traducilo).`) })
         }
       }
       return
@@ -287,16 +287,16 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
   const firstStandard = declaration.standards[0]
   const standardSource = firstStandard ? (firstStandard.entry ? source('REGISTER', 'RegulationOrStandard', firstStandard.entry.id) : firstStandard.source) : styleSource
   for (const standard of declaration.standards) {
-    if (!standard.entry) warnings.push({ code: 'STANDARD_NOT_IN_REGISTER', point: 'standards', message: `${standard.typed} is not in the register of laws and standards: its date is the edition typed.` })
-    else if (standard.entry.status !== 'IN_FORCE') warnings.push({ code: 'STANDARD_NOT_IN_FORCE', point: 'standards', message: `${standard.entry.label} is ${standard.entry.status} in the register.` })
+    if (!standard.entry) warnings.push({ code: 'STANDARD_NOT_IN_REGISTER', point: 'standards', ...inWords(`${standard.typed} is not in the register of laws and standards: its date is the edition typed.`, `${standard.typed} non è nel registro delle leggi e delle norme: la data è quella dell’edizione scritta.`) })
+    else if (standard.entry.status !== 'IN_FORCE') warnings.push({ code: 'STANDARD_NOT_IN_FORCE', point: 'standards', ...inWords(`${standard.entry.label} is ${standard.entry.status} in the register.`, `Nel registro ${standard.entry.label} non è più in vigore.`) })
   }
-  if (declaration.standards.length === 0 && category !== 'NOT_PPE') warnings.push({ code: 'NO_STANDARD', point: 'standards', message: `Style ${style.code} names no harmonised standard: type the standards section.` })
+  if (declaration.standards.length === 0 && category !== 'NOT_PPE') warnings.push({ code: 'NO_STANDARD', point: 'standards', ...inWords(`Style ${style.code} names no harmonised standard: type the standards section.`, `Il modello ${style.code} non indica una norma armonizzata: scrivi la sezione delle norme.`) })
 
   const sizes = declaration.revision && declaration.revision.sizes.length > 0 ? sizeShown(declaration.revision.sizes.join(', '), sizeLocaleOf(language)) : '—'
   const ppeClass = facts.ppeClass
   const standardCode = style.ppeStandard ? standardCodeOf(style.ppeStandard) : null
   const motorcycleGarment = standardCode === 'EN 17092'
-  if (motorcycleGarment && !ppeClass) warnings.push({ code: 'NO_CLASS', point: 'performance', message: `Style ${style.code} is made to EN 17092 but names no class (AAA, AA, A, B or C): give it its class.` })
+  if (motorcycleGarment && !ppeClass) warnings.push({ code: 'NO_CLASS', point: 'performance', ...inWords(`Style ${style.code} is made to EN 17092 but names no class (AAA, AA, A, B or C): give it its class.`, `Il modello ${style.code} segue la EN 17092 ma non indica una classe (AAA, AA, A, B o C): scegline una.`) })
 
   // product — what it is, its revision, sizes and colours (art. 8(7): the leaflet goes with this product).
   if (declaration.revision) {
@@ -374,7 +374,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
     const noted = facts.placements.filter((placement) => placement.note !== null && placement.note.trim() !== '')
     // A note is the person's words in the language they typed it: never translated, so it is named in every language.
     if (noted.length > 0) {
-      warnings.push({ code: 'POSITION_NOTE_AS_TYPED', point: 'protectors', message: `The position note${noted.length > 1 ? 's' : ''} of placement ${noted.map((placement) => placement.seq).join(', ')} ${noted.length > 1 ? 'print' : 'prints'} as typed in Products › Styles › Sizes › Protectors: check ${noted.length > 1 ? 'their' : 'its'} language.` })
+      warnings.push({ code: 'POSITION_NOTE_AS_TYPED', point: 'protectors', ...inWords(`The position note${noted.length > 1 ? 's' : ''} of placement ${noted.map((placement) => placement.seq).join(', ')} ${noted.length > 1 ? 'print' : 'prints'} as typed in Products › Styles › Sizes › Protectors: check ${noted.length > 1 ? 'their' : 'its'} language.`, `Le note sulla posizione delle protezioni (${noted.map((placement) => placement.seq).join(', ')}) si stampano come sono scritte sul modello: controlla la lingua.`) })
     }
     put(
       'protectors',
@@ -393,7 +393,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
       },
     )
     if (facts.placements.length === 0 && motorcycleGarment && ppeClass && ppeClass.value !== 'B') {
-      warnings.push({ code: 'NO_PROTECTORS', point: 'protectors', message: `Class ${ppeClass.value} of EN 17092 holds with its impact protectors, and version ${declaration.revision.revision} places none: record them in Products › Styles › Sizes › Protectors.` })
+      warnings.push({ code: 'NO_PROTECTORS', point: 'protectors', ...inWords(`Class ${ppeClass.value} of EN 17092 holds with its impact protectors, and version ${declaration.revision.revision} places none: record them in Products › Styles › Sizes › Protectors.`, `La classe ${ppeClass.value} della EN 17092 vale con le protezioni, e la versione ${declaration.revision.revision} non ne ha: scrivile in Prodotti › Modelli › Taglie › Protezioni.`) })
     }
   }
   for (const finding of facts.placementFindings) warnings.push({ code: `PLACEMENT_${finding.code}`, point: 'protectors', message: finding.message })
@@ -404,7 +404,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
     warnings.push({
       code: 'SPARE_NOT_CERTIFIED',
       point: 'spares',
-      message: `${entry.placed ? 'Protector' : 'Alternate protector'} ${entry.code} has no certificate valid today for the standard and level of the ${entry.zones.join(', ')}: it is not listed as a spare.`,
+      ...inWords(`${entry.placed ? 'Protector' : 'Alternate protector'} ${entry.code} has no certificate valid today for the standard and level of the ${entry.zones.join(', ')}: it is not listed as a spare.`, `La protezione ${entry.code} non ha un certificato valido oggi per la norma e il livello di ${entry.zones.join(', ')}: non è scritta tra i ricambi.`),
     })
   }
   if (declaration.revision && facts.placements.length > 0) {
@@ -431,7 +431,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
       const key = WARNING_PHRASE_KEYS[reason]
       const library = book(key, language)
       if (library) present.push(library.text)
-      else warnings.push({ code: 'CLASS_WARNING_MISSING', point: 'limits', message: `Phrase ${key} has no words in ${language}: the class warning is missing from the limits of use until it is added in Rules & markets › Phrases.` })
+      else warnings.push({ code: 'CLASS_WARNING_MISSING', point: 'limits', ...inWords(`Phrase ${key} has no words in ${language}: the class warning is missing from the limits of use until it is added in Rules & markets › Phrases.`, `La frase ${key} non ha parole in ${language}: l’avvertenza di classe manca finché non la aggiungi in Regole e mercati › Frasi.`) })
     }
     put('limits', phraseSource, [], (words) => [words('userinfo.limits'), ...present].join('\n'))
   }
@@ -459,7 +459,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
   {
     const label = declaration.legislation ? (declaration.legislation.labels[language] ?? declaration.legislation.label) : language === 'it' ? 'Regolamento (UE) 2016/425' : 'Regulation (EU) 2016/425'
     const main = declaration.legislation ? source('REGISTER', 'RegulationOrStandard', declaration.legislation.id) : source('TEMPLATE')
-    if (!declaration.legislation) warnings.push({ code: 'LEGISLATION_NOT_IN_REGISTER', point: 'regulation', message: 'Reg. (EU) 2016/425 is not in the register of laws and standards: the builder wrote its name itself.' })
+    if (!declaration.legislation) warnings.push({ code: 'LEGISLATION_NOT_IN_REGISTER', point: 'regulation', ...inWords('Reg. (EU) 2016/425 is not in the register of laws and standards: the builder wrote its name itself.', 'Il regolamento (UE) 2016/425 non è nel registro delle leggi e delle norme: il suo nome è stato scritto da Nexus.') })
     put('regulation', main, [{ field: 'legislation', value: label, source: main }], (words) => words('userinfo.regulation', { legislation: label }))
   }
 
@@ -469,7 +469,7 @@ export function composeUserInformation(facts: LeafletFacts, language: string, bo
       const certificate = declaration.certificate
       const certificateSource = source('CERTIFICATE', 'Certificate', certificate.id)
       const bodySource = certificate.bodyId ? source('NOTIFIED_BODY', 'NotifiedBody', certificate.bodyId) : certificateSource
-      if (!facts.bodyAddress) warnings.push({ code: 'NO_BODY_ADDRESS', point: 'notifiedBody', message: `The notified body ${certificate.bodyName} (${certificate.bodyNumber}) has no address in the register: Annex II 1.4(j) asks for it.` })
+      if (!facts.bodyAddress) warnings.push({ code: 'NO_BODY_ADDRESS', point: 'notifiedBody', ...inWords(`The notified body ${certificate.bodyName} (${certificate.bodyNumber}) has no address in the register: Annex II 1.4(j) asks for it.`, `L’organismo notificato ${certificate.bodyName} (${certificate.bodyNumber}) non ha un indirizzo nel registro: nella nota informativa serve.`) })
       put(
         'notifiedBody',
         certificateSource,
@@ -527,10 +527,10 @@ export function sectionEditProblems(edits: readonly SectionEdit[]): Issue[] {
   const problems: Issue[] = []
   const seen = new Set<string>()
   edits.forEach((edit, index) => {
-    if (!(SECTION_KEYS as readonly string[]).includes(edit.key)) problems.push({ path: `body/sections/${index}/key`, message: `A section of the leaflet: ${SECTION_KEYS.join(', ')}.` })
-    else if (seen.has(edit.key)) problems.push({ path: `body/sections/${index}/key`, message: `Section ${edit.key} is given twice.` })
+    if (!(SECTION_KEYS as readonly string[]).includes(edit.key)) problems.push({ path: `body/sections/${index}/key`, ...inWords(`A section of the leaflet: ${SECTION_KEYS.join(', ')}.`, 'Una sezione della nota informativa.') })
+    else if (seen.has(edit.key)) problems.push({ path: `body/sections/${index}/key`, ...inWords(`Section ${edit.key} is given twice.`, `La sezione ${edit.key} è scritta due volte.`) })
     seen.add(edit.key)
-    if (edit.text.trim() === '' || edit.text.length > WORDS_MAX) problems.push({ path: `body/sections/${index}/text`, message: `The words: 1 to ${WORDS_MAX} characters.` })
+    if (edit.text.trim() === '' || edit.text.length > WORDS_MAX) problems.push({ path: `body/sections/${index}/text`, ...inWords(`The words: 1 to ${WORDS_MAX} characters.`, `Le parole: da 1 a ${WORDS_MAX} caratteri.`) })
   })
   return problems
 }
@@ -694,7 +694,7 @@ export const sectionsToType = (sections: readonly Section[]): string[] => sectio
 /** Why a language cannot be added to an original, in words (null: fine). */
 export function translationRefusal(input: { readonly originalLanguage: string; readonly language: string; readonly taken: readonly string[] }): { code: string; message: string } | null {
   const refusal = declarationTranslationRefusal(input)
-  if (refusal?.code === 'TAKEN') return { code: 'TAKEN', message: `This version already has generated user information in ${input.language}: open it.` }
+  if (refusal?.code === 'TAKEN') return { code: 'TAKEN', ...inWords(`This version already has generated user information in ${input.language}: open it.`, `Questa versione ha già una nota informativa in ${input.language}: aprila.`) }
   return refusal
 }
 
@@ -703,7 +703,7 @@ export function checkRefusal(input: { readonly status: string; readonly translat
   const refusal = pointCheckRefusal({ status: input.status, translationState: input.translationState, authorId: input.authorId, checkerId: input.checkerId, points: asPoints(input.sections) })
   if (refusal?.code === 'WORDS_MISSING') {
     const open = sectionsToType(input.sections)
-    return { code: 'WORDS_MISSING', message: `Section${open.length > 1 ? 's' : ''} ${open.join(', ')} still ${open.length > 1 ? 'hold' : 'holds'} the original's words: type ${open.length > 1 ? 'them' : 'it'} first.` }
+    return { code: 'WORDS_MISSING', ...inWords(`Section${open.length > 1 ? 's' : ''} ${open.join(', ')} still ${open.length > 1 ? 'hold' : 'holds'} the original's words: type ${open.length > 1 ? 'them' : 'it'} first.`, `${open.length > 1 ? 'Nelle sezioni' : 'Nella sezione'} ${open.join(', ')} ci sono ancora le parole dell’originale: prima scrivile.`) }
   }
   return refusal
 }

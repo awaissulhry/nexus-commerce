@@ -1,3 +1,4 @@
+import { bothWords, readersOwn } from '../../../lib/api/readers-own'
 import { withAnyway } from '../../../lib/window-shell/ask-anyway'
 import { z } from 'zod'
 import {
@@ -56,7 +57,7 @@ const clean = <T extends Record<string, string | number | boolean | null | undef
 const person = z.object({ id: z.string(), name: z.string() })
 const numbered = z.object({ id: z.string(), number: z.string(), status: z.string() })
 const styleRef = z.object({ id: z.string(), code: z.string(), name: z.string() })
-const issue = z.object({ path: z.string(), message: z.string() })
+const issue = z.object({ path: z.string(), message: z.string(), words: bothWords.optional() }).transform(readersOwn)
 
 const safety = z.object({ state: z.enum(SAFETY_STATES), raisedAt: z.string().nullable(), acknowledgedAt: z.string().nullable(), acknowledgedById: z.string().nullable() })
 const registerRef = z.object({ id: z.string(), reference: z.string(), status: z.string(), risk: z.string() })

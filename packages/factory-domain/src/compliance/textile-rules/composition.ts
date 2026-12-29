@@ -1,3 +1,4 @@
+import { inWords, type BothWords } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { CompositionPart } from '../labels/rules'
 import { baseFactor, decimalText, fixedRatio, type ItemUnits, type Uom } from '../../product/units/units'
@@ -83,6 +84,7 @@ export type Severity = 'FAIL' | 'WARN'
 export interface Finding {
   readonly path: string
   readonly message: string
+  readonly words?: BothWords
   readonly severity: Severity
 }
 
@@ -248,7 +250,7 @@ function partOf(component: Component, lines: readonly LineFacts[], findings: Fin
   const base = { component, part: words.en, words: { en: words.en, it: words.it }, materials: materials.map((material) => material.code) }
   const missing = materials.filter((material) => fibresOf(material).length === 0)
   for (const material of missing) {
-    findings.push({ path: `materials/${material.code}/composition`, severity: 'FAIL', message: `Material ${material.code} (${words.en}) has no fibre composition: type it on the material (Reg. (EU) 1007/2011 art. 9).` })
+    findings.push({ path: `materials/${material.code}/composition`, severity: 'FAIL', ...inWords(`Material ${material.code} (${words.en}) has no fibre composition: type it on the material (Reg. (EU) 1007/2011 art. 9).`, `Il materiale ${material.code} non ha una composizione in fibre: scrivila sul materiale.`) })
   }
   if (missing.length > 0 || materials.length === 0) return { ...base, fibres: null, basis: null }
   const first = fibresOf(materials[0]!)
@@ -262,7 +264,7 @@ function partOf(component: Component, lines: readonly LineFacts[], findings: Fin
   for (const line of used) {
     const weight = lineWeight(line)
     if (weight.grams === null) {
-      findings.push({ path: `lines/${line.seq}/weight`, severity: 'WARN', message: `The ${words.en} mixes materials of different fibres, so it is computed by weight, and line ${line.seq} (${line.material.code}) has no weight: ${weight.why}.` })
+      findings.push({ path: `lines/${line.seq}/weight`, severity: 'WARN', ...inWords(`The ${words.en} mixes materials of different fibres, so it is computed by weight, and line ${line.seq} (${line.material.code}) has no weight: ${weight.why}.`, `Qui ci sono materiali con fibre diverse, quindi si calcola a peso, e alla riga ${line.seq} (${line.material.code}) manca il peso.`) })
       weighed = false
       continue
     }
@@ -339,7 +341,7 @@ export function compareWithLabel(parts: readonly ComputedPart[], typed: readonly
     let index = typed.findIndex((entry, at) => !used.has(at) && partMatches(entry.part, part.component))
     if (index < 0) index = typed.findIndex((entry, at) => !used.has(at) && fibresMatch(entry.fibres, part))
     if (index < 0) {
-      findings.push({ path: `bom/${part.component}`, severity: 'FAIL', message: `The label has no ${part.part}: the BOM gives ${partText(part.part, part.fibres)} (Reg. (EU) 1007/2011 art. 11).` })
+      findings.push({ path: `bom/${part.component}`, severity: 'FAIL', ...inWords(`The label has no ${part.part}: the BOM gives ${partText(part.part, part.fibres)} (Reg. (EU) 1007/2011 art. 11).`, `Sull’etichetta manca una parte: la distinta base dà ${partText(part.part, part.fibres)}.`) })
       continue
     }
     used.add(index)
@@ -349,16 +351,16 @@ export function compareWithLabel(parts: readonly ComputedPart[], typed: readonly
       findings.push({
         path: `label/composition/${index}`,
         severity: 'FAIL',
-        message: `The label says ${partText(entry.part, entry.fibres)}; the BOM gives ${partText(part.part, part.fibres)} (${how}).`,
+        ...inWords(`The label says ${partText(entry.part, entry.fibres)}; the BOM gives ${partText(part.part, part.fibres)} (${how}).`, `L’etichetta dice ${partText(entry.part, entry.fibres)}; la distinta base dà ${partText(part.part, part.fibres)}.`),
       })
     }
   }
   typed.forEach((entry, index) => {
     if (used.has(index)) return
     if (entry.fibres.length > 0 && entry.fibres.every((share) => readFibre(share.fibre).kind === 'NOT_TEXTILE')) {
-      findings.push({ path: `label/composition/${index}`, severity: 'WARN', message: `"${entry.part}" lists leather or fur, which is no textile fibre: the animal-origin phrase says it (art. 12); leave it out of the fibre composition.` })
+      findings.push({ path: `label/composition/${index}`, severity: 'WARN', ...inWords(`"${entry.part}" lists leather or fur, which is no textile fibre: the animal-origin phrase says it (art. 12); leave it out of the fibre composition.`, `"${entry.part}" indica pelle o pelliccia, che non sono fibre tessili: le dice la frase sull’origine animale. Toglile dalla composizione.`) })
     } else {
-      findings.push({ path: `label/composition/${index}`, severity: 'WARN', message: `The label lists ${entry.part}, but the BOM has no such textile part.` })
+      findings.push({ path: `label/composition/${index}`, severity: 'WARN', ...inWords(`The label lists ${entry.part}, but the BOM has no such textile part.`, `L’etichetta indica ${entry.part}, ma nella distinta base questa parte in tessuto non c’è.`) })
     }
   })
   return findings
@@ -471,14 +473,14 @@ export function textileShareOf(lines: readonly LineFacts[], netMassKg: string | 
   }
   const basis = netMassKg === null ? 'BOM' : 'NET_MASS'
   if (missing.length > 0) {
-    return { pct: null, applies: null, basis, textileGrams: null, garmentGrams: null, missing, findings: missing.map((line) => ({ path: `lines/${line.seq}/weight`, severity: 'WARN' as const, message: `Line ${line.seq} (${line.code}): ${line.why}.` })) }
+    return { pct: null, applies: null, basis, textileGrams: null, garmentGrams: null, missing, findings: missing.map((line) => ({ path: `lines/${line.seq}/weight`, severity: 'WARN' as const, ...inWords(`Line ${line.seq} (${line.code}): ${line.why}.`, `Riga ${line.seq} (${line.code}): manca un dato per calcolare il peso.`) })) }
   }
   const textileGrams = textile.reduce((sum, line) => sum.plus(weights.get(line.seq) ?? 0), new Decimal(0))
   const total = netMassKg === null ? inGarment.reduce((sum, line) => sum.plus(weights.get(line.seq) ?? 0), new Decimal(0)) : new Decimal(netMassKg).times(1000)
   const findings: Finding[] = []
-  if (total.lte(0)) return { pct: null, applies: null, basis, textileGrams: grams(textileGrams), garmentGrams: grams(total), missing, findings: [{ path: 'weight', severity: 'WARN', message: 'The garment weighs nothing on record: the textile share cannot be computed.' }] }
+  if (total.lte(0)) return { pct: null, applies: null, basis, textileGrams: grams(textileGrams), garmentGrams: grams(total), missing, findings: [{ path: 'weight', severity: 'WARN', ...inWords('The garment weighs nothing on record: the textile share cannot be computed.', 'Il peso del capo non è registrato: la parte in tessuto non si può calcolare.') }] }
   if (textileGrams.gt(total)) {
-    findings.push({ path: 'style/netMassKg', severity: 'WARN', message: `The BOM's textiles weigh ${grams(textileGrams)} g, more than the garment's net mass of ${grams(total)} g: check the weights or the net mass.` })
+    findings.push({ path: 'style/netMassKg', severity: 'WARN', ...inWords(`The BOM's textiles weigh ${grams(textileGrams)} g, more than the garment's net mass of ${grams(total)} g: check the weights or the net mass.`, `I tessuti della distinta base pesano ${grams(textileGrams)} g, più del capo intero (${grams(total)} g): controlla i pesi.`) })
   }
   const share = textileGrams.times(100).div(total)
   return {

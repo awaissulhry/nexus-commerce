@@ -48,14 +48,14 @@ const MAX_PHOTOS = 12
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024
 const PRINTABLE = new Set(['image/jpeg', 'image/png'])
 
-const refused = (issues: readonly Issue[], message: string) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : message, [...issues])
+const refused = (issues: readonly Issue[], message: string, it: string) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : message, [...issues], issues.length === 1 ? undefined : { en: message, it })
 
 /** The inspection as the caller may reach it, signed (409 in words otherwise). */
 export async function signedInspection(caller: CommandCaller, inspectionId: string) {
   officeOf(caller)
   const found = await inspectionFor(caller, inspectionId, QUALITY_INSPECTIONS_VIEW)
   if (found.inspection.status !== 'PASSED' && found.inspection.status !== 'FAILED') {
-    throw new ConflictError(`This inspection is ${found.inspection.status}: a report is made of a signed result (passed or failed).`)
+    throw new ConflictError(`This inspection is ${found.inspection.status}: a report is made of a signed result (passed or failed).`, 'Il rapporto si fa solo su un’ispezione firmata (superata o non superata).')
   }
   return found
 }
@@ -295,7 +295,7 @@ async function composeReport(files: FilesRuntime | null, caller: CommandCaller, 
   const { inspection, header } = await signedInspection(caller, inspectionId)
   const legal = await companyLegalOf(caller, inspection.companyId)
   const problems = legalProblems(legal)
-  if (problems.length > 0) throw refused(problems, 'The inspection report cannot be made as the company stands.')
+  if (problems.length > 0) throw refused(problems, 'The inspection report cannot be made as the company stands.', 'Il rapporto di ispezione non si può fare: mancano dati della società.')
   const { language, input, photoFacts } = await caller.withClient(async (db) => {
     const language = await languageOf(db, header.id, options.language)
     const company = { name: legalName(legal, language), lines: legalLines(legal, language), legal: legalFooter(legal, language) }

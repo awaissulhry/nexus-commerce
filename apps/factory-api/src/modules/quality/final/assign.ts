@@ -1,5 +1,5 @@
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { type BothWords, inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
@@ -65,23 +65,23 @@ export async function assigneeNames(db: Reader, rows: readonly Pick<InspectionRo
  * Why this person cannot be assigned an inspection of this work order, in words, or null: not an ACTIVE office user who
  * records inspections over its company and site (or a worker of its site with a floor role that does), or a maker.
  */
-export async function assigneeProblem(db: Reader, context: OfficeContext, assignee: Assignee, inspection: Pick<InspectionRow, 'companyId' | 'siteId' | 'workOrderId'>, workOrderNumber: string, now: Date): Promise<string | null> {
+export async function assigneeProblem(db: Reader, context: OfficeContext, assignee: Assignee, inspection: Pick<InspectionRow, 'companyId' | 'siteId' | 'workOrderId'>, workOrderNumber: string, now: Date): Promise<BothWords | null> {
   if (!isAssigned(assignee)) return null
-  if (assignee.userId !== null && assignee.workerId !== null) return 'An inspection is assigned to one inspector: an office user or a worker of the site.'
+  if (assignee.userId !== null && assignee.workerId !== null) return { en: 'An inspection is assigned to one inspector: an office user or a worker of the site.', it: 'Un’ispezione ha un solo ispettore: una persona dell’ufficio o un lavoratore dello stabilimento.' }
   const scope = { companyId: inspection.companyId, siteId: inspection.siteId }
   if (assignee.userId) {
     const user = isUuid(assignee.userId) ? await db.user.findUnique({ where: { id: assignee.userId }, select: { status: true } }) : null
-    if (!user || user.status !== 'ACTIVE') return 'Not an active office user of this group.'
-    if (!can(await userActor(db, context, assignee.userId, now), QUALITY_INSPECTIONS_RECORD, scope)) return 'This person does not record inspections at this site.'
+    if (!user || user.status !== 'ACTIVE') return { en: 'Not an active office user of this group.', it: 'Non è una persona attiva dell’ufficio.' }
+    if (!can(await userActor(db, context, assignee.userId, now), QUALITY_INSPECTIONS_RECORD, scope)) return { en: 'This person does not record inspections at this site.', it: 'Questa persona non può registrare ispezioni in questo stabilimento.' }
   } else if (assignee.workerId) {
-    if (!can(actorOf(context), WORKERS_VIEW, scope)) return "Assigning a floor inspector needs the right to see the floor workers at the site."
+    if (!can(actorOf(context), WORKERS_VIEW, scope)) return { en: "Assigning a floor inspector needs the right to see the floor workers at the site.", it: 'Per scegliere un ispettore di reparto serve il permesso di vedere i lavoratori dello stabilimento.' }
     const worker = isUuid(assignee.workerId)
       ? await db.worker.findFirst({ where: { id: assignee.workerId, siteId: inspection.siteId, status: 'ACTIVE', roles: { some: { endedAt: null, role: { permissions: { has: QUALITY_INSPECTIONS_RECORD } } } } }, select: { id: true } })
       : null
-    if (!worker) return 'Not an active floor inspector of this site.'
+    if (!worker) return { en: 'Not an active floor inspector of this site.', it: 'Non è un ispettore di reparto attivo di questo stabilimento.' }
   }
   const identity = await identityOf(db, { userId: assignee.userId, workerId: assignee.workerId })
-  if (madeAny(identity, await makersOf(db, inspection.workOrderId))) return `Made garments of work order ${workOrderNumber}: another inspector, who made none of them, inspects it.`
+  if (madeAny(identity, await makersOf(db, inspection.workOrderId))) return { en: `Made garments of work order ${workOrderNumber}: another inspector, who made none of them, inspects it.`, it: `Ha lavorato ai capi dell’ordine ${workOrderNumber}: li controlla un ispettore che non ne ha fatto nessuno.` }
   return null
 }
 
@@ -96,7 +96,7 @@ export async function listInspectors(caller: CommandCaller, query: { readonly si
     const site = isUuid(query.siteId) ? await db.site.findUnique({ where: { id: query.siteId }, select: { id: true, companyId: true } }) : null
     if (!site || !can(actor, 'quality.inspections.view', { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
     const scope = { companyId: site.companyId, siteId: site.id }
-    if (!can(actor, QUALITY_INSPECTIONS_RECORD, scope)) throw new ForbiddenError('Assigning an inspector needs the right to record inspections at its site.')
+    if (!can(actor, QUALITY_INSPECTIONS_RECORD, scope)) throw new ForbiddenError('Assigning an inspector needs the right to record inspections at its site.', 'Per assegnare un ispettore serve il permesso di registrare ispezioni nel suo stabilimento.')
     const orders = ids.length ? await db.workOrder.findMany({ where: { id: { in: ids }, siteId: site.id }, select: { id: true, number: true } }) : []
     const makers = await Promise.all(orders.map(async (order) => ({ number: order.number, makers: await makersOf(db, order.id) })))
     const madeBy = async (signer: Signer): Promise<string[]> => {
@@ -135,7 +135,7 @@ export interface AssignBody {
 export async function assignInspections(caller: CommandCaller, body: AssignBody, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const assignee: Assignee = { userId: body.assigneeId ?? null, workerId: body.assigneeWorkerId ?? null }
-  if (new Set(body.inspections.map((entry) => entry.id)).size !== body.inspections.length) throw new ValidationError('Name each inspection once.', [{ path: 'body/inspections', message: 'Name each inspection once.' }])
+  if (new Set(body.inspections.map((entry) => entry.id)).size !== body.inspections.length) throw new ValidationError('Name each inspection once.', [{ path: 'body/inspections', ...inWords('Name each inspection once.', 'Indica ogni ispezione una volta sola.') }])
   const answer = async (ids: readonly string[]) =>
     caller.withClient(async (db) => {
       const rows = (await Promise.all(ids.map((id) => readInspection(db, id)))).filter((row): row is InspectionRow => row !== null)
@@ -163,17 +163,17 @@ export async function assignInspections(caller: CommandCaller, body: AssignBody,
       const row = await readInspection(tx, entry.id)
       // B-PR-06: the brand wall too (another customer's inspection is not found, as an unknown one).
       if (!row || !can(actorOf(context), 'quality.inspections.view', { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, 'quality.inspections.view', row))) throw new NotFoundError('Inspection not found.')
-      if (!can(actorOf(context), QUALITY_INSPECTIONS_RECORD, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_RECORD, row))) throw new ForbiddenError("Assigning an inspector needs the right to record inspections over the inspection's company and site.")
+      if (!can(actorOf(context), QUALITY_INSPECTIONS_RECORD, { companyId: row.companyId, siteId: row.siteId }) || !(await reachesInspectionWork(tx, context, QUALITY_INSPECTIONS_RECORD, row))) throw new ForbiddenError("Assigning an inspector needs the right to record inspections over the inspection's company and site.", 'Per assegnare un ispettore serve il permesso di registrare ispezioni per la società e lo stabilimento dell’ispezione.')
       if (row.version !== entry.version) throw new StaleVersionError('Inspection', row.id, row.version, entry.version)
       const order = await tx.workOrder.findUnique({ where: { id: row.workOrderId }, select: { number: true, /* B-PR-09 */ partyId: true } })
       const label = row.number ?? order?.number ?? row.id
       if (row.status !== 'OPEN') {
-        problems.push({ path: `inspections/${index}`, message: `${label} is ${row.status.toLowerCase()}: only an open inspection is assigned.` })
+        problems.push({ path: `inspections/${index}`, ...inWords(`${label} is ${row.status.toLowerCase()}: only an open inspection is assigned.`, `${label} è già finita: si assegna solo un’ispezione aperta.`) })
         continue
       }
       const problem = await assigneeProblem(tx, context, assignee, row, order?.number ?? '', now)
       if (problem) {
-        problems.push({ path: `inspections/${index}`, message: `${label}: ${problem}` })
+        problems.push({ path: `inspections/${index}`, ...inWords(`${label}: ${problem.en}`, `${label}: ${problem.it}`) })
         continue
       }
       const before = assigneeOf(row)
@@ -195,7 +195,7 @@ export async function assignInspections(caller: CommandCaller, body: AssignBody,
     }
     if (problems.length > 0) throw new AssignRefusedError(problems)
     // Read as changed before the command, unchanged now: another person assigned the same meanwhile.
-    if (!wrote) throw new ConflictError('These inspections changed while you assigned them: read them again.')
+    if (!wrote) throw new ConflictError('These inspections changed while you assigned them: read them again.', 'Queste ispezioni sono cambiate mentre le assegnavi: ricaricale.')
     return changed
   })
   return answer(result.map((entry) => entry.id))
@@ -221,5 +221,5 @@ export class AssignRefusedError extends ConflictError {
 /** An assignment at open (office only): refused in words before the command writes anything. */
 export async function assertAssignable(db: Reader, context: OfficeContext, assignee: Assignee, header: { readonly companyId: string; readonly siteId: string; readonly id: string; readonly number: string }, now: Date): Promise<void> {
   const problem = await assigneeProblem(db, context, assignee, { companyId: header.companyId, siteId: header.siteId, workOrderId: header.id }, header.number, now)
-  if (problem) throw new InvalidStateError(problem)
+  if (problem) throw new InvalidStateError(problem.en, problem.it)
 }

@@ -1,7 +1,7 @@
 import { coverageProblems, type CoveredStyle } from '@nexus/factory-domain/compliance/certificates/coverage'
 import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { acceptsCoverage } from '@nexus/factory-domain/compliance/certificates/rules'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -31,9 +31,9 @@ export interface AddCoverageInput {
   readonly note?: string | null | undefined
 }
 
-const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
+const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ ...issue, path: `body/${issue.path}` }))
 const noLongerCovering = (number: string, status: string) =>
-  new InvalidStateError(`Certificate ${number} is ${status}: a withdrawn or expired certificate covers nothing more.`)
+  new InvalidStateError(`Certificate ${number} is ${status}: a withdrawn or expired certificate covers nothing more.`, `Il certificato ${number} è ritirato o scaduto: non copre altro.`)
 
 /** The style or item to cover, in the caller's tenant (one of a customer the person does not reach is not found), and whether its company fits the certificate's. */
 async function coveredOf(caller: CommandCaller, certificate: { companyId: string | null }, input: AddCoverageInput) {
@@ -44,18 +44,18 @@ async function coveredOf(caller: CommandCaller, certificate: { companyId: string
         where: { AND: [{ id: input.styleId }, styleBrandWhere(actor, CERTIFICATES_MANAGE)] },
         select: { id: true, code: true, companyId: true, sizes: true, colourways: { select: { id: true } } },
       })
-      if (!style) throw new ValidationError('The coverage is not valid.', [{ path: 'body/styleId', message: 'Not a style of the tenant.' }])
+      if (!style) throw new ValidationError('The coverage is not valid.', [{ path: 'body/styleId', ...inWords('Not a style of the tenant.', 'Non è un nostro modello.') }], 'La copertura non è valida.')
       if (certificate.companyId && style.companyId && style.companyId !== certificate.companyId) {
-        throw new ValidationError('The coverage is not valid.', [{ path: 'body/styleId', message: "The style belongs to another company than the certificate's holder." }])
+        throw new ValidationError('The coverage is not valid.', [{ path: 'body/styleId', ...inWords("The style belongs to another company than the certificate's holder.", 'Il modello è di una società diversa da quella del certificato.') }], 'La copertura non è valida.')
       }
       const covered: CoveredStyle = { sizes: style.sizes, colourwayIds: style.colourways.map((colourway) => colourway.id) }
       return { kind: 'style' as const, code: style.code, covered }
     }
     if (input.itemId) {
       const item = await client.item.findFirst({ where: { AND: [{ id: input.itemId }, itemBrandWhere(actor, CERTIFICATES_MANAGE)] }, select: { id: true, code: true, companyId: true } })
-      if (!item) throw new ValidationError('The coverage is not valid.', [{ path: 'body/itemId', message: 'Not an item of the tenant.' }])
+      if (!item) throw new ValidationError('The coverage is not valid.', [{ path: 'body/itemId', ...inWords('Not an item of the tenant.', 'Non è un nostro articolo.') }], 'La copertura non è valida.')
       if (certificate.companyId && item.companyId && item.companyId !== certificate.companyId) {
-        throw new ValidationError('The coverage is not valid.', [{ path: 'body/itemId', message: "The item belongs to another company than the certificate's holder." }])
+        throw new ValidationError('The coverage is not valid.', [{ path: 'body/itemId', ...inWords("The item belongs to another company than the certificate's holder.", 'L’articolo è di una società diversa da quella del certificato.') }], 'La copertura non è valida.')
       }
       return { kind: 'item' as const, code: item.code, covered: null }
     }
@@ -70,7 +70,7 @@ export async function addCoverage(caller: CommandCaller, certificateId: string, 
   if (!acceptsCoverage(certificate.status)) throw noLongerCovering(certificate.number, certificate.status)
   const target = await coveredOf(caller, certificate, input)
   const problems = coverageProblems(input, target?.covered ?? null)
-  if (problems.length > 0) throw new ValidationError('The coverage is not valid.', atBody(problems))
+  if (problems.length > 0) throw new ValidationError('The coverage is not valid.', atBody(problems), 'La copertura non è valida.')
 
   const { result } = await certificateCommand(
     caller,
@@ -82,7 +82,7 @@ export async function addCoverage(caller: CommandCaller, certificateId: string, 
       const key = input.styleId ? { styleId: input.styleId } : { itemId: input.itemId! }
       const existing = await tx.certificateCoverage.findFirst({ where: { certificateId, status: 'ACTIVE', ...key }, select: { id: true } })
       if (existing) {
-        throw new ConflictError(`Certificate ${locked.number} already covers ${target!.kind} ${target!.code}: archive that coverage first to change what it covers.`)
+        throw new ConflictError(`Certificate ${locked.number} already covers ${target!.kind} ${target!.code}: archive that coverage first to change what it covers.`, `Il certificato ${locked.number} copre già ${target!.code}: per cambiarlo, prima archivia quella copertura.`)
       }
       const id = newId()
       const row = await tx.certificateCoverage.create({
@@ -121,14 +121,14 @@ export async function archiveCoverage(caller: CommandCaller, certificateId: stri
   if (!isUuid(coverageId)) throw new NotFoundError('Coverage not found.')
   const coverage = await caller.withClient((client) => client.certificateCoverage.findFirst({ where: { AND: [{ id: coverageId, certificateId }, coverageWall(actorOf(officeOf(caller)), CERTIFICATES_MANAGE)] }, select: { id: true, status: true } }))
   if (!coverage) throw new NotFoundError('Coverage not found.')
-  if (coverage.status !== 'ACTIVE') throw new InvalidStateError('This coverage is archived already.')
+  if (coverage.status !== 'ACTIVE') throw new InvalidStateError('This coverage is archived already.', 'Questa copertura è già archiviata.')
   const reason = input.reason?.trim() || null
   const { result } = await certificateCommand(
     caller,
     { name: 'compliance.certificates.archiveCoverage', idempotencyKey, input: { certificateId, coverageId, ...input }, record: { type: 'CertificateCoverage', id: coverageId, expectedVersion: input.version } },
     async ({ tx, audit }) => {
       const locked = await tx.certificateCoverage.findUniqueOrThrow({ where: { id: coverageId }, select: { status: true } })
-      if (locked.status !== 'ACTIVE') throw new InvalidStateError('This coverage is archived already.')
+      if (locked.status !== 'ACTIVE') throw new InvalidStateError('This coverage is archived already.', 'Questa copertura è già archiviata.')
       const row = await tx.certificateCoverage.update({ where: { id: coverageId }, data: { status: 'ARCHIVED' }, select: COVERAGE_SELECT })
       const entry = { before: { status: 'ACTIVE' }, after: { status: 'ARCHIVED' }, ...(reason ? { reason } : {}) }
       audit({ recordType: 'CertificateCoverage', recordId: coverageId, companyId: certificate.companyId, ...entry })

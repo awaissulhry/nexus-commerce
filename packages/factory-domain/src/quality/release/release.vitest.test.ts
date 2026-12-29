@@ -90,7 +90,7 @@ describe('the release gate', () => {
     expect(byCode.get('LABELS')!.message).toBe('BLK 52 has 3 garment label(s) printed and 2 garment(s) released: 5 can be released until 4 more label(s) are printed.')
     expect(byCode.get('LOTS')!.message).toBe('Material lot(s) on hold: L-0231 failed chromium VI. Garments made from them are not released.')
     expect(releaseSummary(releaseChecks(refused))).toBe('Release · 7 checks open')
-    expect(releaseRefusalIssues(releaseChecks(refused)).slice(0, 2)).toEqual([
+    expect(releaseRefusalIssues(releaseChecks(refused)).slice(0, 2)).toMatchObject([
       { path: 'checks/WORK_ORDER', message: 'Work order WO-0007 is draft: its garments are released while it is released, in progress or completed.' },
       { path: 'checks/WORK_ORDER/fix', message: 'Release the work order first, or reopen the work.' },
     ])
@@ -300,7 +300,7 @@ describe('goods on hold (Owner answer Q3 (a))', () => {
     const impact = reversalImpact({ released: 5, reversed: 0, cell: { netReleased: 5, onDraft: 0, packed: 0, shipped: 0 } })
     const asked = (quantity: number, basket: boolean) => reversalProblems({ basket, quantity, impact, tracking: 'BATCH', serialIds: [], serialsTo: null })
     expect(asked(1, false)).toEqual([])
-    expect(asked(1, true)).toEqual([{ path: 'quantity', message: expect.stringContaining('taken back whole: 5') }])
+    expect(asked(1, true)).toMatchObject([{ path: 'quantity', message: expect.stringContaining('taken back whole: 5') }])
     expect(asked(5, true)).toEqual([])
     const rest = reversalImpact({ released: 5, reversed: 0, cell: { netReleased: 5, onDraft: 0, packed: 0, shipped: 2 } })
     expect(reversalProblems({ basket: true, quantity: 3, impact: rest, tracking: 'BATCH', serialIds: [], serialsTo: null })).toEqual([])
