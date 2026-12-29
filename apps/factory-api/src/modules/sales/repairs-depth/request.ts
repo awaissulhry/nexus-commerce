@@ -9,7 +9,7 @@ import type { ClaimScope } from '../portal-returns/create'
 import type { Place } from '../portal-returns/store'
 import { garmentOf, type Reader } from '../repairs/store'
 import { garmentFor, hiddenWords } from '../service/store' // FR-1e (review N7)
-import { repairRefOf } from './their-number'
+import { repairMadeAt, repairRefOf } from './their-number'
 
 /**
  * A repair or alteration asked for from outside (B-W2b-342; SAL-384 repair request form, follow-up RR1:02 "The portal and
@@ -136,6 +136,7 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
   const number = await allocateNumber(tools, { companyId: place.companyId, kind: REPAIR_NUMBER_KIND }, { type: 'RepairOrder', id })
   const workWanted = blank(body.workWanted)
   const problem = problemOf(body)
+  const madeAt = await repairMadeAt(tx, place, now)
   await tx.repairOrder.create({
     data: {
       id,
@@ -155,8 +156,8 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
       stage: 'AWAITING_GOODS',
       safetyCheckRequired: plan.safetyCheckRequired,
       ownerId: null,
-      createdAt: now,
-      updatedAt: now,
+      createdAt: madeAt,
+      updatedAt: madeAt,
       createdById: who.personId,
     },
     select: { id: true },

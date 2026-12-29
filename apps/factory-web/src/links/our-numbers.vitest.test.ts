@@ -23,20 +23,26 @@ function* drawings(dir: string): Generator<string> {
   }
 }
 
+/** Drawn by the tests that stand beside them, which look for our numbers in every page they draw: no design screen, no case here. */
+const DRAWN_BESIDE = ['portal/customer/book/fixtures.ts', 'portal/customer/designers/fixtures.ts', 'portal/customer/packages/fixtures.ts']
+
 /** What a transfer is paid with: our number stands in it, so that the money finds its order. */
 const withoutBankReference = (html: string): string => html.replace(/Acconto [^<"]*/g, '')
 
 describe('the pages of a customer', () => {
   const pages = ['portal', 'links', 'shell/links'].flatMap((root) => [...drawings(join(SRC, root))]).filter((file) => !OTHERS.test(relative(SRC, file)))
 
-  it('are all looked at', () => {
+  it('are all looked at: here, or in their own test', async () => {
     expect(pages.length).toBeGreaterThan(40)
-  })
+    const without: string[] = []
+    for (const file of pages) if (!((await import(/* @vite-ignore */ file)) as { designScreen?: DesignScreen<unknown> }).designScreen?.cases.length) without.push(relative(SRC, file))
+    expect(without.sort()).toEqual(DRAWN_BESIDE)
+  }, 60_000)
 
-  for (const file of pages) {
+  for (const file of pages.filter((entry) => !DRAWN_BESIDE.includes(relative(SRC, entry)))) {
     it(`${relative(SRC, file)}: no number of our own series`, async () => {
-      const { designScreen } = (await import(/* @vite-ignore */ file)) as { designScreen?: DesignScreen<unknown> }
-      for (const entry of designScreen?.cases ?? []) expect(ourSeriesIn(withoutBankReference(renderView(designScreen!.view as never, entry.model))), entry.id).toBeNull()
+      const { designScreen } = (await import(/* @vite-ignore */ file)) as { designScreen: DesignScreen<unknown> }
+      for (const entry of designScreen.cases) expect(ourSeriesIn(withoutBankReference(renderView(designScreen.view as never, entry.model))), entry.id).toBeNull()
     }, 60_000)
   }
 

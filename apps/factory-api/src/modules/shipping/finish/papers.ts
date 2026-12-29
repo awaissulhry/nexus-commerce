@@ -10,7 +10,7 @@ import { serverClock } from '../../../core/time'
 import { pictureForPdf } from '../../../platform/branding/pictures'
 import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
-import { completeUpload, requestUpload } from '../../../platform/files/files'
+import { completeUpload, refuseUpload, requestUpload } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { assertMay, officeContextOf } from '../access'
 import { marksPdfOf, marksPrintable } from '../cartons/marks'
@@ -80,9 +80,12 @@ export async function fileAsPdf(files: FilesRuntime, caller: CommandCaller, file
   return bytes ? asPages(file.contentType, bytes) : []
 }
 
+/** The steps that reading a label may take: a paper of a hundred pages needs a quarter of it, and whoever sent it waits. */
+const LABEL_STEPS = 4_000_000
+
 const opens = (pdf: Uint8Array): boolean => {
   try {
-    pdfPages(pdf)
+    pdfPages(pdf, LABEL_STEPS)
     return true
   } catch {
     return false
@@ -95,6 +98,15 @@ export async function labelOpens(files: FilesRuntime, caller: CommandCaller, fil
   if (!file || file.status !== 'PENDING_UPLOAD') return true
   const bytes = await files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES)
   return !bytes || (await asPages(file.contentType, bytes)).some(opens)
+}
+
+/** A label came: confirmed, or refused by `say` when it cannot be read; then the file goes, and the next one is a new one. */
+export async function takeLabelFile(files: FilesRuntime, caller: CommandCaller, fileId: string, idempotencyKey: string | undefined, say: () => never): Promise<void> {
+  if (!(await labelOpens(files, caller, fileId))) {
+    await refuseUpload(files, caller, fileId, PACKAGE_REFUSALS.LABEL_UNREADABLE.en)
+    say()
+  }
+  await completeUpload(files, caller, fileId, idempotencyKey)
 }
 
 /** On the paper in both languages: whoever stands at the printer reads it. */
@@ -221,10 +233,9 @@ export async function labelFileCame(files: FilesRuntime, caller: CommandCaller, 
   const shipment = await packedByOffice(caller, shipmentId)
   const file = isUuid(fileId) ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'Shipment', recordId: shipment.id, category: 'CUSTOMER_LABEL' }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
-  if (!(await labelOpens(files, caller, file.id))) {
+  await takeLabelFile(files, caller, file.id, idempotencyKey, () => {
     const words = PACKAGE_REFUSALS.LABEL_UNREADABLE
     throw new DomainError('conflict', words.en, [{ path: 'refusal/LABEL_UNREADABLE', message: words.en, words }])
-  }
-  await completeUpload(files, caller, file.id, idempotencyKey)
+  })
   return { labelFiles: (await courierLabelFilesOf(caller, shipment)).map((label) => ({ id: label.id, name: label.originalName })) }
 }

@@ -15,12 +15,12 @@ interface Counted {
 const placeOf = (repair: Omit<Counted, 'id'>): string => `${repair.companyId}:${repair.partyId}`
 
 /** The place of each repair of these customers in their own row. */
-async function counted(db: Reader, places: readonly Omit<Counted, 'id'>[]): Promise<Map<string, number>> {
-  const distinct = [...new Map(places.map((place) => [placeOf(place), { companyId: place.companyId, partyId: place.partyId }])).values()]
+async function counted(db: Reader, places: readonly Omit<Counted, 'id'>[] | null): Promise<Map<string, number>> {
+  const distinct = [...new Map((places ?? []).map((place) => [placeOf(place), { companyId: place.companyId, partyId: place.partyId }])).values()]
   const seqs = new Map<string, number>()
-  if (distinct.length === 0) return seqs
+  if (places && distinct.length === 0) return seqs
   const last = new Map<string, number>()
-  for (const row of await db.repairOrder.findMany({ where: { OR: distinct }, select: { id: true, companyId: true, partyId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) {
+  for (const row of await db.repairOrder.findMany({ where: places ? { OR: distinct } : {}, select: { id: true, companyId: true, partyId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) {
     const seq = (last.get(placeOf(row)) ?? 0) + 1
     last.set(placeOf(row), seq)
     seqs.set(row.id, seq)
@@ -41,6 +41,14 @@ export const repairSeqOf = async (db: Reader, repair: Counted): Promise<number |
 
 /** The repairs that stand at this place in their customer's row, among these customers' (none given: every customer the reader sees). */
 export async function repairsNumbered(db: Reader, seq: number, places?: readonly Omit<Counted, 'id'>[]): Promise<string[]> {
-  const all = places ?? (await db.repairOrder.findMany({ distinct: ['companyId', 'partyId'], select: { companyId: true, partyId: true } }))
-  return [...(await counted(db, all))].flatMap(([id, at]) => (at === seq ? [id] : []))
+  return [...(await counted(db, places ?? null))].flatMap(([id, at]) => (at === seq ? [id] : []))
+}
+
+/**
+ * When a repair is made, for its row: now, and never before the customer's newest one. A press that waited for another one carries the earlier time,
+ * and written so it would push the other's number on. Call it after allocateNumber: whoever makes a repair at this company waits there.
+ */
+export async function repairMadeAt(db: Reader, place: Omit<Counted, 'id'>, now: Date): Promise<Date> {
+  const newest = await db.repairOrder.findFirst({ where: { companyId: place.companyId, partyId: place.partyId }, select: { createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+  return newest && newest.createdAt.getTime() >= now.getTime() ? new Date(newest.createdAt.getTime() + 1) : now
 }

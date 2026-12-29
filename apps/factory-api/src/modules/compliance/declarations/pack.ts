@@ -20,7 +20,7 @@ import { DECLARATIONS_PACK } from '@nexus/factory-domain/compliance/declarations
 import { formatPublicDocCode, publicDocAddress, publicDocCodeOf } from '@nexus/factory-domain/compliance/public-doc/code'
 import { ConflictError, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { certificateFor, certificateValidOn } from '@nexus/factory-domain/sales/portal-documents/conformity'
 import { DOCUMENT_RETENTION_YEARS } from '@nexus/factory-domain/product/compliance/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -70,10 +70,13 @@ const PAGE_WORDS = { it: 'pagina {page} di {pages}', en: 'page {page} of {pages}
 
 const sha = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex')
 
+/** The day a pack is of: the one the goods left, before that today. */
+const dayAt = (at: Date): BusinessDate => businessDate(at)
+
 /** Every fact of a shipment's pack, as the domain's rules read them, and what blocks it. */
 export async function readPackFacts(db: Reader, shipment: ShipmentHeader): Promise<{ facts: PackFacts; blockers: string[] }> {
   const { facts: shipping, documents, order } = await readDocuments(db, shipment)
-  const day = shipment.shippedAt ? businessDate(shipment.shippedAt) : todayOf()
+  const day = shipment.shippedAt ? dayAt(shipment.shippedAt) : todayOf()
   const lines = await db.shipmentLine.findMany({ where: { shipmentId: shipment.id }, select: { workOrderId: true, quantity: true } })
   const orders = await db.workOrder.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.workOrderId))] } }, select: { id: true, styleId: true, styleRevisionId: true, batchNumber: true } })
   const revisionNumbers = new Map((await db.styleRevision.findMany({ where: { id: { in: orders.map((entry) => entry.styleRevisionId).filter((id): id is string => id !== null) } }, select: { id: true, revision: true } })).map((row) => [row.id, row.revision]))
@@ -127,7 +130,7 @@ export async function readPackFacts(db: Reader, shipment: ShipmentHeader): Promi
   const party = await db.party.findUnique({ where: { id: shipment.partyId }, select: { legalName: true, tradeName: true } })
   const company = await db.company.findUnique({ where: { id: shipment.companyId }, select: { legalName: true } })
   const facts: PackFacts = {
-    shipment: { id: shipment.id, number: shipment.number, status: shipment.status, shippedOn: shipment.shippedAt ? businessDate(shipment.shippedAt) : null },
+    shipment: { id: shipment.id, number: shipment.number, status: shipment.status, shippedOn: shipment.shippedAt ? dayAt(shipment.shippedAt) : null },
     customer: party ? { name: party.tradeName ?? party.legalName } : null,
     order: order ? { number: order.number, customerRef: order.customerRef, customerSeq: (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { customerSeq: true } }))?.customerSeq ?? null } : null,
     noteNumber: await liveNoteNumberOf(db, shipment.id),
@@ -178,6 +181,13 @@ async function versionViews(db: Reader, shipmentId: string, rows: readonly Versi
 const packPrint = (facts: PackFacts, locale: PackLocale, shared: boolean, layout: string | null = LAYOUT): string =>
   sha(`${packFingerprintText(facts, locale, layout === 'compliance-pack.1' ? layout : LAYOUT)}|shared:${shared}`)
 
+/**
+ * Whether a version still says what is true now: its delivery note, its order, its documents, a certificate that ran out. Not because a day went by: the
+ * print holds the day, so the day it was made is as good as today's. Nor because its file is shared or no longer shared since.
+ */
+const stillTrue = (facts: PackFacts, locale: PackLocale, row: VersionRow): boolean =>
+  [facts.day, dayAt(row.createdAt)].some((day) => [true, false].some((shared) => row.fingerprint === packPrint({ ...facts, day }, locale, shared, row.layout)))
+
 const viewOfFacts = (facts: PackFacts) => ({
   shipment: { ...facts.shipment },
   customer: facts.customer,
@@ -194,7 +204,6 @@ export async function packView(caller: CommandCaller, shipmentId: string) {
     const { facts, blockers } = await readPackFacts(db, shipment)
     const locale = packLocaleOf(facts.wantedLanguage)
     const rows = await readVersions(db, shipment.id)
-    const versions = await versionViews(db, shipment.id, rows)
     return {
       pack: {
         ...viewOfFacts(facts),
@@ -202,9 +211,8 @@ export async function packView(caller: CommandCaller, shipmentId: string) {
         contents: packContents(facts, locale).map((entry) => ({ ...entry })),
         refusals: packRefusals(facts, blockers).map((problem) => ({ ...problem })),
         warnings: packWarnings(facts).map((problem) => ({ ...problem })),
-        versions,
-        /** Whether the newest version still says what is true now: its delivery note, its order, its documents; null: none was made. */
-        current: rows[0] ? rows[0].fingerprint === packPrint(facts, locale, versions[0]!.shared, rows[0].layout) : null,
+        versions: await versionViews(db, shipment.id, rows),
+        current: rows[0] ? stillTrue(facts, locale, rows[0]) : null,
       },
     }
   })

@@ -21,6 +21,7 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { mayOn, officeOf } from './access'
 import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
 import type { CUSTOMER_TEXTS } from '../repairs-depth/own-words'
+import { repairMadeAt } from '../repairs-depth/their-number'
 import { garmentFor, hiddenWords, namedStylesOf, type GarmentHidden, type Sight } from '../service/store' // FR-1
 import { asDay, garmentOf, historyOf, readRepair, repairView, type GarmentFacts, type Reader, type RepairView } from './store'
 import { companyZone } from '../../../core/zones'
@@ -455,6 +456,7 @@ export async function createRepairInCommand(tools: CommandTools, context: Office
     const p = plan!
     const id = newId()
     const number = await allocateNumber(tools, { companyId: p.companyId, kind: REPAIR_NUMBER_KIND }, { type: 'RepairOrder', id })
+    const madeAt = await repairMadeAt(tx, p, now)
     await tx.repairOrder.create({
       data: {
         id,
@@ -480,8 +482,8 @@ export async function createRepairInCommand(tools: CommandTools, context: Office
         // B-W2b-342 (SAL-384, SAL-391): the work wanted, and the garment of ours its serial names (the garment's history).
         workWanted: blank(body.workWanted),
         garmentSerial: p.garment?.serial ?? null,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: madeAt,
+        updatedAt: madeAt,
         createdById: context.actorId,
       },
       select: { id: true },

@@ -396,3 +396,29 @@ describe('withdrawing a generated draft', () => {
     expect((await no('quality', 'POST', '/compliance/declarations', { styleId: jkt02, languages: ['it'] }, 409)).issues[0].path).toBe('refusal/WITHDRAWN')
   })
 })
+
+describe('a pack that was made before the goods left', () => {
+  it('stays true while the days go by and when they leave; another note makes it untrue', async () => {
+    const pack = `/compliance/declarations/shipments/${sh1}/pack`
+    const current = async () => (await ok('warehouse', 'GET', pack)).pack.current
+    const [was] = await admin<{ status: string; shippedAt: Date | null }>('SELECT status::text, "shippedAt" FROM "Shipment" WHERE id = $1', [sh1])
+    const left = async (status: string, shippedAt: Date | null) => {
+      await admin('BEGIN')
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin('UPDATE "Shipment" SET status = $2::"ShipmentStatus", "shippedAt" = $3 WHERE id = $1', [sh1, status, shippedAt])
+      await admin('COMMIT')
+    }
+    await left('PACKED', null)
+    const made = (await ok('warehouse', 'POST', pack, { share: true }, 201)).pack
+    expect([made.made, await current()]).toEqual([true, true])
+    h.clock.advance(26 * 3_600_000)
+    expect(await current()).toBe(true)
+    h.clock.advance(26 * 3_600_000)
+    await left('SHIPPED', h.clock.now())
+    expect(await current()).toBe(true)
+    // An order of the customer's by another name: that is on the paper.
+    await admin(`UPDATE "SalesOrder" SET "customerRef" = 'SEED-PO-NEW' WHERE id = (SELECT "salesOrderId" FROM "Shipment" WHERE id = $1)`, [sh1])
+    expect(await current()).toBe(false)
+    await left(was!.status, was!.shippedAt)
+  })
+})
