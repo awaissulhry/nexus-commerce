@@ -92,7 +92,7 @@ describe('what a page says at its top is also said at the foot', () => {
   })
   it('stands in the place of every shell; the bars of Scrap bring their rows into sight', () => {
     expect(readFileSync(join(SRC, 'lib/undo/place.tsx'), 'utf8')).toContain('  useSaidAbove()\n')
-    expect(readFileSync(join(SRC, 'areas/production/scrap/view/ScrapView.tsx'), 'utf8').toContain('onPicked()')
+    expect(readFileSync(join(SRC, 'areas/production/scrap/view/ScrapView.tsx'), 'utf8')).toContain('onPicked()')
   })
   it('a chosen tile brings the first rows of its list into sight, no further than they need', () => {
     expect(wayTo({ top: 1000, bottom: 3000 }, 900)).toBe(100 + FIRST_ROWS)
