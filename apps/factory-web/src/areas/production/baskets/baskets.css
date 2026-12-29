@@ -107,7 +107,9 @@
     row-gap: var(--nds-space-4);
   }
   .fw-bb-colname {
+    display: grid;
     flex: 1 0 100%;
+    grid-template-columns: minmax(0, 1fr);
     order: 1;
   }
 }
