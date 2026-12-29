@@ -297,7 +297,7 @@ export default defineStage({
     })
 
     /** What of customer A customer B must never see (the brand fixture's markers come from the scan itself). */
-    const ofAlpha = [orders.alpha.number, orders.alpha.id, COLUMN.alpha.code, COLUMN.alpha.labelEn, COLUMN.alpha.labelIt, VALUE.alpha, VALUE.alphaEdited, NOTE, OWN.alpha.name, OWN.alpha.value, DRAFT.typed, DRAFT.other, DRAFT.again]
+    const ofAlpha = [orders.alpha.number, orders.alpha.id, COLUMN.alpha.code, COLUMN.alpha.labelEn, COLUMN.alpha.labelIt, VALUE.alpha, VALUE.alphaEdited, NOTE, OWN.alpha.name, OWN.alpha.value, ...Object.values(DRAFT)]
     /** And the other way round: what this flow made of B's is on none of A's pages. */
     const ofBeta = [orders.beta.number, orders.beta.id, COLUMN.beta.code, COLUMN.beta.labelEn, COLUMN.beta.labelIt, VALUE.beta, OWN.beta.name, OWN.beta.value]
 
