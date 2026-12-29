@@ -95,12 +95,21 @@ describe('Portal access in the office (B-W2b-180)', () => {
     expect(previewHeld(customerAccess({ kinds: [] }), ALL_RIGHTS)).toBe('held.noKind')
   })
 
+  it('the invite: what was sent is the same as long as nothing is typed; its id is of what was typed, so a corrected one is another', () => {
+    const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+    expect(source('./view/PortalDialogs.tsx')).toMatch(/inviteProblems\(draft, access, model\.today, sent\.current === draft\)[\s\S]*?sent\.current = draft\n\s+void actions\?\.onInvite\?\.\(draft\)/)
+    expect(source('./PortalAccess.tsx')).toContain('if (inviteKey.current?.draft !== draft) inviteKey.current = { draft, key: newIdempotencyKey() }')
+  })
+
   it('the invite: a blank one takes the only portal and its first non-admin role; problems in words; the body', () => {
     const access = customerAccess()
     const blank = blankInvite(access)
     expect(blank).toMatchObject({ kind: 'CUSTOMER', roleKey: 'customer-buyer', capabilities: ['comment', 'upload', 'approve'], until: '' })
     expect(inviteProblems(blank, access, DEMO_TODAY)).toEqual({ name: 'form.required', email: 'form.email' })
     expect(inviteProblems({ ...blank, name: 'X', email: marco.email.toUpperCase(), until: DEMO_TODAY }, access, DEMO_TODAY)).toEqual({ email: 'invite.exists', until: 'invite.untilFuture' })
+    // Sent, and only its answer was lost: the list shows the person, and the same pressed again is the same invitation. Whatever else is wrong stays wrong.
+    expect(inviteProblems({ ...blank, name: 'X', email: marco.email }, access, DEMO_TODAY, true)).toEqual({})
+    expect(inviteProblems({ ...blank, name: '', email: 'x' }, access, DEMO_TODAY, true)).toEqual({ name: 'form.required', email: 'form.email' })
     const notOffered = customerAccess({ roles: customerAccess().roles.map((role) => (role.key === 'customer-viewer' ? { ...role, offered: false } : role)) })
     expect(inviteProblems({ ...blank, name: 'X', email: 'x@example.com', roleKey: 'customer-viewer' }, notOffered, DEMO_TODAY)).toEqual({ roleKey: 'invite.roleNotOffered' })
     expect(roleChoices(notOffered.roles, 'CUSTOMER').map((role) => role.key)).not.toContain('customer-viewer')

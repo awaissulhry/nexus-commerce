@@ -202,13 +202,13 @@ export function capabilitiesFor(role: PartnerRole | undefined, chosen: readonly 
   return chosen.filter((capability) => role.capabilities.allowed.includes(capability))
 }
 
-/** Field → key of `portal-access`. `today` is the site's day; an end of access is a day after it, or none (not a guest). */
-export function inviteProblems(draft: PartnerInviteDraft, access: Pick<PortalAccess, 'kinds' | 'roles' | 'people' | 'mayGivePriceRole'>, today: string): Record<string, string> {
+/** Field → key of `portal-access`. `today` is the site's day; an end of access is a day after it, or none (not a guest). `again`: this very one was sent before. */
+export function inviteProblems(draft: PartnerInviteDraft, access: Pick<PortalAccess, 'kinds' | 'roles' | 'people' | 'mayGivePriceRole'>, today: string, again = false): Record<string, string> {
   const out: Record<string, string> = {}
   if (draft.name.trim() === '') out.name = 'form.required'
   const email = draft.email.trim().toLowerCase()
   if (!EMAIL.test(email)) out.email = 'form.email'
-  else if (access.people.some((person) => person.email.toLowerCase() === email && person.status !== 'DEACTIVATED')) out.email = 'invite.exists'
+  else if (!again && access.people.some((person) => person.email.toLowerCase() === email && person.status !== 'DEACTIVATED')) out.email = 'invite.exists'
   if (access.kinds.length > 1 && !draft.kind) out.kind = 'invite.kindNeeded'
   const role = access.roles.find((entry) => entry.key === draft.roleKey && entry.kind === draft.kind)
   // B-CP-011: (follow-up 15) no role chosen where every role is the Owner's, or a role only the Owner gives: said in the 403's words.
