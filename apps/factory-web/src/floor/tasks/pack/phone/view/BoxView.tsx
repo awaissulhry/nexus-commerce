@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, Check, CloudOff, FileWarning, Hourglass, List, Lock, LogOut, Package as PackageIcon, PackageCheck, PackagePlus, Pause, Plus, Repeat2, RotateCcw, Scale, Trash2, TriangleAlert, UserRound, Users } from 'lucide-react'
+import { ArrowRight, Check, CloudOff, FileWarning, Hourglass, List, Lock, LogOut, Package as PackageIcon, PackageCheck, PackagePlus, Pause, Plus, Repeat2, RotateCcw, Scale, Trash2, TriangleAlert, UserRound, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
@@ -243,7 +243,7 @@ function BoxPagePart({ model, page, t, camera, owed, phone, onAction }: { readon
             {phone ? <PackCamera camera={camera} resting={model.resting} hint={model.busy ? t('box.wait') : t('box.show')} said={model.said} label={t('box.show')} onCode={(code) => onAction({ type: 'code', code })} /> : <SaidLine said={model.said} />}
             {model.said?.tone === 'bad' && model.elsewhere ? (
               <div className="fw-px-two">
-                <FloorButton size="md" variant="secondary" icon={model.rtl ? <ArrowLeft /> : <ArrowRight />} onClick={() => onAction({ type: 'openElsewhere' })}>
+                <FloorButton size="md" variant="secondary" icon={<ArrowRight />} onClick={() => onAction({ type: 'openElsewhere' })}>
                   {t('wrong.openLabel')}
                 </FloorButton>
                 <FloorButton size="md" variant="secondary" onClick={() => onAction({ type: 'scanNext' })}>
@@ -394,11 +394,10 @@ function Dock({ model, t, onAction }: { readonly model: BoxViewModel; readonly t
   if (!page || !stage) return null
   const left = model.rows.reduce((sum, row) => sum + Math.max(0, row.quantity - row.packed - row.saved), 0)
   const open = page.bench.cartons.find((carton) => carton.id === model.openBoxId)
-  const arrow = model.rtl ? <ArrowLeft /> : <ArrowRight />
   // One blue button: while the office does not know that this one is packed, that press comes first.
   const last = stage === 'packed' && page.box.status === 'DRAFT' && page.box.waits === null && !model.done?.settling
   const next = model.next ? (
-    <FloorButton size="lg" variant={last ? 'secondary' : 'primary'} block className="fw-px-go" icon={arrow} onClick={() => onAction({ type: 'openBox', row: model.next! })}>
+    <FloorButton size="lg" variant={last ? 'secondary' : 'primary'} block className="fw-px-go" icon={<ArrowRight />} onClick={() => onAction({ type: 'openBox', row: model.next! })}>
       {t('done.next', { customer: model.next.customer })}
     </FloorButton>
   ) : (

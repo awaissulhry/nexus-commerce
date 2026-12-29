@@ -17,7 +17,9 @@
  *
  * And everywhere: ONE Italian for one "not found" (THE SAME ANSWER FOR WHAT IS HIDDEN). Something that another customer owns is answered with the words of
  * something that does not exist; two Italians for one English sentence, or one with and one without, would tell them apart. So in one folder an English
- * sentence that says that a thing is not there has the same Italian at each of its places, or none has it.
+ * sentence that says that a thing is not there has the same Italian at each of its places, or none has it. The usual ones ("Order not found.") stand in one list,
+ * packages/factory-domain/src/core/not-found.ts: the answer takes the Italian there, whatever the place gives, so nothing is written where they are thrown. A
+ * NotFoundError with a sentence of its own, outside the list, is asked over the whole API: a door of one folder often calls another.
  *
  * Italian: short and simple, as a good colleague says it, with what to do next. The portal says "voi", the office and the floor "tu".
  *
@@ -40,22 +42,21 @@ export const DONE = [
   'apps/factory-api/src/modules/inventory/opening/importer.ts',
   'apps/factory-api/src/modules/inventory/receipts/hide-list.ts',
   'apps/factory-api/src/modules/parties/importer.ts',
+  'apps/factory-api/src/modules/payments/online/',
   'apps/factory-api/src/modules/planning/settings/importer.ts',
   'apps/factory-api/src/modules/plant/machines/import.ts',
-  'apps/factory-api/src/modules/product/bom/importer.ts',
-  'apps/factory-api/src/modules/product/grading/importer.ts',
-  'apps/factory-api/src/modules/product/materials/importer.ts',
-  'apps/factory-api/src/modules/product/measures/importer.ts',
+  'apps/factory-api/src/modules/product/',
   'apps/factory-api/src/modules/production/baskets/',
+  'apps/factory-api/src/modules/production/brand-portal/',
   'apps/factory-api/src/modules/production/calls/',
   'apps/factory-api/src/modules/production/scans/',
   'apps/factory-api/src/modules/production/terminal/',
-  'apps/factory-api/src/modules/purchasing/ship-notices/importer.ts',
-  'apps/factory-api/src/modules/purchasing/suppliers-depth/import-prices.ts',
+  'apps/factory-api/src/modules/purchasing/',
   'apps/factory-api/src/modules/safety/incidents/',
   'apps/factory-api/src/modules/sales/change-requests/',
   'apps/factory-api/src/modules/sales/customer-file-asks/',
   'apps/factory-api/src/modules/sales/line-asks/',
+  'apps/factory-api/src/modules/sales/measure-link/',
   'apps/factory-api/src/modules/sales/order-import/',
   'apps/factory-api/src/modules/sales/portal-documents/',
   'apps/factory-api/src/modules/sales/portal-ordering/',
@@ -69,28 +70,39 @@ export const DONE = [
   'apps/factory-api/src/modules/shipping/labels/',
   'apps/factory-api/src/modules/shipping/packing-phone/',
   'apps/factory-api/src/modules/shipping/packing/',
+  'apps/factory-api/src/modules/shipping/tracking-link/',
+  'apps/factory-api/src/platform/approvals-out/',
   'apps/factory-api/src/platform/auth/floor/',
+  'apps/factory-api/src/platform/auth/partners/',
+  'apps/factory-api/src/platform/auth/portal/',
+  'apps/factory-api/src/platform/branding/',
   'apps/factory-api/src/platform/fields/importer.ts',
   'apps/factory-api/src/platform/imports/',
+  'apps/factory-api/src/platform/links/',
+  'apps/factory-api/src/platform/portal/',
+  'apps/factory-api/src/platform/threads/chat/',
+  'apps/factory-api/src/platform/threads/designer/',
+  'apps/factory-api/src/platform/threads/partner/',
+  'packages/factory-domain/src/approvals-out/',
   'packages/factory-domain/src/auth/floor/',
+  'packages/factory-domain/src/auth/partners/',
+  'packages/factory-domain/src/branding/',
   'packages/factory-domain/src/compliance/substances/importer.ts',
   'packages/factory-domain/src/fields/importer.ts',
   'packages/factory-domain/src/imports/',
   'packages/factory-domain/src/inventory/locations/importer.ts',
   'packages/factory-domain/src/inventory/opening/importer.ts',
   'packages/factory-domain/src/inventory/receipts/hide-list.ts',
+  'packages/factory-domain/src/links/',
   'packages/factory-domain/src/parties/importer.ts',
   'packages/factory-domain/src/planning/settings/importer.ts',
   'packages/factory-domain/src/plant/importer.ts',
-  'packages/factory-domain/src/product/bom/importer.ts',
-  'packages/factory-domain/src/product/commerce-import/importer.ts',
-  'packages/factory-domain/src/product/grading/importer.ts',
-  'packages/factory-domain/src/product/materials/importer.ts',
-  'packages/factory-domain/src/product/measures/importer.ts',
-  'packages/factory-domain/src/product/routing/importer.ts',
+  'packages/factory-domain/src/portal/',
+  'packages/factory-domain/src/product/',
+  'packages/factory-domain/src/production-brand/',
   'packages/factory-domain/src/production/baskets/',
   'packages/factory-domain/src/production/calls/',
-  'packages/factory-domain/src/purchasing/suppliers-depth/importer.ts',
+  'packages/factory-domain/src/purchasing/',
   'packages/factory-domain/src/safety/incidents/',
   'packages/factory-domain/src/sales/change-requests/',
   'packages/factory-domain/src/sales/line-asks/',
@@ -102,14 +114,17 @@ export const DONE = [
   'packages/factory-domain/src/shipping/cartons/',
   'packages/factory-domain/src/shipping/labels/',
   'packages/factory-domain/src/shipping/packing/',
+  'packages/factory-domain/src/threads/',
 ]
+/** Of these the last sentences are on their way. */
+const NOT_YET = ['apps/factory-api/src/modules/product/compliance/', 'packages/factory-domain/src/product/compliance/']
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const TREES = ['apps/factory-api/src', 'packages/factory-domain/src']
 /** Errors that take the Italian as their second word. */
 const PLAIN = new Set(['ConflictError', 'ForbiddenError', 'NotFoundError', 'InvalidStateError', 'UnauthenticatedError'])
 /** Errors for a programmer, or of another server: no person reads them. */
-const FOR_US = new Set(['Error', 'RangeError', 'TypeError', 'ProviderError', 'ApiError', 'DryRunWriteError', 'ImporterDefinitionError'])
+const FOR_US = new Set(['Error', 'RangeError', 'TypeError', 'ProviderError', 'ApiError', 'NoSenderError', 'MailNotGoneError', 'BrandEventWallError', 'DryRunWriteError', 'ImporterDefinitionError'])
 const HELPER = /^(refuse|refused|refusal|fail|deny|reject|conflict|invalid|stop|block)$/
 
 const literal = (node) => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)
@@ -127,6 +142,10 @@ export function englishOnly(file, text) {
   const error = (node) => {
     const name = node.expression.text
     const args = [...(node.arguments ?? [])]
+    if (name === 'NotFoundError' && args[0]) {
+      const said = ts.isConditionalExpression(args[0]) ? [args[0].whenTrue, args[0].whenFalse] : [args[0]]
+      if (said.every(inList)) return
+    }
     const place = args.findIndex((arg) => sentence(arg) || (ts.isConditionalExpression(arg) && (sentence(arg.whenTrue) || sentence(arg.whenFalse))))
     if (place < 0) return
     const said = args[place]
@@ -168,6 +187,20 @@ export function englishOnly(file, text) {
   return found
 }
 
+/** The English sentences of the list of one file (core/not-found.ts): their Italian stands there. */
+export function listOf(text) {
+  const found = new Set()
+  const visit = (node) => {
+    if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name) && ts.isStringLiteral(node.initializer)) found.add(node.name.text)
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile('not-found.ts', text, ts.ScriptTarget.Latest, true))
+  return found
+}
+const LIST = listOf(readFileSync(join(ROOT, 'packages/factory-domain/src/core/not-found.ts'), 'utf8'))
+/** The sentence stands in the list ("Not found." alone is said by the code of the answer), or is the one of every `what` (`${what} not found.`: each name is looked up when it is said). */
+const inList = (node) => (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? LIST.has(node.text) || node.text === 'Not found.' : /^`\$\{\w+\} not found\.`$/.test(node.getText()))
+
 const HIDES = /\bnot found\b|\bno such\b|\bis gone\b|\b(cannot|do not|you can) see\b|\bunknown\b|\bdoes not exist\b|\bis not (here|there|known)\b|\bnot open\b|^.Not (an?|one|the) /i
 /** Every sentence of a file that says that a thing is not there: the English one, and its Italian beside it (null: none). */
 export function notThere(file, text) {
@@ -177,10 +210,11 @@ export function notThere(file, text) {
   const words = (node) => node.getText().slice(1, -1)
   const visit = (node) => {
     if (!literal(node)) return ts.forEachChild(node, visit)
+    if (inList(node)) return
     if (!HIDES.test(node.getText()) || !/[.!?][`'"]$/.test(node.getText())) return
     const place = node.parent
     // Nothing given back: a value would stop the walk through the file.
-    const add = (it) => void found.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, en: words(node), it })
+    const add = (it) => void found.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, en: words(node), it, thrown: ts.isNewExpression(place) && place.expression.getText() === 'NotFoundError' })
     if (ts.isPropertyAssignment(place)) {
       const field = place.name.getText()
       const beside = (name) => place.parent.properties.find((one) => ts.isPropertyAssignment(one) && one.name.getText() === name)?.initializer
@@ -200,12 +234,12 @@ export function notThere(file, text) {
   visit(source)
   return found
 }
-/** The sentences of one folder that say in two ways that a thing is not there. */
-export function toldApart(places) {
+/** The sentences of one folder (or of all: `everywhere`) that say in two ways that a thing is not there. */
+export function toldApart(places, everywhere = false) {
   const byWords = new Map()
   for (const one of places) {
     const parts = one.file.split('/')
-    const key = `${parts.slice(0, one.file.startsWith('apps/') ? 6 : 5).join('/')}\n${one.en}`
+    const key = `${everywhere ? '' : parts.slice(0, one.file.startsWith('apps/') ? 6 : 5).join('/')}\n${one.en}`
     byWords.set(key, [...(byWords.get(key) ?? []), one])
   }
   return [...byWords.values()].filter((all) => new Set(all.map((one) => one.it)).size > 1)
@@ -344,11 +378,14 @@ function run([mode, pattern, sheet]) {
     console.log(`${put} place(s) have their Italian now`)
     return 0
   }
-  const faults = files.filter((file) => DONE.some((folder) => file.startsWith(folder))).flatMap((file) => englishOnly(file, read(file)))
+  const faults = files.filter((file) => DONE.some((folder) => file.startsWith(folder)) && !NOT_YET.some((folder) => file.startsWith(folder))).flatMap((file) => englishOnly(file, read(file)))
   for (const one of faults) console.error(`${one.file}:${one.line} — refuses in English only: ${one.en.slice(0, 160)}`)
-  const apart = toldApart(files.flatMap((file) => notThere(file, read(file))))
+  const hidden = files.flatMap((file) => notThere(file, read(file)))
+  const inFolder = toldApart(hidden)
+  const seen = new Set(inFolder.map((all) => all[0].en))
+  const apart = [...inFolder, ...toldApart(hidden.filter((one) => one.thrown), true).filter((all) => !seen.has(all[0].en))]
   for (const all of apart) console.error(`"${all[0].en}" has more than one answer in Italian, so it tells a hidden thing from one that is not there:\n${all.map((one) => `    ${one.file}:${one.line} — ${one.it ?? '(none)'}`).join('\n')}`)
-  if (apart.length > 0) console.error(`check-refusals-both: ${apart.length} sentence(s) of a hidden thing with two answers: give every place the same Italian`)
+  if (apart.length > 0) console.error(`check-refusals-both: ${apart.length} sentence(s) of a hidden thing with two answers: give every place the same Italian, or put it into core/not-found.ts`)
   if (faults.length > 0) console.error(`check-refusals-both: ${faults.length} refusal(s) without Italian in a folder that has both (how: the head of this script)`)
   if (faults.length + apart.length === 0) console.log(`check-refusals-both: ok (${DONE.length} folder(s) refuse in both languages)`)
   return faults.length + apart.length > 0 ? 1 : 0

@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 
 /**
  * Company branding (B-W2b-161; PLT-228, SAL-064; design admin.documents › Branding, portal.signin › brand head,
@@ -85,20 +85,20 @@ export function brandingOf(input: BrandingInput): { readonly values: BrandingVal
   const problems: Issue[] = []
   const accentGiven = cleanText(input.accentColour)
   const accentColour = normaliseAccent(accentGiven)
-  if (accentGiven !== null && accentColour === null) problems.push({ path: 'body/accentColour', message: 'A colour as #rrggbb (or #rgb), for example #1f5fa8.' })
+  if (accentGiven !== null && accentColour === null) problems.push({ path: 'body/accentColour', ...inWords('A colour as #rrggbb (or #rgb), for example #1f5fa8.', 'Un colore come #rrggbb (o #rgb), per esempio #1f5fa8.') })
   const senderDisplayName = cleanText(input.senderDisplayName)
   if (senderDisplayName !== null) {
-    if ([...senderDisplayName].length > SENDER_NAME_MAX) problems.push({ path: 'body/senderDisplayName', message: `At most ${SENDER_NAME_MAX} characters.` })
-    if (CONTROL.test(senderDisplayName)) problems.push({ path: 'body/senderDisplayName', message: 'One line, without control characters.' })
-    if (HEADER_UNSAFE.test(senderDisplayName)) problems.push({ path: 'body/senderDisplayName', message: 'No angle brackets, quotes or backslashes: the name goes into the From line of a mail.' })
+    if ([...senderDisplayName].length > SENDER_NAME_MAX) problems.push({ path: 'body/senderDisplayName', ...inWords(`At most ${SENDER_NAME_MAX} characters.`, `Al massimo ${SENDER_NAME_MAX} caratteri.`) })
+    if (CONTROL.test(senderDisplayName)) problems.push({ path: 'body/senderDisplayName', ...inWords('One line, without control characters.', 'Una sola riga, senza caratteri speciali nascosti.') })
+    if (HEADER_UNSAFE.test(senderDisplayName)) problems.push({ path: 'body/senderDisplayName', ...inWords('No angle brackets, quotes or backslashes: the name goes into the From line of a mail.', 'Senza parentesi angolari, virgolette o barre rovesciate: il nome va nel mittente di un’e-mail.') })
   }
   const portalLabel = cleanText(input.portalLabel)
   if (portalLabel !== null) {
-    if ([...portalLabel].length > PORTAL_LABEL_MAX) problems.push({ path: 'body/portalLabel', message: `At most ${PORTAL_LABEL_MAX} characters.` })
-    if (CONTROL.test(portalLabel)) problems.push({ path: 'body/portalLabel', message: 'One line, without control characters.' })
+    if ([...portalLabel].length > PORTAL_LABEL_MAX) problems.push({ path: 'body/portalLabel', ...inWords(`At most ${PORTAL_LABEL_MAX} characters.`, `Al massimo ${PORTAL_LABEL_MAX} caratteri.`) })
+    if (CONTROL.test(portalLabel)) problems.push({ path: 'body/portalLabel', ...inWords('One line, without control characters.', 'Una sola riga, senza caratteri speciali nascosti.') })
   }
-  if (input.logoDarkFileId !== null && input.logoFileId === null) problems.push({ path: 'body/logoDarkFileId', message: 'A logo for dark pages goes beside a logo for light ones: give that one first.' })
-  if (input.logoDarkFileId !== null && input.logoDarkFileId === input.logoFileId) problems.push({ path: 'body/logoDarkFileId', message: 'The logo for dark pages is another picture (leave it out to use the same one).' })
+  if (input.logoDarkFileId !== null && input.logoFileId === null) problems.push({ path: 'body/logoDarkFileId', ...inWords('A logo for dark pages goes beside a logo for light ones: give that one first.', 'Il logo per le pagine scure sta accanto a quello per le pagine chiare: metti prima quello.') })
+  if (input.logoDarkFileId !== null && input.logoDarkFileId === input.logoFileId) problems.push({ path: 'body/logoDarkFileId', ...inWords('The logo for dark pages is another picture (leave it out to use the same one).', 'Il logo per le pagine scure è un’altra immagine (lascialo vuoto per usare la stessa).') })
   return { values: { logoFileId: input.logoFileId, logoDarkFileId: input.logoDarkFileId, accentColour, senderDisplayName, portalLabel }, problems }
 }
 
@@ -164,8 +164,8 @@ export function imageSizeOf(bytes: Uint8Array): { readonly width: number; readon
 export function logoUploadProblems(input: { readonly contentType: string; readonly sizeBytes: number }): Issue[] {
   const problems: Issue[] = []
   const type = input.contentType.split(';')[0]!.trim().toLowerCase()
-  if (!(LOGO_CONTENT_TYPES as readonly string[]).includes(type)) problems.push({ path: 'body/contentType', message: 'A logo is a PNG or JPEG picture.' })
-  if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes < 1 || input.sizeBytes > LOGO_MAX_BYTES) problems.push({ path: 'body/sizeBytes', message: 'A logo holds 1 byte to 1 MiB.' })
+  if (!(LOGO_CONTENT_TYPES as readonly string[]).includes(type)) problems.push({ path: 'body/contentType', ...inWords('A logo is a PNG or JPEG picture.', 'Un logo è un’immagine PNG o JPEG.') })
+  if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes < 1 || input.sizeBytes > LOGO_MAX_BYTES) problems.push({ path: 'body/sizeBytes', ...inWords('A logo holds 1 byte to 1 MiB.', 'Un logo pesa al massimo 1 MB.') })
   return problems
 }
 

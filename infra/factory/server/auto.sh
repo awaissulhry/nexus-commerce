@@ -88,6 +88,42 @@ was_cut() { [ -n "$(find "$home/.update.lock" -maxdepth 0 -mmin +30 2>/dev/null)
 api_runs() { [ "$(docker inspect -f '{{ .State.Running }}' "$(service factory-api)" 2>/dev/null)" = true ]; }
 is_on() { [ "$(head -c 2 "$place/state" 2>/dev/null)" = on ]; }
 
+# --- the note for the app: Admin > Security & health says which build runs and since when, and the Owner hears of what stopped an update.
+# auto/last.json lies beside the app's files (the volume factory_files, as the note of backup.sh). Codes, times and numbers: no path, no address.
+# What is wrong stands in the file `trouble` until it is over: CODE BUILD SINCE FREE NEED.
+#   DISK     too little room, nothing was changed         STOPPED  it did not go in three times, nothing was changed
+#   BACK     its pages did not open, the old build is back  HELP     a person must look: not every program runs
+#   CUT      an update was cut in the middle              SILENT   for a day nobody could read which build waits
+trouble() { # trouble CODE BUILD [FREE NEED]
+  local code='' build='' since='' rest=''
+  read -r code build since rest 2>/dev/null <"$place/trouble" || true
+  [ "$code $build" = "$1 $2" ] || since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  echo "$1 $2 $since ${3:-null} ${4:-null}" >"$place/trouble"
+}
+trouble_is() { grep -q "^$1 " "$place/trouble" 2>/dev/null; }
+over() { rm -f "$place/trouble"; }
+all_run() { # every program runs, and none of them says that it is not well
+  local name
+  for name in factory-api factory-worker factory-scheduler factory-web; do
+    case "$(docker inspect -f '{{ .State.Running }} {{ if .State.Health }}{{ .State.Health.Status }}{{ end }}' "$(service "$name")" 2>/dev/null)" in true|'true '|'true healthy') ;; *) return 1 ;; esac
+  done
+}
+# A note that cannot be left stops nothing.
+tell_app() {
+  local code='' build='' since='' free='' need='' wrong=null is_on=false runs began
+  if is_on; then is_on=true; fi
+  read -r code build since free need 2>/dev/null <"$place/trouble" || true
+  if is_build "$build"; then build="\"$build\""; else build=null; fi # by hand a settings file can name something else
+  if [ -n "$need" ]; then wrong="{\"code\":\"$code\",\"build\":$build,\"since\":\"$since\",\"free\":$free,\"need\":$need}"; fi
+  runs=$(running); if is_build "$runs"; then runs="\"$runs\""; else runs=null; fi
+  # Its container was made when it went in.
+  began=$(docker inspect -f '{{ .Created }}' "$(service factory-api)" 2>/dev/null)
+  if [[ $began =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2} ]]; then began="\"${BASH_REMATCH[0]}Z\""; else began=null; fi
+  echo "{\"version\":1,\"lookedAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"on\":$is_on,\"build\":$runs,\"runsSince\":$began,\"trouble\":$wrong}" |
+    docker run --rm -i --network none -v "${PROJECT}_factory_files:/files" --entrypoint sh postgres:17-alpine \
+      -c 'mkdir -p /files/auto && cat >/files/auto/last.new && chmod 755 /files/auto && chmod 644 /files/auto/last.new && mv /files/auto/last.new /files/auto/last.json' >/dev/null 2>&1 || true
+}
+
 ask() { get -H 'Accept: application/vnd.github+json' "$github/$1" 2>/dev/null | tr -d ' \n'; }
 # "ahead", "behind", "identical", "diverged": how the second commit stands to the first, in GitHub's words.
 stands() { ask "compare/$1...$2" | grep -oE '"status":"(ahead|behind|identical|diverged)"' | head -1 | cut -d'"' -f4; }
@@ -128,6 +164,35 @@ tools_of() { # tools_of COMMIT
   done
   grep -q FACTORY_UPDATE_IMAGES "$place/update.sh" 2>/dev/null
 }
+# After a build went in well the machine's own helpers follow it: this script, and the scripts beside repo/compose.yml. They come from the same whole
+# commit as the build and its update.sh (LIVE names it, and it is on main), never from a branch or a tag. Each must arrive whole and be what it says; a new
+# auto.sh must also be able to say how it stands (`status` only reads). The one before stays beside it as NAME.before. A helper that does not come stops
+# nothing: the old one works on, and the next build brings it again.
+renew() { # renew COMMIT
+  local name target new mark says
+  local all=yes
+  for name in auto.sh backup.sh restore-test.sh; do
+    if [ "$name" = auto.sh ]; then target="$place/$name"; mark='^guarded_look() {'
+    else target="$home/repo/$name"; mark='FACTORY_BACKUP_REPOSITORY'; fi
+    [ -f "$target" ] || continue
+    new="$target.new"
+    if ! get "$files/$1/infra/factory/server/$name" -o "$new" 2>/dev/null || ! bash -n "$new" 2>/dev/null || ! grep -q "$mark" "$new"; then
+      rm -f "$new"; say "the new $name did not arrive whole: the old one works on"; all=no; continue
+    fi
+    if cmp -s "$new" "$target"; then rm -f "$new"; continue; fi
+    says=''
+    # It gets five minutes, and not the lock of this look: what it leaves behind would keep every later look out.
+    if [ "$name" = auto.sh ]; then says=$(FACTORY_SETTINGS="$settings" FACTORY_AUTO_PROJECT="$project" FACTORY_UPDATE_SOURCE="$files" timeout 300 bash "$new" status 2>/dev/null 9>&-) || says=''; fi
+    if [ "$name" = auto.sh ] && [[ $says != *"runs:  $(running)"* ]]; then
+      rm -f "$new"; say "the new auto.sh does not work here: the old one works on"; all=no; continue
+    fi
+    # Moved, not written over: a script that runs now reads its old file to the end.
+    # What stood here before the first renewal can hold the words of a person: it is kept for good.
+    if { [ -e "$target.first" ] || cp -p "$target" "$target.first"; } && cp -p "$target" "$target.before" && chmod 755 "$new" && mv "$new" "$target"; then say "$name is now the one of this build (the one before: $target.before)"
+    else rm -f "$new"; say "this user may not renew $target: the old one works on"; all=no; fi
+  done
+  if [ "$all" = yes ]; then echo "${1:0:10}, since $(date -u '+%Y-%m-%d %H:%M UTC')" >"$place/helpers"; fi
+}
 # A helper that starts the factory with repo/compose.yml must know the file that runs now (README.md § Update to a new build).
 same_compose() {
   if [ -f "$home/repo/compose.yml" ] && [ -f "$home/compose.running.yml" ]; then cp "$home/compose.running.yml" "$home/repo/compose.yml"; fi
@@ -144,12 +209,20 @@ old_images_go() { # old_images_go NEW OLD
 }
 
 look() {
-  local tag old before hour folder
+  local tag old before hour folder from full
   is_on || { say "it is off. To start it: bash $self on"; return 0; }
   # First of all: after a cut the settings can name the new build already, and then nothing seems to wait.
-  if was_cut; then say "$(date -u '+%Y-%m-%d %H:%M UTC'): $(cut_words)"; return 1; fi
+  if was_cut; then trouble CUT "$(running)"; say "$(date -u '+%Y-%m-%d %H:%M UTC'): $(cut_words)"; return 1; fi
+  if trouble_is CUT; then if all_run; then over; else trouble HELP "$(running)"; fi; fi
+  if trouble_is HELP && all_run; then over; fi
   read_live
-  case $? in
+  from=$?
+  if [ "$from" = 0 ]; then
+    rm -f "$place/silent"
+    if trouble_is SILENT; then over; fi
+  elif [ ! -f "$place/silent" ]; then : >"$place/silent"
+  elif [ -n "$(find "$place/silent" -mmin +1440)" ] && [ ! -s "$place/trouble" ]; then trouble SILENT "$(running)"; fi
+  case $from in
     0) ;;
     2) return 0 ;;
     *) # said once for each state of main, not at every look
@@ -158,12 +231,17 @@ look() {
   esac
   tag="sha-${commit:0:10}"
   old=$(running)
-  [ "$tag" != "$old" ] || return 0
-  if grep -qx "$tag" "$place/failed" 2>/dev/null; then return 0; fi
+  if [ "$tag" = "$old" ]; then trouble_is HELP || over; return 0; fi
+  if grep -qx "$tag" "$place/failed" 2>/dev/null; then
+    # Help came and everything runs again: that this build was given up is still to be said.
+    [ -s "$place/trouble" ] || trouble STOPPED "$tag"
+    return 0
+  fi
   if [ "$when" = quiet ]; then hour=$((10#$(date -u +%H))); [ "$hour" -ge 20 ] || [ "$hour" -lt 3 ] || return 0; fi
   # The nightly backup reads the data now ("activating" is systemd's word for a unit of this kind that works).
   case "$(systemctl show -p ActiveState --value factory-backup.service 2>/dev/null)" in active|activating|reloading) return 0 ;; esac
   if [ -d "$home/.update.lock" ]; then return 0; fi # an update by hand runs
+  if [ -n "$(find "$place/full" -mmin -60 2>/dev/null)" ]; then return 0; fi # the disk was too full: asked again each hour
   # These two can change (GitHub is slow, a merge is on its way): they are asked again at the next look, not written down.
   case "$(stands "$head" "$commit")" in identical|behind) ;; '') return 0 ;; *) say "$tag is not on the main branch: it does not go in"; return 1 ;; esac
   before=$(whole_name "${old#sha-}"); [ -n "$before" ] || return 0
@@ -171,6 +249,7 @@ look() {
   tools_of "$commit" || { say "there is no update.sh here that works alone"; return 1; }
 
   say "$(date -u '+%Y-%m-%d %H:%M UTC'): a finished build waits: $tag. It goes in now"
+  from=$(wc -c <"$place/auto.log" 2>/dev/null || echo 0)
   if FACTORY_SETTINGS="$settings" FACTORY_UPDATE_YES="YES $tag" FACTORY_UPDATE_COMMIT="$commit" FACTORY_UPDATE_IMAGES="$images" bash "$place/update.sh" "$tag"; then
     same_compose
     say "the new build runs. What the check says:"
@@ -178,26 +257,37 @@ look() {
     old_images_go "$tag" "$old"
     echo "$commit" >"$place/runs"
     say "LIVE: $tag since $(date -u '+%Y-%m-%d %H:%M UTC')"
+    rm -f "$place/full"; over
+    renew "$commit"
     return 0
   fi
   # It stopped while the settings name the old build: nothing live has changed, so nothing goes back. A download can fail: three tries.
   if [ "$(running)" = "$old" ]; then
-    echo "$tag" >>"$place/tried"
-    if [ "$(grep -cx "$tag" "$place/tried")" -ge 3 ]; then echo "$tag" >>"$place/failed"; say "$tag did not go in, three times. Nothing live was changed. It is not tried again"; fi
+    # update.sh says so before it does anything. Room can be made, so this counts as no try.
+    full=$(tail -c "+$((from + 1))" "$place/auto.log" 2>/dev/null | grep -oE 'only [0-9]+ GB free\. .* needs? [0-9]+ GB' | tail -1 | grep -oE '[0-9]+ GB' | grep -oE '[0-9]+' | tr '\n' ' ')
+    if [[ $full =~ ^([0-9]+)\ ([0-9]+)\ $ ]]; then : >"$place/full"; trouble DISK "$tag" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+    else
+      echo "$tag" >>"$place/tried"
+      if [ "$(grep -cx "$tag" "$place/tried")" -ge 3 ]; then echo "$tag" >>"$place/failed"; trouble STOPPED "$tag"; say "$tag did not go in, three times. Nothing live was changed. It is not tried again"; fi
+    fi
+    api_runs || trouble HELP "$old"
     api_runs || say "ASK FOR HELP: the build $old is there, but its API does not run. To start it: $(start_line "$(ls -1d "$home"/update-*-"${commit:0:10}" 2>/dev/null | tail -1)")"
     return 1
   fi
   echo "$tag" >>"$place/failed"
   folder=$(ls -1d "$home"/update-*-"${commit:0:10}" 2>/dev/null | tail -1)
   if [ -z "$folder" ] || [ -f "$folder/open" ]; then
+    trouble HELP "$tag"
     say "ASK FOR HELP: the pages of $tag were open, but not every part of it works (above). Nothing goes back by itself: somebody can have typed something"
     return 1
   fi
   say "the pages of $tag do not open: the build $old and its data come back"
   if FACTORY_SETTINGS="$settings" FACTORY_UPDATE_YES="BACK $folder" bash "$place/update.sh" back "$folder"; then
     same_compose
+    trouble BACK "$tag"
     say "the build $old runs again, with its data. $tag is not tried again"
   else
+    trouble HELP "$tag"
     say "ASK FOR HELP: the way back did not end well. The line that goes back: bash $place/update.sh back $folder"
   fi
   return 1
@@ -207,6 +297,9 @@ guarded_look() {
   exec 9>"$place/lock" || die "this user may not write in $place"
   if command -v flock >/dev/null && ! flock -n 9; then say "another look runs"; return 0; fi
   look
+  local ended=$?
+  tell_app
+  return "$ended"
 }
 
 on() {
@@ -217,6 +310,9 @@ on() {
   echo "      From now on each finished build goes live by itself. It looks every ten minutes."
   echo "      Each time: a copy of your data, the update tried on the copy, then the live factory. It stands still for some minutes."
   echo "      When a new build does not open, the old one comes back by itself, with its data."
+  echo "      With each build it also exchanges the scripts on this machine itself: this one, and those of the nightly copy."
+  echo "      The one before stays beside it as NAME.before, the one of today as NAME.first: to go back, copy that one over the new one."
+  echo "      So whoever can merge into main on GitHub decides what runs on this machine, your data included."
   echo "      To stop it one day: bash $place/auto.sh off"
   (: >/dev/tty) 2>/dev/null || die "nobody can answer here: run it in a terminal"
   printf '%s' "       Type YES and press Enter (anything else stops): " >/dev/tty
@@ -236,6 +332,7 @@ on() {
   grep -q FACTORY_UPDATE_IMAGES "$place/update.sh" || die "this update.sh does not work alone: take auto.sh and update.sh of one build"
   [ "$self" = "$place/auto.sh" ] || cp "$self" "$place/auto.sh"
   : >"$place/failed"; : >"$place/tried"; : >"$place/said"
+  rm -f "$place/trouble" "$place/silent" "$place/full"
   echo "on since $(date -u '+%Y-%m-%d %H:%M UTC')" >"$place/state"
 
   if [ -z "${FACTORY_AUTO_NO_TIMER:-}" ]; then
@@ -266,6 +363,7 @@ on() {
 off() {
   if [ -z "${FACTORY_AUTO_NO_TIMER:-}" ]; then sudo -n systemctl disable --now "$UNIT.timer" >/dev/null 2>&1 || say "the timer was not there"; fi
   [ ! -d "$place" ] || echo "off since $(date -u '+%Y-%m-%d %H:%M UTC')" >"$place/state"
+  [ ! -d "$place" ] || tell_app
   say "it is off. The factory runs on: $(running)"
 }
 
@@ -273,9 +371,11 @@ status() {
   local copies
   echo "auto: $(cat "$place/state" 2>/dev/null || echo 'never switched on')"
   echo "      runs:  $(running)"
+  echo "      its helpers on this machine: $(cat "$place/helpers" 2>/dev/null || echo 'as a person put them here')"
   if ! api_runs; then echo "      LOOK:  the API does not run now"; fi
   if was_cut; then echo "      $(cut_words)"; fi
   read_live; case $? in 0) echo "      waits: sha-${commit:0:10} ($when)" ;; 2) echo "      waits: GitHub does not answer, or names no build yet" ;; *) echo "      waits: the file LIVE on GitHub is not as it must be" ;; esac
+  [ ! -s "$place/trouble" ] || echo "      wrong: $(cut -d' ' -f1-3 "$place/trouble")"
   [ ! -s "$place/failed" ] || echo "      did not go in: $(sort -u "$place/failed" | tr '\n' ' ')"
   copies=$(ls -1d "$home"/update-2* 2>/dev/null)
   [ -z "$copies" ] || echo "      copies of the data from updates: $(wc -l <<<"$copies" | tr -d ' '), $(du -sch "$home"/update-2* 2>/dev/null | tail -1 | cut -f1), the oldest $(basename "$(head -1 <<<"$copies")"): a person deletes them"

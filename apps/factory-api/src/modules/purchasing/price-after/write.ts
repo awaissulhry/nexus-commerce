@@ -48,6 +48,11 @@ type Said = Omit<TypedPrice, 'lineId'>
 
 /** Kept beside an order written afterwards: no invoice comes for this line, and why. */
 const NO_INVOICE_ACTION = 'purchasing.noInvoice'
+/** The office's note on an order that is written after its goods came, in the language of the company. */
+const AFTERWARDS = {
+  en: (receipt: string) => `Written afterwards for the goods of receipt ${receipt}.`,
+  it: (receipt: string) => `Scritto dopo, per la merce del ricevimento ${receipt}.`,
+}
 /** A line that waits for its price, and one nothing is paid for: it gets a price when an invoice comes after all. */
 const STILL_OPEN = { unitPrice: 0, cancelledAt: null } satisfies Prisma.PurchaseOrderLineWhereInput
 
@@ -89,6 +94,7 @@ async function writeOrder(caller: CommandCaller, receiptId: string, body: PriceA
     // On hold or blocked: the goods are here and are owed all the same; who may pass a supplier's standing passes it with that reason.
     const standing = standingCheckOf(context, place, party, await companyZone(tx, receipt.companyId))
     if (standing) await passChecks(tools, [standing], { codes: [standing.code], reason: GOODS_ARE_HERE_REASON })
+    const language = (await tx.company.findUnique({ where: { id: receipt.companyId }, select: { locale: true } }))?.locale === 'en' ? 'en' : 'it'
     const { orders, made } = await draftLines(
       tools,
       context,
@@ -98,7 +104,7 @@ async function writeOrder(caller: CommandCaller, receiptId: string, body: PriceA
       }),
       [{ supplierId: receipt.supplierId, siteId: receipt.siteId, purchaseOrderId: null }],
       'purchasing.orderNow',
-      { source: 'OFFICE', ...(standing ? { standingPassed: new Set([receipt.supplierId]) } : {}), header: { requestedDate: today, internalNote: `Written afterwards for the goods of receipt ${receipt.number}.` } },
+      { source: 'OFFICE', ...(standing ? { standingPassed: new Set([receipt.supplierId]) } : {}), header: { requestedDate: today, internalNote: AFTERWARDS[language](receipt.number) } },
     )
     const order = orders[0]!
     const lines = new Map((await tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id }, select: { id: true, baseQuantity: true } })).map((line) => [line.id, line.baseQuantity]))

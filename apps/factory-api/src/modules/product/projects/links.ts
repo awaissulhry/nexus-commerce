@@ -1,4 +1,4 @@
-import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -108,7 +108,7 @@ export async function linkInCommand(tools: CommandTools, actor: Actor, project: 
   }
   const type = ask.recordType as ProjectLinkType
   const facts = await factsOf(tools.tx, type, ask.recordId)
-  if (!facts || !mayOpenRecord(actor, type, facts)) throw new NotFoundError('Record not found.', 'La scheda non si trova.')
+  if (!facts || !mayOpenRecord(actor, type, facts)) throw new NotFoundError('Record not found.', 'Non si trova.')
   const refusal = linkRefusal(project, facts)
   if (refusal) {
     if (options.soft) return { linked: false, code: refusal }
@@ -120,7 +120,7 @@ export async function linkInCommand(tools: CommandTools, actor: Actor, project: 
     refuse('ALREADY_LINKED', `${at}/recordId`)
   }
   const note = ask.note && ask.note.trim() !== '' ? ask.note.trim() : null
-  if (note !== null && (note.length > PROJECT_LIMITS.linkNote || /[\u0000-\u001f\u007f]/.test(note))) badBody(at === 'body' ? 'note' : `${at.slice('body/'.length)}/note`, said(`The note is one line of up to ${PROJECT_LIMITS.linkNote} characters.`, `La nota è una riga di al massimo ${PROJECT_LIMITS.linkNote} caratteri.`))
+  if (note !== null && (note.length > PROJECT_LIMITS.linkNote || /[\u0000-\u001f\u007f]/.test(note))) badBody(at === 'body' ? 'note' : `${at.slice('body/'.length)}/note`, `The note is one line of up to ${PROJECT_LIMITS.linkNote} characters.`)
   const id = newId()
   const createdById = tools.context.audience === 'office' ? tools.context.actorId : null
   await tools.tx.projectLink.create({ data: { id, projectId: project.id, recordType: type, recordId: ask.recordId, key, note, createdAt: tools.now, createdById }, select: { id: true } })
@@ -158,7 +158,7 @@ export async function linkMany(caller: CommandCaller, projectId: string, body: {
   const { context, actor, row: seen } = await managedProject(caller, projectId)
   assertOpen(seen.status)
   const ids = [...new Set(body.recordIds)]
-  if (ids.length === 0 || ids.length > PROJECT_LIMITS.bulk) badBody('recordIds', said(`Pick 1 to ${PROJECT_LIMITS.bulk} records.`, `Scegli da 1 a ${PROJECT_LIMITS.bulk} schede.`))
+  if (ids.length === 0 || ids.length > PROJECT_LIMITS.bulk) badBody('recordIds', `Pick 1 to ${PROJECT_LIMITS.bulk} records.`)
   const { result } = await command(caller, { name: 'projects.linkMany', idempotencyKey, input: { projectId, ...body, recordIds: ids } }, async (tools) => {
     const row = await projectOr404(tools.tx, projectId)
     const linked: { recordId: string; linkId: string; label: string }[] = []
@@ -170,7 +170,7 @@ export async function linkMany(caller: CommandCaller, projectId: string, body: {
       } catch (error) {
         // A record the person may not open is skipped as missing (named by its id only: never what it is).
         if (error instanceof NotFoundError) {
-          skipped.push({ recordId, code: 'MISSING', words: { it: 'La scheda non si trova.', en: 'Record not found.' } })
+          skipped.push({ recordId, code: 'MISSING', words: { it: 'Non si trova.', en: 'Record not found.' } })
           continue
         }
         throw error
@@ -198,7 +198,7 @@ export async function unlinkRecord(caller: CommandCaller, projectId: string, lin
     const row = await projectOr404(tools.tx, projectId)
     assertOpen(row.status)
     const link = isUuid(linkId) ? await tools.tx.projectLink.findFirst({ where: { id: linkId, projectId }, select: { id: true, recordType: true, recordId: true } }) : null
-    if (!link) throw new NotFoundError('Link not found.', 'Il collegamento non si trova.')
+    if (!link) throw new NotFoundError('Link not found.')
     await tools.tx.projectLink.delete({ where: { id: link.id } })
     const label = (await recordLabelOf(tools.tx, link.recordType, link.recordId)) ?? link.recordType
     tools.audit({ action: 'projects.unlink', recordType: 'Project', recordId: row.id, companyId: row.companyId, before: { linkId: link.id, recordType: link.recordType, recordId: link.recordId, label } })
@@ -294,7 +294,7 @@ export async function projectsOfRecord(caller: CommandCaller, recordType: string
   if (!isProjectLinkType(recordType)) return { projects: [], count: 0 }
   return caller.withClient(async (db) => {
     const facts = await factsOf(db, recordType, recordId)
-    if (!facts || !mayOpenRecord(actor, recordType, facts)) throw new NotFoundError('Record not found.', 'La scheda non si trova.')
+    if (!facts || !mayOpenRecord(actor, recordType, facts)) throw new NotFoundError('Record not found.', 'Non si trova.')
     const links = await db.projectLink.findMany({ where: { recordType, recordId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: PROJECT_LIMITS.links, select: { projectId: true } })
     const rows = links.length === 0 ? [] : await db.project.findMany({ where: { AND: [readableWhere(actor), { id: { in: links.map((link) => link.projectId) } }] }, select: PROJECT_COLUMNS })
     const order = links.map((link) => link.projectId)

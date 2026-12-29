@@ -1,4 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { arrivalDate, leadTimeWindow } from '@nexus/factory-domain/calendars/suppliers'
 import type { WorkingCalendar } from '@nexus/factory-domain/calendars/working-time'
 import type { Issue } from '@nexus/factory-domain/core/errors'
@@ -45,6 +46,7 @@ import {
   type SiteRow,
 } from './store'
 import { companyDay, companyZone } from '../../core/zones'
+import { cameHidesOf, expectedOf } from '../inventory/receipts/store'
 
 /**
  * The purchase order as the office reads it (A2 SCR-059: band, Lines, Totals, the send dialog's checklist, the confirm
@@ -192,7 +194,7 @@ export function checksOf(facts: OrderFacts, today: string, companyLegal: readonl
   return { ready: !checks.some((check) => check.severity === 'BLOCKS'), checks }
 }
 
-function lineView(facts: OrderFacts, line: LineRow, received: ReadonlyMap<string, string>) {
+function lineView(facts: OrderFacts, line: LineRow, received: ReadonlyMap<string, string>, hides: ReadonlyMap<string, number>) {
   const item = facts.items.get(line.itemId)!
   const colour = line.itemColourId ? (facts.colours.get(line.itemColourId) ?? null) : null
   return {
@@ -226,6 +228,8 @@ function lineView(facts: OrderFacts, line: LineRow, received: ReadonlyMap<string
     confirmedDate: dayOf(line.confirmedDate),
     /** What every posted goods receipt brought against this line, in the material's base unit (reversed ones count no more). */
     receivedBaseQuantity: received.get(line.id) ?? '0.0000',
+    /** What the line expects, as its receipts are held against it. */
+    expectedBaseQuantity: quantityText(expectedOf({ ...line, cameHides: hides.get(line.id) ?? null }, new Dec(received.get(line.id) ?? '0'))),
     plan: facts.plan.get(line.id) ?? [],
     /** B-W2a-52: cancelled (nothing more of it is wanted) or closed short (the rest will not come), when, by whom, why. */
     ended: lineEndOf(line),
@@ -256,6 +260,7 @@ export async function orderDetail(db: Reader, context: RequestContext, order: Or
       ? []
       : await db.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: facts.lines.map((line) => line.id) }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
   const received = new Map(receivedRows.flatMap((row) => (row.purchaseOrderLineId && row._sum.baseQuantity ? [[row.purchaseOrderLineId, quantityText(row._sum.baseQuantity)] as const] : [])))
+  const hides = await cameHidesOf(db, facts.lines)
   return {
     id: order.id,
     number: order.number,
@@ -299,7 +304,7 @@ export async function orderDetail(db: Reader, context: RequestContext, order: Or
     createdAt: toUtcIso(order.createdAt),
     updatedAt: toUtcIso(order.updatedAt),
     createdById: order.createdById,
-    lines: facts.lines.map((line) => lineView(facts, line, received)),
+    lines: facts.lines.map((line) => lineView(facts, line, received, hides)),
     // B-W2b-347: a PO of type Sample names the style and sample round it buys for (null: a production order).
     sample: sampleViewOf(facts.sample),
     send,

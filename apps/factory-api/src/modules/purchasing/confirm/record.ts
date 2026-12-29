@@ -1,4 +1,4 @@
-import { said, inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { planAnswer, type AnswerMode, type LineAnswerInput } from '@nexus/factory-domain/purchasing/confirm/answer'
 import { STATUS_WORDS, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
@@ -50,12 +50,12 @@ export function recordProblem(status: PurchaseOrderStatus): string | null {
     case 'SENT':
       return null
     case 'CHANGES_PROPOSED':
-      return said("The supplier proposed changes on its link or in the portal: accept or refuse the supplier's changes instead.", 'Il fornitore ha proposto delle modifiche: accettale o rifiutale.')
+      return "The supplier proposed changes on its link or in the portal: accept or refuse the supplier's changes instead."
     case 'DRAFT':
     case 'PENDING_APPROVAL':
-      return said('The order is not sent yet: send it (or mark it as sent outside the app) first.', 'L’ordine non è ancora partito: prima mandalo (o segna che è partito fuori dal programma).')
+      return 'The order is not sent yet: send it (or mark it as sent outside the app) first.'
     default:
-      return said(`The order is ${STATUS_WORDS[status]}: only an order waiting for its supplier's answer is confirmed.`, 'Si conferma solo un ordine che aspetta la risposta del fornitore: questo non la aspetta.')
+      return `The order is ${STATUS_WORDS[status]}: only an order waiting for its supplier's answer is confirmed.`
   }
 }
 
@@ -67,7 +67,7 @@ export async function recordConfirmation(caller: CommandCaller, orderId: string,
   if (byName !== null && byName.length > MAX_NAME) throw new ValidationError('The name is too long.', [{ path: 'body/byName', ...inWords(`At most ${MAX_NAME} characters.`, `Al massimo ${MAX_NAME} caratteri.`) }], 'Il nome è troppo lungo.')
   // The office records what the supplier said: as asked, or its own quantity or date (a cancel or a schedule comes first).
   const issues: Issue[] = (body.lines ?? []).flatMap((line, index) =>
-    line.answer === 'AS_ASKED' || line.answer === 'OTHER' ? [] : [{ path: `body/lines/${index}/answer`, ...inWords('The office records a line as asked, or with its own quantity or date: cancel a line the supplier cannot deliver, or give it its delivery schedule, first.', 'Qui una riga si segna come chiesta, o con un’altra quantità o un’altra data. Se il fornitore non può consegnarla, prima annullala; se la consegna in più volte, prima scrivi le consegne.') }],
+    line.answer === 'AS_ASKED' || line.answer === 'OTHER' ? [] : [{ path: `body/lines/${index}/answer`, ...inWords('The office records a line as asked, or with its own quantity or date: cancel a line the supplier cannot deliver, or give it its delivery schedule, first.', 'Qui una riga si registra come richiesta, o con la sua quantità o data. Se il fornitore non può consegnarla, annullala; se consegna in più volte, scrivi prima le sue consegne.') }],
   )
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   return onOrder(caller, order, { name: 'purchasing.confirmByOffice', idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {

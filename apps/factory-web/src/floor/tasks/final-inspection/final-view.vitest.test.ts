@@ -1,3 +1,4 @@
+import { HOLDS } from '../../frame/same-place'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -35,9 +36,18 @@ describe('the result', () => {
 describe('one press for a group', () => {
   it('stands once, under the last check of the group, and not in the bar at the foot', () => {
     const html = draw(checklist(() => []))
-    expect(html.split('Group passes')).toHaveLength(2)
+    expect(html.match(/aria-label="Group passes: /g)).toHaveLength(1)
     expect(html.indexOf('Group passes')).toBeGreaterThan(html.lastIndexOf('fw-final-item"'))
     expect(html.indexOf('Group passes')).toBeLessThan(html.indexOf('Not checked yet'))
+  })
+
+  it('every answer names its check, and the press for the group its group: a second tap on the next group is another act, and is held', () => {
+    const html = draw(checklist(() => []))
+    const names = [...html.matchAll(/aria-label="((?:Pass|Fail|Group passes): [^"]+)"/g)].map((found) => found[1])
+    expect(names.length).toBeGreaterThan(2)
+    expect(new Set(names).size).toBe(names.length)
+    expect(HOLDS).toContain('.fw-final-acts')
+    expect(html.match(/fw-final-acts/g)).toHaveLength(2)
   })
 })
 

@@ -239,7 +239,7 @@ export async function putReminderTiming(caller: CommandCaller, body: TimingBody,
   await command(caller, { name: 'purchasing.reminderTiming', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const id = body.companyId ?? context.tenantId
-    if (body.companyId !== null && !(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+    if (body.companyId !== null && !(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
     await tx.$queryRaw`SELECT id FROM "PurchasingSettings" WHERE id = ${id}::uuid FOR UPDATE`
     const existing = await tx.purchasingSettings.findUnique({ where: { id }, select: { id: true, companyId: true, version: true, confirmByHours: true, reminderCadenceDays: true, confirmationRemindersEnabled: true } })
     if (existing && (body.version === undefined || body.version !== existing.version)) throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and save again.`, [{ path: 'body/version', ...inWords(`The current version is ${existing.version}.`, 'È cambiato nel frattempo: rileggi la pagina.') }], { en: `These settings changed since they were read; they are now at version ${existing.version}. Reload them and save again.`, it: 'Queste impostazioni sono cambiate nel frattempo: rileggile e salva di nuovo.' })

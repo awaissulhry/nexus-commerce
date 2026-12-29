@@ -1,4 +1,4 @@
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { addressLine, addressProblems, afterPicks, asksCustomer, changesOf, lineAnswerProblems, somethingGoes, type AddressInput, type CustomerPick, type HeaderNow, type LineAnswerInput } from '@nexus/factory-domain/shipping-packages/answers'
@@ -175,7 +175,7 @@ function checkedAnswers(pack: PackageRow, pieces: CustomerPieces, outlooks: read
   const standIn = (line: PackageLineFacts, instead: PieceShare, at: string): OwnPiece | null => {
     const piece = free.get(pieceKey(instead))
     if (!piece) {
-      problems.push({ path: at, message: PACKAGE_REFUSALS.NOT_A_PIECE.en })
+      problems.push({ path: at, ...inWords(PACKAGE_REFUSALS.NOT_A_PIECE.en, PACKAGE_REFUSALS.NOT_A_PIECE.it) })
       return null
     }
     const key = pieceKey(piece)
@@ -189,7 +189,7 @@ function checkedAnswers(pack: PackageRow, pieces: CustomerPieces, outlooks: read
     const at = `body/lines/${index}`
     const line = lines.get(answer.lineId)
     if (!line) {
-      problems.push({ path: `${at}/lineId`, message: PACKAGE_REFUSALS.NOT_A_PIECE.en })
+      problems.push({ path: `${at}/lineId`, ...inWords(PACKAGE_REFUSALS.NOT_A_PIECE.en, PACKAGE_REFUSALS.NOT_A_PIECE.it) })
       return answer
     }
     problems.push(...lineAnswerProblems(line, answer, at))
@@ -201,7 +201,7 @@ function checkedAnswers(pack: PackageRow, pieces: CustomerPieces, outlooks: read
     if (!piece) return answer
     const asked = pieces.byKey.get(pieceKey(line))
     const same = asked !== undefined && isSamePiece(asked, piece)
-    if (answer.answer === 'SAME_PIECE' && !same) problems.push({ path: `${at}/answer`, message: PACKAGE_REFUSALS.NOT_THE_SAME.en })
+    if (answer.answer === 'SAME_PIECE' && !same) problems.push({ path: `${at}/answer`, ...inWords(PACKAGE_REFUSALS.NOT_THE_SAME.en, PACKAGE_REFUSALS.NOT_THE_SAME.it) })
     // The same product, colour and size is the same piece, however it was picked: it is told, not asked.
     return answer.answer === 'REPLACED' && same ? { ...answer, answer: 'SAME_PIECE' as const, offers: [] } : answer
   })

@@ -54,7 +54,7 @@ export async function announceClaimPhoto(files: FilesRuntime, caller: CommandCal
 
 async function photoOf(caller: CommandCaller, claim: ClaimRow, fileId: string) {
   const file = isUuid(fileId) ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO' }, select: { id: true, status: true } })) : null
-  if (!file || file.status === 'DELETED') throw new NotFoundError('Photo not found.', 'La foto non si trova.')
+  if (!file || file.status === 'DELETED') throw new NotFoundError('Photo not found.')
   return file
 }
 

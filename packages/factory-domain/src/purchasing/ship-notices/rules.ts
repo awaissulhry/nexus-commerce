@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { QUANTITY_SCALE } from '../../inventory/ledger/moves'
 import { HIDE_AREA_UNITS, MAX_THICKNESS_MM, RECEIPT_LIMITS } from '../../inventory/receipts/rules'
@@ -386,8 +386,8 @@ export function termsProblems(terms: Required<{ [K in TermField]: NoticeTerms[K]
   const issues: Issue[] = []
   const shortText = (field: TermField, max: number) => {
     const value = terms[field] as string | null | undefined
-    if (value !== null && value !== undefined && value.trim().length > max) issues.push({ path: `${base}/${field}`, message: `At most ${max} characters.` })
-    if (field !== 'note' && typeof value === 'string' && CONTROL.test(value)) issues.push({ path: `${base}/${field}`, message: 'One line of text.' })
+    if (value !== null && value !== undefined && value.trim().length > max) issues.push({ path: `${base}/${field}`, ...inWords(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) })
+    if (field !== 'note' && typeof value === 'string' && CONTROL.test(value)) issues.push({ path: `${base}/${field}`, ...inWords('One line of text.', 'Una sola riga di testo.') })
   }
   shortText('supplierRef', SHIP_NOTICE_LIMITS.code)
   shortText('ddtNumber', SHIP_NOTICE_LIMITS.code)
@@ -396,14 +396,14 @@ export function termsProblems(terms: Required<{ [K in TermField]: NoticeTerms[K]
   shortText('note', SHIP_NOTICE_LIMITS.note)
   for (const field of ['ddtDate', 'shipDate', 'expectedDate'] as const) {
     const value = terms[field]
-    if (value !== null && value !== undefined && !isBusinessDate(value)) issues.push({ path: `${base}/${field}`, message: 'A calendar day, YYYY-MM-DD.' })
+    if (value !== null && value !== undefined && !isBusinessDate(value)) issues.push({ path: `${base}/${field}`, ...inWords('A calendar day, YYYY-MM-DD.', 'Serve un giorno del calendario.') })
   }
-  if (terms.ddtDate && !blankText(terms.ddtNumber)) issues.push({ path: `${base}/ddtDate`, message: 'A DDT date goes with its number.' })
+  if (terms.ddtDate && !blankText(terms.ddtNumber)) issues.push({ path: `${base}/ddtDate`, ...inWords('A DDT date goes with its number.', 'La data del DDT va insieme al suo numero.') })
   if (terms.shipDate && terms.expectedDate && isBusinessDate(terms.shipDate) && isBusinessDate(terms.expectedDate) && terms.expectedDate < terms.shipDate) {
-    issues.push({ path: `${base}/expectedDate`, message: 'The goods arrive on or after the day they leave.' })
+    issues.push({ path: `${base}/expectedDate`, ...inWords('The goods arrive on or after the day they leave.', 'La merce arriva il giorno in cui parte o dopo.') })
   }
   if (terms.parcels !== null && terms.parcels !== undefined && (!Number.isInteger(terms.parcels) || terms.parcels < 1 || terms.parcels > SHIP_NOTICE_LIMITS.parcels)) {
-    issues.push({ path: `${base}/parcels`, message: `A whole number from 1 to ${SHIP_NOTICE_LIMITS.parcels}.` })
+    issues.push({ path: `${base}/parcels`, ...inWords(`A whole number from 1 to ${SHIP_NOTICE_LIMITS.parcels}.`, `Un numero intero da 1 a ${SHIP_NOTICE_LIMITS.parcels}.`) })
   }
   return issues
 }
@@ -420,21 +420,21 @@ export interface LineInput {
 /** What is wrong with the lines against the order's open lines (by id): each once, a quantity above 0 with at most 4 decimals. */
 export function lineProblems(lines: readonly LineInput[], openLineIds: ReadonlySet<string>, base = 'body/lines'): Issue[] {
   const issues: Issue[] = []
-  if (lines.length > SHIP_NOTICE_LIMITS.lines) issues.push({ path: base, message: `At most ${SHIP_NOTICE_LIMITS.lines} lines.` })
+  if (lines.length > SHIP_NOTICE_LIMITS.lines) issues.push({ path: base, ...inWords(`At most ${SHIP_NOTICE_LIMITS.lines} lines.`, `Al massimo ${SHIP_NOTICE_LIMITS.lines} righe.`) })
   const seen = new Set<string>()
   lines.forEach((line, index) => {
     const at = `${base}/${index}`
-    if (!openLineIds.has(line.purchaseOrderLineId)) issues.push({ path: `${at}/purchaseOrderLineId`, message: 'Not an open line of this order.' })
-    else if (seen.has(line.purchaseOrderLineId)) issues.push({ path: `${at}/purchaseOrderLineId`, message: 'Each order line once: give one quantity per line.' })
+    if (!openLineIds.has(line.purchaseOrderLineId)) issues.push({ path: `${at}/purchaseOrderLineId`, ...inWords('Not an open line of this order.', 'Non è una riga aperta di questo ordine.') })
+    else if (seen.has(line.purchaseOrderLineId)) issues.push({ path: `${at}/purchaseOrderLineId`, ...inWords('Each order line once: give one quantity per line.', 'Ogni riga dell’ordine una volta sola: scrivete una quantità per riga.') })
     seen.add(line.purchaseOrderLineId)
     const quantity = parseDecimal(line.quantity)
-    if (quantity === null || quantity.lessThanOrEqualTo(0)) issues.push({ path: `${at}/quantity`, message: 'A quantity above 0.' })
-    else if (quantity.decimalPlaces() > QUANTITY_SCALE) issues.push({ path: `${at}/quantity`, message: `At most ${QUANTITY_SCALE} decimals.` })
+    if (quantity === null || quantity.lessThanOrEqualTo(0)) issues.push({ path: `${at}/quantity`, ...inWords('A quantity above 0.', 'Una quantità sopra lo zero.') })
+    else if (quantity.decimalPlaces() > QUANTITY_SCALE) issues.push({ path: `${at}/quantity`, ...inWords(`At most ${QUANTITY_SCALE} decimals.`, `Al massimo ${QUANTITY_SCALE} decimali.`) })
     for (const field of ['supplierLot', 'dyeBatch'] as const) {
       const value = line[field]
-      if (typeof value === 'string' && (value.trim().length > SHIP_NOTICE_LIMITS.code || CONTROL.test(value))) issues.push({ path: `${at}/${field}`, message: `One line of at most ${SHIP_NOTICE_LIMITS.code} characters.` })
+      if (typeof value === 'string' && (value.trim().length > SHIP_NOTICE_LIMITS.code || CONTROL.test(value))) issues.push({ path: `${at}/${field}`, ...inWords(`One line of at most ${SHIP_NOTICE_LIMITS.code} characters.`, `Una sola riga, con al massimo ${SHIP_NOTICE_LIMITS.code} caratteri.`) })
     }
-    if (typeof line.note === 'string' && line.note.trim().length > SHIP_NOTICE_LIMITS.note) issues.push({ path: `${at}/note`, message: `At most ${SHIP_NOTICE_LIMITS.note} characters.` })
+    if (typeof line.note === 'string' && line.note.trim().length > SHIP_NOTICE_LIMITS.note) issues.push({ path: `${at}/note`, ...inWords(`At most ${SHIP_NOTICE_LIMITS.note} characters.`, `Al massimo ${SHIP_NOTICE_LIMITS.note} caratteri.`) })
   })
   return issues
 }
@@ -476,7 +476,7 @@ export interface PlacedHide {
 export function placeHides(rows: readonly HideInput[], leatherLines: readonly PackingLine[], base = 'body/rows'): { readonly hides: PlacedHide[]; readonly issues: Issue[] } {
   const issues: Issue[] = []
   const hides: PlacedHide[] = []
-  if (rows.length > SHIP_NOTICE_LIMITS.hides) issues.push({ path: base, message: `At most ${SHIP_NOTICE_LIMITS.hides} hides on one notice: split the delivery.` })
+  if (rows.length > SHIP_NOTICE_LIMITS.hides) issues.push({ path: base, ...inWords(`At most ${SHIP_NOTICE_LIMITS.hides} hides on one notice: split the delivery.`, `Al massimo ${SHIP_NOTICE_LIMITS.hides} pelli in un avviso: dividete la consegna.`) })
   const seen = new Map<string, number>()
   rows.forEach((row, index) => {
     const at = `${base}/${index}`
@@ -484,34 +484,34 @@ export function placeHides(rows: readonly HideInput[], leatherLines: readonly Pa
     let line: PackingLine | undefined
     if (row.line === null || row.line === undefined) {
       if (leatherLines.length === 1) line = leatherLines[0]
-      else issues.push({ path: `${at}/line`, message: leatherLines.length === 0 ? 'This notice has no leather line: a packing list lists hides.' : 'Name the order line (10, 20 …): the notice has more than one leather line.' })
+      else issues.push({ path: `${at}/line`, ...inWords(leatherLines.length === 0 ? 'This notice has no leather line: a packing list lists hides.' : 'Name the order line (10, 20 …): the notice has more than one leather line.', leatherLines.length === 0 ? 'In questo avviso non c’è pelle: una distinta elenca le pelli.' : 'Scrivete la riga dell’ordine (10, 20 …): in questo avviso ci sono più righe di pelle.') })
     } else {
       line = leatherLines.find((candidate) => candidate.orderSeq === row.line)
-      if (!line) issues.push({ path: `${at}/line`, message: `Order line ${row.line} is not a leather line of this notice.` })
+      if (!line) issues.push({ path: `${at}/line`, ...inWords(`Order line ${row.line} is not a leather line of this notice.`, `La riga ${row.line} dell’ordine non è una riga di pelle di questo avviso.`) })
     }
     const number = row.hideNumber.trim()
-    if (number.length === 0 || number.length > SHIP_NOTICE_LIMITS.code || CONTROL.test(row.hideNumber)) issues.push({ path: `${at}/hideNumber`, message: `The tannery's number: 1 to ${SHIP_NOTICE_LIMITS.code} characters on one line.` })
+    if (number.length === 0 || number.length > SHIP_NOTICE_LIMITS.code || CONTROL.test(row.hideNumber)) issues.push({ path: `${at}/hideNumber`, ...inWords(`The tannery's number: 1 to ${SHIP_NOTICE_LIMITS.code} characters on one line.`, `Il numero della conceria: da 1 a ${SHIP_NOTICE_LIMITS.code} caratteri, su una sola riga.`) })
     else {
       const key = number.toUpperCase()
-      if (seen.has(key)) issues.push({ path: `${at}/hideNumber`, message: `Hide ${number} is listed twice (row ${seen.get(key)! + 1} too).` })
+      if (seen.has(key)) issues.push({ path: `${at}/hideNumber`, ...inWords(`Hide ${number} is listed twice (row ${seen.get(key)! + 1} too).`, `La pelle ${number} c’è due volte (anche alla riga ${seen.get(key)! + 1}).`) })
       seen.set(key, index)
     }
     const area = parseDecimal(row.area)
-    if (area === null || area.lessThanOrEqualTo(0)) issues.push({ path: `${at}/area`, message: 'An area above 0.' })
-    else if (area.decimalPlaces() > QUANTITY_SCALE) issues.push({ path: `${at}/area`, message: `At most ${QUANTITY_SCALE} decimals.` })
+    if (area === null || area.lessThanOrEqualTo(0)) issues.push({ path: `${at}/area`, ...inWords('An area above 0.', 'Una superficie sopra lo zero.') })
+    else if (area.decimalPlaces() > QUANTITY_SCALE) issues.push({ path: `${at}/area`, ...inWords(`At most ${QUANTITY_SCALE} decimals.`, `Al massimo ${QUANTITY_SCALE} decimali.`) })
     const unit: Uom | null = row.unit ?? (line && HIDE_AREA_UNITS.includes(line.uom) ? line.uom : null)
-    if ((unit === null && line) || (unit !== null && !HIDE_AREA_UNITS.includes(unit))) issues.push({ path: `${at}/unit`, message: 'A hide is measured in m², dm² or ft².' })
+    if ((unit === null && line) || (unit !== null && !HIDE_AREA_UNITS.includes(unit))) issues.push({ path: `${at}/unit`, ...inWords('A hide is measured in m², dm² or ft².', 'Una pelle si misura in m², dm² o ft².') })
     let thickness: string | null = null
     if (row.thicknessMm !== null && row.thicknessMm !== undefined && String(row.thicknessMm).trim() !== '') {
       const value = parseDecimal(row.thicknessMm)
-      if (value === null || value.lessThanOrEqualTo(0) || value.greaterThan(MAX_THICKNESS_MM) || value.decimalPlaces() > 2) issues.push({ path: `${at}/thicknessMm`, message: `Above 0 and at most ${MAX_THICKNESS_MM} mm, two decimals.` })
+      if (value === null || value.lessThanOrEqualTo(0) || value.greaterThan(MAX_THICKNESS_MM) || value.decimalPlaces() > 2) issues.push({ path: `${at}/thicknessMm`, ...inWords(`Above 0 and at most ${MAX_THICKNESS_MM} mm, two decimals.`, `Sopra lo zero e al massimo ${MAX_THICKNESS_MM} mm, con due decimali.`) })
       else thickness = value.toString()
     }
     for (const field of ['grade', 'dyeBatch'] as const) {
       const value = row[field]
-      if (typeof value === 'string' && (value.trim().length > SHIP_NOTICE_LIMITS.code || CONTROL.test(value))) issues.push({ path: `${at}/${field}`, message: `One line of at most ${SHIP_NOTICE_LIMITS.code} characters.` })
+      if (typeof value === 'string' && (value.trim().length > SHIP_NOTICE_LIMITS.code || CONTROL.test(value))) issues.push({ path: `${at}/${field}`, ...inWords(`One line of at most ${SHIP_NOTICE_LIMITS.code} characters.`, `Una sola riga, con al massimo ${SHIP_NOTICE_LIMITS.code} caratteri.`) })
     }
-    if (typeof row.note === 'string' && row.note.trim().length > SHIP_NOTICE_LIMITS.reason) issues.push({ path: `${at}/note`, message: `At most ${SHIP_NOTICE_LIMITS.reason} characters.` })
+    if (typeof row.note === 'string' && row.note.trim().length > SHIP_NOTICE_LIMITS.reason) issues.push({ path: `${at}/note`, ...inWords(`At most ${SHIP_NOTICE_LIMITS.reason} characters.`, `Al massimo ${SHIP_NOTICE_LIMITS.reason} caratteri.`) })
     if (issues.length === before && line && area && unit) {
       hides.push({ index, lineId: line.id, hideNumber: number, area: area.toString(), areaUom: unit, grade: blankText(row.grade), thicknessMm: thickness, dyeBatch: blankText(row.dyeBatch), note: blankText(row.note) })
     }
@@ -522,15 +522,15 @@ export function placeHides(rows: readonly HideInput[], leatherLines: readonly Pa
 /** Why the notice cannot be sent yet, in words (the database refuses the same: a line and a ship date). */
 export function sendProblems(notice: { readonly lines: number; readonly shipDate: string | null; readonly expectedDate: string | null }): Issue[] {
   const issues: Issue[] = []
-  if (notice.lines === 0) issues.push({ path: 'body/lines', message: 'Add at least one line to ship.' })
-  if (!notice.shipDate) issues.push({ path: 'body/shipDate', message: 'Give the day the goods leave.' })
-  if (!notice.expectedDate) issues.push({ path: 'body/expectedDate', message: 'Give the day the goods arrive: our dock plans by it.' })
+  if (notice.lines === 0) issues.push({ path: 'body/lines', ...inWords('Add at least one line to ship.', 'Aggiungete almeno una riga da spedire.') })
+  if (!notice.shipDate) issues.push({ path: 'body/shipDate', ...inWords('Give the day the goods leave.', 'Indicate il giorno in cui parte la merce.') })
+  if (!notice.expectedDate) issues.push({ path: 'body/expectedDate', ...inWords('Give the day the goods arrive: our dock plans by it.', 'Indicate il giorno in cui arriva la merce: la nostra banchina si organizza su questa data.') })
   return issues
 }
 
 /** A NOT AS ORDERED notice goes with a note to our dock (design "differences can still be sent with a note (we decide at receipt)"). */
 export function differencesNeedNote(check: Pick<PackingCheck, 'verdict'>, note: string | null | undefined): Issue | null {
-  return check.verdict === 'NOT_AS_ORDERED' && !blankText(note) ? { path: 'body/note', message: 'Some of it is not as ordered: say why in a note for our dock, or fix the list.' } : null
+  return check.verdict === 'NOT_AS_ORDERED' && !blankText(note) ? { path: 'body/note', ...inWords('Some of it is not as ordered: say why in a note for our dock, or fix the list.', 'Una parte non è come ordinato: spiegate perché in una nota per la nostra banchina, oppure correggete la distinta.') } : null
 }
 
 /** How much of each notice line our receipt took (its order line's received quantity, in the line's unit, shared out by line order). */

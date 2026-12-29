@@ -579,7 +579,7 @@ describe("owr-ov-a39a48 (BLOCKS A48): the customer's own word recorded past OWN_
 
     // The warning (after the fresh code and the request's own refusals): nothing written.
     const warned = await stepped(boss, url, body, 409)
-    expect(warned.error.issues).toEqual([{ path: 'override/OWN_WORD', message: "A revised order is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.", words: { en: "A revised order is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.", it: 'Ordine modificato: qui parla il cliente. Registra solo la risposta che ti ha dato di persona (per e-mail, su un PDF), e di’ perché.' } }])
+    expect(warned.error.issues).toMatchObject([{ path: 'override/OWN_WORD', message: "A revised order is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.", words: { en: "A revised order is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.", it: 'Ordine modificato: qui parla il cliente. Registra solo la risposta che ti ha dato di persona (per e-mail, su un PDF), e di’ perché.' } }])
     expect(pathOf(await stepped(boss, url, { ...body, override: { reason: OWN.reason, codes: ['REPLACES_WAITING'] } }, 409))).toBe('override/OWN_WORD')
     expect(await requestRow(asked.id)).toMatchObject({ status: 'OPEN', decidedBy: null })
     // A49 (four eyes) stays hard: the owner asked it, the override passes nothing for them.

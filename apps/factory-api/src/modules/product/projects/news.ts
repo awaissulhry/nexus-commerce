@@ -8,12 +8,14 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { foldPerRecordDay, isLinkedNews, isProjectLinkType, PROJECT_LIMITS } from '@nexus/factory-domain/projects/rules'
 import { changeSummary, encodeCursor, mergeNewestFirst, type TimelineCursor } from '@nexus/factory-domain/threads/timeline'
 import type { CommandTx } from '../../../core/command'
+import { companyZone } from '../../../core/zones'
 import { AUDIT_SCOPE_COLUMNS } from '../../../platform/audit/read'
 import { kindsOfSession, partnerCallerOf, partnerReaderOf } from '../../../platform/search/partner/session'
 import { partnerViewOf, viewFits } from '../../../platform/search/partner/views'
 import { recordLabelOf } from '../../../platform/threads/labels'
 import { afterCursor, cursorOf } from '../../../platform/threads/threads'
 import { factsOf, mayOpenRecord } from './links'
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * Linked news (threads plan TH-5, B-TH-072; PROJ-G17; design PROJ.thread, PROJ.linked-F08 "View ▾ Linked news"): the state moves
@@ -47,7 +49,11 @@ export interface LinkedNewsEntry {
   readonly folded: number
 }
 
-const romeDay = (at: Date): string => businessDate(at)
+/** A day's moves are one line: the day of the project's company. */
+const dayOn =
+  (zone: string) =>
+  (at: Date): string =>
+    businessDate(at, zone)
 
 /** Audit rows of these records, newest first after the cursor (one query; the caller's own scope filter beside). */
 async function auditOf(client: Client, records: readonly { type: string; id: string }[], cursor: TimelineCursor | null, take: number, scope: Prisma.AuditLogWhereInput | null) {
@@ -84,7 +90,8 @@ export async function linkedNewsOf(client: Client, actor: Actor, projectId: stri
     const status = changeSummary(row.before, row.after, held).status
     return isLinkedNews(row.action, status) ? [{ ...row, status }] : []
   })
-  const folded = foldPerRecordDay(news, romeDay)
+  const project = await client.project.findUnique({ where: { id: projectId }, select: { companyId: true } })
+  const folded = foldPerRecordDay(news, dayOn(await companyZone(client, project?.companyId)))
   const officeActors = [...new Set(folded.filter((row) => row.audience === 'OFFICE').map((row) => row.actorId))]
   const names = new Map(officeActors.length === 0 ? [] : (await client.user.findMany({ where: { id: { in: officeActors } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
   const labels = new Map<string, string>()
@@ -152,7 +159,7 @@ export async function partnerProjectNews(request: FastifyRequest, projectId: str
     const status = changeSummary(row.before, row.after, held).status
     return status ? [{ ...row, status }] : []
   })
-  const folded = foldPerRecordDay(moves, romeDay)
+  const folded = foldPerRecordDay(moves, dayOn(await portalTimeZone(request)))
   const byKey = new Map(opened.map((record) => [`${record.type}:${record.id}`, record]))
   const positioned = folded.map((row) => ({ at: row.at, id: row.id, row }))
   const { items, more } = mergeNewestFirst([positioned], query.limit)

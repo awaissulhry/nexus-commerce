@@ -136,7 +136,7 @@ async function recordOnDraft(writer: DraftWriter, row: RequestRow, name: `${stri
   // owr-s1-r5-6: the office's picture on the SENT request itself (no line) keeps the draft's action — no line changed.
   const sent = row.status === 'SENT'
   await commandOn(writer.app, writer.request, { name: sent && after.lineId ? SENT_LINE_CHANGED_ACTION : name, idempotencyKey: idempotencyKey ? `${idempotencyKey}:draft` : undefined, input: { requestId: row.id, ...after } }, async (tools) => {
-    if (sent && (await readRequest(tools.tx, row.id))?.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.NOT_SENT.en)
+    if (sent && (await readRequest(tools.tx, row.id))?.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.NOT_SENT.en, OFFICE_DRAFT_WORDS.NOT_SENT.it)
     const more = also ? await also(tools) : {}
     tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, after: { ...after, ...more } })
     if (!sent) await markEdited(tools.tx, row.id, editorId, tools.now) // B-CP-075
@@ -171,7 +171,7 @@ export async function announceDraftFile(files: FilesRuntime, writer: DraftWriter
   const lines = await uploader.withClient((client) => readLines(client, [row.id]))
   // W-CP-3: a line of this draft only (another draft's, another customer's: not found, as a wrong id).
   const lineId = body.lineId ?? null
-  if (lineId !== null && !lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+  if (lineId !== null && !lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.')
   const contentType = normaliseContentType(body.contentType)
   sentFileOnly(row, { sheet: body.part === 'SHEET', lineId, picture: body.part === 'REFERENCE' && isOrderPictureType(contentType) }) // owr-s5-f1011 (row 39), owr-s1-r5-6
   const category = DRAFT_FILE_CATEGORY[body.part]

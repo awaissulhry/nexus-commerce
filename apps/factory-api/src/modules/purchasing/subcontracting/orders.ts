@@ -308,7 +308,7 @@ export async function outsideOperations(caller: CommandCaller, workOrderId: stri
   const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
     const workOrder = await readWorkOrderFacts(client, workOrderId)
-    if (!workOrder || !actorReaches(context, workOrder)) throw new NotFoundError('Work order not found.', 'L’ordine di lavoro non si trova.')
+    if (!workOrder || !actorReaches(context, workOrder)) throw new NotFoundError('Work order not found.')
     const steps = await outsideStepsOf(client, workOrder.operations)
     const partyIds = [...new Set([...steps.values()].map((step) => step.supplierId))]
     const parties = await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })
@@ -542,7 +542,7 @@ export async function createOrder(caller: CommandCaller, input: CreateInput, ide
   const context = officeContextOf(caller)
   const facts = await caller.withClient(async (client) => {
     const workOrder = await readWorkOrderFacts(client, input.workOrderId)
-    if (!workOrder || !actorReaches(context, workOrder)) throw new NotFoundError('Work order not found.', 'L’ordine di lavoro non si trova.') // B-PR-10: its customer too
+    if (!workOrder || !actorReaches(context, workOrder)) throw new NotFoundError('Work order not found.') // B-PR-10: its customer too
     const steps = await outsideStepsOf(client, workOrder.operations)
     const firstStep = input.operations.map((operation) => steps.get(operation.workOrderOperationId)).find((step) => step !== undefined)
     const partyId = input.partyId ?? firstStep?.supplierId
@@ -777,7 +777,7 @@ async function operationContext(tools: CommandTools, orderId: string) {
   const order = await lockedOrder(tools, orderId)
   assertDraft(order, 'its operations change')
   const workOrder = await readWorkOrderFacts(tools.tx, order.workOrderId)
-  if (!workOrder) throw new NotFoundError('Work order not found.', 'L’ordine di lavoro non si trova.')
+  if (!workOrder) throw new NotFoundError('Work order not found.')
   return { order, workOrder, steps: await outsideStepsOf(tools.tx, workOrder.operations) }
 }
 
@@ -949,7 +949,7 @@ export async function planKit(caller: CommandCaller, orderId: string, input: { r
       const order = await lockedOrder(tools, orderId)
       if (!KIT_OPEN.has(order.status)) throw new InvalidStateError(`Subcontract order ${order.number} is ${order.status.toLowerCase().replace('_', ' ')}; no kit line is added to it.`, `L’ordine al terzista ${order.number} è chiuso: non si aggiungono righe al kit.`)
       const workOrder = await readWorkOrderFacts(tools.tx, order.workOrderId)
-      if (!workOrder) throw new NotFoundError('Work order not found.', 'L’ordine di lavoro non si trova.')
+      if (!workOrder) throw new NotFoundError('Work order not found.')
       const operations = (await readOperations(tools.tx, orderId)).map((row) => ({ pieces: row.pieces, sizes: sizesOf(row.sizes), workOrderOperationId: row.workOrderOperationId }))
       const added = await insertKitPlan(tools, order, workOrder, operations)
       tools.audit({ action: 'purchasing.subcontract.planKit', recordType: 'SubcontractOrder', recordId: orderId, companyId: order.companyId, siteId: order.siteId, after: { added } })

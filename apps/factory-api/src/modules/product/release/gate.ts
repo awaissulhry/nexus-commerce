@@ -1,5 +1,5 @@
 import { saidOf, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCT_BOM_RELEASE } from '@nexus/factory-domain/product/bom/permissions'
 import type { GateQuery, GateView } from '@nexus/factory-domain/product/release/contracts'
 import { effectsOf, inReleaseScope, releaseChecksOf, releaseGate, type GateFinding, type ReleaseGate } from '@nexus/factory-domain/product/release/gate'
@@ -9,10 +9,11 @@ import { releaseBlocked, type ReleaseIssue } from '../bom/store'
 import { isWhole, sameScope, scopeWords, waitingWords, type ReleaseScope, type ScopeStyle } from '@nexus/factory-domain/product/release/scope'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
-import { serverClock } from '../../../core/time'
+import { ownDay } from '../../../core/today'
 import { contextOf, findRevision, readRevisionFor, STYLE_COLUMNS, type BomStyleRow, type RevisionRow } from '../bom/store'
 import { mayWrite } from '../materials/store'
 import { loadGate, type LoadedGate, type Reader } from './facts'
+import { serverClock } from '../../../core/time'
 
 /**
  * The release gate through the API (B-W2b-231; PRD-190, PRD-191, PRD-197, PRD-232):
@@ -25,8 +26,6 @@ import { loadGate, type LoadedGate, type Reader } from './facts'
  *                                              words (409), the score and the scope returned for the release's UPDATE and
  *                                              style.revision_released, and one audit row with what the person released over
  */
-
-export const todayNow = (): BusinessDate => businessDate(serverClock.now())
 
 const scopeViewOf = (scope: ReleaseScope, style: ScopeStyle) => ({ colourwayIds: [...scope.colourwayIds], sizes: [...scope.sizes], whole: isWhole(scope), words: scopeWords(scope, style) })
 
@@ -85,9 +84,9 @@ const findingView = (finding: GateFinding) => ({ ...finding, cell: { ...finding.
 export async function gateFor(caller: CommandCaller, styleId: string, revisionId: string, query: GateQuery): Promise<GateView> {
   const { style, revision } = await readRevisionFor(caller, styleId, revisionId)
   const context = contextOf(caller)
-  const today = todayNow()
   const asked = query.colourwayIds === undefined && query.sizes === undefined ? undefined : { colourwayIds: query.colourwayIds ?? [], sizes: query.sizes ?? [] }
   return caller.withClient(async (client) => {
+    const today = await ownDay(client, style.companyId, serverClock.now())
     const loaded = await loadGate(client, style, revision, { asked, today, actor: actorOf(context) })
     return gateViewOf(loaded, releaseGate(loaded.facts), style, revision, context, today)
   })
@@ -98,7 +97,7 @@ export async function gateInTx(tools: CommandTools, styleId: string, revisionId:
   const style = await tools.tx.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS })
   if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const revision = await findRevision(tools.tx, styleId, revisionId)
-  const today = businessDate(tools.now)
+  const today = await ownDay(tools.tx, style.companyId, tools.now)
   const loaded = await loadGate(tools.tx, style, revision, { today, actor: actorOf(tools.context) })
   return gateViewOf(loaded, releaseGate(loaded.facts), style, revision, tools.context, today)
 }
@@ -142,7 +141,7 @@ export async function releaseGateInCommand(
   const { tx } = tools
   const style = await tx.style.findUniqueOrThrow({ where: { id: target.styleId }, select: STYLE_COLUMNS })
   const revision = await findRevision(tx, target.styleId, target.revisionId)
-  const loaded = await loadGate(tx as Reader, style, revision, { today: businessDate(tools.now), actor: null })
+  const loaded = await loadGate(tx as Reader, style, revision, { today: await ownDay(tx, style.companyId, tools.now), actor: null })
   const gate = releaseGate(loaded.facts)
   // owr-s4-ea E5 (BUG): a partial release checks only the cells it releases (W1's stops and the gate's).
   const w1 = (target.w1 ?? []).filter((issue) => inReleaseScope(issue, loaded.asked))

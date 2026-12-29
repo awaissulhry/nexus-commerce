@@ -104,7 +104,7 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       client.party.findUnique({ where: { id: body.supplierId }, select: SUPPLIER }),
       client.company.findUnique({ where: { id: body.companyId }, select: { legalName: true, tradeName: true } }),
     ])
-    if (!site || site.companyId !== body.companyId || !company) throw new NotFoundError('Site not found.', 'La sede non si trova.')
+    if (!site || site.companyId !== body.companyId || !company) throw new NotFoundError('Site not found.')
     if (!party || (party.companyId !== null && party.companyId !== body.companyId) || !isPurchaseParty(party.roles)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
     const contacts = await client.partyContact.findMany({ where: { partyId: party.id, status: 'ACTIVE' }, select: PERSON, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     const picked = ordersContactOf(contacts)

@@ -79,7 +79,7 @@ export const readAsks = (db: Reader, orderId: string): Promise<AskRow[]> => db.o
 /** One ask of THIS order, or 404 in the words of an unknown id (another customer's, another order's). */
 export async function readAsk(db: Reader, orderId: string, askId: string): Promise<AskRow> {
   const row = isUuid(askId) ? await db.orderLineAsk.findFirst({ where: { id: askId, orderId }, select: ASK_COLUMNS }) : null
-  if (!row) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+  if (!row) throw new NotFoundError('Line not found.')
   return row
 }
 

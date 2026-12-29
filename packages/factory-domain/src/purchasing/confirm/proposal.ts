@@ -1,4 +1,3 @@
-import { said } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { BusinessDate } from '../../core/time'
 import type { DocumentLanguage } from '../../documents/model'
@@ -85,8 +84,8 @@ export function acceptedConfirmationOf(line: Pick<AnsweredLine, 'quantity' | 'da
 /** Why the buyer cannot decide on a proposal now, or null (only CHANGES_PROPOSED waits for the decision). */
 export function decisionProblem(status: string): string | null {
   if (status === 'CHANGES_PROPOSED') return null
-  if (status === 'SENT') return said('The supplier has not proposed changes to this order (or its proposal was refused already).', 'Il fornitore non ha proposto modifiche a questo ordine (o la proposta è già stata rifiutata).')
-  return said('The order has no proposal waiting for a decision.', 'L’ordine non ha una proposta che aspetta una decisione.')
+  if (status === 'SENT') return 'The supplier has not proposed changes to this order (or its proposal was refused already).'
+  return 'The order has no proposal waiting for a decision.'
 }
 
 const ACCEPTED_MAIL = {

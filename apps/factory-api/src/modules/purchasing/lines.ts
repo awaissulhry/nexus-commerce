@@ -204,7 +204,7 @@ export async function editLine(caller: CommandCaller, orderId: string, lineId: s
     assertDraft(current)
     const { tx } = tools
     const line = isUuid(lineId) ? await tx.purchaseOrderLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS }) : null
-    if (!line || line.purchaseOrderId !== current.id) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (!line || line.purchaseOrderId !== current.id) throw new NotFoundError('Line not found.')
     if (Object.values(input).every((value) => value === undefined)) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one field.', 'Non cambia niente.') }], 'Non cambia niente.')
     const item = await itemFor(tools, current, line.itemId)
     await assertScheduledEdit(tx, line, {
@@ -282,7 +282,7 @@ export const OLDER_PLAN_CANCEL_REASON = 'Removed from the draft: a newer plan re
 export async function removeLines(tools: CommandTools, order: OrderRow, lineIds: readonly string[], options: { readonly cancelOlder?: { readonly actorId: string } } = {}): Promise<{ removed: LineRow[]; cancelled: LineRow[]; reopened: string[] }> {
   const { tx } = tools
   const lines = await tx.purchaseOrderLine.findMany({ where: { id: { in: [...lineIds] }, purchaseOrderId: order.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
-  if (lines.length !== new Set(lineIds).size) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+  if (lines.length !== new Set(lineIds).size) throw new NotFoundError('Line not found.')
   const older = await tx.materialRequirement.findMany({ where: { purchaseOrderLineId: { in: lines.map((line) => line.id) }, run: { status: { not: 'DONE' } } }, select: { purchaseOrderLineId: true } })
   const olderIds = new Set(older.map((row) => row.purchaseOrderLineId))
   if (older.length > 0 && !options.cancelOlder) {
@@ -315,7 +315,7 @@ export async function removeLine(caller: CommandCaller, orderId: string, lineId:
   const order = await officeOrder(caller, orderId, PURCHASING_MANAGE)
   return onOrder(caller, order, { name: 'purchasing.lines.remove', idempotencyKey, input: { orderId, lineId, ...query }, version: query.version }, async (tools, current) => {
     assertDraft(current)
-    if (!isUuid(lineId)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (!isUuid(lineId)) throw new NotFoundError('Line not found.')
     const { removed, cancelled, reopened } = await removeLines(tools, current, [lineId], { cancelOlder: { actorId: officeContextOf(caller).actorId } })
     const line = removed[0] ?? cancelled[0]!
     await linesChanged(tools, current, { removed: 1 }, { action: 'purchasing.lines.remove', before: { lineId, line: lineAudit(line) }, after: { reopenedRequirementIds: reopened, ...(cancelled.length > 0 ? { cancelled: true, cancelReason: OLDER_PLAN_CANCEL_REASON } : {}) } })

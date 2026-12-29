@@ -50,7 +50,7 @@ export async function reportFromFloor(caller: CommandCaller, body: FloorRequestB
     return { revisionId: revision?.styleRevisionId ?? null, operation, bundle }
   })
   if (body.workOrderOperationId && !place.operation) throw new NotFoundError('Operation not found on this work order.', 'Questa operazione non è in questo ordine di lavoro.')
-  if (body.bundleId && !place.bundle) throw new NotFoundError('Bundle not found on this work order.', 'Questo cesto non è di questo ordine di lavoro.')
+  if (body.bundleId && !place.bundle) throw new NotFoundError('Bundle not found on this work order.')
   const text = floorRequestText({ problem: body.problem, note: body.note ?? null, workOrder: workOrder.number, operation: place.operation, bundle: place.bundle?.code ?? null })
   const tapped = body.occurredAt ? parseInstant(body.occurredAt) : null
   const id = newId()
@@ -95,7 +95,7 @@ async function floorRequestOf(request: FastifyRequest, changeRequestId: string):
   const row = isUuid(changeRequestId)
     ? await systemView(request).withClient((db) => db.changeRequest.findUnique({ where: { id: changeRequestId }, select: { companyId: true, siteId: true, source: true, status: true, createdAt: true } }))
     : null
-  if (!row || row.source !== 'FLOOR' || row.siteId !== context.siteId) throw new NotFoundError('Change request not found.', 'La richiesta di modifica non si trova.')
+  if (!row || row.source !== 'FLOOR' || row.siteId !== context.siteId) throw new NotFoundError('Change request not found.')
   if (row.status !== 'OPEN' && row.status !== 'IN_REVIEW') throw new InvalidStateError('The office has already decided this request: a photo is no longer added to it.', 'L’ufficio ha già deciso su questa richiesta: non si aggiungono altre foto.')
   if (Date.now() - row.createdAt.getTime() > PHOTO_WINDOW_MS) throw new InvalidStateError('This request was sent more than a week ago: report the problem again with its photo.', 'Questa richiesta è di più di una settimana fa: segnala di nuovo il problema con la sua foto.')
   return { context, companyId: row.companyId }

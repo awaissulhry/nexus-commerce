@@ -214,7 +214,7 @@ export function planRow(facts: WriteFacts, asked: AskRowBody, index: number, loc
   let ownValues: Record<string, string | number | boolean> | undefined
   for (const [at2, value] of (asked.ownValues ?? []).entries()) {
     const column = facts.columns.get(value.columnId)
-    if (!column) return refusal(asked.key, askId, 'COLUMN_NOT_FOUND', [{ path: `${at}/ownValues/${at2}/columnId`, message: OWN_COLUMN_WORDS.NOT_USED.en }])
+    if (!column) return refusal(asked.key, askId, 'COLUMN_NOT_FOUND', [{ path: `${at}/ownValues/${at2}/columnId`, ...inWords(OWN_COLUMN_WORDS.NOT_USED.en, OWN_COLUMN_WORDS.NOT_USED.it) }])
     const parsed = ownValueFields(column.kind as OwnColumnKind, column.choices, value.value)
     if (!parsed.ok) issues.push({ path: `${at}/ownValues/${at2}/value`, message: parsed.words[locale] })
     ownValues ??= { ...ownValuesOf(row?.ownValues) }

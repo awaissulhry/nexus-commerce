@@ -82,7 +82,7 @@ export async function recordSupplierDate(caller: CommandCaller, orderId: string,
     const { tx, now } = tools
     const status = current.status as PurchaseOrderStatus
     const line = isUuid(lineId) ? await tx.purchaseOrderLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS }) : null
-    if (!line || line.purchaseOrderId !== current.id) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (!line || line.purchaseOrderId !== current.id) throw new NotFoundError('Line not found.')
     if (line.cancelledAt !== null || line.closedShortAt !== null) throw new ConflictError(`Line ${line.seq} is ${line.cancelledAt ? 'cancelled' : 'closed short'}: its days move no more.`, `La riga ${line.seq} è ${line.cancelledAt ? 'annullata' : 'chiusa prima della fine'}: i suoi giorni non cambiano più.`)
     if (!isBusinessDate(body.date)) throw new ValidationError('A day (YYYY-MM-DD).', [{ path: 'body/date', ...inWords('A day (YYYY-MM-DD).', 'Qui va un giorno.') }])
     const deliveries = await tx.purchaseOrderLineDelivery.findMany({ where: { purchaseOrderLineId: line.id }, select: DELIVERY_COLUMNS, orderBy: { seq: 'asc' } })

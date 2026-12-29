@@ -280,7 +280,7 @@ function viewsOf(actor: Actor, companyId: string, steps: readonly StepFactsRead[
 
 async function companyFor(caller: CommandCaller, client: Client, companyId: string): Promise<void> {
   const company = await client.company.findUnique({ where: { id: companyId }, select: { id: true } })
-  if (!company || !can(actorOfCaller(caller), IMPORTS_VIEW, { companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+  if (!company || !can(actorOfCaller(caller), IMPORTS_VIEW, { companyId })) throw new NotFoundError('Company not found.')
 }
 
 /** GET /imports/first-load. */

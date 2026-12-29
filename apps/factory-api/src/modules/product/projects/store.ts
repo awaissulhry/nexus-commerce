@@ -88,7 +88,7 @@ export async function readableProject(caller: CommandCaller, projectId: string):
 /** The project the caller keeps (projects.manage over it), or 404 / 403. */
 export async function managedProject(caller: CommandCaller, projectId: string): Promise<{ context: OfficeContext; actor: Actor; row: ProjectRow }> {
   const found = await readableProject(caller, projectId)
-  if (!mayManage(found.actor, found.row)) throw new ForbiddenError('Your role does not keep projects for this company.', 'Il tuo ruolo non segue i progetti di questa società.')
+  if (!mayManage(found.actor, found.row)) throw new ForbiddenError('Your role does not keep projects for this company.', 'Il tuo ruolo non gestisce progetti per questa società.')
   return found
 }
 
@@ -122,7 +122,7 @@ export function databaseRefusal(error: unknown): never {
       throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}.`)
     }
   }
-  if (cause?.code === 'P2002' || original?.originalCode === '23505') throw new ConflictError('Someone changed this project at the same time: load it again.', 'Qualcuno ha cambiato questo progetto nello stesso momento: rileggilo.')
+  if (cause?.code === 'P2002' || original?.originalCode === '23505') throw new ConflictError('Someone changed this project at the same time: load it again.', 'Qualcuno ha cambiato questo progetto nello stesso momento: ricaricalo.')
   throw error
 }
 

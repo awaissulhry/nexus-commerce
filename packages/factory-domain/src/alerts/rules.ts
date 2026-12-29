@@ -2,6 +2,7 @@ import type { BusinessDate } from '../core/time'
 import { oneDay } from './one-day'
 import { ALERT_CHANNELS, KINDS, thresholdOf, type AlertChannel, type AlertSeverity, type RuleKind, type Words } from './kinds'
 import { JOB_TOPICS } from '../integration-health/jobs'
+import { UPDATE_TROUBLES } from '../integration-health/server-update'
 
 /**
  * Stored alerts and how a rule's evaluation turns into them (B-W2a-33; ANA-036; design home.alerts "Open alerts" with the
@@ -396,6 +397,14 @@ export const ALERT_TEMPLATES = {
   'alerts.JOB_FAILING.WORK': { en: 'Production, people and checks: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.', it: "Produzione, persone e controlli: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
   'alerts.JOB_FAILING.CUSTOMERS': { en: 'Customers and their orders: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.', it: "Clienti e loro ordini: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
   'alerts.JOB_FAILING.UPKEEP': { en: 'The nightly upkeep of Nexus: something was not done, or not all of it. The list of jobs says what and since when.', it: "La manutenzione notturna di Nexus: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
+  'alerts.JOB_FAILING.BACKUP': { en: "The nightly copy of the factory was not made, or did not leave this machine. Security & health says when the last one was.", it: "La copia notturna della fabbrica non è stata fatta, o non è uscita da questa macchina. Sicurezza e stato dice quando è stata l'ultima." },
+  'alerts.JOB_FAILING.BACKUP.DAMAGED': { en: "The copies of the factory are damaged: perhaps they do not come back. Somebody who knows the server must look.", it: "Le copie della fabbrica sono danneggiate: forse non tornano. Deve guardarci chi conosce il server." },
+  'alerts.JOB_FAILING.UPDATE': { en: "A new version of Nexus did not go in. Nothing was changed; the one before it goes on.", it: "Una nuova versione di Nexus non è entrata. Niente è cambiato; quella di prima continua." },
+  'alerts.JOB_FAILING.UPDATE.DISK': { en: "A new version of Nexus did not go in: the server's disk is too full ({free} GB free, it needs {need} GB).", it: "Una nuova versione di Nexus non è entrata: il disco del server è troppo pieno ({free} GB liberi, ne servono {need})." },
+  'alerts.JOB_FAILING.UPDATE.BACK': { en: "A new version of Nexus did not open. The one before it is back, with its data.", it: "Una nuova versione di Nexus non si è aperta. È tornata quella di prima, con i suoi dati." },
+  'alerts.JOB_FAILING.UPDATE.HELP': { en: "After an update not every part of Nexus runs. Somebody who knows the server must look.", it: "Dopo un aggiornamento non tutte le parti di Nexus funzionano. Deve guardarci chi conosce il server." },
+  'alerts.JOB_FAILING.UPDATE.CUT': { en: "An update of Nexus was cut in the middle, or waits for an answer at the server. Somebody who knows the server must look.", it: "Un aggiornamento di Nexus si è interrotto a metà, o aspetta una risposta sul server. Deve guardarci chi conosce il server." },
+  'alerts.JOB_FAILING.UPDATE.SILENT': { en: "For a day the server has not learnt whether a new version of Nexus waits.", it: "Da un giorno il server non riesce a sapere se c'è una nuova versione di Nexus." },
   'alerts.INTEGRATION_FAILING': { en: 'Connection {label} has not worked for {hours} hours: its last call failed.', it: 'Il collegamento {label} non funziona da {hours} ore: la sua ultima chiamata non è riuscita.' },
   'alerts.INTEGRATION_FAILING.NEVER': { en: 'Connection {label} has never worked: no call has succeeded in the {hours} hours since it was set up.', it: 'Il collegamento {label} non ha mai funzionato: nessuna chiamata è riuscita nelle {hours} ore da quando è stato impostato.' },
   // B-W2b-42: a site and a limit, never a person or a figure ({label} the site's code).
@@ -488,6 +497,12 @@ export function alertPhrase(kind: string, label: string, facts: unknown, today?:
       return { key: f.never === true ? 'alerts.INTEGRATION_FAILING.NEVER' : 'alerts.INTEGRATION_FAILING', params: { label, hours: num('hours') } }
     case 'JOB_FAILING': {
       const topic = JOB_TOPICS.find((entry) => entry === text('topic')) ?? 'UPKEEP'
+      if (topic === 'UPDATE') {
+        const code = UPDATE_TROUBLES.find((entry) => entry === text('code'))
+        if (code === undefined || code === 'STOPPED') return { key: 'alerts.JOB_FAILING.UPDATE', params: { label } }
+        return code === 'DISK' ? { key: 'alerts.JOB_FAILING.UPDATE.DISK', params: { label, free: num('free'), need: num('need') } } : { key: `alerts.JOB_FAILING.UPDATE.${code}`, params: { label } }
+      }
+      if (topic === 'BACKUP' && text('state') === 'damaged') return { key: 'alerts.JOB_FAILING.BACKUP.DAMAGED', params: { label } }
       return { key: `alerts.JOB_FAILING.${topic}`, params: { label } }
     }
     case 'LOW_STOCK':

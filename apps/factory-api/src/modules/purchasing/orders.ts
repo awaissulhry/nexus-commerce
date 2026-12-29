@@ -66,7 +66,7 @@ import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
 import { companyDay, companyZone } from '../../core/zones'
 import { dayToSay, groupToday, onItsDay, onTheirDay, type GroupToday } from '../../core/today'
-import { cameHidesOf, expectedOf } from '../inventory/receipts/store'
+import { cameHidesOf, expectedOf, withoutAreaTolerance } from '../inventory/receipts/store'
 
 /**
  * Purchase orders (B-W1-30; SCM-050, SCM-053; A2 SCR-058 "Purchase orders", SCR-059 the record): the list, the record, a
@@ -229,7 +229,7 @@ export async function createOrder(caller: CommandCaller, body: CreateOrderInput,
   const { result } = await command(caller, { name: 'purchasing.create', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: SITE_COLUMNS })
-    if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.', 'La sede non si trova.')
+    if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.')
     if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.', 'La sede è archiviata: lì non si consegna niente.')
     const party = await tx.party.findUnique({ where: { id: body.partyId }, select: PARTY_COLUMNS })
     if (!party || (party.companyId !== null && party.companyId !== body.companyId)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
@@ -353,15 +353,16 @@ export async function expectedLinesOf(client: Prisma.TransactionClient, filters:
     take: EXPECTED_LINES_READ + 1,
     select: { id: true, purchaseOrderId: true, seq: true, itemId: true, itemColourId: true, uom: true, quantity: true, baseQuantity: true, confirmedQuantity: true, needDate: true, confirmedDate: true, areaTolerancePct: true, purchaseOrder: { select: { companyId: true, partyId: true } } },
   })
-  const page = rows.slice(0, EXPECTED_LINES_READ)
+  const found = rows.slice(0, EXPECTED_LINES_READ)
+  const sums = found.length === 0 ? [] : await client.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: found.map((row) => row.id) }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
+  const received = new Map(sums.map((row) => [row.purchaseOrderLineId!, new Decimal(row._sum.baseQuantity?.toString() ?? '0')]))
+  const hides = await cameHidesOf(client, found)
+  const page = found.map((row) => withoutAreaTolerance({ ...row, cameHides: hides.get(row.id) ?? null }, received.get(row.id) ?? new Decimal(0)))
   // B-W2b-GF5 (G140): a line received within its delivery tolerance under is no longer expected (as the receipt decides).
   const tolerances = await lineTolerancesOf(client, page.map((row) => ({ id: row.id, itemId: row.itemId, areaTolerancePct: row.areaTolerancePct, order: row.purchaseOrder })))
-  const sums = page.length === 0 ? [] : await client.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: page.map((row) => row.id) }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
-  const received = new Map(sums.map((row) => [row.purchaseOrderLineId!, new Decimal(row._sum.baseQuantity?.toString() ?? '0')]))
-  const hides = await cameHidesOf(client, page)
   const lines = page.flatMap((row): ExpectedLine[] => {
     const came = received.get(row.id) ?? new Decimal(0)
-    const expected = expectedOf({ ...row, cameHides: hides.get(row.id) ?? null }, came)
+    const expected = expectedOf(row, came)
     if (lineDifference({ expected, receivedBefore: came, receiving: '0', ...differenceTolerance(tolerances.get(row.id), row.areaTolerancePct) }).complete) return []
     // A line the supplier confirmed at 0 (it cannot deliver it) is expected never: it is no delivery.
     if (row.confirmedQuantity !== null && row.confirmedQuantity.isZero()) return []

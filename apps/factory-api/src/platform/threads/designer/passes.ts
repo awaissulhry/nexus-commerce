@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PARTNERS_APPROVALS_ASK } from '@nexus/factory-domain/approvals-out/permissions'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -64,10 +64,10 @@ interface Opened {
 /** The order's conversation, as this person reaches it (its own walls), else not found. */
 async function opened(client: Client, context: OfficeContext, at: Place): Promise<Opened> {
   const place = isUuid(at.id) ? await orderPlaceOf(client, at.type, at.id) : null
-  if (!place) throw new NotFoundError('Record not found.')
+  if (!place) throw new NotFoundError('Record not found.', 'Non si trova.')
   const actor = actorOf(context)
   const scope = await wallScopeOf(client, { recordType: at.type, recordId: at.id, companyId: place.companyId, siteId: null, partyId: place.partyId })
-  if (!mayOnThread(actor, THREADS_READ, at.type, scope) || !(await orderWallHolds(client, context, at, scope))) throw new NotFoundError('Record not found.')
+  if (!mayOnThread(actor, THREADS_READ, at.type, scope) || !(await orderWallHolds(client, context, at, scope))) throw new NotFoundError('Record not found.', 'Non si trova.')
   const step = designerStepOf(actor, at.type, scope)
   return { at, companyId: place.companyId, partyId: place.partyId, scope, step, mayPass: step === null && mayContact(actor, place) && mayOnThread(actor, THREADS_POST, at.type, scope) }
 }
@@ -224,7 +224,7 @@ export async function handOver(caller: CommandCaller, at: Place, body: { readonl
   const attachments = body.kind === 'MESSAGE' ? uniqueIds(body.attachments) : []
   if (body.kind === 'MESSAGE') {
     const problems = noteProblems({ bodyText: text, mentions: [], attachments })
-    if (problems.length > 0) throw new ValidationError('The message is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The message is not valid.', problems, 'Il messaggio così non si può mandare.')
   }
   const place = await caller.withClient((client) => opened(client, context, at))
   // Somebody of the office writes to the customer themself; a designer who may write does so in the chat; at no contact they ask first.
@@ -238,7 +238,7 @@ export async function handOver(caller: CommandCaller, at: Place, body: { readonl
     if (attachments.length > 0) {
       const { thread } = await ensureThread(tools, at, context.actorId)
       const problems = await attachmentProblems(tools.tx, context, thread, attachments, 'OFFICE')
-      if (problems.length > 0) throw new ValidationError('The message is not valid.', problems)
+      if (problems.length > 0) throw new ValidationError('The message is not valid.', problems, 'Il messaggio così non si può mandare.')
     }
     const id = newId()
     await tools.tx.designerPass.create({ data: { id, partyId: place.partyId, userId: context.actorId, recordType: at.type, recordId: at.id, kind: body.kind, state: 'WAITS', bodyText: text, attachmentFileIds: attachments, createdById: context.actorId, createdAt: tools.now, updatedAt: tools.now }, select: { id: true } })
@@ -363,7 +363,7 @@ async function unsend(tools: CommandTools, context: OfficeContext, row: Row, pla
 /** POST /threads/:recordType/:recordId/designer-passes/show */
 export async function showToDesigner(caller: CommandCaller, at: Place, body: { readonly userId: string; readonly messageId?: string | undefined; readonly approvalRequestId?: string | undefined }, idempotencyKey?: string): Promise<{ pass: PassView }> {
   const { context } = officeOf(caller)
-  if ((body.messageId === undefined) === (body.approvalRequestId === undefined)) throw new ValidationError('Name one word of the customer.', [{ path: 'body/messageId', message: 'Name a message, or an answer to a design.' }])
+  if ((body.messageId === undefined) === (body.approvalRequestId === undefined)) throw new ValidationError('Name one word of the customer.', [{ path: 'body/messageId', ...inWords('Name a message, or an answer to a design.', 'Scegli un messaggio, oppure una risposta a un disegno.') }], 'Scegli una sola frase del cliente.')
   const read = await caller.withClient(async (client) => {
     const place = await opened(client, context, at)
     if (!place.mayPass) throw new ForbiddenError()

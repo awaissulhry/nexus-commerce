@@ -191,7 +191,7 @@ export async function openReceipt(request: FastifyRequest, incidentId: string, f
   const filing = isUuid(filingId) ? await request.withClient((db) => db.inailFiling.findFirst({ where: { id: filingId, incidentId }, select: { id: true, person: { select: { employeeId: true } } } })) : null
   if (!filing) throw new NotFoundError('Filing not found.', 'Denuncia non trovata.')
   const file = isUuid(fileId) ? await request.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'InailFiling', recordId: filingId, status: 'AVAILABLE' }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
+  if (!file) throw new NotFoundError('File not found.')
   await recordViews(request, context, 'safety.openInailReceipt', [incident], [{ recordType: 'INAIL_FILING', recordId: filing.id, employeeId: filing.person.employeeId, companyId: incident.companyId, what: 'COPY' }])
   const reader = placeCaller(request, context.tenantId, incident, [FILES_READ])
   return { download: await downloadFile(processFiles(), { caller: reader, system: systemCallerOf(request) }, file.id, { viaModule: true }) }
@@ -256,7 +256,7 @@ export async function openCallFile(request: FastifyRequest, callId: string, file
   const context = officeOf(request)
   const call = await callFor(request, context, callId)
   const file = isUuid(fileId) ? await request.withClient((db) => db.storedFile.findFirst({ where: { ...CALL_FILES, id: fileId, recordId: call.id }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
+  if (!file) throw new NotFoundError('File not found.')
   await recordCallViews(request, context, 'safety.openHurtCallFile', call.place, [call.id], 'COPY')
   const reader = placeCaller(request, context.tenantId, call.place, [FILES_READ])
   return { download: await downloadFile(processFiles(), { caller: reader, system: systemCallerOf(request) }, file.id, { viaModule: true }) }

@@ -374,8 +374,12 @@ describe('H1: anyone marks a machine unsafe at once; only a technician signs it 
     expect(await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, (client) => client.$transaction((tx) => stationBlock(tx, A.sew1Station, null, A.sew2Station)))).toEqual(blocked)
     // The people who triage are told (ALERT); the reporter on the floor is no office user.
     expect(await fanOutSince(['maintenance_request.reported'])).toBeGreaterThanOrEqual(1)
-    const told = await admin<{ category: string; messageKey: string; recordType: string }>(`SELECT category::text, "messageKey", "recordType" FROM "Notification" WHERE "userId" = $1 AND "eventType" = 'maintenance_request.reported'`, [maintenance.id])
-    expect(told).toEqual([{ category: 'ALERT', messageKey: 'notifications.plant.unsafe', recordType: 'Machine' }])
+    const told = await admin<{ category: string; messageKey: string; recordType: string; title: string }>(`SELECT category::text, "messageKey", "recordType", params->>'title' AS title FROM "Notification" WHERE "userId" = $1 AND "eventType" = 'maintenance_request.reported'`, [maintenance.id])
+    // What the machine has, in the language of who reads it.
+    const [symptom] = await admin<{ it: string; en: string }>('SELECT "labelIt" AS it, "labelEn" AS en FROM "MachineSymptom" WHERE id = $1', [plant.symptomIds['GUARD_MISSING']])
+    const [reader] = await admin<{ locale: string }>('SELECT locale FROM "User" WHERE id = $1', [maintenance.id])
+    expect(symptom!.it).not.toBe(symptom!.en)
+    expect(told).toEqual([{ category: 'ALERT', messageKey: 'notifications.plant.unsafe', recordType: 'Machine', title: reader!.locale === 'en' ? symptom!.en : symptom!.it }])
   })
 
   it("B-W2a-35b: the station's scans are refused in its words while every machine there is do-not-use; one usable machine keeps a station working", async () => {

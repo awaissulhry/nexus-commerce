@@ -1,13 +1,14 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { saidOf, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { AlternateView, BomDepthView } from '@nexus/factory-domain/product/bom-lines/contracts'
 import { alternateUse, certificateCheckRequired, kitPlan, type AlternateLine, type AlternateMaterial, type AlternateUse } from '@nexus/factory-domain/product/bom-lines/rules'
 import type { MaterialApproval } from '@nexus/factory-domain/product/bom-structure/rules'
 import { decimalText, type Uom } from '@nexus/factory-domain/product/units/units'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { ownDay } from '../../../core/today'
 import { findRevision, STYLE_COLUMNS, type BomStyleRow, type LockedDraft, type RevisionRow } from '../bom/store'
 import { readSteps, type StepRecord } from '../routing/read'
 
@@ -199,7 +200,7 @@ export async function loadDepth(db: Reader, style: BomStyleRow, revision: Revisi
   const steps = await readSteps(db, revision.id)
   const facts = await db.styleRevision.findUniqueOrThrow({ where: { id: revision.id }, select: { outputQuantity: true, outputUom: true } })
   const ppe = (await db.style.findUniqueOrThrow({ where: { id: style.id }, select: { ppeCategory: true } })).ppeCategory !== 'NOT_PPE'
-  const today = businessDate(serverClock.now())
+  const today = await ownDay(db, style.companyId, serverClock.now())
   const certificates = new Map<string, { id: string; number: string; standard: string; validTo: string } | null>()
   for (const itemId of [...new Set(alternates.map((alternate) => alternate.itemId))].sort()) {
     if (items.get(itemId)?.isPpeComponent) certificates.set(itemId, await coveringCertificate(db, itemId, style.companyId, today))

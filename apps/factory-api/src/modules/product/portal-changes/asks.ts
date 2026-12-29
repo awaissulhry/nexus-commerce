@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PORTAL_ASK_WORDS, PORTAL_ASKS_SHOWN, portalAskHeld, portalAskStateOf, type PortalAskHeld } from '@nexus/factory-domain/product/changes/portal-asks'
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { command } from '../../../core/command'
@@ -13,6 +13,7 @@ import { portalReader, type PortalReader } from '../../sales/portal-orders/acces
 import { readCatalogue } from '../../sales/portal-ordering/catalogue'
 import { raiseCustomerRequestInCommand } from '../changes/requests'
 import type { AskChangeBody, PortalChangeAsksView } from './contract'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * owr-s4-34 (full list row 12, design/full-list-2026-12-02/plan.md; the Owner's 3A of 2026-12-02; prototype prod.js:133-138 `prodChanges`,
@@ -47,14 +48,14 @@ interface Reach {
 }
 
 /** The product as this customer's catalogue offers it today (else 404), whose company numbers the ask, and whether it is their own design. */
-async function reachOf(app: FastifyInstance, reader: PortalReader, styleId: string): Promise<Reach> {
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
-  const day = businessDate(appClock(app).now())
+async function reachOf(app: FastifyInstance, request: FastifyRequest, reader: PortalReader, styleId: string): Promise<Reach> {
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  const day = await portalDay(request, appClock(app).now())
   return reader.inTenant(async (db) => {
     const catalogue = await readCatalogue(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleIds: [styleId] })
-    if (!catalogue.styles.has(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
+    if (!catalogue.styles.has(styleId)) throw new NotFoundError('Style not found.')
     const style = await db.style.findUnique({ where: { id: styleId }, select: { companyId: true, brandPartyId: true } })
-    if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
+    if (!style) throw new NotFoundError('Style not found.')
     return { companyId: style.companyId ?? reader.session.company.id, ownDesign: style.brandPartyId === reader.session.partyId }
   })
 }
@@ -75,14 +76,14 @@ async function answerOf(reader: PortalReader, reach: Reach, styleId: string): Pr
 /** GET /portal/catalogue/:styleId/change-asks */
 export async function portalChangeAsks(app: FastifyInstance, request: FastifyRequest, styleId: string): Promise<PortalChangeAsksView> {
   const reader = portalReader(app, request)
-  const reach = await reachOf(app, reader, styleId)
+  const reach = await reachOf(app, request, reader, styleId)
   return answerOf(reader, reach, styleId)
 }
 
 /** POST /portal/catalogue/:styleId/change-asks */
 export async function askChange(app: FastifyInstance, request: FastifyRequest, styleId: string, body: AskChangeBody, idempotencyKey: string | undefined): Promise<PortalChangeAsksView> {
   const reader = portalReader(app, request)
-  const reach = await reachOf(app, reader, styleId)
+  const reach = await reachOf(app, request, reader, styleId)
   const held = heldOf(reader, reach)
   if (held !== null) throw new ForbiddenError(PORTAL_ASK_WORDS[held][reader.session.person.locale === 'it' ? 'it' : 'en'])
   const words = body.words.trim()

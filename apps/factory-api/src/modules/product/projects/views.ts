@@ -2,6 +2,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { movesFrom, OFFICE_OPEN_WORDS, OUTCOME_WORDS, STATUS_WORDS, targetStateOf, targetWords, type ProjectOutcome, type ProjectStatus } from '@nexus/factory-domain/projects/rules'
 import { dayOf, mayManage, mayPost, namesOf, type ProjectRow, type Reader } from './store'
+import type { GroupToday } from '../../../core/today'
 
 /**
  * A project as the office reads it (B-TH-066; PROJ.record-F01, F02, F04): number, name, status in one word, the outside company
@@ -42,7 +43,7 @@ export interface ProjectView {
 const named = (names: ReadonlyMap<string, string>, id: string | null): { id: string; name: string } | null => (id ? { id, name: names.get(id) ?? '' } : null)
 
 /** The views of these rows, in their order, for this reader (one read per kind of name). */
-export async function projectViewsOf(db: Reader, actor: Actor, rows: readonly ProjectRow[], today: string): Promise<ProjectView[]> {
+export async function projectViewsOf(db: Reader, actor: Actor, rows: readonly ProjectRow[], today: GroupToday): Promise<ProjectView[]> {
   if (rows.length === 0) return []
   const names = await namesOf(
     db,
@@ -62,7 +63,7 @@ export async function projectViewsOf(db: Reader, actor: Actor, rows: readonly Pr
   return rows.map((row) => {
     const status = row.status as ProjectStatus
     const targetDate = dayOf(row.targetDate)
-    const target = targetStateOf(status, targetDate, today)
+    const target = targetStateOf(status, targetDate, today.of(row.companyId))
     const thread = threads.get(row.id)
     const manage = mayManage(actor, row)
     return {

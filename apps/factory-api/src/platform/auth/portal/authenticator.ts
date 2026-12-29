@@ -158,7 +158,7 @@ export function portalAuthenticator(core: { readonly database: FactoryDatabase; 
 
     if (isUnsafeMethod(request.method)) {
       assertCsrf(request)
-      if (preview && !PREVIEW_UNSAFE_ALLOWED.has(request.routeOptions.url ?? '')) throw new ForbiddenError('This is a preview of the portal: it is read-only.')
+      if (preview && !PREVIEW_UNSAFE_ALLOWED.has(request.routeOptions.url ?? '')) throw new ForbiddenError('This is a preview of the portal: it is read-only.', 'Questa è solo un’anteprima del portale: qui non si cambia niente.')
     }
 
     let idleExpiresAt = found.ends.idleExpiresAt

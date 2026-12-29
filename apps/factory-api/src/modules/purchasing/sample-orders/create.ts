@@ -76,7 +76,7 @@ export async function createSampleOrder(caller: CommandCaller, body: CreateSampl
       const { tx, now } = tools
       const today = await companyDay(tx, body.companyId, now)
       const site = await tx.site.findUnique({ where: { id: body.siteId }, select: SITE_COLUMNS })
-      if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.', 'La sede non si trova.')
+      if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.')
       if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.', 'La sede è archiviata: lì non si consegna niente.')
       const party = await tx.party.findUnique({ where: { id: body.partyId }, select: PARTY_COLUMNS })
       if (!party || (party.companyId !== null && party.companyId !== body.companyId)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')

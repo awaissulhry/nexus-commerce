@@ -132,7 +132,7 @@ async function ownWaiting(caller: CommandCaller, waitId: string): Promise<Waitin
   if (context.audience !== 'office') throw new ForbiddenError()
   return caller.withClient(async (client) => {
     const row = isUuid(waitId) ? await client.chatWait.findUnique({ where: { id: waitId }, select: WAIT }) : null
-    if (!row || row.fromPortal || row.authorId !== context.actorId) throw new NotFoundError('Message not found.')
+    if (!row || row.fromPortal || row.authorId !== context.actorId) throw new NotFoundError('Message not found.', 'Il messaggio non si trova.')
     return viewOf(row, await visibleAttachments(client, context as OfficeContext, row.attachmentFileIds), serverClock.now())
   })
 }

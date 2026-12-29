@@ -74,7 +74,7 @@ const viewOf = (side: Side) => ({ id: side.id, code: side.code, name: side.name,
 
 async function partySide(client: Reader, actor: Actor, id: string): Promise<Side> {
   const row = isUuid(id) ? await client.party.findUnique({ where: { id }, select: { id: true, code: true, legalName: true, tradeName: true, status: true, companyId: true, version: true, roles: true } }) : null
-  if (!row || !can(actor, PARTIES_VIEW, { companyId: row.companyId, partyId: row.id })) throw new NotFoundError('Party not found.', 'Il cliente o fornitore non si trova.')
+  if (!row || !can(actor, PARTIES_VIEW, { companyId: row.companyId, partyId: row.id })) throw new NotFoundError('Party not found.')
   return { id: row.id, code: row.code, name: row.tradeName ?? row.legalName, status: row.status, companyId: row.companyId, version: row.version, roles: [...row.roles], kind: null }
 }
 

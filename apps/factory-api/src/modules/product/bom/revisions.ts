@@ -14,6 +14,7 @@ import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { SEQ_STEP } from '@nexus/factory-domain/product/routing/rules'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { ownClock } from '../../../core/today'
 import { keptDepartmentId, readOperations, readSteps, usableDepartmentIds } from '../routing/read' // owb-pd2: a copied step keeps its department
 import { insertSteps } from '../routing/store' // owr-s4-ea E1: the default "Make" step
 import { takeNewVersion } from '../save-and-use/orders'
@@ -56,6 +57,7 @@ import {
   type LineRecord,
 } from './store'
 import { readsLibrary } from '../materials/pick'
+import { asDate } from '../routing-depth/store'
 
 /**
  * A style's revisions beyond their DRAFT shell (plan A1 §2.5; features PRD-076, PRD-100): a frozen revision copied into
@@ -381,13 +383,16 @@ export async function releaseRevisionInCommand(tools: CommandTools, styleId: str
       tools.audit({ recordType: 'StyleRevision', recordId: previous.id, companyId: locked.companyId, before: { status: 'RELEASED' }, after: { status: 'OBSOLETE', replacedBy: { id: revisionId, revision: row.revision } } })
     }
     const releasedById = tools.context.audience === 'office' ? tools.context.actorId : null
+    // Planned for no day: it begins on the product's own day (the database alone would take Italy's).
+    const clock = await ownClock(tx, locked.companyId, now)
+    const planned = (await tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { effectiveFrom: true } })).effectiveFrom
     await tx.styleRevision.update({
       where: { id: revisionId },
-      data: { status: 'RELEASED', releasedAt: now, releasedById, ...(body.changeNote === undefined ? {} : { changeNote: body.changeNote }), completenessPct: gate.completenessPct },
+      data: { status: 'RELEASED', releasedAt: now, releasedById, effectiveFrom: planned ?? asDate(clock.day), ...(body.changeNote === undefined ? {} : { changeNote: body.changeNote }), completenessPct: gate.completenessPct },
       select: { id: true },
     })
     // B-W2b-225 (PRD-124): it takes effect today (a draft planned for another day is refused); the old revision's days end.
-    const days = await effectivityAtReleaseInCommand(tools, { revisionId, revision: row.revision }, previous?.id ?? null)
+    const days = await effectivityAtReleaseInCommand(tools, { revisionId, revision: row.revision }, previous?.id ?? null, clock)
     tools.audit({
       recordType: 'StyleRevision',
       recordId: revisionId,
@@ -454,7 +459,7 @@ export async function obsoleteRevision(caller: CommandCaller, styleId: string, r
     assertTransition(styleRevisionMachine, row.status, 'OBSOLETE')
     const version = await bumpRevision(tx, revisionId, body.version, now, { status: 'OBSOLETE' })
     // B-W2b-225 (PRD-124): a released revision withdrawn stops applying today.
-    const effectiveTo = row.status === 'RELEASED' ? await effectivityAtWithdrawalInCommand(tools, revisionId) : null
+    const effectiveTo = row.status === 'RELEASED' ? await effectivityAtWithdrawalInCommand(tools, revisionId, await ownClock(tx, locked.companyId, now)) : null
     tools.audit({
       recordType: 'StyleRevision',
       recordId: revisionId,

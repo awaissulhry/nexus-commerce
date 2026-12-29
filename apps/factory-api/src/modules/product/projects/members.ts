@@ -1,4 +1,4 @@
-import { said, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PROJECT_LIMITS } from '@nexus/factory-domain/projects/rules'
@@ -134,12 +134,12 @@ export async function addOutsideInCommand(tools: CommandTools, row: ProjectRow, 
 /** POST /projects/:projectId/people */
 export async function addPerson(caller: CommandCaller, projectId: string, body: { readonly userId: string }, idempotencyKey?: string) {
   const { context, actor, row: seen } = await readableProject(caller, projectId)
-  if (!mayPost(actor, seen)) throw new ForbiddenError('Your role does not write in this project.', 'Il tuo ruolo non scrive in questo progetto.')
+  if (!mayPost(actor, seen)) throw new ForbiddenError('Your role does not write in this project.', 'Il tuo ruolo non può scrivere in questo progetto.')
   const target = isUuid(body.userId) ? await caller.withClient((db) => db.user.findUnique({ where: { id: body.userId }, select: { id: true, audience: true } })) : null
-  if (!target) badBody('userId', said('No such person.', 'Questa persona non c’è.'))
+  if (!target) badBody('userId', 'No such person.')
   const outside = target.audience === 'PARTNER'
   // Adding a person of the outside company is keeping the project (projects.manage), never only writing in it.
-  if (outside && !mayManage(actor, seen)) badBody('userId', said('Only someone who manages projects adds people of the outside company.', 'Solo chi gestisce i progetti aggiunge persone dell’azienda di fuori.'))
+  if (outside && !mayManage(actor, seen)) badBody('userId', 'Only someone who manages projects adds people of the outside company.')
   await command(caller, { name: 'projects.addPerson', idempotencyKey, input: { projectId, userId: body.userId } }, async (tools) => {
     const row = await projectOr404(tools.tx, projectId)
     assertOpen(row.status)

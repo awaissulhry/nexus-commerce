@@ -40,7 +40,8 @@
       "files": "Files",
       "space": "Room for files",
       "backups": "Backups",
-      "drill": "Restore drill"
+      "drill": "Restore drill",
+      "version": "Version of Nexus"
     },
     "status": {
       "title": "Is everything working?",
@@ -63,7 +64,13 @@
       },
       "backups": {
         "unknown": "Backups are kept by the database provider; Nexus cannot read them yet. The second copy at another EU provider waits for the Owner's yes.",
-        "own": "No database provider here: the copies are made on this server's own machine, and Nexus cannot see them or whether the last one ran. A restore drill proves a copy comes back."
+        "own": "No note of a copy on this server. Its backup script leaves one after each night; an older script does not.",
+        "ownOk": "Last copy {at}; it is outside this machine too.",
+        "ownHereOnly": "Last copy {at}, on this machine alone: if the machine is lost, so is the copy.",
+        "ownCopyLate": "Last copy {at}, but it no longer leaves this machine.",
+        "ownLate": "No new copy since {at}.",
+        "ownNever": "Set up, but no copy was ever made.",
+        "ownDamaged": "Last copy {at}, but the check found damage: perhaps it does not come back. Somebody who knows the server must look."
       },
       "jobs": {
         "ok_one": "1 event waiting to be handled; none failed.",
@@ -94,6 +101,16 @@
         "ok": "{free} of {total} GB are free.",
         "filling": "Only {free} of {total} GB are free: the disk of the server fills up. Ask whoever looks after the server for more room.",
         "full": "The disk of the server is nearly full: {free} of {total} GB are free. Customers and suppliers can send no files until there is more room."
+      },
+      "version": {
+        "ok": "{build}, since {at}.",
+        "off": "New versions do not go in by themselves: it is switched off on the server.",
+        "STOPPED": "{build} runs. {wanted} did not go in; nothing was changed.",
+        "DISK": "{build} runs. {wanted} did not go in: the server's disk is too full ({free} GB free, it needs {need} GB).",
+        "BACK": "{wanted} did not open. {build} is back, with its data.",
+        "HELP": "Not every part runs after the update. Somebody who knows the server must look.",
+        "CUT": "An update was cut in the middle, or waits for an answer at the server. Somebody who knows the server must look.",
+        "SILENT": "{build} runs. For a day the server has not learnt whether a new one waits."
       }
     },
     "protection": {
@@ -251,12 +268,16 @@
       "lastDrill": "Last restore drill",
       "own": {
         "copies": "Copies of the data",
-        "copiesValue": "The nightly copy, made on this server's machine",
-        "copiesHint": "No database provider keeps copies here. Nexus cannot see the copy, nor whether last night's ran: a restore drill proves one comes back.",
+        "copiesValue": "No note of a copy",
+        "copiesHint": "The server's backup script leaves a note after each night; an older script does not. A restore drill proves that a copy comes back.",
         "away": "A copy away from this machine",
-        "awayValue": "Not seen by Nexus",
-        "awayHint": "If this machine or its disk is lost, only a copy kept somewhere else brings the data back. Nexus cannot see whether one is made.",
-        "filesHint": "They are kept in a folder on this server's own disk; their copies are the machine's own, which Nexus cannot see."
+        "awayHint": "If this machine or its disk is lost, only a copy kept somewhere else brings the data back.",
+        "filesHint": "They are kept in a folder on this server's own disk and go into the nightly copy.",
+        "lastHint": "Made each night on this server's machine: database, files and keys, locked with the backup password.",
+        "never": "None yet",
+        "awayNone": "None is set up",
+        "awayOut": "{done} of {all}, last complete {at}",
+        "awayNever": "{done} of {all}, never complete yet"
       }
     },
     "drill": {

@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { said, inWords, ValidationError, type Issue } from '../../core/errors'
+import { inWords, ValidationError, type BothWords, type Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { addDays } from '../../planning/buy'
@@ -139,37 +139,40 @@ const clean = (value: string | null | undefined): string | null => {
 }
 
 /** Why the order cannot be answered now, or null (only a SENT order waits for its supplier's answer). */
-export function answerProblem(status: PurchaseOrderStatus | string): string | null {
+export function answerWhyNot(status: PurchaseOrderStatus | string): BothWords | null {
   switch (status) {
     case 'SENT':
       return null
     case 'CONFIRMED':
-      return said('This order is confirmed already: there is nothing more to answer.', 'Questo ordine è già confermato: non c’è altro da rispondere.')
+      return { en: 'This order is confirmed already: there is nothing more to answer.', it: 'Questo ordine è già confermato: non serve altro.' }
     case 'CHANGES_PROPOSED':
-      return said('Your changes are with the buyer: you will hear back by e-mail.', 'Le vostre modifiche sono dal nostro ufficio acquisti: vi rispondiamo per e-mail.')
+      return { en: 'Your changes are with the buyer: you will hear back by e-mail.', it: 'Le vostre modifiche sono al nostro ufficio acquisti: vi rispondiamo per e-mail.' }
     case 'DECLINED':
-      return said('You declined this order: the buyer changes it or cancels it.', 'Avete rifiutato questo ordine: il nostro ufficio acquisti lo cambia o lo annulla.')
+      return { en: 'You declined this order: the buyer changes it or cancels it.', it: 'Avete rifiutato questo ordine: noi lo cambiamo o lo annulliamo.' }
     case 'PARTLY_RECEIVED':
     case 'RECEIVED':
-      return said('Goods of this order were received already: it needs no confirmation any more.', 'La merce di questo ordine è già arrivata: non serve più una conferma.')
+      return { en: 'Goods of this order were received already: it needs no confirmation any more.', it: 'Di questo ordine è già arrivata merce: la conferma non serve più.' }
     case 'DRAFT':
     // B-W2b-305: a changed order waiting for its yes before it is sent again.
     case 'PENDING_APPROVAL':
-      return said('The buyer is changing this order: the changed order comes with a new link.', 'Il nostro ufficio acquisti sta cambiando questo ordine: quello nuovo arriva con un link nuovo.')
+      return { en: 'The buyer is changing this order: the changed order comes with a new link.', it: 'Stiamo cambiando questo ordine: ve lo mandiamo con un nuovo link.' }
     default:
-      return said(`This order is ${STATUS_WORDS[status as PurchaseOrderStatus] ?? String(status).toLowerCase()}: it needs no answer.`, 'Questo ordine non aspetta una risposta.')
+      return { en: `This order is ${STATUS_WORDS[status as PurchaseOrderStatus] ?? String(status).toLowerCase()}: it needs no answer.`, it: 'Questo ordine non aspetta più una risposta.' }
   }
 }
+
+/** The same in English, for the record. */
+export const answerProblem = (status: PurchaseOrderStatus | string): string | null => answerWhyNot(status)?.en ?? null
 
 /** A quantity the supplier gives: above 0, at most four places (Decimal(18,4)). */
 function quantityOf(value: unknown, path: string, issues: Issue[]): Decimal | null {
   if (typeof value !== 'string' || !fitsDecimal(value.trim(), QUANTITY.precision, QUANTITY.scale)) {
-    issues.push({ path, ...inWords('Give the quantity as a number with at most four decimals.', 'Scrivete la quantità con un numero, al massimo quattro decimali.') })
+    issues.push({ path, ...inWords('Give the quantity as a number with at most four decimals.', 'Scrivete la quantità come numero, con al massimo quattro decimali.') })
     return null
   }
   const quantity = new Decimal(value.trim())
   if (quantity.lte(0)) {
-    issues.push({ path, ...inWords('Give a quantity above 0 (or answer that you cannot deliver the line).', 'Scrivete una quantità sopra 0 (o rispondete che non potete consegnare la riga).') })
+    issues.push({ path, ...inWords('Give a quantity above 0 (or answer that you cannot deliver the line).', 'Scrivete una quantità sopra lo zero, oppure rispondete che non potete consegnare la riga.') })
     return null
   }
   return quantity
@@ -178,15 +181,15 @@ function quantityOf(value: unknown, path: string, issues: Issue[]): Decimal | nu
 /** A date the supplier gives: from its today, at most two years ahead. */
 function dateOf(value: unknown, today: BusinessDate, path: string, issues: Issue[]): BusinessDate | null {
   if (!isBusinessDate(value)) {
-    issues.push({ path, ...inWords('Give the date as YYYY-MM-DD.', 'Scrivete un giorno.') })
+    issues.push({ path, ...inWords('Give the date as YYYY-MM-DD.', 'Scegliete un giorno del calendario.') })
     return null
   }
   if (value < today) {
-    issues.push({ path, ...inWords('Give a date from today on.', 'Scrivete un giorno da oggi in poi.') })
+    issues.push({ path, ...inWords('Give a date from today on.', 'Scegliete un giorno da oggi in poi.') })
     return null
   }
   if (value > addDays(today, MAX_DAYS_AHEAD)) {
-    issues.push({ path, ...inWords('Give a date within two years.', 'Scrivete un giorno entro due anni.') })
+    issues.push({ path, ...inWords('Give a date within two years.', 'Scegliete un giorno entro due anni.') })
     return null
   }
   return value
@@ -194,7 +197,7 @@ function dateOf(value: unknown, today: BusinessDate, path: string, issues: Issue
 
 function reasonOf(value: string | null | undefined, path: string, issues: Issue[]): string | null {
   const reason = clean(value)
-  if (reason === null) issues.push({ path, ...inWords('Say why (a few words for the buyer).', 'Scrivete perché: bastano poche parole.') })
+  if (reason === null) issues.push({ path, ...inWords('Say why (a few words for the buyer).', 'Scrivete perché, in poche parole.') })
   else if (reason.length > MAX_TEXT.reason) issues.push({ path, ...inWords(`At most ${MAX_TEXT.reason} characters.`, `Al massimo ${MAX_TEXT.reason} caratteri.`) })
   return reason
 }
@@ -218,7 +221,7 @@ function answerLine(asked: AskedLine, input: LineAnswerInput, today: BusinessDat
   const extra = (fields: readonly ('quantity' | 'date' | 'deliveries' | 'reason')[]): void => {
     for (const field of fields) {
       const value = input[field]
-      if (value !== undefined && value !== null && !(typeof value === 'string' && value.trim() === '')) issues.push({ path: `${path}/${field}`, ...inWords(`Not part of an answer ${input.answer}.`, 'Questo non serve con la risposta che avete scelto.') })
+      if (value !== undefined && value !== null && !(typeof value === 'string' && value.trim() === '')) issues.push({ path: `${path}/${field}`, ...inWords(`Not part of an answer ${input.answer}.`, 'Questo non serve per la risposta che avete scelto.') })
     }
   }
   let deliveries: Delivery[] = []
@@ -233,14 +236,14 @@ function answerLine(asked: AskedLine, input: LineAnswerInput, today: BusinessDat
       const givenQuantity = clean(input.quantity)
       const givenDate = clean(input.date)
       if (givenQuantity === null && givenDate === null) {
-        issues.push({ path, ...inWords('Give the other quantity, the other date, or both.', 'Scrivete l’altra quantità, l’altro giorno, o tutti e due.') })
+        issues.push({ path, ...inWords('Give the other quantity, the other date, or both.', 'Scrivete l’altra quantità, l’altra data, o tutte e due.') })
         break
       }
       const quantity = givenQuantity === null ? new Decimal(asked.quantity) : quantityOf(givenQuantity, `${path}/quantity`, issues)
       const date = givenDate === null ? asked.needDate : dateOf(givenDate, today, `${path}/date`, issues)
       reason = reasonOf(input.reason, `${path}/reason`, issues)
       if (quantity && date) {
-        if (quantity.eq(new Decimal(asked.quantity)) && date === asked.needDate) issues.push({ path, ...inWords('That is the quantity and date asked: answer "as asked".', 'Sono la quantità e il giorno chiesti: rispondete «come chiesto».') })
+        if (quantity.eq(new Decimal(asked.quantity)) && date === asked.needDate) issues.push({ path, ...inWords('That is the quantity and date asked: answer "as asked".', 'Quantità e data sono quelle richieste: rispondete «come richiesto».') })
         deliveries = [{ quantity: q4(quantity), date }]
       }
       break
@@ -249,7 +252,7 @@ function answerLine(asked: AskedLine, input: LineAnswerInput, today: BusinessDat
       extra(['quantity', 'date'])
       const parts = input.deliveries ?? []
       if (parts.length !== SPLIT_DELIVERIES) {
-        issues.push({ path: `${path}/deliveries`, ...inWords(`A split is ${SPLIT_DELIVERIES} deliveries, each with its quantity and date.`, `Dividete in ${SPLIT_DELIVERIES} consegne, ognuna con la sua quantità e il suo giorno.`) })
+        issues.push({ path: `${path}/deliveries`, ...inWords(`A split is ${SPLIT_DELIVERIES} deliveries, each with its quantity and date.`, `In più consegne vuol dire ${SPLIT_DELIVERIES} consegne, ognuna con la sua quantità e la sua data.`) })
       } else {
         const checked = parts.map((part, index) => ({ quantity: quantityOf(part?.quantity, `${path}/deliveries/${index}/quantity`, issues), date: dateOf(part?.date, today, `${path}/deliveries/${index}/date`, issues) }))
         if (checked.every((part) => part.quantity && part.date)) {
@@ -335,7 +338,7 @@ export function planAnswer(lines: readonly AskedLine[], input: ConfirmInput, tod
 
   let answered: AnsweredLine[] = []
   if (input.mode === 'ALL_AS_ASKED') {
-    if (input.lines && input.lines.length > 0) issues.push({ path: 'body/lines', ...inWords('"Confirm all as asked" takes no lines: answer line by line instead.', '«Confermo tutto come chiesto» vale per tutte le righe: oppure rispondete riga per riga.') })
+    if (input.lines && input.lines.length > 0) issues.push({ path: 'body/lines', ...inWords('"Confirm all as asked" takes no lines: answer line by line instead.', '«Conferma tutto come richiesto» vale per tutte le righe: per cambiarne una rispondete riga per riga.') })
     answered = lines.map((line) => answerLine(line, { lineId: line.id, answer: 'AS_ASKED' }, today, 'body', issues)!)
   } else if (input.mode === 'BY_LINE') {
     const given = input.lines ?? []
@@ -344,8 +347,8 @@ export function planAnswer(lines: readonly AskedLine[], input: ConfirmInput, tod
     given.forEach((entry, index) => {
       const path = `body/lines/${index}`
       const asked = byId.get(entry?.lineId)
-      if (!asked) issues.push({ path: `${path}/lineId`, ...inWords('Not a line of this order.', 'Questa riga non è di questo ordine.') })
-      else if (seen.has(asked.id)) issues.push({ path: `${path}/lineId`, ...inWords(`Line ${asked.seq} is answered twice.`, `La riga ${asked.seq} ha due risposte: lasciatene una.`) })
+      if (!asked) issues.push({ path: `${path}/lineId`, ...inWords('Not a line of this order.', 'Non è una riga di questo ordine.') })
+      else if (seen.has(asked.id)) issues.push({ path: `${path}/lineId`, ...inWords(`Line ${asked.seq} is answered twice.`, `La riga ${asked.seq} ha due risposte.`) })
       else {
         seen.add(asked.id)
         const line = answerLine(asked, entry, today, path, issues)
@@ -354,7 +357,7 @@ export function planAnswer(lines: readonly AskedLine[], input: ConfirmInput, tod
     })
     for (const line of lines) if (!seen.has(line.id)) issues.push({ path: 'body/lines', ...inWords(`Answer line ${line.seq} too.`, `Rispondete anche alla riga ${line.seq}.`) })
   } else {
-    issues.push({ path: 'body/mode', ...inWords(`Expected one of ${ANSWER_MODES.join(', ')}.`, 'Scegliete una delle risposte.') })
+    issues.push({ path: 'body/mode', ...inWords(`Expected one of ${ANSWER_MODES.join(', ')}.`, 'Scegliete come rispondere: tutto come richiesto, o riga per riga.') })
   }
   if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues, 'La risposta non è completa.')
 

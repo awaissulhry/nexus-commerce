@@ -1,4 +1,3 @@
-import { saidAlways } from '../../core/errors'
 import type { LinkState } from '../../links/purposes'
 
 /**
@@ -27,7 +26,7 @@ export type RenewRefusal = (typeof RENEW_REFUSALS)[number]
 export const RENEW_COALESCE_MS = 10 * 60 * 1000
 
 /** The one answer of "ask for a new link", whatever the token. */
-export const RENEW_ANSWER = saidAlways('Thank you. If this order still waits for your answer, a new link is on its way to the address the old one was sent to. Otherwise, reply to our e-mail.', 'Grazie. Se questo ordine aspetta ancora la vostra risposta, un link nuovo è in arrivo all’indirizzo di prima. Se no, rispondete alla nostra e-mail.')
+export const RENEW_ANSWER = 'Thank you. If this order still waits for your answer, a new link is on its way to the address the old one was sent to. Otherwise, reply to our e-mail.'
 
 export interface RenewFacts {
   readonly purpose: string

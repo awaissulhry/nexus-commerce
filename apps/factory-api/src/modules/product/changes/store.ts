@@ -159,7 +159,7 @@ export async function requestRowsOf(db: Reader, rows: readonly RequestData[]): P
 export async function readRequestFor(caller: CommandCaller, changeRequestId: string, permission: Permission = PRODUCT_CHANGES_VIEW): Promise<{ context: OfficeContext; row: RequestData }> {
   const context = officeOf(caller)
   const row = isUuid(changeRequestId) ? await caller.withClient((client) => client.changeRequest.findUnique({ where: { id: changeRequestId, AND: [requestWall(actorOf(context), PRODUCT_CHANGES_VIEW)] }, select: REQUEST_COLUMNS })) : null
-  if (!row || !may(context, PRODUCT_CHANGES_VIEW, row.companyId)) throw new NotFoundError('Change request not found.', 'La richiesta di modifica non si trova.') // B-PR-10: and the wall
+  if (!row || !may(context, PRODUCT_CHANGES_VIEW, row.companyId)) throw new NotFoundError('Change request not found.') // B-PR-10: and the wall
   assertMay(context, permission, row.companyId)
   return { context, row }
 }

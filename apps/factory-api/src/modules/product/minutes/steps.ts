@@ -23,9 +23,10 @@ import { PRODUCT_ROUTING_MANAGE } from '@nexus/factory-domain/product/routing/pe
 import { decimalText, roundTo } from '@nexus/factory-domain/product/units/units'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { ownDay } from '../../../core/today'
 import { findRevision, STYLE_COLUMNS, type BomStyleRow, type RevisionRow } from '../bom/store'
 import { assertMayWrite, lockDraft, readRevisionFor } from '../routing/store'
-import { contextOf, MINUTES_OPERATION_COLUMNS, readVersionsOf, smvOnDay, storedMinutesOf, todayOf, type VersionRecord } from './store'
+import { contextOf, MINUTES_OPERATION_COLUMNS, readVersionsOf, smvOnDay, storedMinutesOf, type VersionRecord } from './store'
 import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
@@ -161,7 +162,7 @@ async function routingTimesOf(client: FactoryClient | CommandTx, style: BomStyle
 /** GET /product/styles/:styleId/revisions/:revisionId/routing/times */
 export async function getRoutingTimes(caller: CommandCaller, styleId: string, revisionId: string, query: RoutingTimesQuery): Promise<RoutingTimesView> {
   const { style, revision } = await readRevisionFor(caller, styleId, revisionId)
-  return caller.withClient((client) => routingTimesOf(client, style, revision, query, todayOf(serverClock.now())))
+  return caller.withClient(async (client) => routingTimesOf(client, style, revision, query, await ownDay(client, style.companyId, serverClock.now())))
 }
 
 async function routingTimesInTx(tx: CommandTx, styleId: string, revisionId: string, today: BusinessDate): Promise<RoutingTimesView> {
@@ -233,7 +234,7 @@ export async function setStepMinutes(caller: CommandCaller, styleId: string, rev
 
   const { result } = await command(caller, { name: 'product.routing.setStepMinutes', idempotencyKey, input: { styleId, revisionId, stepId, ...body } }, async (tools: CommandTools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
+    const today = await ownDay(tx, style.companyId, now)
     const draft = await lockDraft(tools, styleId, revisionId, body.version)
     const step = isUuid(stepId) ? await tx.routingOperation.findUnique({ where: { id: stepId }, select: STEP_TIME_COLUMNS }) : null
     if (!step || step.revisionId !== revisionId) throw new NotFoundError('Routing step not found.', 'La fase del ciclo non si trova.')

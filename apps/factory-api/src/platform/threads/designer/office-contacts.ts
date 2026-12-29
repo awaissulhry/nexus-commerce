@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -52,11 +52,11 @@ export async function orderPlaceOf(client: Client, recordType: OrderType, record
 /** The customer this person may open contacts with, by its id or by one of its orders; else not found. */
 async function placeOf(client: FactoryClient, actor: Actor, query: { readonly partyId?: string | undefined; readonly recordType?: OrderType | undefined; readonly recordId?: string | undefined }) {
   const order = query.recordType && query.recordId ? await orderPlaceOf(client, query.recordType, query.recordId) : null
-  if (query.recordId && (!order || (query.partyId && order.partyId !== query.partyId))) throw new NotFoundError('Order not found.')
+  if (query.recordId && (!order || (query.partyId && order.partyId !== query.partyId))) throw new NotFoundError('Order not found.', 'L’ordine non si trova.')
   const partyId = order?.partyId ?? query.partyId
-  if (!partyId) throw new ValidationError('Name a customer or an order.', [{ path: 'querystring/partyId', message: 'Name a customer or an order.' }])
+  if (!partyId) throw new ValidationError('Name a customer or an order.', [{ path: 'querystring/partyId', ...inWords('Name a customer or an order.', 'Serve un cliente o un ordine.') }])
   const party = await client.party.findFirst({ where: { id: partyId, roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true } })
-  if (!party || !mayContact(actor, { companyId: order?.companyId ?? party.companyId, partyId: party.id })) throw new NotFoundError('Customer not found.')
+  if (!party || !mayContact(actor, { companyId: order?.companyId ?? party.companyId, partyId: party.id })) throw new NotFoundError('Customer not found.', 'Il cliente non si trova.')
   return { party: { id: party.id, code: party.code, name: party.tradeName ?? party.legalName }, companyId: order?.companyId ?? party.companyId, order: order && query.recordType && query.recordId ? { type: query.recordType, id: query.recordId } : null }
 }
 
@@ -218,11 +218,11 @@ export async function setContact(caller: CommandCaller, body: SetContactInput, i
   const { context, actor } = officeOf(caller)
   const now = serverClock.now()
   const all = body.recordId === undefined
-  if (all !== (body.recordType === undefined)) throw new ValidationError('Name the order.', [{ path: 'body/recordId', message: 'Name the order, or none for all of them.' }])
+  if (all !== (body.recordType === undefined)) throw new ValidationError('Name the order.', [{ path: 'body/recordId', ...inWords('Name the order, or none for all of them.', 'Scegli l’ordine, oppure nessuno per tutti.') }], 'Serve l’ordine.')
   // On an order the design is the usual end; for all of them there is no one design.
   const choice = { step: body.step, all, until: body.step === 'NONE' ? ('NO_END' as const) : body.until, untilDay: body.step === 'NONE' ? null : body.untilDay }
   const problems = contactChoiceProblems(choice, DAY_OF(now))
-  if (problems.length > 0) throw new ValidationError('The contact is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The contact is not valid.', problems, 'Il contatto non è giusto.')
   const read = await caller.withClient(async (client) => {
     const place = await placeOf(client, actor, body)
     const user = await client.user.findFirst({ where: { id: body.userId, status: 'ACTIVE', audience: 'OFFICE' }, select: { displayName: true } })

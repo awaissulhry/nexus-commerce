@@ -560,7 +560,7 @@ export async function bumpVersion(tx: CommandTx, model: Versioned, id: string, e
       : model === 'variant'
         ? await tx.variant.findUnique({ where: { id }, select: { version: true } })
         : await tx.size.findUnique({ where: { id }, select: { version: true } })
-  if (!current) throw new NotFoundError(`${TYPE_NAME[model]} not found.`, 'Non si trova: rileggi la pagina.')
+  if (!current) throw new NotFoundError(`${TYPE_NAME[model]} not found.`)
   throw new StaleVersionError(TYPE_NAME[model], id, current.version, expected)
 }
 

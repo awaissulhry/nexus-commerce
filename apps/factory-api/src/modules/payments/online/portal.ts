@@ -259,7 +259,7 @@ export async function portalStatementPdf(request: FastifyRequest, query: Stateme
 
 export async function portalStart(request: FastifyRequest, body: { readonly invoiceId?: string; readonly depositRequestId?: string; readonly method: IntentMethod }): Promise<StartedPayment> {
   const session = portalSessionOf(request)
-  if (session.preview) throw new ForbiddenError('A preview of the portal does not pay.')
+  if (session.preview) throw new ForbiddenError('A preview of the portal does not pay.', 'Questa è solo un’anteprima del portale: qui non si paga.')
   if (!mayPay(request, session)) throw new ForbiddenError()
   const target: IntentTarget = body.invoiceId ? 'INVOICE' : 'DEPOSIT_REQUEST'
   const origin: PayerOrigin = { tenantId: session.tenantId, partyId: session.partyId, companyId: session.company.id, linkId: null, personId: session.userId, locale: localeOf(session) }
@@ -270,8 +270,8 @@ export async function portalIntent(request: FastifyRequest, intentId: string) {
   const session = portalSessionOf(request)
   // The party's own intents only: the partner role's row-level security reads them, never another party's.
   const own = await request.withClient((client: Reader) => client.paymentIntent.findUnique({ where: { id: intentId }, select: { id: true, companyId: true } }))
-  if (!own || own.companyId !== session.company.id) throw new NotFoundError('Payment not found.')
+  if (!own || own.companyId !== session.company.id) throw new NotFoundError('Payment not found.', 'Il pagamento non si trova.')
   const row = await systemCallerOf(request)(session.tenantId).withClient((db) => readIntent(db, intentId))
-  if (!row || row.partyId !== session.partyId) throw new NotFoundError('Payment not found.')
+  if (!row || row.partyId !== session.partyId) throw new NotFoundError('Payment not found.', 'Il pagamento non si trova.')
   return { intent: intentView(row, localeOf(session)) }
 }

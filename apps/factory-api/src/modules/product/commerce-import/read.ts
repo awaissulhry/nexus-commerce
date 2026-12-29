@@ -32,7 +32,7 @@ export async function startedStyles(caller: CommandCaller, jobId: string): Promi
   return caller.withClient(async (client) => {
     const job = await client.importJob.findUnique({ where: { id: jobId }, select: { id: true, importerKey: true, status: true, companyId: true, applyRequestedAt: true } })
     const scope = { companyId: job?.companyId ?? null }
-    if (!job || job.importerKey !== COMMERCE_IMPORTER_KEY || !can(actor, 'imports.view', scope) || !can(actor, PRODUCT_STYLES_VIEW, scope)) throw new NotFoundError('Import not found.', 'L’importazione non si trova.')
+    if (!job || job.importerKey !== COMMERCE_IMPORTER_KEY || !can(actor, 'imports.view', scope) || !can(actor, PRODUCT_STYLES_VIEW, scope)) throw new NotFoundError('Import not found.')
     const records = (await client.importRow.findMany({ where: { jobId, outcome: 'APPLIED', recordId: { not: null } }, select: { recordId: true } })).map((row) => row.recordId!)
     if (records.length === 0) return { jobId, status: job.status, styles: [], hidden: 0 }
     const variants = await client.variant.findMany({ where: { id: { in: records } }, select: { styleId: true } })

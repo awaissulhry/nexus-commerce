@@ -161,7 +161,7 @@ const pointData = (point: TemplatePointBody, seq: number) => ({
 /** POST /product/measurement-templates */
 export async function createTemplate(caller: CommandCaller, body: NewTemplateBody, idempotencyKey?: string) {
   const context = contextOf(caller)
-  if (body.companyId !== null && !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+  if (body.companyId !== null && !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.')
   assertMayWrite(context, PRODUCT_STYLES_MANAGE, body.companyId, NOUN)
   const problems = [...pointProblems(body.points), ...(await caller.withClient((db) => libraryProblems(db, body.points)))]
   if (problems.length > 0) throw invalid(problems, NOUN)

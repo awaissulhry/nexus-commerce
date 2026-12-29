@@ -280,7 +280,7 @@ export async function lockSupplier(tx: CommandTx, partyId: string): Promise<{ re
   const rows = await tx.$queryRaw<{ status: string; companyId: string | null; code: string; legalName: string }[]>`
     SELECT "status"::text AS "status", "companyId"::text AS "companyId", "code", "legalName" FROM "Party" WHERE "id" = ${partyId}::uuid FOR UPDATE`
   const row = rows[0]
-  if (!row) throw new NotFoundError('Party not found.')
+  if (!row) throw new NotFoundError('Party not found.', 'L’azienda non si trova.')
   return row
 }
 

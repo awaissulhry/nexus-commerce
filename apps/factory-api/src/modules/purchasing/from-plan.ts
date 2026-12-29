@@ -256,7 +256,7 @@ export async function draftFromPlan(caller: CommandCaller, body: DraftFromPlanIn
     const rawOf = new Map(raws.map((raw) => [raw.row.id, raw]))
     for (const line of body.lines) {
       const raw = rawOf.get(line.id)
-      if (!raw) throw new NotFoundError('Requirement not found.', 'Il fabbisogno non si trova.')
+      if (!raw) throw new NotFoundError('Requirement not found.')
       if (raw.row.action !== 'BUY') throw new ConflictError('A part we make is not bought: it has no purchase line.', 'Una parte che facciamo noi non si compra: non ha una riga d’acquisto.')
       if (!raw.row.suggestedQuantity.gt(0) && raw.row.firmQuantity === null) throw new ConflictError('Nothing is short on this line: there is nothing to buy.', 'In questa riga non manca niente: non c’è niente da comprare.')
       if (!can(actorOf(context), PURCHASING_VIEW, { companyId: raw.run.companyId, siteId: raw.row.siteId })) throw new NotFoundError('Plan line not found.', 'La riga del piano non si trova.')
@@ -306,14 +306,14 @@ export async function undoDraftFromPlan(caller: CommandCaller, body: UndoDraftIn
   const { result } = await command(caller, { name: 'purchasing.undoDraftFromPlan', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const lines = await tx.purchaseOrderLine.findMany({ where: { id: { in: [...body.lines] } }, select: { id: true, purchaseOrderId: true } })
-    if (lines.length !== body.lines.length) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (lines.length !== body.lines.length) throw new NotFoundError('Line not found.')
     const orderIds = [...new Set(lines.map((line) => line.purchaseOrderId))].sort()
     const out: { id: string; number: string; lineCount: number; cancelled: boolean }[] = []
     const reopened: string[] = []
     for (const orderId of orderIds) {
       const order = (await readOrder(tx, orderId))!
       assertMay(context, PURCHASING_MANAGE, order, 'Line')
-      if (!(await orderReached(tx, actorOf(context), order))) throw new NotFoundError('Line not found.', 'La riga non si trova.') // gh-c WS-PU-4
+      if (!(await orderReached(tx, actorOf(context), order))) throw new NotFoundError('Line not found.') // gh-c WS-PU-4
       await lockDraft(tools, order)
       const own = lines.filter((line) => line.purchaseOrderId === orderId).map((line) => line.id)
       const removed = await removeLines(tools, order, own)

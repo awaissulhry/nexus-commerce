@@ -120,7 +120,7 @@ export const announceForWorkshop = (request: FastifyRequest, orderId: string, bo
 /** POST …/workshop/date: the office's answer to the date the workshop proposed. */
 export const decideDate = (request: FastifyRequest, orderId: string, body: { readonly version: number; readonly decision: DateDecision }) =>
   officeAct(request, orderId, PURCHASING_SUBCONTRACT_MANAGE, { name: 'purchasing.subcontract.jobDate', version: body.version, input: body }, (tools, rows, _facts, who) => {
-    if (!who.personId) throw new ForbiddenError('Only an office person answers a proposed date.')
+    if (!who.personId) throw new ForbiddenError('Only an office person answers a proposed date.', 'A una data proposta risponde solo una persona dell’ufficio.')
     return decideDateInCommand(tools, rows, body.decision, who.personId)
   })
 

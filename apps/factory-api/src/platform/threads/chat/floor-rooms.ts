@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { grantsFor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -141,7 +141,7 @@ export async function openFloorRoom(caller: CommandCaller, body: { readonly team
   const context = officeOf(caller)
   const actor = actorOf(context)
   if ((body.teamId === undefined) === (body.siteId === undefined)) {
-    throw new ValidationError('Name a team or a site.', [{ path: 'body', message: 'Send teamId for a team\'s room, or siteId for "Floor · everybody" of a site — one of them.' }])
+    throw new ValidationError('Name a team or a site.', [{ path: 'body', ...inWords('Send teamId for a team\'s room, or siteId for "Floor · everybody" of a site — one of them.', 'Scegli la stanza di una squadra, oppure «Reparto · tutti» di una sede.') }], 'Serve una squadra o una sede.')
   }
   const found = await caller.withClient(async (client) => {
     if (body.teamId !== undefined) {

@@ -46,7 +46,7 @@ export async function reverseOutlook(request: FastifyRequest, requestId: string)
 export async function undoReverse(request: FastifyRequest, requestId: string, body: { readonly version: number }, idempotencyKey?: string) {
   const { row, context } = await reach(request, requestId)
   requireStepUp(officeAuthOf(request.server), request)
-  if (row.version !== body.version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`)
+  if (row.version !== body.version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: va riletta.')
   const { result } = await runCommand(request, { name: 'approvalsOut.undoReverse', idempotencyKey, input: { requestId, ...body } }, (tools) => undoInCommand(tools, requestId, body.version, context.actorId), actSettings(request, 'AT_ONCE'))
   return { ...(await viewAfterOverride(request, requestId)), told: result.told }
 }
@@ -61,7 +61,7 @@ async function undoInCommand(tools: CommandTools, requestId: string, version: nu
     where: { id: current.id, reversedAt, version: current.version },
     data: { reversedAt: null, reversedById: null, reverseReason: null, version: current.version + 1, updatedAt: now },
   })
-  if (count !== 1) throw new InvalidStateError('This request changed meanwhile: read it again.')
+  if (count !== 1) throw new InvalidStateError('This request changed meanwhile: read it again.', 'Questa richiesta è cambiata nel frattempo: va riletta.')
 
   // They are told that it was taken back when the time for this Undo is over (./tell-reversal.ts): before that there is nothing to say.
   const heard = await wasTold(tx, current.id, reversedAt)

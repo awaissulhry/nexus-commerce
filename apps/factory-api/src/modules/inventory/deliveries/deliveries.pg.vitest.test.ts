@@ -21,7 +21,10 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
 import { systemContext } from '../../../platform/outbox/system'
+import { readPurchases } from '../../planning/store'
 import { goodsFacts } from '../../payables/matching'
+import { planInvoice, planReceipt } from '../../costing/ppv/post'
+import { valueGoodsOf } from '../../purchasing/price-after/value'
 import { deliveryTells } from './tell'
 
 /**
@@ -128,6 +131,13 @@ async function makeOrder(lines: readonly LineSpec[], days = 0): Promise<{ id: st
   await admin(`UPDATE "PurchaseOrder" SET status = 'SENT', "sentAt" = now(), "sentById" = $2, "netAmount" = $3, version = 2 WHERE id = $1`, [id, A.actor, lines.reduce((sum, line) => sum + Number(line.quantity) * 200, 0)])
   await admin(`UPDATE "PurchaseOrder" SET status = 'CONFIRMED', "confirmedAt" = now(), "confirmedVia" = 'OFFICE', version = 3 WHERE id = $1`, [id])
   return { id, number, lines: lineIds }
+}
+/** What only a database owner may do, in this throwaway one: the triggers off. */
+async function bare(sql: string, values: unknown[]): Promise<void> {
+  await admin('BEGIN')
+  await admin('SET LOCAL session_replication_role = replica')
+  await admin(sql, values)
+  await admin('COMMIT')
 }
 const statusOf = async (id: string) => (await admin<{ status: string }>(`SELECT status::text AS status FROM "PurchaseOrder" WHERE id = $1`, [id]))[0]!.status
 const windowOf = (order: { id: string }, session = 'warehouse') => ok(session, 'GET', `/inventory/deliveries/window?purchaseOrderId=${order.id}`)
@@ -436,6 +446,53 @@ describe('leather', () => {
     expect(facts!.facts).toMatchObject({ orderUom: 'HIDE', orderedQuantity: '20.0000', received: '20.0000' })
     // It counts in stock with what was measured.
     expect(await admin(`SELECT sum("baseQuantity")::float8::text AS area, sum("hideCount")::int AS hides FROM "GoodsReceiptLine" WHERE "purchaseOrderLineId" = $1`, [order.lines[0]])).toEqual([{ area: '992', hides: 20 }])
+  })
+
+  it('beside another line that is still open: the plan counts on no more of it, the page of the order says it is complete, and no tolerance of area swallows a hide', async () => {
+    const order = await makeOrder([{ ...leather('20', 20), uom: 'HIDE', base: '1000' }, zips('5')])
+    // Five percent of its area: that is for the size of hides, never for one that did not come.
+    await bare(`UPDATE "PurchaseOrderLine" SET "areaTolerancePct" = 5 WHERE id = $1`, [order.lines[0]])
+    const lineOnly = (area: string, hides: number) => press(order, { lines: [{ purchaseOrderLineId: order.lines[0], sum: { area, hides } }] })
+    const plan = () => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => (await readPurchases(client, A.siteA1, [A.leather])).filter((row) => row.purchaseOrderId === order.id).map((row) => row.openQuantity))
+    expect(await lineOnly('950', 19)).toMatchObject({ missing: [{ quantity: '1.0000', uom: 'HIDE' }] })
+    expect(await plan()).toEqual(['50.0000'])
+    expect(await lineOnly('42', 1)).toMatchObject({ missing: [] })
+    expect(await plan()).toEqual(['0.0000'])
+    expect(await statusOf(order.id)).toBe('PARTLY_RECEIVED')
+    const page = (await ok('buyer', 'GET', `/purchasing/orders/${order.id}`)).order.lines as Json[]
+    expect(page.find((line) => line.id === order.lines[0])).toMatchObject({ receivedBaseQuantity: '992.0000', expectedBaseQuantity: '992.0000' })
+    const depth = (await ok('buyer', 'GET', `/purchasing/orders/${order.id}/depth`)).depth.lines as Json[]
+    expect(depth.find((line) => line.id === order.lines[0])!.tolerance).toMatchObject({ source: 'NONE' })
+  })
+
+  it('an order that counts hides: the stock holds what is paid for the hides that came, delivery by delivery; the worker and the price difference say the same, and the bill leaves nothing', async () => {
+    // Twenty hides at 2.00, thought to be 1,000 ft²; they measure 930.
+    const order = await makeOrder([{ ...leather('20', 20), uom: 'HIDE', base: '1000' }])
+    const came = async (area: string, hides: number) => (await press(order, { lines: [{ purchaseOrderLineId: order.lines[0], sum: { area, hides } }] })).receipt.id as string
+    const receipts = [await came('500', 12), await came('430', 8)]
+    const worth = () =>
+      admin(
+        `SELECT sum(v."valueAmount")::int AS cents, count(*)::int AS hides, count(DISTINCT v."unitCost")::int AS costs, max(v.method::text) AS method FROM "StockValuation" v JOIN "StockMove" m ON m.id = v."moveId" JOIN "GoodsReceiptLine" l ON l.id = m."receiptLineId" WHERE l."receiptId" = ANY($1::uuid[]) GROUP BY l."receiptId" ORDER BY cents DESC`,
+        [receipts],
+      )
+    const paid = [
+      { cents: 2400, hides: 12, costs: 1, method: 'PURCHASE_PRICE' },
+      { cents: 1600, hides: 8, costs: 1, method: 'PURCHASE_PRICE' },
+    ]
+    expect(await worth()).toEqual(paid)
+    // Taken in at the door, where nobody sees a price, the worker gives the worth after: the same.
+    await bare(`DELETE FROM "StockValuation" WHERE "moveId" IN (SELECT m.id FROM "StockMove" m JOIN "GoodsReceiptLine" l ON l.id = m."receiptLineId" WHERE l."receiptId" = ANY($1::uuid[]))`, [receipts])
+    expect(await valueGoodsOf(system(), order.id, newId(), true)).toBe(20)
+    expect(await worth()).toEqual(paid)
+    // Against the usual cost: at the receipt, and at the bill for all twenty.
+    await bare(`INSERT INTO "StandardCost" (id, "tenantId", "companyId", "itemId", "validFrom", source, "unitCost", currency, status, "createdAt", "updatedAt") SELECT $1, $2, $3, $4, '2020-01-01', 'MANUAL', 0.04, 'EUR', 'FROZEN', now(), now()`, [newId(), A.tenant, A.companyA, A.leather])
+    const invoiceId = newId()
+    await bare(`INSERT INTO "SupplierInvoice" (id, "tenantId", "companyId", "partyId", source, number, "issueDate", "receivedOn", status, kind, currency, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 'MANUAL', $5, now(), now(), 'APPROVED', 'INVOICE', 'EUR', now(), now())`, [invoiceId, A.tenant, A.companyA, A.supplier, `SEED-${invoiceId.slice(-6)}`])
+    await bare(`INSERT INTO "SupplierInvoiceLine" (id, "tenantId", "partyId", "invoiceId", seq, kind, description, quantity, "netAmount", "vatRatePct", "purchaseOrderLineId", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 1, 'GOODS', 'Made up', 20, 4000, 22, $5, now(), now())`, [newId(), A.tenant, A.supplier, invoiceId, order.lines[0]])
+    const plans = await system().withClient(async (client) => ({ first: await planReceipt(client, receipts[0]!), second: await planReceipt(client, receipts[1]!), bill: await planInvoice(client, invoiceId) }))
+    const said = (plan: Json | null) => plan!.drafts.map((draft: Json) => [draft.quantity, draft.paidUnitCost, draft.differenceAmount])
+    expect([said(plans.first), said(plans.second), said(plans.bill)]).toEqual([[['500.0000', '0.048000', 400]], [['430.0000', '0.037209', -120]], [['930.0000', '0.043011', 280]]])
+    await bare(`DELETE FROM "StandardCost" WHERE "itemId" = $1 AND "validFrom" = '2020-01-01'`, [A.leather])
   })
 
   it('only the sum: as many hides as came, together exactly the sum, each saying it was not measured', async () => {

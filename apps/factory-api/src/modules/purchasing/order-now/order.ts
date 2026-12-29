@@ -203,7 +203,7 @@ export async function orderNow(caller: CommandCaller, body: OrderNowBody, idempo
     const today = await companyDay(tx, body.companyId, tools.now)
     if (body.needDate < today) throw new ValidationError('The day it is needed is past: pick today or later.', [{ path: 'body/needDate', ...inWords('Today or later.', 'Oggi o un giorno dopo.') }], 'Il giorno in cui serve è passato: scegli oggi o un giorno dopo.')
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: SITE_COLUMNS })
-    if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.', 'La sede non si trova.')
+    if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.')
     if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.', 'La sede è archiviata: lì non si consegna niente.')
     const wrongContact = await contactProblems(tools, body.supplierId, body.contactId)
     if (wrongContact.length > 0) throw new ValidationError(wrongContact[0]!.message, wrongContact)

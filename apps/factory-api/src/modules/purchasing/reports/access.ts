@@ -62,14 +62,14 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
   if (companyId) {
     if (!can(actor, PURCHASING_REPORTS_VIEW, { companyId })) throw new ForbiddenError('Purchasing reports of this company are not in your role.', 'Il tuo ruolo non vede i rapporti degli acquisti di questa società.')
     const row = await db.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, legalName: true, tradeName: true, currency: true } })
-    if (!row) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+    if (!row) throw new NotFoundError('Company not found.')
     company = companyRef(row)
     companyCurrency = row.currency
   }
   let site: Ref | null = null
   if (query.siteId) {
     const row = isUuid(query.siteId) ? await db.site.findUnique({ where: { id: query.siteId }, select: { id: true, code: true, name: true, companyId: true } }) : null
-    if (!row || (companyId && row.companyId !== companyId)) throw new NotFoundError('Site not found.', 'La sede non si trova.')
+    if (!row || (companyId && row.companyId !== companyId)) throw new NotFoundError('Site not found.')
     if (!can(actor, PURCHASING_REPORTS_VIEW, { companyId: row.companyId, siteId: row.id })) throw new ForbiddenError('Purchasing reports of this site are not in your role.', 'Il tuo ruolo non vede i rapporti degli acquisti di questa sede.')
     site = { id: row.id, code: row.code, name: row.name }
   }

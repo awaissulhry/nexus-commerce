@@ -1,4 +1,4 @@
-import { said, inWords, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { MAX_TEXT, supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { acceptedConfirmationOf, decisionProblem, proposalAcceptedMail, proposedLineOf, type StoredProposalLine } from '@nexus/factory-domain/purchasing/confirm/proposal'
@@ -115,7 +115,7 @@ export async function acceptProposal(caller: CommandCaller, orderId: string, bod
     if (substituteProblem) throw new InvalidStateError(substituteProblem)
     const accepted = lines.map((line) => {
       const proposed = proposedLineOf(line)
-      if (!proposed) throw new InvalidStateError(`Line ${line.seq} holds no proposal: refuse the proposal and send a new link.`, `La riga ${line.seq} non ha una proposta: rifiuta la proposta e manda un link nuovo.`)
+      if (!proposed) throw new InvalidStateError(`Line ${line.seq} holds no proposal: refuse the proposal and send a new link.`, `La riga ${line.seq} non ha una proposta: rifiuta la proposta e manda un nuovo link.`)
       return { line, proposed, confirmation: acceptedConfirmationOf(proposed) }
     })
     for (const { line, confirmation } of accepted) {
@@ -213,6 +213,6 @@ export async function refuseProposal(caller: CommandCaller, orderId: string, bod
     tools.emit({ type: 'purchase_order.proposal_refused', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { purchaseOrderId: current.id, number: current.number, partyId: current.partyId } })
     // owr-ov-fmig (BLOCKS F14): goods received while the proposal waited — the order's progress again (its confirm request closes).
     await refreshReceiptProgress(tools, current.id)
-    return { ...(await detailInCommand(tools, current.id)), next: said('Nothing is confirmed. Send the supplier a new link with your words, or cancel the order: the supplier is told either way.', 'Non è confermato niente. Manda al fornitore un link nuovo con due parole, o annulla l’ordine: il fornitore lo saprà in ogni caso.') }
+    return { ...(await detailInCommand(tools, current.id)), next: 'Nothing is confirmed. Send the supplier a new link with your words, or cancel the order: the supplier is told either way.' }
   })
 }

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * A partner person's e-mail settings (B-W2b-167; COL-063, PLT-148; SAL-056 is its DUP; design portal.frame E-mail settings,
@@ -86,13 +86,13 @@ export interface SettingsChange {
 /** What is wrong with a change: a transactional topic set to anything but as it happens, a topic named twice, nothing asked. */
 export function changeProblems(change: SettingsChange): Issue[] {
   const problems: Issue[] = []
-  if ((change.topics?.length ?? 0) === 0 && change.nonEssential === undefined) problems.push({ path: 'body', message: 'Name the topics to change, or one frequency for all non-essential mail.' })
+  if ((change.topics?.length ?? 0) === 0 && change.nonEssential === undefined) problems.push({ path: 'body', ...inWords('Name the topics to change, or one frequency for all non-essential mail.', 'Scegliete gli argomenti da cambiare, oppure una sola frequenza per tutte le e-mail non essenziali.') })
   const seen = new Set<string>()
   for (const [index, entry] of (change.topics ?? []).entries()) {
-    if (seen.has(entry.topic)) problems.push({ path: `body/topics/${index}/topic`, message: 'Each topic once.' })
+    if (seen.has(entry.topic)) problems.push({ path: `body/topics/${index}/topic`, ...inWords('Each topic once.', 'Ogni argomento una volta sola.') })
     seen.add(entry.topic)
     if (isTransactional(entry.topic) && entry.frequency !== TRANSACTIONAL_FREQUENCY) {
-      problems.push({ path: `body/topics/${index}/frequency`, message: `Order, delivery and invoice mail is always sent as it happens: ${LOCKED_REASON.en.toLowerCase()}` })
+      problems.push({ path: `body/topics/${index}/frequency`, ...inWords(`Order, delivery and invoice mail is always sent as it happens: ${LOCKED_REASON.en.toLowerCase()}`, 'Le e-mail su ordini, consegne e fatture partono sempre subito: servono per gestire i vostri ordini.') })
     }
   }
   return problems

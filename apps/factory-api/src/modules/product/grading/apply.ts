@@ -24,7 +24,7 @@ import { readScaleSizes, readSteps, RULE_COLUMNS, type RuleRowData } from './sto
 
 async function ruleFor(client: CommandTx | Parameters<Parameters<CommandCaller['withClient']>[0]>[0], caller: CommandCaller, ruleId: string, scaleId: string): Promise<RuleRowData> {
   const rule = isUuid(ruleId) ? await client.gradeRule.findUnique({ where: { id: ruleId }, select: RULE_COLUMNS }) : null
-  if (!rule || !can(actorOf(contextOf(caller)), PRODUCT_STYLES_VIEW, { companyId: rule.companyId })) throw new NotFoundError('Grade rule not found.', 'La regola di sviluppo non si trova.')
+  if (!rule || !can(actorOf(contextOf(caller)), PRODUCT_STYLES_VIEW, { companyId: rule.companyId })) throw new NotFoundError('Grade rule not found.')
   if (rule.sizeScaleId !== scaleId) throw new ConflictError(`Grade rule ${rule.code} is of another size scale than the style's: it does not grade this spec.`, `La regola ${rule.code} è di un’altra scala taglie: per questo modello non vale.`)
   if (rule.status !== 'ACTIVE') throw new InvalidStateError(`Grade rule ${rule.code} is archived: restore it to grade with it.`, `La regola ${rule.code} è archiviata: ripristinala per usarla.`)
   return rule

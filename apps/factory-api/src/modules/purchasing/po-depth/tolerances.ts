@@ -89,7 +89,7 @@ const visible = (context: OfficeContext, row: Pick<Row, 'companyId' | 'supplierI
 
 export async function listTolerances(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly supplierId?: string | undefined; readonly itemId?: string | undefined; readonly status?: 'ACTIVE' | 'ARCHIVED' | undefined }) {
   const context = officeContextOf(caller)
-  if (query.companyId && !can(actorOf(context), PURCHASING_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+  if (query.companyId && !can(actorOf(context), PURCHASING_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.')
   const where: Prisma.DeliveryToleranceWhereInput = {
     ...(query.companyId ? { OR: [{ companyId: null }, { companyId: query.companyId }] } : {}),
     ...(query.supplierId ? { supplierId: query.supplierId } : {}),
@@ -122,7 +122,7 @@ async function assertOnlyOne(tx: Reader, scope: { readonly companyId: string | n
 /** The scope's parts exist and fit: the company, a supplier, a material (never a finished garment). */
 async function assertScope(tools: CommandTools, body: Pick<ToleranceBody, 'companyId' | 'supplierId' | 'itemId'>): Promise<void> {
   const { tx } = tools
-  if (body.companyId !== null && !(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+  if (body.companyId !== null && !(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
   if (body.supplierId !== null) {
     const party = await tx.party.findUnique({ where: { id: body.supplierId }, select: { legalName: true, roles: true } })
     if (!party) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
@@ -137,7 +137,7 @@ async function assertScope(tools: CommandTools, body: Pick<ToleranceBody, 'compa
 
 export async function createTolerance(caller: CommandCaller, body: ToleranceBody, idempotencyKey?: string): Promise<{ tolerance: ToleranceView }> {
   const context = officeContextOf(caller)
-  if (body.companyId !== null && !can(actorOf(context), PURCHASING_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+  if (body.companyId !== null && !can(actorOf(context), PURCHASING_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.')
   // gh-c WS-PU-11: a rule for a supplier the person does not reach names it: not found, as an unknown supplier.
   if (body.supplierId !== null && !can(actorOf(context), PURCHASING_TOLERANCES_MANAGE, { ...(body.companyId ? { companyId: body.companyId } : {}), partyId: body.supplierId })) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
   if (!mayAt(context, PURCHASING_TOLERANCES_MANAGE, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'A tolerance of every company is kept only by a role over every company.' : 'Keeping delivery tolerances needs the right to keep delivery tolerances.', body.companyId === null ? 'Una tolleranza di tutte le società la tiene solo chi lavora per tutte.' : 'Per tenere le tolleranze di consegna ti serve quel diritto.')

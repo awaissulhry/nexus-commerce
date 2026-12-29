@@ -109,7 +109,7 @@ async function companyFor(caller: CommandCaller, companyId: string | null): Prom
   if (companyId === null) return
   const context = contextOf(caller)
   const company = await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } }))
-  if (!company || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+  if (!company || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId })) throw new NotFoundError('Company not found.')
 }
 
 /** GET /product/settings[?companyId] */

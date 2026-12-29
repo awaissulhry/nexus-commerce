@@ -26,7 +26,8 @@
     "openBasket": "Open the basket {code}",
     "mine": "Your basket",
     "goOn": "Go on",
-    "nothingElse": "No other basket here now"
+    "nothingElse": "No other basket here now",
+    "recordsNothing": "On this phone you can read and call for help. To record work, use the tablet at the station."
   },
   "item": {
     "CHANGED_DESIGN": "The design changed",
@@ -35,6 +36,10 @@
     "HANDOVER": "Handover note",
     "PROBLEM": "Problem",
     "ASK": "Ask"
+  },
+  "itemHere": {
+    "ANSWER": "An answer came",
+    "SOLVED": "A problem here is solved"
   },
   "state": {
     "WAITING": "Waiting",
@@ -478,6 +483,7 @@
     "NOT_QUALIFIED": "You are not set up for this step yet. Ask your team leader.",
     "MACHINE_UNSAFE": "The machine here is marked do not use. Ask your team leader.",
     "NO_STATION": "Pick your department first.",
+    "DEVICE_NO_STATION": "Work cannot be recorded on this device yet. Use the tablet at the station, or tell the office.",
     "ACCESS_ASKED": "Someone of your department asked for this basket already. The team leader answers that ask first.",
     "stay": {
       "NOT_ON_ROUTE": "This step is not on the basket’s route.",

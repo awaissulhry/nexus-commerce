@@ -109,7 +109,7 @@ export const PRICES_WORDS = Object.freeze({
   draftReadsOnly: { en: 'Your price on a draft is typed by a colleague who orders for you.', it: 'Il vostro prezzo su una bozza lo indica un collega che ordina per voi.' },
   closed: PORTAL_PRICE_WORDS.closed,
   readsOnly: PORTAL_PRICE_WORDS.readsOnly,
-  noOrder: { en: 'Order not found.', it: 'Ordine non trovato.' },
+  noOrder: { en: 'Order not found.', it: 'L’ordine non si trova.' },
 } as const)
 
 const CLOSED: ReadonlySet<string> = new Set(['CLOSED', 'CANCELLED'])

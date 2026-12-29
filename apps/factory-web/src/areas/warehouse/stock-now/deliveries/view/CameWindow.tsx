@@ -16,6 +16,7 @@ import { useStockWords } from '../../words'
 import { cannotGo } from '../photos'
 import { PhotoPick } from './PhotoPick'
 import { useDoubt } from '../../../../../lib/use-doubt'
+import { Doubt } from '../../../../../lib/doubt/Doubt'
 import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 import '../../../../purchasing/buying/buying-now.css'
 import '../../stock-now.css'
@@ -159,6 +160,7 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                   ) : (
                     <Input size="sm" inputMode="decimal" className="fw-sn-number" aria-label={t('came.howManyOf', { thing })} aria-invalid={state.came === null} value={own.came} onChange={(event) => actions.onLine(own.id, { came: event.target.value })} />
                   )}
+                  {leather ? null : <Doubt text={own.came} />}
                 </td>
                 <td className="fw-bn-end">
                   {state.missing ? <Tag tone="warning">{t('came.missing', { quantity: quantity(state.missing, locale), uom: wordFor(quantity(state.missing, locale), t(`uom.${state.missingUom}`)) })}</Tag> : null}
@@ -282,6 +284,7 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
                 <Button size="sm" variant="quiet" aria-label={t('leather.remove', { number: index + 1 })} onClick={() => actions.onLine(own.id, { hides: own.hides.filter((entry) => entry.key !== hide.key) })}>
                   <X size={14} aria-hidden />
                 </Button>
+                <Doubt text={hide.area} />
               </li>
             ))}
           </ul>

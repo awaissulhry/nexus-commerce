@@ -354,7 +354,7 @@ describe('many drafts at once (owb- po2.1)', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     const answer = await ok(browsers.buyer, 'POST', '/portal/order-requests/bulk-delete', { items: [{ id: mine.request.id, version: mine.request.version }, { id: theirs.request.id, version: theirs.request.version }] })
     expect(answer.results).toEqual([
       { id: mine.request.id, ok: true, words: null },
-      { id: theirs.request.id, ok: false, words: { en: 'Order not found.', it: 'Ordine non trovato.' } },
+      { id: theirs.request.id, ok: false, words: { en: 'Order not found.', it: 'L’ordine non si trova.' } },
     ])
     expect(JSON.stringify(answer)).not.toContain('Made-up bulk theirs')
     expect((await one('SELECT count(*)::int AS n FROM "PortalOrderRequest" WHERE id = $1', [theirs.request.id])).n).toBe(1)

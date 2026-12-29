@@ -32,7 +32,7 @@ const deliveriesAudit = (rows: readonly { readonly seq: number; readonly quantit
 /** The order's live line, or a 404 / 409 in words. */
 async function liveLineOf(tools: CommandTools, order: OrderRow, lineId: string): Promise<LineRow> {
   const line = isUuid(lineId) ? await tools.tx.purchaseOrderLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS }) : null
-  if (!line || line.purchaseOrderId !== order.id) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+  if (!line || line.purchaseOrderId !== order.id) throw new NotFoundError('Line not found.')
   if (line.cancelledAt !== null) throw new ConflictError(`Line ${line.seq} is cancelled: it takes no delivery.`, `La riga ${line.seq} è annullata: non ha consegne.`)
   return line
 }

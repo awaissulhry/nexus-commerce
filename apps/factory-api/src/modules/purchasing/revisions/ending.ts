@@ -83,7 +83,7 @@ async function endLines(caller: CommandCaller, orderId: string, body: EndBody, k
     await lockOrderReceiving(tx, context.tenantId, current.id)
     const facts = await endLineFactsOf(tx, current)
     const selected = wanted.map((id) => facts.find((line) => line.id === id))
-    if (selected.some((line) => !line)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (selected.some((line) => !line)) throw new NotFoundError('Line not found.')
     const lines = selected as LineFacts[]
     const others = facts.filter((line) => !wanted.includes(line.id))
     const problems = kind === 'CANCELLED' ? cancelLinesProblems({ status: from, revision: current.revision }, lines, others) : closeShortProblems({ status: from }, lines)
@@ -148,7 +148,7 @@ export async function reachOfAction(caller: CommandCaller, orderId: string, quer
     const status = order.status as PurchaseOrderStatus
     const ids = query.action === 'CANCEL_ORDER' ? facts.filter((line) => !line.cancelled && !line.closedShort).map((line) => line.id) : [...new Set(query.lineIds ?? [])]
     const lines = ids.map((id) => facts.find((line) => line.id === id))
-    if (lines.some((line) => !line)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (lines.some((line) => !line)) throw new NotFoundError('Line not found.')
     const chosen = lines as LineFacts[]
     const others = facts.filter((line) => !ids.includes(line.id))
     const problems =

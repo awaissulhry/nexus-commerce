@@ -53,7 +53,7 @@ export async function putLineKind(caller: CommandCaller, orderId: string, lineId
     assertDraft(current)
     const { tx, now } = tools
     const line = isUuid(lineId) ? await tx.purchaseOrderLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS }) : null
-    if (!line || line.purchaseOrderId !== current.id) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (!line || line.purchaseOrderId !== current.id) throw new NotFoundError('Line not found.')
     if (line.cancelledAt !== null) throw new ConflictError(`Line ${line.seq} is cancelled: it changes no more.`, `La riga ${line.seq} è annullata: non cambia più.`)
     const item = await itemFor(tools, current, line.itemId)
     const before = (await tx.purchaseOrderLine.findUniqueOrThrow({ where: { id: line.id }, select: KIND_COLUMNS }))

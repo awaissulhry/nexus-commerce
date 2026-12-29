@@ -53,9 +53,9 @@ export async function remindersOn(db: Reader, tenantId: string, companyId: strin
 export async function getReminderSettings(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
   const context = officeContextOf(caller)
   const companyId = query.companyId ?? null
-  if (companyId !== null && !can(actorOf(context), PURCHASING_VIEW, { companyId })) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+  if (companyId !== null && !can(actorOf(context), PURCHASING_VIEW, { companyId })) throw new NotFoundError('Company not found.')
   return caller.withClient(async (client) => {
-    if (companyId !== null && !(await client.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+    if (companyId !== null && !(await client.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
     const rows = await settingsRowsOf(client, tenantOf(context), companyId)
     const state = companyId === null ? effectiveSwitch(rows.tenant, null) : effectiveSwitch(rows.company, rows.tenant)
     const source = companyId === null && state.source === 'COMPANY' ? 'TENANT' : state.source
@@ -69,7 +69,7 @@ export async function getReminderSettings(caller: CommandCaller, query: { readon
 async function rowToChange(tools: CommandTools, context: OfficeContext, companyId: string | null, version: number | undefined): Promise<SettingsRow> {
   const { tx, now } = tools
   const id = companyId ?? tenantOf(context)
-  if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.', 'Questa società non si trova.')
+  if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
   await tx.$queryRaw`SELECT id FROM "PurchasingSettings" WHERE id = ${id}::uuid FOR UPDATE`
   const existing = await tx.purchasingSettings.findUnique({ where: { id }, select: COLUMNS })
   if (existing) {

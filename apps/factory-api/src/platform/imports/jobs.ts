@@ -158,10 +158,10 @@ const maySee = (actor: Actor, adapter: ImportAdapter | undefined, row: Pick<JobR
 
 /** The job as the caller may see it; anything else is not found. */
 export async function readVisible(caller: CommandCaller, jobId: string): Promise<{ row: JobRow; adapter: ImportAdapter }> {
-  if (!isUuid(jobId)) throw new NotFoundError('Import not found.', 'Questa importazione non si trova.')
+  if (!isUuid(jobId)) throw new NotFoundError('Import not found.')
   const row = await caller.withClient((client) => client.importJob.findUnique({ where: { id: jobId }, select: JOB_SELECT }))
   const adapter = row ? adapterOf(row.importerKey) : undefined
-  if (!row || !adapter || !maySee(officeActor(caller), adapter, row)) throw new NotFoundError('Import not found.', 'Questa importazione non si trova.')
+  if (!row || !adapter || !maySee(officeActor(caller), adapter, row)) throw new NotFoundError('Import not found.')
   return { row, adapter }
 }
 

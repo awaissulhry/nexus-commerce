@@ -234,3 +234,8 @@
   align-items: center;
   gap: var(--nds-space-8);
 }
+
+/* What the keyboard comes to stops beside the lanes' names and under the days, which stay where they are. */
+.fw-pb-board .nds-pb-scroll {
+  scroll-padding: 88px var(--nds-space-8) var(--nds-space-8) calc(var(--nds-pb-lane-w) + var(--nds-space-8));
+}

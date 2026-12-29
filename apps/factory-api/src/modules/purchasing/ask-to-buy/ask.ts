@@ -152,7 +152,7 @@ const approvalOf = (outcome: AskOutcome | null) =>
 
 async function siteToAsk(tools: Tools, context: OfficeContext, siteId: string) {
   const site = await tools.tx.site.findUnique({ where: { id: siteId }, select: PLAN_SITE_COLUMNS })
-  if (!site || site.status !== 'ACTIVE' || !can(actorOf(context), PURCHASING_REQUESTS_ASK, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.', 'La sede non si trova.')
+  if (!site || site.status !== 'ACTIVE' || !can(actorOf(context), PURCHASING_REQUESTS_ASK, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
   return site
 }
 
@@ -452,7 +452,7 @@ export async function askOptions(caller: CommandCaller, query: { readonly siteId
       can(actor, PURCHASING_REQUESTS_ASK, { companyId: site.companyId, siteId: site.id }),
     )
     const site = (query.siteId ? sites.find((entry) => entry.id === query.siteId) : sites[0]) ?? null
-    if (query.siteId && !site) throw new NotFoundError('Site not found.', 'La sede non si trova.')
+    if (query.siteId && !site) throw new NotFoundError('Site not found.')
     const q = query.q?.toLowerCase()
     const materials = site
       ? await db.item.findMany({

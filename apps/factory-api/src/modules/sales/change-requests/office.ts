@@ -528,7 +528,7 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
       // The order's state speaks alone, before any line: the office reads it in its own language, not as a code in English.
       const fixed = amendStateProblem(order.status) === null ? null : linesFixedWords(order.status)
       if (fixed) {
-        problems.push({ path: 'request/LINES_FIXED', message: fixed.en })
+        problems.push({ path: 'request/LINES_FIXED', ...inWords(fixed.en, fixed.it) })
         known.set('request/LINES_FIXED', fixed)
       } else if (isIssueList(plan)) problems.push(...plan)
       else {
@@ -559,13 +559,13 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
       const words = designHeldWords(style.held, style.inWork)
       const path = `request/${style.held}`
       if (!known.has(path)) {
-        problems.push({ path, message: words.en })
+        problems.push({ path, ...inWords(words.en, words.it) })
         known.set(path, words)
       }
     }
     const moved = designMovedOn(order)
     if (moved) {
-      problems.push({ path: 'request/NOT_ASKABLE', message: moved.en })
+      problems.push({ path: 'request/NOT_ASKABLE', ...inWords(moved.en, moved.it) })
       known.set('request/NOT_ASKABLE', moved)
     }
   }
@@ -723,12 +723,12 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       // refuses it too); nothing of the order or its work orders changes here — accepting never holds a work order (BW-9: the change
       // order's work-in-progress lines are decided by a person of every customer); the customer's files stay on the request.
       const moved = designMovedOn((await readOrder(tx, order.id))!)
-      if (moved) throw new InvalidStateError(moved.en)
+      if (moved) throw new InvalidStateError(moved.en, moved.it)
       const styles = await designStylesOf(tx, context.tenantId, order, cells)
       const stop = styles.find((style) => style.held !== null)
       if (stop) {
         const words = designHeldWords(stop.held!, stop.inWork)
-        throw new DomainError('invalid_state', words.en, [{ path: `request/${stop.held}`, message: words.en }])
+        throw new DomainError('invalid_state', words.en, [{ path: `request/${stop.held}`, ...inWords(words.en, words.it) }], words)
       }
       const words = row.reason ?? ''
       for (const style of styles) {

@@ -167,7 +167,8 @@
     "heldQuantity": "Type a whole number.",
     "plant": "At which plant?",
     "plantPick": "Choose the plant",
-    "heldPlant": "Choose the plant: its people get the problem."
+    "heldPlant": "Choose the plant: its people get the problem.",
+    "plantOfCode": "With a code nobody has to say it: it is where the thing is."
   },
   "said": {
     "WAITS_FOR_YES": "Your answer stands. It waits for a second person.",

@@ -116,13 +116,13 @@ export async function addPerson(caller: CommandCaller, incidentId: string, body:
 /** PATCH /safety/incidents/:id/people/:personId: the whole person as it should be now (at the version read). */
 export async function editPerson(caller: CommandCaller, incidentId: string, personId: string, body: PersonFields & { readonly version: number }, idempotencyKey?: string) {
   await guard(caller, incidentId)
-  if (!isUuid(personId)) throw new NotFoundError('Person not found.', 'Persona non trovata.')
+  if (!isUuid(personId)) throw new NotFoundError('Person not found.')
   const problems = personProblems(body, 'person')
   if (problems.length > 0) throw problemsError(problems.map((problem) => ({ ...problem, path: problem.path.replace(/^person\//, '') })), 'The person is not valid.')
   const { result, replayed } = await command(caller, { name: 'safety.editIncidentPerson', idempotencyKey, input: { incidentId, personId, ...body } }, async (tools) => {
     const incident = await lockedOpen(tools.tx, incidentId)
     const before = await tools.tx.incidentPerson.findFirst({ where: { id: personId, incidentId }, select: { version: true, involvement: true, employeeId: true, outsideName: true, colleague: true, bodyParts: true, bodySide: true, nature: true, firstAidGiven: true, sentToHospital: true, _count: { select: { inailFilings: true } } } })
-    if (!before) throw new NotFoundError('Person not found.', 'Persona non trovata.')
+    if (!before) throw new NotFoundError('Person not found.')
     assertVersion('person', before.version, body.version)
     await checkPerson(tools.tx, incident, body, personId)
     const data = rowData(body, before.colleague)
@@ -143,11 +143,11 @@ export async function editPerson(caller: CommandCaller, incidentId: string, pers
 /** POST /safety/incidents/:id/people/:personId/remove. */
 export async function removePerson(caller: CommandCaller, incidentId: string, personId: string, body: { readonly version: number }, idempotencyKey?: string) {
   await guard(caller, incidentId)
-  if (!isUuid(personId)) throw new NotFoundError('Person not found.', 'Persona non trovata.')
+  if (!isUuid(personId)) throw new NotFoundError('Person not found.')
   const { result, replayed } = await command(caller, { name: 'safety.removeIncidentPerson', idempotencyKey, input: { incidentId, personId, ...body } }, async (tools) => {
     const incident = await lockedOpen(tools.tx, incidentId)
     const before = await tools.tx.incidentPerson.findFirst({ where: { id: personId, incidentId }, select: { version: true, involvement: true, _count: { select: { inailFilings: true } } } })
-    if (!before) throw new NotFoundError('Person not found.', 'Persona non trovata.')
+    if (!before) throw new NotFoundError('Person not found.')
     assertVersion('person', before.version, body.version)
     if (before._count.inailFilings > 0) refuse(refusalOf('PERSON_HAS_FILING'))
     await tools.tx.incidentPerson.delete({ where: { id: personId }, select: { id: true } })
