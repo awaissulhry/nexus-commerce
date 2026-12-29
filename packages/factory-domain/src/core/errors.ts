@@ -5,6 +5,8 @@
  * stack trace or SQL.
  */
 
+import { notFoundInItalian } from './not-found'
+
 /** Every code the API answers with. Codes are part of the contract: add new ones, never rename or reuse one. */
 export const ERROR_CODES = [
   'bad_request',
@@ -63,7 +65,7 @@ export function saidAlways(en: string, it: string): string {
 /** A sentence in both languages, if it was said with `said`, `saidAlways` or `inWords`. The ones for a code ("Not found.") are never somebody's own. */
 export function bothOf(en: string): BothWords | undefined {
   if (Object.values(SAID_BY_CODE).some((words) => words.en === en)) return undefined
-  const it = lately.get(en) ?? always.get(en)
+  const it = notFoundInItalian(en) ?? lately.get(en) ?? always.get(en)
   return it === undefined ? undefined : { en, it }
 }
 
@@ -108,11 +110,11 @@ export class DomainError extends Error {
   }
 }
 
-/** The record does not exist, or the caller may not know that it exists. */
+/** The record does not exist, or the caller may not know that it exists: both say the same, in both languages (not-found.ts, where the Italian stands). */
 export class NotFoundError extends DomainError {
   override name = 'NotFoundError'
   constructor(message = 'Not found.', it?: string) {
-    super('not_found', message, undefined, both(message, it))
+    super('not_found', message, undefined, both(message, notFoundInItalian(message) ?? it))
   }
 }
 
@@ -167,7 +169,7 @@ export const SAID_BY_CODE: Readonly<Record<ErrorCode, BothWords>> = Object.freez
   unauthenticated: { en: 'Sign in first.', it: 'Prima accedi.' },
   forbidden: { en: 'You may not do this.', it: 'Non puoi farlo.' },
   origin_not_allowed: { en: 'Requests from this origin are not allowed.', it: 'Da questo indirizzo non si può entrare.' },
-  not_found: { en: 'Not found.', it: 'Non c’è.' },
+  not_found: { en: 'Not found.', it: 'Non si trova.' },
   route_not_found: { en: 'There is no such route.', it: 'Questa pagina non esiste.' },
   conflict: { en: 'This clashes with what is stored.', it: 'Nel frattempo qualcosa è cambiato: ricarica la pagina.' },
   invalid_state: { en: 'This is not possible in the current state.', it: 'Ora non si può: ricarica la pagina e guarda a che punto è.' },
@@ -180,11 +182,19 @@ export const SAID_BY_CODE: Readonly<Record<ErrorCode, BothWords>> = Object.freez
 /** The answer of a busy database. */
 export const BUSY_WORDS: BothWords = Object.freeze({ en: 'The factory is busy. Try again in a moment.', it: 'La fabbrica è occupata. Riprova tra un momento.' })
 
+/** A sentence that may hide a record has one Italian, whatever the place that refused gave: that of the list; "Not found." alone has none of its own. */
+const oneAnswer = (message: string, words: BothWords | undefined): BothWords | undefined => {
+  const it = notFoundInItalian(message)
+  if (it !== undefined) return { en: message, it }
+  return message === SAID_BY_CODE.not_found.en ? undefined : words
+}
 /** The sentence of an answer in both languages: its own, else that of the issue which says the same, else as it is known; undefined: English only. */
-export const wordsOfRefusal = (message: string, words: BothWords | undefined, issues: readonly Issue[] | undefined): BothWords | undefined => words ?? issues?.find((issue) => issue.words?.en === message)?.words ?? bothOf(message)
+export const wordsOfRefusal = (message: string, words: BothWords | undefined, issues: readonly Issue[] | undefined): BothWords | undefined => oneAnswer(message, words ?? issues?.find((issue) => issue.words?.en === message)?.words ?? bothOf(message))
 /** The issues of an answer, each in both languages where its sentence is known in both. */
 export const issuesInBoth = (issues: readonly Issue[]): Issue[] =>
   issues.map((issue) => {
-    const words = issue.words ?? bothOf(issue.message)
-    return words && !issue.words ? { ...issue, words } : issue
+    const words = oneAnswer(issue.message, issue.words ?? bothOf(issue.message))
+    if (words) return { ...issue, words }
+    const { words: _none, ...plain } = issue
+    return plain
   })

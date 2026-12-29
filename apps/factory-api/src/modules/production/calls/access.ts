@@ -40,12 +40,9 @@ export function may(context: CallContext, permission: Permission, record: { read
   return can(actorOf(context), permission, record)
 }
 
-/** What is not found, in Italian. */
-const NOT_FOUND_IT: Readonly<Record<string, string>> = Object.freeze({ Call: 'Chiamata non trovata.', Site: 'Stabilimento non trovato.', Line: 'Linea non trovata.', 'Help-call type': 'Tipo di chiamata non trovato.' })
-
 /** The same, or a 404 (a record the caller may not see is not found). */
 export function assertMay(context: CallContext, permission: Permission, record: { readonly companyId: string; readonly siteId: string }, what: string): void {
-  if (!may(context, permission, record)) throw new NotFoundError(`${what} not found.`, NOT_FOUND_IT[what] ?? 'Non si trova più: rileggi la pagina.')
+  if (!may(context, permission, record)) throw new NotFoundError(`${what} not found.`)
 }
 
 // ── B-PR-04a (production plan §2, the brand wall) ──
@@ -62,7 +59,7 @@ export function mayCall(context: CallContext, permission: Permission, row: Pick<
 
 /** The same, or a 404 (a record the caller may not see is not found). */
 export function assertMayCall(context: CallContext, permission: Permission, row: Pick<CallRow, 'siteId' | 'station' | 'workOrder'>, what = 'Call'): void {
-  if (!mayCall(context, permission, row)) throw new NotFoundError(`${what} not found.`, NOT_FOUND_IT[what] ?? 'Non si trova più: rileggi la pagina.')
+  if (!mayCall(context, permission, row)) throw new NotFoundError(`${what} not found.`)
 }
 
 /** A list's filter of calls by the brand wall: the calls of no work order, and those on a work order the caller reaches. */
