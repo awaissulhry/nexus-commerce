@@ -6,14 +6,15 @@ import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { dayToSay, groupToday, type GroupToday, onItsDay } from '../../../core/today'
 import { peopleNames } from '../../../platform/alerts/store'
 import { styleBrandWhere } from '../../product/styles/store'
 import { optionalStyleWall, styleReached } from '../wall'
 import { CLAIM_CHECK_KEY } from './gate-plug'
-import { CLAIM_SELECT, claimViews, holdsHere, mayRead, officeOf, todayOf, useViews, USE_SELECT, type ClaimRow, type ClaimView, type Reader } from './store'
+import { CLAIM_SELECT, claimViews, holdsHere, mayRead, officeOf, useViews, USE_SELECT, type ClaimRow, type ClaimView, type Reader, claimDay, claimsClock } from './store'
 import { fileRecordScope, reachesFileRecord } from '../../../platform/files/record-scope'
 
 /**
@@ -44,7 +45,7 @@ export const claimWall = (actor: Actor, companyId?: string | null): Where => ({
 })
 
 /** What the filter bar asks the database (N33); the state is worked out from the evidence (`registerOf`). */
-const barWhere = (asks: ReturnType<typeof asksOf>, today: BusinessDate): Where =>
+const barWhere = (asks: ReturnType<typeof asksOf>, days: GroupToday): Where =>
   filterWhere<typeof SUSTAINABILITY_CLAIM_FILTERS, Where>(SUSTAINABILITY_CLAIM_FILTERS, asks, {
     kind: (ask) => ({ kind: { in: [...ask.values] as ClaimKind[] } }),
     scope: (ask) => ({ scope: { in: [...ask.values] as ClaimScope[] } }),
@@ -52,16 +53,16 @@ const barWhere = (asks: ReturnType<typeof asksOf>, today: BusinessDate): Where =
     material: (ask) => ({ itemId: { in: [...ask.values] } }),
     // Narrows the read; which of the approved are blocked is decided over the rows read, before any cut.
     state: (ask) => ({ status: { in: [...(ask.values.includes('DRAFT') ? ['DRAFT' as const] : []), ...(ask.values.includes('RETIRED') ? ['WITHDRAWN' as const] : []), ...(ask.values.includes('APPROVED') || ask.values.includes('BLOCKED') ? ['APPROVED' as const] : [])] } }),
-    validUntil: (ask) => dayWhere<Where>(ask, { today, column: (validUntil) => ({ validUntil: validUntil as never }), open: { status: { not: 'WITHDRAWN' } } }),
+    validUntil: (ask) => onItsDay<Where>(days, (today) => dayWhere<Where>(ask, { today, column: (validUntil) => ({ validUntil: validUntil as never }), open: { status: { not: 'WITHDRAWN' } } }), true),
   })
 
 /** The claims under the bar and the words typed, each as it reads today: all of them (N33: what a claim reads as and its words were picked out of the newest 500). */
-async function registerOf(db: Reader, context: OfficeContext, query: Pick<ListQuery, 'f' | 'q'>, where: Where, today: BusinessDate): Promise<ClaimView[]> {
+async function registerOf(db: Reader, context: OfficeContext, query: Pick<ListQuery, 'f' | 'q'>, where: Where, days: GroupToday): Promise<ClaimView[]> {
   const asks = asksOf(actorOf(context), SUSTAINABILITY_CLAIM_FILTERS, query.f)
-  const rows = (await db.sustainabilityClaim.findMany({ where: { AND: [claimWall(actorOf(context), context.companyId), barWhere(asks, today), where] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: CLAIM_SELECT })) as ClaimRow[]
+  const rows = (await db.sustainabilityClaim.findMany({ where: { AND: [claimWall(actorOf(context), context.companyId), barWhere(asks, days), where] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: CLAIM_SELECT })) as ClaimRow[]
   const states = choiceOf(asks, 'state')
   const needle = (query.q ?? '').trim().toLocaleLowerCase('it')
-  return (await claimViews(db, context, rows, today)).filter((view) => (states ? states.includes(view.state) : true) && (needle === '' || matches(view, needle))).sort(byCode)
+  return (await claimViews(db, context, rows)).filter((view) => (states ? states.includes(view.state) : true) && (needle === '' || matches(view, needle))).sort(byCode)
 }
 
 export interface ListQuery {
@@ -106,10 +107,10 @@ const matches = (view: ClaimView, needle: string): boolean =>
 /** The claims, filtered as the list's address asks (the export reads the same). */
 export async function listClaims(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
-  const today = todayOf()
   return caller.withClient(async (client) => {
     const where: Where = { AND: [statusesOf(query.state), query.kind ? { kind: query.kind } : {}, query.scope ? { scope: query.scope } : {}] }
-    const views = await registerOf(client, context, query, where, today)
+    const days = await groupToday(client, claimsClock().now())
+    const views = await registerOf(client, context, query, where, days)
     const state = query.state ?? 'current'
     const filtered = views.filter((view) => (state === 'APPROVED' || state === 'BLOCKED' ? view.state === state : true))
     const limit = query.limit ?? CLAIM_LIMITS.list
@@ -118,7 +119,7 @@ export async function listClaims(caller: CommandCaller, query: ListQuery) {
       complete: filtered.length <= limit,
       canManage: holdsHere(context, CLAIMS_MANAGE),
       canApprove: holdsHere(context, CLAIMS_APPROVE),
-      today,
+      today: dayToSay(days),
       law: LAW,
       labelCheck: await labelCheckOf(client),
     }
@@ -128,9 +129,8 @@ export async function listClaims(caller: CommandCaller, query: ListQuery) {
 /** GET /compliance/claims/counts: the tiles count from the same rows, under the bar and the words typed. */
 export async function claimCounts(caller: CommandCaller, query: Pick<ListQuery, 'f' | 'q'> = {}) {
   const context = officeOf(caller)
-  const today = todayOf()
   return caller.withClient(async (client) => {
-    const views = await registerOf(client, context, query, {}, today)
+    const views = await registerOf(client, context, query, {}, await groupToday(client, claimsClock().now()))
     return {
       approved: views.filter((view) => view.state === 'APPROVED').length,
       blocked: views.filter((view) => view.state === 'BLOCKED').length,
@@ -169,10 +169,9 @@ function factsOf(after: Prisma.JsonValue | null): Facts {
 /** GET /compliance/claims/:id: the claim, every use, the activity (newest first), the checker's findings. */
 export async function claimRecord(caller: CommandCaller, claimId: string) {
   const context = officeOf(caller)
-  const today = todayOf()
   return caller.withClient(async (client) => {
     const row = await readClaimRow(client, context, claimId)
-    const [claim] = await claimViews(client, context, [row], today)
+    const [claim] = await claimViews(client, context, [row])
     // fix-pr-8: a use on a style (or its label) of a customer the person does not reach is that customer's.
     const brand = styleBrandWhere(actorOf(context), CLAIMS_VIEW)
     const hidden =
@@ -197,7 +196,7 @@ export async function claimRecord(caller: CommandCaller, claimId: string) {
         facts: factsOf(entry.after),
       })),
       findings: wordingCheck(claim!.wording, claim!.kind),
-      today,
+      today: await claimDay(client, row.companyId),
       law: LAW,
     }
   })

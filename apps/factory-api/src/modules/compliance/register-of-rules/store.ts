@@ -12,10 +12,11 @@ import {
   type StandardChangeStatus,
 } from '@nexus/factory-domain/compliance/register-of-rules/rules'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { styleBrandWhere } from '../../product/styles/store'
 import type { ChangeView, EntryView } from './contract'
 import { namesFor, type Reader } from './common'
+import { ownDay } from '../../../core/today'
 
 /**
  * The register's and the watch's reads (B-W2b-249): rows, the certificates that cite an entry (W1's typed standard
@@ -209,4 +210,5 @@ export async function changeViews(db: Reader, rows: readonly ChangeRow[], today:
   })
 }
 
-export const todayOf = (now: Date): BusinessDate => businessDate(now)
+/** Today for a rule, which is of the whole group: the day all its companies share. */
+export const ruleDay = (db: Pick<Reader, 'company'>, now: Date): Promise<BusinessDate> => ownDay(db, null, now)

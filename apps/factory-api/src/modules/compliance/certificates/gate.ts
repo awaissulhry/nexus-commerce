@@ -21,7 +21,9 @@ import type { BodyMeasures as SizeMeasures } from '@nexus/factory-domain/product
 import { waitsForALook } from '@nexus/factory-domain/product/sizes/usual'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { dayOf, officeOf, todayOf } from './certificates'
+import { ownDay } from '../../../core/today'
+import { dayOf, officeOf, certificatesClock } from './certificates'
+import { isUuid } from '@nexus/factory-domain/core/ids'
 
 /**
  * The certificate gate through the API (QHS-051, PRD-284, PRD-288; Reg. (EU) 2016/425): reads what the domain's
@@ -216,6 +218,12 @@ export const resultOf = (answer: GateAnswer): GateResult => {
   return answer.outcome === 'not_required' ? { allowed: true, outcome: 'not_required', route, message: answer.message! } : { allowed: false, outcome: 'refused', route, reasons: answer.reasons }
 }
 
+/** Today at the company of a style (one of every company: the day they share). */
+export async function dayOfStyle(client: Reader, styleId: string): Promise<BusinessDate> {
+  const style = isUuid(styleId) ? await client.style.findUnique({ where: { id: styleId }, select: { companyId: true } }) : null
+  return ownDay(client, style?.companyId, certificatesClock().now())
+}
+
 /** The gate's answer with this client, for a module's own command (it checks its own permission first). */
 export async function certificateGateFor(client: Reader, question: GateQuestion, date: BusinessDate): Promise<GateAnswer> {
   const { request } = await gateRequestFor(client, question, date)
@@ -225,8 +233,8 @@ export async function certificateGateFor(client: Reader, question: GateQuestion,
 /** POST /compliance/certificates/gate: compliance.certificates.view over the style's company. */
 export async function checkGate(caller: CommandCaller, question: GateQuestion & { readonly date?: BusinessDate | undefined }): Promise<GateAnswer> {
   const context = officeOf(caller)
-  const date = question.date ?? todayOf()
   return caller.withClient(async (client) => {
+    const date = question.date ?? (await dayOfStyle(client, question.styleId))
     const { request, companyId } = await gateRequestFor(client, question, date)
     if (!can(actorOf(context), CERTIFICATES_VIEW, { companyId })) throw new ForbiddenError()
     return answerOf(question, date, certificateGate(request))

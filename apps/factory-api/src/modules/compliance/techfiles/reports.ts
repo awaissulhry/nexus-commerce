@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { actorOf } from '../../../core/context'
+import { companyZone } from '../../../core/zones'
 import { dayOf, instantDayOf, officeOf, techfilesClock } from './common'
 import { coveringCertificates, readFile, readItems } from './store'
 
@@ -20,6 +21,7 @@ export async function testReports(request: FastifyRequest, fileId: string) {
   const now = techfilesClock().now()
   return request.withClient(async (db) => {
     const file = await readFile(db, actor, fileId)
+    const zone = await companyZone(db, file.companyId)
     const certificates = (await coveringCertificates(db, [file.styleId])).get(file.styleId) ?? []
     const byId = new Map(certificates.map((row) => [row.id, row]))
     const tests = await db.productionControlTest.findMany({
@@ -62,7 +64,7 @@ export async function testReports(request: FastifyRequest, fileId: string) {
           standardClause: certificate?.standard ?? null,
           sample: null,
           result: null,
-          date: instantDayOf(row.availableAt),
+          date: instantDayOf(row.availableAt, zone),
           batchNumber: null,
           file: { id: row.id, name: row.originalName, sha256: row.sha256 },
           certificate: ref(certificate),
@@ -79,7 +81,7 @@ export async function testReports(request: FastifyRequest, fileId: string) {
           standardClause: null,
           sample: null,
           result: null,
-          date: instantDayOf(row.availableAt),
+          date: instantDayOf(row.availableAt, zone),
           batchNumber: null,
           file: { id: row.id, name: row.originalName, sha256: row.sha256 },
           certificate: ref(named),

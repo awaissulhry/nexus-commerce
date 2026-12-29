@@ -3,11 +3,12 @@ import { ARTWORK_FILE_KINDS, approvedNow, artworkRefusal, inForceAt, nextVersion
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { ownDay } from '../../../core/today'
 import { mayWrite } from '../../product/materials/store'
 import { officeOf, readTemplate, type TemplateRow } from '../labels/store'
 import { namesFor } from '../register-of-rules/common'
@@ -81,7 +82,7 @@ async function viewOf(db: Reader, context: OfficeContext, template: TemplateRow)
     }),
     mayManage: mayWrite(actor, ARTWORK_MANAGE, template.companyId),
     mayApprove,
-    asOf: businessDate(serverClock.now()),
+    asOf: await ownDay(db, template.companyId, serverClock.now()),
   }
 }
 

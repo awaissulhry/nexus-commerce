@@ -13,6 +13,7 @@ import {
 } from '@nexus/factory-domain/compliance/reports/rules'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
+import { groupToday, zoneToSay } from '../../../core/today'
 import { headOf, placeOf, type Place } from './access'
 import type { Cr6Query, ExpiriesQuery, GapsQuery, KpisQuery, RegisterQuery } from './contract'
 import {
@@ -131,9 +132,10 @@ export async function registerAnswer(caller: CommandCaller, query: RegisterQuery
     const months = monthsOf(place.period)
     if (!place.sight.register) return { ...headOf(place), sight: place.sight, months, kinds: [], all: null, notices: null, recalls: null, requests: null }
     const brandStyles = await brandStyleIds(db, place)
-    const summary = registerSummary(await registerFacts(db, place, brandStyles), place.span, months, (instant) => businessDate(instant))
+    const zone = zoneToSay(await groupToday(db, place.now), place.company?.id)
+    const summary = registerSummary(await registerFacts(db, place, brandStyles), place.span, months, (instant) => businessDate(instant, zone))
     const requests = await requestsOf(db, place, brandStyles)
-    const onTime = requests.answered.filter(answeredOnTime).length
+    const onTime = requests.answered.filter((request) => answeredOnTime(request, zone)).length
     return {
       ...headOf(place),
       sight: place.sight,

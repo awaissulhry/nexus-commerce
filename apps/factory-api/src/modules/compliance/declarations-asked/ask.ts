@@ -21,7 +21,7 @@ import type { DeclarationKind } from '@nexus/factory-domain/compliance/substance
 import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
@@ -31,7 +31,8 @@ import { substancesClock, substancesGuarded, substancesSettings } from '../subst
 import type { Reader } from '../substances/store'
 import { assertMayManage, personName, readRequest, taskDueAt } from './common'
 import { dayValue, linesOf, newestListVersion, REQUEST_SELECT, requestViews } from './store'
-import { companyZone } from '../../../core/zones'
+import { companyDay, companyZone } from '../../../core/zones'
+import { ownDay } from '../../../core/today'
 
 /**
  * Request declarations (B-W2b-256; PRD-304; design ts-request "Materials and suppliers, declaration types, due date,
@@ -242,7 +243,7 @@ export async function askDeclarations(caller: CommandCaller & Pick<FastifyReques
   const context = officeOf(caller)
   const actor = actorOf(context)
   const now = substancesClock().now()
-  const today = businessDate(now)
+  const today = await caller.withClient((db) => ownDay(db, body.companyId, now))
   if (body.materials.length === 0 || body.materials.length > DECLARATION_LIMITS.materials) throw new ValidationError('Ask about 1 to 100 materials.', [{ path: 'body/materials', message: `1 to ${DECLARATION_LIMITS.materials} materials.` }])
   const problems = askProblems(body, today)
   if (problems.length > 0) throw new ValidationError('The request is not valid.', problems)
@@ -321,8 +322,8 @@ export async function askAgain(caller: CommandCaller & Pick<FastifyRequest, 'wit
   const context = officeOf(caller)
   const actor = actorOf(context)
   const now = substancesClock().now()
-  const today = businessDate(now)
   const first = await caller.withClient((db) => readRequest(db, actor, requestId))
+  const today = await caller.withClient((db) => companyDay(db, first.companyId, now))
   assertMayManage(actor, first.companyId)
   const problems = askProblems({ kinds: [first.kind], dueOn: body.dueOn, reminderEveryDays: body.reminderEveryDays ?? null, message: body.message ?? null, channel: body.channel ?? null }, today)
   if (problems.length > 0) throw new ValidationError('The request is not valid.', problems)
