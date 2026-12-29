@@ -8,7 +8,7 @@ vi.mock('@nexus/database', async (importOriginal) => {
   return { ...await importOriginal<any>(), default: state.db.client, prisma: state.db.client }
 })
 vi.mock('../../lib/queue.js', async () => (await import('../../test-support/fake-queue-module.js')).fakeQueueModule())
-vi.mock('../email/transport.js', () => ({ sendEmail: async ({ to }: { to: string }) => { state.mails.push(to); return { ok: true, dryRun: false } } }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: async ({ to }: { to: string }) => { state.mails.push(to); return { ok: true, dryRun: false } } }))
 
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'

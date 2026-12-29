@@ -61,6 +61,7 @@ import {
   type RequestText,
 } from '@nexus/shared/review-request-text'
 import { isMessageLanguage, type MessageLanguage } from '@nexus/shared/message-language'
+import { mailsLeave } from '../email/transport.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const ACTIVE_RETURN_STATUSES = ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED', 'INSPECTING']
@@ -664,7 +665,7 @@ export async function reviewSendingState(now = new Date()) {
   const total = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0)
   const parsed = parseRunSummary(last?.outputSummary)
   // The same two switches the senders read (amazon-solicitations.service.ts, email/transport.ts).
-  const off = { amazon: process.env.NEXUS_ENABLE_AMAZON_SOLICITATIONS !== 'true', email: process.env.NEXUS_ENABLE_OUTBOUND_EMAILS !== 'true' }
+  const off = { amazon: process.env.NEXUS_ENABLE_AMAZON_SOLICITATIONS !== 'true', email: !mailsLeave() }
   // The hourly sender is known to run when it ran on its own in the last 2 hours.
   const hourlyAlive = !!lastCron && now.getTime() - lastCron.startedAt.getTime() < 2 * 60 * 60 * 1000
   return {
@@ -1121,7 +1122,7 @@ export async function reviewEmailPreview(raw: Record<string, unknown>) {
   const found = await resolveBusinessIdentity()
   if (found.ok === false) throw new QueueInputError(found.reason)
   const identity = found.identity
-  const { defaultFrom } = await import('../email/transport.js')
+  const { sendsAs } = await import('../email/transport.js')
   const product = await sampleProduct(pick)
   const sampleTo = 'buyer@example.com'
   const link = pick.kind === 'request' ? await previewLink(pick) : null
@@ -1150,7 +1151,7 @@ export async function reviewEmailPreview(raw: Record<string, unknown>) {
     channel: pick.channel,
     market: pick.market,
     locale: pick.locale,
-    from: identity.emailFrom ?? defaultFrom(),
+    from: sendsAs(identity.emailFrom).from,
     subject: shown.subject,
     html: shown.html,
     englishSubject: english?.subject ?? null,

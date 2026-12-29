@@ -20,7 +20,7 @@ vi.mock('../db.js', async () => {
   return { default: new Proxy({}, { get: (_target, property) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property) }) }
 })
 const h = vi.hoisted(() => ({ mails: [] as Array<{ to: string; subject: string; html?: string; text?: string }>, files: new Map<string, Buffer>(), store: false }))
-vi.mock('../services/email/transport.js', () => ({ defaultFrom: () => 'x', sendEmail: vi.fn(async (mail: never) => { h.mails.push(mail); return { ok: true, dryRun: true, provider: 'mock' } }) }))
+vi.mock('../services/email/transport.js', async (original) => ({ ...(await original<object>()), defaultFrom: () => 'x', sendEmail: vi.fn(async (mail: never) => { h.mails.push(mail); return { ok: true, dryRun: true, provider: 'mock' } }) }))
 vi.mock('../services/message-events.service.js', () => ({ publishMessageEvent: vi.fn(), threadChanged: vi.fn() }))
 vi.mock('../services/messages/file-store.js', async (original) => ({
   ...(await original<object>()), fileStoreProblem: () => (h.store ? null : 'File storage is not set up on this server.'), putFile: vi.fn(async (key: string, bytes: Buffer) => { h.files.set(key, bytes) }), getFile: vi.fn(async (key: string) => h.files.get(key) ?? null), removeFiles: vi.fn(async (keys: string[]) => { for (const key of keys) h.files.delete(key) }),

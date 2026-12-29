@@ -20,7 +20,7 @@ vi.mock('../lib/queue.js', () => ({
   addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
 const wire = vi.hoisted(() => ({ email: vi.fn(), amazon: vi.fn(), ebay: vi.fn(), trading: vi.fn(), hints: [] as Record<string, unknown>[] }))
-vi.mock('../services/email/transport.js', () => ({ sendEmail: wire.email, defaultFrom: () => 'Test shop <ship@example.test>', __test: { isReal: () => false } }))
+vi.mock('../services/email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: wire.email, defaultFrom: () => 'Test shop <ship@example.test>', __test: { isReal: () => false } }))
 vi.mock('../services/gateway/amazon-sdk.js', async (original) => ({ ...(await original<object>()), amazonSellerFetch: wire.amazon }))
 vi.mock('../services/gateway/ebay.js', async (original) => ({ ...(await original<object>()), ebayGatewayFetch: wire.ebay, ebayTradingSend: wire.trading }))
 vi.mock('../services/message-events.service.js', async (original) => {

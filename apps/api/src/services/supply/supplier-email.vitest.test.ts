@@ -36,7 +36,7 @@ vi.mock('../email/transport.js', async (original) => {
   const real = await original<typeof import('../email/transport.js')>()
   return { ...real, sendEmail: vi.fn(async (message: Parameters<typeof real.sendEmail>[0]) => { stand.sent.push(message); return real.sendEmail(message) }) }
 })
-// Another business's identity (or none), when a test says so; otherwise the real one (this business is Xavia).
+// Another business's identity (or none), when a test says so; otherwise the real one (this business is Xavia, with a contact e-mail).
 vi.mock('../business-identity.service.js', async (original) => {
   const real = await original<typeof import('../business-identity.service.js')>()
   return { ...real, resolveBusinessIdentity: vi.fn(async () => stand.identity ?? real.resolveBusinessIdentity()) }
@@ -73,6 +73,7 @@ beforeAll(async () => {
   await inside(async () => {
     const c = db()
     ids.approver = (await c.userProfile.create({ data: { email: 's9-approver@example.test', status: 'active', displayName: 'S9 Approver' } })).id
+    await c.brandSettings.create({ data: { contactEmail: 'office@test.example' } })
     const role = await c.role.create({ data: { key: 'S9_EMAIL_APPROVER', name: 'S9 approver', description: 'test', isSystem: false, permissions: [...EVERYTHING] } })
     await c.userRole.create({ data: { userId: ids.approver, roleId: role.id } })
     const membership = await c.workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: ids.approver, status: 'active' } })
@@ -110,7 +111,8 @@ describe('08 S9 — the supplier e-mail route answers as before', () => {
     // Who wrote it is the signed-in person (nobody here), never a name a caller sends in a header.
     expect(body.comm.byUserId).toBeNull()
     expect(stand.sent).toEqual([expect.objectContaining({ to: 'orders@leathers.example.test', subject: 'Message from Xavia', text: 'Hello <b>there</b>', html: expect.stringContaining('Hello &lt;b&gt;there&lt;/b&gt;') })])
-    expect(stand.sent[0]).not.toHaveProperty('from')
+    // The first business writes with its own name and the contact e-mail of its settings, like every other one.
+    expect(stand.sent[0].from).toBe('"Xavia" <office@test.example>')
     expect((await app.inject({ method: 'POST', url: `/api/fulfillment/suppliers/${ids.supplier}/comms/email`, payload: { to: 'nope', body: 'x' } })).json()).toEqual({ error: 'valid recipient email required' })
     expect((await app.inject({ method: 'POST', url: `/api/fulfillment/suppliers/${ids.supplier}/comms/email`, payload: { to: 'a@b.example.test' } })).json()).toEqual({ error: 'body required' })
   })

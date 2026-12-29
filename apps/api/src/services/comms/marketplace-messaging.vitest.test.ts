@@ -55,7 +55,7 @@ vi.mock('../connection-resolver.service.js', async (importOriginal) => ({
   tryResolveConnection: vi.fn(async () => ({ id: 'test-connection-1' })),
 }))
 vi.mock('../ebay-auth.service.js', () => ({ ebayAuthService: { getValidToken: vi.fn(async () => 'test-token') } }))
-vi.mock('../email/transport.js', () => ({
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()),
   sendEmail: vi.fn(async () => { throw new Error('no e-mail may be sent to an Amazon or eBay buyer') }),
   defaultFrom: () => 'Test <ship@example.test>',
   __test: { isReal: () => false },
@@ -90,6 +90,7 @@ const rowsOf = (orderId: string) => inside(LEGACY_WORKSPACE_ID, () => database.c
 
 beforeAll(async () => {
   database = await formulaDatabase()
+  await inside(LEGACY_WORKSPACE_ID, () => database.client.brandSettings.create({ data: { contactEmail: 'shop@example.test' } }))
   await database.client.workspace.create({ data: { id: SECOND, name: 'Second test business', createdByUserId: 'test', creationKey: 'test-o15-second' } })
   ids.amazon = await order(LEGACY_WORKSPACE_ID, {})
   ids.amazonLive = await order(LEGACY_WORKSPACE_ID, {})

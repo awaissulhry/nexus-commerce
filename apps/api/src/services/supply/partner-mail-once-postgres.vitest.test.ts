@@ -12,7 +12,7 @@ let database: Awaited<ReturnType<typeof concurrentDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({} as Record<string, unknown>, { get: (_t, property) => (database.client as unknown as Record<string, unknown>)[property as string] }) }))
 /** `keys`: the real service sends one mail for one key. `line`: LOST = the mail went out, and the answer never came. */
 const post = vi.hoisted(() => ({ keys: new Set<string>(), out: 0, line: 'OK' as 'OK' | 'LOST' | 'NO' | 'OFF' }))
-vi.mock('../email/transport.js', () => ({ defaultFrom: () => 'Test <test@example.test>', sendEmail: vi.fn(async (m: { idempotencyKey?: string }) => {
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), defaultFrom: () => 'Test <test@example.test>', sendEmail: vi.fn(async (m: { idempotencyKey?: string }) => {
   await new Promise((r) => setTimeout(r, 60))
   if (post.line === 'OFF') return { ok: true, provider: 'mock', dryRun: true }
   if (post.line === 'NO') return { ok: false, provider: 'resend', dryRun: false, error: 'HTTP 422' }
@@ -31,8 +31,9 @@ describe.skipIf(!concurrentDatabaseUrl())(`One mail to a supplier (needs ${CONCU
   let supplierId = ''
   const db = () => database.client as any
   beforeAll(async () => {
-    vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true')
+    vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000')
     database = await concurrentDatabase({ maxConnections: 16 })
+    await inside(() => db().brandSettings.create({ data: { contactEmail: 'office@racing.test' } }))
     supplierId = (await inside(() => db().supplier.create({ data: { name: 'Once factory', email: 'once@factory.test' } })) as { id: string }).id
   }, 180_000)
   beforeEach(() => { post.keys.clear(); post.out = 0; post.line = 'OK' })

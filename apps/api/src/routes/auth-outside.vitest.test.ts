@@ -17,7 +17,7 @@ import { formulaDatabase } from '../test-support/formula-database.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client as object, property) }) }))
-vi.mock('../services/email/transport.js', () => ({ sendEmail: vi.fn(async () => ({ ok: true, dryRun: true, provider: 'mock' })) }))
+vi.mock('../services/email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn(async () => ({ ok: true, dryRun: true, provider: 'mock' })) }))
 import { csrfCookieName, sessionCookieName, sessionCookieOptions } from '../lib/auth/cookies.js'
 import { hashPassword } from '../lib/auth/password.js'
 import { hashToken } from '../lib/auth/tokens.js'

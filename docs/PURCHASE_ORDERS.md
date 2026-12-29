@@ -356,7 +356,7 @@ When the detail page has focus and the operator isn't typing in an input:
 | `NEXUS_AI_KILL_SWITCH`                    | unset (off)                         | PO.17               |
 | `AI_PROVIDER`                             | `gemini` (or whichever configured)  | PO.17               |
 | `RESEND_API_KEY`                          | unset                               | PO.9 email send     |
-| `NEXUS_EMAIL_FROM`                        | `Xavia <ship@xavia.it>`             | PO.9 default from   |
+| `NEXUS_EMAIL_FROM`                        | none: without it no mail goes       | PO.9 the one address the mail service knows |
 | `NEXUS_PO_APPROVER_ACK_TTL_DAYS`          | `14`                                | PO-Plus.2           |
 | `NEXUS_ENABLE_SCHEDULED_PO`               | unset (off)                         | PO-Plus.6 cron      |
 | `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_API_SECRET` | unset                    | PO-Plus.1 uploads   |

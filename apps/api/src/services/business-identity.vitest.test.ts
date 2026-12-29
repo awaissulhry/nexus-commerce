@@ -55,13 +55,14 @@ vi.mock('../lib/queue.js', () => ({
   searchIndexQueue: null, readCacheQueue: null, readinessQueue: null,
   addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
-vi.mock('./email/transport.js', () => ({
+vi.mock('./email/transport.js', async (original) => ({ ...(await original<object>()),
   sendEmail: vi.fn(async (message: Record<string, unknown>) => {
     h.sent.push(message)
     return { ok: true, provider: 'mock', dryRun: true, messageId: 'mock-1' }
   }),
   __test: { isReal: () => false },
-  defaultFrom: () => 'Xavia <ship@xavia.it>',
+  defaultFrom: () => 'Nexus <mail@house.example>',
+  sendsAs: (from?: string) => ({ from: from ?? 'Nexus <mail@house.example>' }),
 }))
 vi.mock('./reviews/email-suppression.service.js', () => ({
   isEmailSuppressed: vi.fn(async () => ({ suppressed: false })),
@@ -198,7 +199,10 @@ beforeEach(() => {
 
 // 25 December 2026: the words of these mails changed on purpose (polite in every language, no "Made in Italy", no promise in hours, a
 // stop link that a person sees). The snapshot holds the new words, written by hand; the identity in them is unchanged.
+// 28 December 2026: the addresses changed on purpose. They were constants at a domain that belongs to nobody here; now they are the
+// contact e-mail of Settings › Company, as for every other business. The name stays "Xavia" while the settings say no other one.
 describe('O3 — Xavia: every buyer-facing output is byte-identical to before', () => {
+  beforeEach(() => { h.brand = { contactEmail: 'shop@example.test' } })
   it('send-customer-message', async () => {
     const result = await xavia(() => sendCustomerMessage().execute!({ orderId: ORDER.id, message: 'Your parcel ships today.' }, toolContext))
     expect(result.ok).toBe(true)
@@ -232,6 +236,19 @@ describe('O3 — Xavia: every buyer-facing output is byte-identical to before', 
     expect(h.sent).toMatchSnapshot()
   })
 
+  it('🔴 without a contact e-mail nothing is written to a buyer: no address of a stranger stands in for it', async () => {
+    h.brand = null
+    expect(await xavia(() => sendReturnEmail('received', returnContext('it')))).toMatchObject({ ok: false, error: expect.stringMatching(/contact e-mail.*Settings › Company/) })
+    expect((await xavia(() => sendCustomerMessage().execute!({ orderId: ORDER.id, message: 'Hello' }, toolContext))).ok).toBe(false)
+    expect(h.sent).toEqual([])
+  })
+
+  it('the name of Settings › Company wins over the old constant, in the sender and in the text', async () => {
+    h.brand = { contactEmail: 'shop@example.test', companyName: 'Test Racing S.r.l.' }
+    await xavia(() => sendReturnEmail('received', returnContext('it')))
+    expect(h.sent[0].from).toBe('"Test Racing S.r.l." <shop@example.test>')
+    expect(h.sent[0].html).toContain('>Test Racing S.r.l.<')
+  })
 })
 
 /** Code placeholders documents printed before (lead review, 2026-10-01): never again on a document. */

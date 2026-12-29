@@ -16,7 +16,7 @@ vi.mock('@nexus/database', async () => {
   h.db = await formulaDatabase()
   return { default: h.db.client, prisma: h.db.client }
 })
-vi.mock('../email/transport.js', () => ({ sendEmail: async (message: unknown) => { h.mails.push(message); return h.mail }, defaultFrom: () => 'test@example.com' }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: async (message: unknown) => { h.mails.push(message); return h.mail }, defaultFrom: () => 'test@example.com' }))
 vi.mock('../monitoring/alert.service.js', () => ({ AlertType: { CONNECTION_HEALTH: 'CONNECTION_HEALTH' }, alertService: { createAlert: h.alert } }))
 vi.mock('../../lib/queue.js', () => {
   const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []) }

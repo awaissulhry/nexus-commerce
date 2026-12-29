@@ -78,7 +78,7 @@ export function renderReviewRequestEmail(ctx: ReviewEmailContext, identity: Busi
   const own = ctx.ruleText && checkRequestText(ctx.ruleText).length === 0 ? ctx.ruleText : STANDARD_REQUEST_TEXT[language]
   const values = { firstName: firstNameOf(ctx.customerName), product: ctx.productName ?? w.product, aspects: aspectsOf(ctx.productType, language) }
   const subject = fillRequestText(own.subject, values).replace(/\s+/g, ' ').trim()
-  const support = identity.xavia && language === 'it' ? 'assistenza@xavia.it' : identity.supportEmail
+  const support = identity.supportEmail
   const why = w.why(identity.brandName, ctx.channelOrderId)
   const reviewHref = ctx.reviewUrl ? escapeHtml(ctx.reviewUrl) : null
   const stopHref = ctx.unsubscribeUrl ? escapeHtml(ctx.unsubscribeUrl) : null
