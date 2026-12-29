@@ -66,6 +66,7 @@ import {
 } from './ads-mutation.service.js'
 import { HOLD_SELECT, actorNames, holdActive, keepUntilOf, keptPausedRefusal, logKeptPausedRefusal } from './waste/hold.js'
 import { restoreCampaignBids, stopsLeftOpen, suppressCampaignBids } from './ads-bid-suppression.service.js'
+import { STOP_SOURCE_SELECT, noLowBidsWhy } from './stop-truth.js'
 import { bidExtraSpend, placementExtraSpend } from './ads-spend-estimate.js'
 
 const BID_FLOOR_CENTS = 5 // €0.05
@@ -1258,6 +1259,7 @@ ACTION_HANDLERS.retail_guard = async (action, _context, meta): Promise<ActionRes
       lifted: result.lifted.length,
       liftedIds: result.lifted.slice(0, 10),
       ...(result.waiting.length ? { liftWaiting: result.waiting.length } : {}),
+      ...(result.notStopped.length ? { notStopped: result.notStopped.length } : {}), // very low bids cannot stop them (stop-truth.ts)
     },
   }
 }
@@ -2778,14 +2780,16 @@ ACTION_HANDLERS.dayparting_apply = async (action, context, meta): Promise<Action
   // the rule's campaigns in THIS marketplace
   const camps = await prisma.campaign.findMany({
     where: { id: { in: allow.length ? allow : ['__none__'] }, ...(marketplace ? { marketplace } : {}) },
-    select: { id: true, name: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true },
+    select: { id: true, name: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, ...STOP_SOURCE_SELECT },
   })
   const actor = RULE_ACTOR(meta.ruleId)
   const floor = active.adj === 'pause'
   // pause → every campaign not floored yet, and one this rule floored that still has a bid above the floor (never saved, a
   // keyword added since: suppressCampaignBids then only finishes its own stop); enable → only the campaigns this rule floored.
   const leftOpen = floor ? await stopsLeftOpen(camps.filter((c) => isStopped(c) && c.bidsSuppressedBy === actor).map((c) => c.id)) : new Set<string>()
-  const due = camps.filter((c) => floor ? !isStopped(c) || leftOpen.has(c.id) : !!c.bidsSuppressedAt && c.bidsSuppressedBy === actor)
+  // Not one whose bids cannot go low (stop-truth.ts): it goes on, and the run says so.
+  const cannot = floor ? new Set(camps.filter((c) => !isStopped(c) && noLowBidsWhy(c)).map((c) => c.id)) : new Set<string>(), notStopped = cannot.size ? { notStopped: cannot.size, notStoppedWhy: 'very low bids do not stop Sponsored Brands and Display: they go on' } : {}
+  const due = camps.filter((c) => floor ? (!isStopped(c) || leftOpen.has(c.id)) && !cannot.has(c.id) : !!c.bidsSuppressedAt && c.bidsSuppressedBy === actor)
   // ONE BRAIN AB-6 — a campaign the bid brain owns (its bids, BB-6), or whose ad-group default bids a product's brain owns
   // or the Owner holds, is left whole: its floor and its give-back move both (brain/engine-skips.ts). This action names
   // no one campaign, so BB-9's input path never reaches it. Read once; nothing unless the brain's ceiling is live.
@@ -2800,7 +2804,7 @@ ACTION_HANDLERS.dayparting_apply = async (action, context, meta): Promise<Action
   })
   const { brainSkipsOutput } = await import('./brain/engine-skips.js')
   const brainSkips = brainSkipsOutput(holds.counts(), leftToBrain, holds.unread)
-  if (meta.dryRun) return { type: action.type, ok: true, output: { dryRun: true, tz, dow, hour, action: active.adj, wouldChange: toChange.length, sample: toChange.slice(0, 6).map((c) => c.name), ...brainSkips } }
+  if (meta.dryRun) return { type: action.type, ok: true, output: { dryRun: true, tz, dow, hour, action: active.adj, wouldChange: toChange.length, sample: toChange.slice(0, 6).map((c) => c.name), ...notStopped, ...brainSkips } }
   let changed = 0, bidsMoved = 0; const errors: string[] = []
   for (const c of toChange) {
     try {
@@ -2810,7 +2814,7 @@ ACTION_HANDLERS.dayparting_apply = async (action, context, meta): Promise<Action
       changed++
     } catch (e) { errors.push((e as Error).message) }
   }
-  return { type: action.type, ok: true, output: { tz, dow, hour, action: active.adj, changed, bidsMoved, errors: errors.slice(0, 5), ...brainSkips } }
+  return { type: action.type, ok: true, output: { tz, dow, hour, action: active.adj, changed, bidsMoved, errors: errors.slice(0, 5), ...notStopped, ...brainSkips } }
 }
 
 logger.debug('[advertising] action handlers registered', {
