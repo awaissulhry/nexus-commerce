@@ -95,3 +95,23 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* When a job last failed and why: read whole, on as many lines as it needs. */
+.fw-aih-cell.fw-aih-wraps > span {
+  overflow: visible;
+  white-space: normal;
+}
+.ag-cell .fw-aih-wraps,
+.ag-cell .fw-aih-state {
+  padding-block: var(--nds-space-6);
+}
+.fw-aih-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nds-space-6);
+}
+pre.fw-aih-quote {
+  margin: 0;
+  white-space: pre-wrap;
+}
