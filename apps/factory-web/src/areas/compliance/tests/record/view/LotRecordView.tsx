@@ -29,7 +29,7 @@ import {
   type RecordTab,
   type ResultDraft,
 } from '../../model'
-import { CrViMark, LabMessages, LotStatusPill } from '../../view/parts'
+import { CrViMark, fixOf, LabMessages, LotStatusPill } from '../../view/parts'
 import { DecideDialog, DocumentDialog, ResultDialog } from './dialogs'
 // B-W2b-288 (FU2:03): the lab's price of a result.
 import { costWords, LAB_COST_NAMESPACE } from '../../lab-cost/lab-cost'
@@ -332,6 +332,7 @@ function Record({ model, actions, thread, asks }: { model: LotRecordModel; actio
       {dialog?.kind === 'decide' && (
         <DecideDialog
           open
+          prefix={model.prefix}
           decision={dialog.decision}
           lot={lot}
           checklist={detail.checklist}
@@ -556,7 +557,7 @@ function ReleaseTab({ model, detail, heldText, docHeld, onDecide, onAdd, onDownl
           }
         >
           {open ? (
-            <CheckList label={t('release.checksLabel')} checks={checklist.checks.map((check) => ({ id: check.code, state: check.state, name: t(`check.${check.code}`), text: check.words, fix: check.fix }))} />
+            <CheckList label={t('release.checksLabel')} checks={checklist.checks.map((check) => ({ id: check.code, state: check.state, name: t(`check.${check.code}`), text: check.words, fix: fixOf(check, model.prefix, t) }))} />
           ) : (
             <p className="fw-q-hint">{t(`release.final.${lot.qualityStatus}`)}</p>
           )}
