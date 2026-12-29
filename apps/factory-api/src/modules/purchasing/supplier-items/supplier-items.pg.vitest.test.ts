@@ -42,6 +42,7 @@ const A = {
   lining: idOf('product:item:lining'),
   protector: idOf('product:item:protector'),
   leatherBLK: idOf('product:item-colour:leather:BLK'),
+  leatherRED: idOf('product:item-colour:leather:RED'),
   liningGRY: idOf('product:item-colour:lining:GRY'),
 }
 /** Two more suppliers, made up here: one of company A, one of every company. */
