@@ -6,7 +6,8 @@
   "ready": {
     "title": "The factory is ready.",
     "notYet": "The factory is not ready yet.",
-    "count": "{done} of {total} points are done.",
+    "count_one": "{count} of {total} points is done.",
+    "count_other": "{count} of {total} points are done.",
     "show": "Show the points",
     "hide": "Hide the points",
     "then": "Then: what else a factory needs.",

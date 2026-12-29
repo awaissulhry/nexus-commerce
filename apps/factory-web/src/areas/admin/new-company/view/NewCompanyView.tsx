@@ -112,7 +112,7 @@ export function NewCompanyView({ model, actions }: { readonly model: NewCompanyM
             {text('city', { maxLength: 100 })}
           </Field>
           {italian && (
-            <Field label={t('field.province')}>
+            <Field label={t('field.province')} required error={own('province')}>
               <Input value={draft.province} maxLength={2} autoComplete="off" onChange={(event) => set({ province: event.target.value.toUpperCase() })} />
             </Field>
           )}

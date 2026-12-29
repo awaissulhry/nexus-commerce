@@ -1,6 +1,7 @@
 import { companyStart, companyTaxNumber, currenciesFor, freeCompanyCode, siteNameOf, TIME_ZONES, type CompanyStanding } from '@nexus/factory-domain/org/start'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
+import { isCap, isProvince } from '../companies/model'
 import { ORG_CODE, type SiteKind } from '../shared/api'
 import type { CompanyStart, MadeCompany, NewCompanyBody, NewCompanyFacts } from './api'
 import { cityOf } from '../../../lib/i18n/zone-city'
@@ -65,7 +66,9 @@ export function draftProblems(draft: NewCompanyDraft, facts: NewCompanyFacts | n
   if (draft.name.trim() === '') out.name = 'wrong.name'
   if (draft.street.trim() === '') out.street = 'wrong.street'
   if (draft.city.trim() === '') out.city = 'wrong.city'
-  if (draft.country === 'IT' && draft.postalCode.trim() === '') out.postalCode = 'wrong.postalCode'
+  if (draft.country === 'IT' && !isCap(draft.postalCode)) out.postalCode = draft.postalCode.trim() === '' ? 'wrong.postalCode' : 'wrong.cap'
+  // The first invoice asks for it: better here than there.
+  if (draft.country === 'IT' && !isProvince(draft.province)) out.province = 'wrong.province'
   if (companyTaxNumber(draft.country, draft.taxNumber).problem) out.taxNumber = draft.country === 'IT' ? 'wrong.taxIt' : 'wrong.tax'
   if (facts?.may.numbers) {
     if (!isStart(draft.invoice)) out.invoice = 'wrong.start'

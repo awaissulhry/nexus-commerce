@@ -61,6 +61,8 @@
     "name": "Type its name.",
     "street": "Type the street.",
     "city": "Type the city.",
+    "cap": "An Italian postal code (CAP) has 5 digits.",
+    "province": "The province in 2 letters, for example MI.",
     "postalCode": "An address in Italy needs its postal code.",
     "taxIt": "This is not right: IT and 11 digits. Look at it again.",
     "tax": "This tax number is not right for this country. Look at it again.",

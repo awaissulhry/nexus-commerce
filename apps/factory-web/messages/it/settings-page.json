@@ -6,7 +6,8 @@
   "ready": {
     "title": "La fabbrica è pronta.",
     "notYet": "La fabbrica non è ancora pronta.",
-    "count": "{done} punti su {total} sono fatti.",
+    "count_one": "{count} punto su {total} è fatto.",
+    "count_other": "{count} punti su {total} sono fatti.",
     "show": "Mostra i punti",
     "hide": "Nascondi i punti",
     "then": "Poi: che cos’altro serve a una fabbrica.",
