@@ -11,7 +11,7 @@
   flex: 1 1 auto;
   inline-size: auto;
   max-inline-size: none;
-  block-size: min(760px, calc(100dvh - 230px));
+  block-size: min(760px, calc((100dvh - 230px) / var(--fw-page-zoom, 1)));
   min-block-size: 480px;
   display: grid;
   grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
@@ -50,7 +50,7 @@
 @media (max-width: 899px) {
   .fw-cp.is-floor.fw-fchat {
     grid-template-columns: minmax(0, 1fr);
-    block-size: calc(100dvh - 236px);
+    block-size: calc((100dvh - 236px) / var(--fw-page-zoom, 1));
     min-block-size: 440px;
     border-radius: 14px;
   }
@@ -90,7 +90,7 @@
   .fw-floor-phone .fw-floor-job:has(> .fw-fchat) {
     display: flex;
     flex-direction: column;
-    min-block-size: calc(100dvh - 60px - 16px - 73px - env(safe-area-inset-bottom, 0px));
+    min-block-size: calc((100dvh - 60px - 16px - 73px - env(safe-area-inset-bottom, 0px)) / var(--fw-page-zoom, 1));
   }
 
   .fw-floor-phone .fw-cp.is-floor.fw-fchat {
