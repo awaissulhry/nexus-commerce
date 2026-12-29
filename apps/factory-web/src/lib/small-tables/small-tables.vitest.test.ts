@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { goesInCircles, isOneThing, isStrip, nameShare, paperOf, shapeOf, stillCrowded } from './small-tables'
+import { goesInCircles, isOneThing, isStrip, longWords, nameShare, paperOf, shapeOf, stillCrowded } from './small-tables'
 
 const here = (name: string): string => readFileSync(join(__dirname, name), 'utf8')
 const table = { box: 600, plain: [200, 200, 200], least: [90, 60, 120], total: 270, crowded: false }
@@ -84,6 +84,20 @@ describe('a scroll bar that comes and goes', () => {
 describe('on paper', () => {
   it('a table stays a table where its words fit, and is printed as before where they would leave the paper', () => {
     expect([300, 718, 719, 1047, 1048].map(paperOf)).toEqual(['upright', 'upright', 'lying', 'lying', null])
+  })
+})
+
+describe('a word too long for its room', () => {
+  const found = (text: string, room: number) => [...text.matchAll(longWords(room))].map((word) => word[0])
+
+  it('goes past a stroke or a slash with a number behind it, as a browser writes it; other strokes end it', () => {
+    expect(found('https://example.com/privacy/0190f0e2-1111-7000-8000-000000000001', 292)).toEqual(['privacy/0190f0e2-1111-7000-8000-000000000001'])
+    expect(found('rapporto-cromo-vi-2026_revisione_definitiva_firmata.pdf', 292)).toEqual(['vi-2026_revisione_definitiva_firmata.pdf'])
+    expect(found('Giacca Aero, pelle bovina 1,2 mm', 292)).toEqual([])
+  })
+
+  it('a small room asks for shorter ones too', () => {
+    expect(found('Dichiarazione di conformità', 100)).toEqual(['Dichiarazione', 'conformità'])
   })
 })
 

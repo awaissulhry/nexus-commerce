@@ -30,6 +30,7 @@ import {
   type RequestsActions,
   type RequestsModel,
 } from '../model'
+import { counted as withWord, wordFor } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The Request (design purchasing.requests pop:detail, a centred detail = the DS DetailModal, B-W2b-18): the source, the
@@ -141,7 +142,7 @@ function RequestBody({ model, request, loaded, chosen, actions, place }: { model
               {
                 label: t('col.quantity'),
                 value: `${counted(t, request.quantity, request.uom, locale)}${request.estimatedHides !== null && request.uom !== 'HIDE' ? ` (${t('hides', { count: request.estimatedHides })})` : ''}`,
-                hint: request.uom !== request.baseUom ? t('detail.inBase', { quantity: quantity(request.baseQuantity, locale), uom: t(`uom.${request.baseUom}`) }) : undefined,
+                hint: request.uom !== request.baseUom ? t('detail.inBase', { quantity: quantity(request.baseQuantity, locale), uom: wordFor(quantity(request.baseQuantity, locale), t(`uom.${request.baseUom}`)) }) : undefined,
               },
               { label: t('col.supplier'), value: request.supplier ? request.supplier.name : t('supplier.none'), hint: from ? say(t, from) : undefined },
               ...(request.supplierArticleCode || request.supplierColourCode
@@ -230,7 +231,7 @@ function RequestBody({ model, request, loaded, chosen, actions, place }: { model
                     {line.number}
                   </Link>,
                   t(`poStatus.${line.status}`),
-                  `${quantity(line.openQuantity, locale)} ${t(`uom.${request.baseUom}`)}`,
+                  `${withWord(quantity(line.openQuantity, locale), t(`uom.${request.baseUom}`))}`,
                 ],
               }))}
             />
@@ -329,7 +330,7 @@ function AskedCard({ model, request, place }: { model: RequestsModel; request: B
               ]
             : []),
           ...(asked.shortage
-            ? [{ label: t('asked.shortage'), value: `${quantity(asked.shortage.short, locale)} ${t(`uom.${asked.shortage.uom}`)}`, hint: t(`asked.word.${asked.shortage.word}`, { date: formatDate(dayAt(asked.shortage.needDate), place) }) }]
+            ? [{ label: t('asked.shortage'), value: `${withWord(quantity(asked.shortage.short, locale), t(`uom.${asked.shortage.uom}`))}`, hint: t(`asked.word.${asked.shortage.word}`, { date: formatDate(dayAt(asked.shortage.needDate), place) }) }]
             : []),
           ...(asked.rejected ? [{ label: t('asked.refused'), value: asked.rejected.reason, hint: formatDateTime(asked.rejected.at, place) }] : []),
         ]}

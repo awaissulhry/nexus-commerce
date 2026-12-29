@@ -2,14 +2,16 @@
 
 import Link from 'next/link'
 import { History, Lock } from 'lucide-react'
-import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
-import { Button, Kbd, Pill } from '@nexus/ui/primitives'
+import { Card, EmptyState, Field } from '@nexus/ui/components'
+import { Button, Pill } from '@nexus/ui/primitives'
 import { Modal, StepUpModal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { LiveState } from '../../../_shared/buying/hooks'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import { MAX_REASON, reasonProblem, type ChangedBy, type InForce, type Notice, type Scope, type Source } from '../model'
+import { ActLine } from '../../../../lib/undo/ActLine'
+import { Kbd } from '../../../../lib/keys/keys'
 
 export const NS = 'warehouse-settings'
 
@@ -103,9 +105,10 @@ export function NoAccess() {
 export function NoticeBanner({ notice, onDismiss }: { notice: Notice; onDismiss?: () => void }) {
   const t = useT(NS)
   return (
-    <Banner
+    <ActLine
       tone={notice.tone}
       title={t(notice.key, notice.params as Record<string, string | number> | undefined)}
+      onSaid={onDismiss}
       action={
         <Button size="sm" variant="quiet" onClick={() => onDismiss?.()}>
           {t('common.dismiss')}

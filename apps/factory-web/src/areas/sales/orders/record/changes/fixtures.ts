@@ -281,7 +281,7 @@ const designFlow = (answers: readonly DesignAnswer[]): NonNullable<OrderRecordMo
   design: { state: answers.some((answer) => answer.back) ? 'BACK' : 'APPROVED', approved: answers[0]?.back ? null : { name: 'Anna Alfa', at: '2026-11-17T10:12:00Z', ours: false }, answers, may: true, held: null, busy: false, problem: null, reads: true },
 })
 const DESIGN_ANSWER: DesignAnswer = { requestId: DESIGN_YES.id, version: 3, name: 'Anna Alfa', at: '2026-11-17T10:12:00Z', ours: false, products: null, back: null }
-const DESIGN_BACK: DesignAnswer = { ...DESIGN_ANSWER, requestId: DESIGN_YES_BACK.id, back: { at: DESIGN_YES_BACK.reversed!.at, name: DESIGN_YES_BACK.reversed!.byName, reason: DESIGN_YES_BACK.reversed!.reason } }
+const DESIGN_BACK: DesignAnswer = { ...DESIGN_ANSWER, requestId: DESIGN_YES_BACK.id, back: { at: DESIGN_YES_BACK.reversed!.at, name: DESIGN_YES_BACK.reversed!.byName, reason: DESIGN_YES_BACK.reversed!.reason ?? '' } }
 function designCase(...answers: DesignAnswer[]): ChangesCase {
   const made = ocCase('owner', answered, { decision: 'ACCEPTED', over: { flow: designFlow(answers) } })
   return {

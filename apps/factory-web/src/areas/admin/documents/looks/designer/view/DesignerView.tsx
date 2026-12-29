@@ -22,6 +22,7 @@ import { PaperCanvas } from './PaperCanvas'
 import { SidePanel } from './SidePanel'
 import { ToolPanel } from './ToolPanel'
 import { UseDialog, whomChoices } from './UseDialog'
+import { useKeyWords } from '../../../../../../lib/keys/keys'
 import '../../looks.css'
 import '../designer.css'
 
@@ -84,6 +85,7 @@ function Designer({ model, actions }: { model: DesignerModel; actions?: Designer
 
 function Ready({ model, actions, back }: { model: DesignerModel; actions?: DesignerActions; back: { href: string; label: string } }) {
   const t = useT('admin-looks')
+  const keys = useKeyWords()
   const ta = useT('admin')
   const { design, paper, language } = model
   const page = model.read.status === 'ready' ? model.read.page : null
@@ -123,10 +125,10 @@ function Ready({ model, actions, back }: { model: DesignerModel; actions?: Desig
             <>
               {may.change && (
                 <>
-                  <Button size="sm" aria-label={t('undo')} title={`${t('undo')} (⌘Z)`} disabled={!model.canUndo} onClick={() => actions?.onUndo?.()}>
+                  <Button size="sm" aria-label={t('undo')} title={`${t('undo')} (${keys('⌘Z')})`} disabled={!model.canUndo} onClick={() => actions?.onUndo?.()}>
                     <Undo2 size={15} aria-hidden />
                   </Button>
-                  <Button size="sm" aria-label={t('redo')} title={`${t('redo')} (⇧⌘Z)`} disabled={!model.canRedo} onClick={() => actions?.onRedo?.()}>
+                  <Button size="sm" aria-label={t('redo')} title={`${t('redo')} (${keys('⇧⌘Z')})`} disabled={!model.canRedo} onClick={() => actions?.onRedo?.()}>
                     <Redo2 size={15} aria-hidden />
                   </Button>
                 </>

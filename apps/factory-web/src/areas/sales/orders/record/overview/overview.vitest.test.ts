@@ -1116,7 +1116,7 @@ describe('F-OO-204: request rows — the age, the words of §5.2, Open… on our
       expect(onCustomer).not.toMatch(/Counter-offer sent|Controproposta inviata/)
       expect(onCustomer).toContain(locale === 'en' ? 'Their turn' : 'Tocca a loro')
       // What we asked: its own question, its due day and its state (the record-approvals' words) — and no door on Changes.
-      const artwork = rowOf(html, RQ_ASKED[0]!.question)
+      const artwork = rowOf(html, RQ_ASKED[0]!.question!)
       expect(textOf(artwork)).toContain(locale === 'en' ? 'Waiting for the answer' : 'In attesa di risposta')
       // F-OC-302 (lead W1 answer 2): only the ONE row ⋯ (Copy link to this row) — no act of its own.
       const rowMenu = locale === 'en' ? 'More for this row' : 'Altro per questa riga'
@@ -1208,7 +1208,7 @@ describe('F-OO-205: Requests & changes — Waiting on us · N, Waiting on <custo
     const card = cardOf(draw('f-oo-205-requests'))
     const text = textOf(card)
     // owr-s2-f3: no cut — the task on the portal and the print proof (the customer's 4th and 5th), the collar change (the 4th step) too.
-    for (const words of ["An open task on the customer's portal", RQ_ASKED[2]!.question, 'Change the collar on DEMO-JKT-01']) expect(text, words).toContain(words)
+    for (const words of ["An open task on the customer's portal", RQ_ASKED[2]!.question!, 'Change the collar on DEMO-JKT-01']) expect(text, words).toContain(words)
     expect(card.match(/<li class="fw-so-ov-row fw-so-rq-row">/g)).toHaveLength(3 + 5 + 4)
     // Every row on us has its door in place: Answer… for the change and the agreed counter-offer, Reply in the thread for the problem.
     expect(text.match(/Answer…/g)).toHaveLength(2)

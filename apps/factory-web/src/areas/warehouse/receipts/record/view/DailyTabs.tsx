@@ -19,6 +19,8 @@ import type { Discrepancy, StoredPhoto } from '../../daily-api'
 import { changeHeld, claimHeld, ddtPhotoHeld, DISCREPANCY_TONE, NAMESPACE, photoHeld, removeHeld, reportableWhy, reportHeld, reportIds, settleMoves, takesDiscrepancies, wantedDocuments, type Say } from '../../daily-model'
 import type { ReceiptDailyActions, ReceiptDailyModel } from '../../daily-state'
 import { blankDiscrepancy, claimDraft, ddtFixDraftOf, ddtFixOpenHeld, draftOf, reportDraft, requestDraft, requestOpenHeld } from '../../daily-model'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import '../../receipts-daily.css'
 
 /**
@@ -75,7 +77,7 @@ export function DiscrepanciesTab({ receipt, daily, actions, prefix, timeZone }: 
         </span>
       ) : null
     const LineCell = ({ data }: ICellRendererParams<Discrepancy>) => (data ? <span className="fw-by-ellipsis">{lineWords(data, t)}</span> : null)
-    const QuantityCell = ({ data }: ICellRendererParams<Discrepancy>) => (data ? <span className="fw-by-num">{data.quantity && data.uom ? `${quantity(data.quantity, locale, 4)} ${t(`uom.${data.uom}`)}` : '—'}</span> : null)
+    const QuantityCell = ({ data }: ICellRendererParams<Discrepancy>) => (data ? <span className="fw-by-num">{data.quantity && data.uom ? `${counted(quantity(data.quantity, locale, 4), t(`uom.${data.uom}`))}` : '—'}</span> : null)
     const PhotosCell = ({ data }: ICellRendererParams<Discrepancy>) =>
       data ? (
         data.photos.length > 0 ? (
@@ -285,7 +287,7 @@ export function DiscrepancyDetail({ receipt, daily, actions, prefix, timeZone }:
           items={[
             { label: t('detail.reason'), value: reasonWords(row, t, locale) },
             { label: t('detail.line'), value: lineWords(row, t) },
-            { label: t('detail.quantity'), value: row.quantity && row.uom ? `${quantity(row.quantity, locale, 4)} ${t(`uom.${row.uom}`)}` : '—' },
+            { label: t('detail.quantity'), value: row.quantity && row.uom ? `${counted(quantity(row.quantity, locale, 4), t(`uom.${row.uom}`))}` : '—' },
             { label: t('detail.recorded'), value: formatDateTime(row.createdAt, place) },
             { label: t('detail.sent'), value: row.sentAt ? formatDateTime(row.sentAt, place) : t('disc.notSent') },
             ...(row.closedAt ? [{ label: t('detail.closed'), value: formatDateTime(row.closedAt, place) }] : []),
@@ -465,9 +467,10 @@ export function DailyNoticeBanner({ daily, actions }: { daily: ReceiptDailyModel
   const notice = daily.notice
   if (!notice) return null
   return (
-    <Banner
+    <ActLine
       tone={notice.tone}
       title={words(t, notice.words)!}
+      onSaid={notice.link ? undefined : actions?.onDismissNotice}
       action={
         <span className="fw-by-actions">
           {notice.link && (

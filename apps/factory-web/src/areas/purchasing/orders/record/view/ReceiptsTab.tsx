@@ -17,6 +17,7 @@ import type { OrderRecordActions, OrderRecordModel } from '../../model'
 import { CloseShortCard } from './ChangesSections'
 import { PartState } from './OrderRecordView'
 import { ReceiptTolerance } from '../../depth/view/ReceiptTolerance'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Receipts (SCR-059 "Goods received"): the goods receipts Warehouse posted against this order, newest first, each a
@@ -46,7 +47,7 @@ export function ReceiptsTab({ order, model, actions }: { order: PurchaseOrder; m
           <span className="fw-by-cell-sub">{data.hides > 0 ? t('rc.hides', { count: data.hides }) : ''}</span>
         </span>
       ) : null
-    const QuantityCell = ({ data }: ICellRendererParams<OrderReceipt>) => (data ? <span className="fw-by-num">{data.quantities.map((entry) => `${quantity(entry.baseQuantity, locale)} ${t(`uom.${entry.uom}`)}`).join(' · ') || '—'}</span> : null)
+    const QuantityCell = ({ data }: ICellRendererParams<OrderReceipt>) => (data ? <span className="fw-by-num">{data.quantities.map((entry) => `${counted(quantity(entry.baseQuantity, locale), t(`uom.${entry.uom}`))}`).join(' · ') || '—'}</span> : null)
     return [
       { colId: 'number', headerName: t('rc.col.number'), minWidth: 170, flex: 1.2, cellRenderer: NumberCell },
       { colId: 'status', headerName: t('rc.col.status'), minWidth: 110, flex: 0.7, cellRenderer: StatusCell },

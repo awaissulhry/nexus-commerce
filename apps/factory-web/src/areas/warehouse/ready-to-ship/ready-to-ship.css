@@ -33,6 +33,16 @@
   gap: var(--nds-space-4) var(--nds-space-10);
   min-width: 0;
 }
+/* one row: a long name takes two lines between its box and its count */
+.fw-rts-gwho {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+.fw-rts-gwho > :not(.fw-rts-gname) {
+  flex: none;
+}
 .fw-rts-gname {
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-bold);

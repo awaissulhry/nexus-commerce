@@ -340,7 +340,8 @@
 .fw-office-subheader {
   position: sticky;
   top: 0;
-  z-index: var(--nds-z-sticky);
+  /* Above a card's own save bar: that one stays with its card and passed over the page's name. */
+  z-index: calc(var(--nds-z-actionbar) + 1);
 }
 
 /* The button of the area's pages: its sign alone said nothing, so the area's name stands beside it (its accessible name is the button's own). */

@@ -25,6 +25,15 @@ describe('a PDF on a page that reads right to left', () => {
     expect(viewer).toMatch(/<canvas[^>]*className="nds-pdf-canvas"/)
   })
 
+  it('"fit the width" really fits: the viewer stops at half size, a page on its side is wider than a phone', () => {
+    const rule = /\.nds-pdf:has\(> \.nds-pdf-bar \[aria-pressed='true'\]\) canvas\.nds-pdf-canvas \{\s*max-width: 100%;\s*height: auto !important;\s*\}/
+    expect(read('shell/base.css')).toMatch(rule)
+    // The one pressed button of the viewer's bar is "fit": a zoom of the reader's own is never held.
+    const viewer = readFileSync(join(SRC, '../../../packages/ui/src/components/PdfViewer/PdfViewer.tsx'), 'utf8')
+    expect(viewer.match(/aria-pressed=/g)).toHaveLength(1)
+    expect(viewer).toMatch(/aria-pressed=\{ready\.zoom === 'fit'\}/)
+  })
+
   it('finds the places', () => {
     expect(places.length).toBeGreaterThan(50)
   })

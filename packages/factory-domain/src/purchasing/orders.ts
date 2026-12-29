@@ -398,3 +398,6 @@ export function ordersContactOf<Contact extends { readonly status: string; reado
 
 /** The language the supplier reads: the contact's, else the party's; Italian or English (the documents' languages). */
 export const supplierLanguageOf = (contactLanguage: string | null | undefined, partyLanguage: string): 'it' | 'en' => ((contactLanguage ?? partyLanguage) === 'it' ? 'it' : 'en')
+
+/** A line's number as the supplier reads it, in the language of the mail. */
+export const supplierLineWord = (language: 'it' | 'en', seq: number): string => `${language === 'it' ? 'Riga' : 'Line'} ${seq}`

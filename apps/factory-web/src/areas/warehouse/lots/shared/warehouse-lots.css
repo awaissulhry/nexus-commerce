@@ -33,10 +33,7 @@
 }
 
 .fw-wl-status {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6);
+  /* One sentence, not boxes in a row: a dot stays at the end of the line before. */
   color: var(--nds-text-muted);
   font-size: var(--nds-font-size-sm);
 }

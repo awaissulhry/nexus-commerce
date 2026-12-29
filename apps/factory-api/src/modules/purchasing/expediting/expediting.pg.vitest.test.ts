@@ -216,7 +216,11 @@ describe('chase the supplier', () => {
     const preview = (await as('GET', `${orderUrl(X.id)}/chase`)).chase
     expect(preview).toMatchObject({ allowed: true, why: null, recipient: { email: 'orders.p2@example.com' } })
     expect(preview.lines.map((line: Json) => line.seq)).toEqual([10, 20])
-    expect(preview.body).toContain('Line 20')
+    // This supplier reads Italian, the number of a line too; the window says the number itself, in the person's language.
+    expect(preview.body).toContain('Riga 20 · ')
+    expect(preview.body).not.toContain('Line ')
+    expect(preview.lines[1].label).not.toMatch(/^Line/)
+    expect((await as('GET', `${orderUrl(X.id)}/chase?language=en`)).chase.body).toContain('Line 20 · ')
     expect(preview.body).not.toMatch(/#token=/)
     const current = (await as('GET', orderUrl(X.id))).order
     const chased = await as('POST', `${orderUrl(X.id)}/chase`, { version: current.version, lineIds: [X.lines[1].id], message: 'Grazie (made-up).' })

@@ -151,7 +151,9 @@ describe('PR-19 — StoreThumbnail: an address that died before the picture load
 })
 
 describe('PR-19 — the Lightbox (lib/i18n/ds-parts): never the dead address, one re-ask after a failure', () => {
-  type Item = { url: string; alt: string; loading?: boolean }
+  type Item = { url: string; alt: string; loading?: boolean; fallback?: string }
+  /** What stands in a photo's place when it cannot be shown: the page's language, given to every photo that brings no word of its own. */
+  const WORD = { fallback: expect.stringMatching(/\S/) as unknown as string }
   const box = (props: Partial<LightboxProps> & Pick<LightboxProps, 'items'>) =>
     draw('lightbox', () => Lightbox({ open: true, onClose: () => undefined, index: 0, onIndex: () => undefined, ...props }) as El).props as unknown as LightboxProps & { items: Item[] }
 
@@ -169,8 +171,8 @@ describe('PR-19 — the Lightbox (lib/i18n/ds-parts): never the dead address, on
     const after = box({ items })
     expect(again).toHaveBeenCalledTimes(1)
     expect(after.items).toEqual([
-      { url: `/api${local('t/r/front', NOW + 130_000, 'f2')}`, alt: 'Front' },
-      { url: `/api${local('t/r/back', NOW + 130_000, 'b2')}`, alt: 'Back' },
+      { url: `/api${local('t/r/front', NOW + 130_000, 'f2')}`, alt: 'Front', ...WORD },
+      { url: `/api${local('t/r/back', NOW + 130_000, 'b2')}`, alt: 'Back', ...WORD },
     ])
   })
 
@@ -183,17 +185,17 @@ describe('PR-19 — the Lightbox (lib/i18n/ds-parts): never the dead address, on
     const items = [{ url: `/api${front}`, alt: 'Front' }]
 
     const drawn = box({ items, onError })
-    expect(drawn.items[0]).toBe(items[0]) // alive: drawn as the page gave it
+    expect(drawn.items[0]).toEqual({ ...items[0], ...WORD }) // alive: drawn as the page gave it
     drawn.onError!(0)
     expect(onError).not.toHaveBeenCalled()
     expect(box({ items, onError }).items[0]!.loading).toBe(true)
     await settle()
     const after = box({ items, onError })
     expect(again).toHaveBeenCalledTimes(1)
-    expect(after.items[0]).toEqual({ url: `/api${fresh}`, alt: 'Front' })
+    expect(after.items[0]).toEqual({ url: `/api${fresh}`, alt: 'Front', ...WORD })
     after.onError!(0)
     expect(onError).toHaveBeenCalledWith(0)
-    expect(box({ items, onError }).items[0]).toEqual({ url: `/api${fresh}`, alt: 'Front' })
+    expect(box({ items, onError }).items[0]).toEqual({ url: `/api${fresh}`, alt: 'Front', ...WORD })
   })
 
   it('an address that only looks dead and has nothing newer (a read this tab did not make) is drawn as given', async () => {
@@ -201,6 +203,8 @@ describe('PR-19 — the Lightbox (lib/i18n/ds-parts): never the dead address, on
     const items = [{ url: `/api${stale}`, alt: 'Front' }]
     expect(box({ items }).items[0]!.loading).toBe(true)
     await settle()
-    expect(box({ items }).items[0]).toEqual({ url: `/api${stale}`, alt: 'Front' })
+    expect(box({ items }).items[0]).toEqual({ url: `/api${stale}`, alt: 'Front', ...WORD })
+    // A photo with its own word keeps it.
+    expect(box({ items: [{ ...items[0]!, fallback: 'Made-up word' }] }).items[0]!.fallback).toBe('Made-up word')
   })
 })

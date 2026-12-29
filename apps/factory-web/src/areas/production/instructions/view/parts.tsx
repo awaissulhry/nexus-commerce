@@ -5,7 +5,7 @@ import { StoreVideo } from '../../../../lib/store-address/StoreMedia' // FR-10 (
 import type { ReactNode } from 'react'
 import { ImageOff, Play } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import { Button, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -14,6 +14,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { WaitingLook } from '../../../_shared/record-frame/pattern-m'
 import type { VersionStatus } from '../api'
 import { NAMESPACES, NS, languageName, type Notice, type Phrase } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../instructions.css'
 
 /**

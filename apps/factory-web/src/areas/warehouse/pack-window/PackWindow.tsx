@@ -285,16 +285,12 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     const print = () => void papersOf(api, ids, { labels: paperLabels(done) }).then(printPdf).catch(() => toast(t('done.printFailed'), 'danger'))
     const next = printsNext(papers)
     doneWithUndo({
-      message: next ? (
-        <>
-          {words}{' '}
-          <Button size="sm" onClick={print}>
-            <Printer size={14} aria-hidden /> {t('done.print')}
-          </Button>
-        </>
-      ) : (
-        words
-      ),
+      message: words,
+      act: next ? (
+        <Button size="sm" onClick={print}>
+          <Printer size={14} aria-hidden /> {t('done.print')}
+        </Button>
+      ) : null,
       // Who has to print has a moment more.
       ...(next || forLabel.length > 0 ? { seconds: 20 } : {}),
       undo: async (undoKey) => {

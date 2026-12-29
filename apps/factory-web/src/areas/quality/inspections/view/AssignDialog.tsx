@@ -2,10 +2,11 @@
 
 import { useEffect } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Kbd, Radio, Skeleton } from '@nexus/ui/primitives'
+import { Button, Radio, Skeleton } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { inspectorHeld, type AssignState } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../inspections.css'
 
 /**
@@ -45,7 +46,7 @@ export function AssignDialog({ state, onValue, onSave, onClose }: { state: Assig
       size="md"
       footer={
         <>
-          <span className="fw-q-hint">
+          <span className="fw-q-hint fw-keyhint">
             <Kbd>⌘</Kbd>
             <Kbd>↵</Kbd> {t('assign.keyHint')}
           </span>

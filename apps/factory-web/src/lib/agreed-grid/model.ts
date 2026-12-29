@@ -447,7 +447,7 @@ export const AGREED_KEYS: ReadonlyArray<{ readonly keys: readonly string[]; read
 
 /** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110); the
  * product column's most (`productWide`, owr-gh-s2-s4v-planning, below). */
-export const WIDTHS = Object.freeze({ product: 230, productWide: 300, stepOffice: 238, stepPortal: 232, lines: 110 })
+export const WIDTHS = Object.freeze({ product: 230, productWide: 300, stepOffice: 238, stepPortal: 240, lines: 110 })
 
 /** What a grid's room takes before its product column: the card's two 1 px borders and the 43 px tick column. */
 const ROOM_EDGES_PX = 2 + 43

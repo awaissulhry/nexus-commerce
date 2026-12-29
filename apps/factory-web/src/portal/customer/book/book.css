@@ -687,6 +687,18 @@ a.fw-book-tk:focus-visible {
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface-raised);
 }
+/* The button names the company: a long name takes a second line, it never leaves the card. */
+.fw-book-accept-foot > .nds-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 40px;
+  padding-block: var(--nds-space-8);
+  white-space: normal;
+  text-align: start;
+}
+.fw-book-accept-foot > .nds-btn > svg {
+  flex: none;
+}
 .fw-book-accept-texthead {
   display: flex;
   flex-wrap: wrap;

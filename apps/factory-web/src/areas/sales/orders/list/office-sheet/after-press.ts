@@ -48,6 +48,33 @@ export interface Restricted {
   readonly version: number
 }
 
+/** What a press did to the rows that it could restrict: which it changed, how many a colleague had restricted before, how many were refused and why. */
+export interface RestrictRun {
+  readonly done: readonly Restricted[]
+  readonly already: number
+  readonly refused: number
+  readonly error: unknown
+}
+
+/** One after the other, so that a no to one leaves the others as they are. */
+export async function restrictAll<Row extends Pick<SheetRowRead, 'kind' | 'id' | 'version'>>(rows: readonly Row[], restrict: (row: Row) => Promise<{ readonly version: number; readonly changed: boolean }>): Promise<RestrictRun> {
+  const done: Restricted[] = []
+  let already = 0
+  let refused = 0
+  let error: unknown = null
+  for (const row of rows) {
+    try {
+      const { version, changed } = await restrict(row)
+      if (changed) done.push({ row, version })
+      else already++ // a colleague had done it: it is not ours to open again
+    } catch (no) {
+      refused++
+      error = no
+    }
+  }
+  return { done, already, refused, error }
+}
+
 /** Opens each again. `lost`: an answer did not come, so the same press may be tried again; a no of the server leaves that order as it is. */
 export async function openAgain(done: readonly Restricted[], open: (one: Restricted, n: number) => Promise<unknown>): Promise<{ readonly opened: number; readonly lost: boolean }> {
   let opened = 0

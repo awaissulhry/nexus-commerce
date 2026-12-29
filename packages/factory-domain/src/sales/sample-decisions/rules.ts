@@ -154,9 +154,18 @@ export function answerHeldWords(round: { readonly stage: SampleStage; readonly a
   return null
 }
 
+/** Why the next round is asked about before it is made, in both languages: the person may go on anyway, so they read it in theirs. */
+export function nextRoundWords(round: { readonly number: string; readonly decision: SampleDecision | null }): { readonly en: string; readonly it: string } {
+  const now = round.decision === null ? { en: 'not decided', it: 'non è ancora deciso' } : { en: DECISION_WORDS[round.decision].en.toLowerCase(), it: `è ${DECISION_WORDS[round.decision].it.toLowerCase()}` }
+  return {
+    en: `Sample round ${round.number} is ${now.en}: the next round follows a rejection (ask for a new round otherwise).`,
+    it: `Il giro di campioni ${round.number} ${now.it}: il giro successivo segue un giro respinto (altrimenti chiedi un giro nuovo).`,
+  }
+}
+
 /** "Make round 3": only after a rejection. */
 export function nextRoundRefusal(round: { readonly number: string; readonly decision: SampleDecision | null }): DecisionRefusal | null {
-  return round.decision === 'REJECTED' ? null : refusal('NOT_REJECTED', `Sample round ${round.number} is ${round.decision === null ? 'not decided' : DECISION_WORDS[round.decision].en.toLowerCase()}: the next round follows a rejection (ask for a new round otherwise).`)
+  return round.decision === 'REJECTED' ? null : refusal('NOT_REJECTED', nextRoundWords(round).en)
 }
 
 /** What a decision must say (400 at the field): the comments for APPROVED_WITH_COMMENTS and REJECTED. */

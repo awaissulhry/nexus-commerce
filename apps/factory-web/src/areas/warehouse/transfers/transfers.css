@@ -53,6 +53,13 @@
   margin-left: var(--nds-space-6);
 }
 
+/* A phone has no such keys. */
+@media (max-width: 759px) {
+  .fw-trf-keys {
+    display: none;
+  }
+}
+
 .fw-trf-lines {
   margin: 0;
   padding-left: var(--nds-space-16);

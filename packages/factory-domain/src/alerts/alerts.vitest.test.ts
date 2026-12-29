@@ -23,6 +23,7 @@ import {
   type KeyState,
 } from './rules'
 import { alertRowPhrase, alertWhyPhrase, RULE_ALERT_WHY, TODAY_SEVERITY } from './today'
+import { oneDay } from './one-day'
 
 const NOW = new Date('2026-10-30T09:00:00.000Z')
 const minutes = (count: number) => new Date(NOW.getTime() + count * 60_000)
@@ -200,7 +201,14 @@ describe('words', () => {
     for (const [key, words] of Object.entries(ALERT_TEMPLATES)) expect(words.en.match(/\{\w+\}/g)?.sort(), key).toEqual(words.it.match(/\{\w+\}/g)?.sort())
     expect(phraseText(alertPhrase('ORDER_LATE_RISK', 'SO-1', { promiseDate: '2026-10-28', daysLeft: -2, late: true }), 'SO-1')).toBe('Order SO-1 is 2 days late: it was promised for 2026-10-28.')
     expect(phraseText(alertPhrase('ORDER_LATE_RISK', 'SO-1', { promiseDate: '2026-11-02', daysLeft: 3, late: false }), 'SO-1', 'it')).toBe("L'ordine SO-1 è promesso per il 02/11/2026 (mancano 3 giorni) e non è pronto.")
-    expect(phraseText(alertPhrase('INVOICE_DEADLINE', '12/2026', { dueDate: '2026-11-15', daysLeft: -1 }), '12/2026')).toBe('The goods of DDT 12/2026 were due to be invoiced by 2026-11-15: 1 days late.')
+    expect(phraseText(alertPhrase('INVOICE_DEADLINE', '12/2026', { dueDate: '2026-11-15', daysLeft: -1 }), '12/2026')).toBe('The goods of DDT 12/2026 were due to be invoiced by 2026-11-15: 1 day late.')
+    // One day is said as one, in every sentence and both languages; of a name nothing changes.
+    for (const [key, words] of Object.entries(ALERT_TEMPLATES)) for (const locale of ['en', 'it'] as const) expect(oneDay(words[locale], 1).replaceAll('{days}', '1'), key).not.toMatch(/1 days|1 giorni|mancano 1/)
+    expect(phraseText(alertPhrase('ORDER_LATE_RISK', 'SO-1', { promiseDate: '2026-11-02', daysLeft: 1, late: false }), 'SO-1', 'it')).toBe("L'ordine SO-1 è promesso per il 02/11/2026 (manca 1 giorno) e non è pronto.")
+    expect(oneDay('{label} has had no message for {days} days', '1')).toBe('{label} has had no message for {days} day')
+    expect(oneDay('ambra dopo {days} giorni lavorativi', 1)).toBe('ambra dopo {days} giorno lavorativo')
+    expect(oneDay('nei prossimi {days} giorni', 1)).toBe('nei prossimi {days} giorni')
+    expect(oneDay('{days} days late', 2)).toBe('{days} days late')
     // B-W2b-24: a connection failing, and one that never worked.
     expect(phraseText(alertPhrase('INTEGRATION_FAILING', 'SES main', { hours: 3 }), 'SES main')).toBe('Connection SES main has not worked for 3 hours: its last call failed.')
     // B-W2b-GB02 (G146): a stamp duty quarter near its due day, and past it.

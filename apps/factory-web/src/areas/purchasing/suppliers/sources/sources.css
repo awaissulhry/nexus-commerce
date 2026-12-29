@@ -128,6 +128,12 @@
   overflow-y: auto;
 }
 
+/* The materials to choose from stand under each other, code under code. */
+.fw-sources-options > .fw-sources-option {
+  justify-content: flex-start;
+  text-align: start;
+}
+
 .fw-sources-list {
   margin: 0;
   padding-left: var(--nds-space-16);

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Kbd, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ADDRESS_KINDS, CONTACT_ROLES, PARTY_TAX_MODES, type PartyRole, type TaxMode } from '../api'
@@ -44,6 +44,7 @@ import {
 import { RoleTags, StatusPill } from './parts'
 // B-W2b-427: why a likely duplicate looks alike, in the duplicates' own words.
 import { ReasonTags } from '../../../admin/import/duplicates/view/parts'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * The dialogs of the customers' and suppliers' pages (design: customers.new / block / identity / archive, the address and
@@ -88,7 +89,7 @@ const submitKeys = (submit: () => void) => (event: React.KeyboardEvent) => {
 function SubmitHint() {
   const t = useT('parties')
   return (
-    <span className="fw-pty-hint" aria-hidden>
+    <span className="fw-pty-hint fw-pty-keys fw-keyhint" aria-hidden>
       <Kbd>⌘</Kbd>
       <Kbd>↵</Kbd> {t('form.submitHint')}
     </span>

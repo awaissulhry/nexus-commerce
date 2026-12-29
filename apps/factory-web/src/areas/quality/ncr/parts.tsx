@@ -13,6 +13,7 @@ import { QualityMessages } from '../_shared/parts'
 import { chipClassOf } from '../../_shared/record-frame/band-chip'
 import type { NcrStage, NcrSummary, Severity } from './api'
 import { decidedOf, quantityText, SEVERITY_TONE, STAGE_TONE, type Say } from './model'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import './ncr.css'
 
 /**
@@ -90,7 +91,7 @@ export function DecidedBar({ ncr, compact = false }: { ncr: Pick<NcrSummary, 'qu
 /** The quantity affected and suspect in the NCR's unit ("40 pcs · 12 suspect"). */
 export function QuantityText({ ncr }: { ncr: Pick<NcrSummary, 'quantityAffected' | 'quantitySuspect' | 'uom'> }) {
   const { t, locale } = useNcrWords()
-  const affected = `${quantityText(ncr.quantityAffected, locale)} ${t(`uom.${ncr.uom}`)}`
+  const affected = `${counted(quantityText(ncr.quantityAffected, locale), t(`uom.${ncr.uom}`))}`
   return <span className="fw-q-num">{ncr.quantitySuspect && Number(ncr.quantitySuspect) > 0 ? t('quantity.withSuspect', { affected, suspect: quantityText(ncr.quantitySuspect, locale) }) : affected}</span>
 }
 

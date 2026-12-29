@@ -1,7 +1,6 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from 'react'
-import { Banner } from '@nexus/ui/components'
+import type { ReactNode } from 'react'
 import { Button } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -10,8 +9,12 @@ import type { StepUpModel } from '../../../../admin/shared/model'
 import { NS } from '../../../../admin/users/partners/model'
 import { CopyLink } from '../../../../admin/users/view/CopyLink' // glitch hunt C1
 import type { PortalNotice } from '../model'
-import { ActNotice, onlyDone } from '../../../../../lib/undo/notice-place'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
 import '../portal.css'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['done.invited', 'done.invitedLink', 'done.invitedNotSent', 'done.invitedSentLink', 'done.linkGiven', 'done.signInLink', 'done.resendLinks', 'done.passwordLink', 'done.removed', 'done.revoke', 'done.deactivate', 'done.resend']
 
 /** The partner screens' own catalogue (and the DS words through ds-parts). */
 export function PortalAccessMessages({ children }: { children?: ReactNode }) {
@@ -29,49 +32,41 @@ export function heldWords(t: (key: string, params?: Record<string, string | numb
 /** One notice (a receipt or a refusal); a run over many people names each refused one with its problem. */
 export function NoticeLine({ notice, onDismiss }: { notice: PortalNotice | null | undefined; onDismiss?: () => void }) {
   const t = usePortalT()
-  const box = useRef<HTMLDivElement>(null)
-  // A link to give by hand is shown once, at the top; the press was further down: it comes into view.
-  const links = notice?.links
-  useEffect(() => {
-    if (links && links.length > 0) box.current?.scrollIntoView({ block: 'center' })
-  }, [links])
   if (!notice) return null
   const refused = notice.refused ?? []
-  const title = refused.length > 0 ? `${t(notice.key, notice.params)} · ${t('notice.refused', { count: refused.length })}` : t(notice.key, notice.params)
+  // A link to give by hand is shown once: it stays, and comes into view (the press was further down).
+  const more = refused.length > 0 || (notice.links?.length ?? 0) > 0
   return (
-    <ActNotice words={title} done={onlyDone(notice) && refused.length === 0 && !(links && links.length > 0)} onSaid={onDismiss}>
-    <div ref={box}>
-      <Banner
-        tone={notice.tone}
-        title={refused.length > 0 ? `${t(notice.key, notice.params)} · ${t('notice.refused', { count: refused.length })}` : t(notice.key, notice.params)}
-        action={
-          onDismiss ? (
-            <Button size="sm" variant="quiet" onClick={onDismiss}>
-              {t('common.dismiss')}
-            </Button>
-          ) : undefined
-        }
-      >
-        {refused.length > 0 && (
-          <ul className="fw-pa-list">
-            {refused.map((row, index) => (
-              <li key={`${row.name}-${index}`}>
-                {row.name} — {t(row.problem)}
-              </li>
-            ))}
-          </ul>
-        )}
-        {notice.links && notice.links.length > 0 && (
-          // Glitch hunt C1: a one-time portal sign-in link to give by hand — the ONE CopyLink of Admin › Users (owr-b-95), with its words.
-          <WithMessages namespaces={['admin']}>
-            {notice.links.map((row, index) => (
-              <CopyLink key={`${row.name}-${index}`} link={row.link} label={t('notice.linkFor', { name: row.name })} />
-            ))}
-          </WithMessages>
-        )}
-      </Banner>
-    </div>
-    </ActNotice>
+    <ActLine
+      tone={notice.tone}
+      title={refused.length > 0 ? `${t(notice.key, notice.params)} · ${t('notice.refused', { count: refused.length })}` : t(notice.key, notice.params)}
+      onSaid={more || staysOpen(STAYS, notice) ? undefined : onDismiss}
+      action={
+        onDismiss ? (
+          <Button size="sm" variant="quiet" onClick={onDismiss}>
+            {t('common.dismiss')}
+          </Button>
+        ) : undefined
+      }
+    >
+      {refused.length > 0 && (
+        <ul className="fw-pa-list">
+          {refused.map((row, index) => (
+            <li key={`${row.name}-${index}`}>
+              {row.name} — {t(row.problem)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {notice.links && notice.links.length > 0 && (
+        // Glitch hunt C1: a one-time portal sign-in link to give by hand — the ONE CopyLink of Admin › Users (owr-b-95), with its words.
+        <WithMessages namespaces={['admin']}>
+          {notice.links.map((row, index) => (
+            <CopyLink key={`${row.name}-${index}`} link={row.link} label={t('notice.linkFor', { name: row.name })} />
+          ))}
+        </WithMessages>
+      )}
+    </ActLine>
   )
 }
 

@@ -4,7 +4,7 @@ import { useId } from 'react'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s4-ov6b
 import { Save } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
-import { Button, Input, Kbd, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { DateTimeField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useDsLabels } from '../../../../lib/i18n/ds-labels'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
@@ -14,6 +14,7 @@ import type { MeasurementsDialogActions, MeasurementsDialogModel } from '../view
 import { MeasurementForm } from './MeasurementForm'
 import { sized } from '../../../../lib/size'
 import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * New measurements (design pop:mtm.new) and the record's New revision: the customer (team, dealer or private rider) and the

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { Check, Hand, MoreHorizontal, PackageCheck, Plus, Search, Send, Truck } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { Card, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, InfoTip, Input, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -12,6 +12,12 @@ import { cameAsks, comesToday, isLate, ORDERED_SHOWS, orderedShown, orderedTag, 
 import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { Reading } from './ToBuyView'
+import { counted } from '@nexus/factory-domain/product/units/words'
+import { ActLine } from '../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['late.asked', 'yes.done']
 
 export interface OrderedModel {
   readonly prefix: string
@@ -55,9 +61,10 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
   return (
     <div className="fw-bn">
       {model.notice ? (
-        <Banner
+        <ActLine
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
+          onSaid={staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
           action={
             <Button size="sm" variant="quiet" onClick={() => onAction({ type: 'dismiss' })}>
               {t('close')}
@@ -154,7 +161,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
 /** One order in words: "Zip black, 200 pcs", or "3 things: …". */
 function thingsSaid(row: Pick<OrderedRow, 'things' | 'first'>, t: ReturnType<typeof useBuyingWords>, locale: 'en' | 'it'): string {
   const first = row.first[0]
-  if (row.things === 1 && first) return `${[first.name, first.colour].filter(Boolean).join(', ')}, ${quantity(first.quantity, locale)} ${t(`uom.${first.uom}`)}`
+  if (row.things === 1 && first) return `${[first.name, first.colour].filter(Boolean).join(', ')}, ${counted(quantity(first.quantity, locale), t(`uom.${first.uom}`))}`
   return [t('things', { count: row.things }), row.first.map((thing) => thing.name).join(', ')].filter(Boolean).join(': ')
 }
 

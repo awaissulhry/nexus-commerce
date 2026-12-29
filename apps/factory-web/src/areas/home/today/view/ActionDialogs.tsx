@@ -3,12 +3,13 @@
 import { useId } from 'react'
 import { CheckCircle2, Eye, UserRound, UserX, XCircle } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
-import { Button, Kbd, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { Combobox, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { resolveNoteProblem, type Assignee, type HandledView, type Loaded, type QueueItem } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * The alert verbs' dialogs (design home.today popups `assign` and `resolve-note`, W1) and "Handled today" (needs-me

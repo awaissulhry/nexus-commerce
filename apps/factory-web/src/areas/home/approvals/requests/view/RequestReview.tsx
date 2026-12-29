@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Check, ExternalLink, Layers, MessageSquareReply, Settings2, X, Zap } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
-import { Button, Input, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { DateField, DetailModal, Modal, ReviewChangesModal, StepUpModal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -52,6 +52,7 @@ import {
   type RequestActions,
   type RequestReviewModel,
 } from '../model'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 const STANDING_TONE: Readonly<Record<BrandRequest['status'], Tone>> = Object.freeze({ OPEN: 'warning', COUNTERED: 'info', ACCEPTED: 'success', REFUSED: 'danger', WITHDRAWN: 'neutral' })

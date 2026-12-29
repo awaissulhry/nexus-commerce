@@ -3,13 +3,14 @@
 import { useId } from 'react'
 import { Check, MessageSquareWarning } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
-import { Button, Checkbox, Kbd, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { CheckList, type CheckLine } from '../../../../quality/_shared/parts'
 import type { ProfileRecord } from '../../api'
 import { brokenRules, compareLines, formPoints, rangeText, reviewDraftHeld, reviewHeld, ruleWords } from '../../model'
 import { useSubmitKey, useWords } from '../../parts'
 import type { ProfileRecordActions, ProfileRecordModel } from '../view-model'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 /**
  * Review measurements (design pop:mtm.review, SAL-292) and Compare revisions (pop:mtm.compare): the review shows the points the

@@ -255,7 +255,12 @@ export function draftReach(lines: readonly PlanLine[]): { lines: number; supplie
 /** The stock the plan may not use, counted by reason (the notice: "2 lots on quality hold, 1 lot without a valid Cr VI test"). */
 export function heldByReason(stock: readonly StockLine[]): { reason: string; lots: number }[] {
   const counts = new Map<string, number>()
-  for (const line of stock) if (line.reason && line.reason !== 'OTHER_COLOUR') counts.set(line.reason, (counts.get(line.reason) ?? 0) + 1)
+  for (const line of stock) {
+    if (!line.reason || line.reason === 'OTHER_COLOUR') continue
+    // A material without lots: what of it is not good lies at the hold place, and is no lot.
+    const reason = line.lot === null && line.hide === null ? 'HOLD_PLACE' : line.reason
+    counts.set(reason, (counts.get(reason) ?? 0) + 1)
+  }
   return [...counts].map(([reason, lots]) => ({ reason, lots }))
 }
 
@@ -377,6 +382,8 @@ export interface PlanModel {
   f2?: string
   /** The not-counted stock behind "short although stock exists" (read when the run counts such lines). */
   held: StockLine[] | null
+  /** That stock could not be read: said beside the notice, never silence. */
+  heldProblem?: string | null
   live: LiveState
   updates: number
   running: boolean

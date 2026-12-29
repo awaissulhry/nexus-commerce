@@ -15,6 +15,7 @@ import {
   fitRefusal,
   measuredProblems,
   nextRoundRefusal,
+  nextRoundWords,
   outsideWords,
   passOf,
   swatchAskRefusal,
@@ -65,6 +66,7 @@ describe('the decision of a round (SAL-312)', () => {
     expect(nextRoundRefusal({ number: 'SR-1', decision: 'REJECTED' })).toBeNull()
     expect(nextRoundRefusal({ number: 'SR-1', decision: 'APPROVED_WITH_COMMENTS' })).toMatchObject({ code: 'NOT_REJECTED', message: expect.stringContaining('is approved with comments') })
     expect(nextRoundRefusal({ number: 'SR-1', decision: null })?.message).toContain('is not decided')
+    expect(nextRoundWords({ number: 'SR-1', decision: 'APPROVED_WITH_COMMENTS' }).it).toBe('Il giro di campioni SR-1 è approvato con commenti: il giro successivo segue un giro respinto (altrimenti chiedi un giro nuovo).')
   })
 
   it("takes the brand's answer as the database maps it, and holds it once the round moved on", () => {

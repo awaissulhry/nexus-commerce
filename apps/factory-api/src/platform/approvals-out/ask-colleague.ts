@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
+import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
 import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -26,9 +27,9 @@ export async function colleaguesWhoMay(client: FactoryClient, tenantId: string, 
   return (await partyReaders(client, tenantId, place.partyId, place.companyId, now)).filter((reader) => reader.personId !== readerId && mayAnswerPriced(reader.actor, place)).map((reader) => reader.displayName)
 }
 
-/** Whether anybody of the customer who may read here sees prices (a priced file, not only a question about a price). */
+/** Whether anybody of the customer who reads its questions sees prices (a priced file, not only a question about a price). */
 export async function somebodySeesPrices(client: FactoryClient, tenantId: string, place: { readonly companyId: string; readonly partyId: string }, now: Date): Promise<boolean> {
-  return (await partyReaders(client, tenantId, place.partyId, place.companyId, now)).some((reader) => heldGrains(reader.actor).has('price'))
+  return (await partyReaders(client, tenantId, place.partyId, place.companyId, now)).some((reader) => can(reader.actor, PORTAL_APPROVALS_VIEW, place) && heldGrains(reader.actor).has('price'))
 }
 
 const DAY_MS = 86_400_000

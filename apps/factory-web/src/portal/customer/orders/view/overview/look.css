@@ -226,12 +226,22 @@ img.fw-plk-one {
   gap: var(--nds-space-12);
 }
 
+/* three in a row where each has room for its whole value (a day is never cut in two), else the last one goes below */
 .fw-plk-facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--nds-space-12);
   padding-top: var(--nds-space-12);
   border-top: 1px solid var(--nds-border-subtle);
+}
+
+.fw-plk-facts > * {
+  flex: 1 1 5rem;
+  min-width: min-content;
+}
+
+.fw-plk-facts .fw-plk-v {
+  overflow-wrap: break-word;
 }
 
 .fw-plk-k {

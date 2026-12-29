@@ -98,14 +98,14 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
           <Link className="fw-stock-link fw-wl-code" href={href(data)}>
             {data.code}
           </Link>
-          <span className="fw-stock-sub">{data.supplierCode ? t('hd.tannery', { number: data.supplierCode }) : '—'}</span>
+          {data.supplierCode ? <span className="fw-stock-sub">{t('hd.tannery', { number: data.supplierCode })}</span> : null}
         </span>
       ) : null
     const ArticleCell = ({ data }: ICellRendererParams<HideRow>) =>
       data ? (
         <span className="fw-stock-cell">
           <span className="fw-stock-ellipsis">{`${data.item.code} · ${data.item.name}`}</span>
-          <span className="fw-stock-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : '—'}</span>
+          {data.colour ? <span className="fw-stock-sub">{`${data.colour.code} ${data.colour.name}`}</span> : null}
         </span>
       ) : null
     const LotCell = ({ data }: ICellRendererParams<HideRow>) => {
