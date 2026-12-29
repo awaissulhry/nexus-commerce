@@ -266,10 +266,10 @@ export async function setCompanyTerms(caller: CommandCaller, partyId: string, co
 }
 
 /**
- * Inside another command: the customer is priced from `listId` with this ONE company (its other terms there stay; the party's own list, which may be
+ * Inside another command: the customer is priced from `listId` with this ONE company, null: from its own again (its other terms there stay; the party's own list, which may be
  * another company's, stays). The caller checked the rights and the list, and holds the party's row.
  */
-export async function giveListAtCompanyInCommand(tools: CommandTools, party: { readonly id: string; readonly code: string }, companyId: string, listId: string): Promise<void> {
+export async function setListAtCompanyInCommand(tools: CommandTools, party: { readonly id: string; readonly code: string }, companyId: string, listId: string | null): Promise<void> {
   const { tx, now } = tools
   const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
   const current = await companyTermsRow(tx, party.id, companyId)

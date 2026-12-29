@@ -369,17 +369,44 @@ describe('for one customer', () => {
     expect(await admin(`SELECT count(*)::int AS n FROM "PartyCompanyTerms" WHERE "partyId" = $1 AND "endedAt" IS NULL`, [who])).toEqual([{ n: 1 }])
   })
 
-  it('a list that others fall back to is left to its own page; one taken away today is said before the press', async () => {
+  it('a list that others fall back to is left to its own page; the day it is taken away, the customer gets a price of their own', async () => {
     const [who, cap] = [await customer('T-SHARES'), await product('T-VISOR')]
     const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: companyA, code: 'T-SHARED', name: 'Demo shared', kind: 'CUSTOMER', currency: 'EUR' }, 201)
     await ok('writer', 'POST', '/sales/price-lists', { companyId: companyA, code: 'T-BELOW', name: 'Demo below', kind: 'CUSTOMER', currency: 'EUR', baseListId: list.id }, 201)
     await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })
     expect(await no('writer', price(cap, '5', { partyId: who }))).toBe('refusal/OTHER_LIST')
     await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers/remove`, { partyIds: [who] })
-    expect((await look(`&styleId=${cap}&partyId=${who}`)).customer).toMatchObject({ no: 'TOMORROW', price: null })
-    expect(await no('writer', price(cap, '5', { partyId: who }))).toBe('refusal/TOMORROW')
-    // Nothing half made is left behind.
-    expect((await listsOf()).filter((row) => row.name === 'Demo T-SHARES')).toEqual([])
+    expect((await look(`&styleId=${cap}&partyId=${who}`)).customer).toMatchObject({ no: null, price: null, may: true })
+    const made = await ok('writer', 'POST', '/sales/first-price', price(cap, '5', { partyId: who }), 201)
+    expect(made.list.id).not.toBe(list.id)
+    // Today, in an order and on the portal: in their terms with this company, for their history keeps one list a day.
+    expect([await found(cap, who), await portalPrice(cap, who)]).toEqual(['5', '5'])
+    expect((await listsOf()).filter((row) => row.name === 'Demo T-SHARES')).toHaveLength(1)
+    // The list's own page names them, counts them, and is not put away while they have it.
+    const page = async (listId: string) => (await ok('writer', 'GET', `/sales/price-lists/${listId}`)).list as Json
+    const own = await page(made.list.id)
+    expect(own).toMatchObject({ customers: [{ id: who, from: null, atCompanies: [{ id: companyA }] }] })
+    expect((await ok('writer', 'GET', `/sales/price-lists?companyId=${companyA}`)).lists.find((row: Json) => row.id === made.list.id)).toMatchObject({ customers: 1 })
+    expect((await call('writer', 'POST', `/sales/price-lists/${made.list.id}/archive`, { version: own.version })).statusCode).toBe(409)
+    // Taken away there, they have none again; twice says so.
+    await ok('writer', 'POST', `/sales/price-lists/${made.list.id}/customers/remove`, { partyIds: [who] })
+    expect((await page(made.list.id)).customers).toEqual([])
+    expect(await found(cap, who)).toBeNull()
+    expect((await call('writer', 'POST', `/sales/price-lists/${made.list.id}/customers/remove`, { partyIds: [who] })).statusCode).toBe(400)
+  })
+
+  it('a list given on its own page wins over the one their terms name, and leaves their list of another company', async () => {
+    const [who, cap] = [await customer('T-WINS'), await product('T-GOGGLE')]
+    const atA = await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: cap, unitPrice: '11', partyId: who }, 201)
+    const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: companyB, code: 'T-LATER', name: 'Demo later', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    expect((await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })).list.customers).toMatchObject([{ id: who, atCompanies: [{ id: companyB }] }])
+    // The new list has no price for it yet; at the first company nothing moved.
+    expect([await found(cap, who, TODAY, companyB), await found(cap, who)]).toEqual([null, '9'])
+    expect((await ok('writer', 'GET', `/sales/price-lists/${atA.list.id}`)).list.customers).toMatchObject([{ id: who, atCompanies: [] }])
+    // Given again nothing changes.
+    await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })
+    expect(await admin(`SELECT count(*)::int AS n FROM "PartyCompanyTerms" WHERE "partyId" = $1 AND "endedAt" IS NULL AND "priceListId" = $2`, [who, list.id])).toEqual([{ n: 1 }])
   })
 })
 

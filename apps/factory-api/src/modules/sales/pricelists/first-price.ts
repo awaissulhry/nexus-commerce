@@ -12,7 +12,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf } from '../../../core/context'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { serverClock } from '../../../core/time'
-import { giveListAtCompanyInCommand } from '../../parties/company-terms/company-terms'
+import { setListAtCompanyInCommand } from '../../parties/company-terms/company-terms'
 import { priceListFor } from '../../parties/company-terms/in-force'
 import { mayWrite as mayWriteParty } from '../../parties/store'
 import { mayWrite } from '../../product/materials/store'
@@ -52,7 +52,6 @@ const NO_WORDS: Readonly<Record<FirstPriceNo, string>> = Object.freeze({
   OTHER_LIST: 'This customer is priced from a list that is not theirs alone, or not in use: change it on the price list.',
   WRITTEN: 'A price list is written there and does not hold yet: put it in force first.',
   CURRENCY: "The customer's documents are in another currency than this company's.",
-  TOMORROW: 'The price list of this customer was taken away today: a customer has one list a day, so type the price tomorrow.',
   MEANWHILE: 'Somebody changed the prices of this customer meanwhile: look again.',
   TOO_LATE: 'The time to take it back is over: change it on the price list.',
   MOVED_ON: 'A new version of the price list was made since: change the price there.',
@@ -135,11 +134,7 @@ async function placeForOne(db: Reader, actor: Actor, company: Company, party: Pa
   if (party.currency !== company.currency) return { ...nothing, no: 'CURRENCY' }
   if ((await db.agreedPrice.count({ where: { companyId: company.id, partyId: party.id, styleId }, take: 1 })) > 0) return { ...nothing, no: 'AGREED' }
   const listId = await priceListFor(db, party, company.id)
-  if (listId === null) {
-    // Given and taken away on one day: its history keeps one list a day (./assignments).
-    const givenToday = await db.partyPriceListAssignment.count({ where: { partyId: party.id, validTo: { gte: dayValue(today) } }, take: 1 })
-    return { ...nothing, no: givenToday > 0 ? 'TOMORROW' : null }
-  }
+  if (listId === null) return { ...nothing, no: null }
   const list = await db.priceList.findUnique({ where: { id: listId }, select: LIST_COLUMNS })
   // Their list is another company's: with this company they have none, and get one by their terms here.
   if (list && list.companyId !== null && list.companyId !== company.id) return { ...nothing, no: null }
@@ -203,7 +198,7 @@ async function ownPricesOf(db: Reader, { customers }: OwnLists, styleId: string,
 }
 
 /** Whether a customer who has its price finds the product today (portal-ordering readCatalogue): a draft, and one without a colour with sizes, not yet. */
-async function foundBy(db: Reader, style: { readonly id: string; readonly status: string; readonly sizes: readonly string[]; readonly brandPartyId: string | null }): Promise<'YES' | 'DRAFT' | 'NO_SIZES'> {
+export async function foundBy(db: Reader, style: { readonly id: string; readonly status: string; readonly sizes: readonly string[]; readonly brandPartyId: string | null }): Promise<'YES' | 'DRAFT' | 'NO_SIZES'> {
   if (style.status !== 'ACTIVE') return 'DRAFT'
   return (await db.variant.count({ where: { styleId: style.id, status: 'ACTIVE', size: { in: [...style.sizes] }, colourway: { status: 'ACTIVE', OR: [{ brandPartyId: null }, ...(style.brandPartyId ? [{ brandPartyId: style.brandPartyId }] : [])] } }, take: 1 })) > 0 ? 'YES' : 'NO_SIZES'
 }
@@ -417,11 +412,15 @@ export async function setFirstPrice(caller: CommandCaller, body: FirstPriceBody,
       await tx.$queryRaw`SELECT id FROM "Party" WHERE id = ${gives.id}::uuid FOR UPDATE`
       const still = await tx.party.findUniqueOrThrow({ where: { id: gives.id }, select: { id: true, priceListId: true } })
       const theirs = await priceListFor(tx, still, company.id)
+      // Their history keeps one list a day: one that was given and taken away today leaves no room for another, and their terms here take it.
+      const hadToday = theirs === null && (await tx.partyPriceListAssignment.count({ where: { partyId: gives.id, validTo: { gte: dayValue(today) } }, take: 1 })) > 0
       if (theirs !== null) {
         // The list of another company stays theirs there; with this company the new one is in their terms.
         const elsewhere = await tx.priceList.findUnique({ where: { id: theirs }, select: { companyId: true } })
         if (!elsewhere?.companyId || elsewhere.companyId === company.id) throw refused('MEANWHILE')
-        await giveListAtCompanyInCommand(tools, gives, company.id, locked.id)
+      }
+      if (theirs !== null || hadToday) {
+        await setListAtCompanyInCommand(tools, gives, company.id, locked.id)
       } else {
         const codes = await listCodesOf(tx, (await tx.partyPriceListAssignment.findMany({ where: { partyId: gives.id }, select: { priceListId: true } })).map((row) => row.priceListId))
         await givePriceListInCommand(tools, gives, locked.id, (id) => (id === locked.id ? locked.code : (codes.get(id) ?? id)))
@@ -443,9 +442,10 @@ export async function setFirstPrice(caller: CommandCaller, body: FirstPriceBody,
 async function tookPrice(tx: CommandTx, price: { readonly companyId: string | null; readonly partyId: string | null; readonly styleId: string; readonly price: Prisma.Decimal; readonly since: Date }): Promise<number> {
   const { styleId, since } = price
   const of = { ...(price.companyId ? { companyId: price.companyId } : {}), ...(price.partyId ? { partyId: price.partyId } : {}) }
-  const orders = await tx.salesOrder.count({ where: { ...of, createdAt: { gte: since }, status: { not: 'CANCELLED' }, lines: { some: { styleId, takenOut: false, unitPrice: price.price } } } })
+  // An order of before that got a line with this price since counts too: the order was changed since.
+  const orders = await tx.salesOrder.count({ where: { ...of, updatedAt: { gte: since }, status: { not: 'CANCELLED' }, lines: { some: { styleId, takenOut: false, unitPrice: price.price } } } })
   const sent = await tx.portalOrderRequest.count({ where: { ...of, sentAt: { gte: since }, status: 'SENT', lines: { some: { styleId, unitPriceShown: price.price } } } })
-  const quotes = await tx.quote.count({ where: { ...of, versions: { some: { lines: { some: { styleId, createdAt: { gte: since }, unitPrice: price.price } } } } } })
+  const quotes = await tx.quote.count({ where: { ...of, versions: { some: { lines: { some: { styleId, updatedAt: { gte: since }, unitPrice: price.price } } } } } })
   return orders + sent + quotes
 }
 

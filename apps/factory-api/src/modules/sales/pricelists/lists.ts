@@ -14,11 +14,12 @@ import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
 import { PARTY_SCOPE } from '../../parties/store'
 import { serverClock } from '../../../core/time'
-import { mayWrite as mayWriteParty } from '../../parties/store'
+import { lockParty, mayWrite as mayWriteParty } from '../../parties/store'
+import { setListAtCompanyInCommand } from '../../parties/company-terms/company-terms'
 import { mayWrite } from '../../product/materials/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assignmentStartsOf, givePriceListInCommand } from './assignments'
-import { assertMayChange, assertMayChangeList, changeHeldOf, dayValue, giveHeldOf, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
+import { assertMayChange, assertMayChangeList, byTermsOf, changeHeldOf, dayValue, giveHeldOf, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
 
 /**
  * Price lists (B-W2a-19; SAL-165; design sales.pricelists: the list with its tiles, "New price list", the record's
@@ -44,7 +45,9 @@ export async function listDetailOf(db: Reader, actor: Actor, list: ListRow, toda
   const parties = await db.party.findMany({ where: { AND: [{ priceListId: list.id }, scopeWhere(actor, PRICE_LISTS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput] }, select: { id: true, code: true, legalName: true, status: true, companyId: true, version: true, priceListId: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: 500 })
   // B-W2b-16: since when each customer has the list (its open assignment row; before W2b: the audit's day).
   const starts = await assignmentStartsOf(db, parties)
-  const customers = parties.map(({ priceListId: _list, ...party }) => ({ ...party, from: starts.get(party.id)?.from ?? null, fromSource: starts.get(party.id)?.source ?? null }))
+  const customers = parties.map(({ priceListId: _list, ...party }) => ({ ...party, from: starts.get(party.id)?.from ?? null, fromSource: starts.get(party.id)?.source ?? null, atCompanies: [] as { id: string; name: string }[] }))
+  // Those who have it with one company alone, by their terms there.
+  const byTerms = (await byTermsOf(db, actor, [list.id])).map(({ party, companies }) => ({ ...party, from: null, fromSource: null, atCompanies: companies }))
   const fallbackOf = await db.priceList.findMany({ where: { AND: [{ baseListId: list.id }, priceListWall(actor)] }, select: { id: true, code: true, name: true, kind: true, status: true }, orderBy: { code: 'asc' } })
   // What this reader's page holds back (nothing for who may keep no list at all: their right says it).
   const keeps = mayWrite(actor, PRICE_LISTS_MANAGE, list.companyId)
@@ -56,7 +59,7 @@ export async function listDetailOf(db: Reader, actor: Actor, list: ListRow, toda
     createdAt: toUtcIso(list.createdAt),
     createdById: list.createdById,
     versions: [...versions].reverse().map((version) => versionViewOf(version, entriesOf.get(version.id) ?? 0)),
-    customers,
+    customers: [...customers, ...byTerms],
     fallbackOf: fallbackOf.map((entry) => ({ ...entry, kind: entry.kind as PriceListKind })),
   }
 }
@@ -75,7 +78,7 @@ export interface ListListsQuery {
 }
 
 /** N33: the customers of those lists the reader's own right reaches: a person limited to one customer never asks for another. */
-export const priceListCustomers = (actor: Actor): Prisma.PartyWhereInput => ({ AND: [scopeWhere(actor, PRICE_LISTS_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput, { priceListId: { not: null } }] })
+export const priceListCustomers = (actor: Actor): Prisma.PartyWhereInput => ({ AND: [scopeWhere(actor, PRICE_LISTS_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput, { OR: [{ priceListId: { not: null } }, { companyTerms: { some: { endedAt: null, priceListId: { not: null } } } }] }] })
 
 /**
  * GET /sales/price-lists: the lists the caller may see (archived ones only with state=ARCHIVED), by code, each with its
@@ -94,7 +97,10 @@ export async function listLists(caller: CommandCaller, query: ListListsQuery) {
       priceListWall(actor),
       archived ? {} : { status: 'ACTIVE' },
       filterWhere<typeof PRICE_LIST_FILTERS, Prisma.PriceListWhereInput>(PRICE_LIST_FILTERS, asks, {
-        customer: ({ values }) => ({ parties: { some: { AND: [priceListCustomers(actor), { id: { in: [...values] } }] } } }),
+        customer: ({ values }) => {
+          const one = { AND: [priceListCustomers(actor), { id: { in: [...values] } }] }
+          return { OR: [{ parties: { some: one } }, { partyCompanyTerms: { some: { endedAt: null, party: one } } }] }
+        },
         state: null,
         kind: ({ values }) => ({ kind: { in: values as PriceListKind[] } }),
         currency: ({ values }) => ({ currency: { in: [...values] } }),
@@ -255,7 +261,7 @@ export async function moveList(caller: CommandCaller, listId: string, move: 'arc
     const list = await lockList(tx, listId)
     if (list.status === to) throw new InvalidStateError(move === 'archive' ? `${list.code} is archived already.` : `${list.code} is active already.`)
     if (move === 'archive') {
-      const customers = await tx.party.count({ where: { priceListId: listId, status: { not: 'ARCHIVED' } } })
+      const customers = await tx.party.count({ where: { OR: [{ priceListId: listId }, { companyTerms: { some: { priceListId: listId, endedAt: null } } }], status: { not: 'ARCHIVED' } } })
       if (customers > 0) throw new ConflictError(`${customers} ${customers === 1 ? 'customer is' : 'customers are'} priced from ${list.code}: give ${customers === 1 ? 'it' : 'them'} another list first.`)
       const lists = await tx.priceList.findMany({ where: { AND: [{ baseListId: listId, status: 'ACTIVE' }, priceListWall(actorOf(context))] }, select: { code: true } })
       if (lists.length === 0 && (await tx.priceList.count({ where: { baseListId: listId, status: 'ACTIVE' } })) > 0) throw new ConflictError(`Another list falls back to ${list.code}: ask somebody who keeps every price list.`)
@@ -304,6 +310,12 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
     await tx.$queryRaw`SELECT id FROM "PriceList" WHERE id = ${listId}::uuid FOR SHARE`
     const list = await tx.priceList.findUniqueOrThrow({ where: { id: listId }, select: LIST_COLUMNS })
     const parties = await tx.party.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, companyId: true, currency: true, status: true, priceListId: true, createdAt: true } })
+    // Who has a list by their terms with a company: this one (taken away), or another that would go on winning over the one given now.
+    const terms = await tx.partyCompanyTerms.findMany({
+      where: { partyId: { in: ids }, endedAt: null, ...(action === 'remove' ? { priceListId: listId } : { AND: [{ priceListId: { not: null } }, { priceListId: { not: listId } }], ...(list.companyId === null ? {} : { companyId: list.companyId }) }) },
+      select: { partyId: true, companyId: true },
+      orderBy: [{ partyId: 'asc' }, { companyId: 'asc' }],
+    })
     const issues: Issue[] = []
     for (const [index, partyId] of ids.entries()) {
       const party = parties.find((row) => row.id === partyId)
@@ -315,10 +327,17 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
       else if (action === 'add') {
         const problem = listProblemFor(list, party)
         if (problem) issues.push({ path: at, message: problem })
-      } else if (party.priceListId !== listId) issues.push({ path: at, message: `${party.code} is not priced from ${list.code}.` })
+      } else if (party.priceListId !== listId && !terms.some((row) => row.partyId === party.id)) issues.push({ path: at, message: `${party.code} is not priced from ${list.code}.` })
     }
     if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some customers cannot be changed.', issues)
-    const changed = parties.filter((party) => (action === 'add' ? party.priceListId !== listId : true))
+    // A customer whose own list is another company's keeps it there: with the company of this one, it goes into their terms.
+    const theirs = new Map((await tx.priceList.findMany({ where: { id: { in: parties.flatMap((party) => (party.priceListId ? [party.priceListId] : [])) } }, select: { id: true, companyId: true } })).map((row) => [row.id, row.companyId]))
+    const elsewhere = (party: { readonly priceListId: string | null }): boolean => {
+      const companyId = party.priceListId === null ? null : (theirs.get(party.priceListId) ?? null)
+      return list.companyId !== null && companyId !== null && companyId !== list.companyId
+    }
+    const changed = parties.filter((party) => (action === 'add' ? party.priceListId !== listId && !elsewhere(party) : party.priceListId === listId))
+    const here = action === 'add' && list.companyId !== null ? parties.filter(elsewhere) : []
     // B-W2b-16: the customers' list history follows (from `validFrom`, default today; one change per day).
     const codes = await listCodesOf(tx, [listId, ...changed.flatMap((party) => (party.priceListId ? [party.priceListId] : []))])
     for (const party of changed) {
@@ -327,8 +346,18 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
       tools.audit({ action: action === 'add' ? 'parties.setPriceList' : 'parties.clearPriceList', recordType: 'Party', recordId: party.id, companyId: party.companyId, before: { listId: party.priceListId }, after: { listId: action === 'add' ? listId : null } })
       tools.emit({ type: 'party.updated', subject: party.id, companyId: party.companyId, payload: { partyId: party.id, code: party.code, fields: ['priceListId'] } })
     }
-    tools.audit({ action: action === 'add' ? 'priceLists.addCustomers' : 'priceLists.removeCustomers', recordType: 'PriceList', recordId: listId, companyId: list.companyId, after: { partyIds: changed.map((party) => party.id) } })
-    if (changed.length > 0) tools.emit({ type: 'price_list.changed', subject: listId, companyId: list.companyId, payload: { listId, code: list.code, change: 'CUSTOMERS', fields: [], partyIds: changed.map((party) => party.id) } })
+    for (const row of terms) {
+      if (here.some((party) => party.id === row.partyId)) continue
+      await lockParty(tx, row.partyId)
+      await setListAtCompanyInCommand(tools, parties.find((party) => party.id === row.partyId)!, row.companyId, null)
+    }
+    for (const party of here) {
+      await lockParty(tx, party.id)
+      await setListAtCompanyInCommand(tools, party, list.companyId!, listId)
+    }
+    const moved = [...new Set([...changed, ...here].map((party) => party.id).concat(terms.map((row) => row.partyId)))]
+    tools.audit({ action: action === 'add' ? 'priceLists.addCustomers' : 'priceLists.removeCustomers', recordType: 'PriceList', recordId: listId, companyId: list.companyId, after: { partyIds: moved } })
+    if (moved.length > 0) tools.emit({ type: 'price_list.changed', subject: listId, companyId: list.companyId, payload: { listId, code: list.code, change: 'CUSTOMERS', fields: [], partyIds: moved } })
     return detailInCommand(tools, actorOf(context), listId)
   })
   return result

@@ -61,7 +61,6 @@ export const designScreen = defineDesignScreen<FirstPriceModel>({
     { id: 'one', label: 'For one customer', model: modelOf({ typed: '450', whose: 'one', customer: CUSTOMERS[0]! }, forOne(FREE)) },
     { id: 'priced', label: 'It costs something already', model: modelOf({ typed: '470' }, { everyone: place('PRICED', '480') }) },
     { id: 'agreed', label: 'One customer with an agreed price', model: modelOf({ typed: '450', whose: 'one', customer: CUSTOMERS[0]! }, forOne({ ...place('AGREED'), list: null })) },
-    { id: 'tomorrow', label: 'Their price list was taken away today', model: modelOf({ typed: '450', whose: 'one', customer: CUSTOMERS[0]! }, forOne({ ...place('TOMORROW'), list: null })) },
     { id: 'written', label: 'A list is written and does not count yet', model: modelOf({ typed: '480' }, { everyone: place('WRITTEN') }) },
     { id: 'wrong', label: 'A number that can be read two ways', model: modelOf({ typed: '1.500' }) },
     { id: 'own-customers', label: 'Who keeps some customers alone', model: modelOf({ whose: 'one' }, { may: { everyone: false, customer: true } }) },

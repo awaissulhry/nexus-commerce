@@ -66,18 +66,10 @@ describe('what stands in the way', () => {
       const p = firstPriceWordsFor(locale)
       for (const no of FIRST_PRICE_NO) expect(p(`no.${no}`, { price: '€ 1', customer: 'Demo Racing' })).not.toMatch(/^no\.|\{/)
     }
-    expect(elsewhereOf('TOMORROW', { list: null }, '/w/A')).toBeNull()
-    expect(elsewhereOf('PRICED', place('PRICED'), '/w/A')?.href).toBe(`/w/A/sales/price-lists/${place('PRICED').list!.id}?tab=prices`)
-    expect(elsewhereOf('OTHER_LIST', { list: null }, '/w/A')?.href).toBe('/w/A/sales/price-lists')
-    expect(elsewhereOf('AGREED', { list: null }, '/w/A')?.href).toBe('/w/A/finance/agreed-prices')
-    expect(elsewhereOf('CURRENCY', { list: null }, '/w/A')?.href).toBe('/w/A/sales/price-lists?new=1')
-  })
-
-  it('a list taken away today: said with its day, and no door that leads nowhere', () => {
-    const { model } = designScreen.cases.find((item) => item.id === 'tomorrow')!
-    expect(text(draw(model))).toContain('type this price tomorrow')
-    expect(draw(model)).not.toMatch(/<a class="nds-btn sm" href/)
-    expect(heldOf(model)).toBe('held.list')
+    expect(elsewhereOf('PRICED', place('PRICED'), '/w/A').href).toBe(`/w/A/sales/price-lists/${place('PRICED').list!.id}?tab=prices`)
+    expect(elsewhereOf('OTHER_LIST', { list: null }, '/w/A').href).toBe('/w/A/sales/price-lists')
+    expect(elsewhereOf('AGREED', { list: null }, '/w/A').href).toBe('/w/A/finance/agreed-prices')
+    expect(elsewhereOf('CURRENCY', { list: null }, '/w/A').href).toBe('/w/A/sales/price-lists?new=1')
   })
 
   it('the undo says how many took the price meanwhile', () => {
@@ -166,7 +158,13 @@ describe('on the product’s page', () => {
     // A price of one customer stands there too, never "No price yet" beside it.
     const own = card({ ...model, agreed: { status: 'ready', value: null }, everyone: { ...model.everyone!, priced: false, price: null, own: [{ id: 'c1', name: 'Demo Racing', price: '24.5' }, { id: 'c2', name: 'Demo Moto', price: null }], ownMore: 2 } })
     for (const words of ['€ 24.50 for Demo Racing.', 'Demo Moto has a price of their own in some colours', '2 more customers have a price of their own.']) expect(own).toContain(words)
-    expect(own).not.toContain('No price yet')
+    expect(own).not.toMatch(/No (agreed )?price yet/)
+    // The first price is the answer, once: nothing stands there twice.
+    expect(own.match(/24\.50/g)).toHaveLength(1)
+    const none = { ...model, agreed: { status: 'ready' as const, value: null } }
+    expect(card({ ...none, everyone: { ...model.everyone!, priced: false, price: null, own: [] } })).toContain('No price yet.')
+    // Who does not read the price lists hears of the agreed prices alone: nobody told them that there is no price.
+    expect(card({ ...none, everyone: undefined })).toContain('No agreed price yet.')
     const blind = card({ ...model, grains: { ...model.grains, price: false } })
     expect(blind).toContain('Prices are not in your role.')
     expect(blind).not.toMatch(/€|for every customer/)

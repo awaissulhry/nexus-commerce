@@ -285,6 +285,28 @@ export const versionViewOf = (row: ListVersionRow, entries: number) => ({
   updatedAt: toUtcIso(row.updatedAt),
 })
 
+/**
+ * The customers who have one of these lists by their terms with one company (PartyCompanyTerms), those this person reads; one that has the list
+ * anyway (Party.priceListId) is not named twice.
+ */
+export async function byTermsOf(db: Reader, actor: Actor, listIds: readonly string[]) {
+  if (listIds.length === 0) return []
+  const rows = await db.partyCompanyTerms.findMany({
+    where: { endedAt: null, priceListId: { in: [...listIds] }, party: theirCustomers(actor) },
+    select: { priceListId: true, company: { select: { id: true, legalName: true, tradeName: true } }, party: { select: { id: true, code: true, legalName: true, status: true, companyId: true, version: true, priceListId: true } } },
+    orderBy: [{ party: { code: 'asc' } }, { id: 'asc' }],
+  })
+  const found = new Map<string, { readonly listId: string; readonly party: Omit<(typeof rows)[number]['party'], 'priceListId'>; readonly companies: { id: string; name: string }[] }>()
+  for (const { priceListId: listId, party: { priceListId: own, ...party }, company: at } of rows) {
+    if (listId === null || own === listId) continue
+    const company = { id: at.id, name: at.tradeName?.trim() || at.legalName }
+    const known = found.get(`${listId}|${party.id}`)
+    if (known) known.companies.push(company)
+    else found.set(`${listId}|${party.id}`, { listId, party, companies: [company] })
+  }
+  return [...found.values()]
+}
+
 /** One list as the list screen reads it: its state today, the version in force (or next), its customers (those the reader reaches), its prices. */
 export async function listRowsOf(db: Reader, actor: Actor, lists: readonly ListRow[], today: BusinessDate) {
   const ids = lists.map((row) => row.id)
@@ -293,6 +315,7 @@ export async function listRowsOf(db: Reader, actor: Actor, lists: readonly ListR
   const entriesOf = new Map(counts.map((row) => [row.versionId, row._count._all]))
   const customers = ids.length === 0 ? [] : await db.party.groupBy({ by: ['priceListId'], where: { AND: [{ priceListId: { in: ids } }, theirCustomers(actor)] }, _count: { _all: true } })
   const customersOf = new Map(customers.map((row) => [row.priceListId!, row._count._all]))
+  for (const row of await byTermsOf(db, actor, ids)) customersOf.set(row.listId, (customersOf.get(row.listId) ?? 0) + 1)
   const bases = new Map((await db.priceList.findMany({ where: { AND: [{ id: { in: [...new Set(lists.flatMap((row) => (row.baseListId ? [row.baseListId] : [])))] } }, priceListWall(actor)] }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
   return lists.map((row) => {
     const own = versions.filter((version) => version.listId === row.id)

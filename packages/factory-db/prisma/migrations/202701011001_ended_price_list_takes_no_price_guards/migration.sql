@@ -1,8 +1,8 @@
 -- No price goes into a price list version whose days are over.
 --
 -- A version in force takes the price of a product it has none for (202612311001). One that has ended was in force too: a
--- price written into it now would change what the days behind us say, and price nothing from today. It takes none, by the
--- calendar of the list's company. All else in this function is as 202612311001 left it. No row is changed by this folder.
+-- price written into it now would change what the days behind us say, and price nothing from today. It takes none, once
+-- the day is over in Italy and where the list's company is. All else in this function is as 202612311001 left it. No row is changed by this folder.
 CREATE OR REPLACE FUNCTION "factory_price_list_entry_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   state text;

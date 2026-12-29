@@ -55,7 +55,7 @@ afterAll(async () => {
 })
 
 describe('the way back of a first price', () => {
-  it('says how many orders and quotations took it meanwhile; one of before, one of another price and a cancelled one do not count', async () => {
+  it('says how many orders and quotations took it meanwhile, an older order that got it since too; one of before and one of another price do not count', async () => {
     const jacket = seedUuid(NS, 'product:style:JKT-01')
     const style = newId()
     const columns = (await admin<{ column_name: string }>(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Style' AND is_generated = 'NEVER' AND column_name NOT IN ('id', 'code', 'companyId', 'brandPartyId')`)).map((row) => `"${row.column_name}"`).join(', ')
@@ -71,16 +71,16 @@ describe('the way back of a first price', () => {
 
     let made = await again()
     await asIf(TABLES, async () => {
-      await admin(`UPDATE "SalesOrder" SET "createdAt" = now() + interval '1 second' WHERE id = $1`, [order!.id])
+      await admin(`UPDATE "SalesOrder" SET "createdAt" = now() - interval '1 day', "updatedAt" = now() + interval '1 second' WHERE id = $1`, [order!.id])
       await admin(`UPDATE "SalesOrderLine" SET "styleId" = $2, "unitPrice" = 41.5, "takenOut" = false WHERE id = $1`, [order!.lineId, style])
-      await admin(`UPDATE "QuoteLine" SET "styleId" = $2, "unitPrice" = 41.5, "createdAt" = now() + interval '1 second' WHERE id = $1`, [quote!.lineId, style])
+      await admin(`UPDATE "QuoteLine" SET "styleId" = $2, "unitPrice" = 41.5, "updatedAt" = now() + interval '1 second' WHERE id = $1`, [quote!.lineId, style])
     })
     expect(await back(made)).toEqual({ undone: true, took: 2 })
 
     made = await again()
     await asIf(TABLES, async () => {
-      await admin(`UPDATE "SalesOrder" SET "createdAt" = now() - interval '1 day' WHERE id = $1`, [order!.id])
-      await admin(`UPDATE "QuoteLine" SET "unitPrice" = 40, "createdAt" = now() + interval '1 second' WHERE id = $1`, [quote!.lineId])
+      await admin(`UPDATE "SalesOrder" SET "updatedAt" = now() - interval '1 day' WHERE id = $1`, [order!.id])
+      await admin(`UPDATE "QuoteLine" SET "unitPrice" = 40, "updatedAt" = now() + interval '1 second' WHERE id = $1`, [quote!.lineId])
     })
     expect(await back(made)).toEqual({ undone: true, took: 0 })
   })

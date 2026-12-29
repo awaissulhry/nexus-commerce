@@ -63,9 +63,8 @@ export function heldOf(model: FirstPriceModel): string | null {
   return null
 }
 
-/** The page that holds this price instead, by why it is not written here; null: no page does, tomorrow this window does. */
-export function elsewhereOf(no: FirstPriceNo, place: Pick<PricePlace, 'list'>, prefix: string): { readonly words: string; readonly href: string } | null {
-  if (no === 'TOMORROW') return null
+/** The page that holds this price instead, by why it is not written here. */
+export function elsewhereOf(no: FirstPriceNo, place: Pick<PricePlace, 'list'>, prefix: string): { readonly words: string; readonly href: string } {
   if (no === 'AGREED') return { words: 'openAgreed', href: `${prefix}/finance/agreed-prices` }
   if (no === 'CURRENCY') return { words: 'whole', href: `${prefix}/sales/price-lists?new=1` }
   return place.list ? { words: 'openList', href: `${prefix}/sales/price-lists/${encodeURIComponent(place.list.id)}?tab=prices` } : { words: 'openList', href: `${prefix}/sales/price-lists` }
