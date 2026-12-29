@@ -45,7 +45,7 @@ import { adGroupCampaigns, adGroupsByExternalId, adGroupsOfCampaign } from '../.
 import { targetingAdGroups } from '../../advertising/ads-targeting-lookup.service.js'
 import { clampBidsByCeiling } from '../../advertising/ads-cpc-ceiling.js'
 import { amountLabel, campaignCurrency, checkLiveReach, suppressionOf } from './ads-tool-guards.js'
-import { afterwardsArg, afterwardsNote, afterwardsOf, alsoChangedBy, approvedRun, bidStepOf, handBackEvidence, handBackRefusal, notRun, queuedNote, reachNote, reachRefusal, recheck, ruleFactsFor, ruleRefusal, spOnlyRefusal, adWriteRefusalOf, bidWriteOf, stepClampWords, storedReach, withStepPast, type BidAfterwards, type StoredReach } from './ads-change-kit.js'
+import { afterwardsArg, afterwardsNote, afterwardsOf, alsoChangedBy, approvedRun, bidStepOf, handBackEvidence, handBackRefusal, notRun, queuedNote, savedNote, reachNote, reachRefusal, recheck, ruleFactsFor, ruleRefusal, spOnlyRefusal, adWriteRefusalOf, bidWriteOf, stepClampWords, storedReach, withStepPast, type BidAfterwards, type StoredReach } from './ads-change-kit.js'
 import { adKitLimits, LIMIT_FACTS_MONEY, limitFactsOf, STEP_PCT_LIMITS, type LimitFacts, type ScopeFacts } from './ads-autonomy-kit.js'
 import { bidLimitsFor } from '../../advertising/ads-strategy/bids.js'
 import { BID_MEMORY_SELECT, normalBidCents } from '../../advertising/normal-bid.js'
@@ -905,7 +905,7 @@ const setTargetBid: AgentTool = {
         actionLogId: out.actionLogId,
         note: out.outboundQueueId ? queuedNote(run, 'it', 'it')
           : out.becameNormal ? `The bid was at this value already, so nothing was queued. It is the normal bid from now on (it was ${amountLabel(out.becameNormal.wasCents, p.currency)}).`
-          : 'The bid was already this value: nothing was queued.',
+          : savedNote([out]) ?? 'The bid was already this value: nothing was queued.',
       },
       ...(out.error === 'no_changes'
         ? {}

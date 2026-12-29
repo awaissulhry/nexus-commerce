@@ -181,6 +181,37 @@ afterAll(async () => {
   await database?.close()
 }, 30_000)
 
+describe('a bid that is saved and not sent: the answer says so', () => {
+  /** A stop holds the campaign, and it could not get these keywords down. (A keyword that stands low is refused at the question.) */
+  const stopped = () => inside(() => db().campaign.update({ where: { id: 'c-it' }, data: { bidsSuppressedAt: new Date(), bidsSuppressedBy: 'automation:budget-manager-cron', bidsSuppressedFloorCents: 2 } }))
+  const over = () => inside(async () => {
+    await db().campaign.update({ where: { id: 'c-it' }, data: { bidsSuppressedAt: null, bidsSuppressedBy: null, bidsSuppressedFloorCents: null } })
+    await db().adTarget.updateMany({ where: { id: { in: ['t-it', 't-aa', 't-bb'] } }, data: { suppressedFromBidCents: null, baseBidFromCents: null } })
+  })
+  let last = ''
+  const said = async (tool: string, args: object) => {
+    const asked = await call(tool, { ...args, why: 'test' }); expect(asked).toMatchObject({ status: 'waiting_for_approval' }); last = asked.approvalId
+    return ((await approve(asked.approvalId)) as unknown as { result: { note: string } }).result.note
+  }
+
+  it('🔴 in the middle of a stop it goes out when the stop ends: one bid, and two', async () => {
+    await stopped()
+    try {
+      expect(await said('set-target-bid', { targetId: 't-it', proposedBidCents: 50 })).toBe('It waits: Amazon gets it when the stop ends.')
+      expect(await bidOf('t-it')).toBe(45)
+      expect(await said('bulk-ad-bid-change', { bids: [{ targetId: 't-aa', bidCents: 55 }, { targetId: 't-bb', bidCents: 65 }] })).toBe('2 of 2 bids wait: Amazon gets them when the stop ends.')
+      // Asked later: it was "not sent (skipped or cancelled)", as if the bid was lost.
+      const did = await inside(() => adDeliveryOf(last, 'bulk-ad-bid-change', { reach: { reach: 'live' } }))
+      expect(did).toMatchObject({ writes: 2, waiting: 0, notSent: 0, afterStop: 2 })
+      expect(adMeaning(did!)).toBe('Approved and written in Nexus. Amazon: 2 kept for the end of a stop (sent when it ends) (of 2 writes).')
+    } finally { await over() }
+  })
+  it('🔴 the number of an hour with bids of its own: nothing is sent, and it is the normal bid now', async () => {
+    await inside(() => db().adTarget.update({ where: { id: 't-it' }, data: { bidCents: 54, baseBidFromCents: 45 } }))
+    try { expect(await said('set-target-bid', { targetId: 't-it', proposedBidCents: 54 })).toBe('The bid was at this value already, so nothing was queued. It is the normal bid from now on (it was EUR 0.45).') } finally { await over() }
+  })
+})
+
 describe('W4-4 — the kit: what a person\'s approval sends, what a run by rule writes', () => {
   const strategy = (pct: number) => ({ ...NO_LIMITS, maxChangePct: { value: pct, source: { level: 'market', scopeId: '*', label: 'Test market (IT)', version: 1, strategyId: 's1' } as never } })
 

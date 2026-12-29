@@ -163,6 +163,12 @@ export function isNormalEdit(line: Line & { amazonResponseStatus?: string | null
   const c = line.amazonResponseStatus == null && !line.outboundQueueId ? notedChange(line, false) : null, column = columnOf(line.entityType)
   return !!c && c.was !== c.set && num(line.payloadBefore, column!) === num(line.payloadAfter, column!)
 }
+/** A person set the bid of a row that a stop holds low: it is kept for the end of the stop, and nothing was sent (ads-mutation.service.ts keepForAfterStop). `now`: it is the stop's own number, so nothing waits. */
+export function keptEditOf(line: Line & { amazonResponseStatus?: string | null }): 'waits' | 'now' | null {
+  const c = line.amazonResponseStatus === 'SKIPPED' && !line.outboundQueueId ? notedChange(line, true) : null
+  const column = columnOf(line.entityType)
+  return c && column ? (c.set === num(line.payloadAfter, column) ? 'now' : 'waits') : null
+}
 /** The normal bid that a line left; null: it set none. Also a bid that was kept for the end of a stop. */
 export async function normalSetBy(line: Line & { amazonResponseStatus?: string | null }): Promise<number | null> {
   if (line.amazonResponseStatus === 'SKIPPED') return num(line.payloadAfter, 'baseBidFromCents') ?? num(line.payloadAfter, 'suppressedFromBidCents')

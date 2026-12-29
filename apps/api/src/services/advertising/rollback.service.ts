@@ -481,8 +481,8 @@ async function reverseOne(
       // As the plan gives it back: once Amazon has it the baseline is forgotten, and refused it is asked for again (ads-low-bid-watch.service.ts).
       ...(hour.way.do === 'send' && hour.way.over ? { lowBid: 'base-back' as const, ...(hour.way.bid === hour.now.bid ? { forceResync: true } : {}) } : {}),
     }
-    // A plan's run or a stop came in between. That is nobody's newer bid, so it is looked at once more.
-    const again = (r: { ok: boolean; changedSince?: unknown; error?: string | null }) => (hour && !opts.again && !r.ok && (r.changedSince || r.error === STOPPED_MEANWHILE) ? reverseOne(log, actor, reason, manual, changeSetId, sbSd, hold, { ...opts, again: true }) : null)
+    // A plan's run or a stop came in between. That is nobody's newer bid, so it is looked at once more (a stop also for a bid that no hour had a part in).
+    const again = (r: { ok: boolean; changedSince?: unknown; error?: string | null }) => (!opts.again && !r.ok && ((hour && r.changedSince) || r.error === STOPPED_MEANWHILE) ? reverseOne(log, actor, reason, manual, changeSetId, sbSd, hold, { ...opts, again: true }) : null)
     const asRead = (fields: readonly string[], column: string) => ({ ...expectedAfter(log, fields), ...(hour ? { [column]: hour.now.bid, suppressedFromBidCents: hour.now.low, baseBidFromCents: hour.now.base } : {}) })
     if (log.entityType === 'AD_GROUP') {
       const after = log.payloadAfter as Record<string, unknown>
