@@ -92,9 +92,15 @@ export async function valueMaterial(system: CommandCaller, itemId: string, causa
 export function goodsValueHandler(): EventHandler {
   return defineHandler({
     name: 'purchasing.valueGoods',
-    events: ['purchase_order.sent', 'purchase_order.priced', 'material.standard_cost_changed'],
+    events: ['purchase_order.sent', 'purchase_order.priced', 'material.standard_cost_changed', 'inventory.receipt_reversed'],
     async handle(event, { caller }) {
       if (event.type === 'material.standard_cost_changed') await valueMaterial(caller, (event.payload as { itemId: string }).itemId, event.eventId)
+      else if (event.type === 'inventory.receipt_reversed') {
+        // What left while these goods waited, waits for nothing now: it was out of what is left on the shelf.
+        const { receiptId } = event.payload as { receiptId: string }
+        const lines = await caller.withClient((db) => db.goodsReceiptLine.findMany({ where: { receiptId, lots: { none: {} } }, select: { itemId: true } }))
+        for (const itemId of new Set(lines.map((line) => line.itemId))) await valueMaterial(caller, itemId, event.eventId)
+      }
       else {
         // An order that a person sends for new goods has none of them yet; one written for goods that are here goes with them.
         const { purchaseOrderId, goodsAreHere } = event.payload as { purchaseOrderId: string; goodsAreHere?: boolean }

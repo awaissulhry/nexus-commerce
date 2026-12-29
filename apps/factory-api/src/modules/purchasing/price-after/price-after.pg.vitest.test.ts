@@ -148,6 +148,24 @@ async function worker(orderId: string): Promise<string> {
   return went
 }
 
+/** A thing leaves the shelf, or is found on it; the worker values the move, as it does for the floor. */
+const moved = async (what: { readonly itemId: string; readonly colourId: string | null; readonly lotId: string | null; readonly uom: 'M' | 'PCS' }, quantity: string, way: 'OUT' | 'IN') => {
+  const move = newId()
+  await h.database.withScope({ audience: 'office', tenantId: tenant, actorId: person }, (tx) =>
+    tx.stockMove.create({ data: { id: move, companyId: company, siteId: site, reason: 'ADJUSTMENT', itemId: what.itemId, itemColourId: what.colourId, lotId: what.lotId, ...(way === 'OUT' ? { fromLocationId: bin } : { toLocationId: bin }), quantity, uom: what.uom, baseQuantity: quantity, reasonCode: 'COUNT', idempotencyKey: `move:${move}`, occurredAt: h.clock.now(), createdById: person }, select: { id: true } }),
+  )
+  await valueMove(system(), move)
+}
+const usualCost = async (itemId: string, cost: number | null) => {
+  await admin(`UPDATE "Item" SET "standardCost" = $2 WHERE id = $1`, [itemId, cost])
+  await goodsValueHandler().handle({ eventId: newId(), type: 'material.standard_cost_changed', payload: { itemId, code: 'SEED' } } as never, tools())
+}
+const price = async (receipt: string, unitPrice: string) => {
+  const seen = await windowOf(`receiptId=${receipt}`)
+  const { order } = await call('POST', '/purchasing/price-after', { receiptId: receipt, version: seen.receipt.version, lines: seen.lines.map((line: Json) => ({ id: line.id, unitPrice })) }, 201)
+  return order.id as string
+}
+
 beforeAll(async () => {
   h = await startHarness('price_after')
   h.clock.set(new Date())
@@ -275,24 +293,6 @@ describe('goods that nobody ordered', () => {
     await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: 99, lines: [{ id: seen.lines[0].id, unitPrice: '9' }] }, 409)
   })
 
-  /** A thing leaves the shelf, or is found on it; the worker values the move, as it does for the floor. */
-  const moved = async (what: { readonly itemId: string; readonly colourId: string | null; readonly lotId: string | null; readonly uom: 'M' | 'PCS' }, quantity: string, way: 'OUT' | 'IN') => {
-    const move = newId()
-    await h.database.withScope({ audience: 'office', tenantId: tenant, actorId: person }, (tx) =>
-      tx.stockMove.create({ data: { id: move, companyId: company, siteId: site, reason: 'ADJUSTMENT', itemId: what.itemId, itemColourId: what.colourId, lotId: what.lotId, ...(way === 'OUT' ? { fromLocationId: bin } : { toLocationId: bin }), quantity, uom: what.uom, baseQuantity: quantity, reasonCode: 'COUNT', idempotencyKey: `move:${move}`, occurredAt: h.clock.now(), createdById: person }, select: { id: true } }),
-    )
-    await valueMove(system(), move)
-  }
-  const usualCost = async (itemId: string, cost: number | null) => {
-    await admin(`UPDATE "Item" SET "standardCost" = $2 WHERE id = $1`, [itemId, cost])
-    await goodsValueHandler().handle({ eventId: newId(), type: 'material.standard_cost_changed', payload: { itemId, code: 'SEED' } } as never, tools())
-  }
-  const price = async (receipt: string, unitPrice: string) => {
-    const seen = await windowOf(`receiptId=${receipt}`)
-    const { order } = await call('POST', '/purchasing/price-after', { receiptId: receipt, version: seen.receipt.version, lines: seen.lines.map((line: Json) => ({ id: line.id, unitPrice })) }, 201)
-    return order.id as string
-  }
-
   it('a material gets its usual cost: what was only found takes it, a delivery without a price waits for its own', async () => {
     const found = newId()
     await admin(`INSERT INTO "Lot" SELECT (jsonb_populate_record(l, jsonb_build_object('id', $2::text, 'code', 'TEST-FOUND', 'receiptLineId', NULL))).* FROM "Lot" l WHERE id = $1`, [(await came([{ itemId: lining, colourId: grey, quantity: '1', uom: 'M', lot: true }])).lots[0], found])
@@ -369,6 +369,21 @@ describe('goods that are taken back', () => {
     expect(await worker(waits.order.id)).toBe('SETTLED')
     const rows = (await waiting()).map((row) => row.receipt.id)
     expect([rows.includes(goods.receipt), rows.includes(other.receipt)]).toEqual([false, false])
+  })
+
+  it('what left while they waited takes the usual cost then: it was out of what is left on the shelf', async () => {
+    const thing = { itemId: zip, colourId: null, lotId: null, uom: 'PCS' as const }
+    const shelf = (await valuesOf({ item: zip })).reduce((sum, move) => sum + (Number(move.value) < 0 ? -1 : 1) * Number(move.quantity), 0)
+    if (shelf > 0) await moved(thing, String(shelf), 'OUT')
+    const goods = await came([{ itemId: zip, colourId: null, quantity: '100', uom: 'PCS', lot: false }])
+    await moved(thing, '30', 'OUT')
+    await moved(thing, '100', 'IN')
+    const last = async () => (await valuesOf({ item: zip })).slice(-4).map((move) => [move.reason, move.quantity, move.value])
+    expect((await last()).slice(-3)).toEqual([['RECEIPT', '100.0000', null], ['ADJUSTMENT', '30.0000', null], ['ADJUSTMENT', '100.0000', 8_000]])
+    await reverse(goods.receipt)
+    const [event] = await eventsOf('inventory.receipt_reversed', goods.receipt)
+    await goodsValueHandler().handle({ eventId: event!.id, type: 'inventory.receipt_reversed', payload: event!.payload } as never, tools())
+    expect((await last()).slice(0, 3)).toEqual([['RECEIPT', '100.0000', null], ['ADJUSTMENT', '30.0000', -2_400], ['ADJUSTMENT', '100.0000', 8_000]])
   })
 
   it('before they had a price: nobody waits for their value any more, not the last close of the month either', async () => {

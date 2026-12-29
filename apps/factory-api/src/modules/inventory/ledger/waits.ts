@@ -87,7 +87,8 @@ export async function waitsForPrice(tx: CommandTx, moves: readonly WaitingMove[]
       SELECT DISTINCT m."siteId", m."itemId" FROM "StockMove" m
        WHERE m."itemId" = ANY(${ids(leaving.map((move) => move.itemId))}::uuid[]) AND m."siteId" = ANY(${ids(leaving.map((move) => move.siteId))}::uuid[])
          AND m."lotId" IS NULL AND m.reason = 'RECEIPT' AND m."receiptLineId" IS NOT NULL
-         AND NOT EXISTS (SELECT 1 FROM "StockValuation" v WHERE v."tenantId" = m."tenantId" AND v."moveId" = m.id)`
+         AND NOT EXISTS (SELECT 1 FROM "StockValuation" v WHERE v."tenantId" = m."tenantId" AND v."moveId" = m.id)
+         AND NOT EXISTS (SELECT 1 FROM "StockMove" back WHERE back."tenantId" = m."tenantId" AND back."reversalOfId" = m.id)`
     for (const { siteId, itemId } of waiting) {
       const { _sum } = await tx.stockValuation.aggregate({ where: { siteId, itemId, lotId: null }, _sum: { quantity: true } })
       pools.set(`${siteId}|${itemId}`, new Dec(_sum.quantity?.toString() ?? '0'))
