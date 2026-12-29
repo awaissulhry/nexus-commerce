@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { Plus, Tag as TagIcon, Undo2, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Select, Tag } from '@nexus/ui/primitives'
 import { ARTWORK_LIMITS, ARTWORK_METHODS } from '@nexus/factory-domain/product/techpack/artwork'
 import { useT } from '../../../../../lib/i18n/provider'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
 import { PartReading, Quiet } from '../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { PictureView } from '../../record/gallery/api'
@@ -24,7 +24,8 @@ export interface LogosModel {
 
 export interface LogosActions {
   onAdd?: () => void
-  onPatch?: (id: string, patch: Omit<ArtworkPatchBody, 'version'>) => void
+  /** True: taken. */
+  onPatch?: (id: string, patch: Omit<ArtworkPatchBody, 'version'>) => Promise<boolean>
   /** A size typed that is not a whole number from 1 to 2000: the window says so; nothing is sent. */
   onBadSize?: (letter: string, side: 'width' | 'height') => void
   onTakeOut?: (id: string) => void
@@ -154,29 +155,16 @@ export function LogosBody({ model, pictures, actions }: { model: LogosModel; pic
 function LogoCard({ row, view, editable, actions }: { row: ArtworkRow; view: ArtworkView; editable: boolean; actions?: LogosActions }) {
   const t = useT(NS)
   const placeWords = usePlaceWords()
-  const [nameText, setName] = useState(row.name ?? '')
-  const [colourText, setColour] = useState(row.colourRef ?? '')
-  const [width, setWidth] = useState(row.widthMm === null ? '' : String(row.widthMm))
-  const [height, setHeight] = useState(row.heightMm === null ? '' : String(row.heightMm))
-  // A new answer (another write, a refusal read again) takes over what is shown: the old value stays when a write is refused.
-  useEffect(() => {
-    setName(row.name ?? '')
-    setColour(row.colourRef ?? '')
-    setWidth(row.widthMm === null ? '' : String(row.widthMm))
-    setHeight(row.heightMm === null ? '' : String(row.heightMm))
-  }, [row.version, row.name, row.colourRef, row.widthMm, row.heightMm])
   const gap = !row.name?.trim() || row.place === null || row.widthMm === null || row.heightMm === null
   const letter = row.letter
-  const size = (side: 'width' | 'height', typed: string) => {
+  /** A size that cannot be read, or one the server does not take: the old one is shown again, as before. */
+  const size = async (side: 'width' | 'height', typed: string): Promise<boolean> => {
     const value = mmOf(typed)
-    const was = side === 'width' ? row.widthMm : row.heightMm
     if (value === undefined) {
       actions?.onBadSize?.(letter, side)
-      if (side === 'width') setWidth(was === null ? '' : String(was))
-      else setHeight(was === null ? '' : String(was))
-      return
+      return false
     }
-    if (value !== was) actions?.onPatch?.(row.id, side === 'width' ? { widthMm: value } : { heightMm: value })
+    return (await actions?.onPatch?.(row.id, side === 'width' ? { widthMm: value } : { heightMm: value })) ?? true
   }
   return (
     <div className={`fw-tpface-logo${gap ? ' is-gap' : ''}`}>
@@ -194,7 +182,7 @@ function LogoCard({ row, view, editable, actions }: { row: ArtworkRow; view: Art
       <div className="fw-tpface-logof">
         <div className="fw-tpface-f2">
           <Field label={t('techpack.face.logos.what')}>
-            <Input value={nameText} maxLength={ARTWORK_LIMITS.name} placeholder={t('techpack.face.logos.whatPh')} aria-label={t('techpack.face.logos.whatAria', { letter })} disabled={!editable} onChange={(event) => setName(event.target.value)} onBlur={() => nameText.trim() !== (row.name ?? '') && actions?.onPatch?.(row.id, { name: nameText.trim() || null })} />
+            <TypedInput of={`${row.id}:name`} back maxLength={ARTWORK_LIMITS.name} placeholder={t('techpack.face.logos.whatPh')} what={t('techpack.face.logos.whatAria', { letter })} says={row.name ?? ''} disabled={!editable} onWrite={async (text) => (await actions?.onPatch?.(row.id, { name: text.trim() || null })) ?? true} />
           </Field>
         </div>
         <div className="fw-tpface-f2">
@@ -210,10 +198,10 @@ function LogoCard({ row, view, editable, actions }: { row: ArtworkRow; view: Art
           </Field>
         </div>
         <Field label={t('techpack.face.logos.width')}>
-          <Input value={width} inputMode="numeric" maxLength={5} placeholder="80" aria-label={t('techpack.face.logos.widthAria', { letter })} disabled={!editable} onChange={(event) => setWidth(event.target.value)} onBlur={() => size('width', width)} />
+          <TypedInput of={`${row.id}:width`} back inputMode="numeric" maxLength={5} placeholder="80" what={t('techpack.face.logos.widthAria', { letter })} says={row.widthMm === null ? '' : String(row.widthMm)} disabled={!editable} onWrite={(text) => size('width', text)} />
         </Field>
         <Field label={t('techpack.face.logos.height')}>
-          <Input value={height} inputMode="numeric" maxLength={5} placeholder="40" aria-label={t('techpack.face.logos.heightAria', { letter })} disabled={!editable} onChange={(event) => setHeight(event.target.value)} onBlur={() => size('height', height)} />
+          <TypedInput of={`${row.id}:height`} back inputMode="numeric" maxLength={5} placeholder="40" what={t('techpack.face.logos.heightAria', { letter })} says={row.heightMm === null ? '' : String(row.heightMm)} disabled={!editable} onWrite={(text) => size('height', text)} />
         </Field>
         <Field label={t('techpack.face.logos.how')}>
           <Select value={row.method} aria-label={t('techpack.face.logos.howAria', { letter })} disabled={!editable} onChange={(event) => actions?.onPatch?.(row.id, { method: event.target.value as (typeof ARTWORK_METHODS)[number] })}>
@@ -225,7 +213,7 @@ function LogoCard({ row, view, editable, actions }: { row: ArtworkRow; view: Art
           </Select>
         </Field>
         <Field label={t('techpack.face.logos.colour')}>
-          <Input value={colourText} maxLength={ARTWORK_LIMITS.colour} placeholder="Pantone 186 C" aria-label={t('techpack.face.logos.colourAria', { letter })} disabled={!editable} onChange={(event) => setColour(event.target.value)} onBlur={() => colourText.trim() !== (row.colourRef ?? '') && actions?.onPatch?.(row.id, { colourRef: colourText.trim() || null })} />
+          <TypedInput of={`${row.id}:colour`} back maxLength={ARTWORK_LIMITS.colour} placeholder="Pantone 186 C" what={t('techpack.face.logos.colourAria', { letter })} says={row.colourRef ?? ''} disabled={!editable} onWrite={async (text) => (await actions?.onPatch?.(row.id, { colourRef: text.trim() || null })) ?? true} />
         </Field>
       </div>
     </div>

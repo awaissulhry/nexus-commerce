@@ -17,6 +17,8 @@ import type { DieCellState, DiesActions, DiesModel } from '../view-model'
 import { DieDialogs } from './DieDialogs'
 import { DIES_NAMESPACES, sayDie, useDieWords } from './words'
 import { sized } from '../../../../../lib/size'
+import { notTaken } from '../../../../../lib/typed-cell/field'
+import { TypedInput, useHalves } from '../../../../../lib/typed-cell/TypedInput'
 
 export type { DiesActions, DiesModel } from '../view-model'
 export { DIES_NAMESPACES }
@@ -45,33 +47,6 @@ function CellMark({ cell }: { cell: DieCellState | undefined }) {
   if (cell.state === 'saving') return <Spinner size={12} />
   if (cell.state === 'saved') return <Check size={13} className="fw-pl-success" aria-label={t('cell.saved')} />
   return <AlertCircle size={13} className="fw-pl-danger" aria-label={sayDie(t, cell.words) ?? t('cell.failed')} />
-}
-
-/** The rack, typed in its cell: saved on Enter or when the focus leaves, Escape puts it back. */
-function RackInput({ die, label, onSave }: { die: Die; label: string; onSave: (typed: string) => void }) {
-  const [typed, setTyped] = useState(die.rackLocation ?? '')
-  useEffect(() => setTyped(die.rackLocation ?? ''), [die.rackLocation, die.version])
-  const commit = () => {
-    if (typed.trim() !== (die.rackLocation ?? '')) onSave(typed)
-  }
-  return (
-    <Input
-      size="sm"
-      aria-label={label}
-      value={typed}
-      maxLength={120}
-      onChange={(event) => setTyped(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        event.stopPropagation()
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          commit()
-        }
-        if (event.key === 'Escape') setTyped(die.rackLocation ?? '')
-      }}
-    />
-  )
 }
 
 function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
@@ -109,6 +84,7 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
 
   // The cells call the section's latest actions (the grid keeps its columns between renders).
   const act = useRef(actions)
+  const halves = useHalves()
   act.current = actions
   const columns = useMemo<ColDef<Die>[]>(() => {
     const CodeCell = ({ data }: ICellRendererParams<Die>) =>
@@ -138,7 +114,17 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
       if (!canEdit || data.condition === 'RETIRED') return <span className="fw-pl-ellipsis">{data.rackLocation ?? '—'}</span>
       return (
         <span className="fw-pl-row">
-          <RackInput die={data} label={t('cell.rack', { die: data.code })} onSave={(next) => act.current?.onRack?.(data, next)} />
+          <TypedInput
+            of={`${data.id}:rackLocation`}
+            inGrid
+            kept={halves}
+            size="sm"
+            maxLength={120}
+            what={t('cell.rack', { die: data.code })}
+            says={data.rackLocation ?? ''}
+            failed={notTaken(model.cells[`${data.id}:rackLocation`])}
+            onWrite={(text) => act.current?.onRack?.(data, text)}
+          />
           <CellMark cell={model.cells[`${data.id}:rackLocation`]} />
         </span>
       )
@@ -193,7 +179,7 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
     ]
     if (allSites) list.splice(1, 0, { colId: 'site', headerName: t('col.site'), minWidth: 84, flex: 0.3, cellRenderer: SiteCell })
     return list
-  }, [t, model.cells, model.can.cost, model.can.parties, allSites, canEdit])
+  }, [t, model.cells, model.can.cost, model.can.parties, allSites, canEdit, halves])
 
   if (!model.can.view) return <NoPlantAccess />
 
