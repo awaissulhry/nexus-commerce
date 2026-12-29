@@ -26,6 +26,11 @@ export async function colleaguesWhoMay(client: FactoryClient, tenantId: string, 
   return (await partyReaders(client, tenantId, place.partyId, place.companyId, now)).filter((reader) => reader.personId !== readerId && mayAnswerPriced(reader.actor, place)).map((reader) => reader.displayName)
 }
 
+/** Whether anybody of the customer who may read here sees prices (a priced file, not only a question about a price). */
+export async function somebodySeesPrices(client: FactoryClient, tenantId: string, place: { readonly companyId: string; readonly partyId: string }, now: Date): Promise<boolean> {
+  return (await partyReaders(client, tenantId, place.partyId, place.companyId, now)).some((reader) => heldGrains(reader.actor).has('price'))
+}
+
 const DAY_MS = 86_400_000
 const WORDS = {
   NOBODY: { it: 'Nessuno dei vostri colleghi può rispondere: scrivete alla fabbrica nella chat.', en: 'None of your colleagues can answer this. Write to the factory in the chat.' },

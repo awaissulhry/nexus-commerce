@@ -6,7 +6,7 @@ import { askTwice } from '../../../lib/api/sure'
 import { render } from '../../../lib/record-thread/parts/testing'
 import { placedIn, useFilesTabActs } from './files-tab'
 import type { OrderLine } from './api'
-import { designNameOf, designTypeOf, kindOf, sameDesignName, sendDesign } from './line-design'
+import { designNameOf, designTypeOf, kindOf, sameDesignName, sendDesign, trueName } from './line-design'
 import { designLinesOf, takesDesign, waitsForMockup } from './line-waits'
 
 /** How each kind begins. */
@@ -57,7 +57,13 @@ describe('a design goes to its line', () => {
     expect(add).not.toHaveBeenCalled()
     await sendDesign(file('front.png', 'image/png', BEGINS.jpg), 'l1', add)
     expect(add.mock.calls[0]![0].type).toBe('image/jpeg')
+    // Its name says so too: it opens where its name sends it.
+    expect([add.mock.calls[0]![0].name, (add.mock.calls[0] as unknown[])[2]]).toEqual(['front.jpg', 'front.jpg'])
     expect(await kindOf(new Blob([new Uint8Array([10, 10, ...BEGINS.pdf!])]))).toBe('application/pdf')
+  })
+
+  it('keeps its name; only a wrong ending is put right, and a missing one added', () => {
+    expect([trueName('front.pdf', 'application/pdf'), trueName('front.JPEG', 'image/jpeg'), trueName('front.pdf', 'image/jpeg'), trueName('v1.2 front', 'image/png'), trueName('a.b.png', 'application/pdf'), trueName('front.v2', 'image/png')]).toEqual(['front.pdf', 'front.JPEG', 'front.jpg', 'v1.2 front.png', 'a.b.pdf', 'front.v2.png'])
   })
 
   it('goes as the design of THIS line, with its type and its name', async () => {

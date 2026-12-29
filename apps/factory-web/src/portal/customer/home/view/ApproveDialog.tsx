@@ -330,7 +330,7 @@ function Files({ page, model, actions, pdfLabels }: { page: ApprovalRead; model:
       <h3 id="fw-pch-ask-files" className="fw-pch-dtitle">
         {t('approve.files')}
       </h3>
-      {page.moreFiles ? <p className="fw-pch-sub">{t('approve.filesPriced', { count: page.moreFiles })}</p> : null}
+      {page.moreFiles ? <p className="fw-pch-sub">{t(page.moreFilesSeen === false ? 'approve.filesPricedOnly' : 'approve.filesPriced', { count: page.moreFiles })}</p> : null}
       {page.files.length === 0 ? (
         page.moreFiles ? null : <p className="fw-pch-sub">{t('approve.filesNone')}</p>
       ) : (

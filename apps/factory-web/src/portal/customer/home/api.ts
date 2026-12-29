@@ -147,6 +147,8 @@ export const approvalSchema = z.object({
   files: z.array(fileSchema),
   /** So many more files of it show prices, and this reader sees none (an older answer: not said). */
   moreFiles: z.number().optional(),
+  /** Somebody of the reader's own customer sees them. */
+  moreFilesSeen: z.boolean().optional(),
   // F-PR-14: why the reader may not answer it, in the API's words ("Waiting for Anna: …", "A price may apply: your buyer answers …").
   may: z.object({ answer: z.boolean(), withChanges: z.boolean(), held: z.string().nullable().optional() }),
   locale: z.enum(['it', 'en']),

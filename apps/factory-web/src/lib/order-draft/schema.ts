@@ -71,6 +71,8 @@ export const draftFileSchema = z.object({
   contentType: z.string(),
   sizeBytes: z.number(),
   status: z.string(),
+  /** After its confirm: the virus check still looks at it. */
+  held: z.boolean().optional().catch(undefined),
   version: z.number(),
   createdAt: z.string(),
   // s3-files (Session 3 PR 1, contract § 4 / § 9 "request twin"): who sent it and what this reader may change on it (absent: nothing)
