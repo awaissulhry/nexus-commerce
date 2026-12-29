@@ -1,9 +1,10 @@
 'use client'
 
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, NumberStepper, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
+import { Button, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { permissionKey } from '../../../shared/view/PermissionMatrix'
 import type { Read } from '../../model'
 import type { SecuritySettings } from '../../sessions/api'

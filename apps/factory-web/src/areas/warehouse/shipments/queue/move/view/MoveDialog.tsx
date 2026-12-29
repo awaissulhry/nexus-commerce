@@ -1,8 +1,9 @@
 'use client'
 
 import { Field } from '@nexus/ui/components'
-import { NumberStepper, RadioCard } from '@nexus/ui/primitives'
+import { RadioCard } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
+import { NumberStepper } from '../../../../../../lib/number-field/NumberField'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { DepthDialog, PartRead } from '../../shared/DepthDialog'
 import { DOOR_NAMESPACES, useDoorWords } from '../../shared/door-words'

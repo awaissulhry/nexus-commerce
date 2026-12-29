@@ -689,3 +689,8 @@ body {
     padding-block: var(--nds-space-4);
   }
 }
+
+/* A number field that is empty where a number is needed, or holds a text that is no number: the danger edge, as every field in error. */
+.nds-nstep > input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--nds-danger);
+}

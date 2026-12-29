@@ -2,9 +2,10 @@
 
 import { useRef, type ReactElement, type ReactNode } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, FilterChip, Input, NumberStepper, RadioCard } from '@nexus/ui/primitives'
+import { Button, Checkbox, FilterChip, Input, RadioCard } from '@nexus/ui/primitives'
 import { Box, FileUp, Hand, MapPin, Package, Plus, Printer, ScanLine, Shirt, X } from 'lucide-react'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../lib/number-field/NumberField'
 import { PartReading } from '../../../../lib/record-sections/Kit'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'

@@ -2,9 +2,10 @@
 
 import Link from 'next/link'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
-import { Input, NumberStepper, RadioCard, SegmentedControl, Select } from '@nexus/ui/primitives'
+import { Input, RadioCard, SegmentedControl, Select } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../../lib/number-field/NumberField'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { dayInstant } from '../../shared/depth'
 import { DepthDialog, PartRead } from '../../shared/DepthDialog'

@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import { Banner, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, NumberStepper, RadioCard, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, RadioCard, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, ReviewChangesModal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import type { Allocation } from '../../api'
 import { laneRefOf } from '../../model'
 import type { AllocationActions, AllocationViewModel, CardOperations, KitDialog, Loaded, OrdersDialog, SwitchDialog } from '../../view-model'
