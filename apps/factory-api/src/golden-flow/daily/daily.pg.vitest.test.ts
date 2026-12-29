@@ -1303,8 +1303,10 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     G.invoice1Before = (await ok(P.finance, 'GET', `/invoicing/invoices/${G.invoice1.id}`)).invoice
     const draft = (await ok(P.finance, 'GET', `/invoicing/invoices/${G.creditNote.id}`)).invoice
     expect(draft).toMatchObject({ docType: 'TD04', status: 'DRAFT', priceBasis: 'NET', creditOfId: G.invoice1.id, salesOrderId: G.order.id, netTotal: G.rma.creditAmount })
-    expect(draft.causale).toMatch(/^Nota di credito: Reso merce - RMA /)
-    expect(draft.causale).toContain(`RMA ${G.rma.number} - rif. fattura n. ${G.invoice1.number} del `)
+    // The return by the customer's own number, never by ours.
+    expect(draft.causale).toMatch(/Reso merce - reso #\d+ - rif\. fattura n\. /)
+    expect(draft.causale).toContain(` n. ${G.invoice1.number} del `)
+    expect(`${draft.causale} ${draft.lines[0].description}`).not.toContain(G.rma.number)
     expect(draft.causale).toContain('(art. 26 DPR 633/1972)')
     expect(draft.lines).toEqual([expect.objectContaining({ kind: 'GOODS', quantity: '1.0000', netAmount: G.rma.creditAmount, returnLineId: G.rma.lineId, description: expect.stringMatching(/^Reso .+ riga 10: /) })])
     expect(draft.grossTotal).toBeGreaterThan(draft.netTotal)

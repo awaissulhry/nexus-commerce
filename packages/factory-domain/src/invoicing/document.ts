@@ -362,6 +362,7 @@ export interface IssuedInvoice {
   /** TD04: the invoice it credits. */
   readonly credits?: { readonly number: string; readonly issueDate: BusinessDate } | null
   /** The sales order it bills, for the copy. */
+  /** The order as the customer names it (sales/customer-numbers customerOrderRefOf), said where no purchase order of theirs is; never our own number. */
   readonly salesOrder?: { readonly number: string; readonly date: BusinessDate | null } | null
   readonly paymentTerms?: { readonly condition: 'TP01' | 'TP02' | 'TP03'; readonly installments: readonly { readonly method: string; readonly amount: MinorUnits; readonly dueDate?: string | null; readonly iban?: string | null }[] } | null
   /** The printed name of its payment terms in the paper's language ("Bank transfer 30 days end of month"); the paper only. */
@@ -536,7 +537,7 @@ export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage
   }))
   const references: DocumentReference[] = [
     ...invoice.purchaseOrders.map((order) => ({ kind: 'CUSTOMER_ORDER' as const, number: order.number, date: order.date ?? null })),
-    ...(invoice.salesOrder ? [{ kind: 'SALES_ORDER' as const, number: invoice.salesOrder.number, date: invoice.salesOrder.date }] : []),
+    ...(invoice.salesOrder && invoice.purchaseOrders.length === 0 ? [{ kind: 'CUSTOMER_ORDER' as const, number: invoice.salesOrder.number, date: invoice.salesOrder.date }] : []),
     ...invoice.ddts.map((ddt) => ({ kind: 'DDT' as const, number: ddt.number, date: ddt.date })),
     ...(invoice.credits ? [{ kind: 'INVOICE' as const, number: invoice.credits.number, date: invoice.credits.issueDate }] : []),
   ]

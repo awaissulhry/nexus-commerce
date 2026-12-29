@@ -268,7 +268,11 @@ describe('the monthly invoice run (FIN-068): pick customers, preview, issue and 
     expect(issued.run).toMatchObject({ status: 'ISSUED', counts: { drafts: 0, issued: 1 }, can: { pick: false, issue: false, delete: false } })
     const invoice = (await as('GET', `/invoicing/invoices/${S.runInvoice.id}`)).invoice
     expect(invoice.status).toBe('ISSUED')
-    expect(await xsdErrors(await downloaded(invoice.xmlFileId))).toEqual([])
+    const xml = await downloaded(invoice.xmlFileId)
+    expect(await xsdErrors(xml)).toEqual([])
+    // The change's fee names the order as its customer does; our own number of it stays in the office, also as a code.
+    expect(xml).toContain('Spese per la modifica del vostro ordine')
+    expect(xml).not.toContain(S.so3Number)
     // Frozen: issued again, re-picked or deleted, each refused in words.
     await stepUp(h, finance, secret)
     expect((await refused('POST', `/invoicing/runs/${S.run.id}/issue`, {}, 409)).message).toMatch(/is issued already/)
@@ -329,6 +333,7 @@ describe("a sample round's charge and an order's fees, invoiced once; a fee cred
     const rounds = await admin<{ id: string; number: string; party: string | null }>(`SELECT id, number, "partyId" AS party FROM "SampleRound" WHERE "tenantId" = $1 AND number IN ('SEED-SR-0002', 'SEED-SR-0003') ORDER BY number`, [A.tenant])
     const made = (await as('POST', '/invoicing/invoices/from-sample-round', { sampleRoundId: rounds[1]!.id }, 201)).invoice
     expect(made.lines).toEqual([expect.objectContaining({ kind: 'CHARGE', chargeKind: 'SAMPLES', itemCode: 'SEED-SR-0003', netAmount: 15000 })])
+    expect(made.lines[0].description).not.toContain('SEED-SR-0003')
     expect((await refused('POST', '/invoicing/invoices/from-sample-round', { sampleRoundId: rounds[1]!.id }, 409)).message).toBe('The charge of sample round SEED-SR-0003 is on a draft invoice already: it is invoiced once.')
     expect((await refused('POST', '/invoicing/invoices/from-sample-round', { sampleRoundId: rounds[0]!.id }, 409)).message).toBe('Sample round SEED-SR-0002 is internal: it has no customer to charge.')
   })
