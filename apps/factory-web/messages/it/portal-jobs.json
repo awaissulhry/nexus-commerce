@@ -92,6 +92,10 @@
       "note": "Dite il motivo in poche parole."
     }
   },
+  "over": {
+    "cancelled": "Abbiamo annullato questa lavorazione. Non serve una risposta.",
+    "answered": "Questa lavorazione non aspetta più una vostra risposta."
+  },
   "dialog": {
     "cancel": "Annulla",
     "back": "Indietro",
