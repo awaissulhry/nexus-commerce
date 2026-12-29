@@ -15,6 +15,8 @@
   "again": "Try again",
   "unknown": "Nobody of {party} has the address {address}.",
   "from": "From {who}",
+  "priced": "This file shows prices",
+  "pricedOf": "{name} shows prices",
   "cut": "It is longer than a message can be: its end is left out.",
   "files": "Files of the mail",
   "other": "Take it away",

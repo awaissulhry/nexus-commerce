@@ -10,7 +10,7 @@ import { chatPanelApiOf } from '../../../lib/chat-panel/api'
 import { useLocale } from '../../../lib/i18n/provider'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { readsLists } from '../../../lib/i18n/program-lists'
-import { afterNo, asksWhen, asksWho, BROUGHT_MAIL_NS, changed, emptyWork, heldBy, notKept, tooLarge, withWriters, type BroughtWork, type MailLook, type MailSaid, type Writer } from '../../../lib/record-thread/brought-mail/model'
+import { afterNo, asksWhen, asksWho, BROUGHT_MAIL_NS, changed, emptyWork, heldBy, notKept, pricedOr, tooLarge, withWriters, type BroughtWork, type MailLook, type MailSaid, type Writer } from '../../../lib/record-thread/brought-mail/model'
 import { BroughtMailWindow } from '../../../lib/record-thread/brought-mail/view/BroughtMailWindow'
 import { useUndo } from '../../../lib/undo/use-undo'
 
@@ -29,7 +29,7 @@ const lookSchema = z.object({
   at: z.string().nullable(),
   body: z.string(),
   cut: z.boolean(),
-  files: z.array(z.object({ name: z.string(), sizeBytes: z.number() })),
+  files: z.array(z.object({ key: z.string(), name: z.string(), sizeBytes: z.number() })),
   leftOut,
   asks: z.array(z.enum(BROUGHT_MAIL_ASKS)),
 })
@@ -47,7 +47,7 @@ const writersOf = async (api: ApiClient, partyId: string): Promise<Writer[]> =>
 function putMail(api: ApiClient, record: RecordKey, work: BroughtWork, file: File | null): Promise<z.infer<typeof putSchema>> {
   const idempotencyKey = newIdempotencyKey()
   if (file) {
-    const query = { ...(asksWho(work) ? { contactId: work.contactId } : {}), ...(asksWhen(work) ? { at: work.at } : {}), ...(work.sure ? { sure: true } : {}) }
+    const query = { ...(asksWho(work) ? { contactId: work.contactId } : {}), ...(asksWhen(work) ? { at: work.at } : {}), ...(work.sure ? { sure: true } : {}), ...(work.priced.length > 0 ? { priced: work.priced.join(',') } : {}) }
     return api.post(`${mailsOf(record)}/file`, { file, query, idempotencyKey, schema: putSchema })
   }
   return api.post(mailsOf(record), { body: { text: work.text, contactId: work.contactId, at: work.at, ...(work.sure ? { sure: true } : {}) }, idempotencyKey, schema: putSchema })
@@ -99,7 +99,7 @@ export function useBroughtMail({ api, record, party, partyHref, onDone, onPutIn 
   const read = useCallback(
     async (mail: File) => {
       file.current = mail
-      const put = (next: BroughtWork['file'], asks: BroughtWork['asks'] = []) => file.current === mail && setWork((now) => now && { ...now, file: next, asks, sure: false, said: null })
+      const put = (next: BroughtWork['file'], asks: BroughtWork['asks'] = []) => file.current === mail && setWork((now) => now && { ...now, file: next, asks, sure: false, priced: [], said: null })
       if (tooLarge(mail)) return void put({ state: 'refused', name: mail.name, why: BROUGHT_MAIL_WORDS.TOO_BIG[it] })
       put({ state: 'reading', name: mail.name })
       try {
@@ -162,11 +162,12 @@ export function useBroughtMail({ api, record, party, partyHref, onDone, onPutIn 
         now={window.shown.now}
         onChange={(by) => setWork((now) => now && changed(now, by))}
         onSure={(sure) => setWork((now) => now && { ...now, sure })}
+        onPriced={(key, on) => setWork((now) => now && pricedOr(now, key, on))}
         onFile={(mail) => void read(mail)}
         onAgain={() => file.current && void read(file.current)}
         onNoFile={() => {
           file.current = null
-          setWork((now) => now && { ...now, file: null, asks: [], sure: false, said: null })
+          setWork((now) => now && { ...now, file: null, asks: [], sure: false, priced: [], said: null })
         }}
         onPut={() => void put()}
         onClose={() => setShown(null)}

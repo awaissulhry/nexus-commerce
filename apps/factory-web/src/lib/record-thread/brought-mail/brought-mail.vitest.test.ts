@@ -7,7 +7,7 @@ import { BRAND_ALPHA } from '../../testing/two-brands'
 import { cardActions, cardDepth, type CardContext, type CardMessage } from '../card/model'
 import { MessageCard } from '../card/view/MessageCard'
 import { render } from '../parts/testing'
-import { afterNo, asksWhen, asksWho, beginningOf, changed, cutBy, emptiedAgain, emptyWork, filledFrom, heldBy, isMailFile, notKept, partMail, SHOWN_LETTERS, tooLarge, withWriters, type BroughtWork, type MailLook } from './model'
+import { afterNo, asksWhen, asksWho, beginningOf, changed, cutBy, emptiedAgain, emptyWork, filledFrom, heldBy, isMailFile, notKept, partMail, pricedOr, SHOWN_LETTERS, tooLarge, withWriters, type BroughtWork, type MailLook } from './model'
 
 const NOW = '2026-12-29T12:00:00.000Z'
 const now = new Date(NOW)
@@ -74,6 +74,16 @@ describe('on an order’s draft', () => {
     expect(emptiedAgain({ ...before, ...filled }, filled, before)).toEqual({ subject: 'Spring jackets', note: ' ' })
     expect(emptiedAgain({ ...before, subject: filled.subject, note: 'Please make 15 jackets. In black.' }, filled, before).note).toBe('Please make 15 jackets. In black.')
     expect(filledFrom({ subject: '', note: '' }, { subject: 'x'.repeat(300), text: 'y'.repeat(5000) }, most)).toMatchObject({ subject: 'x'.repeat(200), note: 'y'.repeat(4000) })
+  })
+})
+
+describe('"This file shows prices"', () => {
+  it('is said file by file, and taken back; it holds nothing up', () => {
+    const work = pricedOr(pricedOr(read(), 'a', true), 'b', true)
+    expect(work.priced).toEqual(['a', 'b'])
+    expect(pricedOr(work, 'a', false).priced).toEqual(['b'])
+    expect(pricedOr(work, 'b', true).priced).toEqual(['a', 'b'])
+    expect(heldBy(work, now)).toBeNull()
   })
 })
 

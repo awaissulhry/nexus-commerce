@@ -24,6 +24,7 @@ export interface BroughtMailWindowProps {
   readonly now: string
   readonly onChange: (by: Partial<Pick<BroughtWork, 'text' | 'contactId' | 'at'>>) => void
   readonly onSure: (sure: boolean) => void
+  readonly onPriced: (key: string, on: boolean) => void
   readonly onFile: (file: File) => void
   readonly onNoFile: () => void
   /** The dropped mail once more: no answer came. */
@@ -44,7 +45,7 @@ export function BroughtMailWindow(props: BroughtMailWindowProps) {
   )
 }
 
-function Window({ work, party, writers, partyHref, busy, now, onChange, onSure, onFile, onNoFile, onAgain, onPut, onClose }: BroughtMailWindowProps) {
+function Window({ work, party, writers, partyHref, busy, now, onChange, onSure, onPriced, onFile, onNoFile, onAgain, onPut, onClose }: BroughtMailWindowProps) {
   const t = useT(BROUGHT_MAIL_NS)
   const locale = useLocale()
   const it = locale === 'it' ? 'it' : 'en'
@@ -103,7 +104,7 @@ function Window({ work, party, writers, partyHref, busy, now, onChange, onSure, 
             {file.why ?? t('unread')}
           </Banner>
         )}
-        {look && <Look look={look} />}
+        {look && <Look look={look} priced={work.priced} onPriced={onPriced} />}
         {(file === null || look) && (asksWho(work) || asksWhen(work)) && (
           <div className="fw-brm-two">
             {asksWho(work) && (
@@ -147,7 +148,7 @@ function Window({ work, party, writers, partyHref, busy, now, onChange, onSure, 
 }
 
 /** The mail as it will stand: who, when, its words, its files, and what of it is not kept. */
-function Look({ look }: { readonly look: MailLook }) {
+function Look({ look, priced, onPriced }: { readonly look: MailLook; readonly priced: readonly string[]; readonly onPriced: BroughtMailWindowProps['onPriced'] }) {
   const t = useT(BROUGHT_MAIL_NS)
   const cardWords = useT('record-thread-card')
   const locale = useLocale()
@@ -163,7 +164,10 @@ function Look({ look }: { readonly look: MailLook }) {
         <ul className="fw-brm-files" aria-label={t('files')}>
           {look.files.map((one, index) => (
             <li key={index}>
-              <Paperclip size={13} aria-hidden /> {one.name}
+              <span>
+                <Paperclip size={13} aria-hidden /> {one.name}
+              </span>
+              <Checkbox label={t('priced')} aria-label={t('pricedOf', { name: one.name })} checked={priced.includes(one.key)} onChange={(event) => onPriced(one.key, event.target.checked)} />
             </li>
           ))}
         </ul>

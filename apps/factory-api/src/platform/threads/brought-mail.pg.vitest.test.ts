@@ -112,7 +112,7 @@ describe('the dropped file', () => {
       contactId: contacts.get('anna'),
       cut: false,
       body: 'Order PO-118\n\nPlease make 15 jackets.\nAnna',
-      files: [{ name: 'order-118.pdf', sizeBytes: PDF.length }],
+      files: [{ key: expect.stringMatching(/^[0-9a-f]{64}$/), name: 'order-118.pdf', sizeBytes: PDF.length }],
       leftOut: [{ name: 'setup.exe', reason: 'type_not_allowed' }],
     })
     expect(await messages(quoteOne)).toEqual([])
@@ -300,6 +300,27 @@ describe('its files go the way of every file from outside', () => {
     ])
     expect((await sara.post(`/chat/messages/${(back.body as Json).messageId}/delete`, { for: 'EVERYONE' })).status).toBe(200)
     expect((await state()).map((row) => row.status)).toEqual(['DELETED', 'DELETED'])
+  })
+
+  it('"This file shows prices": said of one file, only that one is closed for who sees no prices', async () => {
+    const [list, photo] = [Buffer.from('%PDF-1.7\n% their made-up order with our prices\n'), Buffer.from('%PDF-1.7\n% their made-up sketch\n')]
+    const raw = mail({ subject: 'Priced', text: 'Priced.', attachments: [{ filename: 'their-order.pdf', contentType: 'application/pdf', content: list }, { filename: 'their-sketch.pdf', contentType: 'application/pdf', content: photo }] })
+    const files = ((await look(raw)).body as Json).files as Json[]
+    const put = await putFile(raw, `?priced=${files.find((file) => file.name === 'their-order.pdf')!.key}`)
+    expect(put.status, JSON.stringify(put.body)).toBe(201)
+    expect(await admin(`SELECT "originalName" AS name, priced FROM "StoredFile" WHERE "recordId" = $1 AND "originalName" LIKE 'their-%' ORDER BY 1`, [quoteOne])).toEqual([{ name: 'their-order.pdf', priced: true }, { name: 'their-sketch.pdf', priced: false }])
+  })
+
+  it('a mail put to the wrong customer and taken out again goes to the right one with its files, once somebody says that it is the right mail', async () => {
+    const drawing = Buffer.from('%PDF-1.7\n% a made-up drawing that went the wrong way first\n')
+    const raw = mail({ from: 'Home <home@at-home-three.example.com>', subject: 'Re: drawing', text: 'Here it is.', attachments: [{ filename: 'wrong-way.pdf', contentType: 'application/pdf', content: drawing }] })
+    const wrong = await putFile(raw, `?contactId=${contacts.get('luca')}`, quoteTwo)
+    expect(wrong.status, JSON.stringify(wrong.body)).toBe(201)
+    // While it stands there it is theirs.
+    expect(codeOf(await putFile(raw, `?contactId=${contacts.get('anna')}&sure=true`))).toBe('OTHER_FILE')
+    expect((await sara.post(`/chat/messages/${(wrong.body as Json).messageId}/delete`, { for: 'EVERYONE' })).status).toBe(200)
+    expect(codeOf(await putFile(raw, `?contactId=${contacts.get('anna')}`))).toBe('SAME_FILE')
+    expect((await putFile(raw, `?contactId=${contacts.get('anna')}&sure=true`)).status).toBe(201)
   })
 
   it('a file whose content is another customer’s is never taken, and nothing of the mail stands', async () => {

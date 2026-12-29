@@ -15,6 +15,8 @@
   "again": "Riprova",
   "unknown": "Nessuno di {party} ha l'indirizzo {address}.",
   "from": "Da {who}",
+  "priced": "Questo file mostra prezzi",
+  "pricedOf": "{name} mostra prezzi",
   "cut": "È più lunga di quanto può essere un messaggio: la fine resta fuori.",
   "files": "File della mail",
   "other": "Togli",

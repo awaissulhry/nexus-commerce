@@ -22,7 +22,7 @@ export interface MailLook {
   readonly body: string
   /** It is longer than a message may be: its end is left out. */
   readonly cut: boolean
-  readonly files: readonly { readonly name: string; readonly sizeBytes: number }[]
+  readonly files: readonly { readonly key: string; readonly name: string; readonly sizeBytes: number }[]
   readonly leftOut: readonly { readonly name: string; readonly reason: SkipReason }[]
   readonly asks: readonly BroughtMailAsk[]
 }
@@ -43,11 +43,13 @@ export interface BroughtWork {
   readonly asks: readonly BroughtMailAsk[]
   /** "It is the right mail". */
   readonly sure: boolean
+  /** The keys of its files that show prices, as the person says. */
+  readonly priced: readonly string[]
   /** Why the last press did not go, in the reader's words. */
   readonly said: string | null
 }
 
-export const emptyWork = (now: string, writers: readonly Writer[] = []): BroughtWork => ({ file: null, text: '', contactId: only(writers), at: now, asks: [], sure: false, said: null })
+export const emptyWork = (now: string, writers: readonly Writer[] = []): BroughtWork => ({ file: null, text: '', contactId: only(writers), at: now, asks: [], sure: false, priced: [], said: null })
 
 /** One contact: it is them. */
 const only = (writers: readonly Writer[]): string => (writers.length === 1 ? writers[0]!.id : '')
@@ -82,6 +84,9 @@ export function heldBy(work: BroughtWork, now: Date): { readonly key: string } |
   if (work.asks.length > 0 && !work.sure) return { key: 'held.sure' }
   return null
 }
+
+/** "This file shows prices": only who sees prices opens it then. */
+export const pricedOr = (work: BroughtWork, key: string, on: boolean): BroughtWork => ({ ...work, priced: [...work.priced.filter((one) => one !== key), ...(on ? [key] : [])] })
 
 /** What was changed may be another mail: what was asked about it, and the yes to it, are gone. */
 export const changed = (work: BroughtWork, by: Partial<Pick<BroughtWork, 'text' | 'contactId' | 'at'>>): BroughtWork => {

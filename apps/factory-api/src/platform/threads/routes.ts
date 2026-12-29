@@ -155,7 +155,7 @@ export default defineRoutes('threads', manifest, async (app) => {
     const bytesOf = (body: unknown): Buffer => (Buffer.isBuffer(body) ? body : Buffer.alloc(0))
     app.post('/threads/:recordType/:recordId/mails/read', { schema: lookAtMailContract, bodyLimit: BROUGHT_MAIL_MAX_BYTES }, async (request) => lookAtMail(request, { type: request.params.recordType, id: request.params.recordId }, bytesOf(request.body)))
     app.post('/threads/:recordType/:recordId/mails/file', { schema: putMailInContract, bodyLimit: BROUGHT_MAIL_MAX_BYTES }, async (request, reply) =>
-      reply.code(201).send(await putMailIn(request, { type: request.params.recordType, id: request.params.recordId }, bytesOf(request.body), { ...request.query, sure: request.query.sure === 'true' }, idempotencyKeyFrom(request))),
+      reply.code(201).send(await putMailIn(request, { type: request.params.recordType, id: request.params.recordId }, bytesOf(request.body), { ...request.query, sure: request.query.sure === 'true', priced: request.query.priced?.split(',') }, idempotencyKeyFrom(request))),
     )
   })
 

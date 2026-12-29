@@ -77,7 +77,9 @@ type FoundTwin = Pick<StoredFile, keyof typeof OWN_FILE | 'id' | 'sha256' | 'sta
 async function lookedAt(client: Reader, rows: readonly FoundTwin[], partyId: string): Promise<(TwinFile & { readonly sha256: string })[]> {
   if (rows.length === 0) return []
   const ids = rows.map((twin) => twin.id)
-  const messages = await client.message.findMany({ where: { attachmentFileIds: { hasSome: ids } }, select: { attachmentFileIds: true, authorId: true, createdAt: true } })
+  const messages = await client.message.findMany({ where: { attachmentFileIds: { hasSome: ids } }, select: { id: true, attachmentFileIds: true, authorId: true, createdAt: true, broughtById: true } })
+  const brought = messages.filter((message) => message.broughtById !== null).map((message) => message.id)
+  const out = new Set(brought.length === 0 ? [] : (await client.messageErasure.findMany({ where: { messageId: { in: brought } }, select: { messageId: true } })).map((mark) => mark.messageId))
   const pictures = await picturesAmong(client, ids)
   const office = await officeAmong(client, rows.map((twin) => twin.createdById))
   // One that is shared with this customer passed the content wall when it was: only the others are asked whose they are, record by record.
@@ -96,6 +98,7 @@ async function lookedAt(client: Reader, rows: readonly FoundTwin[], partyId: str
       copyOfOurs: ours.has(twin.id),
       // Taken out of the box again within the hour (./../threads/chat/unused-upload.ts): one that stood on a record for weeks was no slip of the hand.
       slipped: twin.status === 'DELETED' && twin.deletedAt !== null && twin.deletedAt.getTime() - twin.createdAt.getTime() <= OWN_FILE_FOR_MS,
+      takenOut: twin.status === 'DELETED' && on.length > 0 && on.every((message) => out.has(message.id)),
       withThisCustomer: twin.status === 'AVAILABLE' && twin.partyId === partyId && twin.visibility.includes('PARTNER'),
     }
   })

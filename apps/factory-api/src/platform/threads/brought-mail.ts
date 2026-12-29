@@ -155,7 +155,8 @@ export interface MailLook {
   readonly body: string
   /** It is longer than a message may be: its end is left out. */
   readonly cut: boolean
-  readonly files: { readonly name: string; readonly sizeBytes: number }[]
+  /** `key`: how the person says which of them shows prices. */
+  readonly files: { readonly key: string; readonly name: string; readonly sizeBytes: number }[]
   readonly leftOut: LeftOut[]
   /** What the person has to look at before it goes in ("It is the right mail"). */
   readonly asks: BroughtMailAsk[]
@@ -178,7 +179,7 @@ export async function lookAtMail(caller: CommandCaller, asked: RecordRef, raw: B
     at: mail.at ? toUtcIso(mail.at) : null,
     body,
     cut: isCut(mail),
-    files: mail.parts.flatMap((entry) => (entry.kept ? [{ name: entry.part.name, sizeBytes: entry.part.body.length }] : [])),
+    files: mail.parts.flatMap((entry) => (entry.kept ? [{ key: entry.part.sha256, name: entry.part.name, sizeBytes: entry.part.body.length }] : [])),
     leftOut: leftOutOf(mail.parts.map((entry) => (entry.kept ? { ...entry.part, kept: true as const, sizeBytes: entry.part.body.length, storeAccountId: '', storageKey: '', fileId: null } : { ...entry.part, kept: false as const }))),
   }
 }
@@ -192,6 +193,8 @@ export interface PutIn {
   readonly body: string
   /** "It is the right mail": its words name another customer, and the person looked. */
   readonly sure: boolean
+  /** Its files that show prices, by their content: only who sees prices opens them. */
+  readonly priced: readonly string[]
   readonly mailId: string | null
   readonly hash: string
   /** The address the mail came from, as it says; null: the words were pasted. */
@@ -268,7 +271,7 @@ async function putIn(caller: CommandCaller, place: Place, input: PutIn, mailPart
   if (!again && input.body === '' && kept.length === 0) throw refusal('EMPTY')
   const { result } = await command(
     caller,
-    { name: COMMAND, idempotencyKey, input: { recordType: record.type, recordId: record.id, contactId: input.contactId, at: toUtcIso(input.at), mail: input.hash, sure: input.sure } },
+    { name: COMMAND, idempotencyKey, input: { recordType: record.type, recordId: record.id, contactId: input.contactId, at: toUtcIso(input.at), mail: input.hash, sure: input.sure, priced: [...input.priced].sort() } },
     async (tools) => {
       const { thread } = await ensureThread(tools, record, context.actorId)
       const wall = await wallScopeOf(tools.tx, thread)
@@ -281,7 +284,7 @@ async function putIn(caller: CommandCaller, place: Place, input: PutIn, mailPart
       // Two presses at once put the same mail in once.
       await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.brought-mail', ${thread.id}::uuid), 0))`
       const { name, asks } = await goesIn(tools.tx, place, asked, input.sure)
-      const fileIds = [...new Set(await recordFiles(tools, { recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, partyId: thread.partyId }, kept))]
+      const fileIds = [...new Set(await recordFiles(tools, { recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, partyId: thread.partyId }, kept, new Set(input.priced)))]
       const message = await writeMessage(tools, thread, {
         direction: 'INBOUND',
         channel: 'EMAIL',
@@ -309,15 +312,15 @@ export async function putWordsIn(caller: CommandCaller, asked: RecordRef, input:
   const place = await openPlace(caller, asked)
   const text = cleanBody(await caller.withClient((client) => withoutOurSums(client, place, input.text, { inReplyTo: null, referenceIds: [] })))
   const body = broughtBodyOf({ text })
-  return putIn(caller, place, { contactId: input.contactId, at: new Date(input.at), body, sure: input.sure === true, mailId: null, from: null, said: { subject: null, text }, hash: sha256(body) }, [], processFiles(), idempotencyKey)
+  return putIn(caller, place, { contactId: input.contactId, at: new Date(input.at), body, sure: input.sure === true, priced: [], mailId: null, from: null, said: { subject: null, text }, hash: sha256(body) }, [], processFiles(), idempotencyKey)
 }
 
 /** POST …/mails/file: the dropped file. `contactId` only where nobody knows the address; `at` only where the mail does not say its time. */
-export async function putMailIn(caller: CommandCaller, asked: RecordRef, raw: Buffer, input: { readonly contactId?: string | undefined; readonly at?: string | undefined; readonly sure?: boolean | undefined }, idempotencyKey?: string, files: FilesRuntime = processFiles()): Promise<PutInAnswer> {
+export async function putMailIn(caller: CommandCaller, asked: RecordRef, raw: Buffer, input: { readonly contactId?: string | undefined; readonly at?: string | undefined; readonly sure?: boolean | undefined; readonly priced?: readonly string[] | undefined }, idempotencyKey?: string, files: FilesRuntime = processFiles()): Promise<PutInAnswer> {
   const place = await openPlace(caller, asked)
   const mail = await readRaw(caller, place, raw)
   const contactId = mail.contactId ?? input.contactId
   if (!contactId) throw refusal('NO_CONTACT')
   const at = mail.at ?? (input.at ? new Date(input.at) : serverClock.now())
-  return putIn(caller, place, { contactId, at, body: broughtBodyOf(mail), sure: input.sure === true, mailId: mail.mailId, from: mail.from.address, said: saidOf(mail), hash: sha256(raw) }, mail.parts, files, idempotencyKey)
+  return putIn(caller, place, { contactId, at, body: broughtBodyOf(mail), sure: input.sure === true, priced: input.priced ?? [], mailId: mail.mailId, from: mail.from.address, said: saidOf(mail), hash: sha256(raw) }, mail.parts, files, idempotencyKey)
 }
