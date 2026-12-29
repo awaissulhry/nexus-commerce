@@ -16,6 +16,7 @@ import { MessageRefusal } from '../../messages/refusal.js'
 import { deliver } from '../../messages/send.service.js'
 import { readTemplates } from '../../messages/template-read.js'
 import { readThreadRow, threadDetail } from '../../messages/thread-read.js'
+import { faultPlace } from '../fault-place.js'
 
 export const NOTHING = 'Nothing was queued.'
 export const NOTHING_SENT = 'Nothing was sent.'
@@ -36,7 +37,7 @@ export async function refused<T>(work: () => Promise<T>): Promise<{ done: T } | 
 export async function quietly<T>(name: string, work: () => Promise<T>): Promise<T> {
   try { return await work() } catch (error) {
     const { name: kind, code } = (error ?? {}) as { name?: string; code?: string }
-    throw Object.assign(new Error(`${name} could not finish (${kind ?? 'Error'}${code ? ` ${code}` : ''})`), { name: kind ?? 'Error', ...(code ? { code } : {}) })
+    throw Object.assign(new Error(`${name} could not finish (${kind ?? 'Error'}${code ? ` ${code}` : ''})`), { name: kind ?? 'Error', place: faultPlace(error), ...(code ? { code } : {}) })
   }
 }
 

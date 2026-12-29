@@ -80,6 +80,7 @@ import { withinBuyerLimit } from '../agents/one-buyer-limit.js'
 import { BUYER_WORDS_NOTE, OUTSIDE_WORDS_NOTE } from '../agents/tools/buyer-words.js'
 import { argumentsRefusal } from '../agents/tool-arguments.js'
 import { getTool } from '../agents/tool-registry.js'
+import { faultPlace } from '../agents/fault-place.js'
 import { keptArgs } from '../agents/secret-args.js'
 import {
   alwaysPersonWhy,
@@ -460,7 +461,8 @@ const nearBuyers = (tool: AgentTool): boolean =>
   givesOutsideWords(tool) || tool.category === 'comms' || !!tool.personalArgs?.length || !!tool.requires?.some((permission) => permission.startsWith('messages.'))
 const nameOfError = (error: unknown): string => {
   const code = (error as { code?: unknown } | null)?.code
-  return `${error instanceof Error ? error.name : 'Error'}${typeof code === 'string' ? ` ${code}` : ''} (its words are not kept: the tool works with messages of buyers)`
+  const place = faultPlace(error)
+  return `${error instanceof Error ? error.name : 'Error'}${typeof code === 'string' ? ` ${code}` : ''}${place ? ` at ${place}` : ''} (its words are not kept: the tool works with messages of buyers)`
 }
 
 /** Run one tool for Claude, as the person, in their business, and record it. */

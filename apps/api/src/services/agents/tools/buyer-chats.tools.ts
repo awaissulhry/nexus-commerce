@@ -15,6 +15,7 @@ import { MESSAGE_CHANNELS, MESSAGE_TOPICS } from '@nexus/shared/messages'
 import { InvalidCursorError, MAX_CURSOR_LENGTH } from '../../../lib/pagination/cursor.js'
 import { CHAT_PLACES, CHAT_SORTS, chatList, chatPictures, oneChat, PICTURES_MAX, type ChatListInput } from '../../messages/chat-for-claude.js'
 import { MessageRefusal } from '../../messages/refusal.js'
+import { faultPlace } from '../fault-place.js'
 import type { AgentTool, ToolResult } from '../tool-types.js'
 import { aboutBuyerWords } from './buyer-words.js'
 
@@ -29,7 +30,7 @@ async function reading(name: string, work: () => Promise<ToolResult>): Promise<T
     if (error instanceof InvalidCursorError) return { ok: false, error: `${name} was called wrongly — cursor: ${error.message}` }
     if (error instanceof MessageRefusal) return { ok: false, error: error.message }
     const { name: kind, code } = (error ?? {}) as { name?: string; code?: string }
-    throw Object.assign(new Error(`${name} could not read`), { name: kind ?? 'Error', ...(code ? { code } : {}) })
+    throw Object.assign(new Error(`${name} could not read`), { name: kind ?? 'Error', place: faultPlace(error), ...(code ? { code } : {}) })
   }
 }
 
