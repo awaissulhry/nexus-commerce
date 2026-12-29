@@ -258,6 +258,6 @@ describe('the portal door\'s pictures are the customer catalogue\'s own (owr-s4-
     expect(source).toContain("return sheetRead(db, styleId, revision?.id ?? null, 'portal', input.companyId, input.partyId, input.locale, shown)")
     for (const copy of ['priced: false', 'BODY_PHOTO', "kind: { in: ['SKETCH', 'PHOTO'] }"]) expect(source, copy).not.toContain(copy)
     // the office door passes no filter
-    expect(source).toContain("return sheetRead(db, styleId, revision?.id ?? null, 'office', workCompany, null)")
+    expect(source).toContain("return sheetRead(db, styleId, revision?.id ?? null, 'office', workCompany, null, person)")
   })
 })
