@@ -8,7 +8,7 @@ import type { Lane } from './recipe.js'
 
 vi.mock('../../../db.js', () => ({ default: {} }))
 const { bidSetBy, planHeldOf } = await import('./load.js')
-const { endOfFloor } = await import('./live-writer.js')
+const { endOfFloor, isExactWrite } = await import('./live-writer.js')
 const { endsWhileStopped, storedDecision, whileStopped } = await import('./shadow.js')
 
 const ev = (clicks: number, orders: number, salesCents: number, costCents: number) => ({ clicks, orders, salesCents, costCents })
@@ -65,6 +65,12 @@ describe('the Brain is stopped, and the reason for the low bid is over', () => {
     for (const c of Object.values(LOOKS)) expect(look(facts(2, { chain: [...c], restore: { layer: 'stock', heldCents: 2, beforeCents: OWN, foundCents: OWN }, overrides: { stock: { notBuyable: true, stopBidCents: 2, by: 'a test' } as never } })).sends).toBeNull()
   })
   it('the bid from before is not known: nothing goes out', () => { expect(look(facts(2, { restore: { layer: 'stock', heldCents: 2, beforeCents: null } })).sends).toBeNull() })
+})
+
+it('🔴 nobody has stopped it: from one very low bid to another at once, but a small stock lets it up in steps', () => {
+  const up = (layer: Decision['layer'], bidCents: number) => isExactWrite({ layer, currentCents: 2, bidCents })
+  expect([up('min_bid_hour', 3), up('stop', 4), up('stock', 3)]).toEqual([true, true, true])
+  expect([up('stock', 32), up('phase', 8), up('stop', 8), up('stop', 5)]).toEqual([false, false, false, false])
 })
 
 describe('a bid that went up and did not arrive', () => {
