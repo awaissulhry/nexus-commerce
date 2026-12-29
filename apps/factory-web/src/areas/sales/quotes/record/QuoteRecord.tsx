@@ -24,7 +24,7 @@ import { isMtmCode, MTM_FIX_NAMESPACE } from '../../../_shared/document-send/fix
 // B-W2b-432 (PLT-131): the send panel's language (the contact's preselected) and message template.
 import { useSendParts } from '../../../_shared/document-send/template/use-send-parts'
 import { MTM_PERMISSIONS } from '../../mtm/model'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issuePath } from '../../../../lib/api/errors'
 import {
   addLine,
   editLine,

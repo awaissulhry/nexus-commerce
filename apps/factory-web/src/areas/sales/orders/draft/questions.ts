@@ -116,7 +116,7 @@ export function answersBody(look: ConfirmLook | null, sizes: readonly SizeAsked[
 }
 
 /** The same for an offer: the sizes picked, and what was passed (a stop that only an order has is not met there). No order number and no "price later". */
-export const offerAnswers = ({ sizePicks, override }: ReturnType<typeof answersBody>): Pick<ReturnType<typeof answersBody>, 'sizePicks' | 'override'> => ({
+export const offerAnswers = ({ sizePicks, override }: ReturnType<typeof answersBody>): { sizePicks?: SizePick[]; override?: OverrideInput } => ({
   ...(sizePicks ? { sizePicks } : {}),
   ...(override ? { override } : {}),
 })
