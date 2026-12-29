@@ -541,3 +541,38 @@ fieldset.fw-pr-list > legend {
 .fw-pr-cards > .fw-pr-full-row {
   grid-column: 1 / -1;
 }
+
+/* On a phone the list of work orders begins in the upper half of the screen: the numbers are one row that slides, the presses stand with the search, and when
+ * the page was read stands under the list. */
+@media (max-width: 719px) {
+  .fw-pr:has(> .fw-list) > .fw-pr-head {
+    display: contents;
+  }
+  .fw-pr:has(> .fw-list) > .fw-pr-head > .fw-pr-head-text {
+    order: 1;
+  }
+  .fw-pr:has(> .fw-list) > .nds-metrics {
+    display: flex;
+    gap: var(--nds-space-8);
+    margin-inline: calc(-1 * var(--nds-space-16));
+    padding-inline: var(--nds-space-16);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .fw-pr:has(> .fw-list) > .nds-metrics > .nds-metric {
+    display: flex;
+    flex: none;
+    width: auto;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: var(--nds-space-6);
+    height: 44px;
+    padding: 0 var(--nds-space-12);
+    box-sizing: border-box;
+  }
+  .fw-pr:has(> .fw-list) > .nds-metrics > .nds-metric > .lbl {
+    align-self: center;
+    margin: 0;
+    white-space: nowrap;
+  }
+}
