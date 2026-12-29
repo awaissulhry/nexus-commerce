@@ -34,9 +34,11 @@ export default defineStage({
 
     await flow.step('the size grid: GF-JKT-01 RED 50 ×2, 52 ×4, 54 ×2 (autosaved)', async () => {
       await sales.go(`/sales/quotes/${quote.id}?tab=lines`)
-      await page.getByRole('searchbox', { name: 'Style' }).fill(STYLE.code)
+      await page.getByRole('searchbox', { name: S('composer.style') }).fill(STYLE.code)
       await page.getByRole('radio', { name: new RegExp(`^${STYLE.code} · `) }).first().click()
-      await press(page.getByRole('button', { name: 'Add the style with 1 colour' }))
+      // One colour: there is nothing to choose, so the pick itself adds it and the cursor stands in its first size.
+      await expect(page.getByText(S('composer.added', { style: STYLE.name })).first()).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByRole('textbox', { name: 'RED · Rosso, size 50' })).toBeFocused()
       for (const [size, quantity] of Object.entries(SIZES)) await page.getByRole('textbox', { name: new RegExp(`^RED · Rosso, size ${size}`) }).fill(String(quantity))
       await expect(page.getByText(/^All changes saved · /).first()).toBeVisible({ timeout: 30_000 })
     })
