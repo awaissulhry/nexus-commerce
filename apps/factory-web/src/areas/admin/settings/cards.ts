@@ -243,8 +243,8 @@ export function loginsCard(read: Read<Logins>, rules: 'there' | 'missing' | 'unk
 }
 
 /**
- * "Customers and suppliers may send files", under the logins: off until the Owner presses, and only they can. Without a virus scanner that works these
- * doors are shut, and the row says so. Its name leads to the history. No row where there is nothing to say (a practice machine, no right to read it).
+ * "Customers and suppliers may send files", under the logins: off until the Owner presses, and only they can. Without a virus scanner that works, or with
+ * an old list of viruses, these doors are shut, and the row says so. Its name leads to the history. No row where there is nothing to say (a practice machine, no right to read it).
  */
 export function outsideFilesRow(more: CardFacts['more'], context: CardContext): CardRow[] {
   const outside = more.state === 'ok' ? more.value.outsideFiles : null
@@ -252,9 +252,10 @@ export function outsideFilesRow(more: CardFacts['more'], context: CardContext): 
   const { admin, at } = linksOf(context)
   const base = { id: 'outsideFiles', title: { key: 'files.title' }, ...at(outside.since ? admin(`/audit?${new URLSearchParams({ type: 'SecuritySettings', record: outside.record }).toString()}`) : undefined) }
   const press = (allowed: boolean): Pick<CardRow, 'action'> => (outside.may ? { action: { label: allowed ? 'allow' : 'stop', act: { kind: 'outsideFiles', allowed } } } : {})
-  if (outside.allowed && outside.scanner && !outside.room) return [{ ...base, state: 'warn', detail: said('files.noRoom'), ...press(false) }]
-  if (outside.allowed) return [outside.scanner ? { ...base, state: 'ok', detail: outside.since ? said('files.yes', undefined, { since: outside.since }) : said('files.yesNow'), ...press(false) } : { ...base, state: 'warn', detail: said('files.waits'), ...press(false) }]
-  if (!outside.scanner) return [{ ...base, state: 'plain', detail: said('files.noScanner') }]
+  const works = outside.scanner === 'WORKS'
+  if (outside.allowed && works && !outside.room) return [{ ...base, state: 'warn', detail: said('files.noRoom'), ...press(false) }]
+  if (outside.allowed) return [works ? { ...base, state: 'ok', detail: outside.since ? said('files.yes', undefined, { since: outside.since }) : said('files.yesNow'), ...press(false) } : { ...base, state: 'warn', detail: said(outside.scanner === 'OLD' ? 'files.waitsList' : 'files.waits'), ...press(false) }]
+  if (!works) return [{ ...base, state: 'plain', detail: said(outside.scanner === 'OLD' ? 'files.oldList' : 'files.noScanner') }]
   return [{ ...base, state: 'plain', detail: said(outside.may ? 'files.no' : 'files.noNotMine'), ...press(true) }]
 }
 

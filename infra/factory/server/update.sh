@@ -264,6 +264,7 @@ scanner_step() { # scanner_step LOG. Called so that nothing in it can end the up
     sleep 5
   done
   say "the virus scanner ${said:-works}. Every file that people send is looked at now"
+  case "$said" in 'works, but'*) say "While its list is old, nobody outside can send files. It fetches the newest now, and again every ten minutes: then that ends by itself" ;; esac
   say "Customers and suppliers can send files when the Owner has allowed it: in the app, Settings, one press (\"Allow\")"
 }
 if [ "${1:-}" = scanner ]; then

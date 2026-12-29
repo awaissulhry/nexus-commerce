@@ -120,7 +120,10 @@ press stops it). Nobody has to start the scanner:
   open it; the page says that it is being checked. Silent for half an hour: these doors shut, and the page says so before anybody
   drops a file. It works again: all goes on by itself, and what waited is checked within five minutes.
 - Your own people (office, tablets) are never stopped by it: while the scanner is silent, their files go in unchecked, as without one.
-- New signatures come four times a day. For some 15 seconds the scanner loads them; a file that comes then waits.
+- New signatures (its list of viruses) come four times a day. For some 15 seconds the scanner loads them; a file that comes then waits.
+- A list older than three days is not good enough for files from strangers: the doors shut until a new one is there. The first list
+  comes with the program and is weeks old, so the doors open some minutes after the first start. `check.sh` and the page Settings
+  say it.
 - The scanner has no way to the internet, the database or the stored files. When the machine runs out of memory it ends first, and it
   starts again after five minutes.
 

@@ -277,7 +277,9 @@ services:
       retries: 3
       start_period: 10m
 
-  # Fetches the newest signatures, four times a day. A new volume begins with those of the image, so the scanner works at once.
+  # Fetches the newest signatures (the list of viruses), four times a day; until the first time it goes well, every ten minutes. A new volume begins with
+  # those of the image, so the scanner works at once; but they are weeks old, and the doors for files from outside open only with a list of three days
+  # at most (scan/watch.ts).
   scanner-signatures:
     image: *scanner-image
     scale: ${FACTORY_SCANNER:-0}
@@ -301,6 +303,7 @@ services:
         set -eu
         printf '%s\n' 'DatabaseMirror database.clamav.net' 'DatabaseDirectory /var/lib/clamav' 'TestDatabases no' \
           'ConnectTimeout 30' 'ReceiveTimeout 300' >/tmp/freshclam.conf
+        until freshclam --config-file=/tmp/freshclam.conf --stdout; do echo 'signatures: no new ones could be fetched; once more in ten minutes'; sleep 600; done
         exec freshclam --config-file=/tmp/freshclam.conf --daemon --foreground --stdout --checks=4 --pid=/tmp/freshclam.pid
     healthcheck:
       # New ones come out every day: none for three days is not well.

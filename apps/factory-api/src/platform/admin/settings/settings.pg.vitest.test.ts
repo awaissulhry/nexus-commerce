@@ -198,10 +198,10 @@ describe('"Customers and suppliers may send files" (PUT /admin/settings/outside-
 
   it('is no until the Owner says yes; one press, and the same press back; each stands in the history', async () => {
     await onTheServer(async () => {
-      expect((await facts('theOwner')).outsideFiles).toEqual({ allowed: false, since: null, scanner: true, room: true, may: true, record: tenant })
+      expect((await facts('theOwner')).outsideFiles).toEqual({ allowed: false, since: null, scanner: 'WORKS', room: true, may: true, record: tenant })
       const yes = await press('theOwner', true)
       expect(yes.statusCode, yes.body).toBe(200)
-      expect(yes.json().outsideFiles).toEqual({ allowed: true, since: expect.stringMatching(/^\d{4}-/), scanner: true, room: true, may: true, record: tenant })
+      expect(yes.json().outsideFiles).toEqual({ allowed: true, since: expect.stringMatching(/^\d{4}-/), scanner: 'WORKS', room: true, may: true, record: tenant })
       const key = newId()
       expect((await press('theOwner', false, key)).json().outsideFiles).toMatchObject({ allowed: false })
       // Pressed again because the answer never came: it is one act.
@@ -228,7 +228,7 @@ describe('"Customers and suppliers may send files" (PUT /admin/settings/outside-
     await onTheServer(async () => {
       expect((await press('theOwner', true)).statusCode).toBe(200)
       useScanner(null)
-      expect((await facts('theOwner')).outsideFiles).toMatchObject({ allowed: true, scanner: false })
+      expect((await facts('theOwner')).outsideFiles).toMatchObject({ allowed: true, scanner: 'SILENT' })
     })
     expect((await facts('theOwner')).outsideFiles).toBeNull()
   })

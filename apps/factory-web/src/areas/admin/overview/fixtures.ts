@@ -150,7 +150,7 @@ export const BARE: SettingsFacts = {
   papers: [{ ...both[0]!, logo: false, look: false, may: true }],
   floorLanguages: ['it'],
   prints: { lastAt: null, failed: 0 },
-  outsideFiles: { allowed: false, since: null, scanner: false, room: true, may: true, record: 'seed-factory' },
+  outsideFiles: { allowed: false, since: null, scanner: 'SILENT', room: true, may: true, record: 'seed-factory' },
 }
 /** A factory that works: two companies, the second one half set up. */
 export const RUNNING: SettingsFacts = {
@@ -161,7 +161,7 @@ export const RUNNING: SettingsFacts = {
   papers: both.map((company) => ({ ...company, logo: true, look: true, may: true })),
   floorLanguages: ['en', 'it', 'ur'],
   prints: { lastAt: NOW, failed: 0 },
-  outsideFiles: { allowed: false, since: null, scanner: true, room: true, may: true, record: 'seed-factory' },
+  outsideFiles: { allowed: false, since: null, scanner: 'WORKS', room: true, may: true, record: 'seed-factory' },
 }
 const APEX = brand('p7', 'Seed Apex', [], { contact: { name: 'Lars Apex', email: 'lars@people.example.com', phone: null, language: 'en' } })
 const RACING = brand('p8', 'Seed Racing', [login({ id: 'u8', displayName: 'Bianca Buyer' }), login({ id: 'u9', displayName: 'Fred Finance', roleKey: 'customer-finance' })])
@@ -280,7 +280,7 @@ export const designScreen = defineDesignScreen<OverviewCase>({
     { id: 'attention', label: 'Something went wrong since', model: { ...allReady, attention: { count: 2, critical: false, first: 'Restore drill due in 8 days', href: `${PREFIX}/admin/security#attention` } }, note: 'One line; the list stands on Security.' },
     { id: 'asks', label: 'A customer asks for a new link', model: model(DONE, {}, RUNNING, every, { ...LOGINS, brands: [RACING, brand('p9', 'Seed Vries', [VERA])] }) },
     { id: 'files-allowed', label: 'The Owner allowed files from customers and suppliers', model: model(DONE, {}, { ...RUNNING, outsideFiles: { ...RUNNING.outsideFiles!, allowed: true, since: NOW } }) },
-    { id: 'files-shut', label: 'The Owner allowed them, and the virus scanner does not work', model: model(DONE, {}, { ...RUNNING, outsideFiles: { ...RUNNING.outsideFiles!, allowed: true, since: NOW, scanner: false } }) },
+    { id: 'files-shut', label: 'The Owner allowed them, and the virus scanner does not work', model: model(DONE, {}, { ...RUNNING, outsideFiles: { ...RUNNING.outsideFiles!, allowed: true, since: NOW, scanner: 'SILENT' } }) },
     { id: 'supervisor', label: 'The floor supervisor', model: model({ ...DONE, setup: ok({ ...FULL_SETUP, departments: { ...FULL_SETUP.departments!, may: false } }) }, {}, { ...RUNNING, bank: null, mail: null, office: null, roles: null, papers: null }, ofRole('floor_supervisor')), note: 'Only the cards they may change something on.' },
     { id: 'buyer', label: 'The buyer', model: model({ ...DONE, companies: { state: 'no-right', need: 'companies.view' }, setup: ok({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null, shiftEnds: null, emergency: null, cartons: null, packages: null, products: null, firstBasket: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }) }, {}, { bank: null, mail: null, office: null, roles: null, papers: null, floorLanguages: null, prints: null, outsideFiles: null }, ofRole('buyer'), LOGINS) },
   ],

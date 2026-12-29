@@ -78,6 +78,9 @@ elif [ "$wanted" != 1 ]; then look "off: customers and suppliers cannot add phot
 else
   answer=$(docker exec "$api" node dist/platform/files/scan/cli.js 2>/dev/null)
   case "$answer" in
+    'works, but'*)
+      if [ "$(docker inspect -f '{{ .State.Health.Status }}' "$(service scanner-signatures)" 2>/dev/null)" = starting ]; then ok "it $answer; it fetches the newest now"
+      else look "it $answer. So nobody outside can send files until it has a new one. Look: docker logs $PROJECT-scanner-signatures-1"; fi ;;
     works:*) ok "it finds the test virus and passes a good file (${answer#works: })" ;;
     *) look "it does not work, so the doors for files from outside close by themselves: ${answer:-the program could not be asked}" ;;
   esac
@@ -86,10 +89,6 @@ else
     words="$name: $(docker inspect -f '{{ .State.Status }}, {{ .State.Health.Status }}, started again by itself {{ .RestartCount }} times' "$id")"
     case "$words" in *' running, healthy, '*' 0 times' | 'scanner-signatures: running, starting, '*' 0 times') ok "$words" ;; *) look "$words" ;; esac
   done
-  days=$(docker exec "$(service scanner)" sh -c 'echo $(( ($(date +%s) - $(stat -c %Y /var/lib/clamav/daily.c?d | sort -n | tail -1)) / 86400 ))' 2>/dev/null)
-  if [ "${days:-99}" -le 3 ] 2>/dev/null; then ok "its signatures are $days days old"
-  elif [ "$(docker inspect -f '{{ .State.Health.Status }}' "$id" 2>/dev/null)" = starting ]; then ok "its signatures are ${days:-?} days old, and it fetches the newest now"
-  else look "its signatures are ${days:-?} days old: new ones come every day. Look: docker logs $PROJECT-scanner-signatures-1"; fi
 fi
 yes=$(sql 'select count(*) from "SecuritySettings" where "outsideFiles"')
 if [ "${yes:-0}" -gt 0 ] 2>/dev/null; then ok "the Owner allowed files from customers and suppliers"; else ok "the Owner has not allowed files from customers and suppliers (in the app: Settings, \"Allow\")"; fi

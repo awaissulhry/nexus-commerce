@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { EICAR } from '../../platform/files/scan/fake'
 import { largestInside, MOST_INSIDE } from '../../platform/files/scan/packed'
 import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError } from '../../platform/files/scan/port'
-import { clamdScanner, engineOf, instreamFrames, verdictOf } from './clamd'
+import { clamdScanner, engineOf, instreamFrames, listOf, verdictOf } from './clamd'
 
 /**
  * The ClamAV adapter against a made-up clamd on a loopback port (the protocol as clamd speaks it: z-commands ending in
@@ -105,6 +105,8 @@ describe('clamd INSTREAM', () => {
     const scanner = clamdScanner({ host: '127.0.0.1', port: clamd.port, now: () => now })
     await scanner.scan(Buffer.from('a'))
     await scanner.scan(Buffer.from('b'))
+    // When its list was made stands in the same answer.
+    expect(await scanner.listMadeAt!()).toEqual(new Date('2026-10-29T08:00:00Z'))
     expect(clamd.versions).toBe(1)
     now += 10 * 60_000
     await scanner.scan(Buffer.from('c'))
@@ -186,6 +188,7 @@ describe('the protocol pieces', () => {
   it('reads the replies', () => {
     expect(engineOf('ClamAV 1.4.1/27450/Thu Oct 29 08:00:00 2026')).toBe('ClamAV 1.4.1/27450')
     expect(engineOf('ClamAV 1.4.1')).toBe('ClamAV 1.4.1')
+    expect(['ClamAV 1.4.1/27450/Thu Oct 29 08:00:00 2026', 'ClamAV 1.4.7/28210/Tue Dec  1 06:26:32 2026', 'ClamAV 1.4.1', 'ClamAV 1.4.1/27450/soon'].map((reply) => listOf(reply)?.toISOString() ?? null)).toEqual(['2026-10-29T08:00:00.000Z', '2026-12-01T06:26:32.000Z', null, null])
     expect(verdictOf('stream: OK', 'e')).toEqual({ verdict: 'CLEAN', engine: 'e' })
     expect(verdictOf('stream: Win.Test.EICAR_HDB-1 FOUND', 'e')).toEqual({ verdict: 'INFECTED', engine: 'e', finding: 'Win.Test.EICAR_HDB-1' })
     // Over a limit of the scanner's own: not read to its end, so neither clean nor a virus.

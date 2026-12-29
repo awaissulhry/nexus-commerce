@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { fakeScanner } from './fake'
 import type { VirusScanner } from './port'
 import { scannerForUpload, scanningOn, useScanner } from './service'
-import { PATIENCE_MS, proveScanner, scannerTrusted, scannerWorks, watchScanner, type ScannerWatch } from './watch'
-import { outsideDoorShut, outsideUploadsWords, type SettingsReader } from '../multipart/outside'
+import { LIST_DAYS, PATIENCE_MS, proveScanner, scannerState, scannerTrusted, scannerWorks, watchScanner, type ScannerWatch } from './watch'
+import { outsideDoorShut, outsideScanner, outsideUploadsWords, type SettingsReader } from '../multipart/outside'
 
 /** The doors for files from outside follow the scanner by themselves; what our own people send never stands still because of it. */
 
@@ -77,6 +77,25 @@ describe('the watch over the virus scanner', () => {
       'the virus scanner has been silent for half an hour: files from outside cannot be added until it works',
       'the virus scanner works: files from outside may come',
     ])
+  })
+
+  it('its list of viruses is too old, or it names none: what we send is scanned with it, and the doors from outside are shut until it has a new one', async () => {
+    const now = Date.now()
+    const list = { madeAt: new Date(now - LIST_DAYS * 86_400_000 - 1) as Date | null }
+    const fake = fakeScanner()
+    const scanner: VirusScanner = { kind: 'clamav', scan: (bytes) => fake.scan(bytes), listMadeAt: async () => list.madeAt }
+    useScanner(scanner)
+    watch = watchScanner({ scanner, log, now: () => now, everyMs: 3_600_000 })
+    await watch.look()
+    expect([scannerWorks(), scannerState(now), scannerForUpload(OURS)?.kind, outsideScanner()]).toEqual([true, 'OLD', 'clamav', 'OLD'])
+    expect(await words()).toContain('the list of viruses of the scanner is old')
+    list.madeAt = null
+    await watch.look()
+    expect(scannerState(now)).toBe('OLD')
+    list.madeAt = new Date(now - LIST_DAYS * 86_400_000)
+    await watch.look()
+    expect([scannerState(now), await words()]).toEqual(['WORKS', null])
+    expect(said).toEqual(['the list of viruses is old: files from outside cannot be added until the scanner has a new one', 'the virus scanner works: files from outside may come'])
   })
 
   it('one that answers without its signatures does not work: the test virus passes it', async () => {

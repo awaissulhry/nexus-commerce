@@ -93,9 +93,11 @@
     "no": "Not yet. Every file is looked at first. A bad file never reaches you.",
     "noNotMine": "Not yet. Only the Owner can allow it.",
     "noScanner": "Not possible now: the virus scanner does not work.",
+    "oldList": "Not possible now: the list of viruses of the scanner is old. It fetches a new one by itself.",
     "yes": "Yes, since {since}. Every file is looked at first. A bad file never reaches you.",
     "yesNow": "Yes. Every file is looked at first. A bad file never reaches you.",
     "waits": "It is allowed, but the virus scanner does not work now. They can send files again when it works.",
+    "waitsList": "It is allowed, but the list of viruses of the scanner is old. They can send files again when it has a new one.",
     "noRoom": "It is allowed, but the disk of the server is nearly full. They can send files again when there is more room.",
     "saidYes": "Customers and suppliers may send files now.",
     "saidNo": "Customers and suppliers can send no more files."

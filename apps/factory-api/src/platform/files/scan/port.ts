@@ -21,6 +21,8 @@ export interface VirusScanner {
   readonly kind: 'clamav' | 'fake'
   /** `patienceMs`: how long this one may take, when it is not the scanner's own time. Not finished in it: ScanNotFinishedError. */
   scan(bytes: Uint8Array, patienceMs?: number): Promise<ScanVerdict>
+  /** When the list of viruses it uses was made; null: it does not say. A scanner without this has none to renew (the fake one). */
+  listMadeAt?(patienceMs?: number): Promise<Date | null>
 }
 
 /**

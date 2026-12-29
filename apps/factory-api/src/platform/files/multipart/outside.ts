@@ -6,7 +6,7 @@ import { readFactoryVariables } from '../../../env'
 import { systemCallerOf, tenantOf } from '../files'
 import { storeSpace } from '../space'
 import { processScanner } from '../scan/service'
-import { scannerTrusted } from '../scan/watch'
+import { scannerState, scannerTrusted, type ScannerState } from '../scan/watch'
 
 /**
  * Uploads from outside need the virus scanner (B-W2b-160, follow-up FV1:02 of B-W2a-42; GATE-SPEND): in a live
@@ -38,6 +38,7 @@ const CLOSED_WORDS = {
 /** What the office reads of it: the reason, because the office can change it. */
 const CLOSED_FOR_THE_OFFICE = {
   SCANNER: 'Uploads from outside are closed for now: the virus scanner is not running here yet. The customer sends the file to their contact.',
+  LIST: 'Uploads from outside are closed for now: the list of viruses of the scanner is old, and it has not fetched a new one. The customer sends the file to their contact.',
   OWNER: 'Uploads from outside are closed: the Owner allows them on the page Settings. The customer sends the file to their contact.',
   SPACE: 'Uploads from outside are closed for now: the disk of the server is nearly full. The customer sends the file to their contact.',
 } as const
@@ -45,7 +46,7 @@ const CLOSED_FOR_THE_OFFICE = {
 /** Glitch hunt C5–C8: the issue a refused upload carries, so a screen says the gate in its own words (not "no connection"). */
 export const UPLOADS_CLOSED_ISSUE = 'refusal/UPLOADS_CLOSED'
 
-export type DoorShut = 'SCANNER' | 'OWNER' | 'SPACE'
+export type DoorShut = 'SCANNER' | 'LIST' | 'OWNER' | 'SPACE'
 
 /** GOLIVE: every known environment but local and test is live (own-server too), so a new one starts closed. */
 export const outsideDoorsGuarded = (environment: string | undefined): boolean => environment !== undefined && environment !== 'local' && environment !== 'test'
@@ -65,8 +66,15 @@ function scannerKind(): ScannerKind {
   }
 }
 
-/** Whether the scanner lets these doors open now (the page Settings). */
-export const outsideScannerWorks = (): boolean => scannerKind() === 'clamav'
+/** What the scanner says to these doors now (the page Settings): only WORKS lets them open. */
+export function outsideScanner(): ScannerState {
+  if (scannerKind() === 'clamav') return 'WORKS'
+  try {
+    return processScanner()?.kind === 'clamav' && scannerState() === 'OLD' ? 'OLD' : 'SILENT'
+  } catch {
+    return 'SILENT'
+  }
+}
 
 /** Reads the Owner's yes in the tenant's own scope (a partner's role reads no settings). */
 export type SettingsReader = { readonly securitySettings: Pick<FactoryClient['securitySettings'], 'findFirst'> }
@@ -74,7 +82,7 @@ export type SettingsReader = { readonly securitySettings: Pick<FactoryClient['se
 async function shutNow(db: () => Promise<{ readonly outsideFiles: boolean } | null>, environment: string | undefined): Promise<DoorShut | null> {
   const scanner = scannerKind()
   // The Owner's yes is read only where it decides: on a guarded machine whose scanner works.
-  if (outsideDoorShut(environment, scanner, true)) return outsideDoorShut(environment, scanner, true)
+  if (outsideDoorShut(environment, scanner, true)) return outsideScanner() === 'OLD' ? 'LIST' : 'SCANNER'
   if (!outsideDoorsGuarded(environment)) return null
   return outsideDoorShut(environment, scanner, (await db())?.outsideFiles ?? false) ?? ((await storeSpace())?.state === 'full' ? 'SPACE' : null)
 }

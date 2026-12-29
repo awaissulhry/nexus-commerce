@@ -50,8 +50,11 @@ describe('"Customers and suppliers may send files", under the logins', () => {
   })
 
   it('without a virus scanner that works there is nothing to allow, and a yes from before waits', () => {
-    expect(said({ scanner: false })).toEqual(['plain', 'files.noScanner', null, null])
-    expect(said({ scanner: false, allowed: true, since: NOW })).toEqual(['warn', 'files.waits', 'stop', { kind: 'outsideFiles', allowed: false }])
+    expect(said({ scanner: 'SILENT' })).toEqual(['plain', 'files.noScanner', null, null])
+    expect(said({ scanner: 'SILENT', allowed: true, since: NOW })).toEqual(['warn', 'files.waits', 'stop', { kind: 'outsideFiles', allowed: false }])
+    // It answers, and its list of viruses is old.
+    expect(said({ scanner: 'OLD' })).toEqual(['plain', 'files.oldList', null, null])
+    expect(said({ scanner: 'OLD', allowed: true, since: NOW })).toEqual(['warn', 'files.waitsList', 'stop', { kind: 'outsideFiles', allowed: false }])
     // The same when the disk of the server is nearly full.
     expect(said({ room: false, allowed: true, since: NOW })).toEqual(['warn', 'files.noRoom', 'stop', { kind: 'outsideFiles', allowed: false }])
   })

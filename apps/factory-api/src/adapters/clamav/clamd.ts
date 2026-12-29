@@ -90,6 +90,12 @@ export function engineOf(reply: string): string {
   return engine.trim().slice(0, 80) || 'ClamAV'
 }
 
+/** When its list of viruses was made, from the same reply (the container's clock is UTC); null when it names none. */
+export function listOf(reply: string): Date | null {
+  const at = Date.parse(`${reply.trim().split('/')[2]?.replace(/\s+/g, ' ') ?? ''} UTC`)
+  return Number.isNaN(at) ? null : new Date(at)
+}
+
 /** What an INSTREAM reply says about the file. */
 export function verdictOf(reply: string, engine: string): ScanVerdict {
   const text = reply.trim()
@@ -116,21 +122,23 @@ export function instreamFrames(bytes: Uint8Array): Buffer[] {
 
 export function clamdScanner(options: ClamdOptions): VirusScanner {
   const now = options.now ?? Date.now
-  let version: { engine: string; at: number } | null = null
-  const engine = async (patienceMs?: number): Promise<string> => {
-    if (version && now() - version.at < VERSION_TTL_MS) return version.engine
+  let version: { engine: string; list: Date | null; at: number } | null = null
+  const said = async (patienceMs?: number): Promise<{ engine: string; list: Date | null }> => {
+    if (version && now() - version.at < VERSION_TTL_MS) return version
     try {
-      version = { engine: engineOf(await exchange(options, (socket) => socket.write('zVERSION\0'), patienceMs)), at: now() }
+      const reply = await exchange(options, (socket) => socket.write('zVERSION\0'), patienceMs)
+      version = { engine: engineOf(reply), list: listOf(reply), at: now() }
     } catch (error) {
       // It has no file yet, so no file is why.
       throw error instanceof ScannerUnavailableError && !(error instanceof ScannerBrokeError) ? error : new ScannerUnavailableError('The virus scanner did not say its version.')
     }
-    return version.engine
+    return version
   }
   return {
     kind: 'clamav',
+    listMadeAt: async (patienceMs) => (await said(patienceMs)).list,
     async scan(bytes, patienceMs) {
-      const name = await engine(patienceMs)
+      const { engine: name } = await said(patienceMs)
       if ((largestInside(bytes) ?? 0) > MOST_INSIDE) return { verdict: 'FAILED', engine: name, finding: TOO_MUCH_INSIDE }
       const reply = await exchange(
         options,

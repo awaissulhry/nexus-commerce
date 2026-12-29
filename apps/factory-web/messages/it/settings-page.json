@@ -93,9 +93,11 @@
     "no": "Non ancora. Ogni file viene prima controllato. Un file pericoloso non arriva mai.",
     "noNotMine": "Non ancora. Può permetterlo solo il titolare.",
     "noScanner": "Ora non è possibile: il controllo antivirus non funziona.",
+    "oldList": "Ora non è possibile: l’elenco dei virus del controllo antivirus è vecchio. Ne scarica uno nuovo da solo.",
     "yes": "Sì, da {since}. Ogni file viene prima controllato. Un file pericoloso non arriva mai.",
     "yesNow": "Sì. Ogni file viene prima controllato. Un file pericoloso non arriva mai.",
     "waits": "È permesso, ma ora il controllo antivirus non funziona. Potranno mandare file di nuovo quando funziona.",
+    "waitsList": "È permesso, ma l’elenco dei virus del controllo antivirus è vecchio. Potranno mandare file di nuovo quando ne avrà uno nuovo.",
     "noRoom": "È permesso, ma il disco del server è quasi pieno. Potranno mandare file di nuovo quando c’è più spazio.",
     "saidYes": "Ora clienti e fornitori possono mandare file.",
     "saidNo": "Clienti e fornitori non possono più mandare file."

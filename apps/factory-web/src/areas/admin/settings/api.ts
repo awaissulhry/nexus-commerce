@@ -12,7 +12,7 @@ const factsSchema = z.object({
   papers: z.array(z.object({ ...company, logo: z.boolean(), look: z.boolean(), may: z.boolean() })).nullable(),
   floorLanguages: z.array(z.string()).nullable(),
   prints: z.object({ lastAt: z.string().nullable(), failed: z.number() }).nullable(),
-  outsideFiles: z.object({ allowed: z.boolean(), since: z.string().nullable(), scanner: z.boolean(), room: z.boolean(), may: z.boolean(), record: z.string() }).nullable(),
+  outsideFiles: z.object({ allowed: z.boolean(), since: z.string().nullable(), scanner: z.enum(['WORKS', 'SILENT', 'OLD']), room: z.boolean(), may: z.boolean(), record: z.string() }).nullable(),
 })
 export type SettingsFacts = z.infer<typeof factsSchema>
 
