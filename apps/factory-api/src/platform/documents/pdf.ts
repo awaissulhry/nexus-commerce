@@ -31,6 +31,10 @@ export const PDF_CREATOR = 'Nexus Factory'
 
 /** The page of a paper without a look: its margins, and where its foot begins. */
 const BEFORE_PAGE = { margins: { top: 40, bottom: 60, left: 42, right: 42 }, footTop: 50 } as const
+/** Its foot: the size of the words, the room beside them for the page number, and the end of the paper no printer reaches (4,2 mm). */
+const BEFORE_FOOT_SIZE = 6.5
+const BEFORE_FOOT_PAGE = 80
+const BEFORE_FOOT_END = 12
 /** With a look: from the last line of the foot to the end of the paper, and from the page to its foot. */
 const FOOT_END = 20
 const FOOT_GAP = 10
@@ -155,8 +159,11 @@ class Painter {
     this.right = pdf.page.width - pdf.page.margins.right
     this.width = this.right - this.left
     if (this.before) {
-      this.footTop = pdf.page.height - BEFORE_PAGE.footTop
-      this.bottom = pdf.page.height - BEFORE_PAGE.margins.bottom
+      // The foot has its place for three lines; a longer one (the company's words may be a thousand letters) begins higher up.
+      const lines = paper.foot.flatMap((row) => row.cells).flatMap((cell) => (cell.content?.type === 'words' ? cell.content.lines : []))
+      const height = 4 + lines.reduce((sum, line, index) => sum + (index > 0 ? 1 : 0) + this.heightOf(line.text, this.width - BEFORE_FOOT_PAGE, false, BEFORE_FOOT_SIZE), 0)
+      this.footTop = pdf.page.height - Math.max(BEFORE_PAGE.footTop, height + BEFORE_FOOT_END)
+      this.bottom = this.footTop - (BEFORE_PAGE.margins.bottom - BEFORE_PAGE.footTop)
       this.foot = paper.foot
       this.spilled = []
     } else {
@@ -187,8 +194,8 @@ class Painter {
     let y = this.pdf.page.margins.top
     this.paper.top.forEach((row, index) => {
       if (row.band) y = this.paintBand(row, index === 0 ? 0 : y)
+      else if (index > 0 && y + this.rowHeight(row) > this.bottom) y = this.paintOver(row, y)
       else {
-        if (!this.before && y + this.rowHeight(row) > this.bottom) y = this.newPage()
         this.paintRow(row, y)
         y += this.rowHeight(row)
       }
@@ -367,10 +374,45 @@ class Painter {
       }
       return y + row.gapAfter
     }
-    const height = this.rowHeight(row)
-    if (y + height > this.bottom) y = this.newPage()
+    if (y + this.rowHeight(row) > this.bottom) return this.paintOver(row, y) + row.gapAfter
     this.paintRow(row, y)
-    return y + height + row.gapAfter
+    return y + this.rowHeight(row) + row.gapAfter
+  }
+
+  /**
+   * A row that finds no room on this page: it stands on the next one. Labels and values in cells go on over the page, as many as it holds
+   * (the invoice of a month may name forty delivery notes). Returns the y under it.
+   */
+  private paintOver(row: ArrangedRow, from: number): number {
+    const only = row.cells.length === 1 ? row.cells[0]! : null
+    if (only?.content?.type !== 'facts') {
+      const y = this.newPage()
+      this.paintRow(row, y)
+      return y + this.rowHeight(row)
+    }
+    const { x, width } = this.box(only)
+    const content = only.content
+    const heights = content.rows.map((facts) => this.factRow(facts, width / (content.fixed ?? facts.length)))
+    let y = from
+    let next = 0
+    while (next < heights.length) {
+      let end = next
+      let under = y
+      while (end < heights.length && under + heights[end]! <= this.bottom) under += heights[end++]!
+      // On a fresh page at least one: a row taller than the paper is painted as it is.
+      if (end === next && next > 0) end += 1
+      if (end > next) {
+        this.paintFacts({ ...content, rows: content.rows.slice(next, end) }, x, y, width)
+        y = under
+      }
+      next = end
+      if (next < heights.length) y = this.newPage()
+      if (end === 0 && y + heights[0]! > this.bottom) {
+        this.paintRow(row, y)
+        return y + this.rowHeight(row)
+      }
+    }
+    return y
   }
 
   /** The room that takes what follows to the end of the page: 0 when that does not fit on it any more. */
@@ -593,8 +635,9 @@ class Painter {
     const headInk = theme.headFill === 'MINE' ? this.paper.inkOnMine : this.inkOf(theme.head)
     // A name of one word too wide for its column is condensed, never broken in the word (the old page broke it).
     const narrow = (column: { readonly label: string; readonly width: number }): boolean => !this.before && !/\s/.test(column.label.trim()) && pdf.font(this.face(theme.head.bold)).fontSize(theme.head.size).widthOfString(this.say(column.label)) > inner(column)
+    const headHeight = Math.max(...columns.map((column) => this.heightOf(narrow(column) ? 'X' : column.label, inner(column), theme.head.bold, theme.head.size))) + 2 * theme.headPad
     const paintHead = (at: number): number => {
-      const height = Math.max(...columns.map((column) => this.heightOf(narrow(column) ? 'X' : column.label, inner(column), theme.head.bold, theme.head.size))) + 2 * theme.headPad
+      const height = headHeight
       if (theme.headFill !== 'NONE') pdf.save().rect(left, at, width, height).fillColor(theme.headFill === 'MINE' ? this.paper.colour : this.theme.shade).fill().restore()
       let x = left
       for (const column of columns) {
@@ -609,18 +652,23 @@ class Painter {
     }
     const typeOf = (index: number): Type => (index === sheet.main ? theme.main : theme.cell)
     const rule = (at: number): void => void pdf.save().moveTo(left, at).lineTo(right, at).lineWidth(theme.rule).strokeColor(this.theme.rule).stroke().restore()
-    let y = from
-    // Never a head alone at the end of a page: with a look, its first line goes with it.
-    if (!this.before && y + 60 > this.bottom) y = this.newPage()
-    y = paintHead(y)
-    sheet.rows.forEach((row, rowIndex) => {
-      const cells = row.cells.map((cell, index) => {
+    const heightsOf = (row: (typeof sheet.rows)[number]): number[] =>
+      row.cells.map((cell, index) => {
         const main = this.oneLined(columns[index]!) ? this.heightOf('X', inner(columns[index]!), typeOf(index).bold, typeOf(index).size) : this.heightOf(cell, inner(columns[index]!), typeOf(index).bold, typeOf(index).size)
         const detail = index === sheet.main && row.detail ? this.heightOf(row.detail, inner(columns[index]!), theme.detail.bold, theme.detail.size) : 0
         return main + detail
       })
-      const height = Math.max(...cells) + theme.padTop + theme.padBottom
-      if (y + height > this.bottom) y = paintHead(this.newPage())
+    const rowHeightOf = (cells: readonly number[]): number => Math.max(...cells) + theme.padTop + theme.padBottom
+    let y = from
+    // Never a head alone at the end of a page: its first line goes with it.
+    const first = sheet.rows[0] ? headHeight + rowHeightOf(heightsOf(sheet.rows[0])) : 0
+    // The page holds the head alone still: a first line longer than the page begins right here.
+    let headOnly = (!this.before && y + 60 > this.bottom) || y + first > this.bottom
+    if (headOnly) y = this.newPage()
+    y = paintHead(y)
+    type Line = (typeof sheet.rows)[number]
+    const paintLineRow = (row: Line, rowIndex: number, cells: readonly number[]): void => {
+      const height = rowHeightOf(cells)
       if (sheet.stripes && rowIndex % 2 === 1) pdf.save().rect(left, y, width, height).fillColor(this.theme.stripe).fill().restore()
       let x = left
       row.cells.forEach((cell, index) => {
@@ -637,6 +685,41 @@ class Painter {
         x += column.width
       })
       y += height
+    }
+    /** The words of a line longer than a page, cut between two words: what `room` holds, and the rest; null when not even one word fits. */
+    const parted = (row: Line, room: number): readonly [Line, Line] | null => {
+      const column = columns[sheet.main]
+      const words = (row.cells[sheet.main] ?? '').split(' ')
+      const holds = (count: number): boolean => this.heightOf(words.slice(0, count).join(' '), inner(column!), typeOf(sheet.main).bold, typeOf(sheet.main).size) <= room
+      if (!column || !holds(1)) return null
+      let fits = 1
+      let not = words.length + 1
+      while (not - fits > 1) {
+        const middle = Math.floor((fits + not) / 2)
+        if (holds(middle)) fits = middle
+        else not = middle
+      }
+      // All of them, and the detail under them does not: it goes with the last word.
+      const count = Math.min(fits, words.length - 1)
+      if (count < 1) return null
+      const cellsOf = (first: boolean) => row.cells.map((cell, index) => (index === sheet.main ? (first ? words.slice(0, count) : words.slice(count)).join(' ') : first ? cell : ''))
+      return [{ ...row, cells: cellsOf(true), detail: null }, { ...row, cells: cellsOf(false) }]
+    }
+    sheet.rows.forEach((whole, rowIndex) => {
+      let row = whole
+      let cells = heightsOf(row)
+      while (y + rowHeightOf(cells) > this.bottom) {
+        const top = headOnly ? y : paintHead(this.newPage())
+        headOnly = false
+        const parts = top + rowHeightOf(cells) > this.bottom ? parted(row, this.bottom - top - theme.padTop - theme.padBottom) : null
+        y = top
+        if (!parts) break
+        paintLineRow(parts[0], rowIndex, heightsOf(parts[0]))
+        row = parts[1]
+        cells = heightsOf(row)
+      }
+      headOnly = false
+      paintLineRow(row, rowIndex, cells)
       rule(y)
       for (const sum of sheet.sums.filter((entry) => entry.after === rowIndex)) y = this.paintSheetRow(sum.label, sum.value, null, y, paintHead)
     })
@@ -647,9 +730,9 @@ class Painter {
     return y + theme.gapAfter
   }
 
-  /** A number stands on one line, written smaller when it is too wide for its column, never broken in two (the old page broke it). */
+  /** A number or a day stands on one line, written smaller when it is too wide for its column, never broken in two (the old page broke it). */
   private oneLined(column: { readonly key: string }): boolean {
-    return !this.before && NUMBER_COLUMNS.includes(column.key)
+    return !this.before && (NUMBER_COLUMNS.includes(column.key) || column.key === 'delivery')
   }
 
   /** A row of the sheet that is no line: a sum under the last column, all pieces under theirs. */
@@ -683,8 +766,8 @@ class Painter {
       pdf.save().moveTo(left, this.footTop).lineTo(right, this.footTop).lineWidth(0.4).strokeColor(this.theme.rule).stroke().restore()
       if (this.before) {
         const [legal, words] = this.paper.foot.flatMap((row) => row.cells).flatMap((cell) => (cell.content?.type === 'words' ? cell.content.lines : []))
-        const after = this.text(legal?.text ?? '', left, this.footTop + 4, { size: 6.5, ink: this.theme.muted, width: width - 80 })
-        if (words) this.text(words.text, left, after + 1, { size: 6.5, ink: this.theme.muted, width: width - 80 })
+        const after = this.text(legal?.text ?? '', left, this.footTop + 4, { size: BEFORE_FOOT_SIZE, ink: this.theme.muted, width: width - BEFORE_FOOT_PAGE })
+        if (words) this.text(words.text, left, after + 1, { size: BEFORE_FOOT_SIZE, ink: this.theme.muted, width: width - BEFORE_FOOT_PAGE })
         this.text(label, right - 76, this.footTop + 4, { size: 7.5, ink: this.theme.muted, width: 76, align: 'right' })
       } else {
         let y = this.footTop + 6

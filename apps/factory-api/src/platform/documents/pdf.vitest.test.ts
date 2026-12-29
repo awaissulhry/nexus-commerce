@@ -40,8 +40,74 @@ const ddt = (lines = 2): DocumentInput => ({
   transport: { reason: 'SALE', transportBy: 'CARRIER', carrier: { name: 'Trasporti Esempio S.r.l.' }, startAt: '2026-10-28T13:30:00Z', appearance: 'Scatole', packages: 3, grossWeightKg: '12.5' },
 })
 const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+/** Every text run with its place, y from the end of the paper. */
+const drawnAt = (pdf: Buffer): { text: string; x: number; y: number }[] => {
+  const places = pdfStreams(pdf).flatMap((stream) => [...stream.matchAll(/([-\d.]+) ([-\d.]+) Tm\b/g)])
+  const runs = pdfTextRuns(pdf)
+  expect(places).toHaveLength(runs.length)
+  return runs.map((text, index) => ({ text, x: Number.parseFloat(places[index]![1]!), y: Number.parseFloat(places[index]![2]!) }))
+}
 
 describe('renderDocumentPdf', () => {
+  // What each page says, in the order of the pages.
+  const pagesOf = (text: string): number => (text.match(/Pagina \d+ di \d+/g) ?? []).length
+
+  it('gives the words at the foot the room they need: no empty page follows, and nothing is cut by the end of the paper', async () => {
+    const words = Array.from({ length: 36 }, (_, index) => `Parola in fondo ${index + 1}.`).join(' ')
+    for (const lines of [2, 60]) {
+      const pdf = await renderDocumentPdf(composeDocument({ ...ddt(lines), company: { ...COMPANY, documentFooter: words } }))
+      const text = pdfText(pdf)
+      const pages = pdfPageCount(pdf)
+      // The number stands once on each page, and each page has its own: a page more would have none.
+      expect(pagesOf(text)).toBe(pages)
+      if (lines === 2) expect(pages).toBe(1)
+      else expect(pages).toBe(2)
+      expect(text.match(/Parola in fondo 36\./g)).toHaveLength(pages)
+    }
+    // Three lines at the foot, as most companies have them: the page is the same as ever.
+    expect(pdfPageCount(await renderDocumentPdf(composeDocument(ddt(20))))).toBe(pdfPageCount(await renderDocumentPdf(composeDocument({ ...ddt(20), company: { ...COMPANY, documentFooter: null } }))))
+  })
+
+  it('takes the numbers of eighty delivery notes over the page: none on a page of its own, none through the foot', async () => {
+    const references = Array.from({ length: 80 }, (_, index) => ({ kind: 'DDT' as const, number: `2026/${String(index + 1).padStart(6, '0')}`, date: '2026-10-28' }))
+    const pdf = await renderDocumentPdf(
+      composeDocument({
+        ...ddt(1),
+        type: 'INVOICE_COPY',
+        transport: null,
+        references,
+        lines: [{ code: 'JKT-1', description: 'Giacca', quantity: '1', uom: 'PCS', unitPrice: '100.00', amountMinor: 10_000, vatRate: '22' }],
+        totals: { netMinor: 10_000, vat: [{ rate: '22', taxableMinor: 10_000, vatMinor: 2_200 }], grossMinor: 12_200 },
+      }),
+    )
+    const text = pdfText(pdf)
+    expect(pdfPageCount(pdf)).toBe(2)
+    for (const reference of references) expect(text.match(new RegExp(reference.number, 'g')), reference.number).toHaveLength(1)
+  })
+
+  it('says the day of delivery of a supplier\'s order on one line', async () => {
+    const order: DocumentInput = { ...ddt(1), type: 'PURCHASE_ORDER', transport: null, lines: [{ code: 'PB-1', description: 'Pelle', quantity: '2', uom: 'M2', unitPrice: '12.50', amountMinor: 2_500, deliveryDate: '2026-12-28' }], totals: { netMinor: 2_500, vat: [], grossMinor: 2_500 } }
+    expect(pdfTextRuns(await renderDocumentPdf(composeDocument(order)))).toContain('28/12/2026')
+  })
+
+  it('goes on with a line longer than a page on the next one, its numbers beside its first words, and never leaves the head of the lines alone', async () => {
+    const long = Array.from({ length: 700 }, (_, index) => `parola${index + 1}`).join(' ')
+    const pdf = await renderDocumentPdf(composeDocument({ ...ddt(1), lines: [{ code: 'JKT-1', description: long, quantity: '7', uom: 'PCS' }] }))
+    const text = pdfText(pdf)
+    const pages = pdfPageCount(pdf)
+    for (const word of ['parola1', 'parola350', 'parola700']) expect(text.split(/\s+/).filter((part) => part === word), word).toHaveLength(1)
+    const drawn = drawnAt(pdf)
+    // Its number beside its first words, on their page, and no word of it in the foot.
+    expect(drawn.find((run) => run.text === '7')!.y).toBe(drawn.find((run) => run.text.startsWith('parola1 '))!.y)
+    expect(drawn.findIndex((run) => run.text === '7')).toBeLessThan(drawn.findIndex((run) => run.text.includes('parola700')))
+    for (const run of drawn.filter((one) => one.text.includes('parola'))) expect(run.y, run.text).toBeGreaterThan(60)
+    // One head for each page that shows lines, and no page without them but the last (the signatures).
+    const heads = text.match(/Descrizione dei beni/g)!.length
+    expect(heads).toBeGreaterThan(1)
+    expect(pages - heads).toBeLessThanOrEqual(2)
+    expect(pagesOf(text)).toBe(pages)
+  })
+
   it('prints the c.c. art. 2250 block and the DPR 472/1996 fields of a DDT, readable back from the PDF', async () => {
     const pdf = await renderDocumentPdf(composeDocument(ddt()))
     expect(pdf.subarray(0, 8).toString('latin1')).toMatch(/^%PDF-1\.\d/)
@@ -174,7 +240,8 @@ describe('renderDocumentPdf without a look', () => {
     DDT: '59550b4619f8f9a5',
     PACKING_LIST: 'e43c85eaaaa1881c',
     COMMERCIAL_INVOICE: '5616999b5a5bea96',
-    PURCHASE_ORDER: '865f5e5a807d74ed',
+    // Moved once more: its column of dates is wide enough for "28/01/2026" on one line.
+    PURCHASE_ORDER: 'f1c8a2fa9277163d',
   }
   const drawn = (pdf: Buffer): string => createHash('sha256').update(pdfStreams(pdf).filter((stream) => / Tm\b/.test(stream) || /\bBT\b/.test(stream)).join('\n')).digest('hex').slice(0, 16)
   it.each(PAPERS)('%s is drawn as it always was', async (paper) => {
@@ -208,13 +275,6 @@ describe('renderDocumentPdf with a look', () => {
   })
 
   /** Each text with the place it is drawn at (points from the page's left and bottom), in drawing order. */
-  const drawnAt = (pdf: Buffer): { text: string; x: number; y: number }[] => {
-    const places = pdfStreams(pdf).flatMap((stream) => [...stream.matchAll(/([-\d.]+) ([-\d.]+) Tm\b/g)])
-    const runs = pdfTextRuns(pdf)
-    expect(places).toHaveLength(runs.length)
-    return runs.map((text, index) => ({ text, x: Number.parseFloat(places[index]![1]!), y: Number.parseFloat(places[index]![2]!) }))
-  }
-
   it.each(READY_LOOKS)('%s prints a deposit, a reason for no tax and a big sum each on its own line, every amount whole', async (style) => {
     const totals = { netMinor: 2_074_000_000, vat: [{ rate: '0', nature: 'N3.1', taxableMinor: 2_074_000_000, vatMinor: 0, reason: 'Made-up reason' }], grossMinor: 2_074_000_000, depositMinor: 300_000 }
     for (const narrow of [false, true]) {
@@ -251,6 +311,27 @@ describe('renderDocumentPdf with a look', () => {
       expect(text.match(/Condition 60/g)).toHaveLength(1)
     }
     expect(await footIsFull(composeDocument(dressed(clear, 'INVOICE')))).toBe(false)
+  })
+
+  it.each(READY_LOOKS)('%s says the day of delivery on one line, in a column a company made narrow too', async (style) => {
+    const ready = readyDesign(style)
+    const narrow = { ...ready, papers: { ...ready.papers, PURCHASE_ORDER: { ...ready.papers.PURCHASE_ORDER, lines: { ...ready.papers.PURCHASE_ORDER.lines, columns: ready.papers.PURCHASE_ORDER.lines.columns.map((column) => (column.key === 'delivery' ? { ...column, width: 90 } : column.key === 'description' ? { ...column, width: 400 } : column)) } } } }
+    for (const design of [ready, narrow]) {
+      const input = dressed(design, 'PURCHASE_ORDER')
+      const runs = pdfTextRuns(await renderDocumentPdf(composeDocument({ ...input, language: 'it', lines: input.lines.map((line) => ({ ...line, deliveryDate: '2026-12-28' })) })))
+      expect(runs.filter((run) => run.trim() === '28/12/2026').length).toBeGreaterThanOrEqual(input.lines.length)
+    }
+  })
+
+  it('takes the numbers of eighty delivery notes over the page here too', async () => {
+    const references = Array.from({ length: 80 }, (_, index) => ({ kind: 'DDT' as const, number: `2026/${String(index + 1).padStart(6, '0')}`, date: '2026-10-28' }))
+    const document = composeDocument({ ...dressed(readyDesign('CLEAR'), 'INVOICE'), references })
+    const pdf = await renderDocumentPdf(document)
+    const text = pdfText(pdf)
+    expect(pdfPageCount(pdf)).toBeLessThanOrEqual(3)
+    const together = text.replace(/\s/g, '')
+    for (const fact of document.facts) expect(together, fact.value).toContain(fact.value.replace(/\s/g, ''))
+    expect(text.match(/Page \d of \d/g)).toHaveLength(pdfPageCount(pdf))
   })
 
   it('goes over as many pages as 200 lines with long words need: the head on each, the totals and the notice once, at the end', async () => {
@@ -304,5 +385,16 @@ describe('renderLabelPdf', () => {
     const rectangles = pdfStreams(pdf).join('\n').match(/ re\n/g) ?? []
     expect(rectangles.length).toBe(2 * (16 * 3 + 4))
     await expect(renderLabelPdf(label, { widthMm: 100, heightMm: 50 }, 0)).rejects.toThrow(RangeError)
+  })
+
+  it('keeps a long code whole, a little narrower, and leaves off with "…" only what could not be read any more', async () => {
+    const scanId = formatScanId({ type: 'BUNDLE', tenantTag: tenantTag('0199f0a0-0000-7000-8000-000000000001'), ref: 70000 })
+    const style = 'SEED-ENDURANCE-2027-PRO-NERO'
+    const pdf = await renderLabelPdf(composeLabel({ kind: 'BUNDLE', language: 'it', scanId, title: 'Tuta da pista in pelle di canguro traforata a due pezzi con airbag predisposto', fields: { style } }), { widthMm: 100, heightMm: 50 })
+    const text = pdfText(pdf)
+    expect(text).toContain(style)
+    expect(text).toMatch(/Tuta da pista in pelle di canguro traforata a due.*…/)
+    const scales = pdfStreams(pdf).flatMap((stream) => [...stream.matchAll(/([\d.]+) Tz\b/g)].map((match) => Number(match[1])))
+    expect(Math.min(100, ...scales)).toBeGreaterThanOrEqual(74.9)
   })
 })
