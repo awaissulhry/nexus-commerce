@@ -284,12 +284,14 @@ export interface BidMemoryToSave { suppressedFromBidCents?: number; baseBidFromC
  * A bid set on a row a stop holds low is its NORMAL bid: it goes to the memory and is sent when the stop ends. Sent at
  * once, a person's bid raised one keyword in the middle of a stopped campaign, and a bid worked out in the low hour (2¢ and
  * 20 % is 3¢) reached Amazon and became the bid that came back.
+ * Whatever the normal bid is: one no higher than the stop's (2¢ of the person's) was not lowered and nothing was remembered, and a new bid for it went out
+ * in the middle of the stop. Only a bid that the stop could not get down (Amazon refused it) may go lower at once.
  * Only while a stop is in force, and not on a campaign the bid brain runs: there
  * the brain reads the person's bid as its hold. `asNormalBid`: an engine's one-off change that must not be lost.
  */
 async function goesToMemory(args: { person: boolean; reversal?: boolean; force?: boolean; asNormalBid?: boolean; stop?: boolean }, row: { bidCents: number; suppressedFromBidCents: number | null }, want: number | null | undefined, stops: ReadonlyArray<StopMark | null | undefined>, campaignId: string | undefined): Promise<boolean> {
   if (want == null || args.reversal || args.force || args.stop || !(args.person || args.asNormalBid)) return false
-  if (!isHeldLow(row) || !stops.some((m) => m?.bidsSuppressedAt != null)) return false
+  if (!(isHeldLow(row) || want > row.bidCents) || !stops.some((m) => m?.bidsSuppressedAt != null)) return false
   return !campaignId || !(await brainOwnedCampaignIds([campaignId])).has(campaignId)
 }
 
@@ -2151,14 +2153,14 @@ export async function updateAdGroupWithSync(args: {
 
   // 1e (CM-9) — a person's bid on an ad group the no-pause floor holds is the bid the restore puts back. The memory it
   // replaces is kept in the action log (both payloads), so an Undo of this edit puts the memory back too.
-  const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && !args.force)) && args.patch.defaultBidCents != null
-    && existing.suppressedFromBidCents != null && existing.suppressedFromBidCents !== args.patch.defaultBidCents
+  const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && !args.force && existing.suppressedFromBidCents != null)) && args.patch.defaultBidCents != null
+    && existing.suppressedFromBidCents !== args.patch.defaultBidCents
   const notes = args.patch.defaultBidCents != null && kept == null && notesNormalBid(args, person), lowNow = notes ? lowNowOf({ ...existing, bidCents: existing.defaultBidCents }) : {}
   const payloadBefore = {
     name: existing.name,
     defaultBidCents: existing.defaultBidCents,
     status: existing.status,
-    ...(replacesMemory ? { suppressedFromBidCents: existing.suppressedFromBidCents } : {}),
+    ...(replacesMemory ? { suppressedFromBidCents: existing.suppressedFromBidCents ?? existing.defaultBidCents } : {}),
     ...(notes ? { normalBidCents: existing.baseBidFromCents } : {}),
   }
 
@@ -2168,9 +2170,11 @@ export async function updateAdGroupWithSync(args: {
   if (replacesMemory) data.suppressedFromBidCents = args.patch.defaultBidCents
   Object.assign(data, newBaseline(setsNormalBid(args, person), args, args.patch.defaultBidCents, existing.baseBidFromCents), memoryToSave(args, person, existing.defaultBidCents, args.patch.defaultBidCents, existing.suppressedFromBidCents))
   if (newName) data.name = newName
-  // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
+  // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync). A stop's own bid, and one that is kept
+  // for the end of a stop that had left this row as it was, only while the stop is there.
+  const atStop = args.lowBid === 'stop' || (kept != null && !isHeldLow({ ...existing, bidCents: existing.defaultBidCents }))
   const local: LocalWrite = async (tx) => {
-    if (args.expected || args.lowBid === 'stop') return (await tx.adGroup.updateMany({ where: { id: args.adGroupId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(args.lowBid === 'stop' ? STILL_STOPPED : {}) }, data })).count > 0
+    if (args.expected || atStop) return (await tx.adGroup.updateMany({ where: { id: args.adGroupId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(atStop ? STILL_STOPPED : {}) }, data })).count > 0
     await tx.adGroup.update({ where: { id: args.adGroupId }, data })
     return true
   }
@@ -2635,13 +2639,13 @@ export async function updateAdTargetWithSync(args: {
 
   // 1e (CM-9) — a person's bid on a target the no-pause floor holds is the bid the restore puts back. The memory it
   // replaces is kept in the action log (both payloads), so an Undo of this edit puts the memory back too.
-  const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && !args.force)) && args.patch.bidCents != null
-    && existing.suppressedFromBidCents != null && existing.suppressedFromBidCents !== args.patch.bidCents
+  const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && !args.force && existing.suppressedFromBidCents != null)) && args.patch.bidCents != null
+    && existing.suppressedFromBidCents !== args.patch.bidCents
   const notes = args.patch.bidCents != null && kept == null && notesNormalBid(args, person), lowNow = notes ? lowNowOf(existing) : {}
   const payloadBefore = {
     bidCents: existing.bidCents,
     status: existing.status,
-    ...(replacesMemory ? { suppressedFromBidCents: existing.suppressedFromBidCents } : {}),
+    ...(replacesMemory ? { suppressedFromBidCents: existing.suppressedFromBidCents ?? existing.bidCents } : {}),
     ...(notes ? { normalBidCents: existing.baseBidFromCents } : {}),
   }
 
@@ -2655,9 +2659,10 @@ export async function updateAdTargetWithSync(args: {
   const keeping = args.keepPaused && args.patch.status === 'PAUSED' ? holdData(args.actor, args.keepPaused) : null
   if (keeping) Object.assign(data, keeping)
   if (releasing) Object.assign(data, NO_HOLD)
-  // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
+  // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync). `atStop` as in updateAdGroupWithSync.
+  const atStop = args.lowBid === 'stop' || (kept != null && !isHeldLow(existing))
   const write: LocalWrite = async (tx) => {
-    if (args.expected || args.lowBid === 'stop') return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(args.lowBid === 'stop' ? { adGroup: STILL_STOPPED } : {}) }, data })).count > 0
+    if (args.expected || atStop) return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, ...(args.expected ? casWhere(args.expected, existing) : {}), ...(atStop ? { adGroup: STILL_STOPPED } : {}) }, data })).count > 0
     await tx.adTarget.update({ where: { id: args.adTargetId }, data })
     return true
   }
@@ -2780,16 +2785,17 @@ async function keepForAfterStop(
     return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'no_changes', keptForAfterStop: kept }
   }
   const data = { suppressedFromBidCents: bidCents, ...(row.baseBidFromCents != null ? { baseBidFromCents: bidCents } : {}) }
-  // On the memory this was decided on: a stop that ended meanwhile gave the bid back, and this one goes the ordinary way.
-  const where = { id: row.id, suppressedFromBidCents: row.suppressedFromBidCents }
+  // On the memory this was decided on: a stop that ended meanwhile gave the bid back, and this one goes the ordinary way. A bid that the stop had left as it
+  // was has nothing on its row that says so: there the stop itself is asked for.
+  const where = { id: row.id, suppressedFromBidCents: row.suppressedFromBidCents }, left = !isHeldLow({ ...row, bidCents: nowCents })
   const save = async (db: Tx) => (entity === 'AD_GROUP'
-    ? db.adGroup.updateMany({ where: { ...where, defaultBidCents: nowCents }, data })
-    : db.adTarget.updateMany({ where: { ...where, bidCents: nowCents }, data }))
+    ? db.adGroup.updateMany({ where: { ...where, defaultBidCents: nowCents, ...(left ? STILL_STOPPED : {}) }, data })
+    : db.adTarget.updateMany({ where: { ...where, bidCents: nowCents, ...(left ? { adGroup: STILL_STOPPED } : {}) }, data }))
   const column = entity === 'AD_GROUP' ? 'defaultBidCents' : 'bidCents'
   const memory = (cents: number | null, base: number | null) => ({ [column]: nowCents, status: row.status, suppressedFromBidCents: cents, ...(row.baseBidFromCents != null ? { baseBidFromCents: base } : {}) })
   const saved = await saveInNexus(save, args.alongside, {
     changeSetId: args.changeSetId ?? null, actor: args.actor, actionType: 'AD_BID_UPDATE', entityType: entity, entityId: row.id, evidence,
-    payloadBefore: memory(row.suppressedFromBidCents, row.baseBidFromCents), payloadAfter: memory(bidCents, bidCents),
+    payloadBefore: memory(row.suppressedFromBidCents ?? nowCents, row.baseBidFromCents), payloadAfter: memory(bidCents, bidCents), // nothing remembered: the bid now is the one from before
     outboundQueueId: null, amazonResponseStatus: 'SKIPPED',
   })
   if (!saved) return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'The stop that held this bid low ended a moment ago. Nothing was written: set the bid again and it is sent at once.' }

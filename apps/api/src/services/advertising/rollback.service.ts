@@ -288,11 +288,14 @@ async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payl
     return now.base === to ? { no: NOT_KNOWN(money(to / 100, (await currentValues(log.entityType, log.entityId))?.currency)) } : null
   }
   // It is the normal bid itself, and goes back as every change. But not to the 2 cents of a stop: the memory that would bring the old bid back is gone once Amazon took the new one.
-  if (!c.hour && !c.stuck && nothingHolds(now)) return null
+  const plain = !c.hour && !c.stuck && nothingHolds(now)
+  if (plain && c.was <= now.bid) return null
   const who = await holdersOf(log.entityType, log.entityId, now, runs), way = wayBackInHour(c, now, who)
+  // A higher one in the middle of a stop waits for its end, as if the person set it now (ads-mutation.service.ts goesToMemory).
+  if (plain && (!who.stop || who.brain)) return null
   if (way.do === 'moved') return 'moved'
   if (who.brain && way.do === 'remember') return { no: BRAIN_HOLDS }
-  return { now, way, waits: way.do === 'send' ? null : way.base == null || now.bid < normalNow(now) && who.stop ? 'stop' : who.hour === 'dayparting' ? 'schedule' : who.fixed ? 'fixed' : 'plan', was: c.was }
+  return { now, way, waits: way.do === 'send' ? null : way.base == null || now.bid < Math.max(normalNow(now), c.was) && who.stop ? 'stop' : who.hour === 'dayparting' ? 'schedule' : who.fixed ? 'fixed' : 'plan', was: c.was }
 }
 
 interface Reversed { ok: boolean; reason?: string; skipped?: boolean; actionLogId?: string | null; changedSince?: boolean; /** Only the normal bid went back (`HourWay.waits`). */ normalBack?: { waits: Waits; cents: number } }
