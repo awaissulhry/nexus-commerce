@@ -5,7 +5,8 @@
  * stack trace or SQL.
  */
 
-import { notFoundInItalian } from './not-found'
+// By the package's own door: every server gets the list, a browser none (package.json `exports`).
+import { notFoundInItalian } from '@nexus/factory-domain/core/not-found'
 
 /** Every code the API answers with. Codes are part of the contract: add new ones, never rename or reuse one. */
 export const ERROR_CODES = [

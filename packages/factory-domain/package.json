@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./core/not-found": {
+      "browser": "./src/core/not-found.browser.ts",
+      "default": "./src/core/not-found.ts"
+    },
     "./*": "./src/*.ts"
   },
   "scripts": {

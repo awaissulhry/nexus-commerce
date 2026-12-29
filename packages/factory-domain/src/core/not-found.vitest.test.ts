@@ -1,6 +1,9 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DomainError, inWords, issuesInBoth, NotFoundError, said, wordsOfRefusal } from './errors'
-import { notFoundInItalian } from './not-found'
+import { NOT_THERE, notFoundInItalian } from './not-found'
+import * as browser from './not-found.browser'
 
 const words = (error: DomainError) => wordsOfRefusal(error.message, error.words, error.issues)
 
@@ -37,5 +40,21 @@ describe('what is hidden answers as what is not there', () => {
     const other = new NotFoundError('No made-up thing carries this label.', 'Niente di inventato ha questa etichetta.')
     expect(words(other)).toEqual({ en: 'No made-up thing carries this label.', it: 'Niente di inventato ha questa etichetta.' })
     expect(notFoundInItalian('constructor')).toBeUndefined()
+  })
+})
+
+/** The list is for every server, always; only a browser goes without (package.json `exports`). */
+describe('the list and its two readers', () => {
+  const src = join(import.meta.dirname, '..')
+  it('a server that names nothing gets the full list; a browser an empty one with the same names', () => {
+    const { exports: doors } = JSON.parse(readFileSync(join(src, '../package.json'), 'utf8')) as { exports: Record<string, unknown> }
+    expect(doors['./core/not-found']).toEqual({ browser: './src/core/not-found.browser.ts', default: './src/core/not-found.ts' })
+    expect(Object.keys(NOT_THERE).length).toBeGreaterThan(500)
+    expect(Object.keys(browser)).toEqual(['NOT_THERE', 'notFoundInItalian'])
+    expect([browser.NOT_THERE, browser.notFoundInItalian('Order not found.')]).toEqual([{}, undefined])
+  })
+  it('nobody takes it past that door', () => {
+    const past = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('.ts') && !/not-found\.(?:browser|vitest\.test)\.ts$/.test(path) && /from '\.[^']*\/not-found(?:\.browser)?'/.test(readFileSync(join(src, path), 'utf8')))
+    expect(past).toEqual([])
   })
 })
