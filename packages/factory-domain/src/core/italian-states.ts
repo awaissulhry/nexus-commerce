@@ -20,6 +20,10 @@ export const purchaseOrderIs = said({
   CANCELLED: 'annullato',
 })
 
+const REPLACEMENT: Readonly<Record<string, string>> = { OPEN: 'apert', APPROVED: 'approvat', REFUSED: 'rifiutat', DONE: 'già fatt', CANCELLED: 'annullat' }
+/** A request for a replacement ("la richiesta è approvata"), or its recut ("il ritaglio è approvato"). */
+export const replacementIs = (state: string, gender: 'f' | 'm' = 'f'): string => (Object.hasOwn(REPLACEMENT, state) ? `${REPLACEMENT[state]}${gender === 'f' ? 'a' : 'o'}` : 'in un altro stato')
+
 const MATERIALS: Readonly<Record<string, string>> = {
   LEATHER: 'pelle',
   TEXTILE: 'tessuto',

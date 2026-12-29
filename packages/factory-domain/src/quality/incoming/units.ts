@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { isLengthUom, lengthIn, type LengthUom } from '../../inventory/rolls/rolls'
 import { Dec, type Decimal } from '../../tax/decimal'
@@ -85,17 +85,17 @@ export interface RollDraft {
 export function rollDraftProblems(draft: RollDraft): Issue[] {
   const problems: Issue[] = []
   const ref = draft.rollRef?.trim() ?? ''
-  if (draft.rollRef !== undefined && draft.rollRef !== null && !ref) problems.push({ path: 'rollRef', message: "Name the roll: its tag or the supplier's roll number." })
-  if (ref.length > ROLL_UNIT_LIMITS.rollRef) problems.push({ path: 'rollRef', message: `At most ${ROLL_UNIT_LIMITS.rollRef} characters.` })
+  if (draft.rollRef !== undefined && draft.rollRef !== null && !ref) problems.push({ path: 'rollRef', ...inWords("Name the roll: its tag or the supplier's roll number.", 'Indica il rotolo: il suo cartellino o il numero del fornitore.') })
+  if (ref.length > ROLL_UNIT_LIMITS.rollRef) problems.push({ path: 'rollRef', ...inWords(`At most ${ROLL_UNIT_LIMITS.rollRef} characters.`, `Al massimo ${ROLL_UNIT_LIMITS.rollRef} caratteri.`) })
   for (const key of ['onePoint', 'twoPoint', 'threePoint', 'fourPoint'] as const) {
     const value = draft[key]
-    if (value !== undefined && !(Number.isInteger(value) && value >= 0 && value <= ROLL_UNIT_LIMITS.counter)) problems.push({ path: key, message: `A count of defects: a whole number from 0 to ${ROLL_UNIT_LIMITS.counter}.` })
+    if (value !== undefined && !(Number.isInteger(value) && value >= 0 && value <= ROLL_UNIT_LIMITS.counter)) problems.push({ path: key, ...inWords(`A count of defects: a whole number from 0 to ${ROLL_UNIT_LIMITS.counter}.`, `Un conteggio di difetti: un numero intero da 0 a ${ROLL_UNIT_LIMITS.counter}.`) })
   }
   const width = draft.widthCm?.trim() ?? ''
-  if (width && !(DECIMAL2.test(width) && new Dec(width).greaterThan(0) && new Dec(width).lessThanOrEqualTo(ROLL_UNIT_LIMITS.widthCm))) problems.push({ path: 'widthCm', message: `The width in centimetres: above 0, at most ${ROLL_UNIT_LIMITS.widthCm}, with at most 2 decimals.` })
+  if (width && !(DECIMAL2.test(width) && new Dec(width).greaterThan(0) && new Dec(width).lessThanOrEqualTo(ROLL_UNIT_LIMITS.widthCm))) problems.push({ path: 'widthCm', ...inWords(`The width in centimetres: above 0, at most ${ROLL_UNIT_LIMITS.widthCm}, with at most 2 decimals.`, `La larghezza in centimetri: maggiore di 0, al massimo ${ROLL_UNIT_LIMITS.widthCm}, con al massimo 2 decimali.`) })
   const length = draft.lengthM?.trim() ?? ''
-  if (length && !(DECIMAL2.test(length) && new Dec(length).greaterThan(0) && new Dec(length).lessThanOrEqualTo(ROLL_UNIT_LIMITS.lengthM))) problems.push({ path: 'lengthM', message: `The length in metres: above 0, at most ${ROLL_UNIT_LIMITS.lengthM}, with at most 2 decimals.` })
-  if ((draft.note ?? '').length > ROLL_UNIT_LIMITS.note) problems.push({ path: 'note', message: `At most ${ROLL_UNIT_LIMITS.note} characters.` })
+  if (length && !(DECIMAL2.test(length) && new Dec(length).greaterThan(0) && new Dec(length).lessThanOrEqualTo(ROLL_UNIT_LIMITS.lengthM))) problems.push({ path: 'lengthM', ...inWords(`The length in metres: above 0, at most ${ROLL_UNIT_LIMITS.lengthM}, with at most 2 decimals.`, `La lunghezza in metri: maggiore di 0, al massimo ${ROLL_UNIT_LIMITS.lengthM}, con al massimo 2 decimali.`) })
+  if ((draft.note ?? '').length > ROLL_UNIT_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${ROLL_UNIT_LIMITS.note} characters.`, `Al massimo ${ROLL_UNIT_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -188,10 +188,10 @@ export function rollDecisionProblems(draft: Pick<DecisionDraft, 'accepted' | 're
   const rejected = value(draft.rejected)
   const toSort = value(draft.toSort)
   if (!accepted || !rejected || !toSort) return problems
-  if (rejected.lessThan(rejectedMin)) problems.push({ path: 'rejected', message: `The rolls rejected in the sample measure ${rejectedMin.toFixed()} ${symbol}: reject at least that much.` })
-  if (toSort.lessThan(toSortMin)) problems.push({ path: 'toSort', message: `The rolls to sort in the sample measure ${toSortMin.toFixed()} ${symbol}: sort at least that much.` })
+  if (rejected.lessThan(rejectedMin)) problems.push({ path: 'rejected', ...inWords(`The rolls rejected in the sample measure ${rejectedMin.toFixed()} ${symbol}: reject at least that much.`, `I rotoli respinti nel campione misurano ${rejectedMin.toFixed()} ${symbol}: respingi almeno questo.`) })
+  if (toSort.lessThan(toSortMin)) problems.push({ path: 'toSort', ...inWords(`The rolls to sort in the sample measure ${toSortMin.toFixed()} ${symbol}: sort at least that much.`, `I rotoli da selezionare nel campione misurano ${toSortMin.toFixed()} ${symbol}: metti da selezionare almeno questo.`) })
   if (facts.rolls.length < facts.sampleSize && accepted.greaterThan(acceptedLength)) {
-    problems.push({ path: 'accepted', message: `Inspect every roll of the sample (${facts.rolls.length} of ${facts.sampleSize} done) before accepting more than the rolls accepted (${acceptedLength.toFixed()} ${symbol}); reject or sort the rest now.` })
+    problems.push({ path: 'accepted', ...inWords(`Inspect every roll of the sample (${facts.rolls.length} of ${facts.sampleSize} done) before accepting more than the rolls accepted (${acceptedLength.toFixed()} ${symbol}); reject or sort the rest now.`, `Ispeziona ogni rotolo del campione (fatti ${facts.rolls.length} su ${facts.sampleSize}) prima di accettare più dei rotoli accettati (${acceptedLength.toFixed()} ${symbol}); adesso respingi il resto o mettilo da selezionare.`) })
   }
   return problems
 }
@@ -229,17 +229,17 @@ export interface ComponentDraft {
 /** What is wrong with one component row as sent, in words. */
 export function componentDraftProblems(draft: ComponentDraft): Issue[] {
   const problems: Issue[] = []
-  if (!(COMPONENT_KINDS as readonly string[]).includes(draft.kind)) problems.push({ path: 'kind', message: 'A protector, a zip, a reflective, hardware or another component.' })
+  if (!(COMPONENT_KINDS as readonly string[]).includes(draft.kind)) problems.push({ path: 'kind', ...inWords('A protector, a zip, a reflective, hardware or another component.', 'Un protettore, una cerniera, un rifrangente, una minuteria o un altro componente.') })
   const checked = draft.checkedQuantity
   const defective = draft.defectiveQuantity ?? 0
-  if (!(Number.isInteger(checked) && checked >= 1 && checked <= COMPONENT_LIMITS.checked)) problems.push({ path: 'checkedQuantity', message: `Pieces looked at: a whole number from 1 to ${COMPONENT_LIMITS.checked}.` })
-  else if (!(Number.isInteger(defective) && defective >= 0 && defective <= checked)) problems.push({ path: 'defectiveQuantity', message: `Pieces not right: a whole number from 0 up to the ${checked} looked at.` })
+  if (!(Number.isInteger(checked) && checked >= 1 && checked <= COMPONENT_LIMITS.checked)) problems.push({ path: 'checkedQuantity', ...inWords(`Pieces looked at: a whole number from 1 to ${COMPONENT_LIMITS.checked}.`, `Pezzi guardati: un numero intero da 1 a ${COMPONENT_LIMITS.checked}.`) })
+  else if (!(Number.isInteger(defective) && defective >= 0 && defective <= checked)) problems.push({ path: 'defectiveQuantity', ...inWords(`Pieces not right: a whole number from 0 up to the ${checked} looked at.`, `Pezzi non giusti: un numero intero da 0 ai ${checked} guardati.`) })
   const type = draft.protectorType?.trim() ?? ''
-  if (type && draft.kind !== 'PROTECTOR') problems.push({ path: 'protectorType', message: 'Only a protector has a type (A or B).' })
-  else if (type && !(PROTECTOR_TYPES as readonly string[]).includes(type)) problems.push({ path: 'protectorType', message: 'Type A or B, as marked on the protector (EN 1621-1).' })
-  if ((draft.marking ?? '').trim().length > COMPONENT_LIMITS.marking) problems.push({ path: 'marking', message: `At most ${COMPONENT_LIMITS.marking} characters.` })
-  if ((draft.size ?? '').trim().length > COMPONENT_LIMITS.size) problems.push({ path: 'size', message: `At most ${COMPONENT_LIMITS.size} characters.` })
-  if ((draft.note ?? '').length > COMPONENT_LIMITS.note) problems.push({ path: 'note', message: `At most ${COMPONENT_LIMITS.note} characters.` })
+  if (type && draft.kind !== 'PROTECTOR') problems.push({ path: 'protectorType', ...inWords('Only a protector has a type (A or B).', 'Solo un protettore ha un tipo (A o B).') })
+  else if (type && !(PROTECTOR_TYPES as readonly string[]).includes(type)) problems.push({ path: 'protectorType', ...inWords('Type A or B, as marked on the protector (EN 1621-1).', 'Tipo A o B, come scritto sul protettore (EN 1621-1).') })
+  if ((draft.marking ?? '').trim().length > COMPONENT_LIMITS.marking) problems.push({ path: 'marking', ...inWords(`At most ${COMPONENT_LIMITS.marking} characters.`, `Al massimo ${COMPONENT_LIMITS.marking} caratteri.`) })
+  if ((draft.size ?? '').trim().length > COMPONENT_LIMITS.size) problems.push({ path: 'size', ...inWords(`At most ${COMPONENT_LIMITS.size} characters.`, `Al massimo ${COMPONENT_LIMITS.size} caratteri.`) })
+  if ((draft.note ?? '').length > COMPONENT_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${COMPONENT_LIMITS.note} characters.`, `Al massimo ${COMPONENT_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -303,7 +303,7 @@ export function counterProblems(found: CountersDraft, sampleSize: number): Issue
   const problems: Issue[] = []
   for (const key of ['critical', 'major', 'minor'] as const) {
     const value = found[key]
-    if (!(Number.isInteger(value) && value >= 0 && value <= sampleSize)) problems.push({ path: `found/${key}`, message: `Units of the sample with a ${key} defect: a whole number from 0 to ${sampleSize}.` })
+    if (!(Number.isInteger(value) && value >= 0 && value <= sampleSize)) problems.push({ path: `found/${key}`, ...inWords(`Units of the sample with a ${key} defect: a whole number from 0 to ${sampleSize}.`, `Pezzi del campione con un difetto ${CLASS_IT[key] ?? key}: un numero intero da 0 a ${sampleSize}.`) })
   }
   return problems
 }
@@ -329,6 +329,8 @@ export function receiptSplit(lines: readonly Pick<ReceiptLineFact, 'id' | 'good'
   return { accepted, rejected: receiptLotOf(lines) - accepted }
 }
 
+const CLASS_IT: Readonly<Record<string, string>> = { critical: 'critico', major: 'maggiore', minor: 'minore' }
+const lineNameIt = (line: Pick<ReceiptLineFact, 'seq' | 'bundleCode' | 'operationCode'>): string => (line.bundleCode ? `Il fascio ${line.bundleCode}` : `La riga ${line.seq}`) + (line.operationCode ? ` (${line.operationCode})` : '')
 const lineName = (line: Pick<ReceiptLineFact, 'seq' | 'bundleCode' | 'operationCode'>): string => (line.bundleCode ? `bundle ${line.bundleCode}` : `line ${line.seq}`) + (line.operationCode ? ` (${line.operationCode})` : '')
 
 /**
@@ -339,13 +341,13 @@ export function receiptDecision(draft: DecisionDraft & { readonly rejectedLines?
   const problems: Issue[] = []
   const lot = receiptLotOf(lines)
   const toSort = /^\d{1,14}(\.0{1,4})?$/.test(draft.toSort.trim()) ? Number(new Dec(draft.toSort.trim()).toFixed(0)) : null
-  if (toSort !== 0) problems.push({ path: 'toSort', message: 'Goods back from a workshop are accepted or rejected bundle by bundle: nothing is left to sort.' })
+  if (toSort !== 0) problems.push({ path: 'toSort', ...inWords('Goods back from a workshop are accepted or rejected bundle by bundle: nothing is left to sort.', 'La merce tornata da un laboratorio si accetta o si respinge fascio per fascio: non resta niente da selezionare.') })
   const known = new Map(lines.map((line) => [line.id, line]))
   let rejected = new Set<string>()
   if (draft.rejectedLines !== undefined) {
     draft.rejectedLines.forEach((id, index) => {
-      if (!known.has(id)) problems.push({ path: `rejectedLines/${index}`, message: 'Not a line of this receipt with pieces to inspect.' })
-      else if (rejected.has(id)) problems.push({ path: `rejectedLines/${index}`, message: `${lineName(known.get(id)!)} is named twice.` })
+      if (!known.has(id)) problems.push({ path: `rejectedLines/${index}`, ...inWords('Not a line of this receipt with pieces to inspect.', 'Non è una riga di questo ricevimento con pezzi da ispezionare.') })
+      else if (rejected.has(id)) problems.push({ path: `rejectedLines/${index}`, ...inWords(`${lineName(known.get(id)!)} is named twice.`, `${lineNameIt(known.get(id)!)}: indicato due volte.`) })
       rejected.add(id)
     })
   } else {
@@ -353,7 +355,7 @@ export function receiptDecision(draft: DecisionDraft & { readonly rejectedLines?
     const shape = decisionShape(draft, String(lot))
     if (shape === 'WHOLE_REJECTED') rejected = new Set(lines.map((line) => line.id))
     else if (!(draft.accepted.trim() !== '' && new Dec(draft.accepted.trim()).equals(all.accepted))) {
-      problems.push({ path: 'rejectedLines', message: 'Name the bundles (receipt lines) you reject: the quantities follow from them.' })
+      problems.push({ path: 'rejectedLines', ...inWords('Name the bundles (receipt lines) you reject: the quantities follow from them.', 'Indica i fasci (le righe del ricevimento) che respingi: le quantità vengono da lì.') })
     }
   }
   if (problems.length > 0) return { rejected, problems }
@@ -361,9 +363,10 @@ export function receiptDecision(draft: DecisionDraft & { readonly rejectedLines?
   const given = { accepted: draft.accepted.trim(), rejected: draft.rejected.trim() }
   if (!(/^\d+(\.0+)?$/.test(given.accepted) && new Dec(given.accepted).equals(split.accepted) && /^\d+(\.0+)?$/.test(given.rejected) && new Dec(given.rejected).equals(split.rejected))) {
     const named = lines.filter((line) => rejected.has(line.id)).map(lineName)
+    const namedIt = lines.filter((line) => rejected.has(line.id)).map((line) => lineNameIt(line).replace(/^(Il|La) /, (word) => word.toLowerCase()))
     problems.push({
       path: 'accepted',
-      message: `${named.length === 0 ? 'With no bundle rejected' : `Rejecting ${named.join(', ')}`}, ${split.accepted} ${split.accepted === 1 ? 'piece is' : 'pieces are'} accepted and ${split.rejected} rejected (every defective piece is rejected).`,
+      ...inWords(`${named.length === 0 ? 'With no bundle rejected' : `Rejecting ${named.join(', ')}`}, ${split.accepted} ${split.accepted === 1 ? 'piece is' : 'pieces are'} accepted and ${split.rejected} rejected (every defective piece is rejected).`, `${named.length === 0 ? 'Senza nessun fascio respinto' : `Se respingi ${namedIt.join(', ')}`}, i pezzi accettati sono ${split.accepted} e quelli respinti ${split.rejected} (ogni pezzo con un difetto è respinto).`),
     })
   }
   return { rejected, problems }
@@ -390,7 +393,7 @@ export function receiptNextWords(split: { readonly accepted: number; readonly re
 }
 
 /** A note on an inspection is short. */
-export const noteProblem = (note: string | null | undefined): Issue | null => ((note ?? '').length > INCOMING_LIMITS.note ? { path: 'note', message: `At most ${INCOMING_LIMITS.note} characters.` } : null)
+export const noteProblem = (note: string | null | undefined): Issue | null => ((note ?? '').length > INCOMING_LIMITS.note ? { path: 'note', ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) } : null)
 
 /**
  * B-W2b-213 (IncomingInspection.inspectedCount): the units of the sample of a counted lot inspected so far (the AqlCounter
@@ -398,6 +401,6 @@ export const noteProblem = (note: string | null | undefined): Issue | null => ((
  */
 export function inspectedProblem(inspected: number | undefined, sampleSize: number): Issue | null {
   if (inspected === undefined) return null
-  if (!(Number.isInteger(inspected) && inspected >= 0 && inspected <= sampleSize)) return { path: 'inspected', message: `Units of the sample inspected: a whole number from 0 to ${sampleSize}.` }
+  if (!(Number.isInteger(inspected) && inspected >= 0 && inspected <= sampleSize)) return { path: 'inspected', ...inWords(`Units of the sample inspected: a whole number from 0 to ${sampleSize}.`, `Pezzi del campione ispezionati: un numero intero da 0 a ${sampleSize}.`) }
   return null
 }
