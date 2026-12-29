@@ -45,6 +45,8 @@ import { inPersonsWindow, personsWindow, type QueuedWrite } from './person-windo
 import { placeMoved } from './yes-shown.js'
 import { CARD_GONE, noteWritten, stillInHand } from './yes-taken.js'
 import { finalNo } from './low-bid-memory.js'
+import { normalBidCents } from './normal-bid.js'
+import { STOP_ABOVE, keptOf, settleStart, startColumns, startUnderStop, type Start } from './start-under-stop.js'
 import { stopWords } from './press-record.js'
 import type { StopWindow } from './stop-window.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
@@ -381,8 +383,8 @@ export interface NewAdGroup {
   sdBidOptimization?: 'clicks' | 'conversions' | 'reach'
   sdCreativeType?: 'IMAGE' | 'VIDEO'
 }
-export async function createAdGroupLocal(input: NewAdGroup): Promise<{ id: string | null; externalAdGroupId: string | null; /** W2-A — why it did not reach Amazon (every caller; a launch lists it). */ notSent?: NotSent | null } & PersonAddResult> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: input.campaignId }, select: { externalCampaignId: true, marketplace: true, adProduct: true, type: true, costType: true } })
+export async function createAdGroupLocal(input: NewAdGroup): Promise<{ id: string | null; externalAdGroupId: string | null; /** W2-A — why it did not reach Amazon (every caller; a launch lists it). */ notSent?: NotSent | null; keptForAfterStop?: KeptForAfterStop } & PersonAddResult> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: input.campaignId }, select: { externalCampaignId: true, marketplace: true, adProduct: true, type: true, costType: true, targetingType: true, ...STOP_ABOVE } })
   if (!campaign) throw new Error('campaign not found')
   // SD-P1 — the name as Amazon takes it: an em dash refused this SD ad group on 2026-10-20 ("Adgroup name invalid characters").
   const name = amazonSafeName(input.name)
@@ -402,6 +404,8 @@ export async function createAdGroupLocal(input: NewAdGroup): Promise<{ id: strin
   // CM-8 — why nothing reached Amazon, for a person's add (W2-A: and for a launch).
   let notSent: NotSent | null = null
   let pastNote: AdWriteEvidence | null = null // 3A
+  // Not in an automatic campaign: Amazon makes four groups of its own with the bid of the ad group, and nothing here would remember theirs.
+  const own = Math.round(input.defaultBidEur * 100), start: Start = isSb || campaign.targetingType === 'AUTO' ? { cents: own, keeps: null, stopped: false } : await startUnderStop(input.campaignId, campaign, null, own), startEur = start.keeps != null ? start.cents / 100 : input.defaultBidEur
   if (campaign.externalCampaignId && campaign.marketplace) {
     const ctx = await resolveCtx(campaign.marketplace)
     if (ctx) {
@@ -413,11 +417,11 @@ export async function createAdGroupLocal(input: NewAdGroup): Promise<{ id: strin
           const r = isSd
             // SD-P1 — no tactic on an SD ad group (it is the campaign's); how the campaign pays picks its bidOptimization.
             // P2a — unless the caller names one (and its creative type).
-            ? await createSdAdGroup(ctx, { externalCampaignId: campaign.externalCampaignId, name, defaultBid: input.defaultBidEur, state, costType: campaign.costType === 'vcpm' ? 'vcpm' : 'cpc', bidOptimization: input.sdBidOptimization, creativeType: input.sdCreativeType })
+            ? await createSdAdGroup(ctx, { externalCampaignId: campaign.externalCampaignId, name, defaultBid: startEur, state, costType: campaign.costType === 'vcpm' ? 'vcpm' : 'cpc', bidOptimization: input.sdBidOptimization, creativeType: input.sdCreativeType })
             // SB ad groups take no bid at all — see CreateSbAdGroupInput.
             : isSb
               ? await createSbAdGroup(ctx, { externalCampaignId: campaign.externalCampaignId, name, state })
-              : await createAdGroup(ctx, { externalCampaignId: campaign.externalCampaignId, name, defaultBid: input.defaultBidEur, state })
+              : await createAdGroup(ctx, { externalCampaignId: campaign.externalCampaignId, name, defaultBid: startEur, state })
           externalId = r.externalId
           if (!externalId) notSent = { outcome: 'failed', reason: r.error ?? CREATE_NO_ID }
         } catch (e) {
@@ -432,13 +436,17 @@ export async function createAdGroupLocal(input: NewAdGroup): Promise<{ id: strin
     logger.warn('[CM-8] ad group not created — nothing written', { campaignId: input.campaignId, outcome: notSent.outcome, reason: notSent.reason })
     return { id: null, externalAdGroupId: null, ...personAdd(notSent.outcome, notSent.reason, notSent.limits) }
   }
-  const ag = await prisma.adGroup.create({ data: { campaignId: input.campaignId, name, defaultBidCents: Math.round(input.defaultBidEur * 100), status: 'ENABLED', externalAdGroupId: externalId, ...(isSd && input.sdCreativeType ? { creativeType: input.sdCreativeType } : {}) } })
-  await audit('create_ad_group', 'AD_GROUP', ag.id, { name, externalId }, input.userId, {}, 'SUCCESS', pastNote, input.changeSetId)
+  const ag = await prisma.adGroup.create({ data: { campaignId: input.campaignId, name, defaultBidCents: start.cents, ...startColumns(start), status: 'ENABLED', externalAdGroupId: externalId, ...(isSd && input.sdCreativeType ? { creativeType: input.sdCreativeType } : {}) } })
+  await audit('create_ad_group', 'AD_GROUP', ag.id, { name, externalId, ...(start.keeps != null ? { bidCents: start.keeps, startsAtCents: start.cents } : {}) }, input.userId, {}, 'SUCCESS', pastNote, input.changeSetId)
+  if (!isSb && campaign.targetingType !== 'AUTO') await settleStart('AD_GROUP', ag.id, input.campaignId, start)
   return {
-    id: ag.id, externalAdGroupId: externalId, notSent,
+    id: ag.id, externalAdGroupId: externalId, notSent, ...keptOf(start),
     ...(input.requireAmazon ? personAdd(externalId ? 'created' : 'local', externalId ? null : NOT_ON_AMAZON_YET) : {}),
   }
 }
+
+/** What a keyword or a target must know of its campaign: Amazon's id, the kind (its lowest bid), and the stop on it (start-under-stop.ts). */
+const CREATE_CAMPAIGN = { externalCampaignId: true, marketplace: true, adProduct: true, type: true, costType: true, ...STOP_ABOVE } as const
 
 export interface NewKeyword {
   adGroupId: string; keywordText: string; matchType: 'EXACT' | 'PHRASE' | 'BROAD'; bidEur: number; userId?: string
@@ -467,7 +475,9 @@ export interface NewKeyword {
  * pre-HP1 caller reads only `id`/`externalTargetId` and is unchanged. `promote_to_exact` reads
  * them to report a local-only create as the failure it is (the 209-of-218 mechanism).
  */
-type KeywordCreateResult = { id: string | null; externalTargetId: string | null; existed?: boolean; denied?: { deniedAt: string; reason: string }; pushError?: string } & PersonAddResult
+/** It is made while a stop holds it: it starts at `nowCents`, and `bidCents` goes out when the stop ends (start-under-stop.ts). */
+type KeptForAfterStop = { bidCents: number; nowCents: number }
+type KeywordCreateResult = { id: string | null; externalTargetId: string | null; keptForAfterStop?: KeptForAfterStop; existed?: boolean; denied?: { deniedAt: string; reason: string }; pushError?: string } & PersonAddResult
 export async function createKeywordLocal(input: NewKeyword): Promise<KeywordCreateResult> {
   // CM-33 — the dedupe below and the create are one step: a second add of the same keyword waits for the first, then
   // finds its row ("already there") instead of sending it to Amazon twice.
@@ -477,7 +487,7 @@ export async function createKeywordLocal(input: NewKeyword): Promise<KeywordCrea
   }))
 }
 async function createKeywordOnce(input: NewKeyword): Promise<KeywordCreateResult> {
-  const ag = await prisma.adGroup.findUnique({ where: { id: input.adGroupId }, select: { externalAdGroupId: true, campaignId: true, campaign: { select: { externalCampaignId: true, marketplace: true, adProduct: true, type: true } } } })
+  const ag = await prisma.adGroup.findUnique({ where: { id: input.adGroupId }, select: { externalAdGroupId: true, campaignId: true, ...STOP_ABOVE, campaign: { select: CREATE_CAMPAIGN } } })
   if (!ag) throw new Error('ad group not found')
   /**
    * ACR Stage 5 — the FIFTH place `/sp/*` was hardcoded.
@@ -503,13 +513,13 @@ async function createKeywordOnce(input: NewKeyword): Promise<KeywordCreateResult
   if (existing) {
     if (existing.externalTargetId) return { id: existing.id, externalTargetId: existing.externalTargetId, existed: true, ...personAdd('already_existed') }
     if (!ag.externalAdGroupId || !ag.campaign?.externalCampaignId) return { id: existing.id, externalTargetId: null, existed: true, ...personAdd('local', NOT_ON_AMAZON_YET) }
-    // CM-8 — Nexus holds it but Amazon never took it: send that row now (with the bid asked for), never "added".
-    await prisma.adTarget.update({ where: { id: existing.id }, data: { bidCents: Math.round(input.bidEur * 100), status: 'ENABLED' } })
+    // CM-8 — Nexus holds it but Amazon never took it: send that row now (with the bid asked for; a stop's low one while a stop is on: pushExistingKeyword), never "added".
+    await prisma.adTarget.update({ where: { id: existing.id }, data: { bidCents: Math.round(input.bidEur * 100), suppressedFromBidCents: null, status: 'ENABLED' } })
     const pushed = await pushExistingKeyword({ adTargetId: existing.id, userId: input.userId, evidence: input.evidence, manual: input.manual, creationFlow: input.creationFlow, confirmOwnLimits: input.confirmOwnLimits, changeSetId: input.changeSetId })
     // 3A — past his own limits: waits for his "Send anyway".
     const waits = pushed.refusal?.deniedAt === 'needs_confirmation'
     return {
-      id: existing.id, externalTargetId: pushed.externalTargetId, existed: true,
+      id: existing.id, externalTargetId: pushed.externalTargetId, existed: true, ...(pushed.keptForAfterStop ? { keptForAfterStop: pushed.keptForAfterStop } : {}),
       ...(pushed.ok ? personAdd('created') : personAdd(waits ? 'needs_confirmation' : pushed.outcome === 'refused' ? 'refused' : 'failed', pushed.refusal?.reason ?? pushed.error ?? null, pushed.refusal?.limits)),
     }
   }
@@ -517,6 +527,7 @@ async function createKeywordOnce(input: NewKeyword): Promise<KeywordCreateResult
   let denied: { deniedAt: string; reason: string; /** 3A */ limits?: OwnLimit[] } | undefined
   let pushError: string | undefined
   let pastNote: AdWriteEvidence | null = null // 3A
+  const start = await startUnderStop(ag.campaignId, ag.campaign, ag, Math.round(input.bidEur * 100))
   if (ag.externalAdGroupId && ag.campaign?.externalCampaignId && ag.campaign.marketplace) {
     const ctx = await resolveCtx(ag.campaign.marketplace)
     if (ctx) {
@@ -524,7 +535,7 @@ async function createKeywordOnce(input: NewKeyword): Promise<KeywordCreateResult
       const gate = await checkAdsWriteGate({ marketplace: ag.campaign.marketplace, payloadValueCents: bidCents, manual: isPersonCreate(input.manual, input.userId), ...addGateScope({ id: ag.campaignId, ...ag.campaign }, input, { field: 'bid', cents: bidCents }, 'keywords') })
       pastNote = sentPastEvidence(gate, input.userId)
       if (gate.allowed) {
-        const args = { externalCampaignId: ag.campaign.externalCampaignId, externalAdGroupId: ag.externalAdGroupId, keywordText: input.keywordText, matchType: input.matchType, bid: input.bidEur, state: 'enabled' as const }
+        const args = { externalCampaignId: ag.campaign.externalCampaignId, externalAdGroupId: ag.externalAdGroupId, keywordText: input.keywordText, matchType: input.matchType, bid: start.keeps != null ? start.cents / 100 : input.bidEur, state: 'enabled' as const }
         // HP1 — a throw used to abort the whole call with the local row unwritten and the reason
         // lost; the mirror is still written below and the caller gets the error to report.
         try {
@@ -549,7 +560,7 @@ async function createKeywordOnce(input: NewKeyword): Promise<KeywordCreateResult
     logger.warn('[CM-8] keyword not created — nothing written', { adGroupId: input.adGroupId, deniedAt: denied?.deniedAt ?? null, reason: denied?.reason ?? pushError })
     return { id: null, externalTargetId: null, denied, pushError, ...personAdd(denied ? (denied.deniedAt === 'needs_confirmation' ? 'needs_confirmation' : 'refused') : 'failed', denied?.reason ?? pushError ?? CREATE_NO_ID, denied?.limits) }
   }
-  const t = await prisma.adTarget.create({ data: { adGroupId: input.adGroupId, kind: 'KEYWORD', expressionType: input.matchType, expressionValue: input.keywordText, bidCents: Math.round(input.bidEur * 100), status: 'ENABLED', externalTargetId: externalId } })
+  const t = await prisma.adTarget.create({ data: { adGroupId: input.adGroupId, kind: 'KEYWORD', expressionType: input.matchType, expressionValue: input.keywordText, bidCents: start.cents, ...startColumns(start), status: 'ENABLED', externalTargetId: externalId } })
   // 🔴 `reachedAmazon` is `externalId != null`, and the payload says so explicitly rather than
   // leaving a reader to infer it from a null. 209 of the engine's 218 graduations reported success
   // and do not exist at Amazon; an audit row that does not distinguish the two is how that stayed
@@ -560,10 +571,11 @@ async function createKeywordOnce(input: NewKeyword): Promise<KeywordCreateResult
     // keyword was harvested AT was recoverable only from AD_BID_UPDATE's payloadBefore. HV.5's
     // cohort needs the opening bid to answer "did it pay", and it must not be reconstructed from
     // whatever `ad-rank-defend` last moved it to.
-    { keywordText: input.keywordText, matchType: input.matchType, externalId, reachedAmazon: externalId != null, bidCents: Math.round(input.bidEur * 100) },
+    { keywordText: input.keywordText, matchType: input.matchType, externalId, reachedAmazon: externalId != null, bidCents: Math.round(input.bidEur * 100), ...(start.keeps != null ? { startsAtCents: start.cents } : {}) },
     input.userId, {}, 'SUCCESS', pastNote ? { ...(input.evidence ?? {}), ...pastNote } : (input.evidence ?? null), input.changeSetId)
+  await settleStart('AD_TARGET', t.id, ag.campaignId, start)
   return {
-    id: t.id, externalTargetId: externalId, denied, pushError,
+    id: t.id, externalTargetId: externalId, denied, pushError, ...keptOf(start),
     ...(input.requireAmazon ? personAdd(externalId ? 'created' : 'local', externalId ? null : NOT_ON_AMAZON_YET) : {}),
   }
 }
@@ -586,13 +598,13 @@ async function createKeywordOnce(input: NewKeyword): Promise<KeywordCreateResult
  */
 export async function pushExistingKeyword(input: { adTargetId: string; userId?: string; evidence?: AdWriteEvidence | null; /** 1e — a person's own add (isPersonCreate). */ manual?: boolean; /** CM-20 — see addGateScope. */ creationFlow?: boolean; /** 3A — see addGateScope. */ confirmOwnLimits?: boolean; /** PB-5 — see NewKeyword.changeSetId. */ changeSetId?: string | null }): Promise<{
   ok: boolean; externalTargetId: string | null; outcome: 'acted' | 'refused' | 'failed'
-  refusal?: { deniedAt: string; reason: string; /** 3A — with `needs_confirmation`. */ limits?: OwnLimit[] }; error?: string
+  refusal?: { deniedAt: string; reason: string; /** 3A — with `needs_confirmation`. */ limits?: OwnLimit[] }; error?: string; keptForAfterStop?: KeptForAfterStop
 }> {
   const t = await prisma.adTarget.findUnique({
     where: { id: input.adTargetId },
     select: {
-      id: true, kind: true, isNegative: true, expressionType: true, expressionValue: true, bidCents: true, externalTargetId: true,
-      adGroup: { select: { externalAdGroupId: true, campaignId: true, campaign: { select: { externalCampaignId: true, marketplace: true, adProduct: true, type: true } } } },
+      id: true, kind: true, isNegative: true, expressionType: true, expressionValue: true, bidCents: true, suppressedFromBidCents: true, baseBidFromCents: true, externalTargetId: true,
+      adGroup: { select: { externalAdGroupId: true, campaignId: true, ...STOP_ABOVE, campaign: { select: CREATE_CAMPAIGN } } },
     },
   })
   if (!t) return { ok: false, externalTargetId: null, outcome: 'failed', error: 'that keyword does not exist' }
@@ -633,7 +645,9 @@ export async function pushExistingKeyword(input: { adTargetId: string; userId?: 
   }
   const ctx = await resolveCtx(ag.campaign.marketplace)
   if (!ctx) return { ok: false, externalTargetId: null, outcome: 'refused', refusal: { deniedAt: 'connection', reason: `No active Amazon Ads connection for ${ag.campaign.marketplace}.` } }
-  const gate = await checkAdsWriteGate({ marketplace: ag.campaign.marketplace, payloadValueCents: t.bidCents, manual: isPersonCreate(input.manual, input.userId), ...addGateScope({ id: ag.campaignId, ...ag.campaign }, input, { field: 'bid', cents: t.bidCents }, 'keywords') })
+  // Its normal bid is asked about, and it starts at the stop's low one while a stop holds it.
+  const want = normalBidCents(t), start = await startUnderStop(ag.campaignId, ag.campaign, ag, want)
+  const gate = await checkAdsWriteGate({ marketplace: ag.campaign.marketplace, payloadValueCents: want, manual: isPersonCreate(input.manual, input.userId), ...addGateScope({ id: ag.campaignId, ...ag.campaign }, input, { field: 'bid', cents: want }, 'keywords') })
   if (!gate.allowed) {
     // 🔴 `apps/api`'s tsconfig is NOT strict, so `if (!gate.allowed)` does not narrow the
     // discriminated union the way it would in `apps/web`. `Extract` names the exact variant
@@ -644,7 +658,7 @@ export async function pushExistingKeyword(input: { adTargetId: string; userId?: 
   }
 
   try {
-    const args = { externalCampaignId: ag.campaign.externalCampaignId, externalAdGroupId: ag.externalAdGroupId, keywordText: t.expressionValue, matchType: t.expressionType as 'EXACT' | 'PHRASE' | 'BROAD', bid: t.bidCents / 100, state: 'enabled' as const }
+    const args = { externalCampaignId: ag.campaign.externalCampaignId, externalAdGroupId: ag.externalAdGroupId, keywordText: t.expressionValue, matchType: t.expressionType as 'EXACT' | 'PHRASE' | 'BROAD', bid: start.cents / 100, state: 'enabled' as const }
     const r = ag.campaign.adProduct === 'SPONSORED_BRANDS' ? await createSbKeyword(ctx, args) : await createKeyword(ctx, args)
     /**
      * 🔴 HV.9a/HV.9b — AMAZON CAN CREATE THE KEYWORD AND RETURN NO ID.
@@ -686,10 +700,11 @@ export async function pushExistingKeyword(input: { adTargetId: string; userId?: 
       }
     }
     const r2 = { externalId }
-    await prisma.adTarget.update({ where: { id: t.id }, data: { externalTargetId: r2.externalId, lastSyncedAt: new Date(), lastSyncStatus: 'SUCCESS', lastSyncError: null } })
+    await prisma.adTarget.update({ where: { id: t.id }, data: { externalTargetId: r2.externalId, bidCents: start.cents, suppressedFromBidCents: start.keeps, lastSyncedAt: new Date(), lastSyncStatus: 'SUCCESS', lastSyncError: null } })
     const pastNote = sentPastEvidence(gate, input.userId) // 3A
-    await audit('push_keyword', 'AD_TARGET', t.id, { keywordText: t.expressionValue, matchType: t.expressionType, externalId: r2.externalId, reachedAmazon: true, bidCents: t.bidCents, recoveredByReadBack: !r.externalId }, input.userId, {}, 'SUCCESS', pastNote ? { ...(input.evidence ?? {}), ...pastNote } : (input.evidence ?? null), input.changeSetId)
-    return { ok: true, externalTargetId: r2.externalId, outcome: 'acted' }
+    await audit('push_keyword', 'AD_TARGET', t.id, { keywordText: t.expressionValue, matchType: t.expressionType, externalId: r2.externalId, reachedAmazon: true, bidCents: want, ...(start.keeps != null ? { startsAtCents: start.cents } : {}), recoveredByReadBack: !r.externalId }, input.userId, {}, 'SUCCESS', pastNote ? { ...(input.evidence ?? {}), ...pastNote } : (input.evidence ?? null), input.changeSetId)
+    await settleStart('AD_TARGET', t.id, ag.campaignId, start)
+    return { ok: true, externalTargetId: r2.externalId, outcome: 'acted', ...keptOf(start) }
   } catch (e) {
     return { ok: false, externalTargetId: null, outcome: 'failed', error: (e as Error).message }
   }
@@ -1355,7 +1370,7 @@ export interface NewTarget {
   /** PB-5 — the approval this create runs for: its AdvertisingActionLog row carries it (executionId). Absent: no change set. */
   changeSetId?: string | null
 }
-type TargetCreateResult = { id: string | null; externalTargetId: string | null; mode: string; /** W2-A — why it did not reach Amazon. */ notSent?: NotSent | null } & PersonAddResult
+type TargetCreateResult = { id: string | null; externalTargetId: string | null; mode: string; keptForAfterStop?: KeptForAfterStop; /** W2-A — why it did not reach Amazon. */ notSent?: NotSent | null } & PersonAddResult
 /** CC-31 — why a product, category or audience target is not added to a Sponsored Brands campaign. */
 export const SB_TARGET_REFUSED = 'Nexus cannot add product, category or audience targets to a Sponsored Brands campaign yet: Amazon takes them on its Sponsored Brands targets endpoint, which Nexus does not send to. Nothing was created. Add them in the Amazon Ads console, or add keywords instead.'
 export async function createTargetLocal(input: NewTarget): Promise<TargetCreateResult> {
@@ -1366,7 +1381,7 @@ export async function createTargetLocal(input: NewTarget): Promise<TargetCreateR
   })
 }
 async function createTargetOnce(input: NewTarget): Promise<TargetCreateResult> {
-  const ag = await prisma.adGroup.findUnique({ where: { id: input.adGroupId }, select: { externalAdGroupId: true, campaignId: true, campaign: { select: { externalCampaignId: true, marketplace: true, adProduct: true, type: true } } } })
+  const ag = await prisma.adGroup.findUnique({ where: { id: input.adGroupId }, select: { externalAdGroupId: true, campaignId: true, ...STOP_ABOVE, campaign: { select: CREATE_CAMPAIGN } } })
   if (!ag) throw new Error('ad group not found')
   // CC-31 — a Sponsored Brands campaign's product / category / audience targets go to Amazon's Sponsored Brands targets
   // endpoint, which Nexus has no path to. This sent them to the Sponsored Products one (`/sp/targets`), which knows
@@ -1410,17 +1425,17 @@ async function createTargetOnce(input: NewTarget): Promise<TargetCreateResult> {
   // CM-8 — why nothing reached Amazon, for a person's add (W2-A: and for a launch).
   let notSent: NotSent | null = null
   let pastNote: AdWriteEvidence | null = null // 3A
+  const bidCents = Math.round(input.bidEur * 100), start = await startUnderStop(ag.campaignId, ag.campaign, ag, bidCents), startEur = start.keeps != null ? start.cents / 100 : input.bidEur
   if (!input.skipAmazon && ag.externalAdGroupId && ag.campaign?.externalCampaignId && ag.campaign.marketplace) {
     const ctx = await resolveCtx(ag.campaign.marketplace)
     if (ctx) {
-      const bidCents = Math.round(input.bidEur * 100)
       const gate = await checkAdsWriteGate({ marketplace: ag.campaign.marketplace, payloadValueCents: bidCents, manual: isPersonCreate(input.manual, input.userId), ...addGateScope({ id: ag.campaignId, ...ag.campaign }, input, { field: 'bid', cents: bidCents }, 'keywords') })
       pastNote = sentPastEvidence(gate, input.userId)
       if (gate.allowed) {
         try {
           const r = sdExpression
-            ? await createSdTarget(ctx, { externalCampaignId: ag.campaign.externalCampaignId, externalAdGroupId: ag.externalAdGroupId, expression: sdExpression, bid: input.bidEur, state: input.state ?? 'enabled' })
-            : await createTarget(ctx, { externalCampaignId: ag.campaign.externalCampaignId, externalAdGroupId: ag.externalAdGroupId, expression, expressionType: input.kind === 'AUTO' ? 'AUTO' : 'MANUAL', bid: input.bidEur, state: input.state ?? 'enabled' })
+            ? await createSdTarget(ctx, { externalCampaignId: ag.campaign.externalCampaignId, externalAdGroupId: ag.externalAdGroupId, expression: sdExpression, bid: startEur, state: input.state ?? 'enabled' })
+            : await createTarget(ctx, { externalCampaignId: ag.campaign.externalCampaignId, externalAdGroupId: ag.externalAdGroupId, expression, expressionType: input.kind === 'AUTO' ? 'AUTO' : 'MANUAL', bid: startEur, state: input.state ?? 'enabled' })
           externalId = r.externalId; mode = r.mode
           if (!externalId) notSent = { outcome: 'failed', reason: (r as { error?: string | null }).error ?? CREATE_NO_ID }
         } catch (e) {
@@ -1435,16 +1450,16 @@ async function createTargetOnce(input: NewTarget): Promise<TargetCreateResult> {
     return { id: dupe?.id ?? null, externalTargetId: null, mode, ...personAdd(notSent.outcome, notSent.reason, notSent.limits) }
   }
   if (dupe && !externalId) return { id: dupe.id, externalTargetId: null, mode, ...personAdd('local', NOT_ON_AMAZON_YET) }
-  const bidCents = Math.round(input.bidEur * 100)
   const status = input.state === 'paused' ? 'PAUSED' : 'ENABLED'
   // CM-8 — the row Nexus already held, now on Amazon: it takes Amazon's id (and the bid and state asked for).
   const t = dupe
-    ? await prisma.adTarget.update({ where: { id: dupe.id }, data: { externalTargetId: externalId, bidCents, status, ...(externalId ? { lastSyncedAt: new Date(), lastSyncStatus: 'SUCCESS', lastSyncError: null } : {}) } })
-    : await prisma.adTarget.create({ data: { adGroupId: input.adGroupId, kind: input.kind, expressionType, expressionValue: value, bidCents, status, externalTargetId: externalId } })
-  await audit(dupe ? 'push_target' : 'create_target', 'AD_TARGET', t.id, { kind: input.kind, value, externalId, mode, reachedAmazon: externalId != null }, input.userId, {}, 'SUCCESS', pastNote, input.changeSetId)
+    ? await prisma.adTarget.update({ where: { id: dupe.id }, data: { externalTargetId: externalId, bidCents: start.cents, suppressedFromBidCents: start.keeps, status, ...(externalId ? { lastSyncedAt: new Date(), lastSyncStatus: 'SUCCESS', lastSyncError: null } : {}) } })
+    : await prisma.adTarget.create({ data: { adGroupId: input.adGroupId, kind: input.kind, expressionType, expressionValue: value, bidCents: start.cents, ...startColumns(start), status, externalTargetId: externalId } })
+  await audit(dupe ? 'push_target' : 'create_target', 'AD_TARGET', t.id, { kind: input.kind, value, externalId, mode, reachedAmazon: externalId != null, ...(start.keeps != null ? { bidCents, startsAtCents: start.cents } : {}) }, input.userId, {}, 'SUCCESS', pastNote, input.changeSetId)
+  await settleStart('AD_TARGET', t.id, ag.campaignId, start)
   logger.info('[AX2.1] createTargetLocal', { id: t.id, kind: input.kind, externalId, mode })
   return {
-    id: t.id, externalTargetId: externalId, mode, notSent,
+    id: t.id, externalTargetId: externalId, mode, notSent, ...keptOf(start),
     ...(person ? personAdd(externalId ? 'created' : 'local', externalId ? null : NOT_ON_AMAZON_YET) : {}),
   }
 }

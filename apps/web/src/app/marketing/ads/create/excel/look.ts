@@ -3,12 +3,13 @@
  * go, and what became of them. The server decides what is sent (`bulk/import/:id/apply`); this file only says it. Pure.
  */
 import { normalBackWords } from '../../_shared/normalBack'
+import { startsLowWords } from '../../_shared/startsLow'
 import { plural } from '../../_today/values'
 import { count, money } from '../../campaigns/_manager/format'
 
 // ── what the server says ─────────────────────────────────────────────────────
 
-export interface WireRow { rowIndex: number; entity: string; operation: string; label: string; status: string; diffs: Array<{ field: string; current: string; next: string }>; note?: string }
+export interface WireRow { rowIndex: number; entity: string; operation: string; label: string; status: string; diffs: Array<{ field: string; current: string; next: string }>; note?: string; /** New, where a stop is on: it starts low. */ keptForAfterStop?: { bidCents: number; nowCents: number } }
 export interface WireLook {
   /** Lines that change something and have no hidden column of Nexus: what changed at Amazon since cannot be seen. */
   noBaseline?: number
@@ -75,7 +76,7 @@ export function lineOf(r: WireRow, leaving: ReadonlySet<number>, currency?: stri
   if (r.operation === 'Create') {
     const bid = oneOf(r, 'Bid') || oneOf(r, 'Ad Group Default Bid'), state = oneOf(r, 'State')
     const next = [oneOf(r, 'Match type').replace(/^negative /i, '').replace(/^./, (x) => x.toUpperCase()), bid && valueWords('Bid', bid, currency), state && state.toLowerCase() !== 'enabled' && valueWords('State', state)].filter(Boolean).join(', ') || 'New'
-    return { row: r.rowIndex, name, kind: kindWords(r.entity), changes: [{ field: 'new', words: NEW[r.entity] ?? `New ${r.entity.toLowerCase()}`, now: '–', next, big: false }], goes: skip ? 'skip' : 'goes', flags: skip ? ['skip'] : [], says: skip ? whySkipped(r) : 'New. It goes to Amazon at once' }
+    return { row: r.rowIndex, name, kind: kindWords(r.entity), changes: [{ field: 'new', words: NEW[r.entity] ?? `New ${r.entity.toLowerCase()}`, now: '–', next, big: false }], goes: skip ? 'skip' : 'goes', flags: skip ? ['skip'] : [], says: skip ? whySkipped(r) : r.keptForAfterStop ? `New. ${startsLowWords(r.keptForAfterStop.nowCents, r.keptForAfterStop.bidCents, currency)}` : 'New. It goes to Amazon at once' }
   }
   const changes = r.diffs.map((d): Change => {
     const ratio = BID.has(d.field) ? jump(d.current, d.next) : null, big = isBig(ratio)

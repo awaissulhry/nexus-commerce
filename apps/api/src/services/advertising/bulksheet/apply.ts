@@ -165,7 +165,7 @@ async function createRow(
   const actorId = opts.actor.startsWith('user:') ? opts.actor.slice('user:'.length) : undefined
   // 1e — the create services see only the bare id, so the person test is made here, against the whole actor.
   const manual = isPersonEdit(opts.manual, opts.actor)
-  let created: { id: string; externalId: string | null }
+  let created: { id: string; externalId: string | null; kept?: boolean }
 
   try {
     switch (row.entity) {
@@ -176,7 +176,7 @@ async function createRow(
         if (bid == null) return { outcome: 'FAILED', message: 'Ad Group Default Bid is required to create an ad group', createdId: null }
         const r = await svc.createAdGroupLocal({ campaignId: row.parentId, name, defaultBidEur: bid, userId: actorId, manual, confirmOwnLimits })
         const wait = waits(r); if (wait) return wait
-        created = { id: r.id, externalId: r.externalAdGroupId }
+        created = { id: r.id, externalId: r.externalAdGroupId, kept: !!r.keptForAfterStop }
         break
       }
       case 'Keyword': {
@@ -186,7 +186,7 @@ async function createRow(
         if (bid == null) return { outcome: 'FAILED', message: 'Bid is required to create a keyword', createdId: null }
         const r = await svc.createKeywordLocal({ adGroupId: row.parentId, keywordText: kw, matchType: mt, bidEur: bid, userId: actorId, manual, confirmOwnLimits })
         const wait = waits(r); if (wait) return wait
-        created = { id: r.id, externalId: r.externalTargetId }
+        created = { id: r.id, externalId: r.externalTargetId, kept: !!r.keptForAfterStop }
         break
       }
       case 'Negative keyword': {
@@ -221,7 +221,7 @@ async function createRow(
         if (bid == null) return { outcome: 'FAILED', message: 'Bid is required to create a product target', createdId: null }
         const r = await svc.createTargetLocal({ adGroupId: row.parentId, kind: 'PRODUCT', value: expr, bidEur: bid, userId: actorId, manual, confirmOwnLimits })
         const wait = waits(r); if (wait) return wait
-        created = { id: r.id, externalId: r.externalTargetId }
+        created = { id: r.id, externalId: r.externalTargetId, kept: !!r.keptForAfterStop }
         break
       }
       case 'Negative product targeting': {
@@ -278,7 +278,7 @@ async function createRow(
   return {
     outcome: 'APPLIED',
     message: created.externalId
-      ? `Created on Amazon (${created.externalId})${stateNote}`
+      ? `Created on Amazon (${created.externalId})${stateNote}${created.kept ? '. A stop is on: it starts at the low bid of the stop, and its own bid comes when the stop ends' : ''}`
       : `Created locally${stateNote} — not yet on Amazon (the write gate declined, or the parent has never synced)`,
     createdId: created.id,
   }
