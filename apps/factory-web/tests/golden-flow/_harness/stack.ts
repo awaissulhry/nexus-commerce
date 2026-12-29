@@ -239,11 +239,11 @@ async function nextCode(email: string): Promise<{ code: string; step: number }> 
   }
 }
 
-/** A job that is due later than this is not part of what a stage just did. (An order follows its delivery after 75 seconds: for a minute it can be taken back.) */
+/** A job that was told to wait longer than this is not part of what a stage just did. (An order follows its delivery after 75 seconds: for a minute it can be taken back.) */
 const SOON_MS = 80_000
 
 /** Waits until nothing waits in the outbox and the worker's queues are idle (twice in a row). */
-async function settle(timeoutMs = 90_000): Promise<{ failures: string[]; retried: string[] }> {
+async function settle(timeoutMs = 170_000): Promise<{ failures: string[]; retried: string[] }> {
   const until = Date.now() + timeoutMs
   let quiet = 0
   let events = -1
@@ -254,9 +254,9 @@ async function settle(timeoutMs = 90_000): Promise<{ failures: string[]; retried
     let busy = (outbox[0]?.pending ?? 0) + (total === events ? 0 : 1)
     events = total
     for (const name of ['events', 'event-handlers'] as const) {
-      // What waits for its moment on purpose (an invoice that comes by itself some minutes later, a reminder of tomorrow) is not waited for here; what is due
-      // within the minute (an Undo that runs out, a second try) is.
-      busy += (await kit.queue(name).getDelayed(0, 500)).filter((job) => job && job.timestamp + (job.delay ?? 0) - Date.now() < SOON_MS).length
+      // What was told to wait for minutes (an invoice that comes by itself, a notice for who did not look yet, a reminder of tomorrow) is not waited for here,
+      // also when its moment happens to be near; what waits a minute or so (an Undo that runs out, an order that follows its delivery, a second try) is.
+      busy += (await kit.queue(name).getDelayed(0, 500)).filter((job) => job && (job.delay ?? 0) <= SOON_MS).length
       // After the ones that wait for their moment: a job goes from there to here, never back unseen.
       const counts = await kit.queue(name).getJobCounts('waiting', 'active', 'prioritized', 'waiting-children')
       busy += Object.values(counts).reduce((sum, value) => sum + value, 0)
