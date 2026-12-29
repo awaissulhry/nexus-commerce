@@ -1,11 +1,12 @@
-import { ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { dayWords } from '@nexus/factory-domain/accounting/periods'
+import { dayWords, PERIOD_LOCK_OVERRIDE_REASON } from '@nexus/factory-domain/accounting/periods'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import type { FileState, StaysOut } from '@nexus/factory-domain/payables/from-file/rules'
+import { asHere, saysOther, type SaysOther } from '@nexus/factory-domain/payables/from-file/same'
 import { sameTaxId, type ReceivedDocument, type ReceivedParty } from '@nexus/factory-domain/payables/fatturapa'
 import { PAYABLES_MANAGE } from '@nexus/factory-domain/payables/permissions'
 import { PAYABLES_LIMITS } from '@nexus/factory-domain/payables/rules'
@@ -15,11 +16,12 @@ import { serverClock } from '../../../core/time'
 import { companyDay } from '../../../core/zones'
 import { whoMay } from '../../../platform/auth/roles/who'
 import { recordGeneratedFile } from '../../../platform/files/files'
-import { honourPeriodLocks, PeriodLockedError, SoftLockedError } from '../../accounting/period-guard'
+import { honourPeriodLocks, PeriodLockedError, periodLockPreview, SoftLockedError } from '../../accounting/period-guard'
 import { voidInvoice } from '../invoices'
 import { candidatesOf, preparePdf, prepareSigned, prepareXml, supplierOfXml, writeBody } from '../sdi'
-import { asSystem, dayDate, officeInvoice, officeOf, RECORD, type Reader } from '../store'
+import { asSystem, officeInvoice, officeOf, RECORD, type Reader } from '../store'
 import { senderAsSupplier, senderKnown } from '../to-pay/new-suppliers'
+import { liveOf } from './beside'
 import { filesRead, type FileRead, type FileSent } from './files'
 
 /**
@@ -65,8 +67,11 @@ function rightsAt(caller: CommandCaller, companyId: string): Rights {
 }
 
 const taxOf = (sender: ReceivedParty): string => (sender.vatNumber ?? sender.fiscalCode ?? sender.name ?? '').toUpperCase()
-const alive = (db: Reader, companyId: string, partyId: string, document: ReceivedDocument) =>
-  db.supplierInvoice.findFirst({ where: { companyId, partyId, number: document.number, issueDate: dayDate(document.issueDate), status: { not: 'VOIDED' } }, select: { id: true } })
+/** The invoice with this number and day that is here, and whether it says the same (null) or what else. */
+async function standing(db: Reader, companyId: string, partyId: string, document: ReceivedDocument): Promise<{ readonly id: string; readonly other: SaysOther | null } | null> {
+  const here = await liveOf(db, companyId, partyId, document)
+  return here ? { id: here.id, other: saysOther({ ...here, fromXml: here.xmlFileId !== null || here.source === 'SDI' }, document) } : null
+}
 
 /** What is not right with one of its documents, whoever sent it. */
 function documentProblem(documents: readonly ReceivedDocument[], today: string): StaysOut | null {
@@ -103,8 +108,8 @@ async function looksAt(caller: CommandCaller, input: Asked): Promise<{ looks: Lo
       return rights.addsSuppliers ? { party: null, known: known ? { id: known.id, name: known.name } : null, why: null, who: null } : no('NEW_NOT_YOU')
     })
   }
-  /** The same invoice in two files of one press: the first one comes in. */
-  const taken = new Set<string>()
+  /** The same invoice in two files of one press: the first one comes in; one of the same number that says something else stays out. */
+  const taken = new Map<string, ReceivedDocument>()
   const looks: Look[] = []
   for (const file of files) {
     const documents = (file.read?.documents ?? []).map((document) => ({ document, id: null as string | null }))
@@ -130,12 +135,20 @@ async function looksAt(caller: CommandCaller, input: Asked): Promise<{ looks: Lo
         continue
       }
       let open = 0
+      let other: SaysOther | null = null
+      const markOf = (document: ReceivedDocument): string => `${tax}|${document.number}|${document.issueDate}`
       for (const entry of documents) {
-        const mark = `${tax}|${entry.document.number}|${entry.document.issueDate}`
-        entry.id = who.party ? ((await caller.withClient((db) => alive(db, input.companyId, who.party!.id, entry.document)))?.id ?? null) : null
-        if (entry.id === null && !taken.has(mark)) open++
-        taken.add(mark)
+        const here = who.party ? await caller.withClient((db) => standing(db, input.companyId, who.party!.id, entry.document)) : null
+        const before = taken.get(markOf(entry.document))
+        entry.id = here?.id ?? null
+        other ??= here ? here.other : before ? saysOther(asHere(before), entry.document) : null
+        if (!here && !before) open++
       }
+      if (other) {
+        looks.push({ ...no(other), party: who.party })
+        continue
+      }
+      for (const { document } of documents) if (!taken.has(markOf(document))) taken.set(markOf(document), document)
       looks.push({ file, state: open === 0 ? 'HERE' : who.party ? 'READY' : 'NEW', why: null, who: null, party: who.party, known: who.known, documents })
     }
   }
@@ -189,6 +202,12 @@ export async function takeFiles(caller: CommandCaller, input: TakeInput, idempot
       continue
     }
     const sender = look.file.read!.supplier
+    // A month that is closed is said before a new supplier is added: who then leaves the window leaves nobody behind.
+    const closed = look.party === null ? await monthClosed(caller, input, look, day) : null
+    if (closed) {
+      out.push({ ...look, state: 'NO', why: closed, who: sender.name })
+      continue
+    }
     try {
       let party = look.party ?? added.get(taxOf(sender)) ?? null
       if (!party) {
@@ -204,7 +223,10 @@ export async function takeFiles(caller: CommandCaller, input: TakeInput, idempot
     } catch (error) {
       // Another door brought the same number in this very moment (somebody typed it, the tax office handed it over): it is here.
       if ((error as { code?: unknown } | null)?.code === 'P2002') {
-        out.push({ ...look, state: 'HERE' })
+        const party = look.party ?? added.get(taxOf(sender))
+        let other: SaysOther | null = null
+        for (const { document } of look.documents) if (party) other ??= (await caller.withClient((db) => standing(db, input.companyId, party.id, document)))?.other ?? null
+        out.push(other ? { ...look, state: 'NO', why: other, who: sender.name } : { ...look, state: 'HERE' })
         continue
       }
       if (!isDomainError(error)) throw error
@@ -213,6 +235,21 @@ export async function takeFiles(caller: CommandCaller, input: TakeInput, idempot
     }
   }
   return answerOf(caller, input.companyId, out, rights)
+}
+
+/** Nobody got it before it was written. */
+const cameOn = (day: string, document: ReceivedDocument): string => (day < document.issueDate ? document.issueDate : day)
+/** Whether the month its invoices would go into is closed: for good, or softly and nobody said why yet. The press itself looks again under its locks. */
+async function monthClosed(caller: CommandCaller, input: TakeInput, look: Look, day: string): Promise<'SOFT_LOCKED' | 'PERIOD_LOCKED' | null> {
+  const reason = input.periodLockOverride?.reason.trim() ?? ''
+  const said = reason.length >= PERIOD_LOCK_OVERRIDE_REASON.min && reason.length <= PERIOD_LOCK_OVERRIDE_REASON.max
+  let soft = false
+  for (const { document } of look.documents) {
+    const lock = await caller.withClient((db) => periodLockPreview(db, { companyId: input.companyId, day: cameOn(day, document), refused: '' }))
+    if (lock?.level === 'HARD') return 'PERIOD_LOCKED'
+    if (lock && !said) soft = true
+  }
+  return soft ? 'SOFT_LOCKED' : null
 }
 
 /** One file, in one command: every invoice in it that is not here yet. */
@@ -237,7 +274,8 @@ async function takeOne(caller: CommandCaller, input: { readonly companyId: strin
     const bodies: typeof open = []
     let here: string | null = null
     for (const body of open) {
-      const found = await alive(tx, companyId, party.id, body.document)
+      const found = await standing(tx, companyId, party.id, body.document)
+      if (found?.other) throw new DomainError('conflict', `Invoice ${body.document.number} is here already and says something else.`, [{ path: `refusal/${found.other}`, message: 'says something else' }])
       if (found) here ??= found.id
       else bodies.push(body)
     }
@@ -245,14 +283,12 @@ async function takeOne(caller: CommandCaller, input: { readonly companyId: strin
       tools.audit({ action: 'payables.fileHere', recordType: RECORD, recordId: here!, companyId, after: { fileName: file.name, changed: false } })
       return []
     }
-    /** Nobody got it before it was written. */
-    const cameOn = (document: ReceivedDocument): string => (input.day < document.issueDate ? document.issueDate : input.day)
-    await honourPeriodLocks(tools, bodies.map(({ invoiceId, document }) => ({ companyId, day: cameOn(document), refused: `supplier invoice ${document.number} received on ${dayWords(cameOn(document))} is not registered`, path: 'body/receivedOn', record: { type: RECORD, id: invoiceId } })), input.lock)
+    await honourPeriodLocks(tools, bodies.map(({ invoiceId, document }) => ({ companyId, day: cameOn(input.day, document), refused: `supplier invoice ${document.number} received on ${dayWords(cameOn(input.day, document))} is not registered`, path: 'body/receivedOn', record: { type: RECORD, id: invoiceId } })), input.lock)
     const xmlFile = await recordGeneratedFile(tools, xml, { details: { file: 'FatturaPA XML from a file', name: file.name, invoices: bodies.length } })
     if (signed) await recordGeneratedFile(tools, signed, { details: { file: 'the signed file as it came', name: file.name } })
     const came: { id: string; number: string; day: string }[] = []
     for (const { invoiceId, document } of bodies) {
-      await writeBody(tools, { companyId, party, came: { fileName: file.name, by }, receivedOn: cameOn(document), xmlFileId: xmlFile.id, candidates: candidates.get(document.currency)! }, { invoiceId, document, pdf: pdfs.get(invoiceId) ?? null, file: null })
+      await writeBody(tools, { companyId, party, came: { fileName: file.name, by }, receivedOn: cameOn(input.day, document), xmlFileId: xmlFile.id, candidates: candidates.get(document.currency)! }, { invoiceId, document, pdf: pdfs.get(invoiceId) ?? null, file: null })
       came.push({ id: invoiceId, number: document.number, day: document.issueDate })
     }
     return came

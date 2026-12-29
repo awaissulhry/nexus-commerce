@@ -18,6 +18,11 @@ import { officeOf } from '../store'
 /** An invoice comes within a year of its goods, or somebody looks for it by hand. */
 const DAYS = 365
 const MOST = 40
+/** What a line of a delivery says of how much came, and of its order. */
+const CAME = {
+  id: true, quantity: true, uom: true, baseQuantity: true, hideCount: true,
+  purchaseOrderLine: { select: { id: true, quantity: true, uom: true, baseQuantity: true, unitPrice: true, noInvoice: true, cancelledAt: true } },
+} as const
 
 /**
  * GET /payables/goods-here?companyId&supplierId (payables.manage over them): the deliveries of this supplier that no invoice bills yet, the newest
@@ -40,8 +45,7 @@ export async function goodsHere(caller: CommandCaller, query: { readonly company
         lines: {
           orderBy: { seq: 'asc' },
           select: {
-            id: true, itemId: true, quantity: true, uom: true, baseQuantity: true, hideCount: true, itemColour: { select: { name: true } },
-            purchaseOrderLine: { select: { id: true, quantity: true, uom: true, baseQuantity: true, unitPrice: true, noInvoice: true, cancelledAt: true } },
+            ...CAME, itemId: true, itemColour: { select: { name: true } },
           },
         },
       },
@@ -52,7 +56,13 @@ export async function goodsHere(caller: CommandCaller, query: { readonly company
     const billed = new Map<string, string>()
     // A line without a quantity bills its order line whole.
     for (const bill of bills) billed.set(bill.purchaseOrderLineId!, bill.quantity === null ? '999999999' : decimalOf(billed.get(bill.purchaseOrderLineId!) ?? '0').plus(bill.quantity.toString()).toFixed(4))
-    const came = receipts.flatMap((receipt) =>
+    // What came before that year took its bills first: without it an old bill would be taken off what came now.
+    const before = orderLineIds.length === 0 ? [] : await db.goodsReceipt.findMany({
+      where: { companyId: query.companyId, supplierId: query.supplierId, status: 'POSTED', receivedAt: { lt: since }, lines: { some: { purchaseOrderLineId: { in: orderLineIds } } } },
+      orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }],
+      select: { lines: { where: { purchaseOrderLineId: { in: orderLineIds } }, orderBy: { seq: 'asc' }, select: CAME } },
+    })
+    const came = [...before, ...receipts].flatMap((receipt) =>
       receipt.lines.flatMap((line) => {
         const ordered = line.purchaseOrderLine
         if (!ordered) return []

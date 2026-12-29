@@ -31,7 +31,7 @@ type Json = Record<string, any>
 const NS = 'from-file'
 const id = (key: string): string => seedUuid(NS, key)
 const A = { tenant: id('tenant'), company: id('company:A'), P1: id('party:P1'), P2: id('party:P2'), sdi: id('integration:account:sdi') }
-const VAT = { company: '00000003038', P2: '00000002022', stranger: '00000004044', fresh: '00000006064', other: '00000007070' } as const
+const VAT = { company: '00000003038', P2: '00000002022', stranger: '00000004044', fresh: '00000006064', other: '00000007070', later: '00000008086', soft: '00000009092' } as const
 const TODAY = businessDate(new Date())
 
 const grant = (permissions: Permission[], parties: Grant['parties'] = 'all'): Grant => ({ permissions, companies: 'all', sites: 'all', parties })
@@ -286,14 +286,92 @@ describe('the way back, and the tax office later', () => {
     expect(await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: [one.id], reason: 'Undone' })).toEqual({ back: 0, stay: ['STAY/1'] })
   })
 
-  it('the tax office hands over later what a file brought first: it is here, so nothing is made twice and nobody has to look at it', async () => {
+  describe('and the tax office’s own copy', () => {
     const fake = new FakeSdi()
-    usePayablesSdi(createPayablesSdi({ gateway: createGateway({ environment: 'test', redis: h.redis, prefix: h.redisPrefix, secrets: h.secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } }), fake }))
-    const xml = xmlOf('LATER/1')
-    await take('owner', [file('later.xml', xml)])
-    fake.deliver({ tenantId: A.tenant, accountId: A.sdi, xml, fileName: 'IT00000002022_LATER.xml' })
-    const got = await call('owner', 'POST', '/payables/sdi/pickup', { companyId: A.company })
-    expect(got).toMatchObject({ recorded: [], waiting: [] })
-    expect(await rowsOf('LATER/1')).toHaveLength(1)
+    beforeAll(() => usePayablesSdi(createPayablesSdi({ gateway: createGateway({ environment: 'test', redis: h.redis, prefix: h.redisPrefix, secrets: h.secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } }), fake })))
+    const deliver = (xml: string, name: string) => fake.deliver({ tenantId: A.tenant, accountId: A.sdi, xml, fileName: `IT00000002022_${name}.xml` })
+    const pickup = () => call('owner', 'POST', '/payables/sdi/pickup', { companyId: A.company })
+    const inbox = async (name: string, session = 'owner') => ((await call(session, 'GET', `/payables/sdi/inbox?companyId=${A.company}&limit=50`)).items as Json[]).find((item) => item.fileName === `IT00000002022_${name}.xml`)
+    const notes = (id: string) => admin(`SELECT "actorId" AS by, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'payables.sdiSame'`, [id])
+
+    it('says the same: nothing is made twice, nobody has to look, and the history says it once', async () => {
+      const xml = xmlOf('LATER/1')
+      const [row] = (await take('owner', [file('later.xml', xml)])).rows
+      deliver(xml, 'LATER')
+      for (let round = 0; round < 3; round += 1) expect(await pickup()).toMatchObject({ recorded: [], waiting: [] })
+      expect(await rowsOf('LATER/1')).toHaveLength(1)
+      expect(await notes(row.invoices[0].id)).toHaveLength(1)
+      expect(await inbox('LATER')).toBeUndefined()
+    })
+
+    it('says another sum: it waits for a person with both sums, it stands on the invoice to pay, and once the wrong one is cancelled the real one comes in', async () => {
+      // Somebody changed the text of the file: a hundred times as much.
+      const [changed] = (await take('owner', [file('changed.xml', xmlOf('ZZ/1', { lines: [{ description: 'Fodera di prova', quantity: '10', unitPrice: '400.00' }] }))])).rows
+      const id = changed.invoices[0].id
+      expect(changed.invoices[0].amount).toBe(488_000)
+      const real = xmlOf('ZZ/1')
+      deliver(real, 'ZZ')
+      const got = await pickup()
+      expect(got.recorded).toEqual([])
+      expect(got.waiting).toHaveLength(1)
+      expect(await inbox('ZZ')).toMatchObject({ problem: 'DUPLICATE_NUMBER', beside: { why: 'OTHER_SUM', invoiceId: id, number: 'ZZ/1', hereAmount: 488_000, nowAmount: 4_880 } })
+      expect(await notes(id)).toEqual([])
+      const row = async (session = 'owner') => ((await call(session, 'GET', `/payables/to-pay?companyId=${A.company}`)).rows as Json[]).find((entry) => entry.id === id)
+      expect((await row())!.taxOffice).toEqual({ why: 'OTHER_SUM', amount: 4_880, currency: 'EUR' })
+      // The sums are for who may see what things cost: neither in the words nor beside them.
+      const blind = [await inbox('ZZ', 'blind'), await row('blind')]
+      expect(blind.map((entry) => entry === undefined)).toEqual([false, false])
+      expect(JSON.stringify(blind)).not.toMatch(/4880|488000|48\.80|"amount"|Amount/)
+      // The real file dropped on the page is no quiet "here already" either.
+      expect(said(await take('owner', [file('real.xml', real)]))).toEqual([['real.xml', 'NO', 'OTHER_SUM']])
+      await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: [id], reason: 'Made up: the file was changed' })
+      expect((await pickup()).recorded).toHaveLength(1)
+      expect((await rowsOf('ZZ/1')).filter((entry) => entry.status !== 'VOIDED')).toMatchObject([{ source: 'SDI', gross: 4_880 }])
+      expect(await inbox('ZZ')).toMatchObject({ status: 'RECORDED', beside: null })
+    })
+
+    it('says another bank account: that too is told, and which one counts', async () => {
+      const real = xmlOf('IB/1', { dueDate: addDays(TODAY, 30) })
+      expect(real).toContain('IT47X9999999999000000000001')
+      const [row] = (await take('owner', [file('iban.xml', real.replaceAll('IT47X9999999999000000000001', 'DE89370400440532013000'))])).rows
+      expect(row.state).toBe('IN')
+      deliver(real, 'IBAN')
+      await pickup()
+      expect(await inbox('IBAN')).toMatchObject({ beside: { why: 'OTHER_ACCOUNT', invoiceId: row.invoices[0].id } })
+    })
+
+    it('waited because nobody knew its sender: once the file brought it with its supplier, nothing waits any more', async () => {
+      const xml = xmlOf('NEW/9', { supplierVat: VAT.later, supplierName: 'Nastri Inventati S.r.l.' })
+      deliver(xml, 'NEW9')
+      await pickup()
+      expect(await inbox('NEW9')).toMatchObject({ status: 'OPEN', problem: 'SUPPLIER_UNKNOWN' })
+      const [row] = (await take('owner', [file('new9.xml', xml)])).rows
+      expect(row.state).toBe('IN')
+      await pickup()
+      expect(await inbox('NEW9')).toMatchObject({ status: 'DISMISSED', dismissed: { by: null } })
+      expect(await notes(row.invoices[0].id)).toHaveLength(1)
+    })
+  })
+
+  it('the same number with another sum stays out: against one that is here, one somebody typed, and another file of the same press', async () => {
+    const more = { lines: [{ description: 'Fodera di prova', quantity: '10', unitPrice: '5.00' }] }
+    await take('owner', [file('a.xml', xmlOf('SUM/1'))])
+    expect(said(await look('owner', [file('b.xml', xmlOf('SUM/1', more))]))).toEqual([['b.xml', 'NO', 'OTHER_SUM']])
+    expect(said(await take('owner', [file('c.xml', xmlOf('SUM/2')), file('d.xml', xmlOf('SUM/2', more))]))).toEqual([['c.xml', 'IN', null], ['d.xml', 'NO', 'OTHER_SUM']])
+    // Two people at the same moment, one of them with the changed file: one comes in, the other is told.
+    const both = await Promise.all([take('owner', [file('e.xml', xmlOf('SUM/3'))]), take('second', [file('f.xml', xmlOf('SUM/3', more))])])
+    expect(both.map((answer) => [answer.rows[0].state, answer.rows[0].why]).sort()).toEqual([['IN', null], ['NO', 'OTHER_SUM']])
+  })
+
+  it('a month that is closed adds no supplier: who leaves the window then leaves nobody behind', async () => {
+    // The month a test above closed softly.
+    const [soft] = await admin<{ day: string }>(`SELECT "periodStart"::text AS day FROM "PeriodLock" WHERE "companyId" = $1 AND level = 'SOFT' AND status = 'LOCKED' LIMIT 1`, [A.company])
+    const day = { receivedOn: soft!.day }
+    const xml = xmlOf('SOFT/9', { supplierVat: VAT.soft, supplierName: 'Bottoni Inventati S.r.l.', date: soft!.day })
+    const suppliers = async () => (await admin(`SELECT count(*)::int AS n FROM "Party" WHERE "legalName" = 'Bottoni Inventati S.r.l.'`))[0]!.n
+    expect(said(await take('owner', [file('s.xml', xml)], day))).toEqual([['s.xml', 'NO', 'SOFT_LOCKED']])
+    expect(await suppliers()).toBe(0)
+    expect(said(await take('owner', [file('s.xml', xml)], { ...day, periodLockOverride: { reason: 'Made up: it came late' } }))).toEqual([['s.xml', 'IN', null]])
+    expect(await suppliers()).toBe(1)
   })
 })

@@ -166,6 +166,15 @@ describe('the goods an invoice may be for', () => {
     expect(await here()).toEqual([])
     await arrives('20')
     expect(await here()).toEqual([expect.objectContaining({ lines: [expect.objectContaining({ quantity: '20.0000', orderLineId: sent.lines[0].id })] })])
+    // The first ten came and were billed more than a year ago: their bill is not taken off what came now.
+    const cameFirst = async (sql: string) => {
+      await admin('ALTER TABLE "GoodsReceipt" DISABLE TRIGGER USER')
+      await admin(`UPDATE "GoodsReceipt" SET "receivedAt" = ${sql} WHERE id = $1`, [first!.receipt.id])
+      await admin('ALTER TABLE "GoodsReceipt" ENABLE TRIGGER USER')
+    }
+    await cameFirst(`"receivedAt" - interval '400 days'`)
+    expect((await here()).map((one) => one.lines[0].quantity)).toEqual(['20.0000'])
+    await cameFirst(`"receivedAt" + interval '400 days'`)
     // Cancelled: its goods wait for an invoice again.
     await call('POST', `/payables/invoices/${invoice.id}/void`, { version: invoice.version, reason: 'Typed twice (made-up)' })
     expect((await here()).map((one) => one.lines[0].quantity)).toEqual(['20.0000', '10.0000'])

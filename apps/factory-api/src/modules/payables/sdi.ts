@@ -31,6 +31,8 @@ import { actorOf } from '../../core/context'
 import { asSystem, dayDate, lockInvoiceRow, officeOf, RECORD, type Reader } from './store'
 import { assertEveryPartyInbox } from './inbox' // gh-c WS-PY-1
 import { invoicesFindGoods } from './goods-first'
+import { keptWords, liveOf, readWords, type Beside } from './from-file/beside'
+import { saysOther } from '@nexus/factory-domain/payables/from-file/same'
 
 /**
  * Supplier invoices from SDI (B-W2a-62; FIN-136; design finance.payables: the tile "New from SDI", the band's "Last SDI
@@ -107,6 +109,8 @@ export interface Waiting {
   /** B-W2b-21: the inbox's code and the intermediary's id of the delivery (kept on the inbox item, not answered). */
   readonly code: InboxProblem
   readonly providerRef: string
+  /** The one that is here from a file and says something else. */
+  readonly beside?: Beside | undefined
 }
 
 export interface Recorded {
@@ -182,7 +186,7 @@ async function creditedOf(db: Reader, companyId: string, partyId: string, docume
 }
 
 /** Why the delivery is not recorded now (a person's work, with the inbox's code), or the facts to record it. */
-type DeliveryCheck = { readonly code: InboxProblem; readonly problem: string } | /** A person brought this file before. */ 'HERE' | { readonly read: ReceivedFatturaPa; readonly documents: readonly ReceivedDocument[]; readonly party: { id: string; currency: string } }
+type DeliveryCheck = { readonly code: InboxProblem; readonly problem: string; readonly beside?: Beside } | /** A person brought these before, and they say the same. */ { readonly here: readonly string[] } | { readonly read: ReceivedFatturaPa; readonly documents: readonly ReceivedDocument[]; readonly party: { id: string; currency: string } }
 
 async function checkDelivery(db: Reader, companyId: string, item: SdiReceivedFile): Promise<DeliveryCheck> {
   let read: ReceivedFatturaPa
@@ -199,20 +203,27 @@ async function checkDelivery(db: Reader, companyId: string, item: SdiReceivedFil
   if (!ours) return { code: 'OTHER_ADDRESSEE', problem: `The invoice is addressed to ${buyer.name ?? 'another buyer'} (${buyer.vatNumber ?? buyer.fiscalCode ?? 'no tax id'}), not to ${company.legalName}.` }
   const party = await supplierOfXml(db, companyId, read)
   if ('code' in party) return party
-  let fromFile = 0
+  const here: string[] = []
   const several = read.documents.length > 1
   for (const [index, document] of read.documents.entries()) {
     const which = several ? ` (body ${index + 1} of the file's ${read.documents.length})` : ''
     if (document.netTotal < 0 || document.vatTotal < 0 || document.grossTotal < 0) return { code: 'OTHER', problem: `Invoice ${document.number}${which} adds up to less than zero: it is not recorded as an invoice (ask the supplier for a credit note, TD04).` }
     if (document.lines.length > PAYABLES_LIMITS.lines) return { code: 'OTHER', problem: `Invoice ${document.number}${which} has ${document.lines.length} lines; a supplier invoice is recorded with at most ${PAYABLES_LIMITS.lines}.` }
     // B-W2b-21 (Z8:04): a VOIDED typed invoice frees its number and date; only a live one blocks the SDI one.
-    const same = await db.supplierInvoice.findFirst({ where: { companyId, partyId: party.id, number: document.number, issueDate: dayDate(document.issueDate), status: { not: 'VOIDED' } }, select: { source: true, status: true, xmlFileId: true } })
-    // Its file was here first (./from-file): nothing is missing, and nobody has to look at it.
-    if (same && same.source !== 'SDI' && same.xmlFileId) fromFile++
+    const same = await liveOf(db, companyId, party.id, document)
+    // Its file was here first (./from-file). The tax office's own copy is the proof of it: when it says the same nobody has to look, else a person does.
+    if (same && same.source !== 'SDI' && same.xmlFileId) {
+      const other = saysOther({ ...same, fromXml: true }, document)
+      if (other) {
+        const problem = `Invoice ${document.number} of ${dayWords(document.issueDate)}${which} of this supplier is here already, from a file that a person brought, and that one says ${other === 'OTHER_SUM' ? 'another sum' : 'another bank account'}. The one of the tax office is the real one: look at both, cancel the one from the file, and get the new ones again.`
+        return { code: 'DUPLICATE_NUMBER', problem, beside: { why: other, invoiceId: same.id, number: document.number, here: same.grossTotal, hereCurrency: same.currency, now: document.grossTotal, nowCurrency: document.currency } }
+      }
+      here.push(same.id)
+    }
     else if (same) return { code: 'DUPLICATE_NUMBER', problem: `Invoice ${document.number} of ${dayWords(document.issueDate)}${which} of this supplier is registered already (${same.source === 'SDI' ? 'from SDI' : 'typed in'}, ${same.status.toLowerCase()}): the SDI one cannot be recorded beside it.` }
   }
-  if (fromFile > 0 && fromFile === read.documents.length) return 'HERE'
-  if (fromFile > 0) return { code: 'DUPLICATE_NUMBER', problem: 'Some of the invoices of this file were taken from a file already, others not: take the others from the file too.' }
+  if (here.length > 0 && here.length === read.documents.length) return { here }
+  if (here.length > 0) return { code: 'DUPLICATE_NUMBER', problem: 'Some of the invoices of this file were taken from a file already, others not: take the others from the file too.' }
   const numbers = read.documents.map((document) => `${document.number}|${document.issueDate}`)
   if (new Set(numbers).size !== numbers.length) return { code: 'OTHER', problem: 'The file names the same invoice number and date twice: ask the supplier to send it again.' }
   return { read, documents: read.documents, party }
@@ -338,6 +349,33 @@ async function inboxRecorded(tools: CommandTools, sdiIdentifier: string, became:
 
 const waitingCodeOf = (error: unknown): InboxProblem => (error instanceof PeriodLockedError || error instanceof SoftLockedError ? 'PERIOD_LOCKED' : 'OTHER')
 
+/** The act in the history of an invoice that came from a file: the tax office handed over the same one. */
+export const SAME_ACTION = 'payables.sdiSame'
+
+/**
+ * The tax office handed over what a person's file brought before, and it says the same: one line in the invoice's history, once, whatever the number of
+ * pickups. A delivery that waited in the inbox (its sender was not known that day) waits for nobody any more.
+ */
+async function noteSame(system: CommandCaller, companyId: string, item: SdiReceivedFile, here: readonly string[]): Promise<void> {
+  const { left, waits } = await system.withClient(async (client) => {
+    const noted = new Set((await client.auditLog.findMany({ where: { recordType: RECORD, recordId: { in: [...here] }, action: SAME_ACTION }, select: { recordId: true } })).map((row) => row.recordId))
+    return { left: here.filter((id) => !noted.has(id)), waits: (await client.sdiInboxItem.findFirst({ where: { sdiIdentifier: item.sdiIdentifier, status: 'OPEN' }, select: { id: true } }))?.id ?? null }
+  })
+  if (left.length === 0 && waits === null) return
+  await command(system, { name: SAME_ACTION, idempotencyKey: `sdi-same:${item.sdiIdentifier}:${waits ? 'waits' : 'first'}`, input: { companyId, sdiIdentifier: item.sdiIdentifier, here: left, waits } }, async (tools) => {
+    for (const id of left) tools.audit({ action: SAME_ACTION, recordType: RECORD, recordId: id, companyId, after: { sdiIdentifier: item.sdiIdentifier, fileName: item.fileName } })
+    if (waits !== null) {
+      await tools.tx.$queryRaw`SELECT id FROM "SdiInboxItem" WHERE id = ${waits}::uuid FOR UPDATE`
+      const row = await tools.tx.sdiInboxItem.findUniqueOrThrow({ where: { id: waits }, select: { status: true, accountId: true } })
+      const dismissReason = 'The same invoice is here already, from its file: the tax office handed over the same.'
+      if (row.status === 'OPEN') await tools.tx.sdiInboxItem.update({ where: { id: waits }, data: { status: 'DISMISSED', dismissedAt: tools.now, dismissReason, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
+      tools.audit({ action: 'payables.sdiInboxDismiss', recordType: 'SdiInboxItem', recordId: waits, companyId, reason: dismissReason, before: { status: row.status }, after: { status: row.status === 'OPEN' ? 'DISMISSED' : row.status } })
+      if (row.status === 'OPEN') tools.emit({ type: 'sdi_inbox_item.dismissed', subject: waits, companyId, payload: { itemId: waits, companyId, accountId: row.accountId } })
+    }
+    return { ok: true }
+  })
+}
+
 /**
  * One delivery recorded in ONE system command, matched; or why it waits. Key `sdi-in:<IdentificativoSdI>`. B-W2b-21
  * (Z8:05): a file of several invoices (a lotto) is recorded whole in the same command: the SupplierInvoiceFile with the
@@ -345,10 +383,13 @@ const waitingCodeOf = (error: unknown): InboxProblem => (error instanceof Period
  * the file's IdentificativoSdI and day and its XML; a body that cannot be recorded keeps the whole file waiting.
  */
 export async function recordDelivery(system: CommandCaller, companyId: string, item: SdiReceivedFile): Promise<Recorded[] | Waiting> {
-  const waiting = (code: InboxProblem, problem: string): Waiting => ({ sdiIdentifier: item.sdiIdentifier, fileName: item.fileName, receivedAt: item.receivedAt, problem, code, providerRef: item.providerRef })
+  const waiting = (code: InboxProblem, problem: string, beside?: Beside): Waiting => ({ sdiIdentifier: item.sdiIdentifier, fileName: item.fileName, receivedAt: item.receivedAt, problem, code, providerRef: item.providerRef, ...(beside ? { beside } : {}) })
   const checked = await system.withClient((client) => checkDelivery(client, companyId, item))
-  if (checked === 'HERE') return []
-  if ('code' in checked) return waiting(checked.code, checked.problem)
+  if ('here' in checked) {
+    await noteSame(system, companyId, item, checked.here)
+    return []
+  }
+  if ('code' in checked) return waiting(checked.code, checked.problem, checked.beside)
   const { documents, party } = checked
   const several = documents.length > 1
   const fileId = several ? newId() : null
@@ -410,7 +451,7 @@ async function upsertInboxItem(tools: CommandTools, where: { readonly companyId:
     // B-W2b-GB02 (G088): the id the file kept for it was prepared under.
     const id = kept?.itemId ?? newId()
     await tx.sdiInboxItem.create({
-      data: { id, companyId: where.companyId, accountId: where.accountId, providerRef: entry.providerRef, sdiIdentifier: entry.sdiIdentifier, fileName: entry.fileName, receivedAt: new Date(entry.receivedAt), problem: entry.code, problemText: entry.problem.slice(0, 2000), attempts: 1, firstSeenAt: where.at, lastTriedAt: where.at, createdAt: where.at, updatedAt: where.at, createdById: null },
+      data: { id, companyId: where.companyId, accountId: where.accountId, providerRef: entry.providerRef, sdiIdentifier: entry.sdiIdentifier, fileName: entry.fileName, receivedAt: new Date(entry.receivedAt), problem: entry.code, problemText: keptWords(entry.problem, entry.beside), attempts: 1, firstSeenAt: where.at, lastTriedAt: where.at, createdAt: where.at, updatedAt: where.at, createdById: null },
       select: { id: true },
     })
     tools.audit({ action: 'payables.sdiInboxWaiting', recordType: 'SdiInboxItem', recordId: id, companyId: where.companyId, after: { sdiIdentifier: entry.sdiIdentifier, fileName: entry.fileName, problem: entry.code, attempts: 1 } })
@@ -420,7 +461,7 @@ async function upsertInboxItem(tools: CommandTools, where: { readonly companyId:
   if (existing.status !== 'OPEN') return
   await tx.sdiInboxItem.update({
     where: { id: existing.id },
-    data: { attempts: existing.attempts + 1, lastTriedAt: where.at > existing.lastTriedAt ? where.at : existing.lastTriedAt, problem: entry.code, problemText: entry.problem.slice(0, 2000), version: { increment: 1 }, updatedAt: where.at },
+    data: { attempts: existing.attempts + 1, lastTriedAt: where.at > existing.lastTriedAt ? where.at : existing.lastTriedAt, problem: entry.code, problemText: keptWords(entry.problem, entry.beside), version: { increment: 1 }, updatedAt: where.at },
     select: { id: true },
   })
   await keepXml(tools, existing.id, existing.xmlFileId, entry, kept)
@@ -534,7 +575,7 @@ export async function pickUp(caller: CommandCaller, companyId: string, options: 
       recordType: 'IntegrationAccount',
       recordId: account.id,
       companyId,
-      after: { listed: items.length, known: known.size, recorded: recorded.map((row) => ({ invoiceId: row.invoiceId, number: row.number, sdiIdentifier: row.sdiIdentifier, ...(row.fileId ? { fileId: row.fileId, bodyIndex: row.bodyIndex } : {}) })), waiting: waiting.map(({ providerRef: _providerRef, ...entry }) => entry), byPerson },
+      after: { listed: items.length, known: known.size, recorded: recorded.map((row) => ({ invoiceId: row.invoiceId, number: row.number, sdiIdentifier: row.sdiIdentifier, ...(row.fileId ? { fileId: row.fileId, bodyIndex: row.bodyIndex } : {}) })), waiting: waiting.map(({ providerRef: _providerRef, beside: _sums, ...entry }) => entry), byPerson },
     })
     tools.emit({ type: 'supplier_invoice.sdi_picked_up', subject: account.id, companyId, payload: { companyId, accountId: account.id, listed: items.length, recorded: recorded.length, waiting: waiting.length, byPerson } })
     return { ok: true }
@@ -581,7 +622,7 @@ export async function sdiStatus(caller: CommandCaller, query: { readonly company
         company: { id: company.id, code: company.code, name: company.legalName },
         account: account ? { id: account.id, mode: account.mode, status: account.status } : null,
         picksUp: account ? account.status === 'ACTIVE' && runtime.picksUp(account.mode as IntegrationMode) : false,
-        lastPickup: last ? { at: last.at.toISOString(), byPerson: last.audience === 'OFFICE', listed: after?.listed ?? 0, recorded: Array.isArray(after?.recorded) ? after!.recorded!.length : 0, waiting: open.map((row) => ({ sdiIdentifier: row.sdiIdentifier, fileName: row.fileName, receivedAt: row.receivedAt.toISOString(), problem: row.problemText, xmlFileId: row.xmlFileId })) } : null,
+        lastPickup: last ? { at: last.at.toISOString(), byPerson: last.audience === 'OFFICE', listed: after?.listed ?? 0, recorded: Array.isArray(after?.recorded) ? after!.recorded!.length : 0, waiting: open.map((row) => ({ sdiIdentifier: row.sdiIdentifier, fileName: row.fileName, receivedAt: row.receivedAt.toISOString(), problem: readWords(row.problemText).problem, xmlFileId: row.xmlFileId })) } : null,
         inboxOpen,
       })
     }

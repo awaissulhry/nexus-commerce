@@ -134,6 +134,7 @@ function Container() {
   }, 800)
   useLive((change) => {
     if (change.type.startsWith('supplier_invoice.') || change.type.startsWith('payment_proposal.')) again()
+    if (change.type.startsWith('sdi_inbox_item.')) again()
     if (change.type === 'supplier_invoice.sdi_picked_up' || change.type.startsWith('sdi_inbox_item.')) void readNew()
   }, () => again(), can.view)
 

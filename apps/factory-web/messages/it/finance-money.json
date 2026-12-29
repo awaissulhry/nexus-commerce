@@ -1,4 +1,11 @@
 {
+  "other": {
+    "OTHER_SUM": "Non pagarla: questa viene da un file, e l’Agenzia delle Entrate dice un’altra somma, {amount}.",
+    "OTHER_SUM_NO_SUM": "Non pagarla: questa viene da un file, e l’Agenzia delle Entrate dice un’altra somma.",
+    "OTHER_ACCOUNT": "Non pagarla: questa viene da un file, e l’Agenzia delle Entrate dice un altro conto bancario.",
+    "what": "Vale quella dell’Agenzia: annulla questa, poi premi “Prendi quelle nuove”.",
+    "open": "Apri questa"
+  },
   "act": {
     "LOOK": "Guarda…",
     "SAY_YES": "Di’ di sì…"
@@ -138,6 +145,8 @@
       "TOO_MANY_LINES": "Ha più di 200 righe: sono troppe.",
       "FUTURE": "Ha una data che deve ancora venire: chiedi al fornitore.",
       "SAME_TWICE": "Dentro c’è due volte lo stesso numero: chiedi al fornitore un file giusto.",
+      "OTHER_SUM": "Questo numero è già qui, ma con un’altra somma. Un file si può cambiare: chiedi al fornitore qual è giusta.",
+      "OTHER_ACCOUNT": "Questa fattura è già qui, ma con un altro conto bancario. Chiama il fornitore prima di pagare.",
       "NOT_YOURS": "Questo fornitore lo segue un collega: dalla a chi lo segue.",
       "TWO_SUPPLIERS": "{who} c’è due volte tra i fornitori: tienine uno, poi riprova.",
       "KNOWN_CLOSED": "{who} è bloccato o chiuso da noi: prima riaprilo.",
