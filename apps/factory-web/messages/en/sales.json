@@ -142,7 +142,8 @@
   },
   "depositKind": {
     "ACCONTO": "Acconto (advance)",
-    "CAPARRA": "Caparra confirmatoria"
+    "CAPARRA": "Caparra confirmatoria",
+    "CAPARRA_PENITENZIALE": "Caparra penitenziale"
   },
   "depositKindBody": {
     "ACCONTO": "An advance on the price.",
