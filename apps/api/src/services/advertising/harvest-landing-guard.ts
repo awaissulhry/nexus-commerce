@@ -35,6 +35,7 @@
 import prisma from '../../db.js'
 import { normaliseNegTerm } from './ads-protect-converting.js'
 import { negativeBlocksTerm } from './ads-winner-lock.js'
+import { BID_MEMORY_SELECT, normalBidCents } from './normal-bid.js'
 import { isBelievablyPending } from '../ads-core/ad-mutation-state.js'
 
 export type LandingMatch = 'EXACT' | 'PHRASE' | 'BROAD' | 'PRODUCT'
@@ -230,9 +231,11 @@ export async function switchOnBid(args: { targetId: string; wantCents: number; w
   const { bidLimitsFor, clampToStrategy, stepClamp } = await import('./ads-strategy/bids.js')
   const t = await prisma.adTarget.findUnique({
     where: { id: args.targetId },
-    select: { bidCents: true, adGroupId: true, adGroup: { select: { campaign: { select: { id: true, marketplace: true, minBidCents: true, maxBidCents: true, dynamicBidding: true } } } } },
+    select: { bidCents: true, ...BID_MEMORY_SELECT, adGroupId: true, adGroup: { select: { campaign: { select: { id: true, marketplace: true, minBidCents: true, maxBidCents: true, dynamicBidding: true } } } } },
   })
   const want = Math.round(args.wantCents)
+  // The step is one from its normal bid: a stop's 2 cents, or an hour's own bid, is not what it steps from.
+  const from = t ? normalBidCents(t) : 0
   if (!t) return { cents: want, currentCents: 0, held: null }
   const c = t.adGroup?.campaign
   const limits = await bidLimitsFor({ marketplace: c?.marketplace ?? null, adGroupId: t.adGroupId, campaignId: c?.id ?? null })
@@ -243,27 +246,28 @@ export async function switchOnBid(args: { targetId: string; wantCents: number; w
   if (c?.minBidCents != null && cents < c.minBidCents) { cents = c.minBidCents; held.push('the campaign\'s lowest bid') }
   const person = args.who.manual === true && actorOf(args.who.actor).startsWith('user:')
   if (!person) {
-    const step = stepClamp(t.bidCents, cents, c?.dynamicBidding, limits)
+    const step = stepClamp(from, cents, c?.dynamicBidding, limits)
     if (step.cents !== cents) { cents = step.cents; held.push('the largest bid change per step') }
   }
-  return { cents, currentCents: t.bidCents, held: held.length ? `held by ${held.join(' and ')}` : null }
+  return { cents, currentCents: from, held: held.length ? `held by ${held.join(' and ')}` : null }
 }
 
 /**
  * Switch a paused landing on again with its bid, in one patch through the keyword state write path
  * (updateAdTargetWithSync: the bounds and the write gate asked now as the writer, then the queue sends it at once through
  * the channel gateway). `bidCents`: switchOnBid's — what is written comes back. Accepted is NOT landed: the caller
- * negates no source until Amazon confirmed the switch (servingLandings).
+ * negates no source until Amazon confirmed the switch (servingLandings). While a stop holds its ad group it runs at the
+ * stop's low bid, and this bid is remembered and goes out when the stop ends (`asNormalBid`).
  */
 export async function enableLanding(targetId: string, bidCents: number, who: LandingWho): Promise<{ ok: boolean; actionLogId: string | null; why: string | null; bidCents: number | null }> {
   const { updateAdTargetWithSync } = await import('./ads-mutation.service.js')
   const res = await updateAdTargetWithSync({
     adTargetId: targetId, patch: { status: 'ENABLED', bidCents: Math.round(bidCents) }, actor: actorOf(who.actor), reason: who.reason.slice(0, 500), changeSetId: who.changeSetId ?? null,
-    manual: who.manual, confirmOwnLimits: who.confirmOwnLimits, askGate: true, applyImmediately: true,
+    manual: who.manual, confirmOwnLimits: who.confirmOwnLimits, askGate: true, applyImmediately: true, asNormalBid: true,
   })
   if (!res.ok) return { ok: false, actionLogId: null, why: res.error ?? 'the write was refused', bidCents: null }
   const written = await prisma.adTarget.findUnique({ where: { id: targetId }, select: { bidCents: true } })
-  return { ok: true, actionLogId: res.actionLogId, why: null, bidCents: written?.bidCents ?? Math.round(bidCents) }
+  return { ok: true, actionLogId: res.actionLogId, why: null, bidCents: res.keptForAfterStop?.bidCents ?? written?.bidCents ?? Math.round(bidCents) }
 }
 
 /**

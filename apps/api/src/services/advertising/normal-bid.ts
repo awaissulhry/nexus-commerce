@@ -67,7 +67,7 @@ export const heldLowSql = (alias: string) =>
 export const BID_MEMORY_SELECT = { suppressedFromBidCents: true, baseBidFromCents: true } as const
 
 /** The stop's columns on a campaign (or an ad group): in force since when, or being lifted since when. */
-export interface StopMark { bidsSuppressedAt?: Date | null; bidsGiveBackAt?: Date | null }
+export interface StopMark { bidsSuppressedAt?: Date | null; bidsSuppressedBy?: string | null; bidsGiveBackAt?: Date | null }
 
 /**
  * Two questions, and no reader needs a third:
