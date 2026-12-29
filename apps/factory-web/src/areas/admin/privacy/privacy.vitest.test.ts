@@ -359,6 +359,10 @@ describe('SCR-086 draws every case in both languages with no key left on screen'
     expect(fresh).toMatch(/<option value="PORTAL_TERMS"[^>]*>Portal rules</)
     expect(fresh).toContain('Start with a sample text')
     expect(draw('new-notice')).toContain('Start from the texts in force')
+    // The window is called what the press that opened it says, in the factory's list too.
+    expect(draw('new-portal-rules')).toContain('>Rules of the portal<')
+    expect(draw('new-notice')).toContain('New version: Staff notice')
+    for (const locale of ['en', 'it'] as const) for (const [kind, point] of [['WORKER_FLOOR', 'letter'], ['PORTAL_TERMS', 'portalRules']] as const) expect(CATALOGUE[locale]!.privacy![`pv.newNotice.name.${kind}`]).toContain(CATALOGUE[locale]!['factory-setup']![`point.${point}`])
     const draft = draw('portal-rules-draft')
     for (const words of ['Sample. Let your adviser read it.', 'Our adviser read it: take the line out', 'The rules of the portal of Officina Demo', 'Le regole del portale di Officina Demo']) expect(draft, words).toContain(words)
     expect(draw('portal-rules')).not.toContain('Only counts')

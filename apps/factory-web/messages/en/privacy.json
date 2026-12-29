@@ -270,6 +270,12 @@
     },
     "newNotice": {
       "title": "New version: {name}",
+      "name": {
+        "WORKER_FLOOR": "Letter to the workers (worker notice)",
+        "OFFICE_STAFF": "Staff notice",
+        "PRIVACY_PUBLIC": "Public privacy notice",
+        "PORTAL_TERMS": "Rules of the portal"
+      },
       "kind": "Which notice",
       "label": "Version label",
       "labelHint": "As people see and acknowledge it, for example 2026-10.",
