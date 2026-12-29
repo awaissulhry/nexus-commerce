@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { DateFieldProps } from '@nexus/ui/components'
 import { Input } from '@nexus/ui/primitives'
 import { DateField as Calendar } from '../i18n/ds-parts'
@@ -81,12 +81,6 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
       setProblem(null)
     }
   }
-  const onBlur = (event: FocusEvent<HTMLInputElement>): void => {
-    setInside(false)
-    // To its own calendar: what was half typed is left, without a word.
-    if (box.current?.contains(event.relatedTarget)) setText(null)
-    else settle()
-  }
   const hint = words('hint')
   return (
     <div className={['fw-date', className].filter(Boolean).join(' ')} ref={box}>
@@ -108,7 +102,11 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
           setInside(true)
           event.currentTarget.select()
         }}
-        onBlur={onBlur}
+        // Also on the way to its own calendar button: "30.11.31" and Tab is a day.
+        onBlur={() => {
+          setInside(false)
+          settle()
+        }}
         onKeyDown={onKeyDown}
         trailing={
           <Calendar
