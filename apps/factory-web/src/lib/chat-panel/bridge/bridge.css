@@ -42,11 +42,21 @@
 }
 
 /* "Close the chat" in the head: its words from 480 px of panel, its lock alone under that (the name in aria-label and title). */
-.nds-btn.fw-cpb-door { flex: none; }
-/* This head has one button more: its picture goes earlier. */
-@container (max-width: 400px) {
-  .fw-cp-head.is-bridge .fw-cp-hpic { display: none; }
+/* … and the chat's name, its customer and order are read whole: two lines before they are cut. */
+.fw-cp-head.is-bridge .fw-cp-htitle,
+.fw-cp-head.is-bridge .fw-cp-hsub {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
 }
+@container (max-width: 379px) {
+  .fw-cp-head.is-bridge .fw-cp-htitle,
+  .fw-cp-head.is-bridge .fw-cp-hsub { -webkit-line-clamp: 4; }
+}
+.nds-btn.fw-cpb-door { flex: none; }
 @container (max-width: 479px) {
   .nds-btn.fw-cpb-door { inline-size: 32px; padding: 0; }
   .fw-cpb-door > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

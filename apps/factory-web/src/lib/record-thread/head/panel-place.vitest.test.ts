@@ -161,6 +161,44 @@ describe('the bubble’s colours and the file card in the panel (card.css)', () 
   })
 })
 
+// The approved look of every head of a chat (P0-B1): ONE row of two lines, at most 72 px high. In the panel, 400 px wide, a title has about 100 px beside the
+// buttons, so a name that may go on below makes four or five lines of it. The browser flow measures it (tests/golden-flow/th8-dock.ts); this says it at once.
+describe('the head of a chat is ONE row of two lines, whatever the name (P0-B1)', () => {
+  const lib = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  /** Every rule for this class in these stylesheets, with the @media or @container it stands in. */
+  const rulesOf = (name: string, files: readonly string[]) =>
+    files.flatMap((file) => {
+      const found: { at: string; selector: string; body: string }[] = []
+      let at = ''
+      for (const [, open, body, close] of lib(file).matchAll(/([^{}]+)\{(?:([^{}]*)\})?|(\})/g)) {
+        if (close) at = ''
+        else if (body === undefined) at = open!.trim()
+        else if (new RegExp(`\\.${name}(?![\\w-])[^,]*(?:,|$)`).test(open!)) found.push({ at, selector: open!.trim(), body: body.trim() })
+      }
+      return found
+    })
+  const CUT = /overflow: hidden;\s*text-overflow: ellipsis;(?:[^}]*)white-space: nowrap;/
+
+  it('in the panel: the title and the line under it are one line each, on a phone too; a mouse shows the whole of it, a press opens the chat’s info', () => {
+    for (const name of ['fw-cp-htitle', 'fw-cp-hsub']) {
+      const rules = rulesOf(name, ['chat-panel/chat-panel.css', 'chat-panel/bridge/bridge.css', 'chat-panel/profile/profile.css', 'record-thread/head/head.css'])
+      expect(rules.some((rule) => rule.at === '' && CUT.test(rule.body)), name).toBe(true)
+      // Only the chat with the floor reads its customer and order on two lines (four in a very narrow panel), never more.
+      for (const rule of rules.filter((one) => /white-space: normal|line-clamp|overflow: visible|overflow-wrap/.test(one.body))) {
+        expect(rule.selector, name).toContain('.is-bridge')
+        expect(Number(rule.body.match(/-webkit-line-clamp: (\d)/)?.[1]), `${name} ${rule.at}`).toBeLessThanOrEqual(rule.at === '' ? 2 : 4)
+      }
+    }
+  })
+  it('the thread’s own head and the head of the chat’s info: the same; only on a phone, where they stand alone, a name goes on below', () => {
+    for (const [name, file] of [['fw-rth-title-words', 'record-thread/head/head.css'], ['fw-rth-line', 'record-thread/head/head.css'], ['fw-cpp-head-title', 'chat-panel/profile/profile.css']] as const) {
+      const rules = rulesOf(name, [file])
+      expect(rules.some((rule) => rule.at === '' && /overflow: hidden;/.test(rule.body) && /white-space: nowrap;/.test(rule.body)), name).toBe(true)
+      for (const rule of rules.filter((one) => /white-space: normal|flex-wrap: wrap/.test(one.body))) expect(rule.at, name).toBe('@media (max-width: 719px)')
+    }
+  })
+})
+
 // owr-s1-11 (look r6 r7): Reply · the bin · the arrow sit BESIDE the bubble (after others', before mine), never over its words, with a mouse; the bubble
 // leaves the room. In every place where messages are read, not in the panel alone.
 describe('the message tools beside the bubble (card.css)', () => {
