@@ -251,7 +251,7 @@ describe('a work order on hold (MES-008)', () => {
     // B-W2a-67: the work order's batch (the evidence trail) and the hold's site in words.
     expect(record.workOrders[0]).toHaveProperty('batchNumber')
     expect(record.hold.site).toMatchObject({ id: A.siteA1, code: expect.any(String) })
-    expect(record.release.checks.find((check: Json) => check.key === 'NOT_PLACER')).toEqual({ key: 'NOT_PLACER', ok: false, words: 'You placed this hold - another person must release it.' })
+    expect(record.release.checks.find((check: Json) => check.key === 'NOT_PLACER')).toEqual({ key: 'NOT_PLACER', ok: false, words: 'You placed this hold - another person must release it.', wordsIt: 'Questo blocco l’hai messo tu: lo deve togliere un’altra persona.' })
     expect(record.release.releasable).toBe(false)
     const own = await release(qa1, first.hold.id, {}, 409)
     expect(own.error.issues.map((issue: Json) => issue.path)).toEqual(['release/NOT_PLACER'])

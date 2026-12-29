@@ -55,11 +55,11 @@ export function RuleLines({ lines, label }: { lines: readonly RuleLine[]; label:
     text: (
       <span className="fw-lbd-rule">
         <span>{line.outcome}</span>
-        <span className="fw-q-hint" lang="en">
+        <span className="fw-q-hint">
           {line.words}
         </span>
         {line.findings.length > 0 && (
-          <ul className="fw-lbd-findings" lang="en">
+          <ul className="fw-lbd-findings">
             {line.findings.map((finding) => (
               <li key={finding}>{finding}</li>
             ))}

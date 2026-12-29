@@ -1,4 +1,4 @@
-import { inWords, type BothWords } from '../../core/errors'
+import { inWords, type BothWords, said } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { defineMachine } from '../../state/machine'
 import { daysBetween } from '../certificates/rules'
@@ -123,6 +123,8 @@ const WHAT: Readonly<Record<ChangeKind, string>> = Object.freeze({
   LINING: 'Lining',
   OTHER: 'Other construction',
 })
+
+const WHAT_IT: typeof WHAT = { OUTER_LEATHER: 'pelle esterna', THICKNESS: 'spessore della pelle', PROTECTOR: 'modello della protezione', SEAMS: 'cuciture (filo)', LINING: 'fodera', OTHER: 'altra costruzione' }
 
 /** "1.1–1.3 mm", "1.1 mm", or null. */
 export function thicknessText(material: Pick<TypeMaterial, 'thicknessMinMm' | 'thicknessMaxMm'>): string | null {
@@ -270,7 +272,12 @@ export function labelHoldWords(reviews: readonly HoldingReview[]): string | null
   const first = holding[0]!
   const what = first.kinds.map((kind) => WHAT[kind].toLowerCase()).join(', ') || 'its construction'
   const state = first.status === 'REFUSED' ? 'the notified body refused the change: a new type examination is needed' : first.status === 'NOTIFIED' ? "the notified body's answer is not recorded yet" : 'compliance has not decided whether the notified body must be told'
-  return `Version ${first.revision} changes the type certificate ${first.certificateNumber} approved (${what}): ${state}, so its class label is held (Reg. (EU) 2016/425 Annex V 7.2).`
+  const whatIt = first.kinds.map((kind) => WHAT_IT[kind]).join(', ') || 'la sua costruzione'
+  const stateIt = first.status === 'REFUSED' ? 'l’organismo notificato ha rifiutato la modifica: serve un nuovo esame del tipo' : first.status === 'NOTIFIED' ? 'la risposta dell’organismo notificato non è ancora scritta' : 'la conformità non ha ancora deciso se avvisare l’organismo notificato'
+  return said(
+    `Version ${first.revision} changes the type certificate ${first.certificateNumber} approved (${what}): ${state}, so its class label is held (Reg. (EU) 2016/425 Annex V 7.2).`,
+    `La versione ${first.revision} cambia il tipo approvato dal certificato ${first.certificateNumber} (${whatIt}): ${stateIt}, quindi la sua etichetta di classe è ferma (Reg. (EU) 2016/425, allegato V, 7.2).`,
+  )
 }
 
 // ---- before work starts ------------------------------------------------------------------------------------------------------------

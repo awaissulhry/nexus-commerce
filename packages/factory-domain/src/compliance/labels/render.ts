@@ -1,6 +1,7 @@
+import { italianOf } from '../../core/words-it'
 import { COMPONENT_WORDS, type Component, type LacksOnMaterial } from '../textile-rules/composition'
 import { Decimal } from 'decimal.js'
-import { inWords, type Issue } from '../../core/errors'
+import { inWords, type Issue, said as inIt } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { classificationOf } from '../../product/compliance/rules'
 import { careHeight, graphicWidth } from './geometry'
@@ -66,6 +67,8 @@ export type SourceKind = (typeof SOURCE_KINDS)[number]
 export interface LabelSource {
   readonly kind: SourceKind
   readonly words: string
+  /** The same in Italian, where it is known. */
+  readonly wordsIt?: string
   readonly recordType: string | null
   readonly recordId: string | null
 }
@@ -340,7 +343,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
   }
 
   for (const field of printedFields(template, classification.isPpe && classification.said)) {
-    const add = (block: Omit<RenderedBlock, 'field'>) => blocks.push({ field, ...block })
+    const add = (block: Omit<RenderedBlock, 'field'>) => blocks.push({ field, ...block, source: { ...block.source, ...italianOf(block.source.words) } })
     switch (field) {
       case 'ceMark': {
         const nb = template.layout.notifiedBodyNumber
@@ -353,8 +356,8 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           source: {
             kind: 'RULE',
             words: nb
-              ? `Style ${style.code} is ${category} PPE: the CE marking, followed by notified body ${nb} as typed in the label (Reg. (EU) 2016/425 art. 17(2)).`
-              : `Style ${style.code} is ${category} PPE: the CE marking, with no notified-body number after it (Reg. (EU) 2016/425 art. 17).`,
+              ? inIt(`Style ${style.code} is ${category} PPE: the CE marking, followed by notified body ${nb} as typed in the label (Reg. (EU) 2016/425 art. 17(2)).`, `Il modello ${style.code} è un DPI di ${category.replace('category', 'categoria')}: la marcatura CE, seguita dall’organismo notificato ${nb} come scritto nell’etichetta (Reg. (EU) 2016/425 art. 17(2)).`)
+              : inIt(`Style ${style.code} is ${category} PPE: the CE marking, with no notified-body number after it (Reg. (EU) 2016/425 art. 17).`, `Il modello ${style.code} è un DPI di ${category.replace('category', 'categoria')}: la marcatura CE, senza il numero di un organismo notificato dopo (Reg. (EU) 2016/425 art. 17).`),
             ...styleRecord,
           },
           height: preset.ce,
@@ -370,10 +373,10 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           graphic: { kind: 'PICTOGRAM', pictogram, standardCode: classification.standardCode, ppeClass },
           placeholder: false,
           source: covered
-            ? { kind: 'CERTIFICATE', words: `From certificate ${covered.number}: class ${ppeClass ?? 'none'}${covered.validTo ? `, valid until ${covered.validTo}` : ''}.`, recordType: 'Certificate', recordId: covered.id }
+            ? { kind: 'CERTIFICATE', words: inIt(`From certificate ${covered.number}: class ${ppeClass ?? 'none'}${covered.validTo ? `, valid until ${covered.validTo}` : ''}.`, `Dal certificato ${covered.number}: classe ${ppeClass ?? 'nessuna'}${covered.validTo ? `, valido fino al ${covered.validTo}` : ''}.`), recordType: 'Certificate', recordId: covered.id }
             : {
                 kind: 'STYLE',
-                words: `From style ${style.code}: class ${ppeClass ?? 'none'}${refused ? `; no valid certificate covers ${cell} on ${values.certificate!.date}` : values.certificate === null ? '; no cell was checked against a certificate' : ''}.`,
+                words: inIt(`From style ${style.code}: class ${ppeClass ?? 'none'}${refused ? `; no valid certificate covers ${cell} on ${values.certificate!.date}` : values.certificate === null ? '; no cell was checked against a certificate' : ''}.`, `Dal modello ${style.code}: classe ${ppeClass ?? 'nessuna'}${refused ? `; nessun certificato valido copre ${cell} il ${values.certificate!.date}` : values.certificate === null ? '; nessuna taglia è stata confrontata con un certificato' : ''}.`),
                 ...styleRecord,
               },
           height: preset.pictogram,
@@ -382,37 +385,37 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
       }
       case 'class': {
         const words = [...new Set(template.languages.map((language) => CLASS_WORDS[language] ?? 'Class'))].join(' / ')
-        add({ value: ppeClass, lines: ppeClass ? wrap(`${words} ${ppeClass}`) : [], graphic: null, placeholder: false, source: { kind: covered ? 'CERTIFICATE' : 'STYLE', words: covered ? `From certificate ${covered.number}.` : `From style ${style.code}.`, recordType: covered ? 'Certificate' : 'Style', recordId: covered ? covered.id : style.id }, height: 0 })
+        add({ value: ppeClass, lines: ppeClass ? wrap(`${words} ${ppeClass}`) : [], graphic: null, placeholder: false, source: { kind: covered ? 'CERTIFICATE' : 'STYLE', words: covered ? inIt(`From certificate ${covered.number}.`, `Dal certificato ${covered.number}.`) : inIt(`From style ${style.code}.`, `Dal modello ${style.code}.`), recordType: covered ? 'Certificate' : 'Style', recordId: covered ? covered.id : style.id }, height: 0 })
         break
       }
       case 'standard': {
         const words = classification.standardCode
-          ? `From style ${style.code}: ${classification.standardCode}${classification.part ? ` part ${classification.part}` : ''}${classification.edition ? `, edition ${classification.edition}` : ''}.`
-          : `Style ${style.code} names no standard.`
+          ? inIt(`From style ${style.code}: ${classification.standardCode}${classification.part ? ` part ${classification.part}` : ''}${classification.edition ? `, edition ${classification.edition}` : ''}.`, `Dal modello ${style.code}: ${classification.standardCode}${classification.part ? ` parte ${classification.part}` : ''}${classification.edition ? `, edizione ${classification.edition}` : ''}.`)
+          : inIt(`Style ${style.code} names no standard.`, `Il modello ${style.code} non indica nessuna norma.`)
         add({ value: style.ppeStandard, lines: style.ppeStandard ? wrap(style.ppeStandard) : [], graphic: null, placeholder: false, source: { kind: 'STYLE', words, ...styleRecord }, height: 0 })
         break
       }
       case 'model':
-        add({ value: style.code, lines: wrap(`${style.code} ${style.name}`), graphic: null, placeholder: false, source: { kind: 'STYLE', words: `From style ${style.code} (the type or model, Reg. (EU) 2016/425 art. 8(5)).`, ...styleRecord }, height: 0 })
+        add({ value: style.code, lines: wrap(`${style.code} ${style.name}`), graphic: null, placeholder: false, source: { kind: 'STYLE', words: inIt(`From style ${style.code} (the type or model, Reg. (EU) 2016/425 art. 8(5)).`, `Dal modello ${style.code} (il tipo o modello, Reg. (EU) 2016/425 art. 8(5)).`), ...styleRecord }, height: 0 })
         break
       case 'colourway':
         add(
           values.colourway
-            ? { value: values.colourway.code, lines: wrap(`${values.colourway.code} ${values.colourway.name}`), graphic: null, placeholder: false, source: { kind: 'COLOURWAY', words: `From colourway ${values.colourway.code} of style ${style.code}.`, recordType: 'Colourway', recordId: values.colourway.id }, height: 0 }
-            : { value: null, lines: wrap('---'), graphic: null, placeholder: true, source: { kind: 'SAMPLE', words: 'The colourway of the garment fills it at print.', recordType: null, recordId: null }, height: 0 },
+            ? { value: values.colourway.code, lines: wrap(`${values.colourway.code} ${values.colourway.name}`), graphic: null, placeholder: false, source: { kind: 'COLOURWAY', words: inIt(`From colourway ${values.colourway.code} of style ${style.code}.`, `Dal colore ${values.colourway.code} del modello ${style.code}.`), recordType: 'Colourway', recordId: values.colourway.id }, height: 0 }
+            : { value: null, lines: wrap('---'), graphic: null, placeholder: true, source: { kind: 'SAMPLE', words: inIt('The colourway of the garment fills it at print.', 'Lo riempie alla stampa il colore del capo.'), recordType: null, recordId: null }, height: 0 },
         )
         break
       case 'size': {
         const size = values.size
         if (size?.toMeasure) {
           const words = [...new Set(template.languages.map((language) => MADE_TO_MEASURE_WORDS[language] ?? MADE_TO_MEASURE_WORDS.en!))].join(' / ')
-          add({ value: size.code, lines: wrap(words), graphic: null, placeholder: false, source: { kind: 'MEASUREMENTS', words: "The garment is made to one person's measures: it has no size.", recordType: null, recordId: null }, height: 0 })
+          add({ value: size.code, lines: wrap(words), graphic: null, placeholder: false, source: { kind: 'MEASUREMENTS', words: inIt("The garment is made to one person's measures: it has no size.", 'Il capo è fatto sulle misure di una persona: non ha taglia.'), recordType: null, recordId: null }, height: 0 })
           break
         }
         add(
           size
-            ? { value: size.code, lines: wrap(size.label ?? sizeShown(size.code)), graphic: null, placeholder: false, source: { kind: 'SIZE_SCALE', words: `From size scale ${size.scaleCode}: size ${sizeShown(size.code)}.`, recordType: 'SizeScale', recordId: size.scaleId }, height: 0 }
-            : { value: null, lines: wrap('--'), graphic: null, placeholder: true, source: { kind: 'SAMPLE', words: 'The size of the garment fills it at print.', recordType: null, recordId: null }, height: 0 },
+            ? { value: size.code, lines: wrap(size.label ?? sizeShown(size.code)), graphic: null, placeholder: false, source: { kind: 'SIZE_SCALE', words: inIt(`From size scale ${size.scaleCode}: size ${sizeShown(size.code)}.`, `Dalla scala taglie ${size.scaleCode}: taglia ${sizeShown(size.code)}.`), recordType: 'SizeScale', recordId: size.scaleId }, height: 0 }
+            : { value: null, lines: wrap('--'), graphic: null, placeholder: true, source: { kind: 'SAMPLE', words: inIt('The size of the garment fills it at print.', 'Lo riempie alla stampa la taglia del capo.'), recordType: null, recordId: null }, height: 0 },
         )
         break
       }
@@ -435,7 +438,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           }
           const text = person.state === 'READY' ? bodyMeasuresText(person.measures, said) : null
           const blank = designationOf(classification.standardCode).needs.map((points) => `${said === null ? points[0] : pointOnLabel(points[0]!, said)} --- cm`)
-          add({ value: text, lines: wrap(text ?? blank.join(', ')), graphic: null, placeholder: text === null, source: { kind: 'MEASUREMENTS', words: 'From the record of measures the garment is made to.', recordType: 'MeasurementProfile', recordId: person.profileId }, height: 0 })
+          add({ value: text, lines: wrap(text ?? blank.join(', ')), graphic: null, placeholder: text === null, source: { kind: 'MEASUREMENTS', words: inIt('From the record of measures the garment is made to.', 'Dalla scheda delle misure su cui è fatto il capo.'), recordType: 'MeasurementProfile', recordId: person.profileId }, height: 0 })
           break
         }
         const text = size ? bodyMeasuresText(size.bodyMeasures, said) : null
@@ -456,7 +459,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           lines: text ? wrap(text) : [],
           graphic: null,
           placeholder: size === null,
-          source: size ? { kind: 'SIZE_SCALE', words: `From size scale ${size.scaleCode}: the body measures of size ${sizeShown(size.code)}.`, recordType: 'SizeScale', recordId: size.scaleId } : { kind: 'SAMPLE', words: 'The size of the garment fills it at print.', recordType: null, recordId: null },
+          source: size ? { kind: 'SIZE_SCALE', words: inIt(`From size scale ${size.scaleCode}: the body measures of size ${sizeShown(size.code)}.`, `Dalla scala taglie ${size.scaleCode}: le misure del corpo della taglia ${sizeShown(size.code)}.`), recordType: 'SizeScale', recordId: size.scaleId } : { kind: 'SAMPLE', words: inIt('The size of the garment fills it at print.', 'Lo riempie alla stampa la taglia del capo.'), recordType: null, recordId: null },
           height: 0,
         })
         break
@@ -483,8 +486,8 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
                   kind: id.kind === 'SERIAL' ? 'SERIAL' : 'WORK_ORDER',
                   words:
                     id.kind === 'SERIAL'
-                      ? `The garment's serial ${id.value}${id.reference ? ` (work order ${id.reference})` : ''}.`
-                      : `From ${id.reference ? `work order ${id.reference}` : 'the work order'}: batch ${id.value}, given at its release.`,
+                      ? inIt(`The garment's serial ${id.value}${id.reference ? ` (work order ${id.reference})` : ''}.`, `La matricola del capo ${id.value}${id.reference ? ` (ordine di lavoro ${id.reference})` : ''}.`)
+                      : inIt(`From ${id.reference ? `work order ${id.reference}` : 'the work order'}: batch ${id.value}, given at its release.`, `Dall’ordine di lavoro${id.reference ? ` ${id.reference}` : ''}: lotto ${id.value}, dato al rilascio.`),
                   recordType: id.recordType,
                   recordId: id.recordId,
                 },
@@ -495,7 +498,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
                 lines: wrap(`${prefix} ________`),
                 graphic: bars,
                 placeholder: true,
-                source: { kind: 'SAMPLE', words: id.kind === 'SERIAL' ? "The garment's serial fills it at print (B-W1-44)." : "The work order's batch number, given at its release, fills it at print (B-W1-44).", recordType: null, recordId: null },
+                source: { kind: 'SAMPLE', words: id.kind === 'SERIAL' ? inIt("The garment's serial fills it at print (B-W1-44).", 'Lo riempie alla stampa la matricola del capo.') : inIt("The work order's batch number, given at its release, fills it at print (B-W1-44).", 'Lo riempie alla stampa il numero di lotto dell’ordine di lavoro, dato al rilascio.'), recordType: null, recordId: null },
                 height: preset.barcode,
               },
         )
@@ -506,8 +509,8 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
         const made = values.manufactured
         add(
           made
-            ? { value: manufactureText(made.date, format), lines: wrap(manufactureText(made.date, format)), graphic: null, placeholder: false, source: { kind: 'WORK_ORDER', words: `From work order ${made.reference}: released ${made.date}.`, recordType: made.recordType, recordId: made.recordId }, height: 0 }
-            : { value: manufactureText(values.date, format), lines: wrap(manufactureText(values.date, format)), graphic: null, placeholder: true, source: { kind: 'SAMPLE', words: `The batch's ${format === 'MONTH' ? 'month' : 'quarter'} of manufacture fills it at print; shown with ${values.date}.`, recordType: null, recordId: null }, height: 0 },
+            ? { value: manufactureText(made.date, format), lines: wrap(manufactureText(made.date, format)), graphic: null, placeholder: false, source: { kind: 'WORK_ORDER', words: inIt(`From work order ${made.reference}: released ${made.date}.`, `Dall’ordine di lavoro ${made.reference}: rilasciato il ${made.date}.`), recordType: made.recordType, recordId: made.recordId }, height: 0 }
+            : { value: manufactureText(values.date, format), lines: wrap(manufactureText(values.date, format)), graphic: null, placeholder: true, source: { kind: 'SAMPLE', words: inIt(`The batch's ${format === 'MONTH' ? 'month' : 'quarter'} of manufacture fills it at print; shown with ${values.date}.`, `Lo riempie alla stampa il ${format === 'MONTH' ? 'mese' : 'trimestre'} di fabbricazione del lotto; qui è mostrato con ${values.date}.`), recordType: null, recordId: null }, height: 0 },
         )
         break
       }
@@ -518,7 +521,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           lines: [...wrap(template.makerName), ...wrap(template.makerAddress)],
           graphic: null,
           placeholder: false,
-          source: { kind: 'TEMPLATE', words: `Typed in the label: ${who}, the legal maker, with its postal address (Reg. (EU) 2016/425 art. 8(6)).`, recordType: template.makerPartyId ? 'Party' : 'LabelTemplate', recordId: template.makerPartyId ?? template.id },
+          source: { kind: 'TEMPLATE', words: inIt(`Typed in the label: ${who}, the legal maker, with its postal address (Reg. (EU) 2016/425 art. 8(6)).`, `Scritto nell’etichetta: ${who}, il fabbricante, con il suo indirizzo postale (Reg. (EU) 2016/425 art. 8(6)).`), recordType: template.makerPartyId ? 'Party' : 'LabelTemplate', recordId: template.makerPartyId ?? template.id },
           height: 0,
         })
         break
@@ -529,7 +532,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           lines: [...wrap(template.importerName ?? ''), ...wrap(template.importerAddress ?? '')],
           graphic: null,
           placeholder: false,
-          source: { kind: 'TEMPLATE', words: 'Typed in the label: the importer (Reg. (EU) 2016/425 art. 10(3)).', recordType: 'LabelTemplate', recordId: template.id },
+          source: { kind: 'TEMPLATE', words: inIt('Typed in the label: the importer (Reg. (EU) 2016/425 art. 10(3)).', 'Scritto nell’etichetta: l’importatore (Reg. (EU) 2016/425 art. 10(3)).'), recordType: 'LabelTemplate', recordId: template.id },
           height: 0,
         })
         break
@@ -552,7 +555,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           lines: parts.flatMap((part) => wrap(part)),
           graphic: null,
           placeholder: false,
-          source: { kind: 'TEMPLATE', words: 'Typed in the label: the fibre composition per part (Reg. (EU) 1007/2011 arts. 9, 16); computed from the BOM in W2b.', recordType: 'LabelTemplate', recordId: template.id },
+          source: { kind: 'TEMPLATE', words: inIt('Typed in the label: the fibre composition per part (Reg. (EU) 1007/2011 arts. 9, 16); computed from the BOM in W2b.', 'Scritto nell’etichetta: la composizione fibrosa di ogni parte (Reg. (EU) 1007/2011 arts. 9, 16).'), recordType: 'LabelTemplate', recordId: template.id },
           height: 0,
         })
         break
@@ -570,8 +573,8 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           graphic: null,
           placeholder: false,
           source: typed.length === 0
-            ? { kind: 'RULE', words: `Reg. (EU) 1007/2011 art. 12, in the regulation's own words (${official.join(', ')}): the garment has non-textile parts of animal origin, as the label says.`, recordType: 'LabelTemplate', recordId: template.id }
-            : { kind: 'TEMPLATE', words: `Reg. (EU) 1007/2011 art. 12: typed in the label for ${typed.join(', ')}${official.length > 0 ? `; the regulation's own words for ${official.join(', ')}` : ''}.`, recordType: 'LabelTemplate', recordId: template.id },
+            ? { kind: 'RULE', words: inIt(`Reg. (EU) 1007/2011 art. 12, in the regulation's own words (${official.join(', ')}): the garment has non-textile parts of animal origin, as the label says.`, `Reg. (EU) 1007/2011 art. 12, con le parole del regolamento (${official.join(', ')}): il capo ha parti non tessili di origine animale, come dice l’etichetta.`), recordType: 'LabelTemplate', recordId: template.id }
+            : { kind: 'TEMPLATE', words: inIt(`Reg. (EU) 1007/2011 art. 12: typed in the label for ${typed.join(', ')}${official.length > 0 ? `; the regulation's own words for ${official.join(', ')}` : ''}.`, `Reg. (EU) 1007/2011 art. 12: scritto nell’etichetta per ${typed.join(', ')}${official.length > 0 ? `; con le parole del regolamento per ${official.join(', ')}` : ''}.`), recordType: 'LabelTemplate', recordId: template.id },
           height: 0,
         })
         break
@@ -585,7 +588,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           lines: level ? wrap(`${words} ${level.replace(/KP$/, ' KP')}`) : [],
           graphic: null,
           placeholder: false,
-          source: { kind: covered ? 'CERTIFICATE' : 'STYLE', words: covered ? `From certificate ${covered.number}: EN 13594 level ${level ?? 'none'}.` : `From style ${style.code}: EN 13594 level ${level ?? 'none'}.`, recordType: covered ? 'Certificate' : 'Style', recordId: covered ? covered.id : style.id },
+          source: { kind: covered ? 'CERTIFICATE' : 'STYLE', words: covered ? inIt(`From certificate ${covered.number}: EN 13594 level ${level ?? 'none'}.`, `Dal certificato ${covered.number}: livello EN 13594 ${level ?? 'nessuno'}.`) : inIt(`From style ${style.code}: EN 13594 level ${level ?? 'none'}.`, `Dal modello ${style.code}: livello EN 13594 ${level ?? 'nessuno'}.`), recordType: covered ? 'Certificate' : 'Style', recordId: covered ? covered.id : style.id },
           height: 0,
         })
         break
@@ -608,7 +611,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           lines: texts.flatMap(([text, language]) => wrap(text, language)),
           graphic: null,
           placeholder: false,
-          source: { kind: 'TEMPLATE', words: `The label's origin claim, the phrase ${key} in its approved words (checked against the routing by the Made in Italy check: D.L. 135/2009 art. 16; L. 350/2003 art. 4(49)).`, recordType: 'LabelTemplate', recordId: template.id },
+          source: { kind: 'TEMPLATE', words: inIt(`The label's origin claim, the phrase ${key} in its approved words (checked against the routing by the Made in Italy check: D.L. 135/2009 art. 16; L. 350/2003 art. 4(49)).`, `L’origine dichiarata sull’etichetta, la frase ${key} con le parole approvate (il controllo “Made in Italy” la confronta con il ciclo: D.L. 135/2009 art. 16; L. 350/2003 art. 4(49)).`), recordType: 'LabelTemplate', recordId: template.id },
           height: 0,
         })
         break
@@ -620,7 +623,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           lines: typed.flatMap((line) => wrap(line)),
           graphic: null,
           placeholder: false,
-          source: { kind: 'TEMPLATE', words: 'Typed in the label: the GPSR contact, the name with the postal and the electronic address (Reg. (EU) 2023/988 art. 9(6)).', recordType: 'LabelTemplate', recordId: template.id },
+          source: { kind: 'TEMPLATE', words: inIt('Typed in the label: the GPSR contact, the name with the postal and the electronic address (Reg. (EU) 2023/988 art. 9(6)).', 'Scritto nell’etichetta: il contatto GPSR, il nome con l’indirizzo postale e quello elettronico (Reg. (EU) 2023/988 art. 9(6)).'), recordType: 'LabelTemplate', recordId: template.id },
           height: 0,
         })
         break
@@ -639,13 +642,13 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
                 placeholder: false,
                 source: {
                   kind: qr.kind === 'BATCH' ? 'WORK_ORDER' : 'STYLE',
-                  words: qr.kind === 'BATCH' ? `The public DoC page of ${qr.reference ? `work order ${qr.reference}'s` : 'the'} batch: ${qr.address}.` : `The public DoC page of style ${qr.reference ?? style.code}: ${qr.address}.`,
+                  words: qr.kind === 'BATCH' ? inIt(`The public DoC page of ${qr.reference ? `work order ${qr.reference}'s` : 'the'} batch: ${qr.address}.`, `La pagina pubblica della dichiarazione del lotto${qr.reference ? ` dell’ordine di lavoro ${qr.reference}` : ''}: ${qr.address}.`) : inIt(`The public DoC page of style ${qr.reference ?? style.code}: ${qr.address}.`, `La pagina pubblica della dichiarazione del modello ${qr.reference ?? style.code}: ${qr.address}.`),
                   recordType: qr.recordType,
                   recordId: qr.recordId,
                 },
                 height: preset.qr,
               }
-            : { value: null, lines: wrap('____-____'), graphic: null, placeholder: true, source: { kind: 'SAMPLE', words: "The batch's public DoC address fills the QR at print (B-W2b-166).", recordType: null, recordId: null }, height: preset.qr },
+            : { value: null, lines: wrap('____-____'), graphic: null, placeholder: true, source: { kind: 'SAMPLE', words: inIt("The batch's public DoC address fills the QR at print (B-W2b-166).", 'Il QR lo riempie alla stampa l’indirizzo pubblico della dichiarazione del lotto.'), recordType: null, recordId: null }, height: preset.qr },
         )
         break
       }
@@ -664,7 +667,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, a
           lines,
           graphic: { kind: 'CARE', symbols },
           placeholder: false,
-          source: { kind: 'TEMPLATE', words: 'Typed in the label: the ISO 3758 care symbols (drawn as stand-ins until the licensed artwork, W2b).', recordType: 'LabelTemplate', recordId: template.id },
+          source: { kind: 'TEMPLATE', words: inIt('Typed in the label: the ISO 3758 care symbols (drawn as stand-ins until the licensed artwork, W2b).', 'Scritto nell’etichetta: i simboli di manutenzione ISO 3758 (disegni provvisori, fino a quelli con licenza).'), recordType: 'LabelTemplate', recordId: template.id },
           height: careHeight(symbols.length, inner, preset),
         })
         break

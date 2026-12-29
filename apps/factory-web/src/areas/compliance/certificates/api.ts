@@ -1,3 +1,4 @@
+import { pageLanguage } from '../../../lib/api/shape-sentence'
 import { bothWords, readersOwn } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import { GATE_REASON_CODES } from '@nexus/factory-domain/compliance/cert-gate/gate'
@@ -172,8 +173,9 @@ export const gateResultSchema = z.object({
   certificate: gateCertificate.nullable(),
   coverageId: z.string().nullable(),
   message: z.string().nullable(),
+  messageIt: z.string().optional(),
   reasons: z.array(z.object({ code: gateReasonCode, message: z.string(), words: bothWords.optional(), certificateId: z.string().optional(), point: z.string().optional() }).transform(readersOwn)),
-})
+}).transform(({ messageIt, ...result }) => (messageIt && pageLanguage() === 'it' ? { ...result, message: messageIt } : result))
 export type GateResult = z.infer<typeof gateResultSchema>
 
 export interface GateQuestion {

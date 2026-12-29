@@ -246,7 +246,7 @@ export function ApproveProofDialog({ detail, depth, dialog, busy, actions }: { d
     if (!depth.cellProblem || depth.cellProblem.at !== `proof|${version!.id}`) return null
     return (
       <Banner tone="danger" title={d(depth.cellProblem.key)}>
-        {depth.cellProblem.lines && depth.cellProblem.lines.length > 0 && <span lang="en">{depth.cellProblem.lines.join(' ')}</span>}
+        {depth.cellProblem.lines && depth.cellProblem.lines.length > 0 && <span>{depth.cellProblem.lines.join(' ')}</span>}
       </Banner>
     )
   }
@@ -292,7 +292,7 @@ export function AddProofDialog({ detail, depth, dialog, busy, actions }: { detai
         </Field>
         {problem && (
           <Banner tone="danger" title={d(problem.key)}>
-            {problem.lines && problem.lines.length > 0 && <span lang="en">{problem.lines.join(' ')}</span>}
+            {problem.lines && problem.lines.length > 0 && <span>{problem.lines.join(' ')}</span>}
           </Banner>
         )}
       </div>

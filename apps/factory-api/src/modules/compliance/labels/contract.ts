@@ -91,7 +91,7 @@ export type TemplateDetail = z.infer<typeof templateDetail>
 
 // ---- the rendered label ---------------------------------------------------------------------------------------------------
 
-const sourceView = output({ kind: z.enum(SOURCE_KINDS), words: z.string(), recordType: z.string().nullable(), recordId: z.string().nullable() })
+const sourceView = output({ kind: z.enum(SOURCE_KINDS), words: z.string(), wordsIt: z.string().optional(), recordType: z.string().nullable(), recordId: z.string().nullable() })
 const graphicView = z
   .discriminatedUnion('kind', [
     output({ kind: z.literal('CE'), notifiedBodyNumber: z.string().nullable() }),
