@@ -134,6 +134,9 @@ p.fw-fin-hint[role='status'] {
 .ag-cell .fw-fin-whole {
   padding-block: var(--nds-space-6);
 }
+.ag-cell span.fw-fin-whole:not(.fw-fin-cell) {
+  display: block;
+}
 /* The code stands over its name, not beside it. */
 .fw-fin-cell > .nds-btn.link {
   height: auto;

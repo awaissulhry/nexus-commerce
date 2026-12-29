@@ -429,6 +429,7 @@
     "create": "Add the terms",
     "created": "Terms {code} added.",
     "days": "Days after",
+    "depositNow": "{share}% with the order",
     "depositValue_one": "{share}% within {count} day",
     "depositValue_other": "{share}% within {count} days",
     "discountDays": "Paid within (days of the invoice)",
