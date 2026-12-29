@@ -94,6 +94,8 @@ export const planSchema = z.object({
   reminderFrom: z.string(),
   lastRemindedAt: z.string().nullable(),
   lastDone: z.object({ resultId: z.string(), performedOn: z.string(), outcome: z.enum(CHECK_OUTCOMES) }).nullable(),
+  /** The day it is at its plant: a check is recorded up to it. */
+  today: z.string(),
   due: z.object({ state: z.enum(DUE_STATES), days: z.number().int() }),
   status: z.enum(CHECK_PLAN_STATUSES),
   endedAt: z.string().nullable(),

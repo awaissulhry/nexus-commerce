@@ -7,7 +7,7 @@ import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import { dayOf, dueStateOf, keptYearsOf, reminderFromOf, type CheckIntervalUnit, type CheckOutcome, type CheckPlanStatus, type StatutoryRefusal } from '@nexus/factory-domain/plant/statutory/rules'
 import type { CommandTx } from '../../../core/command'
 import { siteDay } from '../../../core/zones'
-import { dayToSay, sitesToday } from '../../../core/today'
+import { sitesToday } from '../../../core/today'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { bodyIssue } from '../access'
 import { locksOf, namesOf, wordsOf } from '../store'
@@ -185,7 +185,8 @@ export async function planViews(db: Reader, rows: readonly PlanRow[], now: Date)
       reminderFrom: reminderFromOf({ nextDueOn, reminderDays: row.reminderDays }),
       lastRemindedAt: row.lastRemindedAt ? toUtcIso(row.lastRemindedAt) : null,
       lastDone: last.get(row.id) ?? null,
-      due: dueStateOf({ status, nextDueOn }, dayToSay(clock, row.site.id)),
+      today: clock.of(row.site.id),
+      due: dueStateOf({ status, nextDueOn }, clock.of(row.site.id)),
       status,
       endedAt: row.endedAt ? toUtcIso(row.endedAt) : null,
       endedReason: row.endedReason,

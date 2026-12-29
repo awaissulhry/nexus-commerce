@@ -47,7 +47,7 @@ export function StatusTab({
   const say = useSay()
   const locale = useLocale()
   const ds = useDsWords()
-  const place = { locale, timeZone: pageTimeZone() }
+  const place = { locale, timeZone: loaded.status === 'ready' ? loaded.value.timeZone : pageTimeZone() }
   const thisWeek = addDays(today, -((new Date(`${today}T00:00:00.000Z`).getUTCDay() + 6) % 7))
   const head = (
     <div className="fw-md-head">
@@ -102,7 +102,7 @@ export function StatusTab({
     )
   }
   const answer = loaded.value
-  const { days, minutes } = historyOf(answer, week, WEEK_DAYS, pageTimeZone())
+  const { days, minutes } = historyOf(answer, week, WEEK_DAYS, answer.timeZone)
   const shown = STATUS_ORDER.filter((status) => (minutes[status] ?? 0) > 0)
   const drawn = days.filter((day) => day.spans.length > 0)
   return (
@@ -144,7 +144,7 @@ export function StatusTab({
                     },
                   ]}
                   locale={locale === 'it' ? 'it-IT' : 'en-GB'}
-                  timeZone={pageTimeZone()}
+                  timeZone={answer.timeZone}
                   tickHours={3}
                   labels={ds.dayStrip}
                 />
