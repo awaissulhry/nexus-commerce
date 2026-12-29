@@ -335,7 +335,9 @@ describe('an hourly plan', () => {
       const { listChanges } = await import('./ads-changes.service.js'), { personBidTargetIds } = await import('./bid-grid.service.js'), { load } = await import('./today/log.js'), day = { from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 60_000), limit: 50 }
       await hour('plus'); const { line } = await same('t1', 42), of = async (field?: string) => (await inside(() => listChanges({ ...day, entityId: 't1', ...(field ? { field } : {}) } as never))).items.filter((r) => r.actor === 'user:kim')
       for (const f of ['bid', undefined]) expect(await of(f)).toEqual([expect.objectContaining({ field: 'bid', oldValue: '35', newValue: '42', nexusOnly: true, delivery: null, undoable: true, undoActionLogId: line })]); expect(await of('defaultBid')).toEqual([])
-      expect([...await inside(() => personBidTargetIds({ targetIds: ['t1'] }))]).toEqual(['t1']); expect((await inside(() => load(day.from, day.to, false, false, true))).lines.find((l) => l.id === `amazon:a:${line}:bid`)).toMatchObject({ what: 'bid', before: '35', after: '42', went: 'nexus', back: { can: 'back', id: line } }); await back(line); expect(await of()).toEqual([expect.objectContaining({ undoable: false, undoActionLogId: null, undoBlockedReason: 'Already undone.' })])
+      expect([...await inside(() => personBidTargetIds({ targetIds: ['t1'] }))]).toEqual(['t1']); expect((await inside(() => load(day.from, day.to, false, false, true))).lines.find((l) => l.id === `amazon:a:${line}:bid`)).toMatchObject({ what: 'bid', before: '35', after: '42', went: 'nexus', why: 'In force already: it is the normal bid now', back: { can: 'back', id: line } })
+      // Who may not see money reads the same reason: it holds no amount.
+      expect((await inside(() => load(day.from, day.to, false, true, true))).lines.find((l) => l.id === `amazon:a:${line}:bid`)).toMatchObject({ before: null, after: null, why: 'In force already: it is the normal bid now' }); await back(line); expect(await of()).toEqual([expect.objectContaining({ undoable: false, undoActionLogId: null, undoBlockedReason: 'Already undone.' })])
     })
   })
   /**

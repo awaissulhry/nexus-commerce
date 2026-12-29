@@ -273,7 +273,7 @@ function normalChange(o: { id: string; createdAt: Date; entityType: string; enti
   const { source, origin } = parseActor(o.userId), no = o.rolledBackAt ? 'Already undone.' : o.entityType === 'AD_GROUP' ? 'Undo is not offered for this kind of change.' : now - o.createdAt.getTime() >= rollbackWindowMsFor('AD_BID_UPDATE') ? `Older than the ${rollbackWindowLabel('AD_BID_UPDATE')} undo window for this kind of change.` : null
   return [{
     id: `a:${o.id}:${field}`, at: o.createdAt, actor: o.userId, source, origin, entity: { type: o.entityType, id: o.entityId, name: null }, campaign: null, field, oldValue: String(c.was), newValue: String(c.set),
-    reason: 'this number was in force already, so nothing had to be sent: it is the normal bid now', evidence: null, delivery: null, nexusOnly: true, undoable: !no, undoActionLogId: no ? null : o.id, ...(no ? { undoBlockedReason: no } : {}),
+    reason: 'In force already: it is the normal bid now', evidence: null, delivery: null, nexusOnly: true, undoable: !no, undoActionLogId: no ? null : o.id, ...(no ? { undoBlockedReason: no } : {}),
   }]
 }
 
