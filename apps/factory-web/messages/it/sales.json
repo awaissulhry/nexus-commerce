@@ -21,7 +21,9 @@
     "DISCOUNT_LIMIT": "sconto oltre il limite",
     "AMOUNT_LIMIT": "importo oltre il limite",
     "SPECIAL_ITEM": "una riga senza prezzo",
-    "COST_UNKNOWN": "il costo non è ancora scritto"
+    "COST_UNKNOWN": "il costo non è ancora scritto",
+    "OWN_COST": "il costo è scritto a mano",
+    "FLOOR_OWN_COST": "margine sotto la soglia, e il costo è scritto a mano"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margine rispetto alla soglia",
@@ -37,10 +39,10 @@
   },
   "issue": {
     "PARTY_NOT_QUOTABLE": "Il cliente è bloccato o archiviato: non gli si può fare un'offerta.",
-    "NO_LINES": "Aggiungi almeno un modello con dei pezzi.",
+    "NO_LINES": "Aggiungi almeno un prodotto con dei pezzi.",
     "NOT_PRICED": "Una riga ha prezzo 0: un pezzo gratuito o una sostituzione passa dall'approvazione, con un motivo.",
     "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato. Il margine non è noto: decide chi approva.",
-    "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
+    "NO_COST_REVISION": "Un prodotto non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
     "COST_ESTIMATE": "Il costo di un prodotto è una stima.",
     "CERTIFICATE": "Taglia {size}: nessun certificato valido la copre alla data di consegna.",
     "VIES_NOT_PROVEN": "L'IVA si applica al 22 % finché il VIES non conferma la partita IVA UE del cliente.",
@@ -50,17 +52,17 @@
     "VALIDITY_PAST": "La data di validità è passata: impostane una nuova.",
     "NO_BILL_TO": "Scegli l'indirizzo di fatturazione.",
     "NO_SHIP_TO": "Scegli l'indirizzo di consegna.",
-    "NO_CONTACT_EMAIL": "Il contatto non ha un'email: l'offerta e il suo link partono per email.",
+    "NO_CONTACT_EMAIL": "Manca l’e-mail di chi riceve l’offerta: il link per rispondere è fatto per quella persona.",
     "NO_PROMISE_DATE": "Un consumatore deve vedere la data di consegna: impostala (Codice del Consumo art. 49).",
     "ACCOUNT_ON_HOLD": "Il conto del cliente è bloccato: l'offerta può proseguire, i nuovi ordini attendono lo sblocco."
   },
   "check": {
     "fix": "Correggi",
     "PARTY_NOT_QUOTABLE": "Il cliente è bloccato o archiviato: non gli si può fare un'offerta.",
-    "NO_LINES": "Aggiungi almeno un modello con dei pezzi.",
+    "NO_LINES": "Aggiungi almeno un prodotto con dei pezzi.",
     "NOT_PRICED": "Una riga ha prezzo 0: un pezzo gratuito o una sostituzione passa dall'approvazione, con un motivo.",
     "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato. Il margine non è noto: decide chi approva.",
-    "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
+    "NO_COST_REVISION": "Un prodotto non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
     "COST_ESTIMATE": "Il costo di un prodotto è una stima.",
     "CERTIFICATE": "Taglia {size}: nessun certificato valido la copre alla data di consegna.",
     "VIES_NOT_PROVEN": "L'IVA si applica al 22 % finché il VIES non conferma la partita IVA UE del cliente.",
@@ -70,7 +72,7 @@
     "VALIDITY_PAST": "La data di validità è passata: impostane una nuova.",
     "NO_BILL_TO": "Scegli l'indirizzo di fatturazione.",
     "NO_SHIP_TO": "Scegli l'indirizzo di consegna.",
-    "NO_CONTACT_EMAIL": "Il contatto non ha un'email: l'offerta e il suo link partono per email.",
+    "NO_CONTACT_EMAIL": "Manca l’e-mail di chi riceve l’offerta: il link per rispondere è fatto per quella persona.",
     "READS_NO_PRICES": "L’accesso di questo contatto non mostra i prezzi: l’offerta ha i prezzi. Scegli un altro contatto.",
     "NO_PROMISE_DATE": "Un consumatore deve vedere la data di consegna: impostala (Codice del Consumo art. 49).",
     "ACCOUNT_ON_HOLD": "Il conto del cliente è bloccato: i nuovi ordini attendono lo sblocco; gli ordini in corso si spediscono.",
@@ -87,13 +89,13 @@
     "PROOF_NOT_READY": "Una prova è ancora in caricamento, in verifica o è stata rifiutata (Approvazione e invio › Prove): completala o toglila.",
     "SAME_FILE_KNOWN": "L’immagine di una prova è già in fabbrica. È giusta per questo cliente?",
     "SAME_FILE_HERE": "L’immagine di una prova è già in fabbrica, quindi non parte come nuova: prendine un’altra, o chiedi a un collega che può condividere i file (Approvazione e invio › Prove).",
-    "BELOW_MINIMUM": "Una riga è sotto la quantità minima d'ordine del suo modello, tipo di capo o materiale (Righe): aggiungi pezzi o chiedi al cliente.",
-    "PRIVATE_LABEL": "Una riga è un modello a marchio privato di un altro cliente, o in un colore fatto per un altro cliente: si produce e si vende solo per quel cliente (Righe).",
-    "OUTSIDE_RELEASED_SCOPE": "Una riga indica una variante colore o una taglia per cui il modello non è ancora rilasciato: rilasciala prima, o quota ciò che è rilasciato (Righe).",
-    "STYLE_PHASE_OUT": "Un modello è in uscita o fuori produzione: verifica che si possa ancora produrre prima di prometterlo.",
-    "NOT_SOLD_IN_MARKET": "Un modello non è venduto nel mercato di destinazione della merce: etichette, dichiarazione e certificati potrebbero non coprirlo.",
+    "BELOW_MINIMUM": "Una riga è sotto la quantità minima d'ordine del suo prodotto, tipo di capo o materiale (Righe): aggiungi pezzi o chiedi al cliente.",
+    "PRIVATE_LABEL": "Una riga è un prodotto a marchio privato di un altro cliente, o in un colore fatto per un altro cliente: si produce e si vende solo per quel cliente (Righe).",
+    "OUTSIDE_RELEASED_SCOPE": "Una riga indica una variante colore o una taglia per cui il prodotto non è ancora rilasciato: rilasciala prima, o quota ciò che è rilasciato (Righe).",
+    "STYLE_PHASE_OUT": "Un prodotto è in uscita o fuori produzione: verifica che si possa ancora produrre prima di prometterlo.",
+    "NOT_SOLD_IN_MARKET": "Un prodotto non è venduto nel mercato di destinazione della merce: etichette, dichiarazione e certificati potrebbero non coprirlo.",
     "BLOCKED_MATERIAL": "Un materiale di una riga è bloccato: non si può usare finché non è di nuovo approvato o sostituito.",
-    "MTM_NOT_STARTED": "Il modello di un capo su misura non è su misura, o il su misura non è ancora partito per il suo modello di misure.",
+    "MTM_NOT_STARTED": "Il prodotto di un capo su misura non è su misura, o il su misura non è ancora partito per il suo modello di misure.",
     "MTM_OUTSIDE_RANGE": "Un capo su misura è fuori dalla gamma certificata del modello base: lo rivede un modellista.",
     "MTM_NOT_CONFIRMED": "La fabbrica non ha ancora confermato le misure di un pilota: l'ordine aspetta la revisione.",
     "MTM_NOT_LATEST": "Un capo su misura usa una versione vecchia: il pilota ha misure più recenti.",
@@ -208,6 +210,7 @@
   "decide": {
     "held": {
       "OWN_REQUEST": "Hai chiesto tu questa approvazione: decide un altro approvatore.",
+      "OWN_COST": "Il costo l’hai scritto tu a mano: decide un altro approvatore.",
       "NO_RIGHT": "Il tuo ruolo non approva offerte.",
       "NEEDS_MARGIN": "La richiesta riguarda il margine: decide un approvatore che vede i margini.",
       "NOT_WAITING": "Nessuna richiesta in attesa."
@@ -310,29 +313,31 @@
     "retry": "Riprova"
   },
   "composer": {
-    "title": "Aggiungi un modello",
-    "style": "Modello",
-    "styleHint": "Scrivi codice o nome del modello, sceglilo, scegli i colori: la sua griglia taglie si apre pronta per i numeri.",
+    "title": "Aggiungi un prodotto",
+    "style": "Prodotto",
+    "styleHint": "Scrivi il nome o il codice e scegli il prodotto. Poi scrivi i pezzi per taglia.",
     "placeholder": "Codice, nome o stagione",
-    "searching": "Ricerca modelli…",
-    "none": "Nessun modello corrisponde.",
-    "found_one": "{count} modello",
-    "found_other": "{count} modelli",
-    "change": "Scegli un altro modello",
-    "colours": "Colori da quotare",
-    "estimate": "Il suo costo viene da una versione in bozza: è una stima finché il modello non è rilasciato.",
-    "noCost": "Questo modello non ha ancora una scheda costo: costo e margine restano ignoti.",
-    "add_one": "Aggiungi il modello con {count} colore",
-    "add_other": "Aggiungi il modello con {count} colori",
+    "searching": "Ricerca prodotti…",
+    "none": "Nessun prodotto corrisponde.",
+    "found_one": "{count} prodotto",
+    "found_other": "{count} prodotti",
+    "change": "Scegli un altro prodotto",
+    "colours": "In quali colori?",
+    "estimate": "È ancora una bozza: il suo costo è una stima.",
+    "noCost": "Questo prodotto non ha ancora una scheda costo: costo e margine restano ignoti.",
+    "add_one": "Aggiungi il prodotto con {count} colore",
+    "add_other": "Aggiungi il prodotto con {count} colori",
     "held": {
-      "style": "Prima scegli un modello.",
+      "style": "Prima scegli un prodotto.",
       "colour": "Spunta almeno un colore."
     },
-    "added": "{style} aggiunto: scrivi i pezzi nella sua griglia."
+    "added": "{style} aggiunto: scrivi i pezzi nella sua griglia.",
+    "new": "Nuovo prodotto…",
+    "newNamed": "Nuovo prodotto “{name}”…"
   },
   "style": {
     "released": "Rilasciato",
-    "estimate": "Stima — non rilasciato",
+    "estimate": "Bozza",
     "noRevision": "Nessuna scheda costo",
     "mtm": "Su misura",
     "ppeClass": "DPI {value}"
@@ -354,7 +359,7 @@
   "lines": {
     "empty": {
       "title": "Ancora nessuna riga",
-      "body": "Scrivi sopra codice o nome di un modello per aggiungere la prima riga.",
+      "body": "Scrivi sopra codice o nome di un prodotto per aggiungere la prima riga.",
       "bodyReadOnly": "Questa versione non ha righe."
     },
     "certificate": "Taglia {size}: nessun certificato valido la copre.",
@@ -363,13 +368,13 @@
     "revReleased": "Costo: versione {revision} rilasciata",
     "revEstimate": "Costo: versione {revision} in bozza — stima",
     "noCostSheet": "Nessuna scheda costo",
-    "styleUnread": "Dettagli del modello non letti",
-    "blockMenu": "Azioni del modello",
+    "styleUnread": "Dettagli del prodotto non letti",
+    "blockMenu": "Azioni del prodotto",
     "addColour": "Aggiungi il colore {colour}",
-    "removeStyle": "Rimuovi questo modello…",
+    "removeStyle": "Rimuovi questo prodotto…",
     "removeTitle": "Rimuovere {style} dall'offerta?",
-    "removeBody_one": "La sua {count} riga e i suoi pezzi escono da questa bozza. Puoi aggiungere di nuovo il modello.",
-    "removeBody_other": "Le sue {count} righe e i loro pezzi escono da questa bozza. Puoi aggiungere di nuovo il modello.",
+    "removeBody_one": "La sua {count} riga e i suoi pezzi escono da questa bozza. Puoi aggiungere di nuovo il prodotto.",
+    "removeBody_other": "Le sue {count} righe e i loro pezzi escono da questa bozza. Puoi aggiungere di nuovo il prodotto.",
     "removeGo_one": "Rimuovi {count} riga",
     "removeGo_other": "Rimuovi {count} righe",
     "removed_one": "{count} riga rimossa.",
@@ -390,7 +395,7 @@
     "costMissing": "Costo incompleto",
     "belowFloor": "Sotto la soglia",
     "autosave": "Si salva poco dopo che smetti di scrivere. Un colore senza pezzi non viene quotato.",
-    "keys": "Tasti: n — aggiungi un modello (da qualunque punto della scheda) · frecce, Tab, Invio — spostati tra le celle · Esc — rimetti la cella · ⌘V — incolla un blocco da un foglio di calcolo.",
+    "keys": "Tasti: n — aggiungi un prodotto (da qualunque punto della scheda) · frecce, Tab, Invio — spostati tra le celle · Esc — rimetti la cella · ⌘V — incolla un blocco da un foglio di calcolo.",
     "priceInvalid": "Non è un prezzo: scrivi un numero come 450,00 (o 450.00).",
     "noList": "Nessun prezzo di listino",
     "belowList": "{pct} sul listino",
@@ -398,10 +403,11 @@
     "useList": "Usa il listino",
     "useListOf": "Usa il prezzo di listino per {colour}",
     "backToList": "{colour} è tornato al prezzo di listino.",
-    "anyway": "Aggiungilo al modello e continua",
+    "anyway": "Aggiungilo al prodotto e continua",
     "costWrite": "Scrivi quanto costa…",
     "costByHand": "a mano",
-    "costByHandChange": "a mano · cambia…"
+    "costByHandChange": "a mano · cambia…",
+    "costRoughChange": "standard indicativo · cambia…"
   },
   "summary": {
     "label": "L'affare in sintesi",
@@ -440,7 +446,7 @@
     },
     "empty": {
       "title": "Prima aggiungi le righe",
-      "body": "Prezzi e margini compaiono qui quando la scheda Righe ha modelli con pezzi."
+      "body": "Prezzi e margini compaiono qui quando la scheda Righe ha prodotti con pezzi."
     },
     "tile": {
       "net": "Imponibile",
@@ -582,7 +588,9 @@
       "unknown": "non ancora noto (manca un costo)",
       "marginNumbers": "Margine {pct}, soglia {floor}.",
       "discountLimit": "Limite {limit}.",
-      "lines": "Sulle righe {lines}."
+      "lines": "Sulle righe {lines}.",
+      "ownCost": "il costo è scritto a mano: prima la guarda un’altra persona che approva i margini",
+      "floorOwnCost": "sotto la soglia, e il costo è scritto a mano: decide un’altra persona che approva i margini"
     },
     "who": "Chi decide: un approvatore (Amministrazione o Titolare); una richiesta sul margine va a un approvatore che vede i margini. Chi ha chiesto non decide mai.",
     "requests": {
@@ -732,7 +740,8 @@
       "title_one": "Non è ancora scritto quanto costa {products}",
       "title_other": "Non è ancora scritto quanto costano: {products}",
       "write": "Così il margine non è noto. Scrivi una cifra, basta una stima: se il margine è sufficiente, l’offerta parte senza approvazione.",
-      "other": "Così il margine non è noto. Chi fissa i costi può scriverlo in questa offerta: se il margine è sufficiente, non serve approvazione."
+      "other": "Così il margine non è noto. Chi fissa i costi può scriverlo in questa offerta: se il margine è sufficiente, non serve approvazione.",
+      "writeSeen": "Così il margine non è noto. Scrivi una cifra, basta una stima: chi approva vede il margine. Il costo lo scrivi tu, quindi prima dell’invio la guarda un’altra persona."
     }
   },
   "notice": {
@@ -759,7 +768,7 @@
     "anyway": "Invia comunque"
   },
   "list": {
-    "intro": "Offerte per modello, colore e taglia, con prezzo, margine, approvazione e la risposta del cliente.",
+    "intro": "Offerte per prodotto, colore e taglia, con prezzo, margine, approvazione e la risposta del cliente.",
     "updated": "Aggiornato alle {time}",
     "notYet": "Non ancora letto",
     "updates_one": "{count} aggiornamento · Mostra",
@@ -870,8 +879,8 @@
         "PO_NUMBER_REQUIRED": "Serve il numero d’ordine del cliente",
         "NOT_MADE": "Non ancora creato"
       },
-      "styles_one": "{count} modello",
-      "styles_other": "{count} modelli",
+      "styles_one": "{count} prodotto",
+      "styles_other": "{count} prodotti",
       "pieces_one": "{count} pezzo",
       "pieces_other": "{count} pezzi",
       "foldValid": "Valido fino al {date}"
@@ -929,7 +938,7 @@
       "past": "Un'offerta passata"
     },
     "fromBody": {
-      "blank": "Aggiungi i modelli nella scheda Righe.",
+      "blank": "Aggiungi i prodotti nella scheda Righe.",
       "past": "Le righe vengono copiate per questo cliente, con le sue condizioni e i suoi prezzi di listino."
     },
     "createFrom": "Crea da {number}",
@@ -970,7 +979,7 @@
       "mtm": "Riga {line}: il capo su misura non è copiato.",
       "size": "Riga {line}: la taglia {size} non è più offerta in quella variante.",
       "noSizes": "Riga {line}: nessuna delle sue taglie è più offerta.",
-      "other": "Riga {line}: il modello o la variante non è più offerto."
+      "other": "Riga {line}: il prodotto o la variante non è più offerto."
     },
     "warning": {
       "basis": "L'originale era prezzato su un'altra base (netto o IVA inclusa): controlla i prezzi tenuti come scritti.",
@@ -992,7 +1001,7 @@
     "titleOf": "Quanto costa fare {product}?",
     "body": "Vale solo per questa offerta: il prodotto resta com’è. Basta una stima.",
     "field": "Costo di un pezzo",
-    "hint": "Pelle, altri materiali e lavoro insieme.",
+    "hint": "Pelle, altri materiali e lavoro insieme, con le opzioni scelte.",
     "placeholder": "per esempio 280",
     "margin": "A {price} al pezzo il margine è {pct}.",
     "over": "L’azienda chiede almeno il {floor}: basta.",
@@ -1003,6 +1012,14 @@
     "held": {
       "number": "Scrivi una cifra sopra 0, per esempio 280 o 279,50.",
       "none": "Scrivi quanto costa un pezzo."
-    }
+    },
+    "overSeen": "L’azienda chiede almeno il {floor}: basta. Il costo lo scrivi tu, quindi prima dell’invio la guarda un’altra persona."
+  },
+  "missing": {
+    "address": "Nuovo indirizzo…",
+    "person": "Nuovo contatto…",
+    "email": "Aggiungi l’e-mail…",
+    "saveFirst": "Prima salva o annulla ciò che hai cambiato qui.",
+    "failed": "La scheda del cliente non si apre ora: riprova."
   }
 }

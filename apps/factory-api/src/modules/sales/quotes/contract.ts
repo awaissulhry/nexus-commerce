@@ -104,6 +104,8 @@ const lineView = output({
   costMissing: notMoney(z.array(output({ code: z.string(), message: z.string() }))),
   /** Its cost was written by hand for this offer: an estimate until its own is known. */
   costByHand: notMoney(z.boolean()),
+  /** It counts with the rough standard of its kind: what a person knows of this product may be written over it. */
+  costRough: notMoney(z.boolean()),
   /** The cost sheet as priced: the cells of the line's sizes (B-W1-16 cellView, with each size's pieces). */
   costSnapshot: money.cost(json.nullable()),
   marginAmount: money.margin(z.number().int().nullable()),
@@ -167,6 +169,10 @@ const ruleView = output({
   broken: z.boolean(),
   message: z.string(),
   lines: z.array(z.number().int()),
+  /** The margin is good, and rests on a cost written by hand: another person who may approve a margin looks first. */
+  ownCost: z.boolean().optional(),
+  /** And the margin is under the floor as well. */
+  alsoUnder: z.boolean().optional(),
 })
 
 export const approvalView = output({
@@ -181,6 +187,8 @@ export const approvalView = output({
   decidedById: id().nullable(),
   decidedAt: instant().nullable(),
   decisionNote: z.string().nullable(),
+  /** The reader wrote the cost it asks about: another approver decides. */
+  yourCost: z.boolean(),
 })
 
 const issueView = output({
@@ -233,6 +241,8 @@ export const quoteView = output({
   approval: output({
     /** A rule breaks: an approval is needed before the quote is sent. */
     needed: z.boolean(),
+    /** A draft: another person than the reader may approve it, so a cost the reader writes by hand is looked at before it goes. */
+    another: z.boolean(),
     marginFloorPct: money.margin(z.string()),
     discountLimitPct: z.string(),
     rules: z.array(ruleView),
@@ -837,6 +847,7 @@ export const approvalsContract = defineContract({
           current: z.boolean(),
           status: z.enum(APPROVAL_STATUSES),
           reasons: z.array(z.enum(APPROVAL_REASONS)),
+          ownCost: z.boolean(),
           requestNote: z.string().nullable(),
           askedBy: personRef.nullable(),
           askedAt: instant(),
@@ -851,7 +862,7 @@ export const approvalsContract = defineContract({
           validUntil: z.string().nullable(),
           /** The caller may decide it now; else `held` says why (before the click). */
           mayDecide: z.boolean(),
-          held: z.enum(['OWN_REQUEST', 'NO_RIGHT', 'NEEDS_MARGIN', 'NOT_WAITING']).nullable(),
+          held: z.enum(['OWN_REQUEST', 'OWN_COST', 'NO_RIGHT', 'NEEDS_MARGIN', 'NOT_WAITING']).nullable(),
         }),
       ),
       /** The tiles: each the total of its view. */

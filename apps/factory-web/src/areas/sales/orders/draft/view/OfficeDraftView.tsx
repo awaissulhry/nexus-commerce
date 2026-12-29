@@ -114,6 +114,8 @@ export interface OfficeDraftModel {
   styleWin: { draft: StyleDraftDraft; scales: { status: 'loading' } | { status: 'ready'; value: readonly ScaleOption[] } | { status: 'error'; problem: string }; busy: boolean; failed: string | null; held: string | null } | null
   done: ConfirmAnswer['made'] | null
   mayStyles: boolean
+  /** Makes quotes: a draft can become an offer first. */
+  mayQuote?: boolean
   mayConfirm: boolean
   /** owb-of-wf3 (the design's canEditOrder): a SENT order this reader may add a line to (orders.manage over it: the server's right);
    * owb-of-wf5: and whose lines it changes and takes out, on THE grid. */
@@ -176,7 +178,7 @@ export interface OfficeDraftActions {
   options?: OptionsWindowActions
   person?: PersonDialogActions
   confirm?: ConfirmActions
-  style?: { onOpen?: () => void; onDraft?: (patch: Partial<StyleDraftDraft>) => void; onSubmit?: () => void; onClose?: () => void }
+  style?: { onOpen?: () => void; onDraft?: (patch: Partial<StyleDraftDraft>) => void; onScales?: () => void; onSubmit?: () => void; onClose?: () => void }
 }
 
 /** What an order has before its Confirm. */
@@ -239,7 +241,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
 
   // owb-of5 step 2: an order that came as text (the customer's words, a line in its own words) and a line still without a product.
   // The ONE text-order rule (confirm-model), shared with the Confirm window; said while there is something to confirm, never on a refused one.
-  const textOrder = !!record && (record.request.status === 'DRAFT' || record.request.status === 'SENT') && textOrderOf(record.request) !== null
+  // Only one that somebody sent: a line that the office itself writes in words did not "come as text", and the page does not move under its hand.
+  const textOrder = !!record && record.request.status === 'SENT' && textOrderOf(record.request) !== null
   // owr-s1-f4b (F4 rows 10 + 17; prototype rec.js:92 + app.js:96 sheetGo): "Open the sheet" — the office sheet with this order, the cursor on
   // its first line still without a product (the notice's door and the Sent lines card's).
   const headNumber = requestHeadOf(model.band, record?.request).number
@@ -382,6 +385,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // facts' More ▾, owb-of-lm20): "Make style draft…" of a Draft and a Sent order, for who may make one (product.styles.manage); Session 2
   // PR 2: a Draft's Design work card is gone with the other cards of its Lines tab (design 2).
   const bandMore: MenuItemDef[] = [
+    // "Send me an offer first": what stands on the draft becomes the offer, nothing is typed twice.
+    ...(model.mayQuote && record.request.status === 'DRAFT' && !model.writeHeld ? [{ id: 'make-quote', label: f('owr.makeQuote'), onSelect: () => actions?.confirm?.onOpenQuote?.() }] : []),
     ...(model.mayStyles ? [{ id: 'style-draft', label: f('owr.styleDraft.make'), onSelect: () => actions?.style?.onOpen?.() }] : []),
     // N15 (owner round 2026-12-17, Session 3): the reader's own mark.
     ...(model.page?.mark ? [{ id: 'mark', label: m(model.page.unread ? 'mark.read' : 'mark.unread'), onSelect: () => model.page?.mark?.(!model.page.unread) }] : []),

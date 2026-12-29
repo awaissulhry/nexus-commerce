@@ -160,7 +160,7 @@ export function useBandActs(
         const next = await changePromise(api, orderId, promiseBodyOf(promise, version()))
         input.againProduction?.(['headline', 'dates'])
         return next
-      }, 'notice.promise'),
+      }, promise.lineIds ? 'notice.promiseLines' : 'notice.promise'),
     onReady: (reason) => void write(() => markReady(api, orderId, { version: version(), reason }), 'notice.ready'),
     onClose: (reason) =>
       void write(async () => {

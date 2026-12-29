@@ -70,6 +70,7 @@
   },
   "held": {
     "OWN_REQUEST": "L'hai chiesta tu: decide un altro approvatore.",
+    "OWN_COST": "Il costo l’hai scritto tu a mano: decide un altro approvatore.",
     "NO_RIGHT": "Il tuo ruolo non approva offerte.",
     "NEEDS_MARGIN": "Riguarda il margine: decide un approvatore che vede i margini.",
     "NOT_WAITING": "Già decisa.",
@@ -81,6 +82,7 @@
   },
   "heldShort": {
     "OWN_REQUEST": "Tua",
+    "OWN_COST": "Costo tuo",
     "NO_RIGHT": "Non decidi tu",
     "NEEDS_MARGIN": "Servono i margini",
     "NOT_WAITING": "Decisa"

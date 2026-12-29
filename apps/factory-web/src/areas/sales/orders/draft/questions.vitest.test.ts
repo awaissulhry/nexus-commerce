@@ -84,6 +84,6 @@ describe('the questions of the Confirm window', () => {
   it('one window: no second one over it, and the way back is said at its foot', () => {
     const view = readFileSync(new URL('./view/ConfirmOrderWindowView.tsx', import.meta.url), 'utf8')
     expect(view).not.toContain('DoItAnywayWindow')
-    expect(view).toContain("{f('cf.backLater')}")
+    expect(view).toContain("{f(quote ? 'cf.quoteStays' : 'cf.backLater')}")
   })
 })

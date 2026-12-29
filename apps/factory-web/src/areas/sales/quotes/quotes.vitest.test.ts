@@ -31,7 +31,10 @@ import {
   gridShapeOf,
   grainsOf,
   isExpiring,
+  cellsLeft,
+  laidOver,
   lineWrites,
+  typedCells,
   linkSummary,
   marginAt,
   marginTone,
@@ -45,6 +48,7 @@ import {
   QUOTE_TABS,
   QUOTE_TILES,
   MERGED_TABS,
+  askedWord,
   ruleWord,
   tabOf,
   styleBlocks,
@@ -108,7 +112,7 @@ describe('the next step of a quote, held with its reason (design "Next step by s
 
   it('reads grains and abilities from the session permissions', () => {
     expect(grainsOf(['money.price', 'money.margin'])).toEqual({ price: true, cost: false, margin: true })
-    expect(abilitiesOf(['quotes.view', 'quotes.send'])).toEqual({ view: true, manage: false, approve: false, send: true, costs: false })
+    expect(abilitiesOf(['quotes.view', 'quotes.send'])).toEqual({ view: true, manage: false, approve: false, send: true, costs: false, products: false })
     expect(abilitiesOf(['costing.rates.manage']).costs).toBe(true)
     expect(marginTone('18.9', '20')).toBe('warning')
     expect(marginTone('-2', '20')).toBe('danger')
@@ -133,6 +137,21 @@ describe('a typed size grid becomes line writes (a line has at least one piece)'
     ])
     expect(lineWrites(lines, { [blk!.colourwayId]: { '50': 3, '52': 4, '54': 2 } })).toEqual([{ kind: 'edit', lineId: blk!.id, colourwayId: blk!.colourwayId, sizes: [{ size: '50', quantity: 3 }, { size: '52', quantity: 4 }, { size: '54', quantity: 2 }] }])
     expect(lineWrites(lines, { EMPTY: { '50': 0 } })).toEqual([])
+  })
+
+  it('keeps only the cells that were typed: a number a colleague saved meanwhile stays, on the screen and after Retry', () => {
+    // It stood at 50:305 52:43. I type 7 in 52; a colleague saved 303 in 50 meanwhile, and took a colour in.
+    const before = { BLK: { '50': 305, '52': 43 } }
+    const typed = typedCells(undefined, before, { BLK: { '50': 305, '52': 7 } })
+    expect(typed).toEqual({ BLK: { '52': 7 } })
+    const now = { BLK: { '50': 303, '52': 43 }, RED: { '50': 1 } }
+    expect(laidOver(now, typed)).toEqual({ BLK: { '50': 303, '52': 7 }, RED: { '50': 1 } })
+    // Typed on, a cell emptied: 0 is typed too. Nothing typed: nothing kept.
+    expect(typedCells(typed, laidOver(now, typed), { BLK: { '50': 303, '52': 7 }, RED: {} })).toEqual({ BLK: { '52': 7 }, RED: { '50': 0 } })
+    expect(typedCells(undefined, before, before)).toEqual({})
+    // After a save only what was typed since is left.
+    expect(cellsLeft({ BLK: { '52': 9 }, RED: { '50': 0 } }, { BLK: { '52': 7 }, RED: { '50': 0 } })).toEqual({ BLK: { '52': 9 } })
+    expect(cellsLeft(typed, typed)).toBeNull()
   })
 
   it('groups lines by style and draws the style\'s sizes and offered cells', () => {
@@ -164,6 +183,11 @@ describe('a typed size grid becomes line writes (a line has at least one piece)'
     const now = quote({ lines: [open, other], approval: { ...quote().approval, needed: true, rules } })
     expect(ruleWord(rules[0]!)).toBe('reason.COST_UNKNOWN')
     expect(ruleWord({ reason: 'MARGIN_FLOOR', known: true })).toBe('reason.MARGIN_FLOOR')
+    // A cost by hand is said for what it is; with a margin under the floor as well, both.
+    expect(ruleWord({ reason: 'MARGIN_FLOOR', known: true, ownCost: true })).toBe('reason.OWN_COST')
+    expect(askedWord({ ownCost: true, marginPct: '12', marginFloorPct: '35' }, 'MARGIN_FLOOR')).toBe('reason.FLOOR_OWN_COST')
+    expect(askedWord({ ownCost: true, marginPct: '44', marginFloorPct: '35' }, 'MARGIN_FLOOR')).toBe('reason.OWN_COST')
+    expect(askedWord({ marginPct: null, marginFloorPct: '35' }, 'MARGIN_FLOOR')).toBe('reason.COST_UNKNOWN')
     expect(onlyCostAsks(now)).toBe(true)
     expect(onlyCostAsks({ approval: { ...now.approval, rules: [...rules, { reason: 'DISCOUNT_LIMIT', known: true, broken: true, message: '', lines: [10] }] } })).toBe(false)
     // One product, all its colours together: the price of one piece is what they all bring.

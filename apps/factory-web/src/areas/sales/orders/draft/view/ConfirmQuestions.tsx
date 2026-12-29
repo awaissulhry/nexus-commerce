@@ -6,6 +6,8 @@ import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { currencyPlaces, formatDate, formatMoney } from '../../../../../lib/i18n/format'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
+import { sized } from '../../../../../lib/size'
+import { UsualSizes } from '../../../../../lib/usual-sizes/UsualSizes'
 import { StopAnswer } from '../../../../../lib/window-shell/view/StopAnswer'
 import { useFlowWords } from '../../record/flow-words'
 import { promiseHintOf } from '../confirm-model'
@@ -53,6 +55,8 @@ export interface QuestionsActions {
   readonly onTick?: (code: string, on: boolean) => void
   readonly onWords?: (words: string) => void
   readonly onNumber?: (number: string) => void
+  /** The factory's first size lists were made from here. */
+  readonly onSizesMade?: () => void
 }
 
 /**
@@ -77,6 +81,8 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
   return (
     <div className="fw-cf-asks" aria-busy={look === null || undefined}>
       {asked > 0 ? <p className="fw-stop-lead" role="status">{open === 0 ? f('cf.allAnswered') : f('cf.toAnswer', { count: open })}</p> : null}
+      {/* A new factory has no size list, so no size is one of its own: they stand one press away. */}
+      {actions?.onSizesMade && sizes.some((size) => size.sizes.length <= 1) ? <UsualSizes onMade={actions.onSizesMade} /> : null}
       {sizes.map((size) => {
         const pick = answers.picks[sizeKey(size)]
         const picked = typeof pick === 'object' ? pick.size : pick
@@ -87,7 +93,7 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
         )
         return (
           <StopAnswer key={sizeKey(size)} done={pick !== undefined} title={f('cf.size.title', { line: size.seq })} words={f('cf.size.words', { words: size.words })}>
-            {size.sizes.map((name) => choice(name, name, { size: name }))}
+            {size.sizes.map((name) => choice(name, sized(name), { size: name }))}
             {choice('MADE_TO_MEASURE', f('cf.size.measured'), 'MADE_TO_MEASURE')}
             {choice('LATER', f('cf.size.later'), 'LATER')}
           </StopAnswer>

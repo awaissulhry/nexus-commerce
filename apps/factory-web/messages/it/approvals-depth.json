@@ -264,7 +264,8 @@
       "reading": "Lettura della richiesta…",
       "answerAlone": "A una richiesta del cliente si risponde nella sua finestra: aprila.",
       "changeAlone": "Una modifica dell'ordine di lavoro si decide nella sua finestra: aprila.",
-      "quoteAlone": "Un'offerta si decide nella sua finestra: aprila."
+      "quoteAlone": "Un'offerta si decide nella sua finestra: aprila.",
+      "ownCost": "Il costo l’hai scritto tu a mano: decide un altro approvatore."
     }
   },
   "refusal": {

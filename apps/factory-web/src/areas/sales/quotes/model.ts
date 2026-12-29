@@ -31,6 +31,7 @@ import { QUOTE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import { addressBar, olderWindow, valuesIn, withoutField } from '../../../list-frame/filters/model'
 import { pageDayOf } from '../../../lib/i18n/clock'
 import { sized } from '../../../lib/size'
+import { fitsAt } from './record/missing/model'
 
 /**
  * The quotes screens' pure rules (SCR-034 list, SCR-035 record; B-W1-21, B-W1-24): what a person may see of the money
@@ -89,11 +90,13 @@ export interface QuoteAbilities {
   send: boolean
   /** Sets what things cost (the standard costs): writes by hand what a product of a quote costs. */
   costs?: boolean
+  /** Makes products: a quote's line may ask for one that is not there yet. */
+  products?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): QuoteAbilities {
   const held = new Set(permissions)
-  return { view: held.has('quotes.view'), manage: held.has('quotes.manage'), approve: held.has('quotes.approve'), send: held.has('quotes.send'), costs: held.has('costing.rates.manage') }
+  return { view: held.has('quotes.view'), manage: held.has('quotes.manage'), approve: held.has('quotes.approve'), send: held.has('quotes.send'), costs: held.has('costing.rates.manage'), products: held.has('product.styles.manage') }
 }
 
 // ---- words and tones ----------------------------------------------------------------------------------------------------
@@ -527,12 +530,23 @@ export const linesWithoutPrice = (quote: Pick<QuoteDetail, 'issues' | 'lines'>):
   return quote.lines.filter((line) => without.has(line.id)).map((line) => line.seq)
 }
 
-/** The word of a rule that asks an approver. A margin that nobody can count yet is no margin under the floor: what it costs is not written. */
-export const ruleWord = (rule: { readonly reason: ApprovalReason; readonly known: boolean }): string => (rule.reason === 'MARGIN_FLOOR' && !rule.known ? 'reason.COST_UNKNOWN' : `reason.${rule.reason}`)
+/**
+ * The word of a rule that asks an approver. A margin that nobody can count yet is no margin under the floor: what it costs is not written; nor is one
+ * that rests on a cost by hand, which another person has to look at.
+ */
+export const ruleWord = (rule: { readonly reason: ApprovalReason; readonly known: boolean; readonly ownCost?: boolean | undefined; readonly alsoUnder?: boolean | undefined }): string =>
+  rule.reason !== 'MARGIN_FLOOR' ? `reason.${rule.reason}` : !rule.known ? 'reason.COST_UNKNOWN' : rule.ownCost ? (rule.alsoUnder ? 'reason.FLOOR_OWN_COST' : 'reason.OWN_COST') : 'reason.MARGIN_FLOOR'
 
 /** The words of a request, by the rules as they stand (its lines are frozen, so they are the ones it was asked for). */
 export const requestWords = (reasons: readonly ApprovalReason[], rules: QuoteDetail['approval']['rules']): string[] =>
-  reasons.map((reason) => ruleWord({ reason, known: rules.find((rule) => rule.reason === reason)?.known ?? true }))
+  reasons.map((reason) => {
+    const rule = rules.find((one) => one.reason === reason)
+    return ruleWord({ reason, known: rule?.known ?? true, ownCost: rule?.ownCost, alsoUnder: rule?.alsoUnder })
+  })
+
+/** The word of a request in the list of approvals: it keeps what it was asked for. */
+export const askedWord = (row: { readonly ownCost?: boolean | undefined; readonly marginPct?: string | null | undefined; readonly marginFloorPct?: string | null | undefined }, reason: ApprovalReason): string =>
+  ruleWord({ reason, known: row.marginPct !== null, ownCost: row.ownCost, alsoUnder: row.marginPct != null && row.marginFloorPct != null && Number(row.marginPct) < Number(row.marginFloorPct) })
 
 export interface ProductWithoutCost {
   readonly styleId: string
@@ -544,9 +558,9 @@ export interface ProductWithoutCost {
   readonly unitCost: string | null
 }
 
-/** The products of a quote whose cost nobody knows, or somebody wrote by hand. */
-export function productsWithoutCost(quote: Pick<QuoteDetail, 'lines'>): ProductWithoutCost[] {
-  const open = quote.lines.filter((line) => line.kind !== 'FEE' && (!line.costComplete || line.costByHand === true))
+/** The products of a quote whose cost nobody knows, or somebody wrote by hand; `rough`: also those that count with the rough standard of their kind. */
+export function productsWithoutCost(quote: Pick<QuoteDetail, 'lines'>, rough = false): ProductWithoutCost[] {
+  const open = quote.lines.filter((line) => line.kind !== 'FEE' && (!line.costComplete || line.costByHand === true || (rough && line.costRough === true)))
   return [...new Set(open.map((line) => line.styleId))].map((styleId) => {
     const lines = open.filter((line) => line.styleId === styleId)
     const pieces = lines.reduce((sum, line) => sum + line.quantity, 0)
@@ -598,6 +612,7 @@ export function decideHeld(quote: Pick<QuoteDetail, 'approval'>, me: string, can
   if (request.createdById === me) return 'decide.held.OWN_REQUEST'
   if (!can.approve) return 'decide.held.NO_RIGHT'
   if (request.reasons.includes('MARGIN_FLOOR') && !grains.margin) return 'decide.held.NEEDS_MARGIN'
+  if (request.yourCost) return 'decide.held.OWN_COST'
   return null
 }
 
@@ -686,6 +701,36 @@ const sameSizes = (a: readonly { size: string; quantity: number }[], b: readonly
       .map((row) => `${row.size}:${row.quantity}`)
       .join(',')
   return key(a) === key(b)
+}
+
+/**
+ * What a person typed of a grid: the cells they changed, never the whole grid. `shown` is what stood there when they typed. The others
+ * stay what the quote says, so a number a colleague saved meanwhile is neither hidden nor written over.
+ */
+export function typedCells(typed: SizeGridValue | undefined, shown: SizeGridValue, next: SizeGridValue): Record<string, Record<string, number>> {
+  const out = Object.fromEntries(Object.entries(typed ?? {}).map(([colour, row]) => [colour, { ...row }]))
+  for (const colour of new Set([...Object.keys(shown), ...Object.keys(next)])) {
+    for (const size of new Set([...Object.keys(shown[colour] ?? {}), ...Object.keys(next[colour] ?? {})])) {
+      const quantity = next[colour]?.[size] ?? 0
+      if (quantity !== (shown[colour]?.[size] ?? 0)) out[colour] = { ...out[colour], [size]: quantity }
+    }
+  }
+  return out
+}
+
+/** What is still to save after `written` was: the cells typed since. Null: nothing is left. */
+export function cellsLeft(typed: SizeGridValue | undefined, written: SizeGridValue): Record<string, Record<string, number>> | null {
+  const left = Object.entries(typed ?? {})
+    .map(([colour, row]) => [colour, Object.fromEntries(Object.entries(row).filter(([size, quantity]) => written[colour]?.[size] !== quantity))] as const)
+    .filter(([, row]) => Object.keys(row).length > 0)
+  return left.length > 0 ? Object.fromEntries(left) : null
+}
+
+/** The typed cells over what the quote says now: what the grid shows, and what is saved. */
+export function laidOver(saved: SizeGridValue, typed: SizeGridValue | undefined): Record<string, Record<string, number>> {
+  const out = Object.fromEntries(Object.entries(saved).map(([colour, row]) => [colour, { ...row }]))
+  for (const [colour, row] of Object.entries(typed ?? {})) out[colour] = { ...out[colour], ...row }
+  return out
 }
 
 /**
@@ -807,10 +852,10 @@ export function termsProblems(draft: TermsDraft, today: string): Partial<Record<
   return problems
 }
 
-/** A party's addresses that can be a bill-to / ship-to (active; the default first). */
-export function addressChoices(party: PartyDetail | null, kind: 'bill' | 'ship') {
+/** A party's addresses that can be a bill-to / ship-to (active, and made for it; the default first). */
+export function addressChoices(party: PartyDetail | null, kind: 'bill' | 'ship', /** what the quote has now stays in its list */ now = '') {
   if (!party) return []
-  const active = party.addresses.filter((address) => address.status === 'ACTIVE')
+  const active = party.addresses.filter((address) => address.status === 'ACTIVE' && (address.id === now || fitsAt(kind, address.kinds)))
   const isDefault = (address: (typeof active)[number]) => (kind === 'bill' ? address.isDefaultBillTo : address.isDefaultShipTo)
   return [...active].sort((a, b) => Number(isDefault(b)) - Number(isDefault(a)))
 }

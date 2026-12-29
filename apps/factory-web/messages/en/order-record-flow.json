@@ -292,6 +292,7 @@
       "toast": "{number} is confirmed. The customer hears it in 10 seconds.",
       "undone": "{number} waits for our yes again. The customer heard nothing.",
       "toastQuiet": "{number} is confirmed. Nobody of the customer reads the portal: tell them yourself.",
+      "sendIt": "Send the confirmation…",
       "told": "The customer knows it already. Open the order: the menu, Take back…"
     },
     "waits": {
@@ -324,7 +325,8 @@
       "readFirst_other": "Nothing was sent yet. Read these addresses, then press again: the button says yes to them too."
     },
     "elsewhere_one": "Row {seqs} goes to another address",
-    "elsewhere_other": "Rows {seqs} go to another address"
+    "elsewhere_other": "Rows {seqs} go to another address",
+    "quoteStays": "The customer gets nothing yet: you send it from the offer's page."
   },
   "cr": {
     "why": {
@@ -645,7 +647,9 @@
       "act": "Confirm the order",
       "pieces_one": "{count} piece",
       "pieces_other": "{count} pieces",
-      "promiseTitle": "You promise this day. The customer sees it."
+      "promiseTitle": "You promise this day. The customer sees it.",
+      "quoteTitle": "Make an offer",
+      "quoteAct": "Make the offer"
     },
     "draft": {
       "where": "Where it is now",
@@ -807,7 +811,13 @@
       "pastTitle": "{day} is in the past.",
       "pastBody": "The order will say “Late” at once, and the customer sees this date. Write why, then save it anyway.",
       "farTitle": "{day} is more than two years away.",
-      "farBody": "The customer sees this date. Check it, or save it anyway."
+      "farBody": "The customer sees this date. Check it, or save it anyway.",
+      "which": "Which go on this day? For more than one delivery, leave only their lines.",
+      "ownDay": "now {day}",
+      "after_one": "{count} delivery:",
+      "after_other": "{count} deliveries:",
+      "onDay": "{pieces} on {day}",
+      "noDay": "{pieces} without a day"
     },
     "money": {
       "takingOut": "Taking out the payment…",
@@ -1089,7 +1099,8 @@
       "what": {
         "material": "material"
       }
-    }
+    },
+    "makeQuote": "Make an offer…"
   },
   "tb": {
     "menu": "Take back…",
