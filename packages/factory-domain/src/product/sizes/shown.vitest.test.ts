@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sizeCodeOf } from '../commerce-import/size-lists'
 import { sizeRead } from './read'
-import { sizeListWord, sizeShown } from './shown'
+import { sizeListWord, sizeLocaleOf, sizeShown } from './shown'
 
 describe('a size as the shop writes it', () => {
   it('what the import keeps by a safe code is read again as the shop wrote it', () => {
@@ -42,4 +42,9 @@ describe('there and back', () => {
     const wrong = sizes.filter((size, index) => sizeShown(codes[index]!, 'en') !== size || sizeRead(size, codes) !== codes[index])
     expect([sizes.length > 3000, new Set(codes).size === sizes.length, wrong]).toEqual([true, true, []])
   }, 60_000)
+})
+
+it('a paper in another language of the union says the years in it; one that nobody knows says both', () => {
+  expect(['de', 'fr', 'es', 'it', 'pl', 'toString'].map((language) => sizeShown('6_8Y', sizeLocaleOf(language)))).toEqual(['6-8 Jahre', '6-8 ans', '6-8 años', '6-8 anni', '6-8 anni/years', '6-8 anni/years'])
+  expect(['6-8 Jahre', '6-8 ans', '6-8 años'].map((words) => sizeCodeOf(words))).toEqual(['6_8Y', '6_8Y', '6_8Y'])
 })

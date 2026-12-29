@@ -49,6 +49,7 @@ import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
 import { parsePrice } from '../../../lib/typed-price'
 import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 import { sized } from '../../../lib/size'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * Sales › Inquiries (SCR-105, B-W2b-322 on B-W2b-295's API), pure: who may do what, the page's address (the tiles = the API's
@@ -721,6 +722,17 @@ export function parseSizes(text: string): Record<string, number> | null {
   const trimmed = text.trim()
   if (trimmed === '') return {}
   const sizes: Record<string, number> = {}
+  // What the page writes itself holds a blank too ("W32 L34:5", "6-8 anni:5", "US 8:5"): the size stands before the sign, whole.
+  const written = [...trimmed.matchAll(/([^:=,;]+?)\s*[:=]\s*(\d{1,6})(?=[\s,;]|$)/g)]
+  if (written.some(([, size]) => /\S\s+\S/.test(size!)) && trimmed.replace(/([^:=,;]+?)\s*[:=]\s*(\d{1,6})(?=[\s,;]|$)/g, '').replace(/[\s,;]/g, '') === '') {
+    for (const [, size, pieces] of written) {
+      const code = sizeKept(size!)
+      const n = Number(pieces)
+      if (!SIZE_CODE.test(code) || n < 1 || n > INQUIRY_LIMITS.sizePieces) return null
+      sizes[code] = (sizes[code] ?? 0) + n
+    }
+    return sizes
+  }
   for (const part of trimmed.split(/[\s,;]+/).filter(Boolean)) {
     const match = /^([A-Za-z0-9][A-Za-z0-9./+-]{0,19})[:=x×]([0-9]{1,6})$/.exec(part)
     if (!match) return null

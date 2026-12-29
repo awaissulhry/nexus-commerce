@@ -385,7 +385,7 @@ export function approvalProblems(values: readonly Pick<SpecValue, 'pointOfMeasur
   if (values.length === 0) return [issue('spec', 'Add at least one point of measure with its base size value before approving the spec.')]
   const problems: Issue[] = []
   const outside = [...new Set(values.filter((value) => !context.sizes.includes(value.size)).map((value) => value.size))]
-  if (outside.length > 0) problems.push(issue('spec', `Sizes ${outside.join(', ')} left the style's range: take their values out first.`))
+  if (outside.length > 0) problems.push(issue('spec', `Sizes ${sizeShown(outside.join(', '))} left the style's range: take their values out first.`))
   const gaps = missingCells(
     values.filter((value) => context.sizes.includes(value.size)),
     context.sizes,

@@ -207,7 +207,7 @@ export function sizeGrid(sizes: readonly SizeInput[], facts: GridFacts, at: stri
     const path = `${at}/${index}`
     if (seen.has(row.size)) issues.push({ path: `${path}/size`, message: `Size ${sizeShown(row.size)} is in the grid twice.` })
     seen.add(row.size)
-    if (!facts.range.includes(row.size)) issues.push({ path: `${path}/size`, message: `Not a size of this style's range (${facts.range.join(', ')}).` })
+    if (!facts.range.includes(row.size)) issues.push({ path: `${path}/size`, message: `Not a size of this style's range (${sizeShown(facts.range.join(', '))}).` })
     else if (!facts.offered.has(row.size)) issues.push({ path: `${path}/size`, message: `Size ${sizeShown(row.size)} is not offered in this colourway (no active SKU).` })
     if (!Number.isInteger(row.quantity) || row.quantity < 0 || row.quantity > MAX_SIZE_QUANTITY) issues.push({ path: `${path}/quantity`, message: `Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.` })
     if (row.unitPrice !== undefined && row.unitPrice !== null && !fitsPrice(row.unitPrice)) issues.push({ path: `${path}/unitPrice`, message: 'A unit price of 0 or more with at most 6 decimals.' })

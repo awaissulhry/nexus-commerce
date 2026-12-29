@@ -1,3 +1,4 @@
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 import { readFileSync } from 'node:fs' // F-SA-212
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
@@ -52,6 +53,7 @@ import {
   pageNotices,
   parsePrice,
   parseSizes,
+  sizesText,
   quotePreview,
   requestChanges,
   requestDraftOf,
@@ -222,6 +224,13 @@ describe('the lines asked', () => {
     expect(parseSizes('50:5 52:10, 54=5')).toEqual({ '50': 5, '52': 10, '54': 5 })
     expect(parseSizes('50:5 XL')).toBeNull()
     expect(parseSizes('S:10 M:20 S:5')).toEqual({ S: 15, M: 20 })
+    // What the page writes itself reads back, with a blank in the size too.
+    const written: Record<string, number>[] = [{ W32_L34: 5, W34_L34: 2 }, { '6_8Y': 5 }, { US_8: 5 }, { '55_56CM': 5, '57_58CM': 1 }, { '39_42': 5 }, { '52': 1, '54': 2 }]
+    for (const sizes of written) {
+      const read = parseSizes(sizesText(sizes))!
+      expect(Object.fromEntries(Object.entries(read).map(([size, pieces]) => [sizeKept(size), pieces]))).toEqual(sizes)
+    }
+    expect([parseSizes('W32 L34'), parseSizes('W32 L34:5 XL'), parseSizes('W32 L34:0')]).toEqual([null, null, null])
     expect(parseSizes('')).toEqual({})
     expect(parseSizes('fifty')).toBeNull()
   })

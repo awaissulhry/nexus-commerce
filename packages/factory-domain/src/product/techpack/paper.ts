@@ -648,7 +648,7 @@ function sizeSpecOf(view: TechPackView, w: Words, language: TechPackLanguage): P
   ]
 }
 
-function constructionOf(view: TechPackView, w: Words): PaperBlock[] {
+function constructionOf(view: TechPackView, w: Words, language: TechPackLanguage): PaperBlock[] {
   const construction = view.construction
   if (!construction) return []
   const gaps = missingNotes(w, construction.steps.length < 2 ? [w.gaps.route] : [])
@@ -700,7 +700,7 @@ function constructionOf(view: TechPackView, w: Words): PaperBlock[] {
       table(
         w.patterns,
         [col(w.c.kind, 140), col(w.c.format, 140), col(w.f.sizes, 200), col(w.c.file, 260), col(w.c.note, 260)],
-        construction.patterns.map((entry) => [entry.kind, orDash(entry.format, w), entry.sizes.length === 0 ? w.every : entry.sizes.join(', '), entry.fileName, orDash(entry.note, w)]),
+        construction.patterns.map((entry) => [entry.kind, orDash(entry.format, w), entry.sizes.length === 0 ? w.every : sizeShown(entry.sizes.join(', '), language), entry.fileName, orDash(entry.note, w)]),
         w.none,
       ),
     )
@@ -770,7 +770,7 @@ function protectionOf(view: TechPackView, w: Words, language: TechPackLanguage):
     table(
       w.placements,
       [col(w.c.pocket, 120), col(w.c.protector, 260), col(w.c.standard, 160), col(w.c.level, 70, 'center'), col(w.f.sizes, 150), col(w.c.where, 240)],
-      protection.placements.map((entry) => [entry.pocket, refText(entry.protector, w), entry.standard, entry.level, entry.sizes.length === 0 ? w.every : entry.sizes.join(', '), orDash(entry.positionNote, w)]),
+      protection.placements.map((entry) => [entry.pocket, refText(entry.protector, w), entry.standard, entry.level, entry.sizes.length === 0 ? w.every : sizeShown(entry.sizes.join(', '), language), orDash(entry.positionNote, w)]),
       w.none,
     ),
     table(
@@ -793,7 +793,7 @@ function protectionOf(view: TechPackView, w: Words, language: TechPackLanguage):
         entry.standard,
         `${entry.notifiedBody} (${entry.notifiedBodyNumber})`,
         `${day(entry.validFrom)} – ${day(entry.validTo)} · ${entry.status}`,
-        `${entry.colourways.length === 0 ? w.every : entry.colourways.join(', ')} / ${entry.sizes.length === 0 ? w.every : entry.sizes.join(', ')}`,
+        `${entry.colourways.length === 0 ? w.every : entry.colourways.join(', ')} / ${entry.sizes.length === 0 ? w.every : sizeShown(entry.sizes.join(', '), language)}`,
         Object.entries(entry.performanceLevels).map(([key, value]) => `${key} ${value}`).join(', ') || w.no,
       ]),
       w.none,
@@ -869,7 +869,7 @@ export function techPackPaper(source: TechPackView, meta: PaperMeta): TechPackPa
   if (shown('BOM')) add('BOM', bomOf(view, w, language))
   if (shown('COLOURWAYS')) add('COLOURWAYS', colourwaysOf(view, w))
   if (shown('SIZE_SPEC')) add('SIZE_SPEC', sizeSpecOf(view, w, language))
-  if (shown('CONSTRUCTION')) add('CONSTRUCTION', constructionOf(view, w))
+  if (shown('CONSTRUCTION')) add('CONSTRUCTION', constructionOf(view, w, language))
   if (shown('PROTECTION')) add('PROTECTION', protectionOf(view, w, language))
   if (shown('LABELS')) add('LABELS', labelsOf(view, w, language))
   if (shown('COMPLIANCE')) add('COMPLIANCE', complianceOf(view, w))

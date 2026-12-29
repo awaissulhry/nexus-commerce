@@ -108,7 +108,7 @@ export function fieldProblems(fields: PlacementFields, range: readonly string[])
   const seen = new Set<string>()
   fields.sizes.forEach((size, index) => {
     if (seen.has(size)) problems.push({ path: `sizes/${index}`, message: `Size ${sizeShown(size)} is named twice.` })
-    else if (!range.includes(size)) problems.push({ path: `sizes/${index}`, message: `Size ${sizeShown(size)} is not one of the style's sizes (${range.join(', ')}).` })
+    else if (!range.includes(size)) problems.push({ path: `sizes/${index}`, message: `Size ${sizeShown(size)} is not one of the style's sizes (${sizeShown(range.join(', '))}).` })
     seen.add(size)
   })
   return problems

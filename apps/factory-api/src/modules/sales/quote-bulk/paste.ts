@@ -141,7 +141,7 @@ async function planPaste(db: Reader, current: QuoteRow, version: VersionRow, row
       const size = sizeRead(typed, facts.range) ?? typed
       const pieces = piecesOfCell(cell)
       if (pieces === null) leftOut.push({ size, message: `Row ${row.row}, size ${sizeShown(size)}: "${cell}" is not whole pieces.` })
-      else if (!facts.range.includes(size)) leftOut.push({ size, message: `Row ${row.row}: ${sizeShown(size)} is not a size of ${style.code} (${facts.range.join(', ')}).` })
+      else if (!facts.range.includes(size)) leftOut.push({ size, message: `Row ${row.row}: ${sizeShown(size)} is not a size of ${style.code} (${sizeShown(facts.range.join(', '))}).` })
       else if (!facts.offeredSet.has(size)) leftOut.push({ size, message: `Row ${row.row}: size ${sizeShown(size)} is not offered in ${colourway.code}.` })
       else cells.push({ size, quantity: pieces })
     }

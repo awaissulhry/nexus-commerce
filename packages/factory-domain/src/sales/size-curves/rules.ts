@@ -102,7 +102,7 @@ export function curveFill(input: { readonly shares: Readonly<Record<string, stri
   if (!Number.isInteger(input.total) || input.total < 1 || input.total > SIZE_CURVE_LIMITS.total) return [{ path: `${at}/total`, message: `A total of whole pieces from 1 to ${SIZE_CURVE_LIMITS.total}.` }]
   const kept = input.offered.filter((size) => input.shares[size] !== undefined && new Dec(input.shares[size]!).gt(0))
   const leftOut = Object.keys(input.shares).filter((size) => !kept.includes(size))
-  if (kept.length === 0) return [{ path: `${at}/curveId`, message: `The curve shares none of the sizes this line takes (${input.offered.join(', ')}).` }]
+  if (kept.length === 0) return [{ path: `${at}/curveId`, message: `The curve shares none of the sizes this line takes (${sizeShown(input.offered.join(', '))}).` }]
   const shares = kept.map((size) => new Dec(input.shares[size]!))
   const weight = sum(shares)
   const total = new Dec(input.total)

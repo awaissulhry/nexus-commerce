@@ -10,7 +10,7 @@
  * It takes a whole sentence too ("39_42, 43_46"), and what was said once is not changed again. Pure.
  */
 /** `any`: nobody knows who reads it (a paper's own door, a label without a language): the years are said in both. */
-export type SizeLocale = 'it' | 'en' | 'ur' | 'any'
+export type SizeLocale = 'it' | 'en' | 'ur' | 'de' | 'fr' | 'es' | 'any'
 
 const NUMBER = '\\d{1,3}(?:\\.\\d)?'
 const LETTER = '(?:\\d{1,2}X|X{0,4})[SL]|M'
@@ -21,7 +21,10 @@ const CODE = new RegExp(
   `(^|[^A-Za-z0-9_./-])(?:(${NUMBER})_(${NUMBER})(${UNIT})?|(${LETTER})_(${LETTER})|(W\\d{2})_(L\\d{2})|(${COUNTRY})_(${NUMBER})(?:_(${NUMBER}))?)(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`,
   'g',
 )
-const YEARS: Readonly<Record<SizeLocale, string>> = { it: 'anni', en: 'years', ur: 'سال', any: 'anni/years' }
+const YEARS: Readonly<Record<SizeLocale, string>> = { it: 'anni', en: 'years', ur: 'سال', de: 'Jahre', fr: 'ans', es: 'años', any: 'anni/years' }
+
+/** The language of a paper that may be in any language of the union: its own words where they are known, else both that every shop here reads. */
+export const sizeLocaleOf = (language: string): SizeLocale => (language !== 'any' && Object.hasOwn(YEARS, language) ? (language as SizeLocale) : 'any')
 
 /** `text`: a size's code, or words with such codes in them; no size stays no size. */
 export function sizeShown(text: string, locale?: SizeLocale): string

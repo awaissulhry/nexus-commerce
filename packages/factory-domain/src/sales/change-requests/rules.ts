@@ -581,7 +581,7 @@ function colourProblems(ask: ChangeAsk, all: ChangeAsk, facts: ChangeFacts, line
       return
     }
     const missing = sizesAfter(line, all.cells).filter((size) => size.quantity > 0 && !made.has(size.size)).map((size) => size.size)
-    if (missing.length > 0) issues.push({ path: `${at}/colourwayId`, message: `Line ${line.seq}: ${missing.length === 1 ? `size ${missing[0]} is` : `sizes ${missing.join(', ')} are`} not made in this colourway.` })
+    if (missing.length > 0) issues.push({ path: `${at}/colourwayId`, message: `Line ${line.seq}: ${missing.length === 1 ? `size ${sizeShown(missing[0])} is` : `sizes ${sizeShown(missing.join(', '))} are`} not made in this colourway.` })
     if (sizesAfter(line, all.cells).every((size) => size.quantity === 0)) issues.push({ path: `${at}/lineId`, message: `Every piece of line ${line.seq} is asked away: ask to cancel that line instead.` })
   })
   return issues
