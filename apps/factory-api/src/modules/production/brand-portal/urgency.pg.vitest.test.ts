@@ -208,7 +208,7 @@ describe("B-PR-22a the customer's Urgent list (PUT /portal/production/urgent-ord
 
   it('"Move to top" on a Regular order: "Mark urgent first"; the same order again: nothing to change', async () => {
     const regular = await refused('beta', 'PUT', '/portal/production/urgent-order', { orderIds: [B.b4, B.b3, B.b2] }, 409)
-    expect(regular.issues).toEqual(expect.arrayContaining([{ path: 'body/orderIds/0', message: 'Mark urgent first' }]))
+    expect(regular.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'body/orderIds/0', message: 'Mark urgent first' })]))
     const same = await refused('beta', 'PUT', '/portal/production/urgent-order', { orderIds: [B.b3, B.b2] }, 409)
     expect(same.message).toBe('Nothing to change: your urgent orders are in this order already.')
   })
