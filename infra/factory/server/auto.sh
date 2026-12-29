@@ -56,10 +56,24 @@ github=${FACTORY_AUTO_API:-https://api.github.com}/repos/$project
 place="$home/auto" # its own folder: the tools, the state (on or off), the log, what failed
 running() { setting FACTORY_IMAGE_TAG "$settings"; }
 # An update needs minutes. A lock that stands for more than half an hour belongs to one that was cut.
-cut_words() {
-  local folder one
-  for one in "$home"/update-2*/factory.dump; do if [ -f "$one" ]; then folder=$(dirname "$one"); fi; done
-  echo "ASK FOR HELP: an update was cut in the middle. If the factory runs: rmdir '$home/.update.lock'. If it stands still, this brings back the build and the data from before it: rmdir '$home/.update.lock'; bash ${folder:-FOLDER}/update.sh back ${folder:-FOLDER}"
+cut_words() { # what to do depends on how far it came: only a build that was changed goes back
+  local folder old start
+  folder=$(ls -1d "$home"/update-2* 2>/dev/null | tail -1)
+  # A folder from before the cut update is another update's: this one had not begun yet.
+  [ -n "$(find "${folder:-/nothing}" -maxdepth 0 -newer "$home/.update.lock" 2>/dev/null)" ] || folder=''
+  old=$(setting FACTORY_IMAGE_TAG "$folder/settings.before" 2>/dev/null)
+  start="docker compose --env-file $settings -f $home/compose.running.yml up -d"
+  echo "ASK FOR HELP: an update was cut in the middle. If the factory runs: rmdir '$home/.update.lock'."
+  if [ -n "$(find "$home"/update-2*/back.log -newer "$home/.update.lock" 2>/dev/null)" ]; then
+    echo "      It was the way back itself that was cut: the data is safe in PostgreSQL, perhaps under the name factory_until_…. Start nothing before somebody has looked"
+  elif [ -z "$old" ] || [ "$(running)" = "$old" ]; then
+    [ ! -f "$folder/compose.before.yml" ] || start="docker compose --env-file $settings -f $folder/compose.before.yml up -d"
+    echo "      If it stands still: nothing of your data was changed, so nothing goes back. This starts it: $start"
+  elif [ -f "$folder/open" ]; then
+    echo "      If it stands still: the new build was open already, and somebody can have typed something. Do not go back. This starts it: $start"
+  else
+    echo "      If it stands still, this brings back the build and the data from before it: rmdir '$home/.update.lock'; bash $folder/update.sh back $folder"
+  fi
 }
 was_cut() { [ -n "$(find "$home/.update.lock" -maxdepth 0 -mmin +30 2>/dev/null)" ]; }
 api_runs() { [ "$(docker inspect -f '{{ .State.Running }}' "$(service factory-api)" 2>/dev/null)" = true ]; }
