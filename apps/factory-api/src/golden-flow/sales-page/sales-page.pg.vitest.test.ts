@@ -1465,7 +1465,10 @@ describe('B-OP-071 golden flow order page: the order page’s acts on Alpha’s 
     // The tracking page of a link made for it (not mailed here).
     const made = await ok(wanda, 'POST', `/shipping/shipments/${P.elsewhere.id}/tracking-links`, { send: false }, 201)
     const token = tokenOf(made.url as string)
-    expect((await trackingPage(token)).shipment).toMatchObject({ number: P.elsewhere.number, typedTrackingNumber: TRACKING[0], typedTrackingUrl: LINKS[0] })
+    // It names the delivery by our note or by the customer's order, never by the office's number of the shipment.
+    const followed = await trackingPage(token)
+    expect(followed.shipment).toMatchObject({ noteNumber: null, typedTrackingNumber: TRACKING[0], typedTrackingUrl: LINKS[0] })
+    expect(JSON.stringify(followed)).not.toContain(P.elsewhere.number)
 
     // Corrected: the new number and link everywhere, one more office line. B-OS-022 (os-fx3): the goods left, so a number the
     // customer could read changes (or is cleared) only with a reason.
