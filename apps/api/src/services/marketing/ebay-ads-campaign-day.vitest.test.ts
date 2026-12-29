@@ -120,6 +120,14 @@ describe('the nights after', { timeout: 60_000 }, () => {
     for (const n of [1, 2, 3]) { const day = dayBefore(2 - n); await comes(KEYWORDS, WORDS, day); await look(); later(8 * 3_600_000); await comes(LISTINGS, WHOLE, day); await look(); expect([n, await stands('P1', day), (await limit()).newCents]).toEqual([n, [3000, 100], 0]); later(16 * 3_600_000) }
     expect((await state()).haltReason).toBe('spend ceiling breached for EBAY_IT')
   }))
+  it.each([['is empty', [] as Line[]], ['does not have the campaign yet', [['P2', 'HAT', 10, 3]] as Line[]]])('🔴 the first report on listings %s, the keywords come, and the next night it is whole: late is not new', (_name, first) => inside(async () => {
+    await comes(LISTINGS, first); await look(); later(180_000); await comes(KEYWORDS, WORDS); await look(); expect(await stands()).toEqual([1800, 60]); aNight()
+    await comes(KEYWORDS, WORDS); await look(); await comes(LISTINGS, WHOLE); await look(); expect([await stands(), (await limit()).newCents, (await state()).haltReason]).toEqual([[3000, 100], 0, 'spend ceiling breached for EBAY_IT'])
+  }))
+  it('the first report on listings has less than the keywords: the listings stand, and the next night they are whole', () => inside(async () => {
+    await comes(LISTINGS, [['P1', 'LAMP', 10, 3]]); await comes(KEYWORDS, WORDS); await look(); expect(await stands()).toEqual([300, 10]); aNight()
+    await comes(LISTINGS, WHOLE); await comes(KEYWORDS, WORDS); await look(); expect([await stands(), (await limit()).newCents]).toEqual([[3000, 100], 0])
+  }))
   it('a campaign that is not in the report on listings keeps what the keywords said', () => inside(async () => {
     await comes(KEYWORDS, [...WORDS, ['P2', 'K2', 10, 2]]); await look(); aNight(); await comes(LISTINGS, WHOLE); await look()
     expect([await stands('P1'), await stands('P2')]).toEqual([[3000, 100], [200, 10]])
@@ -168,6 +176,10 @@ describe('the number rose, and Nexus says why', { timeout: 60_000 }, () => {
     await (await import('./ebay-ads-automation.service.js')).runAnomalyGuard()
     expect(notices.filter((n) => n.type === 'ebay-ads-ceiling').map((n) => n.body)).toEqual(['€30.00 of €25.00. Nexus now counts all fees of Priority: €12.00 of it were not in the sum before'])
     expect((await app.inject({ method: 'GET', url: '/api/ebay-ads/automation/state' })).json()).toMatchObject({ ceilings: [{ mtdCents: 3000, newCents: 1200, pct: 120, halted: true }] })
+  }))
+  it('🔴 also when the keywords are read before the listings in the first night', () => inside(async () => {
+    await left(1, { P1: { words: [60, 1800], listings: { VASE: [30, 900] } } }); await comes(KEYWORDS, WORDS); await look(); expect(await stands()).toEqual([1800, 60])
+    later(180_000); await comes(LISTINGS, WHOLE); await look(); expect([await stands(), (await limit()).newCents]).toEqual([[3000, 100], 1200])
   }))
   it('the limit was used up without them: the stop does not blame them', () => inside(async () => {
     await db().marketingSpendCeiling.updateMany({ data: { monthlyCapCents: 1_700 } }); await left(1, { P1: { words: [60, 1800], listings: { LAMP: [70, 2100], VASE: [30, 900] } } }); await comes(LISTINGS, WHOLE); await look(); expect((await limit()).newCents).toBe(1200)
