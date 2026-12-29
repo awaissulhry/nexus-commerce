@@ -600,7 +600,7 @@ canvas.nds-pdf-canvas {
   }
 
   :is(.nds-modal-b, .nds-drawer-b) .nds-seg-opt {
-    min-height: 28px;
+    min-height: 44px;
   }
 }
 
@@ -796,7 +796,7 @@ body {
   }
   .nds-cardlist-card .nds-btn.sm:not(.icon, .link) {
     height: auto;
-    min-height: 28px;
+    min-height: 44px;
     padding-block: var(--nds-space-4);
   }
 }
