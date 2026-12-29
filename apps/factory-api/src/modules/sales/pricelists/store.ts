@@ -307,6 +307,22 @@ export async function byTermsOf(db: Reader, actor: Actor, listIds: readonly stri
   return [...found.values()]
 }
 
+/** The companies at which these customers of a list have another one by their terms there, by customer: of the list's own company, or of all. */
+export async function otherListsAt(db: Reader, actor: Actor, list: Pick<ListRow, 'id' | 'companyId'>, partyIds: readonly string[]): Promise<ReadonlyMap<string, { id: string; name: string }[]>> {
+  const out = new Map<string, { id: string; name: string }[]>()
+  if (partyIds.length === 0) return out
+  const rows = await db.partyCompanyTerms.findMany({
+    where: { endedAt: null, partyId: { in: [...partyIds] }, AND: [{ priceListId: { not: null } }, { priceListId: { not: list.id } }], ...(list.companyId === null ? {} : { companyId: list.companyId }) },
+    select: { partyId: true, company: { select: { id: true, legalName: true, tradeName: true } } },
+    orderBy: [{ companyId: 'asc' }],
+  })
+  for (const { partyId, company } of rows) {
+    if (!can(actor, PRICE_LISTS_VIEW, { companyId: company.id, partyId })) continue
+    out.set(partyId, [...(out.get(partyId) ?? []), { id: company.id, name: company.tradeName?.trim() || company.legalName }])
+  }
+  return out
+}
+
 /** One list as the list screen reads it: its state today, the version in force (or next), its customers (those the reader reaches), its prices. */
 export async function listRowsOf(db: Reader, actor: Actor, lists: readonly ListRow[], today: BusinessDate) {
   const ids = lists.map((row) => row.id)

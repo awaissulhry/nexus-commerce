@@ -407,6 +407,47 @@ describe('for one customer', () => {
     // Given again nothing changes.
     await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })
     expect(await admin(`SELECT count(*)::int AS n FROM "PartyCompanyTerms" WHERE "partyId" = $1 AND "endedAt" IS NULL AND "priceListId" = $2`, [who, list.id])).toEqual([{ n: 1 }])
+    // Not for a day to come, in the terms as little as in their history.
+    const { list: next } = await ok('writer', 'POST', '/sales/price-lists', { companyId: companyB, code: 'T-NEXT', name: 'Demo next', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    const later = await call('writer', 'POST', `/sales/price-lists/${next.id}/customers`, { partyIds: [who], validFrom: addDays(TODAY, 30) })
+    expect([later.statusCode, later.json().error.issues[0].path]).toEqual([400, 'body/validFrom'])
+  })
+
+  it('a list of every company leaves the one in their terms with a company, and its page names that company', async () => {
+    const [who, cap] = [await customer('T-GROUPWIDE'), await product('T-SNOOD')]
+    await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: cap, unitPrice: '29', partyId: who }, 201)
+    await admin(`UPDATE "Party" SET "priceListId" = NULL WHERE id = $1`, [who])
+    await admin(`ALTER TABLE "PartyPriceListAssignment" DISABLE TRIGGER USER`)
+    await admin(`DELETE FROM "PartyPriceListAssignment" WHERE "partyId" = $1`, [who])
+    await admin(`ALTER TABLE "PartyPriceListAssignment" ENABLE TRIGGER USER`)
+    const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: null, code: 'T-ALL', name: 'Demo everywhere', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    expect((await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })).list.customers).toMatchObject([{ id: who, atCompanies: [], notAt: [{ id: companyB }] }])
+    expect(await found(cap, who, TODAY, companyB)).toBe('29')
+    // Taken off again it goes from everywhere else, and the one at the company stays still.
+    expect((await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers/remove`, { partyIds: [who] })).list.customers).toEqual([])
+    expect(await found(cap, who, TODAY, companyB)).toBe('29')
+  })
+
+  it('one person takes a list away while another gives the next one: what the other gave stays, and the first is told', async () => {
+    const [who, cap] = [await customer('T-CROSS'), await product('T-CROSSED')]
+    await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    const mine = await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: cap, unitPrice: '11', partyId: who }, 201)
+    const { list: next } = await ok('writer', 'POST', '/sales/price-lists', { companyId: companyB, code: 'T-CROSS-NEXT', name: 'Demo crossed', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    await admin('BEGIN')
+    let press: ReturnType<typeof call>
+    try {
+      // The other one holds the customer, as every such press does, and gives the next list in their terms.
+      await admin('SELECT id FROM "Party" WHERE id = $1 FOR UPDATE', [who])
+      press = call('writer', 'POST', `/sales/price-lists/${mine.list.id}/customers/remove`, { partyIds: [who] })
+      void press.then(() => undefined)
+      for (let look = 0; look < 200 && (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n === 0; look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+      await admin(`UPDATE "PartyCompanyTerms" SET "priceListId" = $3, version = version + 1 WHERE "partyId" = $1 AND "companyId" = $2 AND "endedAt" IS NULL`, [who, companyB, next.id])
+    } finally {
+      await admin('COMMIT')
+    }
+    expect((await press!).statusCode).toBe(400)
+    expect(await admin(`SELECT "priceListId" AS list FROM "PartyCompanyTerms" WHERE "partyId" = $1 AND "companyId" = $2 AND "endedAt" IS NULL`, [who, companyB])).toEqual([{ list: next.id }])
   })
 })
 

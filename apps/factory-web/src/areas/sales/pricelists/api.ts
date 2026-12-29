@@ -60,7 +60,7 @@ export const versionSchema = z.object({
 export type PriceVersion = z.infer<typeof versionSchema>
 
 /** B-W2b-16: `from` = since when the customer has the list (`fromSource` ROW: its history; AUDIT: given before W2b). */
-const listCustomerSchema = z.object({ id: z.string(), code: z.string(), legalName: z.string(), status: z.string(), companyId: z.string().nullable(), version: z.number(), from: z.string().nullable().default(null), fromSource: z.enum(['ROW', 'AUDIT']).nullable().default(null), atCompanies: z.array(z.object({ id: z.string(), name: z.string() })).default([]) })
+const listCustomerSchema = z.object({ id: z.string(), code: z.string(), legalName: z.string(), status: z.string(), companyId: z.string().nullable(), version: z.number(), from: z.string().nullable().default(null), fromSource: z.enum(['ROW', 'AUDIT']).nullable().default(null), atCompanies: z.array(z.object({ id: z.string(), name: z.string() })).default([]), notAt: z.array(z.object({ id: z.string(), name: z.string() })).default([]) })
 export type ListCustomer = z.infer<typeof listCustomerSchema>
 
 /** Why a list is not this reader's to change or to give, though they keep price lists. */

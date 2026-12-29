@@ -66,7 +66,7 @@ const listDetailView = listRowView.extend({
   createdById: id().nullable(),
   versions: z.array(versionView),
   /** B-W2b-16: `from` = since when the customer has the list (`fromSource` ROW: its history; AUDIT: given before W2b). */
-  customers: z.array(output({ id: id(), code: z.string(), legalName: z.string(), status: z.string(), companyId: id().nullable(), version: z.number().int(), from: businessDate().nullable(), fromSource: z.enum(['ROW', 'AUDIT']).nullable(), /** Not empty: it has the list with these companies alone, by its terms there. */ atCompanies: z.array(output({ id: id(), name: z.string() })) })),
+  customers: z.array(output({ id: id(), code: z.string(), legalName: z.string(), status: z.string(), companyId: id().nullable(), version: z.number().int(), from: businessDate().nullable(), fromSource: z.enum(['ROW', 'AUDIT']).nullable(), /** Not empty: it has the list with these companies alone, by its terms there. */ atCompanies: z.array(output({ id: id(), name: z.string() })), /** With these it has another list, in its terms there. */ notAt: z.array(output({ id: id(), name: z.string() })) })),
   fallbackOf: z.array(output({ id: id(), code: z.string(), name: z.string(), kind: z.enum(PRICE_LIST_KINDS), status: z.string() })),
 })
 

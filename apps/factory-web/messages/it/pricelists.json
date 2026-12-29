@@ -360,6 +360,7 @@
       "body": "Nessun cliente ha ancora questo listino.",
       "base": "Un listino base prezza ogni cliente senza listino proprio: qui non serve nessuno."
     },
+    "notAt": "Un altro listino con {companies}",
     "atCompanies": "Con {companies}",
     "fallbackOf": "Listini che usano questo come riserva: {lists}.",
     "addTitle": "Dai {code} ai clienti",

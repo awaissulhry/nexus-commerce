@@ -4,7 +4,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
-import { listCodeOf, listFieldProblems, validityProblems, type PriceListKind, type PriceListState } from '@nexus/factory-domain/sales/pricelists/pricelists'
+import { listCodeOf, listFieldProblems, noLaterDay, validityProblems, type PriceListKind, type PriceListState } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -14,12 +14,12 @@ import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
 import { PARTY_SCOPE } from '../../parties/store'
 import { serverClock } from '../../../core/time'
-import { lockParty, mayWrite as mayWriteParty } from '../../parties/store'
+import { mayWrite as mayWriteParty } from '../../parties/store'
 import { setListAtCompanyInCommand } from '../../parties/company-terms/company-terms'
 import { mayWrite } from '../../product/materials/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assignmentStartsOf, givePriceListInCommand } from './assignments'
-import { assertMayChange, assertMayChangeList, byTermsOf, changeHeldOf, dayValue, giveHeldOf, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
+import { assertMayChange, assertMayChangeList, byTermsOf, changeHeldOf, otherListsAt, dayValue, giveHeldOf, keepsEveryList, LIST_COLUMNS, listRowsOf, lockList, priceListWall, readListFor, seenPrices, versionsOf, versionViewOf, whyNotGive, type ListRow, type ListRowView } from './store'
 
 /**
  * Price lists (B-W2a-19; SAL-165; design sales.pricelists: the list with its tiles, "New price list", the record's
@@ -45,9 +45,11 @@ export async function listDetailOf(db: Reader, actor: Actor, list: ListRow, toda
   const parties = await db.party.findMany({ where: { AND: [{ priceListId: list.id }, scopeWhere(actor, PRICE_LISTS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput] }, select: { id: true, code: true, legalName: true, status: true, companyId: true, version: true, priceListId: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: 500 })
   // B-W2b-16: since when each customer has the list (its open assignment row; before W2b: the audit's day).
   const starts = await assignmentStartsOf(db, parties)
-  const customers = parties.map(({ priceListId: _list, ...party }) => ({ ...party, from: starts.get(party.id)?.from ?? null, fromSource: starts.get(party.id)?.source ?? null, atCompanies: [] as { id: string; name: string }[] }))
+  // Where another list wins over this one: the one in their terms with that company.
+  const notAt = await otherListsAt(db, actor, list, parties.map((party) => party.id))
+  const customers = parties.map(({ priceListId: _list, ...party }) => ({ ...party, from: starts.get(party.id)?.from ?? null, fromSource: starts.get(party.id)?.source ?? null, atCompanies: [] as { id: string; name: string }[], notAt: notAt.get(party.id) ?? [] }))
   // Those who have it with one company alone, by their terms there.
-  const byTerms = (await byTermsOf(db, actor, [list.id])).map(({ party, companies }) => ({ ...party, from: null, fromSource: null, atCompanies: companies }))
+  const byTerms = (await byTermsOf(db, actor, [list.id])).map(({ party, companies }) => ({ ...party, from: null, fromSource: null, atCompanies: companies, notAt: [] as { id: string; name: string }[] }))
   const fallbackOf = await db.priceList.findMany({ where: { AND: [{ baseListId: list.id }, priceListWall(actor)] }, select: { id: true, code: true, name: true, kind: true, status: true }, orderBy: { code: 'asc' } })
   // What this reader's page holds back (nothing for who may keep no list at all: their right says it).
   const keeps = mayWrite(actor, PRICE_LISTS_MANAGE, list.companyId)
@@ -309,13 +311,19 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
     // FOR SHARE: an archive waits for this command, then counts its customers.
     await tx.$queryRaw`SELECT id FROM "PriceList" WHERE id = ${listId}::uuid FOR SHARE`
     const list = await tx.priceList.findUniqueOrThrow({ where: { id: listId }, select: LIST_COLUMNS })
+    // Then the customers, always in one order, and only then what they have: two people at once never clear what the other just gave.
+    await tx.$queryRaw`SELECT id FROM "Party" WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`
     const parties = await tx.party.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, companyId: true, currency: true, status: true, priceListId: true, createdAt: true } })
-    // Who has a list by their terms with a company: this one (taken away), or another that would go on winning over the one given now.
-    const terms = await tx.partyCompanyTerms.findMany({
-      where: { partyId: { in: ids }, endedAt: null, ...(action === 'remove' ? { priceListId: listId } : { AND: [{ priceListId: { not: null } }, { priceListId: { not: listId } }], ...(list.companyId === null ? {} : { companyId: list.companyId }) }) },
-      select: { partyId: true, companyId: true },
-      orderBy: [{ partyId: 'asc' }, { companyId: 'asc' }],
-    })
+    // Who has a list by their terms with a company: this one (taken away), or another one with this list's company, that would go on winning over
+    // the one given now. A list of every company leaves those terms alone: they were made for that company, and the list's page says so.
+    const terms =
+      action === 'add' && list.companyId === null
+        ? []
+        : await tx.partyCompanyTerms.findMany({
+            where: { partyId: { in: ids }, endedAt: null, ...(action === 'remove' ? { priceListId: listId } : { AND: [{ priceListId: { not: null } }, { priceListId: { not: listId } }], companyId: list.companyId! }) },
+            select: { partyId: true, companyId: true },
+            orderBy: [{ partyId: 'asc' }, { companyId: 'asc' }],
+          })
     const issues: Issue[] = []
     for (const [index, partyId] of ids.entries()) {
       const party = parties.find((row) => row.id === partyId)
@@ -330,9 +338,14 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
       } else if (party.priceListId !== listId && !terms.some((row) => row.partyId === party.id)) issues.push({ path: at, message: `${party.code} is not priced from ${list.code}.` })
     }
     if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some customers cannot be changed.', issues)
-    // A customer whose own list is another company's keeps it there: with the company of this one, it goes into their terms.
+    const today = businessDate(now)
+    if (action === 'add' && body.validFrom !== undefined && body.validFrom > today) throw new ValidationError(noLaterDay(today), [{ path: 'body/validFrom', message: noLaterDay(today) }])
+    // A customer whose own list is another company's keeps it there: with the company of this one, it goes into their terms. So it does on a day
+    // that had a list already, given and taken away: their history keeps one a day.
+    const hadToday = new Set((await tx.partyPriceListAssignment.findMany({ where: { partyId: { in: ids }, validTo: { gte: dayValue(today) } }, select: { partyId: true } })).map((row) => row.partyId))
     const theirs = new Map((await tx.priceList.findMany({ where: { id: { in: parties.flatMap((party) => (party.priceListId ? [party.priceListId] : [])) } }, select: { id: true, companyId: true } })).map((row) => [row.id, row.companyId]))
-    const elsewhere = (party: { readonly priceListId: string | null }): boolean => {
+    const elsewhere = (party: { readonly id: string; readonly priceListId: string | null }): boolean => {
+      if (list.companyId !== null && party.priceListId === null && hadToday.has(party.id)) return true
       const companyId = party.priceListId === null ? null : (theirs.get(party.priceListId) ?? null)
       return list.companyId !== null && companyId !== null && companyId !== list.companyId
     }
@@ -348,13 +361,9 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
     }
     for (const row of terms) {
       if (here.some((party) => party.id === row.partyId)) continue
-      await lockParty(tx, row.partyId)
       await setListAtCompanyInCommand(tools, parties.find((party) => party.id === row.partyId)!, row.companyId, null)
     }
-    for (const party of here) {
-      await lockParty(tx, party.id)
-      await setListAtCompanyInCommand(tools, party, list.companyId!, listId)
-    }
+    for (const party of here) await setListAtCompanyInCommand(tools, party, list.companyId!, listId)
     const moved = [...new Set([...changed, ...here].map((party) => party.id).concat(terms.map((row) => row.partyId)))]
     tools.audit({ action: action === 'add' ? 'priceLists.addCustomers' : 'priceLists.removeCustomers', recordType: 'PriceList', recordId: listId, companyId: list.companyId, after: { partyIds: moved } })
     if (moved.length > 0) tools.emit({ type: 'price_list.changed', subject: listId, companyId: list.companyId, payload: { listId, code: list.code, change: 'CUSTOMERS', fields: [], partyIds: moved } })
