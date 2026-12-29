@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ComponentType, type ReactElement
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../i18n/provider'
+import { PART_GONE } from '../new-version/watch'
 
 /**
  * A part of a page whose program comes after the page (a table in another tab), fetched ahead when the page stands (use-later.ts). React's `lazy` and
@@ -40,8 +41,11 @@ export function laterPart<P extends object>(load: () => Promise<ComponentType<P>
   return { Part, bring }
 }
 
-function DidNotCome({ onAgain }: { readonly onAgain: () => void }) {
+/** A program did not come: the page stays, and this part asks again. */
+export function DidNotCome({ onAgain }: { readonly onAgain: () => void }) {
   const t = useT('shell')
+  // After a new version the file is gone for good: the page then says that there is a new one.
+  useEffect(() => void window.dispatchEvent(new Event(PART_GONE)), [])
   return (
     <Banner tone="warning" title={t('laterPart.title')} action={<Button onClick={onAgain}>{t('problem.retry')}</Button>}>
       {t('laterPart.body')}

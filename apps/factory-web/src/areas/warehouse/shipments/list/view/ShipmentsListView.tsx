@@ -7,7 +7,7 @@ import { Banner, Card, EmptyState, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Countdown, Modal } from '../../../../../lib/i18n/ds-parts'
-import { useCardList } from '@nexus/ui/grid/card-list/index'
+import { useListAsCards } from '#table-or-cards'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -81,7 +81,7 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
   }, [query])
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const [help, setHelp] = useState(!!model.helpOpen)
-  const phone = useCardList()
+  const phone = useListAsCards()
   const items = model.list.items
   const rowsKey = items?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])

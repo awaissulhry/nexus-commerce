@@ -22,10 +22,11 @@ describe('the grid speaks the language of the page', () => {
       }
   })
 
-  it('every table of the app takes the grid, and the tick of the loaded rows, from here', () => {
+  it('every table of the app takes the grid from `#table`, which gives it these words, and the tick of the loaded rows from here', () => {
     const src = fileURLToPath(new URL('../../', import.meta.url))
     const taken = (path: string) => /import \{[^}]*\b(?<!type )(?:NexusGrid|LoadedRowsSelectionHeader)\b[^}]*\} from '@nexus\/ui\/grid'/.test(readFileSync(join(src, path), 'utf8'))
     const own = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((path) => /\.tsx?$/.test(path) && !/\.test\.|^lib\/design\/|^app\/design/.test(path.replaceAll('\\', '/')) && taken(path))
-    expect(own).toEqual(['lib/i18n/grid-parts.tsx'])
+    expect(own.sort()).toEqual(['lib/i18n/grid-parts.tsx', 'lib/table/table.direct.tsx'])
+    for (const table of ['table.tsx', 'table.direct.tsx']) expect(readFileSync(join(src, 'lib/table', table), 'utf8')).toMatch(/NexusGrid<T> \{\.\.\.props\} localeText=\{(?:localeText|useGridText\(props\))\} \/>/)
   })
 })

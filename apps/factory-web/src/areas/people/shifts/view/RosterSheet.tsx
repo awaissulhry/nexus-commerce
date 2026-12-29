@@ -18,7 +18,8 @@ import {
   type ICellRendererParams,
   type IRowNode,
 } from '@nexus/ui/grid'
-import { LoadedRowsSelectionHeader, NexusGrid } from '../../../../lib/i18n/grid-parts'
+import { LoadedRowsSelectionHeader } from '../../../../lib/i18n/grid-parts'
+import { NexusGrid } from '#table'
 import { Menu } from '@nexus/ui/components'
 import { SaveStatus } from '@nexus/ui/components/SaveStatus/index'
 import { CalendarPlus, Clock, Redo2, Undo2 } from 'lucide-react'

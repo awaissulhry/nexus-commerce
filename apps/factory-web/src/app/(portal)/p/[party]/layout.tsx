@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { WordListsLater } from '../../../../lib/i18n/lists'
 import { ProgramLists } from '../../../../lib/i18n/ProgramLists'
+import { TableLater } from '../../../../lib/table/TableLater'
 import { OUTSIDE_SHARED_LISTS } from '../../../../lib/i18n/shared-lists'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { requestLocale } from '../../../../lib/i18n/server'
@@ -53,6 +54,7 @@ export default async function PartyLayout({ children, params }: { children: Reac
       <PortalShell me={me} branding={branding}>
         {children}
         <ProgramLists />
+        <TableLater />
         <WordListsLater languages={[locale]} lists={OUTSIDE_SHARED_LISTS} />
       </PortalShell>
     </I18nProvider>
