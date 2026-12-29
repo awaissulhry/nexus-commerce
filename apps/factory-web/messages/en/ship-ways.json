@@ -34,7 +34,16 @@
       "open": "Open it in Warehouse to pack and send"
     },
     "orderLine_one": "{customer} · {count} piece ready",
-    "orderLine_other": "{customer} · {count} pieces ready"
+    "orderLine_other": "{customer} · {count} pieces ready",
+    "where": {
+      "title": "Where does it go?",
+      "none": "This customer has no address yet. Type it once: it stays with the customer, and the order and its papers take it.",
+      "pick": "The order and its papers take the address you choose.",
+      "write": "Type the address…",
+      "other": "Another address…",
+      "ask": "The customer’s address is needed",
+      "askWho": "Your role adds no address to a customer. Ask who looks after sales."
+    }
   },
   "leg": {
     "held": {
