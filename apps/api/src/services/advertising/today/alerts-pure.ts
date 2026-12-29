@@ -80,8 +80,12 @@ export function monthEnds(p: { budgetCents: number; daily: readonly number[]; da
   return { day: look.emptyDay ?? p.daysInMonth, missingCents: look.overCents, perDayCents: look.perDayCents! }
 }
 
-/** One for each market that is at the limit of its month while Sponsored Brands or Display still spend. Nexus cannot stop them: it says so, once. */
-export function goesOnAlerts(rows: readonly AdsMonthRow[], month: string, now: Date): Array<Omit<AdsTodayAlert, 'mark'>> {
+/**
+ * One for each market that is at the limit of its month while Sponsored Brands or Display still spend. Nexus cannot stop them: it says so, once. `works`: the
+ * budget guard works. While it is off or only watches it stops nothing at all, so there is nothing to say about these alone.
+ */
+export function goesOnAlerts(rows: readonly AdsMonthRow[], month: string, now: Date, works: boolean): Array<Omit<AdsTodayAlert, 'mark'>> {
+  if (!works) return []
   return rows.flatMap((r): Array<Omit<AdsTodayAlert, 'mark'>> => {
     const at = adsMonthStopAt(r), dayCents = r.goesOn?.dayCents ?? 0
     if (at == null || r.spendCents == null || r.spendCents < at || !dayCents) return []

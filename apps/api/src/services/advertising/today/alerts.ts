@@ -21,6 +21,7 @@ import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { analyzeBudgetManager } from '../ads-budget-manager.service.js'
 import { runsOut } from '../money-pages/budgets.js'
+import { budgetEnforceMode } from '../ads-budget-enforce.service.js'
 import { amazonMonth } from '../money-pages/month.js'
 import { read } from '../manager/run.js'
 import { ebayAlerts } from './alerts-ebay.js'
@@ -155,7 +156,7 @@ function choicesOf(g: Group, bids: ReadonlyMap<string, Bids>, keywords: readonly
 // ── the month of a market ───────────────────────────────────────────────────────────────────────
 
 async function monthAlerts(limits: Limits, now: Date): Promise<Alert[]> {
-  const months = isOn(limits, 'month_budget') || isOn(limits, 'month_goes_on') ? await amazonMonth(now) : [], goesOn = isOn(limits, 'month_goes_on') ? goesOnAlerts(months, adsMonthOf(now), now) : []
+  const months = isOn(limits, 'month_budget') || isOn(limits, 'month_goes_on') ? await amazonMonth(now) : [], goesOn = isOn(limits, 'month_goes_on') ? goesOnAlerts(months, adsMonthOf(now), now, (await budgetEnforceMode()).live) : []
   if (!isOn(limits, 'month_budget')) return goesOn
   const bm = await analyzeBudgetManager({ now }), out: Alert[] = goesOn
   for (const r of bm.rows) {
