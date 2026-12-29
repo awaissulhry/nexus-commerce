@@ -270,7 +270,7 @@
 
 .fw-decl-preview {
   position: sticky;
-  top: var(--nds-space-12);
+  top: calc(var(--fw-head-room, 0px) + var(--nds-space-4));
   min-width: 0;
 }
 

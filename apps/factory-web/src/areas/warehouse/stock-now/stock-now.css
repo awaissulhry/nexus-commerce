@@ -194,8 +194,8 @@
 /* The chosen thing stays in view beside a long list: under the page's title bar, with a scroll of its own when it is long. */
 .fw-sn-pane > * {
   position: sticky;
-  top: 64px;
-  max-height: calc(100dvh - 240px);
+  top: calc(var(--fw-head-room, 0px) + var(--nds-space-8));
+  max-height: calc(var(--fw-page-room, 100dvh) - var(--nds-space-16));
   overflow-y: auto;
 }
 
