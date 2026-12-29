@@ -227,6 +227,23 @@ describe('an Other row made a new product at Confirm (D3)', { timeout: SLOW_TEST
     expect(made!.code).not.toBe(own.code)
   })
 
+  it('a product that is for everybody is found by its words too, after the customer\'s own', async () => {
+    const everybody = newId()
+    const [own] = await stylesNamed(partyA, 'Made-up paddock suit')
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "Style" SELECT (jsonb_populate_record(s, jsonb_build_object('id', '${everybody}', 'code', 'SEED-ALL-1', 'name', 'Made-up paddock suit', 'brandPartyId', NULL))).* FROM "Style" s WHERE s.id = '${own!.id}'; COMMIT;`)
+    try {
+      const closeOf = async (buyer: string) => (await otherRows(office(), (await draft(buyer, [{ description: 'Made-up Paddock suit', sizes: [{ size: '50', quantity: 1 }] }])).id)).rows[0]!.close.map((product) => [product.code, product.same])
+      const [first, second] = await closeOf('aBuyer')
+      expect([first, second]).toEqual([[own!.code, true], ['SEED-ALL-1', true]])
+      // Who has one of their own keeps theirs first; nobody is ever offered another customer's.
+      expect((await closeOf('bBuyer')).map(([code]) => code)).not.toContain(own!.code)
+      expect((await closeOf('bBuyer')).at(-1)).toEqual(['SEED-ALL-1', true])
+    } finally {
+      await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "Style" WHERE id = '${everybody}'; COMMIT;`)
+    }
+  })
+
   it('without the right to manage products: 403 in words and nothing made; an existing product still confirms', async () => {
     const rows = await draft('aBuyer', [{ description: 'Made-up rain cape', sizes: [{ size: '50', quantity: 1 }] }])
     const refused = await thrown(confirm(office(SELLS), rows.id, { newProducts: [{ key: 'a', name: 'Made-up rain cape', kind: 'goods' }], map: [{ lineId: rows.lines[0]!, into: [{ newProductKey: 'a' }] }] }))

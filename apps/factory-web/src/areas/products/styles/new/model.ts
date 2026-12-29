@@ -75,6 +75,8 @@ export const withPart = (form: NewForm, part: NewProductPart, on: boolean): NewF
 export const withWay = (form: NewForm, way: Way, offer: Offer | null): NewForm => ({ ...form, way, certificate: false, fromId: way === form.way ? form.fromId : null, designId: way === 'DESIGN' ? (form.designId ?? offer?.designs[0]?.id ?? null) : form.designId, ...(way === 'EMPTY' ? { brandPartyId: null, kindId: null } : {}) })
 
 export const productOf = (offer: Offer | null, form: NewForm): LikeProduct | null => offer?.products.find((product) => product.id === form.fromId) ?? null
+/** Opened from an order or a quote: only that customer's designs (another customer's would land on the row and be refused there). */
+export const offeredTo = (offer: Offer, customerId: string | null): Offer => (customerId === null ? offer : { ...offer, designs: offer.designs.filter((design) => design.customer?.id === customerId) })
 export const designOf = (offer: Offer | null, form: NewForm): Design | null => offer?.designs.find((design) => design.id === form.designId) ?? null
 
 /** Why "Make it" waits (a key of the catalogue), or null. */

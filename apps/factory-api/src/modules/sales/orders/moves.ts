@@ -160,12 +160,14 @@ export async function changePromise(caller: CommandCaller, orderId: string, body
     const chosen = lines.filter((line) => body.lineIds?.includes(line.id) === true)
     const all = lines.length > 0 && chosen.length === lines.length && chosen.length === body.lineIds?.length
     const done = await changePromiseInCommand(tools, order, all && lines.every((line) => line.promiseDate === null) ? { ...change, lineIds: undefined } : change, { all })
+    // Some of it only (the chosen lines, or all but those that keep a day of their own): said with their pieces, never read as the whole order's day.
+    const some = done.lineIds.length > 0 ? chosen : all || lines.every((line) => line.promiseDate === null) ? [] : lines.filter((line) => line.promiseDate === null)
     const followUpsClosed = await closeRefusedFollowUpsInCommand(tools, context, order, done.lineIds, reason)
     // owb-of-f1a (S1 po2.3, design § 5zi F): one quiet line on the order's thread — the dates only, never the reason's words.
     // owr-s2-c6 (CHAT row 3, S1's args; P rec.js:429 "changed the promised date: 12 Dec → 19 Dec"): { from?, to } — `from` only when
     // a different day was promised before.
 // While the order waits for our yes no day is promised: the customer's chat says none (it is told with the yes).
-    if (order.status !== 'PENDING_APPROVAL') await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: 'quiet.promiseSet', eventArgs: { to: done.promiseDate, ...(done.previous !== null && done.previous !== done.promiseDate ? { from: done.previous } : {}), ...(done.lineIds.length > 0 ? { pieces: chosen.reduce((sum, line) => sum + line.quantity, 0) } : {}) /* some of it only: never read as the whole order's day */ } })
+    if (order.status !== 'PENDING_APPROVAL') await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: 'quiet.promiseSet', eventArgs: { to: done.promiseDate, ...(done.previous !== null && done.previous !== done.promiseDate ? { from: done.previous } : {}), ...(some.length > 0 ? { pieces: some.reduce((sum, line) => sum + line.quantity, 0) } : {}) } })
     return { ...done, followUpsClosed }
   })
   return { order: await recordAfter(caller, order.id) }
@@ -209,7 +211,7 @@ export async function changePromiseInCommand(tools: CommandTools, order: Pick<Or
       await tx.salesOrder.update({ where: { id: order.id }, data: { ...(all ? { promiseDate: asDay(body.promiseDate), ...(original === null ? { originalPromiseDate: asDay(body.promiseDate) } : {}) } : {}), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
       const previous = new Set(Object.values(before)).size === 1 ? (Object.values(before)[0] ?? null) : null
       promisedBefore = previous
-      tools.audit({ action: 'orders.changePromise', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { lines: before, originalPromiseDate: original }, after: { promiseDate: body.promiseDate, previous, originalPromiseDate: original, lineIds }, reason })
+      tools.audit({ action: 'orders.changePromise', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { lines: before, originalPromiseDate: original }, after: { promiseDate: body.promiseDate, previous, originalPromiseDate: original ?? (all ? body.promiseDate : null), lineIds }, reason })
       tools.emit({ type: 'sales_order.promise_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, promiseDate: body.promiseDate, previous, lineIds: all ? [] : lineIds, partyId: current.partyId /* B-SA-001 */ } })
     }
     // B-W2b-317 (PLN-173): the lines' promise history.

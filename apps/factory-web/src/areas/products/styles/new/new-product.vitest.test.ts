@@ -6,7 +6,7 @@ import { createTranslator } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { offerSchema, openSchema } from './api'
 import { BORA, HOODIE, MADE, OFFER, OPEN, RACE, TEAM } from './fixtures'
-import { answerOf, declarationStopOf, coloursOf, asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, ownCustomerOf, partRows, shownWider, withPart, withProduct, withWay, sizingOf, TO_MEASURE, protectionOf } from './model'
+import { offeredTo, answerOf, declarationStopOf, coloursOf, asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, ownCustomerOf, partRows, shownWider, withPart, withProduct, withWay, sizingOf, TO_MEASURE, protectionOf } from './model'
 import { placeOf } from './use-still-open'
 import { NewProductWindow, type NewProductModel } from './view/NewProductWindow'
 import { StillOpenCard } from './view/StillOpenCard'
@@ -135,6 +135,11 @@ describe('from a customer’s design', () => {
     expect(footOf(form, OFFER, t)).toBe('Only Demo Riders sees and orders it. There is no Undo: change it later on its page.')
     expect(heldOf({ ...form, fromId: null }, OFFER, NONE)).toBe('held.like')
     expect(drawn({ form: { ...form, designId: null }, offer: { ...OFFER, designs: [] } })).toContain('No design of a customer waits.')
+    // Opened from an order or a quote: only that customer's; opened from Products: everybody's.
+    const theirs = OFFER.designs[0]!.customer!.id
+    expect(offeredTo(OFFER, theirs).designs.every((design) => design.customer?.id === theirs)).toBe(true)
+    expect(offeredTo(OFFER, 'somebody-else').designs).toEqual([])
+    expect(offeredTo(OFFER, null)).toBe(OFFER)
   })
 })
 

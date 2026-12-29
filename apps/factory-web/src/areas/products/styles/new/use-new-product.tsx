@@ -14,7 +14,7 @@ import { createStyle, listBrands, listScales, startRevision, type BrandRow, type
 import { CODE_TRIES, codeFromName, codeTry, isOwnKind, kindsOffered, type TypeChip } from '../list/list-model'
 import { writeProblem } from '../problems'
 import { fillDesign, makeLike, readOffer, undoMade, type Offer } from './api'
-import { declarationStopOf, coloursOf, fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, ownCustomerOf, productOf, sizingOf, withProduct, withWay, type NewForm, type NewStart, answerOf } from './model'
+import { offeredTo, declarationStopOf, coloursOf, fillBodyOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, ownCustomerOf, productOf, sizingOf, withProduct, withWay, type NewForm, type NewStart, answerOf } from './model'
 import { NewProductWindow } from './view/NewProductWindow'
 
 /**
@@ -72,6 +72,7 @@ export function useNewProduct(host: {
   const picked = useRef(false)
   const isOpen = form !== null
   const designId = form?.way === 'DESIGN' ? (form.designId ?? undefined) : undefined
+  const forId = form?.them?.id ?? null
 
   useEffect(() => {
     if (!isOpen) return
@@ -79,7 +80,8 @@ export function useNewProduct(host: {
     const wait = setTimeout(
       () =>
         void readOffer(api, { designId, find }, controller.signal)
-          .then((next) => {
+          .then((all) => {
+            const next = offeredTo(all, forId)
             setOffer(next)
             // The design's guess is picked until the person picks another; a product picked before stays while it is listed.
             setForm((current) => {
@@ -104,7 +106,7 @@ export function useNewProduct(host: {
       clearTimeout(wait)
       controller.abort()
     }
-  }, [api, designId, find, isOpen, round, t])
+  }, [api, designId, find, forId, isOpen, round, t])
 
   // The kinds and the customers it can be for: read once, when the window first opens. Without them both follow the product it is like.
   const { companyId, brands: mayBrands } = host

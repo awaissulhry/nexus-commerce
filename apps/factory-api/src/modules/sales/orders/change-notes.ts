@@ -134,11 +134,12 @@ async function requestDecidedAt(db: Reader, orderId: string, at: Date): Promise<
   return (await db.orderChangeRequest.count({ where: { orderId, OR: [{ answeredAt: at }, { withdrawnAt: at }] } })) > 0
 }
 
-/** The pieces of the lines a new day is for; nothing: the whole order, which needs no number. */
+/** The pieces a new day is for: of its lines, or of all but those that keep a day of their own; nothing: the whole order, which needs no number. */
 async function piecesOf(db: Reader, orderId: string, lineIds: unknown): Promise<{ pieces?: number }> {
   const ids = Array.isArray(lineIds) ? lineIds.filter((id): id is string => typeof id === 'string') : []
-  if (ids.length === 0) return {}
-  const pieces = (await db.salesOrderLine.aggregate({ where: { orderId, id: { in: ids } }, _sum: { quantity: true } }))._sum.quantity ?? 0
+  const goods = { orderId, kind: { not: 'FEE' as const }, takenOut: false }
+  if (ids.length === 0 && (await db.salesOrderLine.count({ where: { ...goods, promiseDate: { not: null } } })) === 0) return {}
+  const pieces = (await db.salesOrderLine.aggregate({ where: ids.length > 0 ? { orderId, id: { in: ids } } : { ...goods, promiseDate: null }, _sum: { quantity: true } }))._sum.quantity ?? 0
   return pieces > 0 ? { pieces } : {}
 }
 
