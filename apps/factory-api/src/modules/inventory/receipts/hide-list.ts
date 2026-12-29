@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import type { RowIssue, RowValues } from '@nexus/factory-domain/imports/importer'
@@ -190,7 +190,7 @@ export const hideListImportAdapter: ImportAdapter = Object.freeze({
 
   authorize(_actor, job) {
     const issues: Issue[] = []
-    if (job.companyId === null) issues.push({ path: 'companyId', message: "A hide list is received by one company: start the import for the order's company." })
+    if (job.companyId === null) issues.push({ path: 'companyId', ...inWords("A hide list is received by one company: start the import for the order's company.", 'Un elenco di pelli lo riceve una sola azienda: comincia l’importazione per l’azienda dell’ordine.') })
     return issues
   },
 

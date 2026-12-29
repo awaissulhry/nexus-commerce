@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 /**
  * One shade lot per order (B-W2b-100; SCM-206, MES-052; Q18's default; design production.workorders "Materials & leather":
  * "W1 the cutter keeps one dye batch by hand; W2b one shade lot rule"), pure. The hides of one work order (or one order line)
@@ -107,5 +108,5 @@ export function shadeRefusal(rule: ShadeRule, demand: string, held: readonly Sha
 export function shadeReasonProblem(reason: string | null | undefined): string | null {
   if (reason === null || reason === undefined) return null
   const text = reason.trim()
-  return text.length < 3 || text.length > 500 ? 'Say why the shade rule is overridden (3 to 500 characters).' : null
+  return text.length < 3 || text.length > 500 ? said('Say why the shade rule is overridden (3 to 500 characters).', 'Scrivi perché si passa sopra la regola della tonalità (da 3 a 500 caratteri).') : null
 }

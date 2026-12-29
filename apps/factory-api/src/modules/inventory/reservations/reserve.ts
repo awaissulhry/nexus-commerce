@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -84,8 +84,8 @@ export interface ReserveInput {
 export class ReservationRefusedError extends ConflictError {
   override name = 'ReservationRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(message: string, issues: readonly Issue[]) {
-    super(message)
+  constructor(message: string, issues: readonly Issue[], it?: string) {
+    super(message, it)
     this.issues = issues
   }
 }
@@ -125,49 +125,49 @@ async function resolveLines(tools: CommandTools, siteId: string, lines: readonly
   lines.forEach((line, index) => {
     const named = [line.hideId, line.lotId, line.itemId].filter((value) => value !== undefined).length
     if (named !== 1) {
-      problems.push({ path: `body/lines/${index}`, message: 'Name the stock once: a hide, a lot, or a material (with its colour).' })
+      problems.push({ path: `body/lines/${index}`, ...inWords('Name the stock once: a hide, a lot, or a material (with its colour).', 'Indica la merce una volta sola: una pelle, un lotto o un materiale (con il suo colore).') })
       return
     }
     if (line.itemColourId !== undefined && !line.itemId) {
-      problems.push({ path: at(index, 'itemColourId'), message: 'A lot or a hide has its own colour: leave it out.' })
+      problems.push({ path: at(index, 'itemColourId'), ...inWords('A lot or a hide has its own colour: leave it out.', 'Un lotto o una pelle ha già il suo colore: lascialo vuoto.') })
       return
     }
     const hide = line.hideId ? (hides.get(line.hideId) ?? null) : null
     if (line.hideId && (!hide || hide.siteId !== siteId)) {
-      problems.push({ path: at(index, 'hideId'), message: 'Not a hide of this site.' })
+      problems.push({ path: at(index, 'hideId'), ...inWords('Not a hide of this site.', 'Non è una pelle di questo stabilimento.') })
       return
     }
     const lot = hide ? (lots.get(hide.lotId) ?? null) : line.lotId ? (lots.get(line.lotId) ?? null) : null
     if (line.lotId && (!lot || lot.siteId !== siteId)) {
-      problems.push({ path: at(index, 'lotId'), message: 'Not a lot of this site.' })
+      problems.push({ path: at(index, 'lotId'), ...inWords('Not a lot of this site.', 'Non è un lotto di questo stabilimento.') })
       return
     }
     const item = items.get(hide?.itemId ?? lot?.itemId ?? line.itemId ?? '')
     if (!item) {
-      problems.push({ path: at(index, 'itemId'), message: 'Not a material of the tenant.' })
+      problems.push({ path: at(index, 'itemId'), ...inWords('Not a material of the tenant.', 'Non è un nostro materiale.') })
       return
     }
     const itemColourId = lot ? lot.itemColourId : (line.itemColourId ?? null)
     if (!lot && itemColourId === null && hasColours.has(item.id)) {
-      problems.push({ path: at(index, 'itemColourId'), message: `${item.code} comes in colours: name the colour to reserve.` })
+      problems.push({ path: at(index, 'itemColourId'), ...inWords(`${item.code} comes in colours: name the colour to reserve.`, `${item.code} ha più colori: indica quello da riservare.`) })
       return
     }
     if (!lot && itemColourId !== null && !coloured.has(`${item.id}|${itemColourId}`)) {
-      problems.push({ path: at(index, 'itemColourId'), message: `Not a colour of ${item.code}.` })
+      problems.push({ path: at(index, 'itemColourId'), ...inWords(`Not a colour of ${item.code}.`, `Non è un colore di ${item.code}.`) })
       return
     }
     const kind = kindFor(item.tracking, hide !== null)
     if (!kind) {
-      problems.push({ path: at(index, 'hideId'), message: `${item.code} is not tracked hide by hide.` })
+      problems.push({ path: at(index, 'hideId'), ...inWords(`${item.code} is not tracked hide by hide.`, `${item.code} non si tiene pelle per pelle.`) })
       return
     }
     if (kind === 'HIDE') {
-      if (line.quantity !== undefined || line.baseQuantity !== undefined) problems.push({ path: at(index, 'quantity'), message: 'A hide is reserved whole, with what it holds: leave the quantity out.' })
+      if (line.quantity !== undefined || line.baseQuantity !== undefined) problems.push({ path: at(index, 'quantity'), ...inWords('A hide is reserved whole, with what it holds: leave the quantity out.', 'Una pelle si riserva intera, con ciò che misura: lascia vuota la quantità.') })
       else resolved.push({ index, item, itemColourId, lot, hide, kind, baseQuantity: null })
       return
     }
     if (line.quantity === undefined) {
-      problems.push({ path: at(index, 'quantity'), message: kind === 'AREA' ? 'How much leather (the area)?' : 'How much?' })
+      problems.push({ path: at(index, 'quantity'), ...inWords(kind === 'AREA' ? 'How much leather (the area)?' : 'How much?', kind === 'AREA' ? 'Quanta pelle (l’area)?' : 'Quanto?') })
       return
     }
     const base = baseQuantityOf({ quantity: line.quantity, uom: line.uom ?? item.baseUom, baseQuantity: line.baseQuantity ?? null }, itemUnitsOf(item))
@@ -176,7 +176,7 @@ async function resolveLines(tools: CommandTools, siteId: string, lines: readonly
       return
     }
     if (!new Dec(base.baseQuantity).greaterThan(0)) {
-      problems.push({ path: at(index, 'quantity'), message: 'Above 0.' })
+      problems.push({ path: at(index, 'quantity'), ...inWords('Above 0.', 'Maggiore di 0.') })
       return
     }
     resolved.push({ index, item, itemColourId, lot, hide, kind, baseQuantity: quantityText(base.baseQuantity) })
@@ -192,6 +192,7 @@ interface Demand {
   readonly customer: string | null
   readonly needDate: Date | null
   readonly words: string
+  readonly wordsIt: string
   /** The work order's planned materials (item|colour), when it plans any. */
   readonly planned: ReadonlySet<string> | null
 }
@@ -201,8 +202,8 @@ async function readDemand(tools: CommandTools, site: { id: string; companyId: st
   const { tx } = tools
   if (body.workOrderId) {
     const workOrder = isUuid(body.workOrderId) ? await tx.workOrder.findUnique({ where: { id: body.workOrderId }, select: { id: true, siteId: true, number: true, status: true, dueDate: true } }) : null
-    if (!workOrder || workOrder.siteId !== site.id) throw new ValidationError('Not a work order of this site.', [{ path: 'body/workOrderId', message: 'Not a work order of this site.' }])
-    if (!isOpenWorkOrder(workOrder.status)) throw new ConflictError(`Work order ${workOrder.number} is ${workOrder.status}: stock is reserved only for an open work order.`)
+    if (!workOrder || workOrder.siteId !== site.id) throw new ValidationError('Not a work order of this site.', [{ path: 'body/workOrderId', ...inWords('Not a work order of this site.', 'Non è un ordine di lavoro di questo stabilimento.') }])
+    if (!isOpenWorkOrder(workOrder.status)) throw new ConflictError(`Work order ${workOrder.number} is ${workOrder.status}: stock is reserved only for an open work order.`, `L’ordine di lavoro ${workOrder.number} non è aperto: la merce si riserva solo per un ordine di lavoro aperto.`)
     const materials = await tx.workOrderMaterial.findMany({ where: { workOrderId: workOrder.id }, select: { itemId: true, itemColourId: true }, distinct: ['itemId', 'itemColourId'] })
     return {
       workOrderId: workOrder.id,
@@ -211,6 +212,7 @@ async function readDemand(tools: CommandTools, site: { id: string; companyId: st
       customer: await cellCustomerOf(tx, workOrder),
       needDate: workOrder.dueDate,
       words: `work order ${workOrder.number}`,
+      wordsIt: `l’ordine di lavoro ${workOrder.number}`,
       planned: materials.length > 0 ? new Set(materials.map((row) => `${row.itemId}|${row.itemColourId ?? '-'}`)) : null,
     }
   }
@@ -218,9 +220,9 @@ async function readDemand(tools: CommandTools, site: { id: string; companyId: st
     ? await tx.salesOrderLine.findUnique({ where: { id: body.salesOrderLineId! }, select: { id: true, companyId: true, siteId: true, partyId: true, seq: true, orderId: true, promiseDate: true, requestedDate: true } })
     : null
   const order = line ? await tx.salesOrder.findUnique({ where: { id: line.orderId }, select: { number: true, status: true, promiseDate: true } }) : null
-  if (!line || !order || line.companyId !== site.companyId) throw new ValidationError('Not an order line of this company.', [{ path: 'body/salesOrderLineId', message: 'Not an order line of the site\'s company.' }])
-  if (line.siteId && line.siteId !== site.id) throw new ConflictError(`Order ${order.number} line ${line.seq} is made at another site: reserve there.`)
-  if (!isOpenOrder(order.status)) throw new ConflictError(`Order ${order.number} is ${order.status}: stock is reserved only for an open order.`)
+  if (!line || !order || line.companyId !== site.companyId) throw new ValidationError('Not an order line of this company.', [{ path: 'body/salesOrderLineId', ...inWords('Not an order line of the site\'s company.', 'Non è una riga d’ordine dell’azienda di questo stabilimento.') }], 'Non è una riga d’ordine di questa azienda.')
+  if (line.siteId && line.siteId !== site.id) throw new ConflictError(`Order ${order.number} line ${line.seq} is made at another site: reserve there.`, `La riga ${line.seq} dell’ordine ${order.number} si fa in un altro stabilimento: riserva la merce lì.`)
+  if (!isOpenOrder(order.status)) throw new ConflictError(`Order ${order.number} is ${order.status}: stock is reserved only for an open order.`, `L’ordine ${order.number} non è aperto: la merce si riserva solo per un ordine aperto.`)
   return {
     workOrderId: null,
     salesOrderLineId: line.id,
@@ -228,6 +230,7 @@ async function readDemand(tools: CommandTools, site: { id: string; companyId: st
     customer: line.partyId,
     needDate: line.promiseDate ?? order.promiseDate ?? line.requestedDate,
     words: `order ${order.number} line ${line.seq}`,
+    wordsIt: `la riga ${line.seq} dell’ordine ${order.number}`,
     planned: null,
   }
 }
@@ -248,15 +251,15 @@ export async function reserve(caller: CommandCaller, body: ReserveInput, idempot
  */
 export async function reserveAt(caller: CommandCaller, context: OfficeContext, site: { readonly id: string; readonly companyId: string }, body: ReserveInput, idempotencyKey?: string): Promise<{ reservations: ReservationView[] }> {
   if (Boolean(body.workOrderId) === Boolean(body.salesOrderLineId)) {
-    throw new ValidationError('Reserve for one work order or one order line.', [{ path: 'body/workOrderId', message: 'Exactly one of workOrderId and salesOrderLineId.' }])
+    throw new ValidationError('Reserve for one work order or one order line.', [{ path: 'body/workOrderId', ...inWords('Exactly one of workOrderId and salesOrderLineId.', 'Uno solo dei due: l’ordine di lavoro o la riga d’ordine.') }], 'Impegna per un ordine di lavoro oppure per una riga d’ordine.')
   }
-  if (body.lines.length === 0 || body.lines.length > MAX_RESERVATION_LINES) throw new ValidationError(`Reserve 1 to ${MAX_RESERVATION_LINES} lines at once.`, [{ path: 'body/lines', message: `1 to ${MAX_RESERVATION_LINES} lines.` }])
+  if (body.lines.length === 0 || body.lines.length > MAX_RESERVATION_LINES) throw new ValidationError(`Reserve 1 to ${MAX_RESERVATION_LINES} lines at once.`, [{ path: 'body/lines', ...inWords(`1 to ${MAX_RESERVATION_LINES} lines.`, `Da 1 a ${MAX_RESERVATION_LINES} righe.`) }], `Impegna da 1 a ${MAX_RESERVATION_LINES} righe in una volta.`)
   try {
     const { result } = await command(caller, { name: 'inventory.reserve', idempotencyKey, input: body }, (tools) => reserveInCommand(tools, context, site, body, { offersHeld: true }))
     return result
   } catch (error) {
     // Another request reserved one of these hides meanwhile (the partial unique index; the lock makes it rare).
-    if (isUniqueViolation(error)) throw new ConflictError('A hide of this request was reserved meanwhile by another request: read the stock again.')
+    if (isUniqueViolation(error)) throw new ConflictError('A hide of this request was reserved meanwhile by another request: read the stock again.', 'Una di queste pelli è stata riservata nel frattempo da un’altra persona: rileggi il magazzino.')
     throw error
   }
 }
@@ -278,7 +281,7 @@ export async function reserveInCommand(
   const { resolved, problems } = await resolveLines(tools, site.id, body.lines, actorOf(context))
   for (const line of resolved) {
     if (demand.planned && !demand.planned.has(`${line.item.id}|${line.itemColourId ?? '-'}`)) {
-      problems.push({ path: `body/lines/${line.index}/itemId`, message: `${demand.words} does not plan ${line.item.code} in this colour: reserve what it uses.` })
+      problems.push({ path: `body/lines/${line.index}/itemId`, ...inWords(`${demand.words} does not plan ${line.item.code} in this colour: reserve what it uses.`, `${demand.wordsIt.replace(/^l/, 'L')} non prevede ${line.item.code} in questo colore: riserva ciò che usa.`) })
     }
   }
   // B-W2b-GB29 (G226): a line held for one size of the work order names a cell of that work order (a split by garment).
@@ -287,10 +290,10 @@ export async function reserveInCommand(
     const cells = demand.workOrderId ? new Set((await tools.tx.workOrderSize.findMany({ where: { workOrderId: demand.workOrderId, id: { in: cellIds.filter(isUuid) } }, select: { id: true } })).map((row) => row.id)) : new Set<string>()
     body.lines.forEach((line, index) => {
       if (!line.workOrderSizeId || cells.has(line.workOrderSizeId)) return
-      problems.push({ path: `body/lines/${index}/workOrderSizeId`, message: demand.workOrderId ? `Not a size of ${demand.words}: a line held for one size names a cell of the work order it is reserved for.` : 'A line held for one size needs the work order: reserve for the work order, not the order line.' })
+      problems.push({ path: `body/lines/${index}/workOrderSizeId`, ...inWords(demand.workOrderId ? `Not a size of ${demand.words}: a line held for one size names a cell of the work order it is reserved for.` : 'A line held for one size needs the work order: reserve for the work order, not the order line.', demand.workOrderId ? `Non è una taglia per ${demand.wordsIt}: una riga tenuta per una taglia indica una taglia dell’ordine di lavoro per cui è riservata.` : 'Una riga tenuta per una taglia vuole l’ordine di lavoro: riserva per l’ordine di lavoro, non per la riga d’ordine.') })
     })
   }
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These lines cannot be reserved as they are.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These lines cannot be reserved as they are.', problems, problems.length === 1 ? undefined : 'Queste righe non si possono riservare così.')
 
   const keys = new Map<string, ReserveKey>(resolved.map((line) => {
     const key = { siteId: site.id, itemId: line.item.id, itemColourId: line.itemColourId }
@@ -364,7 +367,11 @@ export async function reserveInCommand(
     // in their language — never the holding work order or order ("reserved already, for work order WO-…") nor the site's figures.
     const neutral = otherWork.size > 0 ? await otherWorkFor(tools.tx, context, INVENTORY_RESERVE, { companyId: site.companyId, siteId: site.id }) : null
     const said = neutral ? refusals.map((issue) => { const of = otherWork.get(issue.path); return of ? { path: issue.path, message: neutral(of.stock, of.named) } : issue }) : refusals
-    throw new ReservationRefusedError(said.length === 1 ? said[0]!.message : `${said.length} lines cannot be reserved: ${said[0]!.message}`, said)
+    throw new ReservationRefusedError(
+      said.length === 1 ? said[0]!.message : `${said.length} lines cannot be reserved: ${said[0]!.message}`,
+      said,
+      said.length === 1 ? said[0]!.words?.it : `${said.length} righe non si possono riservare: ${said[0]!.words?.it ?? said[0]!.message}`,
+    )
   }
   if (heldLines.length > 0) {
     const words = [...new Set(heldLines.map((line) => heldLotWarning(line.lotCode).words))].join(' ')
@@ -454,15 +461,15 @@ export async function release(caller: CommandCaller, body: ReleaseInput, idempot
   const problem = releaseReasonProblem(body.reason)
   if (problem) throw new ValidationError(problem, [{ path: 'body/reason', message: problem }])
   if (body.reservations.length === 0 || body.reservations.length > MAX_RESERVATION_LINES) {
-    throw new ValidationError(`Release 1 to ${MAX_RESERVATION_LINES} reservations at once.`, [{ path: 'body/reservations', message: `1 to ${MAX_RESERVATION_LINES}.` }])
+    throw new ValidationError(`Release 1 to ${MAX_RESERVATION_LINES} reservations at once.`, [{ path: 'body/reservations', ...inWords(`1 to ${MAX_RESERVATION_LINES}.`, `Da 1 a ${MAX_RESERVATION_LINES}.`) }], `Libera da 1 a ${MAX_RESERVATION_LINES} riserve in una volta.`)
   }
   const wanted = [...new Set(body.reservations.map((entry) => entry.id))]
-  if (wanted.length !== body.reservations.length) throw new ValidationError('A reservation is named twice.', [{ path: 'body/reservations', message: 'Each reservation once.' }])
+  if (wanted.length !== body.reservations.length) throw new ValidationError('A reservation is named twice.', [{ path: 'body/reservations', ...inWords('Each reservation once.', 'Ogni riserva una volta sola.') }], 'Una riserva c’è due volte.')
   const seen = await caller.withClient((client) => client.reservation.findMany({ where: { id: { in: wanted.filter(isUuid) } }, select: { id: true, companyId: true, siteId: true } }))
   const visible = new Map(seen.map((row) => [row.id, row]))
   for (const [index, entry] of body.reservations.entries()) {
     const row = visible.get(entry.id)
-    if (!row) throw new NotFoundError(`Reservation not found (body/reservations/${index}).`)
+    if (!row) throw new NotFoundError(`Reservation not found (body/reservations/${index}).`, `Impegno non trovato (riga ${index + 1}).`)
     if (!can(actor, INVENTORY_RESERVE, { companyId: row.companyId, siteId: row.siteId })) throw new ForbiddenError()
     assertWholeWarehouse(context, INVENTORY_RESERVE, row) // FR-1f: at the reservation's site
   }
@@ -476,16 +483,20 @@ export async function release(caller: CommandCaller, body: ReleaseInput, idempot
       const row = rows.get(entry.id)!
       const refusal = releaseRefusal(row, `Reservation ${row.id.slice(-8)}`)
       if (refusal) issues.push({ path: `body/reservations/${index}`, message: refusal })
-      else if (row.version !== entry.version) issues.push({ path: `body/reservations/${index}/version`, message: 'It changed since you read it (an issue counted against it): read it again.' })
+      else if (row.version !== entry.version) issues.push({ path: `body/reservations/${index}/version`, ...inWords('It changed since you read it (an issue counted against it): read it again.', 'È cambiato nel frattempo (un prelievo l’ha usato): rileggilo.') })
     }
-    if (issues.length > 0) throw new ReservationRefusedError(issues.length === 1 ? issues[0]!.message : `${issues.length} reservations cannot be released: ${issues[0]!.message}`, issues)
+    if (issues.length > 0) throw new ReservationRefusedError(
+        issues.length === 1 ? issues[0]!.message : `${issues.length} reservations cannot be released: ${issues[0]!.message}`,
+        issues,
+        issues.length === 1 ? issues[0]!.words?.it : `${issues.length} riserve non si possono liberare: ${issues[0]!.words?.it ?? issues[0]!.message}`,
+      )
     for (const entry of body.reservations) {
       const row = rows.get(entry.id)!
       const changed = await tools.tx.reservation.updateMany({
         where: { id: row.id, status: 'ACTIVE', version: row.version },
         data: { status: 'RELEASED', releasedAt: tools.now, releasedById: context.actorId, releaseReason: reason, version: { increment: 1 }, updatedAt: tools.now },
       })
-      if (changed.count !== 1) throw new ConflictError('A reservation changed while it was released: read it again.')
+      if (changed.count !== 1) throw new ConflictError('A reservation changed while it was released: read it again.', 'Una riserva è cambiata mentre la liberavi: rileggila.')
       tools.audit({
         action: 'inventory.releaseReservation',
         recordType: 'Reservation',

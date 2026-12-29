@@ -1,5 +1,5 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -39,9 +39,9 @@ import { waitAgain } from '../unplanned/again'
  */
 
 const STATE_WORDS = {
-  OPEN: 'The receipt is open: nothing of it was posted, so there is nothing to reverse.',
-  REVERSED: 'The receipt was reversed already.',
-  CANCELLED: 'The receipt was cancelled: nothing of it was posted.',
+  OPEN: saidAlways('The receipt is open: nothing of it was posted, so there is nothing to reverse.', 'Il ricevimento è aperto: non è stato registrato niente, quindi non c’è niente da stornare.'),
+  REVERSED: saidAlways('The receipt was reversed already.', 'Il ricevimento è già stato stornato.'),
+  CANCELLED: saidAlways('The receipt was cancelled: nothing of it was posted.', 'Il ricevimento è stato annullato: non ne è stato registrato niente.'),
 } as const
 
 export async function reverseReceipt(caller: CommandCaller, receiptId: string, body: { readonly version: number; readonly reason: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ receipt: Awaited<ReturnType<typeof receiptDetail>>; moves: PostedMove[]; waitsAgain: string | null }> {
@@ -50,7 +50,7 @@ export async function reverseReceipt(caller: CommandCaller, receiptId: string, b
   // owr-s5-gh-walls (S5-01, the brand wall): the receipt's supplier is its party, as visibleReceipt reads it.
   const may = (permission: Permission) => found !== null && mayAt(context, permission, found) && reachesSupplier(context, permission, found)
   if (!found || !(may(INVENTORY_STOCK_VIEW) || may(INVENTORY_REVERSE))) throw new NotFoundError('Goods receipt not found.')
-  if (!may(INVENTORY_REVERSE)) throw new ForbiddenError('Reversing a receipt needs the right to reverse stock moves.')
+  if (!may(INVENTORY_REVERSE)) throw new ForbiddenError('Reversing a receipt needs the right to reverse stock moves.', 'Per annullare un ricevimento serve il permesso di annullare i movimenti di magazzino.')
   const reason = body.reason.trim()
   const key = `inventory.reverseReceipt:${idempotencyKey ?? `g-${newId()}`}`
   const { result } = await command(

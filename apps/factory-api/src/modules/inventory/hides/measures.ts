@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { areaIn, type AreaUom } from '@nexus/factory-domain/inventory/hides/area'
@@ -181,18 +181,20 @@ export interface RecordMeasureBody {
   readonly correctStock?: { readonly note?: string | null | undefined; readonly reasonCode?: string | undefined } | undefined
 }
 
-const refuse = (problems: Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const refuse = (problems: Issue[], words: string, it: string): never => {
+  // One problem says itself; several are named by what they are about.
+  const said = problems.length === 1 ? saidOf(problems[0]!) : inWords(words, it)
+  throw new ValidationError(said.message, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), said.words?.it)
 }
 
 /** POST /inventory/hides/:hideId/measures. */
 export async function recordMeasure(caller: CommandCaller, hideId: string, body: RecordMeasureBody, idempotencyKey?: string) {
   const { hide, context } = await hideFor(caller, hideId, INVENTORY_HIDES_MANAGE)
-  if (body.correctStock && !mayAtHide(context, INVENTORY_ADJUST, hide)) throw new ValidationError("Correcting the stock is an adjustment: it needs the right to adjust stock at the hide's site.", [{ path: 'body/correctStock', message: 'Needs the right to adjust stock.' }])
+  if (body.correctStock && !mayAtHide(context, INVENTORY_ADJUST, hide)) throw new ValidationError("Correcting the stock is an adjustment: it needs the right to adjust stock at the hide's site.", [{ path: 'body/correctStock', ...inWords('Needs the right to adjust stock.', 'Serve il permesso di rettificare il magazzino.') }], 'Correggere il magazzino è una rettifica: serve il permesso di rettificare nello stabilimento della pelle.')
   const uom = body.areaUom ?? areaUom(hide.areaUom)
   const measuredAt = body.measuredAt ? parseInstant(body.measuredAt)! : undefined
   const problems = measureDraftProblems({ measuredArea: body.measuredArea, declaredArea: body.declaredArea, areaUom: uom, measuredAt, note: body.note }, new Date())
-  if (problems.length > 0) refuse(problems, 'The measure is not valid.')
+  if (problems.length > 0) refuse(problems, 'The measure is not valid.', 'La misura non è valida.')
   const refusal = measureRefusal(hide)
   if (refusal) throw new InvalidStateError(refusal)
 
@@ -222,12 +224,12 @@ export async function recordMeasure(caller: CommandCaller, hideId: string, body:
       if (correction) {
         const place = mainPlace(stock)
         if (!place || stock.at.size !== 1) {
-          throw new ConflictError(`Hide ${current.code} is not in one place of the site's stock (it may be at a work order): its stock is corrected where it lies, so bring it back first.`)
+          throw new ConflictError(`Hide ${current.code} is not in one place of the site's stock (it may be at a work order): its stock is corrected where it lies, so bring it back first.`, `La pelle ${current.code} non è in un solo posto del magazzino (può essere in un ordine di lavoro): il magazzino si corregge dov’è la pelle, quindi prima riportala.`)
         }
         const reasonCode = body.correctStock.reasonCode?.trim()
         if (reasonCode) {
           const code = await tx.reasonCode.findFirst({ where: { list: 'ADJUSTMENT', code: reasonCode }, select: { active: true } })
-          if (!code?.active) throw new ValidationError('Not an active adjustment reason of this company.', [{ path: 'body/correctStock/reasonCode', message: 'Pick an active adjustment reason.' }])
+          if (!code?.active) throw new ValidationError('Not an active adjustment reason of this company.', [{ path: 'body/correctStock/reasonCode', ...inWords('Pick an active adjustment reason.', 'Scegli un motivo di rettifica attivo.') }], 'Non è un motivo di rettifica attivo di questa azienda.')
         }
         const symbol = UNITS[base].symbol
         const [posted] = await postMoves(

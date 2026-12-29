@@ -1,6 +1,6 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { LocationKind } from '../locations/rules'
-import { DEFAULT_PURPOSES, kindWords, LOCATION_KIND_PROFILES, mayHold, type DefaultPurpose, type HeldItemKind } from './kinds'
+import { DEFAULT_PURPOSES, kindWords, kindWordsIt, LOCATION_KIND_PROFILES, mayHold, type DefaultPurpose, type HeldItemKind } from './kinds'
 
 /**
  * Default locations (B-W2b-289; SCM-179; design warehouse.settings › Default locations: "a small table: material type ×
@@ -46,14 +46,15 @@ export function resolveDefault(rows: readonly DefaultRow[], itemKinds: readonly 
  * it for a kind it does not hold.
  */
 export function defaultProblems(purpose: DefaultPurpose, itemKind: HeldItemKind | null, place: { readonly code: string; readonly kind: LocationKind; readonly status: string; readonly siteId: string } | null, siteId: string): Issue[] {
-  if (!place || place.siteId !== siteId) return [{ path: 'locationId', message: 'Not a location of this site.' }]
-  if (place.status !== 'ACTIVE') return [{ path: 'locationId', message: `Location ${place.code} is archived.` }]
+  if (!place || place.siteId !== siteId) return [{ path: 'locationId', ...inWords('Not a location of this site.', 'Non è un’ubicazione di questo stabilimento.') }]
+  if (place.status !== 'ACTIVE') return [{ path: 'locationId', ...inWords(`Location ${place.code} is archived.`, `L’ubicazione ${place.code} è archiviata.`) }]
   const profile = LOCATION_KIND_PROFILES[place.kind]
   if (!profile.purposes.includes(purpose)) {
-    const fits = (Object.keys(LOCATION_KIND_PROFILES) as LocationKind[]).filter((kind) => LOCATION_KIND_PROFILES[kind].purposes.includes(purpose)).map(kindWords)
-    return [{ path: 'locationId', message: `Location ${place.code} is a ${kindWords(place.kind)}; a ${PURPOSE_WORDS[purpose]} default is a ${fits.join(', ')}.` }]
+    const kinds = (Object.keys(LOCATION_KIND_PROFILES) as LocationKind[]).filter((kind) => LOCATION_KIND_PROFILES[kind].purposes.includes(purpose))
+    const [fits, fitsIt] = [kinds.map(kindWords), kinds.map(kindWordsIt)]
+    return [{ path: 'locationId', ...inWords(`Location ${place.code} is a ${kindWords(place.kind)}; a ${PURPOSE_WORDS[purpose]} default is a ${fits.join(', ')}.`, `L’ubicazione ${place.code} (${kindWordsIt(place.kind)}) non va bene per questo uso: serve ${fitsIt.join(', ')}.`) }]
   }
-  if (itemKind !== null && !mayHold(place.kind, itemKind)) return [{ path: 'locationId', message: `Location ${place.code} is a ${kindWords(place.kind)}: it does not hold ${itemKind === 'FINISHED' ? 'finished garments' : 'materials'}.` }]
+  if (itemKind !== null && !mayHold(place.kind, itemKind)) return [{ path: 'locationId', ...inWords(`Location ${place.code} is a ${kindWords(place.kind)}: it does not hold ${itemKind === 'FINISHED' ? 'finished garments' : 'materials'}.`, `L’ubicazione ${place.code} (${kindWordsIt(place.kind)}) non tiene ${itemKind === 'FINISHED' ? 'capi finiti' : 'materiali'}.`) }]
   return []
 }
 

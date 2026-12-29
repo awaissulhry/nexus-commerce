@@ -55,7 +55,7 @@ export function refuse(problems: readonly TransferProblem[]): void {
 /** Field problems as a 400 (paths `body/<field>`). */
 export function invalid(fields: readonly FieldProblem[]): void {
   if (fields.length === 0) return
-  throw new ValidationError(fields.length === 1 ? fields[0]!.message : 'The transfer is not valid as it stands.', fields.map((field) => ({ path: `body/${field.path}`, message: field.message })))
+  throw new ValidationError(fields.length === 1 ? fields[0]!.message : 'The transfer is not valid as it stands.', fields.map((field) => ({ path: `body/${field.path}`, message: field.message })), fields.length === 1 ? undefined : 'Il trasferimento così non è valido.')
 }
 
 // ---- columns ------------------------------------------------------------------------------------------------------------
@@ -181,7 +181,7 @@ export async function visibleTransfer(client: Reader, context: OfficeContext, tr
 /** The sending (or receiving) end's right, else 403 in words. */
 export function mustManage(context: OfficeContext, row: Ends, end: 'from' | 'to'): void {
   if (end === 'from' ? !managesFrom(context, row) : !managesTo(context, row)) {
-    throw new ForbiddenError(`This needs the right to keep transfers at the ${end === 'from' ? 'sending' : 'receiving'} site.`)
+    throw new ForbiddenError(`This needs the right to keep transfers at the ${end === 'from' ? 'sending' : 'receiving'} site.`, `Per questo serve il permesso di gestire i trasferimenti nella sede ${end === 'from' ? 'che manda' : 'che riceve'}.`)
   }
   if (!wholeAt(context, INVENTORY_TRANSFERS_MANAGE, end === 'from' ? fromScope(row) : toScope(row))) throw new ForbiddenError(EVERY_PARTY_WORDS.en) // FR-1f
 }

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { Language } from './rolls'
 
@@ -16,13 +16,13 @@ export const PROTECTOR_LIMITS = Object.freeze({ placement: 60, reasonMin: 3, rea
 /** Where a garment holds a protector: free words ("shoulder", "elbow", "back"), the BOM's names. */
 export function recordProblems(input: { readonly placement?: string | null | undefined }): Issue[] {
   const placement = (input.placement ?? '').trim()
-  return placement.length > PROTECTOR_LIMITS.placement ? [{ path: 'placement', message: `At most ${PROTECTOR_LIMITS.placement} characters.` }] : []
+  return placement.length > PROTECTOR_LIMITS.placement ? [{ path: 'placement', ...inWords(`At most ${PROTECTOR_LIMITS.placement} characters.`, `Al massimo ${PROTECTOR_LIMITS.placement} caratteri.`) }] : []
 }
 
 export function withdrawProblems(input: { readonly reason?: string | null | undefined }): Issue[] {
   const reason = (input.reason ?? '').trim()
-  if (reason.length < PROTECTOR_LIMITS.reasonMin) return [{ path: 'reason', message: 'Say why the record is wrong (at least 3 characters): the recall reads it.' }]
-  if (reason.length > PROTECTOR_LIMITS.reason) return [{ path: 'reason', message: `At most ${PROTECTOR_LIMITS.reason} characters.` }]
+  if (reason.length < PROTECTOR_LIMITS.reasonMin) return [{ path: 'reason', ...inWords('Say why the record is wrong (at least 3 characters): the recall reads it.', 'Di’ perché la registrazione è sbagliata (almeno 3 caratteri): si legge in un richiamo.') }]
+  if (reason.length > PROTECTOR_LIMITS.reason) return [{ path: 'reason', ...inWords(`At most ${PROTECTOR_LIMITS.reason} characters.`, `Al massimo ${PROTECTOR_LIMITS.reason} caratteri.`) }]
   return []
 }
 
@@ -88,16 +88,16 @@ export interface RecordFacts {
 /** Why a protector lot cannot be recorded for the batch or garment, in words (the database's guard, said first). */
 export function recordRefusal(facts: RecordFacts): ProtectorRefusal | null {
   if (facts.workOrder.status === 'DRAFT' || facts.workOrder.status === 'CANCELLED') {
-    return { code: 'NOTHING_BUILT', message: `Work order ${facts.workOrder.number} is ${facts.workOrder.status}: nothing was built in it.` }
+    return { code: 'NOTHING_BUILT', ...inWords(`Work order ${facts.workOrder.number} is ${facts.workOrder.status}: nothing was built in it.`, `Nell’ordine di lavoro ${facts.workOrder.number} non è stato costruito nulla.`) }
   }
-  if (facts.serial && facts.serial.workOrderId !== facts.workOrderId) return { code: 'SERIAL_NOT_OF_ORDER', message: `Garment ${facts.serial.serial} is not of work order ${facts.workOrder.number}.` }
-  if (facts.serial && facts.serial.status === 'VOID') return { code: 'SERIAL_VOID', message: `Garment ${facts.serial.serial} was voided: record its replacement instead.` }
-  if (!facts.lot || facts.lot.siteId !== facts.workOrder.siteId) return { code: 'LOT_NOT_AT_SITE', message: `This lot is not a lot of work order ${facts.workOrder.number}'s site.` }
+  if (facts.serial && facts.serial.workOrderId !== facts.workOrderId) return { code: 'SERIAL_NOT_OF_ORDER', ...inWords(`Garment ${facts.serial.serial} is not of work order ${facts.workOrder.number}.`, `Il capo ${facts.serial.serial} non è dell’ordine di lavoro ${facts.workOrder.number}.`) }
+  if (facts.serial && facts.serial.status === 'VOID') return { code: 'SERIAL_VOID', ...inWords(`Garment ${facts.serial.serial} was voided: record its replacement instead.`, `Il capo ${facts.serial.serial} è stato annullato: registra quello che lo sostituisce.`) }
+  if (!facts.lot || facts.lot.siteId !== facts.workOrder.siteId) return { code: 'LOT_NOT_AT_SITE', ...inWords(`This lot is not a lot of work order ${facts.workOrder.number}'s site.`, `Questo lotto non è dello stabilimento dell’ordine di lavoro ${facts.workOrder.number}.`) }
   if (!facts.item || (facts.item.kind !== 'PROTECTOR' && !facts.item.isPpeComponent)) {
-    return { code: 'NOT_A_PROTECTOR', message: `Lot ${facts.lot.code} is of ${facts.item?.code ?? 'a material'}, which is no protector (kind PROTECTOR, or a certified PPE component).` }
+    return { code: 'NOT_A_PROTECTOR', ...inWords(`Lot ${facts.lot.code} is of ${facts.item?.code ?? 'a material'}, which is no protector (kind PROTECTOR, or a certified PPE component).`, `Il lotto ${facts.lot.code} è di ${facts.item?.code ?? 'un materiale'}, che non è una protezione.`) }
   }
   if (facts.duplicate) {
-    return { code: 'ALREADY_RECORDED', message: `Lot ${facts.lot.code} is already recorded for ${facts.serial ? `garment ${facts.serial.serial}` : `batch ${facts.workOrder.number}`} at that place.` }
+    return { code: 'ALREADY_RECORDED', ...inWords(`Lot ${facts.lot.code} is already recorded for ${facts.serial ? `garment ${facts.serial.serial}` : `batch ${facts.workOrder.number}`} at that place.`, `Il lotto ${facts.lot.code} è già registrato per ${facts.serial ? `il capo ${facts.serial.serial}` : `l’ordine ${facts.workOrder.number}`} in quella posizione.`) }
   }
   return null
 }

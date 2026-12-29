@@ -1,15 +1,15 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { type CheckResult, type OverrideInput, inBoth } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { lawWords, lotLawOf, NOT_ON_THE_LINE, OTHER_COLOUR } from '@nexus/factory-domain/inventory/issue/overrides'
+import { lawWords, lawWordsIt, lotLawOf, NOT_ON_THE_LINE, OTHER_COLOUR } from '@nexus/factory-domain/inventory/issue/overrides'
 import { INVENTORY_SUBSTITUTION_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
 import { askAnswer, noApproverWords, stillOpen, SUBSTITUTION_LIMITS, tooMuchRefusal, type SubstituteKind } from '@nexus/factory-domain/inventory/substitutions/rules'
-import { NOT_COUNTED_WORDS, usabilityOf } from '@nexus/factory-domain/planning/usable'
+import { NOT_COUNTED_WORDS, NOT_COUNTED_WORDS_IT, usabilityOf } from '@nexus/factory-domain/planning/usable'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -77,7 +77,7 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
   await lockWorkOrderIssues(tx, tenantId, body.workOrderId)
   const loaded = await loadLine(tx, context, body.workOrderId, body.bomLineId)
   const { header, line, own, site } = loaded
-  if (!OPEN_STATUSES.includes(header.status)) refuse({ code: 'NOT_OPEN', message: `Work order ${header.number} is ${header.status.toLowerCase().replace('_', ' ')}: a substitute is asked for a work order that is not done.` })
+  if (!OPEN_STATUSES.includes(header.status)) refuse({ code: 'NOT_OPEN', ...inWords(`Work order ${header.number} is ${header.status.toLowerCase().replace('_', ' ')}: a substitute is asked for a work order that is not done.`, `L’ordine di lavoro ${header.number} non è più aperto: un sostituto si chiede per un ordine di lavoro non ancora finito.`) })
 
   // owr-ov-f (F27): what the office person may pass with a reason (inventory.substitution.override), as warnings.
   const mayOverride = offers && context.audience === 'office' && can(actorOf(context), INVENTORY_SUBSTITUTION_OVERRIDE, { companyId: header.companyId, siteId: header.siteId })
@@ -88,7 +88,7 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
   const alternate = kind === 'ALTERNATE' ? loaded.alternates.find((row) => row.itemId === body.toItemId) : null
   if (kind === 'ALTERNATE' && !alternate) {
     const named = loaded.alternates.map((row) => `${row.priority}. ${loaded.items.get(row.itemId)?.code ?? '?'}`)
-    const refusal = { code: 'NOT_ON_THE_LINE', message: `That material is not an alternate of line ${line.seq} (${own.code})${named.length > 0 ? `: its alternates are ${named.join(', ')}` : ': the line has no alternates'}. Another lot of ${own.code} needs its lot named.` } as const
+    const refusal = { code: 'NOT_ON_THE_LINE', ...inWords(`That material is not an alternate of line ${line.seq} (${own.code})${named.length > 0 ? `: its alternates are ${named.join(', ')}` : ': the line has no alternates'}. Another lot of ${own.code} needs its lot named.`, `Quel materiale non è un’alternativa della riga ${line.seq} (${own.code})${named.length > 0 ? `: le sue alternative sono ${named.join(', ')}` : ': la riga non ha alternative'}. Per un altro lotto di ${own.code} indica il lotto.`) } as const
     if (!mayOverride) refuse(refusal)
     const it = `Quel materiale non è un’alternativa della riga ${line.seq} (${own.code})${named.length > 0 ? `: le sue alternative sono ${named.join(', ')}` : ': la riga non ha alternative'}. Per un altro lotto di ${own.code} indica il lotto.`
     checks.push({ code: NOT_ON_THE_LINE, ...inBoth(refusal.message, it), overridable: true })
@@ -96,42 +96,42 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
   // owr-ov-f (F27): another material than the line's and its alternates' is read here.
   const item = kind === 'OWN_MATERIAL' ? own : (loaded.items.get(body.toItemId) ?? (await readItemsOf(tx, [body.toItemId])).get(body.toItemId))
   // A finished garment is no material: its answer is the one of an id that is not there.
-  if (!item || item.kind === 'FINISHED') throw new ValidationError('Not a material of this business.', [{ path: 'body/toItemId', message: 'A material of the item library.' }])
+  if (!item || item.kind === 'FINISHED') throw new ValidationError('Not a material of this business.', [{ path: 'body/toItemId', ...inWords('A material of the item library.', 'Un materiale del nostro elenco.') }], 'Non è un nostro materiale.')
   if (kind === 'OWN_MATERIAL' && !body.toLotId) {
     // owr-ov-f (F27): the line's untracked material in another colour than the work order plans, with a reason.
     const otherColour = own.tracking === 'NONE' && typeof body.toItemColourId === 'string' && !line.colourIds.includes(body.toItemColourId)
-    if (!(otherColour && mayOverride)) throw new ValidationError(`Another lot of ${own.code}: name the lot.`, [{ path: 'body/toLotId', message: 'Name the lot of the line’s own material that stands in.' }])
+    if (!(otherColour && mayOverride)) throw new ValidationError(`Another lot of ${own.code}: name the lot.`, [{ path: 'body/toLotId', ...inWords('Name the lot of the line’s own material that stands in.', 'Indica il lotto dello stesso materiale che lo sostituisce.') }], `Un altro lotto di ${own.code}: indica il lotto.`)
     checks.push({ code: OTHER_COLOUR, ...inBoth(`${own.code} in another colour than work order ${header.number} plans for line ${line.seq}: it stands in only with a reason.`, `${own.code} in un colore diverso da quello che l’ordine di lavoro ${header.number} prevede per la riga ${line.seq}: lo sostituisce solo con un motivo.`), overridable: true })
   }
   const lot = body.toLotId ? await tx.lot.findUnique({ where: { id: body.toLotId }, select: { id: true, code: true, siteId: true, itemId: true, itemColourId: true, qualityStatus: true, requiresCrViTest: true, crViStatus: true, ownerPartyId: true } }) : null
   // FR-1g (the brand wall): another customer's own lot answers as a lot not of this site (the work order's own rule, as its pick list).
   const otherCustomers = lot !== null && lot.ownerPartyId !== null && (await otherCustomersLotIds(tx, header, [lot.id])).size > 0
-  if (body.toLotId && (!lot || otherCustomers || lot.siteId !== header.siteId || lot.itemId !== item.id)) throw new ValidationError(`Not a lot of ${item.code} at ${site.code}.`, [{ path: 'body/toLotId', message: `A lot of ${item.code} at ${site.code}.` }])
+  if (body.toLotId && (!lot || otherCustomers || lot.siteId !== header.siteId || lot.itemId !== item.id)) throw new ValidationError(`Not a lot of ${item.code} at ${site.code}.`, [{ path: 'body/toLotId', ...inWords(`A lot of ${item.code} at ${site.code}.`, `Un lotto di ${item.code} in ${site.code}.`) }], `Non è un lotto di ${item.code} in ${site.code}.`)
   let colourId: string | null = alternate?.itemColourId ?? (body.toItemColourId !== undefined ? body.toItemColourId : (lot?.itemColourId ?? null))
   if (alternate?.itemColourId && body.toItemColourId !== undefined && body.toItemColourId !== alternate.itemColourId) {
-    throw new ValidationError(`Alternate ${alternate.priority} (${item.code}) names its colour: it is used in that colour.`, [{ path: 'body/toItemColourId', message: 'The alternate’s own colour.' }])
+    throw new ValidationError(`Alternate ${alternate.priority} (${item.code}) names its colour: it is used in that colour.`, [{ path: 'body/toItemColourId', ...inWords('The alternate’s own colour.', 'Il colore dell’alternativa.') }], `L’alternativa ${alternate.priority} (${item.code}) ha il suo colore: si usa in quel colore.`)
   }
   if (lot && lot.itemColourId !== colourId) {
     if (body.toItemColourId === undefined && !alternate?.itemColourId) colourId = lot.itemColourId
-    else throw new ValidationError(`Lot ${lot.code} is of another colour.`, [{ path: 'body/toLotId', message: 'A lot of the substitute’s colour.' }])
+    else throw new ValidationError(`Lot ${lot.code} is of another colour.`, [{ path: 'body/toLotId', ...inWords('A lot of the substitute’s colour.', 'Un lotto del colore del sostituto.') }], `Il lotto ${lot.code} è di un altro colore.`)
   }
   if (colourId !== null) {
     const colour = await tx.itemColour.findUnique({ where: { id: colourId }, select: { itemId: true } })
-    if (!colour || colour.itemId !== item.id) throw new ValidationError(`Not a colour of ${item.code}.`, [{ path: 'body/toItemColourId', message: `A colour of ${item.code}.` }])
+    if (!colour || colour.itemId !== item.id) throw new ValidationError(`Not a colour of ${item.code}.`, [{ path: 'body/toItemColourId', ...inWords(`A colour of ${item.code}.`, `Un colore di ${item.code}.`) }], `Non è un colore di ${item.code}.`)
   }
   if (lot) {
     const usability = usabilityOf(lot)
     const held = await heldByQualityHolds(tx, { lotIds: [lot.id], hideIds: [] })
     // owr-ov-f (BLOCKS F40, a bug): the law only where it applies (chromium VI, a PPE part).
-    if (!usability.usable) refuse({ code: 'LOT_NOT_USABLE', message: `Lot ${lot.code}: ${NOT_COUNTED_WORDS[usability.reason]}. Only released stock stands in${lawWords(lotLawOf(lot, item.isPpeComponent))}.` })
-    if (held.lots.has(lot.id)) refuse({ code: 'LOT_NOT_USABLE', message: `Lot ${lot.code} is on a quality hold: it stands in once quality releases it.` })
+    if (!usability.usable) refuse({ code: 'LOT_NOT_USABLE', ...inWords(`Lot ${lot.code}: ${NOT_COUNTED_WORDS[usability.reason]}. Only released stock stands in${lawWords(lotLawOf(lot, item.isPpeComponent))}.`, `Lotto ${lot.code}: ${NOT_COUNTED_WORDS_IT[usability.reason]}. Come sostituto va solo merce rilasciata${lawWordsIt(lotLawOf(lot, item.isPpeComponent))}.`) })
+    if (held.lots.has(lot.id)) refuse({ code: 'LOT_NOT_USABLE', ...inWords(`Lot ${lot.code} is on a quality hold: it stands in once quality releases it.`, `Il lotto ${lot.code} è in sospeso per la qualità: si può usare quando la qualità lo rilascia.`) })
   }
 
   // How much.
   const uom = body.uom ?? (item.baseUom as Uom)
   const base = baseQuantityOf({ quantity: body.quantity, uom, baseQuantity: body.baseQuantity ?? null }, unitsOf(item))
   if (base.problem) throw new ValidationError(base.problem.message, [{ path: `body/${base.problem.path}`, message: base.problem.message }])
-  if (new Dec(base.baseQuantity).lte(ZERO)) throw new ValidationError('How much stands in: above 0.', [{ path: 'body/quantity', message: 'Above 0.' }])
+  if (new Dec(base.baseQuantity).lte(ZERO)) throw new ValidationError('How much stands in: above 0.', [{ path: 'body/quantity', ...inWords('Above 0.', 'Maggiore di 0.') }], 'Quanto ne sostituisce: maggiore di 0.')
 
   // 3. The rule, with the work order's facts.
   const today = await companyDay(tx, header.companyId, now)
@@ -152,7 +152,7 @@ async function askInCommand(tools: CommandTools, context: StockContext, body: As
   refuse(answer.refusal)
   const onlyShort = alternate?.allowedWhen === 'WHEN_SHORT'
   const ratio = ratioOf(loaded, kind, item, alternate?.qty ?? null)
-  if (ratio === null) throw new ValidationError(`${item.code} does not convert to line ${line.seq}'s unit.`, [{ path: 'body/toItemId', message: 'Its units do not convert.' }])
+  if (ratio === null) throw new ValidationError(`${item.code} does not convert to line ${line.seq}'s unit.`, [{ path: 'body/toItemId', ...inWords('Its units do not convert.', 'Le sue unità non si convertono.') }], `${item.code} non si converte nell’unità della riga ${line.seq}.`)
   const standing = await standingOf(tx, loaded)
   const open = stillOpen({ toIssue: line.toIssue, short: line.short, standing: quantityText(standing), onlyShort })
   refuse(tooMuchRefusal({ asked: ratio.times(base.baseQuantity), open, ownCode: own.code, baseUom: own.baseUom, onlyShort }))
@@ -245,7 +245,7 @@ export async function askSubstitute(caller: CommandCaller, body: AskInput, idemp
   if (!isUuid(body.workOrderId)) throw new NotFoundError('Work order not found.')
   const header = await caller.withClient((db) => readPickHeader(db, body.workOrderId))
   if (!header || !mayPick(context, INVENTORY_ISSUE, header)) throw new NotFoundError('Work order not found.') // B-PR-10: and its customer
-  if ([...body.reason.trim()].length === 0 || [...body.reason].length > SUBSTITUTION_LIMITS.reason) throw new ValidationError('Say why in words (1 to 1000 characters).', [{ path: 'body/reason', message: '1 to 1000 characters.' }])
+  if ([...body.reason.trim()].length === 0 || [...body.reason].length > SUBSTITUTION_LIMITS.reason) throw new ValidationError('Say why in words (1 to 1000 characters).', [{ path: 'body/reason', ...inWords('1 to 1000 characters.', 'Da 1 a 1000 caratteri.') }], 'Di’ perché, a parole (da 1 a 1000 caratteri).')
   if (context.audience === 'floor') {
     // The floor's request is written by the tenant's system caller (the approval engine's rule), naming the worker.
     const system = asTenantSystem(caller, context)

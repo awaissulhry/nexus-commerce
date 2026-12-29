@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { UNITS, type Uom } from '../../product/units/units'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { numberText, type Language } from './rolls'
@@ -26,13 +26,13 @@ const PACK_SIZE = /^\d{1,14}(\.\d{1,4})?$/
 export function packProblems(input: { readonly packSize: string | null; readonly packUom: string | null }, baseUom: Uom): Issue[] {
   const problems: Issue[] = []
   if ((input.packSize === null) !== (input.packUom === null)) {
-    problems.push({ path: input.packSize === null ? 'packSize' : 'packUom', message: 'A pack has a size and a unit, both or neither.' })
+    problems.push({ path: input.packSize === null ? 'packSize' : 'packUom', ...inWords('A pack has a size and a unit, both or neither.', 'Un pacco ha una misura e un’unità: tutte e due, oppure nessuna.') })
     return problems
   }
   if (input.packSize === null) return problems
-  if (!PACK_SIZE.test(input.packSize.trim()) || !new Dec(input.packSize.trim()).greaterThan(0)) problems.push({ path: 'packSize', message: `How many ${unitShort(baseUom, 'en')} one pack holds: above 0, four decimals.` })
-  if (!isPackUom(input.packUom!)) problems.push({ path: 'packUom', message: `A pack is one of ${unitList(PACK_UOMS, 'en')}.` })
-  else if (input.packUom === baseUom) problems.push({ path: 'packUom', message: `The stock already counts in ${unitShort(baseUom, 'en')}: a pack is something that holds several.` })
+  if (!PACK_SIZE.test(input.packSize.trim()) || !new Dec(input.packSize.trim()).greaterThan(0)) problems.push({ path: 'packSize', ...inWords(`How many ${unitShort(baseUom, 'en')} one pack holds: above 0, four decimals.`, `Quanti ${unitShort(baseUom, 'it')} tiene un pacco: maggiore di 0, quattro decimali.`) })
+  if (!isPackUom(input.packUom!)) problems.push({ path: 'packUom', ...inWords(`A pack is one of ${unitList(PACK_UOMS, 'en')}.`, `Un pacco è uno tra ${unitList(PACK_UOMS, 'it')}.`) })
+  else if (input.packUom === baseUom) problems.push({ path: 'packUom', ...inWords(`The stock already counts in ${unitShort(baseUom, 'en')}: a pack is something that holds several.`, `Il magazzino conta già in ${unitShort(baseUom, 'it')}: un pacco è qualcosa che ne tiene più di uno.`) })
   return problems
 }
 

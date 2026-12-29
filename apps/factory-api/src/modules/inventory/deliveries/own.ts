@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { sharesOf, SUM_NOTE } from '@nexus/factory-domain/inventory/deliveries/came'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -80,11 +80,11 @@ export async function putOwnInStock(tools: CommandTools, receipt: OwnReceipt, li
     const shares = own.length === 0 && line.hideCount !== null ? sharesOf(line.quantity, line.hideCount, UNPLANNED_LIMITS.hides) : null
     const areas = own.length > 0 ? own : (shares ?? [])
     if (areas.length === 0 || areas.length > UNPLANNED_LIMITS.hides) {
-      problems.push({ path: `${line.path}/hideCount`, message: `Say how many hides came (at most ${UNPLANNED_LIMITS.hides} in one line).` })
+      problems.push({ path: `${line.path}/hideCount`, ...inWords(`Say how many hides came (at most ${UNPLANNED_LIMITS.hides} in one line).`, `Scrivi quante pelli sono arrivate (al massimo ${UNPLANNED_LIMITS.hides} in una riga).`) })
       continue
     }
     if (own.length > 0 && (!own.reduce((sum, area) => sum.plus(area), new Dec(0)).eq(line.quantity) || (line.hideCount !== null && line.hideCount !== own.length))) {
-      problems.push({ path: `${line.path}/hideAreas`, message: 'The hides one by one are not the sum and the count that were given.' })
+      problems.push({ path: `${line.path}/hideAreas`, ...inWords('The hides one by one are not the sum and the count that were given.', 'Le pelli una per una non danno la somma e il numero che hai scritto.') })
       continue
     }
     const units = unitsOf(items.get(line.itemId)!)
@@ -97,7 +97,7 @@ export async function putOwnInStock(tools: CommandTools, receipt: OwnReceipt, li
   }
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const moveCount = lines.reduce((sum, line) => sum + (hidesOf.get(line.id)?.length ?? 1), 0)
-  if (moveCount > RECEIPT_LIMITS.moves) throw new ValidationError(`One delivery takes in at most ${RECEIPT_LIMITS.moves} hides and things; this one has ${moveCount}. Take it in as two.`, [{ path: 'body/lines', message: `At most ${RECEIPT_LIMITS.moves}.` }])
+  if (moveCount > RECEIPT_LIMITS.moves) throw new ValidationError(`One delivery takes in at most ${RECEIPT_LIMITS.moves} hides and things; this one has ${moveCount}. Take it in as two.`, [{ path: 'body/lines', ...inWords(`At most ${RECEIPT_LIMITS.moves}.`, `Al massimo ${RECEIPT_LIMITS.moves}.`) }], `Una consegna prende in carico al massimo ${RECEIPT_LIMITS.moves} pelli e articoli; questa ne ha ${moveCount}. Prendila in carico in due volte.`)
   for (const [lineId, hides] of hidesOf) {
     const line = lines.find((entry) => entry.id === lineId)!
     const baseQuantity = quantityText(hides.reduce((sum, hide) => sum.plus(hide.baseArea), new Dec(0)))
@@ -212,8 +212,8 @@ async function placesOf(tools: CommandTools, siteId: string, lines: readonly Own
   for (const line of lines) {
     const place = line.locationId ? chosen.get(line.locationId) : (usual.get(placeKey(line)) ?? dock)
     if (place) places.set(line.id, place)
-    else if (line.locationId) problems.push({ path: `${line.path}/locationId`, message: 'Pick a place of this site where material is kept.' })
-    else throw new InvalidStateError('This site has no place for material yet.')
+    else if (line.locationId) problems.push({ path: `${line.path}/locationId`, ...inWords('Pick a place of this site where material is kept.', 'Scegli un posto di questo stabilimento dove si tiene il materiale.') })
+    else throw new InvalidStateError('This site has no place for material yet.', 'Questo stabilimento non ha ancora un posto per il materiale.')
   }
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   return places

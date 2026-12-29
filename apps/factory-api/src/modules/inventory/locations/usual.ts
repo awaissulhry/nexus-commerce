@@ -71,7 +71,7 @@ export async function startPlaces(caller: CommandCaller, siteId: string, idempot
   const { result } = await command(caller, { name: 'inventory.locations.start', idempotencyKey, input: { siteId } }, async (tools) => {
     // As in the list: a plant or a warehouse in use. An office keeps no goods.
     const open = await tools.tx.site.findFirst({ where: { id: site.id, status: 'ACTIVE', kind: { in: ['PLANT', 'WAREHOUSE'] } }, select: { id: true } })
-    if (!open) throw new InvalidStateError(`Site ${site.code} is no plant or warehouse in use: it takes no places.`)
+    if (!open) throw new InvalidStateError(`Site ${site.code} is no plant or warehouse in use: it takes no places.`, `${site.code} non è uno stabilimento o un magazzino in uso: non prende ubicazioni.`)
     const made = await usualPlacesMade(tools, site)
     if (made.length === 0) tools.audit({ recordType: 'Site', recordId: site.id, companyId: site.companyId, siteId: site.id, after: { unchanged: true } })
     return { made: [...made] }

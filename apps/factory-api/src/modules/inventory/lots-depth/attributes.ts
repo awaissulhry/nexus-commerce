@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { attributesProblems, changedAttributes, mergeAttributes } from '@nexus/factory-domain/inventory/lots-depth/attributes'
 import { INVENTORY_LOTS_MANAGE } from '@nexus/factory-domain/inventory/lots-depth/permissions'
 import { command, type CommandCaller } from '../../../core/command'
@@ -23,13 +23,13 @@ export async function changeAttributes(
   const { lot } = await lotFor(caller, lotId, INVENTORY_LOTS_MANAGE)
   await command(caller, { name: 'inventory.lotAttributes', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
-    if (current.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${current.code} is rejected: it changes no more.`)
+    if (current.qualityStatus === 'REJECTED') throw new InvalidStateError(`Lot ${current.code} is rejected: it changes no more.`, `Il lotto ${current.code} è scartato: non cambia più.`)
     const before = (current.attributes ?? {}) as Record<string, unknown>
     const after = mergeAttributes(before, body.attributes)
     const problems = attributesProblems(current.item.kind, after, 'body/attributes')
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The attributes are not valid.', problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The attributes are not valid.', problems, problems.length === 1 ? undefined : 'I dati del lotto non sono validi.')
     const keys = changedAttributes(before, after)
-    if (keys.length === 0) throw new ValidationError(`Nothing changes: lot ${current.code} says this already.`, [{ path: 'body/attributes', message: 'Nothing changes.' }])
+    if (keys.length === 0) throw new ValidationError(`Nothing changes: lot ${current.code} says this already.`, [{ path: 'body/attributes', ...inWords('Nothing changes.', 'Non cambia nulla.') }], `Non cambia nulla: il lotto ${current.code} dice già così.`)
     await tools.tx.lot.update({ where: { id: current.id }, data: { attributes: after as Prisma.InputJsonValue, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'inventory.lotAttributes', recordType: 'Lot', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { attributes: before }, after: { attributes: after } })
     tools.emit({ type: 'lot.attributes_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { lotId: current.id, code: current.code, keys } })

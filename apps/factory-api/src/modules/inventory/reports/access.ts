@@ -57,7 +57,7 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
   const companyId = context.companyId ?? null
   let company: Ref | null = null
   if (companyId) {
-    if (!can(actor, INVENTORY_REPORTS_VIEW, { companyId })) throw new ForbiddenError('Warehouse reports of this company are not in your role.')
+    if (!can(actor, INVENTORY_REPORTS_VIEW, { companyId })) throw new ForbiddenError('Warehouse reports of this company are not in your role.', 'I rapporti di magazzino di questa azienda non sono nel tuo ruolo.')
     const row = await db.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, legalName: true, tradeName: true } })
     if (!row) throw new NotFoundError('Company not found.')
     company = companyRef(row)
@@ -66,7 +66,7 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
   if (query.siteId) {
     const row = isUuid(query.siteId) ? await db.site.findUnique({ where: { id: query.siteId }, select: { id: true, code: true, name: true, companyId: true } }) : null
     if (!row || (companyId && row.companyId !== companyId)) throw new NotFoundError('Site not found.')
-    if (!can(actor, INVENTORY_REPORTS_VIEW, { companyId: row.companyId, siteId: row.id })) throw new ForbiddenError('Warehouse reports of this site are not in your role.')
+    if (!can(actor, INVENTORY_REPORTS_VIEW, { companyId: row.companyId, siteId: row.id })) throw new ForbiddenError('Warehouse reports of this site are not in your role.', 'I rapporti di magazzino di questo stabilimento non sono nel tuo ruolo.')
     site = { id: row.id, code: row.code, name: row.name }
   }
   const now = new Date()

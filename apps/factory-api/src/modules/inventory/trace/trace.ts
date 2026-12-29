@@ -42,7 +42,7 @@ export async function traceFrom(caller: CommandCaller, query: TraceQuery) {
     const actor = actorOf(context)
     const start = await readStart(client, query.kind, query.id)
     // FR-1c: a start of another customer's is as unknown as a wrong id.
-    if (!start || !mayAt(context, INVENTORY_STOCK_VIEW, start) || (await startWalled(client, actor, INVENTORY_STOCK_VIEW, start))) throw new NotFoundError(`${LABEL[query.kind]} not found.`)
+    if (!start || !mayAt(context, INVENTORY_STOCK_VIEW, start) || (await startWalled(client, actor, INVENTORY_STOCK_VIEW, start))) throw new NotFoundError(`${LABEL[query.kind]} not found.`, `Non trovato: ${LABEL[query.kind]}.`)
     const facts = await loadTraceFacts(client, start, query.direction)
     if (seesEveryCustomer(actor, INVENTORY_STOCK_VIEW)) return present(actor, start, facts, buildTraceGraph(facts, start, query.direction), clock.now(), null)
     // FR-1c: the graph of what this person reaches, and the neutral node where the full graph links it to another customer's.

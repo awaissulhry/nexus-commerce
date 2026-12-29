@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { ISSUABLE_STATUSES } from '@nexus/factory-domain/inventory/issue/rules'
@@ -132,10 +132,10 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
   const itemColourId = body.itemColourId ?? null
   const hideIds = [...new Set(body.hideIds ?? [])]
   const asked = body.quantity ? parseDecimal(body.quantity) : null
-  if (Boolean(body.orderId) === Boolean(body.workOrderId)) throw new ValidationError('Say for which order it is.', [{ path: 'body/orderId', message: 'An order, or one work order.' }])
-  if (hideIds.length > GIVE_HIDES) throw new ValidationError(`At most ${GIVE_HIDES} hides at once.`, [{ path: 'body/hideIds', message: `At most ${GIVE_HIDES}.` }])
-  if (hideIds.length === 0 && (asked === null || !asked.gt(0))) throw new ValidationError('Say how much.', [{ path: 'body/quantity', message: 'A number above 0.' }])
-  if (hideIds.length > 0 && body.quantity) throw new ValidationError('Hides are given whole.', [{ path: 'body/quantity', message: 'Leave it out with hides.' }])
+  if (Boolean(body.orderId) === Boolean(body.workOrderId)) throw new ValidationError('Say for which order it is.', [{ path: 'body/orderId', ...inWords('An order, or one work order.', 'Un ordine, oppure un ordine di lavoro.') }], 'Di’ per quale ordine è.')
+  if (hideIds.length > GIVE_HIDES) throw new ValidationError(`At most ${GIVE_HIDES} hides at once.`, [{ path: 'body/hideIds', ...inWords(`At most ${GIVE_HIDES}.`, `Al massimo ${GIVE_HIDES}.`) }], `Al massimo ${GIVE_HIDES} pelli in una volta.`)
+  if (hideIds.length === 0 && (asked === null || !asked.gt(0))) throw new ValidationError('Say how much.', [{ path: 'body/quantity', ...inWords('A number above 0.', 'Un numero maggiore di 0.') }], 'Scrivi quanto.')
+  if (hideIds.length > 0 && body.quantity) throw new ValidationError('Hides are given whole.', [{ path: 'body/quantity', ...inWords('Leave it out with hides.', 'Con le pelli lascialo vuoto.') }], 'Le pelli si danno intere.')
   // The brand wall: work of a customer this person does not reach is not found, as an order nobody knows.
   const work = (await caller.withClient((client) => workOf(client, site.id, { ...body, itemColourId }))).filter((row) => mayPick(context, INVENTORY_ISSUE, row))
   if (work.length === 0) throw giveRefused('NO_WORK', 'No open work of this order needs this material: print and start its baskets first, or look at its list of materials.')
@@ -152,8 +152,8 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
       await lockReservations(tx, context.tenantId, [{ siteId: site.id, itemId: body.itemId, itemColourId }])
       const item = (await readItems(tx, [body.itemId])).get(body.itemId)
       if (!item) throw new NotFoundError('Material not found.')
-      if (item.tracking === 'HIDE' && hideIds.length === 0) throw new ValidationError('This leather is given hide by hide: choose the hides.', [{ path: 'body/hideIds', message: 'Choose the hides.' }])
-      if (item.tracking !== 'HIDE' && hideIds.length > 0) throw new ValidationError('This material is not kept hide by hide.', [{ path: 'body/hideIds', message: 'Give a quantity.' }])
+      if (item.tracking === 'HIDE' && hideIds.length === 0) throw new ValidationError('This leather is given hide by hide: choose the hides.', [{ path: 'body/hideIds', ...inWords('Choose the hides.', 'Scegli le pelli.') }], 'Questa pelle si dà pelle per pelle: scegli quali.')
+      if (item.tracking !== 'HIDE' && hideIds.length > 0) throw new ValidationError('This material is not kept hide by hide.', [{ path: 'body/hideIds', ...inWords('Give a quantity.', 'Scrivi una quantità.') }], 'Questo materiale non si tiene pelle per pelle.')
       const lying = (await lyingFor(tx, site.id, { itemId: item.id, itemColourId }, work)).filter((entry) => !entry.place.away)
       let part = 0
       let given = ZERO

@@ -1,7 +1,7 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { LocationKind } from '../locations/rules'
-import { kindWords, LOCATION_KIND_PROFILES } from './kinds'
+import { kindWords, kindWordsIt, LOCATION_KIND_PROFILES } from './kinds'
 
 /**
  * A blocked location (B-W2b-289; SCM-181; design warehouse.locations pop "Block location": reason (count, damage,
@@ -38,7 +38,7 @@ export interface StoredBlock {
 export const blockHolds = (block: StoredBlock, today: BusinessDate): boolean => block.blockedAt !== null && (block.blockedUntil === null || block.blockedUntil >= today)
 
 /** The mark a count's block carries in its words: the count releases only the places that carry its own. */
-export const countBlockNote = (countNumber: string): string => `Count ${countNumber} is running here.`
+export const countBlockNote = (countNumber: string): string => said(`Count ${countNumber} is running here.`, `Qui è in corso la conta ${countNumber}.`)
 
 /** True when the block is the count's own (reason COUNT and its mark). */
 export const isCountsBlock = (block: Pick<StoredBlock, 'blockReason' | 'blockNote'>, countNumber: string): boolean => block.blockReason === 'COUNT' && block.blockNote === countBlockNote(countNumber)
@@ -59,21 +59,21 @@ export interface BlockAsk {
  */
 export function blockProblems(place: { readonly code: string; readonly kind: LocationKind; readonly status: string } & Pick<StoredBlock, 'blockReason' | 'blockNote'>, ask: BlockAsk, today: BusinessDate): Issue[] {
   const problems: Issue[] = []
-  if (place.status !== 'ACTIVE') problems.push({ path: 'location', message: `Location ${place.code} is archived: it takes no stock and is not blocked.` })
-  else if (!LOCATION_KIND_PROFILES[place.kind].blockable) problems.push({ path: 'location', message: `Location ${place.code} is a ${kindWords(place.kind)}: its moves are its orders' own, it is not blocked.` })
-  if (isACountsBlock(place)) problems.push({ path: 'location', message: `${place.blockNote} The count unblocks it when its counting ends.` })
+  if (place.status !== 'ACTIVE') problems.push({ path: 'location', ...inWords(`Location ${place.code} is archived: it takes no stock and is not blocked.`, `L’ubicazione ${place.code} è archiviata: non prende merce e non si blocca.`) })
+  else if (!LOCATION_KIND_PROFILES[place.kind].blockable) problems.push({ path: 'location', ...inWords(`Location ${place.code} is a ${kindWords(place.kind)}: its moves are its orders' own, it is not blocked.`, `L’ubicazione ${place.code} (${kindWordsIt(place.kind)}) si muove con i suoi ordini: non si blocca.`) })
+  if (isACountsBlock(place)) problems.push({ path: 'location', ...inWords(`${place.blockNote} The count unblocks it when its counting ends.`, 'Una conta in corso tiene bloccata l’ubicazione: la sblocca quando finisce.') })
   const note = ask.note?.trim() ?? ''
-  if (ask.reason === 'OTHER' && note === '') problems.push({ path: 'note', message: 'Say why in words (the reason is Other).' })
-  if (note.length > BLOCK_NOTE_MAX) problems.push({ path: 'note', message: `At most ${BLOCK_NOTE_MAX} characters.` })
-  if (ask.reason === 'COUNT' && /^Count \S+ is running here\.$/.test(note)) problems.push({ path: 'note', message: 'These words are a running count\'s own: write others.' })
-  if (ask.until !== undefined && ask.until !== null && ask.until < today) problems.push({ path: 'until', message: `The until-day is not before today (${today}).` })
+  if (ask.reason === 'OTHER' && note === '') problems.push({ path: 'note', ...inWords('Say why in words (the reason is Other).', 'Di’ perché, a parole (il motivo è Altro).') })
+  if (note.length > BLOCK_NOTE_MAX) problems.push({ path: 'note', ...inWords(`At most ${BLOCK_NOTE_MAX} characters.`, `Al massimo ${BLOCK_NOTE_MAX} caratteri.`) })
+  if (ask.reason === 'COUNT' && /^Count \S+ is running here\.$/.test(note)) problems.push({ path: 'note', ...inWords('These words are a running count\'s own: write others.', 'Queste parole sono di una conta in corso: scrivine altre.') })
+  if (ask.until !== undefined && ask.until !== null && ask.until < today) problems.push({ path: 'until', ...inWords(`The until-day is not before today (${today}).`, 'L’ultimo giorno non è prima di oggi.') })
   return problems
 }
 
 /** Why a person may not unblock this place now (path `location`), or []. */
 export function unblockProblems(place: { readonly code: string } & StoredBlock): Issue[] {
-  if (place.blockedAt === null) return [{ path: 'location', message: `Location ${place.code} is not blocked.` }]
-  if (isACountsBlock(place)) return [{ path: 'location', message: `${place.blockNote} The count unblocks it when its counting ends.` }]
+  if (place.blockedAt === null) return [{ path: 'location', ...inWords(`Location ${place.code} is not blocked.`, `L’ubicazione ${place.code} non è bloccata.`) }]
+  if (isACountsBlock(place)) return [{ path: 'location', ...inWords(`${place.blockNote} The count unblocks it when its counting ends.`, 'Una conta in corso tiene bloccata l’ubicazione: la sblocca quando finisce.') }]
   return []
 }
 

@@ -1,3 +1,4 @@
+import { said, saidAlways, inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { DdtReason } from '../../documents/model'
 import { Dec, parseDecimal, ZERO, type Decimal } from '../../tax/decimal'
@@ -133,42 +134,42 @@ export interface TransferProblem {
 
 /** The API's words of each refusal (English; the screens say theirs from the code). */
 export const TRANSFER_REFUSAL_WORDS: Readonly<Record<TransferRefusal, string>> = Object.freeze({
-  SAME_SITE: 'A transfer goes to another site.',
-  SITE_CLOSED: 'Both sites are active.',
-  NO_TRANSIT_PLACE: 'The sending site has no transit place: make one under Warehouse › Locations (kind Transit).',
-  NOT_A_TRANSIT_PLACE: 'The goods travel on a transit place of the sending site that is not archived.',
-  PLACE_NOT_USABLE: 'A place to pick from or to put into is a place of its site, not archived and not a transit place.',
-  NOT_DRAFT: 'Only a draft transfer changes its lines, ships or is cancelled.',
-  PAPER_MADE: 'Its paper is made with its number: nothing on it changes. If it is wrong, cancel the transfer and write a new one.',
-  NO_PAPER: 'The office makes its paper first.',
-  UNDO_OVER: 'Only who said “It left” takes it back, within five minutes.',
-  NOT_IN_TRANSIT: 'Goods are received while the transfer is in transit (shipped or partly received).',
-  NOT_SHIPPED: 'Nothing of this transfer left yet.',
-  NO_LINES: 'A transfer ships once it has a line.',
-  TOO_MANY_LINES: 'A transfer has at most 200 lines.',
-  NO_PICK_PLACE: 'Every line names the place it is picked from (or the transfer does).',
-  NOT_ENOUGH_STOCK: 'A line takes more than its place holds; stock never goes below zero.',
-  LOT_NOT_SENT: 'It is on hold: Quality releases it first.',
-  LOT_REQUIRED: 'This material is tracked by lot: name the lot.',
-  HIDE_REQUIRED: 'This material is tracked hide by hide: one line per hide.',
-  NOT_TRACKED: 'This material has no lots: a line names none.',
-  HIDE_WHOLE: 'A hide travels and arrives whole.',
-  HIDE_ON_ANOTHER_LINE: 'This hide is on another line of a transfer that has not left.',
-  MORE_THAN_IN_TRANSIT: 'More is received than is still in transit on the line.',
-  NO_PUT_PLACE: 'Name the place at the receiving site where the goods are put (or the transfer does).',
-  REASON_UNKNOWN: 'The reason is not an active code of the Discrepancy reason list.',
-  NOTHING_RECEIVED: 'Say what arrived on at least one line, or why a line is short.',
-  NOTHING_TO_SETTLE: 'This line has nothing in transit to settle.',
-  REASON_FIRST: 'A difference is settled after its reason is said.',
-  SETTLED: 'This difference is settled already.',
-  SENT_BACK_PART: 'Part of this line arrived: write the rest off or claim it from the carrier.',
-  NO_DDT_SERIES: 'The sending company has no single active DDT series: an administrator sets it up under numbering.',
-  NO_TRANSFER_SERIES: 'The sending company has no transfer series: an administrator sets it up under numbering.',
-  NO_LOT_SERIES: 'The receiving company has no lot series: an administrator sets it up under numbering.',
-  DDT_NOT_PRINTABLE: 'The DDT cannot be printed as it stands (the companies’ legal data or addresses).',
-  NO_DDT: 'This transfer has no DDT yet: it gets one when its paper is made or when it is shipped.',
-  NO_RIGHT_FROM: 'This needs the right to keep transfers at the sending site.',
-  NO_RIGHT_TO: 'This needs the right to keep transfers at the receiving site.',
+  SAME_SITE: saidAlways('A transfer goes to another site.', 'Un trasferimento va in un’altra sede.'),
+  SITE_CLOSED: saidAlways('Both sites are active.', 'Le due sedi devono essere attive.'),
+  NO_TRANSIT_PLACE: saidAlways('The sending site has no transit place: make one under Warehouse › Locations (kind Transit).', 'La sede che manda non ha un’ubicazione di transito: creala in Magazzino › Ubicazioni (tipo Transito).'),
+  NOT_A_TRANSIT_PLACE: saidAlways('The goods travel on a transit place of the sending site that is not archived.', 'La merce viaggia su un’ubicazione di transito della sede che manda, non archiviata.'),
+  PLACE_NOT_USABLE: saidAlways('A place to pick from or to put into is a place of its site, not archived and not a transit place.', 'L’ubicazione da cui si prende o in cui si mette è della sua sede, non archiviata e non di transito.'),
+  NOT_DRAFT: saidAlways('Only a draft transfer changes its lines, ships or is cancelled.', 'Solo un trasferimento in bozza cambia le righe, parte o si annulla.'),
+  PAPER_MADE: saidAlways('Its paper is made with its number: nothing on it changes. If it is wrong, cancel the transfer and write a new one.', 'Il suo documento è fatto, con il suo numero: non cambia più niente. Se è sbagliato, annulla il trasferimento e scrivine uno nuovo.'),
+  NO_PAPER: saidAlways('The office makes its paper first.', 'Prima l’ufficio fa il suo documento.'),
+  UNDO_OVER: saidAlways('Only who said “It left” takes it back, within five minutes.', 'Solo chi ha detto «È partito» lo riprende, entro cinque minuti.'),
+  NOT_IN_TRANSIT: saidAlways('Goods are received while the transfer is in transit (shipped or partly received).', 'La merce si riceve mentre il trasferimento è in viaggio.'),
+  NOT_SHIPPED: saidAlways('Nothing of this transfer left yet.', 'Di questo trasferimento non è ancora partito niente.'),
+  NO_LINES: saidAlways('A transfer ships once it has a line.', 'Un trasferimento parte quando ha almeno una riga.'),
+  TOO_MANY_LINES: saidAlways('A transfer has at most 200 lines.', 'Un trasferimento ha al massimo 200 righe.'),
+  NO_PICK_PLACE: saidAlways('Every line names the place it is picked from (or the transfer does).', 'Ogni riga dice da quale ubicazione si prende (oppure lo dice il trasferimento).'),
+  NOT_ENOUGH_STOCK: saidAlways('A line takes more than its place holds; stock never goes below zero.', 'Una riga prende più di quanto c’è nella sua ubicazione; il magazzino non va mai sotto zero.'),
+  LOT_NOT_SENT: saidAlways('It is on hold: Quality releases it first.', 'È bloccato: prima la Qualità lo rilascia.'),
+  LOT_REQUIRED: saidAlways('This material is tracked by lot: name the lot.', 'Questo materiale va a lotti: scegli il lotto.'),
+  HIDE_REQUIRED: saidAlways('This material is tracked hide by hide: one line per hide.', 'Questo materiale va pelle per pelle: una riga per ogni pelle.'),
+  NOT_TRACKED: saidAlways('This material has no lots: a line names none.', 'Questo materiale non ha lotti: la riga non ne nomina.'),
+  HIDE_WHOLE: saidAlways('A hide travels and arrives whole.', 'Una pelle viaggia e arriva intera.'),
+  HIDE_ON_ANOTHER_LINE: saidAlways('This hide is on another line of a transfer that has not left.', 'Questa pelle è già in un trasferimento che non è ancora partito.'),
+  MORE_THAN_IN_TRANSIT: saidAlways('More is received than is still in transit on the line.', 'Arriva più di quanto è ancora in viaggio su questa riga.'),
+  NO_PUT_PLACE: saidAlways('Name the place at the receiving site where the goods are put (or the transfer does).', 'Scegli l’ubicazione in cui mettere la merce (oppure lo dice il trasferimento).'),
+  REASON_UNKNOWN: saidAlways('The reason is not an active code of the Discrepancy reason list.', 'Il motivo non è tra quelli attivi dell’elenco delle differenze.'),
+  NOTHING_RECEIVED: saidAlways('Say what arrived on at least one line, or why a line is short.', 'Scrivi che cosa è arrivato su almeno una riga, o perché manca.'),
+  NOTHING_TO_SETTLE: saidAlways('This line has nothing in transit to settle.', 'Su questa riga non c’è niente in viaggio da chiudere.'),
+  REASON_FIRST: saidAlways('A difference is settled after its reason is said.', 'Una differenza si chiude dopo che ne è stato scritto il motivo.'),
+  SETTLED: saidAlways('This difference is settled already.', 'Questa differenza è già chiusa.'),
+  SENT_BACK_PART: saidAlways('Part of this line arrived: write the rest off or claim it from the carrier.', 'Una parte di questa riga è arrivata: togli il resto dal magazzino o chiedilo al corriere.'),
+  NO_DDT_SERIES: saidAlways('The sending company has no single active DDT series: an administrator sets it up under numbering.', 'L’azienda che manda non ha una sola serie DDT attiva: un amministratore la imposta nella numerazione.'),
+  NO_TRANSFER_SERIES: saidAlways('The sending company has no transfer series: an administrator sets it up under numbering.', 'L’azienda che manda non ha una serie per i trasferimenti: un amministratore la imposta nella numerazione.'),
+  NO_LOT_SERIES: saidAlways('The receiving company has no lot series: an administrator sets it up under numbering.', 'L’azienda che riceve non ha una serie per i lotti: un amministratore la imposta nella numerazione.'),
+  DDT_NOT_PRINTABLE: saidAlways('The DDT cannot be printed as it stands (the companies’ legal data or addresses).', 'Così il DDT non si può stampare (mancano dati legali o indirizzi delle aziende).'),
+  NO_DDT: saidAlways('This transfer has no DDT yet: it gets one when its paper is made or when it is shipped.', 'Questo trasferimento non ha ancora un DDT: lo riceve quando si fa il suo documento o quando parte.'),
+  NO_RIGHT_FROM: saidAlways('This needs the right to keep transfers at the sending site.', 'Per questo serve il permesso sui trasferimenti nella sede che manda.'),
+  NO_RIGHT_TO: saidAlways('This needs the right to keep transfers at the receiving site.', 'Per questo serve il permesso sui trasferimenti nella sede che riceve.'),
 })
 
 export const problem = (code: TransferRefusal, message: string = TRANSFER_REFUSAL_WORDS[code]): TransferProblem => ({ code, message })
@@ -286,7 +287,7 @@ export function draftProblems(facts: DraftFacts): { refusals: TransferProblem[];
   const fields: FieldProblem[] = []
   if (facts.fromSiteId === facts.toSiteId) refusals.push(problem('SAME_SITE'))
   if (!facts.fromActive || !facts.toActive) refusals.push(problem('SITE_CLOSED'))
-  if (facts.shipOn && facts.expectedOn && facts.expectedOn < facts.shipOn) fields.push({ path: 'expectedOn', message: 'It is expected not before it leaves.' })
+  if (facts.shipOn && facts.expectedOn && facts.expectedOn < facts.shipOn) fields.push({ path: 'expectedOn', ...inWords('It is expected not before it leaves.', 'Non può arrivare prima di partire.') })
   return { refusals, fields }
 }
 
@@ -318,8 +319,8 @@ export function lineProblems(facts: LineDraftFacts): TransferProblem[] {
   if (facts.lotStatus === 'BLOCKED' || facts.lotStatus === 'REJECTED') problems.push(problem('LOT_NOT_SENT'))
   if (facts.hideElsewhere) problems.push(problem('HIDE_ON_ANOTHER_LINE'))
   if (facts.available !== null) {
-    if (facts.hideId && !facts.quantity.equals(facts.available)) problems.push(problem('HIDE_WHOLE', `A hide travels whole: this one holds ${quantityOut(facts.available)} at its place.`))
-    else if (facts.quantity.greaterThan(facts.available)) problems.push(problem('NOT_ENOUGH_STOCK', `The place holds ${quantityOut(facts.available)}; the line asks ${quantityOut(facts.quantity)}. Stock never goes below zero.`))
+    if (facts.hideId && !facts.quantity.equals(facts.available)) problems.push(problem('HIDE_WHOLE', said(`A hide travels whole: this one holds ${quantityOut(facts.available)} at its place.`, `Una pelle viaggia intera: questa nella sua ubicazione è ${quantityOut(facts.available)}.`)))
+    else if (facts.quantity.greaterThan(facts.available)) problems.push(problem('NOT_ENOUGH_STOCK', said(`The place holds ${quantityOut(facts.available)}; the line asks ${quantityOut(facts.quantity)}. Stock never goes below zero.`, `Nell’ubicazione ci sono ${quantityOut(facts.available)}; la riga ne chiede ${quantityOut(facts.quantity)}. Il magazzino non va mai sotto zero.`)))
   }
   return problems
 }
@@ -339,9 +340,9 @@ export function shipProblems(status: TransferStatus, lines: readonly ShipLineFac
   if (lines.length === 0) return [problem('NO_LINES')]
   const problems: TransferProblem[] = []
   const unplaced = lines.filter((line) => line.pickPlaceId === null).map((line) => line.seq)
-  if (unplaced.length > 0) problems.push(problem('NO_PICK_PLACE', `Lines ${unplaced.join(', ')} name no place to pick from (nor does the transfer).`))
+  if (unplaced.length > 0) problems.push(problem('NO_PICK_PLACE', said(`Lines ${unplaced.join(', ')} name no place to pick from (nor does the transfer).`, `Le righe ${unplaced.join(', ')} non dicono da quale ubicazione si prende (e nemmeno il trasferimento).`)))
   const short = lines.filter((line) => line.pickPlaceId !== null && line.quantity.greaterThan(line.available)).map((line) => line.seq)
-  if (short.length > 0) problems.push(problem('NOT_ENOUGH_STOCK', `Lines ${short.join(', ')} take more than their place holds now; stock never goes below zero.`))
+  if (short.length > 0) problems.push(problem('NOT_ENOUGH_STOCK', said(`Lines ${short.join(', ')} take more than their place holds now; stock never goes below zero.`, `Le righe ${short.join(', ')} prendono più di quanto c’è ora nella loro ubicazione; il magazzino non va mai sotto zero.`)))
   return problems
 }
 
@@ -374,13 +375,13 @@ export function receiveProblems(status: TransferStatus, lines: readonly ReceiveL
   for (const [index, entry] of entries.entries()) {
     const line = byId.get(entry.lineId)
     if (!line) {
-      fields.push({ path: `lines/${index}/lineId`, message: 'Not a line of this transfer.' })
+      fields.push({ path: `lines/${index}/lineId`, ...inWords('Not a line of this transfer.', 'Non è una riga di questo trasferimento.') })
       continue
     }
-    if (entry.quantity.greaterThan(line.inTransit)) refusals.push(problem('MORE_THAN_IN_TRANSIT', `Line ${line.seq}: ${quantityOut(line.inTransit)} is still in transit; ${quantityOut(entry.quantity)} cannot arrive.`))
-    if (line.hide && !entry.quantity.isZero() && !entry.quantity.equals(line.inTransit)) refusals.push(problem('HIDE_WHOLE', `Line ${line.seq}: a hide arrives whole.`))
-    if (!entry.quantity.isZero() && line.putPlaceId === null) refusals.push(problem('NO_PUT_PLACE', `Line ${line.seq}: name the place it is put into (or the transfer does).`))
-    if (entry.differenceReasonCode !== null && !knownReasons.has(entry.differenceReasonCode)) refusals.push(problem('REASON_UNKNOWN', `Line ${line.seq}: ${entry.differenceReasonCode} is not an active code of the Discrepancy list.`))
+    if (entry.quantity.greaterThan(line.inTransit)) refusals.push(problem('MORE_THAN_IN_TRANSIT', said(`Line ${line.seq}: ${quantityOut(line.inTransit)} is still in transit; ${quantityOut(entry.quantity)} cannot arrive.`, `Riga ${line.seq}: in viaggio ci sono ancora ${quantityOut(line.inTransit)}; ${quantityOut(entry.quantity)} non possono arrivare.`)))
+    if (line.hide && !entry.quantity.isZero() && !entry.quantity.equals(line.inTransit)) refusals.push(problem('HIDE_WHOLE', said(`Line ${line.seq}: a hide arrives whole.`, `Riga ${line.seq}: una pelle arriva intera.`)))
+    if (!entry.quantity.isZero() && line.putPlaceId === null) refusals.push(problem('NO_PUT_PLACE', said(`Line ${line.seq}: name the place it is put into (or the transfer does).`, `Riga ${line.seq}: scegli l’ubicazione in cui si mette (oppure lo dice il trasferimento).`)))
+    if (entry.differenceReasonCode !== null && !knownReasons.has(entry.differenceReasonCode)) refusals.push(problem('REASON_UNKNOWN', said(`Line ${line.seq}: ${entry.differenceReasonCode} is not an active code of the Discrepancy list.`, `Riga ${line.seq}: ${entry.differenceReasonCode} non è un motivo attivo dell’elenco delle differenze.`)))
     if (!entry.quantity.isZero() || (entry.differenceReasonCode !== null && entry.differenceReasonCode !== line.differenceReasonCode)) something = true
   }
   if (!something && refusals.length === 0 && fields.length === 0) refusals.push(problem('NOTHING_RECEIVED'))

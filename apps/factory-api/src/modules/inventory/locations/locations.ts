@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -139,7 +139,7 @@ export async function readLocation(caller: CommandCaller, locationId: string): P
 
 const atBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
-const taken = (site: SiteRow, code: string) => new ConflictError(`Site ${site.code} already has a location ${code}.`)
+const taken = (site: SiteRow, code: string) => new ConflictError(`Site ${site.code} already has a location ${code}.`, `Lo stabilimento ${site.code} ha già un’ubicazione ${code}.`)
 
 /**
  * The parent a location goes inside: an active location of the same site, not itself or one of its own. B-W2b-289
@@ -154,13 +154,13 @@ async function checkParent(client: Pick<CommandTx, 'location'>, site: SiteRow, p
   const siteLocations = await client.location.findMany({ where: { siteId: site.id }, select: { id: true, parentId: true, code: true, status: true, kind: true } })
   const parent = siteLocations.find((location) => location.id === parentId)
   const problem = !parent
-    ? 'Not a location of this site.'
+    ? said('Not a location of this site.', 'Non è un’ubicazione di questo stabilimento.')
     : parent.status !== 'ACTIVE'
-      ? `Location ${parent.code} is archived; nothing goes inside it.`
+      ? said(`Location ${parent.code} is archived; nothing goes inside it.`, `L’ubicazione ${parent.code} è archiviata: dentro non ci va più niente.`)
       : locationId && wouldCycle(locationId, parentId, siteLocations)
-        ? 'A location does not sit inside itself or one of its own.'
+        ? said('A location does not sit inside itself or one of its own.', 'Un’ubicazione non sta dentro sé stessa, né dentro una delle sue.')
         : (placementProblems(kind, parent)[0]?.message ?? null)
-  if (problem) throw new ValidationError('The parent is not valid.', [{ path: 'body/parentId', message: problem }])
+  if (problem) throw new ValidationError('The parent is not valid.', [{ path: 'body/parentId', message: problem }], 'L’ubicazione superiore non è valida.')
 }
 
 export interface CreateInput {
@@ -191,7 +191,7 @@ async function checkWorkshop(client: Pick<CommandTx, 'party' | 'location'>, site
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, atBody(problems))
   if (kind !== 'SUBCONTRACTOR' || partyId === null) return
   const other = await client.location.findFirst({ where: { siteId: site.id, kind: 'SUBCONTRACTOR', partyId, status: 'ACTIVE' }, select: { code: true } })
-  if (other) throw new ConflictError(`The workshop has its stock location ${other.code} on site ${site.code} already: one per workshop and site.`)
+  if (other) throw new ConflictError(`The workshop has its stock location ${other.code} on site ${site.code} already: one per workshop and site.`, `Il terzista ha già la sua ubicazione ${other.code} nello stabilimento ${site.code}: una per terzista e stabilimento.`)
 }
 
 /** inventory.locations.create */
@@ -203,7 +203,7 @@ export async function createLocation(caller: CommandCaller, input: CreateInput, 
   const code = normalizeLocationCode(input.code)
   const name = input.name.trim()
   const problems = locationProblems({ code, name })
-  if (problems.length > 0) throw new ValidationError('The location is not valid.', atBody(problems))
+  if (problems.length > 0) throw new ValidationError('The location is not valid.', atBody(problems), 'L’ubicazione non è valida.')
   const parentId = input.parentId ?? null
   try {
     const { result } = await command(caller, { name: 'inventory.locations.create', idempotencyKey, input }, async ({ tx, audit, emit, now }) => {
@@ -245,7 +245,7 @@ export async function updateLocation(caller: CommandCaller, locationId: string, 
   const { row: before, site } = await manageable(caller, locationId)
   const name = input.name?.trim() ?? before.name
   const problems = [...locationProblems({ name }), ...kindChangeProblems(before.kind, input.kind ?? before.kind)]
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The location is not valid.', atBody(problems))
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The location is not valid.', atBody(problems), problems.length === 1 ? undefined : 'L’ubicazione non è valida.')
   const { result } = await command(
     caller,
     { name: 'inventory.locations.update', idempotencyKey, input: { locationId, ...input }, record: { type: 'Location', id: locationId, expectedVersion: input.version } },
@@ -269,7 +269,7 @@ export async function updateLocation(caller: CommandCaller, locationId: string, 
 /** inventory.locations.move: puts a location inside another of its site (or at the top). */
 export async function moveLocation(caller: CommandCaller, locationId: string, input: { readonly version: number; readonly parentId: string | null }, idempotencyKey?: string): Promise<LocationView> {
   const { row: before, site } = await manageable(caller, locationId)
-  if (before.status !== 'ACTIVE') throw new InvalidStateError(`Location ${before.code} is archived; it is not moved.`)
+  if (before.status !== 'ACTIVE') throw new InvalidStateError(`Location ${before.code} is archived; it is not moved.`, `L’ubicazione ${before.code} è archiviata: non si sposta.`)
   const { result } = await command(
     caller,
     { name: 'inventory.locations.move', idempotencyKey, input: { locationId, ...input }, record: { type: 'Location', id: locationId, expectedVersion: input.version } },
@@ -315,14 +315,14 @@ export async function keepsItsGoods(tx: Pick<CommandTx, 'stockMove' | 'location'
     const [before, after] = [areaOf(id, now), areaOf(id, next)]
     const { code } = now.get(id)!
     if (before.hold && !after.hold && (await holdsStock(tx, id, { lotId: null }))) {
-      const message = `${code} is a hold place, and goods without a lot lie there: they would be free at once. Quality says first what they are, or they go to another hold place.`
+      const message = said(`${code} is a hold place, and goods without a lot lie there: they would be free at once. Quality says first what they are, or they go to another hold place.`, `${code} è un’ubicazione per la merce bloccata, e lì c’è merce senza lotto: diventerebbe subito libera. Prima la Qualità dice che cos’è, oppure va in un’altra ubicazione per la merce bloccata.`)
       throw new DomainError('conflict', message, [{ path: 'refusal/HOLD_GOODS_THERE', message }])
     }
     if (!before.finished && after.finished) {
       const garments = await tx.stockMove.findMany({ where: { toLocationId: id, item: { is: { kind: 'FINISHED' } } }, distinct: ['itemId'], select: { itemId: true } })
       const protective = await protectiveGarments(tx, garments.map((row) => row.itemId))
       if (protective.size > 0 && (await holdsStock(tx, id, { itemId: { in: [...protective] } }))) {
-        const message = `Protective garments lie at ${code}: as a place of the finished goods it would make them good ones at once. They go to another place first; Quality says which are as good as new.`
+        const message = said(`Protective garments lie at ${code}: as a place of the finished goods it would make them good ones at once. They go to another place first; Quality says which are as good as new.`, `In ${code} ci sono capi di protezione: se diventa un’ubicazione dei capi finiti risulterebbero subito buoni. Prima vanno in un’altra ubicazione; la Qualità dice quali sono come nuovi.`)
         throw new DomainError('conflict', message, [{ path: 'refusal/GARMENTS_THERE', message }])
       }
     }

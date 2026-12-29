@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { labelText, type LabelLanguage } from '../../labels/model'
 import type { LaidOutLabel } from '../../labels/zpl'
 import type { LocationKind } from '../locations/rules'
@@ -35,7 +35,7 @@ export const normalizeLabelCode = (code: string): string => code.trim().toUpperC
 
 /** The problems of a label code (path `labelCode`). */
 export function labelCodeProblems(code: string): Issue[] {
-  return LABEL_CODE.test(code) ? [] : [{ path: 'labelCode', message: 'Expected 1 to 64 letters, digits and . _ : / - without spaces (the code the bin label carries).' }]
+  return LABEL_CODE.test(code) ? [] : [{ path: 'labelCode', ...inWords('Expected 1 to 64 letters, digits and . _ : / - without spaces (the code the bin label carries).', 'Da 1 a 64 lettere, cifre e . _ : / - senza spazi (il codice sull’etichetta dell’ubicazione).') }]
 }
 
 /**

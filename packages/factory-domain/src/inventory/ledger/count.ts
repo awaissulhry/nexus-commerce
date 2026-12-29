@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { Dec, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { QUANTITY_SCALE, quantityOf, quantityText, stockKeyOf, type StockKey } from './moves'
 
@@ -37,11 +37,11 @@ export function countProblems(lines: readonly CountedLine[]): Issue[] {
   lines.forEach((line, index) => {
     const counted = quantityOf(line.counted)
     if (counted === null || counted.isNegative() || counted.decimalPlaces() > QUANTITY_SCALE) {
-      problems.push({ path: `lines/${index}/counted`, message: `Expected a decimal from 0, with at most ${QUANTITY_SCALE} decimals.` })
+      problems.push({ path: `lines/${index}/counted`, ...inWords(`Expected a decimal from 0, with at most ${QUANTITY_SCALE} decimals.`, `Scrivi un numero da 0, con al massimo ${QUANTITY_SCALE} decimali.`) })
     }
     const key = stockKeyOf(line)
     const first = seen.get(key)
-    if (first !== undefined) problems.push({ path: `lines/${index}`, message: `The same stock as line ${first + 1}; count each stock once.` })
+    if (first !== undefined) problems.push({ path: `lines/${index}`, ...inWords(`The same stock as line ${first + 1}; count each stock once.`, `È la stessa merce della riga ${first + 1}: conta ogni cosa una volta sola.`) })
     else seen.set(key, index)
   })
   return problems

@@ -36,7 +36,7 @@ describe('write-off', () => {
       'lines/2/quantity',
       'lines/3/hideId',
     ])
-    expect(writeOffLineProblems([])).toEqual([{ path: 'lines', message: 'Write off at least one line.' }])
+    expect(writeOffLineProblems([])).toMatchObject([{ path: 'lines', message: 'Write off at least one line.' }])
   })
 
   it('needs an active reason, and the note when the reason needs detail', () => {

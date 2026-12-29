@@ -301,7 +301,7 @@ describe('a move’s base quantity (the product units module)', () => {
 
   it('accepts the same base quantity from the caller and refuses another', () => {
     expect(baseQuantityOf({ quantity: '10', uom: 'FT2', baseQuantity: '0.929' }, fabric)).toEqual({ baseQuantity: '0.9290' })
-    expect(baseQuantityOf({ quantity: '10', uom: 'FT2', baseQuantity: '0.93' }, fabric)).toEqual({
+    expect(baseQuantityOf({ quantity: '10', uom: 'FT2', baseQuantity: '0.93' }, fabric)).toMatchObject({
       problem: { path: 'baseQuantity', message: '10.0000 ft² is 0.9290 m²; the base quantity sent (0.93) does not match it.' },
     })
   })
@@ -309,7 +309,7 @@ describe('a move’s base quantity (the product units module)', () => {
   it('a unit of the item’s own size (a hide, a roll) needs the measured base quantity; a unit it cannot convert is refused', () => {
     expect(baseQuantityOf({ quantity: '1', uom: 'HIDE' }, leather).problem?.path).toBe('baseQuantity')
     expect(baseQuantityOf({ quantity: '1', uom: 'HIDE', baseQuantity: '53.2' }, leather)).toEqual({ baseQuantity: '53.2' })
-    expect(baseQuantityOf({ quantity: '1', uom: 'KG' }, leather)).toEqual({ problem: { path: 'uom', message: 'This item does not convert kg to its base unit ft²; use m², dm², ft², hides.' } })
+    expect(baseQuantityOf({ quantity: '1', uom: 'KG' }, leather)).toMatchObject({ problem: { path: 'uom', message: 'This item does not convert kg to its base unit ft²; use m², dm², ft², hides.' } })
     expect(baseQuantityOf({ quantity: '3', uom: 'FT2' }, leather)).toEqual({ baseQuantity: '3' })
   })
 })

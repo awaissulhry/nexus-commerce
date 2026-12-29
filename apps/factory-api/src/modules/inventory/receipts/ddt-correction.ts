@@ -44,7 +44,7 @@ export async function correctSupplierDdt(caller: CommandCaller, receiptId: strin
       const facts = { number: receipt.number, status: receipt.status, supplierDdtNumber: receipt.supplierDdtNumber, supplierDdtDate: day(receipt.supplierDdtDate) }
       const input = { supplierDdtNumber: body.supplierDdtNumber, supplierDdtDate: body.supplierDdtDate, reason: body.reason }
       const problems = ddtCorrectionProblems(facts, input, await companyDay(tx, receipt.companyId, now))
-      if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The correction is not complete.', problems)
+      if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The correction is not complete.', problems, problems.length === 1 ? undefined : 'La correzione non è completa.')
       const values = ddtCorrectionValues(input)
       const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
       await tx.goodsReceipt.update({

@@ -1,4 +1,4 @@
-import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { locatedKeyOf, quantityText, type LocatedKey } from '@nexus/factory-domain/inventory/ledger/moves'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
@@ -17,7 +17,7 @@ import { lockReservations } from '../reservations/store'
 export const COUNT_BACK_ASKED = 'inventory.countBackAsked'
 const DEFAULT_REASONS = ['COUNT_ERROR', 'COUNT', 'RECOUNT'] as const
 
-const refused = (code: string, words: string, issues: readonly Issue[] = []): DomainError => new DomainError('conflict', words, [{ path: `refusal/${code}`, message: words }, ...issues])
+const refused = (code: string, words: string, it: string, issues: readonly Issue[] = []): DomainError => new DomainError('conflict', words, [{ path: `refusal/${code}`, ...inWords(words, it) }, ...issues], { en: words, it })
 
 export async function askCountBack(tools: CommandTools, by: { readonly tenantId: string; readonly actorId: string }, countId: string, moves: readonly { readonly id: string; readonly toLocationId: string | null; readonly baseQuantity: { toString(): string } }[], note: string | null): Promise<{ id: string; number: string }> {
   const { tx, now } = tools
@@ -33,10 +33,10 @@ export async function askCountBack(tools: CommandTools, by: { readonly tenantId:
   await lockReservations(tx, tenantId, keys)
   await lockStock(tx, tenantId, keys)
   const others = await heldByOtherCounts(tx, count.siteId, newId(), keys)
-  if (others.length > 0) throw refused('BEING_COUNTED', `Count ${others[0]!.number} counts some of it now.`)
+  if (others.length > 0) throw refused('BEING_COUNTED', `Count ${others[0]!.number} counts some of it now.`, `La conta ${others[0]!.number} ne sta contando una parte proprio ora.`)
   const balances = await readBalances(tx, keys)
   const counted = (key: string): Decimal => (balances.get(key) ?? ZERO).plus(wanted.get(key)!)
-  if ([...wanted.keys()].some((key) => counted(key).lt(0))) throw new DomainError('conflict', 'Some of what this count found was used or moved since.', [{ path: 'body', message: 'Used or moved since.' }])
+  if ([...wanted.keys()].some((key) => counted(key).lt(0))) throw new DomainError('conflict', 'Some of what this count found was used or moved since.', [{ path: 'body', ...inWords('Used or moved since.', 'Usato o spostato nel frattempo.') }], { en: 'Some of what this count found was used or moved since.', it: 'Una parte di ciò che questa conta ha trovato è stata usata o spostata nel frattempo.' })
 
   const id = newId()
   const { formatted: number } = await countNumber(tools, count.companyId, id, null)
@@ -51,7 +51,7 @@ export async function askCountBack(tools: CommandTools, by: { readonly tenantId:
     const key = keyOf({ ...line, siteId: count.siteId })
     seen.add(key)
     // Moves dated after this moment (another clock) would be written twice: ask again a moment later.
-    if (!new Dec(line.expectedQuantity.toString()).eq(balances.get(key) ?? ZERO)) throw refused('CHANGED', 'Something of it was moved in this moment. Try again.')
+    if (!new Dec(line.expectedQuantity.toString()).eq(balances.get(key) ?? ZERO)) throw refused('CHANGED', 'Something of it was moved in this moment. Try again.', 'Una parte è stata spostata in questo momento. Riprova.')
     await updateLine(tools, line, { countedQuantity: quantityText(counted(key)), countedAt: now, countedById: actorId, reasonCode }, undefined)
   }
   let seq = held.at(-1)?.seq ?? 0
