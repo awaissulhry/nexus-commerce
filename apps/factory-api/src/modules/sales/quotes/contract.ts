@@ -16,6 +16,7 @@ import {
   QUOTE_VERSION_STATUSES,
   SALES_LINE_KINDS,
 } from '@nexus/factory-domain/sales/quotes/quotes'
+import { ANSWER_WAYS, THEIR_ANSWERS, THEIR_ANSWER_LIMITS } from '@nexus/factory-domain/sales/quotes/their-answer'
 // B-W2b-165 (SAL-199): the proofs on the accept link.
 import { linkProofView, shownProofsField } from '../quote-proofs/contract'
 // TH-6 part B: the request's own state on "Made from".
@@ -447,6 +448,45 @@ export const reopenContract = defineContract({ params: quoteParams, body: input(
 
 // B-CQ-040 (customer page › Quotes & incoming, C10): `batchId` — one id sent with every quote of one "Cancel N" (one bell per follower).
 export const cancelContract = defineContract({ params: quoteParams, body: input({ version, reason: text(MAX_TEXT.reason).nullish(), batchId: id().optional() }), response: { 200: one } })
+
+// ---- the customer's answer, written down by the office (their-answer.ts) -----------------------------------------------
+
+export const readTheirAnswerContract = defineContract({
+  params: quoteParams,
+  response: {
+    200: output({
+      versionId: id(),
+      revision: z.number().int(),
+      sentOn: z.string(),
+      today: z.string(),
+      validUntil: z.string().nullable(),
+      /** A private person buys: only a yes in writing or signed counts. */
+      person: z.boolean(),
+      yesWays: z.array(z.enum(ANSWER_WAYS)),
+      noWithdrawal: z.boolean(),
+      /** A yes makes an order: the reader may make orders for this customer. */
+      mayYes: z.boolean(),
+      /** The person the offer went to. */
+      name: z.string().nullable(),
+    }),
+  },
+})
+
+export const writeTheirAnswerContract = defineContract({
+  params: quoteParams,
+  body: input({
+    version,
+    versionId: id(),
+    answer: z.enum(THEIR_ANSWERS),
+    way: z.enum(ANSWER_WAYS),
+    name: text(THEIR_ANSWER_LIMITS.name),
+    /** The day they said it (YYYY-MM-DD). */
+    on: z.string().max(10),
+    noWithdrawalAccepted: z.boolean().optional(),
+    reason: text(THEIR_ANSWER_LIMITS.reason).nullish(),
+  }),
+  response: { 200: one },
+})
 
 // ---- the sales settings -----------------------------------------------------------------------------------------------
 
