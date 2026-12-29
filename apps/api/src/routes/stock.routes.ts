@@ -67,7 +67,9 @@ import {
   snapshotYearEndValuation,
   yearEndBeside,
   yearEndSaved,
+  YearKeptError,
 } from '../services/year-end-snapshot.service.js'
+import { NothingKeptError, yearEndDownload } from '../services/year-end/year-end-download.js'
 import {
   createLot,
   traceLotForward,
@@ -1577,11 +1579,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // unitCost, converted to EUR-net at exchangeRateOnReceive.
   //
   // Limitations (documented for the accountant):
-  //   - asOf=now is the only supported point-in-time today; historical
-  //     reconstruction requires replaying StockMovement consumes back
-  //     from `now` to `asOf`. Tracked as a follow-up: a
-  //     YearEndSnapshot table materialised by a Dec-31 cron will give
-  //     true year-end fixity.
+  //   - the cost layers of a past day cannot be read again: a closed year is the row that Nexus kept when it ended
+  //     (jobs/year-end-snapshot.job.ts), the year that runs is read live.
   //   - Layers without exchangeRateOnReceive (legacy EUR-only rows)
   //     are reported in EUR at face value — same behaviour as before
   //     T.6, no regression.
@@ -1626,13 +1625,27 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // ── GET /api/stock/year-end-valuation/files?year= ────────────────
+  // Everything of a year for the accountant in one ZIP, made of what was kept when the year ended (services/year-end/year-end-files.ts).
+  // The year that runs: a try of this moment, named so.
+  fastify.get<{ Querystring: { year?: string } }>('/stock/year-end-valuation/files', seesCosts, async (request, reply) => {
+    try {
+      const currentYear = Number(dayOf(new Date(), (await businessPlace()).timeZone).slice(0, 4))
+      const year = request.query.year === undefined ? currentYear : Number(request.query.year)
+      if (!Number.isInteger(year) || year < 2000) return reply.code(400).send({ error: 'Name a year, for example 2026.' })
+      const pack = await yearEndDownload(year)
+      reply.header('Content-Type', 'application/zip').header('Content-Disposition', `attachment; filename="${pack.name}"`).header('Cache-Control', 'no-store')
+      return reply.send(pack.content)
+    } catch (error: any) {
+      if (error instanceof NothingKeptError) return reply.code(error.statusCode).send({ error: error.message })
+      fastify.log.error({ err: error }, '[stock/year-end-valuation/files] failed')
+      return reply.code(500).send({ error: 'The files could not be made. Nothing that was kept is lost: try again.' })
+    }
+  })
+
   // ── POST /api/stock/year-end-valuation/snapshot ──────────────────
-  // T.8 part 2 — manual trigger for the year-end snapshot. Body:
-  //   { year: number, notes?: string }
-  // Idempotent: re-running for the same year overwrites the prior
-  // snapshot (snapshotAt updates, asOf stays Dec 31 23:59:59 UTC of
-  // the year). Operators use this to backfill missed years or to
-  // refresh a snapshot after a late ECB rate correction.
+  // A person keeps a year by hand, for a year that nobody kept: { year, notes? }. Nexus does it by itself when the year ends, and
+  // what was kept then is never written over: 409.
   fastify.post<{
     Body: { year?: number; notes?: string | null }
   }>('/stock/year-end-valuation/snapshot', seesCosts, async (request, reply) => {
@@ -1643,9 +1656,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (!Number.isFinite(year) || year < 2000 || year > currentYear + 1) {
         return reply.code(400).send({ error: `year must be in [2000, ${currentYear + 1}]` })
       }
-      const result = await snapshotYearEndValuation(year, { notes: body.notes ?? null, by: sessionActor(request) ?? null })
+      const result = await snapshotYearEndValuation(year, { notes: body.notes ?? null, by: sessionActor(request) ?? null, once: true })
       return result
     } catch (error: any) {
+      if (error instanceof YearKeptError) return reply.code(409).send({ error: error.message, code: 'YEAR_KEPT' })
       fastify.log.error({ err: error }, '[stock/year-end-valuation/snapshot] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }

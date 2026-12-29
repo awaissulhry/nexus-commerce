@@ -21,7 +21,7 @@ import { catchUpYearEnd, startYearEndSnapshotCron, stopYearEndSnapshotCron } fro
 const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
 const db = () => database.client as any
 const began = (createdAt: string) => db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { createdAt: new Date(createdAt) } })
-const rows = () => inside(() => db().yearEndSnapshot.findMany({ orderBy: { year: 'asc' }, select: { year: true, notes: true, totalUnits: true } }))
+const rows = (): Promise<any[]> => inside(() => db().yearEndSnapshot.findMany({ orderBy: { year: 'asc' }, select: { year: true, notes: true, totalUnits: true } }))
 const look = (at: string) => inside(() => catchUpYearEnd(new Date(at)))
 
 beforeAll(async () => {
@@ -111,9 +111,9 @@ describe('the year-end stock list, when the server was off at the end of the yea
     expect((await rows()).map((r: { year: number }) => r.year)).toEqual([2025]) // no 2024
   })
 
-  it('it looks every hour on the last evening and on the first three days, and stops with the job', () => {
+  it('it looks every five minutes on the last evening and on the first three days, and stops with the job', () => {
     startYearEndSnapshotCron()
-    expect(times).toEqual(['0 10-23 31 12 *', '0,20 * 1-3 1 *'])
+    expect(times).toEqual(['*/5 10-23 31 12 *', '*/5 * 1-3 1 *'])
     stopYearEndSnapshotCron()
     expect(times).toEqual([])
   })

@@ -17,8 +17,12 @@ vi.mock('../db.js', async () => {
   return {
     default: new Proxy({}, {
       get: (_target, property) => {
-        if (broken.on && property === '$queryRaw') return async () => { throw new Error('statement timeout') }
-        return Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property)
+        const value = Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property)
+        if (property !== '$transaction') return value
+        return (work: unknown, options?: { isolationLevel?: string }) => {
+          if (broken.on && options?.isolationLevel === 'RepeatableRead') return Promise.reject(new Error('statement timeout'))
+          return (value as (w: unknown, o: unknown) => unknown)(work, options)
+        }
       },
     }),
   }
