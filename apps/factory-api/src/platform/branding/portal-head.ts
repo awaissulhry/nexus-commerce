@@ -102,12 +102,9 @@ async function headOf(client: Reader, tenant: { readonly id: string; readonly sl
   }
 }
 
-/** GET /branding/portal-sign-in?tenant=&company= | ?companyId= (anyone). */
+/** GET /branding/portal-sign-in?tenant=&company= | ?companyId= | with neither: the only company of this server (anyone). */
 export async function portalSignInHead(request: FastifyRequest, query: PortalHeadQuery): Promise<{ head: PortalSignInHead }> {
   const slug = query.tenant?.trim().toLowerCase()
-  if (!slug && !query.companyId) {
-    throw new ValidationError('Name the portal: tenant (and company), or companyId.', [{ path: 'querystring/tenant', message: 'Give the tenant, or the company id.' }])
-  }
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId: String(request.id) })
   const inTenant = <T>(tenantId: string, work: (client: FactoryClient) => Promise<T>) => asContext(request, systemContext(tenantId, String(request.id))).withClient(work)
 
@@ -123,10 +120,23 @@ export async function portalSignInHead(request: FastifyRequest, query: PortalHea
     return { head }
   }
 
-  // By the company's id: the tenant is found as the public branding finds it (each ACTIVE tenant read in its own system scope).
-  const companyId = query.companyId!
-  if (!isUuid(companyId)) throw missing()
   const tenants = await platform.withClient((client) => client.tenant.findMany({ where: { status: 'ACTIVE' }, select: { id: true, slug: true }, orderBy: { id: 'asc' } }))
+  if (!query.companyId) {
+    // Nobody named a portal. A server with ONE company has one only: a customer who comes from its bare address is there. Else they must say which.
+    const [only] = tenants.length === 1 ? tenants : []
+    const head = only
+      ? await inTenant(only.id, async (client) => {
+          const company = await portalCompany(client, undefined)
+          return company ? headOf(client, only, company.id) : null
+        })
+      : null
+    if (!head) throw new ValidationError('Name the portal: tenant (and company), or companyId.', [{ path: 'querystring/tenant', message: 'Give the tenant, or the company id.' }])
+    return { head }
+  }
+
+  // By the company's id: the tenant is found as the public branding finds it (each ACTIVE tenant read in its own system scope).
+  const companyId = query.companyId
+  if (!isUuid(companyId)) throw missing()
   for (const tenant of tenants) {
     const head = await inTenant(tenant.id, async (client) => ((await client.company.findFirst({ where: { id: companyId, status: 'ACTIVE' }, select: { id: true } })) ? headOf(client, tenant, companyId) : null))
     if (head) return { head }

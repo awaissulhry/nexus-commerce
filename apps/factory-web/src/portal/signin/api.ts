@@ -17,9 +17,9 @@ export type SignInHead = PortalSignInHead
 
 const headAnswer = z.object({ head: portalSignInHead })
 
-/** Whose portal this is (by the address of the invitation mail, or by the company of the mailed link). */
-export function readHead(api: ApiClient, by: PortalAddress | { companyId: string }): Promise<SignInHead> {
-  const query = 'companyId' in by ? { companyId: by.companyId } : { tenant: by.tenant, company: by.company || undefined }
+/** Whose portal this is (by the address of the invitation mail, or by the company of the mailed link; null: nobody said, then the only company of this server). */
+export function readHead(api: ApiClient, by: PortalAddress | { companyId: string } | null): Promise<SignInHead> {
+  const query = by === null ? {} : 'companyId' in by ? { companyId: by.companyId } : { tenant: by.tenant, company: by.company || undefined }
   return api.get('/branding/portal-sign-in', { query, schema: headAnswer }).then((answer) => answer.head)
 }
 

@@ -354,7 +354,15 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
       const email = ended ? (storage.get('session', EMAIL_KEY) ?? '') : ''
       held.current.email = email
       const banner = ended ? { kind: 'ended' as const, reason: ended } : null
-      if (!address) return show({ kind: 'unknown', reason: 'none' }, { banner: null })
+      if (!address) {
+        // The bare address on a new device: a server with one company knows whose portal this is; else the person must have its address.
+        try {
+          takeHead(await readHead(api, null))
+          return show({ kind: 'email', email }, { banner, autoFocus: !banner })
+        } catch {
+          return show({ kind: 'unknown', reason: 'none' }, { banner: null })
+        }
+      }
       try {
         takeHead(await readHead(api, address))
         show({ kind: 'email', email }, { banner, autoFocus: !banner })
