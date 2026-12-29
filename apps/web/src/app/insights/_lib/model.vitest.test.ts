@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DayNote, DayPoint } from './answers'
 import { START } from './choice'
-import { changeTone, chartPoints, lookTarget, matches, NO_CHANGE, placeNotes, soldShade, whatIf, type WhatIfBase, ebayTakingsText, invoiceBuyerWords, ruleRows, outsideWords } from './model'
+import { amazonAgainWords, changeTone, chartPoints, ebayTakingsText, invoiceBuyerWords, lookTarget, matches, NO_CHANGE, outsideWords, placeNotes, ruleRows, soldShade, type WhatIfBase, whatIf } from './model'
 
 const day = (d: string, part: DayPoint['part'], sales: number, profit: number | null = 0): DayPoint => ({ day: d, part, sales, orders: sales ? 1 : 0, pieces: 1, refunds: 0, profit })
 const run = (n: number, part: DayPoint['part'], start: string, sales = 1_000) => Array.from({ length: n }, (_, i) => day(new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10), part, sales))
@@ -113,5 +113,14 @@ describe('what is not in the takings', () => {
     expect(invoiceBuyerWords({ buyer: 'COMPANY', takings: null })).toBe('Company')
     expect(invoiceBuyerWords({ buyer: 'PRIVATE', takings: 'FILE' })).toBe('Private, in the takings too')
     expect(invoiceBuyerWords({ buyer: 'NOT_MARKED', takings: 'EBAY' })).toBe('Not marked, eBay: perhaps in the takings too')
+  })
+})
+
+describe('the older days of Amazon are read again', () => {
+  it('🔴 says what is not done yet, what it does to the profit, and that nobody has to do anything', () => {
+    const state = { doneFrom: '2026-10-30', goal: '2026-07-02', nightsLeft: 4, lastStop: null }
+    expect(amazonAgainWords(state)).toBe('It does so by itself, 30 days each night. Days before 30 Oct are not done yet: some refunds and fees can be missing there, so the profit can be too high. You have nothing to do. 4 more nights.')
+    expect(amazonAgainWords({ ...state, nightsLeft: 1, lastStop: 'TOO_OFTEN' })).toMatch(/One more night\. Last night Amazon said “too many calls”\. Nexus goes on tonight\.$/)
+    expect(amazonAgainWords({ ...state, lastStop: 'NO_ANSWER' })).toMatch(/Nexus tries again tonight\.$/)
   })
 })

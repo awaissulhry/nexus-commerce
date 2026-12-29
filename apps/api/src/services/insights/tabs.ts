@@ -16,6 +16,7 @@ import { orderedIn, readOrders, readRates, SENT_AND_PAID_BACK, type Reading } fr
 import { marketOfOrder, readSizeMap, type SizeRow } from '../numbers/sizes.js'
 import { taxPapers, taxRead } from '../numbers/tax.js'
 import { countryName, vatPercentOn } from '../numbers/vat.js'
+import { oldAmazonMoneyState } from '../amazon-money-again.service.js'
 import { paperRule } from '../paper-rule.js'
 import { refundsPaidBefore } from '../refunds/paid-before.js'
 import { forgetWrongPapers, papersFix, wrongPapers } from './wrong-papers.js'
@@ -367,8 +368,15 @@ const profitRow = (t: Totals, known: boolean) => ({
 })
 const NO_CHANNEL = 'Google and Meta ads'
 
+/** Amazon's older days are being read again (amazon-money-again.service.ts), and these numbers hold days it did not reach yet; else null. */
+async function stillReadAgain({ period, filter }: Asked) {
+  const state = filter.channels.length && !filter.channels.includes('AMAZON') ? null : await oldAmazonMoneyState()
+  const waits = (r: { firstDay: string; lastDay: string } | null) => !!state && !!r && r.firstDay < state.doneFrom && r.lastDay >= state.goal
+  return state && (waits(period) || waits(period.compare)) ? state : null
+}
+
 export async function profitTab(ask: Asked) {
-  const [pair, sizes] = await Promise.all([pairOf(ask, true), sizesOf(ask)])
+  const [pair, sizes, amazonAgain] = await Promise.all([pairOf(ask, true), sizesOf(ask), stillReadAgain(ask)])
   const { current, before, ctx } = pair
   const [t, then] = [total(current), before ? total(before) : null]
   const noCost = withoutCost(current)
@@ -415,6 +423,7 @@ export async function profitTab(ask: Asked) {
     /** Brand and display ads, and ads of other channels: they belong to no product. */
     adsWithoutProduct: groups.get(NO_ROW)?.ads.eur ?? 0,
     about: await aboutOf(ask, current, ctx, true),
+    amazonAgain,
   }
 }
 

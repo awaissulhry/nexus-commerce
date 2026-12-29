@@ -1,5 +1,5 @@
 /** Insights — the sums and places that the pages work out themselves, as pure functions. The numbers come from the API; nothing here makes a second truth. */
-import type { DayNote, DayPoint, LookLine, ProfitNumbers, RuleExample, TakingsAnswer, TakingsWhy, TaxAnswer } from './answers'
+import type { DayNote, DayPoint, LookLine, ProfitAnswer, ProfitNumbers, RuleExample, TakingsAnswer, TakingsWhy, TaxAnswer } from './answers'
 import { writeChoice, type Choice } from './choice'
 import { dayWords, weekday } from './words'
 
@@ -140,4 +140,13 @@ export const invoiceBuyerWords = (i: Pick<TaxAnswer['invoices'][number], 'buyer'
 export function ebayTakingsText(days: ReadonlyArray<{ day: string; ebay: { orders: number; byRate: ReadonlyArray<{ rate: number; net: number; vat: number }> } }>): string {
   const money = (cents: number) => (cents / 100).toFixed(2)
   return [['Day', 'eBay orders', 'VAT %', 'Without VAT', 'VAT', 'With VAT'], ...days.flatMap((d) => d.ebay.byRate.map((r) => [d.day, String(d.ebay.orders), String(r.rate), money(r.net), money(r.vat), money(r.net + r.vat)]))].map((row) => row.join('\t')).join('\n')
+}
+
+/** What the page of Profit says while Nexus reads the older days of Amazon's money again: what is not done yet, and what that does to the numbers. */
+export function amazonAgainWords({ doneFrom, nightsLeft, lastStop }: NonNullable<ProfitAnswer['amazonAgain']>): string {
+  return [
+    `It does so by itself, 30 days each night. Days before ${dayWords(doneFrom)} are not done yet: some refunds and fees can be missing there, so the profit can be too high.`,
+    `You have nothing to do. ${nightsLeft === 1 ? 'One more night.' : `${nightsLeft} more nights.`}`,
+    lastStop === 'TOO_OFTEN' ? 'Last night Amazon said “too many calls”. Nexus goes on tonight.' : lastStop === 'NO_ANSWER' ? 'Last night Amazon did not answer. Nexus tries again tonight.' : '',
+  ].filter(Boolean).join(' ')
 }

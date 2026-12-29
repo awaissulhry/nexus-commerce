@@ -169,6 +169,6 @@ describe('wiring (P5.2)', () => {
     // changed how it reads anything.
     expect(svc).toContain('export async function syncFinancialEvents(')
     expect(svc).toContain('export async function syncLastDaysFinancialEvents(')
-    expect(svc).toContain('amazonService.fetchFinancialEvents(windowStart, windowEnd)')
+    expect(svc).toContain('amazonService.fetchFinancialEvents(windowStart, windowEnd, options)')
   })
 })

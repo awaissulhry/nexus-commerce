@@ -10602,6 +10602,24 @@ CREATE TABLE "SharedListingMembership" (
     "pinnedUntil" TIMESTAMP(3),
     "pausedUntil" TIMESTAMP(3),
     "lastQtyPushed" INTEGER,
+-- CreateTable
+CREATE TABLE "AmazonMoneyAgain" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "connectionId" TEXT NOT NULL,
+    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "upTo" TIMESTAMP(3) NOT NULL,
+    "goal" TIMESTAMP(3) NOT NULL,
+    "doneTo" TIMESTAMP(3) NOT NULL,
+    "added" INTEGER NOT NULL DEFAULT 0,
+    "completed" INTEGER NOT NULL DEFAULT 0,
+    "lastRunAt" TIMESTAMP(3),
+    "lastStop" TEXT,
+    "finishedAt" TIMESTAMP(3),
+
+    CONSTRAINT "AmazonMoneyAgain_pkey" PRIMARY KEY ("id")
+);
+
     "lastPushedAt" TIMESTAMP(3),
     "lastError" TEXT,
     "flatFileSnapshot" JSONB,
@@ -18965,6 +18983,12 @@ CREATE INDEX "SyncControlAudit_createdAt_idx" ON "SyncControlAudit"("createdAt")
 
 -- CreateIndex
 CREATE INDEX "SyncControlAudit_workspaceId_idx" ON "SyncControlAudit"("workspaceId");
+-- CreateIndex
+CREATE INDEX "AmazonMoneyAgain_workspaceId_idx" ON "AmazonMoneyAgain"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AmazonMoneyAgain_workspace_connection_key" ON "AmazonMoneyAgain"("workspaceId", "connectionId");
+
 
 -- CreateIndex
 CREATE INDEX "EbayDescriptionTheme_isDefault_active_idx" ON "EbayDescriptionTheme"("isDefault", "active");

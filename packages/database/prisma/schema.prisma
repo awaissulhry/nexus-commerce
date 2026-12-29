@@ -21660,6 +21660,32 @@ model SharedListingMembership {
   // saved it (minus _internal keys) — the Lane-B twin of
   // ChannelListing.flatFileSnapshot. Row synthesis overlays this verbatim so a
   // save→reload reproduces exactly what the operator left; live fields
+/// The older days of Amazon's money records (sales, fees, refunds) are read again once, by night, 30 days a night: until 24 December 2026
+/// a second parcel or a second refund of an order was not kept, and a refund did not say its fees (apps/api services/amazon-money-again.service.ts).
+/// One row per Amazon account: how far back the read came. No money stands here.
+model AmazonMoneyAgain {
+  // Business ownership comes from verified database context.
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  /// ChannelConnection.id of the Amazon account.
+  connectionId String
+  startedAt    DateTime  @default(now())
+  /// The days from `goal` to `upTo` are read, the newest first; from `doneTo` to `upTo` they are read.
+  upTo         DateTime
+  goal         DateTime
+  doneTo       DateTime
+  /// Records that were missing, and refunds that now say their fees.
+  added        Int       @default(0)
+  completed    Int       @default(0)
+  lastRunAt    DateTime?
+  /// Why the last night stopped early: TOO_OFTEN | NO_ANSWER; null = it did not.
+  lastStop     String?
+  finishedAt   DateTime?
+
+  @@unique([workspaceId, connectionId], name: "workspace_connection", map: "AmazonMoneyAgain_workspace_connection_key")
+  @@index([workspaceId])
+}
+
   // (item id, fan-out quantity) still come from live data on read.
   flatFileSnapshot   Json?
   createdAt          DateTime  @default(now())

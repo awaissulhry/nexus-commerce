@@ -79,6 +79,8 @@ export interface ProfitAnswer extends Tab {
   channels: { channel: string | null; name: string; sales: number; profit: number | null; margin: number | null }[]
   counts: { all: number; loss: number; noCost: number; under30: number }
   products: ProfitProduct[]; adsWithoutProduct: number
+  /** Nexus reads the older days of Amazon's money again, by itself at night, and these days hold some it did not reach yet. `doneFrom`: from this day on it is done. */
+  amazonAgain?: { doneFrom: string; goal: string; nightsLeft: number; lastStop: 'TOO_OFTEN' | 'NO_ANSWER' | null } | null
 }
 
 // Tax

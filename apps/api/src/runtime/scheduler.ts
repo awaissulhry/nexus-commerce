@@ -65,6 +65,7 @@ import { startEbayImageReadbackCron } from "../jobs/ebay-image-readback.job.js";
 import { startImageReadbackSweepCron } from "../jobs/image-readback-sweep.job.js";
 import { startAmazonFinancialSyncCron } from "../jobs/amazon-financial-sync.job.js";
 import { startEbayFinancialSyncCron } from "../jobs/ebay-financial-sync.job.js";
+import { amazonMoneyAgainOn, startAmazonMoneyAgainCron } from "../jobs/amazon-money-again.job.js";
 import { startAmazonInventoryCron } from "../jobs/amazon-inventory-sync.job.js";
 import { startReservationSweepCron } from "../jobs/reservation-sweep.job.js";
 import { startReservationReconcileCron } from "../jobs/reservation-reconcile.job.js";
@@ -91,6 +92,7 @@ import { startPickupDispatchCron } from "../jobs/pickup-dispatch.job.js";
 import { startCarrierMetricsCron } from "../jobs/carrier-metrics.job.js";
 import { startOutboundLateRiskCron } from "../jobs/outbound-late-risk.job.js";
 import { startLabelPurchaseReconcileCron } from "../jobs/label-purchase-reconcile.job.js";
+import { startShipByFillCron } from "../jobs/ship-by-fill.job.js";
 import { startSavedViewAlertsCron } from "../jobs/saved-view-alerts.job.js";
 import { startSyncDriftDetectionCron } from "../jobs/sync-drift-detection.job.js";
 import { startStockPushHealCron } from "../jobs/stock-push-heal.job.js";
@@ -556,6 +558,9 @@ export async function startScheduler(): Promise<void> {
   if (process.env.NEXUS_ENABLE_EBAY_FINANCIAL_CRON === '1') {
     startEbayFinancialSyncCron();
   }
+  // The 180 days before it are read again once, 30 a night at 04:20 UTC (records that older code threw away). Only reads at
+  // Amazon. Off with NEXUS_ENABLE_AMAZON_MONEY_AGAIN=0.
+  if (amazonMoneyAgainOn()) startAmazonMoneyAgainCron();
 
   // FBA inventory polling — every 15 min, full SP-API
   // getInventorySummaries sweep, writes fulfillableQuantity into
@@ -723,6 +728,8 @@ export async function startScheduler(): Promise<void> {
   // opt out via NEXUS_ENABLE_SAVED_VIEW_ALERTS_CRON=0.
   if (process.env.NEXUS_ENABLE_SAVED_VIEW_ALERTS_CRON !== '0') {
     startSavedViewAlertsCron();
+  // Open orders of our own shop without a ship-by day get one, each hour. No channel call. Off with NEXUS_ENABLE_SHIP_BY_FILL=0.
+  startShipByFillCron();
   }
 
   // P.2 — sync drift detection cron. Every 30 minutes, scans
@@ -1212,9 +1219,8 @@ export async function startScheduler(): Promise<void> {
     startCycleCountSchedulerCron();
   }
 
-  // T.8 part 2 — Year-end inventory snapshot. Jan 1 00:00 UTC,
-  // snapshots the prior year close ("rimanenze finali") for
-  // Italian fiscal filing. Idempotent so re-runs are safe.
+  // T.8 part 2 — the stock at the end of the year ("rimanenze finali") and everything the accountant needs of
+  // it, kept at midnight where the business is. It looks every 5 minutes around the end of the year and keeps it once.
   // Default-on; opt out via NEXUS_ENABLE_YEAR_END_SNAPSHOT_CRON=0.
   if (process.env.NEXUS_ENABLE_YEAR_END_SNAPSHOT_CRON !== '0') {
     startYearEndSnapshotCron();

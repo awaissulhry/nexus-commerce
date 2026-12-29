@@ -6295,6 +6295,13 @@
     "compound": {},
     "relations": []
   },
+  "AmazonMoneyAgain": {
+    "scalar": {
+      "connectionId": "workspace_connection"
+    },
+    "compound": {},
+    "relations": []
+  },
   "AmazonReportRun": {
     "scalar": {
       "reportId": "workspace_reportId"
