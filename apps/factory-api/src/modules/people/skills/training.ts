@@ -1,3 +1,4 @@
+import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { grantsFor } from '@nexus/factory-domain/core/permissions'
@@ -106,7 +107,7 @@ export async function setAuthorisationRule(caller: CommandCaller, machineClassId
     const before = (await tx.machineClass.findUnique({ where: { id: machineClassId }, select: { id: true, code: true, labelEn: true, labelIt: true, active: true, authorisationRequired: true, version: true } }))!
     assertVersion('machine class', before.version, body.version)
     const authorised = await tx.machineAuthorisation.count({
-      where: { machineClassId, revokedAt: null, AND: [onTheirDay(await sitesToday(tx, now), (ids) => ({ employee: { siteId: { in: ids } } }), (today) => ({ authorisedOn: { lte: dateOf(today) }, OR: [{ validUntil: null }, { validUntil: { gte: dateOf(today) } }] }))] },
+      where: { machineClassId, revokedAt: null, AND: [onTheirDay<Prisma.MachineAuthorisationWhereInput>(await sitesToday(tx, now), (ids) => ({ employee: { siteId: { in: ids } } }), (today) => ({ authorisedOn: { lte: dateOf(today) }, OR: [{ validUntil: null }, { validUntil: { gte: dateOf(today) } }] }))] },
     })
     const changed = before.authorisationRequired !== body.required
     const row = changed

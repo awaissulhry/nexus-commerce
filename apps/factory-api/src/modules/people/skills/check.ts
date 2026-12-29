@@ -58,6 +58,7 @@ type Client = FactoryClient | CommandTx
 type Reader = Pick<
   CommandTx,
   | 'employee'
+  | 'site'
   | 'worker'
   | 'skill'
   | 'employeeSkill'

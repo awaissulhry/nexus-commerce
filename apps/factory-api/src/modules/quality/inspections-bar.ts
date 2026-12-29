@@ -31,7 +31,7 @@ const asks = (context: FloorContext | OfficeContext, term: string | undefined) =
   return asksOf(actorOf(context), INSPECTION_FILTERS, term)
 }
 const days = <Where extends object>(clock: GroupToday, ask: DayAsk, column: (value: { gte?: Date; lte?: Date; lt?: Date } | null) => Where, open?: Where): Where =>
-  onItsClock<Where>(clock, (today, zone) => dayWhere<Where>(ask, { today, zone, column, ...(open ? { open } : {}) }))
+  onItsClock<Where>(clock, (today, zone) => dayWhere<Where>(ask, { today, zone, column, ...(open ? { open } : {}) }) as Where)
 /** The wheres of the states asked, any of them. */
 const any = <Where extends object>(values: readonly string[], of: Readonly<Record<string, Where>>): Where => ({ OR: values.map((value) => of[value] ?? NONE) }) as unknown as Where
 const ofWorkOrder = {

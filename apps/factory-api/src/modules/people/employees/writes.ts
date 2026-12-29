@@ -446,7 +446,7 @@ export async function updateEmployee(caller: CommandCaller, employeeId: string, 
     if (roleSheetId) set('roleSheetId', null, roleSheetId)
     if (fields.length === 0) {
       tools.audit({ action: 'people.updateEmployee', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { unchanged: true } })
-      return { employee: await employeeView(tx, row, today, { phone: seesPhone }) }
+      return { employee: await employeeView(tx, row, now, { phone: seesPhone }) }
     }
     if (moving) {
       // A team and a loan belong to a site: the membership ends today; a planned or running loan stops the move.
@@ -459,7 +459,7 @@ export async function updateEmployee(caller: CommandCaller, employeeId: string, 
     tools.audit({ action: 'people.updateEmployee', recordType: 'Employee', recordId: row.id, companyId: row.companyId, siteId: saved.siteId, before: auditedEmployee(row), after: auditedEmployee(saved), ...(body.reason ? { reason: body.reason } : {}) })
     tools.emit({ type: 'employee.updated', subject: row.id, companyId: row.companyId, siteId: saved.siteId, payload: { employeeId: row.id, change: moving ? 'MOVED_SITE' : 'EDITED', fields, workerId: null, by: 'OFFICE' } })
     if (roleSheetId) roleSheetClearedByMove(tools, { employeeId: row.id, companyId: row.companyId, toSiteId: saved.siteId, roleSheetId })
-    return { employee: await employeeView(tx, saved, today, { phone: seesPhone }) }
+    return { employee: await employeeView(tx, saved, now, { phone: seesPhone }) }
   })
   return result
 }

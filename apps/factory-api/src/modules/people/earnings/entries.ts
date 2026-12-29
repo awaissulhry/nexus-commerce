@@ -11,7 +11,7 @@ import { LEDGER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { type GroupToday, onItsDay } from '../../../core/today'
+import { type GroupToday, onItsDay, sitesToday } from '../../../core/today'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { lockPerson } from '../attendance/compute'
 import { fullName, type Client } from '../attendance/store'
@@ -99,7 +99,7 @@ export async function ledger(caller: CommandCaller, query: LedgerQuery) {
     const where: Prisma.EarningsEntryWhereInput = {
       AND: [
         ledgerWall(actorOf(context)),
-        ledgerBar(actorOf(context), query.f),
+        ledgerBar(actorOf(context), query.f, await sitesToday(db, serverClock.now())),
         query.periodId ? { payPeriodId: query.periodId } : {},
         query.siteId ? { siteId: query.siteId } : {},
         query.kind ? { kind: query.kind } : {},

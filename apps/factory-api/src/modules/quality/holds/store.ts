@@ -192,6 +192,7 @@ export interface HoldViewFacts {
   readonly sites: ReadonlyMap<string, { readonly id: string; readonly code: string; readonly name: string }>
   /** B-W2b-114: the holds by genealogy the holds are part of (the suspect record they started from). */
   readonly groups?: ReadonlyMap<string, HoldGroupFact>
+  readonly now: Date
   /** Late or not: on the day of the hold's plant. */
   readonly clock: GroupToday
 }
@@ -287,5 +288,5 @@ export async function viewFactsOf(db: Reader, rows: readonly HoldRow[], now: Dat
   const owners = new Map((ownerIds.length > 0 ? await db.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName]))
   const siteIds = [...new Set(rows.map((row) => row.siteId))]
   const sites = new Map((siteIds.length > 0 ? await db.site.findMany({ where: { id: { in: siteIds } }, select: { id: true, code: true, name: true } }) : []).map((site) => [site.id, site]))
-  return { subjects, reasons: await holdReasonWords(db), locations, owners, sites, groups: await groupFactsOf(db, rows.map((row) => row.groupId)), clock: await sitesToday(db, now) }
+  return { subjects, reasons: await holdReasonWords(db), locations, owners, sites, groups: await groupFactsOf(db, rows.map((row) => row.groupId)), now, clock: await sitesToday(db, now) }
 }
