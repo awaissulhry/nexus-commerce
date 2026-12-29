@@ -282,8 +282,11 @@ function CountRecordContainer({ countId }: { countId: string }) {
       }
       const field = typedField(line)
       const before = typedValue(line)
-      if (sameQuantity(read.value, before)) {
-        if (cells[line.id]?.state === 'failed') setCell(line.id, null)
+      // The line still says the number, but another one is on its way, or may have arrived: back to this one is meant.
+      const save = cells[line.id]
+      const between = save?.state === 'saving' || (save?.state === 'failed' && save.sent !== undefined)
+      if (sameQuantity(read.value, before) && !between) {
+        if (save?.state === 'failed') setCell(line.id, null)
         return
       }
       if (field === 'recount' && read.value === null) {
