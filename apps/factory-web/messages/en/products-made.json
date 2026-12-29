@@ -62,11 +62,15 @@
     "later": "Later",
     "isFirst": "It is the first one.",
     "isLast": "It is the last one.",
-    "hint": "Drag a department to another place. The baskets of a new print take this route.",
+    "hint": "Drag a department to another place. The minutes are for one piece. The baskets of a new print take this route.",
     "keys": "Press a department, then the arrow keys: it moves. The Delete key takes it out.",
     "empty": "No route yet: it takes the normal one.",
     "emptyEdit": "No route yet: it takes the normal one. Add the departments, or take a ready route.",
-    "outside": "Some work of this product is done outside. Change its route here:"
+    "outside": "Some work of this product is done outside. Change its route here:",
+    "usual": "All departments, in order",
+    "minutesOf": "Minutes of {name} for one piece",
+    "minUnit": "min",
+    "min": "{minutes} min"
   },
   "materials": {
     "title": "Materials",
@@ -120,7 +124,11 @@
       "none": "Nothing in this list stands for it. To repair it:",
       "open": "The materials in full",
       "library": "The library of options"
-    }
+    },
+    "productColour": "the product’s colour",
+    "pickColour": "Choose…",
+    "pickColourOf": "Choose the colour of {name}",
+    "noneYet": "It has no colours yet"
   },
   "patterns": {
     "title": "Patterns",
@@ -183,7 +191,9 @@
     "sizes": "{name}: sizes {sizes}",
     "materialIn": "{name} is new",
     "materialOut": "{name} goes out",
-    "swap": "{from} → {to}"
+    "swap": "{from} → {to}",
+    "minutes": "{name}: {minutes}",
+    "colour": "{name} has its colour"
   },
   "more": {
     "label": "All about how it is made",

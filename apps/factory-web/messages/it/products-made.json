@@ -62,11 +62,15 @@
     "later": "Dopo",
     "isFirst": "È già il primo.",
     "isLast": "È già l’ultimo.",
-    "hint": "Trascina un reparto in un altro posto. I cesti di una nuova stampa prendono questo percorso.",
+    "hint": "Trascina un reparto in un altro posto. I minuti sono per un pezzo. I cesti di una nuova stampa prendono questo percorso.",
     "keys": "Premi un reparto, poi le frecce: si sposta. Il tasto Canc lo toglie.",
     "empty": "Ancora nessun percorso: prende quello normale.",
     "emptyEdit": "Ancora nessun percorso: prende quello normale. Aggiungi i reparti, o prendi un percorso pronto.",
-    "outside": "Una parte del lavoro di questo prodotto si fa fuori. Cambia il suo percorso qui:"
+    "outside": "Una parte del lavoro di questo prodotto si fa fuori. Cambia il suo percorso qui:",
+    "usual": "Tutti i reparti, in ordine",
+    "minutesOf": "Minuti di {name} per un pezzo",
+    "minUnit": "min",
+    "min": "{minutes} min"
   },
   "materials": {
     "title": "Materiali",
@@ -120,7 +124,11 @@
       "none": "In questa lista niente corrisponde. Per correggere:",
       "open": "I materiali completi",
       "library": "La libreria delle opzioni"
-    }
+    },
+    "productColour": "il colore del prodotto",
+    "pickColour": "Scegli…",
+    "pickColourOf": "Scegli il colore di {name}",
+    "noneYet": "Non ha ancora colori"
   },
   "patterns": {
     "title": "Cartamodelli",
@@ -183,7 +191,9 @@
     "sizes": "{name}: taglie {sizes}",
     "materialIn": "{name} è nuovo",
     "materialOut": "{name} esce",
-    "swap": "{from} → {to}"
+    "swap": "{from} → {to}",
+    "minutes": "{name}: {minutes}",
+    "colour": "{name} ha il suo colore"
   },
   "more": {
     "label": "Tutto su come si fa",
