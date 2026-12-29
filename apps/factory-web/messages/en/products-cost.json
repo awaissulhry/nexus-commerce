@@ -68,7 +68,14 @@
     "toRoute": "Route",
     "moreOnMaterials_one": "and {count} more line on the Materials tab",
     "moreOnMaterials_other": "and {count} more lines on the Materials tab",
-    "toOverview": "Overview & variants"
+    "toOverview": "Overview & variants",
+    "gap": {
+      "title": "The cost does not know yet",
+      "go": "Type it",
+      "NO_MINUTES": "The minutes: no department says how long it takes, and the work counts as 0.",
+      "LABOUR_RATE": "What a minute costs in {of}. It is typed in “{door}”.",
+      "MATERIAL_PRICE": "The price of {of}."
+    }
   },
   "price": {
     "title": "Price against cost",

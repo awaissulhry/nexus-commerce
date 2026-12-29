@@ -68,7 +68,14 @@
     "toRoute": "Percorso",
     "moreOnMaterials_one": "e {count} riga in più nella scheda Materiali",
     "moreOnMaterials_other": "e {count} righe in più nella scheda Materiali",
-    "toOverview": "Panoramica e varianti"
+    "toOverview": "Panoramica e varianti",
+    "gap": {
+      "title": "Al costo manca ancora",
+      "go": "Scrivilo",
+      "NO_MINUTES": "I minuti: nessun reparto dice quanto ci mette, e il lavoro conta 0.",
+      "LABOUR_RATE": "Il costo di un minuto in {of}. Si scrive in “{door}”.",
+      "MATERIAL_PRICE": "Il prezzo di {of}."
+    }
   },
   "price": {
     "title": "Prezzo contro costo",
