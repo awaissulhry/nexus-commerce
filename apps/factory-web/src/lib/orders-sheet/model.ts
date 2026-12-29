@@ -201,9 +201,12 @@ export interface OrdersSheetOrder {
 
 /** One typed cell, handed to the door (`lineKey` null = the P row's own cell). */
 export type SheetCommit = { orderKey: string; lineKey: string | null; column: SheetColumnId; value: string }
+/** `seen`: what the person knows the cell to say (when they began to type; their own last save). A door that reads the order again before it writes asks it. */
+export type SeenCommit = SheetCommit & { readonly seen: readonly string[] }
 
-/** The door's answer: saved in place, sent as an ask, a review window opened (Confirmed: ONE staged change), or refused in words. */
-export type SheetCommitAnswer = { kind: 'SAVED' } | { kind: 'ASKED' } | { kind: 'REVIEW' } | { kind: 'REFUSED'; words: string }
+/** The door's answer: saved in place, sent as an ask, a review window opened (Confirmed: ONE staged change), or refused in words (`stale`: somebody changed the order since it was read; what was typed stays in its cell), or not
+ * written because somebody else changed this very cell (`says`: what it says now). */
+export type SheetCommitAnswer = { kind: 'SAVED' } | { kind: 'ASKED' } | { kind: 'REVIEW' } | { kind: 'REFUSED'; words: string; stale?: boolean } | { kind: 'CHANGED'; says: string }
 
 export interface OrdersSheetProps {
   kind: SheetKind
@@ -212,7 +215,7 @@ export interface OrdersSheetProps {
   /** owb-of-lm1 (additive): `tone` tints the tab's count chip (one of the DS group tones: slate, blue, emerald, orange, …). */
   filters: { items: ReadonlyArray<{ id: string; words: string; count?: number; tone?: SheetTabTone }>; active: string; onPick(id: string): void }
   tiles?: ReadonlyArray<{ id: string; words: string; count: number; tone: GridTone; onPick(): void }>
-  onCommit(commit: SheetCommit): Promise<SheetCommitAnswer>
+  onCommit(commit: SeenCommit): Promise<SheetCommitAnswer>
   onOpen(target: string): void
   onNewOrder?(seed: { column: SheetColumnId; value: string; customerId?: string }): Promise<void>
   /**

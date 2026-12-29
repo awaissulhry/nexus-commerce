@@ -382,7 +382,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         setRows((current) => current?.map((entry) => (orderKeyOf(entry) === commit.orderKey ? saved : entry)) ?? current)
         return { kind: 'SAVED' }
       } catch (error) {
-        return { kind: 'REFUSED', words: refusalWordsOf(error, t) }
+        return { kind: 'REFUSED', words: refusalWordsOf(error, t), ...(isApiError(error) && error.kind === 'conflict' ? { stale: true } : {}) }
       }
     },
     [port, t],
