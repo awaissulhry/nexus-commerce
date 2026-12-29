@@ -12,6 +12,8 @@ import { LEVEL_OF_MODE, MODE_WORD, oneWord, type BidMode, type BidRulesAnswer, t
 import { asksAnyway, modeSteps, NO_ANSWER_BACK, refusalWords, restoreSteps, standsAt, storedBelt, withBelt, wordOf, type Belt, type ModeBefore } from './ruleChanges'
 import { ruleLevel } from '../_shared/ruleBuilderSave'
 import { ebayIdOf, ebayModeBody, type EbayProposal, type EbayRule, type EbayState } from './ebayRules'
+import { heldOf, type MonthOf } from '../../_shared/ebayMonth'
+import { ebayMarket } from '../../_shared/ebayMarket'
 import type { StoredRule } from './ruleSettings'
 import type { KillAnswer, KillBody } from '../bid/rules/brainStop'
 import { askUndoResults, chunks, queueOfYes, routeMissing, withPress, type AskUndone, type BidOwnerInfo, type BulkResult, type WaitingSuggestion } from './waitingModel'
@@ -304,7 +306,7 @@ async function ebay<T>(path: string, body?: unknown): Promise<T> {
 export async function fetchEbayRules(): Promise<{ rules: EbayRule[]; state: EbayState | null; asks: EbayProposal[] }> {
   const [r, s, p] = await Promise.all([
     ebay<{ rules: EbayRule[] }>('/automation/rules'),
-    ebay<{ state: EbayState }>('/automation/state').then((x) => x.state, () => null),
+    ebay<{ state: EbayState; ceilings?: MonthOf[] }>('/automation/state').then((x) => ({ ...x.state, held: heldOf(x.ceilings).map((c) => ebayMarket(c.marketplace)) }), () => null),
     ebay<{ proposals: EbayProposal[] }>('/automation/proposals?status=PENDING'),
   ])
   return { rules: r.rules ?? [], state: s, asks: p.proposals ?? [] }

@@ -4,7 +4,6 @@
  * speaks Amazon-style metric names; payloads keep server ids).
  */
 import { money } from '../../../campaigns/_grid/format'
-import { roseWords } from '@nexus/shared/ads-ebay-stop'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import { currencyOf } from '../../../rules-automation/bid/_shared/format'
 import { ebayMarket } from '../../../_shared/ebayMarket'
@@ -120,6 +119,6 @@ export interface WhyReasoning {
 /** Why everything stands still, in words; the server writes short codes. */
 export function haltWords(reason: string | null | undefined): string {
   const spent = /^spend ceiling breached for (EBAY_\w+)/.exec(reason ?? '')
-  if (spent) return `The month limit of ${adsMarketName(ebayMarket(spent[1]!))} is spent.${roseWords(reason)}`
+  if (spent) return `The month limit of ${adsMarketName(ebayMarket(spent[1]!))} is spent.`
   return !reason ? 'Nobody wrote why.' : /^operator kill switch$/i.test(reason) ? 'Somebody pressed “Stop”.' : reason
 }

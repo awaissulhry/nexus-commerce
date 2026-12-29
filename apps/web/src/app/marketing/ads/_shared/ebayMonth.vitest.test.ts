@@ -1,12 +1,21 @@
 import { expect, it } from 'vitest'
 import { monthSpent } from '@nexus/shared/ads-ebay-stop'
-import { newInMonth, spentMarkets, stillStopped } from './ebayMonth'
+import { heldMarkets, heldOf, heldSays, heldTitle, heldToo, newInMonth, stillStopped } from './ebayMonth'
 
 const of = (marketplace: string, mtdCents: number, capCents: number) => ({ marketplace, mtdCents, capCents })
-it('names the markets that are at or over their limit, and only those', () => {
-  expect(spentMarkets([of('EBAY_IT', 1200, 1000), of('EBAY_DE', 1000, 1000), of('EBAY_FR', 999, 1000), of('EBAY_ES', 5, 0)])).toBe('Italy and Germany')
-  expect(spentMarkets([{ marketplace: 'EBAY_FR', pct: 100 }, { marketplace: 'EBAY_ES', pct: 99.9 }])).toBe('France') // who may not see costs
-  for (const none of [[], null, undefined, [of('EBAY_GB', 1, 2)]]) expect(spentMarkets(none)).toBeNull()
+it('names the markets that their limit holds now, as the server says it, and only those', () => {
+  // Under the limit again by a few cents it still holds; over it, and not looked at yet, it does not hold yet.
+  expect(heldMarkets([{ ...of('EBAY_IT', 990, 1000), halted: true }, { ...of('EBAY_DE', 1000, 1000), halted: false }, { ...of('EBAY_GB', 2000, 1000), halted: true }])).toBe('Italy and United Kingdom')
+  // An answer of the version before does not say it.
+  expect(heldMarkets([of('EBAY_IT', 1200, 1000), of('EBAY_DE', 1000, 1000), of('EBAY_FR', 999, 1000), of('EBAY_ES', 5, 0)])).toBe('Italy and Germany')
+  expect(heldMarkets([{ marketplace: 'EBAY_FR', pct: 100 }, { marketplace: 'EBAY_ES', pct: 99.9 }])).toBe('France') // who may not see costs
+  for (const none of [[], null, undefined, [of('EBAY_GB', 1, 2)]]) { expect(heldMarkets(none)).toBeNull(); expect(heldOf(none)).toEqual([]) }
+})
+it('the words of a page: what stands still, what goes on, and when it starts again', () => {
+  const at = new Date('2031-12-28T10:00:00Z')
+  expect([heldTitle('Italy', 1), heldSays(1, at)]).toEqual(['eBay Italy is stopped by its month limit', 'Nexus changes nothing there, and you cannot either. The ads go on, and so do the other markets. It starts again by itself on 1 January, or when you raise the limit.'])
+  expect([heldTitle('Italy and Germany', 2), heldSays(2, at)]).toEqual(['eBay Italy and Germany are stopped by their month limits', 'Nexus changes nothing there, and you cannot either. The ads go on, and so do the other markets. They start again by themselves on 1 January, or when you raise the limit.'])
+  expect([heldToo('Italy', 1), heldToo('Italy and Germany', 2)]).toEqual(['Italy waits: its month limit is used up', 'Italy and Germany wait: their month limits are used up'])
 })
 it('the reason of the server in words, and only that reason', () => {
   expect(['spend ceiling breached for EBAY_DE', 'spend ceiling breached for EBAY_IT (€1,012.40 ≥ €1,000.00)', 'spend ceiling breached', 'Stopped with Stop all', null].map(monthSpent)).toEqual(['the money of the month for eBay Germany is used up', 'the money of the month for eBay Italy is used up', 'the money of the month is used up', null, null])

@@ -19,8 +19,8 @@ import { RefreshCw } from 'lucide-react'
 import { StepUp, type Higher } from '../../rules-automation/_rules/StepUp'
 import { ebayWrite, haltNow, startEbay } from './_lib/press'
 import { haltWords } from './_lib/rules'
-import { spentMarkets } from '../../_shared/ebayMonth'
-import { roseWords } from '@nexus/shared/ads-ebay-stop'
+import { heldMarkets, heldOf, heldSays, heldTitle } from '../../_shared/ebayMonth'
+import { CLEARLY_UNDER, limitRose, roseWords } from '@nexus/shared/ads-ebay-stop'
 
 const TABS = [
   { key: 'rules', label: 'Rules' },
@@ -67,18 +67,21 @@ export function EbayAutomationHub() {
     })
   })
 
-  const spent = spentMarkets(state?.ceilings)
+  const held = heldOf(state?.ceilings), names = heldMarkets(state?.ceilings), [raise, setRaise] = useState<{ market: string; n: number } | null>(null), isNew = held.some((c) => c.mtdCents != null && c.capCents != null && limitRose({ mtdCents: c.mtdCents, newCents: c.newCents, capCents: c.capCents }))
   return (
     <AdsPage title="eBay rules" subtitle="A rule asks you, or works alone inside your limits. You see each change, and you can take it back." actions={<Button size="sm" onClick={() => void act(() => postEbayAds('/automation/evaluate', {}), 'The rules looked.')} title="Every rule that is on looks now. One on Auto may change your ads"><RefreshCw size={13} aria-hidden /> Look now</Button>}>
     <div className="h10-rules-page eb-root">
       <SandboxBanner mode={writeMode} />
 
       {state?.state.halted && (
-        <div className="eb-halted"><Banner tone="danger" title="All eBay rules are stopped" action={<Button size="sm" onClick={resume}>Start again…</Button>}>{spent ? `The month limit of ${spent} is used up.${roseWords(state.state.haltReason)} Raise it below first: over the limit, eBay stops again at once.` : haltWords(state.state.haltReason)}</Banner></div>
+        <div className="eb-halted"><Banner tone="danger" title="All eBay rules are stopped" action={<Button size="sm" onClick={resume}>Start again…</Button>}>{haltWords(state.state.haltReason)}</Banner></div>
+      )}
+      {names && (
+        <div className="eb-halted"><Banner tone="warning" title={heldTitle(names, held.length)} action={<Button size="sm" onClick={() => setRaise((r) => ({ market: held[0]!.marketplace, n: (r?.n ?? 0) + 1 }))}>Raise the limit…</Button>}>{heldSays(held.length)}{roseWords(isNew)}{held.some((c) => c.pct < 100) && ` eBay corrected a sum down a little: under ${CLEARLY_UNDER * 100}% of its limit the market starts by itself.`}</Banner></div>
       )}
       {up && <StepUp up={up} onChanged={() => {}} onClose={() => { setUp(null); setBump((b) => b + 1) }} />}
 
-      <PostureBand state={state} busy={busy} act={act} />
+      <PostureBand state={state} busy={busy} act={act} raise={raise} />
 
       {/* The count keeps its own `.h10-cd-new` badge rather than the DS `count` pill: this one
           is an attention marker (blue on blue-50) and `.nds-tab-count` is a neutral grey total. */}

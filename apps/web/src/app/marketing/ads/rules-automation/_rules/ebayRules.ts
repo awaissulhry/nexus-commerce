@@ -7,6 +7,7 @@
  */
 import { ebayMarket as marketOfPlace } from '../../_shared/ebayMarket'
 import { monthSpent } from '@nexus/shared/ads-ebay-stop'
+import { adsMarketName } from '@nexus/shared/ads-places'
 import { MODES, type BidMode, type BidRuleRow, type Hold } from '../bid/rules/bidRulesModel'
 
 export interface EbayCheck { metric: string; windowDays: number; op: string; threshold?: number; benchmark?: string; multiplier?: number }
@@ -18,7 +19,7 @@ export interface EbayRule {
   cooldownHours: number; lastEvaluatedAt: string | null; createdAt?: string
   executions?: Array<{ evaluated: number; matched: number; proposed: number; applied: number; createdAt: string }>
 }
-export interface EbayState { globalMode?: string; halted?: boolean; haltReason?: string | null }
+export interface EbayState { globalMode?: string; halted?: boolean; haltReason?: string | null; /** The markets (IT) that their month limit holds: a rule of only that market stands still. */ held?: readonly string[] }
 
 export const EBAY_ID = 'ebay:'
 /** The page of the eBay rules: there they are changed, tested and deleted. */
@@ -58,9 +59,10 @@ export const setMode = (r: Pick<EbayRule, 'enabled' | 'mode'>): BidMode => (!r.e
 export const ebayModeBody = (m: BidMode): { enabled: boolean; mode?: 'PROPOSE' | 'AUTOPILOT' } => (m === 'OFF' ? { enabled: false } : { enabled: true, mode: m === 'AUTO' ? 'AUTOPILOT' : 'PROPOSE' })
 export const NO_WATCH = 'eBay rules have no Watch: pick Ask me'
 
-function holdOf(s: EbayState | null): { top: BidMode; hold: Hold | null } {
+function holdOf(s: EbayState | null, market: string | null): { top: BidMode; hold: Hold | null } {
   if (!s) return { top: 'AUTO', hold: { kind: 'unread', label: 'eBay switch not read', reason: 'Nexus could not read the eBay switch, so it may do less than what is set.' } }
   if (s.halted) return { top: 'OFF', hold: { kind: 'stopped', label: 'eBay stopped', reason: `The eBay rules are stopped${s.haltReason ? `: ${monthSpent(s.haltReason) ?? s.haltReason}` : ''}.` } }
+  if (market && s.held?.includes(market)) return { top: 'OFF', hold: { kind: 'stopped', label: `${adsMarketName(market)} stopped`, reason: `The month limit of ${adsMarketName(market)} is used up. The rule starts again by itself on the 1st, or when you raise the limit.` } }
   if (s.globalMode === 'OFF') return { top: 'OFF', hold: { kind: 'dial', label: 'eBay: Off', reason: 'The switch of the eBay rules is Off, so no eBay rule runs.' } }
   if (s.globalMode === 'SUGGEST') return { top: 'ASK', hold: { kind: 'dial', label: 'eBay: Ask me', reason: 'The switch of the eBay rules is on Ask me, so every change waits for you.' } }
   return { top: 'AUTO', hold: null }
@@ -70,9 +72,9 @@ export const ebayMarket = (m: string | null | undefined): string | null => (m ? 
 const NO_REFS = { portfolios: [], campaigns: [], adGroups: [] }
 
 export function ebayRow(r: EbayRule, waiting: number, state: EbayState | null): BidRuleRow {
-  const set = setMode(r), { top, hold } = holdOf(state)
+  const set = setMode(r), market = ebayMarket(r.marketplace), { top, hold } = holdOf(state, market)
   const acts = MODES.indexOf(set) > MODES.indexOf(top) ? top : set
-  const market = ebayMarket(r.marketplace), camps = r.scope?.campaignIds?.length ?? 0
+  const camps = r.scope?.campaignIds?.length ?? 0
   return {
     id: `${EBAY_ID}${r.id}`, kind: 'rule', name: r.name, sentence: ebaySays(r), words: null, priority: null, madeAt: r.createdAt ?? null, madeBy: null, autoWay: null, market,
     mode: { set, acts, heldBy: acts !== set || !state ? hold : null, also: [], autoLocked: null },

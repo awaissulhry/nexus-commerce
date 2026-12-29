@@ -7,7 +7,7 @@
  *
  * Pure (`serverWords.vitest.test.ts`). Nothing of it may show a field name, an id or a code in brackets.
  */
-import { ebayMarketStoppedWords, ebayStoppedWords, START_IN_ROOM } from '@nexus/shared/ads-ebay-stop'
+import { ebayLimitStoppedWords, ebayMarketStoppedWords, ebayStoppedWords, START_IN_ROOM } from '@nexus/shared/ads-ebay-stop'
 import { formatMoney } from '../_shell/adsMarkets'
 import { startsLowWords } from './startsLow'
 
@@ -98,7 +98,8 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   // ── what holds Nexus ──
   // Why eBay was stopped is never left out: a person must know it before they start it again.
   // The server says it in these words already; the line below is for the notes of older writes.
-  [/^(?:eBay ads automation (?:is |was )?stopped\b|All ads of eBay .+ are stopped by the switch)/, (m) => m.input!],
+  [/^(?:eBay ads automation (?:is |was )?stopped\b|All ads of eBay .+ are stopped by the switch|eBay .+ stopped itself: its money of the month)/, (m) => m.input!],
+  [/^month limit is used up for EBAY\/(\w+)/, (m) => ebayLimitStoppedWords(m[1]!)],
   [/^ebay ads automation state is halted(?: \((.*)\))?(?: [—-] |$)/i, (m, o) => ebayStoppedWords(m[1], (t) => clean(t, o))],
   [/^kill switch is ON for EBAY\/(\w+)/, (m) => ebayMarketStoppedWords(m[1]!)],
   [/ads automation is stopped|automation_halted/, `All ads automation is stopped. ${START_IN_ROOM}`],

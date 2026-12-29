@@ -11,8 +11,8 @@
  */
 import { claudeApi } from '@/app/settings/ai/claude/claudeApi'
 import { getBackendUrl } from '@/lib/backend-url'
-import { RAISE_FIRST, roseWords } from '@nexus/shared/ads-ebay-stop'
-import { spentMarkets, stillStopped, type MonthOf } from '../_shared/ebayMonth'
+import { monthSpent } from '@nexus/shared/ads-ebay-stop'
+import { heldMarkets, heldOf, heldToo, stillStopped, type MonthOf } from '../_shared/ebayMonth'
 import type { AutomationState } from './frameFacts'
 
 export type SwitchId = 'amazon' | 'ebay' | 'claude'
@@ -45,12 +45,12 @@ export interface SwitchNow {
   words: string
   /** Start lifts this stop. */
   starts: boolean
+  /** Markets of eBay that their month limit holds: Start does not lift that. The window shows the way to the limits. */
+  limit?: true
 }
 
-export interface EbayState { globalMode: string; halted: boolean; haltReason: string | null; haltedBy?: string | null; /** The markets over their month limit, in words. */ over?: string | null }
-/** A stop the eBay month limit made: pressing Start would only spend past the limit until the next check. */
-const ceilingStop = (s: EbayState) => (s.haltedBy ?? '').startsWith('auto:') || /spend ceiling/i.test(s.haltReason ?? '')
-const why = (reason: string | null | undefined) => (reason && reason !== STOP_REASON ? ` It was stopped because: ${reason}.` : '')
+export interface EbayState { globalMode: string; halted: boolean; haltReason: string | null; haltedBy?: string | null; /** What the month limit holds beside the switch: "Italy waits: its month limit is used up". */ held?: string | null }
+const why = (reason: string | null | undefined) => (reason && reason !== STOP_REASON ? ` It was stopped because: ${monthSpent(reason) ?? reason}.` : '')
 
 export function switchesNow(read: { amazon: AutomationState | null; ebay: EbayState | null; claude: { paused: boolean; reason: string | null } | null }): SwitchNow[] {
   const { amazon: a, ebay: e, claude: c } = read
@@ -60,9 +60,7 @@ export function switchesNow(read: { amazon: AutomationState | null; ebay: EbaySt
       : a.halted ? { id: 'amazon', stopped: true, starts: true, words: `${LEVEL[a.autonomy] ?? a.autonomy}, as before the stop.${why(a.haltReason)}` }
         : { id: 'amazon', stopped: false, starts: false, words: `Not stopped. It is on ${LEVEL[a.autonomy] ?? a.autonomy}` },
     !e ? unread('ebay')
-      : e.halted && (e.over || ceilingStop(e)) ? { id: 'ebay', stopped: true, starts: false, words: `Stays stopped: the money of the month${e.over ? ` for eBay ${e.over}` : ''} is used up.${roseWords(e.haltReason)} ${RAISE_FIRST}` }
-        : e.halted ? { id: 'ebay', stopped: true, starts: true, words: `${LEVEL[e.globalMode] ?? e.globalMode}, as before the stop.${why(e.haltReason)}` }
-          : { id: 'ebay', stopped: false, starts: false, words: `Not stopped. It is on ${LEVEL[e.globalMode] ?? e.globalMode}` },
+      : { id: 'ebay', stopped: e.halted, starts: e.halted, words: `${e.halted ? `${LEVEL[e.globalMode] ?? e.globalMode}, as before the stop.${why(e.haltReason)}` : `Not stopped. It is on ${LEVEL[e.globalMode] ?? e.globalMode}${e.held ? '.' : ''}`}${e.held ? ` ${e.held}` : ''}`, ...(e.held ? { limit: true as const } : {}) },
     !c ? unread('claude')
       : c.paused ? { id: 'claude', stopped: true, starts: true, words: `Each kind as before the stop.${why(c.reason)}` }
         : { id: 'claude', stopped: false, starts: false, words: 'Not stopped' },
@@ -85,7 +83,7 @@ const STOP: Readonly<Record<SwitchId, () => Promise<unknown>>> = {
 }
 const START: Readonly<Record<SwitchId, () => Promise<unknown>>> = {
   amazon: () => send('advertising/automation/resume', {}),
-  // Over a month limit the server stops eBay again at once: its answer says so, and then it is not started.
+  // The answer says if eBay runs. A market that its month limit holds still waits, and is no part of this answer.
   ebay: async () => { const why = stillStopped(await send<EbayState | null>('ebay-ads/automation/state', { halted: false })); if (why) throw new Error(why) },
   claude: () => claudeApi.resume(),
 }
@@ -105,7 +103,7 @@ export async function readSwitches(): Promise<SwitchNow[]> {
   const or = <T,>(p: Promise<T>) => p.catch(() => null)
   const [amazon, ebay, claude] = await Promise.all([
     or(send<AutomationState>('advertising/automation/state')),
-    or(send<{ state: EbayState; ceilings?: MonthOf[] }>('ebay-ads/automation/state').then((a) => ({ ...a.state, over: spentMarkets(a.ceilings) }))),
+    or(send<{ state: EbayState; ceilings?: MonthOf[] }>('ebay-ads/automation/state').then((a) => { const names = heldMarkets(a.ceilings); return { ...a.state, held: names && heldToo(names, heldOf(a.ceilings).length) } })),
     or(claudeApi.rules().then((r) => ({ paused: r.autonomy.paused, reason: r.autonomy.reason ?? null }))),
   ])
   return switchesNow({ amazon, ebay, claude })

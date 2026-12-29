@@ -1,21 +1,28 @@
 /**
- * The month limit of eBay. Over it, the server stops eBay again at once when somebody starts it: so a page says before the press
- * which market is over, and after the press it reads in the answer if eBay runs.
+ * The month limit of eBay. It holds only its own market: Nexus changes nothing there, and a person neither, and the ads go on. It starts
+ * again by itself on the 1st, or when the limit is raised. "Start" of all eBay does not lift it, so the pages say it beside that switch.
  */
-import { monthSpent, RAISE_FIRST } from '@nexus/shared/ads-ebay-stop'
+import { monthSpent, nextFirst, RAISE_FIRST } from '@nexus/shared/ads-ebay-stop'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import { euro } from '../_parts/money/format'
 import { listWords } from '../_where/whereModel'
 import { ebayMarket } from './ebayMarket'
 
 /** Who may not see costs gets no cents, only how full the month is. */
-export interface MonthOf { marketplace: string; mtdCents?: number; /** Fees of it that Nexus did not count before. */ newCents?: number; capCents?: number; pct?: number }
+export interface MonthOf { marketplace: string; mtdCents?: number; /** Fees of it that Nexus did not count before. */ newCents?: number; capCents?: number; pct?: number; /** The limit holds this market now, and since when. */ halted?: boolean; since?: string | null }
 const isSpent = (c: MonthOf) => (c.mtdCents != null && c.capCents != null ? c.capCents > 0 && c.mtdCents >= c.capCents : (c.pct ?? 0) >= 100)
-/** "Italy and Germany": the markets at or over their limit. Null: none. */
-export function spentMarkets(ceilings: readonly MonthOf[] | null | undefined): string | null {
-  const over = (ceilings ?? []).filter(isSpent).map((c) => adsMarketName(ebayMarket(c.marketplace)))
-  return over.length ? listWords(over) : null
+/** The markets that stand still by their month limit now. The server says it; from an older answer: the ones at or over their limit. */
+export const heldOf = <T extends MonthOf>(ceilings: readonly T[] | null | undefined): T[] => (ceilings ?? []).filter((c) => c.halted ?? isSpent(c))
+/** "Italy and Germany". Null: none. */
+export function heldMarkets(ceilings: readonly MonthOf[] | null | undefined): string | null {
+  const names = heldOf(ceilings).map((c) => adsMarketName(ebayMarket(c.marketplace)))
+  return names.length ? listWords(names) : null
 }
+/** The words of a page about them: `n` markets, called `names`. */
+export const heldTitle = (names: string, n: number): string => `eBay ${names} ${n === 1 ? 'is stopped by its month limit' : 'are stopped by their month limits'}`
+export const heldSays = (n: number, now: Date = new Date()): string => `Nexus changes nothing there, and you cannot either. The ads go on, and so do the other markets. ${n === 1 ? 'It starts' : 'They start'} again by ${n === 1 ? 'itself' : 'themselves'} on ${nextFirst(now)}, or when you raise the limit.`
+/** Behind the words of another switch: "Italy waits: its month limit is used up". */
+export const heldToo = (names: string, n: number): string => `${names} ${n === 1 ? 'waits: its month limit is' : 'wait: their month limits are'} used up`
 /** Why the sum of this month is higher than it was: one sentence with the markets it is about, or null. `currencyOf`: the money of a market. */
 export function newInMonth(ceilings: readonly MonthOf[] | null | undefined, currencyOf: (marketplace: string) => string): string | null {
   const more = (ceilings ?? []).filter((c) => (c.newCents ?? 0) > 0).map((c) => `${euro(c.newCents!, currencyOf(c.marketplace))} in ${adsMarketName(ebayMarket(c.marketplace))}`)

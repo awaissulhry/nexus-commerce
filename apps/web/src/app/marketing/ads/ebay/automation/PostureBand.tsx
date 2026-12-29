@@ -8,7 +8,7 @@
 import Link from '@/lib/workspaces/Link'
 import { Listbox } from '@/design-system/components'
 import { Button, Input, Pill } from '@/design-system/primitives'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import { postEbayAds } from '../_lib'
 import { AdsLink } from '../../_frame'
@@ -23,7 +23,7 @@ import { ebayWrite, pressSwitch } from './_lib/press'
 
 export interface StatePayload {
   state: { globalMode: string; halted: boolean; haltReason: string | null }
-  ceilings: Array<{ marketplace: string; mtdCents?: number; newCents?: number; capCents?: number; pct: number }>
+  ceilings: Array<{ marketplace: string; mtdCents?: number; newCents?: number; capCents?: number; pct: number; halted?: boolean; since?: string | null }>
 }
 
 const MODE_HELP: Record<string, string> = {
@@ -34,12 +34,16 @@ const MODE_HELP: Record<string, string> = {
 
 const WORD: Record<string, string> = { OFF: 'Off', SUGGEST: 'Ask me', AUTO: 'Auto' }
 const SITES = ['EBAY_IT', 'EBAY_DE', 'EBAY_FR', 'EBAY_ES', 'EBAY_GB']
-export function PostureBand({ state, busy, act }: {
+export function PostureBand({ state, busy, act, raise }: {
   state: StatePayload | null
+  /** "Raise the limit" was pressed for this market: its box is picked and waits for a number. */
+  raise?: { market: string; n: number } | null
   busy: boolean
   act: (fn: () => Promise<unknown>, done?: string) => Promise<void>
 }) {
   const [site, pickSite] = useState('EBAY_IT'), [typed, setTyped] = useState<string | null>(null), setSite = (m: string) => { pickSite(m); setTyped(null) }
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (!raise) return; pickSite(raise.market); setTyped(null); box.current?.focus(); box.current?.select() }, [raise])
   const cap = (m: string) => { const c = state?.ceilings.find((x) => x.marketplace === m)?.capCents; return c == null ? '' : String(Math.round(c / 100)) }
   // Down goes at once. Up lets rules do more on all of eBay: that is looked at and ticked first.
   const [up, setUp] = useState<Higher | null>(null)
@@ -72,17 +76,17 @@ export function PostureBand({ state, busy, act }: {
         <h4>Money of this month</h4>
         <div className="eb-posture-ceil">
           {state?.ceilings.map((cl) => { const m = ebayMarket(cl.marketplace), cur = ruleCurrency(cl.marketplace); return (
-            <Pill key={cl.marketplace} tone={pillTone(cl.pct >= 80 ? 'warn' : 'arch')} title="Ad fees of this month, and your limit">
-              {adsMarketName(m)}: {money(cl.mtdCents, cur)} of {money(cl.capCents, cur)}, {cl.pct}%
+            <Pill key={cl.marketplace} tone={pillTone(cl.pct >= 80 || cl.halted ? 'warn' : 'arch')} title="Ad fees of this month, and your limit">
+              {adsMarketName(m)}: {money(cl.mtdCents, cur)} of {money(cl.capCents, cur)}, {cl.pct}%{cl.halted ? ', stopped' : ''}
             </Pill>
           ) })}
           {state && !state.ceilings.length && <span className="eb-posture-hint">No market has a limit.</span>}
           <Listbox size="sm" width={150} ariaLabel="Market of the limit" value={site} onChange={setSite} options={SITES.map((m) => ({ value: m, label: adsMarketName(ebayMarket(m)) }))} />
-          <Input size="sm" style={{ width: 76 }} prefix={currencySymbol(ruleCurrency(site))} type="number" min={10} value={typed ?? cap(site)} onChange={(e) => setTyped(e.target.value)} aria-label={`Limit of a month, ${adsMarketName(ebayMarket(site))}`} />
+          <Input ref={box} size="sm" style={{ width: 76 }} prefix={currencySymbol(ruleCurrency(site))} type="number" min={10} value={typed ?? cap(site)} onChange={(e) => setTyped(e.target.value)} aria-label={`Limit of a month, ${adsMarketName(ebayMarket(site))}`} />
           <Button size="sm" disabled={busy || !(Number(typed ?? cap(site)) >= 10)} onClick={() => void act(async () => { await postEbayAds('/automation/ceilings', { marketplace: site, monthlyCapCents: Math.round(Number(typed ?? cap(site)) * 100) }); setTyped(null) }, 'The limit is saved.')}>Save</Button>
         </div>
         {rose && <p className="eb-posture-hint">{rose}</p>}
-        <p className="eb-posture-hint">At 100% all eBay rules stop. Your ads go on. All limits of all shops: <AdsLink className="ads-link" href="/marketing/ads/budget-manager">Budget Manager</AdsLink></p>
+        <p className="eb-posture-hint">At 100% Nexus stops in that market, until the 1st or a higher limit. The other markets and all ads go on. All limits of all shops: <AdsLink className="ads-link" href="/marketing/ads/budget-manager">Budget Manager</AdsLink></p>
       </section>
 
       <section className="eb-posture-seg" aria-label="Stop everything">

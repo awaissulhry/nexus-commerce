@@ -28,8 +28,8 @@ export function StopWindow({ mode, onClose, onDone }: { mode: 'stop' | 'start'; 
   }, [mode])
 
   const starting = (now ?? []).filter((s) => s.starts).map((s) => s.id)
-  /** eBay over its month limit: it starts on its own page. */
-  const blocked = (now ?? []).filter((s) => s.id === 'ebay' && s.stopped && !s.starts).map((s) => s.id)
+  /** A market of eBay over its month limit: that is raised on its own page. */
+  const limited = (now ?? []).filter((s) => s.limit).map((s) => s.id)
   const running = (now ?? []).filter((s) => s.stopped === false).map((s) => s.id)
   const run = async (what: 'stop' | 'start', ids: readonly SwitchId[]) => {
     if (busy) return
@@ -80,7 +80,7 @@ export function StopWindow({ mode, onClose, onDone }: { mode: 'stop' | 'start'; 
       <div className={styles.window}>
         {trouble}
         <SummaryTable label="What starts" density="roomy" columns={['Starts', 'How']} widths={WIDTHS} align={ALIGN} rows={rows([
-          ...(now ?? SWITCHES.map((id) => ({ id, words: 'Reading…' }))).map((s) => [SWITCH_NAME[s.id], blocked.includes(s.id) ? <span key="w">{s.words}. <AdsLink className="ads-link" href="/marketing/ads/ebay/automation" onClick={onClose}>Open the eBay rules</AdsLink></span> : s.words] as const),
+          ...(now ?? SWITCHES.map((id) => ({ id, words: 'Reading…' }))).map((s) => [SWITCH_NAME[s.id], limited.includes(s.id) ? <span key="w">{s.words}. <AdsLink className="ads-link" href="/marketing/ads/ebay/automation" onClick={onClose}>Raise the limit</AdsLink></span> : s.words] as const),
           ...(starting.includes('amazon') ? [['Hourly plans', 'Set the level of this hour. Low bids go back to the old bid'] as const] : []),
           ['Questions that wait', 'Still wait for you'] as const,
           ...(starting.includes('ebay') ? [['Your own changes on eBay', 'Work again'] as const] : []),
