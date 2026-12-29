@@ -26,7 +26,6 @@ export async function takeFilesOut(tools: Pick<CommandTools, 'tx' | 'now' | 'aud
       id: { in: row.attachmentFileIds },
       recordType: message.thread.recordType,
       recordId: message.thread.recordId,
-      createdById: message.broughtById,
       // Written in the very command that wrote the message (it has one clock): any other file came some other way.
       createdAt: row.createdAt,
       status: 'AVAILABLE',
@@ -36,7 +35,6 @@ export async function takeFilesOut(tools: Pick<CommandTools, 'tx' | 'now' | 'aud
       category: null,
       documentTypeCode: null,
       seriesId: null,
-      priced: false,
     },
     select: { id: true, companyId: true, version: true, recordType: true, recordId: true },
     orderBy: { id: 'asc' },
