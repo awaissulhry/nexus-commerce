@@ -250,12 +250,12 @@ button.fw-cp-headb:focus-visible,
   min-inline-size: 0;
 }
 
-/* Which chat this is, is read whole: a long name goes on below, and the head grows. */
 .fw-cp-htitle,
 .fw-cp-hsub {
   display: block;
-  overflow-wrap: anywhere;
-  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   unicode-bidi: plaintext;
 }
 
@@ -631,8 +631,3 @@ button.fw-cp-headb:focus-visible,
 }
 
 .fw-cp-head.is-chat { container-type: inline-size; }
-/* A narrow head (a small phone): the picture gives its room to the chat's name, and the buttons stand closer. */
-@container (max-width: 359px) {
-  .fw-cp-hpic { display: none; }
-  .fw-cp-head.is-chat > .nds-btn { margin-inline: -3px; }
-}

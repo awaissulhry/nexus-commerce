@@ -187,6 +187,12 @@ export const productsNotSaid = (count: number, company: string | null): Readonly
   it: `${plural(count, 'prodotto', 'prodotti')} senza risposta sulla protezione${company ? ` (${company})` : ''}`,
 })
 
+/** Products somebody said "no" about without a reason, though they can protect. */
+export const productsSaidNo = (count: number, company: string | null): Readonly<Record<DigestLocale, string>> => ({
+  en: `${plural(count, 'product', 'products')} said not to protect, without a reason${company ? ` (${company})` : ''}`,
+  it: `${plural(count, 'prodotto detto non protettivo', 'prodotti detti non protettivi')}, senza motivo${company ? ` (${company})` : ''}`,
+})
+
 /** The records a section names: "SO-0012, SO-0015 and 3 more". */
 function itemsText(content: DigestSectionContent, locale: DigestLocale, detail: (item: DigestItem) => string): string {
   if (content.items.length === 0) return ''

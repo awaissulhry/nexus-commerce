@@ -52,7 +52,18 @@
     "text": "Solo mentre sei al lavoro. Smette quando esci e quando finisce il turno.",
     "off": "Disattiva"
   },
-  "notCalled": "Le chiamate di aiuto non vanno a te, quindi questo telefono non suona.",
+  "own": {
+    "ask": "Se chiami aiuto e non arriva nessuno, questo telefono può suonare.",
+    "yes": "Sì, suona",
+    "title": "Fai suonare questo telefono quando hai chiamato aiuto e non arriva nessuno",
+    "isOn": {
+      "title": "Questo telefono suona quando hai chiamato aiuto e non arriva nessuno"
+    },
+    "cannot": {
+      "text": "Apri la pagina in Chrome su un telefono Android, o dalla schermata Home su un iPhone. Fino ad allora tieni aperta la pagina quando chiami aiuto: ti dice se non arriva nessuno."
+    },
+    "notReady": "Gli allarmi sui telefoni che dormono non sono ancora attivi. Tieni aperta la pagina quando chiami aiuto: ti dice se non arriva nessuno."
+  },
   "tile": {
     "label": "Suona per aiuto",
     "on": "Attivo",

@@ -79,18 +79,26 @@ export async function readCutoffs(db: Reader, tenantId: string, companyId: strin
  */
 export async function readCuts(db: Reader, lineIds: readonly string[]): Promise<Map<string, CutStart>> {
   const found = new Map<string, CutStart>()
+  const zone = await zoneOfLines(db, lineIds) // the day of a cut is the day at the company of the order
+  for (const { lineId, at, leather } of await everyCut(db, lineIds)) {
+    const day = businessDate(at, zone)
+    const known = found.get(lineId)
+    if (!known || day < known.day || (day === known.day && leather && !known.leather)) found.set(lineId, { day, leather })
+  }
+  return found
+}
+
+/** Each of those cuts, with its time. */
+export async function everyCut(db: Reader, lineIds: readonly string[]): Promise<{ readonly lineId: string; readonly at: Date; readonly leather: boolean }[]> {
+  const found: { lineId: string; at: Date; leather: boolean }[] = []
   if (lineIds.length === 0) return found
   const cells = await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: [...lineIds] }, workOrder: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } }, select: { id: true, salesOrderLineId: true } })
   if (cells.length === 0) return found
   const lineOf = new Map(cells.map((cell) => [cell.id, cell.salesOrderLineId]))
   const cellIds = cells.map((cell) => cell.id)
-  const zone = await zoneOfLines(db, lineIds)
   const note = (cellId: string, at: Date, leather: boolean) => {
     const lineId = lineOf.get(cellId)
-    if (!lineId) return
-    const day = businessDate(at, zone)
-    const known = found.get(lineId)
-    if (!known || day < known.day || (day === known.day && leather && !known.leather)) found.set(lineId, { day, leather })
+    if (lineId) found.push({ lineId, at, leather })
   }
   const pieces = await db.cutLogPiece.findMany({ where: { workOrderSizeId: { in: cellIds }, pieces: { gt: 0 }, cutLog: { reversalOfId: null, reversals: { none: {} } } }, select: { workOrderSizeId: true, serverTime: true } })
   for (const piece of pieces) note(piece.workOrderSizeId, piece.serverTime, true)

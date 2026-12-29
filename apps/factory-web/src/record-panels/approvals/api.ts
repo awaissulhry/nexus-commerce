@@ -38,12 +38,14 @@ export const officeRequestSchema = z.object({
     })
     .nullable(),
   /** The office took the answer back (absent: an older answer of the API). */
-  reversed: z.object({ at: z.string() }).nullable().optional(),
+  reversed: z.object({ at: z.string(), byName: z.string().nullable().optional(), reason: z.string().optional() }).nullable().optional(),
   withdrawn: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   askedBy: z.string().nullable(),
   createdAt: z.string(),
   /** The order has another picture since the question went (absent: an older answer of the API). */
   pictureBefore: z.boolean().optional(),
+  /** Of an order with several designs: the products this question is the last word about; none: a newer one took its place; null: it is about all (absent: an older answer of the API). */
+  products: z.array(z.object({ line: z.number(), name: z.string() })).nullable().optional(),
   files: z.array(z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number() })),
   links: z.array(z.object({ id: z.string(), email: z.string().nullable(), expiresAt: z.string(), used: z.boolean(), revoked: z.boolean(), lastUsedAt: z.string().nullable() })),
   /** `takeFilesBack`: it is over and the customer still opens its files (absent: an older answer of the API). */

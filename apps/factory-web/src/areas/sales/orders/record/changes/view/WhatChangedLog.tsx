@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { SegmentedControl } from '@nexus/ui/primitives'
 import type { ReadOrderLog } from '../../../../../../lib/change-log/api'
+import type { LogRow } from '../../../../../../lib/change-log/model'
 import { useChangeLog } from '../../../../../../lib/change-log/use-change-log'
 import { ChangeLog } from '../../../../../../lib/change-log/view/ChangeLog'
 import { useDepartments } from '../../../../../../lib/department/use-departments'
@@ -15,7 +16,7 @@ import { LOG_CHIPS, logChipCounts, rowsOfChip, type LogChip } from '../log-chips
  * Asks · Lines · Dates · Design · Status over the rows read, then the base's ChangeLog view (its "Load more", its icons). The log holds
  * no amount at all (its values are words, days, counts, states): a money step is a row in words for every reader. Draws its port.
  */
-export function WhatChangedLog({ read, again }: { readonly read: ReadOrderLog; /** gh-s1-reread (B4): a new value reads the log again. */ readonly again?: string | undefined }) {
+export function WhatChangedLog({ read, again, doorOf }: { readonly read: ReadOrderLog; /** gh-s1-reread (B4): a new value reads the log again. */ readonly again?: string | undefined; readonly doorOf?: ((row: LogRow) => string | null) | undefined }) {
   const f = useFlowWords()
   const { state, onMore, onRetry } = useChangeLog(read, again)
   const { departments } = useDepartments(null)
@@ -29,7 +30,7 @@ export function WhatChangedLog({ read, again }: { readonly read: ReadOrderLog; /
           <SegmentedControl size="sm" ariaLabel={f('log.chipsLabel')} value={chip} onChange={(value) => setChip(value as LogChip)} options={LOG_CHIPS.map((value) => ({ value, label: `${f(`log.chips.${value}`)} ${counts[value]}` }))} wrap />
         </div>
       ) : null}
-      {state.rows.length > 0 && rows.length === 0 ? <p className="fw-pt-quiet">{f('log.emptyChip')}</p> : <ChangeLog model={{ rows, status: state.status, more: state.more, departments, picture: null }} actions={{ onMore, onRetry }} />}
+      {state.rows.length > 0 && rows.length === 0 ? <p className="fw-pt-quiet">{f('log.emptyChip')}</p> : <ChangeLog model={{ rows, status: state.status, more: state.more, departments, picture: null, doorOf }} actions={{ onMore, onRetry }} />}
     </>
   )
 }

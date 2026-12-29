@@ -30,6 +30,7 @@ import { createTranslator, messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { requestLocale } from '../lib/i18n/server'
 import { PdfProvider } from '../lib/pdf/PdfProvider'
+import { SmallTables } from '../lib/small-tables/SmallTables'
 import { WholeText } from '../lib/whole-text/WholeText'
 import { THEME_COOKIE, THEME_SCRIPT, themeModeOf } from '../lib/theme/theme'
 
@@ -73,6 +74,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </I18nProvider>
         {/* A text that ends in dots is read whole when the mouse rests on it, on every page. */}
         <WholeText />
+        {/* A small table shows its words whole: beside each other when they fit its box, else as cards. */}
+        <SmallTables />
         <WordsLine />
         <NewVersion version={floorAppVersion()} />
       </body>

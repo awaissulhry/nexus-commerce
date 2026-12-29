@@ -10,10 +10,9 @@ import { WRITE_OFF_REFUSAL_WORDS } from '@nexus/factory-domain/payments/write-of
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeContextOf, partyRef, type PartyRef, type Reader } from '../store'
-import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { asksTogether, lineBeside } from '@nexus/factory-domain/payables/to-pay/rules'
-import { openCreditsOf, transferOf } from '../../payables/pay-with'
 import { invoicesOfMatch } from '../../payables/to-pay/bank-says'
+import { askedOf } from '../../payables/to-pay/claims'
 
 /**
  * The bank's reads (B-W2b-393; factory-db bank.prisma BankAccount, BankStatement, BankLine, BankMatch): who may see a
@@ -111,14 +110,14 @@ export async function matchContext(db: Reader, matches: readonly MatchRow[], ope
   const invoices = invoiceIds.length === 0 ? [] : await db.invoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, number: true, docType: true } })
   const requests = requestIds.length === 0 ? [] : await db.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, order: { select: { number: true } } } })
   const payments = paymentIds.length === 0 ? [] : await db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, externalRef: true, receivedOn: true, status: true } })
-  const suppliers = supplierIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { id: { in: supplierIds } }, select: { id: true, number: true, status: true, grossTotal: true, withholdingAmount: true } })
-  const credits = await openCreditsOf(db, supplierIds)
+  const suppliers = supplierIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { id: { in: supplierIds } }, select: { id: true, number: true, companyId: true, partyId: true, status: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
+  const asks = await askedOf(db, suppliers)
   return {
     parties: new Map(parties.map((row) => [row.id, partyRef(row)])),
     invoices: new Map(invoices.map((row) => [row.id, { number: row.number, docType: row.docType }])),
     requests: new Map(requests.map((row) => [row.id, { orderNumber: row.order?.number ?? null }])),
     payments: new Map(payments.map((row) => [row.id, { externalRef: row.externalRef, receivedOn: row.receivedOn, status: row.status }])),
-    supplierInvoices: new Map(suppliers.map((row) => [row.id, { number: row.number, status: row.status, transfer: transferOf(row, credits.get(row.id) ?? []), whole: payableOf(row) }])),
+    supplierInvoices: new Map(suppliers.map((row) => [row.id, { number: row.number, status: row.status, ...asks.get(row.id)! }])),
     open: new Map(open.map((item) => [item.id, item])),
     tolerance,
   }

@@ -20,6 +20,8 @@ export interface SayRow {
   readonly nameI18n?: unknown
   readonly ppeCategory: PpeCategory
   readonly protectionSaid: boolean
+  /** "No" was said without a reason, and it can protect (./protection `sureOfNo`): it is answered once more. */
+  readonly unsureNo?: boolean
   /** Not archived. */
   readonly open: boolean
   /** This person may edit it. */
@@ -46,7 +48,7 @@ export interface SayPlan<Row extends SayRow> {
 export function sayPlan<Row extends SayRow>(rows: readonly Row[], protects: boolean): SayPlan<Row> {
   const declares = (row: Row): boolean => !protects && (row.outThere || knownOf(row) !== 'HARMLESS')
   const because = (row: Row): SayLeft | null =>
-    row.protectionSaid ? 'SAID' : !row.open ? 'ARCHIVED' : !row.mayEdit ? 'EDIT' : declares(row) && !row.mayDeclare ? 'DECLARATIONS' : null
+    row.protectionSaid && row.unsureNo !== true ? 'SAID' : !row.open ? 'ARCHIVED' : !row.mayEdit ? 'EDIT' : declares(row) && !row.mayDeclare ? 'DECLARATIONS' : null
   const left = rows.flatMap((row) => {
     const why = because(row)
     return why ? [{ row, because: why }] : []
@@ -67,6 +69,13 @@ export function sayPlan<Row extends SayRow>(rows: readonly Row[], protects: bool
   // Nothing of it goes on, and only for want of the right for the declarations: said as that stop, not as an answer that did nothing.
   return { say, left, check: say.length === 0 && held.length > 0 ? check(held, false) : asked.length > 0 ? check(asked, true) : null }
 }
+
+/**
+ * "Undo" of an answer to a "no" that was said before without a reason. A second "no": the first one stands again, without its reason. A "yes": never
+ * back to "not protective" by an undo, so the question is open.
+ */
+export const beforeAgain = (now: PpeCategory): { readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean } =>
+  now === 'NOT_PPE' ? { ppeCategory: 'NOT_PPE', protectionSaid: true } : { ppeCategory: 'CATEGORY_II', protectionSaid: false }
 
 /** "Undo": the answer goes, the question is open again, as it was. A "yes" to a product already in work does not go back to "not protective": that is said, with a reason. */
 export const maySayBack = (now: { readonly ppeCategory: PpeCategory; readonly ppeStandard: string | null; readonly ppeClass: string | null }, before: PpeCategory): boolean =>

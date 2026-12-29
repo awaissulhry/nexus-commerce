@@ -88,20 +88,25 @@ const payMany = async (ids: string[], over: Json = {}) => (await ok('franco', 'P
 const back = async (id: string) => (await ok('franco', 'POST', '/payables/invoices/take-back', { items: [{ id, version: await version(id) }], reason: 'Made-up: it was not paid' })).results[0] as Json
 
 /**
- * `first` begins first and waits for its turn: the row of this invoice is held, as a press holds it; `then` begins later and is through before it. So the press that came
- * first has the earlier time and is the last one to be written.
+ * Two presses at once, in this order: the row of the invoice is held until both stand and wait for it, as every press on it or on its credit note does.
+ * So nobody overtakes: the one that came first is through first.
  */
-async function overtaken<T>(heldId: string, first: () => Promise<T>, then: () => Promise<unknown>): Promise<T> {
+async function oneAfterTheOther<A, B>(heldId: string, first: () => Promise<A>, second: () => Promise<B>): Promise<[A, B]> {
+  const waiting = async (count: number) => {
+    for (let look = 0; look < 200 && (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n < count; look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+  }
   await admin('BEGIN')
-  await admin('SELECT id FROM "SupplierInvoice" WHERE id = $1 FOR NO KEY UPDATE', [heldId])
-  const early = first()
-  for (let look = 0; look < 200 && (await admin<{ n: number }>('SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted'))[0]!.n === 0; look += 1) await new Promise((resolve) => setTimeout(resolve, 10))
+  let both: [Promise<A>, Promise<B>]
   try {
-    await then()
+    await admin('SELECT id FROM "SupplierInvoice" WHERE id = $1 FOR UPDATE', [heldId])
+    const early = first()
+    await waiting(1)
+    both = [early, second()]
+    await waiting(2)
   } finally {
     await admin('COMMIT')
   }
-  return early
+  return Promise.all(both)
 }
 
 describe('a supplier’s credit note', () => {
@@ -189,25 +194,33 @@ describe('a supplier’s credit note', () => {
   })
 })
 
-describe('two presses that cross: the one that began first is written last', () => {
+describe('two presses that cross', () => {
   // An open credit note of a test before stops every payment of this supplier.
   beforeEach(async () => free('SupplierInvoice', `UPDATE "SupplierInvoice" SET status = 'VOIDED', "voidedAt" = now(), "voidReason" = 'Made up' WHERE kind = 'CREDIT_NOTE' AND status <> 'PAID'`, []))
 
-  it('the credit note was said settled alone and taken back while the payment of its invoice waited: it went off in that payment', async () => {
+  it('the payment of the invoice came first: its credit note went off in it, and "the money came back" is told so', async () => {
     const invoice = await copy('T-0530', 'INVOICE', BILL)
     const note = await copy('T-NC-0530', 'CREDIT_NOTE', CREDIT, { creditOfId: invoice })
-    await overtaken(
-      invoice,
-      () => payOne(invoice, { bankOther: true, paymentRef: 'T-CRO-530' }),
-      async () => {
-        await payOne(note, { moneyBack: true, paymentRef: 'T-IN-530' })
-        expect(await back(note)).toMatchObject({ takenBack: true })
-      },
-    )
+    const [bill, mine] = [await version(invoice), await version(note)]
+    const press = (id: string, at: number, over: Json) => app.inject({ method: 'POST', url: `/payables/invoices/${id}/pay`, headers: { 'x-test-session': 'franco', 'idempotency-key': `cross-${newId()}` }, payload: { version: at, paidOn: TODAY, paymentRef: 'T-CRO-530', ...over } })
+    const [paid, alone] = await oneAfterTheOther(invoice, () => press(invoice, bill, { bankOther: true }), () => press(note, mine, { moneyBack: true, paymentRef: 'T-IN-530' }))
+    expect(paid.statusCode, paid.body).toBe(200)
+    expect([alone.statusCode >= 400, alone.statusCode < 500], alone.body).toEqual([true, true])
     expect(await read(invoice)).toMatchObject({ status: 'PAID', transfer: BILL - CREDIT, credits: [{ wentWith: true }] })
     expect(await read(note)).toMatchObject({ settled: 'WITH_INVOICE' })
     expect(await back(invoice)).toMatchObject({ takenBack: true })
     expect((await stands(note)).status).toBe('APPROVED')
+  })
+
+  it('"the money came back" came first: it stands alone, and the invoice is paid whole', async () => {
+    const invoice = await copy('T-0531', 'INVOICE', BILL)
+    const note = await copy('T-NC-0531', 'CREDIT_NOTE', CREDIT, { creditOfId: invoice })
+    const [bill, mine] = [await version(invoice), await version(note)]
+    const press = (id: string, at: number, over: Json) => app.inject({ method: 'POST', url: `/payables/invoices/${id}/pay`, headers: { 'x-test-session': 'franco', 'idempotency-key': `cross-${newId()}` }, payload: { version: at, paidOn: TODAY, paymentRef: 'T-CRO-531', ...over } })
+    const [alone, paid] = await oneAfterTheOther(invoice, () => press(note, mine, { moneyBack: true, paymentRef: 'T-IN-531' }), () => press(invoice, bill, { bankOther: true }))
+    expect([alone.statusCode, paid.statusCode], paid.body).toEqual([200, 200])
+    expect(await read(invoice)).toMatchObject({ status: 'PAID', transfer: BILL })
+    expect(await read(note)).toMatchObject({ settled: 'ALONE' })
   })
 
   it('"the money came back" and "paid" at the same moment, twenty times: the credit note counts once, in one of the two', async () => {

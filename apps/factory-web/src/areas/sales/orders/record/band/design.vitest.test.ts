@@ -7,7 +7,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../flow-words'
 import { SendDesignDoor } from '../view/overview/FlowParts'
-import { bandTagsOf, designApprovedOf, designAskOpen, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE } from './model'
+import { bandTagsOf, designAnswersOf, designApprovedOf, designAskOpen, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE } from './model'
 
 /**
  * owb-of7 step 2 — "Send the design for approval" on the order (Overview's Where it is now + Changes › Customer's agreement): ONE
@@ -89,6 +89,29 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(read('../view/OrderRecordView.tsx')).toContain('design: model.flow?.design.state ?? null')
     expect(designDueOf('2026-11-28')).toBe('2026-12-05T12:00:00.000Z')
   })
+  it('their yes can be taken back, and that undone, while nothing newer took its place; a proof, a no or a newer question: nothing to take back', () => {
+    const yes = { id: 'a-1', version: 3, kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-12-01T09:00:00Z', answer: { at: '2026-12-01T10:00:00Z', typedName: 'Made-up Buyer', via: 'PORTAL' }, reversed: null }
+    const said = { requestId: 'a-1', version: 3, name: 'Made-up Buyer', at: '2026-12-01T10:00:00Z', ours: false, products: null, back: null }
+    expect(designAnswersOf([yes])).toEqual([said])
+    expect(designAnswersOf([{ ...yes, reversed: { at: '2026-12-02T09:00:00Z', byName: 'Made-up Person', reason: 'Made up' } }])).toEqual([{ ...said, back: { at: '2026-12-02T09:00:00Z', name: 'Made-up Person', reason: 'Made up' } }])
+    // An older answer of the API names nobody and no reason.
+    expect(designAnswersOf([{ ...yes, reversed: { at: '2026-12-02T09:00:00Z' } }])[0]?.back).toEqual({ at: '2026-12-02T09:00:00Z', name: null, reason: '' })
+    for (const other of [{ kind: 'PROOF' }, { status: 'OPEN' }, { status: 'REFUSED' }, { status: 'APPROVED_WITH_CHANGES' }]) expect(designAnswersOf([{ ...yes, ...other }]), JSON.stringify(other)).toEqual([])
+    expect(designAnswersOf([yes, { ...yes, id: 'a-2', status: 'OPEN', createdAt: '2026-12-03T09:00:00Z' }])).toEqual([])
+    expect(designAnswersOf(null)).toEqual([])
+  })
+
+  it('a drawing for each product: each keeps its own yes, and one that was taken back leaves the design not approved whole', () => {
+    const yes = (id: string, day: number, products: { line: number; name: string }[] | null, over = {}) => ({ id, version: 1, kind: 'ARTWORK', status: 'APPROVED', createdAt: `2026-12-0${day}T09:00:00Z`, answer: { at: `2026-12-0${day}T10:00:00Z`, typedName: 'Made-up Buyer', via: 'PORTAL' }, reversed: null, products, ...over })
+    const [suit, jacket] = [[{ line: 10, name: 'Race suit' }], [{ line: 20, name: 'Jacket' }]]
+    const both = [yes('old', 1, []), yes('suit', 2, suit), yes('jacket', 3, jacket)]
+    expect(designAnswersOf(both).map(({ requestId, products }) => [requestId, products])).toEqual([['jacket', jacket], ['suit', suit]])
+    expect(designStateOf(both)).toBe('APPROVED')
+    expect(designStateOf([both[0]!, yes('suit', 2, suit, { reversed: { at: '2026-12-04T09:00:00Z' } }), both[2]!])).toBe('BACK')
+    // The last one was about another product and was withdrawn: the yes before it stands all the same.
+    expect(designAnswersOf([yes('suit', 2, null), yes('gone', 3, null, { status: 'WITHDRAWN' })]).map(({ requestId }) => requestId)).toEqual(['suit'])
+  })
+
   it('an answer that the office took back is no yes: the page says so, asks again, and shows no "approved by"', () => {
     const back = { kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-11-01T00:00:00Z', answer: { at: '2026-11-02T00:00:00Z', typedName: 'Made-up Buyer' }, reversed: { at: '2026-11-03T00:00:00Z' } }
     expect([designStateOf([back]), designApprovedOf([back]), designAskOpen([back])]).toEqual(['BACK', null, false])

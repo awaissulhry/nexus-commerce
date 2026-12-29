@@ -173,7 +173,7 @@ function MilestonesContainer() {
       setDialog({ ...dialog, busy: false, problem: refusalOf(error) })
       void load()
     }
-  }, [api, dialog, world, today, load])
+  }, [api, dialog, world, orders, today, load])
 
   const start = useCallback(async () => {
     if (dialog?.kind !== 'startBefore' || dialog.busy) return

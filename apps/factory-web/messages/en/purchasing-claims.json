@@ -598,7 +598,8 @@
       "company": "The company’s legal details are not complete for a DDT: fill them in Admin › Companies & sites."
     },
     "results": "Lots found",
-    "search": "Search a lot in stock (code, supplier lot, material)",
+    "search": "Search a lot in stock or a material",
+    "searchAll": "Search a lot in stock (code, supplier lot, material)",
     "searchHint": "Type at least two characters.",
     "subtitle": "The claim is made and sent, the goods leave the stock and the return DDT is issued, in one step.",
     "tannery": "tannery no. {code}",

@@ -11,6 +11,7 @@ import { DEFECT_CLASSES, NCR_SOURCES, QUALITY_STAGES, UOMS, type Person, type Si
 import { containmentSpan, recordLabel, titleWords, type NcrCan } from '../../model'
 import { NoticeLine, StagePill, useNcrWords } from '../../parts'
 import type { ListDialog, NcrListActions, NewNcrDraft } from '../view-model'
+import { GrowingTitle } from '../../../_shared/GrowingTitle'
 
 const QUANTITY = /^\d{1,14}([.,]\d{1,4})?$/
 
@@ -136,7 +137,7 @@ export function NewNcrDialog({ prefix, dialog, sites, people, can, actions }: { 
           </Field>
           <div className="is-wide">
             <Field label={t('new.fieldTitle')} hint={t('new.fieldTitleHint')} required>
-              <Input size="sm" value={draft.title} maxLength={160} onChange={(event) => set({ title: event.target.value })} />
+              <GrowingTitle value={draft.title} limit={160} onChange={(title) => set({ title })} />
             </Field>
           </div>
           <div className="is-wide">

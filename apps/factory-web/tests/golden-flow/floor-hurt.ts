@@ -9,7 +9,8 @@ import { startsWith, words } from './_harness/words'
  * SOMEBODY IS HURT, AND WHO SAID "I AM COMING" DOES NOT ARRIVE. One press on a worker's tablet calls; a team leader says that they come, a
  * second one says it later. Two minutes after the FIRST word nobody is there: whoever waits beside the person reads in red, on every page and
  * without a reload, that nobody came and which number to call; "somebody is on the way" is gone. Who arrives says so: the red goes. Who called
- * calls again: the two minutes start at that press. At the end the call is closed, so that no later page of the floor carries it.
+ * calls again: the two minutes start at that press for both, also for the one who said it long ago and never came. At the end the call is closed,
+ * so that no later page of the floor carries it.
  *
  * The two minutes are the caller's own clock against the server's time, so only the caller's browser clock is moved on (Playwright's clock);
  * the server is asked at each point what is true. It runs after the stages of the floor or alone (`--stages floor-hurt`).
@@ -130,19 +131,25 @@ export default defineStage({
     })
 
     await flow.step('who called calls again: nobody is there any more, and the two minutes start at that press, not at once', async () => {
-      // Who is not needed takes their word back, so that one helper is left.
-      await answers(second, 'cannot')
-      await expect.poll(async () => (await own())!.comers.length, { timeout: 60_000 }).toBe(1)
+      // The second one said long ago that they come, and never came: their old word must not make it red at once.
       const before = (await own())!
+      expect(before.comers.filter((comer) => comer.here === null), 'the second one is still on their way').toHaveLength(1)
+      if ((await page.evaluate(() => Date.now())) < Date.parse(said.second) + WAIT_MS + MORE_MS) await clockTo(said.second, WAIT_MS + MORE_MS)
+      await page.waitForTimeout(1_000)
+      await expect(red, 'their own two minutes are over, but somebody is there').toHaveCount(0)
       await press(page.getByRole('button', { name: CALLS('callAgain'), exact: true }).first(), 60_000)
-      await expect.poll(async () => (await own())!.comers[0]!.here, { timeout: 60_000 }).toBeNull()
+      await expect.poll(async () => (await own())!.comers.map((comer) => comer.here), { timeout: 60_000 }).toEqual([null, null])
       const again = (await own())!
       expect(again.id, 'the same call').toBe(before.id)
-      const since = again.comers[0]!.at
-      expect(Date.parse(since), 'counted from the press').toBeGreaterThan(Date.parse(said.second))
+      const [since, other] = again.comers.map((comer) => comer.at)
+      expect(other, 'both begin at that press').toBe(since)
+      expect(Date.parse(since!), 'counted from the press').toBeGreaterThan(Date.parse(said.second))
       await expect(onTheWay).toBeVisible({ timeout: 60_000 })
       await expect(red, 'not at once').toHaveCount(0)
-      await clockTo(since, WAIT_MS + MORE_MS)
+      await clockTo(since!, WAIT_MS - 6_000)
+      await page.waitForTimeout(1_000)
+      await expect(red, 'not before the two minutes of the press').toHaveCount(0)
+      await clockTo(since!, WAIT_MS + MORE_MS)
       await expect(red, 'two minutes after the press').toBeVisible({ timeout: 30_000 })
       await flow.shot(page, 'floor-hurt-called-again')
     })

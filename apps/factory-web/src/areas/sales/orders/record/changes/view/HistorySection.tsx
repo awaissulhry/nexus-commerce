@@ -28,6 +28,7 @@ import { PartFailed, PartReading, Section } from '../../../../../../lib/record-s
 import { dayTimeOf } from '../layout'
 import { askWordsOf } from '../model'
 import { changeRowsOf, chipCountsOf, HISTORY_CHIPS, HISTORY_OPEN, historyChipOf, restoreOf, rowsForChip, type ChangeRow, type HistoryChip, type RevisionFacts } from '../history'
+import { questionDoorOf } from '../question-door'
 import { RowMenu } from './RowMenu'
 import { WhatChangedLog } from './WhatChangedLog' // owb-of6 step 2: What changed = the ONE order log
 import './changes.css'
@@ -117,7 +118,12 @@ function History({ order, model, actions }: { order: Order; model: OrderRecordMo
       ) : null
     return (
       <Section id="history" {...sectionMarkOf(model.flow, 'history')} title={title} buttons={restoreButton ? [restoreButton] : []} info={info}>
-        <WhatChangedLog read={model.flow.log} again={model.flow.logAgain} />
+        <WhatChangedLog
+          read={model.flow.log}
+          // The customer's yes to the design, and one that is taken back, move no version of the order: what the page knows of it reads the log again too.
+          again={`${model.flow.logAgain ?? ''}:${JSON.stringify([model.flow.design?.state, model.flow.design?.approved])}`}
+          doorOf={(row) => questionDoorOf(row, (tab) => tabHref(`${model.prefix}/sales/orders/${order.id}`, tab, search))}
+        />
         {pointer}
       </Section>
     )

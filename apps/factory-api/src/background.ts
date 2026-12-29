@@ -1,3 +1,4 @@
+import './core/light-schemas'
 import { fileURLToPath } from 'node:url'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
 import { setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'
@@ -125,7 +126,7 @@ import { routingCheckpointHandlers } from './modules/product/routing-depth/check
 import { escalationCron } from './modules/plant/requests/escalation'
 import { callEscalationCron } from './modules/production/calls/escalation'
 // A call for help on the phones that sleep: the first ring (worker), and again until somebody comes (scheduler).
-import { callRingHandler } from './modules/production/calls/phone-ring/handler'
+import { callerRingHandler, callRingHandler } from './modules/production/calls/phone-ring/handler'
 import { ringAgainClock } from './modules/production/calls/phone-ring/again'
 import { forgetRingsCron } from './modules/production/calls/phone-ring/forget'
 import { watchPushKeys } from './platform/notifications/push/key-print'
@@ -166,6 +167,7 @@ import { expiryRemindersCron } from './platform/files/expiry/remind'
 import { approvalsSweepCron } from './platform/approvals-out/sweep'
 import { quietAskMailHandler } from './platform/approvals-out/quiet-mail'
 import { heldAnswerHandler } from './platform/approvals-out/hold-give'
+import { tellReversalHandler } from './platform/approvals-out/tell-reversal'
 import { discardHeldHandler } from './modules/sales/portal-ordering/discard-held'
 import { heldYesHandler } from './modules/pricing/held-yes'
 import { officeApprovalsMailCron } from './modules/insights/sources/approvals-mail'
@@ -331,7 +333,7 @@ const W2B_200_HANDLERS: readonly EventHandler[] = [sharesNotifyHandler()]
 // s2 (customer's yes after a price): approval_request.asked, quiet → its link's mail ten minutes later, while it still waits.
 // + approval_request.answer_held → the answer a customer could take back for some seconds becomes the answer.
 // + portal_order_request.discard_held → a draft its customer deleted, and did not bring back, is deleted.
-const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler(), heldAnswerHandler(), discardHeldHandler(), heldYesHandler()]
+const W2B_184_HANDLERS: readonly EventHandler[] = [quietAskMailHandler(), heldAnswerHandler(), discardHeldHandler(), heldYesHandler(), tellReversalHandler()]
 // B-W2b-225: production.scan_recorded REPORT → the step's checkpoint opens its in-process check.
 const W2B_225_HANDLERS: readonly EventHandler[] = routingCheckpointHandlers()
 // B-W2b-251: an evidence pack asked for → its build job.
@@ -370,7 +372,7 @@ const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFr
 const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler(), fullBoxHandler()]
 /** A customer's packages: a piece that quality released joins, a shipment that left or was cancelled is followed. */
 const PACKAGE_HANDLERS: readonly EventHandler[] = packageHandlers()
-const CALL_RING_HANDLERS: readonly EventHandler[] = [callRingHandler()]
+const CALL_RING_HANDLERS: readonly EventHandler[] = [callRingHandler(), callerRingHandler()]
 // B-W2b-407: a receipt posted or reversed, a supplier invoice approved or voided → its purchase price variances; a shipment left or came back from the carrier → its cost of goods sold (GATE-ACCOUNTANT: only while the company's switch is on).
 const W2B_407_HANDLERS: readonly EventHandler[] = [...ppvHandlers(), ...costOfSalesHandlers()]
 // B-W2b-428: an order, a shipment, a scan, a cost entry or a receipt → that company's facts of the day rebuilt (quiet 5 minutes).

@@ -541,8 +541,8 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
             size="sm"
             type="search"
             leadingIcon={<Search size={13} aria-hidden />}
-            aria-label={t('list.search')}
-            title={t('list.search')}
+            aria-label={t('list.searchAll')}
+            title={t('list.searchAll')}
             placeholder={t('list.searchShort')}
             value={query}
             onChange={(event) => {

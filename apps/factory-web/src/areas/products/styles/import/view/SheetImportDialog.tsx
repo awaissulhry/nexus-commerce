@@ -14,11 +14,12 @@ import '../../../../admin/import/import.css'
  * browser). It fetches nothing.
  */
 // B-TH-293: `memory` — one line above the check's columns (Import orders: a customer's remembered columns).
-export function SheetImportDialog({ model, actions, inline, memory }: { model: SheetImport; actions?: WizardActions; inline?: boolean; memory?: ReactNode }) {
+// `takeBack`: "Take this import back" on the result (the shop's products).
+export function SheetImportDialog({ model, actions, inline, memory, takeBack }: { model: SheetImport; actions?: WizardActions; inline?: boolean; memory?: ReactNode; takeBack?: ReactNode }) {
   const Wizard = inline ? ImportWizardInline : ImportWizard
   return (
     <WithMessages namespaces={['admin-import', 'admin']}>
-      <Wizard model={model.wizard} importers={model.importers} companies={model.companies} can={model.rights} actions={actions} memory={memory} />
+      <Wizard model={model.wizard} importers={model.importers} companies={model.companies} can={model.rights} actions={actions} memory={memory} takeBack={takeBack} />
     </WithMessages>
   )
 }

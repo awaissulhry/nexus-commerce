@@ -224,7 +224,7 @@ function OrderStep({ model, actions }: { model: NewShipmentModel; actions?: Ship
   const shippable = (order: ReadyOrder) => order.cells.reduce((sum, cell) => sum + cell.shippable, 0)
   return (
     <div className="fw-sh-stack">
-      {(model.orders?.length ?? 0) > 5 && <Input size="sm" type="search" aria-label={t('new.search')} placeholder={t('new.search')} value={search} onChange={(event) => setSearch(event.target.value)} />}
+      {(model.orders?.length ?? 0) > 5 && <Input size="sm" type="search" aria-label={t('new.searchAll')} title={t('new.searchAll')} placeholder={t('new.search')} value={search} onChange={(event) => setSearch(event.target.value)} />}
       <div className="fw-sh-choices" role="radiogroup" aria-label={t('new.step.order')}>
         {orders.map((order) => (
           <RadioCard

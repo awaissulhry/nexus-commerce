@@ -302,7 +302,8 @@
   "topbar": {
     "home": "Nexus Factory home",
     "searchLabel": "Search: opens the command palette",
-    "searchPlaceholder": "Find an order, a basket, a customer…",
+    "searchPlaceholder": "Find orders, customers…",
+    "searchAll": "Find an order, a basket, a customer, a page",
     "theme": {
       "light": "Light now. Press for dark",
       "dark": "Dark now. Press for as the computer",
@@ -387,7 +388,7 @@
   },
   "palette": {
     "title": "Search",
-    "placeholder": "Type a number, a name, or what you want to do",
+    "placeholder": "A number, a name, or what you want to do",
     "results": "Results",
     "group": {
       "labels": "Label",

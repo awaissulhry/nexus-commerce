@@ -2,7 +2,6 @@ import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { asksTogether, lineBeside, samePayment, type LineBeside, type LineLeft, type LinePays } from '@nexus/factory-domain/payables/to-pay/rules'
 import { PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import { ownReference } from '@nexus/factory-domain/payments/payments'
@@ -12,10 +11,10 @@ import { serverClock } from '../../../core/time'
 import { honourPeriodLocks, periodLockPreview } from '../../accounting/period-guard'
 import type { LineRow } from '../../payments/bank/store'
 import { paidInCommand } from '../approval'
-import { lockCredits, openCreditsOf, putCreditsBack, transferOf } from '../pay-with'
+import { lockCredits, putCreditsBack } from '../pay-with'
 import { dayOf, invoiceInCommand, RECORD, type InvoiceRow } from '../store'
 import { bankSaysOf, namesSupplierInvoice } from './bank-says'
-import { putClaimsBack, wentOutFor } from './claims'
+import { askedOf, putClaimsBack } from './claims'
 import { groupToday } from '../../../core/today'
 
 /**
@@ -61,10 +60,8 @@ export const paidWithLine = (invoice: InvoiceRow, line: { readonly day: string; 
 async function besideOf(tools: Pick<CommandTools, 'tx'>, invoiceIds: readonly string[], line: { readonly amount: number }): Promise<{ readonly invoices: InvoiceRow[]; readonly beside: LineBeside }> {
   const invoices: InvoiceRow[] = []
   for (const id of invoiceIds) invoices.push(await invoiceInCommand(tools.tx, id))
-  const credits = await openCreditsOf(tools.tx, invoiceIds)
-  const asks: { transfer: number; whole: number }[] = []
-  for (const invoice of invoices) asks.push({ transfer: invoice.status === 'PAID' ? await wentOutFor(tools.tx, invoice) : transferOf(invoice, credits.get(invoice.id) ?? []), whole: payableOf(invoice) })
-  return { invoices, beside: lineBeside(-line.amount, asksTogether(asks)) }
+  const asks = await askedOf(tools.tx, invoices)
+  return { invoices, beside: lineBeside(-line.amount, asksTogether(invoices.map((invoice) => asks.get(invoice.id)!))) }
 }
 const numbersOf = (invoices: readonly InvoiceRow[]): string => invoices.map((invoice) => invoice.number).join(', ')
 

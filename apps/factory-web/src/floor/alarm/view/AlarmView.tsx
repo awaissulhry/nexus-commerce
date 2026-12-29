@@ -9,7 +9,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { FloorState } from '../../frame/view/FloorState'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
-import type { AlarmStanding, AlarmStep } from '../model'
+import type { AlarmStanding, AlarmStep, RingsFor } from '../model'
 import '../alarm.css'
 
 /**
@@ -23,6 +23,8 @@ export type AlarmAction = 'turnOn' | 'again' | 'heard' | 'noSound' | 'turnOff' |
 export interface AlarmModel {
   readonly standing: AlarmStanding | null
   readonly step: AlarmStep
+  /** Left out: for help (./model.ts ringsFor). */
+  readonly rings?: RingsFor
 }
 
 interface Button {
@@ -58,6 +60,8 @@ function LookAt({ t }: { t: (key: string) => string }) {
 export function AlarmBody({ model }: { model: AlarmModel }) {
   const t = useT('floor-alarm')
   const { standing, step } = model
+  // Who answers no call is told what it rings for: their own call, when nobody comes.
+  const own = model.rings === 'OWN' ? 'own.' : ''
   if (step.kind === 'asking') return <FloorState tone="info" icon={<BellRing />} title={t('asking')} busy />
   if (step.kind === 'waiting' || standing === null) return <FloorState tone="info" icon={<BellRing />} title={t('waiting')} busy />
   if (step.kind === 'rang') return <FloorState tone="success" icon={<BellRing />} title={t('rang.title')} alert />
@@ -80,11 +84,12 @@ export function AlarmBody({ model }: { model: AlarmModel }) {
     )
   }
   if (standing === 'denied') return <FloorState tone="warning" icon={<BellOff />} title={t('denied.title')} text={t('denied.text')} alert />
-  if (standing === 'cannot') return <FloorState tone="warning" icon={<BellOff />} title={t('cannot.title')} text={t('cannot.text')} />
-  if (standing === 'notReady') return <FloorState tone="info" icon={<BellOff />} title={t('notReady')} />
-  if (standing === 'none') return <FloorState tone="info" icon={<BellOff />} title={t('notCalled')} />
+  if (standing === 'cannot') return <FloorState tone="warning" icon={<BellOff />} title={t('cannot.title')} text={t(`${own}cannot.text`)} />
+  if (standing === 'notReady') return <FloorState tone="info" icon={<BellOff />} title={t(`${own}notReady`)} />
+  // It could not be read: no word about whom calls go to.
+  if (standing === 'none') return <FloorState tone="info" icon={<BellOff />} title={t('failed')} />
   return (
-    <FloorState tone={standing === 'on' ? 'success' : 'info'} icon={<BellRing />} title={t(standing === 'on' ? 'isOn.title' : 'title')} text={t(standing === 'on' ? 'isOn.text' : 'lead')}>
+    <FloorState tone={standing === 'on' ? 'success' : 'info'} icon={<BellRing />} title={t(`${own}${standing === 'on' ? 'isOn.title' : 'title'}`)} text={t(standing === 'on' ? 'isOn.text' : 'lead')}>
       {step.failed ? (
         <TaskLine tone="danger" icon={<CircleAlert />} alert>
           {t(step.failed)}

@@ -80,7 +80,7 @@ function startProblem(error: unknown): string {
   return problemKey(error)
 }
 
-export function useSheetImport(api: ApiClient, options: SheetImportOptions): { model: SheetImport | null; open: () => void; actions: WizardActions; checkAgainWith: (mapping: Readonly<Record<string, string | null>>) => void } {
+export function useSheetImport(api: ApiClient, options: SheetImportOptions): { model: SheetImport | null; open: () => void; actions: WizardActions; onJob: (job: ImportJob) => void; checkAgainWith: (mapping: Readonly<Record<string, string | null>>) => void } {
   const { importerKey, companyId, rights, locale, onApplied } = options
   // B-W2b-323: no "every company" choice for an importer whose rows always belong to one company (sales orders).
   const companies = options.everyCompany === null ? [...options.companies] : [{ id: EVERY_COMPANY, name: options.everyCompany }, ...options.companies]
@@ -204,5 +204,8 @@ export function useSheetImport(api: ApiClient, options: SheetImportOptions): { m
   }
   // ── end B-TH-293 ──
 
-  return { model: wizard ? { wizard, importers, rights, companies } : null, open, actions, checkAgainWith }
+  /** The import after a press on its result (it was taken back, or brought back). */
+  const onJob = (job: ImportJob) => setWizard((current) => (current?.job?.id === job.id ? { ...current, job } : current))
+
+  return { model: wizard ? { wizard, importers, rights, companies } : null, open, actions, onJob, checkAgainWith }
 }

@@ -52,7 +52,18 @@
     "text": "Only while you are at work. It stops when you sign out and when your shift ends.",
     "off": "Turn it off"
   },
-  "notCalled": "Calls for help do not go to you, so this phone does not ring.",
+  "own": {
+    "ask": "If you call for help and nobody comes, this phone can ring.",
+    "yes": "Yes, ring",
+    "title": "Ring this phone when you called for help and nobody comes",
+    "isOn": {
+      "title": "This phone rings when you called for help and nobody comes"
+    },
+    "cannot": {
+      "text": "Open the page in Chrome on an Android phone, or from the home screen on an iPhone. Until then keep the page open when you call for help: it says when nobody comes."
+    },
+    "notReady": "Alarms on sleeping phones are not switched on yet. Keep the page open when you call for help: it says when nobody comes."
+  },
   "tile": {
     "label": "Ring for help",
     "on": "On",
