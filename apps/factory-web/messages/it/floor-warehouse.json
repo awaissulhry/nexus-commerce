@@ -239,7 +239,8 @@
       "title": "Per questi non si stampa etichetta. Scrivi il numero sopra"
     },
     "badAll": "Tutto: {quantity}",
-    "typeBad": "Scrivi quanti sono difettosi, ora {quantity}"
+    "typeBad": "Scrivi quanti sono difettosi, ora {quantity}",
+    "photosGone": "Le foto che hai fatto non sono rimaste. Falle di nuovo."
   },
   "putAway": {
     "row_one": "Metti a posto {count} cosa",
