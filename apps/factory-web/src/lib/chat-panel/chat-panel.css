@@ -172,6 +172,7 @@ body.fw-cp-resizing {
    box stays only as the head's name — no padded row of its own, in which the head's `flex: none` kept its whole width. */
 .fw-rth.fw-aoc-head.is-panel {
   display: block;
+  position: relative;
   min-block-size: 0;
   padding: 0;
   border: 0;
@@ -631,3 +632,24 @@ button.fw-cp-headb:focus-visible,
 }
 
 .fw-cp-head.is-chat { container-type: inline-size; }
+
+/* A narrow head: the picture gives its room to the name, so that an order's number is read whole. "All of" has two buttons more: there the picture goes
+   earlier, and the buttons stand closer together; on the smallest phones they are a little narrower. The widths are
+   the room inside the head: 21 px less than the panel. */
+@container (max-width: 379px) {
+  .fw-cp-head.is-chat .fw-cp-hpic { display: none; }
+}
+@container (max-width: 459px) {
+  .fw-aoc-head .fw-cp-head .fw-cp-hpic { display: none; }
+}
+@container (max-width: 399px) {
+  .fw-aoc-head .fw-cp-head > * + * { margin-inline-start: -7px; }
+  .fw-aoc-head .fw-cp-headb { padding-inline: 1px; }
+}
+@container (max-width: 349px) {
+  .fw-aoc-head .fw-cp-head .nds-btn.icon { inline-size: 30px; }
+}
+@container (max-width: 329px) {
+  .fw-aoc-head .fw-cp-head .nds-btn.icon { inline-size: 28px; }
+  .fw-aoc-head .fw-cp-htitle { font-size: 0.86em; }
+}
