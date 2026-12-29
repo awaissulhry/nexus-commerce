@@ -135,7 +135,7 @@ export function TaskReview({ model, actions, thread, kindWords }: { model: Inbox
       {detail?.withdrawn && <Banner tone="neutral" title={t('review.withdrawn', { at: formatDateTime(detail.withdrawn.at, { locale }) })} />}
       {recheckBanner}
       {heldText && task.status === 'PENDING' && <Banner tone="warning" title={heldText} />}
-      {detail?.asked ? <p className="fw-apv-hint">{detail.asked.question === null ? t('review.askedMoney') : t('review.askedCustomer', { question: questionIn(detail.asked.question, locale) })}</p> : null}
+      {detail?.asked && !(detail.asked.question === null && yesHeld) ? <p className="fw-apv-hint">{detail.asked.question === null ? t('review.askedMoney') : t('review.askedCustomer', { question: questionIn(detail.asked.question, locale) })}</p> : null}
       {detail && detail.changes.length > 0 ? (
         <ReviewChangesPanel
           label={t('review.changes', { count: detail.changes.length })}

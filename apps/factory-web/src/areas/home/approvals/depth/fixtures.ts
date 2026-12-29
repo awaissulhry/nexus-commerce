@@ -186,6 +186,7 @@ const forCustomer = (reads: boolean): TaskDetail => ({
   changes: [{ field: 'status', label: null, from: 'OPEN', to: 'APPROVED', grain: null, fromWords: words('Waiting', 'In attesa'), toWords: words('Approved', 'Approvato') }],
   rules: [],
   history: [],
+  deciders: [{ id: id(903), name: 'Lucia Conti' }],
   asked: { question: reads ? 'Two jackets more: the order is 12,400.00 € now. Is that right?' : null },
   approveHeld: reads ? null : words('This question speaks of money. Who reads prices answers it: Lucia Conti.', 'Questa domanda parla di soldi. Risponde chi legge i prezzi: Lucia Conti.'),
 })

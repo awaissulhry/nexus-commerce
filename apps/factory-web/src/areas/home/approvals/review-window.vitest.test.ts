@@ -49,10 +49,10 @@ const tabsOf = (html: string) => [...html.matchAll(/data-tab="([a-z]+)"/g)].map(
 
 describe('the second yes to an answer in the name of a customer, about money', () => {
   it('who reads no prices: who says yes stands there by name, in both languages; the no is theirs', () => {
-    for (const [locale, held, line] of [['en', 'Who reads prices answers it: Lucia Conti.', 'who reads prices can read its words'], ['it', 'Risponde chi legge i prezzi: Lucia Conti.', 'le legge chi vede i prezzi']] as const) {
+    for (const [locale, held, line] of [['en', 'This question speaks of money. Who reads prices answers it: Lucia Conti.', 'speaks of money'], ['it', 'Questa domanda parla di soldi. Risponde chi legge i prezzi: Lucia Conti.', 'parla di soldi']] as const) {
       const text = textOf(draw('for-customer-money', locale))
       expect(text).toContain(held)
-      expect(text).toContain(line)
+      expect(text.split(line)).toHaveLength(2) // said once
       expect(text).not.toContain('12,400')
     }
   })

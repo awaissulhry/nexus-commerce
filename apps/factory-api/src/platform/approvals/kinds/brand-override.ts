@@ -5,8 +5,9 @@ import { DomainError } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { OVERRIDE_TASK_KIND, overrideGrantProblem, overrideOrderOf } from '@nexus/factory-domain/production-brand/override'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
+import { tellsOfMoney } from '@nexus/factory-domain/sales/order-log/questions'
 import type { CommandTools, CommandTx } from '../../../core/command'
-import { moneyAnswerHeld, wordsHeldFrom } from '../../approvals-out/money'
+import { moneyAnswerHeld, whoAnswersMoney, wordsHeldFrom } from '../../approvals-out/money'
 import { decideForPartyInCommand, reverseInCommand } from '../../approvals-out/override-acts'
 import { adapterOf } from '../../approvals-out/records'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
@@ -152,6 +153,10 @@ export const BRAND_OVERRIDE_KIND: ApprovalKindDefinition = Object.freeze({
   async approveHeld(client: Reader, recordId: string, actor: Actor, now: Date) {
     const question = await client.approvalRequest.findUnique({ where: { id: recordId }, select: MONEY_SELECT })
     return question ? moneyAnswerHeld(client, actor, question, now) : null
+  },
+  async yesOf(client: Reader, recordId: string, tenantId: string, now: Date) {
+    const question = await client.approvalRequest.findUnique({ where: { id: recordId }, select: MONEY_SELECT })
+    return question && tellsOfMoney(question.kind as ApprovalKind) ? new Set((await whoAnswersMoney(client, tenantId, question, now)).map((person) => person.id)) : null
   },
   async asked(client: Reader, recordId: string, actor: Actor, me: string) {
     const question = await client.approvalRequest.findUnique({ where: { id: recordId }, select: { ...MONEY_SELECT, question: true } })
