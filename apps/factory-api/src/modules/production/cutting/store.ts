@@ -377,9 +377,3 @@ export async function readLocations(db: Reader, locationIds: readonly string[]):
 export async function readStations(db: Reader, stationIds: readonly string[]): Promise<Map<string, { id: string; code: string; name: string }>> {
   return byId(stationIds.length === 0 ? [] : await db.station.findMany({ where: { id: { in: [...stationIds] } }, select: { id: true, code: true, name: true } }))
 }
-
-/** The device's station (a cutting table), if it has one. */
-export async function deviceStationOf(db: Reader, deviceId: string): Promise<string | null> {
-  const device = await db.device.findUnique({ where: { id: deviceId }, select: { stationId: true } })
-  return device?.stationId ?? null
-}

@@ -475,11 +475,6 @@ p.fw-ro-hint[role='status'] {
 .fw-ro-head.is-marked .fw-ro-h2 { font-size: 14.5px; line-height: 1.45; color: var(--nds-text); }
 .fw-ro-head.is-marked > :not(.fw-ro-head-t) { flex: none; display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 @container fw-so-ov-card (max-width: 520px) { .fw-ro-head.is-marked { flex-wrap: wrap; } }
-/* A card outside of the overview's grid on a phone: the title keeps its line, the button goes under it. */
-@media (max-width: 519px) {
-  .fw-ro-head.is-marked { flex-wrap: wrap; }
-  .fw-ro-head.is-marked .fw-ro-h2 { min-width: min-content; }
-}
 .fw-so-overview .nds-card.fw-ro-marked > .fw-ro-head.is-marked { margin-block-end: 0; }
 
 @container fw-so-ov-card (max-width: 479px) {

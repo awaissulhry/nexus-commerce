@@ -9,7 +9,7 @@ import { editCompany, getCompany, type Company, type Site } from '../shared/api'
 import { adminHref, adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { CompanyCalendarsTab } from './calendars/CompanyCalendarsTab'
 import { PutAway, useOpenAgain } from '../new-company/PutAway'
-import { companyPatch, companyTabOf, countryStopOf, crossingOf, type CompanyDraft, type Crossing } from './model'
+import { companyPatch, companyTabOf, fieldToType, countryStopOf, crossingOf, type CompanyDraft, type Crossing } from './model'
 import { isStepUpCancelled, useStepUp } from '../shared/step-up'
 import { CompanyRecordView } from './view/CompanyRecordView'
 // ---- B-TH-269: the docked thread on the company (RecordFrame; Activity's tools in its "⋯") ----
@@ -79,7 +79,7 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
   useEffect(() => {
     if (!company || !askedField || opened.current) return
     opened.current = true
-    const field = document.getElementById(`company-${askedField}`)
+    const field = document.getElementById(`company-${fieldToType(company, askedField)}`)
     field?.scrollIntoView({ block: 'center' })
     field?.focus({ preventScroll: true })
   }, [company, askedField])

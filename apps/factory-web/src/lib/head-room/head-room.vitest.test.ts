@@ -31,11 +31,22 @@ describe('what has the focus stands below the head that stays at the top', () =>
           if (path !== 'floor') walk(path)
         } else if (path.endsWith('.css')) {
           const css = readFileSync(join(src, path), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-          for (const [, value] of css.matchAll(/scroll-margin(?:-top|-block-start|-block)?:\s*([^;}]+)/g)) if (!/^var\(--(?:nds-space-(?:\d|1\d|2[0-4])|fw-c(?:a|tr)-land)\)$/.test(value!.trim())) wrong.push(`${path}: ${value}`)
+          for (const [, value] of css.matchAll(/scroll-margin(?:-top|-block-start|-block)?:\s*([^;}]+)/g)) if (!/^var\(--(?:nds-space-(?:\d|1\d|2[0-4])|fw-c(?:a|tr)-land)\)$/.test(value!.trim()) && !(path === 'shell/base.css' && value!.trim() === 'calc(-1 * var(--fw-head-room, 0px))')) wrong.push(`${path}: ${value}`)
         }
       }
     }
     walk('')
     expect(wrong).toEqual([])
+  })
+
+  it('the head has a ground of its own also where no band of an area lies under it: the page never shines through', () => {
+    const css = readFileSync(new URL('../../shell/office/office-shell.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-office-band \{\s*background: var\(--nds-surface\);/)
+  })
+
+  it('what stands in the head itself takes that room back, exactly: the page never jumps for it', () => {
+    const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(read('./head-room.ts')).toContain("box.style.setProperty('--fw-head-room', `${room}px`)")
+    expect(read('../../shell/base.css')).toMatch(/:is\(\.fw-office-subheader, \.fw-pband\) :is\(a, button, input, select, textarea, \[tabindex\]\) \{\s*scroll-margin-block-start: calc\(-1 \* var\(--fw-head-room, 0px\)\);/)
   })
 })

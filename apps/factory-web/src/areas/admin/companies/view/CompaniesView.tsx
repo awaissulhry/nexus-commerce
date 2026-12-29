@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Building2, CalendarDays, MoreHorizontal } from 'lucide-react'
 import { Banner, Field, Menu } from '@nexus/ui/components'
-import { Button, Input, Select, Toggle } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select, Toggle } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -25,6 +25,7 @@ import {
   siteInCountry,
   treeRows,
   type CompaniesViewModel,
+  asksCompanyToo,
   type NewSiteDraft,
   type OrgDialog,
   type TreeRow,
@@ -207,6 +208,7 @@ function Companies({ model, actions }: { model: CompaniesViewModel; actions?: Co
         taken={siteCodes}
         busy={!!model.busy}
         problem={model.dialogProblem ?? null}
+        mayCompany={model.can.manageCompanies}
         onClose={() => open(null)}
         onCreate={(draft) => actions?.onCreateSite?.(draft) ?? Promise.resolve(false)}
       />
@@ -222,6 +224,7 @@ export function NewSiteModal({
   taken,
   busy,
   problem,
+  mayCompany,
   onClose,
   onCreate,
 }: {
@@ -231,6 +234,8 @@ export function NewSiteModal({
   taken: readonly string[]
   busy: boolean
   problem: string | null
+  /** This person may change the company too: the site's address can be its address. */
+  mayCompany: boolean
   onClose: () => void
   onCreate: (draft: NewSiteDraft) => Promise<boolean>
 }) {
@@ -309,7 +314,7 @@ export function NewSiteModal({
             <TimeZoneSelect value={draft.timezone} country={draft.country} onChange={(timezone) => setDraft({ ...draft, timezone })} />
           </Field>
         </div>
-        <Field label={t('org.field.line1')} error={shown('line1')}>
+        <Field label={t('org.field.line1')} hint={companyOf(draft.companyId)?.address === null ? t('org.field.line1Why') : undefined} error={shown('line1')}>
           <Input value={draft.line1} onChange={(event) => setDraft({ ...draft, line1: event.target.value })} />
         </Field>
         <div className="fw-adm-form">
@@ -328,6 +333,9 @@ export function NewSiteModal({
             <CountrySelect value={draft.country} onChange={(country) => setDraft(siteInCountry(draft, country, companyOf(draft.companyId)))} />
           </Field>
         </div>
+        {mayCompany && asksCompanyToo(draft, companyOf(draft.companyId)) && (
+          <Checkbox checked={draft.companyToo} onChange={(event) => setDraft({ ...draft, companyToo: event.target.checked })} label={t('org.companyToo', { name: companyOf(draft.companyId)!.legalName })} />
+        )}
       </form>
     </Modal>
   )

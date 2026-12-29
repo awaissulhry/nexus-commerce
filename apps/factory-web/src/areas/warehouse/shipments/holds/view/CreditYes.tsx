@@ -45,8 +45,8 @@ export function useCreditLines(yes: CreditYes | null): string[] {
   const sum = (minor: number): string => money(minor, m!.currency, locale).replaceAll(' ', '\u00a0')
   const amounts = m
     ? [
-        m.limit === null ? null : t(m.overBy > 0 ? 'money.over' : 'money.open', { open: sum(m.open), over: sum(m.overBy), limit: sum(m.limit) }),
-        m.notPaid > 0 && m.since ? t(m.late ? 'money.late' : 'money.notPaid', { amount: sum(m.notPaid), day: formatDate(m.since, { locale }) }) : null,
+        m.limit == null || m.open === undefined || m.overBy === undefined ? null : t(m.overBy > 0 ? 'money.over' : 'money.open', { open: sum(m.open), over: sum(m.overBy), limit: sum(m.limit) }),
+        m.notPaid !== undefined && m.notPaid > 0 && m.since ? t(m.late ? 'money.late' : 'money.notPaid', { amount: sum(m.notPaid), day: formatDate(m.since, { locale }) }) : null,
       ].filter((line) => line !== null)
     : []
   const who = yes.may ? null : yes.alone ? t('alone') : yes.askFirst ? t('askFirst') : yes.people.length === 0 ? t('noOther') : t(yes.own ? 'own' : 'who', { people })

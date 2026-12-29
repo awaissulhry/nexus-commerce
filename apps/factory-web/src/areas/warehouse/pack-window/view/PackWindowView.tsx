@@ -18,7 +18,7 @@ import type { CreditYes } from '../../shipments/holds/api'
 import { CREDIT_NS, CreditYesPart, leadOf, type CreditYesActions, type CreditYesState } from '../../shipments/holds/view/CreditYes'
 import type { PackFacts } from '../api'
 import { OpenPoints } from '../../leaving/view/OpenPoints'
-import { asksOf, leavesNow, leavesWith, anotherBox, contentsOf, isPacked, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
+import { asksOf, leavesNow, leavesWith, anotherBox, contentsOf, isPacked, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type CompanyNeed, type PackProblem, type Said } from '../model'
 import { sized } from '../../../../lib/size'
 import '../pack-window.css'
 
@@ -40,6 +40,8 @@ export interface PackWindowModel {
   readonly file: string | null
   /** The company's address in the web, for the way to a paper; `asking`: a question is on its way. */
   readonly prefix?: string
+  /** Where the company's own data is typed, at the first thing that is missing; absent: not this person's to do. */
+  readonly companyHref?: (needs: readonly CompanyNeed[]) => string
   readonly asking?: boolean
   /** Why it is on hold, once that is read: the app's own hold for the credit with its press, or who holds it and why. */
   readonly hold?: { readonly yes: { readonly of: CreditYes; readonly state: CreditYesState } } | { readonly yes?: undefined; readonly by: string | null; readonly why: string | null } | null
@@ -61,6 +63,7 @@ export interface PackWindowActions {
 
 export function PackWindowView({ model, actions }: { readonly model: PackWindowModel; readonly actions: PackWindowActions }): ReactElement {
   const t = useT(PACK_NS)
+  const locale = useLocale()
   const { target, facts, draft } = model
   const pieces = facts ? piecesOf(facts) : 0
   const title = target.kind === 'shipment' ? t('title.shipment', { name: target.name ?? facts?.shipment?.number ?? '' }) : target.orders.length > 1 ? t('title.orders', { count: target.orders.length, customer: facts?.customer.name ?? '' }) : t('title.order', { number: target.orders[0]?.number ?? '' })
@@ -97,7 +100,23 @@ export function PackWindowView({ model, actions }: { readonly model: PackWindowM
         ) : null}
         {facts?.hold ? <Held {...{ model, actions, facts }} /> : null}
         {facts && draft && !taken ? <Parts {...{ model, actions, facts, draft }} /> : null}
-        {model.problem ? (
+        {model.problem?.company ? (
+          <Banner
+            tone="danger"
+            title={t('problem.company', { what: new Intl.ListFormat(locale, { type: 'conjunction' }).format(model.problem.company.map((need) => t(`company.${need}`))) })}
+            action={
+              model.companyHref ? (
+                <Button size="sm" asChild>
+                  <a href={model.companyHref(model.problem.company)} target="_blank" rel="noopener">
+                    {t('company.write')}
+                  </a>
+                </Button>
+              ) : undefined
+            }
+          >
+            {t(model.companyHref ? 'company.then' : 'company.ask')}
+          </Banner>
+        ) : model.problem ? (
           <Banner tone={taken ? 'warning' : 'danger'} title={t(model.problem.key)}>
             {!taken ? model.problem.detail : model.problem.detail ? t('problem.takenOne', { number: model.problem.detail }) : t('problem.takenHow')}
           </Banner>

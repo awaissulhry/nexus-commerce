@@ -20,7 +20,7 @@
     "notYours": "Someone else decides it for the customer: you asked them for it, or your right does not reach this customer.",
     "money": "This question speaks of money. Who reads prices answers it: {names}.",
     "moneyMore": "This question speaks of money. Who reads prices answers it: {names} and {count} more.",
-    "moneyNobody": "This question speaks of money. Who reads prices and may decide for a customer answers it: nobody else does today. An administrator gives the right (Admin › Roles).",
+    "moneyNobody": "This question speaks of money. Who reads prices and may decide for a customer answers it: nobody else does today. An administrator gives the right in Admin › Roles & permissions.",
     "reversed": "Reversed already: an answer is reversed once.",
     "notAnswered": "There is no answer to reverse yet.",
     "noReach": "Your right to override does not reach this customer.",

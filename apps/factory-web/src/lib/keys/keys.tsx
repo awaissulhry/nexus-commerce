@@ -1,19 +1,12 @@
 'use client'
 
-import { Children, useSyncExternalStore, type ReactNode } from 'react'
+import { Children, type ReactNode } from 'react'
 import { Kbd as DsKbd } from '@nexus/ui/primitives'
-import { isMacOf, keyWords } from './model'
+import { keyWords } from './model'
+import { useIsMac, useKeyWords } from './use-is-mac'
 import './keys.css'
 
-const never = () => () => undefined
-/** Whether this machine is a Mac (or an iPad with its keyboard). The server draws the Mac's signs; another machine changes them as the page wakes. */
-export const useIsMac = (): boolean => useSyncExternalStore(never, () => isMacOf(navigator.platform || navigator.userAgent), () => true)
-
-/** Any words with the sign of a key in them, on this machine. */
-export function useKeyWords(): (text: string) => string {
-  const mac = useIsMac()
-  return (text) => keyWords(text, mac)
-}
+export { useIsMac, useKeyWords }
 
 /** A key: the design system's, with the sign of this machine. On a button it is not drawn where there is no keyboard. */
 export function Kbd({ className, children }: { readonly className?: string; readonly children: ReactNode }) {

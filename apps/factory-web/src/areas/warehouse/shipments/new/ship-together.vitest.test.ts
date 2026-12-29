@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../../../../lib/api/client'
 import { readyToShipPage, type ReadyCell, type ReadyOrder } from '../api'
-import { askedLines, askedMissing, firstReadyOf, othersOfAsked, READY_PAGES_MAX, SHIP_TOGETHER_MAX } from '../model'
+import { withReleased } from './use-new-shipment'
+import { apartOf, askedLines, askedMissing, firstReadyOf, othersOfAsked, READY_PAGES_MAX, SHIP_TOGETHER_MAX, takenByItself } from '../model'
 
 /**
  * F-CW-301 (customer Work tab plan §4; 13-backend §5, §8; 10-design §6 W1) — "Ship N together…" from ticked orders: the SAME New
@@ -99,5 +100,26 @@ describe('F-CW-301: the two facts of the ready read the hook respects (13-backen
     }
     // From a selection only: one more than the cap is not added by a tick (the host says why beside it).
     expect(hook).toContain('if (on && current.asked && !(current.others ?? []).includes(salesOrderId) && (current.others ?? []).length >= SHIP_TOGETHER_MAX - 1) return current')
+  })
+})
+
+describe('what the window starts with', () => {
+  it('is everything that is released; a number a person typed stays, a 0 too', () => {
+    const cell = (id: string, shippable: number) => ({ workOrderSizeId: id, shippable }) as ReadyCell
+    const orders = [{ salesOrderId: 'o1', cells: [cell('a', 3), cell('b', 2)] }, { salesOrderId: 'o2', cells: [cell('c', 5)] }] as unknown as ReadyOrder[]
+    const model = { step: 1 as const, orders, problem: null, salesOrderId: 'o1', quantities: { b: 0 }, transportBy: 'CARRIER' as const, carrierCode: '', serviceCode: '', busy: false, refused: null }
+    expect(withReleased(model).quantities).toEqual({ a: 3, b: 0 })
+    expect(withReleased({ ...model, orders: null }).quantities).toEqual({ b: 0 })
+  })
+
+  it('one shipment leaves one site and goes to the address of the order: what does not go with it starts at 0, and says why', () => {
+    const cell = (id: string, siteId: string, shippable: number, lineShipTo: { name: string; city: string } | null = null) => ({ workOrderSizeId: id, siteId, shippable, lineShipTo })
+    const cells = [cell('done', 's2', 0), cell('own', 's1', 4, { name: 'Demo Shop', city: 'Bologna' }), cell('a', 's1', 3), cell('far', 's2', 2)]
+    expect([...apartOf(cells)]).toEqual([['done', 'SITE'], ['own', 'ADDRESS'], ['far', 'SITE']])
+    expect(takenByItself(cells)).toEqual({ done: 0, own: 0, a: 3, far: 0 })
+    // Every line has an address of its own: nothing is taken by itself.
+    expect(takenByItself([cell('own', 's1', 4, { name: 'Demo Shop', city: 'Bologna' })])).toEqual({ own: 0 })
+    expect(takenByItself([cell('a', 's1', 3), cell('b', 's1', 1)])).toEqual({ a: 3, b: 1 })
+    expect(takenByItself([])).toEqual({})
   })
 })

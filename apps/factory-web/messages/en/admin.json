@@ -263,6 +263,7 @@
     "intro": "The legal companies of the group with their tax and e-invoicing data, and their plants, warehouses and offices. Open a site to build its lines and stations.",
     "newCompany": "New company",
     "newSite": "New site",
+    "companyToo": "The registered office of {name} is here too: it is printed on every paper",
     "newSiteHint": "A plant, a warehouse or an office of a company.",
     "createSite": "Create site",
     "held": {
@@ -323,6 +324,7 @@
       "siteCodeHint": "Short; used in numbers and on labels. It cannot change later.",
       "country": "Country",
       "company": "Company",
+      "line1Why": "The company has no address yet. The garment label, the transport paper and the invoice ask for it.",
       "siteName": "Name",
       "kind": "Kind",
       "timezone": "Time zone",
@@ -449,6 +451,7 @@
     }
   },
   "site": {
+    "companyWaits": "The site is made. The registered office of the company was not saved: write it on the company’s page.",
     "tab": {
       "structure": "Structure",
       "centres": "Work centres",

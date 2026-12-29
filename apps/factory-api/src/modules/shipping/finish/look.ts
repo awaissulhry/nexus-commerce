@@ -87,6 +87,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
 
   return {
     shipment: isNew ? null : { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version, packageId: shipment.packageId },
+    companyId: shipment.companyId,
     customer: { id: shipment.partyId, name: (await twinNamesOf(db, [shipment.partyId])).get(shipment.partyId) ?? (party?.tradeName?.trim() || party?.legalName || '') },
     orders: orders.map((order) => ({ id: order.id, number: order.number })),
     to: {

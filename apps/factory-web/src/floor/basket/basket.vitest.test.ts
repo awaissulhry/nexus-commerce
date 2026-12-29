@@ -178,6 +178,9 @@ describe('the dock: ONE next action', () => {
     expect(dockOf(input(elsewhere, { leader: true, scanned: false, stepsReady: false }))).toEqual({ kind: 'none' })
     expect(dockOf(input(elsewhere, { leader: true, scanned: false, stepsReady: true }))).toEqual({ kind: 'changeStep' })
     expect(dockOf(input(elsewhere, { leader: true, scanned: true }))).toEqual({ kind: 'takeHere', operationId: 'op-3' })
+    // All departments: no department is "here". The person goes to the basket; it never goes back to the one picked before.
+    expect(dockOf(input(elsewhere, { leader: true, scanned: true, all: true }))).toEqual({ kind: 'workThere' })
+    expect(dockOf(input(elsewhere, { leader: true, all: true }))).not.toEqual({ kind: 'workThere' })
   })
 
   it('no department picked on the phone: the basket\'s own step (a phone scan opens its next step, settle 2)', () => {

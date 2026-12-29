@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../lib/session/context'
 import { companyPrefix } from '../../lib/session/session'
 import { WithMessages } from '../i18n'
 import { fillUsualMeasures, makeStandardLabel, readLabelPlan, type LabelAsk, type LabelPlan } from './api'
-import { askLines, askRightsOf, chosenLanguages, labelProblems, labelsHref, mayMakeLabel, missingKeys, pressSaid, STANDARD_LABEL_NS } from './model'
+import { askLines, askRightsOf, chosenLanguages, labelProblems, labelsHref, makerDoor, mayMakeLabel, missingKeys, pressSaid, STANDARD_LABEL_NS } from './model'
 import { StandardLabelView } from './view/StandardLabelView'
 
 /**
@@ -96,13 +96,14 @@ function Act({ styleId, orderId = null, said = [], line, onMade }: ActProps) {
       setBusy(false)
     }
   }
+  const missing = problems ?? missingKeys(plan?.missing ?? [])
   return (
     <StandardLabelView
       model={{
         may,
         busy,
-        problems: problems ?? missingKeys(plan?.missing ?? []),
-        href: labelsHref(prefix, styleId),
+        problems: missing,
+        door: makerDoor(missing, plan?.maker, prefix, session.permissions) ?? { key: 'open', href: labelsHref(prefix, styleId) },
         languages: plan?.languages ?? null,
         extra,
         asks: plan ? askLines(plan.asks.filter((ask) => !said.includes(ask.kind)), prefix, styleId, askRightsOf(session.permissions)) : [],

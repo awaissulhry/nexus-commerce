@@ -7,7 +7,7 @@ import { placeWords, switchPauseNote } from '@nexus/factory-domain/production/te
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
-import { readOperations } from '../scans/store'
+import { readOperations, workStationOf } from '../scans/store'
 import { readRow } from '../terminal/store'
 import { pauseForSwitch } from '../terminal/switch'
 import { systemView } from '../scans/access'
@@ -15,7 +15,7 @@ import { floorRecordSubjectFor, scanSubjectFor } from '../settings/subject'
 import { floorOf, refuse } from './access'
 import { decideInCommand, involvedOf, lockedAt } from './blocks'
 import type { FloorEndBody, FloorStartBody } from './contract'
-import { deviceStationOf, latestEndOf, linesById, lockRunningBlock, readBlock, readBlockByClient, readBlocks, readCode, readCodes, runningBlockOf, runningStretchOf, sitesById, stationsById, workerOf, type BlockRow, type Reader, type Subject } from './store'
+import { latestEndOf, linesById, lockRunningBlock, readBlock, readBlockByClient, readBlocks, readCode, readCodes, runningBlockOf, runningStretchOf, sitesById, stationsById, workerOf, type BlockRow, type Reader, type Subject } from './store'
 import { floorBlockOf, rowFactsOf, rowOf, tileOf, type FloorBlockView } from './views'
 import { pausedWorkOrderOf } from './work-order'
 import { endBlock, insertBlock } from './writes'
@@ -52,7 +52,7 @@ async function placeOf(caller: CommandCaller): Promise<FloorPlace> {
   return caller.withClient(async (db) => {
     const site = (await sitesById(db, [context.siteId])).get(context.siteId)
     if (!site) throw new NotFoundError('Site not found.')
-    return { context, site, stationId: await deviceStationOf(db, context.deviceId) }
+    return { context, site, stationId: await workStationOf(db, context.deviceId) }
   })
 }
 

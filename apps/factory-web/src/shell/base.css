@@ -867,3 +867,9 @@ button.nds-listbox-btn > span {
 :is(.nds-tooltip--portal, .h10-tip):has(~ .nds-drawer-bd, ~ * .nds-drawer-bd) {
   display: none;
 }
+
+/* The page keeps the room of its head free (lib/head-room), and the head stands in that room. For the browser its own buttons were covered then: a
+   window opened from the head was closed, or the Tab key went into it, and the page jumped up. They take the room back; 0 where the head moves along. */
+:is(.fw-office-subheader, .fw-pband) :is(a, button, input, select, textarea, [tabindex]) {
+  scroll-margin-block-start: calc(-1 * var(--fw-head-room, 0px));
+}
