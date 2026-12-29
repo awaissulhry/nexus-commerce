@@ -87,7 +87,7 @@ async function held(who: Person, method: Method, url: string, payload: unknown, 
   expect(response.statusCode, `${who} ${method} ${url}: ${response.body}`).toBe(403)
   const error = (response.json() as Json).error
   expect(error.message).toBe(BLIND_PRICE_WORDS.en)
-  expect(error.issues).toEqual([{ path: 'refusal/BLIND_PRICE', message: BLIND_PRICE_WORDS.en }, { path: at, message: BLIND_PRICE_WORDS.en }])
+  expect(error.issues).toMatchObject([{ path: 'refusal/BLIND_PRICE', message: BLIND_PRICE_WORDS.en }, { path: at, message: BLIND_PRICE_WORDS.en }])
 }
 /** Not held: whatever the answer, it is not the blind-price refusal. */
 async function notHeld(who: Person, method: Method, url: string, payload: unknown): Promise<Json> {

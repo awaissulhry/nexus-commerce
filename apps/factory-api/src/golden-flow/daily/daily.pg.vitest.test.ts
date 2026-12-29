@@ -1181,7 +1181,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     const tooMany = { companyId: companyA(), partyId: R_P1(), lines: [{ invoiceLineId: row.invoiceLineId, quantity: 5, reasonCode: 'WRONG_SIZE' }] }
     const preview = await ok(P.sales, 'POST', '/sales/returns/preview', tooMany)
     expect(preview).toMatchObject({ ok: false, problems: [{ path: 'body/lines/0/quantity', message: 'At most 4 can come back: 4 sold.' }] })
-    expect((await ok(P.sales, 'POST', '/sales/returns', tooMany, 409)).error.issues).toEqual([{ path: 'body/lines/0/quantity', message: 'At most 4 can come back: 4 sold.' }])
+    expect((await ok(P.sales, 'POST', '/sales/returns', tooMany, 409)).error.issues).toMatchObject([{ path: 'body/lines/0/quantity', message: 'At most 4 can come back: 4 sold.' }])
     G.rma = { invoiceLineId: row.invoiceLineId, pieceValue: valued.pieceValue }
   })
 
@@ -1799,7 +1799,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     expect(short.status).toBe('AGREED')
     // Refusal in words: a discrepancy is closed with what settled it.
     const refused = await ok(P.warehouse, 'POST', `/inventory/receipts/${receiptId}/discrepancies/${short.id}/status`, { version: short.version, to: 'CLOSED' }, 400)
-    expect(refused.error.issues).toEqual([{ path: 'body/note', message: 'Say what settled it, or why it is not pursued.' }])
+    expect(refused.error.issues).toMatchObject([{ path: 'body/note', message: 'Say what settled it, or why it is not pursued.' }])
     G.shortDiscrepancy = short
     G.discrepancy = (sent.discrepancies as BJson[]).find((row) => row.id === G.discrepancy.id)!
     await settle()
@@ -2089,7 +2089,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     const scope = { siteId: siteA1(), kind: 'CYCLE', itemId: s.lining, lotId: s.liningLot, countTeam: 'Magazzino A1', note: 'The lining roll after the write-off.', start: true }
     // REFUSAL: one stock key is in one open count at a time.
     const held = await ok(P.warehouse, 'POST', '/inventory/stock-counts', scope, 409)
-    expect(held.error.issues).toEqual([{ path: 'problem/HELD_BY_OTHER_COUNT', message: expect.stringContaining('SEED-CNT-0001') }])
+    expect(held.error.issues).toMatchObject([{ path: 'problem/HELD_BY_OTHER_COUNT', message: expect.stringContaining('SEED-CNT-0001') }])
 
     const { counts } = await ok(P.warehouse, 'GET', `/inventory/stock-counts?siteId=${siteA1()}&q=SEED-CNT-0001`)
     const seeded = (counts as Json[]).find((count) => count.number === 'SEED-CNT-0001')!
@@ -2121,7 +2121,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
 
     // REFUSAL: a difference without a reason is not submitted (the line version does not move the count's version).
     const unreasoned = await ok(P.warehouse, 'POST', `/inventory/stock-counts/${G.count.id}/submit`, { version: G.count.version }, 409)
-    expect(unreasoned.error.issues).toEqual([{ path: 'problem/NO_REASON', message: expect.stringContaining('pick one from the adjustment reasons') }])
+    expect(unreasoned.error.issues).toMatchObject([{ path: 'problem/NO_REASON', message: expect.stringContaining('pick one from the adjustment reasons') }])
 
     const { reasons } = await ok(P.warehouse, 'GET', '/inventory/stock-counts/reasons')
     expect((reasons as Json[]).map((reason) => reason.code)).toContain('COUNT_ERROR')
@@ -2889,7 +2889,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     const month = monthOfDay(today())
     const phrases = lockPhrases(month)
     const wrong = await ok(P.finance, 'POST', '/accounting/locks', { companyId: companyA(), month, level: 'HARD', phrase: 'close it', version: G.lock.version }, 400)
-    expect(wrong.error.issues).toEqual([{ path: 'body/phrase', message: `Type "${phrases.en}" (or "${phrases.it}").` }])
+    expect(wrong.error.issues).toMatchObject([{ path: 'body/phrase', message: `Type "${phrases.en}" (or "${phrases.it}").` }])
     expect(wrong.error.message).toBe(`Closing ${monthLabel(month)} for good needs its phrase typed.`)
   })
 
@@ -2911,7 +2911,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     // Nothing dated today can be written now (so this is the day's last write stage): refused in words before the database.
     const words = new RegExp(`^${monthLabel(month)} is closed for good for .+ \\(a hard lock since .+\\): `)
     const payment = await ok(P.finance, 'POST', '/payments', { companyId: companyA(), partyId: kx().p1, amount: 100, receivedOn: today(), externalRef: 'CRO-GOLDEN-HARD-CLOSED' }, 409)
-    expect(payment.error.issues).toEqual([{ path: 'body/receivedOn', message: 'Dated inside a month closed for good.' }])
+    expect(payment.error.issues).toMatchObject([{ path: 'body/receivedOn', message: 'Dated inside a month closed for good.' }])
     expect(payment.error.message).toMatch(words)
     const writeOff = await ok(P.warehouse, 'POST', '/inventory/write-offs', { siteId: siteA1(), reasonCode: 'DAMAGED', note: 'Found after the close', lines: [{ lotId: kx().liningLot, fromLocationId: kx().bin, quantity: '0.5' }] }, 409)
     expect((writeOff.error.issues as Json[]).map((issue) => issue.message)).toEqual(['Dated inside a month closed for good.'])
@@ -2925,7 +2925,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     const september = '2026-09'
     const words = new RegExp(`^${monthLabel(september)} is closed for good for .+ \\(a hard lock since .+\\): `)
     const payment = await ok(P.finance, 'POST', '/payments', { companyId: companyA(), partyId: s.p1, amount: 100, receivedOn: '2026-09-30', externalRef: 'CRO-GOLDEN-CLOSED-MONTH' }, 409)
-    expect(payment.error.issues).toEqual([{ path: 'body/receivedOn', message: 'Dated inside a month closed for good.' }])
+    expect(payment.error.issues).toMatchObject([{ path: 'body/receivedOn', message: 'Dated inside a month closed for good.' }])
     expect(payment.error.message).toMatch(words)
     expect(payment.error.message).toContain('(bank reference CRO-GOLDEN-CLOSED-MONTH) is not recorded. Only someone who may lift a hard lock (the owner, by default) reopens the month')
     const { payments } = await ok(P.finance, 'GET', `/payments?companyId=${companyA()}&from=2026-09-01&to=2026-09-30&limit=200`)

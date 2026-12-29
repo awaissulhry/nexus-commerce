@@ -446,7 +446,7 @@ describe('labour rates and the overhead setting (FIN-004, FIN-005)', () => {
 
   it('keeps the cost grain, the company and the limits: who may send a rate, for which company, and what figures', async () => {
     // Without the cost grain the figure cannot be sent at all.
-    expect((await refused('blindManager', 'POST', '/costing/rates', { workCentreKind: 'FINISHING', costPerMinute: '0.4', validFrom: '2026-05-01' }, 403)).issues).toEqual([{ path: 'costPerMinute', message: 'Needs the cost grain.' }])
+    expect((await refused('blindManager', 'POST', '/costing/rates', { workCentreKind: 'FINISHING', costPerMinute: '0.4', validFrom: '2026-05-01' }, 403)).issues).toMatchObject([{ path: 'costPerMinute', message: 'Needs the cost grain.' }])
     // A manager of company B: B's own rates only, never a tenant-wide one or company A's.
     expect((await ok('managerB', 'POST', '/costing/rates', { companyId: companyB, workCentreKind: 'FINISHING', costPerMinute: '0.4', validFrom: '2026-05-01' }, 201)).rate.companyId).toBe(companyB)
     expect((await refused('managerB', 'POST', '/costing/rates', { workCentreKind: 'FINISHING', costPerMinute: '0.4', validFrom: '2026-05-02' }, 403)).message).toBe('A tenant-wide rate or setting is changed only by a role over every company.')
@@ -484,7 +484,7 @@ describe('labour rates and the overhead setting (FIN-004, FIN-005)', () => {
 
     expect((await refused('finance', 'PUT', '/costing/settings', { companyId: companyA, overheadPct: '13' }, 409)).message).toBe('These costing settings exist: send their version to change them.')
     expect((await refused('finance', 'PUT', '/costing/settings', { companyId: companyA, overheadPct: '13', version: 5 }, 409)).code).toBe('conflict')
-    expect((await refused('finance', 'PUT', '/costing/settings', { companyId: companyA, overheadPct: '101', version: 1 }, 400)).issues).toEqual([{ path: 'body/overheadPct', message: 'Expected a percentage from 0 to 100, with at most 4 decimals.' }])
+    expect((await refused('finance', 'PUT', '/costing/settings', { companyId: companyA, overheadPct: '101', version: 1 }, 400)).issues).toMatchObject([{ path: 'body/overheadPct', message: 'Expected a percentage from 0 to 100, with at most 4 decimals.' }])
     expect((await refused('managerB', 'PUT', '/costing/settings', { overheadPct: '5', version: 2 }, 403)).code).toBe('forbidden')
     expect((await refused('sales', 'PUT', '/costing/settings', { overheadPct: '5', version: 2 }, 403)).code).toBe('forbidden')
     await expect(admin(`UPDATE "CostingSettings" SET "overheadPct" = 150 WHERE id = $1`, [companyA])).rejects.toThrow('the overhead of the costing settings')

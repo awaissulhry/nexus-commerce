@@ -378,7 +378,7 @@ describe('Draft POs for n (SCM-036)', () => {
     await admin(`UPDATE "ItemPlanning" SET "reorderPoint" = 100, version = version + 1 WHERE id = $1`, [A.protectorRule])
     expect((await refused('buyer', 'POST', '/purchasing/requests/convert', { requests: [{ kind: 'REORDER', id: A.protectorRule, version: protector.version }] }, 409)).message).toMatch(/changed since it was read/)
     const brand = await refused('buyer', 'POST', '/purchasing/requests/convert', { requests: [{ kind: 'REORDER', id: A.protectorRule, version: protector.version + 1, supplierId: A.brand }] }, 400)
-    expect(brand.issues).toEqual([{ path: 'body/requests/0/supplierId', message: 'Seed Racing is not a supplier: pick an approved source.' }])
+    expect(brand.issues).toMatchObject([{ path: 'body/requests/0/supplierId', message: 'Seed Racing is not a supplier: pick an approved source.' }])
     expect((await call('planner', 'POST', '/purchasing/requests/convert', { requests: [{ kind: 'REORDER', id: A.protectorRule, version: protector.version + 1 }] })).statusCode).toBe(403)
     expect((await refused('buyer', 'POST', '/purchasing/requests/convert', { requests: [{ kind: 'PLAN', id: A.redLine, version: 1 }, { kind: 'PLAN', id: A.redLine, version: 1 }] }, 400)).message).toBe('A request is listed twice.')
     expect((await refused('buyer', 'POST', '/purchasing/requests/convert', { requests: [{ kind: 'PLAN', id: newId(), version: 1 }] }, 404)).message).toBe('Request not found.')

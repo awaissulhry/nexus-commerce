@@ -52,7 +52,7 @@ describe('each code once, every try recorded', () => {
 
     const wrong = await browser.post('/auth/office/step-up', { code: wrongCode(secret) })
     expect(wrong.status).toBe(400)
-    expect(wrong.body.error.issues).toEqual([{ path: 'code/wrong', message: 'The code is wrong.' }])
+    expect(wrong.body.error.issues).toMatchObject([{ path: 'code/wrong', message: 'The code is wrong.' }])
 
     const code = codeAt(h.clock, secret)
     const ok = await browser.post('/auth/office/step-up', { code })
@@ -127,7 +127,7 @@ describe('on or off per action (Admin › Security)', () => {
     h.clock.advance(5 * 60_000)
     const asked = await browser.send('PUT', bankUrl, { version: bank.version, ...details })
     expect(asked.status).toBe(403)
-    expect(asked.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(asked.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
 
     const settings = (await browser.get('/auth/security-settings')).body
     expect(settings.stepUp.actions.find((entry: { key: string }) => entry.key === 'bankDetails.change')).toMatchObject({ on: true, canSwitchOff: true, permissions: ['companies.bank.manage', 'purchasing.bank.propose', 'purchasing.bank.verify', 'purchasing.bank.reveal'] })

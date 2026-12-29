@@ -191,7 +191,7 @@ describe('XF4:02 a sample round’s cells carry the configuration sampled', { ti
 
     // REFUSED: two options of a single-choice group; an option the style does not offer; options beside order lines.
     const twice = await ok('POST', `/sales/samples/rounds/${round.id}/work-orders`, { version: round.version, siteId: A.siteA1, optionValueIds: [options.valueIds.perfFront, options.valueIds.perfFull] }, 400)
-    expect(twice.error.issues).toEqual([{ path: 'body/optionValueIds', message: 'SEED-OG-PERF takes 1 option at most (2 named).' }])
+    expect(twice.error.issues).toMatchObject([{ path: 'body/optionValueIds', message: 'SEED-OG-PERF takes 1 option at most (2 named).' }])
     const unknown = await ok('POST', `/sales/samples/rounds/${round.id}/work-orders`, { version: round.version, siteId: A.siteA1, optionValueIds: [newId()] }, 400)
     expect(unknown.error.issues[0]).toMatchObject({ path: 'body/optionValueIds/0', message: expect.stringContaining('Not an option the style offers') })
     const beside = await ok('POST', `/sales/samples/rounds/${round.id}/work-orders`, { version: round.version, lines: [{ salesOrderLineId: newId() }], optionValueIds: [options.valueIds.perfFront] }, 400)

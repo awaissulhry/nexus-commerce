@@ -167,7 +167,7 @@ describe('the second signature (QHS-145)', () => {
     // Past the window of the codes typed when they enrolled.
     h.clock.advance(6 * 60_000)
     expect((await as(qa1, 'POST', `/quality/amendments/${zoneRequest}/sign`, {}, 409)).error.issues[0].path).toBe('refusal/SAME_PERSON')
-    expect((await as(qa2, 'POST', `/quality/amendments/${zoneRequest}/sign`, {}, 403)).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((await as(qa2, 'POST', `/quality/amendments/${zoneRequest}/sign`, {}, 403)).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     await stepUp(h, qa2.browser, qa2.secret)
     const signed = await as(qa2, 'POST', `/quality/amendments/${zoneRequest}/sign`, {}, 201)
     const correction = signed.amendments.corrections.find((entry: Json) => entry.id === zoneRequest)

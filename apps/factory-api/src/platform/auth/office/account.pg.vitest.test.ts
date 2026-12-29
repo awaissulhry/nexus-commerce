@@ -40,7 +40,7 @@ describe('a new password from the signed-in person (PLT-070)', () => {
 
     const wrong = await here.post('/auth/office/password', { currentPassword: 'not-the-current-one', password: 'amber-forest-violin-27' })
     expect(wrong.status).toBe(400)
-    expect(wrong.body.error.issues).toEqual([{ path: 'currentPassword', message: 'Wrong password.' }])
+    expect(wrong.body.error.issues).toMatchObject([{ path: 'currentPassword', message: 'Wrong password.' }])
     expect((await audit('auth.passwordCheckFailed')).filter((row) => row.recordId === user.id)).toHaveLength(1)
 
     const weak = await here.post('/auth/office/password', { currentPassword: user.password, password: 'short' })

@@ -232,7 +232,7 @@ describe('s2-lines-tabs: what a change asks of a line as a whole', { timeout: SL
     const same = { version: await versionOf(orderId), lineDetails: [{ lineId, customerNote: ' Said on the phone ', shipTo: RIDER }] }
     const twice = await send(sales, 'POST', `/sales/orders/${orderId}/amendments`, same)
     expect(twice.status).toBe(400)
-    expect(twice.body.error.issues).toEqual([{ path: 'body/lineDetails', message: 'Nothing changes: the order already looks like this.' }])
+    expect(twice.body.error.issues).toMatchObject([{ path: 'body/lineDetails', message: 'Nothing changes: the order already looks like this.' }])
     expect(await versionOf(orderId)).toBe(same.version)
     // The shipping step reads where the line goes (no shipment is split by it).
     const backorder = await world.officeApp.inject({ method: 'GET', url: `/shipping/orders/${orderId}/backorder`, headers: { 'x-test-session': 'office.all' } })

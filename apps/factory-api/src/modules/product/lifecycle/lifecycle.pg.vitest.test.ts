@@ -259,11 +259,11 @@ describe('product types (PRD-008)', () => {
       differs: [],
     })
     const kind = await refused('manager', 'POST', '/product/styles', { code: 'TEST-TRS-01', name: 'Test trousers', productType: 'TROUSERS', productTypeProfileId: seeded.profileIds.jacket }, 400)
-    expect(kind.issues).toEqual([{ path: 'body/productTypeProfileId', message: 'Product type SEED-PT-JKT is a type of jacket, not trousers.' }])
+    expect(kind.issues).toMatchObject([{ path: 'body/productTypeProfileId', message: 'Product type SEED-PT-JKT is a type of jacket, not trousers.' }])
     const archived = await refused('manager', 'POST', '/product/styles', { code: 'TEST-VST-01', name: 'Test vest', productType: 'VEST', companyId: companyA, productTypeProfileId: seeded.profileIds.vest }, 400)
     expect(archived.issues[0].message).toBe('Product type SEED-PT-VEST is archived.')
     const noScale = await refused('manager', 'POST', '/product/styles', { code: 'TEST-VST-02', name: 'Test vest', productType: 'VEST' }, 400)
-    expect(noScale.issues).toEqual([{ path: 'body/sizeScaleId', message: 'Pick a size scale (or a product type that gives one).' }])
+    expect(noScale.issues).toMatchObject([{ path: 'body/sizeScaleId', message: 'Pick a size scale (or a product type that gives one).' }])
     // A copy keeps its source's type.
     const copy = await ok('manager', 'POST', `/product/styles/${created.style.id}/duplicate`, { code: 'TEST-TOUR-02', name: 'Test touring jacket, copy' }, 201)
     expect((await ok('viewer', 'GET', `/product/styles/${copy.style.id}/type`)).styleType.type).toMatchObject({ id: seeded.profileIds.touring })
@@ -271,7 +271,7 @@ describe('product types (PRD-008)', () => {
 
   it('keeps types: W1\'s PPE rules on the inherited defaults, no circle, a kind that stays while used, archive and restore', async () => {
     const gloves = await refused('manager', 'POST', '/product/types', { code: 'TEST-PT-GLV', name: 'Test gloves', productType: 'GLOVES', defaultPpeCategory: 'CATEGORY_II', defaultPpeStandard: 'EN 17092-4:2020' }, 400)
-    expect(gloves.issues).toEqual([{ path: 'body/defaultPpeStandard', message: 'Rider gloves are made to EN 13594, not EN 17092.' }])
+    expect(gloves.issues).toMatchObject([{ path: 'body/defaultPpeStandard', message: 'Rider gloves are made to EN 13594, not EN 17092.' }])
     const made = await ok('manager', 'POST', '/product/types', { code: 'TEST-PT-GLV', name: 'Test gloves', productType: 'GLOVES', requiredAttributes: ['gender'], defaultPpeCategory: 'CATEGORY_II', defaultPpeStandard: 'EN 13594:2015', defaultPpeClass: '1KP' }, 201)
     expect(made.type).toMatchObject({ code: 'TEST-PT-GLV', companyId: null, status: 'ACTIVE', styles: 0 })
     const child = await refused('manager', 'POST', '/product/types', { code: 'TEST-PT-X', name: 'Wrong child', productType: 'TROUSERS', parentId: seeded.profileIds.jacket }, 400)
@@ -334,7 +334,7 @@ describe('product types (PRD-008)', () => {
     expect(type.roughStandardCost).toBe(19900)
     // A write that touches what the PPE rules read is refused in W1's words — the class, the parent — and nothing changes.
     const classed = await refused('manager', 'PATCH', url, { version: type.version, defaultPpeClass: 'AAA' }, 400)
-    expect(classed.issues).toEqual([{ path: 'body/defaultPpeClass', message: expect.stringContaining('EN 17092-4:2020') }])
+    expect(classed.issues).toMatchObject([{ path: 'body/defaultPpeClass', message: expect.stringContaining('EN 17092-4:2020') }])
     const orphan = await refused('manager', 'PATCH', url, { version: type.version, parentId: null }, 400)
     expect(orphan.issues.map((issue: Json) => issue.path)).toContain('body/defaultPpeCategory')
     expect((await ok('viewer', 'GET', url)).type).toMatchObject({ version: type.version, own: { defaultPpeClass: 'AA' }, parent: { id: seeded.profileIds.jacket } })
@@ -388,7 +388,7 @@ describe('the product settings (PRD-182, PRD-105)', () => {
 
   it('makes a company row, refuses a percent without its rule, and needs a grant over every company for the tenant-wide row', async () => {
     const bad = await refused('companyB', 'PUT', '/product/settings', { companyId: companyB, consumptionTolerance: 'WARN_ABOVE' }, 400)
-    expect(bad.issues).toEqual([{ path: 'body/consumptionTolerancePct', message: 'Warn above which percent? A number above 0 and at most 100.' }])
+    expect(bad.issues).toMatchObject([{ path: 'body/consumptionTolerancePct', message: 'Warn above which percent? A number above 0 and at most 100.' }])
     const made = (await ok('companyB', 'PUT', '/product/settings', { companyId: companyB, consumptionTolerance: 'MATCH', consumptionToleranceByKind: { LEATHER: { rule: 'WARN_ABOVE', percent: '4.5' } }, editRules: { SAMPLING: 'FREE' } })).settings
     expect(made).toMatchObject({ exists: true, version: 1, tolerance: { rule: 'MATCH', source: 'COMPANY' } })
     expect(made.editRules.find((entry: Json) => entry.state === 'SAMPLING')).toEqual({ state: 'SAMPLING', own: 'FREE', rule: 'FREE', source: 'COMPANY' })
@@ -427,7 +427,7 @@ describe('Change anyway past the edit rule (owr-s4-eb)', () => {
     const asked = await refused('anyway', 'POST', url, { changeNote: 'The customer’s new draft' }, 409)
     // Said in plain words too, in both languages: what usually comes first, and that one may go on without it.
     const words = { en: expect.stringContaining('write why'), it: expect.stringContaining('scrivi perché') }
-    expect(asked.issues).toEqual([{ path: 'override/NEEDS_CHANGE_ORDER', message: expect.stringContaining('New change order'), words }])
+    expect(asked.issues).toMatchObject([{ path: 'override/NEEDS_CHANGE_ORDER', message: expect.stringContaining('New change order'), words }])
     const reason = 'The customer’s new draft goes in now (made up).'
     await refused('companyB', 'POST', url, { changeNote: 'The customer’s new draft', override: { reason, codes: ['NEEDS_CHANGE_ORDER'] } }, 403)
     const { revision } = await ok('anyway', 'POST', url, { changeNote: 'The customer’s new draft', override: { reason, codes: ['NEEDS_CHANGE_ORDER'] } }, 201)

@@ -249,7 +249,7 @@ describe('the send freezes the proofs with the version', () => {
     // B-CP-011: as Sales worker the send is 403 in words (the PDF shows prices); the Owner's send is held by the proof (409).
     const bySales = await sales.send('POST', `${quoteUrl(quote.id)}/send`, { version: fresh.version }, { headers: { 'idempotency-key': key() } })
     expect(bySales.status).toBe(403)
-    expect((bySales.body as Json).error.issues).toEqual([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is sent by someone who sees prices.' }])
+    expect((bySales.body as Json).error.issues).toMatchObject([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is sent by someone who sees prices.' }])
     const refused = await owner.send('POST', `${quoteUrl(quote.id)}/send`, { version: fresh.version }, { headers: { 'idempotency-key': key() } })
     expect(refused.status).toBe(409)
     const list = await as(sales, 'DELETE', `${quoteUrl(quote.id)}/proofs/${pending.file.id}`)

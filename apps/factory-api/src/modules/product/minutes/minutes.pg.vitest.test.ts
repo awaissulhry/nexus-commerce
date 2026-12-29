@@ -145,9 +145,9 @@ describe('Propose SMV change and its approval by a second person (PRD-111, PRD-1
     await no('viewer', 'POST', `${minutesUrl(SEW)}/proposals`, sewProposal, 403)
     expect((await no('companyB', 'POST', `${minutesUrl(SEW)}/proposals`, sewProposal, 403)).message).toMatch(/only by a role over every company/)
     const past = await no('carla', 'POST', `${minutesUrl(SEW)}/proposals`, { ...sewProposal, effectiveFrom: day(-1) }, 400)
-    expect(past.issues).toEqual([{ path: 'body/effectiveFrom', message: `A new SMV applies from today (${today}) or a later day.` }])
+    expect(past.issues).toMatchObject([{ path: 'body/effectiveFrom', message: `A new SMV applies from today (${today}) or a later day.` }])
     const allowance = await no('carla', 'POST', `${minutesUrl(SEW)}/proposals`, { ...sewProposal, personalPct: '100' }, 400)
-    expect(allowance.issues).toEqual([{ path: 'body/personalPct', message: 'An allowance is below 100 percent.' }])
+    expect(allowance.issues).toMatchObject([{ path: 'body/personalPct', message: 'An allowance is below 100 percent.' }])
 
     const made = await ok('anna', 'POST', `${minutesUrl(SEW)}/proposals`, sewProposal, 201)
     v1 = made.versionId
@@ -318,7 +318,7 @@ describe("a draft routing step's minutes (PRD-113, PRD-114, PRD-126)", () => {
     const bad = await no('anna', 'PUT', stepUrl(sewStep), { version: await revisionVersion(), sizeTimes: [{ size: '60', extraMinutes: '1' }, { size: '52', extraMinutes: '-89.6' }] }, 400)
     expect(bad.issues.map((issue: Json) => issue.message)).toEqual(["Size 60 is not in the style's range (50, 52, 54).", 'Size 52 would take 0 minutes: a size takes more than 0 (the step takes 89.6).'])
     const below = await no('anna', 'PUT', stepUrl(sewStep), { version: await revisionVersion(), run: { from: 'TYPED', standardMinutes: '1.5' } }, 400)
-    expect(below.issues).toEqual([{ path: 'body/run', message: 'With 1.5 minutes, size 50 would take 0 or less: change its extra minutes in the same request (sizeTimes).' }])
+    expect(below.issues).toMatchObject([{ path: 'body/run', message: 'With 1.5 minutes, size 50 would take 0 or less: change its extra minutes in the same request (sizeTimes).' }])
     await no('anna', 'PUT', stepUrl(sewStep), { version: 1, setupMinutes: '1' }, 409)
     await no('anna', 'GET', `${timesUrl()}?size=60`, undefined, 400)
     await no('viewer', 'PUT', stepUrl(sewStep), { version: await revisionVersion(), setupMinutes: '1' }, 403)

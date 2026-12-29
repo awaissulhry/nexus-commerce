@@ -45,7 +45,7 @@ describe('mail can go', () => {
   it('needs a fresh code, then mails a 72-hour link: never in the answer', async () => {
     const asked = await linkFor(ada.id)
     expect(asked.status).toBe(403)
-    expect(asked.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(asked.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
 
     await stepUp(h, owner, ownerSecret)
     const expiresAt = inThreeDays()

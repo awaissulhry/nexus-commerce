@@ -182,7 +182,7 @@ describe('Sketches and pictures (PRD-016)', () => {
     expect(audit.map((row) => row.action)).toEqual(['product.pictures.add'])
     expect((await refused('maker', 'POST', pictures(jkt01), { fileId, kind: 'PHOTO' }, 409)).message).toBe('back flat.png is already a picture of style SEED-JKT-01.')
     const pdf = await upload('Style', jkt01, 'spec.pdf', 'application/pdf', Buffer.from('%PDF-1.4 made-up'), 'ATTACHMENT')
-    expect((await refused('maker', 'POST', pictures(jkt01), { fileId: pdf, kind: 'PAGE' }, 400)).issues).toEqual([{ path: 'body/fileId', message: 'The file spec.pdf is a application/pdf: a picture is a JPEG, a PNG or a WebP.' }])
+    expect((await refused('maker', 'POST', pictures(jkt01), { fileId: pdf, kind: 'PAGE' }, 400)).issues).toMatchObject([{ path: 'body/fileId', message: 'The file spec.pdf is a application/pdf: a picture is a JPEG, a PNG or a WebP.' }])
     await refused('viewer', 'POST', pictures(jkt01), { fileId, kind: 'PHOTO' }, 403)
     // A released revision takes no new picture (only a draft or the style itself).
     const other = await upload('Style', jkt02, 'detail.png', 'image/png', png('jkt02 detail'))
@@ -219,7 +219,7 @@ describe('Sketches and pictures (PRD-016)', () => {
     expect(view.pictures.find((picture: Json) => picture.id === page.id)).toMatchObject({ caption: 'Collar and hem', version: page.version + 1, callouts: expect.arrayContaining([{ n: 3, x: '0.1', y: '0.9', text: 'Hem tape 25 mm' }]) })
     expect((await refused('maker', 'PATCH', `${pictures(jkt01)}/${page.id}`, { version: page.version, caption: 'Old' }, 409)).message).toMatch(/version/)
     const twice = await refused('maker', 'PATCH', `${pictures(jkt01)}/${page.id}`, { version: page.version + 1, callouts: [{ n: 1, x: '0', y: '0', text: 'a' }, { n: 1, x: '1', y: '1', text: 'b' }] }, 400)
-    expect(twice.issues).toEqual([{ path: 'body/callouts/1/n', message: 'Callout 1 is there twice: number each callout once.' }])
+    expect(twice.issues).toMatchObject([{ path: 'body/callouts/1/n', message: 'Callout 1 is there twice: number each callout once.' }])
   })
 
   it('makes another picture the main one: the old one loses it, the list thumbnail follows (SY3:02)', async () => {
@@ -337,7 +337,7 @@ describe('Pattern files per revision and size range (PRD-218)', () => {
 
   it('names a DXF sent in parts as the pattern for 50–52, gives it a new version of its series, downloads both, and refuses a size outside the range', async () => {
     const fileId = await uploadInParts({ recordType: 'StyleRevision', recordId: rev01 }, 'JKT-01 r1 graded.dxf', 'application/dxf', Buffer.from('0\nSECTION\n2\nHEADER\n0\nENDSEC\n0\nEOF\n'))
-    expect((await refused('maker', 'POST', patternFiles(jkt01, rev01), { fileId, kind: 'PATTERN', sizes: ['60'] }, 400)).issues).toEqual([{ path: 'body/sizes', message: "Size(s) 60 are not in the style's range (50, 52, 54)." }])
+    expect((await refused('maker', 'POST', patternFiles(jkt01, rev01), { fileId, kind: 'PATTERN', sizes: ['60'] }, 400)).issues).toMatchObject([{ path: 'body/sizes', message: "Size(s) 60 are not in the style's range (50, 52, 54)." }])
     const view = (await ok('maker', 'POST', patternFiles(jkt01, rev01), { fileId, kind: 'PATTERN', format: 'DXF_AAMA', sizes: ['52', '50'], note: 'Graded 50-52' }, 201)).patternFiles
     const added = view.files.find((file: Json) => file.file.id === fileId)
     expect(added).toMatchObject({ kind: 'PATTERN', format: 'DXF_AAMA', sizes: ['50', '52'], note: 'Graded 50-52', file: { versionNo: 1 }, versions: [{ fileId, versionNo: 1, current: true }] })

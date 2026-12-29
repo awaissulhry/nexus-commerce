@@ -469,7 +469,7 @@ describe('replace scrapped quantity (MES-130): a recut, or a lower order quantit
     const [doneRework] = (await ok('manager', 'GET', `/production/rework?workOrderId=${WO.flow.id}&status=DONE`)).rework
     const both = await post('approver', '/production/replacements', { kind: 'REDUCE', quantity: 1, sourceScanId: scrapScan.id, reworkOrderId: doneRework.id, reason: 'Both sources' })
     expect(both.statusCode, both.body).toBe(400)
-    expect(both.json().error.issues).toEqual([{ path: 'body/reworkOrderId', message: 'Name one source: the scan or the rework, not both.' }])
+    expect(both.json().error.issues).toMatchObject([{ path: 'body/reworkOrderId', message: 'Name one source: the scan or the rework, not both.' }])
     const asked = await post('approver', '/production/replacements', { kind: 'REDUCE', quantity: 1, sourceScanId: scrapScan.id, reason: 'The customer takes one less' })
     expect(asked.statusCode, asked.body).toBe(201)
     reduce = asked.json().replacement

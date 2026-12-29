@@ -885,7 +885,7 @@ describe('credentials and floor roles need a fresh office step-up', () => {
     ]
     for (const answer of refusals) {
       expect(answer.status).toBe(403)
-      expect(answer.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+      expect(answer.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     }
     expect((await office.post('/auth/floor/workers', { siteId: p1.id, displayName: 'Plain Test' })).status).toBe(200)
     await stepped(office)

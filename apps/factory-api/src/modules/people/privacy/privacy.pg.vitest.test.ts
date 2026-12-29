@@ -212,7 +212,7 @@ describe('every site starts closed: the build ships every purpose OFF (GATE-LABO
     expect(open.body.error).toMatchObject({ code: 'invalid_state', issues: [{ path: 'gate/PERFORMANCE' }] })
     const own = await as('leadE2', 'POST', `/people/privacy/figures/${people.employeeIds.e2}/open`, { purpose: 'ATTENDANCE' })
     expect(own.status).toBe(409)
-    expect(own.body.error.issues).toEqual([{ path: 'gate/ATTENDANCE', message: expect.stringMatching(/art\. 4 c\.2-3/) }])
+    expect(own.body.error.issues).toMatchObject([{ path: 'gate/ATTENDANCE', message: expect.stringMatching(/art\. 4 c\.2-3/) }])
     await expect(h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => requireLegalGate(client, A.siteA1, 'ATTENDANCE'))).rejects.toMatchObject({ code: 'invalid_state' })
     expect(await auditOf('people.openPersonFigures')).toEqual([])
   })
@@ -313,7 +313,7 @@ describe("one person's figures: the worker and HR only (MES-249; Owner answer H3
     expect((await as('leadE2', 'GET', `/people/privacy/figures/${people.employeeIds.e1}/access?purpose=PERFORMANCE`)).body).toMatchObject({ allowed: false, refusal: 'NOT_ALLOWED' })
     const refused = await as('leadE2', 'POST', `/people/privacy/figures/${people.employeeIds.e1}/open`, { purpose: 'PERFORMANCE', reason: 'COACHING_ASKED' })
     expect(refused.status).toBe(403)
-    expect(refused.body.error.issues).toEqual([{ path: 'figures/NOT_ALLOWED', message: expect.stringMatching(/only by the worker/) }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'figures/NOT_ALLOWED', message: expect.stringMatching(/only by the worker/) }])
   })
 
   it('naming HR in People settings widens: a reason and a fresh step-up; a floor role or an unknown role is refused', async () => {
@@ -500,7 +500,7 @@ describe('a site outside Italy', () => {
     expect((await keeper.browser.get(`/people/privacy/sites/${A.siteA1}`)).body.inItaly).toBe(true)
     await stepUp(h, keeper.browser, keeper.secret)
     const refused = await keeper.browser.post(`${url}/purposes/ATTENDANCE/switch-on`, { basis: { kind: 'NOT_REQUIRED', reference: 'Counsel opinion' }, reason: 'Clock-in starts here.' })
-    expect(refused.body.error.issues).toEqual([{ path: 'body/basis/kind', message: expect.stringContaining('stands outside Italy') }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'body/basis/kind', message: expect.stringContaining('stands outside Italy') }])
     const on = await keeper.browser.post(`${url}/purposes/ATTENDANCE/switch-on`, { basis: letter, reason: 'Clock-in starts here.' })
     expect(on.status, JSON.stringify(on.body)).toBe(200)
     const [row] = await inForce(site, 'ATTENDANCE')

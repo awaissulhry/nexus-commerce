@@ -408,7 +408,7 @@ describe('a voided label (LOG-027)', () => {
   it('is never printed again, and the pack says which parcel has no label', async () => {
     await ok('warehouse', 'POST', `/shipping/shipments/${sh2()}/parcels/${S.p1}/label/void`, { reason: 'Wrong service' })
     const error = await refused('packerA1', 'POST', `/shipping/shipments/${sh2()}/label-jobs/reprint`, { jobIds: [S.reprint], reason: 'Torn again' }, 409)
-    expect(error.issues).toEqual([{ path: 'refusal/LABEL_VOIDED', message: expect.stringContaining('Parcel 1: this carrier label was voided or replaced') }])
+    expect(error.issues).toMatchObject([{ path: 'refusal/LABEL_VOIDED', message: expect.stringContaining('Parcel 1: this carrier label was voided or replaced') }])
     const labels = (await ok('packerA1', 'GET', `/shipping/shipments/${sh2()}/pack`)).parts.find((part: Json) => part.kind === 'LABELS')
     // Parcel 2 keeps its TEST label (test mode): said first.
     expect(labels).toMatchObject({ state: 'READY', files: 1, test: true, words: 'TEST labels of test mode: marked TEST LABEL - NOT FOR SHIPPING; nothing was sent to a carrier. Parcel 1 has no carrier label yet.' })

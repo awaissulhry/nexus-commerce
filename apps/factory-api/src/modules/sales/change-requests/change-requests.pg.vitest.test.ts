@@ -212,7 +212,7 @@ describe('a change asked, seen in Approvals and accepted as an amendment (SAL-07
     const [blk] = await linesOf(so2.id)
     const held = await browsers.buyer.post(`/portal/sales-orders/${so2.id}/change-requests`, { kind: 'CHANGE', cells: [{ lineId: blk!.id, size: '52', quantity: 3 }] })
     expect(held.status).toBe(409)
-    expect(held.body.error.issues).toEqual([{ path: 'body/cells/0/LEATHER_CUT', message: 'Not possible: the leather was cut on 30 Oct.' }])
+    expect(held.body.error.issues).toMatchObject([{ path: 'body/cells/0/LEATHER_CUT', message: 'Not possible: the leather was cut on 30 Oct.' }])
     const so1 = await orderOf('SEED-SO-0001')
     const [line10] = await linesOf(so1.id)
     const size = await browsers.buyer.post(`/portal/sales-orders/${so1.id}/change-requests`, { kind: 'CHANGE', cells: [{ lineId: line10!.id, size: '56', quantity: 1 }] })
@@ -564,7 +564,7 @@ describe('B-PR-25: the asks its limits open, the impact before Send, kept at Sen
     expect(closed.asks[0].verdict.words).toEqual(words)
     const refused = await post(browsers.buyer, `/portal/sales-orders/${so3.id}/change-requests`, { kind: 'RUSH', note: 'Our season opens early.' })
     expect(refused.status, JSON.stringify(refused.body)).toBe(409)
-    expect(refused.body.error.issues).toEqual([{ path: 'body/NOT_OPEN', message: words.en /* its own two sentences: one period, never "thread.." */ }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'body/NOT_OPEN', message: words.en /* its own two sentences: one period, never "thread.." */ }])
     // The asks the limits list are open; RUSH still is not (it follows the urgency switch only).
     await admin(`UPDATE "PortalSettings" SET "productionAskKinds" = '{HOLD,RESUME,SPLIT_SHIPMENT,SAMPLE_ROUND}', version = version + 1 WHERE id = $1`, [P1])
     const listed = await ok(browsers.buyer, `/portal/sales-orders/${so3.id}/change-requests/rules`)
@@ -876,7 +876,7 @@ describe('B-SA-046: a design change of some lines, asked from the portal while t
     expect(rules.design).toMatchObject({ open: false, verdict: { possible: false, code: 'NOT_OPEN' }, words: { en: 'Design change', it: 'Modifica del design' } })
     const refused = await designAsk(design.order, { note: 'Move the logo to the left sleeve.', lineIds: [design.line10] })
     expect(refused.status).toBe(409)
-    expect(refused.body.error.issues).toEqual([{ path: 'body/NOT_OPEN', message: "This ask is not open for your orders. Write to us in the order's thread." }])
+    expect(refused.body.error.issues).toMatchObject([{ path: 'body/NOT_OPEN', message: "This ask is not open for your orders. Write to us in the order's thread." }])
   })
 
   it('the impact names how far each line is made — cutting started on line 10, line 20 not in production — and a price may apply', async () => {

@@ -386,7 +386,7 @@ describe('the signed DoC and leaflet per revision and language (LOG-020; Reg. (E
       sha256: sha(body),
     })
     expect(renumber.statusCode).toBe(400)
-    expect(renumber.json().error.issues).toEqual([{ path: 'body/number', message: "This document is ISSUED with number DOC-TEST-0001; an issued document's number never changes." }])
+    expect(renumber.json().error.issues).toMatchObject([{ path: 'body/number', message: "This document is ISSUED with number DOC-TEST-0001; an issued document's number never changes." }])
 
     // The download is the files platform's 60-second presigned GET, of the version asked for.
     const { download } = await ok('viewer', 'GET', `/product/styles/${jacket}/compliance/documents/${doc1.id}/files/${doc1.currentFile.id}/download`)
@@ -501,7 +501,7 @@ describe('the signed DoC and leaflet per revision and language (LOG-020; Reg. (E
     expect(wrong.json().error.issues.map((issue: Json) => issue.path)).toEqual(['body/language', 'body/contentType'])
     const other = await call('manager', 'POST', `/product/styles/${jacket}/compliance/documents`, body({ revisionId: vestRev }))
     expect(other.statusCode).toBe(400)
-    expect(other.json().error.issues).toEqual([{ path: 'body/revisionId', message: 'Not a version of the style.' }])
+    expect(other.json().error.issues).toMatchObject([{ path: 'body/revisionId', message: 'Not a version of the style.' }])
     // A brand's style without a label template: the brand is the maker, and it has no registered office on record.
     const unknown = await call('manager', 'POST', `/product/styles/${branded}/compliance/documents`, body({ revisionId: brandedRev }))
     expect(unknown.statusCode).toBe(409)

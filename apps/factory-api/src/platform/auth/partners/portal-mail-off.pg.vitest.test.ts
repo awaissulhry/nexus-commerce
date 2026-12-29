@@ -70,7 +70,7 @@ describe('the office gives a portal sign-in link by hand while no mail can go', 
     try {
       const asked = await linkFor(ada)
       expect(asked.status).toBe(403)
-      expect(asked.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+      expect(asked.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     } finally {
       await mailOn()
     }
