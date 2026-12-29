@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import { gridRowOf, plainWhy, type BidRow } from './bidsModel'
 import { ebayKeywordId, ebayKeywordRow, isEbayRow } from './ebayKeywords'
-import { bidSaid, keeps, mayWords, noSwitchWhy, setterName, SETTER } from './keywordLines'
+import { keywordShows } from '../address'
+import { bidSaid, keeps, mayWords, noSwitchWhy, setterName, SETTER, SHOW_WORDS } from './keywordLines'
 
 const NOW = Date.parse('2026-05-10T12:00:00Z')
 const row = (over: Partial<BidRow> = {}) => gridRowOf({
@@ -21,8 +22,20 @@ describe('the bid of a row', () => {
   it('the stop is over and the old bid is on its way back: said, with the bid the shop still has', () => {
     expect(bidSaid(row({ bidNow: 2, bidNormal: 41, heldLow: true, goingBack: true }), NOW)).toEqual({ bid: '€0.41', state: 'low', line: 'coming back', why: 'The stop is over. The old bid, €0.41, is coming back now; at the shop it is still €0.02.' })
     // Only a bid that somebody brings back "comes back".
-    expect(bidSaid(row({ bidNow: 2, bidNormal: 41, heldLow: true, goingBack: false, bidWaits: false, lowWhy: 'left' }), NOW)).toEqual({ bid: '€0.41', state: 'low', line: 'still low: €0.02', why: '€0.41 did not come back, and nobody brings it back. Open the keyword to send it again.' })
-    expect(bidSaid(row({ bidNow: 2, bidNormal: 41, heldLow: true, goingBack: false, bidWaits: false, lowWhy: 'brain_stopped' }), NOW)).toMatchObject({ line: 'low now: €0.02', why: 'The Brain has it low for now, and you stopped the Brain. €0.41 comes back when the reason is over, for example when the product is in stock again.' })
+    expect(bidSaid(row({ bidNow: 2, bidNormal: 41, heldLow: true, goingBack: false, bidWaits: false, lowWhy: 'left' }), NOW)).toEqual({ bid: '€0.41', state: 'left', line: 'still low: €0.02', why: '€0.41 did not come back by itself. Open the keyword to send it.' })
+    expect(bidSaid(row({ bidNow: 2, bidNormal: 41, heldLow: true, goingBack: false, bidWaits: false, lowWhy: 'brain_stopped' }), NOW)).toMatchObject({ state: 'low', line: 'low now: €0.02', why: 'The Brain put it low for now, and the Brain is stopped. €0.41 comes back when the reason is over, for example when the product is in stock again.' })
+  })
+  it('🔴 who may not see money reads the same state, without an amount', () => {
+    const blind = (over: object) => { const s = bidSaid(row({ bidNow: undefined, bidNormal: undefined, heldLow: true, ...over }), NOW); expect(JSON.stringify(s)).not.toMatch(/\d/); return [s.bid, s.state, s.line, s.why] }
+    expect(blind({ lowWhy: 'left' })).toEqual(['—', 'left', 'still low', 'The old bid did not come back by itself.'])
+    expect(blind({ lowWhy: 'brain' })).toEqual(['—', 'low', 'low now', 'The Brain put it low for now. The normal bid comes back when the reason is over, for example when the product is in stock again.'])
+    expect(blind({ goingBack: true })).toEqual(['—', 'low', 'coming back', 'The stop is over. The old bid is coming back now.'])
+    expect(blind({ nightFloor: true })).toEqual(['—', 'low', 'low now', 'Low for now, by the hourly plan. The normal bid comes back when that ends. A bid you set now waits until then.'])
+  })
+  it('🔴 one that did not come back has a filter of its own; it stays in "Low now"', () => {
+    const left = row({ bidNow: 2, bidNormal: 41, heldLow: true, lowWhy: 'left' }), brain = row({ bidNow: 2, bidNormal: 41, heldLow: true, lowWhy: 'brain' })
+    expect([left, brain, row()].map((r) => [keeps(r, { who: [], shows: ['low'], match: [] }, none), keeps(r, { who: [], shows: ['left'], match: [] }, none)])).toEqual([[true, true], [true, false], [false, false]])
+    expect([SHOW_WORDS.low, SHOW_WORDS.left]).toEqual(['Low now', 'Did not come back']); expect(keywordShows('left,low')).toEqual(['left', 'low'])
   })
   it('an hour that has it higher is not a stop', () => {
     expect(bidSaid(row({ bidNow: 86, bidNormal: 72 }), NOW)).toMatchObject({ bid: '€0.72', state: 'hour', line: 'this hour: €0.86' })

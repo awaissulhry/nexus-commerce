@@ -35,7 +35,7 @@ describe('which button the Brain detail shows', () => {
   it('a stop stands: Start again, with when and where on hover', () => {
     const v = brainStopView(brain({ stop: stopIT, mode: { set: 'AUTO', acts: 'OFF', heldBy: { kind: 'stopped', label: 'Brain off', reason: 'You stopped the brain\'s bids there, so nothing changes.' }, also: [], autoLocked: null } }), free)
     expect(v).toMatchObject({ action: 'start', label: 'Start again', variant: 'secondary', held: null })
-    expect(v?.hint).toMatch(/^Stopped in IT · /)
+    expect(v?.hint).toMatch(/^Stopped in Italy · /)
     expect(brainStopView(brain({ stop: stopAll }), free)?.hint).toMatch(/^Stopped in every market · /)
   })
 
@@ -66,28 +66,31 @@ describe('which button the Brain detail shows', () => {
 describe('the confirm', () => {
   it('Stop: its campaigns and the market in view, bids stay', () => {
     expect(stopConfirmWords(brain(), 'IT')).toEqual({
-      title: 'Stop the brain?',
-      line: 'It stops changing bids on its 3 campaigns in IT at once. Bids stay where they are.',
+      title: 'Stop the Brain?',
+      line: 'It stops changing bids on its 3 campaigns in Italy at once. Bids stay where they are.',
+      // The stop frees no campaign of the Brain for another helper, so it does not promise that the rules take over there.
+      rest: 'On these campaigns nobody else sets the bids then, only you. Elsewhere your rules and your plans go on.',
       cancel: 'Keep running', confirm: 'Stop now', busy: 'Stopping…', tone: 'danger',
     })
     expect(stopConfirmWords(brain({ scope: { ...brain().scope, campaigns: [ref('c1')], counts: { portfolios: 0, campaigns: 1, adGroups: 0 } } }), 'all').line)
       .toBe('It stops changing bids on its 1 campaign in every market at once. Bids stay where they are.')
     // What it had put low comes back, and the window says how many bids that is.
-    expect(stopConfirmWords(brain({ low: 12 }), 'IT').line).toBe('It stops changing bids on its 3 campaigns in IT at once. 12 bids are low now, for example because a product is sold out or it is a quiet hour. They come back when the reason is over. All other bids stay where they are.')
+    expect(stopConfirmWords(brain({ low: 12 }), 'IT').line).toBe('It stops changing bids on its 3 campaigns in Italy at once. 12 bids are low now, for example because a product is sold out or it is a quiet hour. They come back when the reason is over. All other bids stay where they are.')
     expect(stopConfirmWords(brain({ low: 1 }), 'IT').line).toContain('1 bid is low now, for example because a product is sold out or it is a quiet hour. It comes back when the reason is over.')
     // The true total, not the list's length (the list stops at 100).
-    expect(stopConfirmWords(brain({ scope: { ...brain().scope, counts: { portfolios: 0, campaigns: 120, adGroups: 0 } } }), 'DE').line).toContain('its 120 campaigns in DE')
+    expect(stopConfirmWords(brain({ scope: { ...brain().scope, counts: { portfolios: 0, campaigns: 120, adGroups: 0 } } }), 'DE').line).toContain('its 120 campaigns in Germany')
   })
 
   it('Start again: the stop\'s own market; a stop of every market seen from one market says so', () => {
     expect(startConfirmWords(brain({ stop: stopIT }), 'IT', stopIT)).toEqual({
-      title: 'Start the brain again?',
-      line: 'It changes bids on its 3 campaigns in IT again, inside your limits.',
+      title: 'Start the Brain again?',
+      line: 'It changes bids on its 3 campaigns in Italy again, inside your limits.',
+      rest: 'Your rules, your plans and your own changes go on.',
       cancel: 'Keep stopped', confirm: 'Start again', busy: 'Starting…', tone: 'primary',
     })
     expect(startConfirmWords(brain({ stop: stopAll }), 'IT', stopAll).line).toBe('It changes bids in every market again, inside your limits.')
     expect(startConfirmWords(brain({ stop: stopAll }), 'all', stopAll).line).toContain('on its 3 campaigns in every market again')
-    expect(startCodeWords(stopIT)).toEqual({ title: 'Start the brain again', sentence: 'The brain changes bids in IT again. Approving it takes the code from your authenticator app.', confirm: 'Start again' })
+    expect(startCodeWords(stopIT)).toEqual({ title: 'Start the Brain again', sentence: 'The Brain changes bids in Italy again. Approving it takes the code from your authenticator app.', confirm: 'Start again' })
   })
 })
 
@@ -110,8 +113,8 @@ describe('the requests', () => {
 describe('the answers, in words', () => {
   const now = Date.parse('2026-01-10T08:00:00.000Z')
   it('Stop: done at once, waiting, or refused with the server\'s reason', () => {
-    expect(stopNotice({ ok: true, body: { approvalId: 'a1', status: 'executed' } })).toEqual({ tone: 'success', title: 'Brain stopped', body: 'Bids stay where they are.' })
-    expect(stopNotice({ ok: true, body: { approvalId: 'a1', status: 'executed' } }, 2).body).toMatch(/^2 bids are low now.*They come back when the reason is over/)
+    // What becomes of its bids stands in the box right under it, as long as the stop stands: not twice.
+    expect(stopNotice({ ok: true, body: { approvalId: 'a1', status: 'executed' } })).toEqual({ tone: 'success', title: 'Brain stopped', body: null })
     expect(stopNotice({ ok: true, body: { approvalId: 'a1', status: 'pending', approve: { ok: false, error: 'it did not run' } } })).toEqual({ tone: 'warning', title: 'Waiting for approval', body: 'it did not run' })
     expect(stopNotice({ ok: false, words: 'Needs the ads automation permission.' })).toEqual({ tone: 'danger', title: 'Not stopped', body: 'Needs the ads automation permission.' })
   })
