@@ -281,7 +281,7 @@ describe('decide for the party and put its answer back (B-PR-30a, B-PR-30b)', ()
   const GRANTER = '00000000-0000-4000-8000-0000000000b3'
 
   it('each refusal has its code and the same words as the problems', () => {
-    expect(OVERRIDE_REFUSALS).toEqual(['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED'])
+    expect(OVERRIDE_REFUSALS).toEqual(['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED', 'MONEY'])
     for (const kind of OWN_WORD_KINDS) {
       // owr-ov-a39a48 (BLOCKS A48): a revised order or a proof is decided past the OWN_WORD warning (decideForChecks), no refusal.
       expect(decideForRefusal({ kind, status: 'OPEN', askedById: ASKER }, OTHER)?.code ?? null, kind).toBe((NEVER_DECIDED_KINDS as readonly string[]).includes(kind) ? 'OWN_WORD' : null)

@@ -110,6 +110,7 @@
     "answeredLink": "Firmata da {name} dal link, {at}",
     "answeredPortal": "Firmata da {name} nel portale, {at}",
     "answeredOffice": "Deciso da noi per il cliente: {name}, {at}",
+    "moneyHeld": "Questa domanda parla di soldi: le sue parole le legge chi vede i prezzi.",
     "portalPerson": "account di {name}",
     "marked": "Segni su una foto: {count}",
     "markedPage": "Segni a pagina {page}: {count}",

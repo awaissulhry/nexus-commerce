@@ -8,6 +8,7 @@ import { Button, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Modal, ReviewChangesPanel, StepUpModal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { ApprovalHistory } from '../../../../shell/panels/approvals/view/ApprovalHistory'
 import type { TaskDetail, Words } from '../api'
 import { DEPTH_NS, REVIEW_TABS, reviewTabOf, type InboxActions, type InboxViewModel, type ReviewTab } from '../model'
@@ -54,11 +55,13 @@ export function TaskReview({ model, actions, thread, kindWords }: { model: Inbox
   const current: InboxRow | null = task ? { key: `task:${task.id}`, source: 'task', kind: task.kind, since: task.requestedAt, due: task.dueAt, overdue: task.overdue, companyId: task.companyId, task } : null
   const heldKey = current ? heldOf(current, state) : 'inbox.held.reading'
   const ownNames = detail && detail.deciders.length > 0 ? detail.deciders.slice(0, 2).map((person) => person.name).join(t('or')) : null
-  const heldText = heldKey === 'inbox.held.own' && ownNames ? t('inbox.held.ownNames', { names: ownNames }) : heldKey ? t(heldKey) : null
+  // It waits for them, and the yes is of somebody else all the same (who reads prices): said with the names; the no stays theirs.
+  const yesHeld = heldKey === 'inbox.held.notYours' && detail?.approveHeld ? said(detail.approveHeld, locale) : null
+  const heldText = yesHeld ?? (heldKey === 'inbox.held.own' && ownNames ? t('inbox.held.ownNames', { names: ownNames }) : heldKey ? t(heldKey) : null)
   // What stands in the list is not the request: it takes an answer once it is read, and has stood in the window for a moment.
   const { waits, counts } = useReadFirst(detail ? detail.id : null)
   const waitsText = heldText ?? (waits ? t('inbox.held.reading') : null)
-  const rejectHeld = waitsText ?? (detail && !detail.reject.allowed ? t('inbox.held.notYours') : null)
+  const rejectHeld = (yesHeld ? (waits ? t('inbox.held.reading') : null) : waitsText) ?? (detail && !detail.reject.allowed ? t('inbox.held.notYours') : null)
   const dialog = model.dialog
   const signs = task !== null && (task.signatureMeaning !== null || task.requireStepUp)
   const meaningWord = task?.signatureMeaning ? t(`meaning.${task.signatureMeaning}`) : null
@@ -133,6 +136,7 @@ export function TaskReview({ model, actions, thread, kindWords }: { model: Inbox
       {detail?.withdrawn && <Banner tone="neutral" title={t('review.withdrawn', { at: formatDateTime(detail.withdrawn.at, { locale }) })} />}
       {recheckBanner}
       {heldText && task.status === 'PENDING' && <Banner tone="warning" title={heldText} />}
+      {detail?.asked && !(detail.asked.question === null && yesHeld) ? <p className="fw-apv-hint">{detail.asked.question === null ? t('review.askedMoney') : t('review.askedCustomer', { question: questionIn(detail.asked.question, locale) })}</p> : null}
       {detail && detail.changes.length > 0 ? (
         <ReviewChangesPanel
           label={t('review.changes', { count: detail.changes.length })}

@@ -88,6 +88,7 @@ import { readLineFields } from './store'
 // B-OP-043 (order page N6, lines-derived): an order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 import { companyDay } from '../../../core/zones'
+import { readsPriceWords } from '../orders/money-waits'
 
 /**
  * The office's side (B-W2b-183; SAL-077, SAL-078; design home.approvals "one inbox for every request that needs my yes",
@@ -178,6 +179,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
       counters,
       counterDues, // B-OC-003
       audience: 'office' as const,
+      readsPrices: readsPriceWords(actorOf(context), row) || row.counteredById === context.actorId, // who typed our offer reads it back
     }
     // B-PR-26: an OPEN request, or a COUNTERED one the customer said yes to (accept) or whose counter lapsed (refuse).
     const answers = officeAnswersOf({ kind: row.kind as OrderRequestKind, status: row.status as RequestStatus }, counterStateOfView(row, counters))
