@@ -598,6 +598,7 @@ const READY_ICONS: Readonly<Record<ReadyMade, typeof User>> = { OWNER_TEAMS: Use
 
 export function ReadyMadeWindow({ model, onClose, onSite, onPick, onApply }: { model: ReadyMadeWindowModel; onClose: () => void; onSite?: (id: string | null) => void; onPick: (kind: ReadyMade) => void; onApply: () => void }): ReactElement {
   const t = useT(STRUCTURE_NS)
+  const locale = useLocale()
   const changes = model.preview?.rows ?? []
   const ready = model.pick !== null && model.preview !== null && !model.reading
   return (
@@ -658,7 +659,7 @@ export function ReadyMadeWindow({ model, onClose, onSite, onPick, onApply }: { m
           <ul className="fw-fs-blockers">
             {changes.map((row, index) => (
               <li key={`${row.name}-${index}`}>
-                <b>{row.name}</b>: {row.words}
+                <b>{row.name}</b>: {(locale === 'it' && row.wordsIt) || row.words}
               </li>
             ))}
           </ul>

@@ -2,6 +2,7 @@ import { PICTURE_ICONS, PICTURE_TONES, iconOf, isPictureTone, offeredTonesOf, pi
 import type { ApiPicture } from '../../../lib/people-picture/schema'
 import type { Field } from '../../admin/fields/api'
 import type { Locale } from '../../../lib/i18n/locales'
+import { roleName } from '../../../lib/role-name/role-name'
 import type { RecordValues, ValueEntry } from '../../../record-panels/custom-fields/api'
 import type { PersonRow, UnitBody, UnitRecord, UnitRow } from './api'
 
@@ -169,6 +170,9 @@ export function viewOf(param: string | null | undefined, narrow: boolean): 'char
 }
 
 const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase()
+
+/** What a person does, as the pictures and the tables of the structure say it: the role somebody wrote, else what they do on the floor. */
+export const roleShown = (row: Pick<PersonRow, 'role' | 'floorRoles'>, locale: Locale): string | null => (row.role ? roleName({ name: row.role }, locale) : row.floorRoles?.length ? row.floorRoles.map((name) => roleName({ name }, locale)).join(', ') : null)
 
 /** The find box: a unit is marked when every word typed is in its name, its kind, or the name or role of one of its people. */
 export function hitsOf(tree: Tree, query: string): ReadonlySet<string> {

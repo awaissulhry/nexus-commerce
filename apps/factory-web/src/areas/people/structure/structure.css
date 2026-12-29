@@ -241,7 +241,9 @@
   outline-offset: 2px;
 }
 .fw-fs-person-n {
+  min-width: 0;
   font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
 }
 
 /* ── the list: one row a unit, indented by its depth ──────────────────────────────────────────────────────────────────────── */
@@ -745,8 +747,15 @@
   outline: 2px solid var(--nds-text-link);
   outline-offset: 2px;
 }
-.fw-fs-prow {
+/* One set of columns for the head and every row: each has its own buttons, and the heads stand above their columns. */
+.fw-fs-ptable {
+  display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 1fr) auto;
+  column-gap: var(--nds-space-8);
+}
+.fw-fs-prow {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
 .fw-fs-prow.is-head {
   padding-top: 0;
@@ -775,6 +784,9 @@
   min-width: 0;
 }
 @media (max-width: 719px) {
+  .fw-fs-ptable {
+    display: flex;
+  }
   .fw-fs-prow {
     grid-template-columns: minmax(0, 1fr) auto;
   }

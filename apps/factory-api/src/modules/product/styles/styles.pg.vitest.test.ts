@@ -919,6 +919,9 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     // The mug is harmless by its name: nobody looks at it again. The row says it too, so the list can ask.
     expect(await list()).toEqual([['OLD-01', true], ['OLD-02', true]])
     expect(await all()).toEqual(new Map([['OLD-01', true], ['OLD-02', true], ['OLD-03', undefined]]))
+    // And so does each product's own page.
+    const page = async (id: string) => ((await ok('editor', 'GET', `/product/styles/${id}`)).style as Json).unsureNo
+    expect([await page(boots), await page(estate), await page(mug)]).toEqual([true, true, undefined])
     const say = (session: string, styleIds: string[], protects: boolean, more: object = {}) => call(session, 'POST', '/product/styles/say-protection', { styleIds, protects, ...more })
     const body = (response: { body: string }): Json => JSON.parse(response.body) as Json
     // The "no" is a declaration now: its right, and a reason. A sure "no" is answered already.
@@ -929,6 +932,7 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     const no = body(await say('declarer', [boots], false, reason))
     expect(no).toMatchObject({ said: [{ code: 'OLD-01' }], left: [] })
     expect(await list()).toEqual([['OLD-02', true]])
+    expect(await page(boots)).toBeUndefined()
     // Undo: the first "no" stands again, without its reason, and it is on the list again.
     expect(await ok('declarer', 'POST', '/product/styles/say-protection/undo', { styles: no.said.map(({ id, version }: Json) => ({ id, version })) })).toMatchObject({ open: [], stands: [{ code: 'OLD-01' }], kept: [] })
     expect(await list()).toEqual([['OLD-01', true], ['OLD-02', true]])

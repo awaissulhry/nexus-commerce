@@ -42,6 +42,8 @@ export const personOut = output({
   unitId: id().nullable(),
   isLeader: z.boolean(),
   role: z.string().nullable(),
+  /** The names of their floor roles, for who may read the workers there. */
+  floorRoles: z.array(z.string()),
   picture: pictureOut,
 })
 
@@ -177,7 +179,7 @@ const readyMadeBody = input({
 })
 
 /** One line a unit (the lead's fixed answer): its name and what happens to it, in words; a blocker's line says why it cannot be applied. Empty: nothing changes. */
-const readyMadeRows = z.array(output({ name: z.string(), words: z.string() }))
+const readyMadeRows = z.array(output({ name: z.string(), words: z.string(), wordsIt: z.string() }))
 
 export const readyMadePreviewContract = defineContract({
   body: readyMadeBody,
@@ -189,7 +191,7 @@ export const readyMadeApplyContract = defineContract({
   response: { 200: output({ rows: readyMadeRows, applied: z.boolean() }) },
 })
 
-const historyOut = output({ rows: z.array(output({ at: z.string(), who: z.string(), words: z.string(), icon: z.string() })) })
+const historyOut = output({ rows: z.array(output({ at: z.string(), who: z.string(), whoIt: z.string(), words: z.string(), wordsIt: z.string(), icon: z.string() })) })
 
 export const unitHistoryContract = defineContract({
   params: input({ unitId: id() }),

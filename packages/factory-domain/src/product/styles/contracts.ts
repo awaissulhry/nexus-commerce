@@ -451,6 +451,8 @@ export const styleView = output({
    */
   copiedFrom: output({ styleId: id(), code: z.string(), name: z.string(), revisionId: id().nullable(), revision: z.number().int().nullable() }).nullable(),
   description: z.string().nullable(),
+  /** "It does not protect" was said without a reason, and it can (as in the list); left out: no. */
+  unsureNo: z.literal(true).optional(),
   measurementTemplate: ref.nullable(),
   /** How its garments are traced (PRD-025; Reg. (EU) 2016/425 art. 8(5)): by lot when PPE. */
   tracking: z.enum(['LOT', 'NONE']),

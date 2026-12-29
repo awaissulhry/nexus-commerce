@@ -448,7 +448,7 @@ export interface ReadyMadePlan {
   /** In the order they are written: the ready-made units (the top first), the units placed, then the units closed. */
   readonly changes: readonly ReadyMadeChange[]
   /** Each with the name of the unit it is about (the preview's line). */
-  readonly blockers: readonly (UnitRefusal & { readonly name: string })[]
+  readonly blockers: readonly (UnitRefusal & { readonly name: string; /** The same words in Italian, for the preview's line. */ readonly wordsIt: string })[]
 }
 
 interface Wanted {
@@ -508,7 +508,7 @@ export function readyMadePreview(kind: ReadyMadeKind, facts: ReadyMadeFacts): Re
   const nameOfCode = (code: string | null): string | null => (code === null ? null : (wanted.find((unit) => unit.code === code && !byCode.get(code))?.name ?? byCode.get(code)?.name ?? code))
   const parentNameOf = (unit: ReadyMadeUnit): string | null => (unit.parentId ? (byId.get(unit.parentId)?.name ?? null) : null)
   const changes: ReadyMadeChange[] = []
-  const blockers: (UnitRefusal & { readonly name: string })[] = []
+  const blockers: (UnitRefusal & { readonly name: string; readonly wordsIt: string })[] = []
 
   for (const unit of wanted) {
     const there = byCode.get(unit.code)
@@ -517,7 +517,7 @@ export function readyMadePreview(kind: ReadyMadeKind, facts: ReadyMadeFacts): Re
       continue
     }
     if (there.mergedIntoId !== null) {
-      blockers.push({ name: there.name, code: 'READY_MADE_CODE_TAKEN', words: `Unit ${there.name} was merged into another unit and keeps the code ${unit.code}, which this ready-made structure needs.` })
+      blockers.push({ name: there.name, code: 'READY_MADE_CODE_TAKEN', words: `Unit ${there.name} was merged into another unit and keeps the code ${unit.code}, which this ready-made structure needs.`, wordsIt: `L’unità ${there.name} è stata unita a un’altra e tiene il codice ${unit.code}, che serve a questa struttura pronta.` })
       continue
     }
     const parentCode = there.parentId ? (byId.get(there.parentId)?.code ?? null) : null
@@ -534,7 +534,7 @@ export function readyMadePreview(kind: ReadyMadeKind, facts: ReadyMadeFacts): Re
   for (const unit of facts.units) {
     if (unit.closed || !isReadyMadeCode(unit.code) || wantedCodes.has(unit.code)) continue
     if (unit.openOrders > 0) {
-      blockers.push({ name: unit.name, code: 'READY_MADE_BLOCKED', words: `${unit.name} has ${plural(unit.openOrders, 'open order', 'open orders')}: give ${unit.openOrders === 1 ? 'it' : 'them'} to another team first.` })
+      blockers.push({ name: unit.name, code: 'READY_MADE_BLOCKED', words: `${unit.name} has ${plural(unit.openOrders, 'open order', 'open orders')}: give ${unit.openOrders === 1 ? 'it' : 'them'} to another team first.`, wordsIt: `${unit.name} ha ${plural(unit.openOrders, 'ordine aperto', 'ordini aperti')}: prima ${unit.openOrders === 1 ? 'dallo' : 'dalli'} a un’altra squadra.` })
       continue
     }
     changes.push({ change: 'CLOSE', unitId: unit.id, code: unit.code, name: unit.name, kindWord: null, parentCode: null, from: parentNameOf(unit), to: null, peopleOut: unit.members })
@@ -543,6 +543,7 @@ export function readyMadePreview(kind: ReadyMadeKind, facts: ReadyMadeFacts): Re
 }
 
 const placeOf = (name: string | null): string => (name === null ? 'at the top' : `under ${name}`)
+const placeIt = (name: string | null): string => (name === null ? 'in cima' : `sotto ${name}`)
 
 /**
  * The preview's lines (the lead's fixed answer { rows: [{ name, words }] }): one line a unit that changes, in the order it is written,
@@ -553,20 +554,28 @@ const placeOf = (name: string | null): string => (name === null ? 'at the top' :
  *   MOVE    "Moves under Floor A (was at the top)" · "Moves to the top (was under Floor A)"
  *   CLOSE   "Leaves the chart (closed)" — and its people: "; Gina waits in “In no unit yet”"
  */
-export function readyMadeRows(plan: ReadyMadePlan): { readonly name: string; readonly words: string }[] {
+export function readyMadeRows(plan: ReadyMadePlan): { readonly name: string; readonly words: string; readonly wordsIt: string }[] {
   const changed = plan.changes.map((change) => {
     switch (change.change) {
       case 'MAKE':
-        return { name: change.name, words: `Is made, ${placeOf(change.to)}` }
+        return { name: change.name, words: `Is made, ${placeOf(change.to)}`, wordsIt: `viene creata, ${placeIt(change.to)}` }
       case 'REOPEN':
-        return { name: change.name, words: `Opens again, ${placeOf(change.to)}` }
+        return { name: change.name, words: `Opens again, ${placeOf(change.to)}`, wordsIt: `riapre, ${placeIt(change.to)}` }
       case 'MOVE':
-        return { name: change.name, words: `${change.to === null ? 'Moves to the top' : `Moves under ${change.to}`} (was ${placeOf(change.from)})` }
+        return {
+          name: change.name,
+          words: `${change.to === null ? 'Moves to the top' : `Moves under ${change.to}`} (was ${placeOf(change.from)})`,
+          wordsIt: `va ${placeIt(change.to)} (prima ${placeIt(change.from)})`,
+        }
       case 'CLOSE': {
         const out = change.peopleOut.map((person) => person.name)
-        return { name: change.name, words: `Leaves the chart (closed)${out.length > 0 ? `; ${out.join(', ')} ${out.length === 1 ? 'waits' : 'wait'} in “In no unit yet”` : ''}` }
+        return {
+          name: change.name,
+          words: `Leaves the chart (closed)${out.length > 0 ? `; ${out.join(', ')} ${out.length === 1 ? 'waits' : 'wait'} in “In no unit yet”` : ''}`,
+          wordsIt: `esce dall’organigramma (chiusa)${out.length > 0 ? `; ${out.join(', ')} ${out.length === 1 ? 'aspetta' : 'aspettano'} in «Ancora in nessuna unità»` : ''}`,
+        }
       }
     }
   })
-  return [...changed, ...plan.blockers.map((blocker) => ({ name: blocker.name, words: blocker.words }))]
+  return [...changed, ...plan.blockers.map((blocker) => ({ name: blocker.name, words: blocker.words, wordsIt: blocker.wordsIt }))]
 }

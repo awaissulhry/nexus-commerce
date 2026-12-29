@@ -213,7 +213,11 @@ export async function getStyle(caller: CommandCaller, styleId: string, forCustom
   const customer = forCustomer === undefined ? null : await readParty(caller, forCustomer)
   const row = await readStyle(caller, styleId)
   if (customer && row.brandPartyId !== null && row.brandPartyId !== customer.id) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
-  return styleViewOf(row, await caller.withClient((client) => readParts(client, row, customer ? coloursFor(customer.id) : undefined)))
+  return caller.withClient(async (client) => {
+    // Said "no" without a reason, though it can protect: its page says it too, as the list and Today do.
+    const unsure = row.protectionSaid && row.ppeCategory === 'NOT_PPE' && (await unsureNoes(client, { id: row.id })).length > 0
+    return { ...styleViewOf(row, await readParts(client, row, customer ? coloursFor(customer.id) : undefined)), ...(unsure ? { unsureNo: true as const } : {}) }
+  })
 }
 
 // ---- shared -------------------------------------------------------------------------------------------------------------
