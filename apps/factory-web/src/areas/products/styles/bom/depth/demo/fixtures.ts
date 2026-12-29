@@ -270,7 +270,7 @@ export function demoOptions(): StyleOptionsView {
   }
 }
 
-export function demoUsedIn(none = false): UsedInView {
+export function demoUsedIn(none = false, more = false): UsedInView {
   return {
     style: { id: STYLE_ID, code: 'DEMO-JKT-01', name: 'Giacca Touring Demo', status: 'ACTIVE' },
     usedIn: none
@@ -286,6 +286,7 @@ export function demoUsedIn(none = false): UsedInView {
             takes: { id: REVISIONS[1]!.id, revision: 2, status: 'RELEASED' },
           },
         ],
+    more,
   }
 }
 

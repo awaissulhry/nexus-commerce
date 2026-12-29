@@ -48,6 +48,8 @@ const SESSIONS: Record<string, SessionContext> = Object.fromEntries(
     return [key, { audience: 'office', tenantId: person.tenantId, actorId: newId(), grants: [grant] }]
   }),
 )
+/** The BOMs, for one other customer alone. */
+SESSIONS.kept = { audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['product.bom.view'], companies: 'all', sites: 'all', parties: [newId()] }] }
 SESSIONS.floor = { audience: 'floor', tenantId: tenant, actorId: newId(), siteId: seedId('site:A1'), deviceId: newId(), grants: [{ permissions: [...BOM, 'floor.work'], companies: [companyA], sites: [seedId('site:A1')], parties: 'all' }] }
 
 type Json = Record<string, any>
@@ -269,5 +271,9 @@ describe('the multi-level explosion and where a sub-assembly is used (PRD-078)',
       ['SEED-JKT-05', 1, 40, 1],
       ['SEED-JKT-05', 2, 40, 1],
     ])
+    expect(usedIn.more).toBe(false)
+    // Somebody of another customer reads the liner, our own, and hears that others take it: not which.
+    const kept = (await ok('kept', 'GET', `/product/styles/${S.linerStyleId}/used-in`)).usedIn
+    expect([kept.usedIn.map((row: Json) => row.style.code).filter((code: string) => code.startsWith('SEED-JKT')), kept.more]).toEqual([[], true])
   })
 })
