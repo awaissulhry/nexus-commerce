@@ -107,6 +107,14 @@
 }
 
 .fw-sn-grades,
+/* The photo of their paper, read beside the fields it is copied into. */
+.fw-sn-paper {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 60vh;
+  margin-inline: auto;
+  object-fit: contain;
+}
 .fw-sn-photos,
 .fw-sn-photo,
 .fw-sn-file {

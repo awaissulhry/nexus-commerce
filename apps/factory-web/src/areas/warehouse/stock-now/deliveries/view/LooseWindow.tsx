@@ -27,6 +27,8 @@ export interface LooseState extends LooseDraft {
   /** Which box asks now, and whether its answers are of what is typed there now. */
   readonly asking: 'supplier' | 'item' | null
   readonly answered: boolean
+  /** The photo of their paper that is looked at, beside the fields it is copied into. */
+  readonly shown: { readonly id: string; readonly url: string } | null
   readonly photos: readonly File[]
   readonly busy: boolean
   readonly problem: Phrase | null
@@ -42,7 +44,7 @@ export interface LooseActions {
   readonly onDraft: (next: Partial<Pick<LooseDraft, 'paper' | 'word' | 'keep'>>) => void
   /** Open the window of an order instead: these goods are its goods. */
   readonly onOrder: (purchaseOrderId: string) => void
-  /** Opens a photo of their paper that came with the note. */
+  /** Shows a photo of their paper that came with the note, or puts it away. */
   readonly onPhoto: (fileId: string) => void
   readonly onPhotos: (photos: readonly File[]) => void
   readonly onPress: () => void
@@ -90,12 +92,13 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
               <span className="fw-sn-photos">
                 {state.note.word}
                 {state.note.photos.map((photo, index) => (
-                  <Button key={photo} size="sm" onClick={() => actions.onPhoto(photo)}>
+                  <Button key={photo} size="sm" aria-pressed={state.shown?.id === photo} onClick={() => actions.onPhoto(photo)}>
                     <Camera size={14} aria-hidden /> {t('loose.paperPhoto', { number: index + 1 })}
                   </Button>
                 ))}
               </span>
             ) : null}</Banner> : null}
+        {state.note && state.shown ? <img className="fw-sn-paper" src={state.shown.url} alt={t('loose.paperPhoto', { number: state.note.photos.indexOf(state.shown.id) + 1 })} /> : null}
         {choices === null && !state.problem ? <Skeleton height={48} /> : null}
         <Who state={state} actions={actions} />
         <TheirOrders state={state} onOrder={actions.onOrder} />
