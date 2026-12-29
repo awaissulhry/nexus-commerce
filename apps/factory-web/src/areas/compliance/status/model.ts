@@ -7,6 +7,7 @@ import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { termOfAddress, valuesIn, withOlder, withoutField } from '../../../list-frame/filters/model'
 import { CELL_STATES, GAP_TYPES, GATES, type ActionLine, type BoardRow, type CellState, type FeedState, type FixPlace, type Gate, type GateEvent, type Market } from './api'
 import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { sizedCsv } from '../../../lib/size'
 
 /**
  * The pure rules of Compliance › Status board (B-W2b-266, SCR-119; the print window SCR-314): what this person may open (from the
@@ -365,7 +366,7 @@ export function boardCsvRows(rows: readonly BoardRow[], markets: readonly string
 
 /** The refusals as rows of a file (no person on a refusal; an override's office person stays out of the file too). */
 export const feedCsvRows = (events: readonly GateEvent[], words: { gate: (gate: Gate) => string; state: (state: FeedState) => string }): (string | number | null)[][] =>
-  events.map((event) => [event.at, words.gate(event.gate), event.subject.number ?? event.subject.id, event.style?.code ?? null, event.colourway, event.size, event.marketCode, event.requirement.code, words.state(event.state), event.reason])
+  events.map((event) => [event.at, words.gate(event.gate), event.subject.number ?? event.subject.id, event.style?.code ?? null, event.colourway, sizedCsv(event.size), event.marketCode, event.requirement.code, words.state(event.state), event.reason])
 
 export const actionsCsvRows = (lines: readonly ActionLine[]): (string | number | null)[][] => lines.map((line) => [line.severity, line.styleCode, line.marketCode, line.requirementCode, line.who, line.words])
 

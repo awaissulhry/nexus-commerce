@@ -12,7 +12,7 @@ import type { Backlog, Intake, Returns } from '../api'
 import { backlogRowsOf, backlogWeekLabel, bucketLabel, countText, customerHref, groupName, intakeRowsOf, listHref, neighbourOf, orderHref, reasonWords, returnHref, returnRowsOf, styleHref, type DrillTarget } from '../model'
 import { NAMESPACE } from './Parts'
 import type { ReportsActions, ReportsModel } from './types'
-import { sized } from '../../../../lib/size'
+import { sized, sizedCsv } from '../../../../lib/size'
 
 /** The rows a dialog draws (the rest are counted and in the file). */
 export const DRILL_ROWS = 500
@@ -168,7 +168,7 @@ function describe(target: DrillTarget, answer: Intake | Backlog | Returns, model
           ...(price ? [typeof line.value === 'number' ? money(line.value, line.currency, locale) : '—'] : []),
         ],
       })),
-      csv: lines.map((line) => [line.number, line.seq, `${line.customer.code} ${line.customer.name}`, `${line.style.code} ${line.colourway.name}`, line.size ?? '', line.open, line.promise ?? '', ...(price ? [typeof line.value === 'number' ? money(line.value, line.currency, locale) : ''] : [])]),
+      csv: lines.map((line) => [line.number, line.seq, `${line.customer.code} ${line.customer.name}`, `${line.style.code} ${line.colourway.name}`, sizedCsv(line.size) ?? '', line.open, line.promise ?? '', ...(price ? [typeof line.value === 'number' ? money(line.value, line.currency, locale) : ''] : [])]),
     }
   }
   const returns = answer as Returns
@@ -204,6 +204,6 @@ function describe(target: DrillTarget, answer: Intake | Backlog | Returns, model
         ...(price ? [typeof line.credited === 'number' ? money(line.credited, line.currency, locale) : t('drill.notDecided')] : []),
       ],
     })),
-    csv: lines.map((line) => [line.number, line.seq, line.requestedOn, reasonOf(line.reason), line.style?.code ?? '', line.colour?.name ?? '', line.size ?? '', `${line.customer.code} ${line.customer.name}`, line.pieces, ...(price ? [typeof line.credited === 'number' ? money(line.credited, line.currency, locale) : ''] : [])]),
+    csv: lines.map((line) => [line.number, line.seq, line.requestedOn, reasonOf(line.reason), line.style?.code ?? '', line.colour?.name ?? '', sizedCsv(line.size) ?? '', `${line.customer.code} ${line.customer.name}`, line.pieces, ...(price ? [typeof line.credited === 'number' ? money(line.credited, line.currency, locale) : ''] : [])]),
   }
 }

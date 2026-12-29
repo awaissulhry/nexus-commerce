@@ -43,6 +43,7 @@ import { NCR_NAMESPACE, NcrMessages, sayWith, type NcrNotice } from '../parts'
 import { useEscalate } from '../escalate'
 import { costCsv, draftOf, EMPTY_DRAFT, type ListDialog, type NcrListModel } from './view-model'
 import { NcrListView } from './view/NcrListView'
+import { sizedCsv } from '../../../../lib/size'
 
 /**
  * `/w/<company>/quality/ncr` (SCR-144): the saved row (`?view=`), the search (`?q=`), the filters (`?f=`, one site `?site=`), list or board
@@ -360,7 +361,7 @@ function Container() {
         t(`source.${row.source}`),
         row.defect?.code ?? '',
         row.style?.code ?? '',
-        row.size ?? '',
+        sizedCsv(row.size) ?? '',
         row.lot?.code ?? '',
         row.serial ?? '',
         row.supplier?.name ?? '',
