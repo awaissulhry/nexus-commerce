@@ -107,6 +107,8 @@ function Sent({ r, asked, after, t, onClose }: { r: Row; asked: Asked; after: Af
   useEffect(() => { if (!heard.a || !open || tries.current >= 6) return; const w = window.setTimeout(() => { tries.current++; setRound((n) => n + 1) }, 5000); return () => window.clearTimeout(w) }, [heard.a, open])
   const undoId = sent.undo ?? [...news.values()].find((c) => c.undo)?.undo ?? null, n = lines.filter((l) => sent.lines[l.id]?.ok !== false).length
   const stands = lines.filter((l) => sent.lines[l.id]?.ok !== false && !['failed', 'cancelled', 'replaced', 'undone'].includes(news.get(l.id)?.state ?? '')).length
+  /** Without those whose hour had this number in force already: they are set, and nothing of them was sent. */
+  const goes = lines.filter((l) => sent.lines[l.id]?.ok !== false && !set.has(l.id)).length
   const putBack = async () => { setBack('busy'); const out = await takeBack(undoId!); setBack(out); t.clear(); setRound((x) => x + 1) }
   const say = (l: RankLine) => {
     const now = sent.lines[l.id], c = news.get(l.id), state = c?.state
@@ -118,7 +120,7 @@ function Sent({ r, asked, after, t, onClose }: { r: Row; asked: Asked; after: Af
     if (set.has(l.id)) return <Tag tone="positive">Your normal bid now</Tag>
     return state === 'live' ? <Tag tone="positive">Set, Amazon said yes</Tag> : <Tag tone="info">On its way</Tag>
   }
-  const title = is === 'back' ? 'Taken back' : stoppedHere ? 'Stopped' : waitsNow ? `${plural(n, 'bid')} on ${n === 1 ? 'its' : 'their'} way` : open ? `${plural(n, 'bid')} sent` : stands ? `${plural(stands, 'bid')} set` : 'No bid was set'
+  const title = is === 'back' ? 'Taken back' : stoppedHere ? 'Stopped' : waitsNow ? `${plural(goes, 'bid')} on ${goes === 1 ? 'its' : 'their'} way` : open ? `${plural(n, 'bid')} sent` : stands ? `${plural(stands, 'bid')} set` : 'No bid was set'
   const stops = t.can.filter((q) => q.rows.includes(r.id))
   return (
     <Modal key="sent" open size="xl" initialFocus="dialog" onClose={onClose} title={title} subtitle={stoppedHere ? 'Nothing was sent.' : waitsNow && stops[0] ? <Countdown to={stops[0].stopAt} label={(x) => `Goes to Amazon in ${x}. Until then you can stop it without a trace.`} doneLabel="Sent" className="ads-wraps" /> : back && back !== 'busy' && back.ok ? back.words : 'You can take them back together for 24 hours.'}
