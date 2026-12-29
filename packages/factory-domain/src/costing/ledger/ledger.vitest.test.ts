@@ -71,8 +71,14 @@ describe('reversals, overhead, dating', () => {
     expect(late?.at).toEqual(now)
     expect(late?.note).toBe('Dated 2026-10-30: 2026-09-15 is in the locked period 2026-09-01 to 2026-09-30.')
     expect(datedFor(new Date('2026-09-15T08:00:00.000Z'), new Date('2026-09-20T08:00:00.000Z'), september, 'Europe/Rome')).toBeNull()
-    // 23:00 in Italy on 30 September is 1 October in Karachi: there the entry is of the open month.
-    expect(datedFor(new Date('2026-09-30T21:00:00.000Z'), now, september, 'Asia/Karachi')).toEqual({ at: new Date('2026-09-30T21:00:00.000Z'), note: null })
+    // 23:00 in Italy on 30 September is 1 October in Karachi: the entry is of the open month there, but the database asks Italy's day too, for ever.
+    // So it is dated now, as every late one, and never refused; without the lock it keeps its moment.
+    const night = new Date('2026-09-30T21:00:00.000Z')
+    expect(datedFor(night, now, september, 'Asia/Karachi')).toEqual({ at: now, note: 'Dated 2026-10-30: 2026-10-01 (2026-09-30 in Italy) is in the locked period 2026-09-01 to 2026-09-30.' })
+    expect(datedFor(night, now, [], 'Asia/Karachi')).toEqual({ at: night, note: null })
+    // From Italy's midnight on it is October on both clocks. That night itself, with September closed already: it waits for some hours.
+    expect(datedFor(new Date('2026-09-30T22:00:00.000Z'), now, september, 'Asia/Karachi')?.note).toBeNull()
+    expect(datedFor(night, new Date('2026-09-30T21:30:00.000Z'), september, 'Asia/Karachi')).toBeNull()
   })
 
   it('records scrapped garments per material: the area, its value per base unit at the issue, amount 0', () => {

@@ -18,7 +18,6 @@ import { lockMethodInCommand } from '../method/method'
 import { hardLockWords, refusalOf } from '../ppv/settings'
 import { liveEntriesOfClose, refused } from './settle'
 import { CLOSE_COLUMNS, closeRecordViews } from './views'
-import { companyDay } from '../../../core/zones'
 
 /**
  * Taking a close back (B-W2b-411; MES-013; design production.workorders pop "Close work order" › Undo for a few seconds;
@@ -66,7 +65,7 @@ async function takeBack(caller: CommandCaller, workOrderId: string, mode: 'undo'
         }
         const entries = await liveEntriesOfClose(tx, context.tenantId, current.id, live.id)
         if (entries.length > 0) {
-          const lock = await hardLockWords(tx, current.companyId, await companyDay(tx, current.companyId, now))
+          const lock = await hardLockWords(tx, current.companyId, now)
           if (lock) throw refused('LOCKED', lock)
         }
         const undone = await tx.workOrderClose.update({ where: { id: live.id }, data: { undoneAt: now, undoneById: context.actorId, reopenReason: reason, version: live.version + 1, updatedAt: now }, select: CLOSE_COLUMNS })

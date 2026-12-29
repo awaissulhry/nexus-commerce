@@ -12,7 +12,8 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { peopleNames } from '../../accounting/store'
 import { contextOf } from '../../product/materials/store'
 import type { Reader } from '../actual/store'
-import { companyDay } from '../../../core/zones'
+import { companyDay, companyZone } from '../../../core/zones'
+import { lockDaysOf } from '../../accounting/period-guard'
 
 /**
  * The actual-cost settings of a company (B-W2b-407; GATE-ACCOUNTANT; ActualCostSettings, B-W2b-376): read by the purchase
@@ -155,8 +156,8 @@ export async function saveActualSettings(caller: CommandCaller, body: ActualSett
 }
 
 /** The HARD lock (the accountant's) a company's day is inside, in words; null when open. Every figure here is dated now. */
-export async function hardLockWords(db: Reader, companyId: string, day: string): Promise<string | null> {
-  const at = new Date(`${day}T00:00:00.000Z`)
-  const lock = await db.periodLock.findFirst({ where: { companyId, status: 'LOCKED', level: 'HARD', periodStart: { lte: at }, periodEnd: { gte: at } }, select: { periodStart: true, periodEnd: true } })
+export async function hardLockWords(db: Reader, companyId: string, now: Date): Promise<string | null> {
+  const days = lockDaysOf(now, await companyZone(db, companyId)).map((day) => new Date(`${day}T00:00:00.000Z`))
+  const lock = await db.periodLock.findFirst({ where: { companyId, status: 'LOCKED', level: 'HARD', OR: days.map((at) => ({ periodStart: { lte: at }, periodEnd: { gte: at } })) }, select: { periodStart: true, periodEnd: true } })
   return lock ? `Today is inside the closed period ${lock.periodStart.toISOString().slice(0, 10)} to ${lock.periodEnd.toISOString().slice(0, 10)} (a HARD lock, the accountant's): it is written once the lock is lifted.` : null
 }

@@ -1,7 +1,7 @@
 import { hardLockedWords, monthOfDay, PERIOD_LOCK_ISSUES, PERIOD_LOCK_OVERRIDE_REASON, softLockedWords, type HardLockFacts } from '@nexus/factory-domain/accounting/periods'
 import type { PeriodLockLine, PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTools, CommandTx } from '../../core/command'
 import type { RequestContext } from '../../core/context'
 import { dayOf, liveLocksOver, peopleNames, type LockRow, type Reader } from './store'
@@ -76,6 +76,12 @@ export class SoftLockedError extends ConflictError {
 
 /** The day of an instant in the books of a company (its clock): what a month's lock is asked for. The database asks Italy's day beside it. */
 export const lockDayOf = (at: Date, zone: string): BusinessDate => businessDate(at, zone)
+
+/**
+ * Every day the database asks a month's lock for at this moment: the company's own and Italy's. A write dated by a MOMENT is refused in words on both, so
+ * nobody meets the database's own refusal; one dated by a day of its own is asked for that day alone.
+ */
+export const lockDaysOf = (at: Date, zone: string): readonly BusinessDate[] => [...new Set([businessDate(at, zone), businessDate(at, BUSINESS_TIME_ZONE)])]
 
 interface LocksFound {
   /** The first HARD lock met, with the write it refuses. */

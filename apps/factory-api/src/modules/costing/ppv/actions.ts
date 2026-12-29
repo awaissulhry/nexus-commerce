@@ -43,7 +43,7 @@ async function blockOf(db: Reader, plan: PpvPlan, now: Date): Promise<DomainErro
           : `Invoice ${plan.number} is ${plan.status}: a variance is taken once it is approved.`,
     )
   }
-  const locked = await hardLockWords(db, plan.companyId, await companyDay(db, plan.companyId, now))
+  const locked = await hardLockWords(db, plan.companyId, now)
   return locked ? refused('LOCKED', locked) : null
 }
 
@@ -129,7 +129,7 @@ export async function reverseVariance(caller: CommandCaller, varianceId: string,
     if (row.reversalOfId) throw refused('IS_REVERSAL', 'This row takes back another variance: it is not reversed in turn (post the document again).')
     const taken = await tx.purchasePriceVariance.findFirst({ where: { reversalOfId: varianceId }, select: { postedAt: true, reason: true } })
     if (taken) throw refused('REVERSED_ALREADY', `This variance was taken back on ${await companyDay(tx, row.companyId, taken.postedAt)}${taken.reason ? ` (${taken.reason})` : ''}: a variance is reversed once.`)
-    const locked = await hardLockWords(tx, row.companyId, await companyDay(tx, row.companyId, now))
+    const locked = await hardLockWords(tx, row.companyId, now)
     if (locked) throw refused('LOCKED', locked)
     const { reversalIds } = await reverseInCommand(tools, [varianceId], reason)
     tools.audit({ action: 'costing.reversePurchasePriceVariance', recordType: 'PurchasePriceVariance', recordId: varianceId, companyId: row.companyId, after: { reversalId: reversalIds[0], differenceAmount: markMoney('cost', -row.differenceAmount) }, reason })

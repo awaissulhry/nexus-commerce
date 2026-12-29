@@ -1,6 +1,6 @@
 import type { Decimal } from 'decimal.js'
 import { fromMinorUnits, toMinorUnits } from '../../core/money'
-import { businessDate, type BusinessDate } from '../../core/time'
+import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '../../core/time'
 import { COST_SCALE, decimalOf, decimalText, QUANTITY_SCALE, roundTo } from '../../product/units/units'
 
 /**
@@ -316,15 +316,26 @@ export interface LockedPeriod {
   readonly periodEnd: BusinessDate
 }
 
-const lockOf = (locks: readonly LockedPeriod[], day: BusinessDate): LockedPeriod | null => locks.find((lock) => lock.periodStart <= day && day <= lock.periodEnd) ?? null
+/**
+ * The lock a moment is inside, and the day it is by: the company's own day, or Italy's. The database refuses a cost on BOTH days, so a day is closed
+ * when either is: else the cost of the first hours of a month could never be written once the month before is closed.
+ */
+export function lockAt(locks: readonly LockedPeriod[], at: Date, /** The clock of the company's books. */ zone: string): { readonly lock: LockedPeriod; readonly day: BusinessDate } | null {
+  for (const day of [businessDate(at, zone), businessDate(at, BUSINESS_TIME_ZONE)]) {
+    const lock = locks.find((entry) => entry.periodStart <= day && day <= entry.periodEnd)
+    if (lock) return { lock, day }
+  }
+  return null
+}
 
 /**
  * When an entry is dated: its event's time, or now when that day is inside a locked period (a late event of a closed
  * month is posted in the open one, and says so); null when today is locked too (it waits).
  */
 export function datedFor(occurredAt: Date, now: Date, locks: readonly LockedPeriod[], /** The clock of the company's books. */ zone: string): { readonly at: Date; readonly note: string | null } | null {
-  const lock = lockOf(locks, businessDate(occurredAt, zone))
-  if (lock === null) return { at: occurredAt, note: null }
-  if (lockOf(locks, businessDate(now, zone)) !== null) return null
-  return { at: now, note: `Dated ${businessDate(now, zone)}: ${businessDate(occurredAt, zone)} is in the locked period ${lock.periodStart} to ${lock.periodEnd}.` }
+  const found = lockAt(locks, occurredAt, zone)
+  if (found === null) return { at: occurredAt, note: null }
+  if (lockAt(locks, now, zone) !== null) return null
+  const own = businessDate(occurredAt, zone)
+  return { at: now, note: `Dated ${businessDate(now, zone)}: ${own === found.day ? own : `${own} (${found.day} in Italy)`} is in the locked period ${found.lock.periodStart} to ${found.lock.periodEnd}.` }
 }

@@ -32,6 +32,7 @@ await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAs
  *   - the stock of the group "at the end of 31 December" is each company's own end of that day, added up
  *   - a cost of goods posted that night stands in January's journal in Pakistan; the same row, were the company in Italy, in December's
  *   - December is over in Pakistan that night; in Italy it is not
+ *   - material given out that night still becomes a cost after December is closed for good: dated then, with why
  * Every figure is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/accounting/company-day`.
  */
 
@@ -140,5 +141,27 @@ describe('the end of a month', () => {
     now = new Date('2026-12-31T23:00:00.000Z') // midnight in Italy
     expect(await over(ITALY)).toBe(true)
     now = KARACHI_NIGHT
+  })
+})
+
+// The last one: a month that is closed stays closed.
+describe('a cost of the first hours of a month', () => {
+  it('is written when the month before is closed for good: dated now, with why, never refused', async () => {
+    const workOrder = id('production:work-order:WO-0001')
+    // Leather's lining for the jackets, given out at 01:30 on 1 January in Karachi: 31 December in Italy.
+    const issued = await call('POST', `/inventory/picking/work-orders/${workOrder}/issue`, { lotId: id('inventory:lot:LIN-01'), quantity: '2', uom: 'M', overIssueReason: 'For the second lining' }, 201)
+    await admin(
+      `INSERT INTO "PeriodLock" (id, "tenantId", "companyId", "periodStart", "periodEnd", level, status, "lockedAt", "lockedById") VALUES ($1, $2, $3, '2026-12-01', '2026-12-31', 'HARD', 'LOCKED', '2027-01-15T09:00:00Z', $4)`,
+      [newId(), tenant, PAKISTAN, OWNER.actorId],
+    )
+    now = new Date('2027-01-20T08:00:00.000Z')
+    await call('POST', `/costing/work-orders/${workOrder}/post`, {}, 201)
+    const entries = await admin<{ occurredAt: Date; reason: string | null }>(`SELECT "occurredAt", reason FROM "WorkOrderCostEntry" WHERE "stockMoveId" = $1`, [issued.issue.moves[0].id])
+    expect(entries).toHaveLength(1)
+    expect(entries[0]!.occurredAt.toISOString()).toBe(now.toISOString())
+    expect(entries[0]!.reason).toContain('Dated 2027-01-20: 2027-01-01 (2026-12-31 in Italy) is in the locked period 2026-12-01 to 2026-12-31.')
+    // A stock move of that hour is refused in words, not by the database; with a day of its own it goes in.
+    const late = await app.inject({ method: 'POST', url: `/inventory/picking/work-orders/${workOrder}/issue`, headers: { 'x-test-session': 'owner', 'idempotency-key': `day-${run}-late` }, payload: { lotId: id('inventory:lot:LIN-01'), quantity: '1', uom: 'M', overIssueReason: 'Written down late', occurredAt: KARACHI_NIGHT.toISOString() } })
+    expect([late.statusCode, late.body.includes('in Italy) is not posted')], late.body).toEqual([409, true])
   })
 })

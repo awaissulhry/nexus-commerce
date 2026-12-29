@@ -24,7 +24,7 @@ import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools, CommandTx } from '../../../core/command'
 // B-W2b-407
 import { landedForLotCost } from '../../costing/landed/lot-cost'
-import { honourPeriodLocks, lockDayOf } from '../../accounting/period-guard'
+import { honourPeriodLocks, lockDayOf, lockDaysOf } from '../../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 // B-W2b-22: the one valuation of a finished garment (its company's frozen standard in force on the day).
 import { standardCostFor } from '../finished/post'
@@ -419,9 +419,10 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
     await honourPeriodLocks(
       tools,
       // B-W2b-314: the day it counts on (its posting date, else the day it happened), as the database's period lock reads it.
-      rows.map((row, index) => {
-        const day = postingDay ?? lockDayOf(row.occurredAt, zoneOf(row.companyId))
-        return { companyId: row.companyId, day, refused: `the stock move (${row.reason.toLowerCase().replace(/_/g, ' ')}) dated ${dayWords(day)} is not posted`, path: postingDay ? (options.postingDatePath ?? 'body/postingDate') : `${at(index)}/occurredAt`, record: { type: 'StockMove', id: row.id } }
+      rows.flatMap((row, index) => {
+        const [own, italy] = postingDay ? [postingDay] : lockDaysOf(row.occurredAt, zoneOf(row.companyId))
+        const words = italy === undefined ? dayWords(own!) : `${dayWords(own!)} (${dayWords(italy)} in Italy)`
+        return [own!, ...(italy === undefined ? [] : [italy])].map((day) => ({ companyId: row.companyId, day, refused: `the stock move (${row.reason.toLowerCase().replace(/_/g, ' ')}) dated ${words} is not posted`, path: postingDay ? (options.postingDatePath ?? 'body/postingDate') : `${at(index)}/occurredAt`, record: { type: 'StockMove', id: row.id } }))
       }),
       options.periodLockOverride,
     )

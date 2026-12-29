@@ -25,7 +25,6 @@ import { bumpVersion } from './moves'
 import { readWorkOrder } from './store'
 import { workOrderView, type WorkOrderView } from './views'
 import { officeWorkOrder } from './work-orders'
-import { companyDay } from '../../../core/zones'
 
 /**
  * Close a work order (B-W2b-411; MES-012, FIN-034; design production.workorders pop "Close work order": planned against
@@ -87,7 +86,7 @@ export async function closeWorkOrder(caller: CommandCaller, workOrderId: string,
       const kept = closeReasonOf(facts.beyond, body.reasonCode, body.reasonNote)
       if (facts.settles) {
         if (waiting.length > 0) throw refused('COSTS_WAITING', `The cost close freezes the actual cost, so nothing may still wait to post: ${waiting.map((row) => row.words).join(' ')}`)
-        const lock = await hardLockWords(tx, costed.companyId, await companyDay(tx, costed.companyId, now))
+        const lock = await hardLockWords(tx, costed.companyId, now)
         if (lock) throw refused('LOCKED', lock)
       }
 
