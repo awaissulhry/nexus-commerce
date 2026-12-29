@@ -6,7 +6,6 @@ import { Field } from '@nexus/ui/components'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { Button, Input } from '@nexus/ui/primitives'
 import { NOT_GOOD_FAULTS, type NotGoodFault } from '@nexus/factory-domain/inventory/deliveries/came'
-import { useDsLabels } from '../../../../../lib/i18n/ds-labels'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { useStockWords } from '../../words'
 
@@ -24,7 +23,6 @@ export interface NotGoodAsk {
 /** "Not good…": what is wrong and how many. It changes only the open window; the press there puts them on hold and tells the supplier. */
 export function NotGoodWindow({ ask, onDone, onGood, onClose }: { readonly ask: NotGoodAsk; readonly onDone: (fault: NotGoodFault, quantity: string, word: string) => void; readonly onGood: (() => void) | null; readonly onClose: () => void }) {
   const t = useStockWords()
-  const ds = useDsLabels()
   const [fault, setFault] = useState<NotGoodFault | null>(ask.fault)
   const [quantity, setQuantity] = useState(ask.quantity ?? '')
   const [word, setWord] = useState(ask.word)
@@ -50,7 +48,7 @@ export function NotGoodWindow({ ask, onDone, onGood, onClose }: { readonly ask: 
       <div className="fw-bn-stack">
         <div className="fw-bn-two" role="radiogroup" aria-label={t('bad.what')}>
           {NOT_GOOD_FAULTS.map((entry) => (
-            <SelectableCard labels={ds.selectableCard} key={entry} role="radio" title={t(`bad.${entry}`)} selected={fault === entry} onSelect={() => setFault(entry)} />
+            <SelectableCard labels={{ selected: t('chosen') }} key={entry} role="radio" title={t(`bad.${entry}`)} selected={fault === entry} onSelect={() => setFault(entry)} />
           ))}
         </div>
         {ask.quantity !== null ? (

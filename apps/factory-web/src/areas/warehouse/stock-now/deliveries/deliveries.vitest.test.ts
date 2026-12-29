@@ -8,6 +8,7 @@ import { cannotGo, asJpegs } from './photos'
 import { CustomerWindow, type CustomerState } from './view/CustomerWindow'
 import { bodyOf, cameHeld, comesOver, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, numberOf, stateOf, staysAsked, supplierReads, troubleOf, type CameDraft } from './model'
 import { compareDecimals, multiplyDecimals, subtractDecimals, sumDecimals } from './numbers'
+import { CameWindow } from './view/CameWindow'
 import { DeliveriesView, type DeliveriesModel } from './view/DeliveriesView'
 
 // The window's own place in the page is not drawn on a server: what it holds is.
@@ -132,6 +133,13 @@ describe('leather', () => {
     expect(own.hides).toHaveLength(3)
     expect(leatherOpen(facts, draft)).toEqual(['Cowhide, White'])
     expect(cameHeld(facts, draft)).toEqual({ key: 'came.held.did', params: { thing: 'Cowhide, White' } })
+  })
+
+  it('the chosen way says so in the reader’s language', () => {
+    const model = { facts: { status: 'ready' as const, value: facts }, draft, photos: [], paperPhotos: [], busy: false, problem: null }
+    const html = (locale: 'en' | 'it') => render(createElement(CameWindow, { model: model as never, actions: {} as never }), locale)
+    expect(html('it')).toContain('Selezionata')
+    expect(html('en')).toContain('Selected')
   })
 
   it('hides nobody wrote down are not missing: the supplier hears nothing before a person says that none of them came', () => {
