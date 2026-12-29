@@ -5,6 +5,7 @@ import { at, inShell, PREFIX, USERS } from '../shared/fixtures'
 import { failed, loaded, loading } from '../shared/model'
 import type { ImportJob, Importer, ImportRow, Layout } from './api'
 import { blankDraft, emptyWizard, type ImportViewModel, type WizardModel } from './model'
+import { SHOP_JOB, TAKEN_JOB } from './take-back/fixtures'
 import { ImportView } from './view/ImportView'
 import type { FirstLoadStep, FirstLoadStepView } from './guided/api'
 import { firstLoadLoading, type FirstLoadModel } from './guided/model'
@@ -303,6 +304,7 @@ export const designScreen = defineDesignScreen<ImportViewModel>({
     { id: 'page-no-run', label: 'May see imports, not run them', model: page({ can: { ...ALL, run: false, apply: false } }), note: 'Import a sheet and each card are held with the reason.' },
     { id: 'page-recent-empty', label: 'No imports yet', model: page({ jobs: loaded([]) }) },
     { id: 'page-none-open', label: 'No importer open to this person', model: page({ importers: loaded([]), jobs: loaded([]) }) },
+    { id: 'page-take-back', label: 'Recent imports: one of the shop that can be taken back, one that was', model: page({ jobs: loaded([SHOP_JOB, TAKEN_JOB, ...JOBS]) }), note: '"Take back…" opens the import on its result, which says first what goes.' },
     { id: 'page-notice', label: 'After a cancel', model: page({ notice: { key: 'imp.notice.cancelled', tone: 'info', params: { file: 'ubicazioni-demo-nord.csv' } } }) },
     {
       id: 'recent-selected',

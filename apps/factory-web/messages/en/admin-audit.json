@@ -206,6 +206,8 @@
       "imports_create": "started",
       "imports_apply": "applied",
       "imports_cancel": "cancelled",
+      "imports_takeBack": "took back",
+      "imports_bringBack": "brought back",
       "files_completeUpload": "uploaded",
       "files_delete": "deleted",
       "files_setVisibility": "changed who sees",

@@ -1,6 +1,6 @@
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, EVERY_PARTY_WORDS, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
@@ -12,6 +12,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf } from '../../../core/context'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { serverClock } from '../../../core/time'
+import { holderNamed } from '../../../platform/tasks/ask-holder'
 import { setListAtCompanyInCommand } from '../../parties/company-terms/company-terms'
 import { priceListFor } from '../../parties/company-terms/in-force'
 import { mayWrite as mayWriteParty } from '../../parties/store'
@@ -231,6 +232,28 @@ const mayForEveryone = (actor: Actor, companyId: string): boolean => holds(actor
 /** `gives`: the customer has no list yet and gets one, which is a change of the customer. */
 const mayForOne = (actor: Actor, companyId: string, party: Party, gives: boolean): boolean =>
   holds(actor, 'money.price') && can(actor, PRICE_LISTS_MANAGE, { companyId, partyId: party.id }) && (!gives || mayWriteParty(actor, PARTIES_MANAGE, party))
+
+/**
+ * Who types a price that this customer finds, where they have none: this person (`may`), or else somebody by name. A customer with a list of their own
+ * gets it there; one without a list gets it with everybody, from who keeps the standard list, or alone, which makes them a list and is a change of the
+ * customer.
+ */
+export async function pricesFor(caller: CommandCaller, actor: Actor, row: { readonly companyId: string; readonly partyId: string }): Promise<{ readonly may: boolean; readonly who: string | null }> {
+  const { companyId, partyId } = row
+  const { party, listed } = await caller.withClient(async (db) => {
+    const found = await db.party.findUniqueOrThrow({ where: { id: partyId }, select: { id: true, companyId: true, priceListId: true } })
+    const listId = await priceListFor(db, found, companyId)
+    const list = listId === null ? null : await db.priceList.findUnique({ where: { id: listId }, select: { companyId: true } })
+    return { party: found, listed: list !== null && (list.companyId === null || list.companyId === companyId) }
+  })
+  const reads = can(actor, PRICE_LISTS_VIEW, { companyId, partyId }) && holds(actor, 'money.price')
+  const one = can(actor, PRICE_LISTS_MANAGE, { companyId, partyId }) && (listed || mayWriteParty(actor, PARTIES_MANAGE, party))
+  if (reads && (one || (!listed && mayForEveryone(actor, companyId)))) return { may: true, who: null }
+  const asked = { permission: PRICE_LISTS_MANAGE as Permission, roleFirst: 'finance', companyId }
+  const also: readonly Permission[] = [PRICE_LISTS_VIEW, 'money.price']
+  const everybody = listed ? null : await holderNamed(caller, { ...asked, also, partyId: null })
+  return { may: false, who: everybody ?? (await holderNamed(caller, { ...asked, also: listed ? also : [...also, PARTIES_MANAGE], partyId })) }
+}
 
 // ---- the read ------------------------------------------------------------------------------------------------------------
 

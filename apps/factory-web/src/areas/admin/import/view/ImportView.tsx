@@ -56,6 +56,8 @@ export interface ImportActions extends WizardActions {
 export interface ImportSlots {
   duplicates?: ReactNode
   wizardDuplicates?: ReactNode
+  /** On an import's result: "Take this import back". */
+  wizardTakeBack?: ReactNode
 }
 
 const STATUS_TONE: Readonly<Record<ImportStatus, 'info' | 'success' | 'danger' | 'neutral' | 'warning'>> = {
@@ -84,7 +86,7 @@ export function ImportView({ model, actions, slots }: { model: ImportViewModel; 
 
 export function JobState({ job }: { job: ImportJob }) {
   const t = useT('admin-import')
-  return <Pill tone={STATUS_TONE[job.status]}>{t(`imp.state.${phaseOf(job)}`)}</Pill>
+  return <Pill tone={job.takenBackAt ? 'neutral' : STATUS_TONE[job.status]}>{t(job.takenBackAt ? 'imp.state.takenBack' : `imp.state.${phaseOf(job)}`)}</Pill>
 }
 
 /** What an import's rows came to: written, skipped and refused once applied; new, changed, unchanged and refused once checked. */
@@ -95,7 +97,7 @@ export function rowsWords(t: (key: string, params?: Record<string, string | numb
   return '—'
 }
 
-/** A job in Recent imports: what it loads (a link that reopens it), and "Apply again" when its apply stopped. */
+/** A job in Recent imports: what it loads (a link that reopens it), "Apply again" when its apply stopped, and the way to take it back (its result says first what goes). */
 export function JobCell({ job, href, canApply, onApplyAgain }: { job: ImportJob; href: string; canApply: boolean; onApplyAgain?: (job: ImportJob) => void }) {
   const t = useT('admin-import')
   const words = useImporterWords()
@@ -110,6 +112,10 @@ export function JobCell({ job, href, canApply, onApplyAgain }: { job: ImportJob;
         phaseOf(job) === 'applyFailed' && canApply ? (
           <Button size="xs" onClick={() => onApplyAgain?.(job)} heldReason={leftToApply(job) === 0 ? t('imp.held.nothing') : null}>
             {t('imp.recent.applyAgain')}
+          </Button>
+        ) : job.canTakeBack && !job.takenBackAt && canApply ? (
+          <Button size="xs" asChild>
+            <Link href={href}>{t('imp.back.row')}</Link>
           </Button>
         ) : undefined
       }
@@ -315,7 +321,7 @@ function Imports({ model, actions, slots }: { model: ImportViewModel; actions?: 
         {help}
       </section>
 
-      <ImportWizard model={model.wizard} importers={importers ?? []} companies={model.companies} can={model.can} actions={actions} duplicates={slots?.wizardDuplicates} />
+      <ImportWizard model={model.wizard} importers={importers ?? []} companies={model.companies} can={model.can} actions={actions} duplicates={slots?.wizardDuplicates} takeBack={slots?.wizardTakeBack} />
       <CancelManyModal model={model} actions={actions} />
       <TemplatesDialog open={model.templatesOpen === true} importers={importers ?? []} onClose={() => actions?.onTemplates?.(false)} />
     </div>
