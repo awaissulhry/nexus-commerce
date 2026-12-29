@@ -181,6 +181,11 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop of the Brain leaves no bid low
     it('the reason for the low bid still holds: nothing goes up, and the watch says what is low, why, and when it comes back', async () => { await soldOut(); await kill(); await hours(); expect(await lowNow()).toEqual([2, 2]); expect(atAmazon()).toEqual({ 't-it': 2, 't-low': 2 }); expect(notices.join()).toMatch(/1 campaign with bids still low.*"race jacket" \(€0\.02, before €0\.45\).*lowered by the Brain\. The Brain is stopped there since 20\d\d-.*the old bids? comes? back when the reason for the low bids? is over\. You can set (it|them) yourself on the page Bids/) })
   })
 
+  it('🔴 nobody stops it: sold out is over and the stock is still small: up in its steps, and at once to the bid from before when there is enough', async () => {
+    await soldOut(); stock.out.clear(); stock.small = true; await brain(); await send(); expect(await lowNow()).toEqual([5, 5]); await brain(); await send(); expect(await lowNow()).toEqual([6, 6])
+    stock.small = false; await brain(); await send(); await home()
+  })
+
   describe('a bid that did not arrive, and a later look had counted on it', () => {
     const shut = (open: boolean) => rows('UPDATE "Campaign" SET "liveBidWritesEnabled" = $1 WHERE id = \'c-it\'', [open])
     /** The bid that stood before is back in Nexus: the write gate refused the newer one. */
@@ -199,8 +204,9 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop of the Brain leaves no bid low
     it.each([['the Brain runs', false], ['a person has stopped it', true]] as const)('🔴 sold out, then a small stock, then enough, and the last way up is refused after a full look (%s)', async (_what, stopped) => {
       await brain(EVENING); await send(); stock.out.add('g-c-it'); await brain(EVENING); await send(); expect(await lowNow()).toEqual([2, 2])
       if (stopped) await kill()
-      stock.out.clear(); stock.small = true; await brain(NOON); await send(); expect((await lowNow())[0]).toBe(24)
-      stock.small = false; await brain(NOON); await (stopped ? fullLook(NOON) : brain(NOON)); await refused(); expect((await lowNow())[0]).toBe(24)
+      // As far as the small stock allows: a running Brain in its steps, a stopped one at once.
+      const up = stopped ? 24 : 5; stock.out.clear(); stock.small = true; await brain(NOON); await send(); expect((await lowNow())[0]).toBe(up)
+      stock.small = false; await brain(NOON); await (stopped ? fullLook(NOON) : brain(NOON)); await refused(); expect((await lowNow())[0]).toBe(up)
       await brain(NOON); await send(); await home()
     })
     it('🔴 its low bid is refused by the stop, and what it had remembered for it stays behind: that is no stop of somebody', async () => {
