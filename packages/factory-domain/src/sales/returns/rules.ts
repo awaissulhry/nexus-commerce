@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { minorPlaces, toMinorUnits, type CurrencyCode, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { Dec, parseDecimal } from '../../tax/decimal'
@@ -506,7 +506,7 @@ export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts): Is
     const why = (draft.outcomeReason ?? '').trim()
     if (held) problems.push({ path: 'goodsOutcome', message: held })
     else if (asksCause(line, 'RESTOCK')) problems.push({ path: 'cause', message: CAUSE_FIRST_WORDS })
-    else if (why === '' && restockAsksWhy(line)) problems.push({ path: 'outcomeReason', message: RESTOCK_WHY_WORDS.en })
+    else if (why === '' && restockAsksWhy(line)) problems.push({ path: 'outcomeReason', ...inWords(RESTOCK_WHY_WORDS.en, RESTOCK_WHY_WORDS.it) })
     else if (why.length > RETURN_LIMITS.outcomeReason) problems.push({ path: 'outcomeReason', message: `At most ${RETURN_LIMITS.outcomeReason} characters.` })
   } else if (!SAFETY_OUTCOMES.includes(draft.goodsOutcome) && heldForSafety(line)) {
     problems.push({ path: 'goodsOutcome', message: SAFETY_HELD_WORDS })

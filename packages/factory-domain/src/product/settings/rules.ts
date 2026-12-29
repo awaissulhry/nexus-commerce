@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { type BothWords, inWords, type Issue } from '../../core/errors'
 import { numberText } from '../../inventory/rolls/rolls'
 import { Dec, HUNDRED, parseDecimal, ZERO, type Decimal } from '../../tax/decimal'
 import { ITEM_KINDS, type ItemKind } from '../materials/rules'
@@ -101,8 +101,8 @@ export type ConsumptionWarningCode = (typeof CONSUMPTION_WARNINGS)[number]
 
 export type ConsumptionCheck =
   | { readonly outcome: 'OK' }
-  | { readonly outcome: 'REFUSED'; readonly code: ConsumptionRefusalCode; readonly message: string }
-  | { readonly outcome: 'WARNING'; readonly code: ConsumptionWarningCode; readonly message: string }
+  | { readonly outcome: 'REFUSED'; readonly code: ConsumptionRefusalCode; readonly message: string; readonly words?: BothWords | undefined }
+  | { readonly outcome: 'WARNING'; readonly code: ConsumptionWarningCode; readonly message: string; readonly words?: BothWords | undefined }
 
 /** What the check reads: lengths in one unit (B-W2b-116: metres), the note given with the confirmation. */
 export interface ConsumptionFacts {
@@ -140,7 +140,7 @@ export function consumptionCheck(rule: ToleranceRule, facts: ConsumptionFacts): 
     return {
       outcome: 'REFUSED',
       code: 'CONSUMPTION_MUST_MATCH',
-      message: `The ${what} used must match the estimate: ${metres(confirmed, unit)} is ${moreOrLess}. Say why in a note, or confirm ${metres(estimated, unit)}.`,
+      ...inWords(`The ${what} used must match the estimate: ${metres(confirmed, unit)} is ${moreOrLess}. Say why in a note, or confirm ${metres(estimated, unit)}.`, `Il consumo vero deve essere quello previsto: ${metres(confirmed, unit)} contro ${metres(estimated, unit)}. Scrivi perché in una nota, o conferma ${metres(estimated, unit)}.`),
     }
   }
   const limit = percentOf(rule.percent)
@@ -148,7 +148,7 @@ export function consumptionCheck(rule: ToleranceRule, facts: ConsumptionFacts): 
   return {
     outcome: 'WARNING',
     code: 'CONSUMPTION_ABOVE_TOLERANCE',
-    message: `${metres(confirmed, unit)} of ${what} is ${moreOrLess}: above the ${numberText(limit, 'en')}% tolerance.`,
+    ...inWords(`${metres(confirmed, unit)} of ${what} is ${moreOrLess}: above the ${numberText(limit, 'en')}% tolerance.`, `Il consumo vero (${metres(confirmed, unit)}) è oltre la tolleranza del ${numberText(limit, 'it')}%.`),
   }
 }
 
@@ -169,17 +169,17 @@ export function toleranceProblems(
   at = 'body',
 ): Issue[] {
   const issues: Issue[] = []
-  if (change.rule === 'WARN_ABOVE' && percentOf(change.percent) === null) issues.push({ path: `${at}/consumptionTolerancePct`, message: 'Warn above which percent? A number above 0 and at most 100.' })
-  if (change.rule !== 'WARN_ABOVE' && change.percent !== null) issues.push({ path: `${at}/consumptionTolerancePct`, message: 'A percent goes only with "warn above a percent".' })
+  if (change.rule === 'WARN_ABOVE' && percentOf(change.percent) === null) issues.push({ path: `${at}/consumptionTolerancePct`, ...inWords('Warn above which percent? A number above 0 and at most 100.', 'Sopra quale percentuale avviso? Un numero sopra 0 e al massimo 100.') })
+  if (change.rule !== 'WARN_ABOVE' && change.percent !== null) issues.push({ path: `${at}/consumptionTolerancePct`, ...inWords('A percent goes only with "warn above a percent".', 'Una percentuale si scrive solo con «avvisa sopra una percentuale».') })
   for (const [kind, entry] of Object.entries(change.byKind ?? {})) {
     const path = `${at}/consumptionToleranceByKind/${kind}`
     if (!(ITEM_KINDS as readonly string[]).includes(kind)) {
-      issues.push({ path, message: `${kind} is not a material kind (${ITEM_KINDS.join(', ')}).` })
+      issues.push({ path, ...inWords(`${kind} is not a material kind (${ITEM_KINDS.join(', ')}).`, `${kind} non è un tipo di materiale (${ITEM_KINDS.join(', ')}).`) })
       continue
     }
     const percent = entry.percent ?? null
-    if (entry.rule === 'WARN_ABOVE' && percentOf(percent) === null) issues.push({ path: `${path}/percent`, message: 'Warn above which percent? A number above 0 and at most 100.' })
-    if (entry.rule !== 'WARN_ABOVE' && percent !== null) issues.push({ path: `${path}/percent`, message: 'A percent goes only with "warn above a percent".' })
+    if (entry.rule === 'WARN_ABOVE' && percentOf(percent) === null) issues.push({ path: `${path}/percent`, ...inWords('Warn above which percent? A number above 0 and at most 100.', 'Sopra quale percentuale avviso? Un numero sopra 0 e al massimo 100.') })
+    if (entry.rule !== 'WARN_ABOVE' && percent !== null) issues.push({ path: `${path}/percent`, ...inWords('A percent goes only with "warn above a percent".', 'Una percentuale si scrive solo con «avvisa sopra una percentuale».') })
   }
   return issues
 }

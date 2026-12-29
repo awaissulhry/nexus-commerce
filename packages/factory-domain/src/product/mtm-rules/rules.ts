@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import type { Compared } from '../../compliance/cert-gate/gate'
 import { pointWords } from '../../compliance/cert-gate/points'
@@ -89,15 +89,15 @@ export const factorOk = (value: string): boolean => /^\d{1,4}(?:\.\d{1,4})?$/.te
 export const scaleFactorOk = (value: string): boolean => /^\d{1,3}(?:\.\d{1,4})?$/.test(value) && fitsDecimal(value, 7, 4) && new D(value).gt(0) && new D(value).lte(10)
 
 export function wordsProblems(words: Words | null | undefined, path: string, max: number): Issue[] {
-  if (!words || Object.keys(words).length === 0) return [issue(path, 'Say what is wrong in at least one language: {"it": "…", "en": "…"}.')]
+  if (!words || Object.keys(words).length === 0) return [issue(path, said('Say what is wrong in at least one language: {"it": "…", "en": "…"}.', 'Scrivi che cosa non va in almeno una lingua.'))]
   const entries = Object.entries(words)
-  if (entries.length > MTM_LIMITS.languages) return [issue(path, `At most ${MTM_LIMITS.languages} languages.`)]
+  if (entries.length > MTM_LIMITS.languages) return [issue(path, said(`At most ${MTM_LIMITS.languages} languages.`, `Al massimo ${MTM_LIMITS.languages} lingue.`))]
   return entries.flatMap(([language, text]) => {
     const at = `${path}/${language}`
-    if (!LANGUAGE.test(language)) return [issue(at, 'A language code ("it", "en", "de-CH").')]
+    if (!LANGUAGE.test(language)) return [issue(at, said('A language code ("it", "en", "de-CH").', 'Qui va il codice di una lingua («it», «en», «de-CH»).'))]
     if (typeof text !== 'string' || text.trim() === '') return [issue(at, 'Not blank.')]
-    if (text.length > max) return [issue(at, `At most ${max} characters.`)]
-    if (CONTROL.test(text)) return [issue(at, 'No control characters.')]
+    if (text.length > max) return [issue(at, said(`At most ${max} characters.`, `Al massimo ${max} caratteri.`))]
+    if (CONTROL.test(text)) return [issue(at, said('No control characters.', 'Qui c’è un segno che non si può usare: riscrivi il testo.'))]
     return []
   })
 }
@@ -207,40 +207,40 @@ export function sameRule(a: RuleFields, b: RuleFields): boolean {
  */
 export function rulesProblems(rules: readonly RuleFields[], points: readonly TemplatePoint[]): Issue[] {
   const out: Issue[] = []
-  if (rules.length > MTM_LIMITS.rules) return [issue('rules', `At most ${MTM_LIMITS.rules} rules per template.`)]
+  if (rules.length > MTM_LIMITS.rules) return [issue('rules', said(`At most ${MTM_LIMITS.rules} rules per template.`, `Al massimo ${MTM_LIMITS.rules} regole per modello di misure.`))]
   const byCode = new Map(points.map((point) => [point.code, point]))
   const seen = new Set<string>()
   rules.forEach((rule, index) => {
     const at = `rules/${index}`
-    if (!RULE_CODE.test(rule.code)) out.push(issue(`${at}/code`, `A code of ${RULE_CODE_RULE}.`))
-    else if (seen.has(rule.code)) out.push(issue(`${at}/code`, `${rule.code} is named twice: each rule once.`))
+    if (!RULE_CODE.test(rule.code)) out.push(issue(`${at}/code`, said(`A code of ${RULE_CODE_RULE}.`, 'Questo codice così non va bene: usa lettere maiuscole, cifre, - e _.')))
+    else if (seen.has(rule.code)) out.push(issue(`${at}/code`, said(`${rule.code} is named twice: each rule once.`, `${rule.code} c’è due volte: ogni regola una volta sola.`)))
     seen.add(rule.code)
     out.push(...wordsProblems(rule.messageI18n, `${at}/messageI18n`, MTM_LIMITS.message))
     const point = byCode.get(rule.pointCode)
-    if (!point) out.push(issue(`${at}/pointCode`, `${rule.pointCode || 'The point'} is not a point of this template.`))
-    else if (point.status !== 'ACTIVE' && rule.status === 'ACTIVE') out.push(issue(`${at}/pointCode`, `${point.code} is archived: archive the rule, or name an active point.`))
+    if (!point) out.push(issue(`${at}/pointCode`, said(`${rule.pointCode || 'The point'} is not a point of this template.`, `${rule.pointCode || 'Il punto'} non è un punto di questo modello di misure.`)))
+    else if (point.status !== 'ACTIVE' && rule.status === 'ACTIVE') out.push(issue(`${at}/pointCode`, said(`${point.code} is archived: archive the rule, or name an active point.`, `${point.code} è archiviato: archivia la regola, o scegli un punto attivo.`)))
     const compared = rule.kind !== 'RANGE'
     if (compared) {
       const other = rule.otherPointCode === null ? undefined : byCode.get(rule.otherPointCode)
-      if (rule.otherPointCode === null) out.push(issue(`${at}/otherPointCode`, `A ${rule.kind} rule compares its point with another point: name it.`))
-      else if (!other) out.push(issue(`${at}/otherPointCode`, `${rule.otherPointCode} is not a point of this template.`))
-      else if (rule.otherPointCode === rule.pointCode) out.push(issue(`${at}/otherPointCode`, 'Two different points.'))
-      else if (other.status !== 'ACTIVE' && rule.status === 'ACTIVE') out.push(issue(`${at}/otherPointCode`, `${other.code} is archived: archive the rule, or name an active point.`))
-      else if (rule.kind === 'ORDER' && point && point.uom !== other.uom) out.push(issue(`${at}/otherPointCode`, `An ORDER rule compares two points of one unit (${point.code} is in ${point.uom}, ${other.code} in ${other.uom}).`))
+      if (rule.otherPointCode === null) out.push(issue(`${at}/otherPointCode`, said(`A ${rule.kind} rule compares its point with another point: name it.`, 'Questa regola confronta due punti: scegli anche il secondo.')))
+      else if (!other) out.push(issue(`${at}/otherPointCode`, said(`${rule.otherPointCode} is not a point of this template.`, `${rule.otherPointCode} non è un punto di questo modello di misure.`)))
+      else if (rule.otherPointCode === rule.pointCode) out.push(issue(`${at}/otherPointCode`, said('Two different points.', 'Due punti diversi.')))
+      else if (other.status !== 'ACTIVE' && rule.status === 'ACTIVE') out.push(issue(`${at}/otherPointCode`, said(`${other.code} is archived: archive the rule, or name an active point.`, `${other.code} è archiviato: archivia la regola, o scegli un punto attivo.`)))
+      else if (rule.kind === 'ORDER' && point && point.uom !== other.uom) out.push(issue(`${at}/otherPointCode`, said(`An ORDER rule compares two points of one unit (${point.code} is in ${point.uom}, ${other.code} in ${other.uom}).`, `Si confrontano due punti nella stessa unità (${point.code} è in ${point.uom.toLowerCase()}, ${other.code} in ${other.uom.toLowerCase()}).`)))
     } else if (rule.otherPointCode !== null) {
-      out.push(issue(`${at}/otherPointCode`, 'A RANGE rule checks one point: leave the other point out.'))
+      out.push(issue(`${at}/otherPointCode`, said('A RANGE rule checks one point: leave the other point out.', 'Questa regola controlla un solo punto: togli il secondo.')))
     }
     const factors = rule.minFactor !== null || rule.maxFactor !== null
     const values = rule.minValue !== null || rule.maxValue !== null
-    if (rule.kind === 'ORDER' && (factors || values)) out.push(issue(at, 'An ORDER rule has no factor and no value: the point is simply not above the other.'))
+    if (rule.kind === 'ORDER' && (factors || values)) out.push(issue(at, said('An ORDER rule has no factor and no value: the point is simply not above the other.', 'Questa regola non ha numeri: il punto non è sopra l’altro, e basta.')))
     if (rule.kind === 'RATIO') {
-      if (values) out.push(issue(`${at}/minValue`, 'A RATIO rule has factors, not values.'))
-      if (!factors) out.push(issue(`${at}/minFactor`, 'At least one factor: the smallest or the largest point ÷ other point.'))
+      if (values) out.push(issue(`${at}/minValue`, said('A RATIO rule has factors, not values.', 'Questa regola ha un rapporto, non delle misure.')))
+      if (!factors) out.push(issue(`${at}/minFactor`, said('At least one factor: the smallest or the largest point ÷ other point.', 'Scrivi almeno un rapporto: il più piccolo o il più grande.')))
       out.push(...boundProblems(rule.minFactor, rule.maxFactor, `${at}/minFactor`, `${at}/maxFactor`, 'factor'))
     }
     if (rule.kind === 'RANGE') {
-      if (factors) out.push(issue(`${at}/minFactor`, 'A RANGE rule has values, not factors.'))
-      if (!values) out.push(issue(`${at}/minValue`, "At least one value: the point's smallest or largest measure."))
+      if (factors) out.push(issue(`${at}/minFactor`, said('A RANGE rule has values, not factors.', 'Questa regola ha delle misure, non un rapporto.')))
+      if (!values) out.push(issue(`${at}/minValue`, said("At least one value: the point's smallest or largest measure.", 'Scrivi almeno una misura del punto: la più piccola o la più grande.')))
       out.push(...boundProblems(rule.minValue, rule.maxValue, `${at}/minValue`, `${at}/maxValue`, 'value'))
     }
   })
@@ -260,7 +260,7 @@ function boundProblems(min: string | null, max: string | null, minPath: string, 
   } else if (max !== null && new D(max).lte(0)) {
     out.push(issue(maxPath, 'Above 0.'))
   }
-  if (out.length === 0 && min !== null && max !== null && new D(min).gt(max)) out.push(issue(maxPath, 'Not below the smallest.'))
+  if (out.length === 0 && min !== null && max !== null && new D(min).gt(max)) out.push(issue(maxPath, said('Not below the smallest.', 'Non sotto il più piccolo.')))
   return out
 }
 
@@ -272,8 +272,8 @@ export function baseSizeRuleProblems(rule: BaseSizeRule | null, points: readonly
   const codes = new Set(points.map((point) => point.code))
   const seen = new Set<string>()
   rule.points.forEach((code, index) => {
-    if (!codes.has(code)) out.push(issue(`baseSizeRule/points/${index}`, `${code} is not a point of this template.`))
-    else if (seen.has(code)) out.push(issue(`baseSizeRule/points/${index}`, `${code} is named twice: each point once.`))
+    if (!codes.has(code)) out.push(issue(`baseSizeRule/points/${index}`, said(`${code} is not a point of this template.`, `${code} non è un punto di questo modello di misure.`)))
+    else if (seen.has(code)) out.push(issue(`baseSizeRule/points/${index}`, said(`${code} is named twice: each point once.`, `${code} c’è due volte: ogni punto una volta sola.`)))
     seen.add(code)
   })
   return out
@@ -290,17 +290,17 @@ export interface PointLimits {
 /** Why the points' limits cannot be saved (paths `points/<i>/…`): points of the template, each once, 0 or more. */
 export function limitsProblems(limits: readonly PointLimits[], points: readonly TemplatePoint[]): Issue[] {
   const out: Issue[] = []
-  if (limits.length > MTM_LIMITS.points) return [issue('points', `At most ${MTM_LIMITS.points} points at once.`)]
+  if (limits.length > MTM_LIMITS.points) return [issue('points', said(`At most ${MTM_LIMITS.points} points at once.`, `Al massimo ${MTM_LIMITS.points} punti alla volta.`))]
   const codes = new Set(points.map((point) => point.code))
   const seen = new Set<string>()
   limits.forEach((limit, index) => {
     const at = `points/${index}`
-    if (!codes.has(limit.code)) out.push(issue(`${at}/code`, `${limit.code} is not a point of this template.`))
-    else if (seen.has(limit.code)) out.push(issue(`${at}/code`, `${limit.code} is named twice: each point once.`))
+    if (!codes.has(limit.code)) out.push(issue(`${at}/code`, said(`${limit.code} is not a point of this template.`, `${limit.code} non è un punto di questo modello di misure.`)))
+    else if (seen.has(limit.code)) out.push(issue(`${at}/code`, said(`${limit.code} is named twice: each point once.`, `${limit.code} c’è due volte: ogni punto una volta sola.`)))
     seen.add(limit.code)
     for (const field of ['tolerance', 'alterationMinus', 'alterationPlus'] as const) {
       const value = limit[field]
-      if (value !== null && !measureOk(value)) out.push(issue(`${at}/${field}`, 'In the point\'s unit, 0 or more: a number with at most 6 digits and 2 decimals ("4").'))
+      if (value !== null && !measureOk(value)) out.push(issue(`${at}/${field}`, said('In the point\'s unit, 0 or more: a number with at most 6 digits and 2 decimals ("4").', 'Nell’unità del punto, da 0 in su: un numero con al massimo 6 cifre e 2 decimali («4»).')))
     }
   })
   return out

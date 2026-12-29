@@ -38,7 +38,7 @@ export async function restrictOrder(caller: CommandCaller, orderId: string, body
   if (now?.floorRestricted === body.restricted) return { order: await recordAfter(caller, order.id), changed: false }
   await command(caller, { name: 'orders.restrict', idempotencyKey, input: { orderId: order.id, ...body } }, async (tools) => {
     const locked = await lockOrder(tools.tx, order.id, body.version)
-    if (locked.status === 'CLOSED' || locked.status === 'CANCELLED') throw new InvalidStateError(RESTRICT_ENDED_WORDS.en)
+    if (locked.status === 'CLOSED' || locked.status === 'CANCELLED') throw new InvalidStateError(RESTRICT_ENDED_WORDS.en, RESTRICT_ENDED_WORDS.it)
     const before = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { floorRestricted: true } })
     await tools.tx.salesOrder.update({
       where: { id: order.id },

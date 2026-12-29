@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, asMoneyKeys, markMoney } from '@nexus/factory-domain/money/marked'
@@ -95,7 +95,7 @@ export interface AmountWho {
 const otherSide = (side: ReturnPriceSide): ReturnPriceSide => (side === 'BRAND' ? 'FACTORY' : 'BRAND')
 
 /** The 409 of an amount refusal, in words (`returnAmount/<CODE>`). */
-export const amountRefused = (code: AmountRefusal): DomainError => new DomainError('conflict', AMOUNT_REFUSAL_WORDS[code].en, [{ path: `returnAmount/${code}`, message: AMOUNT_REFUSAL_WORDS[code].en }])
+export const amountRefused = (code: AmountRefusal): DomainError => new DomainError('conflict', AMOUNT_REFUSAL_WORDS[code].en, [{ path: `returnAmount/${code}`, ...inWords(AMOUNT_REFUSAL_WORDS[code].en, AMOUNT_REFUSAL_WORDS[code].it) }], { en: AMOUNT_REFUSAL_WORDS[code].en, it: AMOUNT_REFUSAL_WORDS[code].it })
 
 /** The person of a command (an office user, a portal person in office scope), else the tenant's system. */
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => ('actorId' in tools.context ? tools.context.actorId : SYSTEM_ACTOR_ID)

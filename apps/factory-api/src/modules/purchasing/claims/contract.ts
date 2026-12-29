@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { amountMinor, businessDate, defineContract, id, input, instant, output, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { bothWords, amountMinor, businessDate, defineContract, id, input, instant, output, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money } from '@nexus/factory-domain/money/marked'
@@ -270,13 +270,13 @@ export const sendCheckContract = defineContract({
   response: {
     200: output({
       ready: z.boolean(),
-      problems: z.array(output({ path: z.string(), message: z.string() })),
+      problems: z.array(output({ path: z.string(), message: z.string(), words: bothWords().optional() })),
       recipients: z.array(output({ contactId: id(), name: z.string(), email: z.string(), roles: z.array(z.string()), language: z.string().nullable(), suggested: z.boolean() })),
       language: z.enum(DOCUMENT_LANGUAGES),
       subject: z.string(),
       message: z.string(),
       /** B-W2b-14: the claim letter (PDF) goes with the mail; if not, why (the company's letterhead). */
-      letter: output({ attached: z.boolean(), problems: z.array(output({ path: z.string(), message: z.string() })) }),
+      letter: output({ attached: z.boolean(), problems: z.array(output({ path: z.string(), message: z.string(), words: bothWords().optional() })) }),
     }),
   },
 })

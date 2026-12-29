@@ -528,7 +528,7 @@ async function namedBundle(caller: CommandCaller, bundleId: string): Promise<{ b
   const context = workerOf(caller)
   const bundle = await caller.withClient((client) => readBundle(client, bundleId))
   const workOrder = bundle ? await caller.withClient((client) => readHeader(client, bundle.workOrderId)) : null
-  if (!bundle || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+  if (!bundle || !workOrder || !mayBundle(context, PRODUCTION_BUNDLES, workOrder)) throw new NotFoundError('Bundle not found.')
   return { bundle, workOrder }
 }
 
@@ -545,7 +545,7 @@ async function reprintInCommand(tools: CommandTools, bundleId: string, body: Rep
   const context = tools.context as Worker
   const { tx } = tools
   const bundle = await lockBundle(tx, bundleId)
-  if (!bundle) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+  if (!bundle) throw new NotFoundError('Bundle not found.')
   const workOrder = (await readHeader(tx, bundle.workOrderId))!
   const refusal = reprintRefusal({ bundle, workOrder })
   if (refusal) refused(refusal)
@@ -609,7 +609,7 @@ export async function voidBundle(caller: CommandCaller, bundleId: string, body: 
     const { tx } = tools
     // The row locked first: a scan that locked it FOR SHARE before is committed, and counted here (lockBundleForScan).
     const bundle = await lockBundle(tx, bundleId)
-    if (!bundle) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+    if (!bundle) throw new NotFoundError('Bundle not found.')
     const workOrder = (await readHeader(tx, bundle.workOrderId))!
     const refusal = voidRefusal({ bundle, workOrder, scans: await countScans(tx, bundle.id) })
     if (refusal) refused(refusal)

@@ -46,7 +46,7 @@ async function lineFor(caller: CommandCaller, context: Checker, lineId: string |
   const id = lineId ?? (context.audience === 'floor' ? await caller.withClient(async (db) => (await devicePlaceOf(db, context.deviceId)).lineId) : null)
   if (!id) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the line.', [{ path: 'querystring/lineId', ...inWords('Name the line.', 'Indica la linea.') }], context.audience === 'floor' ? 'Questo tablet non mostra nessuna linea: indica la linea.' : 'Indica la linea.')
   const line = await caller.withClient((db) => readLine(db, id))
-  if (!line || !mayOn(context, QUALITY_INPROCESS_VIEW, line)) throw new NotFoundError('Line not found.', 'Linea non trovata.')
+  if (!line || !mayOn(context, QUALITY_INPROCESS_VIEW, line)) throw new NotFoundError('Line not found.')
   return line
 }
 
@@ -264,7 +264,7 @@ export async function chargesRead(caller: CommandCaller, query: { readonly siteI
     let companyId: string | null = null
     if (query.lineId) {
       const line = await readLine(db, query.lineId)
-      if (!line) throw new NotFoundError('Line not found.', 'Linea non trovata.')
+      if (!line) throw new NotFoundError('Line not found.')
       siteId = line.siteId
       companyId = line.companyId
     }

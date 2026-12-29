@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, ValidationError, saidOf } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -457,7 +457,7 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
   const resolved = await resolveBundle(caller, session, input)
   if (!('bundle' in resolved)) {
     const { label, ...refusal } = resolved
-    if (session.mode === 'online') throw label ? new ValidationError(refusal.message, [{ path: 'body/code', message: refusal.message }]) : new NotFoundError(refusal.message)
+    if (session.mode === 'online') throw label ? new ValidationError(refusal.message, [{ path: 'body/code', ...saidOf(refusal) }]) : new NotFoundError(refusal.message, saidOf(refusal).words?.it)
     return refused(refusal)
   }
   const { bundle, scanned } = resolved

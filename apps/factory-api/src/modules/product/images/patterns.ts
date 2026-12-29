@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PRODUCT_BOM_MANAGE } from '@nexus/factory-domain/product/bom/permissions'
 import type { AddPatternFileBody, PatternFilesView, PatternFileVersionBody, RemovePatternFilesBody, UpdatePatternFileBody } from '@nexus/factory-domain/product/images/contracts'
@@ -56,7 +56,7 @@ async function onPatterns(request: FastifyRequest, name: `product.patternFiles.$
     })
   } catch (error) {
     const words = guardWords(error)
-    if (words) throw new ConflictError(`${words} Read the pattern files again.`)
+    if (words) throw new ConflictError(`${words} Read the pattern files again.`, 'Nel frattempo i file del cartamodello sono cambiati: rileggili.')
     throw error
   }
 }
@@ -70,7 +70,7 @@ async function writable(request: FastifyRequest, styleId: string): Promise<Style
 /** The style locked, not archived; the revision of it; the edit rule asked for a write to it. */
 async function lockRevision(tools: Tools, styleId: string, revisionId: string) {
   const locked = await lockStyle(tools.tx, styleId)
-  if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing its pattern files.`)
+  if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing its pattern files.`, `Il modello ${locked.code} è archiviato: prima riattivalo, poi cambia i file del cartamodello.`)
   const revision = revisionFactsOf(await findRevision(tools.tx, styleId, revisionId))
   await requireEditRule(tools.tx, styleId, patternEditKind(revision))
   return { code: locked.code, companyId: locked.companyId, revision }
@@ -78,7 +78,7 @@ async function lockRevision(tools: Tools, styleId: string, revisionId: string) {
 
 async function rowOf(tools: Tools, revisionId: string, patternFileId: string, version: number): Promise<PatternRow> {
   const row = isUuid(patternFileId) ? await tools.tx.styleRevisionFile.findUnique({ where: { id: patternFileId }, select: PATTERN_COLUMNS }) : null
-  if (!row || row.revisionId !== revisionId) throw new NotFoundError('Pattern file not found.')
+  if (!row || row.revisionId !== revisionId) throw new NotFoundError('Pattern file not found.', 'Il file del cartamodello non si trova.')
   if (row.version !== version) throw new StaleVersionError('StyleRevisionFile', patternFileId, row.version, version)
   return row
 }
@@ -97,7 +97,7 @@ export const getPatternFiles = (request: FastifyRequest, styleId: string, revisi
 export async function addPatternFile(request: FastifyRequest, styleId: string, revisionId: string, body: AddPatternFileBody, idempotencyKey?: string): Promise<PatternFilesView> {
   const style = await writable(request, styleId)
   const problems = fieldProblems(style, body)
-  if (problems.length > 0) throw new ValidationError('The pattern file is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The pattern file is not valid.', problems, 'Il file del cartamodello così non va bene.')
   await onPatterns(request, 'product.patternFiles.add', idempotencyKey, { styleId, revisionId, ...body }, async (tools) => {
     const { tx, now } = tools
     const locked = await lockRevision(tools, styleId, revisionId)
@@ -105,8 +105,8 @@ export async function addPatternFile(request: FastifyRequest, styleId: string, r
     if (frozen) throw new InvalidStateError(frozen)
     const file = (await readFiles(tx, [body.fileId])).get(body.fileId)
     const fileProblem = patternFileProblem(styleId, revisionId, file)
-    if (fileProblem) throw new ValidationError('The pattern file is not valid.', [{ path: 'body/fileId', message: fileProblem }])
-    if ((await tx.styleRevisionFile.count({ where: { revisionId, fileId: body.fileId } })) > 0) throw new ConflictError(`${file!.originalName} is already a pattern file of version ${locked.revision.revision}.`)
+    if (fileProblem) throw new ValidationError('The pattern file is not valid.', [{ path: 'body/fileId', message: fileProblem }], 'Il file del cartamodello così non va bene.')
+    if ((await tx.styleRevisionFile.count({ where: { revisionId, fileId: body.fileId } })) > 0) throw new ConflictError(`${file!.originalName} is already a pattern file of version ${locked.revision.revision}.`, `${file!.originalName} è già un file del cartamodello della versione ${locked.revision.revision}.`)
     const id = newId()
     const row = { kind: body.kind, format: body.format, sizes: inRangeOrder(body.sizes, style.sizes), note: body.note, fileId: body.fileId }
     await tx.styleRevisionFile.create({ data: { id, styleId, revisionId, ...row, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null }, select: { id: true } })
@@ -120,7 +120,7 @@ export async function addPatternFile(request: FastifyRequest, styleId: string, r
 export async function updatePatternFile(request: FastifyRequest, styleId: string, revisionId: string, patternFileId: string, body: UpdatePatternFileBody, idempotencyKey?: string): Promise<PatternFilesView> {
   const style = await writable(request, styleId)
   const problems = fieldProblems(style, body)
-  if (problems.length > 0) throw new ValidationError('The pattern file is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The pattern file is not valid.', problems, 'Il file del cartamodello così non va bene.')
   await onPatterns(request, 'product.patternFiles.update', idempotencyKey, { styleId, revisionId, patternFileId, ...body }, async (tools) => {
     const { tx, now } = tools
     const locked = await lockRevision(tools, styleId, revisionId)
@@ -157,9 +157,9 @@ export async function setPatternFileVersion(request: FastifyRequest, styleId: st
     const current = files.get(row.fileId)
     const next = files.get(body.fileId)
     const fileProblem = patternFileProblem(styleId, revisionId, next)
-    if (fileProblem) throw new ValidationError('The new version is not valid.', [{ path: 'body/fileId', message: fileProblem }])
+    if (fileProblem) throw new ValidationError('The new version is not valid.', [{ path: 'body/fileId', message: fileProblem }], 'La versione nuova così non va bene.')
     if (!current || (current.seriesId ?? current.id) !== (next!.seriesId ?? next!.id)) {
-      throw new ValidationError('The new version is not valid.', [{ path: 'body/fileId', message: `The file is not a version of ${current?.originalName ?? 'this pattern file'}: send it as its new version.` }])
+      throw new ValidationError('The new version is not valid.', [{ path: 'body/fileId', ...inWords(`The file is not a version of ${current?.originalName ?? 'this pattern file'}: send it as its new version.`, `Questo file non è una versione di ${current?.originalName ?? 'questo file'}: caricalo come sua versione nuova.`) }], 'La versione nuova così non va bene.')
     }
     const { count } = await tx.styleRevisionFile.updateMany({ where: { id: patternFileId, version: body.version }, data: { fileId: body.fileId, version: body.version + 1, updatedAt: now } })
     if (count !== 1) throw new StaleVersionError('StyleRevisionFile', patternFileId, row.version, body.version)
@@ -192,12 +192,12 @@ export async function downloadPatternFile(request: FastifyRequest, styleId: stri
   const target = await request.withClient(async (client) => {
     await findRevision(client, styleId, revisionId)
     const row = isUuid(patternFileId) ? await client.styleRevisionFile.findUnique({ where: { id: patternFileId }, select: PATTERN_COLUMNS }) : null
-    if (!row || row.revisionId !== revisionId) throw new NotFoundError('Pattern file not found.')
+    if (!row || row.revisionId !== revisionId) throw new NotFoundError('Pattern file not found.', 'Il file del cartamodello non si trova.')
     if (fileId === undefined || fileId === row.fileId) return row.fileId
     const files = await readFiles(client, [row.fileId, fileId])
     const current = files.get(row.fileId)
     const asked = files.get(fileId)
-    if (!current || !asked || (current.seriesId ?? current.id) !== (asked.seriesId ?? asked.id)) throw new NotFoundError('Version not found.')
+    if (!current || !asked || (current.seriesId ?? current.id) !== (asked.seriesId ?? asked.id)) throw new NotFoundError('Version not found.', 'La versione non si trova.')
     return fileId
   })
   return { download: await downloadFile(processFiles(), { caller: filesCaller(request, style.companyId, [FILES_READ]), system: systemCallerOf(request) }, target) }

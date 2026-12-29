@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -61,30 +61,30 @@ export async function createRequest(caller: CommandCaller, body: CreateRequestBo
   const checked = await caller.withClient(async (db) => {
     const style = await db.style.findUnique({ where: { id: body.styleId }, select: { id: true, code: true, companyId: true, brandPartyId: true } })
     // B-PR-10: another customer's private-label style, or another customer's work order, is not found (as an unknown id).
-    if (!style || (style.companyId !== null && !may(context, PRODUCT_CHANGES_VIEW, style.companyId)) || !can(actorOf(context), PRODUCT_CHANGES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.')
+    if (!style || (style.companyId !== null && !may(context, PRODUCT_CHANGES_VIEW, style.companyId)) || !can(actorOf(context), PRODUCT_CHANGES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
     const workOrder = body.workOrderId ? await db.workOrder.findUnique({ where: { id: body.workOrderId }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true, styleId: true } }) : null
     if (body.workOrderId && (!workOrder || !may(context, PRODUCT_CHANGES_VIEW, workOrder.companyId) || !reachesWorkOrder(actorOf(context), PRODUCT_CHANGES_VIEW, workOrder))) throw new NotFoundError('Work order not found.')
-    if (workOrder && workOrder.styleId !== style.id) badBody('workOrderId', `Work order ${workOrder.number} makes another style.`)
+    if (workOrder && workOrder.styleId !== style.id) badBody('workOrderId', said(`Work order ${workOrder.number} makes another style.`, `L’ordine di lavoro ${workOrder.number} fa un altro modello.`))
     // The company it is numbered in: the style's; a tenant-wide style's: its work order's, else the one named.
     const companyId = style.companyId ?? workOrder?.companyId ?? body.companyId ?? context.companyId ?? null
-    if (companyId === null) badBody('companyId', `Style ${style.code} is every company's: say which company the request is for.`)
-    if ((style.companyId !== null || workOrder) && body.companyId !== undefined && body.companyId !== companyId) badBody('companyId', `The request is for the company of the ${workOrder ? 'work order' : 'style'}.`)
+    if (companyId === null) badBody('companyId', said(`Style ${style.code} is every company's: say which company the request is for.`, `Il modello ${style.code} è di tutte le società: di’ per quale è la richiesta.`))
+    if ((style.companyId !== null || workOrder) && body.companyId !== undefined && body.companyId !== companyId) badBody('companyId', said(`The request is for the company of the ${workOrder ? 'work order' : 'style'}.`, `La richiesta è per la società ${workOrder ? 'dell’ordine di lavoro' : 'del modello'}.`))
     const partyWanted = body.source === 'CUSTOMER' || body.source === 'SUPPLIER'
-    if (partyWanted !== (body.partyId !== undefined)) badBody('partyId', partyWanted ? `Say which ${body.source === 'CUSTOMER' ? 'customer' : 'supplier'} asked.` : 'A party is named only for a customer’s or a supplier’s request.')
+    if (partyWanted !== (body.partyId !== undefined)) badBody('partyId', partyWanted ? said(`Say which ${body.source === 'CUSTOMER' ? 'customer' : 'supplier'} asked.`, `Scegli quale ${body.source === 'CUSTOMER' ? 'cliente' : 'fornitore'} l’ha chiesto.`) : said('A party is named only for a customer’s or a supplier’s request.', 'Un’azienda si sceglie solo se l’ha chiesto un cliente o un fornitore.'))
     if (body.partyId) {
       const party = await db.party.findUnique({ where: { id: body.partyId }, select: { roles: true, companyId: true } })
       const roles = body.source === 'CUSTOMER' ? ['CUSTOMER', 'BRAND'] : ['SUPPLIER', 'SUBCONTRACTOR']
-      if (!party || (party.companyId !== null && party.companyId !== companyId)) badBody('partyId', 'No such customer or supplier for this company.')
-      if (!party!.roles.some((role) => roles.includes(role))) badBody('partyId', body.source === 'CUSTOMER' ? 'This party is not a customer or a brand.' : 'This party is not a supplier or a subcontractor.')
+      if (!party || (party.companyId !== null && party.companyId !== companyId)) badBody('partyId', said('No such customer or supplier for this company.', 'Questa società non ha questo cliente o fornitore.'))
+      if (!party!.roles.some((role) => roles.includes(role))) badBody('partyId', body.source === 'CUSTOMER' ? said('This party is not a customer or a brand.', 'Questa azienda non è un cliente né un marchio.') : said('This party is not a supplier or a subcontractor.', 'Questa azienda non è un fornitore né un terzista.'))
     }
-    if ((body.source === 'SAMPLE') !== (body.sampleRoundId !== undefined)) badBody('sampleRoundId', body.source === 'SAMPLE' ? 'Say which sample round raised it.' : 'A sample round is named only for a request from a sample round.')
+    if ((body.source === 'SAMPLE') !== (body.sampleRoundId !== undefined)) badBody('sampleRoundId', body.source === 'SAMPLE' ? said('Say which sample round raised it.', 'Scegli il giro di campioni da cui viene.') : said('A sample round is named only for a request from a sample round.', 'Un giro di campioni si sceglie solo se la richiesta viene da lì.'))
     if (body.sampleRoundId) {
       const round = await db.sampleRound.findUnique({ where: { id: body.sampleRoundId }, select: { styleId: true } })
-      if (!round || round.styleId !== style.id) badBody('sampleRoundId', 'No such sample round of this style.')
+      if (!round || round.styleId !== style.id) badBody('sampleRoundId', said('No such sample round of this style.', 'Questo modello non ha questo giro di campioni.'))
     }
     if (body.revisionId) {
       const revision = await db.styleRevision.findUnique({ where: { id: body.revisionId }, select: { styleId: true } })
-      if (!revision || revision.styleId !== style.id) badBody('revisionId', 'No such version of this style.')
+      if (!revision || revision.styleId !== style.id) badBody('revisionId', said('No such version of this style.', 'Questo modello non ha questa versione.'))
     }
     return { style, workOrder, companyId: companyId! }
   })
@@ -180,7 +180,7 @@ export async function raiseCustomerRequestInCommand(tools: CommandTools, input: 
 // ── end B-SA-047 ──
 
 function refuseForbidden(): never {
-  throw new ForbiddenError('Your role does not raise change requests for this company.')
+  throw new ForbiddenError('Your role does not raise change requests for this company.', 'Il tuo ruolo non fa richieste di modifica per questa società.')
 }
 
 /** PATCH /product/change-requests/:id */
@@ -188,10 +188,10 @@ export async function updateRequest(caller: CommandCaller, changeRequestId: stri
   const { row: seen } = await readRequestFor(caller, changeRequestId, PRODUCT_CHANGES_REQUEST)
   const { version, ...changes } = body
   const fields = Object.keys(changes).filter((key) => changes[key as keyof typeof changes] !== undefined)
-  if (fields.length === 0) badBody('version', 'Say what changes.')
+  if (fields.length === 0) badBody('version', said('Say what changes.', 'Scrivi che cosa cambia.'))
   if (changes.revisionId) {
     const revision = await caller.withClient((db) => db.styleRevision.findUnique({ where: { id: changes.revisionId! }, select: { styleId: true } }))
-    if (!revision || revision.styleId !== seen.styleId) badBody('revisionId', 'No such version of this style.')
+    if (!revision || revision.styleId !== seen.styleId) badBody('revisionId', said('No such version of this style.', 'Questo modello non ha questa versione.'))
   }
   await command(caller, { name: 'product.changes.updateRequest', idempotencyKey, input: { changeRequestId, ...body }, record: { type: 'ChangeRequest', id: changeRequestId, expectedVersion: version } }, async (tools) => {
     const row = await tools.tx.changeRequest.findUniqueOrThrow({ where: { id: changeRequestId }, select: REQUEST_COLUMNS })
@@ -288,7 +288,7 @@ export async function readRequest(caller: CommandCaller, changeRequestId: string
     const manage = may(context, PRODUCT_CHANGES_MANAGE, row.companyId)
     const moves = TRIAGE.map((to) => {
       // B-W2b-GF5 (G282): the move held for the raiser with the same words the move answers.
-      const refusal = manage ? requestMoveRefusal(row, to, 'given', { raisedById: row.createdById, personId: context.actorId }) : { code: 'REQUEST_MOVE' as const, message: 'Your role does not triage change requests.' }
+      const refusal = manage ? requestMoveRefusal(row, to, 'given', { raisedById: row.createdById, personId: context.actorId }) : { code: 'REQUEST_MOVE' as const, ...inWords('Your role does not triage change requests.', 'Il tuo ruolo non smista le richieste di modifica.') }
       return { to, allowed: refusal === null, refusal }
     })
     const workOrderSite = row.workOrderId ? await db.workOrder.findUnique({ where: { id: row.workOrderId }, select: { companyId: true, siteId: true, partyId: true } }) : null

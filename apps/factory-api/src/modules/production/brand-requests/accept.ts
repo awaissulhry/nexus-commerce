@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { actorOf } from '../../../core/context'
 import {
   CUSTOMER_PAUSE_REASON,
@@ -161,7 +161,7 @@ async function orderWorkOrders(tx: Reader, orderId: string): Promise<RushWorkOrd
 /** HOLD: a BRAND hold on each open work order of the order (or the reason it is answered by hand, nothing written). */
 async function pauseInCommand(tools: CommandTools, row: OfficeRequestRow): Promise<AcceptDone> {
   const plan = pausePlan(await orderWorkOrders(tools.tx, row.orderId))
-  if (!plan.ok) throw new DomainError('invalid_state', plan.words.en, [{ path: `request/${plan.code}`, message: plan.words.en }])
+  if (!plan.ok) throw new DomainError('invalid_state', plan.words.en, [{ path: `request/${plan.code}`, ...inWords(plan.words.en, plan.words.it) }], { en: plan.words.en, it: plan.words.it })
   const placed = plan.hold.length === 0 ? [] : await placeWorkOrderHoldsInCommand(tools, { workOrderIds: plan.hold, kind: 'BRAND', reasonCode: CUSTOMER_PAUSE_REASON.code, requestId: row.id })
   const paused = placed.map((entry) => ({ id: entry.workOrder.id, number: entry.workOrder.number, status: entry.workOrder.status, changed: entry.held }))
   return { kind: 'HOLD', paused, resumed: [], ...none27b(), words: pauseDoneWords('HOLD', paused.map((entry) => entry.number)) }
@@ -197,9 +197,9 @@ interface AcceptReads {
 async function rushChecks(caller: CommandCaller, context: OfficeContext, orderId: string): Promise<void> {
   const workOrders = await caller.withClient((client) => orderWorkOrders(client, orderId))
   const plan = rushPlan(workOrders)
-  if (plan.rush.length + plan.already.length === 0) throw new DomainError('invalid_state', NOTHING_TO_RUSH_WORDS.en, [{ path: 'request/NOTHING_TO_RUSH', message: NOTHING_TO_RUSH_WORDS.en }])
+  if (plan.rush.length + plan.already.length === 0) throw new DomainError('invalid_state', NOTHING_TO_RUSH_WORDS.en, [{ path: 'request/NOTHING_TO_RUSH', ...inWords(NOTHING_TO_RUSH_WORDS.en, NOTHING_TO_RUSH_WORDS.it) }], { en: NOTHING_TO_RUSH_WORDS.en, it: NOTHING_TO_RUSH_WORDS.it })
   const rows = plan.rush.length === 0 ? [] : await caller.withClient((client) => client.workOrder.findMany({ where: { id: { in: [...plan.rush] } }, select: { companyId: true, siteId: true, partyId: true } }))
-  if (rows.some((row) => !mayOn(context, WORKORDERS_MANAGE, row))) throw new ForbiddenError(RUSH_RIGHT_WORDS.en)
+  if (rows.some((row) => !mayOn(context, WORKORDERS_MANAGE, row))) throw new ForbiddenError(RUSH_RIGHT_WORDS.en, RUSH_RIGHT_WORDS.it)
 }
 
 /** SAMPLE_ROUND before the command: the round of the kind asked, of the request's line, checked as a new round (sales/samples). */
@@ -237,7 +237,7 @@ async function rushInCommand(tools: CommandTools, context: OfficeContext, row: O
   let rushSkipped: Words | null = null
   if (input.rushFloor) {
     const plan = rushPlan(await orderWorkOrders(tx, row.orderId))
-    if (plan.rush.length + plan.already.length === 0) throw new DomainError('invalid_state', NOTHING_TO_RUSH_WORDS.en, [{ path: 'request/NOTHING_TO_RUSH', message: NOTHING_TO_RUSH_WORDS.en }])
+    if (plan.rush.length + plan.already.length === 0) throw new DomainError('invalid_state', NOTHING_TO_RUSH_WORDS.en, [{ path: 'request/NOTHING_TO_RUSH', ...inWords(NOTHING_TO_RUSH_WORDS.en, NOTHING_TO_RUSH_WORDS.it) }], { en: NOTHING_TO_RUSH_WORDS.en, it: NOTHING_TO_RUSH_WORDS.it })
     for (const id of [...plan.rush, ...plan.already].sort()) {
       await lockWorkOrderRow(tx, id)
       const current = (await readWorkOrder(tx, id))!
@@ -246,7 +246,7 @@ async function rushInCommand(tools: CommandTools, context: OfficeContext, row: O
         rushed.push({ id, number: current.number, status: current.status as WorkOrderStatus, changed: false })
         continue
       }
-      if (!mayOn(context, WORKORDERS_MANAGE, current)) throw new ForbiddenError(RUSH_RIGHT_WORDS.en)
+      if (!mayOn(context, WORKORDERS_MANAGE, current)) throw new ForbiddenError(RUSH_RIGHT_WORDS.en, RUSH_RIGHT_WORDS.it)
       await bumpVersion(tx, id, undefined)
       await tx.workOrder.update({ where: { id }, data: { rush: true }, select: { id: true } })
       tools.audit({ action: 'workorders.rushForCustomer', recordType: 'WorkOrder', recordId: id, companyId: current.companyId, siteId: current.siteId, before: { rush: false }, after: { rush: true, requestId: row.id }, reason: `The customer's "Urgent – asked" accepted with a rush of the floor.` })
@@ -283,7 +283,7 @@ export async function acceptBrandRequest(caller: CommandCaller, requestId: strin
   if (!brandRequestWhere(actor)) throw new ForbiddenError()
   const found = await caller.withClient((client) => readableRequest(client, actor, requestId))
   const kind = found.kind as OrderRequestKind
-  if (!isProductionAccept(kind)) throw new DomainError('invalid_state', SALES_ACCEPT_WORDS.en, [{ path: 'request/SALES_ASK', message: SALES_ACCEPT_WORDS.en }])
+  if (!isProductionAccept(kind)) throw new DomainError('invalid_state', SALES_ACCEPT_WORDS.en, [{ path: 'request/SALES_ASK', ...inWords(SALES_ACCEPT_WORDS.en, SALES_ACCEPT_WORDS.it) }], { en: SALES_ACCEPT_WORDS.en, it: SALES_ACCEPT_WORDS.it })
   assertAnswers(actor, found)
   // ── B-CP-026 (Owner answer A, the money wall): a counter-offer the customer agreed that carries a price (its fee) is carried out
   // by a price holder only (403 in words, nothing changes); a counter of a date or words is accepted as before.
@@ -292,7 +292,7 @@ export async function acceptBrandRequest(caller: CommandCaller, requestId: strin
   const problems = answerProblems('ACCEPTED', body.answer)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   // B-PR-27b: "rush the floor" names only an "Urgent – asked".
-  if (body.rushFloor !== undefined && kind !== 'RUSH') throw new ValidationError(RUSH_FLOOR_ONLY_WORDS.en, [{ path: 'body/rushFloor', message: RUSH_FLOOR_ONLY_WORDS.en }])
+  if (body.rushFloor !== undefined && kind !== 'RUSH') throw new ValidationError(RUSH_FLOOR_ONLY_WORDS.en, [{ path: 'body/rushFloor', ...inWords(RUSH_FLOOR_ONLY_WORDS.en, RUSH_FLOOR_ONLY_WORDS.it) }], RUSH_FLOOR_ONLY_WORDS.it)
   const answer = blank(body.answer)
   // B-PR-27b: the reads that check before the command (a rush of the floor, the re-promise, the sample round).
   if (kind === 'RUSH' && body.rushFloor === true) await rushChecks(caller, context, found.orderId)
@@ -325,7 +325,7 @@ export async function acceptBrandRequest(caller: CommandCaller, requestId: strin
           break
         // ── end B-PR-27b ──
         default:
-          throw new DomainError('invalid_state', SALES_ACCEPT_WORDS.en, [{ path: 'request/SALES_ASK', message: SALES_ACCEPT_WORDS.en }])
+          throw new DomainError('invalid_state', SALES_ACCEPT_WORDS.en, [{ path: 'request/SALES_ASK', ...inWords(SALES_ACCEPT_WORDS.en, SALES_ACCEPT_WORDS.it) }], { en: SALES_ACCEPT_WORDS.en, it: SALES_ACCEPT_WORDS.it })
       }
       // B-PR-27b: an accepted sample round ask names the round it made (once).
       const sampleRoundId = done.sampleRound?.id ?? null

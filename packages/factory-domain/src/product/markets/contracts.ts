@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, output } from '../../core/contracts'
+import { bothWords, id, input, output } from '../../core/contracts'
 import { MARKET_CODE_MAX } from '../../compliance/markets/rules'
 import { MARKET_STANDINGS, STYLE_MARKETS_MAX } from './rules'
 
@@ -51,6 +51,6 @@ export const styleMarketsView = output({
   /** product.styles.manage over the style's company. */
   mayChange: z.boolean(),
   /** Why the list does not change now (archived style, its edit rule), in words; null: it may. */
-  refusal: output({ code: z.string(), message: z.string() }).nullable(),
+  refusal: output({ code: z.string(), message: z.string(), words: bothWords().optional() }).nullable(),
 })
 export type StyleMarketsView = z.infer<typeof styleMarketsView>

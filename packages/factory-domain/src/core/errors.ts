@@ -87,6 +87,16 @@ export function saidInOne(sentences: readonly string[]): string {
 
 /** The words of an issue in both languages: `{ path, ...inWords(en, it) }`. */
 export const inWords = (en: string, it: string): { readonly message: string; readonly words: BothWords } => ({ message: said(en, it), words: { en, it } })
+/** The words of a sentence that somebody else made: in both languages if it is known in both. `{ code, ...asSaid(problem) }` */
+export const asSaid = (sentence: string): { readonly message: string; readonly words?: BothWords } => {
+  const words = bothOf(sentence)
+  return words ? { message: sentence, words } : { message: sentence }
+}
+/** The same for a sentence that stands in something already (a problem of a row): its second language beside it, if it is known. */
+export const alsoInItalian = <One extends { readonly message: string; readonly words?: BothWords | undefined }>(one: One): One => {
+  const words = one.words ?? bothOf(one.message)
+  return words && !one.words ? { ...one, words } : one
+}
 /** What a refusal of a module says (`{ code, message, … }`), with its second language if it was written with `inWords`. */
 export const saidOf = (refusal: { readonly message: string; readonly words?: BothWords | undefined }): { readonly message: string; readonly words?: BothWords } =>
   refusal.words ? { message: refusal.message, words: refusal.words } : { message: refusal.message }

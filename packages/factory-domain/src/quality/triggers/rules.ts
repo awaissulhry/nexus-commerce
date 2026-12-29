@@ -206,7 +206,7 @@ export function ruleProblems(draft: RuleDraft): Issue[] {
   const problems: Issue[] = []
   if (!(TRIGGER_EVENTS as readonly string[]).includes(draft.event)) return [{ path: 'event', ...inWords('Pick when the rule acts: goods received, operation finished, bundle scanned or packing.', 'Scegli quando parte la regola: merce arrivata, lavorazione finita, cesto letto o imballo.') }]
   const rule = EVENT_RULES[draft.event]
-  if (rule.held) return [{ path: 'event', message: rule.held.en }]
+  if (rule.held) return [{ path: 'event', ...inWords(rule.held.en, rule.held.it) }]
   if (draft.stage !== null && !rule.stages.includes(draft.stage)) {
     problems.push({
       path: 'planId',

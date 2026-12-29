@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { cell } from '../../imports/cells'
 import { defineImporter, diffPlan, type ExistingRecord, type RowPlan, type RowValues } from '../../imports/importer'
 import { Dec } from '../../tax/decimal'
@@ -87,7 +88,7 @@ export function hoursOfMinutes(minutes: number | null): string | null {
 export function planEmployeeRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
     const missing = NEW_EMPLOYEE_COLUMNS.filter((column) => values[column] === undefined)
-    if (missing.length > 0) return { action: 'ERROR', errors: missing.map((column) => ({ column, message: 'A new employee needs it.' })) }
+    if (missing.length > 0) return { action: 'ERROR', errors: missing.map((column) => ({ column, ...inWords('A new employee needs it.', 'Serve per una persona nuova.') })) }
   }
   return diffPlan(employeesImporter, values, existing)
 }

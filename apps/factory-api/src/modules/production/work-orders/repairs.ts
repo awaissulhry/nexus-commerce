@@ -1,4 +1,4 @@
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -193,7 +193,7 @@ export async function createRepairWorkOrder(caller: CommandCaller, body: RepairI
     const line = (await readOrderLines(tx, [garment.salesOrderLineId])).get(garment.salesOrderLineId)
     // FR-1d (the brand wall, a stop): a line the person does not reach is not used; one asked by id reads as no line at all.
     const hidden = line ? !(await reachesLine(tx, actor, WORKORDERS_MANAGE, line)) : false
-    if (hidden && garment.from !== 'ASKED') throw new ValidationError(HIDDEN_LINE_WORDS.en, [{ path: lineAt, message: HIDDEN_LINE_WORDS.en }])
+    if (hidden && garment.from !== 'ASKED') throw new ValidationError(HIDDEN_LINE_WORDS.en, [{ path: lineAt, ...inWords(HIDDEN_LINE_WORDS.en, HIDDEN_LINE_WORDS.it) }], HIDDEN_LINE_WORDS.it)
     if (!line || hidden) throw new ValidationError('Not a sales order line.', [{ path: lineAt, message: 'Expected the sales order line the garment was sold on.' }])
     const size = repairSizeOf({ salesOrderLineId: line.id, size: body.size ?? garment.size }, repairFacts(current), line)
     const problems = repairLineProblems(repairFacts(current), line, size, lineAt)

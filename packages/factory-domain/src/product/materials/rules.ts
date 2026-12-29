@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { inWords, type Issue } from '../../core/errors'
+import { type BothWords, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, UNIT_PRICE } from '../../core/money'
 import { LOCALES, type Locale } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
@@ -395,9 +395,9 @@ export function changeMaterial(current: MaterialFields, patch: MaterialPatch): M
 export function standardCostProblems(standardCost: string | null, currency: string): Issue[] {
   const issues: Issue[] = []
   if (standardCost !== null && (!/^\d+(?:\.\d+)?$/.test(standardCost) || !fitsDecimal(standardCost, UNIT_PRICE.precision, UNIT_PRICE.scale))) {
-    issues.push({ path: 'standardCost', message: 'Expected a price of 0 or more, with at most 12 digits and 6 decimals.' })
+    issues.push({ path: 'standardCost', ...inWords('Expected a price of 0 or more, with at most 12 digits and 6 decimals.', 'Qui va un prezzo da 0 in su, con al massimo 12 cifre e 6 decimali.') })
   }
-  if (!isCurrencyCode(currency)) issues.push({ path: 'currency', message: 'Expected an ISO 4217 currency code such as EUR.' })
+  if (!isCurrencyCode(currency)) issues.push({ path: 'currency', ...inWords('Expected an ISO 4217 currency code such as EUR.', 'Qui va il codice di una valuta, come EUR.') })
   return issues
 }
 
@@ -409,16 +409,17 @@ export type MaterialWarningCode = (typeof MATERIAL_WARNINGS)[number]
 export interface MaterialWarning {
   readonly code: MaterialWarningCode
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 /** What the material page points out without refusing it (A2 SCR-048). */
 export function materialWarnings(material: Pick<MaterialFields, 'kind' | 'sourcing' | 'defaultSupplierId' | 'requiresCrViTest'>): MaterialWarning[] {
   const warnings: MaterialWarning[] = []
   if (material.sourcing === 'BUY' && material.defaultSupplierId === null) {
-    warnings.push({ code: 'NO_DEFAULT_SUPPLIER', message: 'It is bought but has no default supplier yet: each purchase order will ask for one.' })
+    warnings.push({ code: 'NO_DEFAULT_SUPPLIER', ...inWords('It is bought but has no default supplier yet: each purchase order will ask for one.', 'Si compra, ma non ha ancora un fornitore predefinito: ogni ordine d’acquisto lo chiederà.') })
   }
   if (material.kind === 'LEATHER' && !material.requiresCrViTest) {
-    warnings.push({ code: 'LEATHER_WITHOUT_CR6_TEST', message: 'Leather in contact with the skin needs Cr VI evidence for each lot (REACH Annex XVII entry 47): require a Cr VI test.' })
+    warnings.push({ code: 'LEATHER_WITHOUT_CR6_TEST', ...inWords('Leather in contact with the skin needs Cr VI evidence for each lot (REACH Annex XVII entry 47): require a Cr VI test.', 'La pelle che tocca il corpo ha bisogno della prova del cromo VI per ogni lotto (REACH, allegato XVII, voce 47): segna che la prova serve.') })
   }
   return warnings
 }

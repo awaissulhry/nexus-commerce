@@ -1,3 +1,4 @@
+import { saidOf, inWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
@@ -121,17 +122,17 @@ type PriceResolution = Extract<Resolution, { kind: 'PRICE' }>
 function resolve(facts: Facts, key: Readonly<Record<string, CellValue>>, scope: ImportScope): Resolution {
   const k = keyText(key)
   const list = facts.lists.get(k.list)
-  if (!list) return { ok: false, issues: [{ column: 'list', message: `No price list ${k.list}.` }] }
-  if (list.companyId !== scope.companyId) return { ok: false, issues: [{ column: 'list', message: list.companyId === null ? `${k.list} is a list of every company: import its prices with a job for every company.` : `${k.list} belongs to another company: import its prices with that company.` }] }
-  if (list.status === 'ARCHIVED') return { ok: false, issues: [{ column: 'list', message: `${k.list} is archived: reactivate it before importing its prices.` }] }
-  if (list.draft === null) return { ok: false, issues: [{ column: 'list', message: `${k.list} has no draft version (an active version's prices are fixed): make the next version, then import into it.` }] }
+  if (!list) return { ok: false, issues: [{ column: 'list', ...inWords(`No price list ${k.list}.`, `Il listino ${k.list} non c’è.`) }] }
+  if (list.companyId !== scope.companyId) return { ok: false, issues: [{ column: 'list', ...inWords(list.companyId === null ? `${k.list} is a list of every company: import its prices with a job for every company.` : `${k.list} belongs to another company: import its prices with that company.`, list.companyId === null ? `${k.list} è un listino di tutte le società: importa i suoi prezzi per tutte.` : `${k.list} è di un’altra società: importa i suoi prezzi con quella.`) }] }
+  if (list.status === 'ARCHIVED') return { ok: false, issues: [{ column: 'list', ...inWords(`${k.list} is archived: reactivate it before importing its prices.`, `${k.list} è archiviato: prima riattivalo, poi importa i suoi prezzi.`) }] }
+  if (list.draft === null) return { ok: false, issues: [{ column: 'list', ...inWords(`${k.list} has no draft version (an active version's prices are fixed): make the next version, then import into it.`, `${k.list} non ha una versione in bozza (i prezzi di una versione attiva non cambiano): fai la versione nuova, poi importa lì.`) }] }
   if (k.style === EVERY_STYLE) return { ok: true, kind: 'VERSION', list: { ...list, draft: list.draft } }
   const style = facts.styles.get(k.style)
-  if (!style || (list.companyId === null ? style.companyId !== null : style.companyId !== null && style.companyId !== list.companyId)) return { ok: false, issues: [{ column: 'style', message: list.companyId === null ? `No style ${k.style} of every company.` : `No style ${k.style} of the list's company.` }] }
+  if (!style || (list.companyId === null ? style.companyId !== null : style.companyId !== null && style.companyId !== list.companyId)) return { ok: false, issues: [{ column: 'style', ...inWords(list.companyId === null ? `No style ${k.style} of every company.` : `No style ${k.style} of the list's company.`, list.companyId === null ? `Nessun modello di tutte le società ha il codice ${k.style}.` : `La società del listino non ha il modello ${k.style}.`) }] }
   let colourwayId: string | null = null
   if (k.colourway !== EVERY_COLOURWAY) {
     const colourway = style.colourways.get(k.colourway)
-    if (!colourway) return { ok: false, issues: [{ column: 'colourway', message: `${k.style} has no colourway ${k.colourway}.` }] }
+    if (!colourway) return { ok: false, issues: [{ column: 'colourway', ...inWords(`${k.style} has no colourway ${k.colourway}.`, `${k.style} non ha il colore ${k.colourway}.`) }] }
     colourwayId = colourway.id
   }
   const validFrom = k.validFrom === OPEN ? null : k.validFrom
@@ -151,19 +152,19 @@ const writesPrice = (resolved: PriceResolution, values: CheckRow['values']): boo
 /** The row's own problems once resolved: an archived style or colourway, breaks that do not lower the price. */
 function rowIssues(resolved: PriceResolution, values: CheckRow['values']): RowIssue[] {
   const issues: RowIssue[] = []
-  if (resolved.style.status === 'ARCHIVED') issues.push({ column: 'style', message: `${resolved.style.code} is archived: it is not priced.` })
-  if (resolved.colourwayId !== null && [...resolved.style.colourways.values()].find((row) => row.id === resolved.colourwayId)?.status !== 'ACTIVE') issues.push({ column: 'colourway', message: `Not an active colourway of ${resolved.style.code}.` })
+  if (resolved.style.status === 'ARCHIVED') issues.push({ column: 'style', ...inWords(`${resolved.style.code} is archived: it is not priced.`, `${resolved.style.code} è archiviato: non ha più un prezzo.`) })
+  if (resolved.colourwayId !== null && [...resolved.style.colourways.values()].find((row) => row.id === resolved.colourwayId)?.status !== 'ACTIVE') issues.push({ column: 'colourway', ...inWords(`Not an active colourway of ${resolved.style.code}.`, `Questo colore di ${resolved.style.code} non è attivo.`) })
   // B-W2b-380: a style's surcharges only on its row for every colourway from the start, sizes of its range.
   if (typeof values.sizeSurcharges === 'string') {
-    if (!styleRowOf(resolved)) issues.push({ column: 'sizeSurcharges', message: "Size surcharges go on the style's row with colourway * and first day -." })
+    if (!styleRowOf(resolved)) issues.push({ column: 'sizeSurcharges', ...inWords("Size surcharges go on the style's row with colourway * and first day -.", 'I supplementi di taglia vanno sulla riga del modello con colore * e primo giorno -.') })
     else issues.push(...surchargeIssues(values.sizeSurcharges, resolved.style))
   }
   if (!writesPrice(resolved, values)) return issues
   const price = typeof values.unitPrice === 'string' ? values.unitPrice : resolved.current ? priceOf(resolved.current.unitPrice) : null
-  if (price === null) issues.push({ column: 'unitPrice', message: 'A new price needs its unit price.' })
+  if (price === null) issues.push({ column: 'unitPrice', ...inWords('A new price needs its unit price.', 'Per un prezzo nuovo serve il prezzo unitario.') })
   if (typeof values.breaks === 'string' && price !== null) {
     const rows = breaksOfCell(values.breaks).map((row) => ({ ...row, entryId: 'row' }))
-    if (rows.length > 0) for (const issue of breakProblems(rows, new Map([['row', price]]))) issues.push({ column: 'breaks', message: issue.message })
+    if (rows.length > 0) for (const issue of breakProblems(rows, new Map([['row', price]]))) issues.push({ column: 'breaks', ...saidOf(issue) })
   }
   return issues
 }
@@ -172,13 +173,13 @@ function rowIssues(resolved: PriceResolution, values: CheckRow['values']): RowIs
 function daysIssues(facts: Facts, resolved: PriceResolution, values: CheckRow['values'], earlier: readonly DatedEntry[]): { issues: RowIssue[]; entry: DatedEntry } {
   const validTo = typeof values.validTo === 'string' ? (values.validTo === OPEN ? null : values.validTo) : resolved.current ? dayText(resolved.current.validTo) : null
   const entry: DatedEntry = { id: resolved.current?.id ?? `row:${resolved.style.id}:${resolved.colourwayId ?? '*'}:${resolved.validFrom ?? '-'}`, styleId: resolved.style.id, colourwayId: resolved.colourwayId, validFrom: resolved.validFrom, validTo }
-  if (validTo !== null && resolved.validFrom !== null && validTo < resolved.validFrom) return { issues: [{ column: 'validTo', message: 'The last day is on or after the first.' }], entry }
+  if (validTo !== null && resolved.validFrom !== null && validTo < resolved.validFrom) return { issues: [{ column: 'validTo', ...inWords('The last day is on or after the first.', 'L’ultimo giorno è lo stesso del primo o dopo.') }], entry }
   const others: DatedEntry[] = [
     ...facts.entries.filter((row) => row.versionId === resolved.list.draft.id && row.id !== resolved.current?.id && row.styleId === resolved.style.id && row.colourwayId === resolved.colourwayId).map((row) => ({ id: row.id, styleId: row.styleId, colourwayId: row.colourwayId, validFrom: dayText(row.validFrom), validTo: dayText(row.validTo) })),
     ...earlier.filter((row) => row.styleId === resolved.style.id && row.colourwayId === resolved.colourwayId && row.id !== entry.id),
   ]
   const clash = others.find((other) => overlapProblems([other, entry], () => '').length > 0)
-  return clash ? { issues: [{ column: 'validFrom', message: `The style has another price on these days (${daysText(clash)}): the days of one style's prices never overlap.` }], entry } : { issues: [], entry }
+  return clash ? { issues: [{ column: 'validFrom', ...inWords(`The style has another price on these days (${daysText(clash)}): the days of one style's prices never overlap.`, `Il modello ha già un altro prezzo in questi giorni (${daysText(clash)}): i giorni dei prezzi di un modello non si sovrappongono.`) }], entry } : { issues: [], entry }
 }
 
 /** B-W2b-380: the draft's own row written — its breaks of every price and its surcharges of every style, each the whole set. */
@@ -206,7 +207,7 @@ export const priceListImportAdapter = Object.freeze({
 
   authorize(actor, job) {
     if (job.companyId === null && !mayWrite(actor, PRICE_LISTS_MANAGE, null)) {
-      return [{ path: 'companyId', message: 'A price import for every company (lists of every company) needs the right to keep price lists over every company; import for one company instead.' }]
+      return [{ path: 'companyId', ...inWords('A price import for every company (lists of every company) needs the right to keep price lists over every company; import for one company instead.', 'Per importare prezzi per tutte le società ti serve il diritto su tutte: importa per una società sola.') }]
     }
     return []
   },

@@ -102,7 +102,7 @@ export async function readTemplate(db: Reader, where: { readonly id: string } | 
 export async function readTemplateFor(caller: CommandCaller, templateId: string): Promise<TemplateRecord> {
   const context = contextOf(caller)
   const record = await caller.withClient((client) => readTemplate(client, { id: templateId }))
-  if (!record || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: record.template.companyId })) throw new NotFoundError('Measurement template not found.')
+  if (!record || !can(actorOf(context), PRODUCT_STYLES_VIEW, { companyId: record.template.companyId })) throw new NotFoundError('Measurement template not found.', 'Il modello di misure non si trova.')
   return record
 }
 

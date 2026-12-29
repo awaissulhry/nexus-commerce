@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, holds, reachesEveryParty } from '@nexus/factory-domain/core/permissions'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
@@ -58,7 +58,7 @@ const CUSTOMER_WHERE = { roles: { hasSome: ['CUSTOMER' as const, 'BRAND' as cons
 
 /** The page mixes every customer: its right must reach every customer (a role limited to some customers is refused, naming none). */
 function assertEveryCustomer(context: OfficeContext): void {
-  if (!reachesEveryParty(actorOf(context), PEOPLE_BY_CUSTOMER_RIGHT)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!reachesEveryParty(actorOf(context), PEOPLE_BY_CUSTOMER_RIGHT)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
 }
 
 async function givenRows(client: Reader, where: { partyId?: string; userId?: string }): Promise<GivenRowView[]> {
@@ -109,7 +109,7 @@ export async function factoryPeopleOfCustomer(caller: CommandCaller, partyId: st
 /** The person: an active office user (else 400 in words, at `path`). */
 async function officePerson(tools: Pick<CommandTools, 'tx'>, userId: string, path: string): Promise<void> {
   const person = await tools.tx.user.findFirst({ where: { id: userId, audience: 'OFFICE', status: 'ACTIVE' }, select: { id: true } })
-  if (!person) throw new ValidationError(NOT_AN_OFFICE_PERSON_WORDS.en, [{ path, message: NOT_AN_OFFICE_PERSON_WORDS.en }])
+  if (!person) throw new ValidationError(NOT_AN_OFFICE_PERSON_WORDS.en, [{ path, ...inWords(NOT_AN_OFFICE_PERSON_WORDS.en, NOT_AN_OFFICE_PERSON_WORDS.it) }], NOT_AN_OFFICE_PERSON_WORDS.it)
 }
 
 /** The company a pool row is kept under: the screen's company, else the tenant's first active one (the row says whose staff it is). */
@@ -189,9 +189,9 @@ export async function setExtraRight(app: FastifyInstance, request: FastifyReques
   const now = auth.clock.now()
   const found = await request.withClient(async (client) => {
     const person = await client.user.findFirst({ where: { id: userId, audience: 'OFFICE', status: 'ACTIVE' }, select: { id: true } })
-    if (!person) throw new ValidationError(NOT_AN_OFFICE_PERSON_WORDS.en, [{ path: 'params/userId', message: NOT_AN_OFFICE_PERSON_WORDS.en }])
+    if (!person) throw new ValidationError(NOT_AN_OFFICE_PERSON_WORDS.en, [{ path: 'params/userId', ...inWords(NOT_AN_OFFICE_PERSON_WORDS.en, NOT_AN_OFFICE_PERSON_WORDS.it) }], NOT_AN_OFFICE_PERSON_WORDS.it)
     const role = await client.role.findFirst({ where: { key: EXTRA_RIGHT_ROLE[body.right], system: true, audience: 'OFFICE' }, select: { id: true } })
-    if (!role) throw new InvalidStateError(EXTRA_NOT_SET_UP_WORDS.en)
+    if (!role) throw new InvalidStateError(EXTRA_NOT_SET_UP_WORDS.en, EXTRA_NOT_SET_UP_WORDS.it)
     const live = await client.roleAssignment.findMany({ where: { userId, roleId: role.id, ...liveAssignment(now) }, select: { id: true, version: true } })
     return { roleId: role.id, live }
   })

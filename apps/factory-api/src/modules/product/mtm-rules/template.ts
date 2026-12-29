@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { MTM_RULE_CHANGES } from '@nexus/factory-domain/product-mtm/events'
@@ -39,7 +39,7 @@ type Change = (typeof MTM_RULE_CHANGES)[number]
 const changed = (tools: CommandTools, template: { id: string; code: string; companyId: string | null }, change: Change): void =>
   tools.emit({ type: 'measurement_template.mtm_rules_changed', subject: template.id, companyId: template.companyId, payload: { templateId: template.id, code: template.code, change } })
 
-const archivedRefusal = (code: string): string => `Measurement template ${code} is archived: its made-to-measure rules do not change.`
+const archivedRefusal = (code: string): string => said(`Measurement template ${code} is archived: its made-to-measure rules do not change.`, `Il modello di misure ${code} è archiviato: le sue regole su misura non cambiano.`)
 
 /** The template's rules as the caller sees them (who may change them, and why not). */
 export async function rulesViewOf(db: Reader, record: TemplateRecord, context: RequestContext): Promise<TemplateRulesView> {
@@ -91,7 +91,7 @@ export async function rulesViewOf(db: Reader, record: TemplateRecord, context: R
     styles: { measured, madeToMeasure },
     summary: rulesSummary(checkable),
     editable: mayKeep && active,
-    refusal: !active ? archivedRefusal(template.code) : mayKeep ? null : 'You can view these rules, not change them: keeping them needs the right to keep styles over the template’s company.',
+    refusal: !active ? archivedRefusal(template.code) : mayKeep ? null : said('You can view these rules, not change them: keeping them needs the right to keep styles over the template’s company.', 'Puoi leggere queste regole, non cambiarle: ti serve il permesso di gestire i modelli di questa società.'),
     switchable: active && mayWrite(actor, PRODUCT_MTM_SWITCH, template.companyId),
   }
 }
@@ -138,7 +138,7 @@ export async function putRules(caller: CommandCaller, templateId: string, body: 
     async (tools) => {
       const { tx, now } = tools
       const record = await readTemplate(tx, { id: templateId })
-      if (!record) throw new NotFoundError('Measurement template not found.')
+      if (!record) throw new NotFoundError('Measurement template not found.', 'Il modello di misure non si trova.')
       const { template } = record
       if (template.status !== 'ACTIVE') throw new InvalidStateError(archivedRefusal(template.code))
       const points = templatePointsOf(record.points)
@@ -175,7 +175,7 @@ export async function putRules(caller: CommandCaller, templateId: string, body: 
       const gone = record.rules.filter((row) => !rules.some((rule) => rule.code === row.code))
       if (gone.length > 0) {
         const { count } = await tx.measurementRule.deleteMany({ where: { id: { in: gone.map((row) => row.id) } } })
-        if (count !== gone.length) throw new ConflictError('The rules changed while they were saved: load them again.')
+        if (count !== gone.length) throw new ConflictError('The rules changed while they were saved: load them again.', 'Le regole sono cambiate mentre si salvavano: rileggile.')
       }
       const added: string[] = []
       const updated: string[] = []
@@ -217,7 +217,7 @@ export async function putRules(caller: CommandCaller, templateId: string, body: 
       return rulesViewOf(tx, fresh!, context)
     },
   ).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Another change saved a rule with the same code at the same time: load the rules again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Another change saved a rule with the same code at the same time: load the rules again.', 'Un’altra modifica ha salvato una regola con lo stesso codice nello stesso momento: rileggi le regole.')
     throw error
   })
   return result
@@ -240,9 +240,9 @@ export async function switchRules(caller: CommandCaller, templateId: string, bod
     async (tools) => {
       const { tx, now } = tools
       const record = await readTemplate(tx, { id: templateId })
-      if (!record) throw new NotFoundError('Measurement template not found.')
+      if (!record) throw new NotFoundError('Measurement template not found.', 'Il modello di misure non si trova.')
       const { template } = record
-      if (body.on && template.status !== 'ACTIVE') throw new InvalidStateError(`Measurement template ${template.code} is archived: its made-to-measure rules are not turned on.`)
+      if (body.on && template.status !== 'ACTIVE') throw new InvalidStateError(`Measurement template ${template.code} is archived: its made-to-measure rules are not turned on.`, `Il modello di misure ${template.code} è archiviato: le sue regole su misura non si accendono.`)
       if (template.rulesOn !== body.on) {
         await tx.measurementTemplate.update({ where: { id: templateId }, data: { rulesOn: body.on, updatedAt: now }, select: { id: true } })
         changed(tools, template, body.on ? 'ON' : 'OFF')

@@ -451,7 +451,7 @@ export async function reverseAllocation(caller: CommandCaller, paymentId: string
       if (request?.status === 'PAID') throw new InvalidStateError('The deposit request is PAID with this payment: its allocations stay (a refund is a credit note and a refund, W2).')
       // A part of it that its own invoice says stays too: a credit note first.
       const verdict = request ? await depositUndoVerdict(tools.tx, { id: original.depositRequestId, status: request.status, fiscalDocument: request.fiscalDocument }, false, original.amount) : null
-      if (verdict && !verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `refusal/${verdict.code}`, message: verdict.why!.en, words: verdict.why! }])
+      if (verdict && !verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `refusal/${verdict.code}`, message: verdict.why!.en, words: verdict.why! }], { en: verdict.why!.en, it: verdict.why!.it })
     }
     const id = newId()
     await tools.tx.paymentAllocation.create({

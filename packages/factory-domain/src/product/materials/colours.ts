@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type BothWords, inWords, type Issue } from '../../core/errors'
 import { MATERIAL_CODE, MATERIAL_CODE_RULE, normaliseCode } from './rules'
 
 /**
@@ -19,13 +19,13 @@ export interface ColourFields {
 
 export function colourProblems(colour: ColourFields, at = ''): Issue[] {
   const issues: Issue[] = []
-  if (!MATERIAL_CODE.test(colour.code)) issues.push({ path: `${at}code`, message: `Expected ${MATERIAL_CODE_RULE}.` })
+  if (!MATERIAL_CODE.test(colour.code)) issues.push({ path: `${at}code`, ...inWords(`Expected ${MATERIAL_CODE_RULE}.`, `Il codice: ${MATERIAL_CODE_RULE}.`) })
   if (colour.name.trim() === '' || colour.name.trim() !== colour.name || colour.name.length > 120) {
-    issues.push({ path: `${at}name`, message: 'Name the colour (at most 120 characters).' })
+    issues.push({ path: `${at}name`, ...inWords('Name the colour (at most 120 characters).', 'Dai un nome al colore (al massimo 120 caratteri).') })
   }
   const supplier = colour.supplierColourCode
   if (supplier !== null && (supplier.trim() === '' || supplier.trim() !== supplier || supplier.length > 64)) {
-    issues.push({ path: `${at}supplierColourCode`, message: "The supplier's colour code is at most 64 characters." })
+    issues.push({ path: `${at}supplierColourCode`, ...inWords("The supplier's colour code is at most 64 characters.", 'Il codice del colore del fornitore ha al massimo 64 caratteri.') })
   }
   return issues
 }
@@ -35,7 +35,7 @@ export function colourListProblems(colours: readonly ColourFields[]): Issue[] {
   const seen = new Set<string>()
   return colours.flatMap((colour, index) => {
     const issues = colourProblems(colour, `colours/${index}/`)
-    if (seen.has(colour.code)) issues.push({ path: `colours/${index}/code`, message: 'Each colour code is listed once.' })
+    if (seen.has(colour.code)) issues.push({ path: `colours/${index}/code`, ...inWords('Each colour code is listed once.', 'Ogni codice di colore una volta sola.') })
     seen.add(colour.code)
     return issues
   })
@@ -51,7 +51,7 @@ export function normaliseColour(colour: { readonly code: string; readonly name: 
 
 export type ColourList =
   | { readonly ok: true; readonly colours: readonly ColourFields[] }
-  | { readonly ok: false; readonly message: string }
+  | { readonly ok: false; readonly message: string; readonly words?: BothWords | undefined }
 
 /** Reads `NER=Nero|T-0001; ROS=Rosso`. A code without a name is named by its code. Messages never repeat the cell. */
 export function parseColourList(text: string): ColourList {
@@ -59,8 +59,8 @@ export function parseColourList(text: string): ColourList {
     .split(/[;\n\r]+/)
     .map((part) => part.trim())
     .filter((part) => part !== '')
-  if (parts.length === 0) return { ok: false, message: 'Expected colours written CODE=Name, split by ;.' }
-  if (parts.length > 200) return { ok: false, message: 'At most 200 colours.' }
+  if (parts.length === 0) return { ok: false, message: said('Expected colours written CODE=Name, split by ;.', 'I colori si scrivono CODICE=Nome, separati da ;.') }
+  if (parts.length > 200) return { ok: false, message: said('At most 200 colours.', 'Al massimo 200 colori.') }
   const colours: ColourFields[] = []
   for (const [index, part] of parts.entries()) {
     const [codeAndName = '', supplier] = part.split('|', 2) as [string, string | undefined]
@@ -69,9 +69,9 @@ export function parseColourList(text: string): ColourList {
     const name = at < 0 ? code : codeAndName.slice(at + 1)
     const colour = normaliseColour({ code, name, supplierColourCode: supplier ?? null })
     if (colourProblems(colour).length > 0) {
-      return { ok: false, message: `Colour ${index + 1} is not valid: write CODE=Name|supplier code, the code in ${MATERIAL_CODE_RULE}.` }
+      return { ok: false, message: said(`Colour ${index + 1} is not valid: write CODE=Name|supplier code, the code in ${MATERIAL_CODE_RULE}.`, `Il colore ${index + 1} così non va bene: scrivi CODICE=Nome|codice del fornitore.`) }
     }
-    if (colours.some((other) => other.code === colour.code)) return { ok: false, message: `Colour ${index + 1} repeats a code.` }
+    if (colours.some((other) => other.code === colour.code)) return { ok: false, message: said(`Colour ${index + 1} repeats a code.`, `Il colore ${index + 1} ripete un codice.`) }
     colours.push(colour)
   }
   return { ok: true, colours }

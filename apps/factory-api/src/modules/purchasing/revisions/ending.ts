@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, said, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
@@ -46,7 +46,7 @@ export interface EndBody {
 type Kind = 'CANCELLED' | 'CLOSED_SHORT'
 
 const refusal = (problems: readonly string[], path: string): DomainError =>
-  new DomainError('conflict', problems.join(' '), problems.map((message): Issue => ({ path, message })))
+  new DomainError('conflict', saidInOne(problems), problems.map((message): Issue => ({ path, message })))
 
 /** The order's state from its receipts with these lines ended too (an ended line counts as complete). */
 function statusAfter(current: OrderRow, facts: readonly LineFacts[], ending: ReadonlySet<string>): PurchaseOrderStatus {
@@ -72,9 +72,9 @@ async function endLines(caller: CommandCaller, orderId: string, body: EndBody, k
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, PURCHASING_MANAGE)
   const reason = body.reason.trim()
-  if (reason === '') throw new ValidationError(kind === 'CANCELLED' ? 'Say why the lines are cancelled.' : 'Say why the rest will not come.', [{ path: 'body/reason', message: 'Required.' }])
+  if (reason === '') throw new ValidationError(kind === 'CANCELLED' ? 'Say why the lines are cancelled.' : 'Say why the rest will not come.', [{ path: 'body/reason', message: 'Required.' }], kind === 'CANCELLED' ? 'Scrivi perché le righe sono annullate.' : 'Scrivi perché il resto non arriva.')
   const message = body.message?.trim() ? body.message.trim() : null
-  if (message !== null && message.length > MAX_TEXT.message) throw new ValidationError('The message is too long.', [{ path: 'body/message', message: `At most ${MAX_TEXT.message} characters.` }])
+  if (message !== null && message.length > MAX_TEXT.message) throw new ValidationError('The message is too long.', [{ path: 'body/message', ...inWords(`At most ${MAX_TEXT.message} characters.`, `Al massimo ${MAX_TEXT.message} caratteri.`) }], 'Il messaggio è troppo lungo.')
   const wanted = [...new Set(body.lineIds)]
   const name = kind === 'CANCELLED' ? 'purchasing.cancelLines' : 'purchasing.closeShort'
   return onOrder(caller, order, { name, idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {
@@ -89,7 +89,7 @@ async function endLines(caller: CommandCaller, orderId: string, body: EndBody, k
     const problems = kind === 'CANCELLED' ? cancelLinesProblems({ status: from, revision: current.revision }, lines, others) : closeShortProblems({ status: from }, lines)
     if (problems.length > 0) throw refusal(problems, 'body/lineIds')
     const tells = mailsSupplier(from)
-    if (tells && !mayOn(context, PURCHASING_SEND, current)) throw new ForbiddenError('The supplier holds this order: telling it of the change needs the right to send purchase orders.')
+    if (tells && !mayOn(context, PURCHASING_SEND, current)) throw new ForbiddenError('The supplier holds this order: telling it of the change needs the right to send purchase orders.', 'Il fornitore ha già questo ordine e saprà della modifica: ti serve il permesso di mandare ordini d’acquisto.')
     const reach = await reachOf(tx, current, lines)
     assertPeggingReached(actorOf(context), PURCHASING_MANAGE, current, reach) // gh-c WS-PU-3: an act on what the plan pegs needs every party
     const reopened = await reopenPlanLines(tools, current.id, wanted)
@@ -157,7 +157,7 @@ export async function reachOfAction(caller: CommandCaller, orderId: string, quer
         : query.action === 'CANCEL_LINES'
           ? cancelLinesProblems({ status, revision: order.revision }, chosen, others)
           : closeShortProblems({ status }, chosen)
-    if (query.action !== 'CANCEL_ORDER' && chosen.length === 0) problems.push('Choose the lines.')
+    if (query.action !== 'CANCEL_ORDER' && chosen.length === 0) problems.push(said('Choose the lines.', 'Scegli le righe.'))
     const tells = query.action === 'CANCEL_ORDER' ? supplierHolds(status, order.revision) : mailsSupplier(status)
     const needs: Permission[] = tells ? [PURCHASING_MANAGE, PURCHASING_SEND] : [PURCHASING_MANAGE]
     const reach = await reachOf(client, order, chosen)

@@ -55,7 +55,7 @@ export class IncidentRefusedError extends ConflictError {
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: IncidentRefusal) {
     super(refusal.message, saidOf(refusal).words?.it)
-    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }, ...(refusal.field ? [{ path: `body/${refusal.field}`, message: refusal.message }] : [])]
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }, ...(refusal.field ? [{ path: `body/${refusal.field}`, ...saidOf(refusal) }] : [])]
   }
 }
 

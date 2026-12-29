@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output } from '../../core/contracts'
+import { bothWords, id, input, instant, output } from '../../core/contracts'
 import { ROW_OUTCOMES } from './rules'
 
 /**
@@ -63,7 +63,7 @@ export const rangeView = output({
 export type RangeView = z.infer<typeof rangeView>
 
 /** Whether assigning from a range is open in this environment (GATE-SPEND), in words. */
-export const allocationGateView = output({ open: z.boolean(), refusal: z.enum(['GATE_SPEND']).nullable(), message: z.string().nullable() })
+export const allocationGateView = output({ open: z.boolean(), refusal: z.enum(['GATE_SPEND']).nullable(), message: z.string().nullable(), words: bothWords().optional() })
 
 export const rangesView = output({ ranges: z.array(rangeView), allocation: allocationGateView })
 export type RangesView = z.infer<typeof rangesView>
@@ -95,7 +95,7 @@ export const assignView = output({
   /** SKUs the range has no number left for. */
   short: z.number().int(),
   /** SKUs asked for that are not given one, and why (a GTIN already, switched off, not of this style). */
-  notNumbered: z.array(output({ skuId: id(), sku: z.string(), message: z.string() })),
+  notNumbered: z.array(output({ skuId: id(), sku: z.string(), message: z.string(), words: bothWords().optional() })),
   allocation: allocationGateView,
 })
 export type AssignView = z.infer<typeof assignView>
@@ -124,6 +124,7 @@ export const importView = output({
       before: z.string().nullable(),
       outcome: z.enum(ROW_OUTCOMES),
       message: z.string().nullable(),
+      words: bothWords().optional(),
     }),
   ),
   counts: output({ set: z.number().int(), cleared: z.number().int(), unchanged: z.number().int(), refused: z.number().int() }),

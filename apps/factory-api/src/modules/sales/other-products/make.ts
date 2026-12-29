@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { saidProtection } from '@nexus/factory-domain/product/portal-designs/rules'
-import { ConflictError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { normaliseScale, normaliseSize } from '@nexus/factory-domain/product/sizes/rules'
@@ -162,9 +162,9 @@ export async function makeOtherProductsInCommand(tools: CommandTools, customer: 
   for (const [index, target] of wanted.entries()) {
     if (target.newProductKey === undefined) continue
     const ask = newProducts.find((entry) => entry.key === target.newProductKey)
-    if (!ask) throw refusal([{ path: `${target.at}/newProductKey`, message: OTHER_PRODUCT_WORDS.KEY_UNKNOWN.en }])
+    if (!ask) throw refusal([{ path: `${target.at}/newProductKey`, ...inWords(OTHER_PRODUCT_WORDS.KEY_UNKNOWN.en, OTHER_PRODUCT_WORDS.KEY_UNKNOWN.it) }])
     const at = `body/newProducts/${newProducts.indexOf(ask)}`
-    if ((ask.kind === undefined) === (ask.productTypeId === undefined) || productWordsKey(ask.name) === '') throw refusal([{ path: ask.name.trim() === '' ? `${at}/name` : `${at}/kind`, message: OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.en }])
+    if ((ask.kind === undefined) === (ask.productTypeId === undefined) || productWordsKey(ask.name) === '') throw refusal([{ path: ask.name.trim() === '' ? `${at}/name` : `${at}/kind`, ...inWords(OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.en, OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.it) }])
     const group = groups.get(newProductKey(ask))
     if (group) group.lines.push(index)
     else groups.set(newProductKey(ask), { ask, at, lines: [index] })
@@ -199,7 +199,7 @@ export async function makeOtherProductsInCommand(tools: CommandTools, customer: 
 /** 403 in words for a person who may not make it (they pick an existing product instead). */
 function assertMayMake(tools: CommandTools, customer: MadeFor): void {
   const { context } = tools
-  if (context.audience !== 'office' || !can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId: customer.companyId })) throw new ForbiddenError(OTHER_PRODUCT_WORDS.NO_RIGHT.en)
+  if (context.audience !== 'office' || !can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId: customer.companyId })) throw new ForbiddenError(OTHER_PRODUCT_WORDS.NO_RIGHT.en, OTHER_PRODUCT_WORDS.NO_RIGHT.it)
 }
 
 /** A code nobody has: drawn until it is free. */
@@ -208,7 +208,7 @@ export async function freeCode(draw: () => string, taken: (code: string) => Prom
     const code = draw()
     if (!(await taken(code))) return code
   }
-  throw new ConflictError(OTHER_PRODUCT_WORDS.NO_FREE_CODE.en)
+  throw new ConflictError(OTHER_PRODUCT_WORDS.NO_FREE_CODE.en, OTHER_PRODUCT_WORDS.NO_FREE_CODE.it)
 }
 
 async function makeProduct(tools: CommandTools, customer: MadeFor, ask: NewProductInput, at: string, lines: readonly WantedTarget[]) {
@@ -223,7 +223,7 @@ async function makeProduct(tools: CommandTools, customer: MadeFor, ask: NewProdu
     select: { id: true, name: true, productType: true, defaultPpeCategory: true, defaultSizeScaleId: true },
     orderBy: { code: 'asc' },
   })
-  if (!fixed && !type) throw refusal([{ path: `${at}/productTypeId`, message: OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.en }])
+  if (!fixed && !type) throw refusal([{ path: `${at}/productTypeId`, ...inWords(OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.en, OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.it) }])
   const facts = fixed ?? factsOfFactoryType(type!)
   const said = saidProtection(ask.name, fixed, type)
   const scale = await scaleFor(tools, customer, type?.defaultSizeScaleId ?? null, ask.kind === 'goods' || (facts.productType === 'OTHER' && facts.ppeCategory === 'NOT_PPE'))

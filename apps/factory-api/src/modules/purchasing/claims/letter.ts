@@ -123,7 +123,7 @@ async function supplierLanguage(db: Reader, partyId: string): Promise<DocumentLa
   return supplierLanguageOf(first?.language ?? null, party.language)
 }
 
-const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The claim letter cannot be made as it stands.', [...issues])
+const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The claim letter cannot be made as it stands.', [...issues], issues.length === 1 ? undefined : { en: 'The claim letter cannot be made as it stands.', it: 'La lettera del reclamo così non si può fare.' })
 
 /** GET /purchasing/claims/:claimId/letter: the PDF as the supplier would get it, with the preview banner. */
 export async function previewLetter(caller: CommandCaller, claimId: string, query: { readonly language?: DocumentLanguage | undefined }): Promise<{ pdf: Buffer; fileName: string }> {

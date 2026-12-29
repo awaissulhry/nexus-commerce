@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidOf, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { normaliseReceives, receivesProblems, type ContactReceives } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
@@ -24,12 +24,12 @@ export async function setReceives(caller: CommandCaller, partyId: string, contac
   const party = await readSupplier(caller, partyId)
   assertMayWrite(context, PARTIES_MANAGE, party)
   assertWritable(party.status)
-  if (!isUuid(contactId)) throw new NotFoundError('Contact not found.')
+  if (!isUuid(contactId)) throw new NotFoundError('Contact not found.', 'Il contatto non si trova.')
   const seen = await caller.withClient((client) => client.partyContact.findUnique({ where: { id: contactId }, select: CONTACT_COLUMNS }))
-  if (!seen || seen.partyId !== partyId) throw new NotFoundError('Contact not found.')
+  if (!seen || seen.partyId !== partyId) throw new NotFoundError('Contact not found.', 'Il contatto non si trova.')
   const receives = normaliseReceives(body.receives)
   const problems = receivesProblems(receives, seen)
-  if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+  if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) })))
 
   const { result } = await command(caller, { name: 'purchasing.suppliers.receives', idempotencyKey, input: { partyId, contactId, ...body } }, async (tools) => {
     const { tx } = tools
@@ -37,7 +37,7 @@ export async function setReceives(caller: CommandCaller, partyId: string, contac
     await bumpVersion(tx, 'contact', contactId, body.version)
     const row = await tx.partyContact.findUniqueOrThrow({ where: { id: contactId }, select: CONTACT_COLUMNS })
     const again = receivesProblems(receives, row)
-    if (again.length > 0) throw new ValidationError(again[0]!.message, again.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+    if (again.length > 0) throw new ValidationError(again[0]!.message, again.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) })))
     if (JSON.stringify(row.receives) !== JSON.stringify(receives)) {
       await tx.partyContact.update({ where: { id: contactId }, data: { receives: [...receives] }, select: { id: true } })
       tools.audit({ action: 'purchasing.suppliers.receives', recordType: 'PartyContact', recordId: contactId, companyId: party.companyId, before: { receives: [...row.receives] }, after: { receives: [...receives] } })

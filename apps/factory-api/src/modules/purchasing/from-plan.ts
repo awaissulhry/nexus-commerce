@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PURCHASING_MANAGE, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -98,7 +98,7 @@ async function lockDraft(tools: CommandTools, order: OrderRow): Promise<void> {
   const { count } = await tools.tx.purchaseOrder.updateMany({ where: { id: order.id, status: 'DRAFT' }, data: { version: { increment: 1 } } })
   if (count !== 1) {
     const now = await tools.tx.purchaseOrder.findUnique({ where: { id: order.id }, select: { status: true } })
-    throw new InvalidStateError(`${order.number} is ${STATUS_WORDS[(now?.status ?? 'CANCELLED') as PurchaseOrderStatus]}: only a draft takes lines.`)
+    throw new InvalidStateError(`${order.number} is ${STATUS_WORDS[(now?.status ?? 'CANCELLED') as PurchaseOrderStatus]}: only a draft takes lines.`, `${order.number} non è più una bozza: le righe si aggiungono solo a una bozza.`)
   }
 }
 
@@ -137,7 +137,7 @@ export async function draftLines(
     const { companyId, siteId, supplierId } = entries[0]!
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.purchase-draft', ${context.tenantId}::uuid, ${siteId}::uuid, ${supplierId}::uuid), 0))`
     const party = await tx.party.findUnique({ where: { id: supplierId }, select: PARTY_COLUMNS })
-    if (!party || (party.companyId !== null && party.companyId !== companyId)) throw new NotFoundError('Supplier not found.')
+    if (!party || (party.companyId !== null && party.companyId !== companyId)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
     assertBuyable(party, await companyZone(tx, companyId), 'body/lines', { standingPassed: options.standingPassed?.has(party.id) })
 
     const named = into.find((entry) => entry.supplierId === supplierId && (entry.siteId === undefined || entry.siteId === siteId))
@@ -146,7 +146,7 @@ export async function draftLines(
     if (named?.purchaseOrderId) {
       order = await readOrder(tx, named.purchaseOrderId)
       if (!order || order.companyId !== companyId || order.siteId !== siteId || order.partyId !== supplierId) {
-        throw new ValidationError(`The draft named for ${party.legalName} is not one of its orders for this site.`, [{ path: 'body/into', message: 'Name a draft of this supplier for the site.' }])
+        throw new ValidationError(`The draft named for ${party.legalName} is not one of its orders for this site.`, [{ path: 'body/into', ...inWords('Name a draft of this supplier for the site.', 'Scegli una bozza di questo fornitore per questa sede.') }], `La bozza scelta per ${party.legalName} non è un suo ordine per questa sede.`)
       }
       // B-W2b-347: never into a sample order (409 SAMPLE_ORDER_TAKES_NO_PLAN_LINES).
       await assertTakesPlanLines(tx, order)
@@ -191,8 +191,8 @@ export async function draftLines(
 export function draftLineOf(built: Built, path: string, audit: Record<string, unknown>, passing: readonly RequestHoldCode[] = []): DraftLine {
   if (built.hold && !passing.includes(built.hold.code)) {
     const wrongSupplier = built.hold.code === 'NO_SUPPLIER' || built.hold.code === 'NOT_A_SUPPLIER' || built.hold.code === 'NOT_APPROVED'
-    if (wrongSupplier) throw new ValidationError(built.hold.message, [{ path: `${path}/supplierId`, message: built.hold.message }])
-    throw new ConflictError(built.hold.message)
+    if (wrongSupplier) throw new ValidationError(built.hold.message, [{ path: `${path}/supplierId`, ...saidOf(built.hold) }])
+    throw new ConflictError(built.hold.message, saidOf(built.hold).words?.it)
   }
   return {
     key: built.id,
@@ -249,7 +249,7 @@ const PLAN_PASSING: readonly RequestHoldCode[] = ['NOT_A_SUPPLIER', 'SUPPLIER_BL
 export async function draftFromPlan(caller: CommandCaller, body: DraftFromPlanInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const ids = body.lines.map((line) => line.id)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('A plan line is listed twice.', [{ path: 'body/lines', message: 'Each line once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('A plan line is listed twice.', [{ path: 'body/lines', ...inWords('Each line once.', 'Ogni riga una volta sola.') }], 'Una riga del piano c’è due volte.')
   const { result } = await command(caller, { name: 'purchasing.draftFromPlan', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     const raws = await planRaws(tx, null, { id: { in: ids.filter(isUuid) } })
@@ -257,8 +257,8 @@ export async function draftFromPlan(caller: CommandCaller, body: DraftFromPlanIn
     for (const line of body.lines) {
       const raw = rawOf.get(line.id)
       if (!raw || !can(actorOf(context), PURCHASING_VIEW, { companyId: raw.run.companyId, siteId: raw.row.siteId })) throw new NotFoundError('Plan line not found.')
-      if (raw.row.action !== 'BUY') throw new ConflictError('A part we make is not bought: it has no purchase line.')
-      if (!raw.row.suggestedQuantity.gt(0) && raw.row.firmQuantity === null) throw new ConflictError('Nothing is short on this line: there is nothing to buy.')
+      if (raw.row.action !== 'BUY') throw new ConflictError('A part we make is not bought: it has no purchase line.', 'Una parte che facciamo noi non si compra: non ha una riga d’acquisto.')
+      if (!raw.row.suggestedQuantity.gt(0) && raw.row.firmQuantity === null) throw new ConflictError('Nothing is short on this line: there is nothing to buy.', 'In questa riga non manca niente: non c’è niente da comprare.')
       // gh-c WS-PU-10 (lead 43's rule): drafting from the plan acts on the plan, which mixes customers: every party, as planning's firm.
       assertEveryPartyAt(actorOf(context), PURCHASING_MANAGE, { companyId: raw.run.companyId, siteId: raw.row.siteId })
     }
@@ -268,10 +268,10 @@ export async function draftFromPlan(caller: CommandCaller, body: DraftFromPlanIn
     const asked = body.lines.map((line, index) => {
       const request = built.get(line.id)!
       if (!request.supplier) {
-        throw new ValidationError(`Pick a supplier first: ${request.item.code} has none.`, [{ path: `body/lines/${index}/supplierId`, message: 'Required: the material has no default supplier.' }])
+        throw new ValidationError(`Pick a supplier first: ${request.item.code} has none.`, [{ path: `body/lines/${index}/supplierId`, ...inWords('Required: the material has no default supplier.', 'Serve: il materiale non ha un fornitore predefinito.') }], `Prima scegli un fornitore: ${request.item.code} non ne ha uno.`)
       }
       assertMay(context, PURCHASING_MANAGE, { companyId: request.companyId, siteId: request.siteId, partyId: request.supplier.id }, 'Plan line')
-      if (request.plan!.runStatus !== 'DONE') throw new ConflictError('A newer plan replaced this one: draft the lines of the latest plan.')
+      if (request.plan!.runStatus !== 'DONE') throw new ConflictError('A newer plan replaced this one: draft the lines of the latest plan.', 'C’è un piano più nuovo: usa le righe dell’ultimo piano.')
       return { line, request, path: `body/lines/${index}` }
     })
     // owr-ov-f2 (BLOCKS F1, F9): the holds passed with a reason (the hard ones refused as today first).
@@ -301,7 +301,7 @@ export interface UndoDraftInput {
 /** purchasing.manage: the Undo of a "Draft PO" (see the module comment). */
 export async function undoDraftFromPlan(caller: CommandCaller, body: UndoDraftInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  if (new Set(body.lines).size !== body.lines.length || body.lines.some((id) => !isUuid(id))) throw new ValidationError('A line is listed twice or is not an id.', [{ path: 'body/lines', message: 'Each line once.' }])
+  if (new Set(body.lines).size !== body.lines.length || body.lines.some((id) => !isUuid(id))) throw new ValidationError('A line is listed twice or is not an id.', [{ path: 'body/lines', ...inWords('Each line once.', 'Ogni riga una volta sola.') }], 'Una riga c’è due volte, o non si legge.')
   const { result } = await command(caller, { name: 'purchasing.undoDraftFromPlan', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const lines = await tx.purchaseOrderLine.findMany({ where: { id: { in: [...body.lines] } }, select: { id: true, purchaseOrderId: true } })

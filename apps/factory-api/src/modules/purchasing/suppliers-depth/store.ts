@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -78,8 +78,8 @@ export const readSupplierRow = (db: Reader, partyId: string): Promise<SupplierRo
 export async function readSupplier(caller: CommandCaller, partyId: string): Promise<SupplierRow> {
   const context = officeContextOf(caller)
   const row = await caller.withClient((client) => readSupplierRow(client, partyId))
-  if (!row || !can(actorOf(context), PARTIES_VIEW, { companyId: row.companyId, partyId: row.id })) throw new NotFoundError('Supplier not found.')
-  if (!hasSupplierRole(row.roles)) throw new NotFoundError('Supplier not found: the party has no supplier, subcontractor or carrier role.')
+  if (!row || !can(actorOf(context), PARTIES_VIEW, { companyId: row.companyId, partyId: row.id })) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
+  if (!hasSupplierRole(row.roles)) throw new NotFoundError('Supplier not found: the party has no supplier, subcontractor or carrier role.', 'Il fornitore non si trova: questa azienda non è un fornitore, un terzista o un corriere.')
   return row
 }
 
@@ -109,5 +109,5 @@ export async function peopleNames(db: Reader, ids: readonly (string | null)[]): 
  */
 export function assertNoNewOrder(party: Parameters<typeof standingOf>[0], /** The clock of the company that orders. */ zone: string, path = 'body/partyId'): void {
   const problem = newOrderProblem(standingOf(party, zone))
-  if (problem) throw new DomainError('conflict', problem, [{ path, message: `The supplier is ${(party.supplierStatus ?? '').toLowerCase().replace('_', ' ')}.` }])
+  if (problem) throw new DomainError('conflict', problem, [{ path, ...inWords(`The supplier is ${(party.supplierStatus ?? '').toLowerCase().replace('_', ' ')}.`, `Il fornitore è ${party.supplierStatus === 'BLOCKED' ? 'bloccato' : 'in un altro stato'}: rileggi la pagina.`) }])
 }

@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { DocumentLanguage } from '../../documents/model'
 import { lineDifference } from '../../inventory/receipts/rules'
@@ -38,13 +39,13 @@ export function cancelOrderProblem(status: PurchaseOrderStatus): string | null {
     case 'CONFIRMED':
       return null
     case 'CHANGES_PROPOSED':
-      return "The supplier proposed changes to this order: accept or refuse the supplier's changes first (refused, the order can be cancelled)."
+      return said("The supplier proposed changes to this order: accept or refuse the supplier's changes first (refused, the order can be cancelled).", 'Il fornitore ha proposto delle modifiche a questo ordine: prima accettale o rifiutale (se le rifiuti, poi l’ordine si può annullare).')
     case 'PARTLY_RECEIVED':
     case 'RECEIVED':
-      return 'Goods were received against this order: it is closed, never cancelled. Close the rest short instead.'
+      return said('Goods were received against this order: it is closed, never cancelled. Close the rest short instead.', 'Per questo ordine è già arrivata merce: si chiude, non si annulla. Chiudi il resto.')
     case 'CLOSED':
     case 'CANCELLED':
-      return `The order is ${STATUS_WORDS[status]} already.`
+      return said(`The order is ${STATUS_WORDS[status]} already.`, `L’ordine è già ${status === 'CANCELLED' ? 'annullato' : 'chiuso'}.`)
   }
 }
 
@@ -92,7 +93,7 @@ export function cancelLinesProblems(order: { readonly status: PurchaseOrderStatu
   const problems: string[] = []
   switch (order.status) {
     case 'DRAFT':
-      if (order.revision <= 1) return ['The order was never sent: remove the line instead.']
+      if (order.revision <= 1) return [said('The order was never sent: remove the line instead.', 'L’ordine non è mai partito: togli la riga.')]
       break
     case 'SENT':
     case 'DECLINED':
@@ -100,39 +101,39 @@ export function cancelLinesProblems(order: { readonly status: PurchaseOrderStatu
     case 'PARTLY_RECEIVED':
       break
     case 'CHANGES_PROPOSED':
-      return ["The supplier proposed changes to this order: accept or refuse the supplier's changes first."]
+      return [said("The supplier proposed changes to this order: accept or refuse the supplier's changes first.", 'Il fornitore ha proposto delle modifiche a questo ordine: prima accettale o rifiutale.')]
     case 'RECEIVED':
-      return ['Everything of this order was received: nothing is left to cancel.']
+      return [said('Everything of this order was received: nothing is left to cancel.', 'Di questo ordine è arrivato tutto: non resta niente da annullare.')]
     case 'CLOSED':
     case 'CANCELLED':
-      return [`The order is ${STATUS_WORDS[order.status]} already.`]
+      return [said(`The order is ${STATUS_WORDS[order.status]} already.`, `L’ordine è già ${order.status === 'CANCELLED' ? 'annullato' : 'chiuso'}.`)]
   }
   for (const line of lines) {
-    if (ended(line)) problems.push(`${line.label}: it is ${line.cancelled ? 'cancelled' : 'closed short'} already.`)
-    else if (order.status === 'DRAFT' && !line.sentBefore) problems.push(`${line.label}: it is new in this draft: remove it instead.`)
-    else if (received(line).gt(0)) problems.push(`${line.label}: goods came for it: close it short instead.`)
-    else if (line.atDock) problems.push(`${line.label}: goods for it are at the dock (an open receipt): post or reverse the receipt first.`)
+    if (ended(line)) problems.push(said(`${line.label}: it is ${line.cancelled ? 'cancelled' : 'closed short'} already.`, `${line.label.replace('Line', 'Riga')}: è già ${line.cancelled ? 'annullata' : 'chiusa'}.`))
+    else if (order.status === 'DRAFT' && !line.sentBefore) problems.push(said(`${line.label}: it is new in this draft: remove it instead.`, `${line.label.replace('Line', 'Riga')}: è nuova in questa bozza: toglila.`))
+    else if (received(line).gt(0)) problems.push(said(`${line.label}: goods came for it: close it short instead.`, `${line.label.replace('Line', 'Riga')}: la sua merce è già arrivata in parte: chiudi il resto.`))
+    else if (line.atDock) problems.push(said(`${line.label}: goods for it are at the dock (an open receipt): post or reverse the receipt first.`, `${line.label.replace('Line', 'Riga')}: la sua merce è all’arrivo (un ricevimento aperto): prima chiudi o annulla quel ricevimento.`))
   }
   if (problems.length > 0) return problems
   const anythingCame = [...lines, ...others].some((line) => received(line).gt(0))
   const left = others.filter((line) => !ended(line))
-  if (left.length === 0 && !anythingCame) return ['These are the last open lines of the order: cancel the order instead.']
+  if (left.length === 0 && !anythingCame) return [said('These are the last open lines of the order: cancel the order instead.', 'Sono le ultime righe aperte dell’ordine: annulla l’ordine intero.')]
   return []
 }
 
 /** Why these lines cannot be closed short, or an empty list. */
 export function closeShortProblems(order: { readonly status: PurchaseOrderStatus }, lines: readonly EndLineFacts[]): string[] {
   if (order.status !== 'PARTLY_RECEIVED') {
-    if (order.status === 'RECEIVED') return ['Everything of this order was received: nothing is left to close short.']
-    if (order.status === 'CLOSED' || order.status === 'CANCELLED') return [`The order is ${STATUS_WORDS[order.status]} already.`]
-    return ['Nothing was received against this order yet: cancel the line instead (a line is closed short once part of it came).']
+    if (order.status === 'RECEIVED') return [said('Everything of this order was received: nothing is left to close short.', 'Di questo ordine è arrivato tutto: non c’è un resto da chiudere.')]
+    if (order.status === 'CLOSED' || order.status === 'CANCELLED') return [said(`The order is ${STATUS_WORDS[order.status]} already.`, `L’ordine è già ${order.status === 'CANCELLED' ? 'annullato' : 'chiuso'}.`)]
+    return [said('Nothing was received against this order yet: cancel the line instead (a line is closed short once part of it came).', 'Di questo ordine non è ancora arrivato niente: annulla la riga (il resto si chiude solo quando una parte è arrivata).')]
   }
   const problems: string[] = []
   for (const line of lines) {
-    if (ended(line)) problems.push(`${line.label}: it is ${line.cancelled ? 'cancelled' : 'closed short'} already.`)
-    else if (!received(line).gt(0)) problems.push(`${line.label}: nothing came for it yet: cancel it instead.`)
-    else if (receivedInFull(line)) problems.push(`${line.label}: it was received in full: nothing is left to close.`)
-    else if (line.atDock) problems.push(`${line.label}: goods for it are at the dock (an open receipt): post or reverse the receipt first.`)
+    if (ended(line)) problems.push(said(`${line.label}: it is ${line.cancelled ? 'cancelled' : 'closed short'} already.`, `${line.label.replace('Line', 'Riga')}: è già ${line.cancelled ? 'annullata' : 'chiusa'}.`))
+    else if (!received(line).gt(0)) problems.push(said(`${line.label}: nothing came for it yet: cancel it instead.`, `${line.label.replace('Line', 'Riga')}: non è ancora arrivato niente: annullala.`))
+    else if (receivedInFull(line)) problems.push(said(`${line.label}: it was received in full: nothing is left to close.`, `${line.label.replace('Line', 'Riga')}: è arrivata tutta: non c’è un resto da chiudere.`))
+    else if (line.atDock) problems.push(said(`${line.label}: goods for it are at the dock (an open receipt): post or reverse the receipt first.`, `${line.label.replace('Line', 'Riga')}: la sua merce è all’arrivo (un ricevimento aperto): prima chiudi o annulla quel ricevimento.`))
   }
   return problems
 }

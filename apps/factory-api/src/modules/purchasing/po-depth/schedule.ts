@@ -33,7 +33,7 @@ const deliveriesAudit = (rows: readonly { readonly seq: number; readonly quantit
 async function liveLineOf(tools: CommandTools, order: OrderRow, lineId: string): Promise<LineRow> {
   const line = isUuid(lineId) ? await tools.tx.purchaseOrderLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS }) : null
   if (!line || line.purchaseOrderId !== order.id) throw new NotFoundError('Line not found.')
-  if (line.cancelledAt !== null) throw new ConflictError(`Line ${line.seq} is cancelled: it takes no delivery.`)
+  if (line.cancelledAt !== null) throw new ConflictError(`Line ${line.seq} is cancelled: it takes no delivery.`, `La riga ${line.seq} è annullata: non ha consegne.`)
   return line
 }
 
@@ -85,7 +85,7 @@ export async function clearSchedule(caller: CommandCaller, orderId: string, line
     const { tx } = tools
     const line = await liveLineOf(tools, current, lineId)
     const before = (await readDeliveries(tx, [line.id])).get(line.id) ?? []
-    if (before.length === 0) throw new ConflictError(`Line ${line.seq} has no delivery schedule: it is one delivery on ${dayOf(line.needDate)}.`)
+    if (before.length === 0) throw new ConflictError(`Line ${line.seq} has no delivery schedule: it is one delivery on ${dayOf(line.needDate)}.`, `La riga ${line.seq} non ha più consegne: è una sola, il ${dayOf(line.needDate)?.split('-').reverse().join('/')}.`)
     await tx.purchaseOrderLineDelivery.deleteMany({ where: { purchaseOrderLineId: line.id } })
     await linesChanged(tools, current, { changed: 1 }, { action: 'purchasing.schedule.clear', before: { lineId: line.id, seq: line.seq, deliveries: deliveriesAudit(before) }, after: { lineId: line.id, seq: line.seq, needDate: dayOf(line.needDate), deliveries: [] } })
     return { depth: await depthOf(tx, current.id) }

@@ -179,8 +179,8 @@ describe('a change to a material', () => {
     expect(changeMaterial(lining, { baseUom: 'M' })).toMatchObject({
       ok: false,
       issues: [
-        { path: 'purchaseFactor', message: 'Say how many m one roll holds.' },
-        { path: 'consumptionFactor', message: 'Say how many m one m² holds.' },
+        { path: 'purchaseFactor', message: 'Say how many m one roll holds.', words: { en: 'Say how many m one roll holds.', it: 'Scrivi quanti m ci sono in 1 rotolo.' } },
+        { path: 'consumptionFactor', message: 'Say how many m one m² holds.', words: { en: 'Say how many m one m² holds.', it: 'Scrivi quanti m ci sono in 1 m².' } },
       ],
     })
     expect(changeMaterial(lining, { baseUom: 'M', purchaseFactor: '50', consumptionFactor: '0.6667' })).toMatchObject({
@@ -217,7 +217,7 @@ describe("a material's colours (PRD-032)", () => {
     expect(formatColourList(mergeColours(current, [normaliseColour({ code: 'NER', name: 'Black' })]))).toBe('NER=Black|T-1; ROS=Red')
     expect(formatColourList(mergeColours(current, [normaliseColour({ code: 'NER', name: 'Nero', supplierColourCode: 'T-2' })]))).toBe('NER=Nero|T-2; ROS=Red')
     expect(colourListProblems([normaliseColour({ code: 'A', name: 'x' }), normaliseColour({ code: 'a', name: 'y' })])).toEqual([
-      { path: 'colours/1/code', message: 'Each colour code is listed once.' },
+      { path: 'colours/1/code', message: 'Each colour code is listed once.', words: { en: 'Each colour code is listed once.', it: 'Ogni codice di colore una volta sola.' } },
     ])
   })
 })

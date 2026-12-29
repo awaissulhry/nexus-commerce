@@ -56,7 +56,7 @@ type Reader = FactoryClient | CommandTx
 
 const followerAdded = threadEvents.find((event) => event.type === 'thread.follower_added')!
 const followersChanged = threadEvents.find((event) => event.type === 'thread.followers_changed')!
-const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
 
 /** A chat opened for a people write: its kind, its scope, its group (a group's) and the pair of an order (its order and requests). */
 interface OpenedChat {

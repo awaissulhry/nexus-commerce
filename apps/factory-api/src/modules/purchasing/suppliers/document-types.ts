@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -55,14 +55,14 @@ export async function setDocumentType(caller: CommandCaller, partyId: string, fi
   const actor = actorOf(context)
   const file = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { id: true, recordType: true, recordId: true, companyId: true, category: true, status: true, supersededAt: true, documentTypeCode: true } }))
   const party = file ? await caller.withClient((client) => client.party.findUnique({ where: { id: partyId }, select: { id: true, companyId: true } })) : null
-  if (!file || !party || file.recordType !== 'Party' || file.recordId !== partyId || !can(actor, PARTIES_VIEW, { companyId: party.companyId, partyId })) throw new NotFoundError('Document not found.')
-  if (!can(actor, FILES_UPLOAD, { companyId: file.companyId })) throw new DomainError('forbidden', "Saying what a supplier's document is needs the right to upload files over its company.")
-  if (!isVaultCategory(file.category)) throw new ConflictError('Only a certificate, a test report or a declaration of the supplier says what document it is: tag its kind first.')
-  if (file.status !== 'AVAILABLE' || file.supersededAt !== null) throw new ConflictError('Only the current version of a document says what it is: an earlier version is read-only.')
+  if (!file || !party || file.recordType !== 'Party' || file.recordId !== partyId || !can(actor, PARTIES_VIEW, { companyId: party.companyId, partyId })) throw new NotFoundError('Document not found.', 'Il documento non si trova.')
+  if (!can(actor, FILES_UPLOAD, { companyId: file.companyId })) throw new DomainError('forbidden', "Saying what a supplier's document is needs the right to upload files over its company.", undefined, { en: "Saying what a supplier's document is needs the right to upload files over its company.", it: 'Per dire che cos’è un documento di un fornitore ti serve il permesso di caricare file nella sua società.' })
+  if (!isVaultCategory(file.category)) throw new ConflictError('Only a certificate, a test report or a declaration of the supplier says what document it is: tag its kind first.', 'Che documento è lo dicono solo un certificato, un rapporto di prova o una dichiarazione del fornitore: prima scegli il suo tipo.')
+  if (file.status !== 'AVAILABLE' || file.supersededAt !== null) throw new ConflictError('Only the current version of a document says what it is: an earlier version is read-only.', 'Che cos’è lo dice solo la versione attuale di un documento: una versione di prima si legge e basta.')
   const code = body.documentTypeCode === null ? null : body.documentTypeCode.trim().toUpperCase()
   const { result } = await command(caller, { name: 'purchasing.setDocumentType', idempotencyKey, input: { partyId, fileId, ...body }, record: { type: 'StoredFile', id: fileId, expectedVersion: body.version } }, async (tools) => {
     if (code !== null && !(await activeReasonCodes(tools.tx, 'SUPPLIER_DOCUMENT_TYPE')).has(code)) {
-      throw new ValidationError('Choose a document type of the list (Admin › Reason lists › Supplier document types).', [{ path: 'body/documentTypeCode', message: 'Not an active supplier document type.' }])
+      throw new ValidationError('Choose a document type of the list (Admin › Reason lists › Supplier document types).', [{ path: 'body/documentTypeCode', ...inWords('Not an active supplier document type.', 'Questo tipo di documento non è attivo.') }], 'Scegli un tipo di documento dell’elenco (Sistema › Elenchi delle causali › Tipi di documento fornitore).')
     }
     const before = (await tools.tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: { documentTypeCode: true, category: true } }))
     if (before.documentTypeCode === code) return { fileId, documentTypeCode: code, category: before.category as VaultCategory, unchanged: true }

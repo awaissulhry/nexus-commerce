@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { APPROVALS_DECIDE, APPROVALS_REQUEST, APPROVALS_VIEW } from '@nexus/factory-domain/approvals/permissions'
 import { APPROVAL_REFUSALS, APPROVAL_TILES, ownRequestWords, staleWords, type ApprovalTaskKind, type ApprovalTile } from '@nexus/factory-domain/approvals/rules'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
@@ -219,7 +219,7 @@ export async function approveTask(caller: CommandCaller, taskId: string, body: {
       if (!kind || kind.recordType !== task.recordType) throw new DomainError('conflict', APPROVAL_REFUSALS.NO_KIND, [{ path: 'refusal/NO_KIND', message: APPROVAL_REFUSALS.NO_KIND }])
       await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.approvals', ${context.tenantId}::text, ${task.recordType}::text, ${task.recordId}::text), 0))`
       const notTheirs = (await kind.approveHeld?.(tools.tx, task.recordId, actorOf(context), tools.now)) ?? null
-      if (notTheirs) throw new DomainError('forbidden', notTheirs.en, [{ path: 'refusal/MONEY', message: notTheirs.en }])
+      if (notTheirs) throw new DomainError('forbidden', notTheirs.en, [{ path: 'refusal/MONEY', ...inWords(notTheirs.en, notTheirs.it) }], { en: notTheirs.en, it: notTheirs.it })
       await kind.lock?.(tools.tx, task.recordId)
       const state = await recheck(tools.tx, task)
       if (state.state === 'GONE') {

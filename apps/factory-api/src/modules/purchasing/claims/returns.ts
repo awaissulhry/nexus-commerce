@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { said, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, inWords, ForbiddenError, InvalidStateError, ValidationError, type Issue, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
@@ -61,25 +61,25 @@ export interface ReturnAnswer {
   readonly overReserved: { itemId: string; itemColourId: string | null; available: string; reserved: string }[]
 }
 
-const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The goods cannot go back as they stand.', problems)
+const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The goods cannot go back as they stand.', problems, problems.length === 1 ? undefined : 'La merce così non può tornare indietro.')
 
 /** The place a line's goods leave from: the one named (of the claim's site, ours), else the one place that holds all of it. */
 async function placeOf(tools: CommandTools, claim: ClaimRow, line: LineRow, named: string | null, path: string): Promise<string> {
   if (named) {
     const location = isUuid(named) ? await tools.tx.location.findUnique({ where: { id: named }, select: { id: true, code: true, siteId: true, status: true, kind: true } }) : null
-    if (!location || location.siteId !== claim.siteId) throw refuse([{ path, message: "Not a location of the claim's site." }])
-    if (location.status !== 'ACTIVE') throw refuse([{ path, message: `Location ${location.code} is archived.` }])
-    if (location.kind === 'SUBCONTRACTOR') throw refuse([{ path, message: `Location ${location.code} is a workshop's: the goods go back from one of our places.` }])
+    if (!location || location.siteId !== claim.siteId) throw refuse([{ path, ...inWords("Not a location of the claim's site.", 'Questa ubicazione non è della sede del reclamo.') }])
+    if (location.status !== 'ACTIVE') throw refuse([{ path, ...inWords(`Location ${location.code} is archived.`, `L’ubicazione ${location.code} è archiviata.`) }])
+    if (location.kind === 'SUBCONTRACTOR') throw refuse([{ path, ...inWords(`Location ${location.code} is a workshop's: the goods go back from one of our places.`, `L’ubicazione ${location.code} è di un terzista: la merce parte da una nostra.`) }])
     return location.id
   }
   const held = await readSiteStock(tools.tx, claim.siteId, { itemIds: [line.itemId], itemColourId: line.itemColourId, lotId: line.lotId, hideId: line.hideId })
   const need = new Dec(line.baseQuantity.toString())
   const whole = held.filter((balance) => balance.onHand.gte(need))
   if (whole.length === 1) return whole[0]!.locationId
-  if (whole.length > 1) throw refuse([{ path, message: `Line ${line.seq}'s goods lie in ${whole.length} places: name the one they leave from.` }])
-  if (held.length === 0) throw new InvalidStateError(`Line ${line.seq}'s goods are not in stock at the site: nothing of them can go back.`)
+  if (whole.length > 1) throw refuse([{ path, ...inWords(`Line ${line.seq}'s goods lie in ${whole.length} places: name the one they leave from.`, `La merce della riga ${line.seq} è in ${whole.length} posti: scegli da quale parte.`) }])
+  if (held.length === 0) throw new InvalidStateError(`Line ${line.seq}'s goods are not in stock at the site: nothing of them can go back.`, `La merce della riga ${line.seq} non è in magazzino in questa sede: niente può tornare indietro.`)
   // Spread over places, or less than the line: the ledger answers in its own words (409 before any move).
-  if (held.reduce((sum, balance) => sum.plus(balance.onHand), new Dec(0)).gte(need)) throw refuse([{ path, message: `Line ${line.seq}'s goods are spread over ${held.length} places: name the one they leave from (or split the line).` }])
+  if (held.reduce((sum, balance) => sum.plus(balance.onHand), new Dec(0)).gte(need)) throw refuse([{ path, ...inWords(`Line ${line.seq}'s goods are spread over ${held.length} places: name the one they leave from (or split the line).`, `La merce della riga ${line.seq} è in ${held.length} posti: scegli da quale parte (o dividi la riga).`) }])
   return [...held].sort((a, b) => b.onHand.comparedTo(a.onHand))[0]!.locationId
 }
 
@@ -98,10 +98,10 @@ export async function returnGoodsInCommand(
   const lines = await readLines(tx, claimId)
   if (input.lineIds) {
     const unknown = input.lineIds.findIndex((id) => !lines.some((line) => line.id === id))
-    if (unknown !== -1) throw refuse([{ path: `body/lines/${unknown}/lineId`, message: 'Not a line of this claim.' }])
+    if (unknown !== -1) throw refuse([{ path: `body/lines/${unknown}/lineId`, ...inWords('Not a line of this claim.', 'Questa riga non è di questo reclamo.') }])
   }
   const problems = returnProblems(factsOf(claim, lines), input.lineIds)
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
   const going = lines.filter((line) => (input.lineIds ? input.lineIds.includes(line.id) : line.moveId === null))
 
   // The reserve lock of each material and colour, then: a hide an ACTIVE reservation holds does not leave.
@@ -120,7 +120,7 @@ export async function returnGoodsInCommand(
       // to some parties (the supplier's buyer) reads neutral words, the path kept.
       const neutral = await otherWorkFor(tx, context, PURCHASING_CLAIMS_RETURN, { companyId: claim.companyId, siteId: claim.siteId })
       const issues = holding.map((row) => ({ path: `body/lines/${going.findIndex((line) => line.hideId === row.hideId)}`, message: neutral ? neutral('HIDE', hides.get(row.hideId!) ?? null) : said(`Hide ${hides.get(row.hideId!)} is reserved for ${demandWords(row, demands)}: release that reservation first.`, `La pelle ${hides.get(row.hideId!)} è riservata per ${demandWords(row, demands)}: prima libera quella riserva.`) }))
-      throw new ReservationRefusedError(issues.length === 1 ? issues[0]!.message : `${issues.length} hides are reserved: release their reservations first.`, issues)
+      throw new ReservationRefusedError(issues.length === 1 ? issues[0]!.message : `${issues.length} hides are reserved: release their reservations first.`, issues, issues.length === 1 ? undefined : `${issues.length} pelli sono prenotate: prima libera le prenotazioni.`)
     }
   }
 
@@ -232,7 +232,7 @@ async function markReturnedHides(tools: CommandTools, claim: ClaimRow, hideIds: 
 }
 
 const noDdtRight = (context: OfficeContext, scope: { companyId: string; siteId: string }) =>
-  can(actorOf(context), SHIPPING_DDT_ISSUE, scope) ? null : new ForbiddenError('The return DDT needs the permission to issue DDTs: ask the warehouse.')
+  can(actorOf(context), SHIPPING_DDT_ISSUE, scope) ? null : new ForbiddenError('The return DDT needs the permission to issue DDTs: ask the warehouse.', 'Per il DDT di reso ti serve il permesso di fare DDT: chiedi al magazzino.')
 
 export interface ReturnInput {
   readonly version: number
@@ -281,7 +281,7 @@ export async function returnToSupplier(files: FilesRuntime, caller: CommandCalle
     assertMayAll(context, [PURCHASING_CLAIMS_MANAGE, PURCHASING_CLAIMS_RETURN], claim)
     const forbidden = noDdtRight(context, claim)
     if (forbidden) throw forbidden
-    if (claim.lines.length === 0) throw refuse([{ path: 'body/lines', message: 'Name the goods that go back: a lot, hides or lines.' }])
+    if (claim.lines.length === 0) throw refuse([{ path: 'body/lines', ...inWords('Name the goods that go back: a lot, hides or lines.', 'Scegli la merce che torna indietro: un lotto, delle pelli o delle righe.') }])
     // The company's legal data for the DDT, read from its row in this transaction (the site named it only now).
     const company = await companyLegalOf({ factoryContext: caller.factoryContext, withClient: (work) => work(tools.tx as unknown as FactoryClient) }, claim.companyId)
     const made = await createClaimInCommand(tools, claim, { internalNote: create.internalNote })

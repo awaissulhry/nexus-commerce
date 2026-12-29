@@ -330,7 +330,7 @@ async function makeInCommand(tools: CommandTools, body: MakeBody, asker: { reado
   const replacement = body.replacementId ? await lockReplacement(tx, body.replacementId) : null
   if (body.replacementId && !replacement) throw new NotFoundError('Replacement not found.', 'Sostituzione non trovata.')
   let bundle = await findBundle(tx, { bundleId: body.bundleId, code: body.code })
-  if ((body.bundleId || body.code) && !bundle) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+  if ((body.bundleId || body.code) && !bundle) throw new NotFoundError('Bundle not found.')
   if (!bundle && replacement?.sourceScanId) {
     const scan = await tx.operationScan.findUnique({ where: { id: replacement.sourceScanId }, select: { bundleId: true } })
     bundle = scan ? await findBundle(tx, { bundleId: scan.bundleId }) : null
@@ -340,7 +340,7 @@ async function makeInCommand(tools: CommandTools, body: MakeBody, asker: { reado
   if (replacement && bundle && replacement.workOrderId !== bundle.workOrderId) refuse({ code: 'REPLACEMENT_OTHER_CELL', ...inWords('That replacement is of another work order than the bundle.', 'Questa sostituzione è di un altro ordine di lavoro, non di quello del fascio.') })
   const order = (await readOrder(tx, workOrderId))!
   // The tablet's ask runs as the system caller: it stays at the tablet's own site.
-  if (asker.floor && order.siteId !== asker.floor.siteId) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
+  if (asker.floor && order.siteId !== asker.floor.siteId) throw new NotFoundError('Bundle not found.')
   const cellId = bundle?.workOrderSizeId ?? replacement!.workOrderSizeId
   const cell = (await readCells(tx, [cellId])).get(cellId)!
   const [cut, live, shadeLots] = await Promise.all([cellCutFacts(tx, cell.id, cell.size), bundle ? liveOf(tx, [bundle]) : Promise.resolve(new Map<string, number>()), bundle ? shadeLotsOf(tx, bundle) : Promise.resolve([] as RecutLot[])])

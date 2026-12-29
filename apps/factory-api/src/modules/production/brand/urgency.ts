@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -418,7 +418,7 @@ export class OnlyAsked extends Error {
 function nothingChanged(results: readonly UrgencyResult[], orders: readonly NamedOrder[], fallback: Words): DomainError {
   const issues: Issue[] = results.flatMap((result) => {
     const index = orders.find((order) => order.orderId === result.orderId)?.index ?? 0
-    return result.words ? [{ path: `body/orderIds/${index}/${result.outcome}`, message: result.words.en }] : []
+    return result.words ? [{ path: `body/orderIds/${index}/${result.outcome}`, ...inWords(result.words.en, result.words.it) }] : []
   })
   return new DomainError('conflict', issues.length === 1 ? issues[0]!.message : fallback.en, issues)
 }
@@ -527,13 +527,13 @@ export async function urgentOrderInCommand(tools: CommandTools, input: UrgentOrd
       const time = clockWords(latest.setAt!, await companyZone(tools.tx, input.companyId))
       const byUs = latest.setBy === 'FACTORY'
       const words = byUs ? changedByUsAtWords(time) : changedAtWords(time)
-      throw new DomainError('conflict', words.en, [{ path: `body/orderIds/CHANGED_SINCE/${byUs ? 'US' : 'YOU'}/${time}`, message: words.en }, ...problems])
+      throw new DomainError('conflict', words.en, [{ path: `body/orderIds/CHANGED_SINCE/${byUs ? 'US' : 'YOU'}/${time}`, ...inWords(words.en, words.it) }, ...problems], { en: words.en, it: words.it })
       // ── end F-PR-11
     }
     throw new DomainError('conflict', problems[0]!.message, problems)
   }
   const current = urgentListOf(rows)
-  if (current.join('|') === input.orderIds.join('|')) throw new DomainError('conflict', URGENT_ORDER_UNCHANGED_WORDS.en, [{ path: 'body/orderIds', message: URGENT_ORDER_UNCHANGED_WORDS.en }])
+  if (current.join('|') === input.orderIds.join('|')) throw new DomainError('conflict', URGENT_ORDER_UNCHANGED_WORDS.en, [{ path: 'body/orderIds', ...inWords(URGENT_ORDER_UNCHANGED_WORDS.en, URGENT_ORDER_UNCHANGED_WORDS.it) }], { en: URGENT_ORDER_UNCHANGED_WORDS.en, it: URGENT_ORDER_UNCHANGED_WORDS.it })
   const ranks = ranksOf(input.orderIds)
   const moved = new Set(rows.filter((row) => ranks.has(row.orderId) && ranks.get(row.orderId) !== row.urgentRank).map((row) => row.orderId))
   const batchId = newId()
@@ -607,7 +607,7 @@ export interface UndoView extends UrgencyOutcomeView {
 export async function undoInCommand(tools: CommandTools, input: UndoInput): Promise<UndoView> {
   const settings = await lockCustomerUrgency(tools.tx, input.partyId)
   const batch = await readBatch(tools.tx, input)
-  if (!batch || batch.before.length === 0) throw new NotFoundError(NOTHING_TO_UNDO_WORDS.en)
+  if (!batch || batch.before.length === 0) throw new NotFoundError(NOTHING_TO_UNDO_WORDS.en, NOTHING_TO_UNDO_WORDS.it)
   const rows = await readUrgencyRows(tools.tx, { partyId: input.partyId, companyId: input.companyId, orderIds: batch.before.map((state) => state.orderId) })
   const byId = new Map(rows.map((row) => [row.orderId, row]))
   const entries: UndoEntry[] = batch.before.flatMap((state) => {
@@ -648,7 +648,7 @@ export async function undoInCommand(tools: CommandTools, input: UndoInput): Prom
       const name = customerRefOf('ORDER', row.customerSeq) ?? row.customerRef
       return { path: 'body/batchId/SKIPPED', message: name ? `${name}: ${entry.words.en}` : entry.words.en }
     })
-    throw new DomainError('conflict', NOTHING_UNDONE_WORDS.en, issues)
+    throw new DomainError('conflict', NOTHING_UNDONE_WORDS.en, issues, { en: NOTHING_UNDONE_WORDS.en, it: NOTHING_UNDONE_WORDS.it })
   }
   const current = urgentListOf(rows).filter((orderId) => urgency.get(orderId) !== 'REGULAR')
   const urgentList = placeInUrgentList(current, placed)
@@ -875,7 +875,7 @@ async function officeCommand(auth: OfficeAuth, request: FastifyRequest, input: {
   const context = officeContextOf(request)
   const found = await officeOrders(request, input.body.orderIds)
   if (found.shares.length === 0) {
-    if (found.noRight.length > 0) throw new ForbiddenError(NO_OVERRIDE_RIGHT_WORDS.en)
+    if (found.noRight.length > 0) throw new ForbiddenError(NO_OVERRIDE_RIGHT_WORDS.en, NO_OVERRIDE_RIGHT_WORDS.it)
     throw new NotFoundError('Sales order not found.')
   }
   const name = input.kind === 'UNLOCK' ? 'production.brandUrgency.unlock' : 'production.brandUrgency.setBack'
@@ -942,7 +942,7 @@ export type AskAcceptRefusal = (typeof ASK_ACCEPT_REFUSALS)[number]
 export class AskAcceptRefused extends DomainError {
   override name = 'AskAcceptRefused'
   constructor(readonly refusal: AskAcceptRefusal, words: Words) {
-    super('invalid_state', words.en, [{ path: `request/${refusal}`, message: words.en }])
+    super('invalid_state', words.en, [{ path: `request/${refusal}`, ...inWords(words.en, words.it) }])
   }
 }
 

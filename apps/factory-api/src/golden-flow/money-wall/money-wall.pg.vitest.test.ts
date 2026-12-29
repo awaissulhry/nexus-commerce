@@ -1,3 +1,4 @@
+import { inWords, issuesInBoth } from '@nexus/factory-domain/core/errors'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { PRICED_WORDS } from '@nexus/factory-domain/files/priced'
@@ -182,7 +183,7 @@ async function blindHeld(who: Person, method: 'POST' | 'PUT', url: string, body:
   const answer = await as(who, method, url, body)
   expect(answer.status, `${who.key} ${method} ${url}: ${JSON.stringify(answer.body).slice(0, 400)}`).toBe(403)
   expect(answer.body.error.message).toBe(BLIND_PRICE_WORDS.en)
-  expect(answer.body.error.issues).toMatchObject([{ path: 'refusal/BLIND_PRICE', message: BLIND_PRICE_WORDS.en }, { path: at, message: BLIND_PRICE_WORDS.en }])
+  expect(answer.body.error.issues).toEqual(['refusal/BLIND_PRICE', at].map((path) => ({ path, ...inWords(BLIND_PRICE_WORDS.en, BLIND_PRICE_WORDS.it) })))
   expect(JSON.stringify(answer.body)).not.toMatch(/\d+[.,]\d{2}\b|€/)
 }
 
@@ -536,34 +537,32 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
   })
 
   it('M06 attach to a mail, an office note or a portal reply: "File not found." for a person without prices (nothing queued); a link of it is refused in words; the Owner’s go', async () => {
-    const NOT_FOUND = expect.objectContaining({ path: 'body/attachments/0', message: WORDS.fileNotFound })
+    // Every field that the answer carries, the Italian too: a wall looks at all of them.
+    const [NOT_FOUND] = issuesInBoth([{ path: 'body/attachments/0', message: WORDS.fileNotFound }])
     const outbound = async () => (await admin<{ n: number }>(w, 'SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "tenantId" = $1', [w.tenant.id]))[0]!.n
     for (const who of salesAndManager()) {
       const before = await outbound()
       const mail = await as(who, 'POST', `/threads/SalesOrder/${SO2()}/emails`, { to: [BRAND_ALPHA.contact.email], subject: 'Your order', body: 'Here is the paper you sent us.', attachments: [G.po] })
       if (mail.status !== 403) {
         expect(mail.status, `${who.key}: ${JSON.stringify(mail.body)}`).toBe(400)
-        expect(mail.body.error.issues, who.key).toContainEqual(expect.objectContaining(NOT_FOUND))
+        expect(mail.body.error.issues, who.key).toContainEqual(NOT_FOUND)
       }
       expect(JSON.stringify(mail.body)).not.toContain(MONEY.alphaPo)
       expect(await outbound(), who.key).toBe(before)
       const note = await as(who, 'POST', `/threads/SalesOrder/${SO2()}/notes`, { body: 'Forwarding the paper to the pattern room.', attachments: [G.po] })
       expect(note.status, `${who.key}: ${JSON.stringify(note.body)}`).toBe(400)
-      expect(note.body.error.issues, who.key).toMatchObject([NOT_FOUND])
+      expect(note.body.error.issues, who.key).toEqual([NOT_FOUND])
       // B-CP-022 (fix wave cp-fx8): the portal reply on ONE clock, as in production. This flow's commands run on the server clock, the
       // office sign-in, the portal and the invitations on the harness clock, which every two-factor act moves 30 s on (about 13 minutes
       // ahead by here): Brand Alpha's portal roles are dated by it, so at the server's instant nobody of Alpha held one yet and the
       // reply was refused NO_PORTAL before its attachment was read. Refused, the call writes nothing.
       const reply = await onOneClock(() => as(who, 'POST', `/threads/SalesOrder/${SO2()}/replies`, { body: 'Made-up: the paper you sent us.', attachments: [G.po] }))
       expect([400, 403], `${who.key}: ${JSON.stringify(reply.body)}`).toContain(reply.status)
-      if (reply.status === 400) expect(reply.body.error.issues, who.key).toContainEqual(expect.objectContaining(NOT_FOUND))
+      if (reply.status === 400) expect(reply.body.error.issues, who.key).toContainEqual(NOT_FOUND)
       // A link of it (both hold links.manage through "Links sender", a role without prices): refused in words, the file never named.
       const link = await as(who, 'POST', '/links/files', { purpose: 'DOCUMENT_VIEW', companyId: companyA(), partyId: P1(), email: BRAND_ALPHA.contact.email, send: false, fileIds: [G.po] })
       expect(link.status, `${who.key}: ${JSON.stringify(link.body)}`).toBe(409)
-      expect(link.body.error.issues, who.key).toMatchObject([
-        { path: 'refusal/PRICED_BY_LINK', message: PRICED_WORDS.byLink.en },
-        { path: 'body/fileIds/0', message: PRICED_WORDS.byLink.en },
-      ])
+      expect(link.body.error.issues, who.key).toEqual(['refusal/PRICED_BY_LINK', 'body/fileIds/0'].map((path) => ({ path, ...inWords(PRICED_WORDS.byLink.en, PRICED_WORDS.byLink.it) })))
       expect(JSON.stringify(link.body)).not.toContain(MONEY.alphaPo)
     }
     // The plain logo goes with a Sales worker's note; nothing links the priced PO yet.
@@ -766,11 +765,11 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
   it('M15 a priced file never reaches a floor: an upload ticked "shows prices" for a floor and a floor share of the priced PO are refused in words', async () => {
     const floorUpload = await as(P.owner, 'POST', '/files', { companyId: companyA(), kind: 'DOCUMENT', recordType: 'SalesOrder', recordId: SO2(), visibility: ['FLOOR'], floorSiteId: id('site:A1'), priced: true, originalName: 'MW priced for the floor.pdf', contentType: 'application/pdf', sizeBytes: 64, sha256: 'a'.repeat(64) })
     expect(floorUpload.status, JSON.stringify(floorUpload.body)).toBe(400)
-    expect(floorUpload.body.error.issues).toContainEqual(expect.objectContaining({ path: 'body/priced', message: PRICED_WORDS.floor.en }))
+    expect(floorUpload.body.error.issues).toContainEqual({ path: 'body/priced', ...inWords(PRICED_WORDS.floor.en, PRICED_WORDS.floor.it) })
     const current = (await admin<{ version: number }>(w, 'SELECT version FROM "StoredFile" WHERE id = $1', [G.po]))[0]!.version
     const share = await as(P.owner, 'PUT', `/files/${G.po}/visibility`, { visibility: ['FLOOR', 'PARTNER'], floorSiteId: id('site:A1'), partyId: P1(), version: current })
     expect(share.status, JSON.stringify(share.body)).toBe(400)
-    expect(share.body.error.issues).toContainEqual(expect.objectContaining({ path: 'body/visibility', message: PRICED_WORDS.floor.en }))
+    expect(share.body.error.issues).toContainEqual({ path: 'body/visibility', ...inWords(PRICED_WORDS.floor.en, PRICED_WORDS.floor.it) })
     expect((await admin<{ visibility: string[] }>(w, 'SELECT visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1', [G.po]))[0]!.visibility).not.toContain('FLOOR')
   })
 

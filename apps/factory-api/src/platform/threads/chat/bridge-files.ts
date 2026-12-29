@@ -120,7 +120,7 @@ async function bridgeFileOf(caller: CommandCaller, groupId: string, fileId: stri
   const bridge = await caller.withClient(async (client) => {
     const group = await officeGroupOf(client, actor, groupId)
     const found = await floorBridgeOf(client, group.id)
-    if (!found) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+    if (!found) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
     if (group.deleted) throw chatRefusal('GROUP_DELETED', OFFICE_DOOR)
     return { ...found, groupId: group.id }
   })

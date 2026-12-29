@@ -30,7 +30,7 @@ export async function catalogueTechPacks(app: FastifyInstance, request: FastifyR
   const reader = portalReader(app, request)
   const companyId = reader.session.company.id
   const partyId = reader.session.partyId
-  const notFound = () => new NotFoundError('Product not found.')
+  const notFound = () => new NotFoundError('Product not found.', 'Il prodotto non si trova.')
   if (!isUuid(styleId)) throw notFound()
   return reader.inTenant(async (client) => {
     const style = await client.style.findUnique({ where: { id: styleId }, select: { id: true, brandPartyId: true, companyId: true } })

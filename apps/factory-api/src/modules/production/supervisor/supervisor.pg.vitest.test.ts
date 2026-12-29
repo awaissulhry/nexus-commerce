@@ -258,8 +258,8 @@ describe('B-PR-42a the customer’s default supervisor and backup (PUT /producti
       { path, message: SUPERVISOR_REFUSAL_WORDS.NO_MEASUREMENTS.en },
       { path, message: ELIGIBILITY_WORDS.NO_THREAD.en },
     ]
-    expect(await issues(ids.a, { supervisorId: people.officeB, backupId: null, version })).toEqual(outside('body/supervisorId'))
-    expect(await issues(ids.a, { supervisorId: people.supervisorA, backupId: people.officeB, version })).toEqual(outside('body/backupId'))
+    expect(await issues(ids.a, { supervisorId: people.officeB, backupId: null, version })).toMatchObject(outside('body/supervisorId'))
+    expect(await issues(ids.a, { supervisorId: people.supervisorA, backupId: people.officeB, version })).toMatchObject(outside('body/backupId'))
     expect(await issues(ids.b, { supervisorId: people.plannerB, backupId: null, version: settingsB!.version })).toMatchObject([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NO_MEASUREMENTS.en }])
     expect(await issues(ids.a, { supervisorId: people.noThread, backupId: null, version })).toMatchObject([{ path: 'body/supervisorId', message: ELIGIBILITY_WORDS.NO_THREAD.en }])
     expect(await issues(ids.a, { supervisorId: people.inactive, backupId: null, version })).toMatchObject([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NOT_ACTIVE.en }])

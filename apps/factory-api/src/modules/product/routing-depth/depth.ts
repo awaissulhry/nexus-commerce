@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { RoutingDepthView, StepCheckpointBody, StepDepthView, StepSettingsBody, StepVariantsBody } from '@nexus/factory-domain/product/routing-depth/contracts'
@@ -118,7 +118,7 @@ export async function getRoutingDepth(caller: CommandCaller, styleId: string, re
 /** The step of the draft, read inside the command (after the revision's lock). */
 async function stepIn(tx: CommandTx, revisionId: string, stepId: string): Promise<DepthRow> {
   const step = isUuid(stepId) ? (await readDepthSteps(tx, revisionId)).find((row) => row.id === stepId) : undefined
-  if (!step) throw new NotFoundError('Routing step not found.')
+  if (!step) throw new NotFoundError('Routing step not found.', 'La fase del ciclo non si trova.')
   return step
 }
 
@@ -172,7 +172,7 @@ export async function setStepVariants(caller: CommandCaller, styleId: string, re
     const offered = (await offeredValuesOf(tx, styleId)).map((value) => value.id)
     const optionValueIds = [...offered, ...step.appliesToOptionValueIds.filter((id) => !offered.includes(id))]
     const plan = planVariants({ sizes: body.sizes, colourwayIds: body.colourwayIds, optionValueIds: body.optionValueIds }, { sizes: style.sizes, colourwayIds: colourways.map((row) => row.id), optionValueIds })
-    if (!plan.ok) throw new ValidationError('The cells the step is for are not valid.', plan.issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+    if (!plan.ok) throw new ValidationError('The cells the step is for are not valid.', plan.issues.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) })), 'Le celle per cui è questa fase così non vanno bene.')
     const before = variantsOfRow(step)
     if (sameVariants(before, plan.variants)) return
     await tx.routingOperation.update({
@@ -192,9 +192,9 @@ export async function setStepCheckpoint(caller: CommandCaller, styleId: string, 
     if (planId === step.inspectionPlanId) return
     if (planId !== null) {
       const plan = (await readPlans(tx, [planId])).get(planId)
-      if (!plan) throw new ValidationError('No such inspection plan.', [{ path: 'body/inspectionPlanId', message: 'No such inspection plan.' }])
+      if (!plan) throw new ValidationError('No such inspection plan.', [{ path: 'body/inspectionPlanId', ...inWords('No such inspection plan.', 'Questo piano di controllo non c’è.') }])
       const refusal = checkpointRefusal(plan, draft.style.companyId)
-      if (refusal) throw new ValidationError('This plan cannot be the step\'s checkpoint.', [{ path: 'body/inspectionPlanId', message: refusal }])
+      if (refusal) throw new ValidationError('This plan cannot be the step\'s checkpoint.', [{ path: 'body/inspectionPlanId', message: refusal }], 'Questo piano non può essere il controllo di questa fase.')
     }
     await tx.routingOperation.update({ where: { id: step.id }, data: { inspectionPlanId: planId, ...touched(tools) }, select: { id: true } })
     recorded(tools, draft, step, 'inspectionPlanId', step.inspectionPlanId, planId)
@@ -225,7 +225,7 @@ export async function plannedSettings(tx: CommandTx, inputs: NonNullable<StepSet
   const classes = await readMachineClasses(tx, inputs.map((input) => input.machineClassId ?? null))
   const kept = new Set(current.flatMap((setting) => (setting.machineClassId ? [setting.machineClassId] : [])))
   const plan = planSettings(inputs, classes, kept)
-  if (!plan.ok) throw new ValidationError('The machine settings are not valid.', plan.issues.map((issue): Issue => ({ path: `body/${issue.path}`, message: issue.message })))
+  if (!plan.ok) throw new ValidationError('The machine settings are not valid.', plan.issues.map((issue): Issue => ({ path: `body/${issue.path}`, ...saidOf(issue) })), 'Le impostazioni della macchina così non vanno bene.')
   return [...plan.settings]
 }
 

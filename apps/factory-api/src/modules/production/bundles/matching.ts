@@ -78,7 +78,7 @@ export async function checkSet(caller: CommandCaller, query: { readonly bundleId
     const rows = ids.every(isUuid) ? await db.bundle.findMany({ where: { id: { in: ids } }, select: BUNDLE_COLUMNS }) : []
     const headers = await Promise.all([...new Set(rows.map((row) => row.workOrderId))].map((id) => readHeader(db, id)))
     const reachable = rows.length === ids.length && headers.every((header) => header && mayBundle(context, PRODUCTION_BUNDLES, header))
-    if (!reachable) throw new NotFoundError('Not bundles of this site: scan the bundles’ tickets.', 'Non sono fasci di questo stabilimento: scansiona i cartellini dei fasci.')
+    if (!reachable) throw new NotFoundError('Not bundles of this site: scan the bundles’ tickets.')
     const bundles = await setBundlesOf(db, rows)
     const refusal = pairRefusal(bundles)
     const shades = [...new Set(bundles.flatMap((bundle) => bundle.shades))].sort()

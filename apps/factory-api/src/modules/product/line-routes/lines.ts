@@ -1,6 +1,6 @@
 import { STANDING_PRINT } from '../../production/print-start/store'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
@@ -41,7 +41,7 @@ import { exceptionStepsOf, LINE_ROUTE_COLUMNS, lineRouteFacts, type LineRouteRow
  */
 
 function refused(code: LineRouteRefusal, kind: 'conflict' | 'forbidden' | 'validation_failed'): DomainError {
-  const message = LINE_ROUTE_REFUSALS[code].en
+  const message = said(LINE_ROUTE_REFUSALS[code].en, LINE_ROUTE_REFUSALS[code].it)
   return new DomainError(kind, message, [{ path: `refusal/${code}`, message }])
 }
 
@@ -116,7 +116,7 @@ export async function readLineRoutes(caller: CommandCaller, orderId: string): Pr
 async function lineFor(tools: CommandTools, order: OrderScope & { id: string }, lineId: string, version: number | undefined, override: OverrideInput | null | undefined): Promise<{ line: { id: string; styleId: string; styleRevisionId: string | null }; row: LineRouteRow | null }> {
   const { tx } = tools
   const line = isUuid(lineId) ? await tx.salesOrderLine.findUnique({ where: { id: lineId }, select: { id: true, orderId: true, kind: true, styleId: true, styleRevisionId: true } }) : null
-  if (!line || line.orderId !== order.id || line.kind === 'FEE') throw new NotFoundError('Order line not found.')
+  if (!line || line.orderId !== order.id || line.kind === 'FEE') throw new NotFoundError('Order line not found.', 'La riga dell’ordine non si trova.')
   // The order's prints, then the row: a print and a route change wait for each other on the order.
   await tx.$queryRaw`SELECT "id" FROM "SalesOrder" WHERE "id" = ${order.id}::uuid FOR UPDATE`
   if (await printedFirst(tx, order.id)) await passChecks(tools, [{ code: ROUTE_AFTER_PRINT, words: ROUTE_AFTER_PRINT_WORDS.en, said: ROUTE_AFTER_PRINT_WORDS, overridable: true }], override)
@@ -147,7 +147,7 @@ const officeActor = (tools: CommandTools): string | null => (tools.context.audie
 
 /** owr-s4-ec (BLOCKS E23): a change after the print is passed by a person who prints and starts the work (production.print.start). */
 function assertMayChangeAfterPrint(context: OfficeContext, order: OrderScope, override: OverrideInput | null | undefined): void {
-  if (override?.codes.includes(ROUTE_AFTER_PRINT) && !mayOn(context, PRODUCTION_PRINT_START, order)) throw new ForbiddenError('Changing a route after the print needs the right to print and start the work.')
+  if (override?.codes.includes(ROUTE_AFTER_PRINT) && !mayOn(context, PRODUCTION_PRINT_START, order)) throw new ForbiddenError('Changing a route after the print needs the right to print and start the work.', 'Per cambiare un percorso dopo la stampa ti serve il permesso di stampare e avviare il lavoro.')
 }
 
 /** order.line.routePicked: sales picks a model route for the line (null: back to the normal route). */

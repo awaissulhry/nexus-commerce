@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { StaleVersionError, type CommandTools } from '../../../core/command'
 import { lockOrder, ChangeRefusedError } from './store'
@@ -41,7 +41,7 @@ export async function linkDraftInCommand(tools: CommandTools, changeOrder: Draft
   const order = await lockOrder(tools.tx, changeOrder.id)
   if (order.version !== changeOrder.version) throw new StaleVersionError('ChangeOrder', order.id, order.version, changeOrder.version)
   if (order.status !== 'DRAFT' || order.toRevisionId !== null || order.styleId !== draft.styleId) {
-    throw new ChangeRefusedError({ code: 'ORDER_NOT_DRAFT', message: `Change order ${order.number} already proposes a version, or is no longer a draft: load it again.` })
+    throw new ChangeRefusedError({ code: 'ORDER_NOT_DRAFT', ...inWords(`Change order ${order.number} already proposes a version, or is no longer a draft: load it again.`, `L’ordine di modifica ${order.number} propone già una versione, o non è più una bozza: rileggilo.`) })
   }
   await tools.tx.changeOrder.update({ where: { id: order.id }, data: { toRevisionId: draft.revisionId, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
   tools.audit({ action: 'product.changes.startDraft', recordType: 'ChangeOrder', recordId: order.id, companyId: order.companyId, before: { toRevisionId: null }, after: { toRevisionId: draft.revisionId, revision: draft.revision } })
@@ -61,7 +61,7 @@ export async function changeOrderAtReleaseInCommand(tools: CommandTools, revisio
   const live = await tools.tx.changeOrder.findFirst({ where: { toRevisionId: revision.revisionId, status: { in: ['DRAFT', 'SUBMITTED', 'APPROVED'] } }, select: { id: true } })
   if (!live) return null
   const order = await lockOrder(tools.tx, live.id)
-  if (tools.context.audience !== 'office') throw new ForbiddenError(`Change order ${order.number} is released by a person.`)
+  if (tools.context.audience !== 'office') throw new ForbiddenError(`Change order ${order.number} is released by a person.`, `L’ordine di modifica ${order.number} lo rilascia una persona.`)
   // B-SA-049 (review F-5): releasing places the holds its HOLD and REWORK lines ask for — refused, before anything changes, unless
   // the releaser may hold each of those work orders (workorders.hold over its company, site and customer).
   const actor = actorOf(tools.context as OfficeContext)

@@ -1,4 +1,4 @@
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { refuseWhatStands, StandsOnItError } from '@nexus/factory-domain/core/take-back'
 import { confirmBackHeld, confirmBackStops, CONFIRM_BACK_ACTION, printGoesToo, TAKE_BACK_CONFIRM, type ConfirmBackFacts } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { TAKE_BACK_PRINT } from '@nexus/factory-domain/production/print-start/take-back'
@@ -96,7 +96,7 @@ async function takeConfirmBackInCommand(tools: CommandTools, context: OfficeCont
   refuseWhatStands(confirmBackStops(facts))
   const told = await toldOfConfirm(tx, order.id)
   const reason = body.reason?.trim() || null
-  if ((told.portal || told.mailedTo.length > 0) && reason === null) throw new ValidationError(REASON_WORDS.en, [{ path: 'body/reason', message: REASON_WORDS.en }])
+  if ((told.portal || told.mailedTo.length > 0) && reason === null) throw new ValidationError(REASON_WORDS.en, [{ path: 'body/reason', ...inWords(REASON_WORDS.en, REASON_WORDS.it) }], REASON_WORDS.it)
 
   const printTakenBack = printGoesToo(facts)
   if (printTakenBack) await takePrintBackInCommand(tools, context, order.id, { reason, withConfirm: true })

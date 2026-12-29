@@ -1,3 +1,4 @@
+import { said, saidOf, inWords } from '../../core/errors'
 import { cell, foldWord, type CellValue } from '../../imports/cells'
 import { namesOf } from '../../imports/headers'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
@@ -245,36 +246,36 @@ export function gtinOf(values: RowValues): string | undefined {
 export function commerceRowProblems(values: RowValues): RowIssue[] {
   const issues: RowIssue[] = []
   const sku = textOf(values.sku)
-  if (sku !== null && !SKU.test(sku)) issues.push({ column: 'sku', message: 'A SKU is 1 to 64 capital letters or digits, with . _ - inside.' })
+  if (sku !== null && !SKU.test(sku)) issues.push({ column: 'sku', ...inWords('A SKU is 1 to 64 capital letters or digits, with . _ - inside.', 'Uno SKU ha da 1 a 64 lettere maiuscole o cifre, con . _ - in mezzo.') })
   const colour = textOf(values.colour)
   const size = textOf(values.size)
-  if (colour === null && size !== null) issues.push({ column: 'colour', message: "Give the SKU's colour (a family in one colour: the same colour on every row)." })
-  if (size === null && colour !== null) issues.push({ column: 'size', message: "Give the SKU's size." })
+  if (colour === null && size !== null) issues.push({ column: 'colour', ...inWords("Give the SKU's colour (a family in one colour: the same colour on every row).", 'Scrivi il colore dello SKU (una famiglia di un solo colore: lo stesso colore in ogni riga).') })
+  if (size === null && colour !== null) issues.push({ column: 'size', ...inWords("Give the SKU's size.", 'Scrivi la taglia dello SKU.') })
   if (size !== null && size !== ONE_SIZE && sizeCodeOf(size) === null)
-    issues.push({ column: 'size', message: saysToMeasure(size) ? `“${sizeShown(size)}” means made to measure, and that is no size: take this row out of the file.` : `“${sizeShown(size)}” is no size: write the size alone, ${SIZE_WORDS_MAX} letters at most.` })
+    issues.push({ column: 'size', ...inWords(saysToMeasure(size) ? `“${sizeShown(size)}” means made to measure, and that is no size: take this row out of the file.` : `“${sizeShown(size)}” is no size: write the size alone, ${SIZE_WORDS_MAX} letters at most.`, saysToMeasure(size) ? `«${sizeShown(size)}» vuol dire su misura, e non è una taglia: togli questa riga dal file.` : `«${sizeShown(size)}» non è una taglia: scrivi solo la taglia, al massimo ${SIZE_WORDS_MAX} lettere.`) })
   if (isFamilyRow(values)) {
     const family = textOf(values.family)
-    if (family !== null && family !== sku) issues.push({ column: 'size', message: "A row with a Parent SKU is a SKU of that family: give its colour and size (the family's own row has no Parent SKU)." })
-    if (textOf(values.gtin) !== null) issues.push({ column: 'gtin', message: "The family's own row has no barcode: barcodes belong to its SKUs." })
+    if (family !== null && family !== sku) issues.push({ column: 'size', ...inWords("A row with a Parent SKU is a SKU of that family: give its colour and size (the family's own row has no Parent SKU).", 'Una riga con un Parent SKU è uno SKU di quella famiglia: scrivi il suo colore e la sua taglia (la riga della famiglia non ha Parent SKU).') })
+    if (textOf(values.gtin) !== null) issues.push({ column: 'gtin', ...inWords("The family's own row has no barcode: barcodes belong to its SKUs.", 'La riga della famiglia non ha un codice a barre: i codici a barre sono dei suoi SKU.') })
   } else if (familyKeyOf(values) === null) {
-    issues.push({ column: 'family', message: 'Name the family of the SKU (Parent SKU) or its Style code.' })
+    issues.push({ column: 'family', ...inWords('Name the family of the SKU (Parent SKU) or its Style code.', 'Scrivi la famiglia dello SKU (Parent SKU) o il codice del suo modello.') })
   }
   const styleCode = styleCodeOf(values)
   if (styleCode !== null && !STYLE_CODE.test(styleCode)) {
-    issues.push({ column: textOf(values.style) !== null ? 'style' : 'family', message: `${styleCode} is no style code (${STYLE_CODE_RULE}): give a Style code.` })
+    issues.push({ column: textOf(values.style) !== null ? 'style' : 'family', ...inWords(`${styleCode} is no style code (${STYLE_CODE_RULE}): give a Style code.`, `${styleCode} non è un codice di modello (${STYLE_CODE_RULE}): scrivi un codice di modello.`) })
   }
   if (!isFamilyRow(values) && colour !== null && colourwayCodeOf(values) === null) {
-    issues.push({ column: 'colourCode', message: `No colourway code can be made from this colour's name: give a Colour code (${COLOURWAY_CODE_RULE}).` })
+    issues.push({ column: 'colourCode', ...inWords(`No colourway code can be made from this colour's name: give a Colour code (${COLOURWAY_CODE_RULE}).`, `Dal nome di questo colore non si può fare un codice: scrivi un codice del colore (${COLOURWAY_CODE_RULE}).`) })
   }
   const colourCode = textOf(values.colourCode)
-  if (colourCode !== null && !COLOURWAY_CODE.test(colourCode)) issues.push({ column: 'colourCode', message: `Expected ${COLOURWAY_CODE_RULE}.` })
+  if (colourCode !== null && !COLOURWAY_CODE.test(colourCode)) issues.push({ column: 'colourCode', ...inWords(`Expected ${COLOURWAY_CODE_RULE}.`, `Il codice del colore: ${COLOURWAY_CODE_RULE}.`) })
   const gtin = textOf(values.gtin)
   if (gtin !== null) {
     const parsed = parseGtin(gtin)
-    if (!parsed.ok) issues.push({ column: 'gtin', message: parsed.message })
+    if (!parsed.ok) issues.push({ column: 'gtin', ...saidOf(parsed) })
   }
   const type = textOf(values.productType)
-  if (type !== null && productTypeOf(type) === null) issues.push({ column: 'productType', message: `Expected a jacket, trousers, a suit, gloves, a vest or other (${PRODUCT_TYPES.join(', ')}).` })
+  if (type !== null && productTypeOf(type) === null) issues.push({ column: 'productType', ...inWords(`Expected a jacket, trousers, a suit, gloves, a vest or other (${PRODUCT_TYPES.join(', ')}).`, `Qui va una giacca, dei pantaloni, una tuta, dei guanti, un gilet o altro (${PRODUCT_TYPES.join(', ')}).`) })
   return issues
 }
 
@@ -306,7 +307,7 @@ const knownOf = (existing: ExistingRecord): KnownSku | KnownStyle | null => {
 
 /** The words for a SKU the factory has on another style, colour or size (the plan's and the check's). */
 export function skuElsewhere(sku: string, known: KnownSku): string {
-  return `SKU ${sku} is on style ${known.style} (colourway ${known.colourCode}, size ${sizeShown(known.size)}) already: a SKU names one garment only. Leave the row out, or change the SKU.`
+  return said(`SKU ${sku} is on style ${known.style} (colourway ${known.colourCode}, size ${sizeShown(known.size)}) already: a SKU names one garment only. Leave the row out, or change the SKU.`, `Lo SKU ${sku} è già del modello ${known.style} (colore ${known.colourCode}, taglia ${sizeShown(known.size)}): uno SKU è di un solo capo. Togli la riga, o cambia lo SKU.`)
 }
 
 /** A row as planned: the codes it makes (style, colourway, the stored GTIN) beside the cells it gives. */
@@ -332,12 +333,12 @@ export function planCommerceRow(values: RowValues, existing: ExistingRecord | nu
   if (existing === null) return { action: 'CREATE', after: derived(values) }
   const known = knownOf(existing)
   const sku = String(values.sku)
-  if (known === null) return { action: 'ERROR', errors: [{ column: 'sku', message: `${sku} is in the factory already.` }] }
+  if (known === null) return { action: 'ERROR', errors: [{ column: 'sku', ...inWords(`${sku} is in the factory already.`, `${sku} è già in fabbrica.`) }] }
   if (isFamilyRow(values)) {
     if (known.kind === 'style') return { action: 'UNCHANGED' }
-    return { action: 'ERROR', errors: [{ column: 'sku', message: `${sku} is a SKU of style ${known.style} already, not a family: give the family's rows its own code.` }] }
+    return { action: 'ERROR', errors: [{ column: 'sku', ...inWords(`${sku} is a SKU of style ${known.style} already, not a family: give the family's rows its own code.`, `${sku} è già uno SKU del modello ${known.style}, non una famiglia: da’ alle righe della famiglia un codice loro.`) }] }
   }
-  if (known.kind === 'style') return { action: 'ERROR', errors: [{ column: 'sku', message: `${sku} is the code of style ${known.style}, not of a SKU: change the SKU.` }] }
+  if (known.kind === 'style') return { action: 'ERROR', errors: [{ column: 'sku', ...inWords(`${sku} is the code of style ${known.style}, not of a SKU: change the SKU.`, `${sku} è il codice del modello ${known.style}, non di uno SKU: cambia lo SKU.`) }] }
   const same = known.style === styleCodeOf(values) && known.colourCode === colourwayCodeOf(values) && isSize(known.size, String(values.size))
   return same ? { action: 'UNCHANGED' } : { action: 'ERROR', errors: [{ column: 'sku', message: skuElsewhere(sku, known) }] }
 }
@@ -467,7 +468,7 @@ const list = (values: readonly string[], max = 5): string => values.slice(0, max
 /** The one value the family's rows give for a column (blank rows aside), or a problem when they give several. */
 function agreed(rows: readonly CommerceRow[], column: string, label: string): { value: string | null; problem?: string } {
   const given = [...new Set(rows.map((row) => textOf(row.values[column])).filter((value): value is string => value !== null))]
-  if (given.length > 1) return { value: null, problem: `The family's rows give different ${label}s (${list(given, 3)}): give one.` }
+  if (given.length > 1) return { value: null, problem: said(`The family's rows give different ${label}s (${list(given, 3)}): give one.`, `Le righe della famiglia non dicono la stessa cosa (${list(given, 3)}): scrivine una sola.`) }
   return { value: given[0] ?? null }
 }
 
@@ -508,9 +509,9 @@ export function scaleFor(
   const usable = scales.filter((scale) => scale.status === 'ACTIVE' && fits(scale.companyId, companyId))
   if (named !== null) {
     const found = scales.find((scale) => scale.code === sizeKey(named)) ?? scales.find((scale) => foldWord(scale.name) === foldWord(named))
-    if (!found) return { problem: { column: 'sizeScale', message: `No size scale ${named}.` } }
-    if (found.status !== 'ACTIVE') return { problem: { column: 'sizeScale', message: `Size scale ${found.code} is archived.` } }
-    if (!fits(found.companyId, companyId)) return { problem: { column: 'sizeScale', message: `Size scale ${found.code} belongs to another company than the import's.` } }
+    if (!found) return { problem: { column: 'sizeScale', ...inWords(`No size scale ${named}.`, `La scala taglie ${named} non c’è.`) } }
+    if (found.status !== 'ACTIVE') return { problem: { column: 'sizeScale', ...inWords(`Size scale ${found.code} is archived.`, `La scala taglie ${found.code} è archiviata.`) } }
+    if (!fits(found.companyId, companyId)) return { problem: { column: 'sizeScale', ...inWords(`Size scale ${found.code} belongs to another company than the import's.`, `La scala taglie ${found.code} è di un’altra società.`) } }
     // Each SKU's size is checked on its own row (a size the named scale lacks stops the family from that row).
     return { scale: found }
   }
@@ -518,7 +519,7 @@ export function scaleFor(
   const holding = usable.filter(holds)
   // One size is no body.
   if (sizes.length === 1 && sizes[0] === ONE_SIZE) return { scale: [...holding].sort((a, b) => a.sizes.length - b.sizes.length || a.code.localeCompare(b.code))[0] ?? ONE_SIZE_TO_MAKE }
-  const noList: RowIssue = { column: 'size', message: `These sizes make no list (${list(sizes, 8)}): a list has ${MAX_SCALE_SIZES} sizes at most. Make it under Products › Product set-up › New list…, and name it in the column Size scale.` }
+  const noList: RowIssue = { column: 'size', ...inWords(`These sizes make no list (${list(sizes, 8)}): a list has ${MAX_SCALE_SIZES} sizes at most. Make it under Products › Product set-up › New list…, and name it in the column Size scale.`, `Con queste taglie non si fa una lista (${list(sizes, 8)}): una lista ha al massimo ${MAX_SCALE_SIZES} taglie. Falla in Prodotti › Impostazione prodotti › Nuova lista…, e scrivila nella colonna Size scale.`) }
   if (settled) {
     const chosen = made && listToMake(made, scales)
     return chosen && holds(chosen) ? { scale: chosen } : { problem: noList }
@@ -534,7 +535,7 @@ export function scaleFor(
     if (same.length === 0) break
   }
   if (right.length === 1) return { scale: right[0]! }
-  if (right.length > 1 && made === null) return { problem: { column: 'sizeScale', message: `Several lists hold these sizes (${list(right.map((scale) => scale.name), 4)}): name one in the column Size scale.` } }
+  if (right.length > 1 && made === null) return { problem: { column: 'sizeScale', ...inWords(`Several lists hold these sizes (${list(right.map((scale) => scale.name), 4)}): name one in the column Size scale.`, `Più liste hanno queste taglie (${list(right.map((scale) => scale.name), 4)}): scrivine una nella colonna Size scale.`) } }
   const scale = listToMake({ name: nameOf(proposed.name, at), sizes: proposed.sizes }, scales)
   return holds(scale) ? { scale } : { problem: noList }
 }
@@ -556,8 +557,8 @@ function brandFor(text: string, brands: readonly BrandFact[]): { id: string } | 
   const byCode = brands.filter((brand) => brand.code === sizeKey(text))
   const found = byCode.length > 0 ? byCode : brands.filter((brand) => brand.names.some((name) => foldWord(name) === foldWord(text)))
   if (found.length === 1) return { id: found[0]!.id }
-  if (found.length === 0) return { problem: { column: 'brand', message: `No brand ${text} for the import's company (a party with the brand role, not blocked): add it in Parties, or leave the cell blank for our own collection.` } }
-  return { problem: { column: 'brand', message: `Several brands are called ${text}: give the party's code.` } }
+  if (found.length === 0) return { problem: { column: 'brand', ...inWords(`No brand ${text} for the import's company (a party with the brand role, not blocked): add it in Parties, or leave the cell blank for our own collection.`, `Per questa società non c’è il marchio ${text} (con il ruolo di marchio, non bloccato): aggiungilo ai clienti, o lascia vuota la cella per la nostra collezione.`) } }
+  return { problem: { column: 'brand', ...inWords(`Several brands are called ${text}: give the party's code.`, `Più marchi si chiamano ${text}: scrivi il codice.`) } }
 }
 
 function libraryColour(name: string, code: string, colours: readonly ColourFact[]): string | null {
@@ -588,10 +589,10 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
     if (gtin === undefined) return
     const sku = String(row.values.sku)
     const first = gtinRows.get(gtin)
-    if (first !== undefined) issues[index]!.push({ column: 'gtin', message: `The same barcode as row ${rows[first]!.rowNumber}: a GTIN names one SKU.` })
+    if (first !== undefined) issues[index]!.push({ column: 'gtin', ...inWords(`The same barcode as row ${rows[first]!.rowNumber}: a GTIN names one SKU.`, `Lo stesso codice a barre della riga ${rows[first]!.rowNumber}: un codice a barre è di un solo SKU.`) })
     else gtinRows.set(gtin, index)
     const holder = facts.gtins.get(gtin)
-    if (holder !== undefined && holder !== sku) issues[index]!.push({ column: 'gtin', message: `This barcode is on SKU ${holder} already: a GTIN names one SKU.` })
+    if (holder !== undefined && holder !== sku) issues[index]!.push({ column: 'gtin', ...inWords(`This barcode is on SKU ${holder} already: a GTIN names one SKU.`, `Questo codice a barre è già dello SKU ${holder}: un codice a barre è di un solo SKU.`) })
   })
 
   const passed: FamilyPlan[] = []
@@ -627,25 +628,25 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
     }
 
     if (codes.size > 1) {
-      stop({ column: 'style', message: `The rows of family ${family} make different style codes (${list([...codes], 3)}): give the same Style code on every row of the family, or none.` })
+      stop({ column: 'style', ...inWords(`The rows of family ${family} make different style codes (${list([...codes], 3)}): give the same Style code on every row of the family, or none.`, `Le righe della famiglia ${family} danno codici di modello diversi (${list([...codes], 3)}): scrivi lo stesso in ogni riga della famiglia, o nessuno.`) })
       continue
     }
     if (style) {
       // The style its code found takes new colours, sizes and SKUs only as a draft of the import's company, still open.
       const refusal =
         style.companyId !== facts.companyId
-          ? `Style ${style.code} is ${style.companyId === null ? "every company's" : "another company's"}: import its family with a job for ${style.companyId === null ? 'every company' : 'its company'}.`
+          ? said(`Style ${style.code} is ${style.companyId === null ? "every company's" : "another company's"}: import its family with a job for ${style.companyId === null ? 'every company' : 'its company'}.`, `Il modello ${style.code} è di ${style.companyId === null ? 'tutte le società' : 'un’altra società'}: importa la sua famiglia con un lavoro per ${style.companyId === null ? 'tutte' : 'quella'}.`)
           : style.status === 'ARCHIVED'
-            ? `Style ${style.code} is archived: reactivate it first, or give the family another Style code.`
+            ? said(`Style ${style.code} is archived: reactivate it first, or give the family another Style code.`, `Il modello ${style.code} è archiviato: prima riattivalo, o da’ alla famiglia un altro codice di modello.`)
             : style.released || style.status !== 'DRAFT' || !(OPEN_LIFECYCLES as readonly string[]).includes(style.lifecycle)
-              ? `Style ${style.code} is past development (${style.lifecycle.toLowerCase().replace(/_/g, ' ')}): add its new colours and sizes on the style itself.`
+              ? said(`Style ${style.code} is past development (${style.lifecycle.toLowerCase().replace(/_/g, ' ')}): add its new colours and sizes on the style itself.`, `Il modello ${style.code} non è più in sviluppo: aggiungi i colori e le taglie nuovi nella sua pagina.`)
               : null
       if (refusal) {
         stop({ column: 'style', message: refusal })
         continue
       }
     } else if (skuRows.length === 0 && clashes.length === 0) {
-      stop({ column: 'sku', message: `Family ${family} has no SKU row (with colour and size) in the sheet: a style needs its colours and sizes.` })
+      stop({ column: 'sku', ...inWords(`Family ${family} has no SKU row (with colour and size) in the sheet: a style needs its colours and sizes.`, `La famiglia ${family} non ha righe di SKU (con colore e taglia) nel foglio: un modello ha bisogno dei suoi colori e delle sue taglie.`) })
       continue
     }
 
@@ -661,7 +662,7 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
       else if (parent.problem) problems.push({ index: null, issue: { column: 'familyName', message: parent.problem } })
       else if (parent.value !== null) name = parent.value
       else if (names.value !== null && !names.problem) name = names.value
-      else problems.push({ index: null, issue: { column: 'name', message: `Name the style: give the family's own row (${family}, no colour and no size) with its name, or a Family name column.` } })
+      else problems.push({ index: null, issue: { column: 'name', ...inWords(`Name the style: give the family's own row (${family}, no colour and no size) with its name, or a Family name column.`, `Dai un nome al modello: aggiungi la riga della famiglia (${family}, senza colore e senza taglia) con il suo nome, o una colonna Family name.`) } })
     }
     const typeText = agreed(familyRows, 'productType', 'product type')
     const season = agreed(familyRows, 'season', 'season')
@@ -683,7 +684,7 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
     let scale: ScaleFact | null = null
     if (style) {
       scale = facts.scales.find((entry) => entry.id === style.sizeScaleId) ?? null
-      if (!scale) problems.push({ index: null, issue: { column: 'size', message: `The size scale of style ${style.code} cannot be read.` } })
+      if (!scale) problems.push({ index: null, issue: { column: 'size', ...inWords(`The size scale of style ${style.code} cannot be read.`, `La scala taglie del modello ${style.code} non si legge.`) } })
     } else if (!scaleText.problem) {
       const chosen = scaleFor(scaleText.value, [...new Set(skuRows.map((index) => sizeKey(String(valuesOf(index).size))))], facts.scales, facts.companyId, {
         made: listText.value === null ? null : listFromWords(listText.value),
@@ -704,14 +705,14 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
         const values = valuesOf(index)
         const size = sizeInScale(scale, String(values.size))
         if (size === null) {
-          problems.push({ index, issue: { column: 'size', message: `Size scale ${scale.code} has no active size ${String(values.size)}: add it under Products › Product set-up, or name another list.` } })
+          problems.push({ index, issue: { column: 'size', ...inWords(`Size scale ${scale.code} has no active size ${String(values.size)}: add it under Products › Product set-up, or name another list.`, `La scala taglie ${scale.code} non ha la taglia attiva ${String(values.size)}: aggiungila in Prodotti › Impostazione prodotti, o scrivi un’altra lista.`) } })
           continue
         }
         const colourCode = colourwayCodeOf(values)!
         const colourName = textOf(values.colour)!
         const named = colourways.get(colourCode)?.name ?? own.get(colourCode)
         if (named !== undefined && foldWord(named) !== foldWord(colourName) && textOf(values.colourCode) === null) {
-          problems.push({ index, issue: { column: 'colour', message: `Colours ${named} and ${colourName} both make colourway ${colourCode}: give a Colour code.` } })
+          problems.push({ index, issue: { column: 'colour', ...inWords(`Colours ${named} and ${colourName} both make colourway ${colourCode}: give a Colour code.`, `I colori ${named} e ${colourName} danno lo stesso codice ${colourCode}: scrivi un codice del colore.`) } })
           continue
         }
         if (!own.has(colourCode) && !colourways.has(colourCode)) colourways.set(colourCode, { code: colourCode, name: colourName, colourId: libraryColour(colourName, colourCode, facts.colours) })
@@ -720,8 +721,8 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
         if (before !== undefined) {
           const message =
             before === -1
-              ? `Style ${styleCode} has SKU ${style!.cells.get(cell)} for colourway ${colourCode} in size ${sizeShown(size)} already.`
-              : `Colourway ${colourCode} in size ${sizeShown(size)} is the SKU of row ${rows[before]!.rowNumber} already.`
+              ? said(`Style ${styleCode} has SKU ${style!.cells.get(cell)} for colourway ${colourCode} in size ${sizeShown(size)} already.`, `Il modello ${styleCode} ha già lo SKU ${style!.cells.get(cell)} per il colore ${colourCode} nella taglia ${sizeShown(size)}.`)
+              : said(`Colourway ${colourCode} in size ${sizeShown(size)} is the SKU of row ${rows[before]!.rowNumber} already.`, `Il colore ${colourCode} nella taglia ${sizeShown(size)} è già lo SKU della riga ${rows[before]!.rowNumber}.`)
           problems.push({ index, issue: { column: 'size', message } })
           continue
         }
@@ -729,7 +730,7 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
         planned.push({ rowNumber: rows[index]!.rowNumber, sku: String(values.sku), colourCode, size, gtin: gtinOf(values) ?? null })
       }
     }
-    if (own.size + colourways.size > 100) problems.push({ index: null, issue: { column: 'colour', message: 'A style has at most 100 colourways.' } })
+    if (own.size + colourways.size > 100) problems.push({ index: null, issue: { column: 'colour', ...inWords('A style has at most 100 colourways.', 'Un modello ha al massimo 100 colori.') } })
 
     for (const problem of problems) {
       if (problem.index === null) stop(problem.issue)
@@ -741,7 +742,7 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
       const general = problems.some((problem) => problem.index === null)
       const named = general ? [] : stopped.map((index) => String(rows[index]!.rowNumber))
       if (named.length > 0) {
-        const words = `Family ${family} is started whole or not at all: row ${list(named)} has a problem.`
+        const words = said(`Family ${family} is started whole or not at all: row ${list(named)} has a problem.`, `La famiglia ${family} si comincia tutta o niente: la riga ${list(named)} ha un problema.`)
         for (const index of fresh) if (issues[index]!.length === 0) issues[index]!.push({ column: 'family', message: words })
       }
       continue

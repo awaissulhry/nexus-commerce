@@ -25,8 +25,8 @@ import { readScaleSizes, readSteps, RULE_COLUMNS, type RuleRowData } from './sto
 async function ruleFor(client: CommandTx | Parameters<Parameters<CommandCaller['withClient']>[0]>[0], caller: CommandCaller, ruleId: string, scaleId: string): Promise<RuleRowData> {
   const rule = isUuid(ruleId) ? await client.gradeRule.findUnique({ where: { id: ruleId }, select: RULE_COLUMNS }) : null
   if (!rule || !can(actorOf(contextOf(caller)), PRODUCT_STYLES_VIEW, { companyId: rule.companyId })) throw new NotFoundError('Grade rule not found.')
-  if (rule.sizeScaleId !== scaleId) throw new ConflictError(`Grade rule ${rule.code} is of another size scale than the style's: it does not grade this spec.`)
-  if (rule.status !== 'ACTIVE') throw new InvalidStateError(`Grade rule ${rule.code} is archived: restore it to grade with it.`)
+  if (rule.sizeScaleId !== scaleId) throw new ConflictError(`Grade rule ${rule.code} is of another size scale than the style's: it does not grade this spec.`, `La regola ${rule.code} è di un’altra scala taglie: per questo modello non vale.`)
+  if (rule.status !== 'ACTIVE') throw new InvalidStateError(`Grade rule ${rule.code} is archived: restore it to grade with it.`, `La regola ${rule.code} è archiviata: ripristinala per usarla.`)
   return rule
 }
 
@@ -70,7 +70,7 @@ export async function previewGrade(caller: CommandCaller, styleId: string, revis
   const { style } = await readRevisionFor(caller, styleId, revisionId)
   return caller.withClient(async (client) => {
     const spec = await readLiveSpec(client, revisionId)
-    if (!spec) throw new NotFoundError('This version has no measurement spec: start one first.')
+    if (!spec) throw new NotFoundError('This version has no measurement spec: start one first.', 'Questa versione non ha una scheda misure: prima iniziane una.')
     const rule = await ruleFor(client, caller, body.ruleId, style.sizeScaleId)
     const { plan, codeOf } = await planWith(client, rule, spec, style.sizes, body.keepOverrides)
     return previewOf(rule, spec.baseSize, body.keepOverrides, plan, codeOf)
@@ -102,7 +102,7 @@ export async function applyGrade(caller: CommandCaller, styleId: string, revisio
     tools.emit({ type: 'style.measurement_spec_changed', subject: styleId, companyId: lockedStyle.companyId, payload: { styleId, code: lockedStyle.code, revisionId, revision: revision.revision, specId: locked.spec.id, change: 'GRADED' } })
     return { spec: await specViewInTx(tx, styleId, revisionId), applied: previewOf(rule, locked.spec.baseSize, body.keepOverrides, plan, codeOf) }
   }).catch((error: unknown) => {
-    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Another change wrote the same cell at the same time: load the spec again.')
+    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Another change wrote the same cell at the same time: load the spec again.', 'Un’altra modifica ha scritto la stessa cella nello stesso momento: rileggi la scheda.')
     throw error
   })
   return result

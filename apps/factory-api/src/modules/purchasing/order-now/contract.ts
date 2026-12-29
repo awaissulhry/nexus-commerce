@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, overrideField, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { MAX_LINES, PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
@@ -72,7 +72,7 @@ export const orderWindowContract = defineContract({
         }),
       ),
       /** What cannot be ordered here now, and why (it left the list, its supplier is held). */
-      held: z.array(output({ requestId: z.string(), message: z.string() })),
+      held: z.array(output({ requestId: z.string(), message: z.string(), words: bothWords().optional() })),
     }),
   },
 })

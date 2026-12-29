@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { isBusinessDate } from '../../core/time'
 import { QUANTITY_SCALE } from '../../product/units/units'
 import { Dec, parseDecimal, type Decimal } from '../../tax/decimal'
@@ -62,31 +62,31 @@ function quantityOf(value: string): Decimal | null {
 /** What is wrong with a schedule for a line, today; none: it can be written. */
 export function scheduleProblems(line: ScheduledLine, deliveries: readonly DeliveryInput[], today: string): Issue[] {
   const problems: Issue[] = []
-  if (deliveries.length < 2) problems.push({ path: 'body/deliveries', message: 'A schedule splits the line into two deliveries or more; one delivery is the line itself (clear the schedule).' })
-  if (deliveries.length > MAX_DELIVERIES) problems.push({ path: 'body/deliveries', message: `A line is split into at most ${MAX_DELIVERIES} deliveries.` })
+  if (deliveries.length < 2) problems.push({ path: 'body/deliveries', ...inWords('A schedule splits the line into two deliveries or more; one delivery is the line itself (clear the schedule).', 'Una riga si divide in due consegne o più; con una sola consegna togli la divisione.') })
+  if (deliveries.length > MAX_DELIVERIES) problems.push({ path: 'body/deliveries', ...inWords(`A line is split into at most ${MAX_DELIVERIES} deliveries.`, `Una riga si divide in al massimo ${MAX_DELIVERIES} consegne.`) })
   let total = new Dec(0)
   const days = new Set<string>()
   deliveries.forEach((delivery, index) => {
     const path = `body/deliveries/${index}`
     const quantity = quantityOf(delivery.quantity)
-    if (quantity === null) problems.push({ path: `${path}/quantity`, message: 'A quantity above 0, with at most four decimals.' })
+    if (quantity === null) problems.push({ path: `${path}/quantity`, ...inWords('A quantity above 0, with at most four decimals.', 'Una quantità sopra 0, con al massimo quattro decimali.') })
     else total = total.plus(quantity)
-    if (!isBusinessDate(delivery.needDate)) problems.push({ path: `${path}/needDate`, message: 'A day (YYYY-MM-DD).' })
+    if (!isBusinessDate(delivery.needDate)) problems.push({ path: `${path}/needDate`, ...inWords('A day (YYYY-MM-DD).', 'Qui va un giorno.') })
     else {
-      if (delivery.needDate < today) problems.push({ path: `${path}/needDate`, message: `${delivery.needDate} is past: a delivery is asked for today or later.` })
-      if (days.has(delivery.needDate)) problems.push({ path: `${path}/needDate`, message: `Two deliveries on ${delivery.needDate}: make them one.` })
+      if (delivery.needDate < today) problems.push({ path: `${path}/needDate`, ...inWords(`${delivery.needDate} is past: a delivery is asked for today or later.`, `Il ${delivery.needDate.split('-').reverse().join('/')} è passato: una consegna si chiede per oggi o un giorno dopo.`) })
+      if (days.has(delivery.needDate)) problems.push({ path: `${path}/needDate`, ...inWords(`Two deliveries on ${delivery.needDate}: make them one.`, `Due consegne il ${delivery.needDate.split('-').reverse().join('/')}: fanne una sola.`) })
       days.add(delivery.needDate)
     }
     const note = noteOf(delivery.note)
-    if (note !== null && note.length > MAX_DELIVERY_NOTE) problems.push({ path: `${path}/note`, message: `At most ${MAX_DELIVERY_NOTE} characters.` })
+    if (note !== null && note.length > MAX_DELIVERY_NOTE) problems.push({ path: `${path}/note`, ...inWords(`At most ${MAX_DELIVERY_NOTE} characters.`, `Al massimo ${MAX_DELIVERY_NOTE} caratteri.`) })
   })
   if (problems.length === 0 && !total.equals(new Dec(line.quantity))) {
-    problems.push({ path: 'body/deliveries', message: `The deliveries add up to ${plain(fixed(total))}; line ${line.seq} is ${plain(line.quantity)}. Together they are the line's quantity.` })
+    problems.push({ path: 'body/deliveries', ...inWords(`The deliveries add up to ${plain(fixed(total))}; line ${line.seq} is ${plain(line.quantity)}. Together they are the line's quantity.`, `Le consegne insieme fanno ${plain(fixed(total))}, la riga ${line.seq} è ${plain(line.quantity)}: devono essere uguali.`) })
   }
   if (problems.length === 0) {
     const planned = planSchedule(line, deliveries)
     const tiny = planned.find((delivery) => !new Dec(delivery.baseQuantity).greaterThan(0))
-    if (tiny) problems.push({ path: 'body/deliveries', message: `Delivery ${tiny.seq} is too small to count in the material's base unit: make it larger.` })
+    if (tiny) problems.push({ path: 'body/deliveries', ...inWords(`Delivery ${tiny.seq} is too small to count in the material's base unit: make it larger.`, `La consegna ${tiny.seq} è troppo piccola per contarla nell’unità di base del materiale: falla più grande.`) })
   }
   return problems
 }
@@ -127,10 +127,10 @@ export function scheduleChecks(lines: readonly LineSchedule[], today: string): D
     const base = line.deliveries.reduce((sum, delivery) => sum.plus(delivery.baseQuantity), new Dec(0))
     const first = line.deliveries.map((delivery) => delivery.needDate).sort()[0]!
     if (!quantity.equals(new Dec(line.quantity)) || !base.equals(new Dec(line.baseQuantity)) || first !== line.needDate) {
-      checks.push({ code: 'SCHEDULE_NOT_THE_LINE', severity: 'BLOCKS', path, message: `The deliveries of line ${line.seq} (${line.itemCode}) are not the line any more (${plain(fixed(quantity))} of ${plain(line.quantity)}, the first on ${first}, the line on ${line.needDate}): write its schedule again.` })
+      checks.push({ code: 'SCHEDULE_NOT_THE_LINE', severity: 'BLOCKS', path, ...inWords(`The deliveries of line ${line.seq} (${line.itemCode}) are not the line any more (${plain(fixed(quantity))} of ${plain(line.quantity)}, the first on ${first}, the line on ${line.needDate}): write its schedule again.`, `Le consegne della riga ${line.seq} (${line.itemCode}) non sono più come la riga (${plain(fixed(quantity))} su ${plain(line.quantity)}, la prima il ${String(first).split('-').reverse().join('/')}, la riga il ${line.needDate.split('-').reverse().join('/')}): scrivile di nuovo.`) })
     }
     for (const delivery of line.deliveries) {
-      if (delivery.needDate < today) checks.push({ code: 'DELIVERY_DATE_PAST', severity: 'BLOCKS', path: `${path}/${delivery.seq}`, message: `Delivery ${delivery.seq} of line ${line.seq} (${line.itemCode}) is asked for ${delivery.needDate}, which is past: move it.`, it: `La consegna ${delivery.seq} della riga ${line.seq} (${line.itemCode}) è chiesta per il ${delivery.needDate.split('-').reverse().join('/')}, che è passato: spostala.` })
+      if (delivery.needDate < today) checks.push({ code: 'DELIVERY_DATE_PAST', severity: 'BLOCKS', path: `${path}/${delivery.seq}`, ...inWords(`Delivery ${delivery.seq} of line ${line.seq} (${line.itemCode}) is asked for ${delivery.needDate}, which is past: move it.`, `La consegna ${delivery.seq} della riga ${line.seq} (${line.itemCode}) è chiesta per il ${delivery.needDate.split('-').reverse().join('/')}, che è passato: spostala.`) })
     }
   }
   return checks
@@ -142,5 +142,5 @@ export function scheduleChecks(lines: readonly LineSchedule[], today: string): D
  */
 export function scheduledEditProblem(line: { readonly seq: number; readonly deliveries: number }, change: { readonly quantity: boolean; readonly uom: boolean; readonly needDate: boolean }): string | null {
   if (line.deliveries === 0 || !(change.quantity || change.uom || change.needDate)) return null
-  return `Line ${line.seq} is split into ${line.deliveries} deliveries: its quantity, unit and need date are theirs. Change the delivery schedule, or clear it first.`
+  return said(`Line ${line.seq} is split into ${line.deliveries} deliveries: its quantity, unit and need date are theirs. Change the delivery schedule, or clear it first.`, `La riga ${line.seq} arriva in ${line.deliveries} consegne: quantità, unità e giorno sono i loro. Cambia le consegne, o prima toglile.`)
 }

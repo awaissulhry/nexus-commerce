@@ -72,7 +72,7 @@ export async function completeSuggestionVoice(request: FastifyRequest, fileId: s
   const companyId = await siteCompany(request, context)
   const uploader = siteUploader(request, context.tenantId, { companyId, siteId: context.siteId }, [FILES_UPLOAD, FILES_MANAGE])
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'FloorSuggestion', kind: 'AUDIO', companyId, floorSiteId: context.siteId }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.', 'File non trovato.')
+  if (!file) throw new NotFoundError('File not found.')
   return { file: await completeUpload(processFiles(), uploader, fileId, idempotencyKey ? anonymousKey(context, idempotencyKey) : undefined) }
 }
 

@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PRODUCT_BOM_MANAGE } from '@nexus/factory-domain/product/bom/permissions'
 import type { AddPlacementBody, OrderPlacementsBody, ProtectorPlacementView, RemovePlacementsBody, UpdatePlacementBody } from '@nexus/factory-domain/product/protectors/contracts'
@@ -75,7 +75,7 @@ async function writer(caller: CommandCaller, styleId: string, revisionId: string
   const seen = await readRevisionFor(caller, styleId, revisionId)
   const context = contextOf(caller)
   if (!mayWrite(actorOf(context), PRODUCT_BOM_MANAGE, seen.style.companyId) && !mayDesign(context, seen.style.companyId)) {
-    throw new ForbiddenError(seen.style.companyId === null ? 'The protector placement of a style for every company is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(seen.style.companyId === null ? 'The protector placement of a style for every company is changed only by a role over every company.' : undefined, seen.style.companyId === null ? 'Il posto delle protezioni di un modello di tutte le società lo cambia solo chi lavora per tutte.' : undefined)
   }
   assertMayEditDraft(context, seen.style.companyId, seen.revision.status, PRODUCT_BOM_MANAGE)
   return seen
@@ -100,7 +100,7 @@ async function protectorFor(tools: CommandTools, itemId: string, style: { readon
   const problems = protectorProblems(facts)
   if (problems.length > 0) throw invalid(prefixed(problems))
   if (row && !mayChoose(row, companyId)) {
-    throw invalid([{ path: 'body/protectorItemId', message: row.status !== 'ACTIVE' ? `${row.code} is archived: pick an active protector.` : `${row.code} belongs to another company than the style's.` }])
+    throw invalid([{ path: 'body/protectorItemId', ...inWords(row.status !== 'ACTIVE' ? `${row.code} is archived: pick an active protector.` : `${row.code} belongs to another company than the style's.`, row.status !== 'ACTIVE' ? `${row.code} è archiviata: scegli una protezione attiva.` : `${row.code} è di un’altra società rispetto al modello.`) }])
   }
   return facts!
 }
@@ -132,7 +132,7 @@ export async function addPlacement(caller: CommandCaller, styleId: string, revis
       const fields = { pocket: body.pocket, standard, level, sizes: body.sizes, positionNote: body.positionNote }
       const problems: Issue[] = prefixed(fieldProblems(fields, range))
       const existing = await readPlacements(tx, revisionId)
-      if (existing.length >= PLACEMENT_LIMITS.placements) problems.push({ path: 'body', message: `A version has at most ${PLACEMENT_LIMITS.placements} protector placements.` })
+      if (existing.length >= PLACEMENT_LIMITS.placements) problems.push({ path: 'body', ...inWords(`A version has at most ${PLACEMENT_LIMITS.placements} protector placements.`, `Una versione ha al massimo ${PLACEMENT_LIMITS.placements} posti per le protezioni.`) })
       const id = newId()
       const seq = existing.reduce((top, row) => Math.max(top, row.seq), 0) + 1
       if (problems.length === 0) problems.push(...prefixed(overlapProblems([...existing.map(shapeOf), { id, seq, pocket: body.pocket, sizes: body.sizes }], id, range)))
@@ -152,15 +152,15 @@ export async function addPlacement(caller: CommandCaller, styleId: string, revis
 export async function updatePlacement(caller: CommandCaller, styleId: string, revisionId: string, placementId: string, body: UpdatePlacementBody, idempotencyKey?: string): Promise<ProtectorPlacementView> {
   await writer(caller, styleId, revisionId)
   const { version, ...patch } = body
-  if (Object.keys(patch).length === 0) throw invalid([{ path: 'body', message: 'Nothing changes: name a field of the placement.' }])
+  if (Object.keys(patch).length === 0) throw invalid([{ path: 'body', ...inWords('Nothing changes: name a field of the placement.', 'Non cambia niente: scrivi che cosa cambia nel posto.') }])
   const { result } = await placementsGuarded(() =>
     command(caller, { name: 'product.protectors.update', idempotencyKey, input: { styleId, revisionId, placementId, ...body } }, async (tools) => {
       const { tx, now } = tools
       const locked = await lockPlacements(tools, styleId, revisionId)
       const range = locked.style.sizes
-      if (!isUuid(placementId)) throw new NotFoundError('Protector placement not found.')
+      if (!isUuid(placementId)) throw new NotFoundError('Protector placement not found.', 'Questo posto di una protezione non si trova.')
       const [current] = await tx.$queryRaw<{ version: number }[]>`SELECT "version" FROM "ProtectorPlacement" WHERE "id" = ${placementId}::uuid AND "revisionId" = ${revisionId}::uuid FOR UPDATE`
-      if (!current) throw new NotFoundError('Protector placement not found.')
+      if (!current) throw new NotFoundError('Protector placement not found.', 'Questo posto di una protezione non si trova.')
       if (current.version !== version) throw new StaleVersionError('ProtectorPlacement', placementId, current.version, version)
       const rows = await readPlacements(tx, revisionId)
       const before = rows.find((row) => row.id === placementId)!
@@ -202,7 +202,7 @@ export async function removePlacements(caller: CommandCaller, styleId: string, r
       const found = await tx.$queryRaw<{ id: string; version: number }[]>`SELECT "id"::text AS "id", "version" FROM "ProtectorPlacement" WHERE "id" = ANY(${ids}::uuid[]) AND "revisionId" = ${revisionId}::uuid ORDER BY "id" FOR UPDATE`
       for (const entry of body.placements) {
         const row = found.find((candidate) => candidate.id === entry.id)
-        if (!row) throw new NotFoundError('Protector placement not found.')
+        if (!row) throw new NotFoundError('Protector placement not found.', 'Questo posto di una protezione non si trova.')
         if (row.version !== entry.version) throw new StaleVersionError('ProtectorPlacement', entry.id, row.version, entry.version)
       }
       const rows = await readPlacements(tx, revisionId)
@@ -231,7 +231,7 @@ export async function orderPlacements(caller: CommandCaller, styleId: string, re
       const rows = await readPlacements(tx, revisionId)
       const asked = body.placementIds
       if (asked.length !== rows.length || new Set(asked).size !== asked.length || !rows.every((row) => asked.includes(row.id))) {
-        throw new ConflictError('The protector placement changed meanwhile: load it again, then put it in order.')
+        throw new ConflictError('The protector placement changed meanwhile: load it again, then put it in order.', 'Nel frattempo il posto della protezione è cambiato: rileggilo, poi sistemalo.')
       }
       const ordered = asked.map((id) => rows.find((row) => row.id === id)!)
       const moved = await renumber(tools, ordered)

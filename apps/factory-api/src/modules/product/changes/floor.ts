@@ -49,7 +49,7 @@ export async function reportFromFloor(caller: CommandCaller, body: FloorRequestB
     const bundle = body.bundleId ? await db.bundle.findFirst({ where: { id: body.bundleId, workOrderId: workOrder.id }, select: { code: true } }) : null
     return { revisionId: revision?.styleRevisionId ?? null, operation, bundle }
   })
-  if (body.workOrderOperationId && !place.operation) throw new NotFoundError('Operation not found on this work order.')
+  if (body.workOrderOperationId && !place.operation) throw new NotFoundError('Operation not found on this work order.', 'Questa operazione non è in questo ordine di lavoro.')
   if (body.bundleId && !place.bundle) throw new NotFoundError('Bundle not found on this work order.')
   const text = floorRequestText({ problem: body.problem, note: body.note ?? null, workOrder: workOrder.number, operation: place.operation, bundle: place.bundle?.code ?? null })
   const tapped = body.occurredAt ? parseInstant(body.occurredAt) : null
@@ -96,8 +96,8 @@ async function floorRequestOf(request: FastifyRequest, changeRequestId: string):
     ? await systemView(request).withClient((db) => db.changeRequest.findUnique({ where: { id: changeRequestId }, select: { companyId: true, siteId: true, source: true, status: true, createdAt: true } }))
     : null
   if (!row || row.source !== 'FLOOR' || row.siteId !== context.siteId) throw new NotFoundError('Change request not found.')
-  if (row.status !== 'OPEN' && row.status !== 'IN_REVIEW') throw new InvalidStateError('The office has already decided this request: a photo is no longer added to it.')
-  if (Date.now() - row.createdAt.getTime() > PHOTO_WINDOW_MS) throw new InvalidStateError('This request was sent more than a week ago: report the problem again with its photo.')
+  if (row.status !== 'OPEN' && row.status !== 'IN_REVIEW') throw new InvalidStateError('The office has already decided this request: a photo is no longer added to it.', 'L’ufficio ha già deciso su questa richiesta: non si aggiungono altre foto.')
+  if (Date.now() - row.createdAt.getTime() > PHOTO_WINDOW_MS) throw new InvalidStateError('This request was sent more than a week ago: report the problem again with its photo.', 'Questa richiesta è di più di una settimana fa: segnala di nuovo il problema con la sua foto.')
   return { context, companyId: row.companyId }
 }
 
@@ -119,6 +119,6 @@ export async function completeFloorPhoto(request: FastifyRequest, changeRequestI
   // owr-f1-wall3: the tablet completes only a file shared with this site's floor (the mark this flow's floor uploads are born with): an office-only file of
   // the record — available or pending — is the same not-found as an unknown id, never confirmed.
   const file = isUuid(fileId) ? await uploader.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: 'ChangeRequest', recordId: changeRequestId, kind: 'PHOTO', ...sharedWithFloorAt(context.siteId) }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'Il file non si trova.')
   return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }
