@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { AREA_LABELS, REPORT_AREAS, REPORT_ROW_LIMIT, type ReportColumn } from '@nexus/factory-domain/insights/reports/definition'
 import { NUMBER_RULES } from '@nexus/factory-domain/insights/reports/numbers'
 import { appliedFilters, groupsOf, totalsOf } from '@nexus/factory-domain/insights/reports/results'
@@ -17,6 +17,7 @@ import { processReports, reportOf } from './registry'
 import type { ReportDefinition } from './report'
 // B-W2b-24 (Z12:06): every run logged; "last run by me" from the person's own runs.
 import { lastRunByMe, lastRunsByMe, recordRun, runParamsOf } from './runs/runs'
+import { runClock } from './kit'
 
 /**
  * Home › Reports (B-W2a-79; ANA-029, ANA-034; design home.reports, SCR-104): the library, a report's About, its results
@@ -180,7 +181,8 @@ export async function reportResults(caller: CommandCaller, key: string, query: R
   const groupColumn = wanted ? (sight.shown.find((column) => column.key === wanted && column.group) ?? null) : null
   if (query.group && query.group !== 'none' && !groupColumn) throw new ValidationError('The rows cannot be grouped by that.', [{ path: 'querystring/group', message: `Group by one of ${sight.shown.filter((column) => column.group).map((column) => column.key).join(', ') || 'nothing'}.` }])
   const now = serverClock.now()
-  const read = await report.read({ caller, filters: applied.values, today: businessDate(now), now, limit: REPORT_ROW_LIMIT, locale: query.lang === 'it' ? 'it' : 'en' })
+  const clock = await runClock(caller, now, { siteId })
+  const read = await report.read({ caller, filters: applied.values, ...clock, now, limit: REPORT_ROW_LIMIT, locale: query.lang === 'it' ? 'it' : 'en' })
   const small = hideSmallGroups(read.rows.slice(0, REPORT_ROW_LIMIT), report.columns)
   const rows: ReportRow[] = onlyShown(small.rows, sight.shown)
   const totals = totalsOf(rows, sight.shown)
@@ -198,7 +200,7 @@ export async function reportResults(caller: CommandCaller, key: string, query: R
   return {
     key: report.key,
     asOf: toUtcIso(read.asOf ?? now),
-    today: businessDate(now),
+    today: clock.today,
     applied: report.filters.map((filter) => {
       const settled = read.applied?.[filter.key]
       return settled ? { key: filter.key, value: settled.value, label: settled.label } : { key: filter.key, value: applied.values[filter.key] ?? null, label: labelOf(filter.key, applied.values[filter.key] ?? null) }

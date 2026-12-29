@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { byUrgency, ENDS_SOON_DAYS, QUOTE_GROUP_STATUSES, QUOTE_TERM_GROUPS, QUOTE_URGENT_MAX, quoteUrgencyKey, type QuoteGroupTerm, type QuoteUrgencyFacts } from '@nexus/factory-domain/sales/before-order/groups'
 import { addDays, type QuoteStatus } from '@nexus/factory-domain/sales/quotes/quotes'
 import { ACCEPTED_WITHOUT_ORDER } from './order-wait'
@@ -10,6 +10,7 @@ import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { QUOTE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../../platform/list-filters/where'
+import { groupToday, onItsClock, onTheirDay, type GroupToday } from '../../../core/today'
 
 /**
  * B-CQ-010 … 012 (customer page › Quotes & incoming, settle L12; 13-backend §3): the quotes list's terms beside GET /sales/quotes
@@ -59,7 +60,7 @@ async function byCurrentVersion(db: Reader, where: Prisma.QuoteWhereInput, versi
 }
 
 /** The bar's term and the tile "Expiring" as one where over `base` (the wall and the list's own terms). */
-export async function quoteBarWhere(db: Reader, actor: Actor, query: { readonly f?: string | undefined; readonly expiring?: boolean | undefined }, base: Prisma.QuoteWhereInput, today: BusinessDate): Promise<Prisma.QuoteWhereInput> {
+export async function quoteBarWhere(db: Reader, actor: Actor, query: { readonly f?: string | undefined; readonly expiring?: boolean | undefined }, base: Prisma.QuoteWhereInput, today: GroupToday): Promise<Prisma.QuoteWhereInput> {
   const asks = asksOf(actor, QUOTE_FILTERS, query.f)
   const own = filterWhere<typeof QUOTE_FILTERS, Prisma.QuoteWhereInput>(QUOTE_FILTERS, asks, {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
@@ -67,21 +68,23 @@ export async function quoteBarWhere(db: Reader, actor: Actor, query: { readonly 
     approval: null,
     madeBy: ({ values }) => ({ createdById: { in: [...values] } }),
     validUntil: null,
-    updated: (ask) => dayWhere<Prisma.QuoteWhereInput>(ask, { today, column: (updatedAt) => (updatedAt ? { updatedAt } : { id: { in: [] } }), zone: BUSINESS_TIME_ZONE }),
+    updated: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.QuoteWhereInput>(ask, { today: day, column: (updatedAt) => (updatedAt ? { updatedAt } : { id: { in: [] } }), zone })),
     net: null,
   })
+  // An offer ends on its company's clock.
+  const ofCompanies = (ids: string[]): Prisma.QuoteVersionWhereInput => ({ quote: { companyId: { in: ids } } })
   const version = filterWhere<typeof QUOTE_FILTERS, Prisma.QuoteVersionWhereInput>(QUOTE_FILTERS, asks, {
     customer: null,
     status: null,
     approval: null,
     madeBy: null,
     // Late: the offer ended and the customer has not answered (the quote still stands as sent).
-    validUntil: (ask) => dayWhere<Prisma.QuoteVersionWhereInput>(ask, { today, column: (validUntil) => ({ validUntil }), open: { quote: { status: 'SENT' } } }),
+    validUntil: (ask) => onTheirDay(today, ofCompanies, (day) => dayWhere<Prisma.QuoteVersionWhereInput>(ask, { today: day, column: (validUntil) => ({ validUntil }), open: { quote: { status: 'SENT' } } })),
     updated: null,
     net: (ask) => ({ netAmount: numberRange(ask) }),
   })
   const day = (date: string) => new Date(`${date}T00:00:00.000Z`)
-  const ending: Prisma.QuoteVersionWhereInput[] = query.expiring ? [{ quote: { status: 'SENT' }, validUntil: { gte: day(today), lte: day(addDays(today, ENDS_SOON_DAYS)) } }] : []
+  const ending: Prisma.QuoteVersionWhereInput[] = query.expiring ? [onTheirDay(today, ofCompanies, (now) => ({ quote: { status: 'SENT' }, validUntil: { gte: day(now), lte: day(addDays(now, ENDS_SOON_DAYS)) } }))] : []
   const approvals = choiceOf(asks, 'approval')
   if (version.AND.length === 0 && ending.length === 0 && !approvals) return own
   return { AND: [own, await byCurrentVersion(db, { AND: [base, own] }, { AND: [...version.AND, ...ending] }, approvals)] }
@@ -93,7 +96,7 @@ const TOO_MANY = `More than ${QUOTE_URGENT_MAX.toLocaleString('en-US')} quotes: 
 
 /** B-CQ-011: the ids of one page of `where` in "Most urgent first" order, and the cursor of the next page (null: the last). */
 export async function urgentQuotePage(db: Reader, where: Prisma.QuoteWhereInput, cursor: string | undefined, limit: number, now: Date): Promise<{ readonly ids: string[]; readonly next: string | null }> {
-  const quotes = await db.quote.findMany({ where, select: { id: true, status: true, currentRevision: true, updatedAt: true }, orderBy: { id: 'asc' }, take: QUOTE_URGENT_MAX + 1 })
+  const quotes = await db.quote.findMany({ where, select: { id: true, companyId: true, status: true, currentRevision: true, updatedAt: true }, orderBy: { id: 'asc' }, take: QUOTE_URGENT_MAX + 1 })
   if (quotes.length > QUOTE_URGENT_MAX) throw new ValidationError(TOO_MANY, [{ path: 'querystring/sort', message: TOO_MANY }])
   if (quotes.length === 0) return { ids: [], next: null }
   const ids = quotes.map((quote) => quote.id)
@@ -120,8 +123,9 @@ export async function urgentQuotePage(db: Reader, where: Prisma.QuoteWhereInput,
       updatedAt: toUtcIso(quote.updatedAt),
     }
   })
-  const today = businessDate(now)
-  const order = facts.sort(byUrgency((row: QuoteUrgencyFacts) => quoteUrgencyKey(row, today))).map((row) => row.id)
+  const days = await groupToday(db, now)
+  const todayOf = new Map(quotes.map((quote) => [quote.id, days.of(quote.companyId)]))
+  const order = facts.sort(byUrgency((row: QuoteUrgencyFacts) => quoteUrgencyKey(row, todayOf.get(row.id)!))).map((row) => row.id)
   const at = cursor === undefined ? -1 : order.indexOf(cursor)
   const start = at >= 0 ? at + 1 : 0
   const page = order.slice(start, start + limit)

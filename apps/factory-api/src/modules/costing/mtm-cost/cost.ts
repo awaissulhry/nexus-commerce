@@ -1,5 +1,5 @@
 import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { MtmCostBody, MtmCostView } from '@nexus/factory-domain/costing/mtm-cost/contracts'
 import { alterationProblems, alterationSteps, mtmCostOf, scaledLines, type Alteration, type MtmCostRefusal } from '@nexus/factory-domain/costing/mtm-cost/rules'
 import { chosenTotal, configured, optionCosts } from '@nexus/factory-domain/costing/option-cost/rules'
@@ -14,6 +14,7 @@ import { checkMeasures } from '../../product/mtm-rules/check'
 import { loadGarment, readValueCosts } from '../option-cost/store'
 import { refused } from '../sheet-components/refusals'
 import { companyFor, readStyleFor } from '../store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * POST /costing/made-to-measure/cost (B-W2b-423; FIN-017): one made-to-measure unit costed from its measures and options, read
@@ -42,7 +43,7 @@ export async function unitCost(caller: CommandCaller, body: MtmCostBody): Promis
   if (company.id === null) throw new ValidationError(COMPONENT_REFUSAL_WORDS.NO_COMPANY, [{ path: 'body/companyId', message: COMPONENT_REFUSAL_WORDS.NO_COMPANY }])
   const companyId = company.id
   const now = serverClock.now()
-  const on = businessDate(now)
+  const on = await caller.withClient((db) => companyDay(db, companyId, now))
 
   // The colourway costed and checked: the one named, else the style's first active one.
   const colourways = await caller.withClient((db) => readColourways(db, style.id))

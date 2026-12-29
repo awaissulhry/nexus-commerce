@@ -39,7 +39,7 @@ import { projectsStaleFindings } from '../../modules/product/projects/today'
 // B-W2b-377: the approval engine's requests overdue (their record in words, read by their kind).
 import { kindOf } from '../approvals/kinds'
 import { kindLabelOf } from '../approvals/views'
-import { groupToday } from '../../core/today'
+import { groupToday, onItsDay } from '../../core/today'
 
 /**
  * What each kind of rule watches (B-W2a-33; factory-domain alerts/kinds), read in the tenant's system scope: the records a
@@ -83,16 +83,17 @@ const HOUR = 3_600_000
  */
 const orderLateRisk: Find = async (tx, rule, now, only) => {
   const { daysBeforePromise } = thresholdOf('ORDER_LATE_RISK', rule.threshold) as { daysBeforePromise: number }
-  const today = businessDate(now)
+  const days = await groupToday(tx, now) // late on the clock of the order's company
   const rows = await tx.salesOrder.findMany({
-    where: { ...idIn(only), ...placeWhere(rule, false), status: { in: [...OPEN_STATUSES] }, OR: [{ promiseDate: { lte: asDate(plusCalendarDays(today, daysBeforePromise)) } }, { lines: { some: { takenOut: false, workOrderSizes: { some: { workOrder: { floorLateWarnings: { some: { state: 'OPEN' } } } } } } } }] },
+    where: { ...idIn(only), ...placeWhere(rule, false), status: { in: [...OPEN_STATUSES] }, OR: [onItsDay<Prisma.SalesOrderWhereInput>(days, (day) => ({ promiseDate: { lte: asDate(plusCalendarDays(day, daysBeforePromise)) } })), { lines: { some: { takenOut: false, workOrderSizes: { some: { workOrder: { floorLateWarnings: { some: { state: 'OPEN' } } } } } } } }] },
     orderBy: [{ promiseDate: 'asc' }, { id: 'asc' }],
     take: FIND_LIMIT,
     select: { id: true, number: true, companyId: true, partyId: true, status: true, promiseDate: true },
   })
-  const lateBy = await orderLatesOf(tx, rows, today)
+  const lateBy = await orderLatesOf(tx, rows, (orderId) => days.of(rows.find((row) => row.id === orderId)?.companyId))
   const findings: Finding[] = []
   for (const row of rows) {
+    const today = days.of(row.companyId)
     const scope = { companyId: row.companyId, siteId: null, partyId: row.partyId }
     const says = lateBy(row.id)
     if (says?.why === 'FLOOR_SAYS' && !(row.promiseDate && dayOf(row.promiseDate) < today)) {
@@ -250,6 +251,7 @@ const poNotConfirmed: Find = async (tx, rule, now, only) => {
     take: FIND_LIMIT,
     select: { id: true, number: true, companyId: true, siteId: true, partyId: true, sentAt: true, confirmBy: true },
   })
+  const today = await groupToday(tx, now)
   return rows
     .filter((row) => row.sentAt !== null)
     .map((row) => ({
@@ -260,7 +262,7 @@ const poNotConfirmed: Find = async (tx, rule, now, only) => {
       facts: {
         days: Math.floor((now.getTime() - row.sentAt!.getTime()) / (24 * HOUR)),
         threshold: days,
-        sentOn: businessDate(row.sentAt!),
+        sentOn: businessDate(row.sentAt!, today.zone(row.companyId)),
         // The deadline the alert followed (null: none was asked; the rule's days then).
         confirmBy: row.confirmBy ? row.confirmBy.toISOString() : null,
       },

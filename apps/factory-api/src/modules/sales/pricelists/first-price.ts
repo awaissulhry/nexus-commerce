@@ -23,8 +23,9 @@ import { closedByFirstList } from '../portal-ordering/no-list'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { givePriceListInCommand } from './assignments'
 import { listCodesOf, listProblemFor, lockBase } from './lists'
-import { assertMayChangeList, changeHeldOf, dayOfPrices, dayValue, keepsEveryList, LIST_COLUMNS, lockList, priceChainOf, priceListWall, versionFactsOf, versionsOf, type ListRow } from './store'
+import { assertMayChangeList, changeHeldOf, dayValue, keepsEveryList, LIST_COLUMNS, lockList, priceChainOf, priceListWall, versionFactsOf, versionsOf, type ListRow } from './store'
 import { targetIssues } from './targets'
+import { companyDay } from '../../../core/zones'
 
 /**
  * "What does it cost?": the price of ONE product that has none yet, for every customer or for one, in force at once. The person says a price;
@@ -57,7 +58,6 @@ const NO_WORDS: Readonly<Record<FirstPriceNo, string>> = Object.freeze({
   TOO_LATE: 'The time to take it back is over: change it on the price list.',
   MOVED_ON: 'A new version of the price list was made since: change the price there.',
 })
-
 const refused = (code: FirstPriceNo): DomainError => new DomainError('conflict', NO_WORDS[code], [{ path: `refusal/${code}`, message: NO_WORDS[code] }])
 
 type Company = { readonly id: string; readonly name: string; readonly currency: string }
@@ -85,14 +85,17 @@ async function companyFor(caller: CommandCaller, companyId: string): Promise<Com
 const styleFor = (db: Reader, actor: Actor, companyId: string, styleId: string) =>
   isUuid(styleId) ? db.style.findFirst({ where: { AND: [{ id: styleId, OR: [{ companyId: null }, { companyId }] }, styleBrandWhere(actor, PRICE_LISTS_VIEW)] }, select: { id: true, code: true, name: true, status: true, brandPartyId: true, sizes: true } }) : null
 
+const PARTY_COLUMNS = { id: true, code: true, legalName: true, tradeName: true, companyId: true, currency: true, priceListId: true, createdAt: true } as const
+const partyOf = (row: Omit<Party, 'name'> & { readonly legalName: string; readonly tradeName: string | null }): Party => ({ ...row, name: row.tradeName?.trim() || row.legalName })
+
 /** A customer of this company whose prices this person may read; a customer out of reach reads as none. */
 async function partyFor(db: Reader, actor: Actor, companyId: string, partyId: string): Promise<Party> {
   const mine = scopeWhere(actor, PRICE_LISTS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput
   const row = isUuid(partyId)
-    ? await db.party.findFirst({ where: { AND: [{ id: partyId, status: 'ACTIVE', roles: { hasSome: ['CUSTOMER', 'BRAND'] }, OR: [{ companyId: null }, { companyId }] }, mine] }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true, currency: true, priceListId: true, createdAt: true } })
+    ? await db.party.findFirst({ where: { AND: [{ id: partyId, status: 'ACTIVE', roles: { hasSome: ['CUSTOMER', 'BRAND'] }, OR: [{ companyId: null }, { companyId }] }, mine] }, select: PARTY_COLUMNS })
     : null
   if (!row) throw new NotFoundError('Customer not found.')
-  return { ...row, name: row.tradeName?.trim() || row.legalName }
+  return partyOf(row)
 }
 
 const ownBase = (db: Reader, company: Company) => db.priceList.findFirst({ where: { kind: 'BASE', status: 'ACTIVE', companyId: company.id, currency: company.currency }, select: LIST_COLUMNS })
@@ -127,19 +130,26 @@ async function placeForEveryone(db: Reader, company: Company, styleId: string, t
   return list ? placeIn(db, list, styleId, today) : { no: null, price: null, others: false, list: null, until: null }
 }
 
+/** The list this customer is priced from: NONE yet, THEIRS alone, or an OTHER one (the standard list, one they share, one that does not hold for them). */
+async function listOf(db: Reader, company: Pick<Company, 'id'>, party: Party): Promise<{ readonly is: 'NONE' | 'THEIRS' | 'OTHER'; readonly list: ListRow | null }> {
+  const listId = await priceListFor(db, party, company.id)
+  if (listId === null) return { is: 'NONE', list: null }
+  const list = await db.priceList.findUnique({ where: { id: listId }, select: LIST_COLUMNS })
+  // Their list is another company's: with this company they have none, and get one by their terms here.
+  if (list && list.companyId !== null && list.companyId !== company.id) return { is: 'NONE', list: null }
+  const alone = async () =>
+    (await db.party.count({ where: { priceListId: listId, id: { not: party.id } }, take: 1 })) + (await db.partyCompanyTerms.count({ where: { priceListId: listId, endedAt: null, partyId: { not: party.id } }, take: 1 })) + (await db.priceList.count({ where: { baseListId: listId }, take: 1 })) === 0
+  return { is: list && list.kind !== 'BASE' && listProblemFor(list, party) === null && (await alone()) ? 'THEIRS' : 'OTHER', list }
+}
+
 /** For one customer: the list that prices this customer alone. */
 async function placeForOne(db: Reader, actor: Actor, company: Company, party: Party, styleId: string, today: BusinessDate): Promise<Place> {
   const nothing = { price: null, others: false, list: null, until: null }
   if (party.currency !== company.currency) return { ...nothing, no: 'CURRENCY' }
   if ((await db.agreedPrice.count({ where: { companyId: company.id, partyId: party.id, styleId }, take: 1 })) > 0) return { ...nothing, no: 'AGREED' }
-  const listId = await priceListFor(db, party, company.id)
-  if (listId === null) return { ...nothing, no: null }
-  const list = await db.priceList.findUnique({ where: { id: listId }, select: LIST_COLUMNS })
-  // Their list is another company's: with this company they have none, and get one by their terms here.
-  if (list && list.companyId !== null && list.companyId !== company.id) return { ...nothing, no: null }
-  const alone = async () =>
-    (await db.party.count({ where: { priceListId: listId, id: { not: party.id } }, take: 1 })) + (await db.partyCompanyTerms.count({ where: { priceListId: listId, endedAt: null, partyId: { not: party.id } }, take: 1 })) + (await db.priceList.count({ where: { baseListId: listId }, take: 1 })) === 0
-  if (!list || list.kind === 'BASE' || listProblemFor(list, party) !== null || !(await alone()) || (await changeHeldOf(db, actor, listId)) !== null) return { ...nothing, no: 'OTHER_LIST', list }
+  const { is, list } = await listOf(db, company, party)
+  if (is === 'NONE') return { ...nothing, no: null }
+  if (is === 'OTHER' || !list || (await changeHeldOf(db, actor, list.id)) !== null) return { ...nothing, no: 'OTHER_LIST', list }
   return placeIn(db, list, styleId, today)
 }
 
@@ -234,25 +244,26 @@ const mayForOne = (actor: Actor, companyId: string, party: Party, gives: boolean
   holds(actor, 'money.price') && can(actor, PRICE_LISTS_MANAGE, { companyId, partyId: party.id }) && (!gives || mayWriteParty(actor, PARTIES_MANAGE, party))
 
 /**
- * Who types a price that this customer finds, where they have none: this person (`may`), or else somebody by name. A customer with a list of their own
- * gets it there; one without a list gets it with everybody, from who keeps the standard list, or alone, which makes them a list and is a change of the
- * customer.
+ * Who types a price that this customer finds, where they have none: this person (`may`), or else somebody by name. A customer with a list that is theirs
+ * alone gets it there. One without a list gets it with everybody, from who keeps the standard list, or alone, which makes them a list and is a change of
+ * the customer. One on the standard list, or on a list others share, gets it from who keeps every list alone: the window writes for nobody else.
  */
 export async function pricesFor(caller: CommandCaller, actor: Actor, row: { readonly companyId: string; readonly partyId: string }): Promise<{ readonly may: boolean; readonly who: string | null }> {
   const { companyId, partyId } = row
-  const { party, listed } = await caller.withClient(async (db) => {
-    const found = await db.party.findUniqueOrThrow({ where: { id: partyId }, select: { id: true, companyId: true, priceListId: true } })
-    const listId = await priceListFor(db, found, companyId)
-    const list = listId === null ? null : await db.priceList.findUnique({ where: { id: listId }, select: { companyId: true } })
-    return { party: found, listed: list !== null && (list.companyId === null || list.companyId === companyId) }
+  const { party, is, held } = await caller.withClient(async (db) => {
+    const found = await db.party.findUniqueOrThrow({ where: { id: partyId }, select: PARTY_COLUMNS })
+    const { currency } = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { currency: true } })
+    const from = await listOf(db, { id: companyId }, partyOf(found))
+    return { party: found, is: found.currency === currency ? from.is : 'OTHER', held: from.list !== null && (await changeHeldOf(db, actor, from.list.id)) !== null }
   })
   const reads = can(actor, PRICE_LISTS_VIEW, { companyId, partyId }) && holds(actor, 'money.price')
-  const one = can(actor, PRICE_LISTS_MANAGE, { companyId, partyId }) && (listed || mayWriteParty(actor, PARTIES_MANAGE, party))
-  if (reads && (one || (!listed && mayForEveryone(actor, companyId)))) return { may: true, who: null }
+  const alone = is !== 'OTHER' && can(actor, PRICE_LISTS_MANAGE, { companyId, partyId }) && (is === 'THEIRS' ? !held : mayWriteParty(actor, PARTIES_MANAGE, party))
+  if (reads && (alone || (is !== 'THEIRS' && mayForEveryone(actor, companyId)))) return { may: true, who: null }
   const asked = { permission: PRICE_LISTS_MANAGE as Permission, roleFirst: 'finance', companyId }
   const also: readonly Permission[] = [PRICE_LISTS_VIEW, 'money.price']
-  const everybody = listed ? null : await holderNamed(caller, { ...asked, also, partyId: null })
-  return { may: false, who: everybody ?? (await holderNamed(caller, { ...asked, also: listed ? also : [...also, PARTIES_MANAGE], partyId })) }
+  const everybody = is === 'THEIRS' ? null : await holderNamed(caller, { ...asked, also, partyId: null })
+  if (everybody !== null || is === 'OTHER') return { may: false, who: everybody }
+  return { may: false, who: await holderNamed(caller, { ...asked, also: is === 'THEIRS' ? also : [...also, PARTIES_MANAGE], partyId }) }
 }
 
 // ---- the read ------------------------------------------------------------------------------------------------------------
@@ -276,8 +287,8 @@ export async function readFirstPrice(caller: CommandCaller, query: FirstPriceQue
   if (!can(actor, PRICE_LISTS_VIEW, { companyId: query.companyId })) throw new ForbiddenError()
   if (!holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
   const company = await companyFor(caller, query.companyId)
-  const today = dayOfPrices(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await companyDay(client, company.id, serverClock.now()) // the day on which an order of this company looks for its price
     const viewOf = async (place: Place) => ({ no: place.no, price: asMoney('price', place.price), others: place.others, list: await seenList(client, actor, place.list), until: place.until })
     const product = query.styleId === undefined ? null : await styleFor(client, actor, company.id, query.styleId)
     if (query.styleId !== undefined && !product) throw new NotFoundError('Product not found.')
@@ -399,7 +410,7 @@ export async function setFirstPrice(caller: CommandCaller, body: FirstPriceBody,
   const company = await companyFor(caller, body.companyId)
   const { result } = await command(caller, { name: 'priceLists.firstPrice', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const today = dayOfPrices(now)
+    const today = await companyDay(tx, company.id, now)
     await lockBase(tx, context.tenantId, { companyId: company.id, currency: company.currency })
     const wrong = await targetIssues(tx, actor, { companyId: company.id }, [{ styleId: body.styleId, colourwayId: null, unitPrice: price }], () => 'body')
     if (wrong.length > 0) throw new ValidationError(wrong[0]!.message, wrong)

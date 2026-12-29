@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_LABOUR_VIEW } from '@nexus/factory-domain/production/labour/permissions'
 import { blockersOf, changesOf, LABOUR_LIMITS, lineDayState, readDisputeMessage, type Change, type InboxKind } from '@nexus/factory-domain/production/labour/rules'
 import { minutesOf, unusualOf } from '@nexus/factory-domain/production/offstandard/rules'
@@ -13,8 +13,9 @@ import { asksOf } from '../../../platform/list-filters/where'
 import { codesById, editedBlocks } from '../offstandard/store'
 import { labourActor, officeOf } from './access'
 import type { InboxQuery } from './contract'
-import { linesInScope, openDays, reportsOf, sitesInScope } from './days'
+import { labourToday, linesInScope, openDays, reportsOf, sitesInScope } from './days'
 import { bundlesById, isoDay, lineOf, lineSources, linesById, operationsById, workOrdersById, type Reader } from './store'
+import { testOnItsDay } from '../../../core/today'
 
 /**
  * One queue (B-W2b-45; design production.labour "To decide": "Correction requests (MES-096), disputes (MES-206),
@@ -63,7 +64,8 @@ async function gather(db: Reader, caller: CommandCaller, query: { readonly siteI
   const actor = labourActor(context) // B-PR-07: only where the caller reaches every customer
   const asks = asksOf(actorOf(context), LABOUR_QUEUE_FILTERS, query.f)
   const kinds = (asks.get('kind') as ChoiceAsk | undefined)?.values
-  const passes = rowTest<typeof LABOUR_QUEUE_FILTERS, Pick<Item, 'kind' | 'line' | 'workDate'>>(LABOUR_QUEUE_FILTERS, asks, { kind: (item) => item.kind, line: (item) => item.line?.id, date: (item) => item.workDate }, businessDate(now))
+  const testOf = (day: BusinessDate) => rowTest<typeof LABOUR_QUEUE_FILTERS, Pick<Item, 'kind' | 'line' | 'workDate' | 'siteId'>>(LABOUR_QUEUE_FILTERS, asks, { kind: (item) => item.kind, line: (item) => item.line?.id, date: (item) => item.workDate }, day)
+  const passes = testOnItsDay(await labourToday(db, caller, query, now), testOf, (item: Pick<Item, 'kind' | 'line' | 'workDate' | 'siteId'>) => item.siteId)
   const needle = query.q?.toLowerCase() ?? ''
   const words = new Map<string, readonly string[]>()
   const found = (item: Pick<Item, 'id' | 'line' | 'workOrder' | 'bundle' | 'operation' | 'code'>) =>
@@ -183,7 +185,7 @@ async function gather(db: Reader, caller: CommandCaller, query: { readonly siteI
     for (const acc of await openDays(db, caller, query, now)) {
       const facts = { closed: false, counts: acc.counts }
       if (lineDayState(facts) !== 'READY') {
-        const day = { kind: 'LINE_DAY' as const, id: `${acc.line.id}:${acc.workDate}`, line: placeOf(acc.line), workDate: acc.workDate, workOrder: null, bundle: null, operation: null, code: null }
+        const day = { kind: 'LINE_DAY' as const, siteId: acc.site.id, id: `${acc.line.id}:${acc.workDate}`, line: placeOf(acc.line), workDate: acc.workDate, workOrder: null, bundle: null, operation: null, code: null }
         held += blockersOf(facts).length > 0 && passes(day) && found(day) ? 1 : 0
         continue
       }

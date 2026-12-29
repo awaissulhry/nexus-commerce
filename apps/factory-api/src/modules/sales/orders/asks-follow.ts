@@ -58,7 +58,7 @@ export function payMovesOf(
   return requests.flatMap((request): PayMove[] => {
     const key = payRequestKey(request.rest ? 'BEFORE_SHIPPING' : 'DEPOSIT', request.id)
     const task = tasks.find((row) => row.sourceKey === key)
-    const dueAt = lastMomentOf(businessDate(request.dueDate), order.timeZone)
+    const dueAt = lastMomentOf(businessDate(request.dueDate, 'UTC'), order.timeZone)
     if (request.status === 'OPEN' && !asksNoMoney(order.status)) {
       if (request.said) return task?.status === 'OPEN' ? [{ key, do: 'done', dueAt: null }] : []
       if (!task) return [{ key, do: 'open', dueAt }]

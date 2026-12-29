@@ -73,12 +73,12 @@ export function repromiseProblems(input: { readonly sizes: readonly ProposalSize
 
 /**
  * owr-s4-f7b (the lead's pick A): whether an accepted re-promise moves the line's date (W1) to its latest open size — a new day, not in
- * the past by the promise command's OWN rule (promiseDayChecksAt: the order's business day on the command's clock, never the site's
+ * the past by the promise command's OWN rule (promiseDayChecksAt: the day at the order's company on the command's clock, never the site's
  * day), and a line whose order still takes line changes. A past day keeps the line's date (the rows are written all the same).
  */
-export function lineDateFollows(input: { readonly lineDate: BusinessDate | null; readonly typed: BusinessDate | null; readonly status: SalesOrderStatus; readonly now: Date }): boolean {
+export function lineDateFollows(input: { readonly lineDate: BusinessDate | null; readonly typed: BusinessDate | null; readonly status: SalesOrderStatus; readonly now: Date; /** The clock of the order's company. */ readonly zone: string }): boolean {
   const { lineDate } = input
-  return lineDate !== null && lineDate !== input.typed && promiseDayChecksAt(input.now, lineDate).length === 0 && LINE_CHANGE_STATUSES.includes(input.status)
+  return lineDate !== null && lineDate !== input.typed && promiseDayChecksAt(input.now, lineDate, input.zone).length === 0 && LINE_CHANGE_STATUSES.includes(input.status)
 }
 
 /** The reasons offered (the Listbox), in both languages. */

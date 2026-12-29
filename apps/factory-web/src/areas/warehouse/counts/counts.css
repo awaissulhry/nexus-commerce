@@ -136,7 +136,8 @@ p.fw-cn-hint[role='status'] {
   color: var(--nds-success);
 }
 
-.fw-cn-danger {
+.fw-cn-danger,
+.fw-stock-sub.fw-cn-danger {
   color: var(--nds-danger-text);
 }
 

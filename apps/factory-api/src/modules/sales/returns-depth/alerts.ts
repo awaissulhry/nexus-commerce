@@ -3,6 +3,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { arrivalOf } from '@nexus/factory-domain/sales/returns-depth/rules'
 import type { CommandTx } from '../../../core/command'
 import { dayOrNull } from '../returns/store'
+import { groupToday } from '../../../core/today'
 
 /**
  * The late return's alert (B-W2b-385; follow-up NT1:04 "a late return arrival raises its alert"; B-W2b-341 made late arrival a
@@ -15,7 +16,7 @@ import { dayOrNull } from '../returns/store'
 const LIMIT = 500
 
 export async function lateReturnFindings(tx: CommandTx, rule: RulePlace & { readonly threshold: unknown }, now: Date, only?: readonly string[]): Promise<Finding[]> {
-  const today = businessDate(now)
+  const today = await groupToday(tx, now) // a return is late on the clock of its company
   const rows = await tx.returnAuthorisation.findMany({
     where: {
       ...(only ? { id: { in: [...only] } } : {}),
@@ -31,8 +32,8 @@ export async function lateReturnFindings(tx: CommandTx, rule: RulePlace & { read
   })
   return rows.flatMap((row) => {
     const dueDate = dayOrNull(row.goodsDueBy)
-    const receivedDate = row.receivedAt ? businessDate(row.receivedAt) : null
-    const arrival = arrivalOf(dueDate, receivedDate, today)
+    const receivedDate = row.receivedAt ? businessDate(row.receivedAt, today.zone(row.companyId)) : null
+    const arrival = arrivalOf(dueDate, receivedDate, today.of(row.companyId))
     if (arrival.state !== 'LATE' || dueDate === null || receivedDate === null) return []
     return [{ recordType: 'ReturnAuthorisation', recordId: row.id, label: row.number, scope: { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId }, facts: { dueDate, receivedDate, daysLate: arrival.daysLate } }]
   })

@@ -1,5 +1,6 @@
 'use client'
 
+import { pageDayOf } from '../../../../lib/i18n/clock'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
@@ -53,7 +54,7 @@ import {
 import { InstructionRecordView, type RecordModel } from './view/InstructionRecordView'
 import type { RecordDialog } from './view/dialogs'
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
+const todayIso = () => pageDayOf(new Date())
 
 /**
  * `/w/<company>/production/instructions/<id>?tab=steps|media|versions|acks&version=&compare=&approve=1` (SCR-285): reads the

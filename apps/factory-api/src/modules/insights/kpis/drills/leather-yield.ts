@@ -8,6 +8,7 @@ import { asksOf, choiceOf, filterWhere } from '../../../../platform/list-filters
 import { readLeatherCuts, type LeatherCut } from '../../facts/sources/leather'
 import { asOf, drillActor, groupBy, limited, namesOf, refOf, sitesFor, spanOf } from './access'
 import { everyPartySites } from '../../../production/work-orders/scope' // B-PR-07
+import { placeToday } from '../../viewer'
 
 /**
  * GET /insights/kpis/drills/leather-yield (B-W2b-429; ANA-020 "by grade, supplier lot and style"; KPI production.leather_yield):
@@ -33,7 +34,7 @@ const figuresOf = (cuts: readonly LeatherCut[]) => ({ ...yieldOfAreas(addAreas(c
 export async function leatherDrill(caller: CommandCaller, query: LeatherDrillQuery) {
   const kpiKey = 'production.leather_yield'
   const actor = drillActor(caller, [kpiKey])
-  const span = spanOf(kpiKey, query)
+  const span = spanOf(kpiKey, query, await placeToday(caller, query))
   const asks = asksOf(actor, LEATHER_RECORD_FILTERS, query.f)
   const picked = choiceOf(asks, 'site')
   return caller.withClient(async (db) => {

@@ -35,6 +35,7 @@ import { useActiveTabInView } from './active-tab' // pp-fx7 (re-walk R2-01)
 import '../portal-shell.css'
 import '../../../lib/band/band-row.css' // N17: the header row of both doors
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
+import { useFootAct } from '../use-foot-act'
 import { useDoorMark } from '../../../lib/door-mark/DoorMark'
 import { personToneClass, personToneOf } from '../../../lib/people-picture/model'
 import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
@@ -206,6 +207,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // On a phone the primary moves to the action bar above the bottom bar (the band's buttons step aside), unless it stays in the band
   // (`phone: 'band'`, owb-po-lm6b: the design's phone band).
   const barred = actions.find((action) => action.variant === 'primary' && (action.phone ?? 'bar') === 'bar') ?? null
+  useFootAct(barred !== null)
   // On a phone these acts are tabs of the bar below: the band draws them on a wider screen only.
   const phoneAway = actions.length > 0 && actions.every((action) => action.phone === 'none')
   const homeName = brand?.name || model.companyName

@@ -56,10 +56,6 @@
   .fw-cp-head.is-bridge .fw-cp-htitle,
   .fw-cp-head.is-bridge .fw-cp-hsub { -webkit-line-clamp: 4; }
 }
-/* A small phone, or the panel at its narrowest: this head has one button more, so its picture gives its room to the names (as in the floor's own chat). */
-@container (max-width: 345px) {
-  .fw-cp-head.is-bridge .fw-cp-hpic { display: none; }
-}
 .nds-btn.fw-cpb-door { flex: none; }
 @container (max-width: 479px) {
   .nds-btn.fw-cpb-door { inline-size: 32px; padding: 0; }

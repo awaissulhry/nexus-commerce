@@ -157,3 +157,10 @@
   margin: var(--nds-space-6) 0 0;
   font-size: var(--nds-font-size-sm);
 }
+
+/* A plant's long name is read whole: a phone has no hover for the rest of it. */
+.fw-wr-scope .nds-tag {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+}

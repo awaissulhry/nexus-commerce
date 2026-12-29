@@ -413,6 +413,18 @@ describe('for one customer', () => {
     expect([later.statusCode, later.json().error.issues[0].path]).toEqual([400, 'body/validFrom'])
   })
 
+  it('a list of every company, in the terms of a customer with one of them: a person of another company reads neither the customer nor the count', async () => {
+    const [who, cap] = [await customer('T-AT-B'), await product('T-GAITER')]
+    await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: cap, unitPrice: '29', partyId: who }, 201)
+    const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: null, code: 'T-ALL-B', name: 'Demo everywhere, by terms', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    await admin(`UPDATE "PartyCompanyTerms" SET "priceListId" = $2 WHERE "partyId" = $1 AND "companyId" = $3 AND "endedAt" IS NULL`, [who, list.id, companyB])
+    SESSIONS.onlyA = office(WRITER, [companyA])
+    const seen = async (session: string) => [(await ok(session, 'GET', `/sales/price-lists/${list.id}`)).list.customers.map((row: Json) => row.atCompanies.map((at: Json) => at.id)), (await ok(session, 'GET', '/sales/price-lists')).lists.find((row: Json) => row.id === list.id).customers]
+    expect(await seen('writer')).toEqual([[[companyB]], 1])
+    expect(await seen('onlyA')).toEqual([[], 0])
+  })
+
   it('a list of every company leaves the one in their terms with a company, and its page names that company', async () => {
     const [who, cap] = [await customer('T-GROUPWIDE'), await product('T-SNOOD')]
     await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
@@ -427,6 +439,27 @@ describe('for one customer', () => {
     // Taken off again it goes from everywhere else, and the one at the company stays still.
     expect((await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers/remove`, { partyIds: [who] })).list.customers).toEqual([])
     expect(await found(cap, who, TODAY, companyB)).toBe('29')
+  })
+
+  it('a list of one company given to a customer who has one of every company holds with that company alone; taken away, the first holds again', async () => {
+    const [who, cap] = [await customer('T-EVERYWHERE'), await product('T-EVERYWHERE-CAP')]
+    const given = async (code: string, companyId: string | null) => {
+      const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId, code, name: `Demo ${code}`, kind: 'CUSTOMER', currency: 'EUR' }, 201)
+      return { id: list.id as string, page: (await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [who] })).list as Json }
+    }
+    const wide = await given('T-WIDE', null)
+    await ok('writer', 'POST', '/sales/first-price', price(cap, '9', { partyId: who }), 201)
+    expect([await found(cap, who), await found(cap, who, TODAY, companyB)]).toEqual(['9', '9'])
+
+    const atB = await given('T-ONLY-B', companyB)
+    expect(atB.page.customers).toMatchObject([{ id: who, atCompanies: [{ id: companyB }] }])
+    // The new list has no price for it yet; with the first company nothing moved, and the page of the wide list says where it does not hold.
+    expect([await found(cap, who), await found(cap, who, TODAY, companyB)]).toEqual(['9', null])
+    expect((await ok('writer', 'GET', `/sales/price-lists/${wide.id}`)).list.customers).toMatchObject([{ id: who, notAt: [{ id: companyB }] }])
+
+    await ok('writer', 'POST', `/sales/price-lists/${atB.id}/customers/remove`, { partyIds: [who] })
+    expect([await found(cap, who), await found(cap, who, TODAY, companyB)]).toEqual(['9', '9'])
+    await ok('writer', 'POST', `/sales/price-lists/${wide.id}/customers/remove`, { partyIds: [who] })
   })
 
   it('one person takes a list away while another gives the next one: what the other gave stays, and the first is told', async () => {

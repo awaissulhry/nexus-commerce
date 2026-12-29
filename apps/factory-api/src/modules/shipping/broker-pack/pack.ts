@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { countryName } from '@nexus/factory-domain/documents/i18n'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { localeOf } from '@nexus/factory-domain/email/rules'
@@ -36,6 +36,7 @@ import { changed, declarationOf } from '../customs/declarations'
 import { countryOf } from '../customs/facts'
 import { wayOf } from '../warehouse-leg/way'
 import { customsShipment, seesValuesOf } from '../customs/papers'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The document pack for the broker, office side (B-W2b-409; LOG-097, LOG-088; factory-domain shipping/broker-pack). Office only:
@@ -288,6 +289,7 @@ export async function sendPackLink(request: FastifyRequest, shipmentId: string, 
     tools.audit({ action: 'links.create', recordType: 'OneOffLink', recordId: linkId, companyId: shipment.companyId, siteId: shipment.siteId, after: { purpose: 'BROKER_PACK', recordType: 'CustomsDeclaration', recordId: declaration.id, partyId: brokerId, email: going[0]?.email ?? null, expiresAt: toUtcIso(expiresAt), maxUses: 1, files: files.length } })
     tools.audit({ action: 'shipping.brokerPackLink', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { declarationId: declaration.id, linkId, files: files.map((file) => file.id), parts: parts.filter((part) => part.files.length > 0).map((part) => part.part), mailed: going.length } })
     changed(tools, shipment, declaration.id, 'PACK_LINKED', 'PACK_SENT', 'OFFICE')
+    const openUntil = await companyDay(tx, shipment.companyId, expiresAt)
     const mails: Array<{ outboundId: string; locale: 'it' | 'en' }> = []
     if (going.length > 0) {
       const identity = await sendingIdentity(tx, shipment.companyId, null, 'CONVERSATION')
@@ -295,7 +297,7 @@ export async function sendPackLink(request: FastifyRequest, shipmentId: string, 
       for (const recipient of going) {
         const locale = localeOf(recipient.language ?? words.brokerLanguage) === 'en' ? 'en' : 'it'
         const outboundId = newId()
-        const mail = brokerPackMail({ locale, companyName: words.companyName, shipmentNumber: shipment.number, destination: countryName(country, locale), openUntil: businessDate(expiresAt) }, null)
+        const mail = brokerPackMail({ locale, companyName: words.companyName, shipmentNumber: shipment.number, destination: countryName(country, locale), openUntil }, null)
         await tx.emailOutbound.create({
           data: { id: outboundId, companyId: identity.companyId, identityId: identity.id, recordType: 'OneOffLink', recordId: linkId, templateKey: BROKER_PACK_MAIL_TEMPLATE, locale, fromAddress: from.address, fromName: from.name, to: [recipient.email], subject: mail.subject, emailMessageId: messageIdFor(outboundId, identity.domain), status: 'QUEUED', queuedAt: now, createdAt: now, updatedAt: now, createdById: context.actorId },
           select: { id: true },
@@ -304,7 +306,7 @@ export async function sendPackLink(request: FastifyRequest, shipmentId: string, 
         mails.push({ outboundId, locale })
       }
     }
-    return { linkId, mails, openUntil: businessDate(expiresAt) }
+    return { linkId, mails, openUntil }
   })
   // A repeat: its mails went the first time; the token of that first answer is gone.
   if (replayed) return { url: null, linkId: result.linkId }

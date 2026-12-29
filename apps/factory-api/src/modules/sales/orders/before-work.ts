@@ -1,4 +1,4 @@
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { designStepOf, mustBeDrawn } from '@nexus/factory-domain/sales/before-work/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
@@ -17,6 +17,7 @@ import { customersDesigners } from './designer'
 import { REQUEST_RECORD } from './on-the-order'
 import { dayOf, type Reader } from './store'
 import { usualDayFor } from './usual-day'
+import { companyDay } from '../../../core/zones'
 
 /**
  * GET /sales/orders/requests/:requestId/before-work — who has the design of an order that is not confirmed yet, and which day it would get
@@ -66,7 +67,7 @@ export async function beforeWork(caller: CommandCaller, requestId: string) {
         approvalId: ask?.id ?? null,
         words: step === 'CHANGE' && readsCustomerWords(actorOf(context), REQUEST_RECORD, { companyId: request.companyId, siteId: null, partyId: request.partyId }) ? ask!.answer : null,
       },
-      day: { wanted: request.requestedDate ? dayOf(request.requestedDate) : null, today: businessDate(now), usual },
+      day: { wanted: request.requestedDate ? dayOf(request.requestedDate) : null, today: await companyDay(client, request.companyId, now), usual },
     }
   })
 }

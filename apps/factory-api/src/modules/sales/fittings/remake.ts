@@ -1,7 +1,6 @@
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer reads the order's reference and lines
 import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { SALES_RETURNS_DECIDE, SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
@@ -14,6 +13,8 @@ import { mayOn, officeReturn } from '../returns/access'
 import { lockReturn, touchReturn } from '../returns/rma'
 import { readLines, readRma, type LineRow, type Reader, type RmaRow } from '../returns/store'
 import { styleRefusal } from './store'
+import { companyDay } from '../../../core/zones'
+import { serverClock } from '../../../core/time'
 
 /**
  * The remake order of a made-to-measure unit (B-W2b-360; SAL-353 "Remake order for made-to-measure"; the plan: "a remake of a
@@ -169,7 +170,7 @@ export async function makeRemakeOrder(caller: CommandCaller, returnId: string, b
   const { context, rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_DECIDE)
   if (!mayOn(context, ORDERS_MANAGE, seen)) throw new ForbiddenError('Making the remake order needs the right to work on sales orders over the customer.')
   if (!can(actorOf(context), SALES_MEASUREMENTS_VIEW, { companyId: seen.companyId, partyId: seen.partyId })) throw new ForbiddenError("Making the remake order needs the right to see the rider's measurements over the customer.")
-  if (body.promiseDate && body.promiseDate < businessDate(new Date())) throw new ValidationError('The promise date is today or later.', [{ path: 'body/promiseDate', message: 'Today or later.' }])
+  if (body.promiseDate && body.promiseDate < (await caller.withClient((client) => companyDay(client, seen.companyId, serverClock.now())))) throw new ValidationError('The promise date is today or later.', [{ path: 'body/promiseDate', message: 'Today or later.' }])
   const { result } = await command(caller, { name: 'fittings.makeRemakeOrder', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx } = tools
     const rma = await lockReturn(tools, seen.id, body.version, ['RECEIVED', 'INSPECTED'], 'its remake order is made')

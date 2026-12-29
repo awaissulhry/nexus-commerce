@@ -226,7 +226,7 @@
    row: the same before and after); the order band shows two rows where its parts need more than the row (the design's order at 1440
    beside its docked sub-sidebar column, which the real office has not: the Owner's 11-28 rule). */
 .fw-rcf-dtitle { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text); flex: 0 0 auto; min-width: 0; max-width: 100%; }
-.fw-rcf-dref { font-size: var(--nds-font-size-base); color: var(--nds-text-2); white-space: nowrap; }
+.fw-rcf-dref { min-width: 0; max-width: 100%; font-size: var(--nds-font-size-base); color: var(--nds-text-2); overflow-wrap: anywhere; }
 .fw-rcf-dchips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 /* N14 (Session 3): the acts' lead draws no box of its own (its parts stand in the acts' row); away while the chat is full screen. */
 .fw-rcf-lead { display: contents; }
@@ -297,7 +297,7 @@
 .fw-rcf-opening {
   position: fixed;
   left: 50%;
-  bottom: var(--nds-space-24);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-24) + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: var(--nds-z-toast);
   display: flex;

@@ -9,7 +9,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { ActionConfirm, DateField, Modal } from '../../../../lib/i18n/ds-parts'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import type { Gate, Order } from '../api'
-import { dayText, draftHeld, everyOrder, gateName, heldOf, kindsLeft, reasonHeld, type GateDraft, type Words } from '../model'
+import { dayText, draftHeld, everyOrder, gateName, heldOf, kindsLeft, reasonHeld, todayOfGates, type GateDraft, type Words } from '../model'
 import { GATE_PICKER_KINDS, roundsForGate } from '../model' // F-PR-19
 import type { MilestonesActions, MilestonesModel } from '../view-model'
 import { StartBeforeDialog } from './StartBeforeDialog'
@@ -137,7 +137,7 @@ export function GateDialogs({ model, actions, words }: { model: MilestonesModel;
 
   if (dialog.kind === 'pass') {
     const chosen = gates.filter((gate) => dialog.gateIds.includes(gate.id))
-    const held = dialog.busy ? t('held.busy') : chosen.length === 0 ? t('held.noGate') : (chosen.map((gate) => heldOf(gate.actions.pass, t)).find((reason) => reason !== null) ?? (world && dialog.on > world.today ? t('refusal.FUTURE_DAY') : null))
+    const held = dialog.busy ? t('held.busy') : chosen.length === 0 ? t('held.noGate') : (chosen.map((gate) => heldOf(gate.actions.pass, t)).find((reason) => reason !== null) ?? (world && dialog.on > todayOfGates(orders, dialog.gateIds, world.today) ? t('refusal.FUTURE_DAY') : null))
     return (
       <Modal
         open

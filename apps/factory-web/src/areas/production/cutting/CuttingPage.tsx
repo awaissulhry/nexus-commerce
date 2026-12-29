@@ -9,7 +9,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
 import { getAvailability, reserveHides } from '../work-orders/daily/api'
 import { listCuts, roomYield, type CutRow, type CutTiles, type CutView, type YieldFigures } from './api'
-import { addressOf, addressText, CUT_BAR, cutHref, CUTTING_NAMESPACE, cuttingCanOf, phrase, readProblem, romeDayStart, usedText, writeProblem, type CutAddress } from './model'
+import { addressOf, addressText, CUT_BAR, cutHref, CUTTING_NAMESPACE, cuttingCanOf, phrase, readProblem, pageDayStart, usedText, writeProblem, type CutAddress } from './model'
 import { createCutOrder, listCutOrders, siteStations, waitingGroups, type CutOrderSummary, type CutOrderTiles, type Station, type WaitingGroup } from './orders/api'
 import { groupKeyOf, listCsv, listRows, NO_DRAFT, newOrderBody, newOrderHeld, orderHref, orderProblem, ORDERS_NAMESPACE, ordersCanOf, orderViewOf, sheetHref, type ListRow, type NewOrderDraft } from './orders/model'
 import type { NewOrderModel } from './orders/view/NewCutOrderDialog'
@@ -17,7 +17,7 @@ import type { AllocModel } from './view/CutDialogs'
 import { CuttingView, type CuttingModel } from './view/CuttingView'
 // F-PR-02: the customer filter.
 import { useProductionParty } from '../_shared/customer/use-customers'
-import { pageTimeZone } from '../../../lib/i18n/clock'
+import { pageDayOf, pageTimeZone } from '../../../lib/i18n/clock'
 
 const PAGE = 50
 const LIVE_CUTS = /^production\.(cut_|hide_|bundle|replacement_)|^workorder\./
@@ -77,7 +77,7 @@ function Container() {
   const loadYield = useCallback(() => {
     if (!can.view) return
     const now = new Date()
-    roomYield(api, { from: romeDayStart(now).toISOString(), to: now.toISOString() })
+    roomYield(api, { from: pageDayStart(now).toISOString(), to: now.toISOString() })
       .then(setYieldToday)
       .catch(() => setYieldToday(null))
   }, [api, can.view])
@@ -268,7 +268,7 @@ function Container() {
     (keys: string[]) => {
       const picked = (items ?? []).filter((row) => keys.includes(row.key))
       const header = ['cut', 'kind', 'workOrders', 'style', 'material', 'lot', 'state', 'planned', 'piecesCut', 'plies', 'hides', 'area', 'yieldPct', 'table', 'date'].map((column) => o(`csv.${column}`))
-      downloadText(`cuts-${new Date().toISOString().slice(0, 10)}.csv`, listCsv(picked, header, (cut) => usedText(cut.hides.used, 'en')))
+      downloadText(`cuts-${pageDayOf(new Date())}.csv`, listCsv(picked, header, (cut) => usedText(cut.hides.used, 'en')))
     },
     [items, o],
   )

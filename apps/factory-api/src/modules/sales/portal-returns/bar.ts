@@ -37,7 +37,7 @@ type BarLine = { readonly salesOrderLineId: string | null; readonly invoiceLineI
 export const portalReturnsAsks = (actor: Actor, term: string | undefined): ReadonlyMap<string, Ask> => asksOf(actor, PORTAL_RETURNS_FILTERS, term)
 
 /** A return as the bar reads it. `orders`: the party's own orders (an order of another customer is never a value). */
-export function returnBarCase(rma: Pick<CaseRma, 'id' | 'status' | 'outcomeWanted' | 'requestedAt'>, live: readonly BarLine[], sold: ReadonlyMap<string, SoldFacts>, orders: ReadonlySet<string>): BarCase {
+export function returnBarCase(rma: Pick<CaseRma, 'id' | 'status' | 'outcomeWanted' | 'requestedAt'>, live: readonly BarLine[], sold: ReadonlyMap<string, SoldFacts>, orders: ReadonlySet<string>, /** The clock of the company of the portal. */ timeZone: string): BarCase {
   const facts = live.map((line) => sold.get(lineKeyOf(line)))
   const own = isRowWish(rma.outcomeWanted) ? rma.outcomeWanted : null
   const rows = live.map((line) => (isRowWish(line.outcomeWanted) ? line.outcomeWanted : null))
@@ -50,12 +50,12 @@ export function returnBarCase(rma: Pick<CaseRma, 'id' | 'status' | 'outcomeWante
     reason: live.map((line) => line.reasonCode),
     order: facts.flatMap((fact) => (fact?.orderLine && orders.has(fact.orderLine.orderId) ? [fact.orderLine.orderId] : [])),
     product: facts.flatMap((fact) => (fact?.style ? [fact.style.id] : [])),
-    opened: businessDate(rma.requestedAt),
+    opened: businessDate(rma.requestedAt, timeZone),
   }
 }
 
 /** A complaint as the bar reads it: no wish, reason or order (an ask of one of them keeps no complaint). */
-export const complaintBarCase = (row: Pick<CaseComplaint, 'id' | 'status' | 'styleId' | 'receivedAt'>): BarCase => ({
+export const complaintBarCase = (row: Pick<CaseComplaint, 'id' | 'status' | 'styleId' | 'receivedAt'>, timeZone: string): BarCase => ({
   id: row.id,
   status: complaintStateOf(row.status as ComplaintStatus),
   kind: 'COMPLAINT',
@@ -63,7 +63,7 @@ export const complaintBarCase = (row: Pick<CaseComplaint, 'id' | 'status' | 'sty
   reason: [],
   order: [],
   product: row.styleId ? [row.styleId] : [],
-  opened: businessDate(row.receivedAt),
+  opened: businessDate(row.receivedAt, timeZone),
 })
 
 /** The test of a case: true when it meets every ask. */

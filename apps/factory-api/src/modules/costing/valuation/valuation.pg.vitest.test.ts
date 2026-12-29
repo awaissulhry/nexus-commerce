@@ -17,7 +17,8 @@ import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
-import { endOfDay, valueStockAsOf } from './valuation'
+import { stockAsOf } from './as-of'
+import { valueStockAsOf } from './valuation'
 
 /**
  * Stock valuation at any date, value by hide area and order margin from estimate to actual on the local stack
@@ -158,7 +159,7 @@ describe('stock valuation at any date (FIN-039)', () => {
     expect(received.value).toBe(81_300)
     // The year-end pack's function gives the same figures without a request (the system's view of every site).
     const system = callerFor(database, { audience: 'system', tenantId: tenant, actorId: SYSTEM_ACTOR_ID, grants: [], requestId: newId() })
-    const pack = await system.withClient((client) => valueStockAsOf(client, { siteIds: null, companyId: companyA }, endOfDay('2026-11-13')))
+    const pack = await system.withClient(async (client) => valueStockAsOf(client, { siteIds: null, companyId: companyA }, await stockAsOf(client, '2026-11-13')))
     expect(pack.value).toBe(81_300)
     expect(pack.rows.map((row) => [row.lot?.code, row.value])).toEqual([['SEED-LOT-LEA-01', 44_100], ['SEED-LOT-LIN-01', 37_200]])
   })

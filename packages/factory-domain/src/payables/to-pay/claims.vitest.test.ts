@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claimWithVat, creditSettles, keptOpen, keptStateOf, sureClaim, type TieCandidate } from './claims'
+import { claimsLeftOff, claimWithVat, creditSettles, keptOpen, keptStateOf, sureClaim, type TieCandidate } from './claims'
 
 describe('a claim of broken goods beside the invoice', () => {
   it('is told with the VAT of its goods; two rates have no average', () => {
@@ -18,6 +18,22 @@ describe('a claim of broken goods beside the invoice', () => {
     expect([keptOpen(kept()), keptOpen(kept({ credited: 1_830 })), keptOpen(kept({ credited: 3_000 })), keptOpen(kept({ credited: 1_830, done: true }))]).toEqual([2_306, 476, -694, 0])
     expect([keptStateOf(kept(), claim), keptStateOf(kept(), { ...claim, status: 'CLOSED', creditWaits: true }), keptStateOf(kept(), { ...claim, status: 'CLOSED' }), keptStateOf(kept(), { ...claim, remedy: 'REPLACEMENT' }), keptStateOf(kept(), { ...claim, status: 'REJECTED' })]).toEqual(['WAITS', 'CREDIT_WAITS', 'NO_CREDIT', 'NO_CREDIT', 'NO_CREDIT'])
     expect([keptStateOf(kept({ credited: 2_305 }), claim), keptStateOf(kept({ credited: 1_830 }), claim), keptStateOf(kept({ credited: 3_000 }), claim), keptStateOf(kept({ done: true }), claim)]).toEqual([null, 'REST', 'MORE', null])
+  })
+})
+
+describe('the bank paid the invoice less a claim', () => {
+  const claim = (id: string, gross: number | null, keep = true) => ({ id, gross, keep })
+  it('is the one claim of exactly that sum, or all of them together', () => {
+    expect(claimsLeftOff(2_306, [claim('A', 2_306), claim('B', 1_000)])).toEqual(['A'])
+    expect(claimsLeftOff(3_306, [claim('A', 2_306), claim('B', 1_000)])).toEqual(['A', 'B'])
+  })
+  it('is nobody’s guess: another sum, one cent beside, two of the same sum, one that can not be kept back, one without a sum', () => {
+    expect(claimsLeftOff(2_000, [claim('A', 2_306)])).toEqual([])
+    expect(claimsLeftOff(2_305, [claim('A', 2_306)])).toEqual([])
+    expect(claimsLeftOff(2_306, [claim('A', 2_306), claim('B', 2_306)])).toEqual([])
+    expect(claimsLeftOff(2_306, [claim('A', 2_306, false), claim('B', null)])).toEqual([])
+    // The bank paid it whole, or more: no claim is behind that.
+    expect([claimsLeftOff(0, [claim('A', 0)]), claimsLeftOff(-2_306, [claim('A', 2_306)])]).toEqual([[], []])
   })
 })
 

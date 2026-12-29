@@ -24,7 +24,7 @@ const OPEN = ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'COMPLETED'] as const
 const LIMIT = 5000
 
 export async function flowValue(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }) {
-  const viewer = viewerOf(caller)
+  const viewer = await viewerOf(caller)
   const actor = viewer.actor
   const asOf = toUtcIso(viewer.now)
   const valued = heldGrains(actor).has('cost') && holds(actor, COSTING_VIEW) && holds(actor, WORKORDERS_VIEW)

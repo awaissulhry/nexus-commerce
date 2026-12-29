@@ -58,11 +58,14 @@ describe('the one task list (B-W2b-167, COL-043)', () => {
     const rows = [at(null, '2026-11-01T08:00:00Z', 'd'), at('2026-11-10T08:00:00Z', '2026-11-01T08:00:00Z', 'c'), at('2026-11-02T08:00:00Z', '2026-11-01T09:00:00Z', 'a'), at(null, '2026-10-30T08:00:00Z', 'e'), at('2026-11-05T08:00:00Z', '2026-11-01T08:00:00Z', 'b')]
     expect(rows.sort(byDue).map((row) => row.id)).toEqual(['a', 'b', 'c', 'e', 'd'])
     const now = new Date('2026-11-04T10:00:00Z')
-    expect(dueStateOf(new Date('2026-11-03T10:00:00Z'), now)).toBe('OVERDUE')
-    expect(dueStateOf(new Date('2026-11-04T17:00:00Z'), now)).toBe('TODAY')
-    expect(dueStateOf(new Date('2026-11-06T10:00:00Z'), now)).toBe('SOON')
-    expect(dueStateOf(new Date('2026-11-20T10:00:00Z'), now)).toBe('LATER')
-    expect(dueStateOf(null, now)).toBe('NONE')
+    expect(dueStateOf(new Date('2026-11-03T10:00:00Z'), now, 'Europe/Rome')).toBe('OVERDUE')
+    expect(dueStateOf(new Date('2026-11-04T17:00:00Z'), now, 'Europe/Rome')).toBe('TODAY')
+    expect(dueStateOf(new Date('2026-11-06T10:00:00Z'), now, 'Europe/Rome')).toBe('SOON')
+    expect(dueStateOf(new Date('2026-11-20T10:00:00Z'), now, 'Europe/Rome')).toBe('LATER')
+    expect(dueStateOf(null, now, 'Europe/Rome')).toBe('NONE')
+    // 21:30 in Italy, 01:30 the day after in Karachi: what is due three hours later is today's there, and tomorrow's in Italy.
+    const night = new Date('2026-12-31T20:30:00Z')
+    expect([dueStateOf(new Date('2026-12-31T23:30:00Z'), night, 'Asia/Karachi'), dueStateOf(new Date('2026-12-31T23:30:00Z'), night, 'Europe/Rome')]).toEqual(['TODAY', 'SOON'])
   })
 
   it('counts the badges per area with their nouns', () => {

@@ -137,6 +137,8 @@ export default defineStage({
       if ((await page.evaluate(() => Date.now())) < Date.parse(said.second) + WAIT_MS + MORE_MS) await clockTo(said.second, WAIT_MS + MORE_MS)
       await page.waitForTimeout(1_000)
       await expect(red, 'their own two minutes are over, but somebody is there').toHaveCount(0)
+      // The caller's clock was moved on till here: back to the true time, for the two minutes that begin now are counted from the server's.
+      await page.clock.setSystemTime(new Date())
       await press(page.getByRole('button', { name: CALLS('callAgain'), exact: true }).first(), 60_000)
       await expect.poll(async () => (await own())!.comers.map((comer) => comer.here), { timeout: 60_000 }).toEqual([null, null])
       const again = (await own())!
@@ -146,6 +148,9 @@ export default defineStage({
       expect(Date.parse(since!), 'counted from the press').toBeGreaterThan(Date.parse(said.second))
       await expect(onTheWay).toBeVisible({ timeout: 60_000 })
       await expect(red, 'not at once').toHaveCount(0)
+      await clockTo(said.second, WAIT_MS + MORE_MS)
+      await page.waitForTimeout(1_000)
+      await expect(red, 'two minutes after the second one’s OLD word: it counts no more').toHaveCount(0)
       await clockTo(since!, WAIT_MS - 6_000)
       await page.waitForTimeout(1_000)
       await expect(red, 'not before the two minutes of the press').toHaveCount(0)

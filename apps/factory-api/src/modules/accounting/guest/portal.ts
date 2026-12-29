@@ -18,6 +18,7 @@ import { commandOn } from '../../../platform/portal/tasks/clock'
 import { guestGrantOf, guestReaderOf, guestRefusal, type GuestGrant, type GuestReader } from './access'
 import { exportedBatches, givenByOf, invoicesBetween, liveLocks, lockOver, type BatchRow, type StoredFileRow } from './store'
 import { indexCsv, writeZip, type ZipEntry } from './zip'
+import { portalDay, portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * The accountant's room in the portal (B-W2b-201; FIN-158; design portal.guest.accountant, SCR-268):
@@ -46,8 +47,8 @@ export const ZIP_ACTION = 'portal.accountingZip'
 /** Whether a batch covers this month. */
 const ofMonth = (batch: BatchRow, month: Month): boolean => monthOfDay(batch.periodStart) <= month && month <= monthOfDay(batch.periodEnd)
 /** What is still open in a month, in the office's words (batches: oldest first). */
-const openIn = (batches: readonly BatchRow[], month: Month, now: Date): OpenPoint[] =>
-  openPoints(batches.filter((batch) => ofMonth(batch, month)).map((batch) => ({ ...batch, exportedAt: toUtcIso(batch.exportedAt) })), periodEnded(periodOfMonth(month), businessDate(now)))
+const openIn = (batches: readonly BatchRow[], month: Month, /** Today at the company whose books they are. */ today: BusinessDate): OpenPoint[] =>
+  openPoints(batches.filter((batch) => ofMonth(batch, month)).map((batch) => ({ ...batch, exportedAt: toUtcIso(batch.exportedAt) })), periodEnded(periodOfMonth(month), today))
 /** How long a file of a zip may wait for its turn at the file store: a year's zip asks for many at once, and the store's other callers keep their share. */
 const ZIP_TURN_WAIT_MS = 75_000
 
@@ -162,6 +163,7 @@ export async function guestPeriod(app: FastifyInstance, request: FastifyRequest,
   const grant = await guestGrantOf(reader, periodKey)
   const [material, locks] = await Promise.all([materialOf(reader, grant), reader.system.withClient((client) => liveLocks(client, reader.companyId))])
   const listed = [...material.files.values()]
+  const today = await portalDay(request, reader.clock.now())
   return {
     period: {
       key: grant.period.key,
@@ -170,11 +172,11 @@ export async function guestPeriod(app: FastifyInstance, request: FastifyRequest,
       end: grant.period.end,
       months: grant.share.months.map((entry) => {
         const lock = lockOver(locks, entry.month)
-        return { month: entry.month, shared: entry.shared, lock: lock ? { level: lock.level, lockedAt: toUtcIso(lock.lockedAt) } : null, open: openIn(grant.batches, entry.month, reader.clock.now()) }
+        return { month: entry.month, shared: entry.shared, lock: lock ? { level: lock.level, lockedAt: toUtcIso(lock.lockedAt) } : null, open: openIn(grant.batches, entry.month, today) }
       }),
     },
     exports: material.exports,
-    invoices: asks.size === 0 ? material.invoices : material.invoices.filter(guestInvoiceKeeps(asks, businessDate(reader.clock.now()))),
+    invoices: asks.size === 0 ? material.invoices : material.invoices.filter(guestInvoiceKeeps(asks, today)),
     registers: material.registers,
     counts: { files: listed.filter((entry) => entry.inPeriodZip).length, xml: listed.filter((entry) => entry.xml).length, sizeBytes: listed.filter((entry) => entry.inPeriodZip).reduce((sum, entry) => sum + entry.row.sizeBytes, 0) },
     asOf: toUtcIso(reader.clock.now()),
@@ -255,7 +257,8 @@ export async function guestZip(app: FastifyInstance, request: FastifyRequest, re
   if (!included.some(Boolean)) throw guestRefusal('FILE_UNAVAILABLE')
   const index = indexCsv(files.map((entry, at) => ({ path: paths[at]!, what: entry.what, number: entry.number, date: entry.date, sha256: entry.row.sha256, sizeBytes: entry.row.sizeBytes, included: included[at]! })))
   // The whole period says what is still open in it, in the office's words, as the page does.
-  const words = body.what === 'PERIOD' ? openPointsFile(grant.share.months.map((entry) => ({ month: entry.month, points: openIn(grant.batches, entry.month, reader.clock.now()) })), reader.session.company.name, reader.session.person.locale === 'en' ? 'en' : 'it') : null
+  const zone = await portalTimeZone(request)
+  const words = body.what === 'PERIOD' ? openPointsFile(grant.share.months.map((entry) => ({ month: entry.month, points: openIn(grant.batches, entry.month, businessDate(reader.clock.now(), zone)) })), { company: reader.session.company.name, timeZone: zone }, reader.session.person.locale === 'en' ? 'en' : 'it') : null
   const entries: ZipEntry[] = [{ path: 'index.csv', bytes: index }, ...(words ? [{ path: words.name, bytes: Buffer.from(words.text, 'utf8') }] : []), ...files.flatMap((_, at) => (bytes[at] ? [{ path: paths[at]!, bytes: bytes[at]! }] : []))]
   const now = reader.clock.now()
   const zip = writeZip(entries, now)

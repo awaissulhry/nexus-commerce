@@ -34,7 +34,7 @@ describe('owr-a-gh-floorparts-a — the floor parts at phone width and in Urdu',
 
   it('VS22 + VS23: the action bar rows 12 px apart; desktop bar buttons at their own width; the PIN ring off the keys', () => {
     expect(phone).toMatch(/\.nds-floor-frame \.nds-floor-actionbar-actions \{\s*row-gap: var\(--nds-space-12\);/)
-    expect(block).toMatch(/@container nds-floor-frame \(min-width: 760px\) \{\s*\.nds-floor-frame \.nds-floor-actionbar-actions > \.nds-floor-btn \{\s*flex: 0 1 auto;/)
+    expect(block).toMatch(/@container nds-floor-frame \(min-width: 760px\) \{\s*\.nds-floor-frame \.nds-floor-actionbar-actions > \.nds-floor-btn\.nds-floor-btn \{\s*flex: 0 1 auto;/)
     expect(block).toMatch(/html\[data-density='floor'\] \.nds-floor-pin-keys:focus-visible \{\s*outline-offset: var\(--nds-space-12\);/)
   })
 

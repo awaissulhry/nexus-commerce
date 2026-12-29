@@ -61,13 +61,13 @@ export function profileOf(row: SupplierRow): SupplierProfile {
 }
 
 /** Where the supplier stands, as the domain's words read it. */
-export function standingOf(row: Pick<SupplierRow, 'legalName' | 'status'> & { readonly tradeName?: string | null } & Partial<Pick<SupplierRow, 'supplierStatus' | 'supplierStatusReason' | 'supplierStatusChangedAt'>>): Standing {
+export function standingOf(row: Pick<SupplierRow, 'legalName' | 'status'> & { readonly tradeName?: string | null } & Partial<Pick<SupplierRow, 'supplierStatus' | 'supplierStatusReason' | 'supplierStatusChangedAt'>>, /** The clock of the supplier's company, else the one all share (zoneToSay). */ zone: string): Standing {
   return {
     name: row.tradeName ?? row.legalName,
     partyStatus: row.status as PartyStatus,
     supplierStatus: (row.supplierStatus ?? null) as SupplierStatus | null,
     reason: row.supplierStatusReason ?? null,
-    since: row.supplierStatusChangedAt ? businessDate(row.supplierStatusChangedAt) : null,
+    since: row.supplierStatusChangedAt ? businessDate(row.supplierStatusChangedAt, zone) : null,
   }
 }
 
@@ -107,7 +107,7 @@ export async function peopleNames(db: Reader, ids: readonly (string | null)[]): 
  * SCM-008: no new purchase order goes to a supplier ON_HOLD, BLOCKED or INACTIVE (its supplier status; W1's BLOCKED and
  * ARCHIVED are the caller's own rule), a 409 in words naming the status, since when and why.
  */
-export function assertNoNewOrder(party: Parameters<typeof standingOf>[0], path = 'body/partyId'): void {
-  const problem = newOrderProblem(standingOf(party))
+export function assertNoNewOrder(party: Parameters<typeof standingOf>[0], /** The clock of the company that orders. */ zone: string, path = 'body/partyId'): void {
+  const problem = newOrderProblem(standingOf(party, zone))
   if (problem) throw new DomainError('conflict', problem, [{ path, message: `The supplier is ${(party.supplierStatus ?? '').toLowerCase().replace('_', ' ')}.` }])
 }

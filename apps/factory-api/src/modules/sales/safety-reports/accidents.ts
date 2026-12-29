@@ -14,6 +14,8 @@ import { LOG_WORDS, officeOf, officeReport } from './access'
 import { reportWall } from './office'
 import { asDay, dayOf, LOG_COLUMNS, lockReport, peopleOf, revisionsOf, revisionView, touchReport } from './store'
 import { reportRecordOf, type ReportView } from './view'
+import { groupToday, testOnItsDay } from '../../../core/today'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The accident log (B-W2b-351; SAL-423; GPSR, Reg. (EU) 2023/988 art. 20; design compliance.register "Accident log (W2b)",
@@ -41,6 +43,7 @@ export interface LogQuery {
 type LogFilters = Pick<LogQuery, 'from' | 'to' | 'outcome' | 'told' | 'view'>
 /** What the log decides about an accident from its newest revision. */
 interface LogRow {
+  readonly companyId: string
   readonly reportId: string
   readonly occurredOn: Date
   readonly outcome: string
@@ -50,17 +53,26 @@ interface LogRow {
 }
 const mustTell = (row: LogRow): boolean => logStateOf({ outcome: row.outcome as AccidentOutcome, authorityToldAt: row.authorityToldAt }).mustTell
 
+/** An accident as the bar asks it: on the day it is at its company. */
+interface LoggedAccident {
+  readonly companyId: string
+  readonly outcome: string
+  readonly told: boolean
+  readonly styleId: string | null
+  readonly occurredOn: string
+}
+
 /**
  * N33: the accidents the filters keep, the ones to tell the authority first, then the accident's day, newest first. Before, the page
  * did both over the first 200 rows it got: an older accident to tell could be missing from the list its tile counted.
  */
-export function keptAccidents<Row extends LogRow>(newest: readonly Row[], query: LogFilters, passes: (row: { outcome: string; told: boolean; styleId: string | null; occurredOn: string }) => boolean = () => true): Row[] {
+export function keptAccidents<Row extends LogRow>(newest: readonly Row[], query: LogFilters, passes: (row: LoggedAccident) => boolean = () => true): Row[] {
   return newest
     .filter((row) => (!query.from || dayOf(row.occurredOn) >= query.from) && (!query.to || dayOf(row.occurredOn) <= query.to))
     .filter((row) => !query.outcome || row.outcome === query.outcome)
     .filter((row) => !query.told || (query.told === 'yes') === (row.authorityToldAt !== null))
     .filter((row) => query.view !== 'toTell' || mustTell(row))
-    .filter((row) => passes({ outcome: row.outcome, told: row.authorityToldAt !== null, styleId: row.report.style?.id ?? null, occurredOn: dayOf(row.occurredOn) }))
+    .filter((row) => passes({ companyId: row.companyId, outcome: row.outcome, told: row.authorityToldAt !== null, styleId: row.report.style?.id ?? null, occurredOn: dayOf(row.occurredOn) }))
     .sort((a, b) => Number(mustTell(b)) - Number(mustTell(a)) || b.occurredOn.getTime() - a.occurredOn.getTime() || (a.reportId < b.reportId ? 1 : -1))
 }
 
@@ -69,10 +81,10 @@ export async function accidentLog(caller: CommandCaller, query: LogQuery) {
   const context = officeOf(caller)
   const now = serverClock.now()
   const limit = Math.min(query.limit ?? SAFETY_LIMITS.list, SAFETY_LIMITS.logRead)
-  const today = businessDate(now)
   const asks = asksOf(actorOf(context), ACCIDENT_LOG_FILTERS, query.f)
   if (query.from && query.to && query.from > query.to) throw new ValidationError('The period ends before it starts.', [{ path: 'querystring/to', message: 'On or after from.' }])
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, now)
     // fix-pr-8 (the brand wall): a report about a garment of another customer's private-label style is that customer's.
     const scope = reportWall(actorOf(context))
     const rows = await client.accidentLogEntry.findMany({
@@ -86,9 +98,10 @@ export async function accidentLog(caller: CommandCaller, query: LogQuery) {
       counts.set(row.reportId, (counts.get(row.reportId) ?? 0) + 1)
       if (counts.get(row.reportId) === 1) newest.push(row)
     }
-    const kept = keptAccidents(newest, query, accidentTest(asks, today))
+    const kept = keptAccidents(newest, query, testOnItsDay(today, (day) => accidentTest(asks, day), (row: LoggedAccident) => row.companyId))
     // N33: the tiles count under the bar; To tell and Told pick "told" themselves.
-    const under = accidentTest(new Map([...asks].filter(([field]) => field !== 'told')), today)
+    const others = new Map([...asks].filter(([field]) => field !== 'told'))
+    const under = testOnItsDay(today, (day) => accidentTest(others, day), (row: LoggedAccident) => row.companyId)
     const period: LogFilters = { from: query.from, to: query.to, outcome: query.outcome }
     const shown = kept.slice(0, limit)
     // FR-1: a batch of ours the log names (filled in from the garment) only for a reader who reaches its customers.
@@ -174,6 +187,7 @@ export async function reviseAccident(caller: CommandCaller, reportId: string, bo
       authorityNoticeId: body.authorityNoticeId !== undefined ? body.authorityNoticeId : fresh ? null : (newest?.authorityNoticeId ?? null),
       note: trimmed(body.note) || null,
     }
+    const zone = await companyZone(tools.tx, row.companyId)
     const problems = revisionProblems({
       first: newest === null,
       occurredOn: facts.occurredOn,
@@ -185,10 +199,10 @@ export async function reviseAccident(caller: CommandCaller, reportId: string, bo
       authorityReference: facts.authorityReference,
       authorityNoticeId: facts.authorityNoticeId,
       note: facts.note,
-      receivedOn: businessDate(row.receivedAt),
-      today: businessDate(tools.now),
+      receivedOn: businessDate(row.receivedAt, zone),
+      today: businessDate(tools.now, zone),
       now: tools.now,
-      authorityDay: facts.authorityToldAt ? businessDate(facts.authorityToldAt) : null,
+      authorityDay: facts.authorityToldAt ? businessDate(facts.authorityToldAt, zone) : null,
     })
     if (facts.styleId && !(isUuid(facts.styleId) && (await tools.tx.style.findUnique({ where: { id: facts.styleId }, select: { id: true } })))) problems.push({ path: 'body/styleId', message: 'Not a style of the tenant.' })
     if (facts.authorityNoticeId && body.authorityNoticeId !== undefined) {

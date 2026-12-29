@@ -310,6 +310,9 @@ function moneyOut(line: LineFacts, facts: MatchFacts): Candidate[] {
   return candidates
 }
 
+/** The bank's words name it by its number: among equals it comes first, so what only asks the same sum never pushes it out. */
+const isNamed = (candidate: Candidate): number => (candidate.reasons.includes('NUMBER_IN_REFERENCE') ? 0 : 1)
+
 /**
  * The suggestions for one line, surest first (at most MAX_SUGGESTIONS). An amount alone (no number, IBAN or name) is
  * suggested only when at most MAX_SUGGESTIONS candidates share it: otherwise it says nothing.
@@ -328,7 +331,7 @@ export function suggest(line: LineFacts, facts: MatchFacts): Suggestion[] {
   if (amountOnly.length > MAX_SUGGESTIONS) candidates = candidates.filter((candidate) => !amountOnly.includes(candidate))
   const ranked = candidates
     .map((candidate) => ({ candidate, points: pointsOf(candidate.reasons), confidence: confidenceOf(candidate.reasons) }))
-    .sort((a, b) => b.points - a.points || a.candidate.items.length - b.candidate.items.length || keyOf(a.candidate).localeCompare(keyOf(b.candidate)))
+    .sort((a, b) => b.points - a.points || isNamed(a.candidate) - isNamed(b.candidate) || a.candidate.items.length - b.candidate.items.length || keyOf(a.candidate).localeCompare(keyOf(b.candidate)))
     .slice(0, MAX_SUGGESTIONS)
   const top = ranked[0]?.points
   const tied = ranked.filter((entry) => entry.points === top).length > 1

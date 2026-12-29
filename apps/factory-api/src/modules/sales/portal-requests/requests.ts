@@ -1,6 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { customerNumberOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import type { SendRequestBody } from '@nexus/factory-domain/sales/portal-requests/contracts'
 import { PORTAL_REQUESTS_CLOSED, requestProblems, requestTextOf, subjectOf } from '@nexus/factory-domain/sales/portal-requests/rules'
@@ -18,6 +17,7 @@ import { clearDraftInCommand } from '../../../platform/threads/draft-keys'
 import { processEmail } from '../../../platform/email-out/service'
 import { systemCallerOf } from '../../../platform/files/files'
 import { portalRecipient, sendRequestReceipt } from '../inquiries/receipt'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * The customer sends a request from the portal (B-TH-010; threads plan G1, L2-G02; design P-CUS-NEW "New order" as an e-mail,
@@ -45,7 +45,7 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
   const { session } = reader
   if (session.preview) throw new ForbiddenError('A preview of the portal sends no request.')
   const now = appClock(app).now()
-  const problems = requestProblems({ subject: body.subject ?? null, message: body.message, wantedDate: body.wantedDate ?? null }, businessDate(now))
+  const problems = requestProblems({ subject: body.subject ?? null, message: body.message, wantedDate: body.wantedDate ?? null }, await portalDay(request, now))
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const company = session.company
   const checks = await reader.inTenant(async (client) => ({

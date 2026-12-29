@@ -7,6 +7,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import type { AgainReason } from '../../../sales/orders/record/print/api'
 import { AGAIN_REASON_KEYS, NOTE_MAX } from '../../../sales/orders/record/print/model'
 import { NOW_NS } from '../model'
+import { Pane } from './Pane'
 
 /** "Print again…" in the panel: the cards of the ticked baskets, the design pages of what they are, why, and the one button. */
 export interface PrintPaneModel {
@@ -39,7 +40,7 @@ export function PrintPane({ model, actions }: { readonly model: PrintPaneModel; 
   if (model.state === 'failed') return <Banner tone="danger" title={model.problem ?? t('read.failed')} />
   if (model.state === 'none') return <p className="fw-pn-muted">{t('print.none')}</p>
   return (
-    <div className="fw-pn-pane">
+    <Pane>
       <div className="fw-pn-choices">
         <label className="fw-pn-choice">
           <span className="fw-pn-what">
@@ -79,6 +80,6 @@ export function PrintPane({ model, actions }: { readonly model: PrintPaneModel; 
           <Printer size={14} aria-hidden /> {t('print.act')}
         </Button>
       </div>
-    </div>
+    </Pane>
   )
 }

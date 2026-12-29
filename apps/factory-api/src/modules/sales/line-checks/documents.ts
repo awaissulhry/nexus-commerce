@@ -5,7 +5,6 @@ import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { SendCheck } from '@nexus/factory-domain/sales/quotes/send'
 import { chainForQuote } from '../quotes/list-price'
 import { quotePartyOf, type QuoteParty, type QuoteRow, type Reader, type VersionRow } from '../quotes/store'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { runLineChecks, type LineCheckDocument, type LineCheckLine, type LineFinding } from './index'
 
 /**
@@ -92,7 +91,7 @@ export async function orderDocumentOf(db: Reader, order: { readonly id: string; 
   const kept = order.quoteVersionId ? ((await db.quoteVersion.findUnique({ where: { id: order.quoteVersionId }, select: { priceListVersionId: true } }))?.priceListVersionId ?? null) : null
   let priceListId = await listOfVersion(db, kept)
   if (priceListId === null) {
-    const party = await quotePartyOf(db, order.partyId, businessDate(now), now, order.companyId)
+    const party = await quotePartyOf(db, order.partyId, now, order.companyId)
     if (party) priceListId = (await chainForQuote(db, { companyId: order.companyId }, { currency: order.currency, priceListVersionId: null }, party, now)).lists[0]?.id ?? null
   }
   // B-W2b-294: the customer, the delivery country (the order's address as accepted) and the sizes.

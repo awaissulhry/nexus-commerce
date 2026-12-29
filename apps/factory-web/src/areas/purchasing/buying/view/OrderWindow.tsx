@@ -6,7 +6,7 @@ import { Banner, Field, SuggestField } from '@nexus/ui/components'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { ORDER_HOWS, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
-import { DateField, Textarea } from '../../../../lib/i18n/ds-parts'
+import { DateField, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
@@ -206,7 +206,7 @@ function Lines({ model, currency, actions }: { readonly model: OrderWindowModel;
             placeholder={t('window.typeThing')}
           />
         ) : (
-          <Button size="sm" variant="link" onClick={() => actions.onFind('')}>
+          <Button size="sm" variant="link" className="fw-bn-another" onClick={() => actions.onFind('')}>
             <Plus size={14} aria-hidden /> {t('window.another', { supplier: model.facts.status === 'ready' ? model.facts.value.supplier.name : '' })}
           </Button>
         )}
@@ -226,6 +226,7 @@ function whatFor(line: WindowLine, t: ReturnType<typeof useBuyingWords>): string
 
 // ---- how ----
 function Ways({ model, actions }: { readonly model: OrderWindowModel; readonly actions: OrderWindowActions }) {
+  const { selectableCard } = useDsWords()
   const t = useBuyingWords()
   const facts = model.facts.status === 'ready' ? model.facts.value : null
   if (!facts) return null
@@ -242,7 +243,7 @@ function Ways({ model, actions }: { readonly model: OrderWindowModel; readonly a
         <span className="fw-bn-label">{t('how.label')}</span>
         <div className="fw-bn-three">
           {ORDER_HOWS.map((way) => (
-            <SelectableCard key={way} role="radio" title={t(`how.${way}`)} selected={how === way} heldReason={way === 'MAIL' && !facts.mail.ready ? about('MAIL') : null} onSelect={() => actions.onDraft({ how: way })}>
+            <SelectableCard labels={selectableCard} key={way} role="radio" title={t(`how.${way}`)} selected={how === way} heldReason={way === 'MAIL' && !facts.mail.ready ? about('MAIL') : null} onSelect={() => actions.onDraft({ how: way })}>
               {about(way)}
             </SelectableCard>
           ))}

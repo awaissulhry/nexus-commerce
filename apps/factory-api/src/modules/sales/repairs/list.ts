@@ -1,3 +1,4 @@
+import { type GroupToday, groupToday } from '../../../core/today'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -60,7 +61,7 @@ function viewWhere(client: FactoryClient, view: RepairListView): Prisma.RepairOr
   }
 }
 
-function whereOf(caller: CommandCaller, client: FactoryClient, query: ListQuery): Prisma.RepairOrderWhereInput {
+function whereOf(caller: CommandCaller, client: FactoryClient, query: ListQuery, today: GroupToday): Prisma.RepairOrderWhereInput {
   const context = officeOf(caller)
   const stages = query.stage ? query.stage.split(',').map((entry) => entry.trim()).filter(Boolean) : []
   const bad = stages.find((stage) => !(REPAIR_STAGES as readonly string[]).includes(stage))
@@ -70,7 +71,7 @@ function whereOf(caller: CommandCaller, client: FactoryClient, query: ListQuery)
   return {
     AND: [
       repairWall(actorOf(context)),
-      repairsBarWhere(actorOf(context), query.f),
+      repairsBarWhere(actorOf(context), query.f, today),
       stages.length > 0 ? { stage: { in: stages as RepairStage[] } } : viewWhere(client, query.view ?? 'open'),
       query.partyId ? { partyId: query.partyId } : {},
       query.siteId ? { siteId: query.siteId } : {},
@@ -87,7 +88,7 @@ function whereOf(caller: CommandCaller, client: FactoryClient, query: ListQuery)
 /** GET /sales/repairs */
 export async function listRepairs(caller: CommandCaller, query: ListQuery) {
   return caller.withClient(async (client) => {
-    const where = whereOf(caller, client, query)
+    const where = whereOf(caller, client, query, await groupToday(client, serverClock.now()))
     const rows = await client.repairOrder.findMany({ where, select: REPAIR_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: REPAIR_LIMITS.list + 1 })
     const shown = rows.slice(0, REPAIR_LIMITS.list)
     const unique = <T>(values: readonly (T | null)[]): T[] => [...new Set(values.filter((value): value is T => value !== null))]
@@ -143,8 +144,8 @@ export async function listRepairs(caller: CommandCaller, query: ListQuery) {
 /** GET /sales/repairs/counts */
 export async function repairCounts(caller: CommandCaller, query: { readonly partyId?: string | undefined; readonly f?: string | undefined } = {}) {
   const actor = actorOf(officeOf(caller))
-  const scope = { AND: [repairWall(actor), repairsBarWhere(actor, query.f)] } // N33: the tiles count under the bar
   return caller.withClient(async (client) => {
+    const scope = { AND: [repairWall(actor), repairsBarWhere(actor, query.f, await groupToday(client, serverClock.now()))] } // N33: the tiles count under the bar
     // B-TH-201: one customer's tiles, as the list it sits on (`?partyId=`).
     const party: Prisma.RepairOrderWhereInput = query.partyId ? { partyId: query.partyId } : {}
     const count = async (view: RepairListView) => client.repairOrder.count({ where: { AND: [scope, party, viewWhere(client, view)] } })

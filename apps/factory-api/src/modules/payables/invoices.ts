@@ -471,7 +471,7 @@ export async function patchInvoice(caller: CommandCaller, invoiceId: string, inp
   const pdf = input.fileId ? await preparePdf(caller, input.fileId, { companyId: seen.companyId, invoiceId }) : null
   const { result } = await command(
     caller,
-    { name: 'payables.change', idempotencyKey, input: { invoiceId, ...input, pdf: pdf ? { sha256: pdf.sha256 } : null }, record: invoiceRecord(invoiceId, input.version) },
+    { name: 'payables.change', idempotencyKey, input: { invoiceId, ...input, pdf: pdf ? { sha256: pdf.sha256 } : null }, record: invoiceRecord(invoiceId, input.version, { creditOfId: input.creditOfId }) },
     async (tools) => {
       const { tx } = tools
       const before = await invoiceInCommand(tx, invoiceId)

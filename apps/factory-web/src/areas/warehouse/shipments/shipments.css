@@ -96,12 +96,10 @@ p.fw-sh-hint[role='status'] {
   max-width: 100%;
 }
 
-/* Nothing hovers on a phone: there a second line is read whole, over two lines. */
-@media (max-width: 760px) {
-  .fw-sh-cell-sub:not(.ag-cell *) {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
+/* Only a grid's row has one height: everywhere else a second line is read whole, over two lines. */
+.fw-sh-cell-sub:not(.ag-cell *) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .fw-sh-ellipsis {
@@ -112,11 +110,9 @@ p.fw-sh-hint[role='status'] {
 }
 
 /* An address of a mail or a long name too. */
-@media (max-width: 760px) {
-  .fw-sh-ellipsis:not(.ag-cell *) {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
+.fw-sh-ellipsis:not(.ag-cell *) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .fw-sh-link {

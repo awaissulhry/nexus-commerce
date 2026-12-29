@@ -1,12 +1,13 @@
 'use client'
 
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { addGate, editGate, getChoices, getMilestones, passGates, removeGate, startBefore, type Gate, type Milestones, type Order } from './api'
-import { bodyOf, canOf, controlsOf, draftOfGate, emptyDraft, everyOrder, kindsLeft, queryOf, readProblemOf, reasonHeld, refusalOf, type Controls } from './model'
+import { bodyOf, canOf, controlsOf, draftOfGate, emptyDraft, everyOrder, kindsLeft, queryOf, readProblemOf, reasonHeld, refusalOf, todayOfGates, type Controls } from './model'
 import type { Loaded, MilestonesDialog, MilestonesModel, Notice } from './view-model'
 import { MILESTONES_NAMESPACES, MilestonesView, useMilestonesWords } from './view/MilestonesView'
 import { CustomerOverrideProvider } from '../../_shared/customer-override/CustomerOverride' // F-PR-09
@@ -107,7 +108,7 @@ function MilestonesContainer() {
   const opened = controls.open ? orders.find((order) => order.milestones.some((row) => row.id === controls.open)) : undefined
   if (opened) openOrder.current = opened.id
   const gateOf = (id: string): Gate | undefined => orders.flatMap((order) => order.gates).find((gate) => gate.id === id)
-  const today = world.status === 'ready' ? world.value.today : new Date().toISOString().slice(0, 10)
+  const today = world.status === 'ready' ? world.value.today : pageDayOf(new Date())
 
   const loadChoices = useCallback(
     (orderId: string) => {
@@ -164,7 +165,7 @@ function MilestonesContainer() {
     const chosen = dialog.gateIds.map((id) => gateOf(id)).filter((gate): gate is Gate => gate !== undefined)
     setDialog({ ...dialog, busy: true, problem: null })
     try {
-      const done = await passGates(api, chosen.map((gate) => ({ id: gate.id, version: gate.version })), dialog.on === today ? undefined : dialog.on)
+      const done = await passGates(api, chosen.map((gate) => ({ id: gate.id, version: gate.version })), dialog.on === todayOfGates(orders, dialog.gateIds, today) ? undefined : dialog.on)
       setDialog(null)
       setNotice({ tone: 'success', key: 'notice.passed', params: { count: done.passed.length } })
       void load()
@@ -172,7 +173,7 @@ function MilestonesContainer() {
       setDialog({ ...dialog, busy: false, problem: refusalOf(error) })
       void load()
     }
-  }, [api, dialog, world, today, load])
+  }, [api, dialog, world, orders, today, load])
 
   const start = useCallback(async () => {
     if (dialog?.kind !== 'startBefore' || dialog.busy) return
@@ -247,7 +248,7 @@ function MilestonesContainer() {
         },
         onDraft: (draft) => setDialog((current) => (current && (current.kind === 'add' || current.kind === 'edit') ? { ...current, draft, problem: null } : current)),
         onSaveGate: () => void saveGate(),
-        onPass: (gateIds) => setDialog({ kind: 'pass', gateIds, on: today, busy: false, problem: null }),
+        onPass: (gateIds) => setDialog({ kind: 'pass', gateIds, on: todayOfGates(orders, gateIds, today), busy: false, problem: null }),
         onPassDay: (on) => setDialog((current) => (current?.kind === 'pass' ? { ...current, on, problem: null } : current)),
         onPassConfirm: () => void pass(),
         onStartBefore: (gateIds) => setDialog({ kind: 'startBefore', gateIds, reason: '', busy: false, problem: null }),

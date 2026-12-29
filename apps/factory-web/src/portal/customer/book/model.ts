@@ -324,9 +324,6 @@ export function payDayProblem(day: string, today: string): 'missing' | 'future' 
 /** What a typed payment is above what is open (the yellow warning before Save), minor units; 0 when it is not above. */
 export const aboveOpen = (amount: number | null | undefined, room: number): number => (amount !== null && amount !== undefined && amount > Math.max(0, room) ? amount - Math.max(0, room) : 0)
 
-/** The day in a time zone (the site's today), ISO. */
-export const dayIn = (now: Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
-
 /** The open of a customer once one payment is left out (the window that changes it: its room). */
 export function roomWithout(money: Money | undefined, paymentAmount: number): number {
   return (money?.open ?? 0) + paymentAmount

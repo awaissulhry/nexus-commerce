@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { decimalOf, UNITS } from '@nexus/factory-domain/product/units/units'
 import { lineDaysOut } from '@nexus/factory-domain/purchasing/subcontract-depth/ageing'
@@ -32,6 +32,7 @@ import { officeOrder, readOperations, readOrder, type OrderRow } from '../subcon
 import { storedReceipts } from '../subcontracting/views'
 import { inWords } from './guarded'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The material balance per job (B-W2b-331; SCM-143, SCM-144, follow-up TZ1:01; design purchasing.subcontracting record tab
@@ -99,7 +100,6 @@ const q4 = (value: { toFixed(places: number): string }): string => value.toFixed
 const goodsKey = (row: { itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null }) => `${row.itemId}|${row.itemColourId}|${row.lotId}|${row.hideId}`
 const named = <Row extends { id: string }>(rows: readonly Row[]) => new Map(rows.map((row) => [row.id, row]))
 const unique = <T>(values: readonly (T | null | undefined)[]): T[] => [...new Set(values.filter((value): value is T => value !== null && value !== undefined))]
-const today = (): BusinessDate => businessDate(new Date())
 
 /** A quantity of the kit line's unit in base units (the line's own ratio), 4 places. */
 const inBase = (quantity: Decimal, line: KitRow): string =>
@@ -188,7 +188,8 @@ function heldToBook(context: OfficeContext, order: OrderRow, facts: BalanceFacts
 /** The Material balance tab of the order. */
 export async function balanceView(db: Reader, context: OfficeContext, order: OrderRow) {
   const facts = await balanceFacts(db, order)
-  const day = today()
+  const zone = await companyZone(db, order.companyId)
+  const day = businessDate(new Date(), zone)
   const items = named(await db.item.findMany({ where: { id: { in: unique(facts.lines.map((line) => line.itemId)) } }, select: { id: true, code: true, name: true, baseUom: true } }))
   const colours = named(await db.itemColour.findMany({ where: { id: { in: unique(facts.lines.map((line) => line.itemColourId)) } }, select: { id: true, code: true, name: true } }))
   const lots = named(await db.lot.findMany({ where: { id: { in: unique(facts.lines.map((line) => line.lotId)) } }, select: { id: true, code: true } }))
@@ -216,7 +217,7 @@ export async function balanceView(db: Reader, context: OfficeContext, order: Ord
       checkedByWorkshop: line.receivedByWorkshopQuantity === null ? null : { quantity: q4(line.receivedByWorkshopQuantity), at: line.receivedByWorkshopAt ? toUtcIso(line.receivedByWorkshopAt) : null, note: line.receivedByWorkshopNote },
       announcedBack: q4(facts.announced.get(line.id) ?? new Dec(0)),
       backInOurPlaces: lineFacts.back,
-      daysOut: lineDaysOut(line.sentAt, balance.open, day),
+      daysOut: lineDaysOut(line.sentAt, balance.open, day, zone),
       rows: facts.rows
         .filter((row) => row.kitLineId === line.id)
         .map((row) => ({

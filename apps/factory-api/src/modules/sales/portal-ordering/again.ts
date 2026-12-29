@@ -2,21 +2,20 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FileCategory, Prisma } from '@nexus/factory-db'
 import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { againHeaderOf, AGAIN_WORDS } from '@nexus/factory-domain/sales/portal-ordering/again'
 import { DRAFT_FILE_CATEGORY, DRAFT_FILE_RECORDS } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { ORDERING_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { prepareFileCopy, recordGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
-import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
+import { commandOn } from '../../../platform/portal/tasks/clock'
 import { partnerUploader } from '../../../platform/threads/partner/service'
 import { draftsKept } from './empty-drafts'
 import { offerIsOver, offersOf } from './offers'
 import { choicesData } from './people'
 import { companyCurrencyOf, ownRequest, requestView, startDraftInCommand } from './requests'
 import { dayText, draftFilesWhere, readLines, type LineRow, type RequestRow } from './store'
-import { portalWriter, type DraftWriter } from './writer'
+import { portalWriter, type DraftWriter, draftDay } from './writer'
 
 /**
  * "Change it and send again" on an order the factory refused (or one its customer withdrew, or whose offer is over):
@@ -49,7 +48,7 @@ export async function draftAgain(app: FastifyInstance, request: FastifyRequest, 
     // as the customer sees them: a file only the factory reads is never one of them
     writer.scoped((client) => client.storedFile.findMany({ where: { AND: [draftFilesWhere([row.id], lines.map((line) => line.id)), { partyId: writer.partyId, status: 'AVAILABLE' }] }, select: { id: true, recordId: true, recordType: true, category: true }, orderBy: { createdAt: 'asc' } })),
   ])
-  const header = againHeaderOf({ subject: row.subject, customerRef: row.customerRef, note: row.note, requestedDate: dayText(row.requestedDate) }, address?.id ?? null, businessDate(appClock(app).now()))
+  const header = againHeaderOf({ subject: row.subject, customerRef: row.customerRef, note: row.note, requestedDate: dayText(row.requestedDate) }, address?.id ?? null, await draftDay(writer))
   const { result } = await commandOn(app, request, { name: 'portalOrdering.again', idempotencyKey, input: { requestId } }, async (tools) => {
     const draftId = await startDraftInCommand(tools, { companyId: writer.companyId, partyId: writer.partyId, userId: writer.userId, door: 'portal', header, source: 'PICKER', currency, audited: { againOf: row.id } })
     const lineIds: Record<string, string> = {}

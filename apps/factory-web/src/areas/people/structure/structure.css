@@ -1096,7 +1096,7 @@
   gap: var(--nds-space-12);
   min-width: 0;
 }
-.fw-fs-mchoice-r > .fw-ppic {
+.fw-fs-mchoice-r > .fw-ppic.fw-ppic {
   width: 40px;
   height: 40px;
   font-size: calc(40px * 0.38);

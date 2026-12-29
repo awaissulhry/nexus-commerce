@@ -311,7 +311,7 @@
   max-width: 100%;
   white-space: normal;
 }
-.nds-cardlist-top > .nds-cardlist-title:has(.fw-rm-cell) {
+.nds-cardlist-top.nds-cardlist-top > .nds-cardlist-title:has(.fw-rm-cell) {
   flex: 1 1 100%;
 }
 

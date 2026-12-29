@@ -1,9 +1,10 @@
 'use client'
 
 import { ExternalLink, Printer } from 'lucide-react'
-import { Banner, EmptyState, FileRow } from '@nexus/ui/components'
+import { Banner, EmptyState } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, SegmentedControl, Spinner } from '@nexus/ui/primitives'
+import { FileRow } from '../../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../../lib/pdf/labels'
 import { printPdf } from '../../../../../../lib/print-pdf'

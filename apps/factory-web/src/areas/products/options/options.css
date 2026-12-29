@@ -3,7 +3,7 @@
  * design system's (ListFrame, NexusGrid sheets, RuleBuilder, SizeColumns, Banner, Card). No page max-width (Owner
  * 2026-10-29): every block fills the shell's main area; a rule's outcome takes more columns on wide screens.
  */
-.fw-opt {
+.fw-lib.fw-opt {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-16);

@@ -2,7 +2,7 @@
  * The designer of the papers' look (view/DesignerView.tsx): LAYOUT, and the marks on the paper while it is changed. The paper itself is
  * ../paper/paper.css. Controls are the design system's; semantic tokens only.
  */
-.fw-lkd {
+.fw-adm.fw-lkd {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-12);

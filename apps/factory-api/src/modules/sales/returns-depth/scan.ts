@@ -17,6 +17,7 @@ import { lockReturn, touchReturn } from '../returns/rma'
 import { dayOrNull, readLines, RETURN_RECORD } from '../returns/store'
 import { hiddenLinksOf, wallLinks, type HiddenLinks } from '../service/store'
 import { renderRmaPapers } from './sheet-pdf'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The scan code on the RMA papers (B-W2b-341; SAL-346 "Scannable code on RMA papers"; design floor.returnsin "The RMA sheet
@@ -76,6 +77,7 @@ export async function rmaPapersPdf(caller: CommandCaller, returnId: string, quer
   if (!rma.scanCode) throw new InvalidStateError(`Return ${rma.number} has no scan code yet: print its papers from the return (it is given one then).`)
   const company = await companyLegalOf(caller, rma.companyId)
   const facts = await caller.withClient(async (client) => ({
+    zone: await companyZone(client, rma.companyId), // the paper's day is its company's
     site: await client.site.findUnique({ where: { id: rma.siteId }, select: { name: true, address: true } }),
     party: await client.party.findUnique({ where: { id: rma.partyId }, select: { legalName: true, language: true } }),
     lines: await readLines(client, rma.id),
@@ -88,13 +90,13 @@ export async function rmaPapersPdf(caller: CommandCaller, returnId: string, quer
   const address = asAddress(facts.site?.address)
   const papers = rmaPapers({
     language,
-    date: businessDate(serverClock.now()),
+    date: businessDate(serverClock.now(), facts.zone),
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
     number: customerRefOrDash('RETURN', rma.customerSeq),
     scanCode: rma.scanCode,
     customer: { name: facts.party?.legalName ?? '', reference: rma.customerRef },
     sendTo: { name: facts.site?.name ?? legalName(company, language), address: address ? addressLine(address, language) : null },
-    authorisedOn: rma.authorisedAt ? businessDate(rma.authorisedAt) : null,
+    authorisedOn: rma.authorisedAt ? businessDate(rma.authorisedAt, facts.zone) : null,
     goodsDueBy: dayOrNull(rma.goodsDueBy),
     freightPaidBy: (facts.policy?.freightPaidBy ?? facts.fallback?.freightPaidBy ?? null) as FreightPayer | null,
     lines: facts.lines.map((line) => {

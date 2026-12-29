@@ -64,14 +64,14 @@
       "count_other": "{count} pelli",
       "countMore_one": "{count} pelle mostrata, altre da mostrare",
       "countMore_other": "{count} pelli mostrate, altre da mostrare",
-      "search": "Cerca o scansiona",
-      "searchAll": "Cartellino, numero conceria o lotto — o scansiona un cartellino",
+      "search": "Cartellino, numero conceria o lotto — o scansiona un cartellino",
       "viewLabel": "Quali pelli",
       "failed": "Non è stato possibile leggere le pelli",
       "noMatch": "Nessuna pelle corrisponde",
       "empty": "Ancora nessuna pelle",
       "emptyBody": "Le pelli entrano una per una con il loro ricevimento, ognuna con la sua area misurata.",
-      "selectedLeft": "Rimane: {area}"
+      "selectedLeft": "Rimane: {area}",
+      "searchShort": "Scansiona o scrivi: cartellino"
     },
     "view": {
       "inStock": "In giacenza",
@@ -549,15 +549,15 @@
       "count_other": "{count} lotti",
       "countMore_one": "{count} lotto mostrato, altri da mostrare",
       "countMore_other": "{count} lotti mostrati, altri da mostrare",
-      "search": "Cerca o scansiona",
-      "searchAll": "Codice lotto, lotto fornitore o bagno — o scansiona un’etichetta lotto",
+      "search": "Codice lotto, lotto fornitore o bagno — o scansiona un’etichetta lotto",
       "viewLabel": "Quali lotti",
       "failed": "Non è stato possibile leggere i lotti",
       "noMatch": "Nessun lotto corrisponde",
       "empty": "Ancora nessun lotto",
       "emptyBody": "I lotti nascono al ricevimento della merce (o con la giacenza iniziale).",
       "receive": "Ricevi merce",
-      "decideWhere": "Più lotti che superano i controlli si rilasciano qui (selezionali: Rilascia N lotti); blocco, rifiuto, il rilascio singolo e il risultato Cr VI si fanno in Conformità › Test e sostanze (menu Azioni sulla riga del lotto)."
+      "decideWhere": "Più lotti che superano i controlli si rilasciano qui (selezionali: Rilascia N lotti); blocco, rifiuto, il rilascio singolo e il risultato Cr VI si fanno in Conformità › Test e sostanze (menu Azioni sulla riga del lotto).",
+      "searchShort": "Scansiona o scrivi: lotto"
     },
     "view": {
       "waiting": "In attesa di rilascio (bloccati)",

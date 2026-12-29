@@ -55,7 +55,7 @@ describe('owr-s2-32 step 3b — the customer\'s Money tab counts only "the custo
     const view = read('./CustomerRecordView.tsx')
     expect(view).toContain('const moneyCount = saysPaid !== null && saysPaid > 0 ? saysPaid : undefined')
     expect(view).toContain("? { tone: 'yellow', tip: t('customers.tabNeed.saysPaid') } // owr-s2-32 step 3b")
-    expect(view).not.toMatch(/moneyBadgeOf|pagePartsOf|romeToday/)
+    expect(view).not.toMatch(/moneyBadgeOf|pagePartsOf|companyToday/)
     const record = read('../CustomerRecord.tsx')
     expect(record).toContain("saysPaid={work.reads.board.status === 'ready' ? (work.reads.board.value.saysPaid ?? null) : null")
     for (const locale of LOCALES) expect((CATALOGUE[locale].parties as Record<string, string>)['customers.tabNeed.saysPaid'], locale).toBeTruthy()

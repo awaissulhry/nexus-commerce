@@ -27,6 +27,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
 import { SEES_ALL, withoutPerson } from '@nexus/factory-domain/brand-privacy/rules' // the designer's wall
+import { type GroupToday } from '../../../core/today'
 
 /**
  * Sample rounds' rows (B-W2b-246; factory-db samples.prisma, B-W2b-212): who may see which, the columns every read names, how
@@ -141,7 +142,7 @@ const byId = <Row extends { id: string }>(rows: readonly Row[]): Map<string, Row
 const ids = (values: readonly (string | null)[]): string[] => [...new Set(values.filter((value): value is string => value !== null))]
 
 /** The rows as the board and the list show them, their references read in one pass. */
-export async function roundRowsOf(db: Reader, rows: readonly RoundData[], today: BusinessDate): Promise<RoundRow[]> {
+export async function roundRowsOf(db: Reader, rows: readonly RoundData[], today: GroupToday): Promise<RoundRow[]> {
   if (rows.length === 0) return []
   const roundIds = rows.map((row) => row.id)
   const colourwayIds = ids(rows.flatMap((row) => cellsOf(row.cells).map((cell) => cell.colourwayId)))
@@ -180,7 +181,7 @@ export async function roundRowsOf(db: Reader, rows: readonly RoundData[], today:
       cells,
       pieces: piecesOf(cells),
       dueDate,
-      daysLate: daysLate(row.stage as SampleStage, dueDate, today),
+      daysLate: daysLate(row.stage as SampleStage, dueDate, today.of(row.companyId)),
       stage: row.stage,
       decision: row.decision,
       decidedAt: at(row.decidedAt),
@@ -245,7 +246,7 @@ export async function shipmentViewsOf(db: Reader, rows: readonly ShipmentData[])
 const action = (allowedByRole: boolean, refusal: SampleRefusal | null) => ({ allowed: allowedByRole && refusal === null, refusal })
 
 /** The round's record: the row, the request, the decision as recorded, its work orders, shipments, moves and actions for this reader. */
-export async function roundViewOf(db: Reader, context: OfficeContext, round: RoundData, today: BusinessDate): Promise<RoundView> {
+export async function roundViewOf(db: Reader, context: OfficeContext, round: RoundData, today: GroupToday): Promise<RoundView> {
   const [row] = await roundRowsOf(db, [round], today)
   const [style, released, creator, certificate, workOrders, shipments, measurements, swatches] = await Promise.all([
     db.style.findUniqueOrThrow({ where: { id: round.styleId }, select: { id: true, code: true, name: true, lifecycle: true, status: true, brandPartyId: true } }),

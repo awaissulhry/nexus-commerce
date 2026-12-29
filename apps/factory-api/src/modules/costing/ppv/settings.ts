@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { COSTING_ACTUALS_MANAGE } from '@nexus/factory-domain/costing/landed/permissions'
 import type { PpvAt } from '@nexus/factory-domain/costing/ppv/rules'
@@ -12,6 +12,8 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { peopleNames } from '../../accounting/store'
 import { contextOf } from '../../product/materials/store'
 import type { Reader } from '../actual/store'
+import { companyDay, companyZone } from '../../../core/zones'
+import { lockDaysOf } from '../../accounting/period-guard'
 
 /**
  * The actual-cost settings of a company (B-W2b-407; GATE-ACCOUNTANT; ActualCostSettings, B-W2b-376): read by the purchase
@@ -95,7 +97,7 @@ async function viewOf(db: Reader, context: RequestContext, settings: ActualSetti
     postingsOnAt: settings.postingsOnAt ? toUtcIso(settings.postingsOnAt) : null,
     postingsOnBy: settings.postingsOnById ? { id: settings.postingsOnById, name: names.get(settings.postingsOnById) ?? '' } : null,
     waits: settings.postingsOn ? null : ACCOUNTANT_WAITS,
-    words: settingsWords({ ppvAt: settings.ppvAt, postingsOn: settings.postingsOn, postingsOnDay: settings.postingsOnAt ? businessDate(settings.postingsOnAt) : null }),
+    words: settingsWords({ ppvAt: settings.ppvAt, postingsOn: settings.postingsOn, postingsOnDay: settings.postingsOnAt ? await companyDay(db, settings.companyId, settings.postingsOnAt) : null }),
     can: { manage, changePpvAt: manage && !settings.postingsOn },
   }
 }
@@ -154,8 +156,8 @@ export async function saveActualSettings(caller: CommandCaller, body: ActualSett
 }
 
 /** The HARD lock (the accountant's) a company's day is inside, in words; null when open. Every figure here is dated now. */
-export async function hardLockWords(db: Reader, companyId: string, day: string): Promise<string | null> {
-  const at = new Date(`${day}T00:00:00.000Z`)
-  const lock = await db.periodLock.findFirst({ where: { companyId, status: 'LOCKED', level: 'HARD', periodStart: { lte: at }, periodEnd: { gte: at } }, select: { periodStart: true, periodEnd: true } })
+export async function hardLockWords(db: Reader, companyId: string, now: Date): Promise<string | null> {
+  const days = lockDaysOf(now, await companyZone(db, companyId)).map((day) => new Date(`${day}T00:00:00.000Z`))
+  const lock = await db.periodLock.findFirst({ where: { companyId, status: 'LOCKED', level: 'HARD', OR: days.map((at) => ({ periodStart: { lte: at }, periodEnd: { gte: at } })) }, select: { periodStart: true, periodEnd: true } })
   return lock ? `Today is inside the closed period ${lock.periodStart.toISOString().slice(0, 10)} to ${lock.periodEnd.toISOString().slice(0, 10)} (a HARD lock, the accountant's): it is written once the lock is lifted.` : null
 }

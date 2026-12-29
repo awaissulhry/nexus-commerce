@@ -11,6 +11,7 @@ import { processEmail } from '../../../platform/email-out/service'
 import { readLibrary, visibleEntries, type LibraryEntry } from './library'
 import { CERTIFICATE_SELECT, coveringCertificates, frozenRevisions, heldByCompanyOr, readOrderLines, readOrders, readShipmentLines, readShipmentsThatLeft, readStyles, type CertificateRow } from './store'
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers' // fix-portal-numbers-1
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * Conformity per style received (B-W2b-178; SAL-087, QHS-111; design portal.customer.documents "Conformity per style you
@@ -28,7 +29,7 @@ const SHIPMENT_QUALITY_KINDS: readonly PortalDocumentKind[] = ['CERTIFICATE_OF_C
 
 const ref = (entry: LibraryEntry) => ({ id: entry.id, kind: entry.kind, title: entry.title, version: entry.version, language: entry.language, fingerprint: fingerprintOf(entry.sha256), new: entry.isNew })
 
-const certificateFacts = (row: CertificateRow): CertificateFacts => ({
+const certificateFacts = (row: CertificateRow, zone: string): CertificateFacts => ({
   id: row.id,
   number: row.number,
   standard: row.standard,
@@ -38,7 +39,7 @@ const certificateFacts = (row: CertificateRow): CertificateFacts => ({
   validFrom: row.validFrom.toISOString().slice(0, 10),
   validTo: row.validTo.toISOString().slice(0, 10),
   status: row.status,
-  statusChangedOn: row.statusChangedAt ? businessDate(row.statusChangedAt) : null,
+  statusChangedOn: row.statusChangedAt ? businessDate(row.statusChangedAt, zone) : null,
 })
 
 /** GET /portal/customer-documents/conformity */
@@ -46,6 +47,7 @@ export async function conformityPerStyle(app: FastifyInstance, request: FastifyR
   const library = await readLibrary(app, request, now)
   const companyId = library.reader.session.company.id
   const partyId = library.reader.session.partyId
+  const zone = await portalTimeZone(request)
   const own = await request.withClient(async (client) => {
     const shipments = await readShipmentsThatLeft(client, companyId)
     const lines = await readShipmentLines(client, shipments.map((row) => row.id))
@@ -73,7 +75,7 @@ export async function conformityPerStyle(app: FastifyInstance, request: FastifyR
   })
   const batchOf = new Map(tenant.batches.map((row) => [row.id, row.batchNumber!]))
   const webOrigin = processEmail().webOrigin
-  const citedOf = new Map(tenant.cited.map((row) => [row.id, certificateFacts(row)]))
+  const citedOf = new Map(tenant.cited.map((row) => [row.id, certificateFacts(row, zone)]))
   const orderOf = new Map(own.orders.map((row) => [row.id, row]))
 
   // Garments per style × shipment × frozen revision.
@@ -102,7 +104,7 @@ export async function conformityPerStyle(app: FastifyInstance, request: FastifyR
         .filter((row) => row.styleId === style.id)
         .flatMap((row) => {
           const shipment = own.shipments.find((entry) => entry.id === row.shipmentId)
-          return shipment?.shippedAt ? [{ row, shipment, shippedOn: businessDate(shipment.shippedAt) }] : []
+          return shipment?.shippedAt ? [{ row, shipment, shippedOn: businessDate(shipment.shippedAt, zone) }] : []
         })
         .sort((a, b) => b.shippedOn.localeCompare(a.shippedOn) || b.shipment.number.localeCompare(a.shipment.number))
         .map(({ row, shipment, shippedOn }) => {
@@ -112,7 +114,7 @@ export async function conformityPerStyle(app: FastifyInstance, request: FastifyR
           const declaration = ofStyle('DECLARATION_OF_CONFORMITY')
           const userInformation = ofStyle('USER_INFORMATION')
           const cited = declaration?.compliance?.certificateId ? (citedOf.get(declaration.compliance.certificateId) ?? null) : null
-          const certificate = certificateRequired ? certificateFor(cited, (tenant.covering.get(style.id) ?? []).map(certificateFacts), shippedOn) : null
+          const certificate = certificateRequired ? certificateFor(cited, (tenant.covering.get(style.id) ?? []).map((row) => certificateFacts(row, zone)), shippedOn) : null
           const certificateValid = certificate !== null && certificateValidOn(certificate, shippedOn)
           const state = receivedStateOf({ ppe, certificateRequired, declaration: declaration !== null, userInformation: userInformation !== null, certificateValid })
           const order = orderOf.get(row.orderId ?? shipment.salesOrderId) // B-OP-044: the garments' own order

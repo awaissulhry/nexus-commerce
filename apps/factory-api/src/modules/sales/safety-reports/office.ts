@@ -3,7 +3,7 @@ import { REGISTER_MANAGE } from '@nexus/factory-domain/compliance/register/permi
 import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_SAFETY_MANAGE, SALES_SAFETY_VIEW } from '@nexus/factory-domain/sales/safety-reports/permissions'
 import {
   closeProblems,
@@ -33,6 +33,8 @@ import { asDay, dayOrNull, lockReport, peopleOf, REPORT_COLUMNS, touchReport, ty
 import { reportRecordOf, rowFacts, rowView, type ReportView } from './view'
 import { optionalStyleWall, reachesStyleBrands } from '../../product/styles/store'
 import { hiddenMatchesOf, type HiddenMatches } from '../service/store' // FR-1e
+import { groupToday, onItsClock, type GroupToday } from '../../../core/today'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The office's product-safety reports (B-W2b-351; SAL-414): a report typed from a call, a visit or a mail (the public and portal
@@ -90,7 +92,7 @@ export const reportWall = (actor: Actor) => ({ AND: [scopeWhere(actor, SALES_SAF
 const scopeOfCaller = (caller: CommandCaller) => reportWall(actorOf(officeOf(caller)))
 
 /** N33: the bar of the list; `without` the status for the tiles and the saved rows, which pick it themselves. */
-function barWhere(caller: CommandCaller, f: string | undefined, without: readonly string[] = []): Prisma.ProductSafetyReportWhereInput {
+function barWhere(caller: CommandCaller, f: string | undefined, /** Each report on the clock of its company. */ today: GroupToday, without: readonly string[] = []): Prisma.ProductSafetyReportWhereInput {
   const asks = new Map([...asksOf(actorOf(officeOf(caller)), SAFETY_REPORT_FILTERS, f)].filter(([field]) => !without.includes(field)))
   return filterWhere<typeof SAFETY_REPORT_FILTERS, Prisma.ProductSafetyReportWhereInput>(SAFETY_REPORT_FILTERS, asks, {
     source: (ask) => ({ source: { in: [...ask.values] as never } }),
@@ -99,7 +101,7 @@ function barWhere(caller: CommandCaller, f: string | undefined, without: readonl
     status: (ask) => ({ status: { in: [...ask.values] as never } }),
     owner: (ask) => ({ ownerId: { in: [...ask.values] } }),
     filed: (ask) => ({ OR: ask.values.map((value) => ({ registerEntryId: value === 'yes' ? { not: null } : null })) }),
-    received: (ask) => dayWhere<Prisma.ProductSafetyReportWhereInput>(ask, { today: businessDate(serverClock.now()), column: (receivedAt) => (receivedAt ? { receivedAt } : { id: { in: [] } }), zone: BUSINESS_TIME_ZONE }),
+    received: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.ProductSafetyReportWhereInput>(ask, { today: day, column: (receivedAt) => (receivedAt ? { receivedAt } : { id: { in: [] } }), zone })),
   })
 }
 
@@ -136,7 +138,7 @@ function labelWhere(serial: string, batch: string, hidden: HiddenMatches): Prism
   ]
 }
 
-function whereOf(caller: CommandCaller, query: ListQuery, hidden: HiddenMatches): Prisma.ProductSafetyReportWhereInput {
+function whereOf(caller: CommandCaller, query: ListQuery, hidden: HiddenMatches, today: GroupToday): Prisma.ProductSafetyReportWhereInput {
   const context = officeOf(caller)
   if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', message: "A person's id, or me." }])
   const serial = (query.serial ?? '').trim()
@@ -151,7 +153,7 @@ function whereOf(caller: CommandCaller, query: ListQuery, hidden: HiddenMatches)
       ...labelWhere(serial, batch, hidden), // FR-1e
       query.owner ? { ownerId: query.owner === 'me' ? context.actorId : query.owner } : {},
       searchWhere(query.q, hidden),
-      barWhere(caller, query.f),
+      barWhere(caller, query.f, today),
     ],
   }
 }
@@ -178,7 +180,7 @@ export async function listReports(caller: CommandCaller, query: ListQuery) {
   const now = serverClock.now()
   const limit = Math.min(query.limit ?? SAFETY_LIMITS.page, SAFETY_LIMITS.list)
   return caller.withClient(async (client) => {
-    const rows = await client.productSafetyReport.findMany({ where: { AND: [whereOf(caller, query, await hiddenMatchesFor(client, caller, query)), afterCursor(query.cursor)] }, select: REPORT_COLUMNS, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
+    const rows = await client.productSafetyReport.findMany({ where: { AND: [whereOf(caller, query, await hiddenMatchesFor(client, caller, query), await groupToday(client, now)), afterCursor(query.cursor)] }, select: REPORT_COLUMNS, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const shown = rows.slice(0, limit)
     const facts = await rowFacts(client, shown, { actor: actorOf(officeOf(caller)), permission: SALES_SAFETY_VIEW }) // FR-1
     return {
@@ -198,7 +200,7 @@ export async function reportCounts(caller: CommandCaller, query: Pick<ListQuery,
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const scope = scopeOfCaller(caller)
-    const under = [scope, searchWhere(query.q, await hiddenMatchesFor(client, caller, { q: query.q })), barWhere(caller, query.f, ['status'])]
+    const under = [scope, searchWhere(query.q, await hiddenMatchesFor(client, caller, { q: query.q })), barWhere(caller, query.f, await groupToday(client, now), ['status'])]
     const count = (where: Prisma.ProductSafetyReportWhereInput) => client.productSafetyReport.count({ where: { AND: [...under, where] } })
     // The newest revision per report in scope: a death or serious harm not told yet.
     const logged = await client.accidentLogEntry.findMany({ where: { report: scope }, select: { reportId: true, revision: true, outcome: true, authorityToldAt: true }, orderBy: [{ reportId: 'asc' }, { revision: 'desc' }] })
@@ -286,7 +288,7 @@ export async function changeReport(caller: CommandCaller, reportId: string, body
     // ones the serial and batch really are, also when their facts are hidden — must be of a label the person works for.
     if (garment && !(await reachesStyleBrands(tools.tx, actor, SALES_SAFETY_VIEW, garment.namedStyleIds))) refuse([{ path: 'body/styleId', message: WALLED_REPORT_WORDS }], WALLED_REPORT_WORDS)
     const occurredOn = body.occurredOn === undefined ? dayOrNull(row.occurredOn) : body.occurredOn
-    if (occurredOn && occurredOn > businessDate(row.receivedAt)) problems.push({ path: 'body/occurredOn', message: 'It happened on or before the day the report reached us.' })
+    if (occurredOn && occurredOn > (await companyDay(tools.tx, row.companyId, row.receivedAt))) problems.push({ path: 'body/occurredOn', message: 'It happened on or before the day the report reached us.' })
     if (body.ownerId !== undefined && body.ownerId !== null) problems.push(...(await safetyOwnerProblems(tools.tx, context, body.ownerId, row, tools.now)))
     if (problems.length > 0) refuse(problems, 'The safety report cannot be changed like this.')
     const data: Prisma.ProductSafetyReportUncheckedUpdateInput = {
@@ -397,7 +399,7 @@ export async function fileReport(caller: CommandCaller, reportId: string, body: 
         workOrderIds: order ? [order.id] : [],
         serials: row.garmentSerial ? [row.garmentSerial] : [],
         batchNumbers: row.garmentBatch ? [row.garmentBatch] : row.batchNumber ? [row.batchNumber] : [],
-        description: registerDescriptionOf({ number: row.number, source: row.source as SafetySource, receivedOn: businessDate(row.receivedAt), serial: row.garmentSerial ?? row.serial, batchNumber: row.garmentBatch ?? row.batchNumber }),
+        description: registerDescriptionOf({ number: row.number, source: row.source as SafetySource, receivedOn: await companyDay(tools.tx, row.companyId, row.receivedAt), serial: row.garmentSerial ?? row.serial, batchNumber: row.garmentBatch ?? row.batchNumber }),
         reportedAt: row.receivedAt,
         source: { type: 'ProductSafetyReport', id: row.id },
         partyId: row.partyId,

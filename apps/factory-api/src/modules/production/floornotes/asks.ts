@@ -8,6 +8,7 @@ import { myWorkOrders } from '../dispatch/mywork-messages'
 import { customerCodesOf } from '../dispatch/world'
 import { floorOf, systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
+import { siteZone } from '../../../core/zones'
 
 /**
  * B-OF-034 (order files tab; 13-backend §2; Owner D2; worker privacy W1, Statuto art. 4) — the office's asks for files on the tablet.
@@ -60,8 +61,7 @@ async function whoTheWorkerIs(db: Reader, context: FloorContext, today: Business
 
 /** The site's day (its time zone). */
 async function siteDay(db: Reader, siteId: string, now: Date): Promise<BusinessDate> {
-  const site = await db.site.findUnique({ where: { id: siteId }, select: { timezone: true } })
-  return site ? businessDate(now, site.timezone) : businessDate(now)
+  return businessDate(now, await siteZone(db, siteId))
 }
 
 /** One ask as the tablet reads it, and the answer (of-fx1s: written types, not ones inferred from the queries). */

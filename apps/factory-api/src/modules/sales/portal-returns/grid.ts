@@ -24,6 +24,7 @@ import { answerByFor } from './create'
 import { asPerson, heldComplaint, heldReturn } from './portal'
 import { COMPLAINT_RECORD, creditedOf, dayOrNull, LINE_RECORD, openTasksOn, readComplaints, readReturns, repairsOfLines, RETURN_RECORD, readStatusOf, saidSentKey, sentBackOf, sharedFilesOf, type CaseRma, type Reader } from './store'
 import { complaintItem, stylesOf } from './views'
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * s4 (session 4 of the Owner round 2026-12-17, N28-N30; plan S5, S8): the customer's returns and claims as ONE grid in its portal —
@@ -208,11 +209,12 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
 
   const complaints = read.complaints.map((row) => complaintItem(row, read.tasks, read.styles, reader.readsComplaints, row.status === 'NEW' ? read.answerBy : null))
   // N33: the bar keeps its cases first (./bar.ts); the search, the tabs and their counts read only those.
-  const keeps = barKeeps(asks, businessDate(now))
+  const zone = await portalTimeZone(request)
+  const keeps = barKeeps(asks, businessDate(now, zone))
   const ownOrders = new Set(read.orders.map((row) => row.id))
   const kept = new Set([
-    ...read.rmas.filter((rma) => keeps(returnBarCase(rma, read.lines.filter((line) => line.returnId === rma.id && line.removedAt === null), read.sold, ownOrders))).map((rma) => rma.id),
-    ...read.complaints.filter((row) => keeps(complaintBarCase(row))).map((row) => row.id),
+    ...read.rmas.filter((rma) => keeps(returnBarCase(rma, read.lines.filter((line) => line.returnId === rma.id && line.removedAt === null), read.sold, ownOrders, zone))).map((rma) => rma.id),
+    ...read.complaints.filter((row) => keeps(complaintBarCase(row, zone))).map((row) => row.id),
   ])
   const words = (query.q ?? '').trim().toLowerCase()
   // Found by any name the product has: the factory's stands on the papers.

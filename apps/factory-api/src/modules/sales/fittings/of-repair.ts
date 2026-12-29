@@ -10,6 +10,7 @@ import { command, type CommandCaller, type CommandTx } from '../../../core/comma
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { renderEightD } from '../../quality/capa/report-pdf'
+import { readableZone } from '../../../core/zones'
 
 const LONGEST = 4000
 type Db = FactoryClient | CommandTx
@@ -84,8 +85,8 @@ export async function printAlterationSheet(
     if (fitting.words === null) throw new ForbiddenError('The sheet shows the changes to a body: printing it needs the right to read measures.')
     const style = repair.styleId ? await db.style.findUnique({ where: { id: repair.styleId }, select: { code: true, name: true } }) : null
     const colour = repair.colourwayId ? await db.colourway.findUnique({ where: { id: repair.colourwayId }, select: { name: true } }) : null
-    const company = await db.company.findUniqueOrThrow({ where: { id: repair.companyId }, select: { legalName: true, tradeName: true } })
-    return { fitting, style, colour, company }
+    const company = await db.company.findUniqueOrThrow({ where: { id: repair.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
+    return { fitting, style, colour, company, zone: readableZone(company.timezone) }
   })
   const { fitting } = facts
   const language = body.language ?? fitting.sheetLanguage
@@ -101,11 +102,11 @@ export async function printAlterationSheet(
   })
   const report = alterationSheet({
     language,
-    date: businessDate(now),
+    date: businessDate(now, facts.zone),
     company: facts.company.tradeName ?? facts.company.legalName,
     number: repair.number,
     garment: { serial: repair.serial, style: facts.style ? `${facts.style.code} ${facts.style.name}` : null, colour: facts.colour?.name ?? null, size: repair.size },
-    fittedOn: businessDate(new Date(fitting.fittedAt)),
+    fittedOn: businessDate(new Date(fitting.fittedAt), facts.zone),
     points,
     words,
     noted: left(fitting.own),

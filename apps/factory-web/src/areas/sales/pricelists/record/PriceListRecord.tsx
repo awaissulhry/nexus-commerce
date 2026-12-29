@@ -9,7 +9,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useLive } from '../../../parties/_shared/hooks'
 import { findCustomers, findStyles, getStyle } from '../../quotes/api'
 import { activateVersion, compareVersions, getPriceList, getVersion, moveList, nextVersion, setCustomers, setPrices, type PriceEntry, type PriceListDetail, type PriceRow, type VersionAnswer } from '../api'
-import { abilitiesOf, onList, parseListPrice, raisePlan, romeToday, tabOf, versionToShow } from '../model'
+import { abilitiesOf, onList, parseListPrice, raisePlan, companyToday, tabOf, versionToShow } from '../model'
 import { PriceListsMessages, type Loaded } from '../parts'
 import { customersProblem, readProblem, writeProblem } from '../problems'
 import type { CellState, CompareView, CustomerPick, PriceListRecordModel, RecordDialog, StylePick } from './record-model'
@@ -294,7 +294,8 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
   const model: PriceListRecordModel = {
     prefix,
     tab,
-    today: romeToday(),
+    today: companyToday(),
+    onlyWith: value?.companyId && session.companies.length > 1 ? (session.companies.find((company) => company.id === value.companyId)?.name ?? null) : null,
     can: here,
     list: can.view ? list : { status: 'forbidden' },
     versionId: shown?.id ?? null,

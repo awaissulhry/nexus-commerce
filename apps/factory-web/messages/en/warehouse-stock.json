@@ -13,7 +13,7 @@
     "importOpening": "Import opening stock",
     "exportView": "Export this view (CSV)",
     "shortcuts": "Keyboard shortcuts",
-    "search": "Search or scan a material, lot or hide",
+    "search": "Scan or type: material",
     "searchAll": "Search or scan a material, lot, hide or place",
     "viewLabel": "Rows",
     "view": {
@@ -338,7 +338,7 @@
       "value": "Value",
       "currency": "Currency"
     },
-    "search": "Search material, lot, hide or place",
+    "search": "Material, lot, place, document",
     "searchAll": "Search the ledger: material, lot, hide, place, document, note",
     "countOf_one": "{loaded} of {count} move loaded · more as you scroll",
     "countOf_other": "{loaded} of {count} moves loaded · more as you scroll",

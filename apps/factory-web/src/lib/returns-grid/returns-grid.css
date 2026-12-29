@@ -253,7 +253,7 @@
   overflow-wrap: anywhere;
 }
 /* what the focused cell says about itself stands in the lock's place: its words in full, on as many lines as they need */
-.fw-rgr-says {
+.fw-prs-lock.fw-rgr-says {
   color: var(--nds-text);
   white-space: pre-line;
 }
@@ -649,7 +649,7 @@
 .fw-rgr-small {
   position: fixed;
   right: var(--nds-space-24);
-  bottom: var(--nds-space-24);
+  bottom: calc(var(--fw-foot-bar, 0px) + var(--fw-foot-act, 0px) + var(--nds-space-24) + env(safe-area-inset-bottom));
   z-index: var(--nds-z-overlay);
   display: flex;
   align-items: center;

@@ -1,3 +1,4 @@
+import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import type { AttentionCandidate } from '@nexus/factory-domain/insights/attention'
@@ -33,8 +34,9 @@ export const invoiceSdi: Source = async ({ caller, viewer }) => {
     })
     const { rows, complete } = capped(found, SOURCE_LIMIT)
     const names = await partyNames(db, rows.map((row) => row.buyerPartyId))
+    // The Italian tax office counts its days in Italy.
     // What nobody sent, as the page Invoices has it. A company without a connection sends nothing from here: its page says so once.
-    const unsent = (await notSentOf(db, scope, viewer.today)).rows.filter((row) => row.why !== 'NO_LINK')
+    const unsent = (await notSentOf(db, scope, businessDate(viewer.now, BUSINESS_TIME_ZONE))).rows.filter((row) => row.why !== 'NO_LINK')
     const nobodySent = new Set(unsent.map((row) => row.id))
     const candidates: AttentionCandidate[] = unsent.map((row) => {
       const number = row.number ?? 'without a number'
@@ -105,7 +107,7 @@ export const invoiceSdi: Source = async ({ caller, viewer }) => {
         const ns = latest ? await db.sdiNotification.findFirst({ where: { submissionId: latest.id, type: 'NS' }, orderBy: { receivedAt: 'asc' }, select: { receivedAt: true } }) : null
         const rejectedAt = ns?.receivedAt ?? latest?.outcomeAt ?? null
         if (rejectedAt) {
-          deadline = deadlineState(rejectedAt, viewer.today).deadline
+          deadline = deadlineState(rejectedAt, businessDate(viewer.now, BUSINESS_TIME_ZONE)).deadline
           since = rejectedAt
         }
       } else if (row.status === 'ERROR') {

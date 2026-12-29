@@ -1,7 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-03
 import { customerOfRow, workOrderCustomers } from '../work-orders/customers' // F-PR-17
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { daysLate } from '@nexus/factory-domain/production/work-orders/machine'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { wipOf, type Wip, type WipRework } from '@nexus/factory-domain/production/scans/wip'
@@ -17,6 +16,7 @@ import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { standingScans as standingOfScans } from '@nexus/factory-domain/production/scans/rules'
 import { readEdits, readMoves, type EditRow, type MoveRow } from '../baskets/store'
+import { sitesToday } from '../../../core/today'
 
 /**
  * Work in progress from the floor's scans (B-W1-42; MES-167, MES-079; A2 SCR-072 "Bundles & progress", SCR-073 "Work in
@@ -210,8 +210,8 @@ export async function workOrderWip(caller: CommandCaller, workOrderId: string) {
  */
 export async function siteWip(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined; readonly limit: number; readonly offset?: number | undefined }) {
   const context = officeOf(caller)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (db) => {
+    const today = await sitesToday(db, serverClock.now())
     // F-PR-17 (production plan §5 "Floor now: held work shown; no silent cap", 09-design R11): held work orders are on the floor
     // too (with their reason), and the answer says how many there are in all, so the page writes "100 of 143 · Show more".
     const where: Prisma.WorkOrderWhereInput = { AND: [workOrderWhere(actorOf(context), WORKORDERS_VIEW), { status: { in: [...OPEN, 'ON_HOLD' as const] } }, query.siteId ? { siteId: query.siteId } : {}, query.partyId ? { partyId: query.partyId } : {}] }
@@ -242,7 +242,7 @@ export async function siteWip(caller: CommandCaller, query: { readonly siteId?: 
         siteCode: workOrder.site.code,
         style: { code: workOrder.style.code, name: workOrder.style.name },
         dueDate,
-        daysLate: daysLate(workOrder.status, dueDate, today),
+        daysLate: daysLate(workOrder.status, dueDate, today.of(workOrder.siteId)),
         priority: workOrder.priority,
         pieces: workOrder.sizes.reduce((sum, cell) => sum + cell.quantity, 0),
         finished,

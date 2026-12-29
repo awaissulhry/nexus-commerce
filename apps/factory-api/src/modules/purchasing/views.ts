@@ -43,7 +43,7 @@ import {
   type Reader,
   type SiteRow,
 } from './store'
-import { companyDay } from '../../core/zones'
+import { companyDay, companyZone } from '../../core/zones'
 
 /**
  * The purchase order as the office reads it (A2 SCR-059: band, Lines, Totals, the send dialog's checklist, the confirm
@@ -61,6 +61,8 @@ export interface OrderFacts {
   readonly party: PartyRow
   readonly contact: ContactRow | null
   readonly site: SiteRow
+  /** The clock of the order's company. */
+  readonly zone: string
   readonly plan: Map<string, { readonly requirementId: string; readonly runId: string; readonly runStatus: string; readonly decision: string }[]>
   /**
    * B-W2a-52: the supplier's calendar from `today` on (its closed days: the lead time and the confirm-by deadline do not
@@ -135,7 +137,7 @@ export async function readFacts(db: Reader, order: OrderRow, today?: string): Pr
   const depth = await readDepthFacts(db, order, lines)
   const kinds = await readKindFacts(db, order, lines)
   const sample = await readSampleFacts(db, order.id)
-  return { order, lines, items: new Map(items.map((item) => [item.id, item])), colours: new Map(colours.map((colour) => [colour.id, colour])), party, contact, site, plan, supplierCalendar, today, supplierToday, depth, kinds, sample }
+  return { zone: await companyZone(db, order.companyId), order, lines, items: new Map(items.map((item) => [item.id, item])), colours: new Map(colours.map((colour) => [colour.id, colour])), party, contact, site, plan, supplierCalendar, today, supplierToday, depth, kinds, sample }
 }
 
 /** The company's letterhead problems, read in this scope (a command's transaction or a client). */
@@ -151,7 +153,7 @@ export function checksOf(facts: OrderFacts, today: string, companyLegal: readonl
     status: order.status as PurchaseOrderStatus,
     today,
     // B-W2b-311 (SCM-008, SCM-004): where the supplier stands, the order's kind, and whether the contact receives POs.
-    supplier: { name: party.legalName, status: party.status, roles: party.roles, supplierStatus: party.supplierStatus, supplierStatusReason: party.supplierStatusReason, supplierStatusSince: party.supplierStatusChangedAt ? businessDate(party.supplierStatusChangedAt) : null },
+    supplier: { name: party.legalName, status: party.status, roles: party.roles, supplierStatus: party.supplierStatus, supplierStatusReason: party.supplierStatusReason, supplierStatusSince: party.supplierStatusChangedAt ? businessDate(party.supplierStatusChangedAt, facts.zone) : null },
     orderKind: order.kind,
     contact: contact && contact.partyId === order.partyId ? { name: contact.name, email: contact.email, roles: contact.roles, receives: contact.receives, active: contact.status === 'ACTIVE' } : null,
     companyLegal,

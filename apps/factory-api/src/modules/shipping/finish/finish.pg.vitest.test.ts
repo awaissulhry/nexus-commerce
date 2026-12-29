@@ -331,7 +331,12 @@ describe('what the Shipping page reads of a packed shipment', () => {
 
   it('the papers of several come as one PDF; another customer’s among them is not found', async () => {
     const [one, two] = [await draft([{ colour: 'RED', size: '50', quantity: 1 }]), await draft([{ colour: 'RED', size: '54', quantity: 1 }])]
-    for (const each of [one, two]) expect((await post('warehouse', path(each.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })).status).toBe(200)
+    const noteFiles: string[] = []
+    for (const each of [one, two]) {
+      const done = await post('warehouse', path(each.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })
+      expect(done.status, done.text).toBe(200)
+      noteFiles.push(done.body.note.fileId)
+    }
     // The label printer took the labels: only the notes come, and no box is said to have a label from here.
     const marked = () => w.admin<Json>(`SELECT 1 FROM "Parcel" WHERE "shipmentId" = ANY ($1::uuid[]) AND "marksPrintedAt" IS NOT NULL`, [[one.id, two.id]])
     const notes = await post('warehouse', path(one.id, 'papers'), { and: [two.id], labels: false })
@@ -342,6 +347,24 @@ describe('what the Shipping page reads of a packed shipment', () => {
     expect(printed).toHaveLength(2)
     expect(printed.every((box) => box.marksPrintedAt !== null)).toBe(true)
     expect((await post('warehouse', path(one.id, 'papers'), { and: [newId()] })).status).toBe(404)
+    // The goods arrived: the note is printed again, no box gets a label any more, and the courier's used label stays away.
+    const pages = (answer: { readonly text: string }) => answer.text.match(/\/Type\s*\/Page\b/g)?.length ?? 0
+    const arrived = (status: 'SHIPPED' | 'DELIVERED') => w.force(`UPDATE "Shipment" SET status = $2::"ShipmentStatus", "deliveredAt" = CASE $2 WHEN 'DELIVERED' THEN now() END WHERE id = $1`, [one.id, status])
+    await arrived('DELIVERED')
+    await w.force(`UPDATE "Parcel" SET "marksPrintedAt" = NULL WHERE "shipmentId" = $1`, [one.id])
+    const later = await post('warehouse', path(one.id, 'papers'), {})
+    expect([later.status, later.text.slice(0, 5)], later.text.slice(0, 300)).toEqual([200, '%PDF-'])
+    expect(await w.admin<Json>(`SELECT 1 FROM "Parcel" WHERE "shipmentId" = $1 AND "marksPrintedAt" IS NOT NULL`, [one.id])).toEqual([])
+    // With a label that the customer gave (here the other note's file stands for it): only while the goods are on their way.
+    await w.force(`UPDATE "StoredFile" SET "recordType" = 'Shipment', "recordId" = $1, category = 'CUSTOMER_LABEL' WHERE id = $2`, [one.id, noteFiles[1]])
+    expect(pages(await post('warehouse', path(one.id, 'papers'), {}))).toBe(pages(later))
+    await arrived('SHIPPED')
+    expect(pages(await post('warehouse', path(one.id, 'papers'), { labels: false }))).toBeGreaterThan(pages(later))
+    // Goods that arrived without a note were packed all the same.
+    const bare = await draft([{ colour: 'RED', size: '50', quantity: 1 }])
+    await w.force(`UPDATE "Shipment" SET status = 'DELIVERED', "deliveredAt" = now() WHERE id = $1`, [bare.id])
+    const none = await post('warehouse', path(bare.id, 'papers'), {})
+    expect([none.status, none.body.error?.message], none.text).toEqual([409, 'This shipment has no delivery note.'])
   })
 })
 

@@ -7,6 +7,7 @@ import { photoOrder } from '@nexus/factory-domain/files/order' // s4 (N30)
 import type { CommandTx } from '../../../core/command'
 import { contentWalledFor } from '../../../platform/files/content-wall' // fix-wall-1
 import { goodsHereAlready } from './goods-here'
+import { companyZone, companyZones } from '../../../core/zones'
 
 /**
  * The reads of returns and complaints for the people outside (B-W2b-192). Every read here runs in the tenant's office-role
@@ -237,8 +238,9 @@ export interface LineRepair {
 export async function repairsOfLines(db: Reader, partyId: string, lineIds: readonly string[]): Promise<Map<string, readonly LineRepair[]>> {
   const out = new Map<string, LineRepair[]>()
   if (lineIds.length === 0) return out
-  const rows = await db.repairOrder.findMany({ where: { partyId, returnLineId: { in: [...lineIds] }, stage: { not: 'CANCELLED' } }, select: { id: true, returnLineId: true, stage: true, shippedAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  for (const row of rows) out.set(row.returnLineId!, [...(out.get(row.returnLineId!) ?? []), { id: row.id, sentBack: row.stage === 'SHIPPED' && row.shippedAt ? businessDate(row.shippedAt) : null }])
+  const rows = await db.repairOrder.findMany({ where: { partyId, returnLineId: { in: [...lineIds] }, stage: { not: 'CANCELLED' } }, select: { id: true, companyId: true, returnLineId: true, stage: true, shippedAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const zoneOf = await companyZones(db)
+  for (const row of rows) out.set(row.returnLineId!, [...(out.get(row.returnLineId!) ?? []), { id: row.id, sentBack: row.stage === 'SHIPPED' && row.shippedAt ? businessDate(row.shippedAt, zoneOf(row.companyId)) : null }])
   return out
 }
 
@@ -272,15 +274,16 @@ export async function capasOf(db: Reader, complaintIds: readonly string[]): Prom
   return found
 }
 
-/** The day each stage of a CAPA was first reached (its audit rows; the first stage on its opening day), in Rome (B-W2b-F35). */
-export async function stagesReachedOf(db: Reader, capa: ComplaintCapa): Promise<Map<string, BusinessDate>> {
+/** The day each stage of a CAPA was first reached (its audit rows; the first stage on its opening day), at the company of the complaint (B-W2b-F35). */
+export async function stagesReachedOf(db: Reader, capa: ComplaintCapa, companyId: string): Promise<Map<string, BusinessDate>> {
   const rows = await db.auditLog.findMany({ where: { recordType: 'Capa', recordId: capa.id }, select: { at: true, after: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
+  const zone = await companyZone(db, companyId)
   const reached = new Map<string, BusinessDate>()
   for (const row of rows) {
     const status = (row.after as Record<string, unknown> | null)?.status
-    if (typeof status === 'string' && !reached.has(status)) reached.set(status, businessDate(row.at))
+    if (typeof status === 'string' && !reached.has(status)) reached.set(status, businessDate(row.at, zone))
   }
-  if (capa.closedAt && !reached.has('CLOSED')) reached.set('CLOSED', businessDate(capa.closedAt))
+  if (capa.closedAt && !reached.has('CLOSED')) reached.set('CLOSED', businessDate(capa.closedAt, zone))
   return reached
 }
 

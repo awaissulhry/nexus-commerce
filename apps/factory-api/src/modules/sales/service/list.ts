@@ -3,7 +3,7 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import {
   buyerOfParty,
@@ -31,6 +31,7 @@ import { heldRoles } from '../../../platform/auth/roles/access'
 import { officeOf } from './access'
 import { optionalStyleWall } from '../../product/styles/store' // PR-1d
 import { CASE_COLUMNS, checkOfRow, daysFor, hiddenLinksOf, hiddenMatchesOf, peopleOf, rowFacts, rowView, type HiddenMatches, type OfficeSight, type Reader } from './store'
+import { groupToday, onItsClock, type GroupToday } from '../../../core/today'
 
 /**
  * The service cases list and its tiles (B-W2b-345; design service.tiles "New · Waiting for the customer · Waiting for a
@@ -95,7 +96,7 @@ export const caseWall = (actor: Actor): Prisma.ServiceCaseWhereInput =>
 const scopeOfCaller = (caller: CommandCaller) => caseWall(actorOf(officeOf(caller)))
 
 /** N33: what the filter bar keeps. The cover is worked out from each case's days: `coverWhere` answers it. */
-const barWhere = (asks: ReturnType<typeof asksOf>, today: BusinessDate): Prisma.ServiceCaseWhereInput =>
+const barWhere = (asks: ReturnType<typeof asksOf>, today: GroupToday): Prisma.ServiceCaseWhereInput =>
   filterWhere<typeof SERVICE_FILTERS, Prisma.ServiceCaseWhereInput>(SERVICE_FILTERS, asks, {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     status: ({ values }) => ({ status: { in: [...values] as CaseStatus[] } }),
@@ -103,7 +104,7 @@ const barWhere = (asks: ReturnType<typeof asksOf>, today: BusinessDate): Prisma.
     owner: ({ values }) => ({ ownerId: { in: [...values] } }),
     priority: ({ values }) => ({ priority: { in: [...values] as CasePriority[] } }),
     product: ({ values }) => ({ styleId: { in: [...values] } }),
-    opened: (ask) => dayWhere<Prisma.ServiceCaseWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (createdAt) => (createdAt ? { createdAt } : { id: { in: [] } }) }),
+    opened: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.ServiceCaseWhereInput>(ask, { today: day, zone, column: (createdAt) => (createdAt ? { createdAt } : { id: { in: [] } }) })),
     cover: null,
   })
 
@@ -111,12 +112,12 @@ const barWhere = (asks: ReturnType<typeof asksOf>, today: BusinessDate): Prisma.
  * N33: the Cover column is the decision, else what the check reads from the case's days today. So the cases of these covers are found
  * first (their ids, among `where`), and the list, the tiles and the file read exactly them: a page is never cut short.
  */
-async function coverWhere(client: Reader, where: Prisma.ServiceCaseWhereInput, covers: readonly (readonly string[])[], today: BusinessDate, sight: OfficeSight): Promise<Prisma.ServiceCaseWhereInput> {
+async function coverWhere(client: Reader, where: Prisma.ServiceCaseWhereInput, covers: readonly (readonly string[])[], today: GroupToday, sight: OfficeSight): Promise<Prisma.ServiceCaseWhereInput> {
   if (covers.length === 0) return where
-  const cases = await client.serviceCase.findMany({ where, select: { id: true, cover: true, deliveredOn: true, legalGuaranteeEndsOn: true, factoryGuaranteeEndsOn: true, garmentSerial: true, garmentBatch: true, party: { select: { kind: true } } } })
+  const cases = await client.serviceCase.findMany({ where, select: { id: true, companyId: true, cover: true, deliveredOn: true, legalGuaranteeEndsOn: true, factoryGuaranteeEndsOn: true, garmentSerial: true, garmentBatch: true, party: { select: { kind: true } } } })
   // FR-1e (review S3): the Cover filter reads the days as the row shows them (a day a hidden link filled is not read).
   const hidden = await hiddenLinksOf(client, sight, cases)
-  const states = cases.map((row) => ({ id: row.id, state: coverStateOf(row.cover as Cover | null, checkOfRow(daysFor(row, hidden), buyerOfParty(row.party), today)) }))
+  const states = cases.map((row) => ({ id: row.id, state: coverStateOf(row.cover as Cover | null, checkOfRow(daysFor(row, hidden), buyerOfParty(row.party), today.of(row.companyId))) }))
   return { id: { in: states.filter(({ state }) => covers.every((picked) => picked.includes(state))).map(({ id }) => id) } }
 }
 
@@ -193,20 +194,20 @@ function afterCursor(cursor: string | undefined): Prisma.ServiceCaseWhereInput {
 /** GET /sales/service/cases */
 export async function listCases(caller: CommandCaller, query: ListQuery) {
   const now = serverClock.now()
-  const today = businessDate(now)
   const limit = Math.min(query.limit ?? CASE_LIMITS.page, CASE_LIMITS.list)
   if (query.cover && !(COVER_STATES as readonly string[]).includes(query.cover)) throw new ValidationError('Not a cover.', [{ path: 'querystring/cover', message: COVER_STATES.join(', ') }])
   const asks = asksOf(actorOf(officeOf(caller)), SERVICE_FILTERS, query.f) // N33
   const covers = [...(query.cover ? [[query.cover]] : []), ...(asks.has('cover') ? [choiceOf(asks, 'cover') ?? []] : [])]
   const sight: OfficeSight = { actor: actorOf(officeOf(caller)), permission: SALES_SERVICE_VIEW } // FR-1
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, now) // a guarantee ends on the clock of the case's company
     const where = await coverWhere(client, whereOf(caller, query, barWhere(asks, today), await hiddenMatchesFor(client, sight, query)), covers, today, sight)
     const read = await client.serviceCase.findMany({ where: { AND: [where, afterCursor(query.cursor)] }, select: CASE_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const shown = read.slice(0, limit)
     const last = read.length > limit ? shown[shown.length - 1]! : null
     const facts = await rowFacts(client, shown, sight) // FR-1
     return {
-      cases: shown.map((row) => rowView(row, facts, today)),
+      cases: shown.map((row) => rowView(row, facts, today.of(row.companyId))),
       nextCursor: last ? cursorOf(last) : null,
       people: await peopleOf(client, shown.map((row) => row.ownerId)),
       asOf: toUtcIso(now),
@@ -218,10 +219,10 @@ export async function listCases(caller: CommandCaller, query: ListQuery) {
 export async function caseCounts(caller: CommandCaller, query: Pick<ListQuery, 'f' | 'q' | 'serial'> = {}) {
   const context = officeOf(caller)
   const now = serverClock.now()
-  const today = businessDate(now)
   const asks = asksOf(actorOf(context), SERVICE_FILTERS, query.f) // N33: the tiles count under the bar, as the list reads
   const sight: OfficeSight = { actor: actorOf(context), permission: SALES_SERVICE_VIEW } // FR-1e
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, now)
     const where: Prisma.ServiceCaseWhereInput = { AND: [scopeOfCaller(caller), barWhere(asks, today), searchWhere(query, await hiddenMatchesFor(client, sight, query))] }
     const scope = await coverWhere(client, where, asks.has('cover') ? [choiceOf(asks, 'cover') ?? []] : [], today, sight)
     const count = async (view: CaseView) => client.serviceCase.count({ where: { AND: [scope, viewWhere(view, context.actorId)] } })

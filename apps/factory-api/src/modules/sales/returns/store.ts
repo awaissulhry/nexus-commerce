@@ -2,7 +2,7 @@ import { onlyWordsOf } from '@nexus/factory-domain/compliance/recall/register-wo
 import { namedFor, type ReaderLocale } from '../../../platform/portal/product-name'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import {
   closeWarningsOf,
@@ -533,9 +533,8 @@ export const judgedOf = (
 export const gradedOf = (...[line, ppe, product]: Parameters<typeof judgedOf>): GradedLine | null => (line.grade ? { ...judgedOf(line, ppe, product), grade: line.grade as ReturnGrade } : null)
 
 /** The record: header, lines, receipts, status steps, what it offers now, the policy in force (office). */
-export function returnView(facts: RecordFacts, now: Date) {
+export function returnView(facts: RecordFacts, /** Today at the return's company. */ today: BusinessDate) {
   const { rma } = facts
-  const today = businessDate(now)
   const received = facts.lines.filter((line) => line.receivedQuantity > 0)
   const decided = received.filter((line) => line.disposition !== null)
   const lines = facts.lines.map((line) => lineView(line, facts))

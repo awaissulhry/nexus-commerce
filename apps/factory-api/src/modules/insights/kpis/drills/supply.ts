@@ -18,6 +18,7 @@ import { liveEntries } from '../../../production/yield/views'
 import { readSupplyLines, type SupplyLine } from '../../facts/sources/supply'
 import type { Reader } from '../../facts/rows'
 import { asOf, drillActor, groupBy, limited, namesOf, refOf, sitesFor, spanOf, DRILL_ROW_LIMIT } from './access'
+import { placeToday } from '../../viewer'
 
 /**
  * GET /insights/kpis/drills/supply (B-W2b-429; ANA-023 "supplier on-time rate, open shortages per order, days of cover of
@@ -113,7 +114,7 @@ async function shortagesFor(caller: CommandCaller, actor: Actor, siteId: string 
 export async function supplyDrill(caller: CommandCaller, query: SupplyDrillQuery) {
   const kpiKey = 'purchasing.supplier_on_time'
   const actor = drillActor(caller, [kpiKey])
-  const span = spanOf(kpiKey, query)
+  const span = spanOf(kpiKey, query, await placeToday(caller, query))
   const asks = asksOf(actor, SUPPLY_RECORD_FILTERS, query.f)
   const picked = choiceOf(asks, 'site')
   const asked = (siteId: string) => !picked || picked.includes(siteId)

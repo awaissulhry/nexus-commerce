@@ -27,6 +27,7 @@ import { asksOf } from '../../../platform/list-filters/where'
 import { labourActor, officeLine, officeOf, refuse } from './access'
 import type { CloseBody, DaysQuery, ReopenBody } from './contract'
 import { dayColumn, dayRange, employeesOfWorkers, isoDay, lineOf, lineSources, onLines, peopleNames, type LineRow, type Reader, type SiteRow } from './store'
+import { lastDayOf, testOnItsDay, todayOfCompanies, type GroupToday } from '../../../core/today'
 
 /**
  * Each line's day (B-W2b-45; MES-203; design production.labour "Line days": line · date · off-standard coded (yes / 3
@@ -255,8 +256,8 @@ export async function linesInScope(db: Reader, caller: CommandCaller, query: { r
   return lines.map((line) => ({ line, site: bySite.get(line.siteId)! }))
 }
 
-export function defaultRange(query: { readonly from?: string | undefined; readonly to?: string | undefined }, now: Date, back = 6): { from: BusinessDate; to: BusinessDate } {
-  const to = query.to ?? (query.from ? addDays(query.from, back) : businessDate(now))
+export function defaultRange(query: { readonly from?: string | undefined; readonly to?: string | undefined }, today: BusinessDate, back = 6): { from: BusinessDate; to: BusinessDate } {
+  const to = query.to ?? (query.from ? addDays(query.from, back) : today)
   const from = query.from ?? addDays(to, -back)
   const problems = rangeProblems(from, to)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -281,14 +282,29 @@ export function askedRange(ask: DayAsk | undefined, today: BusinessDate): { read
   return { from: starts[0]!, to }
 }
 
+/** The same for plants on several clocks: from the first to the last day any of them means (each row is tested on its own plant's day). */
+export function askedRangeOf(ask: DayAsk | undefined, days: GroupToday): { readonly from?: BusinessDate; readonly to?: BusinessDate } {
+  const ranges = [...new Set([...days.groups.map((group) => group.day), lastDayOf(days)])].map((day) => askedRange(ask, day))
+  const to = ranges.flatMap((range) => range.to ?? []).sort().at(-1)
+  const from = ranges.flatMap((range) => range.from ?? []).sort()[0]
+  if (to === undefined || from === undefined) return ranges[0] ?? {}
+  const first = addDays(to, 1 - LABOUR_LIMITS.daysPerList)
+  const long = ranges.some((range) => range.from !== undefined && range.to !== undefined && range.from < addDays(range.to, 1 - LABOUR_LIMITS.daysPerList))
+  return { from: from < first && !long ? first : from, to } // a day more for the other clock makes no range too long
+}
+
+/** Today at the plants the caller reads here. */
+export const labourToday = async (db: Reader, caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined }, now: Date): Promise<GroupToday> => todayOfCompanies(await sitesInScope(db, caller, query), now, 'siteId')
+
 /** The line days of the caller's sites (design "Line days"): the days something happened on, newest first. */
 export async function listDays(caller: CommandCaller, query: DaysQuery) {
   const asks = asksOf(actorOf(officeOf(caller)), LINE_DAY_FILTERS, query.f)
-  const today = businessDate(serverClock.now())
-  const { from, to } = defaultRange({ ...query, ...askedRange(asks.get('date') as DayAsk | undefined, today) }, serverClock.now())
   // N33: the bar, on every line day of those dates (the list is read whole).
-  const passes = rowTest<typeof LINE_DAY_FILTERS, ReturnType<typeof dayViewOf>>(LINE_DAY_FILTERS, asks, { state: (day) => day.state, line: (day) => day.line.id, date: (day) => day.workDate }, today)
+  const testOf = (today: BusinessDate) => rowTest<typeof LINE_DAY_FILTERS, ReturnType<typeof dayViewOf>>(LINE_DAY_FILTERS, asks, { state: (day) => day.state, line: (day) => day.line.id, date: (day) => day.workDate }, today)
   return caller.withClient(async (db) => {
+    const today = await labourToday(db, caller, query, serverClock.now())
+    const { from, to } = defaultRange({ ...query, ...askedRangeOf(asks.get('date') as DayAsk | undefined, today) }, lastDayOf(today))
+    const passes = testOnItsDay(today, testOf, (day: ReturnType<typeof dayViewOf>) => day.siteId)
     const lines = await linesInScope(db, caller, query)
     const facts = [...(await dayFactsOf(db, lines, from, to)).values()].filter((acc) => acc.activity)
     const names = await peopleNames(db, facts.flatMap((acc) => [acc.row?.closedById ?? null, acc.row?.reopenedById ?? null]))
@@ -302,7 +318,7 @@ export async function listDays(caller: CommandCaller, query: DaysQuery) {
 
 /** The line days still to close in the last days (READY ones are the queue's; held ones say why). */
 export async function openDays(db: Reader, caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined }, now: Date): Promise<DayFacts[]> {
-  const to = businessDate(now)
+  const to = lastDayOf(await labourToday(db, caller, query, now)) // each plant's own day decides below
   const lines = await linesInScope(db, caller, query)
   const facts = await dayFactsOf(db, lines, addDays(to, -(LABOUR_LIMITS.openDaysWindow - 1)), to)
   return [...facts.values()].filter((acc) => acc.activity && acc.row?.status !== 'CLOSED' && acc.workDate <= businessDate(now, acc.site.timezone))
