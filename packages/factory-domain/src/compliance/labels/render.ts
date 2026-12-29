@@ -714,6 +714,13 @@ export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'lay
   return { fit: { widthMm: mmText(width), heightMm: mmText(height), neededMm: mmText(needed), availableMm: mmText(available), charsPerLine: chars, fits: problems.length === 0 }, problems }
 }
 
+/** The height a label needs for these blocks, its margins too. */
+const heightFor = (template: LabelTemplateFacts, fit: ReturnType<typeof fitOf>): string => mmText(hundredthsOf(fit.fit!.neededMm)! + 2 * LAYOUT_PRESETS[template.layout.preset].margin)
+const tooShort = (template: LabelTemplateFacts, neededMm: string): Issue => ({
+  path: 'heightMm',
+  message: `This label is too short to say its fibres and the measures of the body in each language (${template.languages.join(', ')}): it says them once, as before. A country asks for its own language (Reg. (EU) 1007/2011 art. 16(3)): make a new version, at least ${neededMm} mm high.`,
+})
+
 /**
  * The blocks and how they fit. A label that is in use since before each language said its fibres may be too short for the longer lines: it keeps
  * printing as it did, so that no work stops, and says what is to be done. A new one, or a new version, is only taken into use when all of it fits.
@@ -726,9 +733,8 @@ function builtFor(template: LabelTemplateFacts, values: LabelValues): { readonly
   const before = buildBlocks(template, values, true)
   const fits = fitOf(template, before.blocks)
   if (short(fits)) return { built, fit, saysOnce: null }
-  const neededMm = mmText(hundredthsOf(fit.fit!.neededMm)! + 2 * LAYOUT_PRESETS[template.layout.preset].margin)
-  const message = `This label is too short to say its fibres and the measures of the body in each language (${template.languages.join(', ')}): it says them once, as before. A country asks for its own language (Reg. (EU) 1007/2011 art. 16(3)): make a new version, at least ${neededMm} mm high.`
-  return { built: { ...before, warnings: [...before.warnings, { path: 'heightMm', message }] }, fit: fits, saysOnce: { neededMm } }
+  const neededMm = heightFor(template, fit)
+  return { built: { ...before, warnings: [...before.warnings, tooShort(template, neededMm)] }, fit: fits, saysOnce: { neededMm } }
 }
 
 /** The label of one cell: the blocks, where each value came from, and every problem that stops a garment label. */
@@ -826,11 +832,26 @@ export function probeValues(style: LabelStyle, date: BusinessDate): LabelValues 
  * of a shared template, whose style nobody knows yet).
  */
 export function activationProblems(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate, numberLike?: string): Issue[] {
+  const { fit } = builtFor(template, usualLabel(template, style, date, numberLike))
+  return [...template.storedProblems, ...contentProblems(template), ...(style ? styleProblems(template, style) : []), ...fit.problems]
+}
+
+/**
+ * A label in use that has no room for all it should say in each of its languages, whatever garment it is printed for: said on its own page and in
+ * the list, so that the office hears it whoever prints. Null: it has room, or it is not in use (then activation asks).
+ */
+export function roomWarning(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate): Issue | null {
+  if (template.status !== 'ACTIVE') return null
+  const draft = { ...template, status: 'DRAFT' as const }
+  const { fit } = builtFor(draft, usualLabel(draft, style, date))
+  return fit.problems.some(({ path }) => path === 'heightMm') ? tooShort(template, heightFor(template, fit)) : null
+}
+
+/** What a label usually prints for this style: values of typical length. */
+function usualLabel(template: LabelTemplateFacts, style: LabelStyle | null, date: BusinessDate, numberLike?: string): LabelValues {
   const usual = probeValues(style ?? { ...PROBE_STYLE(template), ...(numberLike === undefined ? {} : { numberLike }) }, date)
-  // A label in use was taken into use when only two were asked: it is not called too short today for the third.
+  // A label in use was taken into use when only two were asked: it is not called broken today for the third (`roomWarning` says it).
   const values: LabelValues = template.status === 'ACTIVE' && usual.size ? { ...usual, size: { ...usual.size, bodyMeasures: { chest: EVERY_MEASURE.chest!, height: EVERY_MEASURE.height! } } } : usual
   // B-W2b-GF2: an origin claim of typical length ("Made in Italy" and a translation) takes its room in the fit check.
-  const probe: LabelValues = template.originClaimKey ? { ...values, originClaim: { key: template.originClaimKey, texts: template.languages.slice(0, 2).map((language, index) => ({ language, text: index === 0 ? 'Xxxx xx Xxxxx' : 'Xxxxxxxxx xx Xxxxxx' })) } } : values
-  const { fit } = builtFor(template, probe)
-  return [...template.storedProblems, ...contentProblems(template), ...(style ? styleProblems(template, style) : []), ...fit.problems]
+  return template.originClaimKey ? { ...values, originClaim: { key: template.originClaimKey, texts: template.languages.slice(0, 2).map((language, index) => ({ language, text: index === 0 ? 'Xxxx xx Xxxxx' : 'Xxxxxxxxx xx Xxxxxx' })) } } : values
 }

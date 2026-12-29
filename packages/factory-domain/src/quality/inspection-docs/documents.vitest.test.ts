@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { mostAtOnce } from '../../production-brand/board'
 import { identitySummary } from '../final/plan'
 import { certificateFingerprintText, certificateProblems, conformityCertificate, fingerprintText, inspectionReport, type CertificateInput, type ReportInput } from './documents'
 
@@ -23,7 +24,7 @@ const report = (changes: Partial<ReportInput> = {}): ReportInput => ({
   defects: [{ defectClass: 'MINOR', code: 'STITCH-SKIP', zone: 'ELBOW_L', quantity: 1, description: null, note: 'One skipped stitch.', cause: null, amended: [], zoneAmended: [] }],
   photos: [{ fileId: 'f1', sha256: 'd'.repeat(64), caption: 'FRONT · unit 1' }],
   photosLeftOut: 1,
-  releases: [{ garments: 40, reversed: 2, releasedOn: '2026-11-02', by: null }],
+  releases: [{ cell: 'c1', at: 1, garments: 40, back: [{ at: 2, garments: 2 }], releasedOn: '2026-11-02', by: null }],
   amendments: [{ ref: 1, field: 'Measured value', from: '58.4', to: '58.6', reason: 'Typed 58.4 for 58.6.', askedBy: 'Example Inspector', signedBy: 'Example Manager', signedOn: '2026-11-03' }],
   sample: false,
   ...changes,
@@ -74,13 +75,29 @@ describe('inspectionReport', () => {
     expect([old.meta.title, old.fileName]).toEqual(['Final inspection report', 'Inspection-report-B-0001-en.pdf'])
   })
 
-  it('what goes back to be looked at again is never told; released again it is not counted twice', () => {
-    const one = (garments: number, reversed: number, releasedOn: '2026-11-02' | '2026-11-03') => ({ garments, reversed, releasedOn, by: null })
-    const said = (...releases: ReturnType<typeof one>[]) => inspectionReport(report({ releases })).sections.find((section) => section.heading === 'Signatures')!.lines.slice(1)
-    // Of a lot of 48.
-    expect(said(one(40, 2, '2026-11-02'), one(10, 0, '2026-11-03'))).toEqual(['40 garments released on 2 Nov 2026 at the bench (PIN)', '8 garments released on 3 Nov 2026 at the bench (PIN)'])
-    expect(said(one(48, 48, '2026-11-02'), one(48, 1, '2026-11-02'), one(1, 0, '2026-11-03'))).toEqual(['48 garments released on 2 Nov 2026 at the bench (PIN)'])
-    expect(said(one(48, 48, '2026-11-02'))).toEqual(['No release.'])
+  it('what goes back to be looked at again is never told; the lines together are the number of the portal', () => {
+    type Release = ReportInput['releases'][number]
+    const one = (at: number, garments: number, back: readonly (readonly [number, number])[] = [], cell = 'c1'): Release => ({ cell, at, garments, back: back.map(([when, some]) => ({ at: when, garments: some })), releasedOn: at < 10 ? '2026-11-02' : '2026-11-03', by: null })
+    const said = (...releases: Release[]) => inspectionReport(report({ releases })).sections.find((section) => section.heading === 'Signatures')!.lines.slice(1)
+    const portal = (...releases: Release[]) =>
+      [...new Set(releases.map((release) => release.cell))].reduce((sum, cell) => sum + mostAtOnce(releases.filter((release) => release.cell === cell).flatMap((release) => [{ at: release.at, quantity: release.garments }, ...release.back.map((back) => ({ at: back.at, quantity: -back.garments }))])), 0)
+    const line = (garments: number, day: number) => `${garments} ${garments === 1 ? 'garment' : 'garments'} released on ${day} Nov 2026 at the bench (PIN)`
+    const stories: [Release[], string[]][] = [
+      // Two went back and came again: they were let go already.
+      [[one(1, 40, [[2, 2]]), one(11, 2)], [line(40, 2)]],
+      [[one(1, 40, [[2, 2]]), one(11, 10)], [line(40, 2), line(8, 3)]],
+      // All went back to be looked at: for the customer they stay let go.
+      [[one(1, 48, [[2, 48]])], [line(48, 2)]],
+      [[one(1, 48, [[2, 48]]), one(3, 48, [[4, 1]]), one(11, 1)], [line(48, 2)]],
+      // Another size is counted by itself.
+      [[one(1, 3, [[2, 1]]), one(11, 2, [], 'c2')], [line(3, 2), line(2, 3)]],
+      // Undone at once by who released it: none.
+      [[one(1, 0)], ['No release.']],
+    ]
+    for (const [releases, lines] of stories) {
+      expect(said(...releases)).toEqual(lines)
+      expect(lines.reduce((sum, words) => sum + (Number.parseInt(words, 10) || 0), 0)).toBe(portal(...releases))
+    }
     expect(JSON.stringify(inspectionReport(report({ language: 'it' })))).not.toMatch(/ritirat|taken back/)
   })
 

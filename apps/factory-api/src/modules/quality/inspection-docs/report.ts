@@ -277,12 +277,17 @@ async function reportInputOf(db: Reader, inspection: InspectionRow, header: { re
     releases: releases
       .slice()
       .sort((a, b) => a.releasedAt.getTime() - b.releasedAt.getTime() || (a.number ?? '').localeCompare(b.number ?? ''))
-      .map((release) => ({
-        garments: release.quantity,
-        reversed: reversals.filter((reversal) => reversal.releaseId === release.id).reduce((sum, reversal) => sum + reversal.quantity, 0),
-        releasedOn: businessDate(release.releasedAt, zone),
-        by: release.releasedById ? (names.get(release.releasedById) ?? null) : null,
-      })),
+      .map((release) => {
+        const back = reversals.filter((reversal) => reversal.releaseId === release.id)
+        return {
+          cell: release.workOrderSizeId,
+          at: release.releasedAt.getTime(),
+          garments: release.quantity - back.filter((reversal) => reversal.quiet).reduce((sum, reversal) => sum + reversal.quantity, 0),
+          back: back.filter((reversal) => !reversal.quiet).map((reversal) => ({ at: reversal.reversedAt.getTime(), garments: reversal.quantity })),
+          releasedOn: businessDate(release.releasedAt, zone),
+          by: release.releasedById ? (names.get(release.releasedById) ?? null) : null,
+        }
+      }),
     amendments,
     sample: options.sample,
   }

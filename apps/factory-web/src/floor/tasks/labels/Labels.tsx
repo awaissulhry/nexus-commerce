@@ -306,7 +306,7 @@ export function FloorLabels() {
     if (!serialHere) keep(withCells(value, (answer.value as ReprintCellAnswer).cells))
     setJobs((known) => [...made, ...known.filter((job) => !made.some((entry) => entry.id === job.id))])
     setProblems(problemsOf([answer.value.reprinted]))
-    setNote({ kind: 'reprinted', count: answer.value.reprinted.count, what: serialHere ? serialHere.serial : `${cell.colourwayCode} ${sized(cell.size)}` })
+    setNote({ kind: 'reprinted', count: answer.value.reprinted.count, what: serialHere ? serialHere.serial : `${cell.colourwayCode} ${sized(cell.size)}`, saysOnce: answer.value.reprinted.saysOnce })
     void reconcileAgain(value.view.workOrder.id)
     setStage({ kind: 'labels' })
     feedback('success')

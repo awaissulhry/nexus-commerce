@@ -45,7 +45,7 @@ export interface OrderModel {
 export type LabelsNote =
   | { kind: 'notHere'; code: string; why: 'otherLabel' | 'otherFactory' | 'typo' | 'notFound' | 'several' }
   | { kind: 'printed'; count: number; sizes: string; saysOnce?: boolean }
-  | { kind: 'reprinted'; count: number; what: string }
+  | { kind: 'reprinted'; count: number; what: string; saysOnce?: boolean }
   /** B-W2b-259: labels logged spoiled or returned. */
   | { kind: 'logged'; count: number; what: string; returned: boolean }
 
@@ -543,17 +543,25 @@ function NoteLine({ note, t }: { note: LabelsNote; t: Translate }) {
         <TaskLine tone="success" icon={<CircleCheck />}>
           {t('note.printed', { count: note.count, sizes: note.sizes })}
         </TaskLine>
-        {note.saysOnce ? (
-          <TaskLine tone="warning" icon={<TriangleAlert />}>
-            {t('note.saysOnce')}
-          </TaskLine>
-        ) : null}
+        {note.saysOnce ? <ShortLabelLine t={t} /> : null}
       </>
     )
   if (note.kind === 'logged') return <LoggedLine note={note} />
   return (
-    <TaskLine tone="success" icon={<CircleCheck />}>
-      {t('note.reprinted', { count: note.count, what: note.what })}
+    <>
+      <TaskLine tone="success" icon={<CircleCheck />}>
+        {t('note.reprinted', { count: note.count, what: note.what })}
+      </TaskLine>
+      {note.saysOnce ? <ShortLabelLine t={t} /> : null}
+    </>
+  )
+}
+
+/** The label printed, and has no room for all its languages: the garment may go on, the office makes a taller label. */
+function ShortLabelLine({ t }: { t: Translate }) {
+  return (
+    <TaskLine tone="warning" icon={<TriangleAlert />}>
+      {t('note.saysOnce')}
     </TaskLine>
   )
 }

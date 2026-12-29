@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { canTransition } from '../../state/machine'
-import { activationProblems, EVERY_MEASURE, bodyMeasuresText, manufactureText, renderLabel, wrapText, type CellCertificate, type LabelTemplateFacts, type LabelValues } from './render'
+import { activationProblems, EVERY_MEASURE, roomWarning, bodyMeasuresText, manufactureText, renderLabel, wrapText, type CellCertificate, type LabelTemplateFacts, type LabelValues } from './render'
 import { standardSize } from './standard'
 import { contentProblems, defaultLabelCode, labelTemplateMachine, layoutOf, LABEL_CODE, printedFields, styleProblems, type LabelStyle } from './rules'
 import { withoutBodyData } from '../../labels/zpl'
@@ -336,6 +336,10 @@ describe('the rendered label of a cell, with the source of each value', () => {
     // The page of a label in use does not call it broken; the same content as a new version waits for its height.
     expect(paths(activationProblems(inUse, STYLE, '2026-12-29'))).not.toContain('heightMm')
     expect(paths(activationProblems({ ...inUse, status: 'DRAFT' }, STYLE, '2026-12-29'))).toContain('heightMm')
+    // It is told on its page, whoever prints; a taller one, and one that is not in use yet, are not.
+    expect(roomWarning(inUse, STYLE, '2026-12-29')).toMatchObject({ path: 'heightMm', message: expect.stringContaining('at least') })
+    expect(roomWarning({ ...inUse, heightMm: '120.00' }, STYLE, '2026-12-29')).toBeNull()
+    expect(roomWarning({ ...inUse, status: 'DRAFT' }, STYLE, '2026-12-29')).toBeNull()
     // Too short also for what it said before: it is refused, as it was.
     expect(renderLabel({ ...inUse, heightMm: '50.00' }, garment).printable).toBe(false)
   })

@@ -121,7 +121,15 @@ export interface ReportInput {
   readonly photos: readonly DocumentPhoto[]
   /** Photos of the results that could not be printed (not a JPEG or PNG, too large, or not available). */
   readonly photosLeftOut: number
-  readonly releases: readonly { readonly garments: number; readonly reversed: number; readonly releasedOn: BusinessDate; readonly by: string | null }[]
+  /** Each release of one size and colour (`cell`), at its moment, less what its own releaser undid at once; `back`: what was taken back of it later. */
+  readonly releases: readonly {
+    readonly cell: string
+    readonly at: number
+    readonly garments: number
+    readonly back: readonly { readonly at: number; readonly garments: number }[]
+    readonly releasedOn: BusinessDate
+    readonly by: string | null
+  }[]
   readonly amendments: readonly { readonly ref: number; readonly field: string; readonly from: string; readonly to: string; readonly reason: string; readonly askedBy: string; readonly signedBy: string; readonly signedOn: BusinessDate }[]
   readonly sample: boolean
 }
@@ -263,17 +271,22 @@ function deviation(measured: string, nominal: string, tolerance: string, uom: Uo
 const zoneWords = (zone: string | null, language: DocumentLanguage): string => (zone ? (GARMENT_ZONES.find((entry) => entry.id === zone)?.[language] ?? zone) : '-')
 
 /**
- * What was let go, as the customer sees it everywhere (production-brand/board mostAtOnce): what goes back to be looked at again is the
- * factory's own affair, and so is a release that was taken back whole. Garments that went back and were released again are not counted twice:
- * never more than the lot has.
+ * What was let go, as the customer reads it on the portal (production-brand/board mostAtOnce): what goes back to be looked at again stays let go for
+ * them, and is not told. So each release says the garments that it let go for the first time: of its size and colour, never more than the most that were let go
+ * at one time. All the lines together are the number of the portal.
  */
-function letGo(releases: ReportInput['releases'], lotSize: number): ReportInput['releases'] {
-  let left = lotSize
-  return releases.flatMap((release) => {
-    const garments = release.reversed >= release.garments ? 0 : Math.min(release.garments, left)
-    left -= garments
-    return garments > 0 ? [{ ...release, garments }] : []
-  })
+function letGo(releases: ReportInput['releases']): { readonly garments: number; readonly releasedOn: BusinessDate; readonly by: string | null }[] {
+  const first = releases.map(() => 0)
+  const cells = new Map<string, { now: number; most: number }>()
+  const moves = releases.flatMap((release, index) => [{ index, at: release.at, garments: release.garments }, ...release.back.map((back) => ({ index, at: back.at, garments: -back.garments }))])
+  for (const move of moves.sort((a, b) => a.at - b.at || b.garments - a.garments)) {
+    const cell = cells.get(releases[move.index]!.cell) ?? { now: 0, most: 0 }
+    cell.now += move.garments
+    first[move.index]! += Math.max(0, cell.now - cell.most)
+    cell.most = Math.max(cell.most, cell.now)
+    cells.set(releases[move.index]!.cell, cell)
+  }
+  return releases.flatMap(({ releasedOn, by }, index) => (first[index]! > 0 ? [{ garments: first[index]!, releasedOn, by }] : []))
 }
 
 /** The inspection report as the PDF prints it: every word decided here. */
@@ -383,7 +396,7 @@ export function inspectionReport(input: ReportInput): QualityDocument {
         }
 
   const signature = w.signedBy(input.inspector, day(inspection.decidedOn), short(inspection.signatureSha256))
-  const releases = letGo(input.releases, sampling.lotSize).map((release) => w.releaseLine(release.garments, day(release.releasedOn), release.by))
+  const releases = letGo(input.releases).map((release) => w.releaseLine(release.garments, day(release.releasedOn), release.by))
   const amendments = input.amendments.flatMap((entry) => [w.amendmentLine(entry.ref, entry.field, entry.from, entry.to), w.amendmentWhy(entry.reason, entry.askedBy, entry.signedBy, day(entry.signedOn))])
   const note = paragraphs(inspection.note)
   const overrideLines = inspection.overrideReason ? paragraphs(inspection.overrideReason) : []
