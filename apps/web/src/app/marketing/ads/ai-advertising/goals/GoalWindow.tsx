@@ -114,7 +114,7 @@ function Limits({ g, t, wait, onBudget, onSaved }: { g: AdsGoalLine; t: GoalActs
         <Field label="Budget a day" hint="Its campaigns together"><Button onClick={onBudget} heldReason={g.campaigns.length ? null : 'It has no campaign yet'}>{money(g.budget.nowCents ?? g.budget.goalCents, cur)}, change…</Button></Field>
         {box('least', 'Lowest bid', 'No bid is set under it', { prefix: sign }, '0.05')}{box('most', 'Highest bid', `No bid is raised over it. Nexus takes ${text(PLAIN_MOST)} when it is empty`, { prefix: sign }, text(PLAIN_MOST))}
       </div>
-      <p className="ads-sub">Each word starts at the price that Nexus found for it. That can be above your highest bid: the limit holds every change after the start.</p>
+      <p className="ads-sub">Each word starts at the price that Nexus found for it, inside of your limits. An older goal may have started above them: there the limit holds every change after the start.</p>
       {bad && n > 0 && <p className="ads-check warn" role="status"><span>{bad}</span></p>}
       <div className="ads-row"><span className="ads-sub ads-grow">Nexus takes new limits at its next look, in 15 minutes at most.</span><Button variant="primary" heldReason={wait ?? (n === 0 ? 'Nothing is changed yet' : bad)} onClick={() => { onSaved(); void t.save(goalDoing(g), change) }}><Swap now={t.acts[`goal:${g.id}`]?.busy ? 'Saving…' : 'Save limits'} all={['Saving…', 'Save limits']} /></Button></div>
     </div>

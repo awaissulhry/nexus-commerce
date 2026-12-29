@@ -20,6 +20,7 @@
  * Read-only: stored rows only. No eBay call, no token, no gateway.
  */
 import prisma from '../../db.js'
+import { PARTS_JOIN, partOfSql, partSql } from './ebay-ads-report-parts.js'
 import { resolveRange, priorRange, bucketFor, comparisonRanges, type ResolvedRange } from '../ads-core/date-range.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { LIMIT_COLUMNS, limitFields } from '../ads-core/ebay-margin.js'
@@ -57,6 +58,24 @@ export function toSums(agg: { _sum: Partial<Record<keyof Sums, number | null>> }
     salesCents: agg._sum.salesCents ?? 0,
     soldQty: agg._sum.soldQty ?? 0,
   }
+}
+
+/**
+ * The numbers of listings inside ONE campaign, or one ad group of it: only its own parts (ebay-ads-report-parts.ts). A listing in two
+ * campaigns has a row with the sum of both, and that sum is not what one of them had. A row that names no campaign (eBay's own always do)
+ * counts as before: nobody can say whose it is, and a number is not hidden for that.
+ */
+export async function ebayListingSums(w: { listingIds: readonly string[]; since: string; until: string; fundingModel: string; campaign: string; adGroup?: string }): Promise<Map<string, Sums>> {
+  if (!w.listingIds.length) return new Map()
+  const campaign = partOfSql('campaign_id'), group = partOfSql('ad_group_id'), values: unknown[] = [w.fundingModel, [...new Set(w.listingIds)], w.since, w.until, w.campaign]
+  if (w.adGroup) values.push(w.adGroup)
+  const rows = await prisma.$queryRawUnsafe<Array<{ id: string } & Sums>>(`
+    SELECT p."entityId" AS id, ${(Object.keys(sumFields) as Array<keyof Sums>).map((c) => `SUM(${partSql(c)})::float8 AS "${c}"`).join(', ')}
+      FROM "EbayAdsDailyPerformance" p${PARTS_JOIN}
+     WHERE p."entityType" = 'LISTING' AND p."fundingModel" = $1 AND p."entityId" = ANY($2::text[]) AND p.date BETWEEN $3::date AND $4::date
+       AND COALESCE(${campaign}, $5) = $5${w.adGroup ? ` AND COALESCE(${group}, $6) = $6` : ''}
+     GROUP BY 1`, ...values)
+  return new Map(rows.map(({ id, ...s }) => [id, s]))
 }
 
 export function derive(s: Sums) {
@@ -311,11 +330,7 @@ export async function ebayCampaignDetail(id: string, q: WindowQuery) {
 
   const [tax, listingFacts, keywordFacts, index, economics, linkOf] = await Promise.all([
     openTax('EBAY'),
-    prisma.ebayAdsDailyPerformance.groupBy({
-      by: ['entityId'],
-      where: { entityType: 'LISTING', entityId: { in: listingIds.length ? listingIds : ['−'] }, date: { gte: r.since, lte: r.until }, fundingModel: c.fundingModel ?? 'COST_PER_SALE' },
-      _sum: sumFields,
-    }),
+    ebayListingSums({ listingIds, since: r.sinceStr, until: r.untilStr, fundingModel: c.fundingModel ?? 'COST_PER_SALE', campaign: c.externalCampaignId }),
     prisma.ebayAdsDailyPerformance.groupBy({
       by: ['entityId'],
       where: { entityType: 'KEYWORD', date: { gte: r.since, lte: r.until } },
@@ -325,7 +340,7 @@ export async function ebayCampaignDetail(id: string, q: WindowQuery) {
     prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: listingIds.length ? listingIds : ['−'] } }, select: { itemId: true, ...LIMIT_COLUMNS, dataStatus: true } }),
     ebayListingLinks(c.ads),
   ])
-  const lf = new Map(listingFacts.map((f) => [f.entityId, derive(toSums(f))]))
+  const lf = new Map([...listingFacts].map(([id, s]) => [id, derive(s)]))
   const kf = new Map(keywordFacts.map((f) => [f.entityId, derive(toSums(f))]))
   const idx = new Map(index.map((i) => [i.itemId, i]))
   const eco = new Map(economics.map((e) => [e.itemId, e]))

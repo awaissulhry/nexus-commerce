@@ -19,7 +19,7 @@ vi.mock('../../db.js', async () => {
 vi.mock('../../lib/queue.js', () => ({ redis: null, outboundSyncQueue: { add: vi.fn() }, addJobSafely: vi.fn() }))
 
 import { goalLaunchPlan, launchChecks, singleLaunchPlan, spwLaunchPlan, NO_PRODUCTS, type LaunchPlan } from './ads-launch-checks.service.js'
-import { planGoalScaffold, GOAL_AD_GROUP_BID_CENTS } from './ai-goal-materialize.service.js'
+import { planGoalScaffold } from './ai-goal-materialize.service.js'
 
 const inside = <T>(work: () => Promise<T>) =>
   withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -135,7 +135,7 @@ describe('the plan is read from the body each launch reads', () => {
       products: [{ asin: 'B0GOAL0001', budgetCents: 1000 }, { asin: 'B0GOAL0002', budgetCents: 1000 }] as never, seedKeywords: ['gloves'] })
     expect(scaffold.campaigns.map((c) => c.name)).toContain('[AI] Gloves - B0GOAL0001 - Auto')
     expect(scaffold.campaigns.every((c) => !c.name.includes('·'))).toBe(true)
-    const r = await check(goalLaunchPlan(scaffold, null, GOAL_AD_GROUP_BID_CENTS))
+    const r = await check(goalLaunchPlan(scaffold, null))
     expect(r.refusals).toEqual([])
   })
 })

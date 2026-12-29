@@ -178,7 +178,7 @@ function InviteWindow({ open, roles, onClose, onDone }: { open: boolean; roles: 
         <Field label="E-mail address"><Input data-autofocus type="email" autoComplete="off" maxLength={254} value={email} placeholder="name@company.example" onChange={(e) => setEmail(e.target.value)} /></Field>
         {/* Without businesses an invitation carries exactly one role. */}
         <RoleTicks roles={roles} picked={ids} disabled={busy} onChange={(next) => setIds(BUSINESSES ? next : next.slice(-1))} />
-        <p className={p.note}>{BUSINESSES ? 'You get a link and send it to them yourself.' : 'They get a mail, and you get the same link.'}</p>
+        <p className={p.note}>{BUSINESSES ? 'You get a link and send it to them yourself.' : 'You get a link. When Nexus can send mails, they get it by mail too.'}</p>
       </div>
     </Modal>
   )

@@ -1,8 +1,11 @@
 'use client'
 
-/** Ask for a link to a new password. The answer is the same for every address: it never says whether one has an account. */
+/**
+ * Ask for a link to a new password. The answer is the same for every address: it never says whether one has an account. While no
+ * mail can leave the server (`mails: false`, also the same for everybody) the page says that, and who can help.
+ */
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, Check, KeyRound, MailCheck, Send } from 'lucide-react'
+import { ArrowLeft, Check, KeyRound, MailCheck, MailX, Send } from 'lucide-react'
 import { Banner, Field } from '@/design-system/components'
 import { Button, Input, Spinner } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -22,7 +25,7 @@ export function Forgot({ lang: first }: { lang: TeamLang }) {
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [until, setUntil] = useState(0)
   const [now, setNow] = useState(0)
-  const [state, setState] = useState<'idle' | 'busy' | 'down' | 'empty'>('idle')
+  const [state, setState] = useState<'idle' | 'busy' | 'down' | 'empty' | 'noMail'>('idle')
   const pressed = useRef(false)
   const left = Math.max(0, Math.ceil((until - now) / 1000))
 
@@ -39,8 +42,10 @@ export function Forgot({ lang: first }: { lang: TeamLang }) {
     try {
       const answer = await fetch(`${getBackendUrl()}/api/auth/password/reset-request`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) })
       if (!answer.ok) throw new Error('down')
-      const at = Date.now()
       keepAsked(email)
+      const { mails } = await answer.json().catch(() => ({})) as { mails?: boolean }
+      if (mails === false) { setSentTo(null); setState('noMail'); return }
+      const at = Date.now()
       setNow(at); setUntil(at + AGAIN_SECONDS * 1000); setSentTo(email); setState('idle')
     } catch { setState('down') } finally { pressed.current = false }
   }
@@ -48,6 +53,14 @@ export function Forgot({ lang: first }: { lang: TeamLang }) {
   const back = <Button asChild variant="link" touch className={s.link}><a href="/login"><ArrowLeft size={14} aria-hidden /> {w.forgot.back}</a></Button>
   const down = state === 'down' && <Banner tone="warning">{w.down}</Banner>
 
+  if (state === 'noMail') return (
+    <OutsideFrame who="nexus" lang={lang} langs={TEAM_LANGS} onLang={setLang} says="noMail" foot={w.nexus} tone="amber" icon={<MailX size={24} />} title={w.forgot.noMail} sub={w.forgot.noMailS}>
+      <div className={s.form}>
+        <section className={`${s.block} ${s.pad}`}><ul className={s.lines}>{w.forgot.help.map((line) => <li key={line}><Check size={17} className={s.yes} aria-hidden /><span>{line}</span></li>)}</ul></section>
+        {back}
+      </div>
+    </OutsideFrame>
+  )
   return (
     <OutsideFrame who="nexus" lang={lang} langs={TEAM_LANGS} onLang={setLang} says={sentTo ? 'sent' : 'ask'} foot={w.nexus}
       tone={sentTo ? 'green' : 'blue'} icon={sentTo ? <MailCheck size={24} /> : <KeyRound size={24} />} title={sentTo ? w.forgot.sent : w.forgot.title} sub={sentTo ? fill(w.forgot.sentS, { mail: sentTo }) : w.forgot.sub}>

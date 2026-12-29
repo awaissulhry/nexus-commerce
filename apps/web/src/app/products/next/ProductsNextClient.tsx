@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import Link from '@/lib/workspaces/Link'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { AlertTriangle, Copy, Download, Images, ListChecks, MoreHorizontal, Plus, Printer, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
+import { AlertTriangle, Copy, Download, Globe, Images, ListChecks, MoreHorizontal, Plus, Printer, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
 
 import { getBackendUrl } from '@/lib/backend-url'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -102,6 +102,8 @@ import { DensityControl, NumberChips, type NumberChip } from './_shell/SheetCont
 import { FiltersButton, FiltersRow, useFilterBar } from '@/app/_shared/filter-bar'
 import { BAR_CODE_HINT, BAR_CODE_OPTS, CHANNEL_DIFFERS_HINT, CHANNEL_DIFFERS_OPTS, PRODUCT_FILTER_GROUPS, STOCK_HINT, type ProductFilter } from './_shell/filterGroups'
 import { openPrintSheets } from '../_print/printSheets'
+import { openCopyMany } from '../_copy-many/ask'
+import { CopyManyHost } from '../_copy-many/CopyManyHost'
 import { LiveManyHost } from '../_live-many/LiveManyHost'
 import { openReadLive } from '../_live-many/readLive'
 import { openPhotosMany } from '../_photos-many/ask'
@@ -1664,6 +1666,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   /* What was done on the older file pages, for many products in one window. */
   const manyWork = [
     { id: 'read', label: 'Read from the shop', icon: <Download size={14} aria-hidden />, held: readHeld ?? editHeld, most: BULK_MAX, open: openReadLive },
+    { id: 'copy to other markets', label: 'Copy to other markets', icon: <Globe size={14} aria-hidden />, held: editHeld, most: BULK_MAX, open: openCopyMany },
     { id: 'send photos of', label: 'Send only the photos', icon: <Images size={14} aria-hidden />, held: publishHeld, most: BULK_MAX, open: openPhotosMany },
   ]
   /* Ticked rows: one bar in the same place and of the same height, with the number, the reach and every action in sight. */
@@ -1880,6 +1883,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       <BulkEditModal open={bulkEditOpen} onClose={() => setBulkEditOpen(false)} selection={selection.rows} busy={busy} onSubmit={applyBulkEdit} />
       <LiveManyHost onSaved={refetch} />
       <PhotosManyHost />
+      <CopyManyHost onSaved={refetch} />
       {publishing && <ProductsPublishDialog productIds={publishing.ids} familyCount={publishing.families} stopSelling={publishing.end} onClose={() => setPublishing(null)} />}
       {deleting && (
         <DeleteQuestion

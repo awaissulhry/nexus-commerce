@@ -87,6 +87,12 @@ export const designScreen = defineDesignScreen<ListFrameLabModel>({
       label: 'The same list, wider than its card: it scrolls both ways under its buttons',
       model: lab({ acts: 'wide', rows: Array.from({ length: 60 }, (_, index) => ({ ...LAB_ROWS[index % LAB_ROWS.length]!, id: `long-${index}`, code: `L-${String(index + 1).padStart(3, '0')}` })), total: 60 }),
     },
+    {
+      id: 'late-column',
+      label: 'A column whose rows grow with their words is switched on after the list was drawn: its words are there',
+      model: lab({ late: true }),
+      note: 'The design system looks at the rows once, when the first ones are drawn: lib/grid-fit/rows-stand.ts looks again.',
+    },
     { id: 'row-locked', label: 'Rows that may not be selected: their box is disabled and says why', model: lab({ blockedLocked: true, selected: ids(1) }), note: 'isRowSelectable: the header box and x skip them.' },
     { id: 'loading', label: 'Loading', model: lab({ rows: null, total: null }) },
     { id: 'failed', label: 'The read failed (never drawn as empty)', model: lab({ state: 'failed' }) },

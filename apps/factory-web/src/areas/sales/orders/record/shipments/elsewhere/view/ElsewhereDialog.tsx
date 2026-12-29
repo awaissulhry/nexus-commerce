@@ -3,11 +3,12 @@
 import type { KeyboardEvent } from 'react'
 import Link from 'next/link'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input, NumberStepper, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { ELSEWHERE_LIMITS, type ElsewhereProblem } from '@nexus/factory-domain/shipping/elsewhere'
 import { DateField, DateTimeField, Modal, Textarea } from '../../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../../../lib/number-field/NumberField'
 import type { ReadyCell } from '../../../../../../warehouse/shipments/api'
 import { zonedToday } from '../../../../../../warehouse/shipments/model'
 import type { Phrase } from '../../../../model'
@@ -218,6 +219,7 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
                       {/* F-OP-307 (walk #18): no native min / max — a disabled − says nothing; the ends are held with words in their
                           names and the held look (orders.css), and the count is kept within 0 and the cap here. */}
                       <NumberStepper
+                        emptied="zero"
                         size="sm"
                         className={`fw-so-nstep${ends.floor ? ' is-floor' : ''}${ends.ceiling ? ' is-ceiling' : ''}`}
                         value={quantity}

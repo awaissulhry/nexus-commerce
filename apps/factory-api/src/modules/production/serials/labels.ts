@@ -1,5 +1,5 @@
 import type { RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
-import { garmentLabelZpl } from '@nexus/factory-domain/compliance/labels/zpl'
+import { garmentLabelZpl, onPrinter } from '@nexus/factory-domain/compliance/labels/zpl'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -35,6 +35,7 @@ import {
   labelSize,
   labelWorkOrder,
   type ForWhom,
+  dpiOf,
   forWhomOf,
   mayLabel,
   printDay,
@@ -216,7 +217,7 @@ async function queueLines(caller: CommandCaller, header: LabelHeader, printer: L
     const cell = cells.get(line.workOrderSizeId)!
     if (line.serials.length === 0) {
       const label = await caller.withClient((client) => renderCell(client, header, cell, batchIdentification(header), date, forWhom))
-      const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, label)
+      const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, onPrinter(label, dpiOf(printer)))
       const queued = refusal ? { job: null, problem: refusal.message } : await queueLabel(caller, printer, label, { recordType: 'WorkOrderSize', recordId: cell.id, copies: line.count, scanId: line.batchNumber, jobId: jobOfEntry(line.entryId) }, `garment-labels:${line.entryId}`)
       answers.push({ ...line, serials: [], ...queued })
       continue
@@ -229,7 +230,7 @@ async function queueLines(caller: CommandCaller, header: LabelHeader, printer: L
         continue
       }
       const label = await caller.withClient((client) => renderCell(client, header, cell, serialIdentification(header, serial), date, forWhom))
-      const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, label)
+      const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, onPrinter(label, dpiOf(printer)))
       const queued = refusal ? { job: null, problem: refusal.message } : await queueLabel(caller, printer, label, { recordType: 'GarmentSerial', recordId: serial.id, copies: 1, scanId: serial.serial }, `garment-label:${serial.id}:${line.entryId}`)
       serials.push({ ...serial, ...queued })
     }
@@ -328,13 +329,15 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
   // The certificate gate per cell, on the day, with the work order's frozen label: a refused size does not stop the others.
   const date = printDay(tools.now)
   const byId = new Map(facts.cells.map((cell) => [cell.cellId, cell]))
+  // Its bars and QR are made of the dots of the printer that is named (none: a PDF): what has no room there is refused before a number is given.
+  const dpi = body.printerId === undefined ? null : ((await tx.printer.findUnique({ where: { id: body.printerId }, select: { dpi: true } }))?.dpi ?? null)
   const printable: { cell: CellFacts; count: number }[] = []
   const refused: LabelRefusal[] = []
   for (const line of plan.lines) {
     const cell = byId.get(line.cellId)!
     const identification = tracking === 'BATCH' ? batchIdentification(header) : probeIdentification(header, context.tenantId)
     // B-W2b-254: W1's certificate gate first (its words), then the requirements that block label print.
-    const refusal = gateRefusal(cell, await renderCell(tx, header, cell, identification, date, forWhom)) ?? compliance?.refusalFor(cell.cellId) ?? null
+    const refusal = gateRefusal(cell, onPrinter(await renderCell(tx, header, cell, identification, date, forWhom), dpi)) ?? compliance?.refusalFor(cell.cellId) ?? null
     if (refusal) refused.push(refusal)
     else printable.push({ cell, count: line.count })
   }
@@ -518,7 +521,7 @@ export async function reprintCellLabels(caller: CommandCaller, workOrderId: stri
     const cell = facts.cells.find((row) => row.cellId === body.workOrderSizeId)
     const refusal = batchReprintRefusal({ workOrder: current, tracking: facts.style.tracking, cell, cellId: body.workOrderSizeId, count: body.count })
     if (refusal) refuse(refusal)
-    const gate = gateRefusal(cell!, await renderCell(tx, current, cell!, batchIdentification(current), printDay(tools.now), forWhom)) ?? compliance.refusalFor(cell!.cellId)
+    const gate = gateRefusal(cell!, onPrinter(await renderCell(tx, current, cell!, batchIdentification(current), printDay(tools.now), forWhom), dpiOf(printer))) ?? compliance.refusalFor(cell!.cellId)
     if (gate) refuse(gate)
     const scope = scopeOf(current)
     const entryId = newId()
@@ -567,7 +570,7 @@ export async function reprintSerial(caller: CommandCaller, serialId: string, bod
     const createdById = await namedBy(tools, current.siteId)
     const facts = await labelFacts(tx, current)
     const cell = facts.cells.find((row) => row.cellId === serial.workOrderSizeId)!
-    const gate = gateRefusal(cell, await renderCell(tx, current, cell, serialIdentification(current, serial), printDay(tools.now), forWhom)) ?? compliance.refusalFor(cell.cellId)
+    const gate = gateRefusal(cell, onPrinter(await renderCell(tx, current, cell, serialIdentification(current, serial), printDay(tools.now), forWhom), dpiOf(printer))) ?? compliance.refusalFor(cell.cellId)
     if (gate) refuse(gate)
     const scope = scopeOf(current)
     const entryId = newId()

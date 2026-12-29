@@ -288,3 +288,12 @@ p.fw-md-muted[role='status'] {
   padding: var(--nds-space-16);
   min-width: 0;
 }
+
+/* A long state in a small table goes on a second line in its own column (as plant.css says it for its own parts). */
+@media screen and (max-width: 719px) {
+  .fw-md-stack .nds-summary-table td :is(.nds-pill, .nds-tag) {
+    justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+  }
+}

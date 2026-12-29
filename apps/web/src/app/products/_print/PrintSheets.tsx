@@ -33,6 +33,8 @@ export function PrintSheets({ ask, onClose }: { ask: PrintAsk; onClose: () => vo
   const body = useMemo(() => bodyOf(ask.ids, c), [ask.ids, c]), run = useRef(0)
   // One key for one press: pressed again after no answer, the shop does not get the sheets two times.
   const mailed = useRef(new CommandKey())
+  // Why the mail did not go stands in its own window: the pages behind it are good, and nothing there is locked.
+  const [mailProblem, setMailProblem] = useState<string | null>(null)
   const draw = useCallback(async () => {
     if (!body) return
     const mine = ++run.current
@@ -64,10 +66,10 @@ export function PrintSheets({ ask, onClose }: { ask: PrintAsk; onClose: () => vo
   }
   const post = async () => {
     if (!mail) return
-    setBusy('mail')
+    setBusy('mail'); setMailProblem(null)
     const a = await sendOnce<{ to: string; pages: number }>('POST', '/products-tabs/sheets/mail', { ...body, ...mail }, mailed.current)
     setBusy(null)
-    if (a.data === null) { setProblem(a.error); return }
+    if (a.data === null) { setMailProblem(a.error); return }
     setMail(null); say.done(`${plural(a.data.pages, 'page')} went to ${a.data.to}.`)
   }
   const n = view?.pages.length ?? 0, wait = !body ? 'First repair “Price for the shop”.' : problem ? 'The pages could not be drawn.' : !view ? 'The pages are being drawn.' : busy ? 'One moment…' : null
@@ -77,7 +79,7 @@ export function PrintSheets({ ask, onClose }: { ask: PrintAsk; onClose: () => vo
     <Modal open onClose={onClose} size="full" sheet={narrow} title="Print sheets" subtitle={`${plural(ask.ids.length, 'product')}. Change something on the ${narrow ? 'top' : 'left'}, and the pages change at once.`}
       footer={<>
         <span className={s.quiet}>{FOOT_WORDS[c.who]}</span><span className="grow" />
-        <Button touch={narrow} heldReason={wait ?? view?.mail.words ?? null} onClick={() => setMail({ to: '', words: '' })}><Mail size={14} aria-hidden /> Send by mail</Button>
+        <Button touch={narrow} heldReason={wait ?? view?.mail.words ?? null} onClick={() => { setMailProblem(null); setMail({ to: '', words: '' }) }}><Mail size={14} aria-hidden /> Send by mail</Button>
         <Button touch={narrow} heldReason={wait} onClick={() => void make('print')}><Printer size={14} aria-hidden /> Print</Button>
         <Button touch={narrow} variant="primary" heldReason={wait} onClick={() => void make('pdf')}><Download size={14} aria-hidden /> <SteadyWords now={`Download PDF${n ? ` · ${plural(n, 'page')}` : ''}`} all={['Download PDF · 10 pages']} /></Button>
       </>}>
@@ -112,7 +114,7 @@ export function PrintSheets({ ask, onClose }: { ask: PrintAsk; onClose: () => vo
       {mail && (
         <Modal open onClose={() => setMail(null)} size="sm" sheet={narrow} title="Send by mail" subtitle={`The PDF with ${plural(n, 'page')} goes with it.`}
           footer={<><Button touch={narrow} onClick={() => setMail(null)}>Not now</Button><Button touch={narrow} variant="primary" heldReason={busy ? 'It is going out…' : !/^\S+@\S+\.\S{2,}$/.test(mail.to.trim()) ? 'Type the address first.' : null} onClick={() => void post()}><Mail size={14} aria-hidden /> Send it</Button></>}>
-          <div className={s.mail}><Field label="To"><Input size={size} touch={narrow} type="email" autoFocus value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} /></Field><Field label="Your words" hint="Empty: Nexus writes one polite line."><Textarea rows={4} value={mail.words} onChange={(e) => setMail({ ...mail, words: e.target.value })} /></Field>{c.who === 'INSIDE' && <p className={s.quiet}>These pages show your cost: they go only to people of your team.</p>}{problem && <p className={s.bad} role="alert">{problem}</p>}</div>
+          <div className={s.mail}><Field label="To"><Input size={size} touch={narrow} type="email" autoFocus value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} /></Field><Field label="Your words" hint="Empty: Nexus writes one polite line."><Textarea rows={4} value={mail.words} onChange={(e) => setMail({ ...mail, words: e.target.value })} /></Field>{c.who === 'INSIDE' && <p className={s.quiet}>These pages show your cost: they go only to people of your team.</p>}{mailProblem && <p className={s.bad} role="alert">{mailProblem}</p>}</div>
         </Modal>
       )}
     </Modal>

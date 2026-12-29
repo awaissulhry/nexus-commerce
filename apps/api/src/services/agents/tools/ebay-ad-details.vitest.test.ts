@@ -14,6 +14,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
+import { withoutTimes } from '../../../test-support/without-times.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 import { RESTRICTED_FIELDS } from '../../../lib/auth/financial-fields.js'
 
@@ -227,7 +228,7 @@ describe('T4 — ebay-ad-details, view listings', () => {
   it('a market Nexus does not map shows no break-even, never another market\'s', async () => {
     const data = (await call({ campaignId: 'ed-e5' })).data!
     expect(data.items).toEqual([expect.objectContaining({ ebayItemId: '330000000001', ratePct: 4, breakEvenPct: null, economics: null, rateAboveBreakEven: null })])
-    expect(JSON.stringify(data)).not.toContain('5.55')
+    expect(withoutTimes(JSON.stringify(data))).not.toContain('5.55')
   })
 })
 
@@ -358,7 +359,7 @@ describe('T4 — money a person may not see never comes back', () => {
   it('no rate, break-even, bid, fee or sale the cleared person sees appears anywhere in the operator\'s answer', async () => {
     const amounts = ['8.35', '6.55', '7.25', '12.45', '9.15', '1717', '21212', '4747', '3535', '2525', '3030', '8989']
     for (const args of CALLS) {
-      const text = JSON.stringify(await call(args, operator()))
+      const text = withoutTimes(JSON.stringify(await call(args, operator())))
       expect({ args, found: amounts.filter((amount) => text.includes(amount)) }).toEqual({ args, found: [] })
     }
     // The cleared person does see them (the list above is not empty by mistake).

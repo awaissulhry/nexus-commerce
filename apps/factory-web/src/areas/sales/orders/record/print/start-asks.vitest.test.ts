@@ -28,6 +28,17 @@ describe('where a point is solved', () => {
   })
 })
 
+describe('a label too narrow for the number of the garments', () => {
+  it('stops the print in the words of the server, in both languages', () => {
+    const said = { en: 'The label LBL-DEMO v1 is too narrow (made up).', it: 'L’etichetta LBL-DEMO v1 è troppo stretta (inventata).' }
+    for (const locale of ['en', 'it'] as const) {
+      const model = modelOf('not-said')
+      const problems = [{ code: 'LABEL_ROOM', class: 'STRUCTURE' as const, workOrderNumber: null, words: said.en, said }]
+      expect(textOf(body('not-said', locale, { preview: { ...model.preview!, refused: true, problems } as PrintStartViewModel['preview'] })), locale).toContain(said[locale])
+    }
+  })
+})
+
 describe('a product nobody spoke about yet', () => {
   it('says it in both languages, with the two answers in its line; without them, who answers and where', () => {
     for (const [locale, words] of [['en', 'Nobody said yet if T-shirt Demo protects the rider.'], ['it', 'Nessuno ha ancora detto se T-shirt Demo protegge chi lo indossa.']] as const) expect(textOf(body('not-said', locale))).toContain(words)

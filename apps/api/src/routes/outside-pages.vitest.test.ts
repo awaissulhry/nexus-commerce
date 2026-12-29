@@ -45,13 +45,13 @@ beforeAll(async () => {
   await app.ready()
 }, 180_000)
 afterAll(async () => { await app?.close(); vi.unstubAllEnvs() })
-beforeEach(() => { h.market = 'DE'; h.suppressed = []; h.brand = { [SECOND]: { companyName: 'Second Shop', contactEmail: 'help@second.example', addressLines: ['Street 1', '10115 Berlin'] } } })
+beforeEach(() => { h.market = 'DE'; h.suppressed = []; h.brand = { nexus_legacy_workspace: { contactEmail: 'help@first.example' }, [SECOND]: { companyName: 'Second Shop', contactEmail: 'help@second.example', addressLines: ['Street 1', '10115 Berlin'] } } })
 
 it("🔴 a parcel names its own business, and an old link still finds the first business's parcel", async () => {
   const mine = await get(`/public/track/w.${SECOND}.SECOND-123`)
   expect(mine.statusCode, mine.body).toBe(200)
   expect(mine.json()).toMatchObject({ trackingNumber: 'SECOND-123', seller: { name: 'Second Shop', email: 'help@second.example' } })
-  expect((await get('/public/track/FIRST-1234')).json()).toMatchObject({ trackingNumber: 'FIRST-1234', seller: { name: expect.any(String), email: expect.stringContaining('@') } })
+  expect((await get('/public/track/FIRST-1234')).json()).toMatchObject({ trackingNumber: 'FIRST-1234', seller: { name: expect.any(String), email: 'help@first.example' } })
   // A bare number, typed by hand: shown from the business that sent the parcel, with that business's name.
   expect((await get('/public/track/SECOND-123')).json()).toMatchObject({ trackingNumber: 'SECOND-123', seller: { name: 'Second Shop' } })
   expect((await get('/public/track/NOBODY-123')).statusCode).toBe(404)

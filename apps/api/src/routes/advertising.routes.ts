@@ -7044,12 +7044,13 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
             const r = await setCampaignLimit({ marketplace: c.marketplace, month, campaignId: id, minCents: c.minCents, maxCents: c.maxCents, createdBy: actor }); ok = r.ok; error = r.ok ? undefined : r.error; break
           }
           case 'suppress': {
-            const n = await suppressCampaignBids(id, { actor, reason: 'control plane: stop over spend (bid floor, no pause)' })
+            const said: { notStopped?: string } = {}
+            const n = await suppressCampaignBids(id, { actor, said, reason: 'control plane: stop over spend (bid floor, no pause)' })
             // What stands now, not "ok" whatever happened: the stop holds the campaign, or is kept beside an engine's.
             const now = await prisma.campaign.findUnique({ where: { id }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true } })
             const beside = !!now && isStopped(now) && now.bidsSuppressedBy !== actor && ((await openStopHolds([id])).get(id) ?? []).includes(actor)
             ok = !!now && isStopped(now)
-            error = ok ? undefined : now ? 'the campaign was not stopped' : 'campaign not found'
+            error = ok ? undefined : said.notStopped ? `not stopped: ${said.notStopped}` : now ? 'the campaign was not stopped' : 'campaign not found'
             detail = beside ? 'its bids were low already; your stop is kept, so they stay low when that one ends, until you restore' : `${n} entities floored`
             break
           }

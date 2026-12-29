@@ -31,6 +31,8 @@ import { didOf, NotTakenBack, ratesOf, startAds, takeBack, type Did } from './eb
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { marketplaceShort } from '../ads-core/ebay-marketplace.js'
 import { parseGuardrails, capActions } from '../ads-core/ebay-rule-guardrails.js'
+import { ALL_PRIORITY_FEES } from '@nexus/shared/ads-ebay-stop'
+import { newlyCounted } from './ebay-ads-campaign-day.js'
 import { ceilingNoticeBody, formatMoney, weeklyDigestMoney } from './ebay-ads-digest-money.js'
 import { ebayMarketCurrencies } from './ebay-ads-read.service.js'
 
@@ -716,7 +718,7 @@ export async function rollbackProposal(actorUserId: string | null, id: string): 
 }
 
 // ── Spend ceilings + anomaly guard ───────────────────────────────────────────
-export interface CeilingRow { marketplace: string; currency: string; mtdCents: number; capCents: number; pct: number; halted: boolean }
+export interface CeilingRow { marketplace: string; currency: string; mtdCents: number; /** Of these, the fees of Priority that Nexus did not count before (ebay-ads-campaign-day.ts). */ newCents: number; capCents: number; pct: number; halted: boolean }
 
 /** What each market spent this month against its limit. Only reads: a page asks this. `halted`: over the limit, and eBay automation is stopped. */
 export async function readSpendCeilings(): Promise<CeilingRow[]> {
@@ -734,10 +736,12 @@ export async function checkSpendCeilings(): Promise<CeilingRow[]> {
   for (const { spent, ...row } of await spendOfMonth()) {
     if (spent) {
       const [fees, cap] = [formatMoney(row.mtdCents, row.currency), formatMoney(row.capCents, row.currency)]
+      // The limit is reached only because Nexus counts more than before: then the stop says so, everywhere its reason stands.
+      const why = row.mtdCents - row.newCents < row.capCents ? `: ${ALL_PRIORITY_FEES}` : ''
       await prisma.marketingAutomationState.upsert({
         where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) },
-        create: { channel: 'EBAY', globalMode: 'OFF', halted: true, haltReason: `spend ceiling breached for ${row.marketplace} (${fees} ≥ ${cap})`, haltedBy: 'auto:spend-ceiling' },
-        update: { halted: true, haltReason: `spend ceiling breached for ${row.marketplace}`, haltedBy: 'auto:spend-ceiling' },
+        create: { channel: 'EBAY', globalMode: 'OFF', halted: true, haltReason: `spend ceiling breached for ${row.marketplace} (${fees} ≥ ${cap})${why}`, haltedBy: 'auto:spend-ceiling' },
+        update: { halted: true, haltReason: `spend ceiling breached for ${row.marketplace}${why}`, haltedBy: 'auto:spend-ceiling' },
       })
       logger.error(`[E5][ebay-ads] SPEND CEILING BREACHED ${row.marketplace}: ${fees} / ${cap} — automation HALTED`)
     }
@@ -754,14 +758,13 @@ async function spendOfMonth(): Promise<Array<Omit<CeilingRow, 'halted'> & { /** 
   const out: Array<Omit<CeilingRow, 'halted'> & { spent: boolean }> = []
   const monthStart = new Date(); monthStart.setUTCDate(1); monthStart.setUTCHours(0, 0, 0, 0)
   for (const c of ceilings) {
-    const agg = await prisma.ebayAdsDailyPerformance.aggregate({
-      where: { entityType: 'CAMPAIGN', marketplace: c.marketplace, date: { gte: monthStart } },
-      _sum: { adFeesCents: true },
-    })
+    const days = { entityType: 'CAMPAIGN', marketplace: c.marketplace, date: { gte: monthStart } }
+    const agg = await prisma.ebayAdsDailyPerformance.aggregate({ where: days, _sum: { adFeesCents: true } })
+    const newCents = newlyCounted(await prisma.ebayAdsDailyPerformance.findMany({ where: { ...days, extra: { not: Prisma.DbNull } }, select: { adFeesCents: true, extra: true } }))
     const mtd = agg._sum.adFeesCents ?? 0
     const currency = reported.get(c.marketplace) ?? c.currency ?? 'EUR'
     const pct = c.monthlyCapCents > 0 ? (mtd / c.monthlyCapCents) * 100 : 0
-    out.push({ marketplace: c.marketplace, currency, mtdCents: mtd, capCents: c.monthlyCapCents, pct: Math.round(pct * 10) / 10, spent: pct >= 100 })
+    out.push({ marketplace: c.marketplace, currency, mtdCents: mtd, newCents, capCents: c.monthlyCapCents, pct: Math.round(pct * 10) / 10, spent: pct >= 100 })
   }
   return out
 }

@@ -7,13 +7,13 @@
  *
  * The limits are a person's (AdsAlertLimit), else the ones of Nexus below: the same as before for the four alerts there were.
  */
-import { adsMonthOutlook } from '@nexus/shared/ads-month'
+import { adsMonthDays, adsMonthDone, adsMonthOutlook, adsMonthStopAt, type AdsMonthRow } from '@nexus/shared/ads-month'
 import type { AdsTodayAlert, AdsTodayLimit, AdsTodayTrouble } from '@nexus/shared/ads-today'
 import type { AdsManagerRef } from '@nexus/shared/ads-manager'
 
 /** Nexus' own numbers, in the unit of each trouble. `null`: it has no number. */
 export const NEXUS_LIMITS: Readonly<Record<AdsTodayTrouble, { n: number | null; unit: 'cents' | 'times' | 'percent' | 'days' | 'hours' | 'minute' | null }>> = {
-  no_sale: { n: 1000, unit: 'cents' }, too_expensive: { n: 1.5, unit: 'times' }, spend_jump: { n: 2, unit: 'times' }, sales_drop: { n: 50, unit: 'percent' }, month_budget: { n: 0, unit: 'percent' }, out_of_budget: { n: 3, unit: 'days' },
+  no_sale: { n: 1000, unit: 'cents' }, too_expensive: { n: 1.5, unit: 'times' }, spend_jump: { n: 2, unit: 'times' }, sales_drop: { n: 50, unit: 'percent' }, month_budget: { n: 0, unit: 'percent' }, month_goes_on: { n: null, unit: null }, out_of_budget: { n: 3, unit: 'days' },
   sold_out: { n: null, unit: null }, buy_box: { n: null, unit: null }, old_stock: { n: 180, unit: 'days' }, still_low: { n: null, unit: null },
   ebay_over_limit: { n: null, unit: null }, ebay_over_earn: { n: null, unit: null }, ebay_fees_jump: { n: 3, unit: 'times' }, ebay_clicks_fell: { n: 40, unit: 'percent' }, ebay_ended: { n: 3, unit: 'days' }, changed_there: { n: null, unit: null }, not_compared: { n: 13, unit: 'hours' },
 }
@@ -78,4 +78,22 @@ export function monthEnds(p: { budgetCents: number; daily: readonly number[]; da
   const look = adsMonthOutlook({ days: p.daysInMonth, done: p.daily.length, dailySpendCents: p.daily, capCents: p.budgetCents, stops: false })
   if (look.lineCents == null || look.overCents == null || look.lineCents <= p.budgetCents * (1 + p.overPct / 100)) return null
   return { day: look.emptyDay ?? p.daysInMonth, missingCents: look.overCents, perDayCents: look.perDayCents! }
+}
+
+/**
+ * One for each market that is at the limit of its month while Sponsored Brands or Display still spend. Nexus cannot stop them: it says so, once. `works`: the
+ * budget guard works. While it is off or only watches it stops nothing at all, so there is nothing to say about these alone.
+ */
+export function goesOnAlerts(rows: readonly AdsMonthRow[], month: string, now: Date, works: boolean): Array<Omit<AdsTodayAlert, 'mark'>> {
+  if (!works) return []
+  return rows.flatMap((r): Array<Omit<AdsTodayAlert, 'mark'>> => {
+    const at = adsMonthStopAt(r), dayCents = r.goesOn?.dayCents ?? 0
+    if (at == null || r.spendCents == null || r.spendCents < at || !dayCents) return []
+    // Today is one of the days that are left: it still costs.
+    const left = adsMonthDays(month) - adsMonthDone(month, now)
+    return [{
+      id: `month_goes_on|${r.market}|${month}`, trouble: 'month_goes_on', serious: true, channel: 'amazon', market: r.market, currency: r.currency ?? 'EUR', product: null, campaigns: [], moneyCents: dayCents * left, since: null,
+      facts: { spent: r.spendCents, budget: at, perDay: dayCents, n: r.goesOn!.campaigns, month }, chart: null, choices: [{ repair: 'look', more: null, lines: [], held: null }],
+    }]
+  })
 }

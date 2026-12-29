@@ -55,6 +55,7 @@ const reason = (one: Made) => ({ orderId: one.orderId, order: one.order, why: WH
 beforeAll(async () => {
   database = await formulaDatabase()
   await inside(async () => {
+    await db().brandSettings.create({ data: { contactEmail: 'shop@example.test' } })
     await db().userProfile.create({ data: { id: 'u-ask', email: 'ask@example.test', status: 'active', displayName: 'Prova' } })
     await db().warehouse.create({ data: { id: 'wh', code: 'IT-PROVA', name: 'Magazzino', isDefault: true, addressLine1: 'Via Magazzino 1', city: 'Torino', postalCode: '10100', country: 'IT' } })
     await db().stockLocation.create({ data: { id: 'here', code: 'HERE', name: 'Here', type: 'WAREHOUSE', isActive: true, warehouseId: 'wh' } })

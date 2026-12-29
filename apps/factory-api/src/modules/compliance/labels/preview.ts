@@ -22,6 +22,7 @@ import { certificateOfCell } from '../certificates/of-cell'
 import { classLabelHoldFor } from '../type-changes/reviews'
 import { renderGarmentLabelPdf } from './pdf'
 import { factsOf, findStyle, labelStyleOf, officeOf, readTemplate, readVisibleStyle, TEMPLATE_SELECT, todayOf, type Reader, type StyleRow, type TemplateRow } from './store'
+import { usualNumberOf } from './usual-number'
 // B-W2b-GF2 (G032): the origin claim's words come from the phrase library.
 import { approvedTexts } from '../phrases/store'
 
@@ -182,7 +183,7 @@ async function render(caller: CommandCaller, templateId: string, query: CellQuer
     const { style, revisionId } = await styleFor(client, context, row, query)
     const cell = await readCell(client, style, row.id, { revisionId, colourwayId: query.colourwayId, size: query.size, date })
     const values: LabelValues = {
-      style: labelStyleOf(style),
+      style: labelStyleOf(style, await usualNumberOf(client, style, row.companyId)),
       colourway: cell.colourway,
       size: cell.size,
       certificate: cell.certificate,

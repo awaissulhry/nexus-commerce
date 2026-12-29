@@ -130,6 +130,8 @@ describe.skipIf(!serverUrl)(`supply alerts really sent on real PostgreSQL (needs
     })
 
     await q('INSERT INTO "Workspace" (id,name,"createdByUserId","creationKey","updatedAt") VALUES ($1,\'Other business fixture\',\'test\',$1,now())', [OTHER_WS])
+    // The other business has none: its mails are refused in words (below).
+    await inBusiness(WS, () => database.client.brandSettings.create({ data: { contactEmail: 'office@example.test' } }))
     const role = async (key: string) => {
       await q(`INSERT INTO "Role" (id,key,name,"isSystem","updatedAt") VALUES ($1,$2,$2,true,now()) ON CONFLICT (key) DO NOTHING`, [randomUUID(), key])
       return (await q('SELECT id FROM "Role" WHERE key = $1', [key]))[0].id as string

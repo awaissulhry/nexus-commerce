@@ -100,12 +100,12 @@ export function asSaid<P extends Question & { status: string }>(p: P): P {
 
 const sameRate = (a: Rate | undefined, b: Rate | undefined) => (a == null || b == null ? a === b : Math.abs(a - b) < 0.05), percent = (v: Rate | undefined) => (v == null ? 'none' : `${v}%`)
 /** Refused, with what stands there now. `holds`: does this record of a write say that value? Then its person is the one who set it. */
-async function since(p: Question, now: string, holds: (after: Record<string, any>) => boolean | null): Promise<NotTakenBack> {
+async function since(ctx: Ctx, p: Question, now: string, holds: (after: Record<string, any>) => boolean | null): Promise<NotTakenBack> {
   const ref = p.entityRef as Ref, campaign = await prisma.ebayCampaign.findUnique({ where: { id: ref.campaignId }, select: { externalCampaignId: true } })
   const later = campaign && p.decidedAt ? await prisma.campaignAction.findMany({ where: { channel: 'EBAY', entityType: 'CAMPAIGN', entityId: campaign.externalCampaignId, createdAt: { gt: p.decidedAt } }, orderBy: { createdAt: 'desc' }, take: 100, select: { userId: true, payloadAfter: true } }) : []
   // The newest write of this value: when it left another one than stands there now, eBay itself was changed, and nobody is named.
   const last = later.map((a) => ({ by: a.userId, holds: holds((a.payloadAfter ?? {}) as Record<string, any>) })).find((a) => a.holds !== null)
-  return new NotTakenBack(changedSinceSaid(now, last?.holds ? await whoSet(last.by) : null), true)
+  return new NotTakenBack(changedSinceSaid(now, last?.holds ? await whoSet(last.by, ctx.actorUserId) : null), true)
 }
 const rateHeld = (id: string, now: Rate | undefined) => (after: Record<string, any>) => { const set = after.rates?.[id]; return set == null ? null : sameRate(Number(set), now) }
 /** "2 changed since and were not put back", behind what did go back. */
@@ -135,7 +135,7 @@ export async function takeBack(ctx: Ctx, p: Question & { id: string }, did: Did)
     const { id, bidCents, status } = did.keyword, k = await prisma.ebayKeyword.findUnique({ where: { id }, select: { bidCents: true, status: true } })
     if (!k) throw new NotTakenBack('This keyword is not in Nexus any more, so nothing was put back.')
     const moved = bidCents ? k.bidCents !== bidCents.set : k.status !== status!.set
-    if (moved) throw await since(p, bidCents ? `bid ${k.bidCents == null ? 'none' : `€${(k.bidCents / 100).toFixed(2)}`}` : `status ${k.status.toLowerCase()}`, (after) => {
+    if (moved) throw await since(ctx, p, bidCents ? `bid ${k.bidCents == null ? 'none' : `€${(k.bidCents / 100).toFixed(2)}`}` : `status ${k.status.toLowerCase()}`, (after) => {
       const u = (after.updates as Array<Record<string, unknown>> | undefined)?.find((x) => x.keywordId === id && x[bidCents ? 'bidCents' : 'status'] != null)
       return u ? (bidCents ? u.bidCents === k.bidCents : u.status === k.status) : null
     })
@@ -148,7 +148,7 @@ export async function takeBack(ctx: Ctx, p: Question & { id: string }, did: Did)
   if (did.rates) {
     const all = Object.entries(did.rates), now = await ratesOf(campaignId, all.map(([id]) => id))
     const moved = all.filter(([id, r]) => r.set !== undefined && !sameRate(now.get(id), r.set)), back = all.filter((x) => !moved.includes(x) && x[1].was != null && x[1].was !== x[1].set)
-    if (!back.length) { const [id] = moved[0] ?? []; throw id ? await since(p, now.has(id) ? `ad rate ${percent(now.get(id))}` : 'no ad for this listing', rateHeld(id, now.get(id))) : new NotTakenBack(all.some(([, r]) => r.was == null) ? NOT_KNOWN : NOTHING) }
+    if (!back.length) { const [id] = moved[0] ?? []; throw id ? await since(ctx, p, now.has(id) ? `ad rate ${percent(now.get(id))}` : 'no ad for this listing', rateHeld(id, now.get(id))) : new NotTakenBack(all.some(([, r]) => r.was == null) ? NOT_KNOWN : NOTHING) }
     const { results } = await writes.setAdRates(ctx, campaignId, back.map(([listingId, r]) => ({ listingId, ratePct: r.was! })), { reason }), ok = results.filter((r) => r.ok).length
     if (!ok) throw refusedBy(results[0])
     return `${all.length === 1 ? `rate restored to ${back[0]![1].was}%` : `${ok}/${back.length} rate(s) restored`}${left(moved.length)}`
@@ -157,7 +157,7 @@ export async function takeBack(ctx: Ctx, p: Question & { id: string }, did: Did)
     const [one] = Object.entries(did.stopped)
     if (!one) throw new NotTakenBack(NOTHING)
     const [listingId, was] = one, now = await ratesOf(campaignId, [listingId])
-    if (now.has(listingId)) throw await since(p, `an ad with rate ${percent(now.get(listingId))}`, rateHeld(listingId, now.get(listingId)))
+    if (now.has(listingId)) throw await since(ctx, p, `an ad with rate ${percent(now.get(listingId))}`, rateHeld(listingId, now.get(listingId)))
     const r = (await writes.promoteListings(ctx, { campaignId, items: [{ listingId, ratePct: was ?? undefined }], override: { reason } })).results[0]
     if (!r?.ok) throw refusedBy(r)
     return 're-promoted'
@@ -165,7 +165,7 @@ export async function takeBack(ctx: Ctx, p: Question & { id: string }, did: Did)
   const all = Object.entries(did.started ?? {}), now = await ratesOf(campaignId, all.map(([id]) => id))
   if (!all.length) throw new NotTakenBack(NOTHING)
   const moved = all.filter(([id, rate]) => rate !== null && now.has(id) && !sameRate(now.get(id), rate)), back = all.filter((x) => !moved.includes(x) && now.has(x[0]))
-  if (!back.length) { const [id] = moved[0] ?? []; throw id ? await since(p, `ad rate ${percent(now.get(id))}`, rateHeld(id, now.get(id))) : await since(p, 'no ad', () => null) }
+  if (!back.length) { const [id] = moved[0] ?? []; throw id ? await since(ctx, p, `ad rate ${percent(now.get(id))}`, rateHeld(id, now.get(id))) : await since(ctx, p, 'no ad', () => null) }
   const { results } = await writes.removeAds(ctx, campaignId, back.map(([id]) => id)), ok = results.filter((r) => r.ok).length
   if (!ok) throw refusedBy(results[0])
   return `${p.kind === 'enroll_catch_all' ? `${ok}/${back.length} enrollment(s) removed` : 'ad removed again'}${left(moved.length)}`

@@ -5,7 +5,7 @@
 import { ADS_GOAL_PART, adsGoalPct } from '@nexus/shared/ads-goal-part'
 import type { AdsStartAt } from '@nexus/shared/ads-makers'
 import { ownStop } from '../../_shared/ownNumber'
-import { readNumber, unitsOf } from '../../campaigns/_manager/format'
+import { money, readNumber, unitsOf } from '../../campaigns/_manager/format'
 import type { PlaceFormPart } from '../../create/_makers/common'
 import { amount, bidWhy, dayWhy, type Product, type Stop } from '../../create/_makers/plans'
 
@@ -84,33 +84,66 @@ export function goalStops(f: GoalForm, currency: string, noTax = false): Stop[] 
 
 // ── what comes from the server ───────────────────────────────────────────────
 
-export interface Planned { setLabel: string; role: 'AUTO' | 'RESEARCH' | 'PERF' | 'PAT'; name: string; budgetCents: number; seeds: Array<{ text: string; bidCents: number }>; autoGroups: Array<{ key: string; bidEur: number }>; productTargets: string[]; negativeKeywords: Array<{ text: string }>; negativeAsins: string[] }
-export interface Scaffold { campaigns: Planned[]; rules: Array<{ kind: string; name: string }>; guardrails: { targetAcosPct: number; bidMinCents: number; bidMaxCents: number }; totalDailyBudgetCents: number; warnings: string[] }
+export interface Planned { setLabel: string; role: 'AUTO' | 'RESEARCH' | 'PERF' | 'PAT'; name: string; /** The amounts are not in the answer for somebody who may not see money. */ budgetCents?: number; seeds: Array<{ text: string; bidCents?: number }>; autoGroups: Array<{ key: string; bidEur?: number }>; productTargets: string[]; negativeKeywords: Array<{ text: string }>; negativeAsins: string[]; products?: unknown[]; /** The first bid of its ad group, and of a product it aims at. */ startBidCents?: number; /** Its own first bids that a limit moved. */ held?: StartHeld[] }
+/** First bids that a limit of the person moved. */
+export interface StartHeld { side: 'max' | 'min'; fromCents?: number; toCents?: number; place: 'market' | 'portfolio' | 'line' | 'category' | 'product' | 'goal'; label: string }
+/** A lowest bid over a highest one: they do not fit, and the highest counts. */
+export interface Crossed { of?: string | null; max: Pick<StartHeld, 'toCents' | 'place' | 'label'>; min: Pick<StartHeld, 'toCents' | 'place' | 'label'> }
+export interface Scaffold { campaigns: Planned[]; rules: Array<{ kind: string; name: string }>; guardrails: { targetAcosPct?: number; bidMinCents?: number; bidMaxCents?: number }; totalDailyBudgetCents?: number; /** `of`: the campaigns of which product; null: of all. */ startHeld?: Array<StartHeld & { of?: string | null }>; crossed?: Crossed[]; warnings: string[] }
 export const ROLE: Readonly<Record<Planned['role'], { name: string; says: string }>> = { AUTO: { name: 'Finder', says: 'Amazon picks the searches' }, RESEARCH: { name: 'Research', says: 'Wide words, to find new ones' }, PERF: { name: 'Winners', says: 'Exact words, and all that sell later' }, PAT: { name: 'Products', says: 'Pages of others' } }
 /** The campaigns by their role: how many sets, and what they cost together. */
-export function byRole(s: Scaffold | null): Array<{ role: Planned['role']; sets: number; cents: number; n: number }> {
-  const out = new Map<Planned['role'], { role: Planned['role']; sets: number; cents: number; n: number }>()
-  for (const c of s?.campaigns ?? []) { const x = out.get(c.role) ?? { role: c.role, sets: 0, cents: 0, n: c.role === 'PAT' ? c.productTargets.length : c.seeds.length }; x.sets++; x.cents += c.budgetCents; out.set(c.role, x) }
+export function byRole(s: Scaffold | null): Array<{ role: Planned['role']; sets: number; cents: number | null; n: number }> {
+  const out = new Map<Planned['role'], { role: Planned['role']; sets: number; cents: number | null; n: number }>()
+  for (const c of s?.campaigns ?? []) { const x = out.get(c.role) ?? { role: c.role, sets: 0, cents: 0, n: c.role === 'PAT' ? c.productTargets.length : c.seeds.length }; x.sets++; x.cents = x.cents === null || c.budgetCents === undefined ? null : x.cents + c.budgetCents; out.set(c.role, x) }
   return [...out.values()]
 }
-/** Pages of others and everything without a number of its own begin at this bid (cents; the server's own start bid). */
-export const PLAIN_BID = 75
-/** The bids a goal begins with that are above its highest bid: the limit holds what Nexus changes, not the start. Null: none. */
-export function overMost(s: Scaffold | null, currency: string): { n: number; top: number; most: number } | null {
-  if (!s) return null
-  const most = s.guardrails.bidMaxCents, bids = new Map<string, number>()
-  for (const c of s.campaigns) { for (const w of c.seeds) bids.set(`w:${w.text}`, w.bidCents); for (const g of c.autoGroups) bids.set(`g:${c.name}:${g.key}`, Math.round(g.bidEur * unitsOf(currency))); for (const p of c.productTargets) bids.set(`p:${p}`, PLAIN_BID) }
-  const over = [...bids.values()].filter((b) => b > most)
-  return over.length ? { n: over.length, top: Math.max(...over), most } : null
+/** ", €0.45 to €0.83": the first bids of a campaign; nothing when it has none, or when they may not be seen. */
+export function bidsSay(c: Pick<Planned, 'seeds' | 'autoGroups' | 'productTargets' | 'startBidCents'>, currency: string): string {
+  const bids = [...c.seeds.map((s) => s.bidCents), ...c.autoGroups.map((a) => (a.bidEur === undefined ? undefined : Math.round(a.bidEur * unitsOf(currency)))), ...c.productTargets.map(() => c.startBidCents)].filter((b): b is number => typeof b === 'number')
+  const low = Math.min(...bids), high = Math.max(...bids)
+  return bids.length ? `, ${money(low, currency)}${high > low ? ` to ${money(high, currency)}` : ''}` : ''
 }
+/** What is known of the goal over its campaigns. A limit of the person holds the later bids too, also when the goal itself allows more. */
+export function planTags(s: Scaffold, currency: string): string[] {
+  const g = s.guardrails, own = [...(s.startHeld ?? []), ...(s.crossed ?? []).flatMap((x) => [x.max, x.min])].some((x) => x.place !== 'goal')
+  return [
+    ...(g.targetAcosPct === undefined ? [] : [`Target ACoS ${g.targetAcosPct}%`]), ...(s.totalDailyBudgetCents === undefined ? [] : [`At most ${money(s.totalDailyBudgetCents, currency)} a day`]),
+    ...(g.bidMinCents === undefined || g.bidMaxCents === undefined ? [] : [`Later bids ${money(g.bidMinCents, currency)} to ${money(g.bidMaxCents, currency)}${own ? ', inside of your limits' : ''}`]),
+  ]
+}
+const HELD: Readonly<Record<StartHeld['place'], (side: string, label: string, market: string) => string>> = {
+  market: (side, _, market) => `your ${side} for ${market}`, goal: (side) => `the ${side} of this goal`, portfolio: (side, label) => `your ${side} for the portfolio “${label}”`,
+  line: (side, label) => `your ${side} for the product “${label}”`, product: (side, label) => `your ${side} for the product “${label}”`, category: (side, label) => `your ${side} for the category “${label}”`,
+}
+const some = (names: readonly string[]): string => (names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '')
 /**
- * What becomes of them. Nexus looks at a bid again after a first order, or after 15 clicks without one (autopilot/modules.ts
- * decideBid), and what it proposes then is inside the limit; on "Ask me" that waits for the yes, on "Off" nobody looks.
+ * The first bids of a goal stand inside of the person's own limits: which limit moved the bids of which product, and from where. The
+ * same limit is said once. Who may not see the amounts reads it without them. `nameOf`: the name of the product of these campaigns.
  */
-export const overSays = (f: Pick<GoalForm, 'ask' | 'startAt'>): string => [
-  f.startAt === 'low' && 'They wait at the very low bid now, and come when you press “Raise the bids”.',
-  f.ask ? 'Nexus proposes a lower bid after the first order, or after 15 clicks without one. Nothing comes down before your yes.' : 'On “Off” they stay there until you change them.', 'To begin lower, change the bids in the Ad Manager after the start.',
-].filter(Boolean).join(' ')
+export function startSays(s: Pick<Scaffold, 'campaigns' | 'startHeld' | 'crossed'> | null, market: string, currency: string, nameOf: (label: string) => string = (x) => x): string[] {
+  const sets = new Set(s?.campaigns.map((c) => c.setLabel)).size, shared = sets === 1 && (s?.campaigns[0]?.products?.length ?? 1) > 1, by = new Map<string, { h: StartHeld; of: string[] }>()
+  for (const { of, ...h } of s?.startHeld ?? []) {
+    const key = [h.side, h.place, h.label, h.toCents].join('|'), x = by.get(key) ?? { h, of: [] }, further = h.side === 'max' ? Math.max : Math.min
+    by.set(key, { h: { ...x.h, fromCents: h.fromCents === undefined || x.h.fromCents === undefined ? undefined : further(h.fromCents, x.h.fromCents) }, of: of ? [...x.of, nameOf(of)] : x.of })
+  }
+  const said = [...by.values()].map(({ h, of }) => {
+    const top = h.side === 'max', why = HELD[h.place](top ? 'highest bid' : 'lowest bid', h.label, market), who = !of.length || of.length === sets ? 'The first bids' : `${some(of)}: the first bids`, no = h.toCents === undefined || h.fromCents === undefined
+    const says = no ? `${who} ${top ? 'are held at' : 'are lifted to'} ${why}.` : top ? `${who} are ${money(h.toCents!, currency)} at most, not ${money(h.fromCents!, currency)}: that is ${why}.` : `${who} are lifted to ${why}: ${money(h.toCents!, currency)}, not ${money(h.fromCents!, currency)}.`
+    return shared && ['line', 'category', 'product'].includes(h.place) ? `${says} All products share these campaigns, so it holds all of them.` : says
+  }), limit = (x: Crossed['max'], side: string) => `${HELD[x.place](side, x.label, market)}${x.toCents === undefined ? '' : `, ${money(x.toCents, currency)}`}`, clash = new Map<string, string[]>()
+  for (const x of s?.crossed ?? []) {
+    const words = `${limit(x.min, 'lowest bid')}${x.min.toCents === undefined ? '' : ','} does not fit with ${limit(x.max, 'highest bid')}: the highest one counts.`
+    clash.set(words, [...(clash.get(words) ?? []), ...(x.of ? [nameOf(x.of)] : [])])
+  }
+  return [...said, ...[...clash].map(([words, of]) => (of.length && of.length < sets ? `${some(of)}: ${words}` : words.replace(/^./, (c) => c.toUpperCase())))]
+}
+/** Beside the first bids of one campaign: what a limit did to them, and when two limits do not fit. */
+export function movedSays(c: Pick<Planned, 'held' | 'setLabel'>, crossed: readonly Crossed[] = [], currency = 'EUR'): string | null {
+  const x = crossed.find((y) => !y.of || y.of === c.setLabel), cash = (n: number | undefined) => (n === undefined ? '' : ` ${money(n, currency)}`), held = c.held ?? []
+  if (x) return held.some((h) => h.side === 'max') ? `Held at your highest bid${cash(x.max.toCents)}. Your lowest bid${cash(x.min.toCents)} does not fit with it.` : `Your lowest bid${cash(x.min.toCents)} does not fit with your highest bid${cash(x.max.toCents)}.`
+  const s = held.map((h) => (h.side === 'min' ? 'lifted to your lowest bid' : 'held at your highest bid'))
+  return s.length ? s.join(', ').replace(/^./, (y) => y.toUpperCase()) : null
+}
 export interface IdeaBudget { asin: string; hasHistory: boolean; daysWithSpend: number; windowDays: number; lowCents: number; highCents: number }
 /** The ideas that say an amount: who may not see money gets them without one, and then the page proposes none. */
 export const saidBudgets = (ideas: ReadonlyArray<Omit<IdeaBudget, 'lowCents' | 'highCents'> & { lowCents?: number; highCents?: number }>): IdeaBudget[] => ideas.filter((b): b is IdeaBudget => b.lowCents !== undefined && b.highCents !== undefined)

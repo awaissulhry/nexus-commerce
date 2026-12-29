@@ -312,7 +312,7 @@ export async function renderSentimentCheckPreview(opts: {
   // O3 — previewed as the business it would be sent for; one with no identity for buyers is refused (409).
   const identity = await requireBusinessIdentity()
   return buildHtml({
-    to: 'preview@xavia.it',
+    to: 'preview@example.com',
     customerName: opts.customerName ?? 'Test Operator',
     productName: opts.productName ?? (identity.xavia ? 'Casco Xavia Carbon' : 'Test product'),
     baseUrl: (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '') + `/r/${scopePublicToken('__test__')}`,

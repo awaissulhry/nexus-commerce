@@ -51,6 +51,7 @@ import {
 } from './review-scheduler.service.js'
 import { HOLDOUT_CODE } from './review-timing-test-math.js'
 import { timezoneForMarketplace } from './review-timing.service.js'
+import { mailsLeave } from '../email/transport.js'
 
 /** Returns in these states suppress a review request. */
 export const ACTIVE_RETURN_STATUSES = ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED', 'INSPECTING'] as const
@@ -79,7 +80,7 @@ export function amazonSolicitationMode(): 'live' | 'dry run' {
 
 /** Live or a dry run, as our review e-mail goes from this server. */
 export function reviewEmailMode(): 'live' | 'dry run' {
-  return process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true' ? 'live' : 'dry run'
+  return mailsLeave() ? 'live' : 'dry run'
 }
 
 // ── The plan for one order (pure) ───────────────────────────────────────────────────────────────────────────────
