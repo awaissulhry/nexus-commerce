@@ -13,7 +13,7 @@ import { euroWords } from '../../../../../lib/prices-sheet/decimal-sum'
 import { StoreThumbnail } from '../../../../../lib/store-address/StoreThumbnail'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { officeOrderHref } from '../../../prices-by-customer/model'
-import { allEqual, countsOf, fromOf, mayTake, partsOf, SHOWS, shownRows, type AgreeRow, type Group, type Show } from '../model'
+import { allEqual, countsOf, fromOf, groupOf, mayTake, partsOf, SHOWS, shownRows, type AgreeRow, type Group, type Show } from '../model'
 import '../../../_shared/finance.css'
 import '../agree.css'
 
@@ -35,6 +35,8 @@ export interface AgreeActions {
   onShow?: (show: Show) => void
   onQuery?: (query: string) => void
   onPrice?: (row: AgreeRow, text: string) => Promise<boolean>
+  /** A hand is at this line's price (or its words are not written yet): the line stays where it is. */
+  onHeld?: (row: AgreeRow, held: boolean) => void
   onTake?: (rows: readonly AgreeRow[]) => void
   onPick?: (keys: readonly string[], on: boolean) => void
   onRetry?: () => void
@@ -158,6 +160,7 @@ function Row({ row, model, actions }: { readonly row: AgreeRow; readonly model: 
   const { order, line } = row
   const from = fromOf(line)
   const piece = pieceOf(row)
+  const state = groupOf(row.line)
   const busy = model.busy.has(row.key)
   const change = model.mayChange && !frozen(row)
   const take = change && mayTake(row)
@@ -190,7 +193,7 @@ function Row({ row, model, actions }: { readonly row: AgreeRow; readonly model: 
         <span className="fw-pra-lab">{t('col.ours')}</span>
         {change ? (
           <span className={line.factory.price === null ? 'fw-pra-field is-empty' : 'fw-pra-field'}>
-            <MoneyField value={line.factory.price} placeholder="" label={t('row.our', { piece })} busy={busy} onCommit={(text) => actions?.onPrice?.(row, text) ?? Promise.resolve(false)} />
+            <MoneyField value={line.factory.price} placeholder="" label={t('row.our', { piece })} busy={busy} onCommit={(text) => actions?.onPrice?.(row, text) ?? Promise.resolve(false)} onHeld={(held) => actions?.onHeld?.(row, held)} />
           </span>
         ) : line.factory.price === null ? (
           '—'
@@ -199,7 +202,7 @@ function Row({ row, model, actions }: { readonly row: AgreeRow; readonly model: 
         )}
       </span>
       <span className="fw-pra-state">
-        <Pill tone={TONE[row.group]}>{t(`state.${row.group}`)}</Pill>
+        <Pill tone={TONE[state]}>{t(`state.${state}`)}</Pill>
       </span>
       <span className="fw-pra-act">
         {take && (

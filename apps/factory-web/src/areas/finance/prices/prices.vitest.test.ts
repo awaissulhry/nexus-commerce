@@ -33,6 +33,15 @@ describe('"Do we agree?"', () => {
     expect(allEqual(countsOf(rows.filter((row) => row.group === 'eq' || row.group === 'silent')))).toBe(true)
     expect(['neq', 'silent', 'other', null].map(showOf)).toEqual(['neq', 'silent', 'all', 'all'])
   })
+
+  it('a line whose price somebody types in stays in the group it stood in, also when the bar shows that group alone', () => {
+    const first = rows.find((row) => row.group === 'neq')!
+    const held = new Map([[first.key, first.group]] as const)
+    const agreed = ORDERS.map((order) => ({ ...order, lines: order.lines.map((line) => (line.lineId === first.line.lineId ? { ...line, factory: { ...line.factory, price: line.own.price }, equal: 'EQUAL' as const } : line)) }))
+    const place = (states: string[], hands?: typeof held) => rowsOf({ orders: agreed }, states, hands).find((row) => row.key === first.key)?.group
+    expect([place([]), place(['neq'])]).toEqual(['eq', undefined])
+    expect([place([], held), place(['neq'], held)]).toEqual(['neq', 'neq'])
+  })
   it('says where our price comes from, and takes only a price that is another one', () => {
     expect(['l1', 'l3', 'l4', 'l6', 'l5', 'l8'].map((id) => fromOf(rowOf(id).line))).toEqual([{ key: 'from.hand' }, { key: 'from.agreedIs', price: '520' }, { key: 'from.noMaterial' }, { key: 'from.nothing' }, { key: 'from.agreed' }, { key: 'from.list' }])
     expect(rows.filter(mayTake).map((row) => row.line.lineId)).toEqual(['l1', 'l3', 'l7', 'l4'])
