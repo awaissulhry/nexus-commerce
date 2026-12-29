@@ -9,9 +9,10 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { Qty, QualityPill } from '../../../../_shared/stock/parts'
 import type { QualityStatus } from '../../../../_shared/stock/api'
-import { actionHeld, quantityWords, type LineView, type TransferView } from '../../model'
+import { actionHeld, type LineView, type TransferView } from '../../model'
 import { LineStatePill, useWords } from '../../parts'
 import type { CellSave, TransferRecordActions, TransferRecordModel } from '../view-model'
+import { quantityInField } from '../../../../../lib/typed-quantity'
 
 /**
  * Transfer › Lines (design warehouse.transfers/rec:Transfer/lines, tr-lines): what moves — material, colour, lot, hide,
@@ -32,7 +33,7 @@ const QtyContext = createContext<CellContext>({ editable: false, held: null, cel
 function QuantityCell({ data }: ICellRendererParams<LineView>) {
   const context = useContext(QtyContext)
   const { t, say, locale } = useWords()
-  const shown = data ? quantityWords(data.quantity, locale) : ''
+  const shown = data ? quantityInField(data.quantity, locale) : ''
   const [text, setText] = useState(shown)
   const focused = useRef(false)
   useEffect(() => {

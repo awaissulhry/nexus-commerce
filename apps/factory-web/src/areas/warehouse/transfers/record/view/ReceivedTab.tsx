@@ -85,7 +85,7 @@ export function ReceivedTab({ transfer, model, actions }: { transfer: TransferVi
   const shipped = transfer.status !== 'DRAFT' && transfer.status !== 'CANCELLED'
   const keys: ListKey[] = [{ keys: ['r'], does: t('keys.receive') }]
   const receiveButton = (
-    <Button size="sm" variant="primary" heldReason={model.busy ? t('common.working') : receiveHeld} onClick={() => actions?.onDialog?.({ kind: 'receive', draft: receiveDraftOf(transfer), scan: '', scanNote: null, busy: false, notice: null, lines: [] })} aria-keyshortcuts="r">
+    <Button size="sm" variant="primary" heldReason={model.busy ? t('common.working') : receiveHeld} onClick={() => actions?.onDialog?.({ kind: 'receive', draft: receiveDraftOf(transfer, locale), scan: '', scanNote: null, busy: false, notice: null, lines: [] })} aria-keyshortcuts="r">
       <PackageCheck size={14} aria-hidden /> {t('received.receive')}
     </Button>
   )
