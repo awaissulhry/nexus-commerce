@@ -164,6 +164,31 @@ tools_of() { # tools_of COMMIT
   done
   grep -q FACTORY_UPDATE_IMAGES "$place/update.sh" 2>/dev/null
 }
+# After a build went in well the machine's own helpers follow it: this script, and the scripts beside repo/compose.yml. They come from the same whole
+# commit as the build and its update.sh (LIVE names it, and it is on main), never from a branch or a tag. Each must arrive whole and be what it says; a new
+# auto.sh must also be able to say how it stands (`status` only reads). The one before stays beside it as NAME.before. A helper that does not come stops
+# nothing: the old one works on, and the next build brings it again.
+renew() { # renew COMMIT
+  local name target new mark says
+  for name in auto.sh backup.sh restore-test.sh; do
+    if [ "$name" = auto.sh ]; then target="$place/$name"; mark='^guarded_look() {'
+    else target="$home/repo/$name"; mark='FACTORY_BACKUP_REPOSITORY'; fi
+    [ -f "$target" ] || continue
+    new="$target.new"
+    if ! get "$files/$1/infra/factory/server/$name" -o "$new" 2>/dev/null || ! bash -n "$new" 2>/dev/null || ! grep -q "$mark" "$new"; then
+      rm -f "$new"; say "the new $name did not arrive whole: the old one works on"; continue
+    fi
+    if cmp -s "$new" "$target"; then rm -f "$new"; continue; fi
+    says=''
+    if [ "$name" = auto.sh ]; then says=$(FACTORY_SETTINGS="$settings" FACTORY_AUTO_PROJECT="$project" FACTORY_UPDATE_SOURCE="$files" bash "$new" status 2>/dev/null) || says=''; fi
+    if [ "$name" = auto.sh ] && [[ $says != *"runs:  $(running)"* ]]; then
+      rm -f "$new"; say "the new auto.sh does not work here: the old one works on"; continue
+    fi
+    # Moved, not written over: a script that runs now reads its old file to the end.
+    if cp -p "$target" "$target.before" && chmod 755 "$new" && mv "$new" "$target"; then say "$name is now the one of this build (the one before: $target.before)"
+    else rm -f "$new"; say "this user may not renew $target: the old one works on"; fi
+  done
+}
 # A helper that starts the factory with repo/compose.yml must know the file that runs now (README.md § Update to a new build).
 same_compose() {
   if [ -f "$home/repo/compose.yml" ] && [ -f "$home/compose.running.yml" ]; then cp "$home/compose.running.yml" "$home/repo/compose.yml"; fi
@@ -225,6 +250,7 @@ look() {
     echo "$commit" >"$place/runs"
     say "LIVE: $tag since $(date -u '+%Y-%m-%d %H:%M UTC')"
     rm -f "$place/full"; over
+    renew "$commit"
     return 0
   fi
   # It stopped while the settings name the old build: nothing live has changed, so nothing goes back. A download can fail: three tries.
@@ -276,6 +302,7 @@ on() {
   echo "      From now on each finished build goes live by itself. It looks every ten minutes."
   echo "      Each time: a copy of your data, the update tried on the copy, then the live factory. It stands still for some minutes."
   echo "      When a new build does not open, the old one comes back by itself, with its data."
+  echo "      This helper and the one of the nightly copy are renewed with each build, from the same commit."
   echo "      To stop it one day: bash $place/auto.sh off"
   (: >/dev/tty) 2>/dev/null || die "nobody can answer here: run it in a terminal"
   printf '%s' "       Type YES and press Enter (anything else stops): " >/dev/tty

@@ -105,8 +105,12 @@ it no build:
     bash /opt/factory-server/auto/auto.sh off        # no more; the factory runs on
 
 It deletes no file: the folders `update-…` with the copies of the data stay until a person deletes them. Of the images it
-keeps the build that runs and the one before it. It never changes itself: a new auto.sh is switched on by a person, with a
-YES. `update.sh` by hand works as before.
+keeps the build that runs and the one before it. `update.sh` by hand works as before.
+
+After a build went in well, `auto.sh`, `repo/backup.sh` and `repo/restore-test.sh` are renewed from the same whole commit that `LIVE`
+named, never from a branch or a tag; the one before stays beside it as `….before`. A script that does not arrive whole, or a new `auto.sh`
+that cannot say its `status` here, is not taken. An `auto.sh` from before this can not renew itself: a person switches the new one on
+once, with a YES. `update.sh` by hand renews nothing.
 
 Each look leaves a small note for the app (`auto/last.json` among its files). Admin › Security & health says which build runs and since
 when; the Owner is told by the bell and on Today when a build did not go in (the disk is too full, it went back, it did not start), when

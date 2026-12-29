@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 const home = mkdtempSync(join(tmpdir(), 'auto-note-'))
 after(() => rmSync(home, { recursive: true }))
 const at = (...parts) => join(home, ...parts)
-for (const folder of ['bin', 'volume', 'auto']) mkdirSync(at(folder))
+for (const folder of ['bin', 'volume', 'auto', 'new', 'repo']) mkdirSync(at(folder))
 const OLD = `0123456789${'a'.repeat(30)}`
 const NEW = `fedcba9876${'b'.repeat(30)}`
 const settings = at('settings.env')
@@ -36,6 +36,7 @@ case "$url" in
   */compare/*) echo '{"status":"ahead"}' ;;
   */commits/*) echo '{"sha":"${OLD}"}' ;;
   */update.sh) cp "${at('update.sh')}" "$out" ;;
+  */${NEW}/*/auto.sh|*/${NEW}/*/backup.sh|*/${NEW}/*/restore-test.sh) [ -e "${at('new')}/$(basename "$url")" ] || exit 22; cp "${at('new')}/$(basename "$url")" "$out" ;;
   */check.sh) echo 'echo checked' >"$out" ;;
 esac`)
 writeFileSync(at('update.sh'), `# FACTORY_UPDATE_IMAGES
@@ -129,4 +130,33 @@ test('an update that was cut, until its lock is gone', () => {
   assert.equal(wrong(look('well'))[0], 'CUT')
   rmSync(at('.update.lock'), { recursive: true })
   assert.equal(look('well').trouble, null)
+})
+
+const read = (...parts) => readFileSync(at(...parts), 'utf8')
+const REAL = readFileSync(fileURLToPath(new URL('../../infra/factory/server/auto.sh', import.meta.url)), 'utf8')
+const COPY = '#!/bin/bash\n# FACTORY_BACKUP_REPOSITORY\n'
+
+test('after a build went in well its own helpers take their places, the ones before stay beside', () => {
+  start()
+  writeFileSync(at('repo', 'backup.sh'), `${COPY}# old\n`)
+  writeFileSync(at('new', 'backup.sh'), `${COPY}# new\n`)
+  writeFileSync(at('new', 'auto.sh'), `${REAL}# new\n`)
+  look('stop') // it did not go in: nothing is renewed
+  assert.deepEqual([read('repo', 'backup.sh'), read('auto', 'auto.sh')], [`${COPY}# old\n`, REAL])
+  assert.equal(look('well').status, 0)
+  assert.deepEqual([read('repo', 'backup.sh'), read('repo', 'backup.sh.before')], [`${COPY}# new\n`, `${COPY}# old\n`])
+  assert.deepEqual([read('auto', 'auto.sh'), read('auto', 'auto.sh.before')], [`${REAL}# new\n`, REAL])
+  assert.equal(look('well').trouble, null) // the new one looks from now on
+})
+
+test('a helper that is cut, is something else or does not work here is not taken', () => {
+  const [auto, backup] = [read('auto', 'auto.sh'), read('repo', 'backup.sh')]
+  for (const [name, text] of [['auto.sh', `${REAL.slice(0, 9000)}\nif`], ['auto.sh', REAL.replace('status() {', 'status() { return 1\n')], ['backup.sh', '404: Not Found\n'], ['backup.sh', '']]) {
+    start()
+    writeFileSync(at('new', 'auto.sh'), auto)
+    writeFileSync(at('new', 'backup.sh'), backup)
+    writeFileSync(at('new', name), text)
+    assert.equal(look('well').status, 0)
+    assert.deepEqual([read('auto', 'auto.sh') === auto, read('repo', 'backup.sh') === backup], [true, true], `${name}: ${text.slice(0, 20)}`)
+  }
 })
