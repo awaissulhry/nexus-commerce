@@ -280,6 +280,22 @@ describe('the "Mail to sort" tile (B-TH-239)', () => {
     expect(toSortCountOf(null)).toEqual({ count: null, more: false })
   })
 
+  it('counts no mail of a customer the person does not look after: not the tile, not Incoming, not Today’s panel; the list still has it', async () => {
+    const { mailToSortCount } = await import('../../sales/inquiries/api')
+    const { toSortCountOf, toSortTile } = await import('./model')
+    const { PANELS } = await import('../today/panels')
+    const shut = { from: { address: null, name: null }, subject: null, excerpt: '', closed: true, may: { passOn: true }, teamInboxId: 't1' }
+    const answer = { mails: [summary('m1', 'TRIAGE'), summary('m2', 'TRIAGE', shut), summary('m3', 'HELD', shut)], nextCursor: null }
+    const read = await listMail(client(() => json(200, answer)).api, 'all')
+    expect(read.mails.map((mail) => [mail.id, mail.closed, mail.teamInboxId])).toEqual([['m1', false, null], ['m2', true, 't1'], ['m3', true, 't1']])
+    expect(toSortCountOf(read)).toEqual({ count: 1, more: false })
+    expect(toSortTile({ filter: 'all', mails: { items: read.mails, more: false } })).toEqual({ count: 1, more: false })
+    expect(await mailToSortCount(client(() => json(200, answer)).api)).toEqual({ count: 1, more: false })
+    expect(PANELS.find((panel) => panel.id === 'mailToSort')!.rows(answer).map((row) => row.id)).toEqual(['m1'])
+    // And nothing is offered on it that needs reading it.
+    expect(read.mails.map((mail) => mailActions(mail, true).length)).toEqual([2, 0, 0])
+  })
+
   it('never follows the list’s filter or "Show more": a filtered list says "—" unless the page counted on its own', async () => {
     const { toSortTile } = await import('./model')
     const items = [summary('m2', 'HELD')].map((mail) => ({ ...mail, suggestedPartyId: null })) as never[]

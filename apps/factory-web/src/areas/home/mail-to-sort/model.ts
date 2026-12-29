@@ -64,6 +64,11 @@ export interface MailSummary {
   /** A party the sender is (or whose domain it shares): a suggestion only. */
   suggestedPartyId: string | null
   attachmentCount: number
+  /** The team inbox it lies in (null: none; absent: the API does not say). */
+  teamInboxId?: string | null
+  /** Of a customer the reader does not look after: the API leaves out who wrote it and what it says, and it is only passed on. */
+  closed?: boolean
+  may?: { passOn: boolean }
   version: number
 }
 
@@ -160,7 +165,8 @@ export interface MailAction {
  * away only (it was never read). Assign and release write into a record's thread, so they need threads.post. A
  * released DMARC failure is the person's decision: the dialog says so.
  */
-export function mailActions(mail: Pick<MailSummary, 'status'>, canWrite: boolean): MailAction[] {
+export function mailActions(mail: Pick<MailSummary, 'status' | 'closed'>, canWrite: boolean): MailAction[] {
+  if (mail.closed) return []
   const write = canWrite ? null : 'mailToSort.held.noWrite'
   switch (mail.status) {
     case 'TRIAGE':
@@ -303,17 +309,18 @@ export interface ToSortCount {
  * The "Mail to sort" tile: what waits on the first page of the default list (TO_SORT) — the same number Sales › Incoming's notice
  * says ("12 mails wait in Mail to sort"), whatever filter the list below shows (Held, Not read …) and however many pages "Show more"
  * loaded. Before, the tile counted the rows loaded under the current filter, so it said "3" on the Held filter and grew with every
- * page. Null page: not read yet.
+ * page. A mail of a customer the person does not look after is not theirs to sort and is not counted. Null page: not read yet.
  */
-export function toSortCountOf(page: { readonly mails: readonly Pick<MailSummary, 'status'>[]; readonly nextCursor: string | null } | null): ToSortCount {
+export function toSortCountOf(page: { readonly mails: readonly Pick<MailSummary, 'status' | 'closed'>[]; readonly nextCursor: string | null } | null): ToSortCount {
   if (!page) return { count: null, more: false }
-  return { count: page.mails.filter((mail) => TO_SORT.includes(mail.status)).length, more: page.nextCursor !== null }
+  return { count: page.mails.filter((mail) => TO_SORT.includes(mail.status) && !mail.closed).length, more: page.nextCursor !== null }
 }
 
 /** The tile's count when the page has no count of its own (the design index): the loaded rows only while they ARE the first page of all. */
 export function toSortTile(model: Pick<MailToSortViewModel, 'toSort' | 'filter' | 'mails'>): ToSortCount {
   if (model.toSort) return model.toSort
   if (model.filter !== 'all' || !model.mails.items) return { count: null, more: false }
-  return { count: Math.min(model.mails.items.length, TO_SORT_PAGE), more: model.mails.more || model.mails.items.length > TO_SORT_PAGE }
+  const theirs = model.mails.items.filter((mail) => !mail.closed).length
+  return { count: Math.min(theirs, TO_SORT_PAGE), more: model.mails.more || theirs > TO_SORT_PAGE }
 }
 // ---- end B-TH-239
