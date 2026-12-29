@@ -70,6 +70,9 @@ const versionOf = (account: Account | null, brand: Brand) => `${account?.updated
 /** The time of a country, whatever stands in the row. */
 const timeOf = (country: string) => businessClock({ timezone: '', country }).timeZone
 const clockOf = (account: Account | null) => businessClock(account && { ...account, since: account.timezoneSince })
+/** The name that the first business was born with (migration 20260908a): it says nothing, so the box is empty until a person types one. */
+const BORN_NAME = 'Existing business'
+const nameOf = (account: Account | null) => (account?.businessName?.trim() === BORN_NAME ? '' : account?.businessName ?? '')
 /** A row that nobody ever filled in holds "US", as it was born. The whole app takes it for an Italian business, so the form says Italy too. */
 const countryOf = (account: Account | null) => (!account || clockOf(account).how === 'HOME' ? 'IT' : account.country)
 
@@ -86,7 +89,7 @@ function provinceOnDocuments(account: Account | null, brand: Brand): string {
 function valuesOf(account: Account | null, brand: Brand): CompanyValues {
   const s = (v: string | null | undefined) => v ?? ''
   return {
-    name: s(account?.businessName) || s(brand.companyName), street: s(account?.addressLine1), street2: s(account?.addressLine2), postcode: s(account?.postalCode), city: s(account?.city), province: s(account?.state) || provinceOnDocuments(account, brand), country: countryOf(account),
+    name: nameOf(account) || s(brand.companyName), street: s(account?.addressLine1), street2: s(account?.addressLine2), postcode: s(account?.postalCode), city: s(account?.city), province: s(account?.state) || provinceOnDocuments(account, brand), country: countryOf(account),
     email: s(brand.contactEmail), phone: s(brand.contactPhone), website: s(brand.websiteUrl),
     vat: s(brand.piva), taxCode: s(brand.codiceFiscale), sdi: s(brand.sdiCode), pec: s(brand.pecEmail), vatScheme: s(brand.vatScheme), oldTaxNumber: s(brand.taxId),
     signature: s(brand.signatureBlockText), orderText: s(brand.defaultPoNotes), sender: s(brand.factoryEmailFrom),
@@ -160,6 +163,10 @@ export async function saveCompany(input: Record<string, unknown>, version: strin
   const brandInput: Record<string, unknown> = {}
   for (const [field, column] of Object.entries(BRAND_FIELD)) if (changed.has(field as CompanyField)) brandInput[column] = next[field as CompanyField]
   if (ADDRESS.some((f) => changed.has(f))) brandInput.addressLines = addressLinesOf(next)
+  // What the form shows stands on documents and mails after a save, also when nobody touched it. A new business is born with its name
+  // in Nexus alone: a person who filled in everything else saw the name there, and every paper and mail still said that it is missing.
+  if (changed.size > 0 && next.name && !brand.companyName?.trim()) brandInput.companyName = next.name
+  if (changed.size > 0 && brand.addressLines.length === 0 && addressLinesOf(next).length > 0) brandInput.addressLines = addressLinesOf(next)
   if (changed.has('approval') || changed.has('approvalCents')) { brandInput.requireApprovalForPo = next.approval === 'always'; brandInput.poApprovalThresholdCents = next.approval === 'over' ? next.approvalCents : null }
   const update = sanitizeBrandUpdate(brandInput as BrandSettingsInput)
   const wrong = checkBrandUpdate(update, brand)
