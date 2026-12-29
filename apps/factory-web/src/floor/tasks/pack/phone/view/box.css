@@ -859,3 +859,12 @@ button.fw-px-line {
     --fw-rpic-size: 44px;
   }
 }
+/* Very little room ("Large words" on a small phone): the whole row is the button, and its words need the place of the arrow. */
+@container nds-floor-frame (max-width: 319.98px) {
+  .fw-bkc.fw-px-boxline {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .fw-bkc.fw-px-boxline > .fw-bkc-go {
+    display: none;
+  }
+}

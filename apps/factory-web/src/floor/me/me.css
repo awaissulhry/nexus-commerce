@@ -447,3 +447,12 @@
   background: var(--fw-dept-bg);
   color: var(--fw-dept-fg);
 }
+/* Very little room ("Large words" on a small phone): "Problemi" stands inside its tile. */
+@container nds-floor-frame (max-width: 319.98px) {
+  .fw-me-days {
+    gap: var(--nds-space-4);
+  }
+  .fw-me-daytile {
+    padding-inline: 2px;
+  }
+}
