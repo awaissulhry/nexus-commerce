@@ -179,7 +179,8 @@ export function notThere(file, text) {
     if (!literal(node)) return ts.forEachChild(node, visit)
     if (!HIDES.test(node.getText()) || !/[.!?][`'"]$/.test(node.getText())) return
     const place = node.parent
-    const add = (it) => found.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, en: words(node), it })
+    // Nothing given back: a value would stop the walk through the file.
+    const add = (it) => void found.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1, en: words(node), it })
     if (ts.isPropertyAssignment(place)) {
       const field = place.name.getText()
       const beside = (name) => place.parent.properties.find((one) => ts.isPropertyAssignment(one) && one.name.getText() === name)?.initializer
