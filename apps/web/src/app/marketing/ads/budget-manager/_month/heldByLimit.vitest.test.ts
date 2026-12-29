@@ -1,0 +1,26 @@
+/** An eBay market at its month limit, as the window of the Budget Manager and the eBay rules draw it. No browser; every number is made up. */
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, it, vi } from 'vitest'
+import type { AdsMonthAnswer, AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
+
+vi.mock('next/navigation', async (original) => ({ ...(await original<typeof import('next/navigation')>()), usePathname: () => '/w/business_a/marketing/ads/budget-manager', useSearchParams: () => new URLSearchParams(), useParams: () => ({}), useRouter: () => ({ push: () => {}, replace: () => {} }) }))
+vi.mock('next/link', () => ({ default: ({ href, children, prefetch: _p, ...rest }: { href: string; children?: unknown; prefetch?: boolean }) => createElement('a', { href, ...rest }, children as never) }))
+vi.mock('@/design-system/patterns', async (original) => ({ ...(await original<object>()), DetailModal: (p: { title?: unknown; children?: unknown }) => createElement('section', null, p.title as never, p.children as never) }))
+const { MonthWindow } = await import('./MonthWindow'), { PostureBand } = await import('../../ebay/automation/PostureBand')
+
+const plan: AdsMonthPlan = { id: 'c', budgetCents: 100_000, pace: null, stop: true, calendar: [] }, no = () => undefined
+const row = (heldSince: string | null): AdsMonthRow => ({ id: 'ebay-IT', place: 'ebay-IT', channel: 'EBAY', market: 'IT', name: 'Italy', currency: 'EUR', tag: null, standing: true, plan, next: plan, last: { spendCents: 90_000, budgetCents: null }, settingsLimitCents: null, spendCents: 104_000, dailySpendCents: Array(26).fill(4_000), campaigns: 4, withBudget: 4, withLimit: 0, closed: 0, noWrite: null, stopped: null, goesOn: null, heldSince })
+const month = (r: AdsMonthRow): AdsMonthAnswer => ({ month: '2031-12', kind: 'now', days: 31, done: 26, firstMonth: '2031-10', test: false, engine: { state: 'on', why: null, lastLookAt: null, nextLookAt: null }, rows: [r] })
+const window_ = (since: string | null) => { const r = row(since); return renderToStaticMarkup(createElement(MonthWindow, { m: month(r), row: r, ids: [r.id], tab: null, held: null, onGo: no, onClose: no, onSaved: no, onTab: no })) }
+
+it('🔴 the window of the market says since when it stands still, that the ads go on, and offers the higher limit', () => {
+  const html = window_('2031-12-27T10:00:00.000Z'); expect(html).toMatch(/eBay Italy is stopped by its month limit since 27 December/); expect(html).toContain('The ads go on, and so do the other markets'); expect(html).toMatch(/<button[^>]*>Raise to €1,250<\/button>/)
+  expect(window_(null)).not.toContain('is stopped by its month limit')
+})
+it('🔴 the eBay rules name each stopped market beside its money, and say what 100% means now', () => {
+  const ceilings = [{ marketplace: 'EBAY_IT', mtdCents: 104_000, capCents: 100_000, pct: 104, halted: true, since: '2031-12-27T10:00:00.000Z' }, { marketplace: 'EBAY_DE', mtdCents: 50_000, capCents: 100_000, pct: 50, halted: false, since: null }]
+  const html = renderToStaticMarkup(createElement(PostureBand, { state: { state: { globalMode: 'AUTO', halted: false, haltReason: null }, ceilings }, busy: false, act: async () => {} })).replace(/<!-- -->/g, '')
+  expect(html).toContain('Italy stopped: €1,040.00 of €1,000.00'); expect(html).toContain('Germany: €500.00 of €1,000.00, 50%'); expect(html).toContain('At 100% Nexus stops in that market, until the 1st or a higher limit. The other markets and all ads go on.')
+  expect(html).toMatch(/<button[^>]*>\s*Stop all eBay rules/)
+})
