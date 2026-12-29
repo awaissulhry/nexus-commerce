@@ -22,6 +22,9 @@ describe('a details box whose words come after it opened', () => {
     expect(placeAgain(box({ used: true }))).toBe(true)
     expect(placeAgain(box({ top: -40, height: 200, used: true }))).toBe(true)
   })
+  it('in use it keeps its limit while it is measured: without it the browser takes what is read back to the first line', () => {
+    expect(readFileSync(new URL('./DetailsBoxes.tsx', import.meta.url), 'utf8')).toContain("const room = used ? '' : box.style.getPropertyValue(ROOM)")
+  })
   it('for every page: the root layout holds the one part', () => {
     expect(readFileSync(new URL('../../app/layout.tsx', import.meta.url), 'utf8').match(/<DetailsBoxes \/>/g)).toHaveLength(1)
   })
