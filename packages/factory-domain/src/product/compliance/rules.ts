@@ -491,6 +491,8 @@ export interface ComplianceCheck {
   /** What it holds up when BLOCKED: the work-order release, garment labels, shipping. */
   readonly blocks: readonly BlockedStep[]
   readonly message: string
+  /** The same in Italian, of a paper that is missing where goods leave: the window that asks says the reader's own. */
+  readonly messageIt?: string
   readonly problems: readonly Issue[]
 }
 

@@ -371,4 +371,7 @@ export function correctionAnyway(item: WaitingItem, act: { readonly type: string
 
 /** The warnings in the floor's own words (a correction's refusal words), else the API's. */
 export const correctionWarningWords = (warnings: readonly OverrideWarning[], words: (code: string) => string | null): OverrideWarning[] =>
-  warnings.map((warning) => ({ code: warning.code, words: (isCorrectionRefusal(warning.code) ? words(warning.code) : null) ?? warning.words }))
+  warnings.map((warning) => {
+    const own = isCorrectionRefusal(warning.code) ? words(warning.code) : null
+    return own ? { code: warning.code, words: own } : warning
+  })

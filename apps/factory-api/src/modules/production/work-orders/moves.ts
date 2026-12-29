@@ -5,7 +5,7 @@ import { WORKORDERS_MANAGE } from '@nexus/factory-domain/production/work-orders/
 import { assertTransition, nextStates } from '@nexus/factory-domain/state/machine'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 // owr-ov-b2 (BLOCKS B32; the override kit): "Complete short" — the reason of a work order completed with pieces not finished.
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { inBoth, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { wipFor } from '../scans/progress'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
@@ -77,13 +77,13 @@ export async function moveWorkOrder(
     if (to === 'CANCELLED') {
       // A repair cut nothing: its one garment came back whole.
       const cut = workOrder.kind === 'REPAIR' ? 0 : (await cutCellsOf(tools.tx, tenantId, workOrder.id)).reduce((sum, cell) => sum + cell.cut, 0)
-      if (cut > 0) await passChecks(tools, [{ code: CUT_PIECES, words: CUT_PIECES_WORDS(cut).en, overridable: true }], body.override)
+      if (cut > 0) await passChecks(tools, [{ code: CUT_PIECES, words: CUT_PIECES_WORDS(cut).en, said: CUT_PIECES_WORDS(cut), overridable: true }], body.override)
     }
     // owr-ov-b2 (BLOCKS B32): completed with pieces not finished and a reason ("Complete short"): the override kit's note on its audit
     // rows. The server completes a short work order without one too, as before (the office's close reads the gap and its tolerance).
     if (to === 'COMPLETED' && body.override) {
       const left = await piecesNotFinished(tools.tx, workOrder)
-      if (left > 0) await passChecks(tools, [{ code: NOT_FINISHED, words: notFinishedWords(left), overridable: true }], body.override)
+      if (left > 0) await passChecks(tools, [{ code: NOT_FINISHED, ...inBoth(notFinishedWords(left), `${left === 1 ? '1 pezzo non è finito' : `${left} pezzi non sono finiti`}: l’ordine di lavoro si chiude con meno pezzi.`), overridable: true }], body.override)
     }
     return work(tools)
   })

@@ -348,7 +348,7 @@ describe("a sample round's charge and an order's fees, invoiced once; a fee cred
     await setStatus('CANCELLED')
     try {
       const warned = await refused('POST', url, {}, 409)
-      expect(warned.issues).toEqual([{ path: 'override/ORDER_CANCELLED_FEES', message: expect.stringContaining('is cancelled: its fees are invoiced only with your reason') }])
+      expect(warned.issues).toEqual([{ path: 'override/ORDER_CANCELLED_FEES', message: expect.stringContaining('is cancelled: its fees are invoiced only with your reason'), words: { en: expect.any(String), it: expect.stringContaining('è annullato: i suoi costi si fatturano solo con il tuo motivo (un costo di disegno o di campione può essere ancora dovuto; uno già fatturato si corregge con una nota di credito') } }])
       const reason = 'The design work was done before the cancellation: the fee is due (made-up).'
       const made = (await as('POST', url, { override: { reason, codes: ['ORDER_CANCELLED_FEES'] } }, 201)).invoice
       expect(made.lines).toEqual([expect.objectContaining({ salesOrderLineId: S.feeSo1 })])

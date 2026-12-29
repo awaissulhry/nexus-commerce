@@ -905,7 +905,7 @@ describe('B-OP-024: what a cancel would meet, and a work order with cut pieces a
     await force(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity) VALUES ($1, $2, $3, $4, $5, $6, 3)`, [newId(), A.tenant, A.siteA1, cutOne.id, cutOne.cells[0].id, `T-${run}-OP024-BN`])
     const check = await cancelCheckOf(cutOne.id, 'viewer')
     expect(check).toMatchObject({ status: 'RELEASED', cancellable: true, warning: { en: words(3) }, cut: { pieces: 3, cells: [{ cellId: cutOne.cells[0].id, size: '52', quantity: 4, cut: 3 }] } })
-    expect((await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.' }, 409)).issues).toEqual([{ path: 'override/CUT_PIECES', message: words(3) }])
+    expect((await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.' }, 409)).issues).toEqual([{ path: 'override/CUT_PIECES', message: words(3), words: { en: '3 pieces are in the works: lower the work order to these instead', it: "3 pezzi sono già in lavorazione: riduci l'ordine di lavoro a questi" } }])
     // A reason too short, or the code not named: still asked.
     await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.', override: { reason: 'no', codes: ['CUT_PIECES'] } }, 400)
     await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.', override: { reason: 'The customer dropped the colour (made up).', codes: ['NOT_FINISHED'] } }, 409)

@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText, type ItemTracking } from '../ledger/moves'
 import { withUnit } from '../../product/units/words'
@@ -347,7 +347,7 @@ export const otherWorkOf = (code: ReserveRefusal['code']): Exclude<OtherWorkStoc
 export const LOT_HELD = 'LOT_HELD'
 /** The refusal's words of a held lot (no reason given, or a route that offers none). */
 export const heldLotWords = (lotCode: string | null): string => `Lot ${lotCode ?? ''} is not released: its stock is held, and held stock is not reserved.`
-export const heldLotWarning = (lotCode: string | null): CheckResult => ({ code: LOT_HELD, words: `Lot ${lotCode ?? ''} is not released: it is earmarked now and issued once it is released.`, overridable: true })
+export const heldLotWarning = (lotCode: string | null): CheckResult => ({ code: LOT_HELD, ...inBoth(`Lot ${lotCode ?? ''} is not released: it is earmarked now and issued once it is released.`, `Il lotto ${lotCode ?? ''} non è rilasciato: si mette da parte adesso e si preleva quando è rilasciato.`), overridable: true })
 
 // ---- issuing against reservations ----------------------------------------------------------------------------------------
 
@@ -372,13 +372,15 @@ export function issueConflict(
   mine: (reservation: HeldReservation) => boolean,
   issue: IssuedStock,
   words: { readonly label: string; readonly baseUom: string; readonly lotCode: string | null; readonly hideCode: string | null; readonly holderOf: (reservation: HeldReservation) => string },
-  options: { readonly takesHeld?: boolean } = {},
+  options: { readonly takesHeld?: boolean; readonly locale?: 'en' | 'it' } = {},
 ): string | null {
+  const it = options.locale === 'it'
   const others = reservations.filter((reservation) => reservation.demandOpen && !mine(reservation))
-  const text = (value: Decimal) => withUnit(quantityText(value), words.baseUom, 'en')
+  const text = (value: Decimal) => withUnit(quantityText(value), words.baseUom, it ? 'it' : 'en')
   const quantity = dec(issue.baseQuantity)
   if (issue.hideId) {
     const holder = others.find((reservation) => reservation.hideId === issue.hideId)
+    if (holder && it) return `La pelle ${words.hideCode} è riservata per ${words.holderOf(holder)}: prelevane un’altra, o prima libera quella riserva.`
     if (holder) return `Hide ${words.hideCode} is reserved for ${words.holderOf(holder)}: issue another hide, or release that reservation first.`
   }
   const holders = (list: readonly HeldReservation[]) => [...new Set(list.map(words.holderOf))].slice(0, 3).join(', ')
@@ -387,13 +389,16 @@ export function issueConflict(
   // Ours is counted without what customers gave; a customer's own lot is held by nobody else, so only its own figure counts.
   if (!isCustomers(stock, issue.lotId) && quantity.greaterThan(whole.available)) {
     const free = Dec.max(ZERO, whole.available)
+    if (it) return `${words.label}: in questa sede solo ${text(free)} è libero; il resto è riservato per ${holders(others)}. Preleva al massimo ${text(free)}, o prima libera una riserva.`
     return `${words.label}: only ${text(free)} is free at this site; the rest is reserved for ${holders(others)}. Issue at most ${text(free)}, or release a reservation first.`
   }
   if (issue.lotId) {
     const lot = availabilityOf(stock, reservations, { lotId: issue.lotId, excluding: mine, ...(usableHeld ? { usableHeld } : {}) })
     if (quantity.greaterThan(lot.available)) {
       const free = Dec.max(ZERO, lot.available)
-      return `Lot ${words.lotCode}: only ${text(free)} is free; the rest is reserved for ${holders(others.filter((reservation) => reservation.lotId === issue.lotId))}. Take another lot, or release a reservation first.`
+      const theirs = holders(others.filter((reservation) => reservation.lotId === issue.lotId))
+      if (it) return `Lotto ${words.lotCode}: solo ${text(free)} è libero; il resto è riservato per ${theirs}. Prendi un altro lotto, o prima libera una riserva.`
+      return `Lot ${words.lotCode}: only ${text(free)} is free; the rest is reserved for ${theirs}. Take another lot, or release a reservation first.`
     }
   }
   return null

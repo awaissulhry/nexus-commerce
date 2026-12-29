@@ -32,6 +32,8 @@ export type AllocationWarningCode = (typeof ALLOCATION_WARNINGS)[number]
 export interface AllocationRefusal {
   readonly code: AllocationRefusalCode
   readonly message: string
+  /** The same in Italian, of a refusal somebody may pass (ALLOCATION_PASSABLE). */
+  readonly it?: string
 }
 export interface AllocationWarning {
   readonly code: AllocationWarningCode
@@ -87,11 +89,11 @@ export function rollCheck(roll: AllocRoll, marker: AllocMarker, allowanceCm = 0,
   if (roll.shrinkageGroup === null) warnings.push({ code: 'SHRINKAGE_UNKNOWN', message: `Roll ${roll.code} has no shrinkage group.` })
   if (roll.shadeGroupId === null && roll.shade === null) warnings.push({ code: 'SHADE_UNKNOWN', message: `Roll ${roll.code} has no shade sorted.` })
   if (roll.lotQuality === 'QUARANTINE') warnings.push({ code: 'LOT_NOT_RELEASED', message: `Lot ${roll.lotCode} of roll ${roll.code} is not released by quality yet.` })
-  const refuse = (code: AllocationRefusalCode, message: string) => ({ refusal: { code, message }, warnings })
+  const refuse = (code: AllocationRefusalCode, message: string, it?: string) => ({ refusal: { code, message, ...(it ? { it } : {}) }, warnings })
   if (!isInStock(roll.state)) return refuse('ROLL_NOT_IN_STOCK', `Roll ${roll.code} is ${roll.state.toLowerCase()}: only a roll in stock is allocated.`)
-  if (roll.rejected && !skip.includes('ROLL_REJECTED')) return refuse('ROLL_REJECTED', `Roll ${roll.code} failed its 4-point inspection (rejected): it is not cut.`)
-  if (roll.lotHeld && !skip.includes('LOT_HELD')) return refuse('LOT_HELD', `Lot ${roll.lotCode} of roll ${roll.code} is on hold: it is not cut.`)
-  if ((roll.lotQuality === 'REJECTED' || roll.lotQuality === 'BLOCKED') && !skip.includes('LOT_NOT_USABLE')) return refuse('LOT_NOT_USABLE', `Lot ${roll.lotCode} of roll ${roll.code} is ${roll.lotQuality.toLowerCase()}: it is not cut.`)
+  if (roll.rejected && !skip.includes('ROLL_REJECTED')) return refuse('ROLL_REJECTED', `Roll ${roll.code} failed its 4-point inspection (rejected): it is not cut.`, `Il rotolo ${roll.code} non ha superato il controllo a 4 punti (respinto): non si taglia.`)
+  if (roll.lotHeld && !skip.includes('LOT_HELD')) return refuse('LOT_HELD', `Lot ${roll.lotCode} of roll ${roll.code} is on hold: it is not cut.`, `Il lotto ${roll.lotCode} del rotolo ${roll.code} è fermo: non si taglia.`)
+  if ((roll.lotQuality === 'REJECTED' || roll.lotQuality === 'BLOCKED') && !skip.includes('LOT_NOT_USABLE')) return refuse('LOT_NOT_USABLE', `Lot ${roll.lotCode} of roll ${roll.code} is ${roll.lotQuality.toLowerCase()}: it is not cut.`, `Il lotto ${roll.lotCode} del rotolo ${roll.code} è ${roll.lotQuality === 'REJECTED' ? 'respinto' : 'bloccato'}: non si taglia.`)
   if (marker.widthCm !== null && roll.widthCm !== null && roll.widthCm.lessThan(marker.widthCm)) {
     return refuse('ROLL_TOO_NARROW', `Roll ${roll.code} is ${roll.widthCm.toString()} cm wide; the marker needs ${marker.widthCm.toString()} cm.`)
   }
@@ -122,12 +124,12 @@ export function layMixRefusal(rolls: readonly Pick<AllocRoll, 'code' | 'shadeGro
   if (!first) return null
   const otherShade = rolls.find((roll) => shadeKeyOf(roll) !== shadeKeyOf(first))
   if (otherShade && !skip.includes('MIXED_SHADE')) {
-    return { code: 'MIXED_SHADE', message: `Roll ${otherShade.code} (shade ${otherShade.shade ?? 'none'}) is of another shade than roll ${first.code} (shade ${first.shade ?? 'none'}): one lay is spread from one shade.` }
+    return { code: 'MIXED_SHADE', message: `Roll ${otherShade.code} (shade ${otherShade.shade ?? 'none'}) is of another shade than roll ${first.code} (shade ${first.shade ?? 'none'}): one lay is spread from one shade.`, it: `Il rotolo ${otherShade.code} (tonalità ${otherShade.shade ?? 'nessuna'}) è di un’altra tonalità dal rotolo ${first.code} (tonalità ${first.shade ?? 'nessuna'}): una stesura si fa con una sola tonalità.` }
   }
   const groups = [...new Set(rolls.map(shrinkageOf).filter((group): group is string => group !== null))]
   if (groups.length > 1 && !skip.includes('MIXED_SHRINKAGE')) {
     const clash = rolls.find((roll) => roll.shrinkageGroup !== null && roll.shrinkageGroup !== groups[0])!
-    return { code: 'MIXED_SHRINKAGE', message: `Roll ${clash.code} is of shrinkage group ${clash.shrinkageGroup}, the lay's other rolls of ${groups[0]}: one lay takes one shrinkage group (the marker is made for one).` }
+    return { code: 'MIXED_SHRINKAGE', message: `Roll ${clash.code} is of shrinkage group ${clash.shrinkageGroup}, the lay's other rolls of ${groups[0]}: one lay takes one shrinkage group (the marker is made for one).`, it: `Il rotolo ${clash.code} è del gruppo di restringimento ${clash.shrinkageGroup}, gli altri rotoli della stesura del gruppo ${groups[0]}: una stesura prende un solo gruppo (il piazzamento è fatto per uno).` }
   }
   return null
 }

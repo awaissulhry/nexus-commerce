@@ -205,7 +205,7 @@ describe('the first look at a garment', () => {
     expect(firstLookOpen(tiles, [zips])?.message).not.toMatch(/Zips/)
     // Another person looked at the armour: two people may share the first look.
     expect(firstLookOpen(tiles, [zips, tick('ARMOUR', ['ARMOUR_FITTED'], { workerId: 'w2' })])).toBeNull()
-    expect(firstLookCheck('Not looked at yet: Zips.')).toMatchObject({ overridable: true, words: expect.stringContaining('Not looked at yet: Zips.') })
+    expect(firstLookCheck(firstLookOpen(tiles, [tick('ARMOUR', ['ARMOUR_FITTED'])])!)).toMatchObject({ overridable: true, words: expect.stringContaining('Not looked at yet: Zips'), said: { it: expect.stringContaining('Non ancora guardato: cerniere') } })
   })
 
   it('what a refusal names is what the screen shows, whatever is ticked: a Done is stopped exactly while a tile shown is open', () => {

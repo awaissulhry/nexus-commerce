@@ -18,7 +18,7 @@ import { clampGarments, NOTHING_SEEN, problemShown, recordHeldWords, stepperEnds
 // owr-b-68 (BLOCKS D45; the override kit): garments before their release (each size up to its cap, marked), the preview's warnings, and
 // "Do it anyway…" at Record. A view may draw the kit's window; it fetches nothing.
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import type { OverrideWarning } from '../../../../../../../lib/window-shell/override'
+import { warningWordsIn, type OverrideWarning } from '../../../../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../../../../lib/window-shell/view/DoItAnywayWindow'
 import { notReleasedYet } from '../../../../../../warehouse/shipments/new/before-release'
 import { previewWarnings, recordableCap } from '../model'
@@ -171,7 +171,7 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
             <Banner tone="warning" title={t('elsewhere.ahead')}>
               <ul>
                 {warnings.map((warning) => (
-                  <li key={warning.code}>{warning.words}</li>
+                  <li key={warning.code}>{warningWordsIn(warning, locale)}</li>
                 ))}
               </ul>
             </Banner>

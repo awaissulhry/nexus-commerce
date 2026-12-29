@@ -1,4 +1,4 @@
-import type { CheckResult, OverrideInput } from '../../core/overrides'
+import { joinedCheck, type CheckResult, type OverrideInput } from '../../core/overrides'
 import { OVERRIDE_REASON } from '../../core/overrides'
 
 /**
@@ -57,6 +57,8 @@ export interface StandingStop {
   readonly kind: HoldPassKind | 'BRAND'
   readonly recordId: string | null
   readonly words: string
+  /** The same in Italian, where the stop has it. */
+  readonly it?: string | undefined
 }
 
 /** Whether a pass can name this stop at all (a customer's pause never; an ON_HOLD without a record neither). */
@@ -92,16 +94,19 @@ const codeOf = (stop: StandingStop): PassCode => (stop.kind === 'BRAND' ? PASS_C
  * only when the reader may pass that kind (`may`); a customer's pause never.
  */
 export function passChecksOf(open: readonly StandingStop[], may: (kind: HoldPassKind) => boolean): CheckResult[] {
-  const byCode = new Map<PassCode, { words: string[]; overridable: boolean }>()
+  const byCode = new Map<PassCode, { check: CheckResult; seen: Set<string> }>()
   for (const stop of open) {
     const code = codeOf(stop)
-    const entry = byCode.get(code) ?? { words: [], overridable: true }
     // One stop of the code that may not be passed (by this reader, or by anyone) makes the code a hard stop for this act.
-    entry.overridable = entry.overridable && passable(stop) && may(stop.kind)
-    if (!entry.words.includes(stop.words)) entry.words.push(stop.words)
-    byCode.set(code, entry)
+    const check: CheckResult = { code, words: stop.words, ...(stop.it ? { said: { en: stop.words, it: stop.it } } : {}), overridable: passable(stop) && may(stop.kind) }
+    const entry = byCode.get(code)
+    if (!entry) byCode.set(code, { check, seen: new Set([stop.words]) })
+    else {
+      entry.check = entry.seen.has(stop.words) ? { ...entry.check, overridable: entry.check.overridable && check.overridable } : joinedCheck(entry.check, check)
+      entry.seen.add(stop.words)
+    }
   }
-  return [...byCode.entries()].map(([code, entry]) => ({ code, words: entry.words.join(' '), overridable: entry.overridable }))
+  return [...byCode.values()].map((entry) => entry.check)
 }
 
 /** Whether the reader may pass at least one stop (else the act is not theirs: 403). */

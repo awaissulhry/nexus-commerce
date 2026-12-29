@@ -79,7 +79,7 @@ import type { CommandTools } from '../../../core/command'
 import { carryOwnColumns } from '../own-columns/carry'
 import { requestMadeInCommand } from '../inquiries/order' // owr-s2-ov1c (BLOCKS A3): the request a draft came from, ORDERED (or QUOTED) at Confirm
 // owr-s2-ov2a (BLOCKS A8, A9, A12 + S4's A20 / A21; the override kit): the Confirm's checks, asked in ONE 409 before anything is written.
-import { overrideIssues, overrideOutcome, OVERRIDE_REASON, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { joinedCheck, overrideIssues, overrideOutcome, OVERRIDE_REASON, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { addressesUnread, addressInFull, type AddressRead, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import { lineShipToOf, type LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from '@nexus/factory-domain/sales/portal-ordering/office'
@@ -1183,7 +1183,7 @@ function oneByCode(checks: readonly CheckResult[]): CheckResult[] {
   const out = new Map<string, CheckResult>()
   for (const check of checks) {
     const seen = out.get(check.code)
-    out.set(check.code, seen ? { code: check.code, words: seen.words.includes(check.words) ? seen.words : `${seen.words} ${check.words}`, overridable: seen.overridable && check.overridable } : check)
+    out.set(check.code, !seen ? check : seen.words.includes(check.words) ? { ...seen, overridable: seen.overridable && check.overridable } : joinedCheck(seen, check))
   }
   return [...out.values()]
 }

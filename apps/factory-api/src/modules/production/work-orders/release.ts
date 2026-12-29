@@ -5,10 +5,10 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { workOrderMachine } from '@nexus/factory-domain/production/work-orders/machine'
 import { WORKORDERS_RELEASE } from '@nexus/factory-domain/production/work-orders/permissions'
-import { releaseRefusal, type MaterialLine, type ReleaseCheckCode, type ReleaseChecklist } from '@nexus/factory-domain/production/work-orders/release'
+import { draftVersionIt, releaseRefusal, type MaterialLine, type ReleaseCheckCode, type ReleaseChecklist } from '@nexus/factory-domain/production/work-orders/release'
 import { beforeRelease, blockingCodes } from '@nexus/factory-domain/production/work-orders/bulk'
 // owr-ov-b1 (BLOCKS B11, B13, B14, B16; the override kit): the release's stops a person passes with a reason.
-import { OverrideNeededError, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { inBoth, OverrideNeededError, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_BOM_RELEASE, PRODUCT_RELEASE_OVERRIDE } from '@nexus/factory-domain/product/bom/permissions'
@@ -118,7 +118,7 @@ function releaseStopPasser(tools: CommandTools, companyId: string): (code: strin
 const stopsOf = (error: OverrideNeededError, mayPass: (code: string) => boolean): CheckResult[] =>
   (error.issues ?? []).map((issue) => {
     const code = issue.path.replace(/^(override|check)\//, '')
-    return { code, words: issue.message, overridable: issue.path.startsWith('override/') && mayPass(code) }
+    return { code, words: issue.message, ...(issue.words ? { said: issue.words } : {}), overridable: issue.path.startsWith('override/') && mayPass(code) }
   })
 
 /**
@@ -128,8 +128,8 @@ const stopsOf = (error: OverrideNeededError, mayPass: (code: string) => boolean)
  * (releaseStopPasser: product.release.override; a change order's, owr-s4-eb E10, product.changes.override). When they ask for it, the refusal names REVISION_DRAFT and theirs, so the window asks for every code at
  * once (and a stop this person may not pass is `check/<CODE>`: refused, never offered).
  */
-async function releaseDraftRevisionInCommand(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string; readonly words: string; readonly others: readonly CheckResult[] }, override: OverrideInput): Promise<void> {
-  const revisionCheck = { code: 'REVISION_DRAFT', words: target.words, overridable: true }
+async function releaseDraftRevisionInCommand(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string; readonly words: string; readonly it: string; readonly others: readonly CheckResult[] }, override: OverrideInput): Promise<void> {
+  const revisionCheck = { code: 'REVISION_DRAFT', ...inBoth(target.words, target.it), overridable: true }
   await passChecks(tools, [revisionCheck], override)
   const mayPass = releaseStopPasser(tools, target.companyId)
   const codes = override.codes.filter(mayPass)
@@ -284,7 +284,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     if (draft && facts.revision && namedIn(body.override, 'REVISION_DRAFT')) {
       // The work order's other stops it may pass go with the product's in one refusal, so the window asks for every code at once.
       const others = releaseOverrides(checklist, rights).warnings.filter((check) => check.code !== 'REVISION_DRAFT')
-      await releaseDraftRevisionInCommand(tools, { styleId: current.styleId, revisionId: facts.revision.id, companyId: current.companyId, words: draft, others }, body.override!)
+      await releaseDraftRevisionInCommand(tools, { styleId: current.styleId, revisionId: facts.revision.id, companyId: current.companyId, words: draft, it: draftVersionIt(facts.revision.revision, facts.current?.revision ?? null), others }, body.override!)
       facts = await readReleaseFacts(tx, await readBasics(tx, (await readWorkOrder(tx, current.id))!), now, undefined, 'whenShort')
       checklist = checklistOf(facts, override)
     }

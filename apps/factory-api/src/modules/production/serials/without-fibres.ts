@@ -1,7 +1,7 @@
 import { NotFoundError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { compositionOf } from '@nexus/factory-domain/compliance/labels/rules'
-import type { CheckResult } from '@nexus/factory-domain/core/overrides'
+import { inBoth, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { command, type CommandCaller } from '../../../core/command'
 import { lackingIn, partsOf } from '../../compliance/labels/preview'
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -21,7 +21,7 @@ import { readHeader } from './store'
  * printed from then on (compliance/labels/preview).
  */
 export const LABEL_WITHOUT_FIBRES = 'LABEL_WITHOUT_FIBRES'
-const STOP: CheckResult = { code: LABEL_WITHOUT_FIBRES, words: 'The label names no fibres for a textile part: say why it prints without them.', overridable: true }
+const STOP: CheckResult = { code: LABEL_WITHOUT_FIBRES, ...inBoth('The label names no fibres for a textile part: say why it prints without them.', 'L’etichetta non dice le fibre di una parte tessile: di’ perché si stampa senza.'), overridable: true }
 
 export async function printWithoutFibres(caller: CommandCaller, workOrderId: string, body: { readonly reason: string }, idempotencyKey?: string): Promise<{ workOrderId: string; labelTemplateId: string }> {
   const context = workerOf(caller)

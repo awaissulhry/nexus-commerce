@@ -1,3 +1,4 @@
+import { certificateReasonIt } from '@nexus/factory-domain/compliance/gates/in-italian'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { mtmCheck, notComparedWords, type MtmCheck, type SizeFacts } from '@nexus/factory-domain/product/mtm-rules/rules'
@@ -55,7 +56,7 @@ export async function checkUnit(db: Reader, question: UnitQuestion): Promise<Uni
   try {
     // The same question and the same answer as the print's: what was taken is compared, what was not is said (compliance/certificates/of-cell).
     const result = await certificateOfCell(db, { styleId: style.id, colourwayId: colourway.id, size: question.baseSize ?? '', madeToMeasure: true, measurementProfileId: profile.id }, today)
-    certificate = { allowed: result.allowed, outcome: result.outcome, reasons: result.reasons.map((reason) => ({ code: reason.code, message: reason.message, ...(reason.point ? { point: reason.point } : {}) })), compared: result.compared }
+    certificate = { allowed: result.allowed, outcome: result.outcome, reasons: result.reasons.map((reason) => ({ code: reason.code, message: reason.message, it: reason.it ?? certificateReasonIt(reason.code) ?? undefined, ...(reason.point ? { point: reason.point } : {}) })), compared: result.compared }
   } catch (error) {
     if (!(error instanceof DomainError)) throw error
   }
@@ -64,7 +65,7 @@ export async function checkUnit(db: Reader, question: UnitQuestion): Promise<Uni
   const check: MtmCheck = template
     ? mtmCheck({ template, measures: measurementsOf(profile.measurements), garmentType: profile.garmentType, style: { code: style.code, mtmAllowed: style.mtmAllowed, measurementTemplateId: style.measurementTemplateId, sizes }, baseSize: question.baseSize, lines: null, certificate })
     : { rulesOn: false, rules: [], baseSize: { size: null, how: null, tie: false, points: [], detail: 'No template.', used: question.baseSize, typed: question.baseSize }, alterations: [], consumption: null, insideCertifiedRange: null, blocks: [], warnings: [], verdict: 'OK', notes: [] }
-  const blocks = check.blocks.filter((finding) => finding.kind === 'RULE' || finding.kind === 'ALTERATION' || finding.kind === 'CERTIFICATE').map((finding) => finding.message)
+  const stops = check.blocks.filter((finding) => finding.kind === 'RULE' || finding.kind === 'ALTERATION' || finding.kind === 'CERTIFICATE')
   const findings = unitFindings({
     kind: question.kind,
     seq: question.seq,
@@ -72,7 +73,8 @@ export async function checkUnit(db: Reader, question: UnitQuestion): Promise<Uni
     style: { code: style.code, mtmAllowed: style.mtmAllowed },
     template: template ? { code: template.code, rulesOn: template.rulesOn } : null,
     profile: { riderName: profile.riderName, garmentType: profile.garmentType, revision: profile.revision, latestRevision: latest?.revision ?? profile.revision, reviewStatus: profile.reviewStatus as ReviewStatus, takenOn: businessDate(profile.takenAt, zone) },
-    blocks,
+    blocks: stops.map((finding) => finding.message),
+    blocksIt: stops.map((finding) => finding.it ?? finding.message),
     notCompared: notComparedWords(certificate?.compared),
     today,
   })

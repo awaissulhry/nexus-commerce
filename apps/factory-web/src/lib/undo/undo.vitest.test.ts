@@ -94,6 +94,8 @@ describe('doneWithUndo', () => {
     renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: {}, children: createElement(ToastPlace, { hrefOf, children: createElement(Page) }) }))
     return made!
   }
+  /** An Undo of one act says nothing on its way. */
+  const quiet = () => undefined
   const barOf = (at = 0): UndoBarProps => (caught.toasts[at]!.message as ReactElement<UndoBarProps>).props
   const html = (message: unknown): string => renderToStaticMarkup(createElement('span', null, message as ReactNode))
   const ask = (over: Partial<UndoAsk> = {}): UndoAsk => ({ message: 'SO-0108 is confirmed.', undo: async () => undefined, ...over })
@@ -123,10 +125,10 @@ describe('doneWithUndo', () => {
         onAnswer: () => void read++,
       }),
     )
-    expect(await barOf().onUndo(() => undefined)).toBe('lost')
+    expect(await barOf().onUndo(quiet)).toBe('lost')
     expect(caught.toasts).toHaveLength(1)
     expect(read).toBe(0)
-    expect(await barOf().onUndo(() => undefined)).toBe('end')
+    expect(await barOf().onUndo(quiet)).toBe('end')
     expect(new Set(keys).size).toBe(1)
     expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/)
     expect(caught.toasts[1]!.tone).toBe('success')
@@ -140,15 +142,15 @@ describe('doneWithUndo', () => {
     const { doneWithUndo } = tools()
     doneWithUndo(ask({ undo }))
     doneWithUndo(ask({ undo }))
-    await barOf(0).onUndo(() => undefined)
-    await barOf(1).onUndo(() => undefined)
+    await barOf(0).onUndo(quiet)
+    await barOf(1).onUndo(quiet)
     expect(new Set(keys).size).toBe(2)
   })
 
   it('the server\'s no: what stands on it, with its link to the record; the bar goes and the page reads again', async () => {
     let read = 0
     tools().doneWithUndo(ask({ undo: async () => Promise.reject(refused(standsIssues([SHIPMENT]))), onAnswer: () => void read++ }))
-    expect(await barOf().onUndo(() => undefined)).toBe('end')
+    expect(await barOf().onUndo(quiet)).toBe('end')
     expect(caught.toasts[1]!.tone).toBe('danger')
     const said = html(caught.toasts[1]!.message)
     expect(said).toMatch(/<a [^>]*href="\/w\/SEED\/Shipment\/shp-1"[^>]*>SH-12<\/a> left on 22 Dec: undo that first\./)
@@ -157,9 +159,9 @@ describe('doneWithUndo', () => {
 
   it('an act that says it itself: nothing more is said; one that asks first keeps its button', async () => {
     tools().doneWithUndo(ask({ undo: async () => 'said' }))
-    expect(await barOf().onUndo(() => undefined)).toBe('end')
+    expect(await barOf().onUndo(quiet)).toBe('end')
     tools().doneWithUndo(ask({ undo: async () => 'kept' }))
-    expect(await barOf(1).onUndo(() => undefined)).toBe('kept')
+    expect(await barOf(1).onUndo(quiet)).toBe('kept')
     expect(caught.toasts).toHaveLength(2)
   })
 

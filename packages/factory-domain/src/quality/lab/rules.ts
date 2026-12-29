@@ -1,6 +1,6 @@
 import type { LeatherFact } from '../../product/materials/rules'
 import type { Issue } from '../../core/errors'
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { LEGAL_CR_VI_LIMIT } from '../../inventory/receipts/rules'
 import { Dec, parseDecimal, type Decimal, type DecimalInput } from '../../tax/decimal'
@@ -357,6 +357,8 @@ export interface Check {
   readonly state: CheckState
   /** What is true now, in words. */
   readonly words: string
+  /** The same in Italian, of a check somebody may pass. */
+  readonly wordsIt?: string | undefined
   /** How to clear it (OPEN only): what to do, and where. */
   readonly fix: string | null
   /**
@@ -420,7 +422,7 @@ function incomingCheck(incoming: IncomingReleaseFacts | null, mode: ChecklistMod
   if (incoming === null) return notNeeded('INCOMING', 'No incoming inspection is recorded for this lot.')
   const n = incoming.number
   // owr-ov-f2 (BLOCKS F25): passed with a reason ("release under concession"); the inspection stays open.
-  if (incoming.status === 'OPEN') return { ...open('INCOMING', `Incoming inspection ${n} is still open: the lot waits for its decision.`, 'Finish and sign the incoming inspection first (Quality › Inspections).'), overridable: true }
+  if (incoming.status === 'OPEN') return { ...open('INCOMING', `Incoming inspection ${n} is still open: the lot waits for its decision.`, 'Finish and sign the incoming inspection first (Quality › Inspections).'), wordsIt: `L’ispezione in ingresso ${n} è ancora aperta: il lotto aspetta la sua decisione.`, overridable: true }
   switch (incoming.step) {
     case 'REJECT':
       return open('INCOMING', `Incoming inspection ${n} rejected the whole lot: it is never released.`, mode === 'RELEASE' ? 'Reject the lot: it goes back to the supplier.' : 'Reject the lot.')
@@ -599,7 +601,14 @@ export function releaseOverrides(list: Checklist): { readonly hard: Check[]; rea
   const hard = list.open.filter((check) => !check.overridable)
   const warnings: CheckResult[] = list.open
     .filter((check) => check.overridable && check.code === 'INCOMING')
-    .map((check) => ({ code: LOT_INCOMING_OPEN, words: `${check.words} Released under concession, it is usable at once; the inspection stays open and its finding stays on the lot.`, overridable: true }))
+    .map((check) => ({
+      code: LOT_INCOMING_OPEN,
+      ...inBoth(
+        `${check.words} Released under concession, it is usable at once; the inspection stays open and its finding stays on the lot.`,
+        `${check.wordsIt ?? check.words} Rilasciato in concessione, si può usare subito; l’ispezione resta aperta e ciò che ha trovato resta sul lotto.`,
+      ),
+      overridable: true,
+    }))
   return { hard, warnings }
 }
 

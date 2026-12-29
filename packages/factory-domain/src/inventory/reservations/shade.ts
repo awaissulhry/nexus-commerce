@@ -61,7 +61,13 @@ export function shadeLotWords(facts: Pick<ShadeFacts, 'lotCode' | 'shadeLabel'>,
 export const SHADE_REFUSALS = ['SHADE_LOT', 'OUT_OF_SHADE'] as const
 export type ShadeRefusalCode = (typeof SHADE_REFUSALS)[number]
 
+/** "work order WO-1", "order SO-1 line 10" in Italian. */
+export const demandIt = (demand: string): string =>
+  demand.replace(/^work order /, 'l’ordine di lavoro ').replace(/^order (\S+) line /, 'l’ordine $1, riga ').replace(/^another work order$/, 'un altro ordine di lavoro').replace(/^a sales order line$/, 'la riga di un ordine')
+
 export interface ShadeRefusal {
+  /** The same in Italian. */
+  readonly it: string
   readonly code: ShadeRefusalCode
   readonly message: string
 }
@@ -85,13 +91,14 @@ export function shadeLotsOf<Facts extends ShadeFacts>(hides: readonly Facts[]): 
 export function shadeRefusal(rule: ShadeRule, demand: string, held: readonly ShadeFacts[], hide: ShadeFacts): ShadeRefusal | null {
   if (!asksOneShadePerOrder(rule)) return null
   if (hide.outOfShade) {
-    return { code: 'OUT_OF_SHADE', message: `Hide ${hide.hideCode} is out of shade (${shadeLotWords(hide)}): it goes in no order that asks one shade lot, as ${demand} does.` }
+    return { code: 'OUT_OF_SHADE', message: `Hide ${hide.hideCode} is out of shade (${shadeLotWords(hide)}): it goes in no order that asks one shade lot, as ${demand} does.`, it: `La pelle ${hide.hideCode} è fuori tonalità (${shadeLotWords(hide, 'it')}): non va in un ordine che chiede una sola tonalità, come ${demandIt(demand)}.` }
   }
   const lots = shadeLotsOf(held.filter((other) => other.hideId !== hide.hideId))
   if (lots.length === 0 || lots.some((lot) => lot.key === shadeLotKey(hide))) return null
   const theirs = lots.map((lot) => shadeLotWords(lot.first)).join('; ')
   return {
     code: 'SHADE_LOT',
+    it: `Si taglia da ${lots.map((lot) => shadeLotWords(lot.first, 'it')).join('; ')} per ${demandIt(demand)}; la pelle ${hide.hideCode} è ${shadeLotWords(hide, 'it')}. Una sola tonalità per ordine: prendi una pelle della stessa tonalità, oppure chi può passare questa regola la lascia andare con un motivo.`,
     message: `${demand.charAt(0).toUpperCase()}${demand.slice(1)} is cut from ${theirs}; hide ${hide.hideCode} is ${shadeLotWords(hide)}. One shade lot per order: take a hide of the same shade lot, or a person allowed to override the shade rule lets it through with the reason.`,
   }
 }

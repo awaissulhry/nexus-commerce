@@ -2,10 +2,10 @@ import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/e
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_MANAGE } from '@nexus/factory-domain/production/work-orders/permissions'
-import { SPLIT_RELEASED, splitOpenWords, splitParty, splitPlan, splitProblems, splitRefusal, type SplitAsk, type SplitCell, type SplitPlan } from '@nexus/factory-domain/production/work-orders/split'
+import { SPLIT_RELEASED, splitOpenWords, splitOpenWordsIt, splitParty, splitPlan, splitProblems, splitRefusal, type SplitAsk, type SplitCell, type SplitPlan } from '@nexus/factory-domain/production/work-orders/split'
 // owr-ov-b4 (BLOCKS B35; the override kit): a RELEASED or IN_PROGRESS work order split with a reason, its cells lowered as "Lower to the order" does.
 import type { Issue } from '@nexus/factory-domain/core/errors'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { inBoth, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { lowerToOrderInCommand, type LowerDone } from './lower'
 import { cutCellsOf } from './moves'
@@ -179,7 +179,7 @@ export async function splitWorkOrderInCommand(tools: CommandTools, context: Retu
   if (again) throw new InvalidStateError(again)
   // owr-ov-b4 (BLOCKS B35; the override kit): a RELEASED or IN_PROGRESS one asks why (409 `override/SPLIT_RELEASED`).
   const openWords = splitOpenWords(parent)
-  if (openWords) await passChecks(tools, [{ code: SPLIT_RELEASED, words: openWords, overridable: true }], body.override)
+  if (openWords) await passChecks(tools, [{ code: SPLIT_RELEASED, ...inBoth(openWords, splitOpenWordsIt(parent)), overridable: true }], body.override)
   const style = await tx.style.findUniqueOrThrow({ where: { id: parent.styleId }, select: STYLE_COLUMNS })
   const cells = await readCells(tx, parent.id, style.sizes)
   // B-PR-01: the new work order's customer (its parent's, or the one customer a mixed draft gives away).

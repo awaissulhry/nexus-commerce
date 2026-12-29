@@ -50,7 +50,7 @@ describe('the sampling plan', () => {
     expect(planProblems({ ...plan, lotSize: 11 }, { pieces: 12 })).toEqual([])
     expect(lotFinishedCheck(11, 10)).toEqual({
       code: LOT_OVER_FINISHED,
-      words: 'The lot of 11 is more than the 10 garment(s) scanned as finished: 1 made but not scanned as finished.',
+      words: 'The lot of 11 is more than the 10 garment(s) scanned as finished: 1 made but not scanned as finished.', said: { en: 'The lot of 11 is more than the 10 garment(s) scanned as finished: 1 made but not scanned as finished.', it: 'Il lotto di 11 è più dei 10 capi letti come finiti: 1 sono fatti ma non letti come finiti.' },
       overridable: true,
     })
     expect(lotFinishedCheck(10, 10)).toBeNull()
@@ -152,7 +152,7 @@ describe('the computed result and the override (QHS-013)', () => {
     expect(decisionProblems('PASS', soft, 'The customer takes them with new zips sent apart.')[0]!.message).toMatch(/^A PASS over this FAIL is never signed/)
     expect(decisionProblems('PASS', soft, 'The customer takes them with new zips sent apart.', { softChecks: true })).toEqual([])
     expect(decisionProblems('PASS', soft, '', { softChecks: true })[0]!.path).toBe('overrideReason')
-    expect(checklistOverride('PASS', soft)).toEqual({ code: CHECKLIST_NOT_OK, words: 'Checks not ok: Zips, Hangtags. A PASS over them is signed with your written reason.', overridable: true })
+    expect(checklistOverride('PASS', soft)).toEqual({ code: CHECKLIST_NOT_OK, words: 'Checks not ok: Zips, Hangtags. A PASS over them is signed with your written reason.', said: { en: 'Checks not ok: Zips, Hangtags. A PASS over them is signed with your written reason.', it: 'Controlli non a posto: cerniere, cartellini. Per dare «buono» lo stesso firmi con il tuo motivo scritto.' }, overridable: true })
     expect(checklistOverride('FAIL', soft)).toBeNull()
     // A failed check of the law, the armour or the user information stays hard, even beside soft ones.
     for (const code of ['CE_MARK', 'EN17092_CLASS_LABEL', 'FIBRE_COMPOSITION', 'ANIMAL_ORIGIN_PHRASE', 'REFLECTIVES', 'ARMOUR_FITTED', 'USER_INFORMATION']) {

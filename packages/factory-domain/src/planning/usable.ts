@@ -57,6 +57,14 @@ export function usabilityOf(lot: LotQuality | null | undefined): Usability {
 }
 
 /** The reason in plain words, for the Why drawer and the notices. */
+export const NOT_COUNTED_WORDS_IT: Readonly<Record<NotCountedReason, string>> = Object.freeze({
+  CR_VI_PENDING: 'non c’è ancora l’esito della prova del cromo VI',
+  CR_VI_FAILED: 'non ha superato la prova del cromo VI',
+  QUALITY_HOLD: 'fermo per la Qualità',
+  BLOCKED: 'bloccato dopo il rilascio',
+  REJECTED: 'respinto',
+  OTHER_COLOUR: 'di un colore diverso da quello che serve agli ordini',
+})
 export const NOT_COUNTED_WORDS: Readonly<Record<NotCountedReason, string>> = Object.freeze({
   CR_VI_PENDING: 'no chromium VI test result yet',
   CR_VI_FAILED: 'failed the chromium VI test',

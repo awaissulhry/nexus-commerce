@@ -100,7 +100,7 @@ function warningsOf(error: unknown): readonly Issue[] {
   const issues = error.issues ?? []
   if (onlyOverridable(issues)) return issues
   const skill = issues.find((issue) => issue.path === `refusal/${SKILL_WARN}`)
-  if (skill) return [{ path: `${OVERRIDE_ISSUE}${SKILL_WARN}`, message: skill.message }]
+  if (skill) return [{ path: `${OVERRIDE_ISSUE}${SKILL_WARN}`, message: skill.message, ...(skill.words ? { words: skill.words } : {}) }]
   throw error
 }
 
@@ -159,7 +159,7 @@ export async function giveBaskets(caller: CommandCaller, body: ShareOutBody, ide
 class ShareWarnedError extends OverrideNeededError {
   override readonly issues: readonly Issue[]
   constructor(issues: readonly Issue[]) {
-    super(issues.map((issue) => ({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.message, overridable: true })))
+    super(issues.map((issue) => ({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.message, ...(issue.words ? { said: issue.words } : {}), overridable: true })))
     this.issues = issues.filter((issue, index) => issues.findIndex((one) => one.path === issue.path && one.message === issue.message && one.label === issue.label) === index)
   }
 }

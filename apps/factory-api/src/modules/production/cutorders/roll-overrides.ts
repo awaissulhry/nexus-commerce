@@ -1,4 +1,4 @@
-import { OverrideNeededError, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { inBoth, OverrideNeededError, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { ALLOCATION_PASSABLE, layMixRefusal, rollCheck, type AllocationRefusal, type AllocationRefusalCode } from '@nexus/factory-domain/production/cutorders/allocation'
 import type { FastifyRequest } from 'fastify'
 import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -37,7 +37,7 @@ export function checkRoll(
     if (!check.refusal) return check
     const kind = ALLOCATION_PASSABLE[check.refusal.code]
     if (!kind || skip.includes(check.refusal.code)) return refuse(check.refusal)
-    const stop = { code: check.refusal.code, words: check.refusal.message, overridable: kind === 'QUALITY' ? may.quality : may.cut }
+    const stop: CheckResult = { code: check.refusal.code, ...inBoth(check.refusal.message, check.refusal.it ?? check.refusal.message), overridable: kind === 'QUALITY' ? may.quality : may.cut }
     // Not this person's to pass: it answers at once (`check/<CODE>`), before any later stop.
     if (!stop.overridable) throw new OverrideNeededError([stop])
     skip.push(check.refusal.code)
@@ -52,9 +52,9 @@ export function checkMix(rolls: Parameters<typeof layMixRefusal>[0], may: RollMa
     const mix = layMixRefusal(rolls, skip)
     if (!mix) return
     if (ALLOCATION_PASSABLE[mix.code] !== 'CUT' || skip.includes(mix.code)) refuse(mix)
-    if (!may.cut) throw new OverrideNeededError([{ code: mix.code, words: mix.message, overridable: false }])
+    if (!may.cut) throw new OverrideNeededError([{ code: mix.code, ...inBoth(mix.message, mix.it ?? mix.message), overridable: false }])
     skip.push(mix.code)
-    passing.push({ code: mix.code, words: mix.message, overridable: true })
+    passing.push({ code: mix.code, ...inBoth(mix.message, mix.it ?? mix.message), overridable: true })
   }
 }
 

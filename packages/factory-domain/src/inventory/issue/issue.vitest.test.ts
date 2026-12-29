@@ -123,7 +123,7 @@ describe('issue: the stops a person may pass with a reason', () => {
     // Without the right: refused as before.
     expect(issueDecision({ ...base, lot: lot('QUARANTINE', 'NOT_REQUIRED', false), passable: { ...all, lotConcession: false } })).toMatchObject({ ok: false, refusal: { code: 'QUALITY_HOLD' } })
     const passed = issueDecision({ ...base, passable: all, lot: lot('QUARANTINE', 'NOT_REQUIRED', false) })
-    expect(passed.ok && passed.warnings[0]).toEqual({ code: 'LOT_QUARANTINE', words: 'Lot L-1: on quality hold. Only released stock is issued.', overridable: true })
+    expect(passed.ok && passed.warnings[0]).toEqual({ code: 'LOT_QUARANTINE', words: 'Lot L-1: on quality hold. Only released stock is issued.', said: { en: 'Lot L-1: on quality hold. Only released stock is issued.', it: 'Lotto L-1: fermo per la Qualità. Si preleva solo merce rilasciata.' }, overridable: true })
   })
 
   it('F26: a late issue to a COMPLETED work order, never CLOSED, CANCELLED or DRAFT; F23: one a quality hold put on hold', () => {
@@ -290,7 +290,7 @@ describe('owr-ov-ffloor (BLOCKS F28): an over-issue on the floor is a warning it
     expect(issueDecision(lot)).toMatchObject({ ok: false, refusal: { code: 'OVER_ISSUE' } })
     const passed = issueDecision({ ...lot, passable: { overIssue: true } })
     expect(passed).toMatchObject({ ok: true, baseQuantity: '5.0000', overIssue: true })
-    expect(passed.ok && passed.warnings).toEqual([{ code: 'OVER_ISSUE', words: 'Work order WO-00001 still needs 2.0000 ft² of LEATHER BLK; the issue is 5.0000. More is an over-issue, issued with a reason.', overridable: true }])
+    expect(passed.ok && passed.warnings).toEqual([{ code: 'OVER_ISSUE', words: 'Work order WO-00001 still needs 2.0000 ft² of LEATHER BLK; the issue is 5.0000. More is an over-issue, issued with a reason.', said: { en: 'Work order WO-00001 still needs 2.0000 ft² of LEATHER BLK; the issue is 5.0000. More is an over-issue, issued with a reason.', it: 'L’ordine di lavoro WO-00001 ha ancora bisogno di 2.0000 ft² di LEATHER BLK; ne prelevi 5.0000. Di più è un prelievo in eccesso, con un motivo.' }, overridable: true }])
   })
   it('a hide when nothing is left to issue: the same warning; nothing asked of a covered line stays a refusal', () => {
     expect(issueDecision({ ...base, line: { planned: '110', issued: '110' }, passable: { overIssue: true } })).toMatchObject({ ok: true, overIssue: true, warnings: [{ code: 'OVER_ISSUE' }] })

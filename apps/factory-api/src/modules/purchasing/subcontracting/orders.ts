@@ -30,7 +30,7 @@ import {
   type SubcontractOrderStatus,
 } from '@nexus/factory-domain/purchasing/subcontracting/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { inBoth, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -1151,7 +1151,8 @@ export async function closeOrder(caller: CommandCaller, orderId: string, input: 
       const open = await unbookedOf(tools.tx, order)
       if (open.length > 0) {
         const words = `Nobody booked what the workshop used of ${open.slice(0, 3).map((line) => `${withUnit(line.quantity, line.uom, 'en')} of ${line.name}`).join(', ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}: book it under Material balance, or close anyway with a reason.`
-        await passChecks(tools, [{ code: 'USE_NOT_BOOKED', words, overridable: true }], input.override)
+        const it = `Nessuno ha registrato ciò che il laboratorio ha usato di ${open.slice(0, 3).map((line) => `${withUnit(line.quantity, line.uom, 'it')} di ${line.name}`).join(', ')}${open.length > 3 ? ` e altri ${open.length - 3}` : ''}: registralo in Saldo materiale, oppure chiudi comunque con un motivo.`
+        await passChecks(tools, [{ code: 'USE_NOT_BOOKED', ...inBoth(words, it), overridable: true }], input.override)
       }
       await tools.tx.subcontractOrder.update({ where: { id: orderId }, data: { status: 'CLOSED', closedAt: tools.now }, select: { id: true } })
       tools.audit({ recordType: 'SubcontractOrder', recordId: orderId, companyId: order.companyId, siteId: order.siteId, ...(blankToNull(input.note) ? { reason: blankToNull(input.note)! } : {}), before: { status: 'RECEIVED' }, after: { status: 'CLOSED' } })
