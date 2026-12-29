@@ -1,6 +1,7 @@
 import { oneDay } from '../../../core/today'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { ASKED_AGAIN_HEADER } from '../../../core/only-tell-hook'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 import { PPE_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
@@ -259,6 +260,8 @@ describe('a draft and its send (SAL-074)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     expect(read.request.held).toEqual({ it: '1 problema da risolvere', en: '1 problem to fix' })
     const refused = await call(browsers.buyer, 'POST', `${url}/send`, { version: read.request.version })
     expect(refused.status, JSON.stringify(refused.body)).toBe(409)
+    // Why, at its line and in both languages: the window says it as it is.
+    expect(refused.body.error.issues).toEqual([{ path: `lines/${read.request.lines[0].id}`, message: 'Price now 420.00 (was 400.00).', words: { en: 'Price now 420.00 (was 400.00).', it: expect.stringContaining('420') } }])
     const taken = await ok(browsers.buyer, 'POST', `${url}/prices`, { version: read.request.version })
     expect(taken.request.problems).toEqual([])
     requestA = taken.request
@@ -266,7 +269,17 @@ describe('a draft and its send (SAL-074)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
 
   it('sends it as a numbered request in the office scope, then freezes it; it waits in Home › Approvals', async () => {
     const url = `/portal/order-requests/${requestA.id}`
-    const sent = await ok(browsers.buyer, 'POST', `${url}/send`, { version: requestA.version })
+    const press = newId()
+    const pressed = (more: Record<string, string> = {}) => browsers.buyer.send('POST', `${url}/send`, { version: requestA.version }, { headers: { 'idempotency-key': press, ...more } })
+    // Asked before it was sent: nothing is known, and nothing is done.
+    expect((await pressed({ [ASKED_AGAIN_HEADER]: '1' })).status).toBe(425)
+    const first = await pressed()
+    expect(first.status, JSON.stringify(first.body)).toBe(200)
+    const sent = first.body as Json
+    // The answer was lost: the program asks, or the person presses again. The first answer comes, never "no longer a draft"; it was sent once.
+    for (const more of [{ [ASKED_AGAIN_HEADER]: '1' }, {}] as Record<string, string>[]) expect(await pressed(more)).toMatchObject({ status: 200, body: { request: { id: requestA.id, status: 'SENT', version: sent.request.version }, sent: sent.sent } })
+    // The same id for another press is another person's, or another version: no way round the checks.
+    expect((await browsers.buyer.send('POST', `${url}/send`, { version: requestA.version + 5 }, { headers: { 'idempotency-key': press } })).status).toBe(409)
     // owr-s2-9c (the portal series wall; pins moved from `number` ^RQ-\d{4}$ and "our request RQ-…"): the portal reads NO office series —
     // the request's `number` is null (D7: "Your order" until Confirm), the send's '' and its words name the customer's PO only; the row
     // holds the RQ- number for the office.

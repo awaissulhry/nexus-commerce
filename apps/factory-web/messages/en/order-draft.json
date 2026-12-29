@@ -469,6 +469,12 @@
     "readyToSend": "Ready to send. You can take it back until the factory confirms."
   },
   "review": {
+    "openDraft": "Open the order",
+    "othersGo": "The orders that nothing stops do go.",
+    "stops_one": "One thing stops the send",
+    "stops_other": "{count} things stop the send",
+    "noAnswer": "No answer came: we do not know whether it went. Press again, it never goes twice.",
+    "changed": "Something changed meanwhile: it was read again. Look at it, then send.",
     "title": "Review and send to the factory",
     "titleMany": "Review and send {n} orders to the factory",
     "reading": "Reading what you send…",

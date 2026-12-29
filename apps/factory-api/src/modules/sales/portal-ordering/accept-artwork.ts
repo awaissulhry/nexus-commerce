@@ -139,11 +139,12 @@ export async function carryArtwork(files: () => FilesRuntime, caller: CommandCal
       : logo.recordType === 'PortalOrderRequest'
         ? [own]
         : (intoOf.get(logo.recordId) ?? []).map((line) => ({ recordType: lineType, recordId: line.lineId }))
-  const already = new Set(
-    (await caller.withClient((client) => client.storedFile.findMany({ where: { sourceFileId: { in: logos.map((logo) => logo.id) }, status: { not: 'DELETED' } }, select: { sourceFileId: true, recordType: true, recordId: true } }))).map(
-      (row) => `${row.sourceFileId}|${row.recordType}|${row.recordId}`,
-    ),
-  )
+  /** What was carried before: a logo, and where to. */
+  const carriedBefore = async (client: Pick<CommandTools['tx'], 'storedFile'>): Promise<ReadonlySet<string>> => {
+    const rows = await client.storedFile.findMany({ where: { sourceFileId: { in: logos.map((logo) => logo.id) }, status: { not: 'DELETED' } }, select: { sourceFileId: true, recordType: true, recordId: true } })
+    return new Set(rows.map((row) => `${row.sourceFileId}|${row.recordType}|${row.recordId}`))
+  }
+  const already = await caller.withClient(carriedBefore)
   const prepared: { readonly logo: (typeof logos)[number]; readonly file: PreparedGeneratedFile & { readonly sourceFileId: string } }[] = []
   for (const logo of logos) {
     if (logo.status !== 'AVAILABLE') {
@@ -166,7 +167,11 @@ export async function carryArtwork(files: () => FilesRuntime, caller: CommandCal
   if (prepared.length === 0) return out
   const { result } = await command(caller, { name: 'portalOrdering.carryArtwork', input: { requestId: request.id, files: prepared.map((entry) => `${entry.logo.id}>${entry.file.recordType}:${entry.file.recordId}`) } }, async (tools) => {
     const carried: CarriedArtwork['carried'][number][] = []
+    // The same Confirm pressed again while the first one still copied: one after the other here, and what the first one carried is not carried twice.
+    await tools.tx.$queryRaw`SELECT "id" FROM "PortalOrderRequest" WHERE "id" = ${request.id}::uuid FOR UPDATE`
+    const there = await carriedBefore(tools.tx)
     for (const entry of prepared) {
+      if (there.has(`${entry.logo.id}|${entry.file.recordType}|${entry.file.recordId}`)) continue
       const copy = await recordGeneratedFile(tools, entry.file, { category: entry.logo.category === 'MEASUREMENTS' ? 'MEASUREMENTS' : 'ARTWORK', details: { carriedFrom: 'PortalOrderRequest', requestId: request.id, requestNumber: request.number, sourceFileId: entry.logo.id } })
       carried.push({ sourceFileId: entry.logo.id, fileId: copy.id, name: entry.logo.originalName, recordType: entry.file.recordType, recordId: entry.file.recordId })
     }
