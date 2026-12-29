@@ -93,6 +93,8 @@ const THREADS_STAGES: readonly (readonly [string, string, () => Promise<ThreadsS
   ['phone-frame', 'the portal on a phone', () => import('./golden-flow/phone-frame') as Promise<ThreadsStage>],
   // The head of the floor with the red Help, measured: no jump moves it off the screen.
   ['floor-head', 'the floor on a phone', () => import('./golden-flow/floor-head') as Promise<ThreadsStage>],
+  // Somebody is hurt and who said "I am coming" does not arrive: the last of the floor, for a call stands on every page of it.
+  ['floor-hurt', 'nobody arrives', () => import('./golden-flow/floor-hurt') as Promise<ThreadsStage>],
 ]
 for (const [name, slice, load] of THREADS_STAGES) {
   test(name, async () => {
