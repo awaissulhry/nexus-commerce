@@ -12,7 +12,7 @@
 }
 
 /* ── the emergency first: 112, the first aiders, the call for help ───────────────────────────────────────────────────── */
-.fw-in-emergency {
+.fw-floor-notice.fw-in-emergency {
   align-items: flex-start;
   /* Brought into view after a press: its beginning stands under the frame's bar. */
   scroll-margin-block-start: 5rem;

@@ -436,6 +436,8 @@
       "removedSome": "{who} removed a file after the print.",
       "putBack": "{who} put {file} back after the print.",
       "putBackSome": "{who} put a file back after the print.",
+      "added": "{who} added {file} after the print.",
+      "addedSome": "{who} added a file after the print.",
       "changed": "{who} changed {file} after the print.",
       "changedSome": "{who} changed a file after the print.",
       "check": "Check the papers.",

@@ -68,7 +68,7 @@ export default defineRoutes('approvals-out', manifest, async (app) => {
 
   app.post('/link/approval/refuse', { schema: linkRefuseContract }, async (request) => answerByLink(app, request, { ...request.body, decision: 'REFUSED' }, request.query.language))
 
-  app.get('/portal/approvals', { schema: portalListContract }, async (request) => portalApprovals(app, request, request.query.state))
+  app.get('/portal/approvals', { schema: portalListContract }, async (request) => portalApprovals(app, request, request.query))
 
   app.post('/portal/approvals/hold', { schema: holdContract }, async (request) => holdAnswers(app, request, request.body.answers, idempotencyKeyFrom(request)))
 

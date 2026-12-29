@@ -496,6 +496,37 @@ describe('nr-file-acts (A2): a portal file act is one command', { timeout: SLOW_
     expect(await quietLines('quiet.fileRemoved', fileId)).toBe(1)
   })
 
+  it('a NEW design on a line after the print: the office and the floor hear of it as of a replaced one, once, and Seen ends it; a plain file of the line says nothing', async () => {
+    await printAlphaOrder()
+    const add = async (name: string, mockup: boolean): Promise<{ fileId: string; key: string }> => {
+      const bytes = pdf(name)
+      const announced = await post('alpha', portalFiles(w.a.salesOrderId), { originalName: name, contentType: 'application/pdf', sizeBytes: bytes.length, sha256: sha(bytes), group: 'LINES', lineId: w.a.salesOrderLineId, ...(mockup ? { mockup: true } : {}) })
+      expect(announced.status, JSON.stringify(announced.body)).toBe(201)
+      const put = await h.app.inject({ method: 'PUT', url: announced.body.upload.url, headers: announced.body.upload.headers, payload: bytes })
+      expect(put.statusCode, put.body).toBeLessThan(300)
+      const fileId = announced.body.file.id as string
+      const key = `line-design-${newId()}`
+      const done = await send(`${portalFiles(w.a.salesOrderId)}/${fileId}/complete`, key)
+      expect(done.status, JSON.stringify(done.body)).toBe(200)
+      return { fileId, key }
+    }
+    const changes = (fileId: string) => admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'sales_order.customer_file_changed' AND payload->>'fileId' = $2`, [T, fileId])
+    const noticeOf = async () => (await office('GET', `/sales/orders/${w.a.salesOrderId}`)).body.order.customerFileChangedAfterPrint
+    const plain = await add('T-S3F-A care note.pdf', false)
+    expect(await changes(plain.fileId)).toEqual([])
+    expect((await noticeOf())?.fileId).not.toBe(plain.fileId)
+    h.clock.advance(1_000)
+    const design = await add('T-S3F-A new design.pdf', true)
+    expect((await changes(design.fileId)).map((row) => row.payload)).toEqual([expect.objectContaining({ orderId: w.a.salesOrderId, act: 'ADDED', lineId: w.a.salesOrderLineId, partyId: ids.a })])
+    expect(await noticeOf()).toMatchObject({ fileId: design.fileId, act: 'ADDED', fileName: 'T-S3F-A new design.pdf' })
+    // The same confirm again says nothing twice.
+    expect((await send(`${portalFiles(w.a.salesOrderId)}/${design.fileId}/complete`, design.key)).status).toBe(200)
+    expect(await changes(design.fileId)).toHaveLength(1)
+    h.clock.advance(1_000)
+    expect((await office('POST', `/sales/orders/${w.a.salesOrderId}/file-change-seen`, {})).status).toBe(200)
+    expect(await noticeOf()).toBeNull()
+  })
+
   it('rename and a new version: the person’s row and the quiet line (after the print the change too) are written in the files module’s own command', async () => {
     await printAlphaOrder()
     const me = await alphaPerson()

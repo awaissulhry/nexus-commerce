@@ -62,7 +62,7 @@ describe('what the checker of the server writes', () => {
       expect([own.message, checked.message]).toEqual([own.issues[0]!.message, own.issues[0]!.message])
       return own.message
     }
-    for (const path of ['body/freightAmount', 'body/lines/0/amount', 'body.amount', 'body/transportPrice']) {
+    for (const path of ['body/freightAmount', 'body/lines/0/amount', 'body.amount', 'body/transportPrice', 'body/unitCost', 'body/unpaidFee', 'body/freightCharge', 'body/freeFrom']) {
       expect(answer(path, z.number().max(2_147_483_647), 3_000_000_000)).toBe('This amount is too big.')
       expect(answer(path, z.number().max(100_000), 100_001)).toBe('This amount is too big.')
       expect(answer(path, z.number().min(1), 0)).toBe('Type an amount above 0.')

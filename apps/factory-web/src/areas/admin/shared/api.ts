@@ -326,6 +326,8 @@ export const deviceSchema = z.object({
   // B-W2b-52 / -67: what it is for, the line it shows, the person a phone is for (an id: the name only inside its record),
   // and the kiosk check as the tablet last reported it (never "locked").
   mode: z.enum(DEVICE_MODES).optional(),
+  /** The office said that it stands at the warehouse, so it needs no station. */
+  atWarehouse: z.boolean().optional(),
   lineId: z.string().nullable().optional(),
   personalWorkerId: z.string().nullable().optional(),
   kiosk: z.object({ checkedAt: z.string(), fullScreen: z.boolean().nullable(), installed: z.boolean().nullable(), homeTest: z.enum(KIOSK_HOME_TESTS), looksLocked: z.boolean() }).nullable().optional(),
@@ -341,11 +343,11 @@ const deviceWithCode = z.object({ device: deviceSchema, enrolment: enrolmentSche
 export const listDevices = (api: ApiClient, siteId?: string) =>
   api.get('/auth/floor/devices', { query: { siteId }, schema: z.object({ devices: z.array(deviceSchema) }) }).then((answer) => answer.devices)
 export { DEVICE_MODES as FLOOR_DEVICE_MODES, type DeviceMode as FloorDeviceMode }
-export const createDevice = (api: ApiClient, body: { siteId: string; stationId?: string; name: string; kind?: DeviceKind; mode?: DeviceMode; lineId?: string; personalWorkerId?: string }, idempotencyKey: string) =>
+export const createDevice = (api: ApiClient, body: { siteId: string; stationId?: string; atWarehouse?: boolean; name: string; kind?: DeviceKind; mode?: DeviceMode; lineId?: string; personalWorkerId?: string }, idempotencyKey: string) =>
   api.post('/auth/floor/devices', { body, schema: deviceWithCode, idempotencyKey })
 export const renewEnrolment = (api: ApiClient, deviceId: string, idempotencyKey: string) =>
   api.post(`/auth/floor/devices/${encodeURIComponent(deviceId)}/enrolment`, { body: {}, schema: deviceWithCode, idempotencyKey })
-export const editDevice = (api: ApiClient, deviceId: string, body: { version: number; name?: string; stationId?: string | null; mode?: DeviceMode; lineId?: string | null; personalWorkerId?: string | null }) =>
+export const editDevice = (api: ApiClient, deviceId: string, body: { version: number; name?: string; stationId?: string | null; atWarehouse?: boolean; mode?: DeviceMode; lineId?: string | null; personalWorkerId?: string | null }) =>
   api.request('PATCH', `/auth/floor/devices/${encodeURIComponent(deviceId)}`, { body, schema: deviceSchema })
 export const revokeDevice = (api: ApiClient, deviceId: string, body: { version?: number; reason?: string }) =>
   api.post(`/auth/floor/devices/${encodeURIComponent(deviceId)}/revoke`, { body, schema: deviceSchema })

@@ -21,7 +21,7 @@
 }
 
 .fw-pra-find {
-  width: 15rem;
+  width: 17rem;
 }
 
 .fw-pra-pad {
@@ -167,7 +167,8 @@
   }
 
   .fw-pra-row {
-    grid-template-columns: 20px repeat(3, minmax(0, auto)) minmax(0, 1fr);
+    /* The last one holds the state: it is never narrower than its words, so it lies on no name. */
+    grid-template-columns: 20px repeat(3, minmax(0, auto)) minmax(min-content, 1fr);
     gap: var(--nds-space-6) var(--nds-space-12);
   }
 
@@ -206,6 +207,7 @@
     height: auto;
     overflow: visible;
     clip-path: none;
+    white-space: normal;
     color: var(--nds-text-muted);
     margin-bottom: var(--nds-space-2);
     font-size: var(--nds-font-size-xs);

@@ -170,6 +170,8 @@ describe('s3-files: a customer file changed after the print', () => {
       'File cambiato dopo la stampa · Brand Alpha · 10:42',
       'Fatto: un file del cliente tolto: controlla le carte.',
     ])
+    // A new design on a line after the print is a change too: the papers do not show it.
+    expect(systemLineOf({ ...line, done: [{ kind: 'CUSTOMER_FILE', act: 'ADDED', seqs: [2] }] }, 'en', ROME)).toContain('Done: a customer file added (line 2): check the papers.')
   })
 
   it('tells the floor "Line n: the design changed. Check before you cut." — no file, no customer', () => {

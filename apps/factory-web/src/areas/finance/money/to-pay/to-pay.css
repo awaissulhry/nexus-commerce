@@ -141,6 +141,12 @@
   gap: var(--nds-space-8);
 }
 
+/* The bank's words are a sentence, and so is the example in the empty field. */
+.fw-mtp-words {
+  width: 18rem;
+  max-width: 100%;
+}
+
 .fw-mtp-side {
   display: flex;
   flex-direction: column;

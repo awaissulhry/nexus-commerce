@@ -5,13 +5,16 @@ import { PhoneCall } from 'lucide-react'
 import { useT } from '../../../lib/i18n/provider'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { HeardCallLine } from '../heard'
-import { useUnanswered } from '../use-unanswered'
+import { useNobodyCame, useUnanswered } from '../use-unanswered'
 import { whatNowOf, whatNowWords, type WhatNow } from '../what-now'
+
+const NONE: NonNullable<HeardCallLine['comers']> = []
 
 /** What to do now beside a person hurt who called at `since`; null: another call, or nothing but wait. */
 export function useWhatNow(call: HeardCallLine, since: string | null): WhatNow | null {
   const unanswered = useUnanswered(since, call.status)
-  return since === null ? null : whatNowOf(call, unanswered)
+  const nobodyCame = useNobodyCame(since === null ? NONE : (call.comers ?? NONE))
+  return since === null ? null : whatNowOf(call, unanswered, nobodyCame)
 }
 
 /** It, as the one red line; where there is nothing to do yet, `otherwise`. */
@@ -21,7 +24,7 @@ export function WhatNowLine({ call, since, number, otherwise = null }: { readonl
   if (what === null) return <>{otherwise}</>
   return (
     <TaskLine tone="danger" icon={<PhoneCall />} alert>
-      {whatNowWords(t, what, number)}
+      <strong>{whatNowWords(t, what, number)}</strong>
     </TaskLine>
   )
 }

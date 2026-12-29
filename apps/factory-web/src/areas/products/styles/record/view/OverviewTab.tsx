@@ -429,6 +429,29 @@ function PricesSection({ model, onType }: { model: StyleRecordViewModel; onType?
         </Link>
       </Button>
     ) : null
+  const money = (price: string): string => formatMoney(Number(price), everyone!.currency, locale)
+  /** What it costs today, a line each: every customer first, then each customer with a price of their own. */
+  const lines: { readonly id: string; readonly words: ReactNode }[] = [
+    ...(everyone?.priced
+      ? [
+          {
+            id: 'everyone',
+            words: (
+              <>
+                {everyone.price === null ? t('overview.prices.everyoneSome') : t(everyone.notAll ? 'overview.prices.everyoneBut' : 'overview.prices.everyone', { price: money(everyone.price) })}{' '}
+                {everyone.others ? `${t('overview.prices.others')} ` : null}
+                {everyone.listHref ? <Link className="fw-st-link" href={everyone.listHref}>{t('overview.prices.list')}</Link> : null}
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(everyone?.own ?? []).map((row) => ({
+      id: row.id,
+      words: `${row.price === null ? t('overview.prices.oneSome', { customer: row.name }) : t('overview.prices.one', { price: money(row.price), customer: row.name })}${row.others ? ` ${t('overview.prices.others')}` : ''}`,
+    })),
+    ...(everyone?.ownMore ? [{ id: 'more', words: t('overview.prices.more', { count: everyone.ownMore }) }] : []),
+  ]
   // "€ 480 – € 520 for one piece, by quantity and material." — the range bold, as the prototype (both catalogues start with {range}).
   const said = text ? t('overview.prices.answer', { range: text }) : ''
   const answer = !model.grains.price ? (
@@ -442,8 +465,11 @@ function PricesSection({ model, onType }: { model: StyleRecordViewModel; onType?
     ) : (
       said
     )
+  ) : lines.length > 0 ? (
+    lines[0]!.words
   ) : part?.status === 'ready' ? (
-    t(everyone?.priced || everyone?.own?.length ? 'overview.prices.noneAgreed' : 'overview.prices.none')
+    // "No price yet" only when it was read: who does not read the price lists hears of the agreed ones alone.
+    t(everyone ? 'overview.prices.none' : 'overview.prices.noneAgreed')
   ) : undefined
   const type = onType ? (
     <Button key="type" size="sm" variant={everyone?.priced ? 'secondary' : 'primary'} onClick={onType}>
@@ -452,18 +478,11 @@ function PricesSection({ model, onType }: { model: StyleRecordViewModel; onType?
   ) : null
   return (
     <Section id="pd-prices" icon={<Tag />} tone="emerald" title={t('overview.prices.title')} answer={answer} buttons={[type, lists].filter((button) => button !== null)} info={<p>{t('overview.prices.info')}</p>}>
-      {everyone?.priced ? (
-        <p className="fw-pd-every">
-          {everyone.price === null ? t('overview.prices.everyoneSome') : t(everyone.notAll ? 'overview.prices.everyoneBut' : 'overview.prices.everyone', { price: formatMoney(Number(everyone.price), everyone.currency, locale) })}{' '}
-          {everyone.listHref ? <Link className="fw-st-link" href={everyone.listHref}>{t('overview.prices.list')}</Link> : null}
-        </p>
-      ) : null}
-      {everyone?.own?.map((row) => (
-        <p key={row.id} className="fw-pd-every">
-          {row.price === null ? t('overview.prices.oneSome', { customer: row.name }) : t('overview.prices.one', { price: formatMoney(Number(row.price), everyone.currency, locale), customer: row.name })}
+      {(text ? lines : lines.slice(1)).map((line) => (
+        <p key={line.id} className="fw-pd-every">
+          {line.words}
         </p>
       ))}
-      {everyone?.ownMore ? <p className="fw-pd-every">{t('overview.prices.more', { count: everyone.ownMore })}</p> : null}
       {!model.grains.price ? null : !part || part.status === 'idle' ? <Quiet>{t('overview.prices.notRead')}</Quiet> : part.status === 'loading' ? <PartReading rows={1} /> : part.status === 'error' ? <PartFailed part={t('overview.prices.title')} problem={part.problem} /> : null}
     </Section>
   )

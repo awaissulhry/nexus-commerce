@@ -455,6 +455,21 @@ describe('s2-grid: a write whose rows are all refused, and the customer’s own 
     expect(line).toMatchObject({ kind: 'DESCRIBED', style: { id: range } })
     expect((line.problems as Json[]).map((problem) => problem.code)).toContain('STYLE_NOT_SOLD')
     expect((await liveLines(made.id)).map((entry) => entry.key)).toEqual(['o-1'])
+    // What it lacks stands in the same answer: it is a draft, and nobody gave it a price. Nobody here holds the rights for it.
+    const lacks = (request: Json) => (request.missing as Json[]).map(({ what, may, who, lineIds, style }) => [style.id, lineIds, what, may, who])
+    expect(lacks(office.request)).toEqual([[range, [line.id], 'NOT_IN_USE', false, null], [range, [line.id], 'NO_PRICE', false, null]])
+    // In use now, and still without a colour that has a size: that is the next thing. Who holds the right does it.
+    await turned(range!, `status = 'ACTIVE'`)
+    const again = async (permissions: Parameters<typeof officeAs>[0], note: string) => {
+      const { version } = (await h.db.admin.query<{ version: number }>(`SELECT version FROM "PortalOrderRequest" WHERE id = $1`, [made.id])).rows[0]!
+      return ((await officeSaveRows(h.app, officeAs(permissions), made.id, { version, rows: [{ key: 'o-1', lineId: line.id, note }] })) as Json).request as Json
+    }
+    expect(lacks(await again(['orders.view', 'orders.manage', 'product.styles.view', 'product.styles.manage', 'pricelists.view', 'pricelists.manage', 'money.price'], 'Made-up 1'))).toEqual([[range, [line.id], 'NO_SIZES', true, null], [range, [line.id], 'NO_PRICE', true, null]])
+    // Keeping price lists without the price right types no price.
+    expect(lacks(await again(['orders.view', 'orders.manage', 'pricelists.view', 'pricelists.manage'], 'Made-up 2'))[1]).toEqual([range, [line.id], 'NO_PRICE', false, null])
+    // The customer reads that it is not sold to them, and nothing of the reason.
+    const own = await ok(browsers.buyer, 'GET', `/portal/order-requests/${made.id}`)
+    expect(JSON.stringify(own)).not.toMatch(/"missing"|NOT_IN_USE|NO_PRICE|NO_SIZES/)
   })
 })
 

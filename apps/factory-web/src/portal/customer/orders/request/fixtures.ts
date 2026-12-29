@@ -165,7 +165,7 @@ function requestCase(input: { status?: 'DRAFT' | 'SENT' | 'REFUSED' | 'WITHDRAWN
           look: lookOf(record, frame, locale, input.asks ? [ASK] : []),
         },
         // owr-portal-fb: the live page's doors (All changes, the picture, Need help with the graphics?, the Files tab's), drawn as there.
-        actions: { onChanges: noop, ...(frame.closed ? { onWrite: noop } : {}), onPicture: noop, onAsk: noop, onAddFile: noop, onAskFile: noop, onDownloadAll: noop },
+        actions: { onChanges: noop, ...(frame.closed ? { onWrite: noop } : {}), onPicture: noop, onAsk: noop, onAddFile: noop, onAskFile: noop, onDownloadAll: noop, onAttachMockup: noop },
       },
     }
   }

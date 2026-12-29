@@ -104,6 +104,8 @@
 .fw-ctr-where { grid-area: where; }
 .fw-ctr-file { grid-area: file; min-width: 0; overflow-wrap: anywhere; }
 .fw-ctr-file > .nds-btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+/* A label that holds a whole sentence breaks where its box ends. */
+.fw-ctr-vl > .fw-ctr-until { white-space: normal; }
 .fw-ctr-words { color: var(--nds-text); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; overflow-wrap: anywhere; }
 .fw-ctr-words.is-old { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .fw-ctr-sty { overflow-wrap: anywhere; }

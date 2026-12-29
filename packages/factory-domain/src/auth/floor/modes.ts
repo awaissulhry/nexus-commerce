@@ -62,6 +62,8 @@ export interface ModeFacts {
   readonly stationLineId: string | null
   readonly lineId: string | null
   readonly personalWorkerId: string | null
+  /** It stands at the warehouse: receives and moves goods, and needs no station. */
+  readonly atWarehouse?: boolean
 }
 
 /** What is wrong with a device's mode, line and person (paths name the body fields; empty when it is fine). */
@@ -71,6 +73,9 @@ export function deviceModeProblems(facts: ModeFacts): Issue[] {
   if (facts.lineId !== null && !rule.showsLine) issues.push({ path: 'lineId', message: 'Only a line tablet or a line board shows a line of its own.' })
   if (rule.showsLine && facts.lineId === null && facts.stationLineId === null) {
     issues.push({ path: 'lineId', message: 'A line tablet or a line board shows one line: pick the line, or a station on a line.' })
+  }
+  if (facts.atWarehouse && (facts.mode !== 'STATION' || facts.stationId !== null)) {
+    issues.push({ path: 'atWarehouse', message: 'Only a tablet without a station stands at the warehouse.' })
   }
   if (facts.mode === 'PHONE') {
     if (facts.personalWorkerId === null) issues.push({ path: 'personalWorkerId', message: 'A personal phone is for one person: pick the worker.' })
