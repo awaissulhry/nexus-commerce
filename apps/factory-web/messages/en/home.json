@@ -727,6 +727,7 @@
       "alerts.EXIT_PROOF_MISSING": "Shipment {label} left on {shippedDate}: its proof of exit is still missing after {days} days (the export stays VAT-free only with it).",
       "alerts.MARGIN_BELOW_FLOOR": "The margin of order {label}, as estimated now, is below its margin floor.",
       "alerts.MARGIN_BELOW_FLOOR.FINAL": "The final margin of order {label} is below its margin floor.",
+      "alerts.MARGIN_BELOW_FLOOR.TODAY": "The margin of order {label} is below its margin floor, counted at what its products cost today.",
       "alerts.MARGIN_BELOW_FLOOR.QUOTED": "The margin of order {label} is below its margin floor: its quote was approved below it.",
       "alerts.STAMP_DUTY_DUE": "The stamp duty of {label} is due by {dueOn} ({days} days left): pay it by F24 (tax code {f24Code}) and record the payment.",
       "alerts.STAMP_DUTY_DUE.LATE": "The stamp duty of {label} was due by {dueOn}: {days} days late. Pay it by F24 (tax code {f24Code}) and record the payment.",

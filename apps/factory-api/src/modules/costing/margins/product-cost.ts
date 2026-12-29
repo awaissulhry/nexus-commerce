@@ -48,14 +48,16 @@ async function pageCostOf(db: Reader, target: { readonly styleId: string; readon
 
 export async function productCostsOf(
   db: Reader,
-  orders: readonly { readonly id: string; readonly companyId: string; readonly currency: string }[],
+  orders: readonly { readonly id: string; readonly companyId: string; readonly currency: string; readonly status: string }[],
   lines: readonly Line[],
   /** The work orders with a plan of their own count their pieces themselves. */
   figures: readonly { readonly planParts: unknown; readonly weights: ReadonlyMap<string, number> }[],
   now: Date,
 ): Promise<Map<string, ProductCost>> {
   const planned = (lineId: string) => figures.reduce((sum, row) => sum + (row.planParts === null ? 0 : (row.weights.get(lineId) ?? 0)), 0)
-  const asked = lines.filter((line) => line.costAmount === null && line.kind !== 'FEE' && planned(line.id) < line.quantity - (line.closedShortQuantity ?? 0))
+  // An order that is over stays without a cost: its profit must not move with the prices of today.
+  const over = new Set(orders.filter((order) => order.status === 'CLOSED' || order.status === 'CANCELLED').map((order) => order.id))
+  const asked = lines.filter((line) => !over.has(line.orderId) && line.costAmount === null && line.kind !== 'FEE' && planned(line.id) < line.quantity - (line.closedShortQuantity ?? 0))
   const out = new Map<string, ProductCost>()
   if (asked.length === 0) return out
   const orderOf = new Map(orders.map((order) => [order.id, order]))

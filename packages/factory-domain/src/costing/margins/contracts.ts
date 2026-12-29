@@ -83,6 +83,8 @@ export const orderMarginRowView = output({
   final: z.boolean(),
   /** A cost entry is posted on one of its work orders. */
   started: z.boolean(),
+  /** Some lines had no cost when they were sold: they count at what their product costs today, until their work says it. Never on an order that is over. */
+  fromProduct: z.boolean(),
   workOrders: z.number().int(),
   /** B-W2b-416: below the margin floor it is held to (null: its margin is not known yet); the margin grain. */
   belowFloor: money.margin(z.boolean().nullable()),
@@ -172,8 +174,6 @@ export const orderMarginView = orderMarginRowView.extend({
   freight: output({ cost: money.cost(z.number().int().nullable()), words: z.string() }),
   /** B-OM-007 (M6-B8): what the quoted cost was based on — the cost sheet revision and the day the quote line was costed; null: no cost sheet behind it. */
   basedOn: output({ pricedOn: notMoney(businessDate().nullable()), revision: z.number().int().nullable() }).nullable(),
-  /** Some lines had no cost when they were sold: they count at what their product costs today, until their work says it. */
-  fromProduct: z.boolean(),
   /** B-OM-021 (order money tab; L2): the hand cost lines still counted, oldest first (added only; removed ones stay in the history). */
   handLines: money.cost(z.array(handLineView)),
   /** B-OM-021 (L4): the order's target margin and who set it by hand, when and why (the last `orders.marginTarget`); null: none (the floor). */

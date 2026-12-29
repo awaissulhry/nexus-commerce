@@ -407,9 +407,9 @@ const floorFiguresOfComputed = (computed: OrderComputed): FloorFigures => ({
 /** B-W2b-416: the floor flag's figures of some orders, computed as this read does (the low-margin alert's finder reads them). */
 export async function floorFiguresOf(db: Reader, orderIds: readonly string[], now: Date) {
   const orders = orderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: [...orderIds] } }, select: ORDER_COLUMNS, orderBy: { id: 'asc' } })
-  const out = new Map<string, FloorFigures & { readonly number: string; readonly companyId: string; readonly partyId: string; readonly status: string }>()
+  const out = new Map<string, FloorFigures & { readonly fromProduct: boolean; readonly number: string; readonly companyId: string; readonly partyId: string; readonly status: string }>()
   for (let index = 0; index < orders.length; index += CHUNK) {
-    for (const computed of await computeOrders(db, orders.slice(index, index + CHUNK), now)) out.set(computed.order.id, { ...floorFiguresOfComputed(computed), number: computed.order.number, companyId: computed.order.companyId, partyId: computed.order.partyId, status: computed.order.status })
+    for (const computed of await computeOrders(db, orders.slice(index, index + CHUNK), now)) out.set(computed.order.id, { ...floorFiguresOfComputed(computed), fromProduct: computed.lines.some((line) => line.fromProduct), number: computed.order.number, companyId: computed.order.companyId, partyId: computed.order.partyId, status: computed.order.status })
   }
   return out
 }
@@ -439,6 +439,7 @@ function rowOf(computed: OrderComputed, floor?: OrderFloor): OrderMarginRowView 
     marginChange: asMoney('margin', quotedMargin === null || estimateMargin === null ? null : estimateMargin - quotedMargin),
     final: computed.final,
     started: computed.started,
+    fromProduct: computed.lines.some((line) => line.fromProduct),
     workOrders: computed.figures.length,
     // B-W2b-416: the floor of the Sales settings and the flag (was null in W2a).
     ...floorFields(flagOf(floorFiguresOfComputed(computed), floor), floor),
@@ -700,7 +701,6 @@ export async function orderMargin(caller: CommandCaller, orderId: string): Promi
       // B-OM-007 (M6-B3): the freight counted, in words; and what the quoted cost was based on (M6-B8).
       freight: { cost: asMoney('cost', computed!.freight.counted > 0 ? computed!.freight.cost : null), words: freightWords(computed!.freight, order.currency) },
       basedOn: basedOnOf(lines, snapshots, zone),
-      fromProduct: lines.some((line) => line.fromProduct),
       // B-OM-021 (L2, L4): the hand cost lines still counted and the order's target, with who set them.
       ...(await handViewsOf(db, order.id, computed!.hand, floor)),
       // B-SA-043 (R1, review P6-4): the extra pieces' cost line — their share by garments of each line's actual cost.

@@ -44,6 +44,8 @@ export const orderMarginRowSchema = z.object({
   marginChange: grain(z.number().nullable()),
   final: z.boolean(),
   started: z.boolean(),
+  /** The order kept no cost: it counts at what its products cost today. */
+  fromProduct: z.boolean().optional(),
   workOrders: z.number(),
   // B-W2b-416: below the floor it is held to (null: not known yet) and that floor; both the margin grain.
   belowFloor: grain(z.boolean().nullable()),
@@ -155,7 +157,6 @@ export const orderMarginSchema = orderMarginRowSchema.extend({
   // ---- F-OM-302: B-OM-007 (S1) the cost sheet revision and the day the quote was costed; B-OM-021 (S3) the hand lines (the cost
   // grain), the target (the margin grain) ----
   basedOn: z.object({ pricedOn: z.string().nullable(), revision: z.number().nullable() }).nullable().optional().catch(undefined),
-  fromProduct: z.boolean().optional(),
   handLines: z.array(handLineSchema).optional().catch(undefined),
   target: targetSchema.nullable().optional().catch(undefined),
   // ---- end F-OM-302
