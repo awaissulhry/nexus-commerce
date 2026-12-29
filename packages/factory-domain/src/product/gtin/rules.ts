@@ -1,4 +1,4 @@
-import { said, saidAlways, type BothWords, inWords, type Issue } from '../../core/errors'
+import { bothOf, said, saidAlways, type BothWords, inWords, type Issue } from '../../core/errors'
 import { gtinCheckDigit, parseGtin } from '../styles/sku'
 
 /**
@@ -194,7 +194,7 @@ export function importVerdicts(rows: readonly GtinRow[], facts: ReadonlyMap<stri
     const code = row.sku.trim().toUpperCase()
     const fact = facts.get(code)
     const outcome = parsed[index]!
-    const refused = (message: string, gtin: string | null = outcome.ok ? outcome.gtin : null): RowVerdict => ({
+    const refused = (message: string, it = bothOf(message)?.it, gtin: string | null = outcome.ok ? outcome.gtin : null): RowVerdict => ({
       line: row.line,
       sku: code,
       skuId: fact?.skuId ?? null,
@@ -202,11 +202,11 @@ export function importVerdicts(rows: readonly GtinRow[], facts: ReadonlyMap<stri
       gtin,
       before: fact?.gtin ?? null,
       outcome: 'REFUSED',
-      message,
+      ...(it === undefined ? { message } : inWords(message, it)),
     })
     if (!fact) return refused(`No SKU ${code.slice(0, 64)} among your styles.`, `Tra i tuoi modelli non c’è lo SKU ${code.slice(0, 64)}.`)
     if ((skuCount.get(code) ?? 0) > 1) return refused(`SKU ${code} is in the list more than once: keep one row.`, `Lo SKU ${code} è nella lista più di una volta: lascia una riga sola.`)
-    if (!outcome.ok) return refused(outcome.message, null)
+    if (!outcome.ok) return refused(outcome.message, undefined, null)
     const gtin = outcome.gtin
     if (gtin === fact.gtin) return { line: row.line, sku: code, skuId: fact.skuId, styleId: fact.styleId, gtin, before: fact.gtin, outcome: 'UNCHANGED', message: null }
     if (fact.refusal) return refused(fact.refusal)

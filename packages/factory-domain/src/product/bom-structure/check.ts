@@ -1,4 +1,4 @@
-import { inWords, type BothWords, saidOf } from '../../core/errors'
+import { bothOf, inWords, type BothWords, saidOf } from '../../core/errors'
 import { BOM_BLOCKERS, BOM_WARNINGS, type BomColourway, type BomIssueCode, type SizeQuantity } from '../bom/rules'
 import type { ItemKind, ItemSourcing, MaterialStatus } from '../materials/rules'
 import { ROUTING_BLOCKERS, ROUTING_WARNINGS, type RoutingIssueCode } from '../routing/rules'
@@ -267,11 +267,11 @@ export function structureIssues(facts: StructureFacts): BomCheck {
     if (madeProblem) {
       const made = material.kind === 'COMPONENT' && material.sourcing !== 'BUY'
       const counted = (SUB_ASSEMBLY_UOMS as readonly Uom[]).includes(line.uom)
-      block('SUB_ASSEMBLY_NOT_MADE', madeProblem, { lineId, column: !made ? 'itemId' : !counted ? 'uom' : 'subAssembly' })
+      block('SUB_ASSEMBLY_NOT_MADE', madeProblem, bothOf(madeProblem)?.it ?? madeProblem, { lineId, column: !made ? 'itemId' : !counted ? 'uom' : 'subAssembly' })
     }
     const verdict = facts.circles.get(line.id)
     const circle = verdict ? circleProblem(line.seq, target, verdict, facts.codeOf) : null
-    if (circle) block(verdict!.circleStyleId !== null ? 'SUB_ASSEMBLY_CIRCLE' : 'SUB_ASSEMBLY_TOO_DEEP', circle, at)
+    if (circle) block(verdict!.circleStyleId !== null ? 'SUB_ASSEMBLY_CIRCLE' : 'SUB_ASSEMBLY_TOO_DEEP', circle, bothOf(circle)?.it ?? circle, at)
     if (outputBatches(line.uom, material.units, target) === null) {
       block('SUB_ASSEMBLY_UNIT', `${name}: it counts ${target.code} in ${unitShort(line.uom, 'en')} and the BOM of ${part} makes ${withUnit(target.outputQuantity, target.outputUom, 'en')}: ${material.code} does not convert one to the other. Change the line's unit.`, `${name.replace('Line', 'Riga')}: conta ${target.code} in ${unitShort(line.uom, 'it')}, e la distinta di ${part} fa ${withUnit(target.outputQuantity, target.outputUom, 'it')}: ${material.code} non si converte. Cambia l’unità della riga.`, { lineId, column: 'uom' })
     }

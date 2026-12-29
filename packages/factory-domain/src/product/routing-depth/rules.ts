@@ -77,7 +77,7 @@ export interface MachineClassFacts {
 
 export type SettingsPlan = { readonly ok: true; readonly settings: readonly SettingData[] } | { readonly ok: false; readonly issues: readonly Issue[] }
 
-const said = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
+const typed = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
 /**
  * The whole list as typed, numbered 1, 2, 3 … in the order sent. A machine class must exist; one switched off is kept only
@@ -94,18 +94,18 @@ export function planSettings(inputs: readonly SettingInput[], classes: ReadonlyM
       if (!found) issues.push({ path: `${at}/machineClassId`, ...inWords('No such machine class.', 'Questo tipo di macchina non c’è.') })
       else if (!found.active && !kept.has(machineClassId)) issues.push({ path: `${at}/machineClassId`, ...inWords(`Machine class ${found.code} is switched off: choose another.`, `Il tipo di macchina ${found.code} è spento: scegline un altro.`) })
     }
-    const stitches = said(input.stitchesPerCm)
+    const stitches = typed(input.stitchesPerCm)
     if (stitches !== null && (!STITCHES.test(stitches) || new Dec(stitches).lte(0))) issues.push({ path: `${at}/stitchesPerCm`, ...inWords(`Stitches per cm: ${STITCHES_RULE}.`, `Punti per cm: ${STITCHES_RULE}.`) })
     const setting: SettingData = {
       seq: index + 1,
       machineClassId,
-      stitchType: said(input.stitchType),
-      needle: said(input.needle),
-      thread: said(input.thread),
+      stitchType: typed(input.stitchType),
+      needle: typed(input.needle),
+      thread: typed(input.thread),
       stitchesPerCm: stitches === null || !STITCHES.test(stitches) ? stitches : decimalText(stitches),
-      tension: said(input.tension),
-      foot: said(input.foot),
-      notes: said(input.notes),
+      tension: typed(input.tension),
+      foot: typed(input.foot),
+      notes: typed(input.notes),
     }
     if (setting.machineClassId === null && setting.stitchesPerCm === null && [setting.stitchType, setting.needle, setting.thread, setting.tension, setting.foot, setting.notes].every((value) => value === null)) {
       issues.push({ path: at, ...inWords('A setting says something: a machine class, a stitch type, a needle, a thread, stitches per cm, a tension, a foot or a note.', 'Un’impostazione dice qualcosa: un tipo di macchina, un punto, un ago, un filo, i punti per cm, una tensione, un piedino o una nota.') })

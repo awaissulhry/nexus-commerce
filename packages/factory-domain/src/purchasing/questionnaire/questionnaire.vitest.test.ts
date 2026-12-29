@@ -57,7 +57,7 @@ describe('the supplier questionnaire (B-W2b-172)', () => {
     ]
     const paths = questionProblems(bad).map((issue) => issue.path)
     expect(paths).toEqual(expect.arrayContaining(['body/questions/1/key', 'body/questions/2/key', 'body/questions/2/kind', 'body/questions/2/required', 'body/questions/2/text/it', 'body/questions/3/options', 'body/questions/4/explain']))
-    expect(questionProblems([])).toEqual([{ path: 'body/questions', message: 'At least one question.' }])
+    expect(questionProblems([])).toEqual([{ path: 'body/questions', message: 'At least one question.', words: { en: 'At least one question.', it: 'Almeno una domanda.' } }])
   })
 
   it('a whole answer passes; the documents it names and the kept form', () => {

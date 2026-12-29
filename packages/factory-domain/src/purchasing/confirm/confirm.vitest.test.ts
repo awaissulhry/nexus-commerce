@@ -102,25 +102,25 @@ describe('the answer (SCM-085): confirm all as asked, or line by line', () => {
       ),
     )
     expect(issues).toEqual([
-      { path: 'body/supplierRef', message: 'At most 60 characters.' },
-      { path: 'body/lines/0', message: 'That is the quantity and date asked: answer "as asked".' },
-      { path: 'body/lines/1/lineId', message: 'Line 10 is answered twice.' },
-      { path: 'body/lines/2/quantity', message: 'Give a quantity above 0 (or answer that you cannot deliver the line).' },
-      { path: 'body/lines/2/date', message: 'Give a date from today on.' },
-      { path: 'body/lines/2/reason', message: 'Say why (a few words for the buyer).' },
-      { path: 'body/lines/3/lineId', message: 'Not a line of this order.' },
-      { path: 'body/lines', message: 'Answer line 30 too.' },
+      { path: 'body/supplierRef', message: 'At most 60 characters.', words: { en: 'At most 60 characters.', it: 'Al massimo 60 caratteri.' } },
+      { path: 'body/lines/0', message: 'That is the quantity and date asked: answer "as asked".', words: { en: expect.any(String), it: 'Sono la quantità e il giorno chiesti: rispondete «come chiesto».' } },
+      { path: 'body/lines/1/lineId', message: 'Line 10 is answered twice.', words: { en: 'Line 10 is answered twice.', it: 'La riga 10 ha due risposte: lasciatene una.' } },
+      { path: 'body/lines/2/quantity', message: 'Give a quantity above 0 (or answer that you cannot deliver the line).', words: { en: 'Give a quantity above 0 (or answer that you cannot deliver the line).', it: 'Scrivete una quantità sopra 0 (o rispondete che non potete consegnare la riga).' } },
+      { path: 'body/lines/2/date', message: 'Give a date from today on.', words: { en: 'Give a date from today on.', it: 'Scrivete un giorno da oggi in poi.' } },
+      { path: 'body/lines/2/reason', message: 'Say why (a few words for the buyer).', words: { en: 'Say why (a few words for the buyer).', it: 'Scrivete perché: bastano poche parole.' } },
+      { path: 'body/lines/3/lineId', message: 'Not a line of this order.', words: { en: 'Not a line of this order.', it: 'Questa riga non è di questo ordine.' } },
+      { path: 'body/lines', message: 'Answer line 30 too.', words: { en: 'Answer line 30 too.', it: 'Rispondete anche alla riga 30.' } },
     ])
     expect(issuesOf(() => planAnswer(LINES, { mode: 'BY_LINE', lines: [{ lineId: L10, answer: 'SPLIT', deliveries: [{ quantity: '600', date: '2026-11-20' }], reason: 'r' }, { lineId: L20, answer: 'AS_ASKED', reason: 'why not' }, { lineId: L30, answer: 'SPLIT', deliveries: [{ quantity: '12', date: '2026-12-01' }, { quantity: '12', date: '2026-12-01' }], reason: 'r' }] }, TODAY))).toEqual([
-      { path: 'body/lines/0/deliveries', message: 'A split is 2 deliveries, each with its quantity and date.' },
-      { path: 'body/lines/1/reason', message: 'Not part of an answer AS_ASKED.' },
-      { path: 'body/lines/2/deliveries/1/date', message: 'The two deliveries are on two different days.' },
+      { path: 'body/lines/0/deliveries', message: 'A split is 2 deliveries, each with its quantity and date.', words: { en: 'A split is 2 deliveries, each with its quantity and date.', it: 'Dividete in 2 consegne, ognuna con la sua quantità e il suo giorno.' } },
+      { path: 'body/lines/1/reason', message: 'Not part of an answer AS_ASKED.', words: { en: 'Not part of an answer AS_ASKED.', it: 'Questo non serve con la risposta che avete scelto.' } },
+      { path: 'body/lines/2/deliveries/1/date', message: 'The two deliveries are on two different days.', words: { en: 'The two deliveries are on two different days.', it: 'Le due consegne sono in due giorni diversi.' } },
     ])
-    expect(issuesOf(() => planAnswer(LINES, { mode: 'ALL_AS_ASKED', lines: [{ lineId: L10, answer: 'AS_ASKED' }] }, TODAY))).toEqual([{ path: 'body/lines', message: '"Confirm all as asked" takes no lines: answer line by line instead.' }])
+    expect(issuesOf(() => planAnswer(LINES, { mode: 'ALL_AS_ASKED', lines: [{ lineId: L10, answer: 'AS_ASKED' }] }, TODAY))).toEqual([{ path: 'body/lines', message: '"Confirm all as asked" takes no lines: answer line by line instead.', words: { en: expect.any(String), it: '«Confermo tutto come chiesto» vale per tutte le righe: oppure rispondete riga per riga.' } }])
     expect(issuesOf(() => planAnswer(LINES, { mode: 'BY_LINE', lines: [{ lineId: L10, answer: 'OTHER', date: '2028-11-03', reason: 'r' }, { lineId: L20, answer: 'OTHER', reason: 'r' }, { lineId: L30, answer: 'OTHER', quantity: '1.23456', reason: 'r' }] }, TODAY))).toEqual([
-      { path: 'body/lines/0/date', message: 'Give a date within two years.' },
-      { path: 'body/lines/1', message: 'Give the other quantity, the other date, or both.' },
-      { path: 'body/lines/2/quantity', message: 'Give the quantity as a number with at most four decimals.' },
+      { path: 'body/lines/0/date', message: 'Give a date within two years.', words: { en: 'Give a date within two years.', it: 'Scrivete un giorno entro due anni.' } },
+      { path: 'body/lines/1', message: 'Give the other quantity, the other date, or both.', words: { en: 'Give the other quantity, the other date, or both.', it: 'Scrivete l’altra quantità, l’altro giorno, o tutti e due.' } },
+      { path: 'body/lines/2/quantity', message: 'Give the quantity as a number with at most four decimals.', words: { en: 'Give the quantity as a number with at most four decimals.', it: 'Scrivete la quantità con un numero, al massimo quattro decimali.' } },
     ])
   })
 
@@ -145,8 +145,8 @@ describe('decline, words for people', () => {
   it('a decline has a reason; "another reason" needs its note', () => {
     expect(declineText({ reason: 'NO_CAPACITY' })).toBe('No capacity for this order.')
     expect(declineText({ reason: 'MATERIAL_NOT_AVAILABLE', note: ' Hides sold out ' })).toBe('The material is not available: Hides sold out')
-    expect(issuesOf(() => declineText({ reason: 'OTHER', note: ' ' }))).toEqual([{ path: 'body/note', message: 'Say why you decline the order.' }])
-    expect(issuesOf(() => declineText({ reason: 'LATER' as never }))).toEqual([{ path: 'body/reason', message: 'Expected one of NO_CAPACITY, MATERIAL_NOT_AVAILABLE, OTHER.' }])
+    expect(issuesOf(() => declineText({ reason: 'OTHER', note: ' ' }))).toEqual([{ path: 'body/note', message: 'Say why you decline the order.', words: { en: 'Say why you decline the order.', it: 'Scrivete perché rifiutate l’ordine.' } }])
+    expect(issuesOf(() => declineText({ reason: 'LATER' as never }))).toEqual([{ path: 'body/reason', message: 'Expected one of NO_CAPACITY, MATERIAL_NOT_AVAILABLE, OTHER.', words: { en: 'Expected one of NO_CAPACITY, MATERIAL_NOT_AVAILABLE, OTHER.', it: 'Scegliete uno dei motivi.' } }])
   })
 
   it("the link page's end state and the buyer's note", () => {

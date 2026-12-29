@@ -246,7 +246,8 @@ export function plainOnly(file, text) {
 export function withPlainItalian(file, text, italian) {
   const asked = plainOnly(file, text).filter((one) => italian.has(one.en))
   const done = written(text, asked.map((one) => [one.from, one.at, `${one.call}(${one.en}, ${quoted(italian.get(one.en))})`]))
-  return { text: [...new Set(asked.map((one) => one.call))].reduce((all, name) => asksFor(name, file, all), done), put: asked.length, look: [] }
+  const own = asked.length > 0 && /\b(const|let|function) said\b/.test(text)
+  return { text: [...new Set(asked.map((one) => one.call))].reduce((all, name) => asksFor(name, file, all), done), put: asked.length, look: own ? [`${file} has a "said" of its own: give that one another name`] : [] }
 }
 
 /** The Italian as code: its own quotes, or none after "=". */

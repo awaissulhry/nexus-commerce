@@ -74,9 +74,9 @@ describe('a new material (PRD-028)', () => {
 
   it('refuses a Cr VI limit without a test, a test without a limit, and a limit above 3 mg/kg (REACH Annex XVII entry 47)', () => {
     expect(crViProblems(true, null)).toEqual([
-      { path: 'crViLimitMgKg', message: "A material whose lots need a Cr VI test has its limit: at most 3 mg/kg (REACH Annex XVII entry 47), or a brand's lower one." },
+      { path: 'crViLimitMgKg', message: "A material whose lots need a Cr VI test has its limit: at most 3 mg/kg (REACH Annex XVII entry 47), or a brand's lower one.", words: { en: "A material whose lots need a Cr VI test has its limit: at most 3 mg/kg (REACH Annex XVII entry 47), or a brand's lower one.", it: 'Un materiale con la prova del cromo VI ha il suo limite: al massimo 3 mg/kg (REACH, allegato XVII, voce 47), o quello più basso di un marchio.' } },
     ])
-    expect(crViProblems(false, '3')).toEqual([{ path: 'crViLimitMgKg', message: 'A Cr VI limit is set only when the lots need a Cr VI test.' }])
+    expect(crViProblems(false, '3')).toEqual([{ path: 'crViLimitMgKg', message: 'A Cr VI limit is set only when the lots need a Cr VI test.', words: { en: 'A Cr VI limit is set only when the lots need a Cr VI test.', it: 'Il limite del cromo VI si scrive solo se i lotti hanno bisogno della prova.' } }])
     for (const limit of ['3.001', '4', '0', '0.0005']) expect(crViProblems(true, limit)).toHaveLength(1)
     for (const limit of ['3', '2.5', '0.001', '3.000']) expect(crViProblems(true, limit)).toEqual([])
     expect(crViProblems(false, null)).toEqual([])
@@ -105,7 +105,7 @@ describe('a new material (PRD-028)', () => {
 
   it('checks the units (PRD-030), a fibre composition and free attributes', () => {
     expect(issuesOf({ code: 'LN-1', name: 'Lining', kind: 'LINING', baseUom: 'M2', purchaseUom: 'M' })).toEqual([
-      { path: 'purchaseFactor', message: 'Say how many m² one m holds.' },
+      { path: 'purchaseFactor', message: 'Say how many m² one m holds.', words: { en: 'Say how many m² one m holds.', it: 'Scrivi quanti m² ci sono in 1 m.' } },
     ])
     const lining: MaterialInput = { code: 'LN-2', name: 'Lining', kind: 'LINING', baseUom: 'M2' }
     expect(made({ ...lining, composition: [{ fibre: 'polyamide', percent: '70.00' }, { fibre: 'elastane', percent: '30' }] }).composition).toEqual([
@@ -113,9 +113,9 @@ describe('a new material (PRD-028)', () => {
       { fibre: 'elastane', percent: '30' },
     ])
     expect(issuesOf({ ...lining, composition: [{ fibre: 'polyamide', percent: '70' }, { fibre: 'Polyamide', percent: '20' }] })).toEqual([
-      { path: 'composition/1/fibre', message: 'Each fibre is listed once.' },
+      { path: 'composition/1/fibre', message: 'Each fibre is listed once.', words: { en: 'Each fibre is listed once.', it: 'Ogni fibra una volta sola.' } },
     ])
-    expect(issuesOf({ ...lining, composition: [{ fibre: 'polyamide', percent: '99.5' }] })).toEqual([{ path: 'composition', message: 'The fibres add up to 99.5 %, not 100 %.' }])
+    expect(issuesOf({ ...lining, composition: [{ fibre: 'polyamide', percent: '99.5' }] })).toEqual([{ path: 'composition', message: 'The fibres add up to 99.5 %, not 100 %.', words: { en: 'The fibres add up to 99.5 %, not 100 %.', it: 'Le fibre insieme fanno 99.5 %, non 100 %.' } }])
     expect(paths({ ...lining, attributes: { '9 bad': 'x' } })).toEqual(['attributes/9 bad'])
     expect(paths({ ...lining, code: 'bad code' })).toEqual(['code'])
     expect(paths({ ...lining, nameI18n: { it: 'Fodera', de: 'Futter' } as never })).toEqual(['nameI18n/de'])
@@ -164,8 +164,8 @@ describe('a change to a material', () => {
     expect(changeMaterial(lining, { baseUom: 'M' })).toEqual({
       ok: false,
       issues: [
-        { path: 'purchaseFactor', message: 'Say how many m one roll holds.' },
-        { path: 'consumptionFactor', message: 'Say how many m one m² holds.' },
+        { path: 'purchaseFactor', message: 'Say how many m one roll holds.', words: { en: 'Say how many m one roll holds.', it: 'Scrivi quanti m ci sono in 1 rotolo.' } },
+        { path: 'consumptionFactor', message: 'Say how many m one m² holds.', words: { en: 'Say how many m one m² holds.', it: 'Scrivi quanti m ci sono in 1 m².' } },
       ],
     })
     expect(changeMaterial(lining, { baseUom: 'M', purchaseFactor: '50', consumptionFactor: '0.6667' })).toMatchObject({
@@ -202,7 +202,7 @@ describe("a material's colours (PRD-032)", () => {
     expect(formatColourList(mergeColours(current, [normaliseColour({ code: 'NER', name: 'Black' })]))).toBe('NER=Black|T-1; ROS=Red')
     expect(formatColourList(mergeColours(current, [normaliseColour({ code: 'NER', name: 'Nero', supplierColourCode: 'T-2' })]))).toBe('NER=Nero|T-2; ROS=Red')
     expect(colourListProblems([normaliseColour({ code: 'A', name: 'x' }), normaliseColour({ code: 'a', name: 'y' })])).toEqual([
-      { path: 'colours/1/code', message: 'Each colour code is listed once.' },
+      { path: 'colours/1/code', message: 'Each colour code is listed once.', words: { en: 'Each colour code is listed once.', it: 'Ogni codice di colore una volta sola.' } },
     ])
   })
 })

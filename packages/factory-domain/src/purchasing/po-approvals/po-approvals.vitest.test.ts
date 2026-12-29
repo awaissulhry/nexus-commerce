@@ -96,10 +96,10 @@ describe('duplicate or reorder (SCM-057)', () => {
     expect(copyLinesOf(lines, ['c', 'a'])).toEqual({ ids: ['a', 'c'], problems: [] })
   })
   it('refuses a cancelled line, a line of another order, a line twice, and nothing to copy', () => {
-    expect(copyLinesOf(lines, ['b']).problems).toEqual([{ path: 'body/lineIds/0', message: 'Line 20 was cancelled: it is not copied.' }])
-    expect(copyLinesOf(lines, ['a', 'x']).problems).toEqual([{ path: 'body/lineIds/1', message: 'Not a line of this order.' }])
-    expect(copyLinesOf(lines, ['a', 'a']).problems[0]).toEqual({ path: 'body/lineIds', message: 'A line is named twice.' })
-    expect(copyLinesOf([{ id: 'b', seq: 20, cancelled: true }], null).problems).toEqual([{ path: 'body/lineIds', message: 'Every line of this order was cancelled: there is nothing to copy.' }])
+    expect(copyLinesOf(lines, ['b']).problems).toEqual([{ path: 'body/lineIds/0', message: 'Line 20 was cancelled: it is not copied.', words: { en: 'Line 20 was cancelled: it is not copied.', it: 'La riga 20 è annullata: non si copia.' } }])
+    expect(copyLinesOf(lines, ['a', 'x']).problems).toEqual([{ path: 'body/lineIds/1', message: 'Not a line of this order.', words: { en: 'Not a line of this order.', it: 'Questa riga non è di questo ordine.' } }])
+    expect(copyLinesOf(lines, ['a', 'a']).problems[0]).toEqual({ path: 'body/lineIds', message: 'A line is named twice.', words: { en: 'A line is named twice.', it: 'Una riga c’è due volte.' } })
+    expect(copyLinesOf([{ id: 'b', seq: 20, cancelled: true }], null).problems).toEqual([{ path: 'body/lineIds', message: 'Every line of this order was cancelled: there is nothing to copy.', words: { en: 'Every line of this order was cancelled: there is nothing to copy.', it: 'Tutte le righe di questo ordine sono annullate: non c’è niente da copiare.' } }])
   })
   it('need dates: the one given; else the old day when still ahead of the earliest arrival; else that arrival', () => {
     expect(copiedNeedDate('2026-12-20', '2026-11-26', null)).toBe('2026-12-20')
