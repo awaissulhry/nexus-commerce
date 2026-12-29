@@ -171,6 +171,15 @@
   gap: var(--nds-space-6);
 }
 
+/* The price of a thing and all that is said of it: one column at the end of the cell, also beside its name on a phone. */
+.fw-bn-said {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--nds-space-2);
+  text-align: end;
+}
+
 /* Under a price: that nothing is paid for the thing, and the way back. */
 .fw-bn-free {
   display: flex;
