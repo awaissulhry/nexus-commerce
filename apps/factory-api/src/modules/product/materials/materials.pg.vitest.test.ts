@@ -392,7 +392,7 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
       return response.json().error.issues
     }
     expect(await refusal({ code: 'CMP-1', name: 'Carré', kind: 'COMPONENT', baseUom: 'PCS', sourcing: 'BUY' })).toEqual([{ path: 'body/sourcing', message: 'A component is a part we make: MAKE, or MAKE_OR_BUY.', words: { en: 'A component is a part we make: MAKE, or MAKE_OR_BUY.', it: 'Un componente è una parte che facciamo noi: scegli «facciamo» o «facciamo o compriamo».' } }])
-    expect(await refusal({ code: 'LB-1', name: 'Label', kind: 'LABEL', baseUom: 'PCS', sourcing: 'MAKE', defaultSupplierId: supplier })).toEqual([{ path: 'body/defaultSupplierId', message: 'A material we only make has no supplier.' }])
+    expect(await refusal({ code: 'LB-1', name: 'Label', kind: 'LABEL', baseUom: 'PCS', sourcing: 'MAKE', defaultSupplierId: supplier })).toEqual([{ path: 'body/defaultSupplierId', message: 'A material we only make has no supplier.', words: { en: 'A material we only make has no supplier.', it: 'Un materiale che facciamo solo noi non ha un fornitore.' } }])
     expect(await refusal({ code: 'LB-2', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: customer })).toEqual([{ path: 'body/defaultSupplierId', message: 'This party is not a supplier.' }])
     expect(await refusal({ code: 'LB-3', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: blocked })).toEqual([{ path: 'body/defaultSupplierId', message: 'This supplier is blocked.' }])
     expect(await refusal({ code: 'PR-2', name: 'Elbow protector', kind: 'PROTECTOR', baseUom: 'PCS', tracking: 'NONE' })).toEqual([

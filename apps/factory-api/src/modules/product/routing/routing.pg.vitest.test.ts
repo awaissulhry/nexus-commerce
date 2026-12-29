@@ -599,7 +599,7 @@ describe('B-W2b-88: steps side by side and the operation a BOM line names', () =
     const bom = (await ok('companyA', 'GET', bomUrl())).bom
     expect(bom.issues.map((issue: Json) => issue.code)).toContain('PARALLEL_GROUP_SPLIT')
     const refusal = await refused('companyA', 'POST', `${revisionUrl(style, draft)}/release`, { version: bom.revision.version }, 409)
-    expect(refusal.issues).toEqual(expect.arrayContaining([{ path: `routing/steps/${ids.sew}`, message: split }]))
+    expect(refusal.issues).toEqual(expect.arrayContaining([{ path: `routing/steps/${ids.sew}`, message: split, words: { en: 'The BOM has no line yet.', it: 'La distinta non ha ancora righe.' } }]))
     // The group last: its second step is the final operation, which runs alone.
     routing = await reorder([ids.cut, ids.qc, ids.sew, ids.fin])
     expect(routing.issues).toMatchObject([{ code: 'FINAL_SIDE_BY_SIDE', stepId: ids.fin, message: 'Step 40 (RT-FIN-EDGE) is the final operation, where the batch or serial is given: it runs alone, not side by side. Take it out of group 1, or scan a step after it.' }])

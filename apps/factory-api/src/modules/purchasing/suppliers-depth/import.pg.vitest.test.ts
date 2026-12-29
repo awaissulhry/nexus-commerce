@@ -163,7 +163,7 @@ describe('suppliers from a sheet: kinds, status, lead time and origin (SCM-289)'
       after: { supplierKinds: 'TANNERY; SUBCONTRACTOR', supplierStatus: 'ON_HOLD', supplierStatusReason: 'Ritardi da verificare', leadTimeDays: 14, originCountry: 'IT', hideOriginCountries: 'IT; ES', tannages: 'VEGETABLE' },
     })
     expect(errorsOf(rows, 4)).toEqual([{ column: 'tannages', message: expect.stringContaining('a tannery’s'), words: { en: 'The raw hides’ origin and the tannages are a tannery’s: give the supplier the tannery kind, or leave them empty.', it: 'L’origine delle pelli grezze e la concia sono solo di una conceria: da’ al fornitore il tipo «conceria», o lasciale vuote.' } }])
-    expect(errorsOf(rows, 5)).toEqual([{ column: 'supplierStatusReason', message: expect.stringContaining('Say why the supplier is blocked') }])
+    expect(errorsOf(rows, 5)).toEqual([{ column: 'supplierStatusReason', message: expect.stringContaining('Say why the supplier is blocked'), words: { en: 'Say why the supplier is blocked: the reason is kept with the status.', it: 'Scrivi perché lo stato del fornitore cambia: il motivo resta scritto.' } }])
 
     expect(await apply('buyer', job)).toMatchObject({ status: 'APPLIED', appliedCount: 2 })
     const [s1] = await admin<Json>(`SELECT "supplierKinds"::text[] AS kinds, "supplierStatus"::text AS status, "supplierStatusReason" AS reason, "supplierStatusChangedById" AS "by", "leadTimeDays", "originCountry", "hideOriginCountries", tannages::text[] AS tannages FROM "Party" WHERE id = $1`, [S1])
