@@ -1,5 +1,6 @@
 import { inWords, type BothWords } from '../../core/errors'
 import type { ShipmentStatus } from '../shipments'
+import { unpackedInItalian } from './refusals'
 import { sizeShown } from '../../product/sizes/shown'
 
 /**
@@ -183,7 +184,7 @@ function serialRefusal(piece: Extract<ScannedPiece, { kind: 'SERIAL' }>, cartonS
   if (piece.shipmentLineId !== null && !piece.onThisShipment) return { code: 'OTHER_SHIPMENT', ...inWords(`Serial ${piece.serial} is packed in another shipment.`, `La matricola ${piece.serial} è imballata in un’altra spedizione.`) }
   if (piece.shipmentLineId !== null && piece.parcelId !== null) return { code: 'ALREADY_PACKED', ...inWords(`Serial ${piece.serial} is in carton ${cartonSeqOf(piece.parcelId) ?? ''} already.`, `La matricola ${piece.serial} è già nella scatola ${cartonSeqOf(piece.parcelId) ?? ''}.`) }
   if (!piece.forOrder) return { code: 'NOT_FOR_ORDER', ...inWords(`Serial ${piece.serial} is a sample made for no order line: samples do not ship on an order's shipment.`, `La matricola ${piece.serial} è un campione senza riga d’ordine: un campione non parte con la spedizione di un ordine.`) }
-  if (piece.status !== 'RELEASED') return { code: 'NOT_RELEASED', ...inWords(`Serial ${piece.serial} is ${piece.status}: only garments quality released are packed (QHS-073).`, `La matricola ${piece.serial} non è rilasciata: si imballano solo i capi rilasciati dalla qualità.`) }
+  if (piece.status !== 'RELEASED') return { code: 'NOT_RELEASED', ...inWords(`Serial ${piece.serial} is ${piece.status}: only garments quality released are packed (QHS-073).`, unpackedInItalian(`La matricola ${piece.serial}`, piece.status)) }
   return null
 }
 

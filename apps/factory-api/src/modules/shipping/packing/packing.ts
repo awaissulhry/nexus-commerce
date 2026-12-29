@@ -7,6 +7,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { SHIPPING_MANAGE, SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 // owr-ov-d (BLOCKS D26, D27): pack anyway — parcels not weighed (our van, the customer's collection), carton marks not current.
+import { unpackedInItalian } from '@nexus/factory-domain/shipping/cartons/refusals'
 import { marksCheck } from '@nexus/factory-domain/shipping/cartons/rules'
 import { PACK_WITHOUT_WEIGHTS, weightsCheck } from '@nexus/factory-domain/shipping/pack-anyway'
 import {
@@ -392,7 +393,7 @@ export async function packSerialInCommand(tools: CommandTools, shipment: Shipmen
   if (serial.workOrderSize.salesOrderLineId === null) {
     throw new ConflictError(`Serial ${serial.serial} is a sample of work order ${serial.workOrderSize.workOrder.number}, made for no order line: samples do not ship on an order's shipment.`, `La matricola ${serial.serial} è un campione dell’ordine di lavoro ${serial.workOrderSize.workOrder.number}, senza riga d’ordine: un campione non parte con la spedizione di un ordine.`)
   }
-  if (serial.status !== 'RELEASED') throw new ConflictError(`Serial ${serial.serial} is ${serial.status}: only garments quality released are packed (QHS-073).`, `La matricola ${serial.serial} non è rilasciata: si imballano solo i capi rilasciati dalla qualità.`)
+  if (serial.status !== 'RELEASED') throw new ConflictError(`Serial ${serial.serial} is ${serial.status}: only garments quality released are packed (QHS-073).`, unpackedInItalian(`La matricola ${serial.serial}`, serial.status))
   const { lines, parcels } = await readContents(tools.tx, shipment.id)
   if (serial.shipmentLineId !== null) {
     throw new ConflictError(lines.some((line) => line.id === serial.shipmentLineId) ? `Serial ${serial.serial} is in this shipment already.` : `Serial ${serial.serial} is packed in another shipment.`, lines.some((line) => line.id === serial.shipmentLineId) ? `La matricola ${serial.serial} è già in questa spedizione.` : `La matricola ${serial.serial} è imballata in un’altra spedizione.`)
@@ -478,7 +479,7 @@ export async function printDocuments(caller: CommandCaller, shipmentId: string, 
   if (printer.siteId !== shipment.siteId) throw new ValidationError('Not a printer of this site.', [{ path: 'body/printerId', ...inWords("Choose a printer of the shipment's site.", 'Scegli una stampante dello stabilimento della spedizione.') }], 'Non è una stampante di questo stabilimento.')
   if (printer.id !== settings?.documentPrinterId && !can(actorOf(context), PRINT_DOCUMENTS, { companyId: printer.companyId, siteId: printer.siteId })) throw new ForbiddenError()
   if (!printsByItself(printer)) throw new InvalidStateError('This printer prints from the browser: open the PDF, and print it there.', 'Questa stampante stampa dal browser: apri il PDF e stampalo da lì.')
-  if (printer.kind !== 'A4_PDF') throw new ValidationError('This printer prints labels.', [{ path: 'body/printerId', ...inWords('The DDT and the packing list print on an A4 printer.', 'Il DDT e la distinta dei colli si stampano su una stampante A4.') }], 'Questa stampante stampa etichette.')
+  if (printer.kind !== 'A4_PDF') throw new ValidationError('This printer prints labels.', [{ path: 'body/printerId', ...inWords('The DDT and the packing list print on an A4 printer.', 'Il DDT e il packing list si stampano su una stampante A4.') }], 'Questa stampante stampa etichette.')
   if (printer.status !== 'ACTIVE') throw new InvalidStateError(`This printer is ${printer.status.toLowerCase()}; it takes no jobs now.`, 'Questa stampante adesso non prende lavori: guarda in Sistema › Dispositivi e stampanti.')
 
   const documents = await caller.withClient((client) => packingDocuments(client, shipment.id))
@@ -492,10 +493,10 @@ export async function printDocuments(caller: CommandCaller, shipmentId: string, 
     } else if (documents.packingList) {
       chosen.push({ document, fileId: documents.packingList.fileId, recordType: 'Shipment', recordId: shipment.id })
     } else if (asked) {
-      throw new InvalidStateError('This shipment has no packing list yet: the office makes it.', 'Questa spedizione non ha ancora la distinta dei colli: la fa l’ufficio.')
+      throw new InvalidStateError('This shipment has no packing list yet: the office makes it.', 'Questa spedizione non ha ancora il packing list: lo fa l’ufficio.')
     }
   }
-  if (chosen.length === 0) throw new InvalidStateError('Nothing to print yet: the office issues the DDT and makes the packing list.', 'Non c’è ancora niente da stampare: l’ufficio emette il DDT e fa la distinta dei colli.')
+  if (chosen.length === 0) throw new InvalidStateError('Nothing to print yet: the office issues the DDT and makes the packing list.', 'Non c’è ancora niente da stampare: l’ufficio emette il DDT e fa il packing list.')
   const copies = body.copies ?? 1
 
   const { result } = await command(caller, { name: 'shipping.printDocuments', idempotencyKey, input: { shipmentId, ...body } }, async ({ tx, audit, emit, now, context: inside }) => {
