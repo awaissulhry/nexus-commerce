@@ -336,9 +336,9 @@ function ChangesList({ model, can, prefix, actions }: { model: RenewalsModel; ca
             title={t('ren.examined.title', said)}
             action={
               <span className="fw-ce-examined">
+                {/* Both look the same: which one is true only the person knows. */}
                 <Button
                   size="sm"
-                  variant="primary"
                   heldReason={first ? t(first) : null}
                   onClick={() => {
                     actions?.onDialog?.({ kind: 'notNeeded', reviewId: review.id })
