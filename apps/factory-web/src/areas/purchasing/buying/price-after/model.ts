@@ -3,7 +3,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { parsePrice } from '../../../../lib/typed-price'
 import { z } from 'zod'
 import { lineAmount } from '@nexus/factory-domain/purchasing/orders'
-import { PRICE_AFTER_WHY, type NoInvoice } from '@nexus/factory-domain/purchasing/price-after/price-after'
+import { NO_INVOICE, PRICE_AFTER_WHY, type NoInvoice } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { priceAsTyped } from '../model'
 
@@ -22,7 +22,7 @@ const row = z.object({
   /** Its prices are typed and wait: for the end of the Undo, or (forYes) for the yes of whom a rule names. */
   typed: z.object({ pressId: z.string(), forYes: z.boolean(), approver: z.string().nullable() }).nullable(),
   /** Beside an invoice: new goods for this claim, for which no invoice was expected. */
-  replaces: z.string().nullable(),
+  replaces: z.string().nullable(), present: z.boolean().default(false),
 })
 export type PriceWaits = z.infer<typeof row>
 const listSchema = z.object({ waiting: z.array(row), more: z.boolean() })
@@ -50,7 +50,7 @@ const windowSchema = z.object({
   currency: z.string(),
   cameOn: z.string().nullable(),
   standing: z.string().nullable(),
-  lines: z.array(z.object({ id: z.string(), item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string() }), colour: named.nullable(), quantity: z.string(), uom: z.enum(UOMS), unitPrice: z.string().nullable().default(null), priceFrom: z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL']).nullable(), replaces: z.object({ claim: z.object({ id: z.string(), number: z.string() }), owed: z.string(), owedUom: z.enum(UOMS), not: z.enum(['MORE', 'NO_WORTH']).nullable(), worth: z.string().nullable() }).nullable(), stands: z.boolean() })),
+  lines: z.array(z.object({ id: z.string(), item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string() }), colour: named.nullable(), quantity: z.string(), uom: z.enum(UOMS), unitPrice: z.string().nullable().default(null), priceFrom: z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL']).nullable(), replaces: z.object({ claim: z.object({ id: z.string(), number: z.string() }), owed: z.string(), owedUom: z.enum(UOMS), not: z.enum(['MORE', 'NO_WORTH']).nullable(), worth: z.string().nullable() }).nullable(), stands: z.enum(NO_INVOICE).nullable() })),
 })
 export type PriceFacts = z.infer<typeof windowSchema>
 export const readPriceFacts = (api: ApiClient, of: PriceOf, signal?: AbortSignal): Promise<PriceFacts> => api.get('/purchasing/price-after/window', { query: { ...of }, schema: windowSchema, signal })
@@ -99,7 +99,7 @@ export function sumOf(line: PriceFacts['lines'][number], typed: Typed, unpaid: U
 /** What new goods for bad ones are worth in the stock: the old price. */
 export const worthOf = (line: PriceFacts['lines'][number], currency: string): number | null => (line.replaces?.worth ? lineAmount(line.quantity, line.replaces.worth, currency) : null)
 /** One that stands already is left alone when nothing is typed for it. */
-const leftAlone = (line: PriceFacts['lines'][number], typed: Typed): boolean => line.stands && (typed[line.id] ?? '').trim() === ''
+const leftAlone = (line: PriceFacts['lines'][number], typed: Typed): boolean => line.stands !== null && (typed[line.id] ?? '').trim() === ''
 /** The things that still need their price: the press waits for all of them. */
 export const missing = (facts: PriceFacts, typed: Typed, unpaid: Unpaid): number => {
   const open = facts.lines.filter((line) => !leftAlone(line, typed))
