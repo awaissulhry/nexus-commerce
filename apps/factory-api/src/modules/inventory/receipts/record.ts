@@ -55,6 +55,7 @@ import { receiptPlaceOf } from '../../purchasing/po-depth/hooks'
 import { receiptHoldsOf, receiptKindsOf } from '../../purchasing/line-kinds/hooks'
 import { passChecks } from '../../../platform/overrides/overrides'
 // owr-ov-fweb (BLOCKS F39): the quarantine place still blocked from an earlier receipt, passed with the same reason.
+import { MORE_CAME } from '@nexus/factory-domain/inventory/receipts/released'
 import { LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
 import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
 import { oneCheckPerCode } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
@@ -228,7 +229,7 @@ export interface RecordOptions {
   readonly unplanned?: { readonly receiptId: string; readonly number: string; name(tools: CommandTools, order: OrderForReceipt): Promise<void> } | undefined
   // B-W2b-377 (SCM-061): a receipt that waited OPEN for the yes of its lines beyond their tolerance is posted as it was sent:
   // its row and lines exist (their ids kept: the requests name them), every line now passes its tolerance.
-  readonly held?: { readonly receiptId: string; readonly number: string } | undefined
+  readonly held?: { readonly receiptId: string; readonly number: string; /** When it was recorded: more of a line posted since then is not what the yes was for. */ readonly recordedAt: Date } | undefined
   /**
    * "It came…" (modules/inventory/deliveries): where each order line's goods go instead of the one dock, by the order line's id. `hold`: the
    * place of the part that is not good — a lot that starts with a hold reason, or `badQuantity` (in the line's unit) of an untracked line,
@@ -357,7 +358,10 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
     // posted after its yes passes; the floor and goods without a PO keep the refusal in words.
     const asksYes = beyond !== null && tolerance?.whenBeyond === 'APPROVAL' && !floor && !options.unplanned
     if (asksYes && options.held) {
-      // Its yes was given while the receipt waited: it passes (the difference stays a note below).
+      // Its yes was given while the receipt waited: it passes (the difference stays a note below). But the yes was for what had come then: the same
+      // goods received once more meanwhile, on another receipt, would stand in stock twice.
+      const since = await tx.goodsReceiptLine.count({ where: { purchaseOrderLineId: line.orderLine.id, receiptId: { not: options.held.receiptId }, receipt: { status: 'POSTED', postedAt: { gt: options.held.recordedAt } } } })
+      if (since > 0) refusals.push({ path: `lines/${line.seq}/${MORE_CAME}`, message: `${words} More of it was received on another receipt since this one was recorded: its yes was for less.` })
     } else if (asksYes && blank(line.body.differenceReason)) heldLines.set(line.index, blank(line.body.differenceReason)!)
     else if (asksYes) refusals.push({ path: `body/lines/${line.index}/differenceReason`, message: `${words} Beyond the delivery tolerance the extra needs a yes: give the reason it is taken, so the approver reads it.` })
     else if (beyond) refusals.push({ path: `body/lines/${line.index}/quantity`, message: beyond })

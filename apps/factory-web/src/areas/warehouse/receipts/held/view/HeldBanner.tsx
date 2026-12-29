@@ -60,8 +60,8 @@ function Held({ model, actions, numbered }: { model: HeldModel; actions?: HeldAc
           title={numbered ? t(`${title}Of`, { number: receipt.number }) : t(title)}
           action={
             <>
-              {/* What stays closed (its order, its place) is cancelled and received again. */}
-              {stopped && stopped.stop !== 'MONTH' && stopped.stop !== 'RIGHT' && (
+              {/* What stays closed (its month, its order, its place), or came twice, is cancelled. */}
+              {stopped && stopped.stop !== 'RIGHT' && stopped.stop !== 'LATE' && (
                 <Button size="sm" heldReason={actionHeld} onClick={() => actions?.onCancel?.()}>
                   {t('held.cancel')}
                 </Button>

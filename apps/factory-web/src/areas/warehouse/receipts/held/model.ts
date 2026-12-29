@@ -72,7 +72,7 @@ export function cancelReasonOf(text: string): { reason: string } | { problem: st
 export function postProblem(error: unknown): { key: string; reload: boolean; words?: string } {
   if (isApiError(error) && error.issues.map(issuePath).every((path) => !/^lines\/\d+\/held$/.test(path)) && (error.kind === 'conflict' || error.kind === 'invalid') && error.code !== 'invalid_state') {
     const stop = receiptStopOf({ name: '', code: error.code, paths: error.issues.map(issuePath) })
-    if (stop === 'MONTH' || stop === 'PLACE') return { key: `held.problem.${stop}`, reload: true }
+    if (stop === 'MONTH' || stop === 'PLACE' || stop === 'MORE_CAME') return { key: `held.problem.${stop}`, reload: true }
     return { key: 'held.problem.OTHER', reload: true, words: error.message }
   }
   return heldProblem(error)

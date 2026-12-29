@@ -3,7 +3,7 @@ import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import type { AttentionCandidate } from '@nexus/factory-domain/insights/attention'
 import { receiptStoppedWords } from '@nexus/factory-domain/insights/words'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import { refusalsOf, RELEASED_RECEIPT } from '../../inventory/receipts/refusals'
+import { RELEASED_RECEIPT, stoppedBy } from '../../inventory/receipts/refusals'
 import { capped, partyNames, SOURCE_LIMIT, type Source } from './common'
 
 /** RECEIPT_STOPPED: goods that came and have every yes, and could not be posted (modules/inventory/receiving): why, for whoever receives goods there. */
@@ -15,7 +15,7 @@ export const receiptStopped: Source = async ({ caller, viewer }) =>
     const candidates: AttentionCandidate[] = []
     for (const row of found.rows) {
       // Refused by nobody yet: the worker posts it in this moment.
-      const [refusal] = await refusalsOf(db, row.id)
+      const refusal = await stoppedBy(db, row.id, viewer.now)
       if (!refusal) continue
       candidates.push({
         kind: 'RECEIPT_STOPPED',

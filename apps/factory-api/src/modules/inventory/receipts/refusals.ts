@@ -21,3 +21,26 @@ export async function refusalsOf(db: Pick<CommandTx, 'auditLog'>, receiptId: str
 
 /** Open, of a purchase order, and no line waits for a yes any more. */
 export const RELEASED_RECEIPT = { status: 'OPEN', purchaseOrderId: { not: null }, lines: { some: {}, none: { heldForApprovalAt: { not: null } } } } as const satisfies Prisma.GoodsReceiptWhereInput
+
+/** A job tries for some minutes and then gives up: a receipt whose last yes is older than this and that nobody refused is told, and asked again. */
+export const RELEASED_LATE_MS = 10 * 60_000
+
+/** When the last yes of these receipts was given (by the receipt's id). */
+export async function lastYesOf(db: Pick<CommandTx, 'goodsReceiptLine' | 'approvalTask'>, receiptIds: readonly string[]): Promise<Map<string, Date>> {
+  const lines = receiptIds.length === 0 ? [] : await db.goodsReceiptLine.findMany({ where: { receiptId: { in: [...receiptIds] } }, select: { id: true, receiptId: true } })
+  const tasks = lines.length === 0 ? [] : await db.approvalTask.findMany({ where: { recordType: 'GoodsReceiptLine', recordId: { in: lines.map((line) => line.id) }, status: 'APPROVED', decidedAt: { not: null } }, select: { recordId: true, decidedAt: true } })
+  const last = new Map<string, Date>()
+  for (const task of tasks) {
+    const receiptId = lines.find((line) => line.id === task.recordId)!.receiptId
+    if (task.decidedAt! > (last.get(receiptId) ?? new Date(0))) last.set(receiptId, task.decidedAt!)
+  }
+  return last
+}
+
+/** Why it is not posted, for the page, Today and the sweep: the newest refusal; none, and its yes is some minutes old: it is late. Null: the worker is at it. */
+export async function stoppedBy(db: Pick<CommandTx, 'auditLog' | 'goodsReceiptLine' | 'approvalTask'>, receiptId: string, now: Date): Promise<ReceiptRefusal | null> {
+  const [refusal] = await refusalsOf(db, receiptId)
+  if (refusal) return refusal
+  const yes = (await lastYesOf(db, [receiptId])).get(receiptId)
+  return yes && now.getTime() - yes.getTime() > RELEASED_LATE_MS ? { stop: 'LATE', words: '' } : null
+}
