@@ -103,6 +103,7 @@ import { useUnitWindow } from './use-unit-window'
 import { useNewRole } from './use-new-role'
 import { NewRoleWindow } from './view/NewRoleWindow'
 import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { useLastOnly } from '../../../lib/last-only/last-only'
 
 /**
  * `/w/<company>/people/structure` (owb-ss8 8.1 + 8.2; design § 5zb, § 5zd; prototype org.js) — People › Factory structure's container.
@@ -381,12 +382,15 @@ function StructureContainer() {
       alive = false
     }
   }, [ready.open, readyAt, api])
+  // Only the answer to the LAST question is drawn: a slow one of the site before would show what changes there, and "Use" would change it here.
+  const lastAsked = useLastOnly()
   const pickReady = (kind: ReadyMade) => {
     if (!readyAt) return
+    const isLast = lastAsked()
     setReady((current) => ({ ...current, pick: kind, preview: null, reading: true, problem: null }))
     previewReadyMade(api, kind, readyAt)
-      .then((preview) => setReady((current) => (current.pick === kind ? { ...current, preview, reading: false } : current)))
-      .catch((error: unknown) => setReady((current) => (current.pick === kind ? { ...current, reading: false, problem: problemKeyOf(error, false) } : current)))
+      .then((preview) => isLast() && setReady((current) => ({ ...current, preview, reading: false })))
+      .catch((error: unknown) => isLast() && setReady((current) => ({ ...current, reading: false, problem: problemKeyOf(error, false) })))
   }
   const doReady = async () => {
     if (!ready.pick || !readyAt || ready.busy) return
@@ -576,8 +580,13 @@ function StructureContainer() {
       />
       <ReadyMadeWindow
         model={{ ...ready, inUse: readyInUse, site: oneSite ? null : { id: readySite, sites: scope.sites } }}
-        onClose={() => setReady((current) => (current.busy ? current : { open: false, pick: null, preview: null, reading: false, busy: false, problem: null }))}
+        onClose={() => {
+          if (ready.busy) return
+          lastAsked()
+          setReady({ open: false, pick: null, preview: null, reading: false, busy: false, problem: null })
+        }}
         onSite={(id) => {
+          lastAsked()
           setReadySite(id)
           setReady((current) => ({ ...current, pick: null, preview: null, reading: false, problem: null }))
         }}

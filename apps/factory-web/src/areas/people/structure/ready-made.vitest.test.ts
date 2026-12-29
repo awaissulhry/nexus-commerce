@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { lastOnly } from '../../../lib/last-only/last-only'
 import { render } from '../../../lib/record-thread/parts/testing'
 import { ReadyMadeWindow } from './view/StructureWindows'
 
@@ -30,5 +31,21 @@ describe('the ready-made structures', () => {
     expect(drawn(null, { pick: 'SUPERVISORS', problem: 'problem.read' })).not.toContain('Nothing changes')
     expect(api).toMatch(/ready-made\/preview', \{ body: \{ kind, siteId \}/)
     expect(api).toMatch(/ready-made\/apply', \{ body: \{ kind, siteId \}/)
+  })
+
+  it('a slow answer of the site before is never drawn after another site was picked, also for the same structure', async () => {
+    const ask = lastOnly()
+    const drawn: string[] = []
+    const answer = (site: string, ms: number) => {
+      const isLast = ask()
+      return new Promise<void>((done) => setTimeout(() => (isLast() && drawn.push(site), done()), ms))
+    }
+    const slow = answer('site A', 20)
+    ask() // another site is picked: nothing asked before counts any more
+    await Promise.all([slow, answer('site B', 1)])
+    expect(drawn).toEqual(['site B'])
+    const page = readFileSync(new URL('./StructurePage.tsx', import.meta.url), 'utf8')
+    expect(page).toMatch(/onSite=\{\(id\) => \{\s*lastAsked\(\)/)
+    expect(page.slice(page.indexOf('const pickReady ='), page.indexOf('const doReady ='))).not.toContain('current.pick === kind')
   })
 })
