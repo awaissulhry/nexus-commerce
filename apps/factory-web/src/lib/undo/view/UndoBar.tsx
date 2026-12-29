@@ -71,7 +71,7 @@ export function UndoBar({ message, act, words, ms, onUndo, onReady }: UndoBarPro
         <span className="fw-undo">
           <span>{message}</span>
           <span className="fw-undo-acts">
-            {act}
+            {act ? <span inert={bar.phase === 'going'}>{act}</span> : null}
             <Button size="sm" variant="secondary" disabled={bar.phase === 'going'} onClick={press}>
               {words.undo}
             </Button>
