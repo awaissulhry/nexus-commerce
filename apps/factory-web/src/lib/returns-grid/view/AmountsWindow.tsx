@@ -271,6 +271,9 @@ export interface WordsWindowProps {
   readonly hint?: string
   readonly go: string
   readonly start?: string
+  /** What the row says now of what is written here, and the same in words: somebody else may write it while the window is open. */
+  readonly says?: string
+  readonly theirs?: string
   /** Why the words are not enough yet; null: they are. */
   readonly heldOf: (text: string) => string | null
   readonly t: Translate
@@ -279,11 +282,17 @@ export interface WordsWindowProps {
   readonly onClose: () => void
 }
 
-export function WordsWindow({ icon, tone, title, item, line, body, label, hint, go, start = '', heldOf, t, locale, onGo, onClose }: WordsWindowProps) {
+export function WordsWindow({ icon, tone, title, item, line, body, label, hint, go, start = '', says, theirs = '', heldOf, t, locale, onGo, onClose }: WordsWindowProps) {
   const [text, setText] = useState(start)
+  const [known, setKnown] = useState(says)
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const submit = async () => {
+    // Theirs is never written over unseen: said once, then the same press writes what stands here.
+    if (says !== known) {
+      setKnown(says)
+      return setRefusal(t('refused.changedHere', { now: theirs, go }))
+    }
     setBusy(true)
     setRefusal(null)
     const words = await onGo(text.trim())

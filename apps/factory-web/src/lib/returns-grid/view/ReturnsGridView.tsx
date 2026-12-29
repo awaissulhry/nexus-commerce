@@ -35,6 +35,8 @@ import type { Translate } from '../../i18n/messages'
 import { Note } from '../../note/Note'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import { flashRows } from '../../typed-cell/flash-rows'
+import { begunCells } from '../../typed-cell/model'
+import { useHand } from '../../typed-cell/use-hand'
 import { OfficeTiles, type OfficeTile } from '../../orders-sheet'
 import '../../prices-sheet/prices-sheet.css'
 import { ScrollHint } from '../../scroll-hint/ScrollHint'
@@ -45,7 +47,6 @@ import {
   amountDraft,
   bandsOf,
   isTab,
-  ownColumn,
   rowsOf,
   sameOf,
   say,
@@ -67,7 +68,7 @@ import { useReturnsWords } from '../words'
 import { AmountsWindow, WordsWindow, whyHeld } from './AmountsWindow'
 import { PhotosWindow } from './PhotosWindow'
 import { EditRowWindow, ReturnsCards, reasonOptionsOf } from './ReturnsCards'
-import { CaseCell, NOTE_MAX, ValueCell, actColumnOf, caseNameOf, cellSaysOf, cellTipOf, columnChangesOf, columnChoicesOf, editKindOf, lineWords, mayType, preferencesOf, takeWords, typedOf, wishWordsOf, type OpenPhotos, type CellContext, type RowHands, type Typed } from './ReturnsGridCells'
+import { CaseCell, NOTE_MAX, ValueCell, actColumnOf, caseNameOf, cellSaysOf, cellTipOf, columnChangesOf, columnChoicesOf, draftOf, draftWords, reasonSays, editKindOf, headWords, lineWords, mayType, preferencesOf, takeWords, typedOf, wishWordsOf, type OpenPhotos, type CellContext, type RowHands, type Typed } from './ReturnsGridCells'
 import '../returns-grid.css'
 
 /**
@@ -343,6 +344,17 @@ function Sheet(props: ReturnsGridViewProps) {
   }, [context])
 
   // ---- typing in the grid: one write per cell; a refused text opens the editor on it again -----------------------------------------------
+  /** What a cell said when its typing began: somebody else's value is never written over unseen (lib/typed-cell). */
+  const begun = useRef(begunCells()).current
+  /** The open editor stands on words that waited in its cell: Enter on them, unchanged, writes them. Read as it opens: what is kept while it closes is for the next time. */
+  const waited = useRef<{ readonly cell: string; readonly text: string } | null>(null)
+  const hand = useHand()
+  /** The cell is drawn again: it is marked while typed words wait in it. */
+  const redraw = useCallback((rowKey: string, column: string) => {
+    const api = apiRef.current
+    const node = api && !api.isDestroyed() ? api.getRowNode(rowKey) : null
+    if (api && node) api.refreshCells({ rowNodes: [node], columns: [column], force: true, suppressFlash: true })
+  }, [])
   const reopen = useCallback((rowKey: string, column: string) => {
     setTimeout(() => {
       const api = apiRef.current
@@ -357,18 +369,33 @@ function Sheet(props: ReturnsGridViewProps) {
       const kind = editKindOf(door, column, item, line)
       if (kind === null) return
       const cell = `${row.key}|${column}`
-      const typed = typedOf(kind, line, raw, reasonsRef.current ?? [], { door, t, locale })
-      if (typed.kind === 'none') return void typedRef.current.delete(cell)
-      if (typed.kind === 'note') return setWin({ kind: 'note', caseKey: item.key, lineId: line.id, reason: typed.reason })
-      const refusal = await write(item, line, typed)
-      if (refusal === null) return void typedRef.current.delete(cell)
-      refuse(refusal)
+      const says = draftOf(kind, line, door)
+      const { changed } = begun.ended(cell, says)
+      const still = hand()
+      typedRef.current.delete(cell) // on its way: Enter on it again sends nothing twice
       // A picked reason or wish is picked again from its list; a typed text stays in the cell.
-      if (kind === 'reason' || kind === 'wish') return
+      const picked = kind === 'reason' || kind === 'wish'
+      const typed = typedOf(kind, line, raw, reasonsRef.current ?? [], { door, t, locale })
+      if (typed.kind === 'none') return redraw(row.key, column)
+      if (changed && typed.kind !== 'refused') {
+        refuse(t(picked ? 'refused.changedPick' : says === '' ? 'refused.emptied' : 'refused.changed', { now: draftWords(kind, line, { door, t, locale }) }))
+        if (picked) return
+        typedRef.current.set(cell, raw)
+        return reopen(row.key, column)
+      }
+      if (typed.kind === 'note') return setWin({ kind: 'note', caseKey: item.key, lineId: line.id, reason: typed.reason })
+      if (typed.kind !== 'refused') begun.knows(cell, typed.kind === 'amount' ? amountDraft(typed.amount) : raw.trim())
+      const refusal = await write(item, line, typed)
+      if (refusal === null) return redraw(row.key, column)
+      refuse(refusal)
+      if (picked) return
       typedRef.current.set(cell, raw)
-      reopen(row.key, column)
+      // A "no" that comes late opens no cell under the hand of who types in the next one already: the words wait, marked.
+      if (still()) return reopen(row.key, column)
+      redraw(row.key, column)
+      toast(t('refused.waits', { place: `${caseNameOf(item, t)}, ${headWords(door, column, t)}` }), 'warning')
     },
-    [door, locale, refuse, reopen, t, write],
+    [begun, door, hand, locale, redraw, refuse, reopen, t, toast, write],
   )
   const onCellEditRequest = useCallback(
     (event: { data?: SheetRow; column?: { getColId(): string }; newValue?: unknown }) => {
@@ -377,15 +404,32 @@ function Sheet(props: ReturnsGridViewProps) {
     },
     [commit],
   )
+  const onCellEditingStarted = useCallback(
+    (event: { data?: SheetRow; column?: { getColId(): string } }) => {
+      const row = event.data
+      const id = (event.column?.getColId() ?? '') as ColumnId
+      const kind = row?.kind === 'C' ? editKindOf(door, id, row.item, row.line) : null
+      if (row?.kind !== 'C' || kind === null) return
+      const cell = `${row.key}|${id}`
+      const text = typedRef.current.get(cell)
+      waited.current = text === undefined ? null : { cell, text }
+      begun.began(cell, draftOf(kind, row.line, door))
+    },
+    [begun, door],
+  )
   // Enter again on a refused text (the connection is back …): the grid sees no change in it and asks nothing, so it is sent from here.
   const onCellEditingStopped = useCallback(
     (event: { data?: SheetRow; column?: { getColId(): string }; event?: Event | null; valueChanged?: boolean }) => {
       const id = (event.column?.getColId() ?? '') as ColumnId
-      if (!event.data || event.valueChanged || (event.event as KeyboardEvent | null | undefined)?.key !== 'Enter') return
-      const text = typedRef.current.get(`${event.data.key}|${id}`)
+      const before = waited.current
+      waited.current = null
+      if (!event.data || event.valueChanged) return
+      const cell = `${event.data.key}|${id}`
+      const text = (event.event as KeyboardEvent | null | undefined)?.key === 'Enter' && before?.cell === cell ? before.text : undefined
       if (text !== undefined) void commit(event.data, id, text)
+      else begun.closed(cell)
     },
-    [commit],
+    [begun, commit],
   )
   const onCellKeyDown = useCallback(
     (event: { data?: SheetRow; column?: { getColId(): string }; event?: Event | null }) => {
@@ -394,7 +438,10 @@ function Sheet(props: ReturnsGridViewProps) {
       const id = (event.column?.getColId() ?? '') as ColumnId
       if (!key || !row || row.kind === 'T') return
       // Esc in a reopened editor lets the refused text go.
-      if (key.key === 'Escape') return void typedRef.current.delete(`${row.key}|${id}`)
+      if (key.key === 'Escape') {
+        if (typedRef.current.delete(`${row.key}|${id}`)) setTimeout(() => redraw(row.key, id), 0)
+        return
+      }
       const target = key.target as HTMLElement | null
       // The tick box keeps its own keys (Space ticks the case).
       if (!target?.classList.contains('ag-cell') || key.metaKey || key.ctrlKey || key.altKey || id.startsWith('ag-Grid') || mayType(door, id, row)) return
@@ -412,7 +459,7 @@ function Sheet(props: ReturnsGridViewProps) {
         onToggle(row.key)
       } else if (key.key === 'p' && row.kind === 'C' && (row.line.photos.length > 0 || row.line.may.photos === null)) onPhotos(row.item, row.line, 0)
     },
-    [door, onPhotos, onToggle, ref],
+    [door, onPhotos, onToggle, redraw, ref],
   )
   const onCellFocused = useCallback(
     (event: { rowIndex?: number | null; rowPinned?: string | null; column?: { getColId(): string } | string | null; api: GridApi<SheetRow> }) => {
@@ -428,7 +475,7 @@ function Sheet(props: ReturnsGridViewProps) {
   const moneyPinned = room === 'wide'
   const columnDefs = useMemo(() => {
     const bandClass = (tone: string) => [...groupToneClasses(tone, false), 'fw-prs-band', `fw-prs-band-${tone}`, `fw-rgr-band-${tone}`]
-    const headOf = (id: ColumnId): string => (id === 'wish' || id === 'brand' ? t(`col.${id}.${door}`) : t(`col.${id}`))
+    const headOf = (id: ColumnId): string => headWords(door, id, t)
     const bandWords = (id: BandId): string => (id === 'customer' ? '' : t(`strip.${id}`))
     let asking = false
     const reasonEditorOf = (params: { data?: SheetRow; api: GridApi<SheetRow> }) => {
@@ -458,11 +505,7 @@ function Sheet(props: ReturnsGridViewProps) {
       if (kind === null) return ''
       const typed = typedRef.current.get(`${row.key}|${id}`)
       if (typed !== undefined) return typed
-      const { line } = row
-      if (kind === 'words') return line.item.description
-      if (kind === 'pieces') return String(line.pieces)
-      if (kind === 'reason') return line.reason.code
-      return kind === 'wish' ? (line.wish.code ?? '') : amountDraft(line.money?.[ownColumn(door)] ?? null)
+      return draftOf(kind, row.line, door)
     }
     const bands = bandsOf(door, seesPrices).map(
       (band): ColGroupDef<SheetRow> => ({
@@ -497,6 +540,8 @@ function Sheet(props: ReturnsGridViewProps) {
               if (id === theirColumn(door) && row?.kind === 'C' && !row.item.readOnly) classes.push('fw-prs-cell-lock', ...(door === 'office' ? ['fw-prs-cell-theirs'] : []))
               return classes
             },
+            // What was typed and not taken waits in this cell: open it, Enter writes it.
+            cellClassRules: { 'fw-prs-cell-waits': (params) => !!params.data && typedRef.current.has(`${params.data.key}|${id}`) },
           }),
         ),
       }),
@@ -707,6 +752,7 @@ function Sheet(props: ReturnsGridViewProps) {
           suppressNoRowsOverlay
           onGridReady={onGridReady}
           onCellEditRequest={onCellEditRequest}
+          onCellEditingStarted={onCellEditingStarted}
           onCellEditingStopped={onCellEditingStopped}
           onCellKeyDown={onCellKeyDown}
           onCellFocused={onCellFocused}
@@ -858,6 +904,8 @@ function Windows({ win, cases, door, t, locale, reasons, acts, perform, write, l
           label={t('note.label')}
           go={t('note.save')}
           start={win.reason === null ? (line.reasonNote ?? '') : ''}
+          says={reasonSays(line.reason.code, line.reasonNote)}
+          theirs={draftWords('reason', line, { door, t, locale })}
           heldOf={(text) => (text.trim() === '' || text.trim().length > NOTE_MAX ? t('refused.note') : null)}
           t={t}
           locale={locale}
