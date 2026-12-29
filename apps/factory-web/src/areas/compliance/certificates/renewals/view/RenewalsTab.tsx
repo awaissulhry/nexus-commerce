@@ -13,7 +13,7 @@ import { dash, Section } from '../../../../quality/_shared/parts'
 import type { CertCan } from '../../model'
 import { StatusPill, useDay } from '../../view/parts'
 import type { Renewals, Review, Stage } from '../api'
-import { appliedHeld, barOf, linkHeld, REVIEW_TONE, reviewHeld, reviewVerbs, STAGE_TONE, stageState, startHeld, windowKey, WINDOW_MONTHS, type RenewalsModel } from '../model'
+import { appliedHeld, barOf, examinedAsked, linkHeld, REVIEW_TONE, reviewHeld, reviewVerbs, STAGE_TONE, stageState, startHeld, windowKey, WINDOW_MONTHS, type RenewalsModel } from '../model'
 import type { RenewalsActions } from '../use-renewals'
 import { RenewalDialogs } from './dialogs'
 
@@ -326,6 +326,37 @@ function ChangesList({ model, can, prefix, actions }: { model: RenewalsModel; ca
   return (
     <Section title={t('ren.changes.title')} sub={t('ren.changes.intro')}>
       {holding > 0 && <Banner tone="warning" title={t('ren.changes.heldBanner', { count: holding })} />}
+      {examinedAsked(rows ?? []).map((review) => {
+        const said = { code: review.style.code, revision: review.revision.revision, compared: review.comparedRevision.revision }
+        const [first, second] = [reviewHeld(can, 'notNeeded'), reviewHeld(can, 'notify')]
+        return (
+          <Banner
+            key={review.id}
+            tone="info"
+            title={t('ren.examined.title', said)}
+            action={
+              <span className="fw-ce-examined">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  heldReason={first ? t(first) : null}
+                  onClick={() => {
+                    actions?.onDialog?.({ kind: 'notNeeded', reviewId: review.id })
+                    actions?.onDraft?.({ reason: t('ren.examined.reason', said) })
+                  }}
+                >
+                  {t('ren.examined.this', said)}
+                </Button>
+                <Button size="sm" heldReason={second ? t(second) : null} onClick={() => actions?.onDialog?.({ kind: 'notify', reviewId: review.id })}>
+                  {t('ren.examined.other', said)}
+                </Button>
+              </span>
+            }
+          >
+            {t('ren.examined.body', said)}
+          </Banner>
+        )
+      })}
       <ListFrame<Review>
         label={t('ren.changes.title')}
         listKey={null}

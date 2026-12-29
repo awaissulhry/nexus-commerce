@@ -140,6 +140,7 @@ function review(n: number, over: Partial<Review> = {}): Review {
     style: { id: JACKET.id, code: JACKET.code, name: JACKET.name, companyId: JACKET.companyId },
     revision: ref(3),
     comparedRevision: ref(2),
+    comparedUnmade: false,
     certificate: { id: URBAN.id, number: URBAN.number, standard: URBAN.standard, status: URBAN.status, notifiedBodyName: URBAN.notifiedBodyName, notifiedBodyNumber: URBAN.notifiedBodyNumber },
     changes: [{ kind: 'LINING', what: 'Lining', before: 'DEMO-LIN-200 Fodera rete grigia', after: 'DEMO-LIN-210 Fodera rete leggera', bomLineId: uid('5608', 1) }],
     status: 'OPEN',
@@ -157,6 +158,9 @@ function review(n: number, over: Partial<Review> = {}): Review {
     ...over,
   }
 }
+
+/** The first product: version 1 was saved before its lining, and nothing was ever made of it. */
+export const FIRST_PRODUCT_REVIEW: Review = review(4, { revision: ref(2), comparedRevision: ref(1), comparedUnmade: true, changes: [{ kind: 'LINING', what: 'Lining', before: '—', after: 'DEMO-LIN-210 Fodera rete leggera', bomLineId: null }] })
 
 export const REVIEWS: Review[] = [
   review(1),

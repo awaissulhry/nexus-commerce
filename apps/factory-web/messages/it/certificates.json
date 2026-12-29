@@ -795,6 +795,13 @@
       "nothingSent": "Da qui non si invia nulla all'organismo notificato. L'etichetta con la classe resta bloccata finché non è registrata la sua risposta.",
       "confirm": "Registra come comunicata"
     },
+    "examined": {
+      "title": "{code}: quale versione ha esaminato l'organismo notificato?",
+      "body": "Della versione {compared} qui non risulta fatto nessun capo e nessun campione. Se l'organismo ha esaminato la {revision}, il tipo non è cambiato: basta dirlo. Se ha esaminato la {compared}, la modifica va comunicata.",
+      "this": "La versione {revision}…",
+      "other": "La versione {compared}…",
+      "reason": "L'organismo notificato ha esaminato la versione {revision}. Della versione {compared} non è stato fatto nessun capo e nessun campione."
+    },
     "notNeeded": {
       "title": "{code} versione {revision}: non necessaria",
       "what": "La modifica non tocca ciò che l'esame del tipo di {number} ha coperto: l'organismo notificato non viene informato e l'etichetta con la classe si stampa di nuovo.",

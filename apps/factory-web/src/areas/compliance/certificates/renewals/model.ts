@@ -152,6 +152,10 @@ export const REVIEW_TONE: Record<Review['status'], 'warning' | 'info' | 'success
 
 export type ReviewVerb = 'notify' | 'notNeeded' | 'answer'
 
+/** The open reviews whose compared version nobody ever made: which version the notified body examined is asked, and nothing is taken for granted. */
+export const examinedAsked = (reviews: readonly Review[]): (Review & { readonly comparedRevision: NonNullable<Review['comparedRevision']> })[] =>
+  reviews.filter((review): review is Review & { readonly comparedRevision: NonNullable<Review['comparedRevision']> } => review.status === 'OPEN' && review.comparedUnmade && review.comparedRevision !== null)
+
 /** The verbs a review offers now (OPEN: tell the notified body, or not needed; NOTIFIED: record its answer). */
 export function reviewVerbs(review: Pick<Review, 'status'>): ReviewVerb[] {
   if (review.status === 'OPEN') return ['notify', 'notNeeded']

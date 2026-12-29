@@ -13,7 +13,8 @@ import { sizeShown } from '../../product/sizes/shown'
  *             and level), the seams (their thread, and what is sewn and assembled, and how) and the lining. Anything that differs opens ONE review per revision and certificate (TypeChangeReview, OPEN).
  *             The approved type is the revision released before, unless that one still waits for (or was refused) an
  *             answer: then the type that review was compared with. A style's first release compares with nothing: the
- *             first revision IS the examined type ("first order changes nothing").
+ *             first revision IS the examined type ("first order changes nothing"). Where nothing was ever made of the version it is compared with (a sheet
+ *             that was only begun), that is likely wrong and not sure: the review opens and holds all the same, and a person says which version was examined.
  *   decided   OPEN → NOTIFIED (the notified body was told; a fact typed in, nothing is sent) or NOT_NEEDED (compliance
  *             decides, with its reason, the change does not touch the approved type); NOTIFIED → APPROVED (an addition
  *             to the certificate) or REFUSED (a new examination is needed), with the answer's day, reference and file.

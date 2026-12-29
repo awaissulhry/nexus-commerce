@@ -176,6 +176,15 @@ describe('changes to an approved type (PRD-285, Annex V 7.2)', () => {
     const listed = await ok('quality', 'GET', `/compliance/type-changes?certificateId=${ids.cert}&state=WAITING`)
     expect(listed.reviews.map((entry: Json) => [entry.revision.revision, entry.status, entry.holdsLabel])).toEqual([[2, 'OPEN', true]])
     state.review2 = listed.reviews[0]
+    // Which version did the notified body examine? Asked only while nothing was ever made of the compared one; the label is held either way.
+    const asked = async () => (await ok('quality', 'GET', `/compliance/type-changes/${review!.id}`)).review.comparedUnmade
+    expect(await asked()).toBe(true)
+    // A sample is a piece: the one that went to the notified body is one. Called off, it was not made.
+    const sample = newId()
+    await force(`INSERT INTO "SampleRound" (id, "tenantId", "companyId", number, "styleId", "revisionId", kind, "roundNo", cells) SELECT $1, $2, id, 'TEST-SR-1', $3, $4, 'CERTIFICATION', 1, '[{"size":"52","quantity":1}]'::jsonb FROM "Company" WHERE "tenantId" = $2 ORDER BY code LIMIT 1`, [sample, T, ids.style, ids.rev1])
+    expect(await asked()).toBe(false)
+    await force(`UPDATE "SampleRound" SET stage = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Not made' WHERE id = $1`, [sample])
+    expect(await asked()).toBe(true)
     const tab = (await ok('quality', 'GET', `/compliance/type-changes/styles/${ids.style}`)).changes
     expect(tab.revision).toMatchObject({ id: state.rev2, status: 'RELEASED' })
     expect(tab.certificates).toEqual([expect.objectContaining({ labelHeld: true, comparedRevision: expect.objectContaining({ id: ids.rev1 }), changes: [expect.objectContaining({ kind: 'SEAMS' })] })])
@@ -205,7 +214,7 @@ describe('changes to an approved type (PRD-285, Annex V 7.2)', () => {
     expect(await refused('reader', 'POST', `${url}/notify`, { version: state.review2.version }, 403)).toEqual([])
     await refused('quality', 'POST', `${url}/not-needed`, { version: state.review2.version, reason: '' }, 400)
     const told = (await ok('quality', 'POST', `${url}/notify`, { version: state.review2.version, note: 'Sent by mail to the notified body.' })).review
-    expect(told).toMatchObject({ status: 'NOTIFIED', holdsLabel: true, decidedAt: null })
+    expect(told).toMatchObject({ status: 'NOTIFIED', holdsLabel: true, decidedAt: null, comparedUnmade: false })
     expect(told.notifiedAt).not.toBeNull()
     await refused('quality', 'POST', `${url}/notify`, { version: state.review2.version }, 409)
     expect(await refused('quality', 'POST', `${url}/answer`, { version: told.version, decision: 'APPROVED', answeredOn: today }, 409)).toEqual(['refusal/ANSWER_FILE'])

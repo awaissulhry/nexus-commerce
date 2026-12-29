@@ -795,6 +795,13 @@
       "nothingSent": "Nothing is sent to the notified body from here. The class label stays held until its answer is recorded.",
       "confirm": "Record as told"
     },
+    "examined": {
+      "title": "{code}: which version did the notified body examine?",
+      "body": "No garment and no sample of version {compared} is known here. If the body examined version {revision}, the type has not changed: say so. If it examined version {compared}, it must be told of the change.",
+      "this": "Version {revision}…",
+      "other": "Version {compared}…",
+      "reason": "The notified body examined version {revision}. No garment and no sample was made of version {compared}."
+    },
     "notNeeded": {
       "title": "{code} version {revision}: not needed",
       "what": "The change does not touch what the type examination of {number} covered: the notified body is not told and the class label prints again.",

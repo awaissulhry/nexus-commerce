@@ -121,6 +121,8 @@ export const reviewSchema = z.object({
   style: z.object({ id: z.string(), code: z.string(), name: z.string(), companyId: z.string().nullable() }),
   revision: revisionRef,
   comparedRevision: revisionRef.nullable(),
+  /** Nothing was ever made of the compared version here (absent: an older server): the page asks which version the body examined. */
+  comparedUnmade: z.boolean().default(false),
   certificate: z.object({ id: z.string(), number: z.string(), standard: z.string(), status, notifiedBodyName: z.string(), notifiedBodyNumber: z.string() }),
   changes: z.array(changeSchema),
   status: reviewStatus,
