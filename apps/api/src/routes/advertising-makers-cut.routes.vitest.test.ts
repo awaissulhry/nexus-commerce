@@ -120,6 +120,13 @@ describe('the wizard: the server ends while the second campaign is made', () => 
     await cutOff('campaigns Now - Exact', L, two('Now'), 'now')
     expect(await call('POST', L, two('Now'))).toMatchObject({ status: 409, body: { sure: false, error: expect.stringContaining('being made right now') } }); expect(amz.has).toHaveLength(2)
   })
+  it('🔴 it goes on only when the hold on the name of the campaign it was making is over: it is never finished without that campaign', async () => {
+    const after = (minutes: number) => database.db.exec(`UPDATE "CommandReceipt" SET "expiresAt" = "expiresAt" - interval '${minutes} minutes' WHERE "scope" = 'ads-create-claim'; UPDATE "AdBlueprintApplication" SET "progress" = jsonb_set("progress", '{at}', to_jsonb(to_char((("progress"->>'at')::timestamptz - interval '${minutes} minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))) WHERE "status" = 'STARTING'`)
+    await cutOff('campaigns Held - Exact', L, two('Held'), 'held')
+    await after(4); expect(await start('Held')).toMatchObject({ state: 'building' }); expect(await call('POST', L, two('Held'))).toMatchObject({ status: 409, body: { sure: false, error: expect.stringContaining('being made right now') } })
+    await after(3); expect(await start('Held')).toMatchObject({ state: 'stopped', finish: true }); expect(await call('POST', L, two('Held'))).toMatchObject({ status: 200, body: { ok: true } })
+    expect((await inNexus('Held')).map((x) => [x.name, x.there, x.words])).toEqual([['Held - Research', true, 2], ['Held - Exact', true, 2]]); expect(amz.has).toHaveLength(2)
+  }, 90_000)
   it('bids that a person raised since stay as they are', async () => {
     await cutOff('campaigns Up - Exact', L, two('Up'), 'up'); await inside(() => db().campaign.updateMany({ where: { name: 'Up - Research' }, data: { bidsSuppressedAt: null } })); await later()
     expect((await call('POST', L, two('Up'), 'up')).body.ok).toBe(true); expect((await inNexus('Up')).map((c) => c.low)).toEqual([false, true])

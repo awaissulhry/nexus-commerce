@@ -17,7 +17,7 @@ import type { LaunchResult } from '../launch-outcome.js'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { CannotLook, whatStands, type Standing } from './goes-on.js'
-import { beginStart, brokenOff, cutStart, endStart, keptStart, letGo, START_PARTS, type CutStart } from './starts.js'
+import { beginStart, cutStart, endStart, goalStarts, keptStart, letGo, START_PARTS, type CutStart } from './starts.js'
 
 /** What a page adds to a launch body. A body without `startAt` starts at its planned bids, as every launch of a screen did. */
 export interface MakerPress { maker?: unknown; startAt?: unknown; key?: string | null }
@@ -232,8 +232,8 @@ async function startGoal(goalId: string, userId: string | undefined, startAt: un
  */
 async function leftGoal(goal: { id: string; materializedAt: Date | null; campaignIds: unknown }, names: string[], market: string): Promise<CutStart | 'runs' | null> {
   if (!goal.materializedAt) return null
-  const first = await brokenOff(goal.id, market, goal.materializedAt)
-  if (!first && Date.now() - goal.materializedAt.getTime() < 30 * 60_000) return null
+  const { first, broke } = await goalStarts(goal.id, market, goal.materializedAt)
+  if (!broke && Date.now() - goal.materializedAt.getTime() < 30 * 60_000) return null
   if ((await prisma.adProductGoal.updateMany({ where: { id: goal.id, planId: null, materializedAt: goal.materializedAt }, data: { materializedAt: new Date() } })).count !== 1) return 'runs'
   const ids = (Array.isArray(goal.campaignIds) ? goal.campaignIds : []).flatMap((c) => (typeof (c as { id?: unknown })?.id === 'string' ? [(c as { id: string }).id] : []))
   return { id: '', since: first ?? goal.materializedAt, market, startAt: 'low', ids, making: names[ids.length] ?? null, launch: { kind: 'goal', names, goalId: goal.id } }

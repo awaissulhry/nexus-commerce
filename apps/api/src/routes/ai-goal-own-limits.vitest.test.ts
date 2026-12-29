@@ -30,8 +30,9 @@ vi.mock('../services/advertising/ads-cache.js', () => ({ cached: async (_key: st
 vi.mock('../services/advertising/ads-write-gate.js', async (importOriginal) => ({
   ...(await importOriginal<object>()), checkAdsWriteGate: async () => ({ allowed: true, mode: 'sandbox', profileId: 'P-TEST' }), logGateDeny: () => undefined,
 }))
-/** Where a start breaks off with an error of the program, as when the database does not answer: '' nowhere. */
-const broken = vi.hoisted(() => ({ at: '' }))
+/** Where a start breaks off with an error of the program, as when the database does not answer: '' nowhere. `ends`: where its server ends, so it never comes back. */
+const broken = vi.hoisted(() => ({ at: '', ends: '', ended: false }))
+const maybeEnds = vi.hoisted(() => async (b: { ends: string; ended: boolean }, at: string) => { if (b.ends === at) { b.ended = true; await new Promise(() => undefined) } })
 const RAW = "Invalid `prisma.adBidPolicy.findMany()` invocation: can't reach database server"
 vi.mock('../services/advertising/ai-goal-start-band.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../services/advertising/ai-goal-start-band.js')>()
@@ -39,7 +40,16 @@ vi.mock('../services/advertising/ai-goal-start-band.js', async (importOriginal) 
 })
 vi.mock('../services/advertising/ads-launch-checks.service.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../services/advertising/ads-launch-checks.service.js')>()
-  return { ...real, launchChecks: async (...a: Parameters<typeof real.launchChecks>) => { if (broken.at === 'checks') throw new Error(RAW); return real.launchChecks(...a) } }
+  return { ...real, launchChecks: async (...a: Parameters<typeof real.launchChecks>) => { await maybeEnds(broken, 'checks'); if (broken.at === 'checks') throw new Error(RAW); return real.launchChecks(...a) } }
+})
+vi.mock('../services/advertising/makers/goes-on.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../services/advertising/makers/goes-on.js')>()
+  return {
+    ...real,
+    whatStands: async (...a: Parameters<typeof real.whatStands>) => { await maybeEnds(broken, 'look'); return real.whatStands(...a) },
+    launchWrites: async (...a: Parameters<typeof real.launchWrites>) => { const w = await real.launchWrites(...a); let n = 0; return { ...w, createCampaignLocal: async (...c: Parameters<typeof w.createCampaignLocal>) => { if (++n === 3) await maybeEnds(broken, 'third campaign'); return w.createCampaignLocal(...c) } } },
+    ruleOf: async (...a: Parameters<typeof real.ruleOf>) => { await maybeEnds(broken, 'rules'); return real.ruleOf(...a) },
+  }
 })
 // Every word is planned at €0.40, and so is the start of the automatic groups.
 vi.mock('../services/advertising/ads-bid-suggest.service.js', () => ({ suggestBids: async (q: { keywords: string[] }) => ({ suggestions: q.keywords.map((keyword) => ({ keyword, suggestedBidCents: 40 })), accountMedianCpcCents: 40 }) }))
@@ -179,6 +189,24 @@ describe('🔴 a start that breaks off: nothing made = the goal is let go; somet
     const before = await stands(name); expect(before).toMatchObject({ campaigns: 6, plans: 0, started: true })
     broken.at = at; expect(await press(id)).toMatchObject({ status: 500, body: { ok: false, error: expect.stringMatching(/builds nothing yet|this press built nothing/) } }); expect(await stands(name)).toEqual(before)
     broken.at = ''; expect((await press(id)).status).toBe(200); expect(await stands(name)).toEqual(ALL)
+  })
+  // Two troubles, one after the other: the plan could not be written, and the server of the press that goes on ends in the middle of it.
+  const halfMade = async (name: string) => { const id = await kept(name); await database.db.exec(`ALTER TABLE "AutopilotPlan" ADD CONSTRAINT "test_plan" CHECK ("name" <> '${name}')`); await press(id); await free(); expect(await stands(name)).toEqual({ ...ALL, plans: 0 }); return id }
+  const endsAt = async (id: string, at: string) => { Object.assign(broken, { ends: at, ended: false }); void press(id); for (let i = 0; i < 1000 && !broken.ended; i++) await new Promise((d) => setTimeout(d, 10)); expect(broken.ended).toBe(true); broken.ends = '' }
+  const open = (name: string) => inside(() => database.client.adBlueprintApplication.findFirst({ where: { productToken: name, status: 'STARTING' }, select: { id: true } }))
+  const later = () => database.db.exec(`UPDATE "AdBlueprintApplication" SET "progress" = jsonb_set("progress", '{at}', '"2020-01-01T00:00:00Z"') WHERE "status" = 'STARTING'`)
+  it.each(['checks', 'third campaign', 'rules'].flatMap((at) => [[at, 'the next press'], [at, '“Finish it”']]))('🔴 the server ends at the %s of a press that goes on: %s finds what the first press made, and nothing is there twice', async (at, way) => {
+    const name = `Lamps end ${at} ${way === 'the next press' ? 'press' : 'finish'}`, id = await halfMade(name)
+    await endsAt(id, at); expect((await press(id)).status).toBe(409); await later()
+    if (way === 'the next press') expect(await press(id)).toMatchObject({ status: 200, body: { ok: true } })
+    else { const { finishStart } = await import('../services/advertising/makers/launch.js'); const { id: record } = (await open(name))!; expect(await inside(() => finishStart(record, 'user:u-1'))).toMatchObject({ status: 200, body: { ok: true } }) }
+    expect(await stands(name)).toEqual(ALL); expect(await open(name)).toBeNull(); expect((await press(id)).status).toBe(409)
+  })
+  it('🔴 the server ends before the press that goes on is written down: after half an hour the goal is finished, with the rules of the first press', async () => {
+    const name = 'Lamps end look', id = await halfMade(name); await endsAt(id, 'look'); expect((await press(id)).status).toBe(409)
+    const back = (table: string, column: string, minutes: number, where: string) => `UPDATE "${table}" SET "${column}" = "${column}" - interval '${minutes} minutes' WHERE ${where};`
+    await database.db.exec([back('Campaign', 'createdAt', 50, `"name" LIKE '[AI] ${name}%'`), back('AutomationRule', 'createdAt', 50, `"name" LIKE '[AI] ${name}%'`), back('AdBlueprintApplication', 'createdAt', 50, `"productToken" = '${name}'`), back('AdBlueprintApplication', 'startedAt', 50, `"productToken" = '${name}'`), back('AdBlueprintApplication', 'appliedAt', 50, `"productToken" = '${name}'`), back('AdProductGoal', 'materializedAt', 40, `"name" = '${name}'`)].join(' '))
+    expect((await press(id)).status).toBe(200); expect(await stands(name)).toEqual(ALL)
   })
 })
 
