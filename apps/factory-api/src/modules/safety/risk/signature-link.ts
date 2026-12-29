@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
 import { completion, DVR_SIGNER_ROLES, dvrSignatureId, dvrSignatureKey, type DvrSignerRole } from '@nexus/factory-domain/safety/risk/rules'
@@ -92,9 +93,9 @@ export const SIGNATURE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>({
     const signers = await outsideSigners(client, version, context.now)
     const chosen = context.partyId ? signers.filter((signer) => signer.partyId === context.partyId) : signers
     if (chosen.length === 0) {
-      return { ...base, partyId: context.partyId, label, held: context.partyId ? 'This party is no outside signer of the version who has still to sign.' : 'No outside signer of the version has still to sign: an employee signs in the office.' }
+      return { ...base, partyId: context.partyId, label, held: context.partyId ? said('This party is no outside signer of the version who has still to sign.', 'Questa ditta non è tra i firmatari esterni che devono ancora firmare la versione.') : said('No outside signer of the version has still to sign: an employee signs in the office.', 'Nessun firmatario esterno deve ancora firmare la versione: un dipendente firma in ufficio.') }
     }
-    if (new Set(chosen.map((signer) => signer.partyId)).size > 1) return { ...base, partyId: null, label, held: `Name the signer: ${chosen.map((signer) => `${signer.role} ${signer.name}`).join(', ')}.` }
+    if (new Set(chosen.map((signer) => signer.partyId)).size > 1) return { ...base, partyId: null, label, held: said(`Name the signer: ${chosen.map((signer) => `${signer.role} ${signer.name}`).join(', ')}.`, `Indica chi firma: ${chosen.map((signer) => `${signer.role} ${signer.name}`).join(', ')}.`) }
     const signer = chosen[0]!
     const role = ROLE_WORDS[signer.role]
     return { ...base, partyId: signer.partyId, label: { it: `${label.it} · ${role?.it ?? signer.role}`, en: `${label.en} · ${role?.en ?? signer.role}` }, held: null }

@@ -67,7 +67,7 @@ export function scopeOf(context: PlantContext, permission: Permission): Record<s
 export const mayManageLists = (context: OfficeContext): boolean => mayWrite(actorOf(context), PLANT_MACHINES_MANAGE, null)
 
 export function assertManageLists(context: OfficeContext): void {
-  if (!mayManageLists(context)) throw new ForbiddenError("The machine classes and the symptoms are the whole group's: they are kept with the right to keep the plant register over every company.")
+  if (!mayManageLists(context)) throw new ForbiddenError("The machine classes and the symptoms are the whole group's: they are kept with the right to keep the plant register over every company.", 'I tipi di macchina e i sintomi sono di tutto il gruppo: li gestisce chi può gestire il registro delle macchine di ogni società.')
 }
 
 /** A plant rule's refusal: W2a's (PLANT_REFUSALS) or the requests and jobs in depth's (B-W2b-96, DEPTH_REFUSALS). */
@@ -102,5 +102,5 @@ export const byOf = (context: PlantContext): 'OFFICE' | 'FLOOR' => (context.audi
 
 /** The version a write was read at, or a 409 in words. */
 export function assertVersion(what: string, current: number, sent: number): void {
-  if (current !== sent) throw new ConflictError(`This ${what} changed since you read it (version ${current}, not ${sent}): read it again.`)
+  if (current !== sent) throw new ConflictError(`This ${what} changed since you read it (version ${current}, not ${sent}): read it again.`, `Questi dati sono cambiati da quando li hai letti (versione ${current}, non ${sent}): leggili di nuovo.`)
 }

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -109,8 +109,8 @@ export const listDays = (today: BusinessDate): { from: BusinessDate; to: Busines
 
 /** A window of days to read (null: it may be read). */
 export function windowProblems(from: BusinessDate, to: BusinessDate): Issue[] {
-  if (to < from) return [{ path: 'to', message: 'The window ends on or after its first day.' }]
-  if (daysBetween(from, to) > CALENDAR_WINDOW_MAX_DAYS) return [{ path: 'to', message: `One read covers at most ${CALENDAR_WINDOW_MAX_DAYS} days.` }]
+  if (to < from) return [{ path: 'to', ...inWords('The window ends on or after its first day.', 'Il periodo finisce il suo primo giorno o dopo.') }]
+  if (daysBetween(from, to) > CALENDAR_WINDOW_MAX_DAYS) return [{ path: 'to', ...inWords(`One read covers at most ${CALENDAR_WINDOW_MAX_DAYS} days.`, `Si leggono al massimo ${CALENDAR_WINDOW_MAX_DAYS} giorni alla volta.`) }]
   return []
 }
 
@@ -124,23 +124,23 @@ export interface DeadlineInput {
 /** A typed deadline's own shape (the paths are body fields). */
 export function deadlineProblems(input: DeadlineInput): Issue[] {
   const problems: Issue[] = []
-  if (input.title !== undefined && input.title.trim() === '') problems.push({ path: 'title', message: 'A deadline has a title.' })
-  if (input.title !== undefined && input.title.trim().length > DEADLINE_LIMITS.title) problems.push({ path: 'title', message: `A title has at most ${DEADLINE_LIMITS.title} characters.` })
+  if (input.title !== undefined && input.title.trim() === '') problems.push({ path: 'title', ...inWords('A deadline has a title.', 'Una scadenza ha un titolo.') })
+  if (input.title !== undefined && input.title.trim().length > DEADLINE_LIMITS.title) problems.push({ path: 'title', ...inWords(`A title has at most ${DEADLINE_LIMITS.title} characters.`, `Un titolo ha al massimo ${DEADLINE_LIMITS.title} caratteri.`) })
   const every = input.repeatEvery ?? null
   const unit = input.repeatUnit ?? null
-  if ((every === null) !== (unit === null)) problems.push({ path: every === null ? 'repeatEvery' : 'repeatUnit', message: 'A repeat has how often and the unit (weeks, months or years), or neither.' })
-  if (every !== null && (!Number.isInteger(every) || every < DEADLINE_LIMITS.repeatMin || every > DEADLINE_LIMITS.repeatMax)) problems.push({ path: 'repeatEvery', message: `A deadline repeats every ${DEADLINE_LIMITS.repeatMin} to ${DEADLINE_LIMITS.repeatMax} weeks, months or years.` })
+  if ((every === null) !== (unit === null)) problems.push({ path: every === null ? 'repeatEvery' : 'repeatUnit', ...inWords('A repeat has how often and the unit (weeks, months or years), or neither.', 'Una ripetizione ha ogni quanto e l’unità (settimane, mesi o anni), o nessuno dei due.') })
+  if (every !== null && (!Number.isInteger(every) || every < DEADLINE_LIMITS.repeatMin || every > DEADLINE_LIMITS.repeatMax)) problems.push({ path: 'repeatEvery', ...inWords(`A deadline repeats every ${DEADLINE_LIMITS.repeatMin} to ${DEADLINE_LIMITS.repeatMax} weeks, months or years.`, `Una scadenza si ripete ogni ${DEADLINE_LIMITS.repeatMin}-${DEADLINE_LIMITS.repeatMax} settimane, mesi o anni.`) })
   return problems
 }
 
 /** Marking a deadline done (null: it may be). */
 export function doneRefusal(facts: { readonly status: DeadlineStatus; readonly evidenceRequired: boolean; readonly evidenceOnFile: boolean }): DeadlineRefusal | null {
-  if (facts.status !== 'OPEN') return { code: 'NOT_OPEN', message: `This deadline is ${facts.status === 'DONE' ? 'done' : 'cancelled'} already.` }
-  if (facts.evidenceRequired && !facts.evidenceOnFile) return { code: 'EVIDENCE_MISSING', message: 'This deadline asks for evidence: upload it first, then mark it done.' }
+  if (facts.status !== 'OPEN') return { code: 'NOT_OPEN', ...inWords(`This deadline is ${facts.status === 'DONE' ? 'done' : 'cancelled'} already.`, `Questa scadenza è già ${facts.status === 'DONE' ? 'fatta' : 'annullata'}.`) }
+  if (facts.evidenceRequired && !facts.evidenceOnFile) return { code: 'EVIDENCE_MISSING', ...inWords('This deadline asks for evidence: upload it first, then mark it done.', 'Questa scadenza chiede una prova: prima caricala, poi segnala come fatta.') }
   return null
 }
 
 /** Changing or cancelling a deadline (null: it may be). */
 export function openRefusal(status: DeadlineStatus): DeadlineRefusal | null {
-  return status === 'OPEN' ? null : { code: 'NOT_OPEN', message: `This deadline is ${status === 'DONE' ? 'done' : 'cancelled'}: only its note changes.` }
+  return status === 'OPEN' ? null : { code: 'NOT_OPEN', ...inWords(`This deadline is ${status === 'DONE' ? 'done' : 'cancelled'}: only its note changes.`, `Questa scadenza è ${status === 'DONE' ? 'fatta' : 'annullata'}: si cambia solo la sua nota.`) }
 }

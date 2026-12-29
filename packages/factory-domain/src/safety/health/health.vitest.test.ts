@@ -41,7 +41,7 @@ describe('nothing clinical (QHS-254; art. 41 c.6)', () => {
     expect(judgementProblems({ outcome: 'FIT_WITH_LIMITS', taskLimits: 'No lifting over 15 kg', judgedOn: TODAY, expiresOn: '2027-11-04', today: TODAY })).toEqual([])
     expect(judgementProblems({ outcome: 'FIT_WITH_LIMITS', taskLimits: '  ', judgedOn: TODAY, today: TODAY }).map((p) => p.path)).toEqual(['taskLimits'])
     const reason = judgementProblems({ outcome: 'FIT_WITH_LIMITS', taskLimits: 'Depression: no night shifts', judgedOn: TODAY, today: TODAY })
-    expect(reason).toEqual([{ path: 'taskLimits', message: expect.stringContaining('Never the medical reason') }])
+    expect(reason).toMatchObject([{ path: 'taskLimits', message: expect.stringContaining('Never the medical reason') }])
     expect(judgementProblems({ outcome: 'FIT', taskLimits: 'No lifting', judgedOn: TODAY, today: TODAY }).map((p) => p.path)).toEqual(['taskLimits'])
     expect(judgementProblems({ outcome: 'TEMPORARILY_UNFIT', judgedOn: TODAY, today: TODAY }).map((p) => p.path)).toEqual(['unfitUntil'])
     expect(judgementProblems({ outcome: 'TEMPORARILY_UNFIT', unfitUntil: TODAY, judgedOn: TODAY, today: TODAY }).map((p) => p.path)).toEqual(['unfitUntil'])

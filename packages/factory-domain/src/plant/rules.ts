@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { saidAlways, inWords, type Issue, said } from '../core/errors'
 import { BUSINESS_TIME_ZONE, businessDate, businessDayStart } from '../core/time'
 
 /**
@@ -98,24 +98,24 @@ export function plantWordsProblems(draft: PlantWordsDraft, what: 'machine class'
   const problems: Issue[] = []
   for (const field of ['labelIt', 'labelEn'] as const) {
     const value = draft[field]
-    if (value !== undefined && value.trim() === '') problems.push({ path: field, message: field === 'labelIt' ? `Name the ${what} in Italian.` : `Name the ${what} in English.` })
-    else if (value !== undefined && value.trim().length > PLANT_LIMITS.label) problems.push({ path: field, message: `At most ${PLANT_LIMITS.label} characters.` })
+    if (value !== undefined && value.trim() === '') problems.push({ path: field, ...inWords(field === 'labelIt' ? `Name the ${what} in Italian.` : `Name the ${what} in English.`, field === 'labelIt' ? 'Scrivi il nome in italiano.' : 'Scrivi il nome in inglese.') })
+    else if (value !== undefined && value.trim().length > PLANT_LIMITS.label) problems.push({ path: field, ...inWords(`At most ${PLANT_LIMITS.label} characters.`, `Al massimo ${PLANT_LIMITS.label} caratteri.`) })
   }
   const entries = Object.entries(draft.labelI18n ?? {})
-  if (entries.length > PLANT_LIMITS.languages) problems.push({ path: 'labelI18n', message: `At most ${PLANT_LIMITS.languages} other languages.` })
+  if (entries.length > PLANT_LIMITS.languages) problems.push({ path: 'labelI18n', ...inWords(`At most ${PLANT_LIMITS.languages} other languages.`, `Al massimo ${PLANT_LIMITS.languages} altre lingue.`) })
   for (const [language, words] of entries) {
-    if (!LANGUAGE.test(language) || language === 'it' || language === 'en') problems.push({ path: `labelI18n/${language}`, message: 'A language is its ISO 639 code (ro, ur, zh); Italian and English have their own words.' })
-    else if (words !== null && words.trim() === '') problems.push({ path: `labelI18n/${language}`, message: 'Leave a language out instead of blank words.' })
-    else if (words !== null && words.trim().length > PLANT_LIMITS.label) problems.push({ path: `labelI18n/${language}`, message: `At most ${PLANT_LIMITS.label} characters.` })
+    if (!LANGUAGE.test(language) || language === 'it' || language === 'en') problems.push({ path: `labelI18n/${language}`, ...inWords('A language is its ISO 639 code (ro, ur, zh); Italian and English have their own words.', 'Una lingua si scrive con il suo codice ISO 639 (ro, ur, zh); italiano e inglese hanno già le loro parole.') })
+    else if (words !== null && words.trim() === '') problems.push({ path: `labelI18n/${language}`, ...inWords('Leave a language out instead of blank words.', 'Togli la lingua invece di lasciare le parole vuote.') })
+    else if (words !== null && words.trim().length > PLANT_LIMITS.label) problems.push({ path: `labelI18n/${language}`, ...inWords(`At most ${PLANT_LIMITS.label} characters.`, `Al massimo ${PLANT_LIMITS.label} caratteri.`) })
   }
-  if (draft.icon !== undefined && draft.icon !== null && !PLANT_ICON.test(draft.icon)) problems.push({ path: 'icon', message: 'An icon is the id of a design-system icon (lower case, digits and hyphens).' })
-  if (draft.colour !== undefined && draft.colour !== null && !PLANT_COLOUR.test(draft.colour)) problems.push({ path: 'colour', message: 'A colour is a swatch written #RRGGBB.' })
+  if (draft.icon !== undefined && draft.icon !== null && !PLANT_ICON.test(draft.icon)) problems.push({ path: 'icon', ...inWords('An icon is the id of a design-system icon (lower case, digits and hyphens).', 'Un’icona è il nome di un’icona del programma (minuscole, cifre e trattini).') })
+  if (draft.colour !== undefined && draft.colour !== null && !PLANT_COLOUR.test(draft.colour)) problems.push({ path: 'colour', ...inWords('A colour is a swatch written #RRGGBB.', 'Un colore si scrive #RRGGBB.') })
   return problems
 }
 
 /** A new code (class or symptom). */
 export function codeProblems(code: string | undefined): Issue[] {
-  return code === undefined || !PLANT_CODE.test(code) ? [{ path: 'code', message: 'A code is 2 to 40 upper-case letters, digits and underscores, starting with a letter (THREAD_BREAKS).' }] : []
+  return code === undefined || !PLANT_CODE.test(code) ? [{ path: 'code', ...inWords('A code is 2 to 40 upper-case letters, digits and underscores, starting with a letter (THREAD_BREAKS).', 'Un codice ha da 2 a 40 lettere maiuscole, cifre e trattini bassi, e comincia con una lettera (THREAD_BREAKS).') }] : []
 }
 
 /** Other languages after a change (null takes a language out), sorted by language. */
@@ -144,15 +144,15 @@ export interface MachineDraft {
 export function machineDraftProblems(draft: MachineDraft, creating: boolean): Issue[] {
   const problems: Issue[] = []
   if (creating && (draft.assetNumber === undefined || !ASSET_NUMBER.test(normalAssetNumber(draft.assetNumber)))) {
-    problems.push({ path: 'assetNumber', message: 'An asset number is 1 to 40 letters, digits, dots, slashes, hyphens and underscores, without spaces (it is printed on the QR tag).' })
+    problems.push({ path: 'assetNumber', ...inWords('An asset number is 1 to 40 letters, digits, dots, slashes, hyphens and underscores, without spaces (it is printed on the QR tag).', 'Un numero di matricola ha da 1 a 40 lettere, cifre, punti, barre, trattini e trattini bassi, senza spazi (si stampa sull’etichetta QR).') })
   }
   for (const field of ['make', 'modelName', 'serialNumber'] as const) {
     const value = draft[field]
-    if (typeof value === 'string' && value.trim().length > PLANT_LIMITS.short) problems.push({ path: field, message: `At most ${PLANT_LIMITS.short} characters.` })
+    if (typeof value === 'string' && value.trim().length > PLANT_LIMITS.short) problems.push({ path: field, ...inWords(`At most ${PLANT_LIMITS.short} characters.`, `Al massimo ${PLANT_LIMITS.short} caratteri.`) })
   }
-  if (draft.year !== undefined && draft.year !== null && (!Number.isInteger(draft.year) || draft.year < 1900 || draft.year > 2100)) problems.push({ path: 'year', message: 'The year it was built, from 1900 to 2100.' })
-  if (draft.purchaseCost !== undefined && draft.purchaseCost !== null && (!Number.isInteger(draft.purchaseCost) || draft.purchaseCost < 0)) problems.push({ path: 'purchaseCost', message: 'The cost in minor units, from 0.' })
-  if (typeof draft.note === 'string' && draft.note.trim().length > PLANT_LIMITS.note) problems.push({ path: 'note', message: `At most ${PLANT_LIMITS.note} characters.` })
+  if (draft.year !== undefined && draft.year !== null && (!Number.isInteger(draft.year) || draft.year < 1900 || draft.year > 2100)) problems.push({ path: 'year', ...inWords('The year it was built, from 1900 to 2100.', 'L’anno di costruzione, dal 1900 al 2100.') })
+  if (draft.purchaseCost !== undefined && draft.purchaseCost !== null && (!Number.isInteger(draft.purchaseCost) || draft.purchaseCost < 0)) problems.push({ path: 'purchaseCost', ...inWords('The cost in minor units, from 0.', 'Il costo in centesimi, da 0.') })
+  if (typeof draft.note === 'string' && draft.note.trim().length > PLANT_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${PLANT_LIMITS.note} characters.`, `Al massimo ${PLANT_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -190,11 +190,11 @@ export interface PlantRefusal {
 
 const refusal = (code: PlantRefusalCode, message: string, fix: string): PlantRefusal => ({ code, message, fix })
 
-const LOCK_FIX = 'A technician checks the machine and signs it safe first (Owner answer H1; D.Lgs. 81/2008 art. 71).'
+const LOCK_FIX = saidAlways('A technician checks the machine and signs it safe first (Owner answer H1; D.Lgs. 81/2008 art. 71).', 'Prima un tecnico controlla la macchina e la firma sicura (D.Lgs. 81/2008 art. 71).')
 
 /** A machine locked as unsafe: what the lock blocks, in words. */
 export const lockedWords = (assetNumber: string, what: string): PlantRefusal =>
-  refusal('LOCKED_UNSAFE', `Machine ${assetNumber} was marked unsafe and no technician has signed it safe yet: ${what}.`, LOCK_FIX)
+  refusal('LOCKED_UNSAFE', said(`Machine ${assetNumber} was marked unsafe and no technician has signed it safe yet: ${what}.`, `La macchina ${assetNumber} è segnata come non sicura e nessun tecnico l’ha ancora firmata sicura.`), LOCK_FIX)
 
 // ---- a report from the station (QHS-178, H1) -------------------------------------------------------------------------
 
@@ -425,8 +425,8 @@ export function stationWords(machines: readonly { readonly assetNumber: string; 
   if (stopped.length === 0) return { blocked: false, message: null, fix: null }
   const names = stopped.map((machine) => machine.assetNumber).join(', ')
   const locked = stopped.some((machine) => machine.locked)
-  const message = `${stopped.length === 1 ? 'Machine' : 'Machines'} ${names} ${stopped.length === 1 ? 'is' : 'are'} marked do not use${locked ? ' (unsafe)' : ''}: do not work on ${stopped.length === 1 ? 'it' : 'them'}.`
-  return { blocked: stopped.length === live.length, message, fix: locked ? LOCK_FIX : 'Ask maintenance: the office set it do-not-use.' }
+  const message = said(`${stopped.length === 1 ? 'Machine' : 'Machines'} ${names} ${stopped.length === 1 ? 'is' : 'are'} marked do not use${locked ? ' (unsafe)' : ''}: do not work on ${stopped.length === 1 ? 'it' : 'them'}.`, `${stopped.length === 1 ? 'La macchina' : 'Le macchine'} ${names} ${stopped.length === 1 ? 'è da non usare' : 'sono da non usare'}${locked ? ' (non sicura)' : ''}: non lavorarci.`)
+  return { blocked: stopped.length === live.length, message, fix: locked ? LOCK_FIX : said('Ask maintenance: the office set it do-not-use.', 'Chiedi alla manutenzione: l’ufficio l’ha messa da non usare.') }
 }
 
 // ---- lists ------------------------------------------------------------------------------------------------------------

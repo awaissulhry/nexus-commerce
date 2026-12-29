@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_DELETE, FILES_MANAGE, FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { categoryOf, ceOnFile, groupOf, kindFits, MACHINE_RECORD, type DocumentGroup } from '@nexus/factory-domain/plant/machines/documents'
@@ -68,7 +68,7 @@ async function knownMachine(request: FastifyRequest, machineId: string, write: b
   const machine = isUuid(machineId) ? await request.withClient((client) => readMachine(client, context, machineId)) : null
   if (!machine) throw new NotFoundError('Machine not found.')
   assertMay(context, PLANT_VIEW, machine, 'Machine')
-  if (write) assertMayWrite(context, PLANT_MACHINES_MANAGE, machine, 'The documents of the machines of this site are kept by a role that keeps the machines.')
+  if (write) assertMayWrite(context, PLANT_MACHINES_MANAGE, machine, said('The documents of the machines of this site are kept by a role that keeps the machines.', 'I documenti delle macchine di questo stabilimento li tiene chi gestisce le macchine.'))
   return { machine, tenantId: context.tenantId }
 }
 

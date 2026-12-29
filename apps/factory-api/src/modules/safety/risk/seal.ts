@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal, DocumentLanguage } from '@nexus/factory-domain/documents/model'
@@ -36,7 +36,7 @@ import { clockOf } from '@nexus/factory-domain/documents/model'
  * consultant's PDF by its SHA-256 and never copies it: the frozen file stays the assessment's. No money.
  */
 
-const MANAGE_WORDS = 'The risk assessments of this site are kept by a role that keeps them.'
+const MANAGE_WORDS = saidAlways('The risk assessments of this site are kept by a role that keeps them.', 'Le valutazioni dei rischi di questo stabilimento le tiene chi le gestisce.')
 
 /** What the seal prints, read with the caller's client (its letterhead from the Company row, never a request). */
 async function sealContents(client: FactoryClient, version: VersionRow, company: CompanyLegal, language: DocumentLanguage): Promise<Omit<SealInput, 'createdAt' | 'sample'>> {
@@ -98,7 +98,7 @@ export async function previewSeal(request: FastifyRequest, versionId: string, qu
 export async function keepSeal(files: FilesRuntime, request: FastifyRequest, versionId: string, options: { readonly language?: DocumentLanguage | undefined; readonly idempotencyKey?: string | undefined; readonly checked?: boolean }) {
   const { context, version } = await readable(request, versionId)
   if (!options.checked) assertMayWriteAt(context, SAFETY_RISK_MANAGE, version, MANAGE_WORDS)
-  if (version.status !== 'SIGNED') refuse('NOT_SIGNED', 'The seal is kept once every signer has signed; preview it meanwhile.')
+  if (version.status !== 'SIGNED') refuse('NOT_SIGNED', said('The seal is kept once every signer has signed; preview it meanwhile.', 'Il sigillo si conserva quando hanno firmato tutti; intanto guarda l’anteprima.'))
   const language = options.language ?? 'it'
   const company = await companyLegalOf(request, version.companyId)
   const { contents, kept } = await request.withClient(async (client) => ({

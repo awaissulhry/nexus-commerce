@@ -1,5 +1,5 @@
 import type { CheckIntervalUnit as DbCheckIntervalUnit, Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
@@ -178,10 +178,10 @@ export interface CreatePlanBody {
 export async function createPlan(caller: CommandCaller, body: CreatePlanBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = await caller.withClient((client) => readMachine(client, context, body.machineId))
-  if (!known) throw bodyIssue('machineId', 'Not a machine of the group.')
+  if (!known) throw bodyIssue('machineId', said('Not a machine of the group.', 'Non è una macchina del gruppo.'))
   assertMay(context, PLANT_VIEW, known, 'Machine')
-  assertMayWrite(context, PLANT_CHECKS_MANAGE, known, 'Check plans of this site are kept by a role that keeps the statutory checks.')
-  if ((body.interval === undefined) !== (body.intervalUnit === undefined)) throw bodyIssue('interval', 'Give the interval with its unit, or neither (the type\'s default).')
+  assertMayWrite(context, PLANT_CHECKS_MANAGE, known, said('Check plans of this site are kept by a role that keeps the statutory checks.', 'I piani di verifica di questo stabilimento li tiene chi gestisce le verifiche di legge.'))
+  if ((body.interval === undefined) !== (body.intervalUnit === undefined)) throw bodyIssue('interval', said('Give the interval with its unit, or neither (the type\'s default).', 'Scrivi l’intervallo con la sua unità, o niente (vale quello del tipo).'))
   const problems = [...(body.interval !== undefined ? intervalProblems(body.interval, body.intervalUnit) : []), ...reminderProblems(body.reminderDays)]
   if (problems.length > 0) throw problemsError(problems, 'The plan is not valid.')
   const id = newId()
@@ -190,7 +190,7 @@ export async function createPlan(caller: CommandCaller, body: CreatePlanBody, id
     const machine = (await lockMachine(tx, context, known.id))!
     if (machine.status === 'RETIRED') refuse(machineRetired(machine.assetNumber))
     const type = await tx.machineCheckType.findFirst({ where: { id: body.checkTypeId }, select: { id: true, code: true, classId: true, active: true, defaultInterval: true, defaultIntervalUnit: true } })
-    if (!type) throw bodyIssue('checkTypeId', 'Not a check type of the group.')
+    if (!type) throw bodyIssue('checkTypeId', said('Not a check type of the group.', 'Non è un tipo di verifica del gruppo.'))
     if (!type.active) refuse(typeRetired(type.code))
     if (type.classId !== null && type.classId !== machine.classId) refuse(typeOtherClass(type.code, machine.assetNumber))
     const outsideBodyPartyId = await checkOutsideBody(tx, body.outsideBodyPartyId, machine.companyId)
@@ -265,7 +265,7 @@ export interface UpdatePlanBody {
 export async function updatePlan(caller: CommandCaller, planId: string, body: UpdatePlanBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = await knownPlan(caller, context, planId)
-  assertMayWrite(context, PLANT_CHECKS_MANAGE, known, 'Check plans of this site are kept by a role that keeps the statutory checks.')
+  assertMayWrite(context, PLANT_CHECKS_MANAGE, known, said('Check plans of this site are kept by a role that keeps the statutory checks.', 'I piani di verifica di questo stabilimento li tiene chi gestisce le verifiche di legge.'))
   const { result, replayed } = await command(caller, { name: 'plant.updateCheckPlan', idempotencyKey, input: { planId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const plan = await lockedPlan(tools, context, known, body.version)
@@ -312,9 +312,9 @@ export async function updatePlan(caller: CommandCaller, planId: string, body: Up
 export async function movePlan(caller: CommandCaller, planId: string, body: { readonly version: number; readonly nextDueOn: BusinessDate; readonly reason: string }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = await knownPlan(caller, context, planId)
-  assertMayWrite(context, PLANT_CHECKS_MANAGE, known, 'Check plans of this site are kept by a role that keeps the statutory checks.')
+  assertMayWrite(context, PLANT_CHECKS_MANAGE, known, said('Check plans of this site are kept by a role that keeps the statutory checks.', 'I piani di verifica di questo stabilimento li tiene chi gestisce le verifiche di legge.'))
   const reason = body.reason.trim()
-  if (!reason) throw bodyIssue('reason', 'Say why the check moves.')
+  if (!reason) throw bodyIssue('reason', said('Say why the check moves.', 'Scrivi perché la verifica si sposta.'))
   const { result, replayed } = await command(caller, { name: 'plant.moveCheckPlan', idempotencyKey, input: { planId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const plan = await lockedPlan(tools, context, known, body.version)
@@ -333,9 +333,9 @@ export async function movePlan(caller: CommandCaller, planId: string, body: { re
 export async function endPlan(caller: CommandCaller, planId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = await knownPlan(caller, context, planId)
-  assertMayWrite(context, PLANT_CHECKS_MANAGE, known, 'Check plans of this site are kept by a role that keeps the statutory checks.')
+  assertMayWrite(context, PLANT_CHECKS_MANAGE, known, said('Check plans of this site are kept by a role that keeps the statutory checks.', 'I piani di verifica di questo stabilimento li tiene chi gestisce le verifiche di legge.'))
   const reason = body.reason.trim()
-  if (!reason) throw bodyIssue('reason', 'Say why the plan ends.')
+  if (!reason) throw bodyIssue('reason', said('Say why the plan ends.', 'Scrivi perché il piano finisce.'))
   const { result, replayed } = await command(caller, { name: 'plant.endCheckPlan', idempotencyKey, input: { planId, ...body } }, async (tools) => {
     const plan = await lockedPlan(tools, context, known, body.version)
     await endPlanInCommand(tools, plan, reason, 'BY_HAND')

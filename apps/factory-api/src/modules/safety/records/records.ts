@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -55,7 +55,7 @@ import { availableCourse, filesOf, fullName, INSTRUCTION_SELECT, instructionView
  *   GET  /safety/training/records/:id/pdf?language    the record as the employer's register keeps it (in memory, not stored)
  */
 
-const RECORD_WORDS = 'Training records are kept by a role that keeps them.'
+const RECORD_WORDS = saidAlways('Training records are kept by a role that keeps them.', 'Le registrazioni della formazione le tiene chi le gestisce.')
 const LAW = { training: RECORDS_LAW, language: LANGUAGE_LAW }
 
 /** GET /safety/training/people/:employeeId. */
@@ -127,7 +127,7 @@ export async function recordTraining(caller: CommandCaller, body: RecordBody, id
   const context = officeOf(caller)
   const seen = new Set<string>()
   body.people.forEach((person, index) => {
-    if (seen.has(person.employeeId)) throw bodyIssue(`people/${index}/employeeId`, 'A person is on the list twice.')
+    if (seen.has(person.employeeId)) throw bodyIssue(`people/${index}/employeeId`, said('A person is on the list twice.', 'Una persona è due volte nell’elenco.'))
     seen.add(person.employeeId)
   })
   const { result, replayed } = await command(caller, { name: 'safety.recordTraining', idempotencyKey, input: body }, async (tools) => {
@@ -142,7 +142,7 @@ export async function recordTraining(caller: CommandCaller, body: RecordBody, id
       people.push({ index, entry, person })
     }
     const companies = [...new Set(people.map((row) => row.person.companyId))]
-    if (companies.length > 1) throw bodyIssue('people', 'One course is recorded for the people of one company at a time.')
+    if (companies.length > 1) throw bodyIssue('people', said('One course is recorded for the people of one company at a time.', 'Un corso si registra per le persone di una società alla volta.'))
     const course = await availableCourse(tx, body.courseId, companies[0]!)
     const problems = people.flatMap(({ index, entry, person }) =>
       recordProblems(

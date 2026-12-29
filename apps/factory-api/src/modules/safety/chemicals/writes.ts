@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -33,7 +33,7 @@ import { CHEMICAL_SELECT, chemicalViews, mayManage, newestFirst, SHEET_SELECT, s
  * factory-db's guards hold the same rules for every login (…_protected_safety_w2b_guards); these answer first, in words.
  */
 
-const MANAGE_WORDS = 'The chemical register of this site is kept by a role that keeps it.'
+const MANAGE_WORDS = saidAlways('The chemical register of this site is kept by a role that keeps it.', 'Il registro dei prodotti chimici di questo stabilimento lo tiene chi lo gestisce.')
 const PDF = 'application/pdf'
 
 const refuseWith = (refusal: ChemicalRefusal | null): void => {
@@ -91,15 +91,15 @@ function checked(body: ChemicalBody): ChemicalInput {
 async function assertNamed(tx: CommandTx, place: { readonly companyId: string; readonly siteId: string }, input: ChemicalInput, before: ChemicalRow | null): Promise<void> {
   if (input.supplierPartyId && input.supplierPartyId !== before?.supplierPartyId) {
     const party = await tx.party.findUnique({ where: { id: input.supplierPartyId }, select: { companyId: true, status: true } })
-    if (!party || (party.companyId !== null && party.companyId !== place.companyId) || party.status !== 'ACTIVE') refuse('SUPPLIER_OTHER_COMPANY', "The supplier is an active party of this company or the group's.", 'supplierPartyId')
+    if (!party || (party.companyId !== null && party.companyId !== place.companyId) || party.status !== 'ACTIVE') refuse('SUPPLIER_OTHER_COMPANY', said("The supplier is an active party of this company or the group's.", 'Il fornitore è attivo, e di questa società o del gruppo.'), 'supplierPartyId')
   }
   if (input.roleSheetIds.length > 0) {
     const found = await tx.roleSheet.count({ where: { id: { in: [...input.roleSheetIds] }, siteId: place.siteId } })
-    if (found !== input.roleSheetIds.length) refuse('ROLE_OTHER_SITE', "The roles are role sheets of the chemical's own site.", 'roleSheetIds')
+    if (found !== input.roleSheetIds.length) refuse('ROLE_OTHER_SITE', said("The roles are role sheets of the chemical's own site.", 'Le mansioni sono schede mansione dello stabilimento di questo prodotto chimico.'), 'roleSheetIds')
   }
   if (input.ppeItemIds.length > 0) {
     const found = await tx.ppeItem.count({ where: { id: { in: [...input.ppeItemIds] }, companyId: place.companyId } })
-    if (found !== input.ppeItemIds.length) refuse('PPE_OTHER_COMPANY', "The PPE items are of the company's own PPE catalogue.", 'ppeItemIds')
+    if (found !== input.ppeItemIds.length) refuse('PPE_OTHER_COMPANY', said("The PPE items are of the company's own PPE catalogue.", 'I DPI sono del catalogo DPI della società.'), 'ppeItemIds')
   }
 }
 
@@ -151,7 +151,7 @@ export async function addChemical(caller: CommandCaller, body: CreateBody, idemp
   const { result, replayed } = await command(caller, { name: 'safety.addChemical', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const site = await tx.site.findUnique({ where: { id: place.siteId }, select: { companyId: true, status: true } })
-    if (!site || site.companyId !== place.companyId) refuse('SITE_OTHER_COMPANY', 'The site is one of the company’s sites.', 'siteId')
+    if (!site || site.companyId !== place.companyId) refuse('SITE_OTHER_COMPANY', said('The site is one of the company’s sites.', 'Lo stabilimento è uno di quelli della società.'), 'siteId')
     await assertNamed(tx, place, input, null)
     await tx.chemical.create({ data: { id, companyId: place.companyId, siteId: place.siteId, ...columns(input), createdAt: now, updatedAt: now, createdById: actorIdOf(tools.context) }, select: { id: true } })
     tools.audit({ action: 'safety.addChemical', recordType: 'Chemical', recordId: id, companyId: place.companyId, siteId: place.siteId, after: audited(input) })
@@ -169,7 +169,7 @@ export async function editChemical(caller: CommandCaller, chemicalId: string, bo
   const { result } = await command(caller, { name: 'safety.editChemical', idempotencyKey, input: body, record: { type: 'Chemical', id: before.id, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const current = (await tx.chemical.findUniqueOrThrow({ where: { id: before.id }, select: CHEMICAL_SELECT })) as ChemicalRow
-    if (current.status !== 'ACTIVE') refuse('ARCHIVED', 'This chemical is archived: put it back in use first, then change it.')
+    if (current.status !== 'ACTIVE') refuse('ARCHIVED', said('This chemical is archived: put it back in use first, then change it.', 'Questo prodotto chimico è archiviato: prima rimettilo in uso, poi cambialo.'))
     await assertNamed(tx, current, input, current)
     await tx.chemical.update({ where: { id: current.id }, data: { ...columns(input), updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'safety.editChemical', recordType: 'Chemical', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: audited(normalised({ ...current, maxQuantity: current.maxQuantity?.toString() ?? null })), after: audited(input) })
@@ -187,8 +187,8 @@ export async function setChemicalStatus(caller: CommandCaller, chemicalId: strin
   const { result } = await command(caller, { name, idempotencyKey, input: body, record: { type: 'Chemical', id: before.id, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const current = await tx.chemical.findUniqueOrThrow({ where: { id: before.id }, select: { status: true, companyId: true, siteId: true } })
-    if (to === 'ARCHIVED' && current.status !== 'ACTIVE') refuse('ARCHIVED', 'This chemical is archived already.')
-    if (to === 'ACTIVE' && current.status !== 'ARCHIVED') refuse('NOT_ARCHIVED', 'This chemical is in use already.')
+    if (to === 'ARCHIVED' && current.status !== 'ACTIVE') refuse('ARCHIVED', said('This chemical is archived already.', 'Questo prodotto chimico è già archiviato.'))
+    if (to === 'ACTIVE' && current.status !== 'ARCHIVED') refuse('NOT_ARCHIVED', said('This chemical is in use already.', 'Questo prodotto chimico è già in uso.'))
     await tx.chemical.update({ where: { id: before.id }, data: { status: to, updatedAt: now }, select: { id: true } })
     tools.audit({ action: name, recordType: 'Chemical', recordId: before.id, companyId: current.companyId, siteId: current.siteId, before: { status: current.status }, after: { status: to }, ...(body.reason ? { reason: body.reason.trim() } : {}) })
     tools.emit({ type: 'chemical.changed', subject: before.id, companyId: current.companyId, siteId: current.siteId, payload: { chemicalId: before.id, siteId: current.siteId, change: to === 'ARCHIVED' ? 'ARCHIVED' : 'RESTORED' } })
@@ -217,8 +217,8 @@ export interface AnnounceBody {
 export async function announceSheet(request: FastifyRequest, chemicalId: string, body: AnnounceBody, idempotencyKey?: string) {
   const context = officeOf(request)
   const row = await keptChemical(request, context, chemicalId)
-  if (row.status !== 'ACTIVE') refuse('ARCHIVED', 'This chemical is archived: put it back in use first, then add its data sheet.')
-  if (body.contentType.trim().toLowerCase().split(';')[0] !== PDF) refuse('FILE_NOT_PDF', 'A safety data sheet is a PDF: the tablets at the cabinet open it as one.', 'contentType')
+  if (row.status !== 'ACTIVE') refuse('ARCHIVED', said('This chemical is archived: put it back in use first, then add its data sheet.', 'Questo prodotto chimico è archiviato: prima rimettilo in uso, poi aggiungi la sua scheda.'))
+  if (body.contentType.trim().toLowerCase().split(';')[0] !== PDF) refuse('FILE_NOT_PDF', said('A safety data sheet is a PDF: the tablets at the cabinet open it as one.', 'Una scheda di dati di sicurezza è un PDF: i tablet vicino all’armadio la aprono così.'), 'contentType')
   return requestUpload(
     processFiles(),
     siteCaller(request, context.tenantId, row, [FILES_UPLOAD, FILES_MANAGE]),
@@ -266,12 +266,12 @@ export async function addSheet(caller: CommandCaller, chemicalId: string, body: 
     const problems = sheetProblems(input, await placeDay(tx, before, now))
     if (problems.length > 0) throw problemsError(problems, 'The data sheet is not complete: see each field.')
     const chemical = await tx.chemical.findUniqueOrThrow({ where: { id: before.id }, select: { status: true, companyId: true, siteId: true } })
-    if (chemical.status !== 'ACTIVE') refuse('ARCHIVED', 'This chemical is archived: put it back in use first, then add its data sheet.')
+    if (chemical.status !== 'ACTIVE') refuse('ARCHIVED', said('This chemical is archived: put it back in use first, then add its data sheet.', 'Questo prodotto chimico è archiviato: prima rimettilo in uso, poi aggiungi la sua scheda.'))
     const file = await tx.storedFile.findUnique({ where: { id: body.fileId }, select: { recordType: true, recordId: true, status: true, contentType: true, visibility: true, floorSiteId: true } })
-    if (!file || file.recordType !== 'Chemical' || file.recordId !== before.id) refuse('FILE_NOT_READY', 'Upload the sheet’s PDF to this chemical first (Replace SDS), then record it.', 'fileId')
-    if (file!.contentType !== PDF) refuse('FILE_NOT_PDF', 'A safety data sheet is a PDF: the tablets at the cabinet open it as one.', 'fileId')
-    if (file!.status !== 'AVAILABLE' || !file!.visibility.includes('FLOOR') || file!.floorSiteId !== chemical.siteId) refuse('FILE_NOT_READY', 'The PDF is not ready to be read at the cabinet yet (its upload is not confirmed, held by the virus scan, or not shared with the site’s tablets): upload it again with Replace SDS.', 'fileId')
-    if (await tx.safetyDataSheet.findFirst({ where: { fileId: body.fileId }, select: { id: true } })) refuse('FILE_NOT_READY', 'This PDF is recorded as a data sheet already: upload the new version.', 'fileId')
+    if (!file || file.recordType !== 'Chemical' || file.recordId !== before.id) refuse('FILE_NOT_READY', said('Upload the sheet’s PDF to this chemical first (Replace SDS), then record it.', 'Prima carica il PDF della scheda su questo prodotto chimico (Sostituisci SDS), poi registrala.'), 'fileId')
+    if (file!.contentType !== PDF) refuse('FILE_NOT_PDF', said('A safety data sheet is a PDF: the tablets at the cabinet open it as one.', 'Una scheda di dati di sicurezza è un PDF: i tablet vicino all’armadio la aprono così.'), 'fileId')
+    if (file!.status !== 'AVAILABLE' || !file!.visibility.includes('FLOOR') || file!.floorSiteId !== chemical.siteId) refuse('FILE_NOT_READY', said('The PDF is not ready to be read at the cabinet yet (its upload is not confirmed, held by the virus scan, or not shared with the site’s tablets): upload it again with Replace SDS.', 'Il PDF non si può ancora leggere all’armadio (caricamento non confermato, fermo al controllo virus, o non condiviso con i tablet dello stabilimento): caricalo di nuovo con Sostituisci SDS.'), 'fileId')
+    if (await tx.safetyDataSheet.findFirst({ where: { fileId: body.fileId }, select: { id: true } })) refuse('FILE_NOT_READY', said('This PDF is recorded as a data sheet already: upload the new version.', 'Questo PDF è già registrato come scheda: carica la nuova versione.'), 'fileId')
     const current = (await tx.safetyDataSheet.findFirst({ where: { chemicalId: before.id, language: input.language, status: 'CURRENT' }, select: SHEET_SELECT })) as SheetRow | null
     refuseWith(replaceRefusal(current ? { versionLabel: current.versionLabel, revisedOn: current.revisedOn.toISOString().slice(0, 10) } : null, input))
     const actorId = actorIdOf(tools.context)

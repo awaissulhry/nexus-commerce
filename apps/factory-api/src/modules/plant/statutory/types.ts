@@ -1,5 +1,5 @@
 import type { CheckIntervalUnit as DbCheckIntervalUnit, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { mergedWords } from '@nexus/factory-domain/plant/rules'
 import { PLANT_CHECKS_MANAGE } from '@nexus/factory-domain/plant/statutory/permissions'
@@ -29,7 +29,7 @@ const tenantWide = { companyId: null, siteId: null } as const
 const mayManage = (context: OfficeContext): boolean => mayWrite(actorOf(context), PLANT_CHECKS_MANAGE, null)
 
 function assertManage(context: OfficeContext): void {
-  if (!mayManage(context)) throw new ForbiddenError("The statutory check types are the whole group's: they are kept with the right to keep the statutory checks over every company.")
+  if (!mayManage(context)) throw new ForbiddenError("The statutory check types are the whole group's: they are kept with the right to keep the statutory checks over every company.", 'I tipi di verifica di legge sono di tutto il gruppo: li gestisce chi può gestire le verifiche di ogni società.')
 }
 
 async function useOf(db: Pick<Reader, 'machineCheckPlan' | 'machineCheckResult'>, ids?: readonly string[]) {
@@ -102,7 +102,7 @@ export async function createCheckType(caller: CommandCaller, body: TypeBody, ide
     if (taken) refuse(typeTaken(code, taken.active))
     if (body.classId) {
       const machineClass = await tx.machineClass.findFirst({ where: { id: body.classId }, select: { active: true } })
-      if (!machineClass || !machineClass.active) throw bodyIssue('classId', 'Not an active machine class of the group (or leave it out: any machine).')
+      if (!machineClass || !machineClass.active) throw bodyIssue('classId', said('Not an active machine class of the group (or leave it out: any machine).', 'Non è un tipo di macchina attivo del gruppo (o lascia vuoto: ogni macchina).'))
     }
     const last = await tx.machineCheckType.aggregate({ _max: { sortOrder: true } })
     const row = await tx.machineCheckType.create({
