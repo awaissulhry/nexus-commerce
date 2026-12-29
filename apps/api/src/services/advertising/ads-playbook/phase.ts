@@ -503,7 +503,9 @@ export async function runPhase(plan: PhasePlan, run: PhaseRun): Promise<PhaseOut
       const now = await prisma.campaign.findUnique({ where: { id: s.campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true } })
       if (s.does === 'floor') {
         if (now?.bidsSuppressedAt && isStopped(now)) { out.errors.push(`"${s.name}" was floored meanwhile (by ${now.bidsSuppressedBy ?? 'an unrecorded actor'}): left as it is`); continue }
-        const moved = await suppressCampaignBids(s.campaignId, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, floorCents: s.floorCents ?? null })
+        const said: { notStopped?: string } = {}
+        const moved = await suppressCampaignBids(s.campaignId, { said, actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, floorCents: s.floorCents ?? null })
+        if (said.notStopped) { out.errors.push(`"${s.name}" is not stopped: ${said.notStopped}`); continue }
         // The floor is the phase's own: only a later phase (or START) gives it back, and only while its holder holds it.
         await recordPhaseFloor(plan.playbook.id, s.campaignId, run.actor, plan.playbook.version)
         out.floored.push({ slot: s.slot, campaignId: s.campaignId, moved })

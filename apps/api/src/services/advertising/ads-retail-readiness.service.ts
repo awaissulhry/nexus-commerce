@@ -146,7 +146,7 @@ export async function applyRetailGuard(args: {
   /** AA-W2-10 (D7) — the change set every floored bid joins (an approval that carries a rule suggestion out); optional. */
   changeSetId?: string | null
   sellable?: readonly string[]
-}): Promise<{ paused: string[]; skipped: number; lifted: string[]; waiting: string[] }> {
+}): Promise<{ paused: string[]; skipped: number; lifted: string[]; waiting: string[]; /** Very low bids cannot stop these (stop-truth.ts): they go on. */ notStopped: string[] }> {
   let ids = args.campaignIds
   let sellable = args.sellable ?? []
   if (!ids) {
@@ -154,7 +154,7 @@ export async function applyRetailGuard(args: {
     ids = analysis.campaigns.filter((c) => c.verdict === 'pause').map((c) => c.campaignId)
     sellable = analysis.campaigns.filter((c) => c.verdict !== 'pause').map((c) => c.campaignId)
   }
-  const paused: string[] = []
+  const paused: string[] = [], notStopped: string[] = []
   let skipped = 0
   // A stop bid that cannot be read: the 2¢ floor, the lowest stop bid there is (a stop never lands higher by accident).
   const stops = await (async () => stopBidsFor(ids.length ? await prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, marketplace: true } }) : []))()
@@ -166,12 +166,13 @@ export async function applyRetailGuard(args: {
     // NP — never pause: floor the campaign's bids to ~2¢, or the strategy's stop bid (restorable) instead.
     const stop = stops.get(id)
     const named = stop?.source ? ` at ${stop.cents}¢ (${strategySourceWords(stop.source)})` : ''
-    try { await suppressCampaignBids(id, { actor: adsActorOf(args.actor, 'retail-guard'), floorCents: stop?.cents ?? null, reason: `Retail-readiness guard: products unsellable → bids floored${named} (no-pause)`, ...(args.changeSetId ? { changeSetId: args.changeSetId } : {}) }); paused.push(id) } catch { skipped++ }
+    const said: { notStopped?: string } = {}
+    try { await suppressCampaignBids(id, { said, actor: adsActorOf(args.actor, 'retail-guard'), floorCents: stop?.cents ?? null, reason: `Retail-readiness guard: products unsellable → bids floored${named} (no-pause)`, ...(args.changeSetId ? { changeSetId: args.changeSetId } : {}) }); (said.notStopped ? notStopped : paused).push(id) } catch { skipped++ }
   }
   const flagged = new Set(ids)
   const { lifted, waiting } = await liftOwnedStops(sellable.filter((id) => !flagged.has(id)), args.actor)
-  logger.info('[AX3.1] applyRetailGuard', { paused: paused.length, skipped, lifted: lifted.length, waiting: waiting.length })
-  return { paused, skipped, lifted, waiting }
+  logger.info('[AX3.1] applyRetailGuard', { paused: paused.length, skipped, lifted: lifted.length, waiting: waiting.length, notStopped: notStopped.length })
+  return { paused, skipped, lifted, waiting, notStopped }
 }
 
 /** #513 follow-up — the youngest stop of its own the guard lifts: one flagged and cleared on alternate runs stays put. */
@@ -219,13 +220,13 @@ async function liftOwnedStops(sellable: readonly string[], actorOf: string | und
 
 /** Cron entry: analyse + (optionally) auto-pause. Auto-apply is opt-in via
  *  NEXUS_ADS_RETAIL_GUARD_APPLY=1; otherwise it only logs what it would do. */
-export async function runRetailGuardOnce(): Promise<{ flagged: number; paused: number; applied: boolean }> {
+export async function runRetailGuardOnce(): Promise<{ flagged: number; paused: number; notStopped?: number; applied: boolean }> {
   const analysis = await analyzeRetailReadiness({})
   const flagged = analysis.campaigns.filter((c) => c.verdict === 'pause').map((c) => c.campaignId)
   const apply = process.env.NEXUS_ADS_RETAIL_GUARD_APPLY === '1'
-  let paused = 0
+  let paused = 0, notStopped = 0
   // #513 review — run with nothing flagged too: a campaign the brain owns gets the guard's own stop lifted when it sells again.
-  if (apply) { const r = await applyRetailGuard({ campaignIds: flagged, sellable: analysis.campaigns.filter((c) => c.verdict !== 'pause').map((c) => c.campaignId), actor: 'retail-guard-cron' }); paused = r.paused.length }
-  logger.info('[AX3.1] runRetailGuardOnce', { flagged: flagged.length, paused, applied: apply })
-  return { flagged: flagged.length, paused, applied: apply }
+  if (apply) { const r = await applyRetailGuard({ campaignIds: flagged, sellable: analysis.campaigns.filter((c) => c.verdict !== 'pause').map((c) => c.campaignId), actor: 'retail-guard-cron' }); paused = r.paused.length; notStopped = r.notStopped.length }
+  logger.info('[AX3.1] runRetailGuardOnce', { flagged: flagged.length, paused, notStopped, applied: apply })
+  return { flagged: flagged.length, paused, ...(notStopped ? { notStopped } : {}), applied: apply }
 }

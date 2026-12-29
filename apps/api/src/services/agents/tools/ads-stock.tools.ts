@@ -356,6 +356,7 @@ async function runLower(args: Record<string, unknown>, ctx: ToolContext): Promis
       const out = await lowerAdGroupBids(plan.group.id, { actor: run.actor, reason: run.reason, floorCents: plan.floorCents, changeSetId: run.changeSetId, manual: run.manual })
       moved += out.moved
       if (out.failed) failed.push(`${groupLabel(plan.group)} (${plural(out.failed, 'bid')} refused)`)
+      if (out.notStopped) failed.push(`${groupLabel(plan.group)} (not stopped: ${out.notStopped})`)
       continue
     }
     // A step: plain bid writes (not forced), so the gate, the bounds and the step clamp judge each as any Claude bid.

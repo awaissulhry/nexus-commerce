@@ -19,6 +19,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
+import { withoutTimes } from '../../../test-support/without-times.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 import { RESTRICTED_FIELDS } from '../../../lib/auth/financial-fields.js'
 
@@ -541,7 +542,7 @@ describe('Meta ads step 44 — ad-changes channel meta: the Meta change kit\'s r
       expect(item).not.toHaveProperty('wrote')
       expect(item).toHaveProperty('action')
     }
-    expect(JSON.stringify(seen)).not.toContain('2500')
+    expect(withoutTimes(JSON.stringify(seen))).not.toContain('2500')
   })
 
   it('pages with no change twice; automation is what the no-approval switch ran, operator the rest; the others answer in words; a campaign or target filter is refused', async () => {
@@ -831,7 +832,7 @@ describe('A2 — money a person may not see never comes back', () => {
   it('no amount the cleared person sees appears anywhere in the operator\'s answer', async () => {
     const amounts = ['2110', '5678', '1234', '2345', '2150', '8888', '4321', '23.45', '20.00', 'more budget for the weekend', '7171', '9393', '5656', '4545', '1550', '7.25', '5.75', '3131', '7654', '7754', '9877', '3142']
     for (const [tool, args] of CALLS) {
-      const text = JSON.stringify(await call(tool, args, operator()))
+      const text = withoutTimes(JSON.stringify(await call(tool, args, operator())))
       expect({ tool, found: amounts.filter((amount) => text.includes(amount)) }).toEqual({ tool, found: [] })
     }
   })
