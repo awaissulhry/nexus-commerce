@@ -377,6 +377,8 @@
   },
   "cutFrom": {
     "title": "Da che cosa si taglia",
+    "much_one": "{quantity}, {count} pelle",
+    "much_other": "{quantity}, {count} pelli",
     "lot": "Lotto {code}",
     "hide_one": "Pelle {code}",
     "hide_other": "Pelli {code}",

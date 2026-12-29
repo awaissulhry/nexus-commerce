@@ -377,6 +377,8 @@
   },
   "cutFrom": {
     "title": "کس مال سے کاٹنا ہے",
+    "much_one": "{quantity}، {count} کھال",
+    "much_other": "{quantity}، {count} کھالیں",
     "lot": "لاٹ {code}",
     "hide_one": "کھال {code}",
     "hide_other": "کھالیں {code}",

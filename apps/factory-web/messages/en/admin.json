@@ -686,6 +686,7 @@
       "what": "What they do",
       "where": "Where",
       "language": "Language of the invite and the Office",
+      "wanted": "“{role}” is ticked already: it may do what you are missing.",
       "noAssign": "You may invite but not give roles: they will sign in and see nothing until an administrator gives them one.",
       "noRoles": "The roles could not be read.",
       "stepUp": "Inviting may ask for a fresh code from your authenticator app.",

@@ -686,6 +686,7 @@
       "what": "Cosa fanno",
       "where": "Dove",
       "language": "Lingua dell'invito e dell'Ufficio",
+      "wanted": "“{role}” è già scelto: può fare quello che ti manca.",
       "noAssign": "Puoi invitare ma non dare ruoli: accederanno senza vedere nulla finché un amministratore non ne dà uno.",
       "noRoles": "Non è stato possibile leggere i ruoli.",
       "stepUp": "L'invito potrebbe chiedere un codice nuovo dall'app di autenticazione.",

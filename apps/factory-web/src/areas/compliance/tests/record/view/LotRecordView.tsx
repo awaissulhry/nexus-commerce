@@ -283,7 +283,7 @@ function Record({ model, actions, thread, asks }: { model: LotRecordModel; actio
               action={
                 model.mayInvite ? (
                   <Button size="sm" asChild>
-                    <Link href={`${model.prefix}/admin/users?new=invite`}>{t('record.addSecond')}</Link>
+                    <Link href={`${model.prefix}/admin/users?new=invite&for=releaseLots`}>{t('record.addSecond')}</Link>
                   </Button>
                 ) : undefined
               }

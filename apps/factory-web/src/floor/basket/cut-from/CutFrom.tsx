@@ -43,7 +43,7 @@ export function CutFrom({ materials, locale }: { readonly materials: readonly Cu
             <li key={`${row.itemId}|${row.itemColourId ?? ''}`}>
               <div className="fw-bk-cut-what">
                 <b>{own([row.name, row.colour].filter(Boolean).join(', '), locale)}</b>
-                <span className="fw-bk-cut-much">{row.hides > 0 ? t('used.hides', { count: row.hides, quantity }) : quantity}</span>
+                <span className="fw-bk-cut-much">{row.hides > 0 ? t('cutFrom.much', { count: row.hides, quantity }) : quantity}</span>
               </div>
               {row.why ? (
                 <p className="fw-bk-cut-why">

@@ -18,8 +18,8 @@ const drawn = (materials: readonly CutFromLine[], locale: 'en' | 'it' | 'ur') =>
 describe('what a basket is cut from', () => {
   it('names the material, how much, the lot, the hide and the shelf', () => {
     const words = drawn([LEATHER], 'en')
-    for (const word of ['What it is cut from', 'Cow leather 1.2 mm, Black', '1 hide, 30.14 ft²', 'Lot LOT-1', 'Hide H-0001', 'STORE']) expect(words).toContain(word)
-    expect(drawn([LEATHER], 'it')).toContain('1 pelle, 30,14 ft²')
+    for (const word of ['What it is cut from', 'Cow leather 1.2 mm, Black', '30.14 ft², 1 hide', 'Lot LOT-1', 'Hide H-0001', 'STORE']) expect(words).toContain(word)
+    expect(drawn([LEATHER], 'it')).toContain('30,14 ft², 1 pelle')
   })
   it('given already: its lot, and no shelf to walk to', () => {
     const words = drawn([{ ...LEATHER, given: true, hides: 0, places: [] }], 'it')

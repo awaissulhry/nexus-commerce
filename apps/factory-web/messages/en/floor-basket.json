@@ -377,6 +377,8 @@
   },
   "cutFrom": {
     "title": "What it is cut from",
+    "much_one": "{quantity}, {count} hide",
+    "much_other": "{quantity}, {count} hides",
     "lot": "Lot {code}",
     "hide_one": "Hide {code}",
     "hide_other": "Hides {code}",
