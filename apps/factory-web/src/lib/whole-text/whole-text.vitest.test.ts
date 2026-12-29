@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { ANSWERS, isTap, placeOf } from './tap'
 import { BOXES_UP, MOST_LETTERS, wholeText, type Piece } from './whole-text'
 
+const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const box = (text: string, more: Partial<Piece> = {}): Piece => ({ cut: false, text: () => text, title: null, ...more })
 
 describe('a text that ends in dots can be read whole', () => {
@@ -43,5 +46,31 @@ describe('a text that ends in dots can be read whole', () => {
     let read = 0
     wholeText([box('', { text: () => String(++read) }), box('', { text: () => String(++read) })])
     expect(read).toBe(0)
+  })
+})
+
+describe('on a touch screen a tap shows it', () => {
+  it('a tap is short and stays where it is: a scroll and a long press are none', () => {
+    const down = { x: 100, y: 200, at: 1_000 }
+    expect(isTap(down, { x: 104, y: 203, at: 1_090 })).toBe(true)
+    expect(isTap(down, { x: 100, y: 214, at: 1_090 })).toBe(false)
+    expect(isTap(down, { x: 100, y: 200, at: 1_500 })).toBe(false)
+    expect(isTap(null, down)).toBe(false)
+  })
+
+  it('never beside something the tap does: links, buttons, fields, what is chosen from a list', () => {
+    for (const one of ['a', 'button', 'label', 'summary', 'input', '[role="tab"]', '[role^="menuitem"]', '[role="option"]', '[contenteditable="true"]']) expect(ANSWERS.split(', '), one).toContain(one)
+    expect(read('./WholeText.tsx')).toContain("getComputedStyle(from).cursor === 'pointer'")
+  })
+
+  it('stands above the text, below it at the top of the screen, and never over the side', () => {
+    const screen = { width: 390, height: 844 }
+    const bubble = { width: 260, height: 60 }
+    expect(placeOf({ left: 100, top: 300, width: 100, bottom: 320 }, bubble, screen)).toEqual({ left: 20, top: 232, arrow: 130, below: false })
+    expect(placeOf({ left: 8, top: 20, width: 60, bottom: 40 }, bubble, screen)).toEqual({ left: 8, top: 48, arrow: 30, below: true })
+    const right = placeOf({ left: 330, top: 300, width: 52, bottom: 320 }, bubble, screen)
+    expect([right.left + bubble.width, right.left + right.arrow]).toEqual([382, 356])
+    // A cell that goes on behind the edge: the arrow stays on the screen.
+    expect(placeOf({ left: 300, top: 300, width: 600, bottom: 320 }, bubble, screen)).toMatchObject({ left: 122, arrow: 250 })
   })
 })

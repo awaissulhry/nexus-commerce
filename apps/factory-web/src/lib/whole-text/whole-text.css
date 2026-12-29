@@ -1,0 +1,6 @@
+/* The bubble of a tap (./WholeText.tsx) is the design system's own hint, with letters for a phone and the page's own second line kept. */
+.nds-tooltip.fw-whole-text > .tip {
+  max-width: min(320px, calc(100vw - 16px));
+  font-size: var(--nds-font-size-sm-plus);
+  white-space: pre-line;
+}
