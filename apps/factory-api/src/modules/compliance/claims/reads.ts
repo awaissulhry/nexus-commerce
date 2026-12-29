@@ -53,7 +53,7 @@ const barWhere = (asks: ReturnType<typeof asksOf>, days: GroupToday): Where =>
     material: (ask) => ({ itemId: { in: [...ask.values] } }),
     // Narrows the read; which of the approved are blocked is decided over the rows read, before any cut.
     state: (ask) => ({ status: { in: [...(ask.values.includes('DRAFT') ? ['DRAFT' as const] : []), ...(ask.values.includes('RETIRED') ? ['WITHDRAWN' as const] : []), ...(ask.values.includes('APPROVED') || ask.values.includes('BLOCKED') ? ['APPROVED' as const] : [])] } }),
-    validUntil: (ask) => onItsDay<Where>(days, (today) => dayWhere<Where>(ask, { today, column: (validUntil) => ({ validUntil: validUntil as never }), open: { status: { not: 'WITHDRAWN' } } }), true),
+    validUntil: (ask) => onItsDay<Where>(days, (today) => dayWhere<Where>(ask, { today, column: (validUntil) => ({ validUntil: validUntil as never }), open: { status: { not: 'WITHDRAWN' } } })),
   })
 
 /** The claims under the bar and the words typed, each as it reads today: all of them (N33: what a claim reads as and its words were picked out of the newest 500). */
