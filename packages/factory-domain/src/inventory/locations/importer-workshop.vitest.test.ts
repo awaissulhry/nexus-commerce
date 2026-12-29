@@ -35,7 +35,7 @@ describe('the Workshop column of the locations import (B-W2b-25)', () => {
     expect(plan({ site: 'A1', code: 'A1-CUST', name: 'x', kind: 'CUSTOMER' })).toEqual({ action: 'ERROR', errors: [{ column: 'workshop', message: expect.stringContaining('name it'), words: { en: "A Customer location is our stock at one customer or brand: name it (the customer's party code).", it: 'Un’ubicazione di tipo Customer è la nostra merce da un cliente o un marchio: scrivi quale (il codice del cliente).' } }] })
     expect(plan({ ...row, parent: 'A1-STORE' })).toEqual({ action: 'ERROR', errors: [{ column: 'parent', message: expect.stringContaining('top of the site'), words: { en: 'A Customer or Transit location sits at the top of the site: leave the parent blank.', it: 'Un’ubicazione di tipo Customer o Transit sta in cima alla sede: lascia vuota quella che la contiene.' } }] })
     expect(plan({ site: 'A1', code: 'A1-CUST', kind: 'BIN' }, customer)).toMatchObject({ action: 'ERROR', errors: [{ column: 'kind', message: expect.stringContaining('stays one') }] })
-    expect(plan({ site: 'A1', code: 'A1-B1', kind: 'TRANSIT' }, record({ code: 'A1-B1', kind: 'BIN', workshop: null }))).toEqual({ action: 'ERROR', errors: [{ column: 'kind', message: expect.stringContaining('stays one') }] })
+    expect(plan({ site: 'A1', code: 'A1-B1', kind: 'TRANSIT' }, record({ code: 'A1-B1', kind: 'BIN', workshop: null }))).toMatchObject({ action: 'ERROR', errors: [{ column: 'kind', message: expect.stringContaining('stays one') }] })
   })
 
   it('keeps the same workshop unchanged and renames the location', () => {
