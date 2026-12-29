@@ -151,9 +151,9 @@ describe('the focus stays on the page', () => {
     draw([search])
     expect(focusBack(pressed, page, true)).toBeNull()
   })
-  it('the office has it on every page, and the heads of a grid show the ring', () => {
+  it('the office and the portal have it on every page, and the heads of a grid show the ring', () => {
     const src = join(import.meta.dirname, '../..')
-    expect(readFileSync(join(src, 'shell/office/OfficeShell.tsx'), 'utf8')).toContain('  usePageFocusStays()\n')
+    for (const shell of ['shell/office/OfficeShell.tsx', 'portal/shell/PortalShell.tsx']) expect(readFileSync(join(src, shell), 'utf8')).toContain('  usePageFocusStays()\n')
     expect(readFileSync(join(src, 'shell/grid-edges.css'), 'utf8')).toContain(':is(.ag-header-cell, .ag-header-group-cell):focus-visible {\n  outline: 2px solid')
   })
 })
