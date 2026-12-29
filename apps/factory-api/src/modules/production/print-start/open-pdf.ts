@@ -3,9 +3,9 @@ import decodeStream from 'pdf-lib/cjs/core/streams/DecodeStream.js'
 
 /**
  * The one place where the PDF of a design is opened: one after the other, and as far as a drawing needs. Counted is what must be unpacked to open the
- * file, never its pictures.
+ * file, never its pictures. What is unpacked becomes objects, which weigh many times more than its bytes; an honest heavy drawing needs some 3 MB.
  */
-const MOST_UNPACKED = 64 * 1_048_576
+const MOST_UNPACKED = 16 * 1_048_576
 
 /** It is no drawing of ours to open: it stays closed. */
 export class PdfTooBig extends Error {}

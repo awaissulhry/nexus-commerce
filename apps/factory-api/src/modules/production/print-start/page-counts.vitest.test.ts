@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName } from 'pdf-lib'
+import { PDFDocument, PDFHexString, PDFName } from 'pdf-lib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CommandCaller } from '../../../core/command'
 
@@ -57,6 +57,11 @@ describe('how many pages a design has', () => {
     expect([await countOf(packed), await opensForCutting(packed)]).toEqual([null, false])
     room.most = undefined
     expect([await countOf(packed), await opensForCutting(packed)]).toEqual([3, true])
+  })
+  it('the room of every PDF: a heavy drawing opens, one that unpacks to more than 16 MB does not', async () => {
+    const unpacksTo = (megabytes: number) => pdf(2, (made) => void made.context.register(PDFHexString.of('0'.repeat(megabytes * 1_048_576))), true)
+    expect([await countOf(await unpacksTo(6)), await countOf(await unpacksTo(17))]).toEqual([2, null])
+    expect(await countOf(await unpacksTo(6))).toBe(2)
   })
   it('one design that can not be counted shuts no door: it is asked about, and the others are counted', async () => {
     store.files.set('locked', locked(await pdf(3, undefined, true), true)).set('one', await pdf(1)).set('three', await pdf(3)).set('gone', null).set('photo.png', new Uint8Array())
