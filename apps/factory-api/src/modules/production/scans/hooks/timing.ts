@@ -6,7 +6,7 @@ import { runningBlockOf, runningStretchOf } from '../../offstandard/store'
 import { hasAcknowledgedNotice } from '../../settings/subject'
 import { timedEvent } from '../../terminal/timed-event'
 import { employeesOf, readMembers, readOperationRows, readRow } from '../../terminal/store'
-import type { ScanHeader } from '../store'
+import { deviceStationOf, type ScanHeader } from '../store'
 
 /**
  * B-W2b-40 hook of the scans' report (modules/production/terminal; MES-094 team operation, Owner answer F3): what
@@ -80,7 +80,7 @@ export async function timingAfterUndoInCommand(
   const subject: TimingSubject = { workerId: before.workerId, stationId: before.stationId }
   if (subject.workerId && !(await hasAcknowledgedNotice(tx, siteId, subject.workerId))) return null
   if (await runningBlockOf(tx, siteId, subject)) return null
-  if (back === 'RUNNING' && ((await runningStretchOf(tx, undo.tenantId, siteId, subject)) || (await stationBlock(tx, subject.stationId)))) return null
+  if (back === 'RUNNING' && ((await runningStretchOf(tx, undo.tenantId, siteId, subject)) || (await stationBlock(tx, subject.stationId, undo.deviceId === null ? null : await deviceStationOf(tx, undo.deviceId))))) return null
   const opened = rows.slice(0, at).filter((row) => row.kind === 'START' || row.kind === 'RESUME')
   const members = await readMembers(tx, opened.map((row) => row.id))
   const closed = stretchesOf(rows.slice(0, at + 1), members).find((stretch) => stretch.closedBy?.scanId === undo.reportId)

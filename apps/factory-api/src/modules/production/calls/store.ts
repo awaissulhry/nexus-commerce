@@ -207,8 +207,14 @@ export async function sessionPlaceOf(db: Reader, context: { readonly deviceId: s
 const SIGN_IN_SLACK_MS = 5 * 60_000
 
 /** Was this person signed in on this device at that moment? The name on a call saved with no network is only what the device says. */
-export async function wasSignedIn(db: Reader, who: { readonly siteId: string; readonly deviceId: string; readonly workerId: string; readonly at: Date }): Promise<boolean> {
-  const session = await db.floorSession.findFirst({
+export const wasSignedIn = async (db: Reader, who: Parameters<typeof signedInThen>[1]): Promise<boolean> => (await signedInThen(db, who)) !== null
+
+/** The sign-in a person had on a device at a moment (the newest that fits), with the station of the department they picked in it. */
+export async function signedInThen(
+  db: Reader,
+  who: { readonly siteId: string; readonly deviceId: string; readonly workerId: string; readonly at: Date },
+): Promise<{ readonly stationId: string | null; readonly endedAt: Date | null } | null> {
+  const near = await db.floorSession.findMany({
     where: {
       siteId: who.siteId,
       deviceId: who.deviceId,
@@ -217,9 +223,12 @@ export async function wasSignedIn(db: Reader, who: { readonly siteId: string; re
       endsAt: { gte: new Date(who.at.getTime() - SIGN_IN_SLACK_MS) },
       OR: [{ endedAt: null }, { endedAt: { gte: new Date(who.at.getTime() - SIGN_IN_SLACK_MS) } }],
     },
-    select: { id: true },
+    orderBy: { startedAt: 'desc' },
+    select: { stationId: true, startedAt: true, endedAt: true },
+    take: 5,
   })
-  return session !== null
+  // Two sign-ins a moment apart both fit within the slack of the clocks: the one that holds the moment itself comes first.
+  return near.find((session) => session.startedAt <= who.at && (session.endedAt === null || session.endedAt >= who.at)) ?? near[0] ?? null
 }
 
 /** The place a call of this device goes to: `session.stationId ?? the device's station` (fixed tablets unchanged). */

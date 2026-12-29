@@ -344,6 +344,33 @@ describe('a refused action is kept with its reason in words and one fix (PLT-239
     expect(one.refused).toMatchObject({ worker: { id: A.operatorA1, name: expect.any(String) }, workerHidden: false, payload: { code: 'NOT-A-BUNDLE-123', good: 1 }, moduleRefusal: { type: 'FloorScanRefusal' } })
   })
 
+  it('work kept without a network is written where the person stood then: the department picked in the sign-in of that moment, not in the one of now', async () => {
+    // Yesterday they signed in at the cutting table and picked Sewing; the network went, and the tablet signed them out.
+    const yesterday = async (picked: string | null, from: string, to: string) =>
+      admin(
+        `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "endedAt", "endReason", "stationId")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $8, $8, 'IDLE', $9)`,
+        [newId(), A.tenant, A.siteA1, A.cut2, A.operatorA1, randomBytes(16).toString('hex'), from, to, picked],
+      )
+    await yesterday(A.sew1Station, '2026-11-01T08:00:00Z', '2026-11-01T10:00:00Z')
+    await yesterday(null, '2026-11-01T12:00:00Z', '2026-11-01T14:00:00Z')
+    // Bundle 2 is cut already (above).
+    expect((await send('cut2', [report(bundles[4]!, 2, opOf(WO.scans, 10))]))[0]!.status).toBe('accepted')
+    const sewn = (bundle: Json, occurredAt: string) => report(bundle, 2, opOf(WO.scans, 20), { occurredAt })
+    // No department picked then: the cutting table does no sewing.
+    const [cutting] = await send('cut2', [sewn(bundles[2]!, '2026-11-01T13:00:00.000Z')])
+    expect(cutting).toMatchObject({ status: 'refused' })
+    const [sewing] = await send('cut2', [sewn(bundles[4]!, '2026-11-01T09:00:00.000Z')])
+    expect(sewing, JSON.stringify(sewing)).toMatchObject({ status: 'accepted' })
+    const [scan] = await admin(`SELECT "stationId", "deviceId" FROM "OperationScan" WHERE id = $1`, [sewing!.result.id])
+    expect(scan).toEqual({ stationId: A.sew1Station, deviceId: A.cut2 })
+    // A station of theirs that is closed since is no place to write at.
+    await admin(`UPDATE "Station" SET status = 'ARCHIVED' WHERE id = $1`, [A.sew1Station])
+    const [closed] = await send('cut2', [sewn(bundles[2]!, '2026-11-01T09:30:00.000Z')])
+    expect(closed).toMatchObject({ status: 'refused' })
+    await admin(`UPDATE "Station" SET status = 'ACTIVE' WHERE id = $1`, [A.sew1Station])
+  })
+
   it("counts another person's refused actions on the tablet, never shows them (Statuto dei Lavoratori art. 4)", async () => {
     const [answer] = await send('leadSew1', [ev('production.scan.report', { code: 'NOT-A-BUNDLE-456', good: 1 }, { workerId: A.leadA1 })])
     expect(answer!.status).toBe('refused')
