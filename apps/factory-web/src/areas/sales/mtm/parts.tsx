@@ -97,7 +97,8 @@ export function NoticeLine({ notice, onDismiss, after = false }: { notice: Notic
       ) : null}
     </Banner>
   )
-  return after ? (
+  // News of somebody else (a rider answered the link) is no answer of a press: it never moves the page under a hand.
+  return after && !notice.key.startsWith('live.') ? (
     <ActNotice words={say(notice) ?? ''} done={onlyDone(notice)} onSaid={onDismiss}>
       {line}
     </ActNotice>
