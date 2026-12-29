@@ -330,6 +330,8 @@ export interface ThreadMailInput {
   readonly undoWindow?: boolean | undefined
   /** A person wrote these words before, and they go once more as they were (delivery/again.ts). */
   readonly asBefore?: boolean | undefined
+  /** What the customer writes on their bank transfer, as it stands in the text: it keeps the office's number on purpose, for our bank finds the payment by it. */
+  readonly bankReference?: string | null | undefined
   /**
    * The company the writer works in now, for a conversation that belongs to none (a customer all companies share): the mail leaves from
    * there, as the page says before the press. Only the thread composer's Send; a paper names its own company's sender (`identityId`).
@@ -399,7 +401,7 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   if (problems.length > 0) throw new ValidationError('The mail is not valid.', problems)
   // What the program writes itself: in a test, never our own number to a customer.
   const watch = input.undoWindow || input.asBefore ? null : wordWatch()
-  if (watch && thread.partyId !== null && (await tx.party.findUnique({ where: { id: thread.partyId }, select: { roles: true } }))?.roles.includes('CUSTOMER')) watch.ownWords(`${thread.recordType}`, `${subject}\n${bodyText}\n${textWithSums ?? ''}`)
+  if (watch && thread.partyId !== null && (await tx.party.findUnique({ where: { id: thread.partyId }, select: { roles: true } }))?.roles.includes('CUSTOMER')) watch.ownWords(`${thread.recordType}`, `${subject}\n${bodyText}\n${textWithSums ?? ''}`, input.bankReference ?? null)
   if (thread.companyId === null) await assertOwnPapers(tx, attachments, identity.companyId)
   // B-TH-004: one recipient rule for every mail on a party's record (the thread's party is the record's).
   const showsPrices = input.showsPrices === true || textWithSums !== null || (attachments.length > 0 && (await tx.storedFile.count({ where: { id: { in: attachments }, priced: true } })) > 0)

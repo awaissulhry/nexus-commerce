@@ -22,7 +22,7 @@ import { BarCustomers } from '../../agreed-prices/BarCustomers'
 import { readOfficePrices } from '../../prices-by-customer/api'
 import { PRICES_BAR, pricesAddressOf, pricesQueryOf, type PricesAddress } from '../../prices-by-customer/model'
 import { PricesTop } from '../top/PricesTop'
-import { noOf, putAllBack, whyOf, rowsOf, setPrice, showOf, tabOf, type AgreeRow, type Set as Done, type Show } from './model'
+import { noOf, putAllBack, whyOf, rowsOf, setPrice, showOf, tabOf, type AgreeRow, type Group, type Set as Done, type Show } from './model'
 import { AgreeView, pieceOf } from './view/AgreeView'
 
 /**
@@ -49,6 +49,8 @@ export function AgreePage() {
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
   /** Which of many lines is on its way. */
   const [far, setFar] = useState<{ readonly at: number; readonly all: number } | null>(null)
+  /** The lines whose price a hand is at, each in the group it stood in. */
+  const [held, setHeld] = useState<ReadonlyMap<string, Group>>(() => new Map())
   const now = useRef(address)
   now.current = address
   const go = useCallback((next: PricesAddress, silent = false) => router.replace(`${pathname}${silent ? `?tab=silent${next.f ? `&f=${encodeURIComponent(next.f)}` : ''}` : pricesQueryOf(next)}`, { scroll: false }), [pathname, router])
@@ -64,7 +66,7 @@ export function AgreePage() {
     words: { state: (value) => life(`life.${value}`), price: (value) => sheet(`tabs.${value}`) },
   })
   const states = valuesIn(bar.spec, address.f, 'price').join(',')
-  const rows = useMemo(() => (prices.read ? rowsOf(prices.read, states ? states.split(',') : []) : null), [prices.read, states])
+  const rows = useMemo(() => (prices.read ? rowsOf(prices.read, states ? states.split(',') : [], held) : null), [prices.read, states, held])
   // A picked line that left the read is picked no more.
   useEffect(() => {
     const keys = new Set((rows ?? []).map((row) => row.key))
@@ -168,6 +170,13 @@ export function AgreePage() {
         onShow: (next: Show) => go({ ...now.current, tab: tabOf(next) }, next === 'silent'),
         onQuery: setQuery,
         onPrice,
+        onHeld: (row, on) =>
+          setHeld((current) => {
+            const next = new Map(current)
+            if (on) next.set(row.key, row.group)
+            else next.delete(row.key)
+            return next
+          }),
         onTake: (list) => void change(list, (row) => row.line.own.price!),
         onPick: (keys, on) => setPicked((current) => new Set(on ? [...current, ...keys] : [...current].filter((key) => !keys.includes(key)))),
         onRetry: prices.retry,
