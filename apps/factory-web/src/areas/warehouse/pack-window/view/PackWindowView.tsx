@@ -324,7 +324,7 @@ function Courier({ model, actions, facts, draft, set }: { readonly model: PackWi
       ) : null}
       <div className="fw-pww-two">
         {facts.may.transport ? (
-          <Field label={t('courier.name')}>
+          <Field label={t('courier.name')} className="fw-pww-whole">
             <Input value={draft.courier.name} maxLength={100} onChange={(event) => set({ courier: { code: facts.couriers.find((courier) => courier.name === event.target.value)?.code ?? null, name: event.target.value } })} />
           </Field>
         ) : null}

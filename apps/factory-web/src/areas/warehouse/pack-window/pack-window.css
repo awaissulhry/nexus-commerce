@@ -122,6 +122,10 @@
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--nds-space-10);
 }
+/* A name or a street has the whole row: half of it cuts a long one. */
+.fw-pww-whole {
+  grid-column: 1 / -1;
+}
 .fw-pww-file {
   display: flex;
   flex-wrap: wrap;
