@@ -31,6 +31,8 @@ export const priceAfterListContract = defineContract({
           first,
           /** NONE: no cost yet, counted and not valued. USUAL: at the material's usual cost for now. */
           value: z.enum(PRICE_AFTER_VALUES),
+          /** NO_PRICE: its prices are typed and wait, for the seconds of the Undo or (forYes) for the yes of the person or role a rule names. */
+          typed: output({ pressId: id(), forYes: z.boolean(), approver: z.string().nullable() }).nullable(),
         }),
       ),
       /** There are more than these, the newest. */
@@ -86,7 +88,7 @@ export const priceAfterContract = defineContract({
       going: output({ how: z.literal(GOODS_ARE_HERE), goesAt: instant() }),
       /** NO_PRICE: what its Undo names. */
       pressId: id().nullable(),
-      /** NO_ORDER: a rule asks somebody's yes for this order first: whose. */
+      /** A rule asks somebody's yes for an order of this value first: whose. */
       waitsForYes: output({ approver: z.string().nullable() }).nullable(),
     }),
   },

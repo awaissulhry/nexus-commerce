@@ -42,6 +42,7 @@ export type OrderedAction =
   | { readonly type: 'price'; readonly of: PriceOf }
   | { readonly type: 'priceAgain'; readonly row: OrderedRow }
   | { readonly type: 'priceBack'; readonly row: OrderedRow }
+  | { readonly type: 'typedBack'; readonly row: PriceWaits }
   | { readonly type: 'showCame'; readonly open: boolean }
   | { readonly type: 'ask' }
   | { readonly type: 'new' }
@@ -192,12 +193,18 @@ function PriceWaiting({ rows, more, prefix, onAction }: { readonly rows: readonl
             <span className="fw-bn-hint">{row.order ? t('price.agreed', { number: row.order.number }) : t('price.without')}</span>
           </td>
           <td data-label={t('ordered.col.state')}>
-            <Tag tone={row.value === 'NONE' ? 'warning' : 'neutral'}>{t(`price.${row.value}`)}</Tag>
+            {row.typed ? <Tag tone="neutral">{row.typed.forYes ? t(row.typed.approver ? 'price.waitsOf' : 'price.waits', { person: row.typed.approver ?? '' }) : t('price.goes')}</Tag> : <Tag tone={row.value === 'NONE' ? 'warning' : 'neutral'}>{t(`price.${row.value}`)}</Tag>}
           </td>
           <td className="fw-bn-end">
-            <Button size="sm" variant="primary" onClick={() => onAction({ type: 'price', of: row.order ? { purchaseOrderId: row.order.id } : { receiptId: row.receipt.id } })}>
-              <Coins size={14} aria-hidden /> {t('price.write')}
-            </Button>
+            {row.typed ? (
+              <Button size="sm" onClick={() => onAction({ type: 'typedBack', row })}>
+                {t('price.takeBack')}
+              </Button>
+            ) : (
+              <Button size="sm" variant="primary" onClick={() => onAction({ type: 'price', of: row.order ? { purchaseOrderId: row.order.id } : { receiptId: row.receipt.id } })}>
+                <Coins size={14} aria-hidden /> {t('price.write')}
+              </Button>
+            )}
           </td>
         </tr>
       ))}

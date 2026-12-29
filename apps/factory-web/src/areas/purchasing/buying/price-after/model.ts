@@ -20,6 +20,8 @@ const row = z.object({
   things: z.number(),
   first: z.array(z.object({ name: z.string(), kind: z.string(), colour: z.string().nullable(), quantity: z.string(), uom: z.enum(UOMS), hides: z.number().nullable() })),
   value: z.enum(PRICE_AFTER_VALUES),
+  /** Its prices are typed and wait: for the end of the Undo, or (forYes) for the yes of whom a rule names. */
+  typed: z.object({ pressId: z.string(), forYes: z.boolean(), approver: z.string().nullable() }).nullable(),
 })
 export type PriceWaits = z.infer<typeof row>
 const listSchema = z.object({ waiting: z.array(row), more: z.boolean() })
@@ -54,7 +56,7 @@ export const readPriceFacts = (api: ApiClient, of: PriceOf, signal?: AbortSignal
 const pressed = z.object({ why: z.enum(PRICE_AFTER_WHY), order, going: z.object({ how: z.literal('HERE'), goesAt: z.string() }), pressId: z.string().nullable(), waitsForYes: z.object({ approver: z.string().nullable() }).nullable() })
 export type PricePressed = z.infer<typeof pressed>
 export const writePrice = (api: ApiClient, body: PriceOf & { readonly version: number; readonly lines: readonly { readonly id: string; readonly unitPrice: string }[] }, idempotencyKey: string): Promise<PricePressed> => api.post('/purchasing/price-after', { body, schema: pressed, idempotencyKey })
-export const takePriceBack = (api: ApiClient, done: PricePressed, idempotencyKey: string) => api.post('/purchasing/price-after/back', { body: { purchaseOrderId: done.order.id, ...(done.pressId ? { pressId: done.pressId } : {}) }, schema: z.object({ order }), idempotencyKey })
+export const takePriceBack = (api: ApiClient, done: { readonly order: { readonly id: string }; readonly pressId: string | null }, idempotencyKey: string) => api.post('/purchasing/price-after/back', { body: { purchaseOrderId: done.order.id, ...(done.pressId ? { pressId: done.pressId } : {}) }, schema: z.object({ order }), idempotencyKey })
 
 // ---- the window ----
 /** The prices as a person types them, by the line's id. */

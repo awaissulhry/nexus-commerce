@@ -93,9 +93,9 @@ export function goodsValueHandler(): EventHandler {
     async handle(event, { caller }) {
       if (event.type === 'material.standard_cost_changed') await valueMaterial(caller, (event.payload as { itemId: string }).itemId, event.eventId)
       else {
-        // An order that a person sends for new goods has none of them yet; one written for goods that are here goes "outside the app" with them.
-        const { purchaseOrderId, outside, revision } = event.payload as { purchaseOrderId: string; outside?: boolean; revision?: number }
-        await valueGoodsOf(caller, purchaseOrderId, event.eventId, event.type === 'purchase_order.priced' || (outside === true && revision === 1))
+        // An order that a person sends for new goods has none of them yet; one written for goods that are here goes with them.
+        const { purchaseOrderId, goodsAreHere } = event.payload as { purchaseOrderId: string; goodsAreHere?: boolean }
+        await valueGoodsOf(caller, purchaseOrderId, event.eventId, event.type === 'purchase_order.priced' || goodsAreHere === true)
       }
     },
   })

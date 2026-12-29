@@ -18,6 +18,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
+import { RECORD_RULES } from '../../../platform/portal/notifications/rules/records'
 import { floorMoveValuationHandler } from '../../inventory/ledger/valuation'
 import { payablesHandlers } from '../../payables/sdi'
 import { orderGoes } from '../order-now/going'
@@ -47,12 +48,15 @@ const workOrder = id('production:work-order:WO-0001')
 let h: Harness
 let app: FastifyInstance
 let person = ''
+/** Another person of the office: the one a rule names. */
+let second = ''
 let bin = ''
 const role = templateOf('owner')!
 const all = { companies: 'all', sites: 'all', parties: 'all' } as const
 const owner = [...role.permissions, ...role.grains.map((grain) => `money.${grain}`)] as Permission[]
 const SESSIONS: Record<string, () => SessionContext> = {
   owner: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: owner, ...all }] }),
+  second: () => ({ audience: 'office', tenantId: tenant, actorId: second, grants: [{ permissions: owner, ...all }] }),
   // Buys and sends, but does not see what things cost.
   blind: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['purchasing.view', 'purchasing.manage', 'purchasing.send'], ...all }] }),
   // Sees costs, buys nothing.
@@ -116,6 +120,13 @@ const marginOf = async (): Promise<{ readonly noPrice: boolean; readonly notBook
 const orderOf = async (orderId: string) => (await admin<{ status: string; net: number; sent: Date | null }>(`SELECT status::text AS status, "netAmount" AS net, "sentAt" AS sent FROM "PurchaseOrder" WHERE id = $1`, [orderId]))[0]!
 const eventsOf = async (type: string, subject: string) => admin<{ id: string; occurredAt: Date; payload: Json }>('SELECT id, "occurredAt", payload FROM "OutboxEvent" WHERE type = $1 AND subject = $2 ORDER BY "occurredAt", id', [type, subject])
 const tools = () => ({ caller: system() }) as Parameters<ReturnType<typeof goodsValueHandler>['handle']>[1]
+/** What the supplier's portal would tell of this order's send. */
+const newsOf = async (orderId: string) => {
+  const rule = RECORD_RULES.find((entry) => entry.name === 'portalNews.purchaseOrderSent')!
+  const sent = await eventsOf('purchase_order.sent', orderId)
+  expect(sent.length).toBe(1)
+  return (await system().withClient((tx) => rule.drafts({ tx } as never, sent[0]!.payload))).map((draft) => draft.messageKey)
+}
 /** The worker, when the Undo is over: the order goes, or the prices are written; then what waited is valued. */
 async function worker(orderId: string): Promise<string> {
   const priced = (await eventsOf('purchase_order.price_going', orderId)).at(-1)
@@ -137,6 +148,7 @@ beforeAll(async () => {
   await admin(`UPDATE "Company" SET "vatNumber" = 'IT12345670009', "fiscalCode" = '12345670009', "reaOffice" = 'MI', "reaNumber" = '0000001' WHERE id = $1`, [company])
   const seedTenant: TestTenant = { id: tenant, slug: NS, companies: [{ id: company, code: 'SCA' }] }
   person = (await addUser(h, seedTenant, { email: 'olga.owner@seed-a.example.com', role: 'owner' })).id
+  second = (await addUser(h, seedTenant, { email: 'sam.second@seed-a.example.com', role: 'owner' })).id
   // Two materials nobody wrote a cost for: the lining is kept by its rolls, the zip only counted.
   await admin(`UPDATE "Item" SET "standardCost" = NULL WHERE id = $1`, [lining])
   await admin(`INSERT INTO "Item" SELECT (jsonb_populate_record(i, jsonb_build_object('id', $2::text, 'code', 'SEED-ZIP-1', 'name', 'Zip, made up', 'tracking', 'NONE', 'baseUom', 'PCS', 'purchaseUom', 'PCS', 'purchaseFactor', 1, 'consumptionUom', 'PCS', 'consumptionFactor', 1))).* FROM "Item" i WHERE id = $1`, [lining, zip])
@@ -202,6 +214,8 @@ describe('goods that nobody ordered', () => {
     // 40 m at 2.50 and 12 at 0.80.
     expect(await orderOf(pressed.order.id)).toMatchObject({ status: 'RECEIVED', net: 10_960 })
     expect(h.ses.mails.length).toBe(mails)
+    // The supplier's portal is silent too: "new order" would bring the goods a second time.
+    expect(await newsOf(pressed.order.id)).toEqual([])
     expect(await waiting()).toEqual([])
     expect((await valuesOf({ lot: goods.lots[0]! })).map((move) => [move.reason, move.cost, move.value, move.method])).toEqual([['RECEIPT', '2.500000', 10_000, 'PURCHASE_PRICE'], ['ISSUE', '2.500000', -750, 'LOT_COST']])
     expect((await valuesOf({ item: zip })).map((move) => [move.reason, move.cost, move.value])).toEqual([['RECEIPT', '0.800000', 960]])
@@ -259,6 +273,8 @@ describe('an order that went "price as agreed"', () => {
     const pressed = await call('POST', `/purchasing/orders/${asked.order.id}/go`, { version: line.order.version, how: 'PHONE', override: { codes: ['LINE_NOT_PRICED'], reason: 'The price follows (made-up).' } })
     await orderGoes(system(), { eventId: newId(), occurredAt: h.clock.now().toISOString(), payload: (await eventsOf('purchase_order.going', pressed.order.id)).at(-1)!.payload })
     const sent = (await call('GET', `/purchasing/orders/${pressed.order.id}`)).order
+    // An order by phone for goods to come is told: the supplier's people see it in their portal.
+    expect(await newsOf(sent.id)).toEqual(['portal.order.sent'])
     const receipt = await call('POST', '/inventory/receipts', { purchaseOrderId: sent.id, locationId: bin, lines: [{ purchaseOrderLineId: sent.lines[0].id, lots: [{ quantity: '10' }] }] }, 201)
     const lot = (await admin<{ id: string }>(`SELECT l.id FROM "Lot" l JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1`, [receipt.receipt.id]))[0]!.id
     expect((await valuesOf({ lot })).map((move) => move.value)).toEqual([null])
@@ -286,6 +302,81 @@ describe('an order that went "price as agreed"', () => {
     await expect(write(`UPDATE "PurchaseOrderLine" SET "unitPrice" = 4, "netAmount" = 4000 WHERE id = $1::uuid`, [sent.lines[0].id])).rejects.toThrow(/change only while it is DRAFT/)
     await expect(write(`UPDATE "GoodsReceipt" SET "purchaseOrderId" = NULL WHERE id = $1::uuid`, [receipt.receipt.id])).rejects.toThrow(/keeps its purchase order/)
     await expect(write(`UPDATE "GoodsReceiptLine" SET "purchaseOrderLineId" = NULL WHERE "receiptId" = $1::uuid`, [receipt.receipt.id])).rejects.toThrow(/lines change only while it is OPEN/)
+  })
+})
+
+/** An order by phone, "price as agreed", and its goods in stock. */
+async function asAgreed(quantity: string): Promise<{ readonly order: string; readonly lot: string }> {
+  const asked = await call('POST', '/purchasing/orders', { companyId: company, siteId: site, partyId: supplier }, 201)
+  const line = await call('POST', `/purchasing/orders/${asked.order.id}/lines`, { version: asked.order.version, itemId: lining, itemColourId: grey, quantity, uom: 'M', unitPrice: '0', needDate: new Date(h.clock.now().getTime() + 20 * 86_400_000).toISOString().slice(0, 10) }, 201)
+  const pressed = await call('POST', `/purchasing/orders/${asked.order.id}/go`, { version: line.order.version, how: 'PHONE', override: { codes: ['LINE_NOT_PRICED'], reason: 'The price follows (made-up).' } })
+  await orderGoes(system(), { eventId: newId(), occurredAt: h.clock.now().toISOString(), payload: (await eventsOf('purchase_order.going', pressed.order.id)).at(-1)!.payload })
+  const sent = (await call('GET', `/purchasing/orders/${pressed.order.id}`)).order
+  const receipt = await call('POST', '/inventory/receipts', { purchaseOrderId: sent.id, locationId: bin, lines: [{ purchaseOrderLineId: sent.lines[0].id, lots: [{ quantity }] }] }, 201)
+  const [lot] = await admin<{ id: string }>(`SELECT l.id FROM "Lot" l JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1`, [receipt.receipt.id])
+  return { order: sent.id, lot: lot!.id }
+}
+
+describe('a rule that asks a second person for an order of that value', () => {
+  let rule: Json
+  const typePrice = async (orderId: string, unitPrice: string, status = 201): Promise<Json> => {
+    const seen = await windowOf(`purchaseOrderId=${orderId}`)
+    return call('POST', '/purchasing/price-after', { purchaseOrderId: orderId, version: seen.order.version, lines: [{ id: seen.lines[0].id, unitPrice }] }, status)
+  }
+  const taskOf = async (orderId: string) => (await admin<{ id: string; status: string }>(`SELECT id, status::text AS status FROM "ApprovalTask" WHERE "recordId" = $1 ORDER BY "requestedAt" DESC, id DESC LIMIT 1`, [orderId]))[0]
+  const rowOf = async (orderId: string) => (await waiting()).find((row) => row.order?.id === orderId)
+  const valueOf = async (lot: string) => (await valuesOf({ lot })).map((move) => move.value)
+
+  beforeAll(async () => {
+    const made = (await call('POST', '/approvals/rules', { kind: 'PURCHASE_ORDER', companyId: company, name: 'Orders above 1,000 (made-up)', condition: { combinator: 'and', rows: [{ id: 'r1', field: 'orderValue', operator: 'gt', value: '1000' }] }, approver: { userId: second }, sequence: 5 }, 201)).rule
+    rule = (await call('PUT', `/approvals/rules/${made.id}`, { version: made.version, active: true })).rule
+  })
+  afterAll(async () => {
+    await call('PUT', `/approvals/rules/${rule.id}`, { version: rule.version, active: false })
+  })
+
+  it('asks before the price is written, the order went long ago and nobody was asked then; the yes writes it', async () => {
+    const goods = await asAgreed('10')
+    const pressed = await typePrice(goods.order, '500.00')
+    expect(pressed.waitsForYes).toMatchObject({ approver: expect.any(String) })
+    // Typed once: nobody types a second one meanwhile.
+    expect(await rowOf(goods.order)).toMatchObject({ typed: { pressId: pressed.pressId, forYes: false } })
+    await call('POST', '/purchasing/price-after', { purchaseOrderId: goods.order, version: pressed.order.version, lines: [{ id: newId(), unitPrice: '1' }] }, 409)
+    expect(await worker(goods.order)).toBe('WAITS')
+    expect(await orderOf(goods.order)).toMatchObject({ status: 'RECEIVED', net: 0 })
+    expect(await valueOf(goods.lot)).toEqual([null])
+    expect(await rowOf(goods.order)).toMatchObject({ typed: { pressId: pressed.pressId, forYes: true, approver: expect.any(String) } })
+    // Who typed the price does not say the yes; the other one reads what it will be.
+    const task = (await call('GET', `/approvals/tasks/${(await taskOf(goods.order))!.id}`, undefined, 200, 'second')).task
+    expect(JSON.stringify(task.preview ?? task)).toContain('5000')
+    await call('POST', `/approvals/tasks/${task.id}/approve`, { version: task.version }, 403)
+    await call('POST', `/approvals/tasks/${task.id}/approve`, { version: task.version, comment: 'Right (made-up).' }, 200, 'second')
+    expect(await worker(goods.order)).toBe('WRITTEN')
+    expect(await orderOf(goods.order)).toMatchObject({ status: 'RECEIVED', net: 500_000 })
+    expect(await valueOf(goods.lot)).toEqual([500_000])
+    expect(await rowOf(goods.order)).toBeUndefined()
+  })
+
+  it('a no, or a request taken back, leaves the goods without a price; the next one can be typed', async () => {
+    const goods = await asAgreed('10')
+    await typePrice(goods.order, '400.00')
+    expect(await worker(goods.order)).toBe('WAITS')
+    const task = (await call('GET', `/approvals/tasks/${(await taskOf(goods.order))!.id}`, undefined, 200, 'second')).task
+    const [reason] = await admin<{ code: string }>(`SELECT c.code FROM "ReasonCode" c JOIN "ReasonCodeList" l ON l.id = c."listId" WHERE l.key = 'APPROVAL_REJECT' AND c.active LIMIT 1`).catch(() => [{ code: 'OVER_BUDGET' }])
+    await call('POST', `/approvals/tasks/${task.id}/reject`, { version: task.version, reasonCode: reason?.code ?? 'OVER_BUDGET', reason: 'Too much (made-up).' }, 200, 'second')
+    expect(await rowOf(goods.order)).toMatchObject({ typed: null })
+    expect(await valueOf(goods.lot)).toEqual([null])
+
+    const again = await typePrice(goods.order, '300.00')
+    expect(await worker(goods.order)).toBe('WAITS')
+    await call('POST', '/purchasing/price-after/back', { purchaseOrderId: goods.order, pressId: again.pressId })
+    expect((await taskOf(goods.order))!.status).toBe('WITHDRAWN')
+    expect(await rowOf(goods.order)).toMatchObject({ typed: null })
+
+    // Below the rule nobody is asked: 10 m at 50.
+    await typePrice(goods.order, '50.00')
+    expect(await worker(goods.order)).toBe('WRITTEN')
+    expect(await valueOf(goods.lot)).toEqual([50_000])
   })
 })
 

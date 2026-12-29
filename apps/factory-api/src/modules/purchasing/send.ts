@@ -496,12 +496,14 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
           approvalTaskId: passed.approvedTaskId,
         },
       })
+      // Written afterwards for goods that came without an order: its first send finds them received already.
+      const goodsAreHere = current.revision === 1 && (await tx.goodsReceipt.findFirst({ where: { purchaseOrderId: current.id, status: 'POSTED' }, select: { id: true } })) !== null
       tools.emit({
         type: 'purchase_order.sent',
         subject: current.id,
         companyId: current.companyId,
         siteId: current.siteId,
-        payload: { purchaseOrderId: current.id, number: current.number, revision: current.revision, partyId: current.partyId, documentFileId: file.id, linkId: link?.linkId ?? null, outboundId: mail?.outbound.id ?? null, ...(mailPlan === null ? { outside: true } : {}) },
+        payload: { purchaseOrderId: current.id, number: current.number, revision: current.revision, partyId: current.partyId, documentFileId: file.id, linkId: link?.linkId ?? null, outboundId: mail?.outbound.id ?? null, ...(mailPlan === null ? { outside: true } : {}), ...(goodsAreHere ? { goodsAreHere: true } : {}) },
       })
       await tellAskers(tools, current)
       // owr-ov-fmig (BLOCKS F12, F13): goods received while this revision was changed — the order's progress again, from its receipts

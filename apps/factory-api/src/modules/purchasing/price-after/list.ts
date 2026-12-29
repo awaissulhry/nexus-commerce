@@ -19,7 +19,9 @@ import { lastPricesOf, priceOf, type PriceFrom } from '../order-now/window'
 import { activeSourcesOf } from '../supplier-items/store'
 import { assertMay, ITEM_COLUMNS, mayOn, officeContextOf, PARTY_COLUMNS, quantityText, seesCost, unitsOf, type Reader } from '../store'
 import { standingOf } from '../suppliers-depth/store'
+import { approverOf } from '../po-approvals/gate'
 import { noOrderWhere } from './goods'
+import { openPresses } from './press'
 
 /**
  * GET /purchasing/price-after: goods that are in stock and whose price nobody wrote yet, the newest first (factory-domain purchasing/price-after).
@@ -30,7 +32,7 @@ import { noOrderWhere } from './goods'
 const PAGE = 100
 const FIRST_THINGS = 3
 /** An order the supplier has: what came of it without a price waits for one. */
-const WENT = ['SENT', 'CONFIRMED', 'CHANGES_PROPOSED', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED'] as const satisfies readonly PurchaseOrderStatus[]
+export const WENT = ['SENT', 'CONFIRMED', 'CHANGES_PROPOSED', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED'] as const satisfies readonly PurchaseOrderStatus[]
 
 /** Who writes a purchase price: buys, sends orders and sees costs. */
 export function assertPrices(context: OfficeContext, scope: { readonly companyId: string; readonly siteId: string; readonly partyId: string }, what: string): void {
@@ -80,18 +82,27 @@ export async function priceAfterList(caller: CommandCaller, query: { readonly co
     })
     const zoneOf = await companyZones(db)
     const may = (row: { readonly companyId: string; readonly siteId: string }, partyId: string) => mayOn(context, PURCHASING_MANAGE, { ...row, partyId }) && mayOn(context, PURCHASING_SEND, { ...row, partyId })
+    // Prices that are typed and wait: for the end of the Undo, or for the yes of the person a rule names.
+    const presses = await openPresses(db, orders.map((row) => row.id))
+    const tasks = await db.approvalTask.findMany({ where: { id: { in: [...presses.values()].flatMap((press) => (press.taskId ? [press.taskId] : [])) } }, select: { id: true, approverRoleId: true, approverUserId: true } })
+    const waitsOf = async (orderId: string) => {
+      const press = presses.get(orderId)
+      const task = tasks.find((row) => row.id === press?.taskId)
+      return press ? { pressId: press.pressId, approver: task ? ((await approverOf(db, task))?.name ?? null) : null, forYes: task !== undefined } : null
+    }
+    const waits = new Map(await Promise.all([...presses.keys()].map(async (orderId) => [orderId, await waitsOf(orderId)] as const)))
     const unvalued = await unvaluedOf(db, [...receipts.flatMap((row) => row.lines.map((line) => line.id)), ...orders.flatMap((row) => row.lines.flatMap((line) => line.receiptLines.map((came) => came.id)))])
     const valueOf = (lineIds: readonly string[]): PriceAfterValue => (lineIds.some((line) => unvalued.has(line)) ? 'NONE' : 'USUAL')
     const nameOf = (row: { readonly legalName: string; readonly tradeName: string | null }): string => row.tradeName ?? row.legalName
     const waiting = [
       ...receipts.filter((row) => may(row, row.supplierId)).map((row) => ({
         why: 'NO_ORDER' as PriceAfterWhy, at: row.receivedAt, receipt: { id: row.id, name: row.number }, order: null, companyId: row.companyId, supplier: { id: row.supplierId, name: nameOf(row.supplier) },
-        cameOn: businessDate(row.receivedAt, zoneOf(row.companyId)), things: row.lines.length, first: firstOf(row.lines.map((line) => ({ ...line, hides: line.hideCount }))), value: valueOf(row.lines.map((line) => line.id)),
+        cameOn: businessDate(row.receivedAt, zoneOf(row.companyId)), things: row.lines.length, first: firstOf(row.lines.map((line) => ({ ...line, hides: line.hideCount }))), value: valueOf(row.lines.map((line) => line.id)), typed: null,
       })),
       ...orders.filter((row) => may(row, row.partyId)).map((row) => ({
         why: 'NO_PRICE' as PriceAfterWhy, at: row.goodsReceipts[0]!.receivedAt, receipt: { id: row.goodsReceipts[0]!.id, name: row.goodsReceipts[0]!.number }, order: { id: row.id, number: row.number, status: row.status as PurchaseOrderStatus, version: row.version },
         companyId: row.companyId, supplier: { id: row.partyId, name: nameOf(row.party) }, cameOn: businessDate(row.goodsReceipts[0]!.receivedAt, zoneOf(row.companyId)), things: row.lines.length,
-        first: firstOf(row.lines.map((line) => ({ ...line, hides: line.estimatedHides }))), value: valueOf(row.lines.flatMap((line) => line.receiptLines.map((came) => came.id))),
+        first: firstOf(row.lines.map((line) => ({ ...line, hides: line.estimatedHides }))), value: valueOf(row.lines.flatMap((line) => line.receiptLines.map((came) => came.id))), typed: waits.get(row.id) ?? null,
       })),
     ].sort((a, b) => b.at.getTime() - a.at.getTime())
     return { waiting: waiting.slice(0, PAGE).map(({ at: _at, ...row }) => row), more: waiting.length > PAGE || receipts.length > PAGE || orders.length > PAGE }

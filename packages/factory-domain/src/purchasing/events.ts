@@ -94,8 +94,8 @@ export const events = [
     type: 'purchase_order.sent',
     context: 'purchasing',
     // owr-ov-f1 (BLOCKS F6): marked sent outside the app (by phone, WhatsApp, the supplier's own PDF): no link, no mail, `outside`.
-    description: 'A purchase order was sent to its supplier: its PDF stored, a one-off confirm link made and the mail queued on its thread (or marked sent outside the app: no link, no mail).',
-    payload: z.strictObject({ ...base, revision: z.number().int().min(1), partyId: z.uuid(), documentFileId: z.uuid(), linkId: z.uuid().nullable(), outboundId: z.uuid().nullable(), outside: z.boolean().optional() }),
+    description: 'A purchase order was sent to its supplier: its PDF stored, a one-off confirm link made and the mail queued on its thread (or marked sent outside the app: no link, no mail). `goodsAreHere`: written afterwards for goods that came without an order; its supplier is asked for nothing.',
+    payload: z.strictObject({ ...base, revision: z.number().int().min(1), partyId: z.uuid(), documentFileId: z.uuid(), linkId: z.uuid().nullable(), outboundId: z.uuid().nullable(), outside: z.boolean().optional(), goodsAreHere: z.boolean().optional() }),
     live,
   }),
   defineEvent({
@@ -398,8 +398,8 @@ export const events = [
   defineEvent({
     type: 'purchase_order.price_going',
     context: 'purchasing',
-    description: 'A person wrote the prices of an order that went "price as agreed": its lines take them in some seconds, unless the press is taken back. The prices are not in the event.',
-    payload: z.strictObject({ ...base, pressId: z.uuid(), askedById: z.uuid() }),
+    description: 'A person wrote the prices of an order that went "price as agreed": its lines take them in some seconds, unless the press is taken back, or a rule asks a second yes first (`approvedTaskId`: that yes is here). The prices are not in the event.',
+    payload: z.strictObject({ ...base, pressId: z.uuid(), askedById: z.uuid(), approvedTaskId: z.uuid().optional() }),
     live,
   }),
   defineEvent({

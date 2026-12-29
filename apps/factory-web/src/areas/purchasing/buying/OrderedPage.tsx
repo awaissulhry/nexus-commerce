@@ -17,7 +17,7 @@ import { goNow, orderBack, readOrdered, type Ordered, type OrderedRow } from './
 import { useAskPerson } from './ask/use-ask-person'
 import { asTyped, buyingRights, ORDERED_SHOWS, typedQuantity, type OrderedShow } from './model'
 import { useOrderWindow } from './order/use-order-window'
-import { priceRefusal } from './price-after/model'
+import { priceRefusal, takePriceBack, type PriceWaits } from './price-after/model'
 import { usePriceAfter } from './price-after/use-price-after'
 import { useBuyingCounts } from './use-counts'
 import { OrderedView, type OrderedAction, type OrderedModel } from './view/OrderedView'
@@ -152,6 +152,19 @@ export function OrderedPage() {
     again()
   }
 
+  /** Prices that are typed and wait for a yes: taken back, the request goes with them. */
+  const typedBack = async (row: PriceWaits): Promise<void> => {
+    if (!row.order || !row.typed) return
+    try {
+      await takePriceBack(api, { order: row.order, pressId: row.typed.pressId }, newIdempotencyKey())
+      setNotice({ tone: 'success', key: 'price.done.back' })
+    } catch (error) {
+      setNotice({ tone: 'danger', key: `price.problem.${priceRefusal(error)}` })
+    }
+    price.reload()
+    again()
+  }
+
   const onAction = (action: OrderedAction): void => {
     switch (action.type) {
       case 'find':
@@ -174,6 +187,8 @@ export function OrderedPage() {
         return void priceAgain(action.row)
       case 'priceBack':
         return void priceBack(action.row)
+      case 'typedBack':
+        return void typedBack(action.row)
       case 'came':
         return router.push(`${prefix}/warehouse/receipts?came=${action.row.id}`)
       case 'ask':
