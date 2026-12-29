@@ -313,6 +313,9 @@ describe('what lies under a campaign', () => {
     const at = (bid: number) => { const p = bidPlan(keyword({ bid: { bidCents: 50 } }), bid); if (p.state !== 'change') throw new Error('no change'); return p.step }
     const normal = { ok: true, outboundQueueId: null, actionLogId: 'l1', becameNormal: { bidCents: 60, wasCents: 50 } }, [job] = jobsOf([at(60)]), is = { state: 'saved', logId: 'l1', why: 'Your normal bid is €0.60 now' }
     expect(readAnswer(job!, 200, { ok: true, outcomes: [normal] })[0]).toMatchObject(is); expect(readAnswer(job!, 200, normal)[0]).toMatchObject(is); expect(readAnswer(job!, 200, { ok: true, results: [{ entityId: at(60).line.id, ...normal }] })[0]).toMatchObject(is)
+    // Somebody else was quicker with the same number: nothing changed, and it says who.
+    const so = { ok: true, error: 'no_changes', outboundQueueId: null, actionLogId: null, alreadyNormal: { bidCents: 60, by: 'Lee' } }, says = { state: 'nothing', why: 'It is €0.60 already, set by Lee' }
+    expect(readAnswer(job!, 200, { ok: true, outcomes: [so] })[0]).toMatchObject(says); expect(readAnswer(job!, 200, so)[0]).toMatchObject(says); expect(readAnswer(job!, 200, { ok: true, outcomes: [{ ...so, alreadyNormal: { by: null } }] })[0]).toMatchObject({ why: 'It is like this already' })
     expect(readAnswer(job!, 200, { ok: true, outcomes: [{ ...normal, becameNormal: {} }] })[0]).toMatchObject({ ...is, why: 'It is your normal bid now' })
   })
   it('🔴 "Stop" means nothing of the press: a bid that Nexus had only saved is stopped with the one that waited; without that word of the server it stands', async () => {

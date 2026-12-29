@@ -403,6 +403,8 @@ export interface MutationOutcome {
    * now on, where `wasCents` was it before.
    */
   becameNormal?: { bidCents: number; wasCents: number }
+  /** With `no_changes`: in an hour with bids of its own this number is the normal bid already. `by`: who set it ("you", a name); null: not known. */
+  alreadyNormal?: { bidCents: number; by: string | null }
 }
 
 /** Editing correctness (group 3) — a caller's `expected` values: the entity's columns as the caller last saw them. */
@@ -2115,6 +2117,7 @@ export async function updateAdGroupWithSync(args: {
   if (changes.length === 0 && kept == null && !onlyNormal) {
     // 1e (CM-9) — see keepPersonBidThroughRestore: a person confirming the bid the floor holds keeps it.
     await keepPersonBidThroughRestore('AD_GROUP', args.adGroupId, person && !args.reversal, args.patch.defaultBidCents, existing.suppressedFromBidCents)
+    if (person && now.baseBidFromCents != null && args.patch.defaultBidCents === now.baseBidFromCents) return alreadyNormal('AD_GROUP', args.adGroupId, now.baseBidFromCents, args.actor)
     return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'no_changes' }
   }
 
@@ -2598,6 +2601,7 @@ export async function updateAdTargetWithSync(args: {
     // Negative Targeting — a hold on a target already paused, or a person's release that leaves it paused: Nexus only.
     const holdOnly = await holdWithoutStatusChange(args, existing.status, hold, releasing)
     if (holdOnly) return holdOnly
+    if (person && existing.baseBidFromCents != null && args.patch.bidCents === existing.baseBidFromCents) return alreadyNormal('AD_TARGET', args.adTargetId, existing.baseBidFromCents, args.actor)
     return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'no_changes' }
   }
   // 1e (CM-19) — a person's floor is Amazon's own minimum in the market (bidFloorRefusal); an engine's stays 5¢.
@@ -2822,6 +2826,13 @@ function becomesNormal(args: { actor: AdsActor; asNormalBid?: boolean; reversal?
   const sets = person || (args.asNormalBid === true && args.actor.startsWith('user:'))
   return sets && want != null && want === row.bidCents && normalBidCents(row) !== want && !args.reversal && !args.force && !args.forceResync && !args.stop && !args.lowBid
 }
+/** "No changes", and why: a person who saw another number hears that it is so already, and who set it. */
+async function alreadyNormal(entity: 'AD_GROUP' | 'AD_TARGET', id: string, bidCents: number, actor: AdsActor): Promise<MutationOutcome> {
+  const { normalSetBy } = await import('./take-back-hour.js'), { whoSet } = await import('./who-set.js')
+  let by: string | null = null
+  for (const l of await prisma.advertisingActionLog.findMany({ where: { entityType: entity, entityId: id, actionType: 'AD_BID_UPDATE', rolledBackAt: null }, orderBy: { createdAt: 'desc' }, take: 20 })) if (await normalSetBy(l) === bidCents) { by = await whoSet(l.userId, actor); break }
+  return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'no_changes', alreadyNormal: { bidCents, by } }
+}
 /**
  * It is the normal bid from now on, in Nexus only: Amazon has this number. The line of the change keeps both normal bids as every line of a person's bid
  * does, so "Take back" puts the old one back (take-back-hour.ts isNormalEdit).
@@ -2836,6 +2847,9 @@ async function saveNormal(entity: 'AD_GROUP' | 'AD_TARGET', args: { actor: AdsAc
     payloadBefore: { ...said(hour ? row.baseBidFromCents : row.suppressedFromBidCents), ...(hour ? {} : { lowNowCents: bidCents }) }, payloadAfter: said(bidCents), outboundQueueId: null, amazonResponseStatus: null,
   })
   if (!saved) {
+    // Two people, or two tabs, set the same number in one moment: this one came second, and it is as they want it.
+    const { bidNow, normalNow } = await import('./take-back-hour.js'), as = await bidNow(entity, row.id)
+    if (as && as.bid === bidCents && normalNow(as) === bidCents) return alreadyNormal(entity, row.id, bidCents, args.actor)
     const now = entity === 'AD_GROUP' ? (await prisma.adGroup.findUnique({ where: { id: row.id }, select: { defaultBidCents: true } }))?.defaultBidCents : (await prisma.adTarget.findUnique({ where: { id: row.id }, select: { bidCents: true } }))?.bidCents
     return changedSinceOutcome(column, now, bidCents)
   }

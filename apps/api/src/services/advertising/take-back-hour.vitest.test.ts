@@ -252,7 +252,7 @@ describe('an hourly plan', () => {
     it.each(BOTH)('🔴 %s: +20 percent had made it: after the hour that number stands', async (id) => {
       await hour('plus'); const s = await same(id, PLUS[id]); expect(s.r).toMatchObject({ ok: true, error: null, outboundQueueId: null, becameNormal: { bidCents: PLUS[id], wasCents: NORMAL[id] } }); expect(s.sent).toEqual([]); expect(await row(id)).toMatchObject({ bid: PLUS[id], base: PLUS[id] })
       // Once more the same: now there is nothing to change.
-      expect((await same(id, PLUS[id])).r).toMatchObject({ error: 'no_changes', actionLogId: null }); expect(await inTheEnd(id)).toBe(PLUS[id])
+      expect((await same(id, PLUS[id])).r).toMatchObject({ error: 'no_changes', actionLogId: null, alreadyNormal: { bidCents: PLUS[id], by: 'you' } }); expect(await inTheEnd(id)).toBe(PLUS[id])
     })
     it.each(BOTH.flatMap((id) => (['at once', 'after the next look', 'after the hour', 'under a stop'] as const).map((when) => [id, when] as const)))('🔴 %s: "Take back" %s: the old normal bid is back', async (id, when) => {
       await hour('plus'); const { line } = await same(id, PLUS[id]); if (when === 'after the next look') await hour('plus'); if (when === 'after the hour') await hour('hold'); if (when === 'under a stop') await stop()
@@ -290,6 +290,11 @@ describe('an hourly plan', () => {
       const one = await inside(() => db().advertisingActionLog.findFirstOrThrow({ where: { executionId: 'import:job-same' } })); expect(await back(one.id)).toMatchObject({ ok: true, reversed: 1 }); expect((await inside(() => linesOf('job-same'))).lines.get('t1')).toEqual({ state: 'back' })
       expect((await same('t1', 42, { manual: false, asNormalBid: true })).r.becameNormal).toEqual({ bidCents: 42, wasCents: 35 })
     })
+    it.each(BOTH)('🔴 %s: two people set it in one moment: one of them does, the other one hears that it is so already, and never "Changed since"', async (id) => {
+      await inside(() => db().userProfile.createMany({ data: [{ id: 'lee', displayName: 'Lee', email: 'lee@example.test' }, { id: 'kim', displayName: 'Kim', email: 'kim@example.test' }], skipDuplicates: true } as never)); await hour('plus')
+      const two = await Promise.all((['kim', 'lee'] as const).map((by) => inside(() => (id === 'g' ? updateAdGroupWithSync({ adGroupId: 'g', patch: { defaultBidCents: PLUS.g }, actor: `user:${by}`, manual: true, applyImmediately: true }) : updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: PLUS.t1 }, actor: `user:${by}`, manual: true, applyImmediately: true })))))
+      const first = two.findIndex((r) => r.becameNormal), second = two[1 - first]!; expect(two[first]).toMatchObject({ ok: true, error: null }); expect(second).toMatchObject({ ok: true, error: 'no_changes', alreadyNormal: { bidCents: PLUS[id], by: ['Kim', 'Lee'][first] } }); expect(second.changedSince).toBeUndefined(); expect(await row(id)).toMatchObject({ base: PLUS[id] })
+    })
     describe('"Stop" means that nothing of the press stands', () => {
       const WHO = { id: 'kim', may: () => true }
       /** One press of Kim that can be stopped: its id, while it is open. */
@@ -298,7 +303,11 @@ describe('an hourly plan', () => {
       it('🔴 one bid goes out, one was in force already: both are the old ones again, and the answer names the second', async () => {
         const { stopPress } = await import('./stop-writes.js'); await hour('plus'); const t2 = () => inside(() => db().adTarget.findUniqueOrThrow({ where: { id: 't2' } })), was = await t2()
         const { id, answer } = await press(() => many([{ adTargetId: 't1', bidCents: 42 }, { adTargetId: 't2', bidCents: 65 }])); expect(await row('t1')).toMatchObject({ base: 42 }); world.sent = []
-        expect(await inside(() => stopPress(id, WHO))).toMatchObject({ ok: true, count: 1, tookBack: [answer.outcomes[0]!.actionLogId] }); await drain(); expect(world.sent).toEqual([]); expect(await row('t1')).toMatchObject({ bid: 42, base: 35 }); expect(await t2()).toMatchObject({ bidCents: was.bidCents, baseBidFromCents: was.baseBidFromCents })
+        expect(await inside(() => stopPress(id, WHO))).toMatchObject({ ok: true, count: 1, tookBack: [answer.outcomes[0]!.actionLogId] }); await drain(); expect(world.sent).toEqual([]); expect(await row('t1')).toMatchObject({ bid: 42, base: 35 })
+        // Nobody has set a bid here: auto-bid and the Brain are free for both keywords, and auto-undo finds nothing newer than an engine's change from before it.
+        const { personBidTargetIds } = await import('./bid-grid.service.js'), { judgedWriteStands } = await import('./rollback.service.js'); expect([...await inside(() => personBidTargetIds({ targetIds: ['t1', 't2'] }))]).toEqual([])
+        for (const [entityId, bidCents] of [['t1', 42], ['t2', was.bidCents]] as const) expect(await inside(async () => { await db().advertisingActionLog.updateMany({ where: { entityId, userId: { startsWith: 'automation:' } }, data: { createdAt: new Date(Date.now() - 120_000) } }); return judgedWriteStands({ id: 'x', entityType: 'AD_TARGET', actionType: 'AD_BID_UPDATE', createdAt: new Date(Date.now() - 60_000), entityId, payloadAfter: { bidCents } }) })).toBeNull()
+        expect(await t2()).toMatchObject({ bidCents: was.bidCents, baseBidFromCents: was.baseBidFromCents })
       })
       it('🔴 stopped while it is being sent: a bid that a stop keeps goes back too, and the next one is not saved', async () => {
         const { stopPress } = await import('./stop-writes.js'); await stop(); let after: Awaited<ReturnType<typeof many>> | null = null

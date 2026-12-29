@@ -7020,7 +7020,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         continue
       }
       try {
-        let ok = false; let error: string | undefined; let detail: string | undefined; let needs: unknown; let sent: { outboundQueueId: string | null; stopUntil?: string | null; becameNormal?: unknown; actionLogId?: string | null } | undefined
+        let ok = false; let error: string | undefined; let detail: string | undefined; let needs: unknown; let sent: { outboundQueueId: string | null; stopUntil?: string | null; becameNormal?: unknown; alreadyNormal?: unknown; actionLogId?: string | null } | undefined
         switch (c.kind) {
           case 'budget': {
             if (c.budgetCents == null) { error = 'budgetCents required'; break }
@@ -7053,7 +7053,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           case 'placement': { if (!c.placements) { error = 'placements required'; break } const { updatePlacementBidding } = await import('../services/advertising/ads-create.service.js'); const adj: Array<{ placement: string; percentage: number }> = []; if (c.placements.tos != null) adj.push({ placement: 'PLACEMENT_TOP', percentage: c.placements.tos }); if (c.placements.pdp != null) adj.push({ placement: 'PLACEMENT_PRODUCT_PAGE', percentage: c.placements.pdp }); if (c.placements.ros != null) adj.push({ placement: 'PLACEMENT_REST_OF_SEARCH', percentage: c.placements.ros }); const r = await updatePlacementBidding({ campaignId: id, adjustments: adj, ...own }); if (r.outboundQueueId) sent = { outboundQueueId: r.outboundQueueId, stopUntil: r.stopUntil }; ok = !!r.ok; break }
           default: error = 'unknown kind'
         }
-        results.push({ entityId: id, kind: c.kind, ok, error, detail, ...(needs ? { needsConfirmation: needs } : {}), ...(sent?.outboundQueueId ? { outboundQueueId: sent.outboundQueueId, stopUntil: sent.stopUntil ?? null } : {}), ...(sent?.becameNormal ? { becameNormal: sent.becameNormal, actionLogId: sent.actionLogId } : {}) })
+        results.push({ entityId: id, kind: c.kind, ok, error, detail, ...(needs ? { needsConfirmation: needs } : {}), ...(sent?.outboundQueueId ? { outboundQueueId: sent.outboundQueueId, stopUntil: sent.stopUntil ?? null } : {}), ...(sent?.becameNormal ? { becameNormal: sent.becameNormal, actionLogId: sent.actionLogId } : {}), ...(sent?.alreadyNormal ? { alreadyNormal: sent.alreadyNormal } : {}) })
       } catch (e) { results.push({ entityId: id, kind: c.kind, ok: false, error: (e as Error)?.message }) }
     }
     const applied = results.filter((r) => r.ok).length
