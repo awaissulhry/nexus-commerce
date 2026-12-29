@@ -636,7 +636,7 @@
     "read": {
       "signed_out": "La sessione è scaduta: accedi di nuovo.",
       "forbidden": "Non puoi vedere la contabilità di questa società.",
-      "not_found": "Questa esportazione o questo mese non esiste più.",
+      "not_found": "Questo mese o questa esportazione non si trova: forse non è per te, o non c’è più.",
       "unavailable": "Il sistema della fabbrica non ha risposto: riprova.",
       "rate_limited": "Troppe letture insieme: attendi un momento.",
       "invalid": "Il mese o un filtro non è valido.",
@@ -645,7 +645,7 @@
     "write": {
       "signed_out": "La sessione è scaduta: accedi di nuovo e riprova.",
       "forbidden": "Non puoi farlo (manca un permesso o un livello).",
-      "not_found": "Questa esportazione o blocco non esiste più: la pagina viene riletta.",
+      "not_found": "Non si trova più quello che hai premuto: forse qualcuno l’ha cambiato, o non è per te. La pagina viene riletta.",
       "rate_limited": "Troppi tentativi: attendi un momento.",
       "unavailable": "Il sistema della fabbrica non ha risposto: nulla è stato fatto, riprova.",
       "step_up": "Serve un codice nuovo dell'app di autenticazione.",

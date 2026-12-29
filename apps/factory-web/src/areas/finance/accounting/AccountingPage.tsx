@@ -321,7 +321,8 @@ export function AccountingPage() {
     return () => {
       here = false
     }
-  }, [api, companyId, waitingMonth, can.view, locks])
+    // Handed over just now: the month is asked again, or it would still say that its files were never made.
+  }, [api, companyId, waitingMonth, can.view, locks, exporting.done])
 
   const openLock = useCallback(
     (target: string | null) => {

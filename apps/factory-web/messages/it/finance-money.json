@@ -317,7 +317,7 @@
       "WAITING_GOODS": "La merce non è ancora arrivata tutta."
     },
     "who": "{names} può dire sì. Lo vede nella pagina Oggi, e tu saprai la risposta.",
-    "whoNobody": "Nessuno può ancora dire sì: il titolare dà questo diritto a qualcuno in Amministrazione.",
+    "whoNobody": "Nessuno può ancora dire sì: il titolare dà questo diritto a qualcuno in Sistema.",
     "why": "Perché no",
     "whyNeed": "Scrivi perché, in poche parole.",
     "yes": "Di’ di sì",
@@ -342,7 +342,7 @@
     "add": "Aggiungilo come fornitore",
     "addKnown": "Fallo diventare anche fornitore",
     "ask": "Lo può aggiungere {names}.",
-    "askNobody": "Nessuno può ancora aggiungere un fornitore: il titolare dà questo diritto a qualcuno in Amministrazione.",
+    "askNobody": "Nessuno può ancora aggiungere un fornitore: il titolare dà questo diritto a qualcuno in Sistema.",
     "unread": "Guarda il file",
     "added": "{name} è ora un fornitore, e la fattura {number} è entrata.",
     "addedWaits": "{name} è ora un fornitore. Qualcos’altro trattiene ancora la fattura: guarda in “Tutte le fatture dei fornitori”."
