@@ -160,7 +160,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
   const [help, setHelp] = useState(!!model.helpOpen)
-  // A tile or a bar of the chart says which rows are listed: they stand below both, so they come into sight.
+  // A bar of the chart says which rows are listed: they stand below it, so they come into sight (the tiles: lib/into-sight/rows-in-sight).
   const [list, showList] = useIntoSight<HTMLDivElement>()
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const filtered = model.rows.items // N33: the API filters and searches
@@ -230,10 +230,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
             return {
               label: t(`tile.${tile.id}`),
               value,
-              onClick: () => {
-                actions?.onAddress?.(viewAddress(model.address, model.address.view === view ? 'all' : view))
-                if (model.address.view !== view) showList()
-              },
+              onClick: () => actions?.onAddress?.(viewAddress(model.address, model.address.view === view ? 'all' : view)),
               active: model.address.view === view,
               ...(tile.id === 'downgraded' ? { hint: model.second ? t('tile.downgradedHint', { today: model.second.today }) : t('tile.downgradedUnread') } : {}),
               ...(((tile.id === 'toApprove' && (model.tiles?.reductionsToApprove ?? 0) > 0) || (tile.id === 'overLimit' && (model.tiles?.waitingApproval ?? 0) > 0)) ? { accent: 'var(--nds-warning)' } : {}),

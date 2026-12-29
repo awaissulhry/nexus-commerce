@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { FIRST_ROWS, wayTo } from './rows-in-sight'
 import { lineOf, toneOf, wordsOf } from './said-above'
 import { inSight } from './use-said-in-sight'
 
@@ -89,8 +90,14 @@ describe('what a page says at its top is also said at the foot', () => {
     expect(toneOf(line({ classes: 'nds-banner danger' }))).toBe('danger')
     expect(toneOf(line({ classes: 'nds-banner neutral' }))).toBe('info')
   })
-  it('stands in the place of every shell; the tiles and bars of Scrap bring their rows into sight', () => {
+  it('stands in the place of every shell; the bars of Scrap bring their rows into sight', () => {
     expect(readFileSync(join(SRC, 'lib/undo/place.tsx'), 'utf8')).toContain('  useSaidAbove()\n')
-    expect(readFileSync(join(SRC, 'areas/production/scrap/view/ScrapView.tsx'), 'utf8').match(/showList\(\)|onPicked\(\)/g)).toHaveLength(2)
+    expect(readFileSync(join(SRC, 'areas/production/scrap/view/ScrapView.tsx'), 'utf8').toContain('onPicked()')
+  })
+  it('a chosen tile brings the first rows of its list into sight, no further than they need', () => {
+    expect(wayTo({ top: 1000, bottom: 3000 }, 900)).toBe(100 + FIRST_ROWS)
+    expect(wayTo({ top: 850, bottom: 960 }, 900)).toBe(60) // a short list: to its end
+    expect(wayTo({ top: 500, bottom: 3000 }, 900)).toBe(0)
+    for (const shell of ['shell/office/OfficeShell.tsx', 'portal/shell/PortalShell.tsx']) expect(readFileSync(join(SRC, shell), 'utf8')).toContain('  useRowsInSight()\n')
   })
 })

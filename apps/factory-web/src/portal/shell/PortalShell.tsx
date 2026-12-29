@@ -17,6 +17,7 @@ import { formatDate, formatTime } from '../../lib/i18n/format'
 import { useLocale, useT } from '../../lib/i18n/provider'
 import { useTheme } from '../../lib/theme/use-theme'
 import { ToastPlace } from '../../lib/undo/place'
+import { useRowsInSight } from '../../lib/into-sight/rows-in-sight'
 import {
   changeLocale,
   fetchEmailSettings,
@@ -177,6 +178,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   setPageTimeZone(me.company.timeZone)
   const router = useRouter()
   const pathname = usePathname() ?? '/'
+  useRowsInSight()
   const search = useSearchParams()
   const t = useT('portal')
   const locale = useLocale()
