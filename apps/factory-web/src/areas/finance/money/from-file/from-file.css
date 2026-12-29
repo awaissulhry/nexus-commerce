@@ -45,6 +45,11 @@
   overflow-wrap: anywhere;
 }
 
+.fw-iff-ours > p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
 .fw-iff-who {
   display: flex;
   flex-wrap: wrap;

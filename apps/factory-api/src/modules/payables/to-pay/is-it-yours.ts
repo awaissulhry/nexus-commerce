@@ -2,8 +2,8 @@ import { mayBeOurs, type OursBy } from '@nexus/factory-domain/payables/from-file
 import type { ReceivedDocument, ReceivedParty } from '@nexus/factory-domain/payables/fatturapa'
 import type { AddressFields } from '@nexus/factory-domain/parties/addresses'
 import type { TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
-import type { CommandTools } from '../../../core/command'
-import { assertNoTaxDuplicate, insertAddress, insertTaxIdentity } from '../../parties/store'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { assertNoTaxDuplicate, insertAddress, insertTaxIdentity, lockParty } from '../../parties/store'
 import type { Reader } from '../store'
 
 /**
@@ -42,8 +42,16 @@ export async function maybeOurs(db: Reader, companyId: string, sender: ReceivedP
   return found && row ? { id: row.id, code: row.code, name: row.tradeName ?? row.legalName, by: found.by, order: found.order } : null
 }
 
+/** What a yes wrote on the supplier: for the way back. */
+export interface Given {
+  readonly partyId: string
+  readonly taxIdentityId: string
+  readonly version: number
+  readonly addressId: string | null
+}
+
 /** Yes, it is ours: the numbers of the file are theirs from today, and its address when they have none. The caller holds the party and looked again. */
-export async function giveNumbers(tools: CommandTools, ours: MaybeOurs, identity: TaxIdentityFields, address: AddressFields | null): Promise<void> {
+export async function giveNumbers(tools: CommandTools, ours: MaybeOurs, identity: TaxIdentityFields, address: AddressFields | null): Promise<Given> {
   const { tx } = tools
   const party = await tx.party.findUniqueOrThrow({ where: { id: ours.id }, select: { id: true, companyId: true, code: true } })
   await assertNoTaxDuplicate(tx, tools.context, party.id, identity)
@@ -53,5 +61,31 @@ export async function giveNumbers(tools: CommandTools, ours: MaybeOurs, identity
   const id = today?.id ?? (await insertTaxIdentity(tools, party, identity))
   tools.audit({ recordType: 'Party', recordId: party.id, companyId: party.companyId, after: { taxIdentity: { id, ...identity } } })
   tools.emit({ type: 'party.tax_identity_changed', subject: party.id, companyId: party.companyId, payload: { partyId: party.id, code: party.code, taxIdentityId: id } })
-  if (address && !(await tx.partyAddress.findFirst({ where: { partyId: party.id }, select: { id: true } }))) await insertAddress(tools, party, address, { isDefaultBillTo: true, isDefaultShipTo: false })
+  const { version } = await tx.partyTaxIdentity.findUniqueOrThrow({ where: { id }, select: { version: true } })
+  const none = address !== null && !(await tx.partyAddress.findFirst({ where: { partyId: party.id, status: 'ACTIVE' }, select: { id: true } }))
+  return { partyId: party.id, taxIdentityId: id, version, addressId: none ? await insertAddress(tools, party, address, { isDefaultBillTo: true, isDefaultShipTo: false }) : null }
+}
+
+/**
+ * The way back: the numbers are taken off them again, and the address that came with them, so the next file asks once more. They stay when somebody
+ * corrected them meanwhile, or when an invoice with these numbers stands here. The caller looked at the rights.
+ */
+export async function takeNumbersBack(caller: CommandCaller, given: Given, idempotencyKey: string): Promise<{ readonly back: boolean; readonly name: string }> {
+  const { result } = await command(caller, { name: 'payables.takeNumbersBack', idempotencyKey, input: { ...given } }, async (tools) => {
+    const { tx } = tools
+    await lockParty(tx, given.partyId)
+    const party = await tx.party.findUniqueOrThrow({ where: { id: given.partyId }, select: { id: true, companyId: true, code: true, legalName: true, tradeName: true } })
+    const name = party.tradeName ?? party.legalName
+    const identity = await tx.partyTaxIdentity.findUnique({ where: { id: given.taxIdentityId }, select: { partyId: true, version: true, vatNumber: true, fiscalCode: true } })
+    const stands = await tx.supplierInvoice.findFirst({ where: { partyId: party.id, status: { not: 'VOIDED' }, OR: [{ source: 'SDI' }, { xmlFileId: { not: null } }] }, select: { id: true } })
+    const back = identity !== null && identity.partyId === party.id && identity.version === given.version && stands === null
+    if (back) {
+      await tx.partyTaxIdentity.update({ where: { id: given.taxIdentityId }, data: { vatNumber: null, fiscalCode: null, version: { increment: 1 } }, select: { id: true } })
+      if (given.addressId) await tx.partyAddress.updateMany({ where: { id: given.addressId, partyId: party.id, version: 1 }, data: { status: 'ARCHIVED', isDefaultBillTo: false, isDefaultShipTo: false, version: { increment: 1 } } })
+      tools.emit({ type: 'party.tax_identity_changed', subject: party.id, companyId: party.companyId, payload: { partyId: party.id, code: party.code, taxIdentityId: given.taxIdentityId } })
+    }
+    tools.audit({ recordType: 'Party', recordId: party.id, companyId: party.companyId, ...(back ? { before: { taxIdentity: { id: given.taxIdentityId, vatNumber: identity.vatNumber, fiscalCode: identity.fiscalCode } } } : {}), after: { taxIdentity: back ? { id: given.taxIdentityId, vatNumber: null, fiscalCode: null } : { stays: true } } })
+    return { back, name }
+  })
+  return result
 }

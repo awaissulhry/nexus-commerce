@@ -37,14 +37,17 @@ export const hereAlready = (rows: readonly FileRow[]): number => rows.reduce((su
 export const notices = (rows: readonly FileRow[]): number => rows.filter((row) => row.state === 'NOTICE').length
 /** One sender, whatever file: their tax number, as the server tells them apart. */
 export const senderOf = (row: Pick<FileRow, 'sender' | 'key'>): string => row.sender?.taxNumber ?? row.sender?.name ?? row.key
-/** "Is it ours?" stands once for a sender, on their first file; `no`: the senders it was answered no for (yes until then). */
+/** What was answered to "Is it ours?", by the sender. */
+export type OursAnswers = Readonly<Record<string, 'YES' | 'NO'>>
+/** "Is it ours?" stands once for a sender, on their first file. Yes stands there already only when the file names our order; a name alone waits for a person. */
 export const asksOurs = (rows: readonly FileRow[], row: FileRow): boolean => row.state === 'NEW' && !!row.maybe && rows.find((one) => one.state === 'NEW' && senderOf(one) === senderOf(row)) === row
-export const isOurs = (row: FileRow, no: readonly string[]): boolean => row.state === 'NEW' && !!row.maybe && !no.includes(senderOf(row))
-export const oursSaid = (rows: readonly FileRow[], no: readonly string[]): { key: string; partyId: string | null }[] => rows.filter((row) => asksOurs(rows, row)).map((row) => ({ key: row.key, partyId: isOurs(row, no) ? row.maybe!.id : null }))
-/** Their names, each once: they become suppliers with the same press. Who is ours already is none of them. */
-export function newOnes(rows: readonly FileRow[], no: readonly string[] = []): string[] {
+export const oursOf = (row: FileRow, answers: OursAnswers): 'YES' | 'NO' | null => (row.state !== 'NEW' || !row.maybe ? null : (answers[senderOf(row)] ?? (row.maybe.by === 'ORDER' ? 'YES' : null)))
+export const oursWaits = (rows: readonly FileRow[], answers: OursAnswers): boolean => rows.some((row) => asksOurs(rows, row) && oursOf(row, answers) === null)
+export const oursSaid = (rows: readonly FileRow[], answers: OursAnswers): { key: string; partyId: string | null }[] => rows.filter((row) => asksOurs(rows, row)).map((row) => ({ key: row.key, partyId: oursOf(row, answers) === 'YES' ? row.maybe!.id : null }))
+/** Their names, each once: they become suppliers with the same press. Who is ours already, or may be, is none of them. */
+export function newOnes(rows: readonly FileRow[], answers: OursAnswers = {}): string[] {
   const names = new Map<string, string>()
-  for (const row of rows) if (row.state === 'NEW' && !isOurs(row, no)) names.set(senderOf(row), row.sender?.name ?? '')
+  for (const row of rows) if (row.state === 'NEW' && (!row.maybe || oursOf(row, answers) === 'NO')) names.set(senderOf(row), row.sender?.name ?? '')
   return [...names.values()]
 }
 

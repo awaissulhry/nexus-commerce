@@ -21,7 +21,7 @@ import { processFiles } from '../../../platform/files/service'
 import { insertParty, lockParty } from '../../parties/store'
 import { recordDelivery } from '../sdi'
 import { asSystem, officeOf, type Reader } from '../store'
-import { giveNumbers, maybeOurs, type MaybeOurs } from './is-it-yours'
+import { giveNumbers, maybeOurs, type Given, type MaybeOurs } from './is-it-yours'
 import { companyDay } from '../../../core/zones'
 
 /**
@@ -111,7 +111,7 @@ const identityOf = (sender: ReceivedParty, today: string) => {
 }
 
 /** The sender becomes a supplier, inside the caller's command: a new record as the file says them, or the one they have already. */
-export async function senderAsSupplier(tools: CommandTools, input: { readonly companyId: string; readonly sender: ReceivedParty; readonly currency: string; readonly today: string; /** What brought them, for the history. */ readonly from: string; readonly documents: readonly ReceivedDocument[]; /** What the person answered to "Is it yours?": who it is, or null: somebody else. Left out: nobody was asked. */ readonly ours?: string | null | undefined }): Promise<{ id: string; name: string; created: boolean }> {
+export async function senderAsSupplier(tools: CommandTools, input: { readonly companyId: string; readonly sender: ReceivedParty; readonly currency: string; readonly today: string; /** What brought them, for the history. */ readonly from: string; readonly documents: readonly ReceivedDocument[]; /** What the person answered to "Is it yours?": who it is, or null: somebody else. Left out: nobody was asked. */ readonly ours?: string | null | undefined }): Promise<{ id: string; name: string; created: boolean; /** What a yes wrote on them. */ given: Given | null }> {
   const { tx } = tools
   const { companyId, sender, currency, today } = input
   if (!sender.name) throw refused('NO_NAME', 'The invoice does not name who sent it.')
@@ -131,13 +131,13 @@ export async function senderAsSupplier(tools: CommandTools, input: { readonly co
     }
     // Somebody else made them in this very moment: they are here, and the history says who came second.
     else tools.audit({ action: 'payables.senderHere', recordType: 'Party', recordId: known.id, companyId, after: { from: input.from, changed: false } })
-    return { id: known.id, name: known.name, created: false }
+    return { id: known.id, name: known.name, created: false, given: null }
   }
   const maybe = await maybeOurs(tx, companyId, sender, input.documents)
   if ((maybe && input.ours !== null && input.ours !== maybe.id) || (!maybe && input.ours)) throw refused('MAYBE_OURS', `${maybe?.name ?? sender.name} may be a supplier of yours already: look again, and say whether it is them.`)
   if (maybe && input.ours) {
-    await giveNumbers(tools, maybe, tax.identity, address?.ok ? address.address : null)
-    return { id: maybe.id, name: maybe.name, created: false }
+    const given = await giveNumbers(tools, maybe, tax.identity, address?.ok ? address.address : null)
+    return { id: maybe.id, name: maybe.name, created: false, given }
   }
   const party = newParty({ code: await freeCode(tx, suggestPartyCode(sender.name)), kind: 'ORGANISATION', legalName: sender.name, roles: ['SUPPLIER'], country, currency, language: country === 'IT' ? 'it' : 'en' })
   if (!party.ok) throw refused('PARTY', party.issues[0]!.message)
@@ -145,7 +145,7 @@ export async function senderAsSupplier(tools: CommandTools, input: { readonly co
     tools,
     { companyId, status: 'ACTIVE', fields: party.party, identity: tax.identity, addresses: address?.ok ? [{ ...address.address, isDefaultBillTo: true, isDefaultShipTo: false }] : [], contacts: [] },
   )
-  return { id, name: party.party.legalName, created: true }
+  return { id, name: party.party.legalName, created: true, given: null }
 }
 
 const freeCode = async (tx: CommandTx, wanted: string): Promise<string> => {

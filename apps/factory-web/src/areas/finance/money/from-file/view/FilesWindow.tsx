@@ -9,7 +9,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { dayInstant, money } from '../../../_shared/model'
 import type { FileRow } from '../api'
-import { asksOurs, comesIn, countOf, hereAlready, isOurs, newOnes, notices, openOf, senderOf, staysOut, whyWords } from '../model'
+import { asksOurs, comesIn, countOf, hereAlready, newOnes, notices, openOf, oursOf, oursWaits, senderOf, staysOut, whyWords, type OursAnswers } from '../model'
 import '../../../_shared/finance.css'
 import '../from-file.css'
 
@@ -20,8 +20,8 @@ export interface FilesState {
   readonly rows: readonly FileRow[]
   /** Taken out by the person, by their key. */
   readonly removed: readonly string[]
-  /** The senders who are not the supplier of ours that they may be: "No, somebody else". */
-  readonly notOurs: readonly string[]
+  /** What was answered to "Is it ours?". */
+  readonly ours: OursAnswers
   readonly reading: { readonly done: number; readonly of: number } | null
   /** The day they came to us. */
   readonly day: string
@@ -38,7 +38,7 @@ export interface FilesWindowProps {
   readonly onFiles: (files: File[]) => void
   readonly onMore: () => void
   readonly onOut: (key: string) => void
-  readonly onOurs: (sender: string, yes: boolean) => void
+  readonly onOurs: (sender: string, answer: 'YES' | 'NO') => void
   readonly onDay: (day: string) => void
   readonly onReason: (reason: string) => void
   readonly onTake: () => void
@@ -53,11 +53,11 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onOurs, onDa
   const inside = comesIn(rows)
   const out = staysOut(rows)
   const count = countOf(rows)
-  const suppliers = newOnes(rows, model.notOurs)
+  const suppliers = newOnes(rows, model.ours)
   const here = hereAlready(rows)
   const papers = notices(rows)
   const busy = phase === 'reading' || phase === 'taking'
-  const held = phase === 'reading' ? t('file.reading') : model.lock && model.lock.reason.trim().length < 3 ? t('in.lock.need') : null
+  const held = phase === 'reading' ? t('file.reading') : model.lock && model.lock.reason.trim().length < 3 ? t('in.lock.need') : oursWaits(rows, model.ours) ? t('ours.need') : null
   return (
     <WindowShell
       open
@@ -89,7 +89,7 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onOurs, onDa
                 <li key={row.key} className="fw-iff-row">
                   <span className="fw-iff-who">
                     <b>{row.sender?.name ?? row.name}</b>
-                    {row.state === 'NEW' && !isOurs(row, model.notOurs) && <Pill tone="info">{row.known ? t('file.newKnown', { name: row.known.name }) : t('file.new')}</Pill>}
+                    {row.state === 'NEW' && (!row.maybe || oursOf(row, model.ours) === 'NO') && <Pill tone="info">{row.known ? t('file.newKnown', { name: row.known.name }) : t('file.new')}</Pill>}
                   </span>
                   <span className="fw-iff-what">
                     {openOf(row).map((invoice) => (
@@ -104,17 +104,18 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onOurs, onDa
                   </Button>
                   {row.maybe && asksOurs(rows, row) && (
                     <div className="fw-iff-ours">
-                      <b>{t('ours.ask', { name: row.maybe.name })}</b>
-                      <span className="fw-fin-hint">{row.maybe.by === 'ORDER' ? t('ours.ORDER', { order: row.maybe.order ?? '' }) : t('ours.NAME')}</span>
+                      <p>
+                        <b>{t('ours.ask', { name: row.maybe.name })}</b> <span className="fw-fin-hint">{t(`ours.${row.maybe.by}`, { order: row.maybe.order ?? '' })}</span>
+                      </p>
                       <SegmentedControl
                         size="sm"
                         ariaLabel={t('ours.ask', { name: row.maybe.name })}
                         disabled={busy}
-                        value={isOurs(row, model.notOurs) ? 'YES' : 'NO'}
-                        onChange={(value) => onOurs(senderOf(row), value === 'YES')}
+                        value={oursOf(row, model.ours) ?? ''}
+                        onChange={(value) => onOurs(senderOf(row), value === 'YES' ? 'YES' : 'NO')}
                         options={[{ value: 'YES', label: t('ours.yes') }, { value: 'NO', label: t('ours.no') }]}
                       />
-                      <span className="fw-fin-hint">{isOurs(row, model.notOurs) ? t('ours.then', { number: row.sender?.taxNumber ?? '' }) : t('ours.thenNew')}</span>
+                      {oursOf(row, model.ours) && <span className="fw-fin-hint">{oursOf(row, model.ours) === 'YES' ? t('ours.then', { number: row.sender?.taxNumber ?? '' }) : t('ours.thenNew')}</span>}
                     </div>
                   )}
                 </li>
