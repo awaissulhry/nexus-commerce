@@ -274,8 +274,13 @@ describe('the shipment compliance pack (PRD-300)', () => {
     expect(packWarnings(pack()).map((warning) => warning.code)).toEqual(['FALLBACK_LANGUAGE'])
     expect(packRefusals(pack(), [])).toEqual([])
     expect(packRefusals(pack({ styles: [] }), ['DoC missing']).map((problem) => problem.code)).toEqual(['NO_PPE', 'DOCUMENT_MISSING'])
-    expect(packFingerprintText(pack(), 'en')).toBe(packFingerprintText(pack(), 'en'))
-    expect(packFingerprintText(pack(), 'en')).not.toBe(packFingerprintText(pack({ customer: { name: 'Other' } }), 'en'))
+    const [now, before] = ['compliance-pack.2', 'compliance-pack.1'] as const
+    expect(packFingerprintText(pack(), 'en', now)).toBe(packFingerprintText(pack(), 'en', now))
+    expect(packFingerprintText(pack(), 'en', now)).not.toBe(packFingerprintText(pack({ customer: { name: 'Other' } }), 'en', now))
+    // Its paper names the delivery note: another note is another pack. One made before that says what it always said.
+    expect(packFingerprintText(pack(), 'en', now)).not.toBe(packFingerprintText(pack({ noteNumber: '151/2026' }), 'en', now))
+    expect(packFingerprintText(pack(), 'en', before)).toBe(packFingerprintText(pack({ noteNumber: '151/2026' }), 'en', before))
+    expect(packFingerprintText(pack(), 'en', before)).toMatch(/^\{"pack":"compliance-pack\.1","locale":"en","shipment":"SH-00041",/)
     expect(sumsText([{ sha256: 'c'.repeat(64), path: 'pack.pdf' }])).toBe(`${'c'.repeat(64)}  pack.pdf\n`)
     expect(safeName('DEMO SH/1 è')).toBe('DEMO-SH-1-e')
   })
