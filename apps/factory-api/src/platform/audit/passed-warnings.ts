@@ -1,4 +1,4 @@
-import { inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 
 /**
@@ -27,7 +27,7 @@ export function checkWarnings(found: readonly OrderWarningKind[], overrides: rea
   const open = seen.filter((kind) => !(overrides ?? []).includes(kind))
   if (open.length > 0) {
     const issues: Issue[] = open.map((kind) => ({ path: warningIssuePath(kind), ...inWords(ORDER_WARNING_WORDS[kind].en, ORDER_WARNING_WORDS[kind].it) }))
-    const list = open.map((kind) => ORDER_WARNING_WORDS[kind].en).join(' ')
+    const list = open.map((kind) => said(ORDER_WARNING_WORDS[kind].en, ORDER_WARNING_WORDS[kind].it)).join(' ')
     throw new DomainError('conflict', `Check before you go on: ${list} Go on only if you mean it.`, issues)
   }
   return seen

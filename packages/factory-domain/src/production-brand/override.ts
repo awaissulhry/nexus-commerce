@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import { APPROVAL_DECISIONS, SAMPLE_ROUND_RECORD, SAMPLE_SWATCH_RECORD, type ApprovalDecision, type ApprovalKind } from '../approvals-out/kinds'
 import { OVERRIDE_CODE, OVERRIDE_CODES_MAX, OVERRIDE_REASON, type OverrideInput } from '../core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import { mayReverse } from '../approvals-out/rules'
@@ -92,7 +93,7 @@ export type ReverseVerdict =
 const possible = (effects: readonly ReverseEffect[]): ReverseVerdict => ({
   possible: true,
   effects: Object.freeze([...effects]),
-  words: { it: effects.map((effect) => REVERSE_EFFECT_WORDS[effect].it).join(' '), en: effects.map((effect) => REVERSE_EFFECT_WORDS[effect].en).join(' ') },
+  words: { it: effects.map((effect) => REVERSE_EFFECT_WORDS[effect].it).join(' '), en: effects.map((effect) => said(REVERSE_EFFECT_WORDS[effect].en, REVERSE_EFFECT_WORDS[effect].it)).join(' ') },
 })
 
 function cutRefusal(cut: CutStart, what: Words): ReverseVerdict {

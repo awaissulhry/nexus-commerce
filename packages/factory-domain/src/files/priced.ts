@@ -1,5 +1,5 @@
 import { heldGrains, type Grain } from '../auth/grains/grains'
-import { DomainError } from '../core/errors'
+import { said, DomainError } from '../core/errors'
 import { can, type Actor, type Permission } from '../core/permissions'
 
 /**
@@ -110,7 +110,7 @@ export const PRICED_REFUSALS = Object.freeze({ HELD: 'PRICED_DOCUMENT', UNMARK: 
 
 /** Why a priced file cannot be shared this way, in the office's words (null: it can). Never with a floor. */
 export function pricedFileProblem(file: { readonly priced?: boolean | null; readonly visibility: readonly string[] }): string | null {
-  return file.priced === true && file.visibility.includes('FLOOR') ? PRICED_WORDS.floor.en : null
+  return file.priced === true && file.visibility.includes('FLOOR') ? said(PRICED_WORDS.floor.en, PRICED_WORDS.floor.it) : null
 }
 
 /** 403 in words: a priced document is made, mailed or opened only by someone who sees prices (nothing is made, mailed or audited). */
@@ -121,6 +121,6 @@ export function pricedDocumentHeld(what: 'make' | 'send' | 'open'): DomainError 
 
 /** 403 in words: only someone who sees prices takes the mark off. */
 export function pricedUnmarkHeld(): DomainError {
-  const words = PRICED_WORDS.unmark.en
+  const words = said(PRICED_WORDS.unmark.en, PRICED_WORDS.unmark.it)
   return new DomainError('forbidden', words, [{ path: `refusal/${PRICED_REFUSALS.UNMARK}`, message: words }])
 }

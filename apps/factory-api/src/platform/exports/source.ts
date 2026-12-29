@@ -1,7 +1,7 @@
 import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 // B-PR-09: the customer term of a list's address, and the refusal of a view that mixes customers.
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { EVERY_PARTY_WORDS, reachesEveryParty, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { can, type ScopedRecord } from '@nexus/factory-domain/core/permissions' // B-SA-020
@@ -194,7 +194,7 @@ export function barTermWith(address: URLSearchParams, spec: ListFilterSpec, olde
 export const everyCustomerRefusal =
   (permission: Permission) =>
   (actor: Actor): string | null =>
-    reachesEveryParty(actor, permission) ? null : EVERY_PARTY_WORDS.en
+    reachesEveryParty(actor, permission) ? null : said(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
 // ── end B-PR-09 ──
 
 // ── B-SA-020 ──
