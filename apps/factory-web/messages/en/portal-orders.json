@@ -567,7 +567,7 @@
         "sampleOf": "{sample} of {garments} garments",
         "level": "Inspection level",
         "aql": "Defects allowed",
-        "aqlValue": "Major: up to {acceptMajor} · Minor: up to {acceptMinor}",
+        "aqlValue": "Major: up to {acceptMajor} (AQL {major}) · Minor: up to {acceptMinor} (AQL {minor})",
         "defects": "Garments with a defect",
         "defectsValue": "Critical {critical} · Major {major} · Minor {minor}",
         "foundOf": "Defects found: {lines}",

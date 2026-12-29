@@ -237,12 +237,12 @@ export function complaintRecord(status: 'NEW' | 'INVESTIGATING' | 'ANSWERED' | '
   const stageWords: Readonly<Record<(typeof stages)[number], Words>> = {
     D1: { en: 'Who looks into it', it: 'Chi se ne occupa' },
     D2: { en: 'What happened', it: 'Che cosa è successo' },
-    D3: { en: 'Stopped at once', it: 'Fermato subito' },
+    D3: { en: 'We stop the problem at once', it: 'Fermiamo subito il problema' },
     D4: { en: 'Why it happened', it: 'Perché è successo' },
     D5: { en: 'What we will change', it: 'Che cosa cambieremo' },
     D6: { en: 'We make the change', it: 'Facciamo il cambiamento' },
     D7: { en: 'So it does not happen again', it: 'Perché non succeda più' },
-    D8: { en: 'Closed', it: 'Chiuso' },
+    D8: { en: 'We close the claim', it: 'Chiudiamo il reclamo' },
   }
   return {
     type: 'COMPLAINT',

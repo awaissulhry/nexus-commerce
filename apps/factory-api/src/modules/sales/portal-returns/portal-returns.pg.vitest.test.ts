@@ -372,7 +372,7 @@ describe('complaints from the portal and their status (SAL-424), the 8D shared (
 
   it("the Quality role follows the seeded complaint's 8D steps; the 8D shared is a copy on the complaint", async () => {
     const list = await ok(browsers.quality, '/portal/complaints')
-    expect(list.items.find((item: Json) => item.id === CMP1)).toMatchObject({ stepReached: { en: 'Stopped at once' } })
+    expect(list.items.find((item: Json) => item.id === CMP1)).toMatchObject({ stepReached: { en: 'We stop the problem at once' } })
     const before = (await ok(browsers.quality, `/portal/complaints/${CMP1}`)).complaint
     expect(before.investigation.steps.slice(0, 4).map((step: Json) => step.state)).toEqual(['DONE', 'DONE', 'CURRENT', 'TODO'])
     expect(before.investigation.documents).toEqual([])

@@ -567,7 +567,7 @@
         "sampleOf": "{sample} su {garments} capi",
         "level": "Livello di ispezione",
         "aql": "Difetti ammessi",
-        "aqlValue": "Maggiori: fino a {acceptMajor} · Minori: fino a {acceptMinor}",
+        "aqlValue": "Maggiori: fino a {acceptMajor} (AQL {major}) · Minori: fino a {acceptMinor} (AQL {minor})",
         "defects": "Capi con un difetto",
         "defectsValue": "Critici {critical} · Maggiori {major} · Minori {minor}",
         "foundOf": "Difetti trovati: {lines}",

@@ -387,16 +387,19 @@ export const complaintTakesPhotos = (status: ComplaintStatus): boolean => status
 
 // ---- the 8D's disciplines the customer follows ----------------------------------------------------------------------
 
-/** What the customer reads of each step: what is done, never the factory's own code of it (D3, 8D). */
+/**
+ * What the customer reads of each step, never the factory's own code of it (D3, 8D). The words are true before, during and after the step: a list
+ * shows the running step alone, and "Stopped" there would tell a shop that the bad goods are safe to sell.
+ */
 const DISCIPLINE_WORDS: Readonly<Partial<Record<CapaStatus, Words>>> = Object.freeze({
   D1: { en: 'Who looks into it', it: 'Chi se ne occupa' },
   D2: { en: 'What happened', it: 'Che cosa è successo' },
-  D3: { en: 'Stopped at once', it: 'Fermato subito' },
+  D3: { en: 'We stop the problem at once', it: 'Fermiamo subito il problema' },
   D4: { en: 'Why it happened', it: 'Perché è successo' },
   D5: { en: 'What we will change', it: 'Che cosa cambieremo' },
   D6: { en: 'We make the change', it: 'Facciamo il cambiamento' },
   D7: { en: 'So it does not happen again', it: 'Perché non succeda più' },
-  D8: { en: 'Closed', it: 'Chiuso' },
+  D8: { en: 'We close the claim', it: 'Chiudiamo il reclamo' },
   PLAN: { en: 'What we will do', it: 'Che cosa faremo' },
   ACT: { en: 'We do it', it: 'Lo facciamo' },
   CHECK: { en: 'We check that it works', it: 'Controlliamo che funzioni' },
