@@ -222,5 +222,7 @@ describe('the address of a question', () => {
     expect(address.asks('countYes')).toBe(false)
     expect(address.asks(null)).toBe(false)
     expect(address.asks('countYes')).toBe(true)
+    // The bell's "what was changed", with the page open already.
+    expect(readFileSync(new URL('./RulesListPage.tsx', import.meta.url), 'utf8')).toMatch(/address\.asks\(asked\)[\s\S]*setShow\('changed'\)/)
   })
 })

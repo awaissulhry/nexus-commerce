@@ -1,0 +1,86 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { focusBack, pressedNow } from './page-focus'
+
+const FIELD = /^(INPUT|SELECT|TEXTAREA)$/
+interface Look { name?: string; tag?: string; there?: boolean; off?: boolean }
+const part = ({ name = '', tag = 'BUTTON', there = true, off = false }: Look, parent: HTMLElement | null = null) =>
+  ({
+    tagName: tag, isConnected: there, tabIndex: 0, textContent: name, parentElement: parent,
+    getAttribute: () => null,
+    matches: (asked: string) => (asked === ':disabled' ? off : FIELD.test(tag)),
+    closest: () => null,
+    getClientRects: () => [1],
+  }) as unknown as HTMLElement
+const place = (parts: () => HTMLElement[], there = true) =>
+  ({ isConnected: there, parentElement: null, querySelectorAll: (asked: string) => parts().filter((one) => asked.startsWith('button') || FIELD.test(one.tagName)) }) as unknown as HTMLElement
+
+/** A page whose parts can be changed after the press. */
+const pageOf = (first: HTMLElement[]) => {
+  let now = first
+  return { page: place(() => now), draw: (next: HTMLElement[]) => void (now = next) }
+}
+
+describe('the focus stays on the page', () => {
+  it('a button that is switched off while it saves has the focus again when it can be pressed', () => {
+    let off = true
+    const save = { ...part({ name: 'Made to measure' }), matches: (asked: string) => asked === ':disabled' && off } as unknown as HTMLElement
+    const { page } = pageOf([save])
+    const pressed = pressedNow(save, page)
+    expect(focusBack(pressed, page, true)).toBeNull() // it waits
+    off = false
+    expect(focusBack(pressed, page, false)).toBe(save) // also when the answer took long
+  })
+  it('a line drawn anew behind its window: the new button of the same line, never the one of another', () => {
+    const old = part({ name: 'Change limit · One' })
+    const other = part({ name: 'Change limit · Two' })
+    const { page, draw } = pageOf([old, other])
+    const pressed = pressedNow(old, page)
+    Object.assign(old, { isConnected: false })
+    const anew = part({ name: 'Change limit · One' })
+    draw([anew, other])
+    expect(focusBack(pressed, page, false)).toBe(anew)
+    draw([other])
+    expect(focusBack(pressed, page, false)).toBeNull()
+  })
+  it('forty lines say "Remove" and one goes: the focus is on none of the others', () => {
+    const lines = [part({ name: 'Remove' }), part({ name: 'Remove' })]
+    const { page, draw } = pageOf(lines)
+    const pressed = pressedNow(lines[0]!, page)
+    Object.assign(lines[0]!, { isConnected: false })
+    draw([lines[1]!])
+    expect(focusBack(pressed, page, true)).toBeNull()
+  })
+  it('a button that becomes a field gives the focus to the field', () => {
+    const add = part({ name: 'Add a customer' })
+    const { page, draw } = pageOf([add])
+    const pressed = pressedNow(add, page)
+    Object.assign(add, { isConnected: false })
+    const field = part({ name: 'Add a customer', tag: 'SELECT' })
+    draw([field])
+    expect(focusBack(pressed, page, true)).toBe(field)
+  })
+  it('"Edit" goes and fields stand where it was: the first new one, only right after the press, and never one that stood there', () => {
+    const search = part({ name: 'Search', tag: 'INPUT' })
+    const name = part({ name: 'Name', tag: 'INPUT' })
+    let card: HTMLElement[] = []
+    const around = place(() => card)
+    const edit = part({ name: 'Edit' }, around)
+    card = [edit]
+    const { page, draw } = pageOf([search, edit])
+    const pressed = pressedNow(edit, page)
+    Object.assign(edit, { isConnected: false })
+    card = [part({ name: 'Cancel' }), name]
+    draw([search, ...card])
+    expect(focusBack(pressed, page, true)).toBe(name)
+    expect(focusBack(pressed, page, false)).toBeNull()
+    card = [search]
+    expect(focusBack(pressed, page, true)).toBeNull()
+  })
+  it('the office has it on every page, and the heads of a grid show the ring', () => {
+    const src = join(import.meta.dirname, '../..')
+    expect(readFileSync(join(src, 'shell/office/OfficeShell.tsx'), 'utf8')).toContain('  usePageFocusStays()\n')
+    expect(readFileSync(join(src, 'shell/grid-edges.css'), 'utf8')).toContain(':is(.ag-header-cell, .ag-header-group-cell):focus-visible {\n  outline: 2px solid')
+  })
+})

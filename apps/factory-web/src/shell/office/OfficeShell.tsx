@@ -16,6 +16,7 @@ import { recallScope, rememberScope, SCOPE_COOKIE } from '../../lib/session/scop
 import { companyPrefix, permissionCheck, sellsAbroad, splitOfficePath, usesPart, type OfficeSession } from '../../lib/session/session'
 import { recordAddress } from '../../lib/records/record-links'
 import { ToastPlace } from '../../lib/undo/place'
+import { usePageFocusStays } from '../../lib/page-focus/page-focus'
 import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvider'
 import { ListFilterProvider } from '../../areas/_shared/list-filters/ListFilterProvider' // N33
 import { liveBus } from '../live/bus'
@@ -106,6 +107,7 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
   setPageTimeZone(session.company?.timeZone)
   const router = useRouter()
   const pathname = usePathname() ?? `/w/${company}`
+  usePageFocusStays()
   const search = useSearchParams()
   const locale = useLocale()
   const { path } = splitOfficePath(pathname)
