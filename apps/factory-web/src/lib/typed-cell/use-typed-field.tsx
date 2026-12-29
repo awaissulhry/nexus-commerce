@@ -148,7 +148,10 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
     if (failed && sent.current !== null) refuse(sent.current)
   }, [failed, refuse])
   // It arrived: a failure that comes later is of something else. Somebody else's that comes meanwhile says nothing of it.
+  const heard = useRef(says)
   useEffect(() => {
+    if (heard.current !== says) hand.hears(says)
+    heard.current = says
     if (sent.current === null || now.current.plain(sent.current) !== says) return
     sent.current = null
     // Refused, because only its answer was lost: it is written, so the field follows the server again. Nothing moves under the hand.
