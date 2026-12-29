@@ -36,7 +36,7 @@ import { asksFirst, oldValueOf, type AsksFirst, type OldValue } from './undo-own
 import { whoSet } from './who-set.js'
 import { changedSinceSaid } from './yes-shown.js'
 import { takeBackStands } from './take-back-end.js'
-import { BRAIN_HOLDS, NOT_KNOWN, bidNow, changeOfAll, holdersOf, hourChangeOf, isBidEntity, isNormalEdit, normalNow, normalSetBy, notedChange, nothingHolds, rememberBack, runsHours, stillNormal, wayBackInHour, type BidNow, type HourChange, type NormalBack, type RunsHours, type WayBack } from './take-back-hour.js'
+import { BRAIN_HOLDS, NOT_KNOWN, bidNow, changeOfAll, higherBack, holdersOf, hourChangeOf, isBidEntity, isNormalEdit, normalNow, normalSetBy, notedChange, nothingHolds, rememberBack, runsHours, stillNormal, wayBackInHour, type BidNow, type HourChange, type NormalBack, type RunsHours, type WayBack } from './take-back-hour.js'
 
 const ROLLBACK_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Surfaced to the UI so the button can explain itself rather than no-op. */
@@ -296,7 +296,7 @@ async function hourWayBack(log: Pick<StandRow, 'entityType' | 'entityId' | 'payl
   if (plain && (!who.stop || who.brain)) return null
   if (way.do === 'moved') return 'moved'
   if (who.brain && way.do === 'remember') return { no: BRAIN_HOLDS }
-  return { now, way, waits: way.do === 'send' ? null : way.base == null || now.bid < Math.max(normalNow(now), c.was) && who.stop ? 'stop' : who.hour === 'dayparting' ? 'schedule' : who.fixed ? 'fixed' : 'plan', was: c.was }
+  return { now, way, waits: way.do === 'send' ? null : way.base == null || now.bid < Math.max(normalNow(now), higherBack(c)) && who.stop ? 'stop' : who.hour === 'dayparting' ? 'schedule' : who.fixed ? 'fixed' : 'plan', was: c.was }
 }
 
 interface Reversed { ok: boolean; reason?: string; skipped?: boolean; actionLogId?: string | null; changedSince?: boolean; /** Only the normal bid went back (`HourWay.waits`). */ normalBack?: { waits: Waits; cents: number } }
