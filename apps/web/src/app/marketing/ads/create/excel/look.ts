@@ -229,6 +229,16 @@ export function backSaid(b: { reversed?: number; failed?: number; changedSince?:
   if (!n && !since && !bad) return b.reason ?? 'Nothing went back'
   return [`${n ? plural(n, 'change') : 'Nothing'} went back`, ...some(since, 'stays: somebody changed it since', 'stay: somebody changed them since'), ...some(bad, 'could not go back', 'could not go back'), ...[normalBackWords(b) ?? []].flat()].join('. ')
 }
+/** Lines that Nexus only had to write down: an hour had their bid in force already, so nothing of them was sent. A new thing is no such line. */
+export const savedOnly = (rows: readonly SentRow[]): number => rows.filter((r) => r.status === 'SUCCESS' && r.operation !== 'Create' && r.went?.state === 'made').length
+/** Over a file that is done. `saved`: savedOnly. "Sent" only for what was sent. */
+export function doneTitle(j: Pick<WireJob, 'successRows' | 'way'>, saved: number): string {
+  const w = j.way, sent = j.successRows - (w?.stopped ?? 0) - (w?.back ?? 0) - saved
+  if (!j.successRows) return 'Nothing was sent'
+  if (w && !w.waits && !w.arrived && !w.made && !w.refused) return w.back ? 'Taken back' : 'Stopped. Nothing was sent'
+  if (w?.waits) return `${plural(w.waits, 'change')} wait${w.waits === 1 ? 's' : ''}`
+  return sent > 0 ? `Sent: ${plural(sent, 'change')}${saved ? `, ${count(saved)} only saved` : ''}` : `Saved: ${plural(saved, 'change')}`
+}
 /** One word for a file of before, and its colour. */
 export function resultOf(j: WireJob): { words: string; tone: 'positive' | 'warning' | 'danger' | 'neutral' | 'info' } {
   if (j.status === 'PROCESSING') return { words: 'Being read', tone: 'info' }
@@ -244,6 +254,6 @@ export function resultOf(j: WireJob): { words: string; tone: 'positive' | 'warni
   if (!there && !w.refused) return w.back ? { words: 'Taken back', tone: 'neutral' } : { words: 'Stopped', tone: 'neutral' }
   if (w.back) return { words: 'Partly taken back', tone: 'warning' }
   if (w.stopped) return { words: 'Partly stopped', tone: 'warning' }
-  return !w.refused && !j.failedRows && !open ? { words: 'All arrived', tone: 'positive' } : { words: `${count(Math.max(0, j.successRows - w.refused))} of ${count(all)} arrived`, tone: 'warning' }
+  return !w.refused && !j.failedRows && !open ? { words: w.arrived ? 'All arrived' : 'All done', tone: 'positive' } : { words: `${count(Math.max(0, j.successRows - w.refused))} of ${count(all)} arrived`, tone: 'warning' }
 }
 export const byName = (j: FileJob): string => (j.by?.you ? 'You' : j.by?.name ?? 'Not known')
