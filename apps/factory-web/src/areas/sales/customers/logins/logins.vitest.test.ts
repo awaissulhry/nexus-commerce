@@ -5,7 +5,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { ANNA, APEX, BRANDS, DARIO, designScreen, FIONA, MOTO, PAOLO, TINA, TODAY, VERA, VITO } from './fixtures'
-import { actsAtOnce, comeBack, daysUntil, draftFor, draftProblems, filterCounts, invites, linkToGive, needsCode, ownAdmin, quickEnds, rolesFor, rowActs, shownBrands } from './model'
+import { actsAtOnce, changesNothing, comeBack, daysUntil, draftFor, draftProblems, filterCounts, invites, linkToGive, needsCode, ownAdmin, quickEnds, rolesFor, rowActs, shownBrands } from './model'
 import { formatTime } from '../../../../lib/i18n/format'
 
 // The windows draw in the page's body: here in place, so their words can be read.
@@ -78,6 +78,17 @@ describe('the windows', () => {
     expect(draftFor({ kind: 'invite', brand: MOTO, person: null }, TODAY).roleKey).not.toBe('customer-admin')
     expect(draftFor({ kind: 'invite', brand: MOTO, person: null, start: { name: 'Nora', email: 'nora@people.example.com' } }, TODAY)).toMatchObject({ name: 'Nora', email: 'nora@people.example.com' })
     expect(rolesFor({ kinds: ['SUPPLIER'] })[0]).toBe('supplier-admin')
+  })
+  it('Save on what stands already is no change: nobody is asked', () => {
+    const open = { kind: 'change', brand: MOTO, person: ANNA } as const
+    const draft = draftFor(open, TODAY)
+    expect(changesNothing(open, draft)).toBe(true)
+    expect(changesNothing(open, { ...draft, capabilities: [...draft.capabilities].reverse() })).toBe(true)
+    expect(changesNothing(open, { ...draft, roleKey: 'another-role' })).toBe(false)
+    const longer = { ...open, kind: 'longer' } as const
+    expect(changesNothing(longer, { ...draft, until: ANNA.accessUntil ? ANNA.accessUntil.slice(0, 10) : '' })).toBe(true)
+    expect(changesNothing(longer, { ...draft, until: '2031-01-01' })).toBe(false)
+    expect(changesNothing({ kind: 'pause', brand: MOTO, person: ANNA }, draft)).toBe(false)
   })
   it('stop at what is missing', () => {
     const blank = draftFor({ kind: 'invite', brand: MOTO, person: null }, TODAY)

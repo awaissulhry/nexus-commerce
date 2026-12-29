@@ -132,6 +132,14 @@ button.fw-kpi {
   font-size: clamp(12px, calc(100cqi / (var(--fw-kpi-chars, 1) * 0.58)), 26px);
 }
 
+/* A tablet, four tiles in a row: the tile gives way (12 px around, an 8 px gap), so a word under the number stands whole ("Customers"). */
+@media (min-width: 720px) and (max-width: 1199px) {
+  .fw-kpi {
+    padding-inline: var(--nds-space-12);
+    gap: var(--nds-space-8);
+  }
+}
+
 /* q-portal.css:55 — the portal: a narrow room, 12 px around and a 10 px gap */
 @media (max-width: 519px) {
   .fw-portal .fw-kpi {

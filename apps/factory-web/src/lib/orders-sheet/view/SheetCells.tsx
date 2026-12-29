@@ -23,7 +23,7 @@ import { DeptDots } from './DeptDots'
 import { PairPicture } from './PairPicture' // owr-s2-40 (D3 a): the front + back pair
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
-import { addLineOf, askOf, detailsOf, factsOrderOf, mainActOf, markOfferedOf, orderOwnOf, productsOf, ownWordsOf, pieceShowsWhere, sideActOf, SHEET_NS, stepOfferedOf, targetOf, workNowOf, type SheetRow } from '../rows'
+import { addLineOf, askOf, detailsOf, factsOrderOf, hasTwoButtons, mainActOf, markOfferedOf, orderOwnOf, productsOf, ownWordsOf, pieceShowsWhere, sideActOf, SHEET_NS, stepOfferedOf, targetOf, workNowOf, type SheetRow } from '../rows'
 import { lineTargetOf, sizeFilesOf } from '../rows' // owr-s5-f1011 (rows 39, 41): a line's own doors
 import { ACCEPT } from '../../order-draft/view/files' // owr-s5-f1011 (row 39): what a size file may be (the draft page's own list)
 import { ProductCell, ProductsSummaryCell } from '../../product-cell/view/ProductCell' // session 2 PR 2 (N13): the ONE product cell
@@ -105,7 +105,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
   const number = order.number ?? t('part.noNumber')
   const addLine = addLineOf(order, ctx.kind)
   return (
-    <span className="fw-osh-id">
+    <span className={hasTwoButtons(order, ctx.kind) ? 'fw-osh-id is-two' : 'fw-osh-id'}>
       {/* owb-of-lm26: a row with no pieces has nothing to show or hide — no chevron; its place stays, so every P lines up */}
       {order.lines.length > 0 ? (
         <button type="button" className="fw-osh-chev" onClick={() => ctx.onToggle(order.key)} aria-expanded={!shut} aria-label={shut ? t('part.lines.show', { number }) : t('part.lines.hide', { number })}>

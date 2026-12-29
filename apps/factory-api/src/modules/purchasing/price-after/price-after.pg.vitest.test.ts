@@ -64,6 +64,10 @@ const SESSIONS: Record<string, () => SessionContext> = {
   blind: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['purchasing.view', 'purchasing.manage', 'purchasing.send'], ...all }] }),
   // Sees costs, buys nothing.
   reader: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['purchasing.view', 'money.cost'] as Permission[], ...all }] }),
+  // Keeps the books: with the costs, without them, and of some suppliers alone.
+  books: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['accounting.view', 'money.cost'] as Permission[], ...all }] }),
+  booksBlind: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['accounting.view'], ...all }] }),
+  booksOfSome: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: ['accounting.view', 'money.cost'] as Permission[], ...all, parties: [supplier] }] }),
   // Buys for the other company only.
   elsewhere: () => ({ audience: 'office', tenantId: tenant, actorId: person, grants: [{ permissions: owner, companies: [id('company:B')], sites: 'all', parties: 'all' }] }),
 }
@@ -212,12 +216,21 @@ describe('goods that nobody ordered', () => {
     // The page that closes a month: how many wait up to a day, with the door to them for who writes prices; the list of that door says the same.
     const as = (session: string) => callerFor(h.database, { ...SESSIONS[session]!(), requestId: 'test-price-after' } as Parameters<typeof callerFor>[1])
     const today = businessDate(h.clock.now())
-    const [yesterday, month] = [addDays(today, -1), { companyId: company, from: `${today.slice(0, 7)}-01`, to: today }]
+    const [yesterday, month] = [addDays(today, -1), { companyId: company, to: today }]
     expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: today })).toEqual({ deliveries: 1, path: `/purchasing/orders?until=${today}` })
     expect(await goodsWithoutPrice(as('reader'), { companyId: company, until: today })).toEqual({ deliveries: 1, path: null })
     expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: yesterday })).toMatchObject({ deliveries: 0 })
     expect((await call('GET', `/purchasing/price-after?companyId=${company}&until=${today}`)).waiting.map((row: Json) => row.receipt.id)).toEqual([goods.receipt])
     expect((await call('GET', `/purchasing/price-after?until=${yesterday}`)).waiting).toEqual([])
+    // The window that locks a month says it among what waits, with the door for who writes prices.
+    const closing = async (session: string) => {
+      const { goodsWithoutPrice: goodsLeft, pricedAfter: later } = await call('GET', `/accounting/locks/waiting?companyId=${company}&month=${today.slice(0, 7)}`, undefined, 200, session)
+      return [goodsLeft?.count ?? null, goodsLeft?.href?.split('?')[0] ?? null, later]
+    }
+    expect(await closing('owner')).toEqual([1, '/purchasing/orders', []])
+    expect(await closing('books')).toEqual([1, null, []])
+    // The books are read whole, or not at all.
+    await call('GET', `/accounting/locks/waiting?companyId=${company}&month=${today.slice(0, 7)}`, undefined, 403, 'booksOfSome')
     const [{ locked }] = (await admin<{ locked: Date }>('SELECT clock_timestamp() AS locked')) as [{ locked: Date }]
     const seen = await windowOf(`receiptId=${goods.receipt}`)
     const price = (line: Json) => (line.item.id === lining ? '2.50' : '0.80')
@@ -236,8 +249,20 @@ describe('goods that nobody ordered', () => {
     expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: today })).toMatchObject({ deliveries: 0 })
     expect(await pricedAfter(as('owner'), { ...month, after: locked })).toEqual([{ deliveries: 1, amountMinor: 10_000 - 750 + 960, currency: 'EUR' }])
     expect(await pricedAfter(as('blind'), { ...month, after: locked })).toBeNull()
+    // The month was locked then: its window says how much dearer it is since, to who sees costs; opened again, it says nothing more.
+    await admin(
+      `INSERT INTO "PeriodLock" (id, "tenantId", "companyId", "periodStart", "periodEnd", level, status, "lockedAt", "lockedById")
+       VALUES ($1, $2, $3, date_trunc('month', $4::date), (date_trunc('month', $4::date) + interval '1 month - 1 day')::date, 'SOFT', 'LOCKED', $5, $6)`,
+      [newId(), tenant, company, today, locked, person],
+    )
+    for (const session of ['owner', 'books']) expect(await closing(session), session).toEqual([0, session === 'owner' ? '/purchasing/orders' : null, [{ deliveries: 1, amount: 10_210, currency: 'EUR' }]])
+    expect(await closing('booksBlind')).toEqual([0, null, null])
+    await admin(`UPDATE "PeriodLock" SET status = 'UNLOCKED', "unlockedAt" = now(), "unlockedById" = $2, "unlockReason" = 'Made-up: opened again', version = version + 1 WHERE "tenantId" = $1 AND status = 'LOCKED' AND "periodStart" = date_trunc('month', $3::date)`, [tenant, person, today])
+    expect(await closing('books')).toEqual([0, null, []])
     expect(await pricedAfter(as('owner'), { ...month, after: new Date(Date.now() + 60_000) })).toEqual([])
-    expect(await pricedAfter(as('owner'), { ...month, from: '2026-01-01', to: '2026-01-31', after: locked })).toEqual([])
+    // The end of every later month is dearer by the same; the end of a day before they came is not.
+    expect(await pricedAfter(as('owner'), { ...month, to: addDays(today, 60), after: locked })).toEqual([{ deliveries: 1, amountMinor: 10_000 - 750 + 960, currency: 'EUR' }])
+    expect(await pricedAfter(as('owner'), { ...month, to: yesterday, after: locked })).toEqual([])
     // The zip is only counted: its first price is its usual cost from now on; the lining keeps none, its rolls have their own.
     expect(await admin(`SELECT code, "standardCost"::text AS cost FROM "Item" WHERE id = ANY($1::uuid[]) ORDER BY code`, [[lining, zip]])).toEqual([expect.objectContaining({ cost: null }), { code: 'SEED-ZIP-1', cost: '0.800000' }])
     expect(await marginOf()).toMatchObject({ noPrice: false })

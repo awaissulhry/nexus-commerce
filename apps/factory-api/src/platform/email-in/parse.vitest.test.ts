@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_RAW_LINES } from '@nexus/factory-domain/email-in/rules'
 import { receivedMailOf } from './notification'
 import { parseRawMail } from './parse'
 import { rawMail, receivedNotificationBody } from './testing'
@@ -112,6 +113,17 @@ describe('a raw mail', () => {
       ['banner.png', false, 'inline'],
       ['banner.png', false, 'inline'],
     ])
+  })
+
+  it('reads a mail full of long attachments, and says no at once to one with more lines than a mail has', async () => {
+    const head = 'From: a@b.example\r\nSubject: S\r\n'
+    const line = `${'A'.repeat(76)}\r\n`
+    const full = `${head}Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\r\nWords\r\n--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n${line.repeat(120_000)}--b--`
+    const mail = await parseRawMail(Buffer.from(full))
+    expect([mail.text, mail.parts.map((entry) => entry.kept)]).toEqual(['Words', [true]])
+    const from = performance.now()
+    await expect(parseRawMail(Buffer.from(`${head}\r\n${'\n'.repeat(MAX_RAW_LINES)}`))).rejects.toThrow(/more than 700000 lines/)
+    expect(performance.now() - from).toBeLessThan(500)
   })
 
   it('takes the text of an HTML-only mail', async () => {

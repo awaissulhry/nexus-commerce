@@ -110,7 +110,8 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
           // number · its customer in plain words · ONE pill (the stage) · its flag (owr-b-22a, below) · the next step by stage · ⋯. The
           // freshness word left the band (W12).
           title: <span className="fw-q-code">{repair.number}</span>,
-          ref: repair.party.legalName,
+          // As the paper of the garment says it: "Seed Customer · #3".
+          ref: `${repair.party.legalName} · ${repair.customerNumber}`,
           status: <RepairStagePill stage={repair.stage} flag />,
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill + the safety check while one is required (a state: it waits / it failed); the kind
           // and the garment are no state — they are the Intake tab's facts (Kind added there; Garment was there).

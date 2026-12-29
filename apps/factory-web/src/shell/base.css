@@ -9,6 +9,11 @@
   box-sizing: border-box;
 }
 
+/* An icon keeps its size beside long words: the words take the next line. Without weight, so a style of its own still decides. */
+:where(svg.lucide) {
+  flex-shrink: 0;
+}
+
 html {
   color-scheme: light;
 }
@@ -600,7 +605,7 @@ canvas.nds-pdf-canvas {
   }
 
   :is(.nds-modal-b, .nds-drawer-b) .nds-seg-opt {
-    min-height: 28px;
+    min-height: 44px;
   }
 }
 
@@ -796,7 +801,7 @@ body {
   }
   .nds-cardlist-card .nds-btn.sm:not(.icon, .link) {
     height: auto;
-    min-height: 28px;
+    min-height: 44px;
     padding-block: var(--nds-space-4);
   }
 }

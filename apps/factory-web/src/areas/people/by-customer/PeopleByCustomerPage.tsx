@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Check, Lock, Plus, Users, X } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
-import { Banner } from '@nexus/ui/components'
+import { Banner, useNarrow } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
@@ -39,7 +39,6 @@ import { OpenContacts } from '../../../lib/designer-contact/OpenContacts'
 import { PageRefused } from '../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
 import { NS, bulkStepOf, byCustomerReads, customerLetterOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, shownUnder, withEvery, withExtra, withTick, workRightOf } from './model'
-import { usePhoneList } from '../../products/styles/list/use-phone'
 import './people-by-customer.css'
 
 /**
@@ -207,7 +206,7 @@ function Page() {
   const customers = shown?.customers ?? []
   const customersRef = useRef(customers)
   customersRef.current = customers
-  const phone = usePhoneList()
+  const phone = useNarrow()
   // The columns follow the customers' ids (a tick does not draw them again); their words come with `t`.
   const customersKey = customers.map((customer) => customer.partyId).join(',')
   const columnDefs = useMemo(() => {

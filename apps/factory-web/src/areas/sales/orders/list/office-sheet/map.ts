@@ -234,6 +234,10 @@ export const TILES: ReadonlyArray<{ readonly id: TileId; readonly tone: GridTone
 export const tileDoorOf = (tile: (typeof TILES)[number], seesWork: boolean): { readonly filter: SheetFilter; readonly bar?: TileAsk } =>
   tile.without && !seesWork ? { filter: tile.without } : { filter: tile.filter, ...(tile.bar ? { bar: tile.bar } : {}) }
 
+const FIRST_ON_A_PHONE: ReadonlySet<string> = new Set<TileId>(['problems', 'late'])
+/** On a phone the counters are one row that slides: what cannot wait stands first in it, the rest as on a PC. */
+export const tilesOnAPhone = <Tile extends { readonly id: string }>(tiles: readonly Tile[]): Tile[] => [...tiles.filter((tile) => FIRST_ON_A_PHONE.has(tile.id)), ...tiles.filter((tile) => !FIRST_ON_A_PHONE.has(tile.id))]
+
 /** The filter bar's term with a tile's own field put in (that field replaced, every other one kept: the tiles count under the bar); a tile without one: the term as it is. */
 export const tileTermOf = (f: string, bar: TileAsk | undefined): string => (bar ? withAsk(f, bar.field, bar.ask) : f)
 

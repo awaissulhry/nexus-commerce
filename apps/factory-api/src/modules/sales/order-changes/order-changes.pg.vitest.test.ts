@@ -289,7 +289,7 @@ describe('a priced change after the start, its extra deposit (SAL-219, SAL-221)'
     expect(refusedPlain.issues).toEqual([{ path: 'body/lines/10/PRICE', message: locked, words: { en: locked, it: locked.replace('Line 10', 'Riga 10') } }])
     // With it: the preview says it may be passed; the apply asks why (409 override/FROZEN); a reason too short is refused (400).
     expect(await ok('owner', 'POST', `/sales/orders/${order.id}/amendments/preview`, body)).toMatchObject({ ok: false, frozenPassable: true })
-    expect((await no('owner', 'POST', `/sales/orders/${order.id}/amendments`, body, 409)).issues).toEqual([{ path: 'override/FROZEN', message: locked }])
+    expect((await no('owner', 'POST', `/sales/orders/${order.id}/amendments`, body, 409)).issues).toEqual([{ path: 'override/FROZEN', message: locked, words: { en: locked, it: locked.replace('Line 10', 'Riga 10') } }])
     await no('owner', 'POST', `/sales/orders/${order.id}/amendments`, { ...body, override: { reason: 'no', codes: ['FROZEN'] } }, 400)
     const reason = 'The customer agreed the new price by mail (made up)'
     const done = await ok('owner', 'POST', `/sales/orders/${order.id}/amendments`, { ...body, override: { reason, codes: ['FROZEN'] } }, 201)

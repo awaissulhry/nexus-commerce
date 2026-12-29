@@ -104,7 +104,7 @@ describe('owr-b-32 32.8 — a list’s header row takes the grid’s own ground,
     expect(src('areas/sales/orders/list/office-sheet/OfficeListView.tsx')).toContain('<div className="fw-osl" ref={ref}>')
     expect(src('portal/customer/orders/view/PortalListView.tsx')).toContain('<div className="fw-pol" ref={ref}>')
     expect(src('lib/prices-sheet/view/PricesSheet.tsx')).toContain('<div className="fw-prs" ref={ref}>')
-    expect(src('lib/agreed-grid/view/AgreedGrid.tsx')).toContain('<div className="fw-agr" ref={ref}>')
+    expect(src('lib/agreed-grid/view/AgreedGrid.tsx')).toContain("<div className={phone ? 'fw-agr is-phone' : 'fw-agr'} ref={ref}>")
     expect(src('portal/customer/book/view/CustomersGrid.tsx')).toContain('<div ref={ref} className="fw-book-room">')
     expect(src('areas/people/by-customer/PeopleByCustomerPage.tsx')).toContain('<div className="fw-pbc">')
   })

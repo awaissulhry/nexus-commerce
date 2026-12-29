@@ -19,6 +19,7 @@ import { RecordBackLink } from '../../../../lib/record-frame/BackLink'
 import { HistoryList, LineRows, type UnitProfileModel } from './UnitProfileView'
 import { PageBand } from '../parts/PageBand'
 import '../structure.css'
+import { roleName } from '../../../../lib/role-name/role-name'
 
 /**
  * owb-ss8 (8.2; design § 5zb "the profile of a person, two tabs": Overview · History) — where the person works and whom the person
@@ -109,6 +110,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
   const t = useT(STRUCTURE_NS)
   const locale = useLocale()
   const row = model.row
+  const said = row?.role ? roleName({ name: row.role }, locale) : t('person.noRole')
   const home = model.line[0] ?? null
   const back = home ? structureHref(model.path, { unit: home.id, tab: 'people' }) : model.path
   const tabs = personTabsOf(model.historyTab !== false).map((id) => ({ id, label: t(`tab.${id}`), href: structureHref(model.path, { person: row?.employeeId ?? null, tab: id }) }))
@@ -173,7 +175,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
           }
           picture={<PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} nameBeside />}
           title={row.name}
-          kind={row.role ?? t('person.noRole')}
+          kind={said}
           // owr-s3-14 (BASE look B-25; prototype org.js:164 personBand chips, v2.css:78 `.flag`): the flags as outlined band chips in the
           // design's order and tones — on loan blue (calendar), left slate (lock), in no unit yet yellow (alert)
           flags={
@@ -246,7 +248,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
                   <b>{t('person.leftAnswer')}</b>
                 ) : home ? (
                   <>
-                    <b>{row.role ?? t('person.noRole')}</b> {t('person.in')} <b>{home.name}</b>
+                    <b>{said}</b> {t('person.in')} <b>{home.name}</b>
                     {row.isLeader ? ` ${t('person.leadsItParen')}` : null}
                     {'. '}
                     {model.boss ? (
@@ -275,7 +277,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
               answer={
                 // owr-s3-fin3 (finish audit row 8; org.js:174): the role's name and what it means
                 <>
-                  <b>{`${row.role ?? t('person.noRole')}.`}</b>
+                  <b>{`${said}.`}</b>
                   {model.roleMeaning ? ` ${model.roleMeaning}` : null}
                 </>
               }
@@ -289,7 +291,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
                     {row.role ? null : <option value="">{t('person.noRole')}</option>}
                     {[...new Set([...(row.role && !model.roles.includes(row.role) ? [row.role] : []), ...model.roles])].map((name) => (
                       <option key={name} value={name}>
-                        {name}
+                        {roleName({ name }, locale)}
                       </option>
                     ))}
                   </Select>

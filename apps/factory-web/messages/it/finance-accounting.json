@@ -513,6 +513,16 @@
     "chooseMonth": "Scegli un mese",
     "readFailed": "Non è stato possibile leggere i blocchi",
     "level": "Come bloccare",
+    "pricedAfter": {
+      "more_one": "{count} consegna ha avuto il prezzo dopo il blocco: il valore di magazzino a fine mese è più alto di {amount} rispetto a quel giorno.",
+      "more_other": "{count} consegne hanno avuto il prezzo dopo il blocco: il valore di magazzino a fine mese è più alto di {amount} rispetto a quel giorno.",
+      "less_one": "{count} consegna ha avuto il prezzo dopo il blocco: il valore di magazzino a fine mese è più basso di {amount} rispetto a quel giorno.",
+      "less_other": "{count} consegne hanno avuto il prezzo dopo il blocco: il valore di magazzino a fine mese è più basso di {amount} rispetto a quel giorno.",
+      "other": {
+        "more": "Della merce ha avuto il valore dopo il blocco: il valore di magazzino a fine mese è più alto di {amount} rispetto a quel giorno.",
+        "less": "Della merce ha avuto il valore dopo il blocco: il valore di magazzino a fine mese è più basso di {amount} rispetto a quel giorno."
+      }
+    },
     "now": {
       "open": "{month} è aperto: nulla lo blocca.",
       "soft": "{month} è bloccato in modo provvisorio da {by} dal {at}.",
@@ -575,7 +585,9 @@
     "taxOfficePapers_one": "{count} documento dell’Agenzia delle Entrate non è registrato.",
     "taxOfficePapers_other": "{count} documenti dell’Agenzia delle Entrate non sono registrati.",
     "bankLines_one": "{count} movimento della banca è ancora da abbinare.",
-    "bankLines_other": "{count} movimenti della banca sono ancora da abbinare."
+    "bankLines_other": "{count} movimenti della banca sono ancora da abbinare.",
+    "goodsWithoutPrice_one": "{count} consegna è arrivata e non ha ancora un prezzo.",
+    "goodsWithoutPrice_other": "{count} consegne sono arrivate e non hanno ancora un prezzo."
   },
   "lift": {
     "title": "Togli il blocco",

@@ -1,5 +1,5 @@
 import { createElement, type ReactElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { drawn } from '../../../lib/testing/drawn'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
@@ -56,7 +56,7 @@ import { packageWordsOf } from './words'
 
 const LOCALES = ['en', 'it'] as const
 const wordsFor = (locale: 'en' | 'it') => packageWordsOf(createTranslator(locale, messagesFor(locale, [NS])[NS]!), locale, () => new Date('2026-12-22T10:00:00.000Z'))
-const draw = (element: ReactElement, locale: 'en' | 'it'): string => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [NS, 'portal', 'ds-words']) }, element))
+const draw = (element: ReactElement, locale: 'en' | 'it'): string => drawn(createElement(I18nProvider, { locale, messages: messagesFor(locale, [NS, 'portal', 'ds-words']) }, element))
 const t = wordsFor('en').t
 const none = () => undefined
 const [suit, jacket, hoodieReady, hoodieSoon] = PIECES.rows as [typeof PIECES.rows[number], typeof PIECES.rows[number], typeof PIECES.rows[number], typeof PIECES.rows[number]]

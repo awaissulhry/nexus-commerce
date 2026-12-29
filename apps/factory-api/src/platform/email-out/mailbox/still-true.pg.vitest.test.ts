@@ -11,13 +11,13 @@ import { seed as seedReceivables, type ReceivablesSeed } from '../../../../../..
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { mailboxAdapter } from '../../../adapters/mailbox/mailbox'
 import { MadeUpMailServer } from '../../../adapters/mailbox/testing'
-import { callerFor } from '../../../core/command'
+import { callerFor, command } from '../../../core/command'
 import { applySystemRoleChanges, systemRoleChanges } from '../../auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness } from '../../auth/sessions/testing/harness'
 import { systemContext } from '../../outbox/system'
 import { useSecrets } from '../../secrets/service'
 import { notSentTask, notSentTaskIdOf } from '../delivery-status/tasks'
-import { deliverOutbound, emailSendHandler } from '../outbound'
+import { deliverOutbound, emailSendHandler, sendEmail } from '../outbound'
 import { runMailboxQueue } from './queue'
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -136,6 +136,28 @@ describe('a mail that waited', () => {
     expect(await shown(id)).toMatchObject({ code: 'NOT_DUE', again: null, mayStop: false })
     expect(await again(id)).toEqual([409, 'refusal/NOT_DUE'])
     expect(server.taken).toEqual([])
+  })
+
+  it('says the same as a later one only when the sums are the same too: the conversation shows neither', async () => {
+    const written = async (sum: string) => {
+      const { result } = await command(callerFor(h.database, systemContext(key('tenant'), newId())), { name: 'test.withSums', input: {} }, async (tools) => {
+        const { outbound } = await sendEmail(tools, { record: { type: 'Party', id: key('party:P1') }, sender: { userId: newId(), name: 'Seed', email: null }, workingIn: key('company:A'), to: [CONTACT], subject: 'It arrived', body: 'It arrived.', textWithSums: `It arrived: ${sum} EUR.` })
+        return { id: outbound.id }
+      })
+      return result.id
+    }
+    for (const [later, goes] of [['99.00', { status: 'SENT' }], ['12.50', { status: 'FAILED', failureCode: 'SENT_ANEW' }]] as const) {
+      await rows(`UPDATE "IntegrationAccount" SET settings = settings || jsonb_build_object('limitHitAt', $2::text) WHERE "tenantId" = $1 AND provider = 'MAILBOX'`, [key('tenant'), new Date().toISOString()])
+      const id = await written('12.50')
+      await work(id, { now: () => new Date(Date.now() + 11_000) })
+      expect(await mailOf(id)).toMatchObject({ status: 'QUEUED', waitingFor: 'DAILY_LIMIT' })
+      const next = await written(later)
+      server.reset()
+      expect(await runMailboxQueue({ database: h.database, log, clock: TOMORROW })).toMatchObject({ gone: 1 })
+      await work(id, TOMORROW)
+      expect(await mailOf(id), later).toMatchObject(goes)
+      await work(next, TOMORROW)
+    }
   })
 
   it('is not sent again to a person whose login shows no prices by now, when it names sums', async () => {

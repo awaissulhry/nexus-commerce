@@ -680,10 +680,30 @@ button.fw-osh-placeholder {
     display: none;
   }
 }
-/* the least room (room.ts): the arrow and the picture say that it is an order, its letter goes */
-@container fw-osh-order (max-width: 232px) {
+/* Too thin for all of it (room.ts keeps the least): the letter goes (the arrow and the picture say that it is an order), and "+" and the bin are 24 px
+   each and stand closer. The number and the buttons are never cut. A row with both buttons needs that sooner (`is-two`). */
+@container fw-osh-order (max-width: 264px) {
+  .fw-osh-id:has(> .fw-osh-number) {
+    gap: var(--nds-space-2);
+  }
   .fw-osh-id:has(> .fw-osh-number) > .fw-osh-badge {
     display: none;
+  }
+  .fw-osh-id:has(> .fw-osh-number) > .nds-btn {
+    width: 24px;
+    padding-inline: 0;
+  }
+}
+@container fw-osh-order (max-width: 296px) {
+  .fw-osh-id.is-two {
+    gap: var(--nds-space-2);
+  }
+  .fw-osh-id.is-two > :is(.fw-osh-badge, .fw-osh-dots) {
+    display: none;
+  }
+  .fw-osh-id.is-two > .nds-btn {
+    width: 24px;
+    padding-inline: 0;
   }
 }
 /* A line's small picture after its C (30 px, the garment fits). */

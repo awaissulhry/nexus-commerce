@@ -90,7 +90,6 @@
     "saved": "Details of {number} saved.",
     "copied": "Link copied.",
     "taskMade": "Task made.",
-    "taskFailed": "The task could not be made: try again.",
     "fileFailed": "The file could not be opened: try again."
   },
   "close": {

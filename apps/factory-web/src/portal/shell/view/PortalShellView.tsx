@@ -2,6 +2,7 @@
 
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref } from 'react'
 import Link from 'next/link'
+import { useHeadLine } from '../../../lib/head-line/head-line'
 import { useHeadRoom } from '../../../lib/head-room/head-room'
 import { useBackPlace } from '../../../lib/record-frame/use-back'
 import { portalBackOf } from '../back'
@@ -10,7 +11,7 @@ import { Bell, Camera, Eye, EyeOff, Keyboard, LogOut, MessageCircleQuestion, Mes
 import { Banner, Menu, SearchTrigger, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar, type BottomBarLinkProps } from '@nexus/ui/components/BottomBar/index'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
-import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
+import { DetailHeader, PHONE_TOUCH_CLASS, PhoneTouchProvider, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { PortalActionBar } from '@nexus/ui/patterns/PortalActionBar/index'
 // owb-po4.2: the office's rail and sub-sidebar (the DS shell parts, used as they are).
 import { AppRail, areaSubNavGroups, type AreaNav, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
@@ -35,6 +36,7 @@ import { messagesButtonWords } from '../record/model' // pp-w1 (w1.1): the band'
 import { useActiveTabInView } from './active-tab' // pp-fx7 (re-walk R2-01)
 import '../portal-shell.css'
 import '../../../lib/band/band-row.css' // N17: the header row of both doors
+import '../../../lib/head-line/head-line.css'
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
 import { useFootAct } from '../use-foot-act'
 import { useDoorMark } from '../../../lib/door-mark/DoorMark'
@@ -199,6 +201,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const topBar = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
   useHeadRoom(body, '.fw-ppage', '.fw-pband', model.path)
+  useHeadLine(body, '.fw-ppage', '.fw-pband', '.back', model.path)
   const [chrome, setChrome] = useState<WorkspaceSubheaderProps['chrome']>()
   useEffect(() => {
     setChrome({ header: topBar.current, primaryNavigation: body.current?.querySelector<HTMLElement>('.h10-rail') ?? null })
@@ -353,7 +356,9 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   const bandTabs = band.tabs ? <Tabs className="fw-ptabs" ariaLabel={band.tabs.label} tabs={band.tabs.items} active={band.tabs.active} overflow="scroll" /> : null
 
   return (
-    <div className={`fw-portal ${personToneClass(model.person.displayName)}`} {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
+    // As in the office: 44 px for a finger on a phone, also in what lies over the page.
+    <PhoneTouchProvider value>
+    <div className={`fw-portal ${PHONE_TOUCH_CLASS} ${personToneClass(model.person.displayName)}`} {...densityAttrs('comfortable')} {...(brand ? brandingAttrs(brand) : {})}>
       {/* owb-po-lm6: the skip link in the READER's language (the root layout's is drawn by the server in the request's language, which
           a portal reader's own language overrides only in the browser: it is hidden while the portal is shown, portal-shell.css). */}
       <a href="#main-content" className="fw-skip">
@@ -548,5 +553,6 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         labels={{ navigation: t('bottomBar.navigation'), more: t('bottomBar.more'), currentInside: t('bottomBar.currentInside') }}
       />
     </div>
+    </PhoneTouchProvider>
   )
 }

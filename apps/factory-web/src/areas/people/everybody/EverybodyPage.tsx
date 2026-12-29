@@ -8,6 +8,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { formatDate } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
+import { roleNames } from '../../../lib/role-name/role-name'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useUndo } from '../../../lib/undo/use-undo'
@@ -391,7 +392,7 @@ function Container() {
         return run('stepUp.sentence.default', async () => {
           const answer = await openLoginAgain(api, dialog.person.office!.userId, key)
           setDialog(null)
-          if (answer.rolesLeft.length > 0) toast(t('said.rolesLeft', { roles: answer.rolesLeft.join(', ') }), 'warning')
+          if (answer.rolesLeft.length > 0) toast(t('said.rolesLeft', { roles: roleNames(answer.rolesLeft.join(', '), locale) }), 'warning')
           sayLink(dialog.person.name, answer)
         })
       case 'link':

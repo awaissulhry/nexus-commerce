@@ -232,6 +232,13 @@ describe('every design case draws in both languages with no key left on screen',
     }
   }
 
+  it('a line made to measure says that no extra for the measures is in the list price; a sized one says nothing of it', () => {
+    const drawn = (id: string, locale: (typeof LOCALES)[number]) => render(designScreen as DesignScreen<unknown>, designScreen.cases.find((item) => item.id === id)!.model, locale)
+    expect(drawn('drawer-measured', 'en')).toContain('An extra for the measures is not in it.')
+    expect(drawn('drawer-measured', 'it')).toContain('Un supplemento per le misure non è compreso.')
+    expect(drawn('drawer', 'en')).not.toContain('An extra for the measures')
+  })
+
   it('uses the step\'s screen ids: parts of SCR-035 and SCR-235', () => {
     expect([designScreen, floorsScreen].map((screen) => screen.screen)).toEqual(['SCR-035-prices', 'SCR-235-floors'])
   })

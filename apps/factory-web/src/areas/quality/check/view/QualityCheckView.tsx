@@ -217,7 +217,7 @@ function NotGoodTab({ model, rows }: { readonly model: QualityCheckModel; readon
   if (rows.length === 0) return <EmptyState title={t('empty.notGood')} description={t('empty.notGoodBody')} />
   return (
     <div className="fw-qc-scroll">
-      <table className="fw-qc-table">
+      <table role="table" className="fw-qc-table fw-qc-cards">
         <thead>
           <tr>
             <th scope="col">{t('col.piece')}</th>
@@ -227,16 +227,25 @@ function NotGoodTab({ model, rows }: { readonly model: QualityCheckModel; readon
           </tr>
         </thead>
         {groupsOf(rows, SHOW_ALL).map((group) => (
-          <tbody key={group.key}>
+          <tbody key={group.key} role="rowgroup">
             <GroupRow group={group} columns={4} />
             {group.rows.map((row) => (
-              <tr key={row.bundleId}>
-                <td>
+              <tr key={row.bundleId} role="row">
+                <td role="cell">
                   <Piece row={row} name={<PieceLink prefix={model.can.bundles ? model.prefix : null} bundleId={row.bundleId} name={pieceName(row, t('toMeasure'))} />} />
                 </td>
-                <td>{dash(row.note ? faultOfNote(row.note, locale) : null)}</td>
-                <td>{dash(row.department)}</td>
-                <td className="fw-q-num">{sinceWords(row.sentAt, model.now, locale, t('yesterday'))}</td>
+                <td role="cell">
+                  <span className="fw-qc-label">{t('col.wrong')}</span>
+                  {dash(row.note ? faultOfNote(row.note, locale) : null)}
+                </td>
+                <td role="cell">
+                  <span className="fw-qc-label">{t('col.mending')}</span>
+                  {dash(row.department)}
+                </td>
+                <td role="cell" className="fw-q-num">
+                  <span className="fw-qc-label">{t('col.sentBack')}</span>
+                  {sinceWords(row.sentAt, model.now, locale, t('yesterday'))}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -261,7 +270,7 @@ function ReleasedTab({ model, rows, onAction }: { readonly model: QualityCheckMo
   if (rows.length === 0) return <EmptyState title={t('empty.released')} description={t('empty.releasedBody')} />
   return (
     <div className="fw-qc-scroll">
-      <table className="fw-qc-table">
+      <table role="table" className="fw-qc-table fw-qc-cards">
         <thead>
           <tr>
             <th scope="col">{t('col.piece')}</th>
@@ -273,22 +282,31 @@ function ReleasedTab({ model, rows, onAction }: { readonly model: QualityCheckMo
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((row) => {
             const name = row.code ? basketNameOf(row.code) : row.workOrderNumber
             const detail = `${model.prefix}/quality/inspections?open=${encodeURIComponent(row.releaseId)}`
             return (
-              <tr key={row.releaseId}>
-                <td>
+              <tr key={row.releaseId} role="row">
+                <td role="cell">
                   <span className="fw-qc-text">
                     <span className="fw-qc-strong">{name}</span>
                     <span className="fw-q-hint">{[t('size', { size: row.size }), t('pieces', { count: row.garments }), ...(row.number ? [row.number] : [])].join(' · ')}</span>
                   </span>
                 </td>
-                <td>{dash(customerName(row.customer))}</td>
-                <td>{dash(row.by)}</td>
-                <td className="fw-q-num">{formatDateTime(row.releasedAt, { locale })}</td>
-                <td>
+                <td role="cell">
+                  <span className="fw-qc-label">{t('col.customer')}</span>
+                  {dash(customerName(row.customer))}
+                </td>
+                <td role="cell">
+                  <span className="fw-qc-label">{t('col.releasedBy')}</span>
+                  {dash(row.by)}
+                </td>
+                <td role="cell" className="fw-q-num">
+                  <span className="fw-qc-label">{t('col.released')}</span>
+                  {formatDateTime(row.releasedAt, { locale })}
+                </td>
+                <td role="cell">
                   <span className="fw-q-actions fw-qc-end">
                     {row.undo ? (
                       <Button size="sm" aria-label={t('undoFor', { piece: name })} heldReason={model.busy ? t('held.busy') : null} onClick={() => onAction({ type: 'undo', row })}>

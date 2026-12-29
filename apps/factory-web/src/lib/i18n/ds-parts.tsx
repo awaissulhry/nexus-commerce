@@ -195,7 +195,7 @@ export const DateField: typeof DsDateField = (props) => {
 /** The date and time field on the page's clock, never the reader's own (lib/zoned-moment). */
 export const DateTimeField = (props: ZonedDateTimeFieldProps) => {
   const ds = useDsWords()
-  return <ZonedDateTimeField {...props} locale={props.locale ?? ds.dateRange.locale} labels={own(ds.dateTimeField, props.labels)} />
+  return <ZonedDateTimeField {...props} locale={props.locale ?? ds.dateRange.locale} labels={own(ds.dateTimeField, props.labels)} listLabels={own(ds.listbox, props.listLabels)} />
 }
 /** The design system's quick choices, with our week: it begins on Monday, as the calendar beside them (ds-labels.ts, fromMonday). */
 const CHOICES = QUICK_CHOICES.map(({ label, of }) => ({ label, get: () => of(new Date()) }))

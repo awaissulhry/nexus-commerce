@@ -171,6 +171,14 @@ export function draftProblems(kind: WindowKind, draft: PersonDraft, today: strin
   return problems
 }
 
+/** Save on what stands already: nobody is asked, no code is needed, and it is no change of somebody else. */
+export function changesNothing(open: LoginWindow, draft: PersonDraft): boolean {
+  if (!open.person) return false
+  const { person } = open
+  if (open.kind === 'change') return draft.roleKey === (person.roleKey ?? '') && [...draft.capabilities].sort().join() === [...person.capabilities].sort().join()
+  return open.kind === 'longer' && draft.until === (person.accessUntil ? dayOf(person.accessUntil) : '')
+}
+
 /** How many people come back when the door opens again. */
 export const comeBack = (brand: LoginBrand): number => brand.people.filter((person) => person.status === 'ACTIVE' && person.state !== 'ENDED').length
 

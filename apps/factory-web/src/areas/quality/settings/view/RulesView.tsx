@@ -36,6 +36,7 @@ import { AlertsList, type AlertsActions } from './AlertsList'
 import { KeysDialog, LoosenDialog, RemoveDialog, RuleDialog } from './RuleDialog'
 import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import '../rules.css'
+import { roleName } from '../../../../lib/role-name/role-name'
 
 /** The catalogues of this page: its own and the shared quality words (QualityMessages adds `quality`, `lists`, `records`). */
 export const RULES_NAMESPACES = ['quality-rules'] as const
@@ -570,7 +571,7 @@ function SignersCard({ model }: { model: RulesModel }) {
                     <span className="fw-qrule-sub">{t(`separations.who.${separation.who}`)}</span> {wordsIn(separation.words, locale)}
                     {state && !state.kept && (
                       <span className="fw-qrule-broken">
-                        {t('separations.broken', { roles: state.roles.map((role) => role.name).join(', ') })}
+                        {t('separations.broken', { roles: state.roles.map((role) => roleName(role, locale)).join(', ') })}
                       </span>
                     )}
                   </span>

@@ -392,6 +392,8 @@ export interface MinimumFinding {
   readonly colourwayId: string | null
   /** In words, without an amount (the small-run surcharge is in `surcharge`, price grain). */
   readonly message: string
+  /** What the rule's writer added, as written. */
+  readonly note: string | null
   readonly surcharge: { readonly amount: string | null; readonly currency: string | null; readonly pct: string | null } | null
 }
 
@@ -443,12 +445,16 @@ export function minimumFindings(rules: readonly MinimumRule[], document: Minimum
         seqs: group.lines.map((line) => line.seq),
         colourwayId: group.colourwayId,
         message: `${subjectOf(rule)}: ${quantity} ${quantity === 1 ? 'piece' : 'pieces'} ${group.where}; the minimum is ${rule.minQuantity} ${perWord}. ${ACTION_WORDS[rule.action](documentWord)}${note}`,
+        note: rule.note?.trim() || null,
         surcharge: rule.action === 'SURCHARGE' ? { amount: rule.surchargeAmount === null ? null : listPriceText(rule.surchargeAmount), currency: rule.currency, pct: rule.surchargePct === null ? null : pctText(rule.surchargePct) } : null,
       })
     }
   }
   return findings
 }
+
+/** The same kinds in Italian. */
+export const PRODUCT_TYPE_WORDS_IT: Readonly<Record<ProductType, string>> = { JACKET: 'giacche', TROUSERS: 'pantaloni', SUIT: 'tute', GLOVES: 'guanti', VEST: 'gilet', OTHER: 'altri capi' }
 
 /** A kind of garment in words, plural ("jackets"), for a minimum's subject. */
 export const PRODUCT_TYPE_WORDS: Readonly<Record<ProductType, string>> = { JACKET: 'jackets', TROUSERS: 'trousers', SUIT: 'suits', GLOVES: 'gloves', VEST: 'vests', OTHER: 'other garments' }

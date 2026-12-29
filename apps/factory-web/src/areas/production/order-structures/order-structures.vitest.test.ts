@@ -379,7 +379,7 @@ describe('lm4c an order in work shows what it KEPT (rows R18, R19; prototype pla
 
   it('the structure window\'s people chips carry the role word (the office roles\' names), never a personal field', () => {
     const text = source('./view/Windows.tsx')
-    expect(text.match(/person\.role \? <small className="fw-ostr-pick-s">\{person\.role\}<\/small> : null/g)).toHaveLength(2)
+    expect(text.match(/person\.role \? <small className="fw-ostr-pick-s">\{roleNames\(person\.role, locale\)\}<\/small> : null/g)).toHaveLength(2)
     expect(STRUCTURES[0]!.people.map((person) => person.role)).toEqual(['Sales', 'Designer'])
   })
 })

@@ -344,7 +344,7 @@ describe('DS owr-s4-23 — who may delete each office DRAFT row (mayDiscard)', {
     // warning override/CUSTOMER_DRAFT (409), passed with a reason below; the office's own draft goes (and leaves the read)
     const held = await officeApp.inject({ method: 'DELETE', url: `/sales/order-requests/${customerDraft.id}?version=${customerDraft.version}`, headers: { 'x-test-session': 'works', 'idempotency-key': newId() } })
     expect(held.statusCode, held.body.slice(0, 300)).toBe(409)
-    expect((held.json() as Json).error.issues).toEqual([{ path: 'override/CUSTOMER_DRAFT', message: OFFICE_DRAFT_WORDS.CUSTOMER_DRAFT.en }])
+    expect((held.json() as Json).error.issues).toEqual([{ path: 'override/CUSTOMER_DRAFT', message: OFFICE_DRAFT_WORDS.CUSTOMER_DRAFT.en, words: OFFICE_DRAFT_WORDS.CUSTOMER_DRAFT }])
     const gone = await officeApp.inject({ method: 'DELETE', url: `/sales/order-requests/${officeDraft.id}?version=${officeDraft.version}`, headers: { 'x-test-session': 'works', 'idempotency-key': newId() } })
     expect(gone.statusCode, gone.body.slice(0, 300)).toBe(200)
     expect(gone.json()).toEqual({ discarded: true, withdrawn: false })

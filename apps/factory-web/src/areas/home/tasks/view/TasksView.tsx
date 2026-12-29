@@ -16,7 +16,7 @@ import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { TASK_TILES, taskDueWords, type TaskDraft, type TaskTile } from '../../../../record-panels/tasks/model'
+import { TASK_TILES, taskDueWords, type TaskDraft, type TaskMade, type TaskTile } from '../../../../record-panels/tasks/model'
 import { TaskNewDialog } from '../../../../record-panels/tasks/view/TaskNewDialog'
 import { SnoozeDialog } from '../../today/view/SnoozeDialog'
 import { actionHeld, bulkRows, pageKey, popupIds, reassignChanges, SCOPE_FIELD, selectHeld, tasksKeys, tileValue, type RemindersAddress, type TaskRow, type TasksDialog, type TasksScope, type TasksViewModel } from '../model'
@@ -54,7 +54,7 @@ export interface TasksActions {
   onComplete?: (id: string) => void
   onReopen?: (id: string) => void
   onUndo?: () => void
-  onCreate?: (draft: TaskDraft, key: string) => Promise<boolean>
+  onCreate?: (draft: TaskDraft, key: string) => Promise<TaskMade>
   onBulkDone?: () => void
   onReassign?: (assigneeId: string | null) => Promise<boolean>
   onSetDue?: (dueDate: string | null) => Promise<boolean>

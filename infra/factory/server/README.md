@@ -81,6 +81,31 @@ By hand, without the rehearsal: put the tag in `FACTORY_IMAGE_TAG` of the settin
 `migrate` runs the new migrations first, then the programs start again on the new images. The old tag alone brings you
 back only when the new build added no migration: a migration does not undo itself.
 
+## Finished builds by themselves
+
+    bash auto.sh on        # once, in a terminal: it asks you to type YES
+
+From then on the machine looks every ten minutes (a systemd timer, `factory-auto.timer`) at the file `LIVE` beside this one,
+on the main branch, and puts the build that it names in with `update.sh`: the copy, the rehearsal, then the live factory:
+the pages first, the worker and the scheduler after them. When the pages never open, the old build comes back by itself,
+with its data, and that build is not tried again. Once they were open nothing goes back without a person.
+
+`LIVE` is written by a pull request of its own, after the whole test of the factory was green on exactly these files and the
+images stand. Every line counts; a line that is not as below makes all of it no build:
+
+    commit 0123456789012345678901234567890123456789
+    when now                  # or: when quiet (only between 20:00 and 03:00 UTC); no words after it
+    factory-api sha256:…      # the fingerprint of each image: a tag can be moved, this cannot
+    factory-migrate sha256:…
+    factory-web sha256:…
+
+    bash /opt/factory-server/auto/auto.sh status     # what runs, what waits, the copies of the data, the last words
+    bash /opt/factory-server/auto/auto.sh off        # no more; the factory runs on
+
+It deletes no file: the folders `update-…` with the copies of the data stay until a person deletes them. Of the images it
+keeps the build that runs and the one before it. It never changes itself: a new auto.sh is switched on by a person, with a
+YES. `update.sh` by hand works as before.
+
 ## Is all well?
     bash check.sh
 

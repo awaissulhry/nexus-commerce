@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { PublicBranding } from '@nexus/factory-domain/branding/contracts'
 import { portalRecordPath } from '@nexus/factory-domain/portal/home/links'
 import { ToastProvider } from '@nexus/ui/components'
+import { PhoneTouchProvider } from '@nexus/ui/patterns'
 import { brandPortals } from '@nexus/ui/tokens/branding'
 import { brandingTokensOf } from '../../lib/api/branding'
 import { pictureReader } from '../../lib/record-picture/api' // owb-po5.1
@@ -796,6 +797,8 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   const now = Date.now()
 
   return (
+    // Also for the windows beside the frame (the search, the notices): a finger needs 44 px on a phone (PortalShellView).
+    <PhoneTouchProvider value>
     <PortalFrameProvider value={frame}>
       <PortalBandProvider set={setBand}>
         <PortalGuardProvider registry={registry}>
@@ -985,5 +988,6 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
         </PortalGuardProvider>
       </PortalBandProvider>
     </PortalFrameProvider>
+    </PhoneTouchProvider>
   )
 }

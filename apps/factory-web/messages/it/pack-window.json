@@ -154,6 +154,7 @@
     "packed": "{number} è imballata. Il documento di trasporto lo fa il magazzino.",
     "left": "{number} è partita. Il cliente lo sa tra 10 secondi.",
     "labelFile": "L'etichetta del corriere non è arrivata: aggiungila di nuovo.",
+    "labelUnreadable": "L'etichetta del corriere non si può leggere: chiedine una nuova, o salvala di nuovo come PDF, e aggiungila.",
     "some": "Ne sono fatte solo {done} su {all}.",
     "undone": "{number} è di nuovo aperta. Il suo numero resta come “annullato”.",
     "draft": "Salvata. Aspetta in Da mandare.",

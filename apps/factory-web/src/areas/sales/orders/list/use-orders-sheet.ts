@@ -55,7 +55,7 @@ import { useShipTogether } from './use-ship-together' // F-CW-301
 // ---- end F-SA-280
 // ---- F-SA-281: Add task… on one order and Add task to N… (one batch: POST /tasks/batch) ----
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import { createTask, createTasks, listAssignees, taskReadProblem } from '../../../../record-panels/tasks/api'
+import { createTask, createTasks, listAssignees, taskMakeProblem, taskReadProblem } from '../../../../record-panels/tasks/api'
 import { addTaskHeld, batchBody, createBody, type Assignable, type BatchAnswer, type BatchAssignee, type BatchRecord, type TaskDraft } from '../../../../record-panels/tasks/model'
 import type { PanelRead } from '../../../../record-panels/model'
 // ---- end F-SA-281
@@ -676,9 +676,9 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
         await createTask(api, createBody(draft, record), key)
         setTask(null)
         return true
-      } catch {
+      } catch (error) {
         setTask((now) => (now ? { ...now, busy: false } : now))
-        return false
+        return taskMakeProblem(error)
       }
     },
     onSend: async (draft: TaskDraft, assignee: BatchAssignee): Promise<BatchAnswer | null> => {

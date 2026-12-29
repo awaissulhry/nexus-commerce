@@ -213,7 +213,7 @@ describe('WS-OWB-3: no price in a log value', () => {
     ])
     for (const session of ['reader', 'priced']) {
       const body = (await get(session, `/sales/orders/${seeded.order}/log?limit=100`)).body
-      for (const amount of ['481.25', '4812500', '48125']) expect(body, `${session} ${amount}`).not.toContain(amount)
+      for (const amount of ['481.25', '4812500', '48125']) expect(readableText(body), `${session} ${amount}`).not.toContain(amount)
     }
   })
 })

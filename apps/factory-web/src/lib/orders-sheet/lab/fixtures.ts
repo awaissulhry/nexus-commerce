@@ -26,10 +26,20 @@ const LONG_CHIPS = [
 ]
 const LONG = { subject: 'Tute da gara per la squadra internazionale, stagione 2027', snippet: 'Buongiorno, vi mando le misure dei sei piloti e i nostri colori', customer: { id: 'P9', code: 'C-OFFICINA-INTERNAZIONALE', name: 'Officina Corse Motociclistiche Internazionali' } }
 
+/** A front and a back, as small as a picture can be. */
+const PLAIN = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="28"><rect width="20" height="28" fill="gray"/></svg>')}`
+const PAIR = { front: PLAIN, back: PLAIN }
+
 const LONG_ORDERS: readonly OrdersSheetOrder[] = [
   order('ORDER:l1', { ...LONG, chips: LONG_CHIPS, lines: [line('ORDER:l1', 1, { product: null, kind: 'DESCRIBED', text: 'Una giacca impermeabile lunga per il meccanico' })] }),
   order('ORDER:l2', { ...LONG, number: 'SO-2026-0102', life: 'IN_PRODUCTION', daysLate: 112, where: { stage: 'SEWING', health: 'LATE', held: true }, chips: LONG_CHIPS.slice(1, 4) }),
   order('ORDER:l3', { ...LONG, number: 'SO-2026-0103', life: 'READY_TO_SHIP', chips: LONG_CHIPS.slice(3) }),
+  // An order the office is still writing, new to the reader: the dot, the whole number and both its buttons.
+  order('ORDER:l4', { ...LONG, number: 'SO-2026-0020', life: 'DRAFT', unread: true, pair: PAIR, promised: null, where: null, may: { open: true, confirm: true, deleteDraft: true, editLines: 'DRAFT' } }),
+  // Confirmed, and the office may still add a piece: "+" alone, beside the same picture and dot.
+  order('ORDER:l5', { ...LONG, number: 'SO-2026-0021', life: 'CONFIRMED', unread: true, pair: PAIR, may: { open: true, confirm: false, deleteDraft: false, editLines: 'AMEND' } }),
+  // The customer's own draft has no number yet: its word, and both buttons.
+  order('REQUEST:l6', { ...LONG, record: { kind: 'REQUEST', id: 'l6', version: 1 }, number: null, life: 'DRAFT', unread: true, pair: PAIR, promised: null, where: null, may: { open: true, confirm: true, deleteDraft: true, editLines: 'DRAFT' } }),
   ...SHEET_ORDERS,
 ]
 
@@ -61,6 +71,7 @@ export const designScreen = defineDesignScreen<SheetLab>({
   view: SheetCase,
   cases: [
     { id: 'office', label: 'The office’s sheet: every chip whole, before the pinned buttons', model: { kind: 'office', orders: LONG_ORDERS } },
+    { id: 'office-plus', label: 'No order with its number and two buttons: the order’s column is thinner', model: { kind: 'office', orders: LONG_ORDERS.filter((entry) => entry.key !== 'ORDER:l4') } },
     { id: 'portal', label: 'The customer’s sheet', model: { kind: 'portal', orders: LONG_ORDERS } },
   ],
 })

@@ -41,6 +41,8 @@ export const PACKAGE_REFUSALS = {
   PACKED_BY_OTHER: { en: 'Somebody else packs this box now.', it: 'Questa scatola la sta preparando qualcun altro.' },
   STOP_ONLY_PACKING: { en: 'You can take it back yourself: nothing is packed yet.', it: 'Potete ritirarlo voi stessi: non è ancora imballato nulla.' },
   LABEL_FILE: { en: 'Your label is a PDF or a picture of at most 10 MB.', it: "La vostra etichetta è un PDF o un'immagine di al massimo 10 MB." },
+  /** Asked while the person still stands there: on the paper it would be found out at the box. */
+  LABEL_UNREADABLE: { en: 'This label cannot be read. Save it again as a PDF or a picture, or ask the courier for a new one.', it: 'Questa etichetta non si può leggere. Va salvata di nuovo come PDF o immagine, oppure chiesta nuova al corriere.' },
   NO_SITE: { en: 'The app does not know where this piece is made.', it: 'L’app non sa dove è fatto questo pezzo.' },
 } as const satisfies Record<string, BothWords>
 export type PackageRefusal = keyof typeof PACKAGE_REFUSALS

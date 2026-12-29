@@ -277,7 +277,7 @@ async function checkRevision(db: Reader, plan: RevisionPlan, now: Date) {
   // stops the person passes with a reason ("Measure anyway" — product.mtm.switch; "Save anyway, checked" — sales.mtm.review); every
   // other problem refuses first, as before (400).
   const stops: CheckResult[] = []
-  if (template.status !== 'ACTIVE') stops.push({ code: 'TEMPLATE_ARCHIVED', words: `Measurement template ${template.code} is archived: restore it before measuring for it, or measure anyway.`, overridable: true })
+  if (template.status !== 'ACTIVE') stops.push({ code: 'TEMPLATE_ARCHIVED', words: `Measurement template ${template.code} is archived: restore it before measuring for it, or measure anyway.`, said: { en: `The list of measures ${template.code} was put away: bring it back first, or measure anyway.`, it: `L’elenco delle misure ${template.code} è stato archiviato: riportalo indietro prima, o misura comunque.` }, overridable: true })
   const values = measuredValuesOf(plan.body.measurements, measuredPointsOf(template), plan.body.confirmedOutside ?? [])
   const problems: Issue[] = [...values.problems]
   const takenAt = new Date(plan.body.takenAt)
@@ -297,8 +297,8 @@ async function checkRevision(db: Reader, plan: RevisionPlan, now: Date) {
     if (!contact) problems.push({ path: 'body/contactId', message: 'Not an active contact of this customer.' })
   }
   // B-W2b-248: the template's made-to-measure rules, only while they are on (a broken BLOCK rule refuses the revision at its point).
-  const checks = await linkRuleChecks(db, plan.garmentType, values.measurements as Measures, 'en')
-  if (checks.blocks.length > 0) stops.push({ code: 'MEASURE_RULE_BROKEN', words: checks.blocks.map((issue) => issue.message).join(' '), overridable: true })
+  const checks = await linkRuleChecks(db, plan.garmentType, values.measurements as Measures, 'en', true)
+  if (checks.blocks.length > 0) stops.push({ code: 'MEASURE_RULE_BROKEN', words: checks.blocks.map((issue) => issue.message).join(' '), said: { en: checks.blocks.map((issue) => issue.message).join(' '), it: checks.blocks.map((issue) => issue.words?.it ?? issue.message).join(' ') }, overridable: true })
   if (problems.length > 0) throw invalid(problems)
   const { refused } = overrideOutcome(stops, plan.body.override)
   if (refused.length > 0) throw new OverrideNeededError(refused)

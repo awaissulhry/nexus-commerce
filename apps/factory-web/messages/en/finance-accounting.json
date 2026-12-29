@@ -513,6 +513,16 @@
     "chooseMonth": "Choose a month",
     "readFailed": "Couldn't read the locks",
     "level": "How to lock",
+    "pricedAfter": {
+      "more_one": "{count} delivery got its price after the lock: the stock value at the end of the month is {amount} higher than on that day.",
+      "more_other": "{count} deliveries got their price after the lock: the stock value at the end of the month is {amount} higher than on that day.",
+      "less_one": "{count} delivery got its price after the lock: the stock value at the end of the month is {amount} lower than on that day.",
+      "less_other": "{count} deliveries got their price after the lock: the stock value at the end of the month is {amount} lower than on that day.",
+      "other": {
+        "more": "Goods got their value after the lock: the stock value at the end of the month is {amount} higher than on that day.",
+        "less": "Goods got their value after the lock: the stock value at the end of the month is {amount} lower than on that day."
+      }
+    },
     "now": {
       "open": "{month} is open: nothing locks it.",
       "soft": "{month} is soft-locked by {by} since {at}.",
@@ -575,7 +585,9 @@
     "taxOfficePapers_one": "{count} paper from the tax office is not recorded.",
     "taxOfficePapers_other": "{count} papers from the tax office are not recorded.",
     "bankLines_one": "{count} line of the bank has no place yet.",
-    "bankLines_other": "{count} lines of the bank have no place yet."
+    "bankLines_other": "{count} lines of the bank have no place yet.",
+    "goodsWithoutPrice_one": "{count} delivery came in and has no price yet.",
+    "goodsWithoutPrice_other": "{count} deliveries came in and have no price yet."
   },
   "lift": {
     "title": "Lift the lock",
