@@ -33,6 +33,7 @@ import { requestLocale } from '../lib/i18n/server'
 import { PdfProvider } from '../lib/pdf/PdfProvider'
 import { SmallTables } from '../lib/small-tables/SmallTables'
 import { RefusalInSight } from '../lib/refusal-in-sight/RefusalInSight'
+import { HintFollows } from '../lib/hint-follows/HintFollows'
 import { WholeText } from '../lib/whole-text/WholeText'
 import { GoingLine } from '../lib/going/GoingLine'
 import { SecondTap } from '../lib/second-tap/SecondTap'
@@ -78,6 +79,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </I18nProvider>
         {/* A text that ends in dots is read whole when the mouse rests on it, on every page. */}
         <WholeText />
+        {/* A hint that is open stays at its button when the page moves under it. */}
+        <HintFollows />
         <RefusalInSight />
         {/* A small table shows its words whole: beside each other when they fit its box, else as cards. */}
         <SmallTables />

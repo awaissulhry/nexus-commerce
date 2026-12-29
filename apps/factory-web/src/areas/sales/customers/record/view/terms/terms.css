@@ -16,10 +16,9 @@
  */
 
 /* ct-fx3 G-W02 (walk W-02; 18-lead-settles Z26; People's F-CA-fx5): a door to a section or a row lands UNDER the record's sticky band,
-   never behind it. The record frame measures its band (RecordFrame: --fw-rcf-top = the band + 16 px, the same line the docked thread
-   starts on); before it has measured, the band's own size in tokens (48 + 16). The kit's 4 px margin (production.css) stays as it is:
+   never behind it: the page that scrolls keeps the room for its head (lib/head-room); here is only the air under it. The kit's 4 px margin (production.css) stays as it is:
    ours wins on our ids; the rows land on the same line. */
-.fw-ctr { --fw-ctr-land: var(--fw-rcf-top, calc(var(--nds-space-48) + var(--nds-space-16))); }
+.fw-ctr { --fw-ctr-land: var(--nds-space-8); }
 .fw-ctr > #answer,
 .fw-ctr > #party-hold,
 .fw-ctr > #party-commercial,

@@ -853,3 +853,10 @@ button.nds-listbox-btn > span {
 .nds-dp-grid > .nds-dp-wd + .nds-dp-day:not(.empty) {
   grid-column: 7;
 }
+
+/* A hint is drawn on the page itself, so one that was open stood over a window that opened after it. What lies under the top window is inert; a drawer
+   makes nothing inert, so there it is the hint that was there before the drawer. */
+:is(.nds-tooltip--portal, .h10-tip)[inert],
+:is(.nds-tooltip--portal, .h10-tip):has(~ .nds-drawer-bd, ~ * .nds-drawer-bd) {
+  display: none;
+}

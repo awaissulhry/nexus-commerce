@@ -13,10 +13,10 @@
  *   (6) the Refuse window         its inside (the DS Modal draws the frame)
  */
 
-/* F-CA-fx5 (walk W-03; 18-lead-settles Z26): a door to a section or a row lands UNDER the record's sticky band, never behind it. The
-   record frame measures its band (RecordFrame: --fw-rcf-top = the band + 16 px, the same line the docked thread starts on); before it
-   has measured, the band's own size in tokens (48 + 16). The kit's 4 px margin (production.css) stays as it is: ours wins on our ids. */
-.fw-ca { --fw-ca-land: var(--fw-rcf-top, calc(var(--nds-space-48) + var(--nds-space-16))); }
+/* F-CA-fx5 (walk W-03; 18-lead-settles Z26): a door to a section or a row lands UNDER the record's sticky band, never behind it: the page
+   that scrolls keeps the room for its head (lib/head-room); here is only the air under it. The kit's 4 px margin (production.css) stays as it is:
+   ours wins on our ids. */
+.fw-ca { --fw-ca-land: var(--nds-space-8); }
 .fw-ca > :is(#answer, #people, #addresses, #riders, #personal-data) { scroll-margin-top: var(--fw-ca-land); }
 /* owr-s2-18: the anchors the tab wraps — the facts line and the People table in the section's "More" (owr-s2-10, owr-s2-18), Addresses and
    Riders in their pair (owb-of-lm8) — land on the same line. The More carries our own class (`fw-ca-more`); the pair is reached as a div. */
