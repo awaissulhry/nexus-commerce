@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, CircleAlert, RotateCcw, UserCheck, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
@@ -11,7 +11,7 @@ import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import { DockChip } from '../dock/BasketDock'
 import { basketNameOf } from '../model'
 import { useFloorWindowLabels } from '../parts'
-import { allGood, balanced, countsOf, notAllGoodHeld, type CountDraft } from './model'
+import { allGood, nowHolds, balanced, countsOf, notAllGoodHeld, type CountDraft } from './model'
 import { joinTold, type Told } from './tell'
 import { useCountReasons } from './use-reasons'
 import { CountsBody, type ReasonAsk } from './view/CountsBody'
@@ -48,9 +48,13 @@ export function NotAllGood({ open, code, size, toMeasure, cameBack, garments, ne
   const labels = useFloorWindowLabels()
   const reasons = useCountReasons(open)
   const [draft, setDraft] = useState<CountDraft>(() => allGood(garments))
+  const holds = useRef(garments)
+  holds.current = garments
   useEffect(() => {
-    if (open) setDraft(allGood(garments))
-  }, [open, garments])
+    if (open) setDraft(allGood(holds.current))
+  }, [open])
+  // The number changes while somebody counts (another place told its own): three bad never become all good by themselves.
+  useEffect(() => setDraft((now) => nowHolds(now, garments)), [garments])
 
   const held = busy ? t('sending') : ((key) => (key ? t(`held.${key}`) : null))(notAllGoodHeld(draft))
   const asks: ReasonAsk[] = [
