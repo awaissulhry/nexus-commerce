@@ -14,6 +14,7 @@ import { freshGuard } from '../auth/portal/testing/portal'
 import { attachmentDisposition } from '../files/rules'
 import { dispositionShown } from '../files/shown-names'
 import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness } from '../auth/sessions/testing/harness'
+import { readableText } from '../../testing/readable'
 import { listFollowers } from './followers'
 import { typedEverywhere } from './chat/testing/typed-everywhere'
 import { adminOf, everywhere, fileOf, groupOf, idOf, officeAs, onOrder, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from './chat/testing/s3-world'
@@ -694,7 +695,7 @@ describe('SWEEP: no way to a person of the customer in any answer', { timeout: 3
     const before = await rows(designer)
     expect(before.rows).toEqual([['CUSTOMER_SAID_YES', 'PROOF', null], ['CUSTOMER_ASKED', 'PROOF', null]])
     expect(before.said).toContain('WALLASKED')
-    for (const word of ['WALLANSWER', 'WALLPRICE', 'WALLDATE', '4321']) expect(before.said, word).not.toContain(word)
+    for (const word of ['WALLANSWER', 'WALLPRICE', 'WALLDATE', '4321']) expect(readableText(before.said), word).not.toContain(word)
     // The office passes the change on: now its question, the answer and its words are there, without the way to a person.
     await planted(h, [{ sql: `INSERT INTO "DesignerPass" (id, "tenantId", "partyId", "userId", "recordType", "recordId", kind, state, "approvalRequestId", "createdById") VALUES ($1, $2, $3, $4, 'SalesOrder', $5, 'SHOWN', 'SENT', $6, $7)`, values: [newId(), world.tenantId, asked.partyId, designerId, R.order, asked.id, salesId] }])
     const after = await rows(designer)
