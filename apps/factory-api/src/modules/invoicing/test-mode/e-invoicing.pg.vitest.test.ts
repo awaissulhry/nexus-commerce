@@ -1,3 +1,4 @@
+import { newsOfIssued } from '../presses/customer-hears'
 import { periodOfMonth } from '@nexus/factory-domain/accounting/periods'
 import { readPeriodFacts } from '../../accounting/facts'
 import { companyFor } from '../../accounting/store'
@@ -551,6 +552,11 @@ describe('a bill from abroad without its Italian document is said where people l
     await stepped()
     const issued = (await as('POST', `/invoicing/invoices/${made.invoice.id}/issue`, {})).invoice
     expect((await need(S.bill.id)).need).toMatchObject({ stands: 'NOT_SENT' })
+    // Its party is the supplier, with an address for invoices: no mail, no link and no news of it ever reach them.
+    await admin(`INSERT INTO "PartyContact" (id, "tenantId", "partyId", name, email, roles) SELECT gen_random_uuid(), "tenantId", id, 'Uwe Prova', 'uwe@lieferant.example', '{INVOICES}' FROM "Party" WHERE id = $1`, [ids.supplierDe])
+    expect(await as('GET', `/invoicing/invoices/${issued.id}/mail`)).toMatchObject({ contacts: [], problem: 'OUR_OWN' })
+    for (const way of ['mail', 'paper-link']) expect(JSON.stringify(await as('POST', `/invoicing/invoices/${issued.id}/${way}`, {}, 409))).toContain('OUR_OWN')
+    expect(await system().withClient((db) => newsOfIssued(db, issued.id))).toBeNull()
     await sendIt(issued.id)
     expect((await need(S.bill.id)).need).toBeNull()
     const reader = callerFor(h.database, { audience: 'office', tenantId: tenant.id, actorId: newId(), requestId: newId(), grants: [grant(['accounting.view' as Permission])] })

@@ -12,7 +12,7 @@ import { officeContextOf, readLines } from '../store'
 import { saysNoAccount } from '../facts'
 import { depositsUnsentOf, goesThere, taxOfficeOf } from '../tax-office'
 import { draftOfGoods, goodsPlan, type GoodsInput } from './ask'
-import { invoiceContacts, mailHindrance, depositMoneyOf } from './mail'
+import { paperContacts, mailHindrance, depositMoneyOf } from './mail'
 
 /**
  * POST /invoicing/presses/check (invoices.manage): the invoice these goods would make, looked at before the press: its sums, its number, the
@@ -39,7 +39,7 @@ export async function checkInvoice(caller: CommandCaller, goods: GoodsInput) {
     const first = await tx.invoice.findMany({ where: { id: { in: lines.flatMap((line) => (line.depositInvoiceId ? [line.depositInvoiceId] : [])) }, issuedAt: tools.now }, select: { number: true, grossTotal: true }, orderBy: { number: 'asc' } })
     const orderIds = [...new Set([...(invoice.salesOrderId ? [invoice.salesOrderId] : []), ...(await tx.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { orderId: true } })).map((line) => line.orderId)])]
     const orders = await tx.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true }, orderBy: { number: 'asc' } })
-    const contacts = await invoiceContacts(tx, { companyId: invoice.companyId, partyId: invoice.buyerPartyId })
+    const contacts = await paperContacts(tx, invoice)
     const money = await depositMoneyOf(tx, invoice)
     const taxOffice = await taxOfficeOf(tx, invoice.companyId)
     const deposits = goesThere(taxOffice) ? await depositsUnsentOf(tx, invoice.id) : []
