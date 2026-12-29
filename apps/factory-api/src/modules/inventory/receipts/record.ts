@@ -24,7 +24,6 @@ import {
 import {
   differenceWords,
   dyeBatchNote,
-  expectedBaseOf,
   hideAreaUnit,
   hideCountNote,
   hideLineUnit,
@@ -69,7 +68,7 @@ import { lotNumber, receiptNumber } from './numbers'
 // B-W2b-182: a receipt prefilled from a ship notice names it; posted, the notice is RECEIVED in the same command.
 import { markNoticeReceived, noticeForReceipt } from '../receiving/from-ship-notice'
 import { receiptDetail } from './read'
-import { readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, type ItemRow, type OrderLineRow } from './store'
+import { readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, type ItemRow, type OrderLineCame, type OrderLineRow, expectedOf } from './store'
 // B-W2b-289 (SCM-179): the site's default receiving place when none is named.
 import { defaultPlaceFor } from '../locations-depth/defaults'
 // B-W2b-377 (SCM-061): a line beyond a tolerance that "needs a yes" holds the receipt OPEN until its RECEIPT_OVER_TOLERANCE yes.
@@ -181,7 +180,7 @@ interface PlannedLine {
   readonly index: number
   readonly seq: number
   readonly body: LineBody
-  readonly orderLine: OrderLineRow
+  readonly orderLine: OrderLineCame
   readonly item: ItemRow
   readonly label: string
   readonly uom: Uom
@@ -348,9 +347,10 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   // B-W2b-296 (SCM-061): each line's tolerance over and under (its own, else the delivery tolerance, else none).
   const tolerances = await receiptTolerancesOf(tx, order, orderLines)
   for (const line of planned) {
-    const expected = expectedBaseOf({ quantity: line.orderLine.quantity.toString(), baseQuantity: line.orderLine.baseQuantity.toString(), confirmedQuantity: line.orderLine.confirmedQuantity?.toString() ?? null })
+    const cameBefore = received.get(line.orderLine.id) ?? ZERO
+    const expected = expectedOf(line.orderLine, cameBefore, { area: line.baseQuantity, hides: line.lots.reduce((sum, lot) => sum + lot.hides.length, 0) })
     const tolerance = tolerances.get(line.orderLine.id)
-    const difference = lineDifference({ expected, receivedBefore: received.get(line.orderLine.id) ?? ZERO, receiving: line.baseQuantity, ...differenceTolerance(tolerance, line.orderLine.areaTolerancePct) })
+    const difference = lineDifference({ expected, receivedBefore: cameBefore, receiving: line.baseQuantity, ...differenceTolerance(tolerance, line.orderLine.areaTolerancePct) })
     const words = differenceWords(line.label, difference, line.item.baseUom)
     const beyond = difference.kind === 'OVER' && tolerance ? beyondToleranceRefusal(words, tolerance, upToWords(difference.upTo, line.item.baseUom)) : null
     // B-W2b-377: beyond a tolerance that needs a yes, the office's receipt waits for it (with the receiver's reason); a receipt
@@ -635,7 +635,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   const to = orderStatusAfter(
     { status: order.status, confirmed: order.confirmed },
     after.lines.map((line) => ({
-      expected: expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null }),
+      expected: expectedOf(line, after.received.get(line.id) ?? ZERO),
       received: after.received.get(line.id) ?? ZERO,
       ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct),
       // B-W2a-52: a cancelled or closed-short line takes no more goods: it counts as complete.
@@ -764,7 +764,7 @@ async function locationFor(tools: CommandTools, siteId: string, locationId: stri
  */
 function planLines(
   body: ReceiptBody,
-  orderLines: readonly OrderLineRow[],
+  orderLines: readonly OrderLineCame[],
   items: Map<string, ItemRow>,
   colours: Map<string, { itemId: string; code: string }>,
   sourceUnits: ReadonlyMap<string, Uom>,
@@ -933,7 +933,7 @@ function planReceived(
   line: LineBody,
   at: string,
   index: number,
-  orderLine: OrderLineRow,
+  orderLine: OrderLineCame,
   item: ItemRow,
   label: string,
   sourceUnit: Uom | null,

@@ -3,14 +3,14 @@
 import { Check, ListPlus, MapPin, PackageCheck, Plus, X } from 'lucide-react'
 import { Banner, Disclosure, Field } from '@nexus/ui/components'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
-import { Button, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import type { DeliveryTell } from '@nexus/factory-domain/inventory/deliveries/came'
 import { Textarea, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { quantity } from '../../../../_shared/buying/model'
 import type { DeliveryFacts, DueLine } from '../api'
-import { cameHeld, hidesCame, nameOf, newHide, stateOf, supplierReads, troubleOf, type CameDraft, type CameLineDraft, type HideDraft, type LeatherWay, type Phrase } from '../model'
+import { cameHeld, hidesCame, nameOf, newHide, oddHideOf, stateOf, supplierReads, troubleOf, type CameDraft, type CameLineDraft, type HideDraft, type LeatherWay, type Phrase } from '../model'
 import { KindTile } from '../../view/KindTile'
 import { useStockWords } from '../../words'
 import { cannotGo } from '../photos'
@@ -161,7 +161,7 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                   )}
                 </td>
                 <td className="fw-bn-end">
-                  {state.missing ? <Tag tone="warning">{t('came.missing', { quantity: quantity(state.missing, locale), uom: wordFor(quantity(state.missing, locale), t(`uom.${line.uom}`)) })}</Tag> : null}
+                  {state.missing ? <Tag tone="warning">{t('came.missing', { quantity: quantity(state.missing, locale), uom: wordFor(quantity(state.missing, locale), t(`uom.${state.missingUom}`)) })}</Tag> : null}
                   {leather ? null : own.notGood ? (
                     <Button size="sm" onClick={() => actions.onNotGood(own.id, null)}>
                       {t('came.badCount', { quantity: state.bad ? quantity(state.bad, locale) : '?' })}
@@ -224,7 +224,9 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
   const { selectableCard } = useDsWords()
   const t = useStockWords()
   const doubt = useDoubt()
+  const locale = useLocale()
   const uom = t(`uom.${line.uom}`)
+  const odd = oddHideOf(line, own)
   const set = (key: string, next: Partial<HideDraft>) => actions.onLine(own.id, { hides: own.hides.map((hide) => (hide.key === key ? { ...hide, ...next } : hide)) })
   return (
     <div className="fw-bn-stack fw-sn-leather">
@@ -244,6 +246,12 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
           <Field label={t('leather.sumHides')} hint={t('leather.sumHint')}>
             <Input inputMode="numeric" value={own.sum.hides} onChange={(event) => actions.onLine(own.id, { sum: { ...own.sum, hides: event.target.value } })} />
           </Field>
+        </div>
+      ) : null}
+      {odd ? (
+        <div className="fw-bn-stack" role="status">
+          <span className="fw-bn-warn">{t('leather.odd', { area: quantity(odd.each, locale), uom })}</span>
+          <Checkbox label={t('leather.oddYes')} checked={own.sure === odd.of} onChange={(event) => actions.onLine(own.id, { sure: event.target.checked ? odd.of : null })} />
         </div>
       ) : null}
       {own.way === 'LIST' ? (

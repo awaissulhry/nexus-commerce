@@ -75,9 +75,23 @@ export function receivingProblem(status: PurchaseOrderStatus, revision = 1): str
   }
 }
 
-/** What an order line expects, in the base unit: the supplier's confirmed quantity (at the line's ratio, rounded down) when it gave one, else the ordered quantity. */
-export function expectedBaseOf(line: { readonly quantity: DecimalInput; readonly baseQuantity: DecimalInput; readonly confirmedQuantity: DecimalInput | null }): Decimal {
+/** What came of a line that counts hides: how many, and what they measure in the base unit. */
+export interface HidesCame {
+  readonly area: DecimalInput
+  readonly hides: number
+}
+
+/**
+ * What an order line expects, in the base unit: the supplier's confirmed quantity (at the line's ratio, rounded down) when it gave one, else the
+ * ordered quantity. A line that counts hides (`came`: what came of it) expects so many hides, and no hide measures what was thought: what is here
+ * counts with its own area, what is still to come with the usual one. So it is complete with its last hide, and beyond only with one hide more.
+ */
+export function expectedBaseOf(line: { readonly quantity: DecimalInput; readonly baseQuantity: DecimalInput; readonly confirmedQuantity: DecimalInput | null }, came: HidesCame | null = null): Decimal {
   const base = new Dec(line.baseQuantity)
+  if (came !== null && came.hides > 0 && !new Dec(line.quantity).isZero()) {
+    const toCome = new Dec(line.confirmedQuantity ?? line.quantity).minus(came.hides)
+    return Dec.max(ZERO, new Dec(came.area).plus(toCome.times(base).dividedBy(line.quantity))).toDecimalPlaces(QUANTITY_SCALE, Dec.ROUND_DOWN)
+  }
   if (line.confirmedQuantity === null) return base
   const quantity = new Dec(line.quantity)
   if (quantity.isZero()) return base

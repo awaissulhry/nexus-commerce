@@ -6,7 +6,6 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import {
-  expectedBaseOf,
   lineDifference,
   lotStateWords,
   reversalBlockers,
@@ -50,6 +49,7 @@ import {
 } from './store'
 import { groupToday, type GroupToday } from '../../../core/today'
 import { serverClock } from '../../../core/time'
+import { expectedOf } from './store'
 
 /**
  * The goods receipts' reads (B-W1-32; A2 SCR-063 Receipts, SCR-061 Lots, SCR-062 Hides): the list, the record (its lines
@@ -243,8 +243,9 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
     const colour = line.itemColourId ? colours.get(line.itemColourId) : undefined
     const orderLine = line.purchaseOrderLineId ? orderLines?.lines.find((entry) => entry.id === line.purchaseOrderLineId) : undefined
     const received = orderLine ? (orderLines!.received.get(orderLine.id) ?? ZERO) : ZERO
-    const expected = orderLine ? expectedBaseOf({ quantity: orderLine.quantity.toString(), baseQuantity: orderLine.baseQuantity.toString(), confirmedQuantity: orderLine.confirmedQuantity?.toString() ?? null }) : ZERO
     const others = receipt.status === 'POSTED' ? received.minus(dec(line.baseQuantity)) : received
+    // A receipt that is not posted counts as if it were: what it brings is what the line shows.
+    const expected = orderLine ? expectedOf(orderLine, received, receipt.status === 'POSTED' ? undefined : { area: line.baseQuantity, hides: line.hideCount ?? 0 }) : ZERO
     const lineLots = lots.filter((lot) => lot.receiptLineId === line.id)
     const lineMoves = moves.filter((move) => move.receiptLineId === line.id)
     return {
@@ -592,8 +593,8 @@ async function expectedOfOrders(caller: CommandCaller, query: ExpectedQuery) {
       for (const line of lines) {
         // B-W2a-31: a cancelled or closed-short line is no longer expected; N33: nor one the search and the bar leave out.
         if (!wanted.has(line.id)) continue
-        const expected = expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })
         const got = received.get(line.id) ?? ZERO
+        const expected = expectedOf(line, got)
         if (lineDifference({ expected, receivedBefore: got, receiving: '0', ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct) }).complete && got.greaterThan(0)) continue
         if (expected.isZero()) continue
         const item = items.get(line.itemId)!

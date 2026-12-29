@@ -75,6 +75,19 @@ describe('the order a receipt is against', () => {
     expect(expectedBaseOf({ quantity: '24', baseQuantity: '24', confirmedQuantity: '0' }).toFixed(4)).toBe('0.0000')
   })
 
+  it('counts hides where the order does: complete with the last one whatever they measure, beyond only with one more', () => {
+    const order = { quantity: '20', baseQuantity: '1000', confirmedQuantity: null }
+    const after = (area: string, hides: number, line = order) => lineDifference({ expected: expectedBaseOf(line, { area, hides }), receivedBefore: '0', receiving: area })
+    expect(after('930', 20)).toMatchObject({ kind: 'EXACT', open: '0.0000', complete: true })
+    expect(after('1180', 20)).toMatchObject({ kind: 'EXACT', complete: true })
+    expect(after('931', 19)).toMatchObject({ kind: 'SHORT', open: '50.0000', complete: false })
+    expect(after('1000', 21)).toMatchObject({ kind: 'OVER', difference: '50.0000' })
+    expect(after('880', 18, { ...order, confirmedQuantity: '18' } as never)).toMatchObject({ kind: 'EXACT' })
+    // Nothing came, or nobody counted them: the area alone.
+    expect(expectedBaseOf(order, { area: '0', hides: 0 }).toFixed(4)).toBe('1000.0000')
+    expect(expectedBaseOf(order).toFixed(4)).toBe('1000.0000')
+  })
+
   it('compares what came with what is expected, within the line\'s tolerance either way', () => {
     // 1000 ft² ± 5%: received from 950 to 1050 ft² counts as the whole line.
     const line = (receiving: string, before = '0', tolerancePct: string | null = '5') => lineDifference({ expected: '1000', receivedBefore: before, receiving, tolerancePct })

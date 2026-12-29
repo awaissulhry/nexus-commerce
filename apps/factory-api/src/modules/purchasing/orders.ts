@@ -10,7 +10,7 @@ import { cancellationMail, purchaseOrderDocumentNumber } from '@nexus/factory-do
 import { draftProblem, isPurchaseParty, ordersContactOf, supplierLanguageOf, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { cancelOrderProblem, supplierHolds } from '@nexus/factory-domain/purchasing/orders/changes'
 import { daysLate, deliveryStateOf, DELIVERY_STATES, EXPECTING_STATUSES, expectedDateOf, type DeliveryState } from '@nexus/factory-domain/purchasing/orders/delivery'
-import { expectedBaseOf, lineDifference } from '@nexus/factory-domain/inventory/receipts/rules'
+import { lineDifference } from '@nexus/factory-domain/inventory/receipts/rules'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { PURCHASING_MANAGE, PURCHASING_SEND, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
@@ -66,6 +66,7 @@ import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
 import { companyDay, companyZone } from '../../core/zones'
 import { dayToSay, groupToday, onItsDay, onTheirDay, type GroupToday } from '../../core/today'
+import { cameHidesOf, expectedOf } from '../inventory/receipts/store'
 
 /**
  * Purchase orders (B-W1-30; SCM-050, SCM-053; A2 SCR-058 "Purchase orders", SCR-059 the record): the list, the record, a
@@ -357,9 +358,10 @@ export async function expectedLinesOf(client: Prisma.TransactionClient, filters:
   const tolerances = await lineTolerancesOf(client, page.map((row) => ({ id: row.id, itemId: row.itemId, areaTolerancePct: row.areaTolerancePct, order: row.purchaseOrder })))
   const sums = page.length === 0 ? [] : await client.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: page.map((row) => row.id) }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
   const received = new Map(sums.map((row) => [row.purchaseOrderLineId!, new Decimal(row._sum.baseQuantity?.toString() ?? '0')]))
+  const hides = await cameHidesOf(client, page)
   const lines = page.flatMap((row): ExpectedLine[] => {
-    const expected = expectedBaseOf({ quantity: row.quantity.toString(), baseQuantity: row.baseQuantity.toString(), confirmedQuantity: row.confirmedQuantity?.toString() ?? null })
     const came = received.get(row.id) ?? new Decimal(0)
+    const expected = expectedOf({ ...row, cameHides: hides.get(row.id) ?? null }, came)
     if (lineDifference({ expected, receivedBefore: came, receiving: '0', ...differenceTolerance(tolerances.get(row.id), row.areaTolerancePct) }).complete) return []
     // A line the supplier confirmed at 0 (it cannot deliver it) is expected never: it is no delivery.
     if (row.confirmedQuantity !== null && row.confirmedQuantity.isZero()) return []
