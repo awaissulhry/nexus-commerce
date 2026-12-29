@@ -3,7 +3,7 @@
  * quarter of an hour reads no ad numbers; the full one does, and then the goal would like another bid. All values are made up.
  */
 import { describe, expect, it, vi } from 'vitest'
-import { decide, ownBefore, type Decision, type TargetFacts } from './decide.js'
+import { decide, ownBefore, ownOfStep, type Decision, type TargetFacts } from './decide.js'
 import type { Lane } from './recipe.js'
 
 vi.mock('../../../db.js', () => ({ default: {} }))
@@ -79,6 +79,13 @@ describe('a bid that went up and did not arrive', () => {
     expect(bidSetBy({ ...lost, layer: 'restore', currentCents: 3, decidedCents: OWN, restoreBefore: HOUR, ownBefore: OWN })).toBe(OWN)
     expect(bidSetBy({ ...lost, layer: 'restore', currentCents: 3, decidedCents: 52, restoreBefore: OWN, ownBefore: OWN })).toBe(OWN)
     expect(bidSetBy({ ...lost, layer: 'restore', currentCents: 3, decidedCents: 52, restoreBefore: OWN })).toBe(OWN) // a row of the release before
+  })
+  it('🔴 a write up that went only a step of its way: the step is nobody\'s own bid', () => {
+    const step = (over: object) => ownOfStep({ layer: 'goal', wish: 52, went: 30, before: OWN, ...over })
+    expect([step({}), step({ wish: 36 }), step({ layer: 'limit', wish: 36 })]).toEqual([OWN, 36, 36]) // never above the bid from before; a lower wish is its own by now
+    expect([step({ went: null }), step({ before: null }), step({ wish: 30 }), step({ layer: 'stock' }), step({ layer: 'restore' })]).toEqual([null, null, null, null, null])
+    const row = { action: 'write', mode: 'LIVE', sent: 'queued', layer: 'goal', currentCents: HOUR, decidedCents: 52 }
+    expect([bidSetBy({ ...row, went: 30, ownBefore: OWN }), bidSetBy({ ...row, went: 30 }), bidSetBy({ ...row, ownBefore: OWN })]).toEqual([OWN, 30, 52])
   })
   it('🔴 only the bid that stood may go now (the dial asks first): the higher one of its own waits, and is not forgotten', () => {
     const f = facts(2, { restore: { layer: 'stock', heldCents: 2, beforeCents: OWN, foundCents: HOUR } }), d = decide(f)

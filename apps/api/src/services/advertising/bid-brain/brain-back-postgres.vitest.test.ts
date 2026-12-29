@@ -124,6 +124,8 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop of the Brain leaves no bid low
   })
 
   const lowNow = () => Promise.all(ids.map(async (id) => (await row(id)).bid)), HOME = ids.map((id) => OWN[id])
+  /** The mark of a stop of the budget. */
+  const budget = (on: boolean) => rows(`UPDATE "Campaign" SET "bidsSuppressedAt" = ${on ? 'now()' : 'NULL'}, "bidsSuppressedBy" = ${on ? "'automation:budget-manager-cron'" : 'NULL'}, "bidsSuppressedFloorCents" = ${on ? 2 : 'NULL'} WHERE id = 'c-it'`)
   /** The newest line in the changes of this keyword: who, which bid, and why. */
   const lastLine = async (id: string) => (await rows<{ by: string; to: string; why: string }>('SELECT "changedBy" "by", "newValue" "to", reason why FROM "CampaignBidHistory" WHERE "entityId" = $1 ORDER BY "changedAt" DESC LIMIT 1', [id]))[0]
   /** Some hours, as the server lives them: the Brain and the watch look, and the queue is sent. */
@@ -184,6 +186,33 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop of the Brain leaves no bid low
   it('🔴 nobody stops it: sold out is over and the stock is still small: up in its steps, and at once to the bid from before when there is enough', async () => {
     await soldOut(); stock.out.clear(); stock.small = true; await brain(); await send(); expect(await lowNow()).toEqual([5, 5]); await brain(); await send(); expect(await lowNow()).toEqual([6, 6])
     stock.small = false; await brain(); await send(); await home()
+  })
+
+  describe('it climbs back in steps, because the stock is still small: a step is never its own bid', () => {
+    /** A low hour had the bids at 3; now the stock is small, and the running Brain wants 32 and 21, but goes in steps. */
+    const climbs = async (steps = 1) => { await night(); stock.small = true; for (let i = 0; i < steps; i++) { await brain(NOON); await send() } expect((await lowNow())[0]).toBe([5, 6, 8][steps - 1]) }
+    const note = async () => (await rows<{ wish: number; went: number | null }>('SELECT "decidedCents" wish, (evidence -> \'sent\' ->> \'cents\')::int went FROM "BidBrainDecision" WHERE "targetId" = \'t-it\' ORDER BY "createdAt" DESC LIMIT 1'))[0]
+    it('🔴 its row says what was really sent, and its wish beside it', async () => { await climbs(); expect(await note()).toEqual({ wish: 32, went: 5 }); stock.small = false; await brain(NOON); expect(await note()).toEqual({ wish: 45, went: null }) })
+    it.each([1, 2, 3].flatMap((n) => [
+      [n, 'a night', async () => { await brain(NIGHT); await send() }],
+      [n, 'sold out', async () => { stock.out.add('g-c-it'); await brain(NOON); await send(); stock.out.clear() }],
+      [n, 'a stop of the budget', async () => { await budget(true); await brain(NOON); await send(); await budget(false) }],
+    ] as const))('🔴 %i steps up, a person stops it, and then comes %s: when all is over, the bids from before come back', async (n, _what, then) => {
+      const at = { productId: 'p-one', market: 'IT' }; await climbs(n); await kill(at)
+      try { await then(); stock.small = false; await fullLook(NOON); await send(); await home() } finally { await killEnds(at) }
+    })
+    it('🔴 the rows of the release before say only the wish: the write itself says what was sent', async () => {
+      await climbs(2); await rows('UPDATE "BidBrainDecision" SET evidence = evidence::jsonb #- \'{sent,cents}\' WHERE "workspaceId" = $1', [W])
+      await kill(); await brain(NIGHT); await send(); stock.small = false; await fullLook(NOON); await send(); await home()
+    })
+    it('the climb goes on in its steps, up to what the small stock allows, and a low bid in between forgets nothing', async () => {
+      await climbs(3); await brain(NIGHT); await send(); expect(await lowNow()).toEqual([3, 3]); for (let i = 0; i < 11; i++) { await brain(NOON); await send() } expect(await lowNow()).toEqual([32, 21])
+      stock.small = false; await brain(NOON); await send(); await home()
+    })
+    it('🔴 nobody stops it: an hour is over, and the first look is a full one that goes up in a step: the step is not their own bid', async () => {
+      await brain(EVENING); await send(); expect(await lowNow()).toEqual([24, 24]); await fullLook(NOON); await send(); expect((await lowNow())[0]).toBe(30)
+      await brain(NOON); await send(); expect(atAmazon()).toEqual(OWN)
+    })
   })
 
   describe('a bid that did not arrive, and a later look had counted on it', () => {

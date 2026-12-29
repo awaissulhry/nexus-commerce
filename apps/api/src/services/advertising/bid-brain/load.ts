@@ -36,7 +36,7 @@ import { strategyMarket } from '../ads-strategy/bids.js'
 import { openStrategy } from '../ads-strategy/effective.js'
 import { MAX_WINDOW_DAYS, type Evidence } from './estimator.js'
 import { stockFactOf, type DirectiveRow, type AdGroupRow, type CampaignRow, type MarketRows, type PlaybookFact, type RunRows, type StockFact, type StrategyRead, type TargetRow } from './facts.js'
-import { giveBackKey, LOWERING_LAYERS, UNLOWERED_LAYERS, type DecisionLayer, type GiveBack } from './decide.js'
+import { giveBackKey, LOWERING_LAYERS, ownOfStep, UNLOWERED_LAYERS, type DecisionLayer, type GiveBack } from './decide.js'
 import { BRAIN_ACTOR } from './live.js'
 import { ENGINE_FLOOR_CENTS } from './recipe.js'
 import { readStockAdGroups } from '../ads-stock-risk.service.js'
@@ -437,9 +437,9 @@ export async function loadLowered(previous: ReadonlyMap<string, PreviousDecision
   const upTo = (a: 'd' | 'k') => (older.length ? Prisma.sql`AND NOT EXISTS (SELECT 1 FROM unnest(${older.map((o) => o.id)}::text[], ${older.map((o) => o.at)}::text[]::timestamp[]) AS p(id, at) WHERE p.id = ${Prisma.raw(a)}."targetId" AND ${Prisma.raw(a)}."createdAt" > p.at)` : Prisma.empty)
   // Review fix 10-10 (3) — a LIVE write that did not land (refused, deferred, would-apply) set no bid: it is skipped, and the
   // newest decision whose bid landed is the bid before (its `currentCents` may be a floor: never the bid before).
-  const rows = await prisma.$queryRaw<Array<{ targetId: string; decidedCents: number; currentCents: number; layer: string; action: string; mode: string; sent: string | null; beforeHour: unknown; ownBefore: unknown; restoreBefore: unknown; failedLater: boolean }>>(Prisma.sql`
+  const rows = await prisma.$queryRaw<Array<{ targetId: string; decidedCents: number; currentCents: number; layer: string; action: string; mode: string; sent: string | null; beforeHour: unknown; ownBefore: unknown; restoreBefore: unknown; went: number | null; failedLater: boolean }>>(Prisma.sql`
     SELECT DISTINCT ON (d."targetId") d."targetId", d."decidedCents", d."currentCents", d.layer, d.action, d.mode, d.evidence -> 'sent' ->> 'sent' AS sent,
-           d.evidence -> 'beforeHour' AS "beforeHour", d.evidence -> 'ownBefore' AS "ownBefore", d.evidence -> 'restoreBefore' AS "restoreBefore", ${Prisma.raw(failedLaterSql('d'))} AS "failedLater"
+           d.evidence -> 'beforeHour' AS "beforeHour", d.evidence -> 'ownBefore' AS "ownBefore", d.evidence -> 'restoreBefore' AS "restoreBefore", ${WENT} AS went, ${Prisma.raw(failedLaterSql('d'))} AS "failedLater"
       FROM "BidBrainDecision" d
      WHERE d."targetId" = ANY(${ids}::text[]) AND (d.layer = ANY(${kept}::text[]) OR (d.layer = 'restore' AND d.action = 'write')) AND ${landed('d')} ${upTo('d')}
      ORDER BY d."targetId", d."createdAt" DESC`)
@@ -501,7 +501,7 @@ const failedLaterSql = (a: 'd' | 'k') => `EXISTS (SELECT 1 FROM "AdMutation" m W
  * it (its goal raise never landed; without one recorded, the bid it asked for, given back again). The brain's own one (`ownBefore`): `restoreBefore` is the
  * bid that stood when the floor came, and in an hour that held the bid lower that is the hour's. Pure.
  */
-export function bidSetBy(d: { decidedCents: number; currentCents: number; layer: string; action: string; mode: string; sent: string | null; beforeHour?: unknown; ownBefore?: unknown; restoreBefore?: unknown; failedLater?: boolean }): number | null {
+export function bidSetBy(d: { decidedCents: number; currentCents: number; layer: string; action: string; mode: string; sent: string | null; beforeHour?: unknown; ownBefore?: unknown; restoreBefore?: unknown; went?: number | null; failedLater?: boolean }): number | null {
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null)
   const unlanded = d.action === 'write' && d.mode === 'LIVE' && ((d.sent != null && d.sent !== 'queued' && d.sent !== 'unchanged') || d.failedLater === true)
   // Owner decision A (10-10) — held below the brain's own bid by the plan's hour: the brain's own bid is the bid before.
@@ -511,13 +511,14 @@ export function bidSetBy(d: { decidedCents: number; currentCents: number; layer:
   if (unlanded && num(d.ownBefore) != null) return num(d.ownBefore)
   if (own != null) return own
   if (unlanded) return num(d.restoreBefore) ?? d.decidedCents
-  return d.decidedCents
+  // A step of a climb (`went`) is not the own bid; one that climbs from nowhere low is the bid that really went.
+  return d.went == null || d.layer === 'restore' ? d.decidedCents : ownOfStep({ layer: d.layer, wish: d.decidedCents, went: d.went, before: num(d.ownBefore) }) ?? d.went
 }
 
 /** Owner decision A (10-10) — each keyword whose newest decision the plan's hour held below the brain's own bid. Pure. */
 export function planHeldOf(previous: ReadonlyMap<string, PreviousDecision>): Map<string, { cents: number; fromCents: number; beforeCents: number }> {
   const out = new Map<string, { cents: number; fromCents: number; beforeCents: number }>()
-  for (const [id, p] of previous) if (p.beforeHour != null) out.set(id, { cents: p.decidedCents, fromCents: p.currentCents, beforeCents: p.beforeHour })
+  for (const [id, p] of previous) if (p.beforeHour != null) out.set(id, { cents: p.went ?? p.decidedCents, fromCents: p.currentCents, beforeCents: p.beforeHour })
   return out
 }
 
@@ -569,6 +570,8 @@ export interface PreviousDecision {
   giveBackKey?: string | null
   /** Owner decision A (10-10) — the brain's own bid this hour's plan ceiling held it below (`evidence.beforeHour`); null: none. */
   beforeHour?: number | null
+  /** What really went, where it is not `decidedCents` (that is the brain's wish then): one step of a climb (live-writer.ts WriteOutcome `cents`). */
+  went?: number
   /** Not the newest one: the bid stands here, because what came after it did not arrive (standsAt). */
   stands?: true
 }
@@ -584,23 +587,28 @@ export async function lastBidWrites(targetIds: readonly string[], now: Date): Pr
   return new Map(rows.map((r) => [r.entityId, { actor: r.userId, at: r.createdAt }]))
 }
 
-interface PreviousRow { targetId: string; action: string; layer: string; currentCents: number; decidedCents: number; createdAt: Date; lastStep: unknown; dataDay: string; sent: string | null; giveBack: unknown; beforeHour: unknown }
+interface PreviousRow { targetId: string; action: string; layer: string; currentCents: number; decidedCents: number; createdAt: Date; lastStep: unknown; dataDay: string; sent: string | null; giveBack: unknown; beforeHour: unknown; ownBefore: unknown; went: number | null }
+/** The cents that a decision's write really sent, where the largest change of one step held them; null: the bid decided. */
+const WENT = Prisma.raw(`CASE WHEN jsonb_typeof(d.evidence -> 'sent' -> 'cents') = 'number' THEN (d.evidence -> 'sent' ->> 'cents')::int END`)
+/** The same from the write itself, for a row of the release before, which had only the wish: the bid `b.cents` is the one that this decision's write asked for. */
+const SENT_AS = Prisma.raw(`(d.action = 'write' AND EXISTS (SELECT 1 FROM "AdMutation" m WHERE m."entityType" = 'AD_TARGET' AND m."entityId" = d."targetId" AND m.field = 'bid' AND m."outboundQueueId" = d.evidence -> 'sent' ->> 'outboundQueueId' AND m."intendedValue" = b.cents::text))`)
 const PREVIOUS = Prisma.sql`d.action, d.layer, d."currentCents", d."decidedCents", d."createdAt", d.evidence -> 'lastStep' AS "lastStep",
            to_char(d."dataDay", 'YYYY-MM-DD') AS "dataDay", d.evidence -> 'sent' ->> 'sent' AS sent, d.evidence -> 'giveBack' AS "giveBack",
-           d.evidence -> 'beforeHour' AS "beforeHour"`
+           d.evidence -> 'beforeHour' AS "beforeHour", d.evidence -> 'ownBefore' AS "ownBefore"`
 function previousOf(r: PreviousRow): PreviousDecision {
+  const num = (x: unknown) => (typeof x === 'number' && x > 0 ? x : null), went = num(r.went)
   const s = r.lastStep as { dataDay?: unknown; fromCents?: unknown; toCents?: unknown; nowcast?: unknown } | null
   // Batch 2 review fix — a step taken with the nowcast on keeps its mark (nowcast.ts nowcastLastSteps never re-keys it).
   const lastStep = s && typeof s.dataDay === 'string' && typeof s.fromCents === 'number' && typeof s.toCents === 'number'
     ? { dataDay: s.dataDay, fromCents: s.fromCents, toCents: s.toCents, ...(s.nowcast === true ? { nowcast: true } : {}) }
     : null
-  return { action: r.action, layer: r.layer, currentCents: r.currentCents, decidedCents: r.decidedCents, createdAt: r.createdAt, lastStep, dataDay: r.dataDay, sent: r.sent, giveBackKey: giveBackKey(readGiveBack(r.giveBack)), beforeHour: typeof r.beforeHour === 'number' && r.beforeHour > 0 ? r.beforeHour : null }
+  return { action: r.action, layer: r.layer, currentCents: r.currentCents, decidedCents: r.decidedCents, createdAt: r.createdAt, lastStep, dataDay: r.dataDay, sent: r.sent, giveBackKey: giveBackKey(readGiveBack(r.giveBack)), beforeHour: num(r.beforeHour) ?? ownOfStep({ layer: r.layer, wish: r.decidedCents, went, before: num(r.ownBefore) }), ...(went != null ? { went } : {}) }
 }
 /** Each keyword's newest decision of the brain in the last 30 days. */
 export async function previousDecisions(targetIds: readonly string[], now: Date): Promise<Map<string, PreviousDecision>> {
   if (!targetIds.length) return new Map()
   const rows = await prisma.$queryRaw<PreviousRow[]>(Prisma.sql`
-    SELECT DISTINCT ON (d."targetId") d."targetId", ${PREVIOUS}
+    SELECT DISTINCT ON (d."targetId") d."targetId", ${PREVIOUS}, ${WENT} AS went
       FROM "BidBrainDecision" d
      WHERE d."targetId" = ANY(${[...targetIds]}::text[]) AND d."createdAt" >= ${new Date(now.getTime() - 30 * 86_400_000)}
      ORDER BY d."targetId", d."createdAt" DESC`)
@@ -615,13 +623,13 @@ export async function previousDecisions(targetIds: readonly string[], now: Date)
  */
 export async function standsAt(previous: ReadonlyMap<string, PreviousDecision>, bids: ReadonlyMap<string, number>, lastWrites: ReadonlyMap<string, LastWrite>, now: Date): Promise<ReadonlyMap<string, PreviousDecision>> {
   // Left at the bid that the newest one found: a way back, and one that says the brain's own bid, tell it themselves.
-  const says = (p: PreviousDecision, cents: number) => p.decidedCents === cents || (p.currentCents === cents && (p.beforeHour != null || (p.layer === 'restore' && p.action === 'write')))
+  const says = (p: PreviousDecision, cents: number) => (p.went ?? p.decidedCents) === cents || (p.currentCents === cents && (p.beforeHour != null || (p.layer === 'restore' && p.action === 'write')))
   const other = [...previous].flatMap(([id, p]) => { const cents = bids.get(id); return cents == null || says(p, cents) || !lastWrites.get(id)?.actor?.startsWith(BRAIN_ACTOR) ? [] : [{ id, cents }] })
   if (!other.length) return previous
   const rows = await prisma.$queryRaw<PreviousRow[]>(Prisma.sql`
-    SELECT DISTINCT ON (d."targetId") d."targetId", ${PREVIOUS}
+    SELECT DISTINCT ON (d."targetId") d."targetId", ${PREVIOUS}, NULLIF(b.cents, d."decidedCents") AS went
       FROM "BidBrainDecision" d
-      JOIN unnest(${other.map((o) => o.id)}::text[], ${other.map((o) => o.cents)}::int[]) AS b(id, cents) ON b.id = d."targetId" AND b.cents = d."decidedCents"
+      JOIN unnest(${other.map((o) => o.id)}::text[], ${other.map((o) => o.cents)}::int[]) AS b(id, cents) ON b.id = d."targetId" AND (b.cents = COALESCE(${WENT}, d."decidedCents") OR ${SENT_AS})
      WHERE d.mode = 'LIVE' AND d."createdAt" >= ${new Date(now.getTime() - 30 * 86_400_000)}
        AND NOT (d.action = 'write' AND COALESCE(d.evidence -> 'sent' ->> 'sent', 'queued') NOT IN ('queued', 'unchanged'))
        AND NOT EXISTS (SELECT 1 FROM "BidBrainDecision" s WHERE s."targetId" = d."targetId" AND s."createdAt" > d."createdAt" AND s.mode <> 'LIVE')

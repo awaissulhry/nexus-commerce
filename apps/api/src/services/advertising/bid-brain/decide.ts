@@ -655,6 +655,17 @@ export function ownBefore(f: Pick<TargetFacts, 'currentCents' | 'planHeld' | 're
   return own != null && own > f.currentCents ? own : null
 }
 
+/**
+ * The brain's own bid behind a write up that went only a part of its way (`went`, the largest change of one step): a step of the climb is nobody's own bid.
+ * It is the bid from `before` what had held it low, or the wish where that is lower by now. Null: it went whole, nothing had held it low, or a floor's own
+ * memory says it (`LOWERING_LAYERS`, `restore`). Pure.
+ */
+export function ownOfStep(d: { layer: string; wish: number; went: number | null | undefined; before: number | null | undefined }): number | null {
+  if (d.went == null || d.before == null || d.layer === 'restore' || (LOWERING_LAYERS as readonly string[]).includes(d.layer)) return null
+  const own = Math.min(d.wish, d.before)
+  return own > d.went ? own : null
+}
+
 /** The same keyword without its goal, as the look between two slots sees it: decided from it, a floor gives back the bid before, and nothing that the goal would like. */
 export const withoutGoal = (f: TargetFacts): TargetFacts => ({ ...f, chain: [], share: null, ...(f.restore ? { restore: { ...f.restore, giveBack: null } } : {}) })
 
