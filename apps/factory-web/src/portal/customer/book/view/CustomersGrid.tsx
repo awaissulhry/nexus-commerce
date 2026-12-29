@@ -68,7 +68,7 @@ type Row = { readonly key: string; readonly kind: 'N' } | { readonly key: string
 type Params = ICellRendererParams<Row, unknown, CustomersContext>
 
 /** The design's widths (round 37): 366 · 115 · 149 · 160 · 147 · 106, after the box (43). */
-export const CUSTOMER_WIDTHS = Object.freeze({ identity: 366, contact: 115, phone: 149, email: 160, address: 147, orders: 106 })
+export const CUSTOMER_WIDTHS = Object.freeze({ identity: 412, contact: 130, phone: 149, email: 172, address: 147, orders: 106 })
 
 export interface CustomersGridProps {
   readonly t: Translate

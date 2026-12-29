@@ -178,7 +178,7 @@ import { useOrderBook } from './book-doors' // owr-s2-7 step 1: For your custome
 import { OrderDesignersSee } from '../designers/OrderDesignersSee' // N22 (session 6)
 import { BOOK_NS } from '../book/model' // owr-s2-28 step 6
 // ---- owner round 2026-12-17, Session 3 PR 2: the message card (N32), "Things that wait" (N14), not read (N15), who chose the picture (N9)
-import { pictureChangeOf } from '../../../lib/order-message/model'
+import { pictureChangeOutside } from '../../../lib/order-message/model'
 import { useMessageWords } from '../../../lib/order-message/words'
 import { WaitsButton } from '../../../lib/order-waits/view/WaitsButton'
 import { WaitsWindow } from '../../../lib/order-waits/view/WaitsWindow'
@@ -1998,7 +1998,7 @@ function OrderContainer({ id }: { id: string }) {
         // owr-s2-11 (walk 109): "Choose an image or a PDF…" on a confirmed order too — today's upload of an order file, then used.
         upload={mayUploadPicture ? uploadPicture : null}
         onSaved={() => void load()}
-        changed={pictureChangeOf(record)}
+        changed={pictureChangeOutside(record)}
       />
     ) : null}
     {/* N14 (pictures 08, 09): "Things that wait" — the ONE window of both doors; each row opens the window or tab that exists. */}

@@ -50,10 +50,11 @@
     "making": "Prepariamo il vostro nuovo ordine…",
     "cannot": {
       "MADE_TO_MEASURE": "Questo ordine è su misura: non si ordina di nuovo da qui. Chiedetelo alla fabbrica nella chat.",
-      "STYLE_NOT_SOLD": "La fabbrica non fa più questo prodotto. Chiedete nella chat che cosa c’è al suo posto.",
+      "STYLE_NOT_SOLD": "Questo prodotto adesso non si può ordinare da qui. Chiedetelo alla fabbrica nella chat.",
       "COLOUR_DISCONTINUED": "Questo colore non c’è più. Fate un nuovo ordine e scegliete un altro colore.",
       "NO_SIZES_LEFT": "Queste taglie non ci sono più. Fate un nuovo ordine e scegliete altre taglie.",
-      "NO_SIZES_RECORDED": "Questo ordine non dice le taglie. Fate un nuovo ordine e scegliete le taglie."
+      "NO_SIZES_RECORDED": "Questo ordine non dice le taglie. Fate un nuovo ordine e scegliete le taglie.",
+      "SEVERAL": "Questi prodotti non si ordinano di nuovo da qui così come sono. Fate un nuovo ordine, o chiedete alla fabbrica nella chat."
     }
   },
   "bulk": {
