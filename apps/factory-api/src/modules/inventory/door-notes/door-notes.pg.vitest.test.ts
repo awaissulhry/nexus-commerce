@@ -12,6 +12,8 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { fileRecordScope } from '../../../platform/files/record-scope'
+import { EVERY_PARTY_MARKER } from '../../quality/wall'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 
 /**
@@ -198,6 +200,9 @@ describe('the walls', () => {
     expect((await ok('oneSupplier', 'GET', `${NOTES}/${ofMine.id}`)).note.may).toEqual({ use: false, close: true })
     expect((await ok('oneSupplier', 'GET', `${NOTES}/${own.id}`)).note.may).toEqual({ use: false, close: false })
     expect((await admin(`SELECT "partyId" FROM "Task" WHERE "recordId" = $1`, [ofTheirs.id]))[0]!.partyId).toBe(theirs)
+    // The photo's file has the same wall: for who reaches the supplier; of a typed name, for who reaches everybody.
+    const scopeOf = (recordId: string) => h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: IDS.owner! }, (client) => fileRecordScope(client, A.tenant, { recordType: 'DoorNote', recordId }))
+    expect([await scopeOf(ofTheirs.id), await scopeOf(typed.id)]).toEqual([{ kind: 'customer', partyId: theirs }, { kind: 'customer', partyId: EVERY_PARTY_MARKER }])
     expect((await taskOf(typed.id)).assigneeId).not.toBe(IDS.oneSupplier)
   })
 
