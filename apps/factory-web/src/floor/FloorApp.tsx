@@ -39,7 +39,7 @@ import { refreshKept } from './tasks/sds/refresh'
 import { warmPdfReader } from './tasks/sds/warm-pdf'
 import { browserKeptStorage, KeptClocks, type KeptSnapshot } from './tasks/clock/kept'
 import type { SignedOutWhy } from './sign-in/view/SignInView'
-import { leaveSignIn, noticeOnLoad } from './gate' // W1-BGF; owr-s5-n2: the due notice on a page load
+import { askedPage, leaveSignIn, noticeOnLoad, stillAsked, type AskedPage } from './gate' // W1-BGF; owr-s5-n2: the due notice on a page load
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { undoMove } from './basket/api'
 import { basketPath } from './basket/model'
@@ -337,6 +337,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const arrivalTo = useRef<string | null>(null)
   // owr-s5-n2: the gate's look at a signed-in person on this page load is still to settle (gate.ts noticeOnLoad); once per load.
   const loadLook = useRef(true)
+  // The page of the accident, asked for by a touched notice while its person was signed out (gate.ts askedPage).
+  const accident = useRef<AskedPage | null>(null)
   const queue = useMemo(() => new FloorQueue(browserStorage(), api), [api])
   const queueSnapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)
   const kept = useMemo(() => new KeptClocks(browserKeptStorage(), keptSender(api)), [api])
@@ -656,6 +658,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
       return
     }
     if (!me) {
+      accident.current ??= askedPage({ firstLook: loadLook.current, ownPhone: device.device.mode === 'PHONE', pathname, incident: TASK_ROUTES.incident }, Date.now())
       if (pathname !== SIGN_IN && pathname !== ENROL && pathname !== CLOCK) router.replace(SIGN_IN)
       return
     }
@@ -681,11 +684,12 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         pendingSwitch: !!pendingSwitch,
         crewStep: !!crewStep,
         moveHeld,
-        arrivalTo: arrivalTo.current,
+        arrivalTo: arrivalTo.current ?? stillAsked(accident.current, Date.now()),
         landing: device.rules?.landing === 'LINE_VIEW' && me.permissions.includes('floor.lead') ? LINE_VIEW : HOME,
         notice: NOTICE,
       })
       if (next) router.replace(next)
+      if (next !== null && next === accident.current?.path) accident.current = null
     }
   }, [load.status, device, me, pathname, pendingSwitch, crewStep, arriving, moveHeld, router])
 

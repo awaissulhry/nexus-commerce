@@ -29,7 +29,8 @@ import { testRedis, type TestRedis } from '../../../../platform/outbox/testing'
 import { useSecrets } from '../../../../platform/secrets/service'
 import { runCallEscalation } from '../escalation'
 import { ringAgain } from './again'
-import { callRingHandler } from './handler'
+import { tendCaller } from './caller'
+import { callerRingHandler, callRingHandler } from './handler'
 
 /**
  * The alarm on the phones that sleep, on the real app, a throwaway database and a stand-in for the push services (no message leaves the
@@ -150,6 +151,7 @@ async function work(options: { bell?: boolean; attempt?: number; again?: string 
     done.add(row.id)
     const caller = callerFor(h.database, systemContext(row.tenantId, `work-${row.id}`))
     await callRingHandler().handle(envelopeOf(row), { caller, attempt: options.attempt ?? 1, log: silent as never })
+    if (callerRingHandler().events.includes(row.type)) await callerRingHandler().handle(envelopeOf(row), { caller, attempt: 1, log: silent as never })
     if (options.bell) await fanOut(caller, envelopeOf(row))
   }
 }
@@ -380,7 +382,8 @@ describe('a call for help rings', () => {
     expect(rangSince().inspector).toEqual(['Someone is hurt'])
     await tick(60)
     await clockOfCalls()
-    expect(rangSince()).toEqual({})
+    // The own phone of who called, once (its own cases are below).
+    expect(rangSince()).toEqual({ caller: ['Nobody has come yet'] })
     // Another one comes after that ring: that is news for the phones. A third one is not.
     await queued('aider', 'ON_THE_WAY', sent.id)
     await work()
@@ -391,7 +394,7 @@ describe('a call for help rings', () => {
     await ok('red', 'POST', `/production/calls/${sent.id}/solve`, {})
     await work()
     await tick(200)
-    expect(rangSince()).toEqual({})
+    expect(rangSince()).toEqual({ caller: ['It is over'] })
   })
 
   it('"I am here" is told without a sound and it rings no more by itself; a new press of the person rings everybody who may answer', async () => {
@@ -546,7 +549,7 @@ describe('a call for help rings', () => {
     await older(sent.id, 125)
     rangSince()
     await tick(0)
-    expect(rangSince()).toEqual({})
+    expect(rangSince()).toEqual({ caller: ['Nobody has come yet'] })
     // The clock of the calls writes down that it rang anew; no worker takes the event.
     await runCallEscalation({ database: h.database, log: silent })
     await tick(0)
@@ -607,6 +610,279 @@ describe('a call for help rings', () => {
     await replica(`UPDATE "HelpCall" SET place = 'next to Seed Red, Brand Alpha table' WHERE id = $1`, [sent.id])
     await work()
     expect(gotOf('red')[0]!.message).toMatchObject({ title: 'Someone is hurt', body: 'Open to see where' })
+  })
+})
+
+describe('the own phone of who called: nobody comes, and it lies there with a dark screen', () => {
+  const TITLE = 'Nobody has come yet'
+  /** What came to the phone of who called since the last look. */
+  const toCaller = (): Got[] => gotOf('caller').splice(0)
+  const titles = (): string[] => toCaller().map((one) => one.message.title as string)
+  /** This much later, also for the tries of their own phone. */
+  const later = async (callId: string, seconds: number): Promise<void> => {
+    await older(callId, seconds)
+    await replica(`UPDATE "CallRing" r SET "updatedAt" = r."updatedAt" - make_interval(secs => $2) FROM "PhoneAlarm" p WHERE p.id = r."phoneAlarmId" AND p."workerId" = $3 AND r."alarmId" = (SELECT id FROM "CallAlarm" WHERE "callId" = $1)`, [callId, seconds, P.caller.worker])
+  }
+  const linesOf = (callId: string) => admin(`SELECT r.outcome::text AS outcome, r."lastSentAt", r."shownAt", r.rounds FROM "CallRing" r JOIN "CallAlarm" a ON a.id = r."alarmId" JOIN "PhoneAlarm" p ON p.id = r."phoneAlarmId" WHERE a."callId" = $1 AND p."workerId" = $2`, [callId, P.caller.worker])
+  const coming = async (who: Who, callId: string) => {
+    await ok(who, 'POST', `/production/calls/${callId}/on-the-way`, {})
+    await work()
+  }
+  const here = async (who: Who, callId: string) => {
+    await ok(who, 'POST', `/production/calls/${callId}/here`, {})
+    await work()
+  }
+  /** Called, and "red" says that they come. */
+  const called = async (session = 'caller'): Promise<string> => {
+    const { id } = await send(session, SAFETY_CODE)
+    await work()
+    await coming('red', id)
+    toCaller()
+    return id
+  }
+
+  beforeEach(async () => {
+    for (const who of ['caller', 'red', 'line'] as const) await turnOn(who)
+    await admin(`UPDATE "Worker" SET locale = 'en' WHERE id = $1`, [P.caller.worker])
+    toCaller()
+  })
+
+  it('two minutes after the first "I am coming" with nobody there it rings, loudly and once; a touch opens the page of the accident', async () => {
+    const id = await called()
+    await later(id, 60)
+    await coming('line', id)
+    await later(id, 55)
+    await tick(0)
+    expect(titles()).toEqual([])
+    // Two minutes of the FIRST one; the second one said it a minute ago.
+    await later(id, 6)
+    await tick(0)
+    const [rang, ...more] = toCaller()
+    expect(more).toEqual([])
+    expect(rang).toMatchObject({ urgency: 'high', message: { v: 1, title: TITLE, body: 'Shout for help now, and call 112.', url: '/floor/incident', tag: `call:${id}`, again: true, stay: true } })
+    expect(rang!.message.quiet).toBeUndefined()
+    // Nothing of anybody: no name, no place.
+    expect(JSON.stringify(rang!.message)).not.toMatch(/Seed|SEW-01|Red team/)
+    for (const seconds of [5, 60, 125, 300]) {
+      await later(id, seconds)
+      await tick(0)
+      await clockOfCalls()
+    }
+    expect(titles()).toEqual([])
+    expect(await admin(`SELECT after->>'callerPhone' AS says FROM "AuditLog" WHERE "recordId" = $1 AND after ? 'callerPhone'`, [id])).toEqual([{ says: 'NOBODY_CAME' }])
+  })
+
+  it('their phone is in no count: "no phone was reached" stays true, and their own word that it showed it changes nothing of who has the call', async () => {
+    const id = await called()
+    await later(id, 125)
+    const before = (await saidTo('caller', id)).phones
+    await tick(0)
+    const [rang] = toCaller()
+    expect(rang!.message.title).toBe(TITLE)
+    expect((await saidTo('caller', id)).phones).toEqual(before)
+    const signs = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE subject = $1 AND payload->>'change' = 'RANG'`, [id]))[0]!.n
+    const were = await signs()
+    expect((await app.inject({ method: 'POST', url: '/production/calls/phone/shown', payload: { shown: rang!.message.shown } })).statusCode).toBe(200)
+    expect((await linesOf(id))[0]).toMatchObject({ outcome: 'SENT', shownAt: expect.any(Date) })
+    expect((await saidTo('caller', id)).phones).toEqual(before)
+    expect(await signs()).toBe(were)
+  })
+
+  it('somebody arrives: it never rings; after it rang, the line says without a sound that somebody is there, and that it is over', async () => {
+    const early = await called()
+    await later(early, 100)
+    await here('red', early)
+    await later(early, 60)
+    await tick(0)
+    expect(titles()).toEqual([])
+    await ok('red', 'POST', `/production/calls/${early}/solve`, {})
+    await work()
+    await tick(0)
+    expect(titles()).toEqual([])
+
+    const late = await called()
+    await later(late, 125)
+    await tick(0)
+    expect(titles()).toEqual([TITLE])
+    await here('line', late)
+    const [quiet, ...more] = toCaller()
+    expect(more).toEqual([])
+    expect(quiet!.message).toMatchObject({ title: 'Someone is there', url: '/floor/incident', tag: `call:${late}`, quiet: true })
+    await tick(5)
+    await work({ again: late })
+    expect(titles()).toEqual([])
+    await ok('red', 'POST', `/production/calls/${late}/solve`, {})
+    await work()
+    expect(toCaller().map((one) => [one.message.title, one.message.quiet])).toEqual([['It is over', true]])
+    await later(late, 300)
+    await tick(0)
+    expect(titles()).toEqual([])
+  })
+
+  it('who was there leaves again: it rings anew at once; who only said that they come takes it back while it is red: nothing', async () => {
+    const id = await called()
+    await later(id, 125)
+    await tick(0)
+    await here('line', id)
+    expect(titles()).toEqual([TITLE, 'Someone is there'])
+    await ok('line', 'POST', `/production/calls/${id}/not-coming`, {})
+    await work()
+    expect(titles()).toEqual([TITLE])
+    await coming('line', id)
+    await ok('line', 'POST', `/production/calls/${id}/not-coming`, {})
+    await work()
+    await tick(0)
+    expect(titles()).toEqual([])
+    // Whom they waited for cannot come, and another one does: said without a sound; two minutes later it rings about that one.
+    await coming('line', id)
+    await ok('red', 'POST', `/production/calls/${id}/not-coming`, {})
+    await work()
+    expect(toCaller().map((one) => [one.message.title, one.message.quiet])).toEqual([['Someone is coming', true]])
+    await later(id, 125)
+    await tick(0)
+    await tick(5)
+    expect(titles()).toEqual([TITLE])
+  })
+
+  it('"Call again" starts it anew: quiet for two minutes, then once more', async () => {
+    const id = await called()
+    await later(id, 125)
+    await tick(0)
+    expect(titles()).toEqual([TITLE])
+    await later(id, 60)
+    expect((await send('caller', SAFETY_CODE)).id).toBe(id)
+    await work()
+    for (const seconds of [0, 60, 50]) {
+      await later(id, seconds)
+      await tick(0)
+      expect(titles(), String(seconds)).toEqual([])
+    }
+    await later(id, 15)
+    await tick(0)
+    await tick(5)
+    expect(titles()).toEqual([TITLE])
+    expect(await linesOf(id)).toMatchObject([{ outcome: 'SENT', rounds: 2 }])
+  })
+
+  it('one moment is one ring: the clock twice and the worker at the same time', async () => {
+    const id = await called()
+    await later(id, 125)
+    const caller = callerFor(h.database, systemContext(A.tenant, `side-${run}`))
+    await Promise.all([tendCaller(caller, id), tendCaller(caller, id), tendCaller(caller, id), tick(0)])
+    expect(titles()).toEqual([TITLE])
+  })
+
+  it('no push service took it: tried again after 5, 10 and 20 seconds until one did, and then never again; closed meanwhile: not any more', async () => {
+    const id = await called()
+    const phone = phones.get(endpointOf.caller!)!
+    phone.answer = 503
+    await later(id, 121)
+    const tried: number[] = []
+    const updated = async () => (await admin<{ t: Date }>(`SELECT r."updatedAt" AS t FROM "CallRing" r JOIN "CallAlarm" a ON a.id = r."alarmId" JOIN "PhoneAlarm" p ON p.id = r."phoneAlarmId" WHERE a."callId" = $1 AND p."workerId" = $2`, [id, P.caller.worker]))[0]?.t.getTime() ?? 0
+    for (let second = 0; second <= 40; second += 5) {
+      const was = await updated()
+      await tick(0)
+      if ((await updated()) !== was) tried.push(second)
+      await later(id, 5)
+    }
+    expect(tried).toEqual([0, 5, 15, 35])
+    expect(titles()).toEqual([])
+    phone.answer = 201
+    await later(id, 20)
+    await tick(0)
+    await later(id, 60)
+    await tick(0)
+    expect(titles()).toEqual([TITLE])
+
+    phone.answer = 503
+    const other = await send('caller', SAFETY_CODE)
+    expect(other.id).toBe(id)
+    await work()
+    await later(id, 125)
+    await tick(0)
+    await ok('red', 'POST', `/production/calls/${id}/solve`, {})
+    await work()
+    phone.answer = 201
+    toCaller()
+    await later(id, 60)
+    await tick(0)
+    expect(titles()).toEqual([])
+  })
+
+  it('a phone that its push service does not know any more is turned off, and nothing goes there again', async () => {
+    const id = await called()
+    phones.get(endpointOf.caller!)!.answer = 410
+    await later(id, 125)
+    await tick(0)
+    expect(await alarmOf('caller')).toMatchObject({ state: 'LOST', endpoint: null, keysSecretId: null })
+    phones.get(endpointOf.caller!)!.answer = 201
+    await later(id, 30)
+    await tick(0)
+    expect(titles()).toEqual([])
+  })
+
+  it('in their language, with the number of the site; called at a shared tablet it is their own phone all the same', async () => {
+    await admin(`UPDATE "Worker" SET locale = 'it' WHERE id = $1`, [P.caller.worker])
+    await admin(`INSERT INTO "FloorSettings" (id, "tenantId", "companyId", "siteId", "emergencyNumber") VALUES ($1, $2, $3, $1, '118') ON CONFLICT (id) DO UPDATE SET "emergencyNumber" = '118'`, [A.siteA1, A.tenant, A.companyA])
+    const id = await called('callerAtTablet')
+    await later(id, 125)
+    await tick(0)
+    expect(toCaller().map((one) => one.message)).toMatchObject([{ title: 'Non è ancora arrivato nessuno', body: 'Chiama aiuto a voce adesso e chiama il 118.' }])
+    await admin(`UPDATE "FloorSettings" SET "emergencyNumber" = NULL WHERE id = $1`, [A.siteA1])
+  })
+
+  it('no ring: signed out by hand, the alarm turned off, any other kind of call, a call without a sign of life for half an hour; and never in the other business', async () => {
+    const out = await called()
+    await signOut('SIGNED_OUT', 'caller')
+    await later(out, 125)
+    await tick(0)
+    expect(titles()).toEqual([])
+    await signIn('caller')
+    await tick(5)
+    expect(titles()).toEqual([TITLE])
+    await ok('red', 'POST', `/production/calls/${out}/solve`, {})
+    await work()
+    toCaller()
+
+    await ok('caller', 'POST', '/production/calls/phone/state', { state: 'OFF' })
+    const off = await called()
+    await later(off, 125)
+    await tick(0)
+    expect(titles()).toEqual([])
+    await ok('red', 'POST', `/production/calls/${off}/solve`, {})
+    await work()
+
+    await turnOn('caller')
+    const material = await send('caller', 'MATERIAL')
+    await work()
+    await coming('red', material.id)
+    await later(material.id, 125)
+    await tick(0)
+    expect(titles()).toEqual([])
+
+    const forgotten = await called()
+    await later(forgotten, 32 * 60)
+    await tick(0)
+    expect(titles()).toEqual([])
+  })
+
+  it('somebody arrives while it is on its way to the phone: the word that they are there goes right after it', async () => {
+    const id = await called()
+    await later(id, 125)
+    const caller = callerFor(h.database, systemContext(A.tenant, `way-${run}`))
+    const slow = createPushRuntime({
+      vapid: push.vapid,
+      transport: {
+        send: async (...input: Parameters<NonNullable<PushRuntime['transport']>['send']>) => {
+          if ((await admin(`SELECT 1 FROM "HelpCallComer" WHERE "callId" = $1 AND "hereAt" IS NOT NULL`, [id])).length === 0) await ok('red', 'POST', `/production/calls/${id}/here`, {})
+          return push.transport!.send(...input)
+        },
+      },
+    })
+    expect(await tendCaller(caller, id, { runtime: slow })).toBe('rang')
+    expect(toCaller().map((one) => [one.message.title, one.message.quiet ?? false])).toEqual([[TITLE, false], ['Someone is there', true]])
+    await work()
+    expect(titles()).toEqual([])
   })
 })
 
