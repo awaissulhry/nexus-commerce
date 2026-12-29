@@ -44,7 +44,7 @@ export interface HurtCall {
   readonly seenAt: Date | null
   readonly pressedAgainAt: Date | null
   readonly rungAt: Date | null
-  /** When somebody who came or was there took it back last. Absent: nobody did, or it was not asked for (only a call that would be an old one needs it). */
+  /** When somebody who came or was there took it back last (leftAtOf). Absent: nobody did. */
   readonly leftAt?: Date | null
 }
 
@@ -60,6 +60,22 @@ export const hereSince = (call: Pick<HurtCall, 'pressedAgainAt'>, comer: Pick<Co
  */
 export const comingSince = (call: Pick<HurtCall, 'pressedAgainAt'>, comers: readonly Pick<Comer, 'comingAt' | 'hereAt'>[], comer: Pick<Comer, 'comingAt'>): Date =>
   comers.some((one) => one.hereAt !== null && hereSince(call, one) === null) && comer.comingAt < call.pressedAgainAt! ? call.pressedAgainAt! : comer.comingAt
+
+/** A word that somebody took back: when they said that they come, and when they went, or said that they do not come after all. */
+export interface TakenBack {
+  readonly comingAt: Date
+  readonly endedAt: Date
+}
+
+/**
+ * When somebody went last, as far as that is a sign of life of the call: their word was said within a shift of the last press. Who presses "I am coming" on a
+ * call of yesterday, to see what it is, and takes it back wakes nobody: it would ring for hours again, for days if somebody does so every morning.
+ */
+export const leftAtOf = (call: Pick<HurtCall, 'sentAt' | 'createdAt' | 'pressedAgainAt'>, left: readonly TakenBack[]): Date | null => {
+  const pressed = latest(call.sentAt, call.createdAt, call.pressedAgainAt)
+  const went = left.filter((one) => one.comingAt.getTime() - pressed <= SHIFT_MS).map((one) => one.endedAt.getTime())
+  return went.length === 0 ? null : new Date(Math.max(...went))
+}
 
 /**
  * The last sign of life: of the person who called, or of somebody who saw it, comes, or goes: who was there for an hour and leaves takes their own words with

@@ -38,7 +38,7 @@ export async function ownHurtCalls(caller: CommandCaller): Promise<OwnHurt[]> {
     }),
   )
   if (found.length === 0) return []
-  const rows = await caller.withClient((db: Reader) => withLeft<CallRow>(db, found.reverse(), now))
+  const rows = await caller.withClient((db: Reader) => withLeft<CallRow>(db, found.reverse()))
   return Promise.all(rows.filter((row) => !isOldCall(row, row.comers, now)).map(async (row) => {
     const heard = await heardWords(caller, row)
     const record = await caller.withClient((db) => callRecord(db, row, context, now, heard))

@@ -46,7 +46,7 @@ const sameMoment = (who: Pick<Presser, 'workerId' | 'pressedAt' | 'another'>): P
 
 /** The open calls for a person hurt that are this person's (they name nobody: this device's): the twenty newest, the newest last. No press closes one. */
 export const safetyCallsOf = async (db: Reader, who: Pick<Presser, 'siteId' | 'deviceId' | 'workerId'>): Promise<CallRow[]> =>
-  withLeft<CallRow>(db, (await db.helpCall.findMany({ where: { siteId: who.siteId, status: { in: [...OPEN] }, ...safetyOf(who) }, orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], take: 20, select: CALL_COLUMNS })).reverse(), new Date())
+  withLeft<CallRow>(db, (await db.helpCall.findMany({ where: { siteId: who.siteId, status: { in: [...OPEN] }, ...safetyOf(who) }, orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], take: 20, select: CALL_COLUMNS })).reverse())
 
 /** The person's own open call of the kind that a press of this moment is the second tap of, or (every kind but SAFETY) that it shows; or null. */
 export async function ownOpenCall(db: Reader, who: Presser): Promise<CallRow | null> {
