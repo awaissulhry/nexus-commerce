@@ -7,7 +7,6 @@ import { Button, Input, Pill, RadioCard, Select, Skeleton, Tag } from '@nexus/ui
 import { FileDropzone, JobProgress, Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatNumber } from '../../../../lib/i18n/format'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
-import { issueSaid } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { IMPORT_MAX_BYTES, NUMBER_FORMATS, type ImportJob, type Importer, type ImportRow } from '../api'
 import {
@@ -653,6 +652,7 @@ function Checked({
 
 function PlanFailed({ job }: { job: ImportJob }) {
   const t = useT('admin-import')
+  const locale = useLocale()
   const groups = issueGroups(job)
   const layout = layoutOf(job)
   return (
@@ -674,7 +674,7 @@ function PlanFailed({ job }: { job: ImportJob }) {
             )}
             {groups.other.map((item, index) => (
               <li key={`${item.path}-${index}`} className="fw-adm-imp-p">
-                <Said>{issueSaid(item)}</Said>
+                <Said>{item.words?.[locale] ?? item.message}</Said>
               </li>
             ))}
           </ul>
