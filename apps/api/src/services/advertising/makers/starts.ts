@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { EBAY_TEST_ONLY, isAdsMaker, isEbayMaker, type AdsMaker, type AdsStart, type AdsStartAt, type AdsStartCampaign, type AdsStartDetail, type AdsStartPart, type AdsStartProgress } from '@nexus/shared/ads-makers'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
+import { CREATE_HOLD_MS } from '../ads-create-claim.js'
 import type { AdsActor } from '../ads-mutation.service.js'
 import { actorNames } from '../waste/hold.js'
 
@@ -21,9 +22,15 @@ export const MAKER_SOURCE = 'maker'
 const STARTING = 'STARTING'
 /** No sign of life for this long: the server that ran it is gone. The same half hour as the other runs. */
 const SILENT_MS = 30 * 60_000
-/** A maker's start says every 20 seconds that it goes on (`alive`), and one at eBay writes a line after each call. */
-const MAKER_SILENT_MS = 3 * 60_000
+/** A maker's start says so often that it goes on (`alive`). */
 const BEAT_MS = 20_000
+/**
+ * A maker's start at Amazon that is silent for this long runs no more. A server that ended while it made something still holds the name of it
+ * (ads-create-claim.ts), so nobody goes on before that hold is over: the start would be finished without it.
+ */
+const MAKER_SILENT_MS = CREATE_HOLD_MS + 3 * BEAT_MS
+/** One at eBay writes a line after each call, a call takes seconds, and it holds no name. */
+export const EBAY_SILENT_MS = 3 * 60_000
 
 export interface StartPress {
   maker: AdsMaker
@@ -97,8 +104,17 @@ export async function cutStart(q: { id: string } | { key: string | null; market:
   if (!row) return null
   const p = (row.progress ?? {}) as { at?: string; campaign?: string | null }, heard = p.at ? Date.parse(p.at) : row.createdAt.getTime()
   if (Date.now() - heard <= MAKER_SILENT_MS) return 'runs'
+  const launch = keptOf(row.options).launch!, first = launch.kind === 'goal' ? (await goalStarts(launch.goalId, row.marketplace)).first : null
   if (claim && !(await prisma.$executeRaw`UPDATE "AdBlueprintApplication" SET "progress" = jsonb_set("progress", '{at}', to_jsonb(${new Date().toISOString()}::text)) WHERE "id" = ${row.id} AND "status" = ${STARTING} AND "progress"->>'at' IS NOT DISTINCT FROM ${p.at ?? null}`)) return 'runs'
-  return { id: row.id, since: row.startedAt ?? row.createdAt, market: row.marketplace, startAt: AT_OF[row.launchMode ?? ''] ?? 'low', ids: row.createdCampaignIds, making: p.campaign ?? null, launch: keptOf(row.options).launch! }
+  return { id: row.id, since: first ?? row.startedAt ?? row.createdAt, market: row.marketplace, startAt: AT_OF[row.launchMode ?? ''] ?? 'low', ids: row.createdCampaignIds, making: p.campaign ?? null, launch }
+}
+/**
+ * The starts of one goal. `first`: when the first one began, because what stands of the goal can be from any of them: a press that goes on after an error has
+ * a record of its own. `broke`: one ended with an error after the goal was marked as started (`marked`), so nobody makes it any more.
+ */
+export async function goalStarts(goalId: string, market: string, marked?: Date): Promise<{ first: Date | null; broke: boolean }> {
+  const rows = await prisma.adBlueprintApplication.findMany({ where: { marketplace: market, options: { path: ['launch', 'goalId'], equals: goalId } }, orderBy: { createdAt: 'asc' }, select: { status: true, createdAt: true, startedAt: true, appliedAt: true } })
+  return { first: rows[0] ? rows[0].startedAt ?? rows[0].createdAt : null, broke: !!marked && rows.some((r) => r.status === 'FAILED' && r.appliedAt != null && r.appliedAt >= marked) }
 }
 /** It could not go on now (Amazon does not answer): it is open again at once. */
 export const letGo = (id: string): Promise<unknown> => quietly('a start could not be opened again', () => prisma.$executeRaw`UPDATE "AdBlueprintApplication" SET "progress" = jsonb_set("progress", '{at}', to_jsonb('2000-01-01T00:00:00.000Z'::text)) WHERE "id" = ${id} AND "status" = ${STARTING}`)
@@ -189,7 +205,7 @@ export function startOf(r: Row, camps: ReadonlyMap<string, Camp>, names: Readonl
   const arrived = mine.filter((c) => c.shopId).length, asked = Math.max(typeof p.total === 'number' ? p.total : 0, r.createdCampaignIds.length)
   const runs = r.status === STARTING || r.status === 'RUNNING'
   const heard = typeof p.at === 'string' ? Date.parse(p.at) : (r.startedAt ?? r.createdAt).getTime()
-  const state: AdsStart['state'] = runs ? (k.ebay?.unsure || now - heard > (k.launch || k.ebay ? MAKER_SILENT_MS : SILENT_MS) ? 'stopped' : 'building') : r.status === 'ROLLED_BACK' ? 'back' : arrived === 0 ? 'none' : r.status === 'APPLIED' && arrived >= asked ? 'arrived' : 'part'
+  const state: AdsStart['state'] = runs ? (k.ebay?.unsure || now - heard > (k.ebay ? EBAY_SILENT_MS : k.launch ? MAKER_SILENT_MS : SILENT_MS) ? 'stopped' : 'building') : r.status === 'ROLLED_BACK' ? 'back' : arrived === 0 ? 'none' : r.status === 'APPLIED' && arrived >= asked ? 'arrived' : 'part'
   const budgets = live.map((c) => c.cents).filter((c): c is number => c != null)
   return {
     id: r.id, maker, channel: k.channel === 'ebay' ? 'ebay' : 'amazon', name: r.productToken, market: r.marketplace.replace(/^EBAY_/, ''), at: r.createdAt.toISOString(),

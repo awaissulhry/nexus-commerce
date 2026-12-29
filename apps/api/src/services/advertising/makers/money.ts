@@ -17,7 +17,7 @@ const keys = (right: string, names: readonly string[]) => Object.fromEntries(nam
 const both = [FIELDS.financialsMarginsView, FIELDS.financialsRevenueView] as const
 export const MAKERS_MONEY: MoneyKeys = {
   // A start: what its campaigns may spend a day, and what they bid.
-  ...keys(FIELDS.financialsAdspendView, ['dailyBudgetCents', 'bidNowCents', 'plannedBidCents', 'bidMinCents', 'bidMaxCents', 'targetCpaCents', 'cpcCents', 'baseCents', 'accountMedianCpcCents', 'suggestedCents', 'ebaySuggestedCents', 'bidDeltaEur', 'maxDailySpendCents', 'budgetMaxCents', 'bidEur', 'budgetEur', 'defaultBidEur', 'dailyBudgetEur', 'dailyBudgetTotal']),
+  ...keys(FIELDS.financialsAdspendView, ['dailyBudgetCents', 'startBidCents', 'fromCents', 'toCents', 'bidNowCents', 'plannedBidCents', 'bidMinCents', 'bidMaxCents', 'targetCpaCents', 'cpcCents', 'baseCents', 'accountMedianCpcCents', 'suggestedCents', 'ebaySuggestedCents', 'bidDeltaEur', 'maxDailySpendCents', 'budgetMaxCents', 'bidEur', 'budgetEur', 'defaultBidEur', 'dailyBudgetEur', 'dailyBudgetTotal']),
   // eBay: the rate of an ad and what a sale carries, as the tool that reads eBay ads for Claude has them.
   ...keys(FIELDS.financialsAdspendView, ['ratePct', 'computedRatePct', 'currentRatePct', 'breakEvenPct', 'breakEvenAdRatePct', 'forecastMonthlyFeeCents', 'trailingSales30dCents', 'formula']),
   // What is left of a sale, and what a product sold: not the money of the ads.
