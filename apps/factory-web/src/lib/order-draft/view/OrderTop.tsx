@@ -1,11 +1,12 @@
 'use client'
 
 import { useRef, type ReactNode } from 'react'
-import { Paperclip } from 'lucide-react'
+import { Paperclip, Mail } from 'lucide-react'
+import { partMail } from '../../record-thread/brought-mail/model'
 import { Field, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../i18n/ds-parts'
-import { fileHeldKey, fileKindOf, SUBJECT_MAX, type HeaderDraft, type HeaderField, type ShipToOption, filesClosedWords } from '../model'
+import { fileHeldKey, fileKindOf, NOTE_MAX, SUBJECT_MAX, type HeaderDraft, type HeaderField, type ShipToOption, filesClosedWords } from '../model'
 import type { DraftFile, DraftFilePart } from '../schema'
 import { useDraftWords } from '../words'
 import { ACCEPT, attachPartOf, picturable, type FilesBoxModel } from './files'
@@ -55,6 +56,8 @@ export interface OrderTopActions {
   readonly onAddAddress?: () => void
   readonly onForCustomer?: (customerId: string) => void
   readonly onFiles?: (part: DraftFilePart, files: File[]) => void
+  /** The office: "They wrote a mail…" — the window that takes the customer's mail, with the file when one was attached. Absent: not offered. */
+  readonly onTheirMail?: ((file?: File) => void) | undefined
   readonly onRemoveFile?: (file: DraftFile) => void
   readonly onLogo?: (file: DraftFile, on: boolean) => void
   readonly onUsePicture?: (file: DraftFile) => void
@@ -154,7 +157,7 @@ export function OrderTop({ model, actions, picture, customer }: { readonly model
       {model.letter ? (
         <div className="fw-ot-letter">
           <Field label={t('window.message')} error={error('note')}>
-            <Textarea value={model.header.note} rows={1} honourRows maxLength={4000} disabled={held} placeholder={t('window.messagePh')} onChange={(event) => actions?.onHeader?.('note', event.target.value)} onBlur={() => actions?.onHeaderLeave?.('note')} />
+            <Textarea value={model.header.note} rows={1} honourRows maxLength={NOTE_MAX} disabled={held} placeholder={t('window.messagePh')} onChange={(event) => actions?.onHeader?.('note', event.target.value)} onBlur={() => actions?.onHeaderLeave?.('note')} />
           </Field>
           <Attachments model={model.letter} actions={actions} />
         </div>
@@ -213,17 +216,25 @@ function Attachments({ model, actions }: { readonly model: OrderLetterModel; rea
           <Button size="sm" variant="quiet" heldReason={model.addHeld} onClick={() => input.current?.click()}>
             <Paperclip size={14} aria-hidden /> {t('top.attach')}
           </Button>
+          {actions?.onTheirMail ? (
+            <Button size="sm" variant="quiet" heldReason={model.addHeld} onClick={() => actions.onTheirMail?.()}>
+              <Mail size={14} aria-hidden /> {t('top.theirMail')}
+            </Button>
+          ) : null}
           <input
             ref={input}
             type="file"
             hidden
             multiple
-            accept={[...new Set([...ACCEPT.REFERENCE.split(','), ...ACCEPT.SHEET.split(',')])].join(',')}
+            accept={[...new Set([...ACCEPT.REFERENCE.split(','), ...ACCEPT.SHEET.split(','), ...(actions?.onTheirMail ? ['.eml', '.msg'] : [])])].join(',')}
             aria-label={t('top.attach')}
             onChange={(event) => {
               const list = Array.from(event.target.files ?? [])
               event.target.value = ''
-              attach(list, actions?.onFiles)
+              // A mail is what they wrote, not a file of the order: it opens its own window.
+              const { mail, rest } = actions?.onTheirMail ? partMail(list) : { mail: null, rest: list }
+              attach(rest, actions?.onFiles)
+              if (mail) actions?.onTheirMail?.(mail)
             }}
           />
         </>

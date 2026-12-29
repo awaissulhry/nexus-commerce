@@ -331,7 +331,7 @@ function Result({ model, actions }: { model: DocumentSendModel; actions?: Docume
           { label: t('result.delivery'), value: <Tag tone={failed ? 'danger' : result.delivery === 'retry' ? 'warning' : 'success'}>{t(`result.state.${result.delivery ?? 'settled'}`)}</Tag> },
         ]}
       />
-      <p className="fw-send-hint">{t('result.linkNote')}</p>
+      {model.how.kind === 'acceptLink' && <p className="fw-send-hint">{t('result.linkNote')}</p>}
       {failed && actions?.onNewLink && (
         <Button size="sm" onClick={() => actions.onNewLink?.()}>
           {t('result.newLink')}

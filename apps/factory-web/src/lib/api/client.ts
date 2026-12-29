@@ -70,6 +70,8 @@ export interface ApiClientOptions {
 export interface RequestOptions<T> {
   query?: Readonly<Record<string, string | number | boolean | null | undefined>>
   body?: unknown
+  /** A file as the request's body, its bytes as they are (a mail's own file); never with `body`. */
+  file?: Blob
   /** Validates the answer; without it the answer is returned as parsed JSON. */
   schema?: ZodType<T>
   /** For the API's idempotent writes. */
@@ -118,14 +120,18 @@ export function apiUrl(baseUrl: string, path: string, query?: RequestOptions<unk
   return `${baseUrl.replace(/\/+$/, '')}${path}${qs ? `?${qs}` : ''}`
 }
 
+/** What says that a file is the same one when a lost press is made again: its name, size and time. */
+const fileSign = (file: Blob | undefined): string | undefined => (file ? [file instanceof File ? `${file.name}|${file.lastModified}` : '', file.size].join('|') : undefined)
+
 /** The headers of one call. Exported for the tests. */
-export function requestHeaders(options: ApiClientOptions, method: HttpMethod, request: Pick<RequestOptions<unknown>, 'body' | 'idempotencyKey' | 'headers'>): Headers {
+export function requestHeaders(options: ApiClientOptions, method: HttpMethod, request: Pick<RequestOptions<unknown>, 'body' | 'file' | 'idempotencyKey' | 'headers'>): Headers {
   const headers = new Headers({ accept: 'application/json' })
   // B-W2b-169: the call's own headers first, so the client's (company, link token, key, CSRF) always win.
   for (const [name, value] of Object.entries(request.headers ?? {})) headers.set(name, value)
   // Only the program asks what was done; with this sign a press would do nothing.
   headers.delete(ASKED_AGAIN_HEADER)
   if (request.body !== undefined) headers.set('content-type', 'application/json')
+  else if (request.file) headers.set('content-type', 'application/octet-stream')
   if (options.company) headers.set(COMPANY_HEADER, options.company)
   if (options.linkToken) headers.set(LINK_HEADER, options.linkToken)
   if (options.cookie) headers.set('cookie', options.cookie)
@@ -143,7 +149,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
   async function request<T>(method: HttpMethod, path: string, request: RequestOptions<T> = {}): Promise<T> {
     const said = request.body === undefined ? undefined : JSON.stringify(request.body)
-    const whole = [options.company, options.linkToken, method, apiUrl('', path, request.query), said].join('|')
+    const whole = [options.company, options.linkToken, method, apiUrl('', path, request.query), said ?? fileSign(request.file)].join('|')
     const press = UNSAFE.has(method) ? options.samePress?.of({ method, path, whole, given: request.idempotencyKey || undefined, asks: request.reread }) : undefined
     const ask = async (whatWasDone = false) => {
       const headers = requestHeaders(options, method, press ? { ...request, idempotencyKey: press.key } : request)
@@ -151,7 +157,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       const response = await doFetch(apiUrl(options.baseUrl, path, request.query), {
         method,
         headers,
-        body: said,
+        body: said ?? request.file,
         credentials: 'same-origin',
         cache: 'no-store',
         signal: request.signal,

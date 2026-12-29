@@ -101,6 +101,8 @@ export interface ComposerProps {
    * OFFICE; the portal: PARTNER) and sends it. Absent: no mic.
    */
   onVoice?: (take: VoiceTake, audience: VoiceAudience) => void
+  /** "They wrote a mail…": a row of the "+", for a mail of the customer that a person puts in. Absent: not offered. */
+  onTheirMail?: () => void
 }
 
 /** Each reader's icon: the eye (the customer), the lock (the office alone), the factory (the floor). */
@@ -126,6 +128,7 @@ export function Composer(props: ComposerProps) {
   const bridge = usePanelPlace()?.bridge ?? null // session 5 N23: a chat with the floor
   const t = useT('record-thread-composer')
   const sendWords = useT('record-thread-send') // F-CP-147
+  const mailWords = useT('record-thread-mail')
   const cardWords = useT('record-thread-card') // tw- W2.3: the reply bar's "You"
   const attachWords = useT('record-thread-attach') // tw- W2.3: the "+"'s name
   const helperWords = useT('record-thread-helpers') // tw- W2.3: "+ › Saved replies"
@@ -279,7 +282,7 @@ export function Composer(props: ComposerProps) {
     if (next === audience) return mention.current?.focus()
     if (lockedFloor) return setAnnounce(t('floor.locked'))
     if (next === 'floor' && context.floorHeld) return setAnnounce(t(`floor.${context.floorHeld}`))
-    const made = draftForAudience(draft, next, modes, context.people, context.recordType === 'SalesOrder')
+    const made = draftForAudience(draft, next, modes, context.people, context.recordType === 'SalesOrder', context.byMailFirst)
     props.onDraft(made.draft, made.notes)
     mention.current?.focus()
   }
@@ -317,6 +320,7 @@ export function Composer(props: ComposerProps) {
   const mentions = panelChat !== null && (draft.mode === 'portal' ? !passOn : draft.mode === 'note' && !draft.forFloor)
   const more: MenuItemDef[] = [
     ...(props.helpers ? [{ id: 'replies', label: helperWords('replies.label'), icon: <MessageSquareText size={14} aria-hidden />, onSelect: () => void openReplies() }] : []),
+    ...(props.onTheirMail ? [{ id: 'their-mail', label: mailWords('door'), icon: <Mail size={14} aria-hidden />, onSelect: props.onTheirMail }] : []),
     ...(mentions ? [{ id: 'mention', label: t('plus.mention'), icon: <AtSign size={14} aria-hidden />, onSelect: () => requestAnimationFrame(() => mention.current?.startMention()) }] : []),
     ...(amount && draft.amount === undefined ? [{ id: 'amount', label: t('amount.add'), icon: <Euro size={14} aria-hidden />, onSelect: () => change({ amount: '', currency: draft.currency ?? AMOUNT_CURRENCIES[0] }) }] : []),
     ...(audience === 'customer' && customerWays.length > 1 && !lockedFloor

@@ -4,6 +4,7 @@ import { CHAT_WAIT_PROBLEMS, CHAT_WAIT_STATES } from '@nexus/factory-domain/thre
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { grainedJson } from '@nexus/factory-domain/money/marked'
 import { AUTHOR_KINDS, MAX_ATTACHMENTS, MAX_BODY_LENGTH, MAX_MENTIONS, MESSAGE_AUDIENCES, MESSAGE_CHANNELS, MESSAGE_DIRECTIONS, RECORD_TYPE, THREAD_STATUSES } from '@nexus/factory-domain/threads/rules'
+import { BROUGHT_MAIL_ASKS } from '@nexus/factory-domain/threads/brought-mail'
 import { FOLLOW_REASONS } from '@nexus/factory-domain/threads/followers'
 import { TIMELINE_ASKABLE_KINDS, TIMELINE_KINDS } from '@nexus/factory-domain/threads/timeline'
 import { WAITING_SIDES } from '@nexus/factory-domain/threads/view-gates' // B-TH-047
@@ -250,6 +251,8 @@ export const messageView = output({
   // ---- end B-TH-079
   // ---- tw-s S.5: office only — on an inbound mail, its details ("Email details"; null: the mail is not found). Never on a portal or link read.
   mail: inboundMailView.nullable().optional(),
+  /** Office only: a mail that somebody of ours put in by hand (./brought-mail.ts), and who. Absent: every other message. */
+  broughtBy: output({ id: id(), name: z.string().nullable() }).optional(),
   // ---- owr-s1-2 (R18, D1 a; S1-contract § 1 "Message reads change"): deleted for everyone — `body` '', `bodyHtml` null, no files, no
   // mentions, no amount, for every reader; the Owner alone (threads.erased.read, office reads) also reads who (`deleted.byName`) and
   // the old text (`deletedText`). Absent: not deleted. A message deleted for the reader alone is not in the page at all.
@@ -364,6 +367,8 @@ export const readThreadContract = defineContract({
        * more, or the work that is being made with its baskets. Absent: any other record, or work this person does not reach.
        */
       floorWork: output({ state: z.enum(['NOT_STARTED', 'OVER', 'RUNS']), work: z.array(output({ id: id(), number: z.string(), name: z.string(), baskets: z.array(output({ id: id(), name: z.string() })) })) }).optional(),
+      /** Office only, the newest page: nobody of the customer (or supplier) can sign in to the portal now (./portal-reader.ts). Absent: somebody can. */
+      noPortal: z.literal(true).optional(),
       /** Office only: the reader's own messages for the customer that have not gone yet (absent: none). */
       waiting: z.array(waitingView).optional(),
       // ---- B-TH-079: office only — mail for this conversation that waits for a person (null: none).
@@ -493,6 +498,42 @@ export const filesLookContract = defineContract({
 /** POST /threads/waiting/:waitId/undo and …/send: its writer's alone (404 for anybody else); the answer says how it stands then. */
 export const waitingActContract = defineContract({ params: z.strictObject({ waitId: z.string() }), response: { 200: output({ waiting: waitingView }) } })
 // ---- end B-TH-044
+
+// ---- "They wrote a mail…" (./brought-mail.ts): a mail of the customer put in by hand. A dropped file is the request's body as it is (raw bytes).
+const leftOutView = z.array(output({ name: z.string(), reason: z.enum(SKIP_REASONS) }))
+const mailPutIn = { 201: output({ threadId: id(), messageId: id(), leftOut: leftOutView, subject: z.string().nullable(), text: z.string() }) }
+export const putWordsInContract = defineContract({
+  params: recordParams,
+  body: input({
+    text: z.string().max(100_000),
+    contactId: id(),
+    /** When they wrote it. */
+    at: instant(),
+    /** "It is the right mail" (409 refusal/NAMES_OTHER_CUSTOMER without it). */
+    sure: z.boolean().optional(),
+  }),
+  response: mailPutIn,
+})
+export const lookAtMailContract = defineContract({
+  params: recordParams,
+  response: {
+    200: output({
+      from: output({ address: z.string(), name: z.string().nullable() }),
+      contactId: id().nullable(),
+      at: instant().nullable(),
+      body: z.string(),
+      cut: z.boolean(),
+      files: z.array(output({ name: z.string(), sizeBytes: z.number().int() })),
+      leftOut: leftOutView,
+      asks: z.array(z.enum(BROUGHT_MAIL_ASKS)),
+    }),
+  },
+})
+export const putMailInContract = defineContract({
+  params: recordParams,
+  querystring: z.strictObject({ contactId: id().optional(), at: instant().optional(), sure: z.enum(['true']).optional() }),
+  response: mailPutIn,
+})
 
 /**
  * Who a note on the record may mention (COL-006; A2 SCR-006's composer): every ACTIVE person whose roles let them read

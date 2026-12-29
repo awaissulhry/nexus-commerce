@@ -46,13 +46,27 @@ export interface HeldFile {
 }
 
 const PHOTOS = ['image/jpeg', 'image/png', 'image/webp', 'image/heic']
+/** What the API keeps (platform/files/rules.ts KIND_RULES), beside the design files. */
+const KEPT = new Set([
+  'application/pdf',
+  ...PHOTOS,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+  'text/csv',
+  'text/plain',
+])
+/** A mail saved as a file (Gmail "Download message", Outlook). */
+const MAIL_NAME = /\.(eml|msg)$/i
 const PAGE_NAME = /\.(svg|svgz|html?|xhtml|js|mjs|exe|sh|bat|cmd|ps1|php)$/i
 
 /** Why a file is not taken, the API's own checks (the words name the limit and the way out), or null. */
 export function heldProblem(file: { readonly name: string; readonly type?: string; readonly size: number }): HeldFile['problem'] {
   const type = contentTypeOf(file)
   if (PAGE_NAME.test(file.name) || isPageType(type) || /svg|html|javascript/.test(type)) return { key: 'files.problem.page' }
-  if (type === 'application/octet-stream') return { key: 'files.problem.type' }
+  if (MAIL_NAME.test(file.name) || type.startsWith('message/')) return { key: 'files.problem.mail' }
+  if (!KEPT.has(type) && !isDesignType(type)) return { key: 'files.problem.type' }
   if (file.size === 0) return { key: 'files.problem.empty' }
   const kind = portalFileKindOf(type)
   const max = kind === 'PHOTO' ? PORTAL_PHOTO_MAX : PORTAL_FILE_MAX
