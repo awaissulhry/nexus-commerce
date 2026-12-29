@@ -142,7 +142,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
                 ) : freeOf(row) === 0 ? null : freeOf(row) === 1 ? (
                   <Checkbox checked={quantity === 1} aria-label={name} onChange={(event) => put(event.target.checked ? 1 : 0)} />
                 ) : (
-                  <NumberStepper size="sm" min={0} max={freeOf(row)} value={quantity} onChange={put} aria-label={t('what.howMany', { piece: name })} decrementLabel={t('what.less')} incrementLabel={t('what.more')} />
+                  <NumberStepper emptied="zero" size="sm" min={0} max={freeOf(row)} value={quantity} onChange={put} aria-label={t('what.howMany', { piece: name })} decrementLabel={t('what.less')} incrementLabel={t('what.more')} />
                 )}
               </li>
             )

@@ -219,6 +219,7 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
                       {/* F-OP-307 (walk #18): no native min / max — a disabled − says nothing; the ends are held with words in their
                           names and the held look (orders.css), and the count is kept within 0 and the cap here. */}
                       <NumberStepper
+                        emptied="zero"
                         size="sm"
                         className={`fw-so-nstep${ends.floor ? ' is-floor' : ''}${ends.ceiling ? ' is-ceiling' : ''}`}
                         value={quantity}

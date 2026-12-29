@@ -171,10 +171,10 @@ describe('the @ button and the list’s place (owr-s1-11)', () => {
     expect(css).toContain('.fw-rtm-option.is-chat:hover, .fw-rtm-option.is-chat.is-active { background: var(--nds-surface-hover); outline: none; }')
     expect(source('../../record-thread/composer/composer.css')).toMatch(/\.fw-rt-cx-atslot:empty \{\s*display: none;\s*\}/)
   })
-  it('one line per person: the name, then what the person does (search.css)', () => {
+  it('a person: the name, then what the person does; both read whole, on one line while it has room (search.css)', () => {
     const css = source('./search.css')
-    expect(css).toContain('.fw-cps-atwho { display: flex; align-items: baseline; gap: 9px;')
-    expect(css).toContain('.fw-cps-atname { flex: none; white-space: nowrap; font-weight: var(--nds-font-weight-semibold);')
+    expect(css).toContain('.fw-cps-atwho { display: flex; flex-wrap: wrap; align-items: baseline;')
+    for (const words of ['atname', 'atsub']) expect(css).toMatch(new RegExp(`\\.fw-cps-${words} \\{ min-inline-size: 0; overflow-wrap: anywhere;`))
   })
 })
 

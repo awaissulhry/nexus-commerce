@@ -288,6 +288,7 @@ function QuantitiesStep({ orders, model, actions }: { orders: readonly ReadyOrde
                   error={problem ? t(problem.key, problem.params) : undefined}
                 >
                   <NumberStepper
+                      emptied="zero"
                       size="sm"
                       min={0}
                       max={cap}

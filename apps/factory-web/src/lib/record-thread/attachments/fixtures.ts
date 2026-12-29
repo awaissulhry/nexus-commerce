@@ -37,6 +37,12 @@ export const designScreen = defineDesignScreen<AttachCaseModel>({
       note: 'Send waits: “Waiting for 2 files”. A failed upload has Retry. In an Office note every file is office only. Drop a file from your computer on the box: a row is added.',
     },
     {
+      id: 'no-look',
+      label: 'Twenty photos this browser cannot show',
+      model: { ...base, files: Array.from({ length: 20 }, (_, index) => file(String(index), `phone-photo-${index + 1}.heic`, 2_800_000, 'image/heic', {})) },
+      note: 'A photo that cannot be shown stands by its name. However many there are, they scroll in their own place: the words and Send stay in sight.',
+    },
+    {
       id: 'refused',
       label: 'Refused files',
       model: { ...base, draft: { ...base.draft, body: 'Logo files for the embroidery.' }, files: [file('a', 'logo.svg', 40_000, 'image/svg+xml', { phase: 'refused', problem: { key: 'refused.page' } }), file('b', 'artwork.ai', 5_200_000, 'application/postscript'), file('c', 'logo-print.pdf', 900_000, 'application/pdf')] },

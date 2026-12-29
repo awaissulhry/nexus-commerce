@@ -84,6 +84,7 @@ const requestsOf = (orderId: string) => inside(() => database.client.reviewReque
 
 beforeAll(async () => {
   database = await formulaDatabase()
+  await inside(() => database.client.brandSettings.create({ data: { contactEmail: 'shop@example.test' } }))
 }, 180_000)
 afterAll(async () => {
   vi.unstubAllEnvs()

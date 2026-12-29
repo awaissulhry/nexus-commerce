@@ -77,7 +77,7 @@ function Body({ number, model, actions }: { number: string; model: MoveModel; ac
             {preview.lines.map((line) => (
               <Field key={line.id} label={`${line.label} · ${line.size}`} hint={t('split.lineFacts', { quantity: line.quantity, packed: line.packed, serials: line.serials })}>
                 {line.movable > 0 ? (
-                  <NumberStepper size="sm" min={0} max={line.movable} value={Math.min(model.quantities[line.id] ?? 0, line.movable)} onChange={(next) => actions?.onQuantity?.(line.id, next)} aria-label={t('split.movesOf', { line: line.label, size: line.size })} decrementLabel={t('split.fewer')} incrementLabel={t('split.more')} />
+                  <NumberStepper emptied="zero" size="sm" min={0} max={line.movable} value={Math.min(model.quantities[line.id] ?? 0, line.movable)} onChange={(next) => actions?.onQuantity?.(line.id, next)} aria-label={t('split.movesOf', { line: line.label, size: line.size })} decrementLabel={t('split.fewer')} incrementLabel={t('split.more')} />
                 ) : (
                   <span className="fw-sh-muted">{t('split.cannotMove')}</span>
                 )}

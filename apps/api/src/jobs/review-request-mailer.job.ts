@@ -41,6 +41,7 @@ import {
   outsideWindowUpdate,
 } from '../services/reviews/amazon-solicitations.service.js'
 import { sendSentimentCheckEmail } from '../services/reviews/sentiment-check-email.service.js'
+import { autoBuyerMailsOn, type SendResult } from '../services/email/transport.js'
 import { nameForBuyer } from '../services/messages/automation/compose.js'
 import { WITH_THE_BUYER } from '../services/messages/thread-rules.js'
 import { buyerLanguageOf } from '../services/outside/buyer-language.js'
@@ -111,6 +112,9 @@ export interface MailerTickResult {
   waitingForChat?: number
 }
 
+/** The answer of a mail that was not sent because nobody pressed for it: the same as when sending is off. */
+const NOT_BY_ITSELF: SendResult & { suppressed?: boolean } = { ok: true, provider: 'mock', dryRun: true }
+
 export interface MailerRunOptions {
   /**
    * The hourly run: a due request goes out only inside its send hours (the rule's fixed hour, else Timing's hour for
@@ -118,6 +122,8 @@ export interface MailerRunOptions {
    * A person's run ("Run now", "Send now", the order page, Claude) sends what is due at once.
    */
   sendHours?: boolean
+  /** The hourly run, for which nobody pressed: our own mails to buyers wait for NEXUS_ENABLE_AUTO_BUYER_MAILS. */
+  byItself?: boolean
   /**
    * Only these requests (the Requests page's "Send now", which first makes them due). The run then neither sweeps
    * delivery dates, nor schedules new orders, nor brings other failed requests back: it sends these, if due.
@@ -133,6 +139,8 @@ export interface MailerRunOptions {
 export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<MailerTickResult> {
   const startedAt = Date.now()
   const onlyIds = opts.onlyIds ? [...new Set(opts.onlyIds)] : null
+  // Our own mails to buyers go when a person presses; by itself only with the switch for it. Amazon's own request is no mail of ours.
+  const mailsHeld = opts.byItself === true && !autoBuyerMailsOn()
   const byChannel: Record<string, MailerOutcome> = {}
   const byMarket: Record<string, MailerOutcome> = {}
   const tally = (order: { channel: string; marketplace: string | null }, what: keyof MailerOutcome) => {
@@ -365,7 +373,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
             // path below (don't continue — let normal flow handle).
           } else {
             const baseUrl = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
-            const result = await sendSentimentCheckEmail({
+            const result = mailsHeld ? NOT_BY_ITSELF : await sendSentimentCheckEmail({
               to: order.customerEmail,
               customerName: order.customerName,
               productName: await nameForBuyer(order.items[0]?.product, buyerLanguageOf(order)),
@@ -573,7 +581,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
         // The language of the order, as the "How was it?" mail and the pages behind it. N3 — the asking rule's own text for that
         // language when it has one that passes the check (side B of an A/B split asks with B's); else the standard text.
         const locale = buyerLanguageOf(order)
-        const result = await sendReviewRequestEmail({
+        const result = mailsHeld ? NOT_BY_ITSELF : await sendReviewRequestEmail({
           to: order.customerEmail,
           customerName: order.customerName,
           channelOrderId: await readNumberForBuyer(order),
@@ -690,7 +698,7 @@ export async function runReviewMailerCron(): Promise<void> {
   try {
     await recordCronRun('review-request-mailer', async () => {
       // The hourly run keeps to the send hours (live audit B05).
-      const result = await runReviewMailerOnce({ sendHours: true })
+      const result = await runReviewMailerOnce({ sendHours: true, byItself: true })
       logger.info('review-request-mailer cron: completed', { result })
       return lastSummary ?? 'no-summary'
     })

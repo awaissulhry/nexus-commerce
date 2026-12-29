@@ -120,8 +120,8 @@
   color: var(--nds-text-muted);
 }
 
-/* The name line: the person in their own colour (parts.css tones); their company muted. Too long for one line, the company (and "from our designer")
-   takes the next one: nothing is lost, and nothing runs out of the bubble. */
+/* The name line: the person in their own colour (parts.css tones); their company muted. It is read whole: too long for one line, the company (and "from our
+   designer") takes the next one, and a name longer than the bubble goes on below. A finger has no hover, so no name ends in dots here. */
 .fw-rt-name {
   display: flex;
   flex-wrap: wrap;
@@ -129,7 +129,6 @@
   gap: 0 6px;
   min-width: 0;
   margin: 0;
-  padding-inline-end: 18px;
   color: var(--fw-rt-tone-fg, var(--nds-text-2));
   font-size: var(--nds-font-size-sm-plus);
   font-weight: 500;
@@ -139,17 +138,13 @@
 .fw-rt-name-who {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fw-rt-name-org {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--nds-text-muted);
   font-weight: 400;
 }
@@ -319,19 +314,36 @@ button.fw-rt-corrected:hover {
   cursor: pointer;
 }
 
-/* ── the arrow inside the top-right corner, on hover AND on keyboard focus (W-060); always on a touch screen ── */
+/* ── a message's own buttons (Reply, the bin, the arrow of its menu), on hover AND on keyboard focus: BESIDE the bubble, in the middle of its height; after
+   somebody else's, before mine. So they never lie on its words, its time or "Undo". The bubble leaves them that room in the row (86 px: 24 + 24 + 26 and the
+   gaps), and nothing is cut at the edge. ── */
+.fw-rt-msg.is-others .fw-rt-bub {
+  max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));
+}
+
+.fw-rt-msg.is-mine .fw-rt-bub {
+  max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));
+}
+
 .fw-rt-tools {
   position: absolute;
-  top: 2px;
-  inset-inline-end: 2px;
+  top: 50%;
+  inset-inline-start: 100%;
   z-index: 1;
   display: inline-flex;
-  align-items: flex-start;
-  padding-inline-start: 12px;
-  border-radius: var(--nds-radius-md);
-  background: linear-gradient(to right, transparent, var(--fw-rt-bub-bg) 45%);
+  align-items: center;
+  gap: 3px;
+  margin-block-start: -12px;
+  padding-inline-start: 6px;
   opacity: 0;
   transition: opacity var(--nds-duration-panel) var(--nds-easing-standard);
+}
+
+.fw-rt-bub.is-mine .fw-rt-tools {
+  inset-inline-start: auto;
+  inset-inline-end: 100%;
+  padding-inline-start: 0;
+  padding-inline-end: 6px;
 }
 
 .fw-rt-bub:hover .fw-rt-tools,
@@ -339,23 +351,6 @@ button.fw-rt-corrected:hover {
 .fw-rt-msg:focus-visible .fw-rt-tools,
 .fw-rt-tools:has([aria-expanded='true']) {
   opacity: 1;
-}
-
-/* The arrow never lies on a name, nor on "Undo": the name's line leaves it its corner; beside a bubble that can still be undone it stands outside. */
-@media (hover: hover) {
-  .fw-rt-bub .fw-rt-name {
-    padding-inline-end: 40px;
-  }
-
-  .fw-rt-bub:has(.fw-rt-undo) .fw-rt-tools {
-    inset-inline-end: 100%;
-    padding-inline: 0 6px;
-    background: none;
-  }
-}
-
-.fw-cp .fw-rt-bub .fw-rt-name {
-  padding-inline-end: 18px;
 }
 
 /*
@@ -380,47 +375,13 @@ button.fw-rt-corrected:hover {
   }
 }
 
-/*
- * owr-s1-11 (look r6 r7; prototype v2.css:1391-1392 `.wb{max-width:calc(100% - 64px)}`, `.wb .wacts{top:50%;margin-top:-12px;left:100%;
- * padding-left:6px}`, mine `right:100%; padding-right:6px`, :675 60 % on touch) — in the chat panel a message's tools (Reply · the bin ·
- * the arrow menu) sit BESIDE the bubble, centred on its height: after someone else's bubble, before mine — never over its words, on a
- * touch screen too. The bubble leaves them that room in the row (86 px: 24 + 24 + 26 and the gaps), so nothing is cut at the edge.
- */
-.fw-cp .fw-rt-msg.is-others .fw-rt-bub {
-  max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));
-}
-
-.fw-cp .fw-rt-msg.is-mine .fw-rt-bub {
-  max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));
-}
-
-.fw-cp .fw-rt-tools {
-  top: 50%;
-  bottom: auto;
-  inset-inline-start: 100%;
-  inset-inline-end: auto;
-  align-items: center;
-  gap: 3px;
-  margin-block-start: -12px;
-  padding: 0;
-  padding-inline-start: 6px;
-  background: none;
-}
-
-.fw-cp .fw-rt-bub.is-mine .fw-rt-tools {
-  inset-inline-start: auto;
-  inset-inline-end: 100%;
-  padding-inline-start: 0;
-  padding-inline-end: 6px;
-}
-
 /* No tools beside it on a touch screen: the bubble takes the room, and still ends before the edge. */
 @media (hover: none) {
-  .fw-cp .fw-rt-msg.is-others .fw-rt-bub {
+  .fw-rt-msg.is-others .fw-rt-bub {
     max-width: min(100%, max(var(--L, 100%) * 0.65, 340px));
   }
 
-  .fw-cp .fw-rt-msg.is-mine .fw-rt-bub {
+  .fw-rt-msg.is-mine .fw-rt-bub {
     max-width: min(100% - 28px, max(var(--L, 100%) * 0.65, 340px));
   }
 }
@@ -511,9 +472,7 @@ button.fw-rt-quote:hover .fw-rt-quote-text {
 
 .fw-rt-quote-name > span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fw-rt-quote-name svg {
@@ -721,11 +680,6 @@ button.fw-rt-corr {
   display: none;
 }
 
-.fw-cp .fw-rt-filerow .fw-rt-file-name b {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* Session 5 N23: "Waits for the office" and its words side by side; the floor person's "shown as …" goes under the name, never cut. */
 .fw-rt-bline.is-waits > svg {
   align-self: flex-start;
@@ -735,16 +689,6 @@ button.fw-rt-corr {
 .fw-rt-bline.is-waits > svg + span {
   flex: 1 1 120px;
   min-inline-size: 0;
-}
-
-.fw-rt-msg.is-bridged .fw-rt-name {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-
-.fw-rt-msg.is-bridged .fw-rt-name-org {
-  flex: 0 1 auto;
-  white-space: normal;
 }
 
 .fw-rt-file > svg {
@@ -762,9 +706,7 @@ button.fw-rt-corr {
 
 .fw-rt-file-name b {
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fw-rt-file-name small {

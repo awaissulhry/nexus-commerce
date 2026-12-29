@@ -11,7 +11,7 @@ import { formulaDatabase } from '../test-support/formula-database.js'
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client as object, property) }) }))
 const post = vi.hoisted(() => ({ sent: [] as Array<{ to: string; subject: string; html: string; tag: string }>, on: true, works: true }))
-vi.mock('../services/email/transport.js', () => ({
+vi.mock('../services/email/transport.js', async (original) => ({ ...(await original<object>()),
   mailsLeave: () => post.on,
   sendEmail: vi.fn(async (mail: { to: string; subject: string; html: string; tag: string }) => { if (post.works) post.sent.push(mail); return post.works ? { ok: true, dryRun: false, provider: 'resend' } : { ok: false, dryRun: false, provider: 'resend', error: 'down' } }),
 }))

@@ -626,9 +626,10 @@ body {
 }
 
 /* The message after an act, on every page. The design system draws it from edge to edge, in the middle, and a long name (of a product, a file, a brand)
-   goes on below, so its Undo is always there. Here: the middle of what an open chat leaves free. On a phone it stands above the bars at the foot: it lies
-   on none of their words and covers no button. */
+   goes on below, so its Undo is always there. Here: the middle of what an open chat leaves free, or of the chat itself
+   when that is too little. On a phone it stands above the bars at the foot: it lies on none of their words and covers no button. */
 .nds-toasts.nds-toasts {
+  inset-inline-start: calc(var(--nds-space-12) + var(--fw-msg-start, 0px));
   inset-inline-end: calc(var(--nds-space-12) + var(--fw-msg-side, 0px));
 }
 @media (max-width: 719px) {
@@ -693,4 +694,9 @@ body {
 /* A number field that is empty where a number is needed, or holds a text that is no number: the danger edge, as every field in error. */
 .nds-nstep > input[aria-invalid='true'] {
   box-shadow: inset 0 0 0 1px var(--nds-danger);
+}
+
+/* A date's button is as high as the list boxes and fields beside it. */
+button.nds-listbox-btn > span {
+  line-height: inherit;
 }

@@ -261,6 +261,7 @@ function Boxes({ facts, draft, set }: { readonly facts: PackFacts; readonly draf
                         <b>{contents[index]![piece.cellId]}</b>
                       ) : (
                         <NumberStepper
+                          emptied="zero"
                           size="sm"
                           min={0}
                           max={piece.quantity}

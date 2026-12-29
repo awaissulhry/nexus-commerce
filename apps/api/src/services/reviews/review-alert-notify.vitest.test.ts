@@ -63,6 +63,7 @@ describe('against real SQL', () => {
 
   beforeAll(async () => {
     database = await formulaDatabase()
+    await inside(() => database.client.brandSettings.create({ data: { contactEmail: 'shop@example.test' } }))
     notify = await import('./review-alert-notify.service.js')
     settings = await import('./review-settings.service.js')
     const ownerRole = randomUUID()

@@ -127,6 +127,7 @@ function Split({ model, actions }: { model: SplitModel; actions?: SplitActions }
                 ...groups.map((_, index) =>
                   line.movable > 0 ? (
                     <NumberStepper
+                      emptied="zero"
                       key={`m${index}`}
                       size="sm"
                       min={0}

@@ -16,6 +16,7 @@ import type { ToolPermission } from '../agents/tool-types.js'
 import prisma from '../../db.js'
 import { resolveAutonomy } from '../advertising/ads-autonomy.js'
 import { ruleBasis } from './row-basis.js'
+import { autoBuyerMailsOn, mailsLeave } from '../email/transport.js'
 
 export const LEVELS = ['OFF', 'OBSERVE', 'PROPOSE', 'AUTO'] as const
 export type AutomationLevel = (typeof LEVELS)[number]
@@ -533,9 +534,15 @@ export const aiKill = (): EnvCheck => ({
   yes: 'The AI kill switch is off.',
 })
 export const outboundEmails = (): EnvCheck => ({
-  flag: 'NEXUS_ENABLE_OUTBOUND_EMAILS', allows: isTrue('NEXUS_ENABLE_OUTBOUND_EMAILS'), whenNot: 'OBSERVE',
-  not: 'NEXUS_ENABLE_OUTBOUND_EMAILS is not true — no e-mail leaves; sends are recorded as dry runs.',
+  flag: 'NEXUS_ENABLE_OUTBOUND_EMAILS', allows: mailsLeave(), whenNot: 'OBSERVE',
+  not: isTrue('NEXUS_ENABLE_OUTBOUND_EMAILS') ? 'The mail service has no key on this server yet (RESEND_API_KEY) — no e-mail leaves.' : 'NEXUS_ENABLE_OUTBOUND_EMAILS is not true — no e-mail leaves; sends are recorded as dry runs.',
   yes: 'E-mails are sent.',
+})
+/** Our own mails to buyers for which nobody pressed (services/email/transport.ts `autoBuyerMailsOn`). */
+export const autoBuyerMails = (): EnvCheck => ({
+  flag: 'NEXUS_ENABLE_AUTO_BUYER_MAILS', allows: autoBuyerMailsOn(), whenNot: 'AUTO',
+  not: 'NEXUS_ENABLE_AUTO_BUYER_MAILS is not on: a mail to a buyer goes only when a person presses. Amazon\u2019s own request is not held by it.',
+  yes: 'Mails to buyers may go by themselves.',
 })
 export const flagOn = (flag: string, allows: boolean, whenNot: AutomationLevel, not: string, yes: string): EnvCheck => ({ flag, allows, whenNot, not, yes })
 export const noEnv = () => envVerdict([])

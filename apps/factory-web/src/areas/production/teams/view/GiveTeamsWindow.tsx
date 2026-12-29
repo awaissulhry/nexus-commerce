@@ -161,6 +161,7 @@ function GiveBody({ model, draft, actions }: { model: GiveWindowModel; draft: Gi
                     </span>
                   ) : split && !draft.printed ? (
                     <NumberStepper
+                      emptied="zero"
                       size="sm"
                       value={row.share ?? 0}
                       min={0}

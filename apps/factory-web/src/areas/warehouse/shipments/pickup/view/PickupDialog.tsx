@@ -72,10 +72,10 @@ function Dialog({ model, actions }: { model: PickupDialogModel; actions?: Pickup
         </Field>
         <ReadyField draft={draft} form={form} error={shown('readyAt')} actions={actions} />
         <Field label={t('pickup.parcels')} error={shown('parcels')}>
-          <NumberStepper size="sm" min={0} max={PICKUP_MAX.count} value={form.parcels} onChange={(next) => actions?.onForm?.({ parcels: next })} aria-label={t('pickup.parcels')} decrementLabel={t('pickup.fewer')} incrementLabel={t('pickup.more')} />
+          <NumberStepper emptied="zero" size="sm" min={0} max={PICKUP_MAX.count} value={form.parcels} onChange={(next) => actions?.onForm?.({ parcels: next })} aria-label={t('pickup.parcels')} decrementLabel={t('pickup.fewer')} incrementLabel={t('pickup.more')} />
         </Field>
         <Field label={t('pickup.pallets')}>
-          <NumberStepper size="sm" min={0} max={PICKUP_MAX.count} value={form.pallets} onChange={(next) => actions?.onForm?.({ pallets: next })} aria-label={t('pickup.pallets')} decrementLabel={t('pickup.fewer')} incrementLabel={t('pickup.more')} />
+          <NumberStepper emptied="zero" size="sm" min={0} max={PICKUP_MAX.count} value={form.pallets} onChange={(next) => actions?.onForm?.({ pallets: next })} aria-label={t('pickup.pallets')} decrementLabel={t('pickup.fewer')} incrementLabel={t('pickup.more')} />
         </Field>
         {form.via === 'SENDCLOUD' ? (
           <Field label={t('pickup.weight')} hint={draft.weightKg === null && draft.shipments.length > 0 ? t('pickup.weightUnknown') : t('pickup.weightHint')} error={shown('weightKg')}>
