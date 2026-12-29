@@ -146,7 +146,20 @@ test('after a build went in well its own helpers take their places, the ones bef
   assert.equal(look('well').status, 0)
   assert.deepEqual([read('repo', 'backup.sh'), read('repo', 'backup.sh.before')], [`${COPY}# new\n`, `${COPY}# old\n`])
   assert.deepEqual([read('auto', 'auto.sh'), read('auto', 'auto.sh.before')], [`${REAL}# new\n`, REAL])
+  assert.match(read('auto', 'helpers'), /^fedcba9876, since \d{4}-/)
   assert.equal(look('well').trouble, null) // the new one looks from now on
+})
+
+test('a renewal that was cut before the move leaves the old one; one that may not be written stops nothing', () => {
+  start()
+  writeFileSync(at('auto', 'auto.sh.new'), REAL.slice(0, 500))
+  assert.equal(look('well').status, 0)
+  start()
+  mkdirSync(at('repo', 'backup.sh.new')) // its place is taken: as a folder that this user may not write in
+  writeFileSync(at('new', 'backup.sh'), `${COPY}# newer\n`)
+  const note = look('well')
+  rmSync(at('repo', 'backup.sh.new'), { recursive: true, force: true })
+  assert.deepEqual([note.status, note.build, note.trouble, read('repo', 'backup.sh')], [0, `sha-${NEW.slice(0, 10)}`, null, `${COPY}# new\n`])
 })
 
 test('a helper that is cut, is something else or does not work here is not taken', () => {

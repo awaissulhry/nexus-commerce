@@ -170,24 +170,26 @@ tools_of() { # tools_of COMMIT
 # nothing: the old one works on, and the next build brings it again.
 renew() { # renew COMMIT
   local name target new mark says
+  local all=yes
   for name in auto.sh backup.sh restore-test.sh; do
     if [ "$name" = auto.sh ]; then target="$place/$name"; mark='^guarded_look() {'
     else target="$home/repo/$name"; mark='FACTORY_BACKUP_REPOSITORY'; fi
     [ -f "$target" ] || continue
     new="$target.new"
     if ! get "$files/$1/infra/factory/server/$name" -o "$new" 2>/dev/null || ! bash -n "$new" 2>/dev/null || ! grep -q "$mark" "$new"; then
-      rm -f "$new"; say "the new $name did not arrive whole: the old one works on"; continue
+      rm -f "$new"; say "the new $name did not arrive whole: the old one works on"; all=no; continue
     fi
     if cmp -s "$new" "$target"; then rm -f "$new"; continue; fi
     says=''
     if [ "$name" = auto.sh ]; then says=$(FACTORY_SETTINGS="$settings" FACTORY_AUTO_PROJECT="$project" FACTORY_UPDATE_SOURCE="$files" bash "$new" status 2>/dev/null) || says=''; fi
     if [ "$name" = auto.sh ] && [[ $says != *"runs:  $(running)"* ]]; then
-      rm -f "$new"; say "the new auto.sh does not work here: the old one works on"; continue
+      rm -f "$new"; say "the new auto.sh does not work here: the old one works on"; all=no; continue
     fi
     # Moved, not written over: a script that runs now reads its old file to the end.
     if cp -p "$target" "$target.before" && chmod 755 "$new" && mv "$new" "$target"; then say "$name is now the one of this build (the one before: $target.before)"
-    else rm -f "$new"; say "this user may not renew $target: the old one works on"; fi
+    else rm -f "$new"; say "this user may not renew $target: the old one works on"; all=no; fi
   done
+  if [ "$all" = yes ]; then echo "${1:0:10}, since $(date -u '+%Y-%m-%d %H:%M UTC')" >"$place/helpers"; fi
 }
 # A helper that starts the factory with repo/compose.yml must know the file that runs now (README.md § Update to a new build).
 same_compose() {
@@ -302,7 +304,8 @@ on() {
   echo "      From now on each finished build goes live by itself. It looks every ten minutes."
   echo "      Each time: a copy of your data, the update tried on the copy, then the live factory. It stands still for some minutes."
   echo "      When a new build does not open, the old one comes back by itself, with its data."
-  echo "      This helper and the one of the nightly copy are renewed with each build, from the same commit."
+  echo "      With each build it also exchanges the scripts on this machine itself: this one, and those of the nightly copy."
+  echo "      The one before stays beside it as NAME.before: to go back, copy that one over the new one."
   echo "      To stop it one day: bash $place/auto.sh off"
   (: >/dev/tty) 2>/dev/null || die "nobody can answer here: run it in a terminal"
   printf '%s' "       Type YES and press Enter (anything else stops): " >/dev/tty
@@ -361,6 +364,7 @@ status() {
   local copies
   echo "auto: $(cat "$place/state" 2>/dev/null || echo 'never switched on')"
   echo "      runs:  $(running)"
+  echo "      its helpers on this machine: $(cat "$place/helpers" 2>/dev/null || echo 'as a person put them here')"
   if ! api_runs; then echo "      LOOK:  the API does not run now"; fi
   if was_cut; then echo "      $(cut_words)"; fi
   read_live; case $? in 0) echo "      waits: sha-${commit:0:10} ($when)" ;; 2) echo "      waits: GitHub does not answer, or names no build yet" ;; *) echo "      waits: the file LIVE on GitHub is not as it must be" ;; esac
