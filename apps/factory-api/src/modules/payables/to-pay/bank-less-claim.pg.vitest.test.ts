@@ -15,6 +15,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { keptWords } from '../from-file/beside'
 
 /**
  * The bank paid a supplier's invoice less what a claim asks, to the cent: "we must pay" says so beside the invoice, and one press writes it as paid
@@ -248,5 +249,28 @@ describe('the bank paid an invoice less a claim', () => {
     const seen = await row(invoice.id, 'blind')
     expect([seen.bankSays?.less, seen.bankSays?.may]).toEqual([[claim], false])
     expect(JSON.stringify(seen)).not.toContain(String(invoice.amount - GROSS))
+  })
+
+  it('a movement of the bank is a fact: it pays one that the tax office contradicts, while by hand nobody can', async () => {
+    // It came from a file (the bytes do not matter here), has its yes, and then the tax office's own copy says another sum.
+    const [stored] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE "tenantId" = $1 ORDER BY id LIMIT 1`, [tenantId])
+    const invoice = await newInvoice({ source: 'MANUAL', sdiIdentifier: null, xmlFileId: stored!.id })
+    const account = newId()
+    await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", "companyId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, $3, 'SDI', 'sdi-less', 'Made up', 'FAKE', 6000, 1000)`, [account, tenantId, companyId])
+    const beside = { why: 'OTHER_SUM', invoiceId: invoice.id, number: (await invoiceOf(invoice.id)).number, here: invoice.amount, hereCurrency: 'EUR', now: 100, nowCurrency: 'EUR' } as const
+    await admin(
+      `INSERT INTO "SdiInboxItem" (id, "tenantId", "companyId", "accountId", "providerRef", "sdiIdentifier", "fileName", "receivedAt", problem, "problemText", "firstSeenAt", "lastTriedAt") VALUES ($1, $2, $3, $4, 'less-1', 'less-1', 'less.xml', now(), 'DUPLICATE_NUMBER', $5, now(), now())`,
+      [newId(), tenantId, companyId, account, keptWords('Made up: another sum.', beside)],
+    )
+    const byHand = await call('franco', 'POST', `/payables/invoices/${invoice.id}/pay`, { version: (await invoiceOf(invoice.id)).version, paidOn: YESTERDAY })
+    expect([byHand.statusCode, why(byHand)]).toEqual([409, ['refusal/TAX_OFFICE_OTHER']])
+
+    await moved(invoice.id, invoice.amount)
+    const { bankSays, taxOffice } = await row(invoice.id)
+    expect([bankSays.fits, taxOffice]).toEqual([true, { why: 'OTHER_SUM', amount: 100, currency: 'EUR' }])
+    expect((await press(invoice.id, bankSays.matchId)).statusCode).toBe(200)
+    expect((await invoiceOf(invoice.id)).status).toBe('PAID')
+    // Paid, and still told: somebody asks the supplier for the difference.
+    expect((await list()).paid.find((entry: Json) => entry.id === invoice.id)).toMatchObject({ byBank: true, taxOffice: { why: 'OTHER_SUM', amount: 100 } })
   })
 })

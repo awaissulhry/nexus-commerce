@@ -14,6 +14,7 @@ import { sdiRuleRefusals } from './settings'
 import { notGoodOf } from './not-good'
 import { dayOf, peopleNames, preparationOf, readLines, readMatches, type InvoiceRow, type LineRow, type Reader } from './store'
 import { newSupplierRefusals, whoSaysYes } from './to-pay/who-says-yes'
+import { isContradicted } from './from-file/beside'
 
 /**
  * What the answers show of a supplier invoice (design finance.payables: the grid's row; the record's Lines, Match,
@@ -176,6 +177,7 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
     linesNet,
     netTotal: invoice.netTotal,
     lines: lines.length,
+    taxOfficeOther: await isContradicted(db, invoice),
   }
   // B-W2b-21: the payables settings' SDI rule (LISTED approvers, not the buyer) after the four eyes.
   const approval = [

@@ -19,6 +19,7 @@ const base = {
   dueDate: z.string().nullable(),
   version: z.number(),
 }
+const taxOffice = z.object({ why: z.enum(SAYS_OTHER), amount: z.number().optional(), currency: z.string() }).nullable().optional()
 const rowSchema = z.object({
   ...base,
   state: z.enum(TO_PAY_STATES),
@@ -28,7 +29,7 @@ const rowSchema = z.object({
   mine: z.boolean(),
   account: z.object({ id: z.string(), masked: z.string(), holder: z.string() }).nullable(),
   /** It came from a file, and the tax office's own copy says something else. */
-  taxOffice: z.object({ why: z.enum(SAYS_OTHER), amount: z.number().optional(), currency: z.string() }).nullable().optional(),
+  taxOffice,
   inList: z.object({ id: z.string(), weekStart: z.string(), approved: z.boolean() }).nullable(),
   creditNotes: z.array(z.object({ id: z.string(), number: z.string(), amount: z.number().optional(), currency: z.string().optional(), hasYes: z.boolean(), named: z.boolean().optional() })),
   /** What is transferred now: the amount less the credit notes with a yes. */
@@ -39,7 +40,7 @@ const rowSchema = z.object({
   bankSays: z.object({ matchId: z.string(), lineId: z.string(), day: z.string(), amount: z.number().optional(), accepted: z.boolean(), fits: z.boolean(), /** One transfer for several: the other invoices, by number. */ together: z.array(z.string()).default([]), /** It is right less these claims, to the cent. */ less: z.array(z.string()).default([]), may: z.boolean() }).nullable().optional(),
 })
 export type ToPayRow = z.infer<typeof rowSchema>
-const paidSchema = z.object({ ...base, /** What left the bank: less the credit notes settled with it. */ wentOut: z.number().optional(), paidOn: z.string(), /** A line of the bank says so. */ byBank: z.boolean().optional(), words: z.string().nullable() })
+const paidSchema = z.object({ ...base, taxOffice, /** What left the bank: less the credit notes settled with it. */ wentOut: z.number().optional(), paidOn: z.string(), /** A line of the bank says so. */ byBank: z.boolean().optional(), words: z.string().nullable() })
 export type PaidRow = z.infer<typeof paidSchema>
 /** Kept back for a claim when an invoice was paid, and still open (payables API to-pay/claims.ts keptRows). */
 export const keptSchema = z.object({
