@@ -92,6 +92,10 @@
       "note": "Say why in a few words."
     }
   },
+  "over": {
+    "cancelled": "We cancelled this job. You do not need to answer.",
+    "answered": "This job no longer waits for your answer."
+  },
   "dialog": {
     "cancel": "Cancel",
     "back": "Back",

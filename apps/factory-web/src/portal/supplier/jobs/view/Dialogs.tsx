@@ -10,7 +10,7 @@ import { usePhotoWords } from '../../../../lib/ds-words/photo-capture'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { gridCopyOf } from '../../../../lib/jobs/grid'
 import { DECLINE_REASONS, type Job, type JobRow } from '../api'
-import { operationGrid, operationsOf, returnPieces, scrapKey, type AcceptDraft, type DeclineDraft, type ReturnDraft, type Words } from '../model'
+import { operationGrid, operationsOf, overOf, returnPieces, scrapKey, type AcceptDraft, type DeclineDraft, type ReturnDraft, type Words } from '../model'
 import { useJobWords } from '../words'
 
 /**
@@ -35,9 +35,32 @@ export interface AcceptModel {
   problem: Words | null
 }
 
+/** The job was cancelled, or answered by somebody else, while its window stood open: that, and Close. */
+function OverDialog({ number, over, onClose }: { number: string; over: Words; onClose?: () => void }) {
+  const { t, say } = useJobWords()
+  return (
+    <Modal
+      open
+      sheet
+      size="sm"
+      onClose={() => onClose?.()}
+      title={number}
+      footer={
+        <Button variant="primary" onClick={() => onClose?.()}>
+          {t('dialog.close')}
+        </Button>
+      }
+    >
+      <Banner tone="info" title={say(over)} />
+    </Modal>
+  )
+}
+
 export function AcceptDialog({ model, onDraft, onSend, onDecline, onClose }: { model: AcceptModel; onDraft?: (draft: AcceptDraft) => void; onSend?: () => void; onDecline?: () => void; onClose?: () => void }) {
   const { t, say, day, locale } = useJobWords()
   const { draft, job } = model
+  const over = overOf(job)
+  if (over) return <OverDialog number={model.number} over={over} onClose={onClose} />
   const held = say(model.heldReason)
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' && !(event.target instanceof HTMLTextAreaElement) && !held && !model.busy) {
@@ -126,11 +149,14 @@ export interface DeclineModel {
   busy: boolean
   heldReason: Words | null
   problem: Words | null
+  /** The job takes no answer any more (model.ts overOf). */
+  over?: Words | null
 }
 
 export function DeclineDialog({ model, onDraft, onSend, onClose }: { model: DeclineModel; onDraft?: (draft: DeclineDraft) => void; onSend?: () => void; onClose?: () => void }) {
   const { t, say } = useJobWords()
   const { draft } = model
+  if (model.over) return <OverDialog number={model.number} over={model.over} onClose={onClose} />
   const held = say(model.heldReason)
   const noteHeld = model.tried && model.heldReason?.key === 'decline.held.note' ? held : undefined
   return (
