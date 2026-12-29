@@ -1015,7 +1015,7 @@ export interface MessageInput {
   // thread.message_posted, and the followers' bell tells everyone on the order of it, ONE item per reader and change, never
   // `causedById` (the office person whose command made the change; null: nobody of the office — the customer, the system).
   // `orderId` is the order changed (on its own thread: that order); `stillToDo` the steps still to do after it, when counted.
-  readonly change?: { readonly causedById: string | null; readonly orderId: string; readonly stillToDo?: number; /* B-SA-052: told of the same act by another notice (B-PR-32) */ readonly alreadyTold?: readonly string[] }
+  readonly change?: { readonly causedById: string | null; readonly orderId: string; readonly stillToDo?: number; /* B-SA-052: told of the same act by another notice (B-PR-32) */ readonly alreadyTold?: readonly string[]; /** Told although they are not on the record: nobody is (notifications/never-nobody.ts). */ readonly alsoTell?: readonly string[] }
   // ---- end B-SA-051
   /** The designer's wall: people another notice tells of the same act, and who did it: no second bell item (a system note alone). */
   readonly alreadyTold?: readonly string[] | undefined
@@ -1162,7 +1162,7 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
   // B-SA-002: the record's customer for the office's live wall (the thread's party, a work order's, hold's or NCR's wall party).
   const liveParty = livePartyOf(await wallScopeOf(tools.tx, thread))
   // B-SA-051: a change note names who made the change (never told of it), the order changed and the steps still to do.
-  const change = input.change ? { causedById: input.change.causedById, orderId: input.change.orderId, ...(input.change.stillToDo !== undefined ? { stillToDo: input.change.stillToDo } : {}), /* B-SA-052 */ ...(input.change.alreadyTold && input.change.alreadyTold.length > 0 ? { alreadyTold: [...new Set(input.change.alreadyTold)] } : {}) } : {}
+  const change = input.change ? { causedById: input.change.causedById, orderId: input.change.orderId, ...(input.change.stillToDo !== undefined ? { stillToDo: input.change.stillToDo } : {}), /* B-SA-052 */ ...(input.change.alreadyTold && input.change.alreadyTold.length > 0 ? { alreadyTold: [...new Set(input.change.alreadyTold)] } : {}), ...(input.change.alsoTell && input.change.alsoTell.length > 0 ? { alsoTell: [...new Set(input.change.alsoTell)] } : {}) } : {}
   tools.emit(eventFor(messagePosted, { ...where, payload: { ...about, direction: input.direction, audience, partyId: liveParty, ...change, ...(input.alreadyTold ? { alreadyTold: [...input.alreadyTold] } : {}), ...(input.approvalRequestId ? { approvalRequestId: input.approvalRequestId } : {}) /* owr-s3-asks */, ...(input.undoable ? { undoable: true as const } : {}) } }))
   // B-W2a-20 (COL-006, COL-011): each person the note mentions (not its author) gets a mention row with the note (where
   // was I mentioned), follows the record unless they have a follow row (muted stays muted), and is told (the event).

@@ -308,7 +308,7 @@ export function AddFileWindow({ window, order, lines, actions }: { window: AddWi
   const place = (group: 'ORDER' | 'LINES') => actions?.onAddPlace?.({ group, lineId: group === 'LINES' ? (window.lineId ?? (lines.length === 1 ? lines[0]!.id : null)) : null })
   return (
     <WindowShell open onClose={() => actions?.onWindowClose?.()} icon={Paperclip} tone="blue" title={page(window.mockup ? 'filesTab.design.title' : 'filesTab.add.title') /* owr-s1-p3 (H6) */} subtitle={order || undefined} act={{ words: page(window.mockup ? 'filesTab.design.act' : 'filesTab.add.act'), icon: <Check size={15} aria-hidden />, onAct: () => actions?.onWindowSend?.(), busy: window.busy, held: null }} size="md" width={520}>
-      {window.refused || window.failed ? <Banner tone="danger" title={window.refused ?? page(window.mockup ? 'filesTab.design.again' : 'filesTab.add.failed')} /> : null}
+      {window.refused || window.failed ? <Banner tone="danger" title={window.refused ?? page(window.mockup ? `filesTab.design.${window.why ?? 'again'}` : 'filesTab.add.failed')} /> : null}
       <Field label={page('filesTab.add.file')} error={window.problem === 'needFile' ? page('filesTab.add.needFile') : window.problem === 'type' || window.problem === 'password' ? page(`filesTab.design.${window.problem}`) : undefined}>
         <Input type="file" accept={window.mockup ? DESIGN_ACCEPT : undefined} onChange={(event) => actions?.onAddPick?.(event.target.files?.[0] ?? null)} />
       </Field>

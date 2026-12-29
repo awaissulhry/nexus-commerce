@@ -63,6 +63,7 @@ import { orderLineLeatherNames } from '../../pricing/agreed-or-list' // owr-b-83
 // owr-s2-23 (S4's ask): the list rows' picture by the ONE order picture rule (POST /portal/sales-orders/pictures).
 import { orderPictures } from './pictures'
 import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
+import { approvedDesignsOf, approvedPagesOf } from './approved-designs'
 import { carriedRequestsOf, carriedWhere } from '../orders/design-records' // owr-s1-r5-2
 import {
   dayOf,
@@ -649,6 +650,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       requestId: read.requestId, // owr-s2-2 (web C's ask, P3)
       designApproval: more.designApproval, // owr-s2-2 (web C's ask, P5)
       designApproved: more.designApproved,
+      approvedDesigns: more.approvedDesigns,
       firstPiece: more.firstPiece,
       designWaitsFor: more.designWaitsFor,
       // owb-po-lms1 (web B's ask): the design waiting for the customer, the order it remakes, the ship way.
@@ -737,6 +739,8 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     // Their yes is given and still in its seconds of Undo, or it stands: nobody works on the design, and no help with it is offered.
     const answered = readsApprovals && waiting === 0 && (await client.approvalRequest.count({ where: { partyId, status: 'OPEN', answerHolds: { some: { state: 'WAITING', decision: { in: ['APPROVED', 'APPROVED_WITH_CHANGES'] } } }, kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines, ...(fromRequest ? [fromRequest] : [])] } })) > 0
     const designApproved = waiting === 0 && (answered || (await designApprovedOf(client, [order.id])).has(order.id))
+    // What they said yes to, for a line without a design of its own (./approved-designs.ts).
+    const approvedDesigns = designApproved && readsApprovals ? await approvedPagesOf(client, partyId, order.id, await approvedDesignsOf(client, partyId, order.id), reader.seesPrices) : []
     // Who may only look reads whose yes it waits for, never "your approval".
     const place = { companyId: order.companyId, partyId }
     const designWaitsFor = waiting === 0 || can(reader.actor, PORTAL_APPROVE, place) ? null : (await partyReaders(client, reader.session.tenantId, partyId, order.companyId, now)).filter((person) => can(person.actor, PORTAL_APPROVE, place)).map((person) => person.displayName)
@@ -757,6 +761,7 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
       design: waiting > 0 ? ('WAITING_YOU' as const) : helps ? ('HELP' as const) : asked ? ('ASKED' as const) : null,
       designApproval: waitingApproval ? { requestId: waitingApproval.id } : null, // owr-s2-2
       designApproved,
+      approvedDesigns,
       firstPiece: await orderFirstPiece(client, order.id),
       designWaitsFor,
       mockupOf,

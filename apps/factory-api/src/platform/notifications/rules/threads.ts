@@ -59,6 +59,8 @@ interface PostedPayload {
   readonly stillToDo?: number
   /** B-SA-052: people another notice of the same act already told (B-PR-32's withdrawal notice): left out of this bell. */
   readonly alreadyTold?: readonly string[]
+  /** Nobody is on the record and the goods are printed or being cut: who is told instead (../never-nobody.ts). */
+  readonly alsoTell?: readonly string[]
   /** owr-s3-asks (N14): the approval request the message answers (the partner's answer, written by its settle). */
   readonly approvalRequestId?: string
 }
@@ -150,7 +152,7 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
       const payload = payloadOf('thread.message_posted').parse(raw) as unknown as PostedPayload
       const thread = await threadOf(context, payload.threadId)
       if (!thread) return []
-      const followers = await followersOf(context.tx, { type: thread.recordType, id: thread.recordId })
+      const followers = [...new Set([...(await followersOf(context.tx, { type: thread.recordType, id: thread.recordId })), ...(payload.alsoTell ?? [])])]
       if (followers.length === 0) return []
       const message = await context.tx.message.findUnique({ where: { id: payload.messageId }, select: { authorKind: true, authorId: true, mentionedUserIds: true, /* B-SA-051 */ bodyText: true, /* the designer's wall */ audience: true, eventKey: true } })
       if (!message) return []
