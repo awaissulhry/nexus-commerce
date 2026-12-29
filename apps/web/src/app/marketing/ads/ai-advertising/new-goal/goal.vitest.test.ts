@@ -1,6 +1,6 @@
 /** The AI goal: the target, what holds it, what is sent, what a goal that runs can change. Made-up names. */
 import { describe, expect, it } from 'vitest'
-import { AIMS, byRole, changesOf, copyOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, movedSays, ownStops, sentForm, startSays, targetFor, type GoalForm, type Planned, type WireDetail } from './goal'
+import { AIMS, bidsSay, byRole, changesOf, copyOf, dayOf, fillBudgets, fromGoal, goalBody, goalStart, goalStops, movedSays, ownStops, planTags, sentForm, startSays, targetFor, type GoalForm, type Planned, type Scaffold, type WireDetail } from './goal'
 
 const p = (id: string) => ({ id, name: `Alfa ${id}`, sku: id, asin: `B0ALFA000${id}`, imageUrl: null, parentId: null, stock: 1 })
 const form = (o: Partial<GoalForm> = {}): GoalForm => ({ ...goalStart(), market: 'IT', group: 'Alfa', products: [p('1'), p('2')], budgets: { 1: '12', 2: '15' }, ...o }), ids = (o: Partial<GoalForm>) => goalStops(form(o), 'EUR').map((s) => s.id)
@@ -67,7 +67,17 @@ describe('the first bids stand inside of the limits', () => {
     expect(say(camp('A'), [cross('A')])).toBe('Your lowest bid €0.60 does not fit with your highest bid €0.30.')
     expect(say(top, [cross('A', { toCents: undefined })])).toBe('Held at your highest bid. Your lowest bid does not fit with it.')
   })
+  const plan = (o: object = {}): Scaffold => ({ campaigns: [camp('A', { seeds: [{ text: 'lamp', bidCents: 45 }, { text: 'light', bidCents: 70 }] }), camp('B')], rules: [], guardrails: { targetAcosPct: 30, bidMinCents: 5, bidMaxCents: 300 }, totalDailyBudgetCents: 900, warnings: [], ...o })
+  it('over the campaigns: the later bids are not promised past a limit of the person', () => {
+    expect(planTags(plan(), 'EUR')).toEqual(['Target ACoS 30%', 'At most €9.00 a day', 'Later bids €0.05 to €3.00'])
+    expect([planTags(plan({ startHeld: [line()] }), 'EUR')[2], planTags(plan({ crossed: [cross(null)] }), 'EUR')[2], planTags(plan({ startHeld: [line({ place: 'goal' })] }), 'EUR')[2]]).toEqual(['Later bids €0.05 to €3.00, inside of your limits', 'Later bids €0.05 to €3.00, inside of your limits', 'Later bids €0.05 to €3.00'])
+  })
+  it('🔴 without the right to see money there is no number at all, and never "NaN"', () => {
+    const blind = plan({ campaigns: [camp('A', { budgetCents: undefined, seeds: [{ text: 'lamp' }], autoGroups: [{ key: 'CLOSE_MATCH' }], productTargets: ['B0TESTONE1'] }), camp('B', { budgetCents: undefined })], guardrails: {}, totalDailyBudgetCents: undefined })
+    expect([byRole(blind), planTags(blind, 'EUR'), bidsSay(blind.campaigns[0]!, 'EUR')]).toEqual([[{ role: 'AUTO', sets: 2, cents: null, n: 1 }], [], ''])
+    expect([byRole(plan())[0]!.cents, bidsSay(plan().campaigns[0]!, 'EUR'), bidsSay(camp('A', { productTargets: ['B0TESTONE1'], startBidCents: 30, autoGroups: [{ key: 'x', bidEur: 0.3 }] }), 'EUR')]).toEqual([200, ', €0.45 to €0.70', ', €0.30'])
+  })
   it('without the right to see money it says it without an amount; nothing moved, nothing said', () => {
-    expect(startSays(held({ fromCents: undefined, toCents: undefined }), 'Italy', 'EUR')).toEqual(['The first bids stand inside of your highest bid for Italy.']); expect(startSays(held({ side: 'min', fromCents: undefined, toCents: undefined }), 'Italy', 'EUR')).toEqual(['The first bids are lifted to your lowest bid for Italy.']); expect([startSays({ campaigns: [], startHeld: [] }, 'Italy', 'EUR'), startSays(null, 'Italy', 'EUR')]).toEqual([[], []])
+    expect(startSays(held({ fromCents: undefined, toCents: undefined }), 'Italy', 'EUR')).toEqual(['The first bids are held at your highest bid for Italy.']); expect(startSays(held({ side: 'min', fromCents: undefined, toCents: undefined }), 'Italy', 'EUR')).toEqual(['The first bids are lifted to your lowest bid for Italy.']); expect([startSays({ campaigns: [], startHeld: [] }, 'Italy', 'EUR'), startSays(null, 'Italy', 'EUR')]).toEqual([[], []])
   })
 })

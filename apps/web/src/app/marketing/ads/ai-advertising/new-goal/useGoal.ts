@@ -10,18 +10,24 @@ import type { AdsStartAt } from '@nexus/shared/ads-makers'
 import type { Scaffold } from './goal'
 
 const at = (path: string) => `${getBackendUrl()}/api/advertising/${path}`, JSON_ = { 'Content-Type': 'application/json' }
-/** The same plan a start builds, half a second after the last change. `body` null: nothing to plan yet. */
+const AGAIN_MS = 10_000
+/**
+ * The same plan a start builds, half a second after the last change. `body` null: nothing to plan yet. When the server could not make it (it could not
+ * read the limits, or did not answer), it is asked again by itself: nothing on the page is wrong, so there is nothing to change first.
+ */
 export function useScaffold(body: object | null): { plan: Scaffold | null; checks: Checks | null; asking: boolean } {
-  const text = body && JSON.stringify(body), [s, setS] = useState<{ of: string; plan: Scaffold | null; checks: Checks | null } | null>(null), latest = useRef(0)
+  const text = body && JSON.stringify(body), [s, setS] = useState<{ of: string; plan: Scaffold | null; checks: Checks | null } | null>(null), latest = useRef(0), [round, setRound] = useState(0)
   useEffect(() => {
     if (!text) return
-    const mine = ++latest.current, t = setTimeout(() => {
-      fetch(at('ai-goals/preview'), { method: 'POST', headers: JSON_, body: text }).then((r) => r.json() as Promise<{ ok?: boolean; scaffold?: Scaffold; error?: string }>)
+    const mine = ++latest.current, later = () => { if (mine === latest.current) again = setTimeout(() => setRound((n) => n + 1), AGAIN_MS) }
+    let again: ReturnType<typeof setTimeout> | undefined
+    const t = setTimeout(() => {
+      fetch(at('ai-goals/preview'), { method: 'POST', headers: JSON_, body: text }).then(async (r) => { const j = (await r.json()) as { ok?: boolean; scaffold?: Scaffold; error?: string }; if (r.status >= 500) later(); return j })
         .then((j) => { if (mine === latest.current) setS({ of: text, plan: j.ok ? j.scaffold ?? null : null, checks: j.ok ? readChecks(j) : { refusals: j.error ? [j.error] : [], warnings: [] } }) })
-        .catch(() => { if (mine === latest.current) setS({ of: text, plan: null, checks: null }) })
+        .catch(() => { later(); if (mine === latest.current) setS({ of: text, plan: null, checks: null }) })
     }, 500)
-    return () => clearTimeout(t)
-  }, [text])
+    return () => { clearTimeout(t); clearTimeout(again) }
+  }, [text, round])
   return { plan: text ? s?.plan ?? null : null, checks: s && s.of === text ? s.checks : null, asking: !!text && s?.of !== text }
 }
 

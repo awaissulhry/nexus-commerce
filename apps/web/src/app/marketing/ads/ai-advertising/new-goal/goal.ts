@@ -84,18 +84,32 @@ export function goalStops(f: GoalForm, currency: string, noTax = false): Stop[] 
 
 // ── what comes from the server ───────────────────────────────────────────────
 
-export interface Planned { setLabel: string; role: 'AUTO' | 'RESEARCH' | 'PERF' | 'PAT'; name: string; budgetCents: number; seeds: Array<{ text: string; bidCents: number }>; autoGroups: Array<{ key: string; bidEur: number }>; productTargets: string[]; negativeKeywords: Array<{ text: string }>; negativeAsins: string[]; products?: unknown[]; /** The first bid of its ad group, and of a product it aims at. */ startBidCents?: number; /** Its own first bids that a limit moved. */ held?: StartHeld[] }
+export interface Planned { setLabel: string; role: 'AUTO' | 'RESEARCH' | 'PERF' | 'PAT'; name: string; /** The amounts are not in the answer for somebody who may not see money. */ budgetCents?: number; seeds: Array<{ text: string; bidCents?: number }>; autoGroups: Array<{ key: string; bidEur?: number }>; productTargets: string[]; negativeKeywords: Array<{ text: string }>; negativeAsins: string[]; products?: unknown[]; /** The first bid of its ad group, and of a product it aims at. */ startBidCents?: number; /** Its own first bids that a limit moved. */ held?: StartHeld[] }
 /** First bids that a limit of the person moved. */
 export interface StartHeld { side: 'max' | 'min'; fromCents?: number; toCents?: number; place: 'market' | 'portfolio' | 'line' | 'category' | 'product' | 'goal'; label: string }
 /** A lowest bid over a highest one: they do not fit, and the highest counts. */
 export interface Crossed { of?: string | null; max: Pick<StartHeld, 'toCents' | 'place' | 'label'>; min: Pick<StartHeld, 'toCents' | 'place' | 'label'> }
-export interface Scaffold { campaigns: Planned[]; rules: Array<{ kind: string; name: string }>; guardrails: { targetAcosPct: number; bidMinCents: number; bidMaxCents: number }; totalDailyBudgetCents: number; /** `of`: the campaigns of which product; null: of all. */ startHeld?: Array<StartHeld & { of?: string | null }>; crossed?: Crossed[]; warnings: string[] }
+export interface Scaffold { campaigns: Planned[]; rules: Array<{ kind: string; name: string }>; guardrails: { targetAcosPct?: number; bidMinCents?: number; bidMaxCents?: number }; totalDailyBudgetCents?: number; /** `of`: the campaigns of which product; null: of all. */ startHeld?: Array<StartHeld & { of?: string | null }>; crossed?: Crossed[]; warnings: string[] }
 export const ROLE: Readonly<Record<Planned['role'], { name: string; says: string }>> = { AUTO: { name: 'Finder', says: 'Amazon picks the searches' }, RESEARCH: { name: 'Research', says: 'Wide words, to find new ones' }, PERF: { name: 'Winners', says: 'Exact words, and all that sell later' }, PAT: { name: 'Products', says: 'Pages of others' } }
 /** The campaigns by their role: how many sets, and what they cost together. */
-export function byRole(s: Scaffold | null): Array<{ role: Planned['role']; sets: number; cents: number; n: number }> {
-  const out = new Map<Planned['role'], { role: Planned['role']; sets: number; cents: number; n: number }>()
-  for (const c of s?.campaigns ?? []) { const x = out.get(c.role) ?? { role: c.role, sets: 0, cents: 0, n: c.role === 'PAT' ? c.productTargets.length : c.seeds.length }; x.sets++; x.cents += c.budgetCents; out.set(c.role, x) }
+export function byRole(s: Scaffold | null): Array<{ role: Planned['role']; sets: number; cents: number | null; n: number }> {
+  const out = new Map<Planned['role'], { role: Planned['role']; sets: number; cents: number | null; n: number }>()
+  for (const c of s?.campaigns ?? []) { const x = out.get(c.role) ?? { role: c.role, sets: 0, cents: 0, n: c.role === 'PAT' ? c.productTargets.length : c.seeds.length }; x.sets++; x.cents = x.cents === null || c.budgetCents === undefined ? null : x.cents + c.budgetCents; out.set(c.role, x) }
   return [...out.values()]
+}
+/** ", €0.45 to €0.83": the first bids of a campaign; nothing when it has none, or when they may not be seen. */
+export function bidsSay(c: Pick<Planned, 'seeds' | 'autoGroups' | 'productTargets' | 'startBidCents'>, currency: string): string {
+  const bids = [...c.seeds.map((s) => s.bidCents), ...c.autoGroups.map((a) => (a.bidEur === undefined ? undefined : Math.round(a.bidEur * unitsOf(currency)))), ...c.productTargets.map(() => c.startBidCents)].filter((b): b is number => typeof b === 'number')
+  const low = Math.min(...bids), high = Math.max(...bids)
+  return bids.length ? `, ${money(low, currency)}${high > low ? ` to ${money(high, currency)}` : ''}` : ''
+}
+/** What is known of the goal over its campaigns. A limit of the person holds the later bids too, also when the goal itself allows more. */
+export function planTags(s: Scaffold, currency: string): string[] {
+  const g = s.guardrails, own = [...(s.startHeld ?? []), ...(s.crossed ?? []).flatMap((x) => [x.max, x.min])].some((x) => x.place !== 'goal')
+  return [
+    ...(g.targetAcosPct === undefined ? [] : [`Target ACoS ${g.targetAcosPct}%`]), ...(s.totalDailyBudgetCents === undefined ? [] : [`At most ${money(s.totalDailyBudgetCents, currency)} a day`]),
+    ...(g.bidMinCents === undefined || g.bidMaxCents === undefined ? [] : [`Later bids ${money(g.bidMinCents, currency)} to ${money(g.bidMaxCents, currency)}${own ? ', inside of your limits' : ''}`]),
+  ]
 }
 const HELD: Readonly<Record<StartHeld['place'], (side: string, label: string, market: string) => string>> = {
   market: (side, _, market) => `your ${side} for ${market}`, goal: (side) => `the ${side} of this goal`, portfolio: (side, label) => `your ${side} for the portfolio “${label}”`,
@@ -114,7 +128,7 @@ export function startSays(s: Pick<Scaffold, 'campaigns' | 'startHeld' | 'crossed
   }
   const said = [...by.values()].map(({ h, of }) => {
     const top = h.side === 'max', why = HELD[h.place](top ? 'highest bid' : 'lowest bid', h.label, market), who = !of.length || of.length === sets ? 'The first bids' : `${some(of)}: the first bids`, no = h.toCents === undefined || h.fromCents === undefined
-    const says = no ? `${who} ${top ? 'stand inside of' : 'are lifted to'} ${why}.` : top ? `${who} are ${money(h.toCents!, currency)} at most, not ${money(h.fromCents!, currency)}: that is ${why}.` : `${who} are lifted to ${why}: ${money(h.toCents!, currency)}, not ${money(h.fromCents!, currency)}.`
+    const says = no ? `${who} ${top ? 'are held at' : 'are lifted to'} ${why}.` : top ? `${who} are ${money(h.toCents!, currency)} at most, not ${money(h.fromCents!, currency)}: that is ${why}.` : `${who} are lifted to ${why}: ${money(h.toCents!, currency)}, not ${money(h.fromCents!, currency)}.`
     return shared && ['line', 'category', 'product'].includes(h.place) ? `${says} All products share these campaigns, so it holds all of them.` : says
   }), limit = (x: Crossed['max'], side: string) => `${HELD[x.place](side, x.label, market)}${x.toCents === undefined ? '' : `, ${money(x.toCents, currency)}`}`, clash = new Map<string, string[]>()
   for (const x of s?.crossed ?? []) {
