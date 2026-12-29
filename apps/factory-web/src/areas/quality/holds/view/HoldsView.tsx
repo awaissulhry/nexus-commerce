@@ -57,6 +57,7 @@ import { HoldSettingsDialog } from './HoldSettingsDialog'
 import { HoldPill, HoldsMessages, HoldsStepUp, SaveMark } from './parts'
 import { ReleaseHoldDialog } from './ReleaseHoldDialog'
 import { Kbd } from '../../../../lib/keys/keys'
+import { notTaken } from '../../../../lib/typed-cell/not-taken'
 
 export interface HoldsListActions {
   onView?: (view: View) => void
@@ -296,7 +297,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
               min={now.today}
               aria-label={t('cell.expected', { code: data.subjects[0]?.label ?? '—' })}
               defaultValue={data.expectedReleaseOn ?? ''}
-              key={`${data.id}:${data.version}`}
+              key={`${data.id}:${data.version}${notTaken(now.cells[`${data.id}:expected`])}`}
               onBlur={(event) => {
                 const next = event.target.value || null
                 if (next !== data.expectedReleaseOn) latest.current.actions?.onExpected?.(data, next)

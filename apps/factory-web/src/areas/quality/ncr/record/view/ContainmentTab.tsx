@@ -11,6 +11,7 @@ import type { ContainmentAction, NcrRecord } from '../../api'
 import { actionHeld, addActionHeld, instantOf, localOf } from '../../model'
 import { holdStatusKey, NEW_ACTION, recordHref, type NcrRecordActions, type NcrRecordModel } from '../view-model'
 import { CellMark, type RecordWords } from './words'
+import { notTaken } from '../../../../../lib/typed-cell/not-taken'
 
 /**
  * Containment (design rec NCR › containment, ncr-cont; QHS-082): the immediate actions with their owners and due times,
@@ -40,7 +41,7 @@ export function ContainmentTab({ model, record, words, actions }: { model: NcrRe
                 size="xs"
                 aria-label={r('containment.cellDescription', { seq: data.seq })}
                 defaultValue={data.description ?? ''}
-                key={`${data.id}:${data.version}`}
+                key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:description`])}`}
                 placeholder={r('containment.descriptionPlaceholder')}
                 onBlur={(event) => {
                   const next = event.target.value.trim()
@@ -84,7 +85,7 @@ export function ContainmentTab({ model, record, words, actions }: { model: NcrRe
               type="datetime-local"
               aria-label={r('containment.cellDue', { seq: data.seq })}
               defaultValue={localOf(data.dueAt, model.timeZone)}
-              key={`${data.id}:${data.version}`}
+              key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:due`])}`}
               onBlur={(event) => {
                 const next = instantOf(event.target.value, model.timeZone)
                 const same = next === data.dueAt || (next !== null && data.dueAt !== null && new Date(next).getTime() === new Date(data.dueAt).getTime())

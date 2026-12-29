@@ -21,6 +21,7 @@ import { ageWords, assigneeValue, assigneeWords, BOARD_LANES, dueWords, instantO
 import { JobPill, KeysModal, LiveLine, MachinePill, NoPlantAccess, NoticeBanner, PlantMessages, PriorityTag, say, useWords } from '../../_shared/parts'
 import type { CellState, JobsListActions, JobsListModel } from '../view-model'
 import { JobDialogs } from './JobDialogs'
+import { notTaken } from '../../../../lib/typed-cell/not-taken'
 
 export type { JobsListActions, JobsListModel } from '../view-model'
 
@@ -175,7 +176,7 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
               type="datetime-local"
               aria-label={t('cell.due', { number: data.number })}
               defaultValue={localOf(data.dueAt, model.timeZone)}
-              key={`${data.id}:${data.version}`}
+              key={`${data.id}:${data.version}${notTaken(model.cells[`${data.id}:due`])}`}
               onBlur={(event) => {
                 const next = instantOf(event.target.value, model.timeZone)
                 if ((next ?? null) !== (data.dueAt ?? null) && !(next && data.dueAt && new Date(next).getTime() === new Date(data.dueAt).getTime())) act.current?.onEdit?.(data, { dueAt: next }, 'due')

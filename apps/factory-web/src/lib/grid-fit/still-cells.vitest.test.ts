@@ -34,6 +34,21 @@ describe('the cells of a table stay while the page draws itself again', () => {
     const own = stillCells<Row>([{ colId: 'own', context: { mine: 1 }, cellRenderer: () => 'x' }], held) as ColDef<Row>[]
     expect(own[0]!.context).toMatchObject({ mine: 1, still: { given: 0 } })
   })
+  it('held twice (by the shared list, then by its grid), a part given anew is a difference still, with a context of its own too', () => {
+    const list = heldCells()
+    const grid = heldCells()
+    const page = (word: string): ColDef<Row>[] => [{ colId: 'own', context: { mine: 1 }, cellRenderer: () => word }, { colId: 'none', cellRenderer: () => word }]
+    const twice = (word: string) => stillCells(stillCells(page(word), list), grid) as ColDef<Row>[]
+    const first = twice('Draft 0')
+    const second = twice('Draft 1')
+    for (const at of [0, 1]) {
+      expect(second[at]!.cellRenderer).toBe(first[at]!.cellRenderer)
+      expect(says(second[at])).toBe('Draft 1')
+      expect(second[at]!.context).not.toEqual(first[at]!.context)
+    }
+    const same = page('x')
+    expect(stillCells(stillCells(same, list), grid)).toEqual(stillCells(stillCells(same, list), grid))
+  })
   it('two columns without a name of their own have a part each', () => {
     const made = (word: string) => () => word
     const [one, two] = stillCells<Row>([{ cellRenderer: made('1') }, { cellRenderer: made('2') }], heldCells()) as ColDef<Row>[]

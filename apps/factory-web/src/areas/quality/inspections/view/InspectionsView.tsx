@@ -61,6 +61,7 @@ import {
 } from '../model'
 import { NewInspectionModal, ReverseModal, RulesModal, ShortcutsModal } from './dialogs'
 import { ReleaseDetailModal } from './ReleaseDetailModal'
+import { notTaken } from '../../../../lib/typed-cell/not-taken'
 import '../inspections.css'
 
 export interface InspectionsListActions {
@@ -301,7 +302,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
               type="datetime-local"
               aria-label={t('due.cellFor', { label: data.label })}
               defaultValue={toLocalInput(data.dueAt)}
-              key={`${data.id}:${data.version}`}
+              key={`${data.id}:${data.version}${notTaken(live.current.marks[`due:${data.id}`])}`}
               onBlur={(event) => {
                 const next = fromLocalInput(event.target.value)
                 if (next !== data.dueAt && !(next && data.dueAt && new Date(next).getTime() === new Date(data.dueAt).getTime())) live.current.actions?.onDueCell?.(data, next)

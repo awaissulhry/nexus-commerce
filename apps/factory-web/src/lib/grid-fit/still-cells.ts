@@ -22,14 +22,24 @@ interface Held {
 export type HeldCells = Map<string, Held>
 export const heldCells = (): HeldCells => new Map()
 
+/**
+ * A part of the page's own. One that React or the grid keeps by itself (a memo, a class) is the same one at every drawing already, and it stays itself: the
+ * design system knows its own by it (NexusGrid asks whether a column's part IS its ActionsCell).
+ */
 const isPlain = (cell: unknown): cell is Cell => typeof cell === 'function' && !(cell.prototype && ('getGui' in cell.prototype || 'isReactComponent' in cell.prototype))
+
+/**
+ * The parts that are held already. The shared list holds the page's own parts, and then its grid comes by here too: a second count would stand over the first
+ * one, and never move.
+ */
+const kept = new WeakSet<Cell>()
 
 export function stillCells<T>(columns: readonly Def<T>[], held: HeldCells): Def<T>[] {
   const seen = new Map<string, number>()
   const still = (column: Def<T>): Def<T> => {
     if ('children' in column) return { ...column, children: (column.children as Def<T>[]).map(still) }
     const cell: unknown = column.cellRenderer
-    if (!isPlain(cell)) return column
+    if (!isPlain(cell) || kept.has(cell)) return column
     const name = `${column.colId ?? String(column.field ?? column.headerName ?? '')}\n${String(cell)}`
     // Two columns of one name (a page that gives none) have a part each.
     const nth = seen.get(name) ?? 0
@@ -38,6 +48,7 @@ export function stillCells<T>(columns: readonly Def<T>[], held: HeldCells): Def<
     let one = held.get(key)
     if (!one) {
       const made: Held = { newest: cell, part: (params) => made.newest(params), context: { given: 0 } }
+      kept.add(made.part)
       held.set(key, (one = made))
     } else if (one.newest !== cell) {
       one.newest = cell

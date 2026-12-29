@@ -12,6 +12,7 @@ import type { ListKey } from '../../../../list-frame/model'
 import type { Disposition } from '../api'
 import { amountText, approvalKeys, markKey, stockActionKeys, type DispositionField, type Mark } from '../model'
 import { SaveMark } from './parts'
+import { notTaken } from '../../../../lib/typed-cell/not-taken'
 
 export interface DispositionsTableActions {
   onCell?: (row: Disposition, field: DispositionField, value: unknown) => void
@@ -170,7 +171,7 @@ export function DispositionsTable({
             can ? (
               <span className="fw-df-cell-row">
                 <span className="fw-df-sub">{t('disp.amountFrom')}</span>
-                <AmountField key={amountText(data.approvalAmount, locale) /* another amount in the row: the field says it */} row={data} locale={locale} label={t('disp.amountOf', { code: data.code })} onSave={(text) => latest.current.actions?.onCell?.(data, 'approvalAmount', text)} />
+                <AmountField key={`${amountText(data.approvalAmount, locale)}${notTaken(mark(data.id, 'approvalAmount'))}`} row={data} locale={locale} label={t('disp.amountOf', { code: data.code })} onSave={(text) => latest.current.actions?.onCell?.(data, 'approvalAmount', text)} />
                 <SaveMark mark={mark(data.id, 'approvalAmount')} />
               </span>
             ) : data.approvalAmount !== null ? (

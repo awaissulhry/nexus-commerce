@@ -25,6 +25,7 @@ import { GridCardList, useCardList } from '@nexus/ui/grid/card-list/index'
 import { columnText } from '@nexus/ui/grid/card-list/index'
 import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { FitGrid } from '../lib/grid-fit/FitGrid'
+import { useStillCells } from '../lib/grid-fit/still-cells'
 import { formatTime } from '../lib/i18n/format'
 import { useDsLabels } from '../lib/i18n/ds-labels'
 import { useLocale, useT } from '../lib/i18n/provider'
@@ -366,7 +367,9 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   const [customWanted, setCustomWanted] = useState(false)
   const customValues = useCustomValues(custom, toolsTransport, rows, rowId, customWanted && !state)
   const customColumns = useCustomFields(custom, toolsTransport, customValues.values, customValues.reading, rowId, locale, t)
-  const columns = useMemo(() => withCustomColumns(ownColumns, customColumns.columns), [ownColumns, customColumns.columns])
+  // The parts of the page's own cells stay, before anything is put around them: so the cards of a phone and the columns that are typed in keep their buttons too.
+  const stillColumns = useStillCells<T>(ownColumns) as ColDef<T>[]
+  const columns = useMemo(() => withCustomColumns(stillColumns, customColumns.columns), [stillColumns, customColumns.columns])
   // Saved views and export: the layout on screen is applied to the columns the grid draws.
   const listTools = useListTools({ frame: frameRef, listKey, columns, title: title ?? label })
   useEffect(() => setCustomWanted(shownCustomIds(listTools.columns as never).length > 0), [listTools.columns])
