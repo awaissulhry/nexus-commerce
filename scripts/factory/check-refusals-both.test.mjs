@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { englishOnly, listOf, notThere, plainOnly, toldApart, withItalian, withPlainItalian } from './check-refusals-both.mjs'
+import { englishOnly, listOf, notThere, plainOnly, saysMore, toldApart, withItalian, withPlainItalian } from './check-refusals-both.mjs'
 
 const FILE = 'apps/factory-api/src/modules/made-up/act.ts'
 const kinds = (text) => englishOnly(FILE, text).map((one) => one.kind)
@@ -46,6 +46,18 @@ test('the usual ones stand in one list: nothing is asked where they are thrown, 
   const places = ['sales', 'production'].flatMap((area, index) => notThere(`apps/factory-api/src/modules/${area}/made-up/act.ts`, `throw new NotFoundError('Made-up order not found.'${index ? ", 'Non c’è.'" : ''})`))
   assert.equal(toldApart(places).length, 0)
   assert.equal(toldApart(places, true).length, 1)
+})
+
+test('the Italian says no more than the English', () => {
+  const more = (text) => saysMore(FILE, text).map((one) => one.more.join())
+  assert.deepEqual(more("throw new ConflictError('This lot is taken.', `Questo lotto è di ${owner.name}.`)"), ['owner,name'])
+  assert.deepEqual(more("const a = said('This lot is taken.', 'Questo lotto è preso: ne restano 12.')"), ['12'])
+  assert.deepEqual(more("const a = { en: 'It is held.', it: `È fermo dal ${day}.` }"), ['day'])
+  assert.deepEqual(more("const a = inWords(open ? 'It is open.' : 'It is closed.', open ? 'È aperto.' : `È chiuso da ${who}.`)"), ['who'])
+  // Less, the same value in another form, and an English word for what to do next are no fault.
+  assert.deepEqual(more("const a = inWords(`Lot ${lot.code} is ${lot.status.toLowerCase()} at 08:00.`, `Il lotto ${lot.code} è ${lot.status === 'HELD' ? 'fermo' : 'libero'} alle 8:00.`)"), [])
+  assert.deepEqual(more("throw new ConflictError(`Lot ${lot.code} is with ${customer.name}.`, 'Questo lotto è di un altro.')"), [])
+  assert.deepEqual(more("refuse('The stock is on the count already.', 'COUNTED', `Line ${same.seq} counts it: type its count there.`)"), [])
 })
 
 test('the plain sentence of a function or a constant', () => {

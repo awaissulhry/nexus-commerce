@@ -21,6 +21,10 @@
  * packages/factory-domain/src/core/not-found.ts: the answer takes the Italian there, whatever the place gives, so nothing is written where they are thrown. A
  * NotFoundError with a sentence of its own, outside the list, is asked over the whole API: a door of one folder often calls another.
  *
+ * And everywhere: THE ITALIAN SAYS NO MORE THAN THE ENGLISH. The answer finds an Italian sentence by its English one, for everybody on this server. A name,
+ * a number or a day that only the Italian has would reach the next reader of the same English. So each value in a `${…}` of the Italian stands in one of the
+ * English sentence too (less is fine), and so does each number that is written out.
+ *
  * Italian: short and simple, as a good colleague says it, with what to do next. The portal says "voi", the office and the floor "tu".
  *
  * Run:  node scripts/factory/check-refusals-both.mjs                       the guard; exit 1 on any fault
@@ -228,6 +232,50 @@ export function toldApart(places, everywhere = false) {
   return [...byWords.values()].filter((all) => new Set(all.map((one) => one.it)).size > 1)
 }
 
+/** The values that the `${…}` of a sentence hold, by their names: `${withUnit(line.quantity, line.uom, 'it')}` holds line, quantity and uom. */
+const NO_VALUE = /^(words|it|en|message|length|replace|slice|split|reverse|join|map|sort|filter|at|find|some|every|get|has|includes|concat|trim|toString|toFixed|toLocaleString|toLowerCase|toUpperCase|String|Number|Math|abs|max|min|decimalText|decimalOf|withUnit|unitShort|unitList|bothOf|said|undefined)$/
+const valuesOf = (node) => {
+  const values = new Set()
+  const visit = (one) => {
+    if (ts.isIdentifier(one) && !NO_VALUE.test(one.text)) values.add(one.text)
+    ts.forEachChild(one, visit)
+  }
+  if (ts.isTemplateExpression(node)) for (const span of node.templateSpans) visit(span.expression)
+  return values
+}
+/** The numbers that a sentence writes out itself. */
+const numbersOf = (node) => new Set((ts.isTemplateExpression(node) ? [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(' ') : node.text).match(/\d+/g)?.map(Number) ?? [])
+/** The pairs of a file whose Italian says more than its English. */
+export function saysMore(file, text) {
+  if (!/\b(inWords|inBoth|said|saidAlways|joinedCheck)\(|Error\(|\ben:/.test(text)) return []
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const found = []
+  const compare = (en, it) => {
+    if (!en || !it) return
+    if (ts.isConditionalExpression(en) && ts.isConditionalExpression(it)) return void [compare(en.whenTrue, it.whenTrue), compare(en.whenFalse, it.whenFalse)]
+    if (!literal(en) || !literal(it) || en.text === it.text) return
+    const values = valuesOf(en)
+    const numbers = numbersOf(en)
+    const more = [...[...valuesOf(it)].filter((value) => !values.has(value)), ...[...numbersOf(it)].filter((number) => !numbers.has(number))]
+    if (more.length > 0) found.push({ file, line: source.getLineAndCharacterOfPosition(it.getStart()).line + 1, more, en: en.getText() })
+  }
+  const visit = (node) => {
+    if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+      const args = [...(node.arguments ?? [])]
+      const words = (arg) => sentence(arg) || (ts.isConditionalExpression(arg) && (sentence(arg.whenTrue) || sentence(arg.whenFalse)))
+      const said = args.filter(words)
+      // The second sentence may be English too: what to do next.
+      if (said.length === 2 && !/\b(the|is|it|its|to|of|for|by hand|instead|only|if)\b/i.test(said[1].getText().replace(/\$\{[^}]*\}/g, ''))) compare(said[0], said[1])
+    } else if (ts.isObjectLiteralExpression(node)) {
+      const of = (name) => node.properties.find((one) => ts.isPropertyAssignment(one) && one.name.getText() === name)?.initializer
+      compare(of('en'), of('it'))
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
 /** The plain sentences of a file: what a function returns, a constant, an argument, a field that is no issue. `name`: the function it stands in. */
 export function plainOnly(file, text) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
@@ -263,7 +311,8 @@ export function plainOnly(file, text) {
 export function withPlainItalian(file, text, italian) {
   const asked = plainOnly(file, text).filter((one) => italian.has(one.en))
   const done = written(text, asked.map((one) => [one.from, one.at, `${one.call}(${one.en}, ${quoted(italian.get(one.en))})`]))
-  return { text: [...new Set(asked.map((one) => one.call))].reduce((all, name) => asksFor(name, file, all), done), put: asked.length, look: [] }
+  const own = asked.length > 0 && /\b(const|let|function) said\b/.test(text)
+  return { text: [...new Set(asked.map((one) => one.call))].reduce((all, name) => asksFor(name, file, all), done), put: asked.length, look: own ? [`${file} has a "said" of its own: give that one another name`] : [] }
 }
 
 /** The Italian as code: its own quotes, or none after "=". */
@@ -369,8 +418,11 @@ function run([mode, pattern, sheet]) {
   for (const all of apart) console.error(`"${all[0].en}" has more than one answer in Italian, so it tells a hidden thing from one that is not there:\n${all.map((one) => `    ${one.file}:${one.line} — ${one.it ?? '(none)'}`).join('\n')}`)
   if (apart.length > 0) console.error(`check-refusals-both: ${apart.length} sentence(s) of a hidden thing with two answers: give every place the same Italian, or put it into core/not-found.ts`)
   if (faults.length > 0) console.error(`check-refusals-both: ${faults.length} refusal(s) without Italian in a folder that has both (how: the head of this script)`)
-  if (faults.length + apart.length === 0) console.log(`check-refusals-both: ok (${DONE.length} folder(s) refuse in both languages)`)
-  return faults.length + apart.length > 0 ? 1 : 0
+  const more = files.flatMap((file) => saysMore(file, read(file)))
+  for (const one of more) console.error(`${one.file}:${one.line} — the Italian holds what the English does not (${one.more.join(', ')}): ${one.en.slice(0, 140)}`)
+  if (more.length > 0) console.error(`check-refusals-both: ${more.length} sentence(s) that say more in Italian: the answer finds them by the English one, for everybody`)
+  if (faults.length + apart.length + more.length === 0) console.log(`check-refusals-both: ok (${DONE.length} folder(s) refuse in both languages)`)
+  return faults.length + apart.length + more.length > 0 ? 1 : 0
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(run(process.argv.slice(2)))
