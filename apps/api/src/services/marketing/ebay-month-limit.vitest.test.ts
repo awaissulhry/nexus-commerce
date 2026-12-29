@@ -147,6 +147,13 @@ describe('a stop by a person is never lifted by this', { timeout: 60_000 }, () =
     // And with only the market held, eBay itself runs: a stop is a stop.
     await person(false); at('2031-12-28T12:00:00Z'); await look(); expect(await held()).toEqual(['EBAY_IT']); expect(await applyStop('stop', 'ebay-ads', undefined, undefined, 'Again', 'u1')).toMatchObject({ ok: true }); expect((await switchNow()).halted).toBe(true)
   }))
+  it('🔴 a person asks Claude to start eBay while only a market is held: the answer says what holds it, and nothing is written', () => inside(async () => {
+    const { applyStop } = await import('../automation/automation-stop.service.js'), before = await switchNow()
+    expect(await applyStop('resume', 'ebay-ads', undefined, undefined, undefined, 'u1')).toEqual({ ok: false, error: expect.stringMatching(/is not stopped: nothing to resume\.$/) })
+    await limit('EBAY_IT', 4_000); await limit('EBAY_DE', 9_000); await spent('EBAY_IT', '2031-12-27', 5_000); await look()
+    expect(await applyStop('resume', 'ebay-ads', undefined, undefined, undefined, 'u1')).toEqual({ ok: false, error: expect.stringMatching(/nothing to resume\. The month limit holds EBAY_IT: raise that limit, or wait for the 1st of the month\.$/) })
+    expect([await held(), await switchNow()]).toEqual([['EBAY_IT'], before])
+  }))
   it('the market’s own switch stays, whatever the limit does', () => inside(async () => {
     await limit('EBAY_IT', 4_000, { killSwitch: true }); await spent('EBAY_IT', '2031-12-27', 5_000); await look(); at('2032-01-01T00:50:00Z'); await look()
     expect(await change('EBAY_IT')).toBe('All ads of eBay Italy are stopped by the switch of this market')
