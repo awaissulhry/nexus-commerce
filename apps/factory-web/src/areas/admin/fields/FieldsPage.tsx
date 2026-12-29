@@ -161,12 +161,15 @@ export function FieldsPage() {
     allowed,
   )
 
-  // The address's field (`?field=<id>|new`) opens its dialog once the editor is read.
+  // The address's field (`?field=<id>|new`) opens its dialog once the editor is read. A dialog that was closed stays closed: the address
+  // names its field until the router has moved on, and the editor may be read again before that.
+  const closed = useRef<string | null>(null)
   useEffect(() => {
     if (!editor || load.status !== 'ready') return
     const wanted = address.field
     const open = dialogRef.current
-    if (!wanted) return
+    if (wanted !== closed.current) closed.current = null
+    if (!wanted || wanted === closed.current) return
     if (open?.kind === 'field' && (open.fieldId ?? 'new') === wanted) return
     if (wanted === 'new') {
       if (editor.canManage) setDialog({ kind: 'field', mode: 'new', fieldId: null, draft: newDraft(editor.fields.find((field) => field.status === 'ACTIVE')?.section ?? 'custom'), fault: null })
@@ -237,8 +240,11 @@ export function FieldsPage() {
   }
 
   const closeDialog = () => {
+    closed.current = addressRef.current.field
+    // Also when the router has not come to the dialog's own address yet: it goes back before it arrives.
+    const named = closed.current !== null || dialogRef.current?.kind === 'field'
     setDialog(null)
-    if (addressRef.current.field) go({ field: null })
+    if (named) go({ field: null })
   }
 
   const saveField = async () => {
@@ -432,6 +438,7 @@ export function FieldsPage() {
           onState: (status) => void fieldState(status),
           onCustomerSearch: setCustomerQuery, // B-TH-242
           onPicklists: () => {
+            closed.current = addressRef.current.field
             setDialog(null)
             go({ tab: 'picklists', field: null })
           },
