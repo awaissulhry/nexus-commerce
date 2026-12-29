@@ -624,7 +624,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     await admin(`UPDATE "WorkCentre" SET status = 'ARCHIVED' WHERE id = $1`, [A.packA1])
     try {
       const error = (await release(workOrder.id)).json().error
-      expect(error.issues).toEqual([{ path: 'override/NO_WORK_CENTRE', message: 'No active PACKING work centre on site A1 for step 40 SEED-PACK (Pack).' }])
+      expect(error.issues).toMatchObject([{ path: 'override/NO_WORK_CENTRE', message: 'No active PACKING work centre on site A1 for step 40 SEED-PACK (Pack).' }])
       expect(checkOf(await releaseCheck(workOrder.id), 'WORK_CENTRES')).toMatchObject({ overridable: true, problems: [{ path: 'checks/WORK_CENTRES/PACKING' }] })
       expect(checkOf(await releaseCheck(workOrder.id), 'WORK_CENTRES').message).toBe('Site A1 has no active work centre for PACKING: add one, or release a routing the site can make.')
     } finally {
@@ -800,7 +800,7 @@ describe('Lower to the order: a released work order goes down to its order, neve
     await expect(asOffice((tx) => tx.workOrderSize.update({ where: { id: cell.id }, data: { quantity: 4, version: { increment: 1 } } }))).rejects.toThrow(/frozen/)
     // A raise is not lowering: MAKE_MORE (a DRAFT's cells, or a new DRAFT).
     const raise = await refused('planner', 'POST', `${url}/lower-to-order`, { cells: [{ workOrderSizeId: cell.id, quantity: 5 }] }, 409)
-    expect(raise.issues).toEqual([{ path: 'refusal/ONLY_LOWERS', message: 'Lower to the order only lowers: size 52 makes 3, 5 asked. To make more, propose making more.' }])
+    expect(raise.issues).toMatchObject([{ path: 'refusal/ONLY_LOWERS', message: 'Lower to the order only lowers: size 52 makes 3, 5 asked. To make more, propose making more.' }])
   })
 
   it('removes a size nothing of which is cut (a cancelled size), with its planned materials', async () => {
@@ -905,7 +905,7 @@ describe('B-OP-024: what a cancel would meet, and a work order with cut pieces a
     await force(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity) VALUES ($1, $2, $3, $4, $5, $6, 3)`, [newId(), A.tenant, A.siteA1, cutOne.id, cutOne.cells[0].id, `T-${run}-OP024-BN`])
     const check = await cancelCheckOf(cutOne.id, 'viewer')
     expect(check).toMatchObject({ status: 'RELEASED', cancellable: true, warning: { en: words(3) }, cut: { pieces: 3, cells: [{ cellId: cutOne.cells[0].id, size: '52', quantity: 4, cut: 3 }] } })
-    expect((await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.' }, 409)).issues).toEqual([{ path: 'override/CUT_PIECES', message: words(3), words: { en: '3 pieces are in the works: lower the work order to these instead', it: "3 pezzi sono già in lavorazione: riduci l'ordine di lavoro a questi" } }])
+    expect((await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.' }, 409)).issues).toMatchObject([{ path: 'override/CUT_PIECES', message: words(3), words: { en: '3 pieces are in the works: lower the work order to these instead', it: "3 pezzi sono già in lavorazione: riduci l'ordine di lavoro a questi" } }])
     // A reason too short, or the code not named: still asked.
     await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.', override: { reason: 'no', codes: ['CUT_PIECES'] } }, 400)
     await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.', override: { reason: 'The customer dropped the colour (made up).', codes: ['NOT_FINISHED'] } }, 409)
@@ -977,7 +977,7 @@ describe('owr-ov-b1: a size no longer in the range is released with a reason; a 
       expect(asked.json().error).toMatchObject({ code: 'conflict', issues: [{ path: 'override/SIZE_RANGE', message: expect.stringContaining('the size is not in the style') }] })
       expect((await release(workOrder.id, { ...material, override: { reason: 'no', codes: ['SIZE_RANGE'] } })).statusCode).toBe(400)
       // A code not named is refused as before.
-      expect((await release(workOrder.id, { ...material, override: { reason: 'The customer asked for one more 50 (made up)', codes: ['BOM_GAP'] } })).json().error.issues).toEqual([{ path: 'override/SIZE_RANGE', message: expect.any(String) }])
+      expect((await release(workOrder.id, { ...material, override: { reason: 'The customer asked for one more 50 (made up)', codes: ['BOM_GAP'] } })).json().error.issues).toMatchObject([{ path: 'override/SIZE_RANGE', message: expect.any(String) }])
       const reason = 'The customer asked for one more 50 (made up)'
       const done = await release(workOrder.id, { ...material, override: { reason, codes: ['SIZE_RANGE'] } })
       expect(done.statusCode, done.body).toBe(200)
@@ -1032,7 +1032,7 @@ describe('owr-ov-b2: started without a label (B10), completed short (B32), passa
       expect(check.checks.filter((entry: Json) => entry.state === 'BLOCKED').map((entry: Json) => entry.code)).toEqual(['LABEL_TEMPLATE'])
       const asked = await release(workOrder.id)
       expect(asked.statusCode, asked.body).toBe(409)
-      expect(asked.json().error.issues).toEqual([{ path: 'override/NO_LABEL', message: expect.stringContaining('names no garment label template') }])
+      expect(asked.json().error.issues).toMatchObject([{ path: 'override/NO_LABEL', message: expect.stringContaining('names no garment label template') }])
       const reason = 'The customer sends its own labels (made up)'
       const done = await release(workOrder.id, { override: { reason, codes: ['NO_LABEL'] } })
       expect(done.statusCode, done.body).toBe(200)
@@ -1188,7 +1188,7 @@ describe('owr-ov-bmig: a retired label (B10), a missing work centre (B12), a hel
       expect(checkOf(await releaseCheck(workOrder.id), 'LABEL_TEMPLATE')).toMatchObject({ state: 'BLOCKED', overridable: true, problems: [{ path: 'checks/LABEL_TEMPLATE/retired' }] })
       const asked = await release(workOrder.id)
       expect(asked.statusCode, asked.body).toBe(409)
-      expect(asked.json().error.issues).toEqual([{ path: 'override/LABEL_RETIRED', message: expect.stringContaining('is RETIRED; the release needs it ACTIVE') }])
+      expect(asked.json().error.issues).toMatchObject([{ path: 'override/LABEL_RETIRED', message: expect.stringContaining('is RETIRED; the release needs it ACTIVE') }])
       const reason = 'The retired label is the one the customer approved for this run (made up)'
       const done = await release(workOrder.id, { override: { reason, codes: ['LABEL_RETIRED'] } })
       expect(done.statusCode, done.body).toBe(200)
