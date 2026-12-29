@@ -29,7 +29,7 @@
  *   - a stream the browser closed for good (an HTTP error answer, e.g. the web's 502 while the API restarts: EventSource
  *     never retries those) is opened again after `reopenMs`; its `ready` tells every listener to read again.
  *
- * Where a browser has few lines (plain HTTP/1.1: six for all tabs together) at most four tabs hold one (places.ts); the others poll.
+ * Where a browser has few lines (plain HTTP/1.1: six for all tabs together) at most four hold one, and always one of the office (places.ts); the others poll.
  */
 
 import { forgetAsked } from '../../lib/api/asked-once'
@@ -402,7 +402,7 @@ let tabBus: LiveBus | null = null
 export function liveBus(): LiveBus {
   if (!tabBus) {
     tabBus = createLiveBus({
-      open: typeof window !== 'undefined' && typeof EventSource !== 'undefined' ? () => openLine('/api/live') : null,
+      open: typeof window !== 'undefined' && typeof EventSource !== 'undefined' ? () => openLine('office', '/api/live') : null,
       probe: () => apiAnswers(),
     })
     // Development builds only: the live check counts the tab's connections (never in a production build).

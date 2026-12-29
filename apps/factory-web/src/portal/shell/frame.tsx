@@ -330,7 +330,7 @@ let portalBus: LiveBus | null = null
 export function portalLiveBus(): LiveBus {
   if (!portalBus) {
     portalBus = createLiveBus({
-      open: typeof window !== 'undefined' && typeof EventSource !== 'undefined' ? () => openLine('/api/portal/live', { withCredentials: true }) : null,
+      open: typeof window !== 'undefined' && typeof EventSource !== 'undefined' ? () => openLine('portal', '/api/portal/live', { withCredentials: true }) : null,
       // gh-b-2: "No connection" only when the API does not answer (the stream down alone is not it)
       probe: () => apiAnswers(),
     })

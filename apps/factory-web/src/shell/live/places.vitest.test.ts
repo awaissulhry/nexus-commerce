@@ -1,34 +1,54 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LiveSource } from './bus'
 import { createLiveBus } from './bus'
-import { LIVE_PLACES, placedLine, placesDoor, type PlacesDoor } from './places'
+import { LIVE_PLACES, placedLine, placesDoor, type LiveKind, type PlacesDoor } from './places'
 
-/** The browser's locks, for all tabs together: `ifAvailable`, `steal`, `shared` and `query`, as the Web Locks standard says them. */
+/** The browser's locks, for all tabs together, as the Web Locks standard says them: who waits stands in a queue, `ifAvailable`, `steal`, `shared`, `signal`, `query`. */
 class FakeLocks {
   held: { name: string; shared: boolean; end: (stolen: boolean) => void }[] = []
+  queue: { name: string; shared: boolean; go: () => void }[] = []
+  private free = (name: string, shared: boolean) => this.held.every((one) => one.name !== name || (shared && one.shared))
+  private next = () => {
+    const first = this.queue.find((one) => this.free(one.name, one.shared))
+    if (!first) return
+    this.queue = this.queue.filter((one) => one !== first)
+    first.go()
+    this.next()
+  }
   request = (name: string, options: LockOptions, run: (lock: Lock | null) => unknown): Promise<unknown> => {
     const shared = options.mode === 'shared'
-    const others = this.held.filter((one) => one.name === name && !(shared && one.shared))
-    if (others.length > 0) {
-      if (options.steal) others.forEach((one) => one.end(true))
-      else return Promise.resolve().then(() => run(null))
-    }
-    return new Promise((done, stolen) => {
-      const mine = {
-        name,
-        shared,
-        end: (by: boolean) => {
-          this.held = this.held.filter((one) => one !== mine)
-          if (by) stolen(new DOMException('stolen', 'AbortError'))
-        },
+    return new Promise((done, broken) => {
+      const go = () => {
+        const mine = {
+          name,
+          shared,
+          end: (stolen: boolean) => {
+            this.held = this.held.filter((one) => one !== mine)
+            if (stolen) broken(new DOMException('stolen', 'AbortError'))
+            else this.next()
+          },
+        }
+        this.held.push(mine)
+        void Promise.resolve()
+          .then(() => run({ name, mode: shared ? 'shared' : 'exclusive' }))
+          .then((value) => {
+            if (this.held.includes(mine)) mine.end(false)
+            done(value)
+          })
       }
-      this.held.push(mine)
-      void Promise.resolve()
-        .then(() => run({ name, mode: shared ? 'shared' : 'exclusive' }))
-        .then((value) => {
-          mine.end(false)
-          done(value)
-        })
+      if (options.steal) {
+        this.held.filter((one) => one.name === name).forEach((one) => one.end(true))
+        return go()
+      }
+      if (this.free(name, shared) && !this.queue.some((one) => one.name === name)) return go()
+      if (options.ifAvailable) return void Promise.resolve(run(null)).then(done)
+      const waits = { name, shared, go }
+      this.queue.push(waits)
+      options.signal?.addEventListener('abort', () => {
+        if (!this.queue.includes(waits)) return
+        this.queue = this.queue.filter((one) => one !== waits)
+        broken(new DOMException('aborted', 'AbortError'))
+      })
     })
   }
   query = async () => ({ held: this.held.map(({ name }) => ({ name })), pending: [] })
@@ -59,11 +79,11 @@ class FakeLine implements LiveSource {
 }
 
 /** A tab of the browser: its bus, its line, and whether the person looks at it. */
-function tabOf(locks: FakeLocks, front: boolean) {
+function tabOf(locks: FakeLocks, front: boolean, kind: LiveKind = 'office') {
   let turn = () => {}
   const lines: FakeLine[] = []
   const heard: string[] = []
-  const tab = { front, lines, heard, reads: 0 }
+  const tab = { front, lines, heard, reads: 0, left: false }
   const door: PlacesDoor = {
     locks: locks as unknown as PlacesDoor['locks'],
     front: () => tab.front,
@@ -80,14 +100,17 @@ function tabOf(locks: FakeLocks, front: boolean) {
         // The server says `ready` as soon as the stream stands.
         setTimeout(() => line.say('ready'), 5)
         return line
-      }, door),
+      }, door, kind),
     probe: async () => true,
     graceMs: 0,
   })
-  const leave = bus.subscribe({ onChange: (change) => heard.push(change.type), onResync: () => (tab.reads += 1) })
+  const stop = bus.subscribe({ onChange: (change) => heard.push(change.type), onResync: () => (tab.reads += 1) })
   return Object.assign(tab, {
     bus,
-    leave,
+    leave: () => {
+      tab.left = true
+      stop()
+    },
     look: (now: boolean) => {
       tab.front = now
       turn()
@@ -117,12 +140,39 @@ describe('the places of the live line, where a browser has six lines for all tab
     return { locks, tabs }
   }
 
-  it('ten tabs hold four lines, never more: two are left for what the pages ask', async () => {
-    const { tabs } = await browser(10)
-    expect(LIVE_PLACES).toBe(4)
-    expect(FakeLine.open).toBe(4)
-    expect(FakeLine.most).toBeLessThanOrEqual(4)
-    expect(tabs.filter((tab) => tab.has())).toHaveLength(4)
+  it('ten tabs of the office and three of the portal hold four lines, never more: two are left for what the pages ask', async () => {
+    const { locks, tabs } = await browser(10)
+    expect(LIVE_PLACES.office + LIVE_PLACES.portal).toBe(4)
+    expect(FakeLine.open).toBe(3)
+    expect(tabs.filter((tab) => tab.has())).toHaveLength(3)
+    const portal = []
+    for (let i = 0; i < 3; i += 1) {
+      portal.at(-1)?.look(false)
+      portal.push(tabOf(locks, true, 'portal'))
+      await soon()
+    }
+    expect(portal.map((tab) => tab.has())).toEqual([false, false, true])
+    expect(tabs.filter((tab) => tab.has())).toHaveLength(3) // a portal tab takes nothing from the office
+    expect(FakeLine.most).toBe(4)
+  })
+
+  it('a call for help: while an office tab is open one of them holds a line, also when all are at the back and those that held one are closed', async () => {
+    const { locks, tabs } = await browser(6)
+    tabs[5]!.look(false) // the person works in another program
+    tabOf(locks, true, 'portal')
+    await soon()
+    for (const tab of tabs.filter((one) => one.has())) tab.leave()
+    await soon(20)
+    const left = tabs.filter((tab) => tab.has())
+    expect(left.length).toBeGreaterThanOrEqual(1) // at once, not at the next beat
+    left[0]!.lines.at(-1)!.say('change', JSON.stringify({ type: 'help_call.raised' }))
+    expect(left[0]!.heard).toEqual(['help_call.raised'])
+    // And to the very last one.
+    for (let open = tabs.filter((one) => one.has()); open.length > 0 && tabs.some((one) => !one.has() && !one.left); open = tabs.filter((one) => one.has())) {
+      open.forEach((tab) => tab.leave())
+      await soon(20)
+      expect(tabs.some((tab) => tab.has())).toBe(true)
+    }
   })
 
   it('the tab in front of the person always has one: when it is opened, and when they come back to it', async () => {
@@ -135,21 +185,21 @@ describe('the places of the live line, where a browser has six lines for all tab
     await soon()
     expect(tabs[poor]!.has()).toBe(true)
     expect(tabs[poor]!.bus.state()).toBe('live')
-    expect(FakeLine.open).toBe(4)
+    expect(FakeLine.open).toBe(3)
   })
 
   it('also when the browser tells the new tab first and the old one after it', async () => {
     const locks = new FakeLocks()
-    const four = Array.from({ length: 4 }, () => tabOf(locks, true))
+    const three = Array.from({ length: 3 }, () => tabOf(locks, true))
     await soon()
-    expect(four.every((tab) => tab.has())).toBe(true)
+    expect(three.every((tab) => tab.has())).toBe(true)
     const late = tabOf(locks, true)
     await soon(100)
-    expect(late.has()).toBe(false) // four windows side by side: all are looked at
-    four[0]!.look(false)
+    expect(late.has()).toBe(false) // three windows side by side: all are looked at
+    three[0]!.look(false)
     await soon(700)
     expect(late.has()).toBe(true)
-    expect(four[0]!.has()).toBe(false)
+    expect(three[0]!.has()).toBe(false)
   })
 
   it('a tab without a place reads every 30 seconds, says no trouble, and reads again when it gets its line', async () => {
@@ -169,11 +219,10 @@ describe('the places of the live line, where a browser has six lines for all tab
 
   it('a place that gets free is taken by the next', async () => {
     const { tabs } = await browser(5)
-    const poor = tabs.find((tab) => !tab.has())!
     tabs[4]!.leave() // the tab in front is closed; nobody looks at the others
     await soon(31_000)
-    expect(poor.has()).toBe(true)
-    expect(FakeLine.open).toBe(4)
+    expect(tabs.filter((tab) => tab.has())).toHaveLength(3)
+    expect(FakeLine.open).toBe(3)
   })
 
   it('what the server says reaches a tab with a place at once, and a tab that lost its place hears nothing twice', async () => {
