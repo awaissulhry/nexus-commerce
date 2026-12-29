@@ -338,6 +338,10 @@ describe('9 — who may see what the stock cost', () => {
         // A refusal carries no sum.
         if (status === 403) expect(JSON.stringify(r.body)).not.toMatch(/cents/i)
       }
+      // The ZIP for the accountant holds every cost: the same people, and nobody else.
+      const file = await app.inject({ method: 'GET', url: '/api/stock/year-end-valuation/files?year=2026' })
+      expect([file.statusCode, file.headers['content-type']]).toEqual([status, status === 200 ? 'application/zip' : 'application/json; charset=utf-8'])
+      if (status === 200) expect(file.headers['content-disposition']).toMatch(/^attachment; filename="year-end_TRY-of-/)
     } finally { signedIn = { id: PERSON, permissionsVersion: 1, roleKeys: ['OWNER'] } }
   })
 })
@@ -351,6 +355,22 @@ describe('9b — the year-end value in the first hour of the new year', () => {
     try {
       expect((await call('GET', '/stock/year-end-valuation?year=2026')).body).toMatchObject({ source: 'snapshot', notes: 'test' })
       expect((await call('GET', '/stock/year-end-valuation')).body).toMatchObject({ year: 2027, source: 'live' })
+    } finally { vi.useRealTimers() }
+  })
+  it('🔴 in January "Save a snapshot now" cannot put the new stock over the old year, and the ZIP is of the old one', async () => {
+    const at = (when: string) => inside(() => db().yearEndSnapshot.updateMany({ where: { year: 2026 }, data: { snapshotAt: new Date(when) } }))
+    await at('2026-12-31T23:00:00Z')
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-08T10:00:00Z') })
+    try {
+      const refused = await call('POST', '/stock/year-end-valuation/snapshot', { year: 2026, notes: 'again' })
+      expect(refused).toMatchObject({ status: 409, body: { code: 'YEAR_KEPT', error: '2026 is kept already, from the end of the year. Today’s stock would go over it, so nothing was saved.' } })
+      const file = await app.inject({ method: 'GET', url: '/api/stock/year-end-valuation/files?year=2026' })
+      expect([file.statusCode, file.headers['content-disposition']]).toEqual([200, expect.stringMatching(/filename="year-end_2026_/)])
+      // A year nobody kept has no files; a year that a person saved before its end may be saved again.
+      expect(await call('GET', '/stock/year-end-valuation/files?year=2025')).toMatchObject({ status: 404, body: { error: 'Nothing was kept for 2025, so there are no files.' } })
+      expect((await call('GET', '/stock/year-end-valuation/files?year=soon')).status).toBe(400)
+      await at('2026-12-20T10:00:00Z')
+      expect((await call('POST', '/stock/year-end-valuation/snapshot', { year: 2026 })).status).toBe(200)
     } finally { vi.useRealTimers() }
   })
 })
