@@ -426,6 +426,8 @@ export class Flow {
       const found: string[] = []
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        // A part whose words are still on their way is made out of sight (record-panels/i18n.tsx): nobody reads it there.
+        if (!node.parentElement?.checkVisibility()) continue
         const text = (node.textContent ?? '').trim()
         if (/^[A-Za-z][\w-]*(\.[\w-]+)+$/.test(text)) found.push(text)
       }
