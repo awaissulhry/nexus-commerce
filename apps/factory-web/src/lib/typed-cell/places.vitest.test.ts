@@ -16,6 +16,32 @@ const BY_HAND: readonly string[] = [
   'areas/admin/audit/search/view/SearchFilters.tsx', // the words of a search: they write nothing
 ]
 
+/** Drawn anew by a version, still to be looked at one by one. */
+const BY_VERSION: readonly string[] = [
+  'areas/admin/automation/approval-rules/view/ApprovalRules.tsx',
+  'areas/admin/automation/view/AutomationView.tsx',
+  'areas/home/alerts/view/AlertsView.tsx',
+  'areas/plant/jobs/view/JobsView.tsx',
+  'areas/plant/risk/view/MeasureParts.tsx',
+  'areas/production/settings/cutting/CuttingRulesView.tsx',
+  'areas/production/settings/view/FloorRulesView.tsx',
+  'areas/production/settings/view/W2bCards.tsx',
+  'areas/products/materials/properties/view/KindPropertiesCard.tsx',
+  'areas/products/materials/record/view/MaterialRecordView.tsx',
+  'areas/products/operations/depth/view/MachineSettingsTab.tsx',
+  'areas/products/operations/record/view/OperationRecordView.tsx',
+  'areas/products/sizes/depth/view/GradeRuleDialog.tsx',
+  'areas/products/sizes/record/view/ScaleRecordView.tsx',
+  'areas/quality/capa/record/view/ActionDrawer.tsx',
+  'areas/quality/capa/record/view/ActionsTab.tsx',
+  'areas/quality/holds/view/HoldDetailModal.tsx',
+  'areas/quality/holds/view/HoldsView.tsx',
+  'areas/quality/inspections/view/InspectionsView.tsx',
+  'areas/quality/ncr/record/view/ContainmentTab.tsx',
+  'areas/quality/ncr/record/view/DispositionTab.tsx',
+  'areas/warehouse/locations/record/view/LocationRecordView.tsx',
+]
+
 describe('a field that saves itself when it is left', () => {
   const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx')).map((file) => ({ file, text: readFileSync(`${SRC}${file}`, 'utf8') }))
 
@@ -51,5 +77,10 @@ describe('a field that saves itself when it is left', () => {
       const all = drawn(file, tag)
       expect([file, all.length, all.filter((props) => /\bkey=\{/.test(props)).length]).toEqual([file, count, count])
     }
+  })
+
+  it('is never drawn anew because the record has a new version: what is half typed would be gone. This list only gets shorter', () => {
+    const withVersion = files.flatMap(({ file, text }) => (/\bkey=\{(?:`[^`\n]*\bversion\b[^`\n]*`|[\w.?!]+\.version)\}/.test(text) ? [file] : []))
+    expect(withVersion.sort()).toEqual([...BY_VERSION].sort())
   })
 })

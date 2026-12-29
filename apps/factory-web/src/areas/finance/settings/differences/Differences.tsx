@@ -42,8 +42,9 @@ export function Differences({ companyId, currency, onChanged }: { companyId: str
     void read()
   }, [read])
 
-  const save = async (amount: number) => {
-    if (busy || !value) return
+  /** True: saved. */
+  const save = async (amount: number): Promise<boolean> => {
+    if (busy || !value) return false
     // Back to what this company had: a rule of its own, or none (then the rule for all companies counts again).
     const before = value.company ? (value.company.amount ?? null) : null
     const key = newIdempotencyKey()
@@ -65,18 +66,20 @@ export function Differences({ companyId, currency, onChanged }: { companyId: str
           onChanged()
         },
       })
+      return true
     } catch (error) {
-      if (isStepUpCancelled(error)) return
+      if (isStepUpCancelled(error)) return false
       const words = writeProblem(error)
       setRefused(words)
       if (words.reload) void read()
+      return false
     } finally {
       setBusy(false)
     }
   }
   return (
     <>
-      <DifferencesView key={`${value?.companyId}-${value?.company?.version ?? 0}`} model={{ value, month, problem, busy, refused, currency }} actions={{ onRetry: () => void read(), onSave: (amount) => void save(amount) }} />
+      <DifferencesView key={companyId} model={{ value, month, problem, busy, refused, currency }} actions={{ onRetry: () => void read(), onSave: save }} />
       <StepUpModal open={stepUp.open} title={f('stepUp.title')} sentence={stepUp.sentence ? f(stepUp.sentence) : ''} busy={stepUp.busy} error={stepUp.problem ? f(stepUp.problem) : null} onSubmit={(code) => void submitStepUp(code)} onClose={cancelStepUp} confirmLabel={f('stepUp.confirm')} />
     </>
   )

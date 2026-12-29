@@ -29,10 +29,10 @@ interface FieldAsk {
   readonly onHeld?: (held: boolean) => void
 }
 /**
- * How the page writes it. Either it answers (false: not taken, it stays typed), or it says by a mark of its own that the last write did not go. One of the
- * two is needed: a field that hears nothing takes its words for written, and a second Enter sends nothing.
+ * How the page writes it. Either it answers (false: not taken, it stays typed), or it says by a mark of its own that the last write did not go (or `false` at
+ * once: it cannot read the words). One of the two is needed: a field that hears nothing takes its words for written, and a second Enter sends nothing.
  */
-type Writes = { readonly onWrite: (text: string) => Promise<boolean>; readonly failed?: undefined } | { readonly onWrite: (text: string) => void; readonly failed: boolean }
+export type Writes = { readonly onWrite: (text: string) => Promise<boolean>; readonly failed?: undefined } | { readonly onWrite: (text: string) => void | false; readonly failed: boolean }
 export type TypedFieldAsk = FieldAsk & Writes
 
 type Box = HTMLInputElement | HTMLTextAreaElement
@@ -185,13 +185,16 @@ export function useTypedField<E extends Box = HTMLInputElement>({ what: name, sa
         // What it said before is not shown again while the new words are on their way: on a slow line a person would press once more.
         taken.current = server
         sent.current = typed
-        const answer = now.current.onWrite(typed) as Promise<boolean> | undefined
-        if (answer)
+        const answer = now.current.onWrite(typed) as Promise<boolean> | false | undefined
+        const no = () => {
+          // They type again already: those words are the field's now.
+          if (!now.current.back) refuse(typed)
+          else if (!hand.typed()) letGo()
+        }
+        if (answer === false) no()
+        else if (answer)
           void answer.catch(() => false).then((ok) => {
-            if (!ok && now.current.back) {
-              // They type again already: those words are the field's now.
-              if (!hand.typed()) letGo()
-            } else if (!ok) refuse(typed)
+            if (!ok) no()
             else if (now.current.clears && !hand.typed()) shows(now.current.says)
           })
         // A page that refuses it at once, after another refusal: `failed` says the same as before.

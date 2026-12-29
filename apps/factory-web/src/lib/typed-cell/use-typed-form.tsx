@@ -72,7 +72,12 @@ export function useTypedForm<T extends object>({ read, seed, of = '', same, name
   const write = useCallback((sure: boolean) => {
     const hand = at.current?.hand
     // The keys of Save held a little long are one press: what they were just told, they have not read yet.
-    if (!hand || (!sure && Date.now() - toldAt.current < HELD_MS)) return
+    // Each of them counts from the last: a keyboard may send its first repeat only after the half second.
+    if (!hand) return
+    if (!sure && Date.now() - toldAt.current < HELD_MS) {
+      toldAt.current = Date.now()
+      return
+    }
     endBar()
     const both = hand.both()
     if (hand.presses() === 'told') {
