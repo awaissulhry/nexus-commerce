@@ -71,7 +71,8 @@
   "row": {
     "noRef": "Senza numero d'ordine del cliente",
     "change": "{amount} dall'offerta",
-    "provisional": "Provvisorio"
+    "provisional": "Provvisorio",
+    "fromProduct": "Al costo di oggi del prodotto"
   },
   "stage": {
     "final": "Costo definitivo",

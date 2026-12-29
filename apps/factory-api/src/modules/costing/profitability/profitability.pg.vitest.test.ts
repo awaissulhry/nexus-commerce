@@ -1,3 +1,5 @@
+import { floorFindingsWith } from '../margins/floor'
+import { floorFiguresOf } from '../margins/margins'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
@@ -274,6 +276,27 @@ describe('orders below the margin floor (FIN-050; KA3:01 the Sales settings floo
       }
       // Who sees no price and no cost hears neither.
       expect(Object.keys(await read('sales'))).not.toEqual(expect.arrayContaining(['estimateCost']))
+      // The list says it too. An order that is over stays without a cost: its profit does not move with the prices of today.
+      const inList = async () => (await ok('finance', `/costing/margins?ids=${orderId}`)).rows[0]
+      const status = (value: string) => raw(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" FROM off WHERE "SalesOrder".id = $1`, [orderId, value])
+      const warned = () => system().withClient((client) => floorFindingsWith(floorFiguresOf)(client as never, { companyId: null, threshold: {} } as never, new Date(), [orderId]))
+      const [{ was }] = (await admin<{ was: string }>(`SELECT status::text AS was FROM "SalesOrder" WHERE id = $1`, [orderId])) as [{ was: string }]
+      const floors = (await admin<{ kept: Record<string, string> | null }>(`SELECT "marginFloorByRole" AS kept FROM "SalesSettings" WHERE "tenantId" = $1`, [tenant]))[0]!.kept
+      await setFloors({ owner: '95' })
+      try {
+        expect(await inList()).toMatchObject({ fromProduct: true, estimateCost: now.estimateCost })
+        expect(await warned()).toMatchObject([{ recordId: orderId, facts: { basis: 'ESTIMATE', costOfToday: true } }])
+        // Goods that left: nobody can act any more.
+        for (const gone of ['SHIPPED', 'DELIVERED']) {
+          await status(gone)
+          expect(await warned()).toEqual([])
+        }
+        await status('CLOSED')
+        expect(await inList()).toMatchObject({ fromProduct: false, estimateCost: null })
+      } finally {
+        await status(was)
+        await setFloors(floors)
+      }
     } finally {
       for (const line of kept) await lines(`"costAmount" = $2, "unitCost" = $3::numeric`, [line.id, line.costAmount, line.unitCost])
     }

@@ -333,7 +333,7 @@
       "margin-by-order": {
         "title": "Margin by order",
         "question": "What margin do we make on each order?",
-        "definition": "Every order (cancelled ones left out) with an order date in the period. Margin quoted = net value less the quoted cost; margin now = net value less the estimate now (work orders done at their actual cost, the rest at the larger of plan and actual); margin so far = the cost booked until today. A blank margin: no cost is known yet.",
+        "definition": "Every order (cancelled ones left out) with an order date in the period. Margin quoted = net value less the quoted cost; margin now = net value less the estimate now (work orders done at their actual cost, the rest at the larger of plan and actual); margin so far = the cost booked until today. A blank margin: no cost is known yet. An order that kept no cost counts at what its product costs today; a closed one stays blank.",
         "sources": "Sales orders, their quotes, work orders and cost entries",
         "col": {
           "order": "Order",
@@ -610,6 +610,7 @@
     "MATERIALS": "Materials",
     "MINOR": "Minor",
     "NOT_ENOUGH": "Not enough",
+    "PRODUCT": "At the product’s cost of today",
     "NOT_STARTED": "Not started",
     "NO_PROMISE": "No promise date",
     "ON_HOLD": "On hold",
