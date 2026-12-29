@@ -361,7 +361,8 @@
       "hides": "Di’ quante pelli sono arrivate, al massimo 500 in una riga.",
       "thingOTHER": "Uno dei materiali nuovi ha il nome di uno che hai già, ma come altra cosa o in un’altra unità. Toglilo e scegli il tuo dall’elenco, oppure dagli un altro nome.",
       "thingARCHIVED": "Uno dei materiali nuovi ha il nome di uno in archivio. Riportalo in uso nella sua pagina, oppure dai a quello nuovo un altro nome.",
-      "tooMany": "È troppo per una sola consegna: al massimo 500 pelli e cose insieme. Prendila in due volte."
+      "tooMany": "È troppo per una sola consegna: al massimo 500 pelli e cose insieme. Prendila in due volte.",
+      "thingPRODUCT": "Uno dei materiali nuovi ha il nome di un tuo prodotto finito. Dagli un altro nome."
     },
     "kinds": {
       "LEATHER": "Pelle",
@@ -379,7 +380,10 @@
     "onPaper": "Stampa su carta",
     "theirOrders_one": "Un ordine di {name} aspetta ancora qui. Questa merce è di quell’ordine?",
     "theirOrders_other": "{count} ordini di {name} aspettano ancora qui. Questa merce è di uno di loro?",
-    "ofOrder": "Sì, dell’ordine {number}"
+    "ofOrder": "Sì, dell’ordine {number}",
+    "leave": "Quello che hai scritto qui non resta quando apri l’ordine {number}.",
+    "leaveYes": "Apri l’ordine {number}",
+    "leaveNo": "Resta qui"
   },
   "customer": {
     "hint": "Appartiene a {customer} ed è tenuto per questo ordine. Cambia solo ciò che è diverso.",

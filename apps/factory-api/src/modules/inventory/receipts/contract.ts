@@ -436,7 +436,7 @@ export const reverseReceiptContract = defineContract({
     /** B-W2b-22: why the mirror moves go into a soft-locked month (they are dated now). */
     periodLockOverride: periodLockOverride.optional(),
   }),
-  response: { 201: output({ receipt: receiptView, moves: z.array(moveView) }) },
+  response: { 201: output({ receipt: receiptView, moves: z.array(moveView), /** Goods that somebody had kept without an order: they wait aside again, under this number. */ waitsAgain: z.string().nullable() }) },
 })
 
 // ---- B-W2a-31: receiving every day -----------------------------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { Check, PackagePlus, Plus, X } from 'lucide-react'
 import { Banner, Field, type SuggestItem } from '@nexus/ui/components'
 import { SuggestField } from '../../../../../lib/suggest-field/SuggestField'
@@ -199,13 +200,30 @@ function What({ state, actions }: { readonly state: LooseState; readonly actions
 /** An order of theirs still waits here: said before anything is typed, with its own window one press away. */
 function TheirOrders({ state, onOrder }: { readonly state: LooseState; readonly onOrder: (purchaseOrderId: string) => void }) {
   const t = useStockWords()
+  /** The order asked for while something is typed already: said once more before the typed things are left. */
+  const [leaving, setLeaving] = useState<{ readonly id: string; readonly number: string } | null>(null)
   const orders = state.supplier?.openOrders ?? []
+  const typed = state.lines.length > 0 || state.photos.length > 0 || state.paper.trim() !== ''
   if (orders.length === 0) return null
+  if (leaving && typed) {
+    return (
+      <Banner tone="warning" title={t('loose.leave', { number: leaving.number })}>
+        <span className="fw-sn-photos">
+          <Button size="sm" variant="primary" onClick={() => onOrder(leaving.id)}>
+            {t('loose.leaveYes', { number: leaving.number })}
+          </Button>
+          <Button size="sm" onClick={() => setLeaving(null)}>
+            {t('loose.leaveNo')}
+          </Button>
+        </span>
+      </Banner>
+    )
+  }
   return (
     <Banner tone="info" title={t('loose.theirOrders', { count: orders.length, name: state.supplier!.name })}>
       <span className="fw-sn-photos">
         {orders.map((order) => (
-          <Button key={order.id} size="sm" heldReason={state.busy ? t('busy') : null} onClick={() => onOrder(order.id)}>
+          <Button key={order.id} size="sm" heldReason={state.busy ? t('busy') : null} onClick={() => (typed ? setLeaving(order) : onOrder(order.id))}>
             {t('loose.ofOrder', { number: order.number })}
           </Button>
         ))}

@@ -43,7 +43,7 @@ const STATE_WORDS = {
   CANCELLED: 'The receipt was cancelled: nothing of it was posted.',
 } as const
 
-export async function reverseReceipt(caller: CommandCaller, receiptId: string, body: { readonly version: number; readonly reason: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ receipt: Awaited<ReturnType<typeof receiptDetail>>; moves: PostedMove[] }> {
+export async function reverseReceipt(caller: CommandCaller, receiptId: string, body: { readonly version: number; readonly reason: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ receipt: Awaited<ReturnType<typeof receiptDetail>>; moves: PostedMove[]; waitsAgain: string | null }> {
   const context = officeContextOf(caller)
   const found = isUuid(receiptId) ? await caller.withClient((client) => client.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, companyId: true, siteId: true, supplierId: true } })) : null
   // owr-s5-gh-walls (S5-01, the brand wall): the receipt's supplier is its party, as visibleReceipt reads it.
@@ -59,8 +59,8 @@ export async function reverseReceipt(caller: CommandCaller, receiptId: string, b
       const { moves, receipt } = await reverseReceiptInCommand(tools, found.id, { reason, key, periodLockOverride: body.periodLockOverride })
       await untoldGoesToo(tools, receipt)
       // Kept without an order and taken out of stock again: the goods still lie here (as "Take back" does, deliveries/back.ts).
-      await waitAgain(tools, receipt, context.actorId)
-      return { receipt: await receiptDetail(tools.tx, tools.context, receipt), moves }
+      const waitsAgain = await waitAgain(tools, receipt, context.actorId)
+      return { receipt: await receiptDetail(tools.tx, tools.context, receipt), moves, waitsAgain }
     },
   )
   return result

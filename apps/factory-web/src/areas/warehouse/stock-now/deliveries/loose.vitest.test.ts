@@ -81,7 +81,7 @@ describe('goods without an order', () => {
   })
 
   it('has its own words for every refusal it knows', () => {
-    for (const [path, key] of [['body/newSupplier/BLOCKED', 'loose.refused.BLOCKED'], ['body/newSupplier/ARCHIVED', 'loose.refused.ARCHIVED'], ['body/newSupplier/NO_SUPPLIER', 'loose.refused.NO_SUPPLIER'], ['body/lines/0/locationId', 'loose.refused.place'], ['body/lines/0/hideCount', 'loose.refused.hides'], ['body/lines/1/newItem/OTHER', 'loose.refused.thingOTHER'], ['body/lines/1/newItem/ARCHIVED', 'loose.refused.thingARCHIVED'], ['body/lines', 'loose.refused.tooMany'], ['body/x', 'loose.problem']] as const) {
+    for (const [path, key] of [['body/newSupplier/BLOCKED', 'loose.refused.BLOCKED'], ['body/newSupplier/ARCHIVED', 'loose.refused.ARCHIVED'], ['body/newSupplier/NO_SUPPLIER', 'loose.refused.NO_SUPPLIER'], ['body/lines/0/locationId', 'loose.refused.place'], ['body/lines/0/hideCount', 'loose.refused.hides'], ['body/lines/1/newItem/OTHER', 'loose.refused.thingOTHER'], ['body/lines/1/newItem/ARCHIVED', 'loose.refused.thingARCHIVED'], ['body/lines/1/newItem/PRODUCT', 'loose.refused.thingPRODUCT'], ['body/lines', 'loose.refused.tooMany'], ['body/x', 'loose.problem']] as const) {
       const said = looseRefusal([path], 'Seed tannery')
       expect(said.key).toBe(key)
       for (const locale of ['en', 'it'] as const) expect(stockWordsFor(locale)(said.key, said.params)).not.toMatch(/loose\.|\{name\}/)

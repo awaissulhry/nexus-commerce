@@ -110,7 +110,7 @@ export const LOOSE_LIMITS = { lines: UNPLANNED_LIMITS.lines } as const
 export function looseRefusal(paths: readonly string[], name: string): Phrase {
   const state = paths.map((path) => /newSupplier\/(BLOCKED|ARCHIVED|NO_SUPPLIER)$/.exec(path)?.[1]).find(Boolean)
   if (state) return { key: `loose.refused.${state}`, params: { name } }
-  const thing = paths.map((path) => /newItem\/(OTHER|ARCHIVED)$/.exec(path)?.[1]).find(Boolean)
+  const thing = paths.map((path) => /newItem\/(OTHER|ARCHIVED|PRODUCT)$/.exec(path)?.[1]).find(Boolean)
   if (thing) return { key: `loose.refused.thing${thing}` }
   if (paths.includes('body/lines')) return { key: 'loose.refused.tooMany' }
   if (paths.some((path) => path.endsWith('/locationId'))) return { key: 'loose.refused.place' }

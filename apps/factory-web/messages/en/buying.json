@@ -1496,7 +1496,8 @@
       "OTHER": "stock"
     },
     "notice": {
-      "reversed": "Reversed {number}: the stock left the dock, its lots are rejected."
+      "reversed": "Reversed {number}: the stock left the dock, its lots are rejected.",
+      "reversedWaits": "{number} is taken back. Its goods still lie here: they wait aside again, as {again}."
     }
   }
 }

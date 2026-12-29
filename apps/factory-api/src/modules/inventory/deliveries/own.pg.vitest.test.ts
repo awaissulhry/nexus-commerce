@@ -269,7 +269,8 @@ describe('goods that wait aside', () => {
     const came = await ok('operator', 'POST', WITHOUT, { siteId: A.siteA1, supplierId, lines: [{ itemId: lining.id, quantity: '3', uom: 'M' }] }, 201)
     await ok('warehouse', 'POST', `/inventory/unplanned/${came.receipt.id}/keep`, { version: (await ok('warehouse', 'GET', `/inventory/unplanned/${came.receipt.id}`)).receipt.version })
     const { version } = (await ok('warehouse', 'GET', `/inventory/unplanned/${came.receipt.id}`)).receipt
-    await ok('warehouse', 'POST', `/inventory/receipts/${came.receipt.id}/reverse`, { version, reason: 'Made-up.' }, 201)
+    const said = await ok('warehouse', 'POST', `/inventory/receipts/${came.receipt.id}/reverse`, { version, reason: 'Made-up.' }, 201)
+    expect(said.waitsAgain).toBe((await historyOf(came.receipt.id, 'inventory.waitsAgain'))[0]!.after.number)
     const [again] = await admin(`SELECT status::text AS status, note FROM "GoodsReceipt" WHERE number = $1`, [(await historyOf(came.receipt.id, 'inventory.waitsAgain'))[0]!.after.number])
     expect(again).toEqual({ status: 'OPEN', note: `↩ ${came.receipt.number}` })
   })

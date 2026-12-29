@@ -361,7 +361,8 @@
       "hides": "Say how many hides came, at most 500 in one line.",
       "thingOTHER": "One of the new materials has the name of one you have already, but as something else or in another unit. Take it off and pick yours from the list, or give it another name.",
       "thingARCHIVED": "One of the new materials has the name of one in the archive. Bring that one back on its page, or give the new one another name.",
-      "tooMany": "This is too much for one delivery: at most 500 hides and things together. Take it in as two."
+      "tooMany": "This is too much for one delivery: at most 500 hides and things together. Take it in as two.",
+      "thingPRODUCT": "One of the new materials has the name of a finished product of yours. Give it another name."
     },
     "kinds": {
       "LEATHER": "Leather, hides",
@@ -379,7 +380,10 @@
     "onPaper": "Print them on paper",
     "theirOrders_one": "An order of {name} still waits here. Did these goods come for it?",
     "theirOrders_other": "{count} orders of {name} still wait here. Did these goods come for one of them?",
-    "ofOrder": "Yes, for order {number}"
+    "ofOrder": "Yes, for order {number}",
+    "leave": "What you typed here is not kept when you open order {number}.",
+    "leaveYes": "Open order {number}",
+    "leaveNo": "Stay here"
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",
