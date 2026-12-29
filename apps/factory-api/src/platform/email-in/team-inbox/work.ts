@@ -7,6 +7,7 @@ import { untilProblem, workRefusal, workStateOf, type WorkChange } from '@nexus/
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { assertReadsMail, CLOSED_MAIL_WORDS, partiesOfMails } from '../whose'
 import type { QueueMailView } from './contract'
 import { INBOX_COLUMNS, maySortMail, mayWork, type InboxRow } from './inboxes'
 import { QUEUE_COLUMNS, queueViewsOf } from './queue'
@@ -27,6 +28,7 @@ import { badBody, emitWorked, mailRefusal, officeOf, WORK_COLUMNS, type WorkRow 
  *                                      database clears it, B-W2b-366); needs a thread (a record to answer on)
  *   POST /email/inbound/:id/team-inbox {teamInboxId}: put in an inbox, or moved to another of the mail's company
  *
+ * A mail of a customer the person does not work for (../whose.ts) is only passed on: given to a colleague who does, put back, or moved to another inbox.
  * Who: email.triage over the mail's company and a member of its inbox (of both inboxes for a move), or a holder of
  * email.inboxes.manage. The assignee: a member who sorts the company's mail now (live roles). A REJECTED mail changes no more.
  */
@@ -43,12 +45,13 @@ async function readMail(caller: CommandCaller, context: OfficeContext, inboundEm
   return { mail: found.mail, inbox: found.inbox }
 }
 
-/** The mail of an inbox the person works, else not found (or refused in words). */
-async function workableMail(caller: CommandCaller, context: OfficeContext, inboundEmailId: string): Promise<{ mail: WorkRow; inbox: InboxRow }> {
+/** The mail of an inbox the person works, else not found (or refused in words); `passOn`: an act that needs no reading of it. */
+async function workableMail(caller: CommandCaller, context: OfficeContext, inboundEmailId: string, passOn = false): Promise<{ mail: WorkRow; inbox: InboxRow }> {
   const { mail, inbox } = await readMail(caller, context, inboundEmailId)
   const refusal = workRefusal(mail)
   if (refusal) throw new ConflictError(refusal)
   if (!inbox || !mayWork(context, inbox)) throw new NotFoundError('Mail not found.')
+  if (!passOn) await caller.withClient((db) => assertReadsMail(db, context, mail))
   return { mail, inbox }
 }
 
@@ -85,11 +88,16 @@ async function work(
 /** POST /email/inbound/:inboundEmailId/assignee */
 export async function setAssignee(caller: CommandCaller, inboundEmailId: string, body: Body & { readonly assigneeId: string | null }, idempotencyKey?: string) {
   const context = officeOf(caller)
-  const { mail, inbox } = await workableMail(caller, context, inboundEmailId)
+  const { mail, inbox } = await workableMail(caller, context, inboundEmailId, true)
   const now = serverClock.now()
   if (body.assigneeId !== null) {
     const member = inbox.memberIds.includes(body.assigneeId)
-    const sorts = member && (await caller.withClient((db) => maySortMail(db, context.tenantId, body.assigneeId!, inbox.companyId, now)))
+    // Given only to who reads it.
+    const partyId = (await caller.withClient((db) => partiesOfMails(db, [mail.id]))).get(mail.id) ?? null
+    const sorts = member && (await caller.withClient((db) => maySortMail(db, context.tenantId, body.assigneeId!, inbox.companyId, now, partyId)))
+    if (member && !sorts && partyId !== null && (await caller.withClient((db) => maySortMail(db, context.tenantId, body.assigneeId!, inbox.companyId, now)))) {
+      badBody('assigneeId', body.assigneeId === context.actorId ? CLOSED_MAIL_WORDS.en : 'This colleague does not look after the customer of this mail either: choose another one.')
+    }
     if (!sorts) badBody('assigneeId', body.assigneeId === context.actorId ? 'You are not a member of this team inbox: ask its administrator to add you.' : 'A member of this team inbox whose roles sort mail of its company.')
   }
   if (body.assigneeId === mail.assigneeId) throw new ConflictError(body.assigneeId === null ? 'Nobody has this mail.' : 'This mail is with that person already.')

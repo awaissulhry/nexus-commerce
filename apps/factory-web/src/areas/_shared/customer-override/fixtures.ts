@@ -43,6 +43,15 @@ const ANSWERED = request({
   may: { withdraw: false, decideForParty: false, reverse: true },
 })
 
+/** A changed order, for a person who reads no prices: who answers it stands on the button. */
+export const MONEY_HELD = request({
+  kind: 'REVISED_ORDER',
+  record: { type: 'SalesOrderAmendment', id: 'c0c0c0c0-0000-4000-8000-000000000905', words: { en: 'SO-2026-0088 · version 2', it: 'SO-2026-0088 · versione 2' } },
+  question: null,
+  moneyHeld: { answers: ['Lucia Conti', 'Marta Verdi'] },
+  may: { withdraw: false, decideForParty: false, reverse: false },
+})
+
 /** The yes to the design of an order, as the page of the order reads it (made up). */
 export const DESIGN_YES = request({
   ...ANSWERED,
@@ -79,6 +88,7 @@ export const designScreen = defineDesignScreen<OverrideCaseModel | TakeBackCaseM
     { id: 'decide', label: 'F-PR-09 · Decide for Brand Beta…: the decision, why (they read it), the typed name', model: decide(true), note: 'Enter in the typed name sends nothing: the send button and ⌘↵ send (F-PR-16).' },
     { id: 'decide-refused', label: 'F-PR-09 · Refused for them: the words they read are asked', model: decide(true, { decision: 'REFUSED', answer: 'The colour is darker than the lab dip.', reason: 'They asked us on the phone to decide.' }) },
     { id: 'decide-closed', label: 'F-PR-09 · The act alone: the button opens the dialog (the keyboard walk)', model: decide(false) },
+    { id: 'money-held', label: 'A question about money, for a person who reads no prices: the button says who answers it', model: { ...decide(false), request: MONEY_HELD } },
     { id: 'reverse', label: 'F-PR-09 · Reverse Brand Beta’s answer: what it does to the record, why', model: { request: ANSWERED, customer: BRAND_BETA.tradeName, dialog: { act: 'reverse', reason: '', problem: null, fields: {} }, open: true } },
     { id: 'take-back', label: 'Take back their yes to the design: nothing was made with it yet; why, in one press', model: takeBack() },
     { id: 'take-back-made', label: 'Take back their yes to the design: printed and two products cut already, said before the press', model: takeBack({ outlook: { status: 'ready', value: { possible: true, words: null, twoPeople: false, made: MADE } }, reason: 'You asked us for a change.' }) },

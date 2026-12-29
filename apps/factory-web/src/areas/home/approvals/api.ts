@@ -63,6 +63,10 @@ export const taskDetailSchema = taskRowSchema.extend({
   recheckLine: z.object({ checkedAt: z.string(), words: z.string(), changed: z.array(z.object({ field: z.string(), label: words.nullable(), was: z.unknown(), now: z.unknown(), wasWords: words.optional(), nowWords: words.optional(), grain })) }).nullable(),
   rules: z.array(z.object({ id: z.string(), name: z.string(), sentence: words })),
   deciders: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** What the customer was asked, of a second yes to an answer in their name; `question` null: it speaks of money and this person reads none. */
+  asked: z.object({ question: z.string().nullable() }).nullish(),
+  /** Why this person may not say yes though it waits for them; a no stays possible. */
+  approveHeld: words.nullish(),
   decided: z
     .object({ by: person, at: z.string(), comment: z.string().nullable(), reasonCode: z.string().nullable(), reasonLabel: words.nullable(), reason: z.string().nullable(), stepUpAt: z.string().nullable() })
     .nullable(),

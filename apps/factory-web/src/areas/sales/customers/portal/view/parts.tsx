@@ -38,6 +38,7 @@ export function NoticeLine({ notice, onDismiss }: { notice: PortalNotice | null 
   const more = refused.length > 0 || (notice.links?.length ?? 0) > 0
   return (
     <ActLine
+      said={notice}
       tone={notice.tone}
       title={refused.length > 0 ? `${t(notice.key, notice.params)} · ${t('notice.refused', { count: refused.length })}` : t(notice.key, notice.params)}
       onSaid={more || staysOpen(STAYS, notice) ? undefined : onDismiss}

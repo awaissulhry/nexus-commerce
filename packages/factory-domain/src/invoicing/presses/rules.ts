@@ -69,6 +69,8 @@ export const PRESS_REFUSED = {
   ALREADY: 'Somebody else did it already.',
   NO_RIGHT: 'The person who pressed may not do this any more.',
   FAILED: 'It could not be done, and nothing went out. Press again.',
+  LINK_PAUSED: 'The link to the tax office is paused. Switch it on, or send this to the customer only.',
+  LINK_SEVERAL: 'The company has more than one link to the tax office, so nobody can say which to use. Leave one, or send this to the customer only.',
   DAY_CHANGED: 'The day changed meanwhile: it would have another date and another number than you saw. Look at it again.',
 } as const
 export type PressRefused = keyof typeof PRESS_REFUSED

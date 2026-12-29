@@ -26,10 +26,11 @@ const row = z.object({
 export type PriceWaits = z.infer<typeof row>
 const listSchema = z.object({ waiting: z.array(row), more: z.boolean() })
 export type PriceList = z.infer<typeof listSchema>
-/** `from`: one supplier's only (an invoice looks for its goods). */
+/** `companyId` and `supplierId`: one supplier's only (an invoice looks for its goods). `until`: what came up to a day (a month that is to be closed). */
 export interface PricesFrom {
-  readonly companyId: string
-  readonly supplierId: string
+  readonly companyId?: string | undefined
+  readonly supplierId?: string | undefined
+  readonly until?: string | undefined
 }
 export const readPriceList = (api: ApiClient, from?: PricesFrom, signal?: AbortSignal): Promise<PriceList> => api.get('/purchasing/price-after', { query: { ...from }, schema: listSchema, signal })
 

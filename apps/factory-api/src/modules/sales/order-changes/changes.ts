@@ -289,9 +289,11 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
         // ── B-OC-011 (R6b): the name the customer typed, how it answered, its own words (with partners.approvals.view) ──
         by: request?.typedName ?? null,
         via: request ? answeredViaOf(request) : null,
-        answer: seesWords ? (request?.answer ?? null) : null,
+        answer: seesWords && priceWords ? (request?.answer ?? null) : null,
         // ── end B-OC-011 ──
-        ourReason: seesWords && request?.decidedForPartyById ? (request.decidedForPartyReason ?? null) : null, // owr-buildc-ns3
+        ourReason: seesWords && priceWords && request?.decidedForPartyById ? (request.decidedForPartyReason ?? null) : null, // owr-buildc-ns3
+        // Words were typed, and they can hold an amount this person does not read: the page says so.
+        wordsHeld: seesWords && !priceWords && Boolean(request?.answer || (request?.decidedForPartyById && request.decidedForPartyReason)),
       },
       // B-OC-010: `offered` — the latest change with a reason to restore it, to a reader who may (orders.manage); `why` in words.
       putBack: { offered: index === 0 && putBackCause(yesTask?.status ?? null, answerToIt) && mayManage, may: why === null && mayManage, why },

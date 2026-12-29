@@ -140,13 +140,15 @@ export function CostPane({ prefix, can, detail, problem, busy, onAdd, onGoal, on
             <Plus size={14} aria-hidden /> {t('pane.add')}
           </Button>
         )}
-        {can.goal && !over && (
-          <Button size="sm" onClick={onGoal}>
-            <Flag size={14} aria-hidden /> {t('pane.goal')}
-          </Button>
-        )}
-        <span className="grow" />
-        <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('more.label') }} items={[{ id: 'whole', label: t('pane.whole'), description: t('pane.wholeNote'), onSelect: () => onWhole?.() }]} />
+        {/* They stay together: on a phone the three dots never stand alone in a row. */}
+        <span className="fw-cst-pane-more">
+          {can.goal && !over && (
+            <Button size="sm" onClick={onGoal}>
+              <Flag size={14} aria-hidden /> {t('pane.goal')}
+            </Button>
+          )}
+          <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('more.label') }} items={[{ id: 'whole', label: t('pane.whole'), description: t('pane.wholeNote'), onSelect: () => onWhole?.() }]} />
+        </span>
       </div>
     </div>
   )

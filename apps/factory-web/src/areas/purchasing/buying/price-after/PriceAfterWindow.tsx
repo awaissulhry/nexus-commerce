@@ -6,6 +6,7 @@ import { Button, Input, Skeleton } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 import { dayAt, money, quantity } from '../../../_shared/buying/model'
 import { useBuyingWords } from '../words'
 import { missing, sumOf, total, twoWays } from './model'
@@ -28,7 +29,7 @@ export function PriceAfterWindow({ model, onType, onPress, onRetry, onClose }: {
     <WindowShell
       open
       onClose={onClose}
-      width={640}
+      width={760}
       icon={Coins}
       tone="violet"
       title={t('price.title')}
@@ -85,12 +86,12 @@ export function PriceAfterWindow({ model, onType, onPress, onRetry, onClose }: {
                     <tr key={line.id}>
                       <td>
                         <b>{[line.item.name, line.colour?.name].filter(Boolean).join(', ')}</b>
-                        <span className="fw-bn-hint">{`${quantity(line.quantity, locale)} ${unit}`}</span>
+                        <span className="fw-bn-hint">{counted(quantity(line.quantity, locale), unit)}</span>
                       </td>
                       <td className="fw-bn-num" data-label={t('price.for')}>
                         <span className="fw-bn-amount">
                           <Input size="sm" inputMode="decimal" autoFocus={line.id === first} disabled={model.busy} suffix={facts.currency === 'EUR' ? '€' : facts.currency} aria-label={t('price.of', { thing: line.item.name, unit })} aria-invalid={(typed[line.id] ?? '').trim() !== '' && own === null} value={typed[line.id] ?? ''} onChange={(event) => onType(line.id, event.target.value)} />
-                          <span className="fw-bn-hint">{t('price.per', { unit })}</span>
+                          <span className="fw-bn-hint">{t('price.per', { unit: wordFor(1, unit) })}</span>
                         </span>
                         {doubt ? <span className="fw-bn-warn" role="status">{t('price.twoWays', doubt)}</span> : null}
                       </td>

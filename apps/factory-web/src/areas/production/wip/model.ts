@@ -3,6 +3,7 @@ import { recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { readProblem } from '../_shared/model'
 import type { HeatmapAnswer, Hour, LineHours, LineTargets, ReasonOption, TrackedBundle } from './api'
+import { sizedCsv } from '../../../lib/size'
 
 /**
  * Floor now's W2b rules (B-W2b-66; SCR-073; MES-161, MES-162, MES-168), pure: who may read and do what, the hours as the
@@ -171,7 +172,7 @@ export function stuckCsv(rows: readonly TrackedBundle[], head: readonly string[]
   const cell = (value: string | number | null) => `"${String(value ?? '').replace(/"/g, '""')}"`
   const lines = rows.map((row) => {
     const where = lastPlace(row)
-    return [row.code, row.workOrder.number, row.size, row.quantity, where.operation, where.station, row.stuck.workingHours].map(cell).join(';')
+    return [row.code, row.workOrder.number, sizedCsv(row.size), row.quantity, where.operation, where.station, row.stuck.workingHours].map(cell).join(';')
   })
   return [head.map(cell).join(';'), ...lines].join('\r\n')
 }

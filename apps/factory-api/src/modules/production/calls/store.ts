@@ -8,6 +8,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { basketNameOfCode } from '../baskets/name'
 import { actorOf } from '../../../core/context'
 import { opensHealthOfCall, readsHealthOfCall } from '../../safety/incidents/call-health'
+import { withLeft } from './left'
 import type { CallContext } from './access'
 import { siteNumberOf } from './emergency'
 import { placeReaderOf } from './place-words'
@@ -81,7 +82,7 @@ export const CALL_COLUMNS = {
   workOrder: { select: { id: true, number: true, partyId: true } },
   bundle: { select: { id: true, code: true } },
 } as const satisfies Prisma.HelpCallSelect
-export type CallRow = Prisma.HelpCallGetPayload<{ select: typeof CALL_COLUMNS }>
+export type CallRow = Prisma.HelpCallGetPayload<{ select: typeof CALL_COLUMNS }> & { /** ./left.ts. */ readonly leftAt?: Date | null }
 
 /** How the call stands, as every screen says it: for a person hurt who comes is in its rows, not in the status (factory-domain calls/ring). */
 export const statusOf = (row: Pick<CallRow, 'perPerson' | 'status' | 'seenAt' | 'comers'>): CallStatus => (row.perPerson ? hurtStatus(row, row.comers) : (row.status as CallStatus))
@@ -97,7 +98,8 @@ export const readsHealth = (context: CallContext, row: Pick<CallRow, 'siteId' | 
 export const scopeOfCall = (row: Pick<CallRow, 'siteId' | 'station'>) => ({ companyId: row.station.companyId, siteId: row.siteId })
 
 export async function readCall(db: Reader, id: string): Promise<CallRow | null> {
-  return db.helpCall.findUnique({ where: { id }, select: CALL_COLUMNS })
+  const row: CallRow | null = await db.helpCall.findUnique({ where: { id }, select: CALL_COLUMNS })
+  return row && (await withLeft(db, [row]))[0]!
 }
 
 /** The call row locked for the command. */
@@ -403,7 +405,8 @@ async function waitingOf(db: Reader, callIds: readonly string[]): Promise<Map<st
 }
 
 /** The rows of a list (the office's inbox, the line's open calls): nobody named but office users who answered. */
-export async function callViews(db: Reader, rows: readonly CallRow[], context: CallContext, now: Date, options: { /** The office's list: a call for a person hurt says who calls, so two people hurt at one station are read as two. */ readonly callers?: boolean } = {}) {
+export async function callViews(db: Reader, found: readonly CallRow[], context: CallContext, now: Date, options: { /** The office's list: a call for a person hurt says who calls, so two people hurt at one station are read as two. */ readonly callers?: boolean } = {}) {
+  const rows = await withLeft<CallRow>(db, found)
   const words = await codeWordsOf(db, rows.map((row) => row.type.code))
   const teamIds = [...new Set(rows.map((row) => row.type.responderTeamId).filter((id): id is string => id !== null))]
   const teams = new Map((teamIds.length === 0 ? [] : await db.team.findMany({ where: { id: { in: teamIds } }, select: { id: true, code: true, name: true } })).map((team) => [team.id, team]))

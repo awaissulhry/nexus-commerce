@@ -33,6 +33,7 @@ import {
   type ValuationAddress,
 } from '../model'
 import { HowValued } from './HowValued'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../reports.css'
 
 export type LiveState = 'connecting' | 'live' | 'offline'
@@ -381,7 +382,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
           <ul className="fw-frep-notes">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

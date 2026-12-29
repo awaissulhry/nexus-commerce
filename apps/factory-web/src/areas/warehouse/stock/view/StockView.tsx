@@ -61,6 +61,8 @@ import {
   type StockViewKey,
 } from '../model'
 import { ActLine } from '../../../../lib/undo/ActLine'
+import { counted } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../../../_shared/stock/stock.css'
 import '../stock-pages.css'
 
@@ -112,7 +114,7 @@ function OnHandCell({ data }: ICellRendererParams<StockLine>) {
   if (!data) return null
   const open = context.why?.lineId === data.id
   const figure = data.item.tracking === 'HIDE' && !data.hide ? <Dual hides={data.hides} area={data.onHand} uom={data.item.baseUom} /> : <Qty value={data.onHand} uom={data.item.baseUom} strong />
-  const words = `${quantity(data.onHand, locale)} ${s(`uom.${data.item.baseUom}`)}`
+  const words = `${counted(quantity(data.onHand, locale), s(`uom.${data.item.baseUom}`))}`
   return (
     <DetailPopover
       trigger={<span className="fw-wd-why-trigger">{figure}</span>}
@@ -536,7 +538,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
         </Banner>
       )}
 
-      {model.notice && <ActLine tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onSaid={actions?.onNotice ? () => actions.onNotice?.() : undefined} onDismiss={() => actions?.onNotice?.()} />}
+      {model.notice && <ActLine said={model.notice} tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onSaid={actions?.onNotice ? () => actions.onNotice?.() : undefined} onDismiss={() => actions?.onNotice?.()} />}
       {model.waiting && <WaitingBanner waiting={model.waiting} prefix={model.prefix} timeZone={model.timeZone} onDismiss={() => actions?.onDismissWaiting?.()} />}
 
       {firstNotice && (
@@ -623,7 +625,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
           <ul className="fw-stk-keys">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

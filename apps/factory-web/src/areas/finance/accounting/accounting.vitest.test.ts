@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -463,3 +465,11 @@ describe('every design case draws in both languages with no key or placeholder l
     }
   })
 })
+
+it('the table of exports is not drawn anew when a window opens or closes: the row\'s button that opened it takes the focus back', () => {
+  const source = readFileSync(join(__dirname, 'view/HistoryList.tsx'), 'utf8')
+  // The page makes its acts at every change: the columns read them at the press, never depend on them.
+  expect(source).toContain('}, [t, locale, model.prefix, model.can])')
+  expect(source).toContain('latest.current?.onCancelDraft?.(data)')
+})
+

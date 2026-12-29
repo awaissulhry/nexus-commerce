@@ -51,6 +51,8 @@ export interface DeskActions {
   onSearch?: (q: string) => void
   onRetry?: () => void
   onDismiss?: () => void
+  /** Send what the link to the tax office stopped to the customer only. */
+  onCustomerOnly?: () => void
 }
 
 /**
@@ -121,10 +123,15 @@ function Desk({ model, actions, side, list, papers, newMenu, more, tickable, ban
         <Banner tone={model.notice.tone} title={model.notice.words.key.startsWith('finance:') ? f(model.notice.words.key.slice(8), model.notice.words.params) : t(model.notice.words.key, model.notice.words.params)} action={<Button size="sm" variant="quiet" onClick={actions?.onDismiss}>{f('common.dismiss')}</Button>}>
           {model.notice.list && model.notice.list.length > 0 && (
             <ul className="fw-fin-list">
-              {model.notice.list.map((entry) => (
-                <li key={entry}>{entry}</li>
+              {model.notice.list.map((entry, at) => (
+                <li key={`${at}|${entry}`}>{entry}</li>
               ))}
             </ul>
+          )}
+          {actions?.onCustomerOnly && (
+            <Button size="sm" disabled={model.busy} onClick={actions.onCustomerOnly}>
+              {t('tax.customerOnly')}
+            </Button>
           )}
         </Banner>
       )}

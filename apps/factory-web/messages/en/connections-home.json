@@ -614,6 +614,7 @@
     "NOT_CONNECTED": "No mailbox is connected.",
     "NO_MAIL": "No mail can go now. Connect your mailbox first.",
     "BLOCKED_ADDRESS": "No mail goes to this address: it is blocked. Let it go first, under “Blocked addresses”.",
+    "SEES_NO_PRICES": "This person’s login shows no prices, and this mail shows prices. Write to somebody else.",
     "MAY_ARRIVE_TWICE": "This mail may have arrived. Send it again only if it did not.",
     "WENT_ALREADY": "This mail went meanwhile. It is not sent twice.",
     "TOO_OLD": "This mail is older than 30 days. Write a new one.",

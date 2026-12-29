@@ -311,10 +311,10 @@ export function ProjectRecord({ projectId }: { projectId: string }) {
             setDialog({ kind: 'task', people: { status: 'loading' }, busy: false })
             void readAssignees()
           },
-          onCreate: async (draft) => {
+          onCreate: async (draft, key) => {
             setDialog((now) => (now?.kind === 'task' ? { ...now, busy: true } : now))
             try {
-              await createTask(api, createBody(draft, record))
+              await createTask(api, createBody(draft, record), key)
               setDialog(null)
               setNotice({ key: 'notice.taskMade', tone: 'success' })
               void loadTasks()

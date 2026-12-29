@@ -14,6 +14,7 @@ import type { StepUpState } from '../../../quality/_shared/hooks'
 import type { Tone } from '../../../quality/_shared/model'
 import { NAMESPACE, NAMESPACES } from '../model'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../techfiles.css'
 
 /**
@@ -177,7 +178,7 @@ export function KeysModal({ keys, onClose }: { keys: readonly ListKey[]; onClose
       <ul className="fw-tf-list">
         {listKeys([...keys]).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

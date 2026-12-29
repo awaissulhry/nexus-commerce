@@ -2,12 +2,13 @@
 
 import { useEffect } from 'react'
 import { Field } from '@nexus/ui/components'
-import { Button, Input, Kbd, Select } from '@nexus/ui/primitives'
+import { Button, Input, Select } from '@nexus/ui/primitives'
 import { FileDropzone, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import type { PartyOption, RoundOption, StyleDetail } from '../api'
 import { CHANGE_PRIORITIES, newRequestHeld, OFFICE_SOURCES, sourceHeld, type ChangePriority, type ChangesCan, type NewRequestDraft, type Notice, type OfficeSource, type Phrase } from '../model'
 import { NoticeLine, useWords } from '../parts'
 import { StylePicker, type StylePick } from './StylePicker'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /** New change request (design pop:changes.new): the style, what and why, who asked, photos. */
 export interface NewRequestModel {

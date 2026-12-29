@@ -6,6 +6,8 @@ import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import { PACK_MAX_BYTES, PACK_MAX_PAGES } from '@nexus/factory-domain/shipping/shipment-pack/rules'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { pictureForPdf } from '../../../platform/branding/pictures'
+import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -16,7 +18,7 @@ import type { PackCallers } from '../cells'
 import { storedDdtPdf } from '../ddt/ddt'
 import { noteOpened } from '../ddt/note-print'
 import { liveDdtOf } from '../ddt/store'
-import { mergePdfs, PdfMergeError } from '../shipment-pack/pdf-merge'
+import { mergePdfs, pdfPages, PdfMergeError } from '../shipment-pack/pdf-merge'
 import { readShipment } from '../store'
 import { givenLabelIds } from '../labels/theirs'
 import { finishRefused } from './boxes'
@@ -40,8 +42,8 @@ export async function courierLabelFilesOf(caller: CommandCaller, shipment: { rea
   })
 }
 
-/** A picture of a label as a page of its own, as large as it goes on A6 (what a courier's label is printed on). */
-async function pictureAsPdf(bytes: Buffer): Promise<Buffer> {
+/** One page as large as what a courier's label is printed on; null: it could not be painted. */
+async function labelPage(paint: (pdf: PDFKit.PDFDocument) => void): Promise<Buffer | null> {
   const pdf = new PDFDocument({ size: 'A6', margin: 8, info: { Creator: PDF_CREATOR, Producer: PDF_CREATOR, CreationDate: new Date(0) } })
   const chunks: Buffer[] = []
   pdf.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -49,10 +51,20 @@ async function pictureAsPdf(bytes: Buffer): Promise<Buffer> {
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  pdf.image(bytes, 8, 8, { fit: [pdf.page.width - 16, pdf.page.height - 16], align: 'center', valign: 'center' })
+  try {
+    paint(pdf)
+  } catch {
+    return null
+  }
   pdf.end()
   await ended
   return Buffer.concat(chunks)
+}
+
+/** A picture of a label as a page of its own, as large as it goes on A6; null: it does not open, or is of a kind the PDF maker does not know. */
+async function pictureAsPdf(bytes: Buffer): Promise<Buffer | null> {
+  const picture = await pictureForPdf(bytes)
+  return picture && labelPage((pdf) => pdf.image(picture, 8, 8, { fit: [pdf.page.width - 16, pdf.page.height - 16], align: 'center', valign: 'center' }))
 }
 
 /** A stored paper as pages of a PDF: a PDF as it is, a picture of a label as one page; nothing when it can not be read. */
@@ -60,7 +72,40 @@ export async function fileAsPdf(files: FilesRuntime, caller: CommandCaller, file
   const bytes = await files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES)
   if (!bytes) return []
   if (file.contentType === 'application/pdf') return [bytes]
-  return PICTURES.includes(file.contentType) ? [await pictureAsPdf(Buffer.from(bytes))] : []
+  const page = PICTURES.includes(file.contentType) ? await pictureAsPdf(Buffer.from(bytes)) : null
+  return page ? [page] : []
+}
+
+const opens = (pdf: Uint8Array): boolean => {
+  try {
+    pdfPages(pdf)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** On the paper in both languages: whoever stands at the printer reads it. */
+const NOT_READ = [
+  ['This label cannot be read', 'Open its file and print it by itself, or ask for a new one. The box does not leave without its label.'],
+  ['Questa etichetta non si può leggere', 'Aprire il file e stamparlo da solo, o chiederne una nuova. Il collo non parte senza la sua etichetta.'],
+] as const
+
+/** A label somebody gave us, as pages. One that cannot be read is a page that says so: nobody would miss a page that is not there. */
+export async function givenLabelAsPdf(files: FilesRuntime, caller: CommandCaller, file: Parameters<typeof fileAsPdf>[2]): Promise<Uint8Array[]> {
+  const pages = await fileAsPdf(files, caller, file)
+  if (file.contentType !== 'application/pdf' && !PICTURES.includes(file.contentType)) return pages
+  if (pages.length > 0 && pages.every(opens)) return pages
+  const page = await labelPage((pdf) => {
+    useFonts(pdf)
+    pdf.y = 60
+    for (const [title, words] of NOT_READ) {
+      pdf.font(FONT.bold).fontSize(14).text(printableText(title), 20, pdf.y, { width: pdf.page.width - 40 })
+      pdf.font(FONT.regular).fontSize(10).text(printableText(words), 20, pdf.y + 4, { width: pdf.page.width - 40 })
+      pdf.y += 20
+    }
+  })
+  return page ? [page] : []
 }
 
 /** The papers as one PDF. A courier's file that can not be joined never keeps ours from printing. */
@@ -97,7 +142,7 @@ async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: st
   const context = officeContextOf(caller)
   const shipment = await caller.withClient((client) => readShipment(client, shipmentId))
   assertMay(context, SHIPPING_PACK, SHIPPING_PACK, shipment)
-  const read = (file: Parameters<typeof fileAsPdf>[2]) => fileAsPdf(files, caller, file)
+  const read = (file: Parameters<typeof fileAsPdf>[2]) => givenLabelAsPdf(files, caller, file)
   // Where the goods arrived, or came back, no box needs a label: not ours, and never the courier's used one. The delivery note prints alone.
   const labelled = marksPrintable({ status: shipment!.status, office: true })
   const theirs: Uint8Array[] = []

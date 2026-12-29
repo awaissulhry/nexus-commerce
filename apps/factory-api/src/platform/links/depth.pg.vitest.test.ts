@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../testing/login-without-prices'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -59,7 +60,7 @@ import { registerLinkRenewer } from './renew'
 const WEB_ORIGIN = 'http://localhost:3200'
 const NS = 'links-depth-api'
 const id = (key: string) => seedUuid(NS, key)
-const T = { tenant: id('tenant'), companyA: id('company:A'), companyB: id('company:B'), P1: id('party:P1'), P2: id('party:P2'), buyer: id('party-contact:P1:buyer'), store: id('files:account:r2'), actor: id('actor') }
+const T = { tenant: id('tenant'), companyA: id('company:A'), companyB: id('company:B'), P1: id('party:P1'), P2: id('party:P2'), P3: id('party:P3'), buyer: id('party-contact:P1:buyer'), store: id('files:account:r2'), actor: id('actor') }
 const BUYER = 'buyer.p1@example.com'
 const PASSWORD = 'made-up pass 7'
 
@@ -80,6 +81,7 @@ const grant = (permissions: Permission[]): Grant => ({ permissions, companies: '
 const office = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId: T.tenant, actorId: newId(), grants })
 const SESSIONS: Record<string, SessionContext> = {
   sender: office([grant(['links.view', 'links.manage', 'files.read'])]),
+  pricedSender: office([grant(['links.view', 'links.manage', 'files.read', 'money.price'])]),
   noFiles: office([grant(['links.view', 'links.manage'])]),
   viewer: office([grant(['links.view', 'files.read'])]),
 }
@@ -107,8 +109,9 @@ const pdf = (text: string) => Buffer.from(`%PDF-1.4\n% made-up document: ${text}
 /** A fresh abuse guard (its own memory): each test of "Ask for a new link" starts with no traffic counted. */
 const freshGuard = () => useAbuseGuard(createAbuseGuard({ store: memoryAbuseStore(), key: Buffer.alloc(32, 7), prefix: 'test', clock }))
 
-async function storeFile(name: string, recordType = 'Style', companyId: string | null = T.companyA): Promise<string> {
-  const made = await storeGeneratedFile(files, system(), { companyId, recordType, recordId: newId(), kind: 'DOCUMENT', originalName: name, contentType: 'application/pdf', body: pdf(name) })
+/** A file of the customer the links go to. */
+async function storeFile(name: string, recordType = 'Party', companyId: string | null = T.companyA, recordId: string = T.P1): Promise<string> {
+  const made = await storeGeneratedFile(files, system(), { companyId, recordType, recordId, kind: 'DOCUMENT', originalName: name, contentType: 'application/pdf', body: pdf(name) })
   return made.id
 }
 
@@ -250,9 +253,14 @@ describe('a secure file (SECURE_FILE; MES-274, links.file)', () => {
   })
 
   it('refuses what may not go: another company\'s file, a file the person cannot read, no address, a short password, a purpose of no files', async () => {
-    const otherCompany = await storeFile('Made-up file of company B.pdf', 'Style', T.companyB)
+    const otherCompany = await storeFile('Made-up file of company B.pdf', 'Party', T.companyB)
     const base = { purpose: 'SECURE_FILE', companyId: T.companyA, partyId: T.P1, contactId: T.buyer }
     expect(pathsOf(await share({ ...base, fileIds: [fileIds[0], otherCompany] }, 'sender', 400))).toEqual(['body/fileIds/1'])
+    // A paper of another customer goes to that customer alone.
+    const theirs = await storeFile('Made-up size chart of the third.pdf', 'Party', T.companyA, T.P3)
+    expect(pathsOf(await share({ ...base, fileIds: [fileIds[0], theirs] }, 'sender', 400))).toEqual(['body/fileIds/1'])
+    // A supplier's may go to a customer.
+    await share({ ...base, fileIds: [await storeFile('Made-up test report of the tannery.pdf', 'Party', T.companyA, T.P2)] })
     expect((await share({ ...base, fileIds: [fileIds[0]] }, 'noFiles', 400)).error.message).toBe('File not found.')
     expect(pathsOf(await share({ ...base, contactId: undefined, fileIds: [fileIds[0]] }, 'sender', 400))).toEqual(['body/contactId'])
     expect(pathsOf(await share({ ...base, fileIds: [fileIds[0]], password: 'short' }, 'sender', 400))).toEqual(['body/password'])
@@ -597,6 +605,57 @@ describe('drafts kept with us (links.frame "Finish later")', () => {
 
 // ---- s3-files (owner round 2026-12-17, N31; contract § 6, § 8): a file marked priced after its link was made goes only while the link's
 // maker still sees prices and makes links (here a session with no price right): the download refuses it, in the words of a file gone.
+describe('a file with prices and who reads it', () => {
+  const pricedFile = async (name: string) => {
+    const fileId = await storeFile(name)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET priced = true WHERE id = '${fileId}'; COMMIT;`)
+    return fileId
+  }
+  const ask = (fileId: string) => ({ purpose: 'SECURE_FILE', companyId: T.companyA, partyId: T.P1, contactId: T.buyer, fileIds: [fileId], expiresInDays: 3, maxUses: 1, language: 'it' })
+
+  it('is mailed to nobody who sees no prices; a link the office hands over itself is made', async () => {
+    const fileId = await pricedFile('Made-up price list A.pdf')
+    await withLoginWithoutPrices(database, { tenantId: T.tenant, partyId: T.P1, email: BUYER }, async () => {
+      const before = mailsTo(BUYER).length
+      const refused = await share({ ...ask(fileId), send: true }, 'pricedSender', 409)
+      expect(pathsOf(refused)).toEqual(['refusal/NO_PRICES'])
+      expect(mailsTo(BUYER)).toHaveLength(before)
+      await share(ask(fileId), 'pricedSender')
+    })
+  })
+
+  it('asked for again on a dead link: nothing goes by itself, who made it is told', async () => {
+    freshGuard()
+    const fileId = await pricedFile('Made-up price list B.pdf')
+    const made = await share({ ...ask(fileId), send: true }, 'pricedSender')
+    const token = tokenOf(mailsTo(BUYER).at(-1)!)
+    // Its one use is spent, so it opens nothing any more. An active person of the office made it.
+    await admin(`UPDATE "OneOffLink" SET uses = "maxUses" WHERE id = $1`, [made.link.id])
+    const maker = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, 'Made-up Maker', 'ACTIVE')`, [maker, T.tenant, `maker.${maker.slice(-8)}@seed-a.example`])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "OneOffLink" SET "createdById" = '${maker}' WHERE id = '${made.link.id}'; COMMIT;`)
+    const before = mailsTo(BUYER).length
+    await withLoginWithoutPrices(database, { tenantId: T.tenant, partyId: T.P1, email: BUYER }, async () => {
+      expect((await app.inject({ method: 'POST', url: '/link/renew', headers: { [LINK_HEADER]: token }, payload: {} })).statusCode).toBe(202)
+      await auth.settled()
+    })
+    expect(await admin(`SELECT id FROM "OneOffLink" WHERE "renewalOfId" = $1`, [made.link.id])).toEqual([])
+    expect(mailsTo(BUYER)).toHaveLength(before)
+    expect((await admin(`SELECT payload->>'makerId' AS maker FROM "OutboxEvent" WHERE type = 'link.renewal_asked' AND subject = $1`, [made.link.id])).map((row) => row.maker)).toEqual([maker])
+    // Renewed by itself while they saw prices, and dead again: the renewal has no maker of its own, the first one's is told.
+    freshGuard()
+    await app.inject({ method: 'POST', url: '/link/renew', headers: { [LINK_HEADER]: token }, payload: {} })
+    await auth.settled()
+    const [renewed] = await admin<{ id: string }>(`UPDATE "OneOffLink" SET uses = "maxUses" WHERE "renewalOfId" = $1 RETURNING id`, [made.link.id])
+    const second = tokenOf(mailsTo(BUYER).at(-1)!)
+    await withLoginWithoutPrices(database, { tenantId: T.tenant, partyId: T.P1, email: BUYER }, async () => {
+      await app.inject({ method: 'POST', url: '/link/renew', headers: { [LINK_HEADER]: second }, payload: {} })
+      await auth.settled()
+    })
+    expect((await admin(`SELECT payload->>'makerId' AS maker FROM "OutboxEvent" WHERE type = 'link.renewal_asked' AND subject = $1`, [renewed!.id])).map((row) => row.maker)).toEqual([maker])
+  })
+})
+
 describe('s3-files: a file marked priced since the link was made', () => {
   it('is no longer handed out by the link when its maker does not see prices', async () => {
     const fileId = await storeFile('Made-up price list.pdf')

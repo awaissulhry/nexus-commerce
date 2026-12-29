@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { ApiClient } from '../../../../lib/api/client'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { listInboxes, listQueue, workOn, type WorkChange } from './api'
-import { isInboxChange, queueAddressOf, readProblem, workProblem, type Notice, type QueueState, type QueueView, type Read, type TeamInbox, type TeamInboxDialog, type TeamInboxModel } from './model'
+import { isInboxChange, NOT_THEIRS, queueAddressOf, readProblem, workProblem, type Notice, type QueueState, type QueueView, type Read, type QueueMail, type TeamInbox, type TeamInboxDialog, type TeamInboxModel } from './model'
 import type { TeamInboxActions } from './view/TeamInboxQueue'
 
 /**
@@ -121,26 +121,50 @@ export function useTeamInbox(
       setNotice(null)
       let done = 0
       let refused: ReturnType<typeof workProblem> | null = null
+      const left: string[] = []
       for (const row of rows) {
         try {
           await workOn(api, row, change)
           done++
         } catch (error) {
           refused = refused ?? workProblem(error)
+          left.push(row.id)
         }
       }
       setBusy(false)
       const key = `inbox.done.${change.kind === 'assignee' ? (change.assigneeId === null ? 'giveBack' : change.assigneeId === options.me ? 'take' : 'assign') : change.kind === 'snooze' ? (change.until === null ? 'wake' : 'snooze') : change.kind === 'followUp' ? (change.until === null ? 'clearFollowUp' : 'followUp') : change.kind}`
       if (refused === null) setNotice({ key, tone: 'success', params: { count: done } })
-      else if (done > 0) setNotice({ key: 'inbox.notice.partial', tone: 'warning', params: { done, count: rows.length } })
+      else if (done > 0) setNotice({ key: refused.key === NOT_THEIRS ? 'inbox.notice.partialTheirs' : 'inbox.notice.partial', tone: 'warning', params: { done, count: rows.length } })
       else setNotice({ key: refused.key, tone: refused.tone })
-      setQueue((current) => ({ ...current, selected: current.selected.filter((id) => !ids.includes(id)) }))
+      // What was left out stays selected, for another choice.
+      setQueue((current) => ({ ...current, selected: current.selected.filter((id) => !ids.includes(id) || (done > 0 && left.includes(id))) }))
       void readInboxes()
       void readQueue()
       setNow(Date.now())
-      return refused === null
+      // Some went: the page says how many, and the window that asked closes.
+      return refused === null || done > 0
     },
     [api, options.me, queue.rows, readInboxes, readQueue],
+  )
+
+  /** A mail of a customer the person does not look after, passed on from either list; null when it went, else why not (its window says it). */
+  const passOn = useCallback(
+    async (mail: Pick<QueueMail, 'id' | 'version'>, change: WorkChange): Promise<string | null> => {
+      setBusy(true)
+      setNotice(null)
+      let why: string | null = null
+      try {
+        await workOn(api, mail, change)
+        setNotice({ key: 'inbox.done.passOn', tone: 'success' })
+      } catch (error) {
+        why = workProblem(error).key
+      }
+      setBusy(false)
+      void readInboxes()
+      void readQueue()
+      return why
+    },
+    [api, readInboxes, readQueue],
   )
 
   const model = useMemo<TeamInboxModel | null>(() => {
@@ -171,9 +195,12 @@ export function useTeamInbox(
     },
     onDialog: (next) => {
       setNow(Date.now())
+      // A window says why its own answer did not go, never what came before it.
+      if (next) setNotice(null)
       setDialog(next)
     },
     onWork: work,
+    onPassOn: passOn,
     onDismissNotice: () => setNotice(null),
   }
 

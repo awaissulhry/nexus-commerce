@@ -3,6 +3,8 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { addDays } from '@nexus/factory-domain/planning/buy'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -22,6 +24,7 @@ import { RECORD_RULES } from '../../../platform/portal/notifications/rules/recor
 import { floorMoveValuationHandler } from '../../inventory/ledger/valuation'
 import { payablesHandlers } from '../../payables/sdi'
 import { orderGoes } from '../order-now/going'
+import { goodsWithoutPrice, pricedAfter } from './month'
 import { goodsValueHandler } from './value'
 import { pricesGo } from './write'
 
@@ -33,7 +36,7 @@ import { pricesGo } from './write'
  */
 
 type Json = Record<string, any>
-type Method = 'GET' | 'POST'
+type Method = 'GET' | 'POST' | 'PUT'
 const NS = 'price-after'
 const id = (key: string): string => seedUuid(NS, key)
 const tenant = id('tenant')
@@ -206,6 +209,16 @@ describe('goods that nobody ordered', () => {
   })
 
   it('priced: the order is there, received, nobody is told; the goods and what left of them are worth it', async () => {
+    // The page that closes a month: how many wait up to a day, with the door to them for who writes prices; the list of that door says the same.
+    const as = (session: string) => callerFor(h.database, { ...SESSIONS[session]!(), requestId: 'test-price-after' } as Parameters<typeof callerFor>[1])
+    const today = businessDate(h.clock.now())
+    const [yesterday, month] = [addDays(today, -1), { companyId: company, from: `${today.slice(0, 7)}-01`, to: today }]
+    expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: today })).toEqual({ deliveries: 1, path: `/purchasing/orders?until=${today}` })
+    expect(await goodsWithoutPrice(as('reader'), { companyId: company, until: today })).toEqual({ deliveries: 1, path: null })
+    expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: yesterday })).toMatchObject({ deliveries: 0 })
+    expect((await call('GET', `/purchasing/price-after?companyId=${company}&until=${today}`)).waiting.map((row: Json) => row.receipt.id)).toEqual([goods.receipt])
+    expect((await call('GET', `/purchasing/price-after?until=${yesterday}`)).waiting).toEqual([])
+    const [{ locked }] = (await admin<{ locked: Date }>('SELECT clock_timestamp() AS locked')) as [{ locked: Date }]
     const seen = await windowOf(`receiptId=${goods.receipt}`)
     const price = (line: Json) => (line.item.id === lining ? '2.50' : '0.80')
     const pressed = await call('POST', '/purchasing/price-after', { receiptId: goods.receipt, version: seen.receipt.version, lines: seen.lines.map((line: Json) => ({ id: line.id, unitPrice: price(line) })) }, 201)
@@ -219,6 +232,12 @@ describe('goods that nobody ordered', () => {
     expect(await waiting()).toEqual([])
     expect((await valuesOf({ lot: goods.lots[0]! })).map((move) => [move.reason, move.cost, move.value, move.method])).toEqual([['RECEIPT', '2.500000', 10_000, 'PURCHASE_PRICE'], ['ISSUE', '2.500000', -750, 'LOT_COST']])
     expect((await valuesOf({ item: zip })).map((move) => [move.reason, move.cost, move.value])).toEqual([['RECEIPT', '0.800000', 960]])
+    // Had the month been closed meanwhile, it would say this: one delivery, and what lies there of it (what left again is taken off). Not to who sees no costs.
+    expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: today })).toMatchObject({ deliveries: 0 })
+    expect(await pricedAfter(as('owner'), { ...month, after: locked })).toEqual([{ deliveries: 1, amountMinor: 10_000 - 750 + 960, currency: 'EUR' }])
+    expect(await pricedAfter(as('blind'), { ...month, after: locked })).toBeNull()
+    expect(await pricedAfter(as('owner'), { ...month, after: new Date(Date.now() + 60_000) })).toEqual([])
+    expect(await pricedAfter(as('owner'), { ...month, from: '2026-01-01', to: '2026-01-31', after: locked })).toEqual([])
     // The zip is only counted: its first price is its usual cost from now on; the lining keeps none, its rolls have their own.
     expect(await admin(`SELECT code, "standardCost"::text AS cost FROM "Item" WHERE id = ANY($1::uuid[]) ORDER BY code`, [[lining, zip]])).toEqual([expect.objectContaining({ cost: null }), { code: 'SEED-ZIP-1', cost: '0.800000' }])
     expect(await marginOf()).toMatchObject({ noPrice: false })

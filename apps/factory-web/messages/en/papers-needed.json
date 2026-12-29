@@ -11,6 +11,7 @@
     "noCountryText": "Fill it in: then the app knows whether it crosses a customs border."
   },
   "paper": {
+    "version": "version {revision}",
     "NOTE": "Delivery note",
     "DECLARATION": "EU declaration",
     "DECLARATION_of": "EU declaration of {product}",

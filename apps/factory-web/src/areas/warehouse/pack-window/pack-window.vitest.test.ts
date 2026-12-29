@@ -6,11 +6,13 @@ import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
 import { papersOf } from './api'
-import { anotherBox, bodyOf, contentsOf, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, noSaid, paperLabels, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft, overSaid } from './model'
+import { anotherBox, bodyOf, companyNeedHref, contentsOf, createsOf, draftKept, draftOf, eachBody, labelsCame, labelWaits, noSaid, paperLabels, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, printsNext, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft, overSaid } from './model'
 import { doorStopsOf, EMPTY_DRAFT } from '../leaving/door'
 import { packVersion } from './version-now'
 import type { ApiClient } from '../../../lib/api/client'
 import { bodyWith, notMade, packRound, type PackWork } from './round'
+import { CREDIT_YES } from '../shipments/holds/fixtures'
+import { CREDIT_NS } from '../shipments/holds/view/CreditYes'
 import type { FinishInput } from './api'
 
 // The window's frame opens over the page in a browser only: here its parts stand in a row.
@@ -153,13 +155,19 @@ describe('what the server says no to', () => {
     for (const path of ['override/SHIP_UNRELEASED', 'check/SHIP_UNRELEASED']) expect(packProblem(refusal(path, 'Only released garments ship: …')), path).toEqual({ key: 'problem.TAKEN', detail: null, reload: false })
     expect(packProblem(new Error('offline')).key).toBe('problem.lost')
   })
+  it('names what the company still lacks for its papers, and leads to where it is typed', () => {
+    const bare = new ApiError('invalid', 400, 'validation_failed', 'The DDT cannot be issued as it stands.', null, [{ path: 'company/rea', message: 'x' }, { path: 'company/address', message: 'x' }])
+    expect(packProblem(bare)).toEqual({ key: 'problem.company', detail: null, reload: false, company: ['address', 'rea'] })
+    expect(companyNeedHref('/w/OS', 'c-1', ['address', 'rea'])).toBe('/w/OS/admin/companies/c-1?tab=legal&field=address')
+    expect(companyNeedHref('/w/OS', 'c-1', ['rea'])).toBe('/w/OS/admin/companies/c-1?tab=legal&field=reaNumber')
+  })
 })
 
 describe('the window, drawn', () => {
   const none = () => undefined
   const draw = (model: Partial<Parameters<typeof PackWindowView>[0]['model']>, locale: 'en' | 'it' = 'en') =>
     renderToStaticMarkup(
-      createElement(I18nProvider, { locale, messages: messagesFor(locale, [PACK_NS, 'ds-words', 'window-shell', 'record-sections']) }, createElement(PackWindowView, { model: { target: PACKAGE, facts: FACTS, readFailed: false, draft: weighed(), other: null, held: null, busy: false, problem: null, file: null, ...model }, actions: { onClose: none, onRetry: none, onDraft: none, onTakeOver: none, onFile: none, onPack: none, onDraftOnly: none } })),
+      createElement(I18nProvider, { locale, messages: messagesFor(locale, [PACK_NS, CREDIT_NS, 'ds-words', 'window-shell', 'record-sections']) }, createElement(PackWindowView, { model: { target: PACKAGE, facts: FACTS, readFailed: false, draft: weighed(), other: null, held: null, busy: false, problem: null, file: null, ...model }, actions: { onClose: none, onRetry: none, onDraft: none, onTakeOver: none, onFile: none, onPack: none, onDraftOnly: none } })),
     )
   it('boxes that the phone packed show what is in them, and nothing is moved here', () => {
     const says = (of: typeof FACTS) => ((html) => ['Box 3', 'Another box', 'Take box', 'One more', 'what is left'].map((words) => html.includes(words)))(draw({ facts: of, draft: draftOf(of, 'en') }))
@@ -174,6 +182,20 @@ describe('the window, drawn', () => {
     // No key shows as words.
     expect(en + it).not.toMatch(/\b(boxes|who|where|held|act|foot)\.[a-zA-Z]+/)
   })
+  it('on hold: why, and the way out in this window; a hold of a person leads to the shipment', () => {
+    const state = { busy: false, waits: false, problem: null, mayAsk: true, ways: { limit: null, second: null } }
+    const held = { facts: facts({ hold: 'CREDIT' }), prefix: '/w/SEED' }
+    const toAsk = draw({ ...held, hold: { yes: { of: CREDIT_YES.toAsk, state } } })
+    for (const words of ['On hold', 'Ask for a yes']) expect(toAsk, words).toContain(words)
+    expect(toAsk).not.toContain('This shipment is on hold')
+    for (const [locale, words, open] of [['en', 'This shipment is on hold.', 'Open SH-0003'], ['it', 'Questa spedizione è bloccata.', 'Apri SH-0003']] as const) {
+      const html = draw({ ...held, hold: { by: 'Quinn Quality', why: 'Made-up: look at the zip.' } }, locale)
+      for (const part of [words, 'Quinn Quality: Made-up: look at the zip.', `href="/w/SEED/warehouse/shipments/shipment-3"`, open]) expect(html, part).toContain(part)
+    }
+    // Why is not read yet, or could not be: the way to the shipment stands all the same.
+    expect(draw({ ...held, hold: null })).toContain('Open SH-0003')
+    expect(draw({})).not.toContain('on hold')
+  })
   it('pieces that somebody else took meanwhile: one sentence with the way out, and nothing to read again', () => {
     const taken = { facts: null, draft: null, readFailed: true, problem: { key: 'problem.TAKEN', detail: null, reload: false } }
     for (const [locale, title, how] of [['en', 'not free any more', 'Close this window'], ['it', 'non sono più liberi', 'Chiudi questa finestra']] as const) {
@@ -185,10 +207,10 @@ describe('the window, drawn', () => {
       expect(draw({ ...taken, facts: FACTS, draft: weighed(), readFailed: false }, locale)).not.toContain('fw-pww-in')
     }
   })
-  it('one by one it names the order whose pieces are gone: the others are still free', () => {
+  it('one by one it names the order whose pieces are gone, and says that the others can be tried again', () => {
     const html = draw({ target: ORDERS, facts: NEW_FACTS, draft: draft({ way: 'EACH' }, NEW_FACTS), problem: { key: 'problem.TAKEN', detail: 'SEED-SO-0109', reload: false } })
     expect(html).toContain('SEED-SO-0109: somebody else put its pieces on a shipment')
-    expect(html).toContain('they are still free')
+    expect(html).toContain('You can try the other orders again')
   })
   it('says who packs it now, with the way to take it over', () => {
     expect(draw({ other: { name: 'Pia Packer' } })).toContain('Pia Packer packs it now')

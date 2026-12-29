@@ -22,6 +22,7 @@ import { AlertPopup, AlertsDialogs } from './AlertPopup'
 import { RulesSection } from './RulesSection'
 import '../alerts.css'
 import { scrollWay } from '../../../../lib/less-motion/scroll-way'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export type { AlertsViewModel } from '../model'
 
@@ -308,7 +309,7 @@ function Alerts({ model, actions, ruleRoutes }: { model: AlertsViewModel; action
           <ul className="fw-alerts-keys">
             {[...listKeys(alertsKeys(t), model.can.handle), { keys: ['J', 'K'], does: t('keys.walk') }, { keys: ['Esc'], does: t('keys.close') }].map((entry) => (
               <li key={entry.keys.join('+')}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? <ListWords id={entry.does} /> : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? <ListWords id={entry.does} /> : entry.does}
               </li>
             ))}
           </ul>

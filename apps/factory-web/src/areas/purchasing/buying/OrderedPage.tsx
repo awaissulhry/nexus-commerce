@@ -23,6 +23,7 @@ import { usePriceAfter } from './price-after/use-price-after'
 import { useBuyingCounts } from './use-counts'
 import { OrderedView, type OrderedAction, type OrderedModel } from './view/OrderedView'
 import { TheySaidYesWindow, type SaidLine, type TheySaidYesState } from './view/TheySaidYesWindow'
+import { isBusinessDate } from '@nexus/factory-domain/core/time'
 import { useBuyingWords } from './words'
 
 /**
@@ -72,7 +73,9 @@ export function OrderedPage() {
     return () => clearTimeout(timer)
   }, [load, q])
   const again = useCallback(() => void load(), [load])
-  const price = usePriceAfter({ api, may: rights.order && rights.cost, onChanged: again })
+  // From the page that closes a month: only what came up to its last day.
+  const until = isBusinessDate(params?.get('until') ?? '') ? params!.get('until')! : null
+  const price = usePriceAfter({ api, may: rights.order && rights.cost, until: until ?? undefined, onChanged: again })
   // A delivery's mark, or an invoice that came first, leads here: the window opens once, and the address is the page's own again.
   const { open: openPrice } = price
   const wanted = useMemo(() => ({ receiptId: params?.get('came') ?? undefined, purchaseOrderId: params?.get('price') ?? undefined, invoiceId: params?.get('invoice') ?? undefined }), [params])
@@ -221,7 +224,7 @@ export function OrderedPage() {
 
   return (
     <>
-      <OrderedView model={{ prefix, permissions: session.permissions, rights, counts, list, failed, q, show, showCame, going: order.going, notice, price: { waiting: price.waiting, more: price.more } }} onAction={onAction} />
+      <OrderedView model={{ prefix, permissions: session.permissions, rights, counts, list, failed, q, show, showCame, going: order.going, notice, price: { until, waiting: price.waiting, more: price.more } }} onAction={onAction} />
       {order.element}
       {price.element}
       {person.element}

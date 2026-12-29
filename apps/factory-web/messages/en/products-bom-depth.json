@@ -277,6 +277,8 @@
     "loading": "Reading where it is used…",
     "failed": "Couldn't read where it is used.",
     "none": "No other product takes it as a sub-assembly.",
+    "more": "And in products of customers you do not look after.",
+    "moreOnly": "Products of customers you do not look after take it as a sub-assembly.",
     "line": "Line {seq} · {qty} {unit}",
     "col": {
       "style": "Product",

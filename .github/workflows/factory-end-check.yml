@@ -15,12 +15,13 @@
 #              factory-web
 #   pg-db      a fresh database migrated, seeded twice and the migrations replayed (= the Mac's migrate stage), then the
 #              factory-db PostgreSQL suite
-#   pg-api     the API PostgreSQL suite in 16 shards (vitest --shard: files sorted by a hash of their path), 2 workers
+#   pg-api     the API PostgreSQL suite in 16 shards (vitest --shard: files sorted by a hash of their path) and the
+#              walk over every reading route as the 17th, 2 workers
 #              each, each shard on its own PostgreSQL 17 (tmpfs, durability off) and Redis. The test kit builds one
 #              migrated template per server (factory_tpl_<hash>) and copies it for every file, as on the Mac. The
 #              golden-flow files are left out here: they run as the golden jobs.
 #   golden     one job per golden suite (scripts/factory/golden-flow.mjs <suite>)
-#   browser    scripts/factory/browser-golden-flow.mjs --next-start: the web built once (`next build`) and served by
+#   browser    scripts/factory/browser-golden-flow.mjs --next-start --part n/3, three jobs: the web built once (`next build`) and served by
 #              `next start` (`next dev` compiled every page on its first visit: on 4 vCPU the stages ran 3–5 times
 #              slower than on the Mac and starved the runner, run 44428984181), the stack, Playwright (chromium), the
 #              boot test. On ubuntu-24.04: Playwright 1.60 has no system dependencies for 26.04 (ubuntu-latest)
@@ -166,7 +167,10 @@ jobs:
           ref: ${{ inputs.ref }}
       - uses: ./.github/actions/factory-setup
       - name: Factory guards
+        # One memory line each half minute in this step's log (not in guards.log): check-web-asks takes about 7 GB.
         run: |
+          ( while sleep 30; do echo "[runner] $(free -m | awk '/^Mem:/ {print "memory used " $3 " MB, available " $7 " MB"}'), swap used $(free -m | awk '/^Swap:/ {print $3}') MB"; done ) &
+          sampler=$!
           set +e
           node scripts/factory/run-guards.mjs 2>&1 | tee "$RUNNER_TEMP/guards.log"; a=${PIPESTATUS[0]}
           node scripts/factory/check-i18n.mjs 2>&1 | tee -a "$RUNNER_TEMP/guards.log"; b=${PIPESTATUS[0]}
@@ -174,7 +178,7 @@ jobs:
           # The small tests of the scripts these checks stand on (ci-report, affected-tests).
           node --test --test-reporter=spec 'scripts/factory/*.test.mjs' 2>&1 | tee -a "$RUNNER_TEMP/guards.log"; d=${PIPESTATUS[0]}
           [ "$d" -eq 0 ] || echo 'FAIL  scripts/factory/*.test.mjs' | tee -a "$RUNNER_TEMP/guards.log"
-          rc=$(( a || b || c || d )); echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
+          kill "$sampler"; rc=$(( a || b || c || d )); echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
       - name: Record
         if: always()
         run: node scripts/factory/ci-report.mjs record --part guards --kind guards --input "$RUNNER_TEMP/guards.log" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
@@ -335,7 +339,8 @@ jobs:
       # The shard count is this list's length: the step and the record take it from strategy.job-total, and the
       # summary checks that shards 1..m each reported once.
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        # The last one is the walk over every reading route: four files of minutes each, and the cut by name puts three of them into one part.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -349,10 +354,14 @@ jobs:
         env:
           FACTORY_PG_TEST_RUN: ci${{ matrix.shard }}
           FACTORY_DATABASE_URL: postgresql://factory_app@127.0.0.1:5442/factory_test_ci
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ strategy.job-total }}
           NODE_OPTIONS: --max-old-space-size=8192
         run: |
           set +e
-          npx vitest run .pg.vitest.test.ts --exclude 'src/golden-flow/**' --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=2 \
+          walk='src/platform/auth/reads/reads-'
+          if [ "$SHARD" = "$TOTAL" ]; then set -- "$walk"; else set -- .pg.vitest.test.ts --exclude "$walk*.pg.vitest.test.ts" --shard="$SHARD/$((TOTAL - 1))"; fi
+          npx vitest run "$@" --exclude 'src/golden-flow/**' --maxWorkers=2 \
             --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/report.json" 2>&1 | tee "$RUNNER_TEMP/vitest.log"
           rc=${PIPESTATUS[0]}; echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
       - name: Record
@@ -410,7 +419,7 @@ jobs:
           retention-days: 7
 
   browser:
-    name: Browser golden flow (Playwright on next start)
+    name: Browser golden flow (${{ matrix.part }}/3, Playwright on next start)
     needs: setup
     if: inputs.parts == 'all' || inputs.parts == 'browser'
     # Pinned: `npx playwright install-deps` has no package list for 26.04, ubuntu-latest's image.
@@ -420,7 +429,13 @@ jobs:
     # owr-f1-ci (2026-12-02): with every one of the 30 stages up to date, the flow itself took 42 min (END RUN 6, run 46846629678)
     # and END RUN 7 (run 46856395128) was CANCELLED at the 45-minute limit before it recorded a result → 75.
     # 2026-12-23: 32 stages, the flow itself 58 to 62 min, the whole job 71 min (run 51228807225) → 110.
-    timeout-minutes: 110
+    # 2026-12-29: three parts beside each other (tests/golden-flow/_harness/stages.ts `partOf`): of the 57 min of 34 stages (run
+    # 52441970140) about 20, 20 and 13, and 5 min of set-up, build and stack each. Every stage is in exactly one part.
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -456,22 +471,22 @@ jobs:
           sudo mkswap /mnt/factory-extra.swap
           sudo swapon /mnt/factory-extra.swap
           free -m
-      - name: node scripts/factory/browser-golden-flow.mjs --next-start
+      - name: node scripts/factory/browser-golden-flow.mjs --next-start --part ${{ matrix.part }}/3
         # Its own ports (8276, 8277, 3276), queue prefix and the local stack's Redis: the defaults, nothing else runs here.
         # One memory line a minute in this step's log (not in browser.log): if the runner is lost again, the log shows why.
         run: |
           ( while sleep 60; do echo "[runner] $(free -m | awk '/^Mem:/ {print "memory used " $3 " MB, available " $7 " MB"}'), swap used $(free -m | awk '/^Swap:/ {print $3}') MB, load $(cut -d' ' -f1 /proc/loadavg)"; done ) &
           sampler=$!
           set +e
-          node scripts/factory/browser-golden-flow.mjs --next-start --shots "$RUNNER_TEMP/bgf" 2>&1 | tee "$RUNNER_TEMP/browser.log"
+          node scripts/factory/browser-golden-flow.mjs --next-start --part ${{ matrix.part }}/3 --shots "$RUNNER_TEMP/bgf" 2>&1 | tee "$RUNNER_TEMP/browser.log"
           rc=${PIPESTATUS[0]}; kill "$sampler"; echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
       - name: Record
         if: always()
-        run: node scripts/factory/ci-report.mjs record --part browser --kind browser --input "$RUNNER_TEMP/browser.log" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
+        run: node scripts/factory/ci-report.mjs record --part browser --shard ${{ matrix.part }}/3 --kind browser --input "$RUNNER_TEMP/browser.log" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: factory-result-browser
+          name: factory-result-browser-${{ matrix.part }}
           path: ${{ runner.temp }}/results/
           if-no-files-found: warn
           overwrite: true
@@ -480,7 +495,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: factory-browser-golden-flow
+          name: factory-browser-golden-flow-${{ matrix.part }}
           path: ${{ runner.temp }}/bgf/
           if-no-files-found: ignore
           overwrite: true

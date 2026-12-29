@@ -282,12 +282,12 @@ describe('paying an invoice by link, on the FAKE provider (FIN-123)', { timeout:
   })
 
   it('the page to pay goes to who sees prices: a person named by hand who does not is refused, by itself the next one gets it', async () => {
-    const [accounts] = await admin<{ id: string; email: string }>(`SELECT id, email FROM "PartyContact" WHERE "partyId" = $1 AND 'INVOICES' = ANY(roles) AND status = 'ACTIVE' AND email IS NOT NULL ORDER BY name, id LIMIT 1`, [A.P1])
+    const [accounts] = await admin<{ id: string; name: string; email: string }>(`SELECT id, name, email FROM "PartyContact" WHERE "partyId" = $1 AND 'INVOICES' = ANY(roles) AND status = 'ACTIVE' AND email IS NOT NULL ORDER BY name, id LIMIT 1`, [A.P1])
     await withLoginWithoutPrices(h.database, { tenantId: A.tenant, partyId: A.P1, email: accounts!.email }, async () => {
       const mails = h.ses.mails.length
       const named = await office.post(`/payments/invoices/${A.FT1}/link`, { contactId: accounts!.id }, { headers: { 'idempotency-key': key() } })
       expect(named.status, JSON.stringify(named.body)).toBe(409)
-      expect(named.body.error.issues).toEqual([{ path: 'refusal/NO_PRICES', message: 'Paolo Esempio' }])
+      expect(named.body.error.issues).toEqual([{ path: 'refusal/NO_PRICES', message: accounts!.name }])
       expect(h.ses.mails).toHaveLength(mails)
       const byItself = await office.post(`/payments/invoices/${A.FT1}/link`, {}, { headers: { 'idempotency-key': key() } })
       expect(byItself.status === 201 ? byItself.body.link.to : byItself.body.error.message).not.toBe(accounts!.email)
@@ -500,7 +500,10 @@ describe('the customer portal’s Finance: what is open, the statement, a deposi
     expect(await admin(`SELECT method, amount FROM "Payment" WHERE id = $1`, [intent!.paymentId])).toEqual([{ method: 'SEPA_DEBIT', amount: 30_000 }])
     expect(await admin(`SELECT status FROM "DepositRequest" WHERE id = $1`, [request])).toEqual([{ status: 'PAID' }])
     expect(await afterIntentFinished(system(), intentId, newId(), runtime)).toEqual({ cancelledAtProvider: false, depositInvoice: 'not_required', receipt: 'queued' })
-    const receipts = await admin<Json>(`SELECT "to" FROM "EmailOutbound" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND subject LIKE 'Payment received%'`, [A.SO2])
+    const receipts = await admin<Json>(`SELECT o."to", m."bodyText" AS body FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o."recordType" = 'SalesOrder' AND o."recordId" = $1 AND o.subject LIKE 'Payment received%'`, [A.SO2])
+    // An order's chat is read by everybody of the customer: the receipt names no sum there.
+    expect(receipts[0]!.body).toContain('we received your payment by SEPA Direct Debit')
+    expect(receipts[0]!.body).not.toMatch(/EUR|€|300/)
     expect(receipts.map((row) => row.to)).toEqual([[people.finance]])
     // Another party's payment, or an unknown one, is as unknown as a wrong id.
     expect((await finance.get(`/portal/payments/intents/${randomUUID()}`)).status).toBe(404)

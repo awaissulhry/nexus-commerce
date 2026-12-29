@@ -164,6 +164,7 @@
         "late": "{count} in ritardo"
       },
       "addTask": "Aggiungi attività per {customer}…",
+      "taskAdded": "Una nuova attività per {customer}:",
       "putOnHold": "Metti in blocco…",
       "importOrders": "Importa ordini per {customer}…",
       "workOrders": "Ordini di lavoro di {customer} ›"

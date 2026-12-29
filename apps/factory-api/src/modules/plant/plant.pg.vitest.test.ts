@@ -370,6 +370,8 @@ describe('H1: anyone marks a machine unsafe at once; only a technician signs it 
     const blocked = await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, (client) => client.$transaction((tx) => stationBlock(tx, A.sew2Station)))
     expect(blocked?.message).toContain('do not use (unsafe)')
     expect(await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, (client) => client.$transaction((tx) => stationBlock(tx, A.sew1Station)))).toBeNull()
+    // Work written at another department's station, on a tablet that stands beside the unsafe machine: stopped all the same.
+    expect(await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: A.actor }, (client) => client.$transaction((tx) => stationBlock(tx, A.sew1Station, null, A.sew2Station)))).toEqual(blocked)
     // The people who triage are told (ALERT); the reporter on the floor is no office user.
     expect(await fanOutSince(['maintenance_request.reported'])).toBeGreaterThanOrEqual(1)
     const told = await admin<{ category: string; messageKey: string; recordType: string }>(`SELECT category::text, "messageKey", "recordType" FROM "Notification" WHERE "userId" = $1 AND "eventType" = 'maintenance_request.reported'`, [maintenance.id])

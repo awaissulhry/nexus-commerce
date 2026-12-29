@@ -70,6 +70,7 @@ export function LabelsOwedView({ model, onAction }: { readonly model: LabelsOwed
   const many = read.lines.filter((line) => line.owed > 0 && line.may.print).length > 1
   return (
     <OverviewCard
+      className="fw-owed"
       icon={<Tag aria-hidden />}
       tone={read.total > 0 || read.toLook > 0 ? 'yellow' : 'slate'}
       title={t(titleOf(read.lines))}

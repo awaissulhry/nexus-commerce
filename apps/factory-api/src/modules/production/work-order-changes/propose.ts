@@ -235,7 +235,7 @@ export async function storedGapLines(db: Reader, order: { readonly id: string; r
   const isClosed = (line: { readonly id: string; readonly closedShortQuantity: number | null }) => line.closedShortQuantity !== null || closing?.has(line.id) === true
   const closed = lines.filter(isClosed).map((line) => line.id)
   const shipped = closed.length === 0 ? [] : await db.shipmentLine.findMany({ where: { salesOrderLineId: { in: closed }, quantity: { gt: 0 }, shipment: { status: { in: ['SHIPPED', 'DELIVERED'] } } }, select: { salesOrderLineId: true, size: true, quantity: true } })
-  return lines.map((line) => {
+  return lines.flatMap((line) => {
     const sizes = new Map<string, number>()
     const unit = line.kind === 'MADE_TO_MEASURE'
     if (order.status === 'CANCELLED') {
@@ -249,7 +249,9 @@ export async function storedGapLines(db: Reader, order: { readonly id: string; r
         sizes.set(size, (sizes.get(size) ?? 0) + row.quantity)
       }
     } else if (unit) {
-      if (line.baseSize) sizes.set(line.baseSize, 1)
+      // Its product names no base size: its one piece stands in the work order under another word. Nothing is missing of it, nothing too many.
+      if (!line.baseSize) return []
+      sizes.set(line.baseSize, 1)
     } else {
       for (const size of line.sizes) sizes.set(size.size, size.quantity)
     }

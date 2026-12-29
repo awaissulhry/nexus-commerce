@@ -1,6 +1,6 @@
-import { heldGrains } from '../auth/grains/grains'
+import { heldGrains, type Grain } from '../auth/grains/grains'
 import { DomainError } from '../core/errors'
-import type { Actor } from '../core/permissions'
+import { can, type Actor, type Permission } from '../core/permissions'
 
 /**
  * B-CP-014 (customer page plan, the money wall: design 11 D6, leaks L1, L2 and L6; review B1): priced files, pure. A file that
@@ -31,6 +31,49 @@ export const seesPrices = (actor: Actor | null | undefined): boolean => heldGrai
 
 /** A file the caller may open as far as prices go (the shipment pack's `mayHave`): it sees prices, or the file shows none. */
 export const mayOpenPriced = (file: { readonly priced?: boolean | null }, sees: boolean): boolean => sees || file.priced !== true
+
+/** What the page of a record asks of a person before it shows its money: its files say the same money, so they ask the same. */
+export interface MoneyPaper {
+  /** The right of the page (left out: whoever reads the record). */
+  readonly right?: Permission
+  readonly grains: readonly Grain[]
+  /** Only its files of these kinds: another one is what a person added, without a figure. */
+  readonly kinds?: readonly string[]
+}
+
+/**
+ * The records whose files are money by their nature, marked or not, in ONE place: a cost is no price, and a file from before the mark has none.
+ * A new record that keeps such files gets its line here.
+ */
+export const MONEY_PAPERS: Readonly<Record<string, MoneyPaper>> = Object.freeze({
+  /** What is handed over to the accountant (its own page asks each package's, and says so: `askedByPage`). */
+  AccountingExport: { right: 'accounting.view', grains: ['price', 'cost'] },
+  BankStatement: { right: 'payments.bank.view', grains: ['price'] },
+  CostSheet: { right: 'costing.view', grains: ['cost'] },
+  Payment: { right: 'payments.view', grains: ['price'] },
+  PaymentProposal: { right: 'payables.view', grains: ['cost'] },
+  /** The order as it went to the supplier prints what we pay; a drawing somebody added does not. */
+  PurchaseOrder: { grains: ['cost'], kinds: ['FISCAL_ARCHIVE'] },
+  /** A collection sent to the bank. */
+  RibaBatch: { right: 'receivables.view', grains: ['price'] },
+  SdiInboxItem: { right: 'payables.view', grains: ['cost'] },
+  /** The valued list of a year's end; a count sheet is printed and kept nowhere. */
+  StockCount: { right: 'inventory.counts.view', grains: ['cost'] },
+  SupplierInvoice: { right: 'payables.view', grains: ['cost'] },
+  SupplierInvoiceFile: { right: 'payables.view', grains: ['cost'] },
+})
+
+/**
+ * Whether a person of the office opens this file as far as its record's money goes (MONEY_PAPERS). Outside the office a file is shared by name with
+ * its customer or supplier, and the mark decides (mayOpenPriced). Who put a file there themselves keeps it.
+ */
+export function opensMoneyPaper(actor: Actor, file: { readonly recordType: string; readonly kind: string; readonly companyId: string | null; readonly createdById?: string | null | undefined }): boolean {
+  const paper = Object.hasOwn(MONEY_PAPERS, file.recordType) ? MONEY_PAPERS[file.recordType]! : null
+  if (actor.audience !== 'office' || paper === null || (paper.kinds && !paper.kinds.includes(file.kind))) return true
+  if (file.createdById && file.createdById === actor.userId) return true
+  const held = heldGrains(actor)
+  return paper.grains.every((grain) => held.has(grain)) && (paper.right === undefined || can(actor, paper.right, { companyId: file.companyId }))
+}
 
 /** The words, it + en (the web's catalogue words: record-files.json `priced.*`, orders.json `pricedPdf.*`). */
 export const PRICED_WORDS = Object.freeze({

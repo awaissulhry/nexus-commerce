@@ -60,7 +60,9 @@
     "text_other": "{count} modifiche di {who}",
     "show": "Mostra",
     "hide": "Nascondi",
-    "fields": "Modificati: {fields}"
+    "fields": "Cambiato: {fields}",
+    "yes": "sì",
+    "no": "no"
   },
   "who": {
     "floorPerson": "Una persona in reparto",

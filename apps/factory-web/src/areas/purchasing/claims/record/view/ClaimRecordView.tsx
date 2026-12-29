@@ -181,6 +181,7 @@ function Ready({ claim, model, actions, thread, credits }: { claim: Claim; model
         <RecordNotices>
           {model.notice && (
             <ActLine
+              said={model.notice}
               tone={model.notice.tone}
               title={say(t, model.notice.words)}
               onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}

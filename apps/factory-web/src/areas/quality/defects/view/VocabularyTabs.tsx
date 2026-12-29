@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Download, RotateCcw, Sparkles, XCircle } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Kbd, Pill, Select, TagGlyph, Toggle } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select, TagGlyph, Toggle } from '@nexus/ui/primitives'
 import { CellSaveMark, Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -14,6 +14,7 @@ import type { Cause, Causes, Grade, Grades, HideDefect } from '../api'
 import { markKey, type Mark, type ReadOf } from '../model'
 import { deleteCauseHeld, PROCESSES, typedGradeCode, type NewCauseDraft, type NewGradeDraft, type VocabularyField } from '../vocabulary'
 import { typedCode } from '../model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * B-W2b-118: the W2b tabs of Defects & dispositions (design quality.defects df-causes, df-grades) on B-W2b-90's routes

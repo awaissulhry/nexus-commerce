@@ -3,10 +3,11 @@
 import { useEffect } from 'react'
 import Link from 'next/link'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Kbd, RadioCard, Skeleton } from '@nexus/ui/primitives'
+import { Button, RadioCard, Skeleton } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { decideDraftHeld, SAMPLE_DECISIONS, type DecideDraft, type Notice, type Phrase, type SampleDecision } from '../model'
 import { NoticeLine, useWords } from '../parts'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * "Decide on the sample" (design pop:samples.decide; card "Decide…", `d`, the Approval tab): Approved · Approved with

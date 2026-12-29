@@ -131,7 +131,8 @@ async function batchViewIn(db: Reader, context: RequestContext, row: BatchRow) {
     count: items.length,
     total: asMoney('price', items.reduce((sum, item) => sum + item.amount, 0)),
     currency: company?.currency ?? 'EUR',
-    file: file ? { id: file.id, name: file.originalName, sizeBytes: file.sizeBytes } : null,
+    // The file holds every row of the batch: for who reads them all.
+    file: file && items.length === all.length ? { id: file.id, name: file.originalName, sizeBytes: file.sizeBytes } : null,
     issuedAt: row.issuedAt ? toUtcIso(row.issuedAt) : null,
     issuedBy: row.issuedById ? { id: row.issuedById, name: people.get(row.issuedById) ?? null } : null,
     cancelledAt: row.cancelledAt ? toUtcIso(row.cancelledAt) : null,
@@ -171,7 +172,8 @@ export async function listBatches(caller: CommandCaller, query: { readonly compa
     const companies = new Map((await db.company.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.companyId))] } }, select: { id: true, code: true, legalName: true } })).map((company) => [company.id, company]))
     return {
       batches: rows.map((row) => {
-        const own = items.filter((item) => item.batchId === row.id && mayOnCustomer(context, RECEIVABLES_VIEW, { companyId: row.companyId, partyId: item.partyId }))
+        const all = items.filter((item) => item.batchId === row.id)
+        const own = all.filter((item) => mayOnCustomer(context, RECEIVABLES_VIEW, { companyId: row.companyId, partyId: item.partyId }))
         return {
           id: row.id,
           company: ref(companies.get(row.companyId), row.companyId),
@@ -180,7 +182,7 @@ export async function listBatches(caller: CommandCaller, query: { readonly compa
           status: row.status,
           count: own.length,
           total: asMoney('price', own.reduce((sum, item) => sum + item.amount, 0)),
-          fileId: row.fileId,
+          fileId: own.length === all.length ? row.fileId : null,
           issuedAt: row.issuedAt ? toUtcIso(row.issuedAt) : null,
           settled: { paid: own.filter((item) => item.status === 'PAID').length, unpaid: own.filter((item) => item.status === 'UNPAID').length, waiting: row.status === 'ISSUED' ? own.filter((item) => item.status === 'ISSUED').length : 0 },
           createdAt: toUtcIso(row.createdAt),

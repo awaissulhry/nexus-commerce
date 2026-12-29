@@ -59,6 +59,7 @@ function PlanContainer() {
   const [sites, setSites] = useState<Loaded<SiteOption[]>>({ status: 'loading' })
   const [plan, setPlan] = useState<Loaded<Plan>>({ status: 'loading' })
   const [held, setHeld] = useState<StockLine[] | null>(null)
+  const [heldProblem, setHeldProblem] = useState<string | null>(null)
   const [updates, setUpdates] = useState(0)
   const [running, setRunning] = useState(false)
   const [drafting, setDrafting] = useState<string[]>([])
@@ -136,9 +137,20 @@ function PlanContainer() {
         .catch((error: unknown) => id === readId.current && setShortages({ status: 'error', problem: readProblem(error) }))
       if (value.summary.shortWithHeldStock > 0) {
         unusableStock(api, siteId)
-          .then((lines) => id === readId.current && setHeld(lines))
-          .catch(() => id === readId.current && setHeld(null))
-      } else setHeld([])
+          .then((lines) => {
+            if (id !== readId.current) return
+            setHeld(lines)
+            setHeldProblem(null)
+          })
+          .catch((error: unknown) => {
+            if (id !== readId.current) return
+            setHeld(null)
+            setHeldProblem(readProblem(error))
+          })
+      } else {
+        setHeld([])
+        setHeldProblem(null)
+      }
     } catch (error) {
       if (id !== readId.current) return
       setPlan({ status: 'error', problem: isApiError(error) && error.kind === 'forbidden' ? 'problem.forbidden' : readProblem(error) })
@@ -485,6 +497,7 @@ function PlanContainer() {
     f2,
     q,
     held,
+    heldProblem,
     live,
     updates,
     running,

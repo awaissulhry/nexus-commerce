@@ -110,9 +110,9 @@ export function GiveView({ model, onAction, onFrame, camera }: { readonly model:
           <>
             <section className="fw-wh-head" aria-label={t('give.row', { name: model.head.name })}>
               <div className="fw-wh-head-line">
-                <h1>
+                <h2>
                   <bdi>{model.head.name}</bdi>
-                </h1>
+                </h2>
                 <span className="fw-wh-of">{t('give.progress', { done, all })}</span>
               </div>
               {to ? (

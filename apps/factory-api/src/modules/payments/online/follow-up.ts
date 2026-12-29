@@ -149,7 +149,8 @@ async function receiptOf(caller: CommandCaller, intent: IntentRow, depositInvoic
     const mail = receiptMail({
       locale: facts.locale,
       what: facts.target!.label[facts.locale],
-      amount: amountText(intent.amount, intent.currency),
+      // An invoice's and a quote's chat are read by who sees prices; an order's by everybody of the customer.
+      amount: facts.record!.type === 'SalesOrder' ? null : amountText(intent.amount, intent.currency),
       method: intent.method as IntentMethod,
       paidOn: facts.payment ? formatDate(facts.payment.receivedOn.toISOString().slice(0, 10), facts.locale) : '',
       reference: facts.payment?.externalRef ?? intent.providerRef ?? intent.id,
@@ -157,7 +158,7 @@ async function receiptOf(caller: CommandCaller, intent: IntentRow, depositInvoic
       depositInvoiceFollows,
     })
     await command(caller, { name: 'payments.onlineReceipt', idempotencyKey: `online-receipt.${intent.id}`, input: { intentId: intent.id }, causationId }, async (tools: CommandTools) => {
-      const sent = await sendEmail(tools, { record: facts.record!, sender: { userId: facts.sender!.id, name: facts.sender!.displayName, email: facts.sender!.email }, to: [facts.to!], subject: mail.subject, body: mail.body, locale: facts.locale })
+      const sent = await sendEmail(tools, { record: facts.record!, sender: { userId: facts.sender!.id, name: facts.sender!.displayName, email: facts.sender!.email }, to: [facts.to!], showsPrices: facts.record!.type !== 'SalesOrder', subject: mail.subject, body: mail.body, locale: facts.locale })
       tools.audit({ action: 'payments.onlineReceipt', recordType: 'PaymentIntent', recordId: intent.id, companyId: intent.companyId, after: { paymentId: intent.paymentId, outboundId: sent.outbound.id, to: facts.to } })
       return { outboundId: sent.outbound.id }
     })

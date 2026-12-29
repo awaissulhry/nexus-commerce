@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Banner, Field } from '@nexus/ui/components'
 import { SizeGridEditor, type SizeGridColour } from '@nexus/ui/grid/size-grid/index'
-import { Button, Input, Kbd, Select, Skeleton } from '@nexus/ui/primitives'
+import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import type { PartyOption, StyleDetail, StyleOption } from '../api'
@@ -11,6 +11,7 @@ import { ANY_COLOUR, latestRevision, newDraftHeld, piecesOfGrid, privateStyleNot
 import { NoticeLine, useWords } from '../parts'
 import { useGridCopy } from './grid-copy'
 import { sized } from '../../../../lib/size'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /** New sample request (design pop:samples.new): style, revision (latest by default), type and round, sizes and colours, due day, customer. */
 export interface NewRoundModel {

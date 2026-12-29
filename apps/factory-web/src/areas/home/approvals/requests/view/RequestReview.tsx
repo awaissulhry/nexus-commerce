@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Check, ExternalLink, Layers, MessageSquareReply, Settings2, X, Zap } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
-import { Button, Input, Kbd, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { DateField, DetailModal, Modal, ReviewChangesModal, StepUpModal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -52,6 +52,7 @@ import {
   type RequestActions,
   type RequestReviewModel,
 } from '../model'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 const STANDING_TONE: Readonly<Record<BrandRequest['status'], Tone>> = Object.freeze({ OPEN: 'warning', COUNTERED: 'info', ACCEPTED: 'success', REFUSED: 'danger', WITHDRAWN: 'neutral' })
@@ -347,7 +348,7 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
             )}
             {request.counter && (
               <Banner tone={request.counter.state === 'AGREED' ? 'success' : request.counter.state === 'WAITING' ? 'info' : 'warning'} title={said(request.counter.offer, locale)}>
-                {[said(request.counter.words, locale), record?.counterApproval?.answer ? t(`${CR}.counter.theirWords`, { words: record.counterApproval.answer }) : null].filter(Boolean).join(' · ')}
+                {[said(request.counter.words, locale), record?.counterApproval?.answer ? t(`${CR}.counter.theirWords`, { words: record.counterApproval.answer }) : record?.counterApproval?.wordsHeld ? t(`${CR}.counter.wordsHeld`) : null].filter(Boolean).join(' · ')}
               </Banner>
             )}
             {/* F-PR-09: our counter-offer asked of the customer — decided for them while it waits, or their answer reversed. */}

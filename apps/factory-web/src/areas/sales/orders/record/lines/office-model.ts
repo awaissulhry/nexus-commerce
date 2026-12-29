@@ -118,7 +118,8 @@ export function heldOfOffice(row: OrderGridLine, cell: string, order: Pick<Order
   if (cell.startsWith('own:')) return held.own
   if (held.change) return held.change
   if (isNewKey(row.id)) return null
-  const measured = cell === 'size' || cell === 'pieces' || cell === 'colour' || cell === 'price:factory'
+  // Made for one person: its size, its pieces and its colour stay. Its price changes like any other line's.
+  const measured = cell === 'size' || cell === 'pieces' || cell === 'colour'
   if (row.madeToMeasure && measured) return t('order.mtmStays')
   if (lineOf(order, row)?.closedShort) return t('order.closedStays')
   return null

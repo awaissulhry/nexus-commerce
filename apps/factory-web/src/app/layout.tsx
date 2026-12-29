@@ -31,10 +31,12 @@ import { createTranslator, messagesFor } from '../lib/i18n/messages'
 import { I18nProvider } from '../lib/i18n/provider'
 import { requestLocale } from '../lib/i18n/server'
 import { PdfProvider } from '../lib/pdf/PdfProvider'
+import { DetailsBoxes } from '../lib/details-box/DetailsBoxes'
 import { SmallTables } from '../lib/small-tables/SmallTables'
 import { RefusalInSight } from '../lib/refusal-in-sight/RefusalInSight'
+import { HintFollows } from '../lib/hint-follows/HintFollows'
 import { WholeText } from '../lib/whole-text/WholeText'
-import { GoingLine } from '../lib/going/GoingLine'
+import { GoingLine } from '../lib/i18n/GoingLine'
 import { SecondTap } from '../lib/second-tap/SecondTap'
 import { THEME_COOKIE, THEME_SCRIPT, themeModeOf } from '../lib/theme/theme'
 
@@ -78,7 +80,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </I18nProvider>
         {/* A text that ends in dots is read whole when the mouse rests on it, on every page. */}
         <WholeText />
+        {/* A hint that is open stays at its button when the page moves under it. */}
+        <HintFollows />
         <RefusalInSight />
+        {/* A details box whose words come after it opened is placed again, whole in the window. */}
+        <DetailsBoxes />
         {/* A small table shows its words whole: beside each other when they fit its box, else as cards. */}
         <SmallTables />
         {/* A second tap is no press on what came under the finger, on every page. */}

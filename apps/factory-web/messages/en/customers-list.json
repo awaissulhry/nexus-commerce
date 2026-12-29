@@ -235,25 +235,32 @@
     "needs": {
       "waitsForYes": "{count} waiting for a yes",
       "replies": "{count} to reply",
-      "urgent": "{count} urgent for the customer",
+      "urgent_one": "{count} urgent for the customer",
+      "urgent_other": "{count} urgent for the customer",
       "top": "{count} Top priority",
       "high": "{count} High priority",
       "deposit": "{count} waiting for deposit"
     },
     "work": {
       "NOT_SENT": "{count} waiting for the print",
-      "NOT_STARTED": "{count} printed, not started",
+      "NOT_STARTED_one": "{count} printed, not started",
+      "NOT_STARTED_other": "{count} printed, not started",
       "IN_PRODUCTION": "{count} in production",
-      "READY": "{count} ready to ship",
-      "SHIPPED": "{count} shipped",
-      "DONE": "{count} delivered"
+      "READY_one": "{count} ready to ship",
+      "READY_other": "{count} ready to ship",
+      "SHIPPED_one": "{count} shipped",
+      "SHIPPED_other": "{count} shipped",
+      "DONE_one": "{count} delivered",
+      "DONE_other": "{count} delivered"
     },
     "noWork": "No order in work",
     "late": "Late",
     "cardInWork_one": "{count} order in work",
     "cardInWork_other": "{count} orders in work",
     "cardPromise": "next promise {date}",
-    "newMessages": "{count} new",
-    "newMessagesHint": "{count} new messages from {record}: open the conversation"
+    "newMessages_one": "{count} new",
+    "newMessages_other": "{count} new",
+    "newMessagesHint_one": "{count} new message from {record}: open the conversation",
+    "newMessagesHint_other": "{count} new messages from {record}: open the conversation"
   }
 }

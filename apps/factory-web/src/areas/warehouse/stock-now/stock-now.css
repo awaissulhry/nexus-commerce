@@ -308,7 +308,7 @@
 
 .fw-sn-pane[data-alone] {
   border-inline-start: 0;
-  scroll-margin-top: 64px;
+  scroll-margin-top: var(--nds-space-8);
 }
 
 .fw-sn-pane[data-alone] > * {
@@ -325,7 +325,7 @@
 }
 
 .fw-sn-main tr {
-  scroll-margin-top: 120px;
+  scroll-margin-top: var(--nds-space-8);
 }
 
 @media (max-width: 760px) {

@@ -197,8 +197,8 @@ export const REQUEST_COLUMNS = {
 } as const satisfies Prisma.OrderChangeRequestSelect
 export type RequestRow = Prisma.OrderChangeRequestGetPayload<{ select: typeof REQUEST_COLUMNS }>
 
-/** The office's read: who answered, too. */
-export const OFFICE_REQUEST_COLUMNS = { ...REQUEST_COLUMNS, answeredById: true } as const satisfies Prisma.OrderChangeRequestSelect
+/** The office's read: who answered and who made our counter-offer, too. */
+export const OFFICE_REQUEST_COLUMNS = { ...REQUEST_COLUMNS, answeredById: true, counteredById: true } as const satisfies Prisma.OrderChangeRequestSelect
 export type OfficeRequestRow = Prisma.OrderChangeRequestGetPayload<{ select: typeof OFFICE_REQUEST_COLUMNS }>
 
 /**
@@ -344,6 +344,8 @@ export interface ViewFacts {
   readonly counterDues?: ReadonlyMap<string, Date> | undefined
   /** B-PR-26: whose words the counter's state is said in (the customer's portal, or the office). */
   readonly audience?: 'customer' | 'office' | undefined
+  /** The reader reads what was typed about prices: our note on a counter-offer can hold an amount. */
+  readonly readsPrices: boolean
 }
 
 /**
@@ -453,7 +455,7 @@ export async function readCounterFacts(db: Reader, rows: readonly { readonly cou
  * that a price applies), our words, where it stands (factory-domain counter COUNTER_STATES) in the reader's words. null: never
  * countered.
  */
-export function counterView(row: Pick<RequestRow, 'counterApprovalId' | 'counteredAt' | 'counterDate' | 'counterFee' | 'counterNote'>, facts: Pick<ViewFacts, 'counters' | 'audience' | /* B-OC-003 */ 'counterDues'>) {
+export function counterView(row: Pick<RequestRow, 'counterApprovalId' | 'counteredAt' | 'counterDate' | 'counterFee' | 'counterNote'>, facts: Pick<ViewFacts, 'readsPrices' | 'counters' | 'audience' | /* B-OC-003 */ 'counterDues'>) {
   if (!row.counterApprovalId || !row.counteredAt) return null
   const counter: Counter = { date: dayOrNull(row.counterDate), fee: row.counterFee, note: row.counterNote }
   const state: CounterState = facts.counters?.get(row.counterApprovalId) ?? 'WAITING'
@@ -464,7 +466,8 @@ export function counterView(row: Pick<RequestRow, 'counterApprovalId' | 'counter
     at: toUtcIso(row.counteredAt),
     date: counter.date,
     fee: asMoney('price', counter.fee),
-    note: counter.note,
+    // To the customer an offer with no price is said whole: any of their people may answer it.
+    note: facts.readsPrices || (facts.audience !== 'office' && !counterPriced(counter)) ? counter.note : null,
     priced: counterPriced(counter),
     /** "Our counter-offer · 10 Dec · a price applies" (never the amount). */
     offer: counteredWords(counter),

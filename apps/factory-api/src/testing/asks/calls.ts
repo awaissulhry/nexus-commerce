@@ -33,6 +33,7 @@ export interface WebAsk {
 
 const ANY: Shape = { t: 'any' }
 const UNDEFINED: Shape = { t: 'undefined' }
+const READY_WORDS: ReadonlySet<string> = new Set(['method', 'path', 'query', 'body', 'schema', 'idempotencyKey', 'signal', 'went'])
 const CALLS_A_CHECKER = 700
 const DEEP = 7
 const STEPS = 14
@@ -124,7 +125,8 @@ export function webAsks(web: string): WebAsk[] {
         }
       }
       if ((ts.isStringLiteralLike(node) && node.text.startsWith('/api/')) || (ts.isTemplateExpression(node) && node.head.text.startsWith('/api/'))) links.push(node)
-      if (ts.isObjectLiteralExpression(node) && ['path', 'body'].every((name) => node.properties.some((entry) => entry.name?.getText() === name)) && node.properties.some((entry) => ts.isPropertyAssignment(entry) && entry.name.getText() === 'path')) ready.push(node)
+      // A request put together first and sent later: only a request's own words. A page that keeps what somebody typed has a `path` too, its own address.
+      if (ts.isObjectLiteralExpression(node) && ['path', 'body'].every((name) => node.properties.some((entry) => entry.name?.getText() === name)) && node.properties.every((entry) => READY_WORDS.has(entry.name?.getText() ?? '')) && node.properties.some((entry) => ts.isPropertyAssignment(entry) && entry.name.getText() === 'path')) ready.push(node)
       ts.forEachChild(node, visit)
     }
     visit(file)

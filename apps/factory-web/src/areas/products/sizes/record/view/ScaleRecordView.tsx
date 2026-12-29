@@ -26,6 +26,7 @@ import {
   missingFor,
   moved,
   parseSizes,
+  pointName,
   pointsOf,
   rangeText,
   RECORD_TABS,
@@ -273,7 +274,7 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
                 <th scope="col">{t('scale.sizes.col.label')}</th>
                 {points.map((point) => (
                   <th key={point} scope="col">
-                    {point} <span className="fw-lib-sub">({scale.measureUnits[point] ?? '—'})</span>
+                    {pointName(point, locale)} <span className="fw-lib-sub">{`(${scale.measureUnits[point] ?? '—'})`}</span>
                   </th>
                 ))}
                 <th scope="col">{t('scale.sizes.col.status')}</th>
@@ -326,7 +327,7 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
             .filter((point) => missingFor(scale.sizes, point) > 0)
             .map((point) => (
               <p key={point} className="fw-lib-hint fw-lib-warn">
-                {t('scale.sizes.missing', { point, count: missingFor(scale.sizes, point) })}
+                {t('scale.sizes.missing', { point: pointName(point, locale), count: missingFor(scale.sizes, point) })}
               </p>
             ))
         )}
@@ -337,6 +338,7 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
 
 function PointsTab({ scale }: { scale: ScaleView }) {
   const t = useT('library')
+  const locale = useLocale()
   const points = pointsOf(scale)
   const active = scale.sizes.filter((size) => size.status === 'ACTIVE').length
   return (
@@ -350,7 +352,7 @@ function PointsTab({ scale }: { scale: ScaleView }) {
           columns={[t('scale.points.col.point'), t('scale.points.col.unit'), t('scale.points.col.sizes')]}
           rows={points.map((point) => ({
             id: point,
-            cells: [<b key="p">{point}</b>, scale.measureUnits[point] ?? '—', t('scale.points.coverage', { count: active - missingFor(scale.sizes, point), of: active })],
+            cells: [<b key="p">{pointName(point, locale)}</b>, scale.measureUnits[point] ?? '—', t('scale.points.coverage', { count: active - missingFor(scale.sizes, point), of: active })],
           }))}
         />
       )}
@@ -494,7 +496,7 @@ function SizeDialog({ scale, size, model, actions }: { scale: ScaleView; size: S
   if ((label.trim() || null) !== size.label) patch.label = label.trim() || null
   if (JSON.stringify(measures) !== JSON.stringify(size.bodyMeasures && Object.keys(size.bodyMeasures).length ? size.bodyMeasures : null)) patch.bodyMeasures = measures
   if ((archived ? 'ARCHIVED' : 'ACTIVE') !== size.status) patch.status = archived ? 'ARCHIVED' : 'ACTIVE'
-  const held = problems.length > 0 ? t(`scale.size.held.${problems[0]!.reason}`, { point: problems[0]!.point }) : Object.keys(patch).length === 0 ? t('scale.rename.held.same') : model.busy ? t('held.busy') : null
+  const held = problems.length > 0 ? t(`scale.size.held.${problems[0]!.reason}`, { point: problems[0]!.reason === 'point' ? problems[0]!.point : pointName(problems[0]!.point, locale) }) : Object.keys(patch).length === 0 ? t('scale.rename.held.same') : model.busy ? t('held.busy') : null
   const newPoint = point.trim().toLowerCase()
   const pointHeld = !/^[a-z][a-z0-9_]{0,39}$/.test(newPoint) ? t('scale.size.pointRule') : rows.some((row) => row.point === newPoint) ? t('scale.size.pointTaken') : null
   const setRow = (index: number, next: Partial<MeasureRow>) => setRows((current) => current.map((row, at) => (at === index ? { ...row, ...next } : row)))
@@ -533,10 +535,10 @@ function SizeDialog({ scale, size, model, actions }: { scale: ScaleView; size: S
         <div className="fw-lib-rows">
           {rows.map((row, index) => (
             <div key={row.point} className="fw-lib-form-grid">
-              <Field label={t('scale.size.min', { point: row.point })}>
+              <Field label={t('scale.size.min', { point: pointName(row.point, locale) })}>
                 <Input inputMode="decimal" value={row.min} onChange={(event) => setRow(index, { min: event.target.value })} />
               </Field>
-              <Field label={t('scale.size.max', { point: row.point })}>
+              <Field label={t('scale.size.max', { point: pointName(row.point, locale) })}>
                 <Input inputMode="decimal" value={row.max} onChange={(event) => setRow(index, { max: event.target.value })} />
               </Field>
               <Field label={t('scale.size.unit')} hint={units[row.point] ? t('scale.size.unitFixed') : undefined}>

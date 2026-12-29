@@ -1,3 +1,4 @@
+import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
 import { fitText } from '@nexus/factory-domain/labels/zpl'
 import { writeExport } from '../exports/writer'
@@ -19,3 +20,17 @@ describe('what is no size stays as it came in', () => {
     for (const code of CODES) expect(file).toContain(code)
   })
 })
+
+describe('a size in a file that somebody takes away', () => {
+  const sheet = { locale: 'en' as const, title: 'Sizes', note: null, headings: ['Size', 'Lot'], rows: [[{ size: '6-8' }, '6-8']] }
+  it('CSV: no spreadsheet makes the 6th of August of a size; a lot that looks the same is not touched', async () => {
+    expect(Buffer.from(await writeExport({ ...sheet, format: 'CSV' })).toString('utf8')).toContain('6–8,6-8')
+  })
+  it('Excel: the cell says that it is text', async () => {
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(Buffer.from(await writeExport({ ...sheet, format: 'XLSX' })) as never)
+    const cell = workbook.worksheets[0]!.getCell('A2')
+    expect([cell.value, cell.numFmt]).toEqual(['6-8', '@'])
+  })
+})
+

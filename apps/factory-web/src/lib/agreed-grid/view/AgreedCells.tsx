@@ -223,12 +223,15 @@ export function PortalCell({ ctx, row, cell, wide = false }: Omit<CellProps, 'st
   const asking = ctx.asking === key
   return (
     <span className="fw-agr-two">
-      <span className="fw-agr-pcell">
-        <span className="fw-agr-pmeta">
-          {chips.map((chip) => (
-            <AgreedChip key={chip.id} chip={chip} t={t} locale={locale} />
-          ))}
-        </span>
+      <span className="fw-agr-pcell is-theirs">
+        {/* While a price is typed in a cell of the table, the field has the cell: the state's word stood under it. */}
+        {asking && !wide ? null : (
+          <span className="fw-agr-pmeta">
+            {chips.map((chip) => (
+              <AgreedChip key={chip.id} chip={chip} t={t} locale={locale} />
+            ))}
+          </span>
+        )}
         {asking ? (
           <WishField ctx={ctx} row={row} cell={cell} busy={ctx.busy.has(key)} />
         ) : (

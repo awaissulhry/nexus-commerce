@@ -120,6 +120,8 @@ export const papersContract = defineContract({ params: shipmentParams, body: inp
 const windowView = output({
   /** null: goods nobody planned yet (the press makes the shipment). */
   shipment: output({ id: id(), number: z.string(), status: statusSchema, version: z.number().int(), packageId: id().nullable() }).nullable(),
+  /** The company that sends it: what its paper still needs is written there. */
+  companyId: id(),
   customer: output({ id: id(), name: z.string() }),
   orders: z.array(output({ id: id(), number: z.string() })),
   /** Where it goes, as the label and the note say it; a line of the address that is missing is an empty string. */

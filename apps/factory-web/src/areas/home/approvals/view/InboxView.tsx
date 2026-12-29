@@ -30,6 +30,7 @@ import { isBatchGroup, leadOf, said, teamOf } from '../requests/model'
 import { FollowUpButton, LiftDialog, RequestReview } from '../requests/view/RequestReview'
 // F-SA-245: a work-order change's decide window.
 import { WorkOrderChangeReview } from '../work-order-changes/view/WorkOrderChangeReview'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../approvals.css'
 
 export type { InboxViewModel, InboxActions } from '../model'
@@ -248,7 +249,7 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
     const decidedView = controls.view === 'mine' || controls.view === 'decided'
     return [
       { colId: 'kind', headerName: t('col.kind'), flex: 1, minWidth: 140, maxWidth: 190, autoHeight: true, valueGetter: (params) => (params.data ? kindWords(params.data) : ''), cellRenderer: KindCell },
-      { colId: 'request', headerName: t('col.request'), flex: 3, minWidth: 300, valueGetter: (params) => (params.data ? sentenceOf(params.data) : ''), cellRenderer: RequestCell },
+      { colId: 'request', headerName: t('col.request'), flex: 3, minWidth: 300, context: { says: true } /* what is asked: the others give first (lib/grid-fit) */, valueGetter: (params) => (params.data ? sentenceOf(params.data) : ''), cellRenderer: RequestCell },
       // gh-b-32 (V02-P03): the head "Change size" is 70 px (Inter 11.5 px bold) + 50 px for padding and its menu, so 125 (it read
       // "Change …" at 110); "Since 14/11/2026, 16:00" is 147 px + 28 px of padding, so 180. Record gives 15 px back ("SEED-SO-0004"
       // 97 px), so the columns together grow by 10 px only.
@@ -426,7 +427,7 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
           <ul className="fw-apv-list">
             {[...listKeys([], selecting), { keys: ['Enter'], does: t('keys.open') }, { keys: ['A'], does: t('keys.approve') }, { keys: ['R'], does: t('keys.reject') }, { keys: ['J', 'K'], does: t('keys.walk') }, { keys: ['⌘', 'Enter'], does: t('keys.confirm') }].map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

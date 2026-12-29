@@ -45,7 +45,7 @@
 .fw-rulewin-page > *, .fw-rulewin-page :is(.fw-fr-grid, .fw-fr-stack, .fw-fr-wide, .fw-ss-grid, .fw-qrule-grid, .fw-qrule-side, .fw-pst-grid, .fw-whs-grid, .fw-pls-grid, .fw-pset-grid, .fw-pp-cards, .fw-pparam-cards, .fw-rm-grid, .fw-shipset-grid) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-12); padding: 0; }
 .fw-rulewin-page :is(.fw-fr-stack, .fw-fr-wide, .fw-qrule-side, .fw-rm-side, .fw-pset-grid):empty { display: none; }
 
-@media (max-width: 719px) {
+@media (max-width: 999px) {
   .fw-rul { padding: var(--nds-space-12); }
   .fw-rul-find { flex: 1 1 100%; margin: 0; }
   .fw-rul-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

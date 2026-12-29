@@ -367,7 +367,7 @@ describe('declined or lost', () => {
     expect(declined.actions.reopen).toMatchObject({ allowed: true })
     // Without a reason: the warning (409 override/REOPEN_DECLINED), nothing changes; a reason under 3 characters: 400.
     const warned = await no('ada', 'POST', `/sales/inquiries/${first.id}/reopen`, { version: declined.version }, 409)
-    expect(warned.issues).toEqual([{ path: 'override/REOPEN_DECLINED', message: expect.stringContaining('declined') }])
+    expect(warned.issues).toEqual([{ path: 'override/REOPEN_DECLINED', message: expect.stringContaining('declined'), words: { en: expect.stringContaining('declined'), it: expect.stringContaining('rifiutata') } }])
     expect((await one(`SELECT status FROM "Inquiry" WHERE id = $1`, [first.id])).status).toBe('DECLINED')
     await no('ada', 'POST', `/sales/inquiries/${first.id}/reopen`, { version: declined.version, override: { reason: 'ok', codes: ['REOPEN_DECLINED'] } }, 400)
     // With a reason: open again (NEW: nobody has it), its close cleared; the audit keeps what it was and the reason.

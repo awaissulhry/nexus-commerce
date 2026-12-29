@@ -38,6 +38,8 @@ export interface PhoneHeadState {
   readonly picks: number
   /** The person's team (the badge beside their letters); null: none, or not read yet. */
   readonly team: { readonly id: string; readonly name: string } | null
+  /** The team was read, and they have none. */
+  readonly noTeam: boolean
   /** The department window is open. */
   readonly open: boolean
   /** owr-s5-4 F1: the open problems of the floor's baskets (the team leader's Board tab, red); null: not read (or not a leader). */
@@ -54,7 +56,7 @@ export interface PhoneHeadState {
   readonly warehouseAsks: boolean
 }
 
-const EMPTY: PhoneHeadState = Object.freeze({ person: null, look: null, known: false, picks: 0, team: null, open: false, problems: null, allDepartments: false, warehouse: false, warehouseAsks: false })
+const EMPTY: PhoneHeadState = Object.freeze({ person: null, look: null, known: false, picks: 0, team: null, noTeam: false, open: false, problems: null, allDepartments: false, warehouse: false, warehouseAsks: false })
 
 let state: PhoneHeadState = EMPTY
 const listeners = new Set<() => void>()
@@ -93,7 +95,12 @@ export const phoneHead = {
     if (now.allDepartments !== on) set({ ...now, allDepartments: on })
   },
   noteTeam(person: string, team: PhoneHeadState['team']): void {
-    set({ ...forPerson(person), team })
+    set({ ...forPerson(person), team, noTeam: team === null, ...(team === null ? { allDepartments: false } : {}) })
+  },
+  /** The leader's home was read: whether they lead a team (somebody's team they are in is not one they lead). */
+  noteLeads(person: string, leads: boolean): void {
+    const now = forPerson(person)
+    if (now.noTeam === leads || (!leads && now.allDepartments)) set({ ...now, noTeam: !leads, ...(leads ? {} : { allDepartments: false }) })
   },
   /** owr-s5-4 F1: the Whole floor's board was read (the frame's host once, the Board on each read of the Whole floor). */
   noteProblems(person: string, problems: number): void {
@@ -182,7 +189,9 @@ export function useDepartmentPickWith(
   const english = useMemo(() => deptEnglishOf(locale, departments, inBase), [locale, departments, inBase])
   // N27: a leader's window has All departments first (on: ringed); a worker's never has it.
   const head = usePhoneHead(person)
-  const allOn = head.allDepartments && leader
+  // All departments is the view of a team's baskets: who leads none has no such view.
+  const views = leader && !head.noTeam
+  const allOn = head.allDepartments && views
   const [pick, setPick] = useState<Pick>(CLOSED)
   // The department picked here (a read that names none — the leader's — shows it until the next read names one).
   const [picked, setPicked] = useState<Department | null>(null)
@@ -245,7 +254,7 @@ export function useDepartmentPickWith(
         return pick.departmentId ? void choose(pick.departmentId, action.stationId) : undefined
       case 'pickAll':
         // N27: a view only — nothing is sent (works with no network); the session keeps its department and station.
-        if (!leader || !person) return
+        if (!views || !person) return
         feedback('success')
         phoneHead.noteAll(person, true)
         setOpen(false)
@@ -263,7 +272,7 @@ export function useDepartmentPickWith(
       busy: pick.busy,
       leader,
       english,
-      ...(leader ? { all: allOn } : {}),
+      ...(views ? { all: allOn } : {}),
       ...(warehouse ? { warehouse: head.warehouse && !head.warehouseAsks } : {}),
     },
     act,

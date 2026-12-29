@@ -293,6 +293,9 @@ function RequestsContainer() {
     [go, loadAll, loadDetail, nextAfter],
   )
 
+  // A window about one request goes with it: what is typed there is never sent for the next one.
+  useEffect(() => setDialog((current) => (current && current.kind !== 'report' ? null : current)), [address.open])
+
   const dialogOpen = useRef(false)
   dialogOpen.current = dialog !== null
   /** A refused decision: in the dialog when one is open, else in the detail (or the page's notice). */

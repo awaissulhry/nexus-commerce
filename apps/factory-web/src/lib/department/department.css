@@ -219,6 +219,7 @@
   min-width: 0;
   line-height: 1.2;
   overflow-wrap: anywhere;
+  hyphens: auto;
 }
 /* owr-s2-where (the Owner's pictures; prototype v2.css:139-145 `.dtile`): a 12 px corner, the top rule in the tone's solid colour, the
    count 22 px, an empty tile's "—" (its words for a screen reader). */

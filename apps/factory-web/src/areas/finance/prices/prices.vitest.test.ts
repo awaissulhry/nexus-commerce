@@ -1,3 +1,5 @@
+import { AGREED_WORDS } from '@nexus/factory-domain/pricing/agreed'
+import { PRICES_WRITE_WORDS } from '@nexus/factory-domain/pricing/write-words'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -5,11 +7,12 @@ import { countsOf as countsWhile, wayBackOf } from '../../../lib/agreed-grid/mod
 import type { AgreedCell, AgreedSheet } from '../../../lib/agreed-grid/schema'
 import { SEED_SHEET } from '../../../lib/agreed-grid/fixtures'
 import type { ApiClient } from '../../../lib/api/client'
+import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { designScreen, ORDERS } from './agree/demo/fixtures'
-import { allEqual, countsOf, fromOf, mayTake, partsOf, putBack, rowsOf, setPrice, shownRows, showOf, wasOf } from './agree/model'
+import { allEqual, countsOf, fromOf, mayTake, noOf, partsOf, putAllBack, putBack, rowsOf, setPrice, shownRows, showOf, wasOf } from './agree/model'
 
 /** Finance › Prices: do we agree, our price and its way back, what counts while a new agreed price waits. Everything is made up. */
 const rows = rowsOf({ orders: ORDERS })
@@ -51,8 +54,26 @@ describe('"Do we agree?"', () => {
     const calls: unknown[] = []
     const answer = { line: { ...rowOf('l5').line, factory: { ...rowOf('l5').line.factory, version: 4 } } }
     const api = { request: async (method: string, path: string, options: { body: unknown }) => (calls.push([method, path, options.body]), answer), post: async (path: string, options: { body: unknown }) => (calls.push(['POST', path, options.body]), answer) } as unknown as ApiClient
-    await putBack(api, await setPrice(api, rowOf('l5'), '550'))
-    expect(calls).toEqual([['PUT', '/pricing/prices/lines/l5', { orderId: 'o2', price: '550', version: 3 }], ['POST', '/pricing/prices/lines/l5/back', { orderId: 'o2', version: 4 }]])
+    await putBack(api, await setPrice(api, rowOf('l5'), '550'), 'free before')
+    expect(calls).toEqual([['PUT', '/pricing/prices/lines/l5', { orderId: 'o2', price: '550', version: 3 }], ['POST', '/pricing/prices/lines/l5/back', { orderId: 'o2', version: 4, undo: true }]])
+  })
+  it('a line that was free comes back free, with its words; one that is refused never stops the others, and is tried again alone', async () => {
+    const calls: [string, unknown][] = []
+    let refuse = 'b'
+    const api = { request: async (_: string, path: string, { body }: { body: { price: string; freeReason?: string } }) => {
+      const id = path.split('/').at(-1)!
+      if (id === refuse) throw new ApiError('conflict', 409, 'conflict', 'Made-up: not now.')
+      calls.push([id, body.freeReason === undefined ? body.price : [body.price, body.freeReason]])
+      return { line: rowOf('l5').line }
+    } } as unknown as ApiClient
+    const was = (lineId: string, price: string) => ({ was: { orderId: 'o', lineId, back: { kind: 'price' as const, price } }, version: 2 })
+    const left = [was('a', '0'), was('b', '20'), was('c', '30')]
+    await expect(putAllBack(api, left, 'It was free before.')).rejects.toThrow('Made-up: not now.')
+    expect([calls, left.map((set) => set.was.lineId)]).toEqual([[['a', ['0', 'It was free before.']], ['c', '30']], ['b']])
+    refuse = ''
+    await putAllBack(api, left, 'It was free before.')
+    expect([calls.at(-1), left]).toEqual([['b', '20'], []])
+    for (const locale of LOCALES) expect((messagesFor(locale, ['finance-prices'])['finance-prices'] as Record<string, string>)['done.wasFree'], locale).toBeTruthy()
   })
   it('the page: a field and "Take" where it may change, neither past ready nor for a reader; honest when nothing waits', () => {
     const page = drawn('lines')
@@ -89,5 +110,22 @@ describe('a new agreed price', () => {
     const yes = { kind: 'accept', askIds: ['a'], bulk: false } as const
     expect(wayBackOf(yes, sheet(cell({ ask: asked })), sheet(cell({ state: 'AGREED' })))).toEqual({ kind: 'undoAccept', askIds: ['a'] })
     expect(wayBackOf(yes, sheet(cell({ price: null, state: null, ask: asked })), sheet(cell({ state: 'AGREED' })))).toBeNull()
+  })
+})
+
+describe('a price that does not go says why; "try again" only where another try can help', () => {
+  const rule = (message: string) => new ApiError('invalid', 400, 'validation_failed', 'The order cannot be amended like this.', null, [{ path: 'body/lines/0/sizes', message }])
+  it('the order\'s own reason in the reader\'s language; one that is not translated points to the order', () => {
+    expect(noOf(new ApiError('conflict', 409, 'conflict', PRICES_WRITE_WORDS.frozenLine.en), 'it')).toEqual({ words: PRICES_WRITE_WORDS.frozenLine.it })
+    expect(noOf(rule(PRICES_WRITE_WORDS.closedShort.en), 'it')).toEqual({ words: PRICES_WRITE_WORDS.closedShort.it })
+    expect(noOf(rule('Made-up: a rule nobody translated.'), 'en')).toEqual({ words: 'Made-up: a rule nobody translated.' })
+    expect(noOf(rule('Made-up: a rule nobody translated.'), 'it')).toEqual({ key: 'no.order' })
+  })
+  it('changed meanwhile, no right, no connection, and what nobody knows', () => {
+    expect(noOf(new ApiError('conflict', 409, 'conflict', AGREED_WORDS.stale.en), 'it')).toEqual({ key: 'no.moved' })
+    expect(noOf(new ApiError('forbidden', 403, 'forbidden', 'no'), 'en')).toEqual({ sheet: 'refused.forbidden.office' })
+    expect(noOf(new ApiError('unavailable', 0, 'network', 'gone'), 'en')).toEqual({ sheet: 'refused.offline' })
+    expect(noOf(new ApiError('internal', 500, 'internal', 'boom'), 'en')).toEqual({ key: 'no.failed' })
+    for (const locale of LOCALES) for (const key of ['no.moved', 'no.failed', 'no.order']) expect((messagesFor(locale, ['finance-prices'])['finance-prices'] as Record<string, string>)[key], `${locale} ${key}`).toBeTruthy()
   })
 })

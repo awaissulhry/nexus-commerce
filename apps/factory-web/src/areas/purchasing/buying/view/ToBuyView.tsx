@@ -17,6 +17,7 @@ import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { LateLines, type LateModel } from './LateLines'
 import { pageDayOf } from '../../../../lib/i18n/clock'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 import { ActLine } from '../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../lib/undo/stays'
 
@@ -77,6 +78,7 @@ export function ToBuyView({ model, onAction }: { readonly model: ToBuyModel; rea
     <div className="fw-bn">
       {model.notice ? (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
           onSaid={staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
@@ -158,7 +160,7 @@ function NotCountedNote({ notCounted, prefix }: { readonly notCounted: NotCounte
   const t = useBuyingWords()
   const locale = useLocale()
   if (notCounted.things.length === 0) return null
-  const amount = (row: NotCounted['stopped'][number]) => `${quantity(row.quantity, locale)} ${t(`uom.${row.uom}`)}`
+  const amount = (row: NotCounted['stopped'][number]) => `${counted(quantity(row.quantity, locale), t(`uom.${row.uom}`))}`
   return (
     <div className="fw-bn-note">
       {notCounted.stopped.length > 0 ? <p>{t('notCounted.stopped', { things: notCounted.stopped.map((row) => `${row.name} ${amount(row)}`).join(', ') })}</p> : null}
@@ -291,7 +293,7 @@ function WordsRow({ model, row, onAction }: { readonly model: ToBuyModel; readon
         <span className="fw-bn-hint">{`${t('quoted', { words: row.reason })}, ${formatDateTime(row.requestedAt, { locale })}`}</span>
       </td>
       <td className="fw-bn-num" data-label={t('col.buy')}>
-        <b>{quantity(row.quantity, locale)}</b> {t(`uom.${row.uom}`)}
+        <b>{quantity(row.quantity, locale)}</b> {wordFor(quantity(row.quantity, locale), t(`uom.${row.uom}`))}
       </td>
       <td data-label={t('col.needed')}>{formatDate(dayAt(row.needDate), { locale })}</td>
       <td className="fw-bn-end">
@@ -456,7 +458,7 @@ function Why({ row, also, prefix }: { readonly row: BuyRequest; readonly also: B
       {waits ? <span className="fw-bn-hint">{t('behind.waits', { quantity: quantity(waits, locale), uom: unit })}</span> : null}
       {row.replacement ? <span className="fw-bn-warn">{row.replacement.supplier ? t('replacement', { supplier: row.replacement.supplier }) : t('replacementHidden')}</span> : null}
       {since ? <span className="fw-bn-warn">{since.orders.length > 0 ? t('orderedSince', { orders: since.orders.map((order) => order.number).join(', ') }) : t('orderedSinceHidden')}</span> : null}
-      {also ? <span className="fw-bn-warn">{t('alsoCounted', { quantity: quantity(also.quantity, locale), uom: t(`uom.${also.uom}`) })}</span> : null}
+      {also ? <span className="fw-bn-warn">{t('alsoCounted', { quantity: quantity(also.quantity, locale), uom: wordFor(quantity(also.quantity, locale), t(`uom.${also.uom}`)) })}</span> : null}
       {row.hold && row.hold.code !== 'NO_SUPPLIER' ? <span className="fw-bn-warn">{t(`hold.${row.hold.code}`)}</span> : null}
     </>
   )

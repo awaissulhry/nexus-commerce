@@ -16,8 +16,7 @@ import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
-import { tellsOfMoney } from '@nexus/factory-domain/sales/order-log/questions'
-import { readsPriceWords } from '../../modules/sales/orders/money-waits'
+import { whoAnswersMoney, wordsHeldFrom } from './money'
 import { isMeasurementSheet } from '@nexus/factory-domain/files/measurements' // owb-b8
 import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions' // owb-b8
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
@@ -33,6 +32,7 @@ import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
 import { openTaskInCommand, closeTasksInCommand } from '../portal/tasks/store'
 import { partnerMailWords, partnerRefsOf } from '../portal/tasks/partner-label' // gh-s1-walk2-order (E16)
+import { assertReadPrices } from '../portal/tasks/price-sight'
 import { assertTellsCustomer } from '../threads/designer-wall' // the designer's wall
 import { readsCustomerWords, wallScopeOf, type WallScope } from '../threads/records'
 import { seesDesignAnswer } from '@nexus/factory-domain/threads/designer/contact'
@@ -249,13 +249,15 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
   const pending = reads.pending
   const overrides = viewer !== null && can(viewer.actor, PRODUCTION_BRAND_OVERRIDE, { companyId: row.companyId, partyId: row.partyId }) && pending === null
   const reversedReason = row.reversedAt ? row.reverseReason : null
+  /** They could answer it in the customer's name but for its money: then the page says who does. */
+  const answersIt = overrides && (decideForRefusal({ kind, status, askedById: row.createdById }, viewer!.actorId) === null || reverseRefusal({ kind, status, reversedAt: row.reversedAt }) === null)
   // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF a decided-for answer was recorded from — its name (the office's read only).
   // B-CP-014 (the money wall): a priced one opens only for someone who sees prices; anyone else reads it LOCKED, without its name.
   const evidenceFile = reads.evidence
   const evidenceLocked = evidenceFile !== null && !mayOpenPriced(evidenceFile, viewer !== null && seesPrices(viewer.actor))
   const evidence = evidenceFile ? { fileId: evidenceFile.id, name: evidenceLocked ? '' : evidenceFile.originalName, locked: evidenceLocked } : null
   // The words of a question that can hold an amount, whoever wrote them, are for who reads such words of the order; that it was asked and what became of it is not held.
-  const held = tellsOfMoney(kind) && !(viewer !== null && readsPriceWords(viewer.actor, { companyId: row.companyId, partyId: row.partyId }))
+  const held = wordsHeldFrom(viewer?.actor ?? null, row)
   /** Our own words, by who typed them: they read them back. */
   const ours = (words: string | null, byId: string | null): string | null => (held && (byId === null || byId !== viewer?.actorId) ? null : words)
   return {
@@ -286,6 +288,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
     decidedForParty: row.decidedForPartyReason !== null ? { byName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : null, reason: ours(row.decidedForPartyReason, row.decidedForPartyById), evidence } : null,
     reversed: row.reversedAt && reversedReason !== null ? { at: toUtcIso(row.reversedAt), byName: row.reversedById ? (names.get(row.reversedById) ?? null) : null, reason: ours(reversedReason, row.reversedById) } : null,
     override: pending,
+    moneyHeld: held ? { answers: answersIt ? (await whoAnswersMoney(client, viewer!.actor.tenantId!, row, new Date())).map((person) => person.name) : null } : null,
     askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
     createdAt: toUtcIso(row.createdAt),
     pictureBefore: reads.pictureBefore,
@@ -295,8 +298,8 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
     may: {
       withdraw: status === 'OPEN',
       takeFilesBack: status !== 'OPEN' && reads.files.some((file) => file.visibility.includes('PARTNER')),
-      decideForParty: overrides && decideForRefusal({ kind, status, askedById: row.createdById }, viewer!.actorId) === null,
-      reverse: overrides && reverseRefusal({ kind, status, reversedAt: row.reversedAt }) === null,
+      decideForParty: overrides && !held && decideForRefusal({ kind, status, askedById: row.createdById }, viewer!.actorId) === null,
+      reverse: overrides && !held && reverseRefusal({ kind, status, reversedAt: row.reversedAt }) === null,
       undoReverse: overrides && reads.undoable,
     },
     version: row.version,
@@ -437,6 +440,8 @@ export interface AskToWrite {
   readonly sender: { readonly userId: string; readonly name: string; readonly email: string } | null
   readonly mailFacts: Parameters<typeof requestMail>[1]
   readonly copies: readonly PreparedGeneratedFile[]
+  /** A file of it shows prices (its kind may too: KIND_RULES). */
+  readonly pricedFiles?: boolean | undefined
   readonly sentOutside: Awaited<ReturnType<typeof checkRecipientRule>>
   /**
    * A quiet ask (factory-domain approvals-out/quiet): the request and its task now, its link, its mail and its notice in ten minutes
@@ -462,6 +467,8 @@ export async function makeLinkInCommand(tools: Pick<CommandTools, 'tx' | 'now' |
 export async function writeAskInCommand(tools: CommandTools, ask: AskToWrite): Promise<string | null> {
   const { tx, now: at } = tools
   const { requestId, linkId, record, partyId, to, dueAt, locale, sender } = ask
+  // The page behind the link shows sums: the mail goes only to who sees prices.
+  if (ask.send && to && (KIND_RULES[ask.kind].price || ask.pricedFiles)) await assertReadPrices(tx, { companyId: record.companyId, partyId }, [to])
   await tx.approvalRequest.create({
     data: { id: requestId, companyId: record.companyId, recordType: ask.recordType, recordId: ask.recordId, partyId, contactId: ask.contactId, kind: ask.kind, question: ask.question, dueAt, createdAt: at, updatedAt: at, createdById: ask.actorId },
     select: { id: true },
@@ -625,7 +632,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       // B-TH-004 (WALL-G05, the brand wall): the address the request goes to follows the one recipient rule on the party's record.
       const sentOutside = to ? await checkRecipientRule(tx, { recordParty: partyId, to: [to], sendOutside: body.sendOutside, pathOf: () => (body.contactId ? 'body/contactId' : 'body/email') }) : []
       // owr-s3-asks: the request, its link, its task, its mail: writeAskInCommand (an accepted customer change asks with the same).
-      const outboundId = await writeAskInCommand(tools, { requestId, linkId, tokenHash: linkTokenHash(token.value), kind: body.kind, recordType: body.recordType, recordId: body.recordId, record, partyId, contactId: body.contactId ?? null, to, send: body.send, question: body.question.trim(), dueAt: dueAt!, locale, actorId: context.actorId, sender, mailFacts, copies, sentOutside })
+      const outboundId = await writeAskInCommand(tools, { requestId, linkId, tokenHash: linkTokenHash(token.value), kind: body.kind, recordType: body.recordType, recordId: body.recordId, record, partyId, contactId: body.contactId ?? null, to, send: body.send, question: body.question.trim(), dueAt: dueAt!, locale, actorId: context.actorId, sender, mailFacts, copies, pricedFiles: facts.files.some((file) => file.priced === true), sentOutside })
       // The designer's wall: a design a designer handed over goes out with the office's ask; the chat says that it went, and by whom.
       if (DESIGN_KINDS.includes(body.kind) && (place.type === 'SalesOrder' || place.type === ORDER_REQUEST_RECORD)) {
         const at = { type: place.type as OrderType, id: place.id }

@@ -113,6 +113,7 @@ function Page({ model, actions }: { model: SourcingPageModel; actions?: Sourcing
 
       {notice && (
         <ActLine
+          said={notice}
           tone={notice.tone}
           title={t(notice.key, notice.params)}
           onSaid={notice.orderId ? undefined : actions?.onDismissNotice}

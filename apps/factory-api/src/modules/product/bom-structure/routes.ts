@@ -44,6 +44,6 @@ export default defineRoutes('product.bom-structure', manifest, async (app) => {
   app.get('/product/styles/:styleId/used-in', { schema: usedInContract }, async (request) => {
     const { id, code, name, status } = await readStyleFor(request, request.params.styleId)
     const actor = actorOf(contextOf(request))
-    return { usedIn: await request.withClient((client) => usedInOf(client, { id, code, name, status }, (companyId) => can(actor, PRODUCT_BOM_VIEW, { companyId }))) }
+    return { usedIn: await request.withClient((client) => usedInOf(client, { id, code, name, status }, (companyId, partyId) => can(actor, PRODUCT_BOM_VIEW, { companyId, partyId }))) }
   })
 })

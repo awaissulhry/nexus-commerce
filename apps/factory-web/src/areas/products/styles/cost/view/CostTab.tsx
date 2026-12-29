@@ -14,6 +14,7 @@ import type { StyleRecordActions, StyleRecordViewModel } from '../../record/reco
 import { costTabOpen } from '../now/model'
 import { CostPage } from '../page/CostPage'
 import { sized } from '../../../../../lib/size'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * owb-pd5b step 5.3 (design plan § 5zh): the product tab "Cost". With the cost grain, in the office, the tab in the design's order
@@ -197,8 +198,8 @@ function SheetCard({ cell, money }: { cell: CostCell; money: Money }) {
                     <b>{line.code}</b>
                     <span className="nds-summary-sub">{line.placement ?? ''}</span>
                   </span>,
-                  line.qty === null ? t('bom.missing') : `${decimalText(line.qty, locale)} ${t(`uom.${line.uom}`)} + ${decimalText(line.wastagePct, locale)} %`,
-                  line.baseQuantity === null ? '—' : `${decimalText(line.baseQuantity, locale)} ${t(`uom.${line.baseUom}`)}`,
+                  line.qty === null ? t('bom.missing') : `${counted(decimalText(line.qty, locale), t(`uom.${line.uom}`))} + ${decimalText(line.wastagePct, locale)} %`,
+                  line.baseQuantity === null ? '—' : `${counted(decimalText(line.baseQuantity, locale), t(`uom.${line.baseUom}`))}`,
                   money(line.unitCost) ?? '·',
                   <span key="a" className="fw-st-inline fw-st-nowrap">
                     {money(line.amount) ?? '·'}

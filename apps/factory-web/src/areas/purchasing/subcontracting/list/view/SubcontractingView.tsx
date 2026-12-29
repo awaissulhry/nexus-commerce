@@ -29,6 +29,7 @@ import { rightRef } from '../../../../../lib/i18n/rights'
 import { SUBCONTRACT_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { listFilter } from '../../../../../list-frame/filters/model'
 import { ActLine } from '../../../../../lib/undo/ActLine'
+import { KeyText } from '../../../../../lib/keys/keys'
 
 export type { SubcontractingActions, SubcontractingModel } from '../list-model'
 
@@ -122,6 +123,7 @@ function Page({ model, actions }: { model: SubcontractingModel; actions?: Subcon
 
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={say(t, model.notice.words)}
           onSaid={actions?.onDismissNotice}
@@ -172,7 +174,7 @@ function Page({ model, actions }: { model: SubcontractingModel; actions?: Subcon
           <ul className="fw-by-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

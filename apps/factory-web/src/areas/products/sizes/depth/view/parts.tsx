@@ -2,10 +2,11 @@
 
 import type { ReactNode } from 'react'
 import { Banner } from '@nexus/ui/components'
-import { Button, Kbd } from '@nexus/ui/primitives'
+import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import type { DepthProblem } from '../model'
+import { Kbd } from '../../../../../lib/keys/keys'
 import '../depth.css'
 
 /**

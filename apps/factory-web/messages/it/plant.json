@@ -725,6 +725,7 @@
   },
   "held": {
     "busy": "Attendi: l’ultima modifica è ancora in salvataggio.",
+    "reading": "Lettura della richiesta…",
     "noTriage": "Il tuo ruolo non può smistare le richieste di intervento.",
     "noReport": "Il tuo ruolo non può segnalare un problema a una macchina.",
     "noSignSafe": "Solo un tecnico firma sicura una macchina.",

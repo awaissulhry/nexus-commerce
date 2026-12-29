@@ -203,6 +203,7 @@
   },
   "find": {
     "label": "Trovate un prodotto: nome, codice o colore",
+    "short": "Nome, codice o colore",
     "none": "Nessun prodotto ha queste parole.",
     "all": "Mostra tutti i prodotti"
   },

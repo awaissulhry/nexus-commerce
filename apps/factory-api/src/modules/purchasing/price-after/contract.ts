@@ -15,7 +15,7 @@ const first = z.array(output({ name: z.string(), kind: z.string(), colour: z.str
 const order = output({ id: id(), number: z.string(), status: z.enum(PURCHASE_ORDER_STATUSES), version: z.number().int() })
 
 export const priceAfterListContract = defineContract({
-  querystring: input({ companyId: id().optional(), supplierId: id().optional() }),
+  querystring: input({ companyId: id().optional(), supplierId: id().optional(), /** What came up to this day (the last one of a month that is to be closed). */ until: businessDate().optional() }),
   response: {
     200: output({
       waiting: z.array(

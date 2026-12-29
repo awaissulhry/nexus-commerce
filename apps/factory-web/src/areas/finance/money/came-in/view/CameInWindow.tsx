@@ -135,31 +135,32 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
               />
             </Field>
           )}
+          {/* Under the field it belongs to, on a phone too; where the two fields stand side by side it goes under both. */}
+          {!draft.customer && (
+            <ul className="fw-mci-found" aria-label={t('in.found')}>
+              {model.customers.problem ? (
+                <li className="fw-fin-hint">{f(model.customers.problem)}</li>
+              ) : model.customers.found === null ? (
+                <li className="fw-fin-hint" role="status">
+                  <Spinner size={12} /> {t('in.searching')}
+                </li>
+              ) : model.customers.found.length === 0 ? (
+                <li className="fw-fin-hint">{t('in.nobody')}</li>
+              ) : (
+                model.customers.found.map((row) => (
+                  <li key={row.order ? `order:${row.order.id}` : row.id}>
+                    <Button variant="quiet" className="fw-mci-pick" onClick={() => actions?.onPick?.({ id: row.id, name: row.name, companyId: row.companyId }, row.order?.id)}>
+                      <b className="fw-mci-name">{row.name}</b> <span className="fw-fin-hint">{row.order ? orderWords(row.order) : row.sub}</span>
+                    </Button>
+                  </li>
+                ))
+              )}
+            </ul>
+          )}
           <Field label={t('in.amount')} error={draft.amount && amount === null ? t('in.need.amount') : undefined}>
             <Input inputMode="decimal" value={draft.amount} onChange={(event) => actions?.onChange?.({ amount: event.target.value })} autoComplete="off" />
           </Field>
         </div>
-        {!draft.customer && (
-          <ul className="fw-mci-found" aria-label={t('in.found')}>
-            {model.customers.problem ? (
-              <li className="fw-fin-hint">{f(model.customers.problem)}</li>
-            ) : model.customers.found === null ? (
-              <li className="fw-fin-hint" role="status">
-                <Spinner size={12} /> {t('in.searching')}
-              </li>
-            ) : model.customers.found.length === 0 ? (
-              <li className="fw-fin-hint">{t('in.nobody')}</li>
-            ) : (
-              model.customers.found.map((row) => (
-                <li key={row.order ? `order:${row.order.id}` : row.id}>
-                  <Button variant="quiet" className="fw-mci-pick" onClick={() => actions?.onPick?.({ id: row.id, name: row.name, companyId: row.companyId }, row.order?.id)}>
-                    <b className="fw-mci-name">{row.name}</b> <span className="fw-fin-hint">{row.order ? orderWords(row.order) : row.sub}</span>
-                  </Button>
-                </li>
-              ))
-            )}
-          </ul>
-        )}
         <div className="fw-fin-two">
           <Field label={t('in.day')}>
             <DateField value={draft.day} onChange={(day) => actions?.onChange?.({ day })} max={model.today} locale={INTL_LOCALE[locale]} ariaLabel={t('in.day')} />

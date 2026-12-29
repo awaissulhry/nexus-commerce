@@ -34,7 +34,7 @@
 }
 
 .fw-pacc-section {
-  scroll-margin-top: var(--nds-space-48);
+  scroll-margin-top: var(--nds-space-8);
 }
 
 /* An address opened from a notification: its section is the target. */

@@ -35,8 +35,16 @@
 }
 
 .fw-mci-found {
+  grid-column: 1 / -1;
   max-height: 14rem;
   overflow: auto;
+}
+
+/* The customer and the amount stand side by side: the list goes under both. */
+@media (min-width: 460px) {
+  .fw-mci-found {
+    order: 1;
+  }
 }
 
 .fw-mci-pick {

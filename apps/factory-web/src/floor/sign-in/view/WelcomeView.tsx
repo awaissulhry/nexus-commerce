@@ -47,7 +47,7 @@ export function WelcomeView({ model, onAction, onFrame }: { model: WelcomeViewMo
     actions = [{ label: t('signIn.welcome.seen'), icon: <Check />, onPress: () => send('seen') }]
     body = (
       <div className="fw-floor-stack">
-        <h1 className="fw-floor-section-title">{card.line ? t('signIn.welcome.handoverLine', { line: card.line }) : t('signIn.welcome.handover')}</h1>
+        <h2 className="fw-floor-section-title">{card.line ? t('signIn.welcome.handoverLine', { line: card.line }) : t('signIn.welcome.handover')}</h2>
         {card.notes.map((note) => (
           <div key={note.id} className="fw-floor-card-words">
             <FloorCard

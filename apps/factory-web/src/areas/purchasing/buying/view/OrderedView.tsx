@@ -13,6 +13,7 @@ import type { PriceOf, PriceWaits } from '../price-after/model'
 import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { Reading } from './ToBuyView'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import { ActLine } from '../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../lib/undo/stays'
 
@@ -31,7 +32,8 @@ export interface OrderedModel {
   /** "Came lately" is unfolded. */
   readonly showCame: boolean
   /** Goods that are here and wait for their price; empty for who may not write one. */
-  readonly price: { readonly waiting: readonly PriceWaits[]; readonly more: boolean }
+  /** `until`: only what came up to this day is shown (a month that is to be closed). */
+  readonly price: { readonly until: string | null; readonly waiting: readonly PriceWaits[]; readonly more: boolean }
   /** Orders this person pressed a moment ago: they go when the Undo is over. */
   readonly going: readonly string[]
   readonly notice: { readonly tone: 'success' | 'danger' | 'warning'; readonly key: string; readonly params?: Record<string, string | number> } | null
@@ -71,6 +73,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
     <div className="fw-bn">
       {model.notice ? (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
           onSaid={staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
@@ -104,7 +107,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
         />
         {list === null ? (
           <Reading failed={model.failed} onRetry={() => onAction({ type: 'retry' })} />
-        ) : list.orders.length === 0 && list.came.length === 0 && priced.length === 0 && model.q === '' ? (
+        ) : list.orders.length === 0 && list.came.length === 0 && priced.length === 0 && model.price.until === null && model.q === '' ? (
           <EmptyState
             icon={<Truck size={24} aria-hidden />}
             title={t('ordered.nothing')}
@@ -130,7 +133,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
               </div>
               <Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('find')} placeholder={t('find')} value={model.q} onChange={(event) => onAction({ type: 'find', q: event.target.value })} />
             </div>
-            {rows.length === 0 && !lately && priced.length === 0 ? (
+            {rows.length === 0 && !lately && priced.length === 0 && model.price.until === null ? (
               <EmptyState title={t('noMatch')} />
             ) : (
               <div className="fw-bn-list">
@@ -145,12 +148,12 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
                       <th scope="col" aria-label={t('col.acts')} />
                     </tr>
                   </thead>
-                  {priced.length > 0 ? <PriceWaiting rows={priced} more={model.price.more} prefix={model.prefix} onAction={onAction} /> : null}
+                  {priced.length > 0 || model.price.until ? <PriceWaiting rows={priced} until={model.price.until} more={model.price.more} prefix={model.prefix} onAction={onAction} /> : null}
                   <tbody>
                     {rows.map((row) => (
                       <OrderedLine key={row.id} model={model} row={row} today={list.today} onAction={onAction} />
                     ))}
-                    {rows.length === 0 && (priced.length === 0 || model.q === '') ? (
+                    {rows.length === 0 && (priced.length === 0 && model.price.until === null || model.q === '') ? (
                       <tr>
                         <td colSpan={4}>{t(model.q === '' ? 'ordered.nothing' : 'noMatch')}</td>
                       </tr>
@@ -171,20 +174,25 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
 /** One order in words: "Zip black, 200 pcs", or "3 things: …". */
 function thingsSaid(row: Pick<OrderedRow, 'things' | 'first'> | Pick<PriceWaits, 'things' | 'first'>, t: ReturnType<typeof useBuyingWords>, locale: 'en' | 'it'): string {
   const first = row.first[0]
-  if (row.things === 1 && first) return `${[first.name, first.colour].filter(Boolean).join(', ')}, ${quantity(first.quantity, locale)} ${t(`uom.${first.uom}`)}`
+  if (row.things === 1 && first) return `${[first.name, first.colour].filter(Boolean).join(', ')}, ${counted(quantity(first.quantity, locale), t(`uom.${first.uom}`))}`
   return [t('things', { count: row.things }), row.first.map((thing) => thing.name).join(', ')].filter(Boolean).join(': ')
 }
 
 /** Goods that are here and whose price nobody wrote yet: the buyer's own move, so they stand first. */
-function PriceWaiting({ rows, more, prefix, onAction }: { readonly rows: readonly PriceWaits[]; readonly more: boolean; readonly prefix: string; readonly onAction: (action: OrderedAction) => void }) {
+function PriceWaiting({ rows, until, more, prefix, onAction }: { readonly rows: readonly PriceWaits[]; readonly until: string | null; readonly more: boolean; readonly prefix: string; readonly onAction: (action: OrderedAction) => void }) {
   const t = useBuyingWords()
   const locale = useLocale()
   return (
     <tbody>
       <tr className="fw-bn-group">
         <th scope="rowgroup" colSpan={4}>
-          {t('price.group')} · {rows.length} <InfoTip tip={t('price.groupTip')} />
+          {until ? t('price.groupUntil', { day: formatDate(dayAt(until), { locale }) }) : t('price.group')} · {rows.length} <InfoTip tip={t('price.groupTip')} />
           {more ? <span className="fw-bn-hint">{t('price.moreRows')}</span> : null}
+          {until ? (
+            <Link className="fw-bn-hint" href={`${prefix}/purchasing/orders`}>
+              {t('price.showAll')}
+            </Link>
+          ) : null}
         </th>
       </tr>
       {rows.map((row) => (

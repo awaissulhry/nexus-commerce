@@ -3,11 +3,12 @@
 import { useId } from 'react'
 import { Copy, Send } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input, Kbd, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { LINK_DAYS, linkHeld, type MtmCan } from '../model'
 import { MtmMessages, NoticeLine, useSubmitKey, useWords } from '../parts'
 import type { LinkDialogActions, LinkDialogModel } from '../view-model'
+import { Kbd } from '../../../../lib/keys/keys'
 
 /**
  * Send a measurement link (design pop:mtm.link, the band's ⋯ and the Measurements tab; B-W2b-171's link): the rider (picked

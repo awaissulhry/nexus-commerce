@@ -33,6 +33,7 @@ import {
 } from '../model'
 import { ActLine } from '../../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../../lib/undo/stays'
+import { counted } from '@nexus/factory-domain/product/units/words'
 import '../depth.css'
 
 /** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
@@ -111,6 +112,7 @@ function Balance({ model, actions }: { model: BalanceModel; actions?: BalanceAct
       </div>
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={sayWords(model.notice.words)}
           onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
@@ -144,7 +146,7 @@ function Balance({ model, actions }: { model: BalanceModel; actions?: BalanceAct
 function useAmount() {
   const t = useT(DEPTH)
   const locale = useLocale()
-  return (text: string, uom: string) => `${quantity(text, locale, 4)} ${t(`uom.${uom}`)}`
+  return (text: string, uom: string) => `${counted(quantity(text, locale, 4), t(`uom.${uom}`))}`
 }
 
 /** "+0,1" / "−0,1" for an adjustment's change. */

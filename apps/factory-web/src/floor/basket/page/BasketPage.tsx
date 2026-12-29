@@ -17,7 +17,7 @@ import { TASK_ROUTES } from '../../tasks/routes'
 import { timingOrKeep } from '../../tasks/scans/api'
 import { queuedView } from '../../tasks/shared/queued'
 import type { TaskProblem } from '../../tasks/shared/task-api'
-import { fetchBasket, moveBaskets, passAndRelease, reportDone, tickNoPhoto, tickQuality, ticksOf, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
+import { fetchBasket, moveBaskets, passAndRelease, pickDepartment, reportDone, tickNoPhoto, tickQuality, ticksOf, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
 // owr-a-ns5 (no-stops S5): "No photo possible" — the reason, then the person's own PIN (../no-photo.ts).
 import { noPhotoNext, noPhotoOpened, noPhotoOverride, noPhotoPinProblem, noPhotoStepsOf, noPhotoWarnings, type NoPhotoHeld } from '../no-photo'
 import { floorStepUp } from '../../tasks/shared/step-up'
@@ -43,6 +43,7 @@ import { qcFirstWords, qcNeedsOf, type QcAction } from '../dock/QcCard'
 import { WithoutFibresFloor } from '../../without-fibres/WithoutFibresFloor'
 import { LabelsOwedFloor } from '../../labels-owed/LabelsOwedFloor'
 import { BasketPageView, type BasketPageAction } from './view/BasketPageView'
+import { keepBasket, keptBasket, worked } from './kept'
 import { readOrder } from './read-order'
 import { undoStore } from '../undo/store'
 import { doneEntryOf } from '../undo/done'
@@ -54,7 +55,7 @@ import { callIsOpen, useRenew } from './renew'
 import { waitsToGo } from './sent-on'
 import { accessOutcomeOf, lockFootOf } from '../access'
 import { raiseCall, raisePayload } from '../help/api'
-import { raiseOutcome } from '../help/model'
+import { pickOutcome, raiseOutcome } from '../help/model'
 // owr-s5-41: a team leader's take over refused says the floor's words for a leader.
 import { problemWordsOf, refusalWordsOf, stayWordsOf, takeOverProblemOf } from '../refusal'
 // owr-s5-ov-c2a (C35): a refused Done or Start a team leader may override — the tablet's pop-up and its model, the phone's camera.
@@ -128,7 +129,7 @@ import { scrollWay } from '../../../lib/less-motion/scroll-way'
 /** How long the dock's short message stands (P/ui.js toast). */
 const SAID_MS = 2600
 
-type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'refused'; readonly say: (t: Translate) => string } | { readonly state: 'ready'; readonly read: BasketRead; readonly at: number }
+type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'refused'; readonly say: (t: Translate) => string } | { readonly state: 'ready'; readonly read: BasketRead; readonly at: number; /** As read before the network went (./kept.ts). */ readonly kept?: boolean }
 
 /** The step a timing action and a report name: the one it is at. */
 const hereOperationOf = (view: BasketView): string | null => view.route.steps.find((step) => step.state === 'HERE')?.operationId ?? view.place.operationId
@@ -203,10 +204,19 @@ export function BasketPage({ code }: { readonly code: string }) {
 
   // Fix round 21 Dec (FR-5, R3 F3): only the latest read may write (an older answer that lands late is dropped: ./read-order.ts).
   const reads = useRef(readOrder())
+  const latestItems = useRef(queueSnapshot.items)
+  latestItems.current = queueSnapshot.items
   const read = useCallback(
     async (asScan: boolean, quiet = false) => {
       const turn = reads.current.begin(quiet)
-      if (!navigator.onLine) return quiet ? undefined : setLoad({ state: 'offline' })
+      const person = me?.worker.id ?? null
+      const noNetwork = () => {
+        const was = keptBasket(person, code, latestItems.current)
+        if (!was) return setLoad({ state: 'offline' })
+        setSteps(was.read.quality?.steps ?? [])
+        setLoad({ state: 'ready', read: was.read, at: was.at, kept: true })
+      }
+      if (!navigator.onLine) return quiet ? undefined : noNetwork()
       const answer = await fetchBasket(api, code, asScan)
       if (quiet && !answer.ok && (answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable' || answer.problem.kind === 'rateLimited')) return
       if (!turn.latest()) return
@@ -217,6 +227,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         const refusal = answer.value.refusal
         if (refusal) return setLoad({ state: 'refused', say: (t) => refusalWordsOf(refusal.code, t) })
         setSteps(answer.value.quality?.steps ?? [])
+        if (person) keepBasket(person, code, answer.value, Date.now())
         // owr-s5-15: the read says whether the ask waits (`access.asked`) from here on.
         setAccessAsked(false)
         return setLoad({ state: 'ready', read: answer.value, at: Date.now() })
@@ -225,9 +236,10 @@ export function BasketPage({ code }: { readonly code: string }) {
       const problem = answer.problem
       if (problem.kind === 'notFound') return setLoad({ state: 'refused', say: (t) => t('page.notFound') })
       if (problem.kind === 'refused') return setLoad({ state: 'refused', say: (t) => problemWordsOf(problem, t) })
-      setLoad({ state: answer.problem.kind === 'offline' ? 'offline' : 'unavailable' })
+      if (answer.problem.kind === 'offline') return noNetwork()
+      setLoad({ state: 'unavailable' })
     },
-    [api, code, sessionEnded],
+    [api, code, me?.worker.id, sessionEnded],
   )
 
   // The code a scan handed over (Home's router) says "the basket is in front of me": read once, as a scan.
@@ -239,10 +251,18 @@ export function BasketPage({ code }: { readonly code: string }) {
     void read(asScan)
   }, [store, code, read])
 
-  // Back online: read what could not be read.
+  // Back online: read what could not be read, and what stands here as it was before; what waits on the phone goes first, or the office would answer without it.
+  const stale = load.state === 'offline' || (load.state === 'ready' && load.kept === true)
   useEffect(() => {
-    if (online && load.state === 'offline') void read(scanned)
-  }, [online, load.state, read, scanned])
+    if (!online || !stale) return
+    let here = true
+    void followed(queue, () => true)
+      .catch(() => false)
+      .then(() => (here ? read(scanned, load.state === 'ready') : undefined))
+    return () => {
+      here = false
+    }
+  }, [online, stale, read, scanned, queue])
 
   // owb-fl6: an Undo went through (the bar at the foot): read again.
   const undoneSeen = useRef(undone)
@@ -330,7 +350,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   const labelReason = view ? (labelSaid ?? labelReasons.get(labelKey) ?? null) : null
   const tiles = view ? withoutItsLabel(steps, view.check, labelReason) : steps
   const quality = view ? qualityOf(view.quality, tiles) : null
-  const dock = view && (waits || sentOn === view.basket.id) ? ({ kind: 'kept', name: basketNameOf(view.basket.code) } as const) : view ? dockOf({ view, scanned, leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality, labelReason }) : ({ kind: 'none' } as const)
+  const dock = view && (waits || sentOn === view.basket.id) ? ({ kind: 'kept', name: basketNameOf(view.basket.code) } as const) : view ? dockOf({ view, scanned, leader, all: head.allDepartments && leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality, labelReason }) : ({ kind: 'none' } as const)
   const nextDept = view ? deptOf(view.next.department, locale) : null
   const hereDept = view && view.here.departmentId ? (departments.find((dept) => dept.id === view.here.departmentId) ?? null) : null
   const back = dock.kind === 'working' ? dock.back : null
@@ -383,7 +403,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       const sent = await timingOrKeep(api, queue, online, route, body, note, clientScanId)
       if (sent.kept) {
         feedback('success')
-        setLoad((now) => (now.state === 'ready' && now.read.work ? { ...now, read: { ...now.read, work: { ...now.read.work, state: route === 'pause' ? 'PAUSED' : 'WORKING', mine: true } } } : now))
+        setLoad((now) => (now.state === 'ready' && now.read.work ? { ...now, read: worked(now.read, route === 'pause' ? 'PAUSED' : 'WORKING') } : now))
         then?.()
         return null
       }
@@ -649,6 +669,23 @@ export function BasketPage({ code }: { readonly code: string }) {
     await read(scanned)
   }
 
+  /** All departments: the person goes to the basket's own department (help calls and the record of the work name it), and All stays picked. */
+  const workThere = () =>
+    act(async () => {
+      const there = view ? (stepBarOf(view, locale).now?.dept?.id ?? null) : null
+      if (!there) return { kind: 'unavailable' }
+      if (!online) return { kind: 'offline' }
+      const answer = await pickDepartment(api, there)
+      if (!answer.ok) return answer.problem
+      phoneHead.noteDepartment(me.worker.id, answer.value.department, true)
+      // Several stations, and the team's line cannot tell: the window asks which one.
+      if (pickOutcome(answer.value).kind === 'choose') phoneHead.openPick()
+      else {
+        phoneHead.noteAll(me.worker.id, true)
+        feedback('success')
+      }
+      return null
+    })
   const move = (kind: 'TAKEN_HERE' | 'BACK', toOperationId: string, faultNote?: string, toDept?: Department) =>
     act(async () => {
       if (!view) return { kind: 'unavailable' }
@@ -851,6 +888,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         return setGotIt(markGotIt(pendingNote.id))
       case 'takeHere':
         return dock.kind === 'takeHere' ? void move('TAKEN_HERE', dock.operationId) : undefined
+      case 'workThere':
+        return void workThere()
       case 'changeStep':
         return setStepsOpen(true)
       case 'askLeader':

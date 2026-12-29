@@ -42,6 +42,8 @@ const mailSchema = z.object({
   snoozedUntil: z.string().nullable(),
   followUpUntil: z.string().nullable(),
   inquiry: z.object({ id: z.string(), number: z.string() }).nullable(),
+  closed: z.boolean().default(false),
+  may: z.object({ passOn: z.boolean() }).default({ passOn: true }),
   version: z.number().int(),
 })
 const oneMail = z.object({ mail: mailSchema })

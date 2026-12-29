@@ -1,0 +1,5 @@
+/* A details box with a list of its own (the design system's `…-scroll`) cuts what is longer than its room, unless a part inside it rolls. Not every one has
+ * such a part: then the box rolls itself. Where one has, that part gives first and the box has nothing to roll. */
+body > .nds-detailpop.nds-detailpop-scroll {
+  overflow-y: auto;
+}

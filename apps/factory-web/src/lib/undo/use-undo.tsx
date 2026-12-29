@@ -30,6 +30,8 @@ export type UndoEnd = 'undone' | 'said' | 'kept' | 'lost'
 export interface UndoAsk {
   /** What was done, in one short sentence: "SO-0108 is confirmed. The customer hears it in 10 seconds." */
   readonly message: ReactNode
+  /** A button for what comes next ("Print"), beside Undo. */
+  readonly act?: ReactNode
   /** The server's take-back. Send `key` as the Idempotency-Key. Nothing answered = undone; an error is read here. */
   readonly undo: (key: string) => Promise<UndoEnd | void>
   /** How long the button stands (10). */
@@ -91,6 +93,7 @@ export function useUndo(): UndoTools {
       toast(
         <UndoBar
           message={ask.message}
+          act={ask.act}
           words={words}
           ms={(ask.seconds ?? UNDO_SECONDS) * 1000}
           onUndo={onUndo}

@@ -12,6 +12,7 @@ import type { OrderRecordActions, OrderRecordModel } from '../../model'
 import { useSay } from './DailyDialogs'
 import '../../daily.css'
 import { PartState } from './OrderRecordView'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The PO studio's daily sections (B-W2a-69, design purchasing.orders record "Confirmations & changes" › Revisions and Sends ›
@@ -35,7 +36,7 @@ function useChangeText(order: PurchaseOrder, timeZone: string | undefined) {
     if (value === null) return t('value.none')
     if (field === 'quantity') {
       const parts = quantityValue(value)
-      return parts ? `${quantity(parts.amount, locale)} ${tb(`uom.${parts.uom}`)}` : value
+      return parts ? `${counted(quantity(parts.amount, locale), tb(`uom.${parts.uom}`))}` : value
     }
     if (field === 'needDate' || field === 'requestedDate') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDate(dayAt(value), place) : value
     if (field === 'oneDyeBatch') return value === 'yes' ? t('value.yes') : t('value.no')
@@ -269,8 +270,8 @@ export function CloseShortCard({ order, model, actions }: { order: PurchaseOrder
                 cells: [
                   String(line.seq),
                   `${line.item.code} · ${line.item.name}${line.colour ? ` · ${line.colour.name}` : ''}`,
-                  `${quantity(line.baseQuantity, locale)} ${tb(`uom.${line.baseUom}`)}`,
-                  `${quantity(line.receivedBaseQuantity, locale)} ${tb(`uom.${line.baseUom}`)}`,
+                  `${counted(quantity(line.baseQuantity, locale), tb(`uom.${line.baseUom}`))}`,
+                  `${counted(quantity(line.receivedBaseQuantity, locale), tb(`uom.${line.baseUom}`))}`,
                   line.ended ? <Tag key="ended" tone="neutral">{t(`ended.${line.ended.kind}`)}</Tag> : (say(held) ?? t('closeShort.can')),
                   held === null ? (
                     <Button key="act" size="sm" variant="quiet" onClick={() => actions?.daily?.onEndLines?.('CLOSE_SHORT', [line.id])} aria-label={t('closeShort.line', { seq: line.seq })}>

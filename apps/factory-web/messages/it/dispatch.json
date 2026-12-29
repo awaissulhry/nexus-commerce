@@ -314,11 +314,11 @@
       "does": "Apri la scheda"
     },
     "undo": {
-      "key": "⌘Z o Ctrl+Z",
+      "key": "⌘Z",
       "does": "Annulla l'ultimo spostamento"
     },
     "redo": {
-      "key": "⌘⇧Z o Ctrl+Y",
+      "key": "⌘⇧Z",
       "does": "Rifallo"
     }
   },

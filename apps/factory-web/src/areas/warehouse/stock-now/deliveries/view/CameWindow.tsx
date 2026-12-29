@@ -15,6 +15,7 @@ import { KindTile } from '../../view/KindTile'
 import { useStockWords } from '../../words'
 import { cannotGo } from '../photos'
 import { PhotoPick } from './PhotoPick'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 import '../../../../purchasing/buying/buying-now.css'
 import '../../stock-now.css'
 
@@ -139,7 +140,7 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                   </span>
                 </td>
                 <td className="fw-bn-num" data-label={t('came.col.due')}>
-                  {quantity(line.open, locale)} {t(`uom.${line.uom}`)}
+                  {counted(quantity(line.open, locale), t(`uom.${line.uom}`))}
                   {Number(line.cameBefore) > 0 ? <span className="fw-bn-hint">{t('came.before', { quantity: quantity(line.cameBefore, locale) })}</span> : null}
                 </td>
                 <td className="fw-bn-num" data-label={t('came.col.came')}>
@@ -149,7 +150,7 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                         '?'
                       ) : (
                         <>
-                          {t('hides', { count: hidesCame(own) })}, {state.came === null ? '?' : quantity(state.came, locale)} {t(`uom.${line.uom}`)}
+                          {t('hides', { count: hidesCame(own) })}, {state.came === null ? '?' : quantity(state.came, locale)} {wordFor(state.came ?? 0, t(`uom.${line.uom}`))}
                         </>
                       )}
                     </b>
@@ -158,7 +159,7 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
                   )}
                 </td>
                 <td className="fw-bn-end">
-                  {state.missing ? <Tag tone="warning">{t('came.missing', { quantity: quantity(state.missing, locale), uom: t(`uom.${line.uom}`) })}</Tag> : null}
+                  {state.missing ? <Tag tone="warning">{t('came.missing', { quantity: quantity(state.missing, locale), uom: wordFor(quantity(state.missing, locale), t(`uom.${line.uom}`)) })}</Tag> : null}
                   {leather ? null : own.notGood ? (
                     <Button size="sm" onClick={() => actions.onNotGood(own.id, null)}>
                       {t('came.badCount', { quantity: state.bad ? quantity(state.bad, locale) : '?' })}
@@ -180,7 +181,7 @@ function Things({ facts, draft, actions }: { readonly facts: DeliveryFacts; read
               {state.more ? (
                 <tr>
                   <td colSpan={4}>
-                    <Field label={t('came.more', { quantity: quantity(state.more, locale), uom: t(`uom.${line.uom}`) })} hint={t('came.moreHint')}>
+                    <Field label={t('came.more', { quantity: quantity(state.more, locale), uom: wordFor(quantity(state.more, locale), t(`uom.${line.uom}`)) })} hint={t('came.moreHint')}>
                       <Input value={own.moreReason} maxLength={300} placeholder={t('came.moreExample')} onChange={(event) => actions.onLine(own.id, { moreReason: event.target.value })} />
                     </Field>
                   </td>
@@ -320,8 +321,8 @@ function Wrong({ model, facts, draft, actions }: { readonly model: CameWindowMod
   const locale = useLocale()
   const trouble = troubleOf(facts, draft)
   const says = [
-    ...trouble.notGood.map((line) => t('wrong.bad', { quantity: quantity(line.quantity, locale), uom: t(`uom.${line.uom}`), thing: [line.name, line.colour].filter(Boolean).join(', '), place: facts.holdPlace ?? t('wrong.holdPlace') })),
-    ...trouble.missing.map((line) => t('wrong.missing', { quantity: quantity(line.quantity, locale), uom: t(`uom.${line.uom}`), thing: [line.name, line.colour].filter(Boolean).join(', ') })),
+    ...trouble.notGood.map((line) => t('wrong.bad', { quantity: quantity(line.quantity, locale), uom: wordFor(quantity(line.quantity, locale), t(`uom.${line.uom}`)), thing: [line.name, line.colour].filter(Boolean).join(', '), place: facts.holdPlace ?? t('wrong.holdPlace') })),
+    ...trouble.missing.map((line) => t('wrong.missing', { quantity: quantity(line.quantity, locale), uom: wordFor(quantity(line.quantity, locale), t(`uom.${line.uom}`)), thing: [line.name, line.colour].filter(Boolean).join(', ') })),
   ]
   if (says.length === 0) return null
   const reads = supplierReads(facts, draft)

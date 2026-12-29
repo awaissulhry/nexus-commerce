@@ -10,6 +10,7 @@ import { dayAt, quantity } from '../../../../_shared/buying/model'
 import type { PurchaseOrder } from '../../api'
 import { confirmableLines, type ConfirmationDraft, type DetailsDraft, type LineDraft, type OrderRecordActions, type OrderRecordModel } from '../../model'
 import { useSay } from './DailyDialogs'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 const dateLocale = (locale: string) => (locale === 'it' ? 'it-IT' : 'en-GB')
 
@@ -329,13 +330,13 @@ function Review({ order, model, actions }: { order: PurchaseOrder; model: OrderR
                 cells: [
                   String(line.seq),
                   `${line.item.code} ${line.item.name}${line.colour ? ` · ${line.colour}` : ''}`,
-                  `${quantity(line.asked.quantity, locale)} ${t(`uom.${line.asked.uom}`)} · ${formatDate(dayAt(line.asked.needDate), place)}`,
+                  `${counted(quantity(line.asked.quantity, locale), t(`uom.${line.asked.uom}`))} · ${formatDate(dayAt(line.asked.needDate), place)}`,
                   line.proposed
                     ? line.proposed.kind === 'SPLIT'
                       ? line.proposed.deliveries.map((delivery) => `${quantity(delivery.quantity, locale)} · ${delivery.date ? formatDate(dayAt(delivery.date), place) : '—'}`).join(' + ')
                       : line.proposed.kind === 'CANNOT_DELIVER'
                         ? t('po.answer.change.CANNOT_DELIVER')
-                        : `${quantity(line.proposed.quantity, locale)} ${t(`uom.${line.asked.uom}`)} · ${line.proposed.date ? formatDate(dayAt(line.proposed.date), place) : '—'}`
+                        : `${counted(quantity(line.proposed.quantity, locale), t(`uom.${line.asked.uom}`))} · ${line.proposed.date ? formatDate(dayAt(line.proposed.date), place) : '—'}`
                     : t('po.answer.asAsked'),
                   <span key="what" className="fw-by-cell">
                     <span>{line.proposed && line.proposed.changes.length > 0 ? line.proposed.changes.map((change) => t(`po.answer.change.${change}`)).join(' · ') : t('po.answer.asAsked')}</span>
@@ -461,7 +462,7 @@ function SupplierCopy({ order, model, actions }: { order: PurchaseOrder; model: 
               cells: [
                 String(line.seq),
                 `${line.code ?? '—'} ${line.name ?? ''}${line.colour?.name ? ` · ${line.colour.name}` : ''}${line.colour?.supplierCode ? ` (${line.colour.supplierCode})` : ''}`,
-                `${quantity(line.quantity, locale)} ${t(`uom.${line.uom}`)}${line.estimatedHides !== null && line.uom !== 'HIDE' ? ` · ${t('plan.hides', { count: line.estimatedHides })}` : ''}`,
+                `${counted(quantity(line.quantity, locale), t(`uom.${line.uom}`))}${line.estimatedHides !== null && line.uom !== 'HIDE' ? ` · ${t('plan.hides', { count: line.estimatedHides })}` : ''}`,
                 [line.grade ? t('po.spec.grade', { grade: line.grade }) : null, line.thicknessMinMm ? t('po.spec.thickness', { mm: line.thicknessMinMm }) : null, line.oneDyeBatch ? t('po.spec.oneDyeBatch') : null, line.areaTolerancePct ? t('po.spec.tolerance', { pct: line.areaTolerancePct }) : null, line.requiresCrViTest ? t('po.spec.crVi') : null].filter(Boolean).join(' · ') || '—',
                 formatDate(dayAt(line.needDate), place),
               ],

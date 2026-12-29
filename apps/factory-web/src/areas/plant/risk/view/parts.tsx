@@ -16,6 +16,7 @@ import { byRole, ROLE_ORDER, signedCount, STATUS_TONE, VERSION_TONE, versionNo, 
 import type { CellState, Read } from '../view-model'
 // owr-b-6c (plan § 3 D12): the ONE way a record band draws its chips.
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * View parts every SCR-209 view shares (B-W2b-144): the catalogues (`plant-risk`, the list frame's `lists`, `shell` for the
@@ -221,7 +222,7 @@ export function KeysModal({ onClose }: { onClose: () => void }) {
       <ul className="fw-rk-list">
         {listKeys(PAGE_KEYS(t)).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

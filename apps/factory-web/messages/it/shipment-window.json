@@ -146,7 +146,10 @@
   },
   "done": {
     "shipped": "{number} è partita.",
-    "split": "Spostati in una nuova spedizione.",
+    "split_one": "{count} capo è ora su {number}.",
+    "split_other": "{count} capi sono ora su {number}.",
+    "splitBack": "I capi sono di nuovo insieme.",
+    "splitBackBox": "I capi sono di nuovo insieme. Rimettili nella loro scatola.",
     "added_one": "{count} capo aggiunto.",
     "added_other": "{count} capi aggiunti.",
     "merged": "Due spedizioni sono diventate una.",
@@ -156,6 +159,6 @@
     "packed": "Imballata.",
     "unpacked": "Disimballata.",
     "arrived": "È al magazzino.",
-    "delivered": "Salvato."
+    "delivered": "{number} è consegnata."
   }
 }

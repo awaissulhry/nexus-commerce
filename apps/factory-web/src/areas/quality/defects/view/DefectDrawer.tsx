@@ -4,7 +4,7 @@ import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Camera, ImageOff, Upload } from 'lucide-react'
 import { Drawer } from '@nexus/ui/components'
-import { Button, FilterChip, Input, Kbd, Pill, Select, Spinner, TagGlyph, Toggle } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, Pill, Select, Spinner, TagGlyph, Toggle } from '@nexus/ui/primitives'
 import { ColorSwatchPicker, IconPicker } from '../../../../lib/i18n/ds-parts'
 import { DEFECT_CLASSES, QUALITY_STAGES } from '@nexus/factory-domain/quality/defects/rules'
 import { languageName } from '../../../_shared/reasons/model'
@@ -13,6 +13,7 @@ import { GarmentZoneMap } from '../zones/GarmentZoneMap'
 import type { DefectCategory, DefectCode } from '../api'
 import { markKey, otherLanguages, wordsOf, type DefectField, type Mark, type PictureState } from '../model'
 import { DrawerBlock, SaveMark } from './parts'
+import { Kbd } from '../../../../lib/keys/keys'
 
 export interface DefectDrawerActions {
   onClose?: () => void

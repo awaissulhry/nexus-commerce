@@ -130,7 +130,7 @@ a.fw-pty-name:focus-visible {
 /* A section a link scrolls to on its tab (Terms & requirements' rules, Documents & questionnaire's questionnaire): clear of the band. */
 .fw-pty-anchor {
   min-width: 0;
-  scroll-margin-top: calc(var(--fw-rcf-top, 64px) + var(--nds-space-8));
+  scroll-margin-top: var(--nds-space-8);
 }
 
 /* The band's and a tab's links (Projects (n), Open this customer's sheet): text with an icon. */

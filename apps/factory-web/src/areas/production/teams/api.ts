@@ -150,5 +150,5 @@ export const getOrderSite = (api: ApiClient, orderId: string, signal?: AbortSign
   api.get(`/sales/orders/${seg(orderId)}`, { schema: orderSiteSchema, signal }).then(({ order }) => [...(order.chain?.workOrders ?? []), ...(order.lines ?? [])].map((row) => row.siteId ?? null).find((site) => site !== null) ?? null)
 
 /** The board of ONE site (a team works on one site); the API requires the site (teamsBoardContract): never ask it without one. */
-export const getTeamsBoard = (api: ApiClient, siteId: string | null, signal?: AbortSignal, /** N33: the filter bar's term */ f = '') =>
-  api.get('/production/teams/board', { query: { ...(siteId ? { siteId } : {}), ...(f ? { f } : {}) }, schema: boardSchema, signal })
+export const getTeamsBoard = (api: ApiClient, siteId: string, signal?: AbortSignal, /** N33: the filter bar's term */ f = '') =>
+  api.get('/production/teams/board', { query: { siteId, ...(f ? { f } : {}) }, schema: boardSchema, signal })

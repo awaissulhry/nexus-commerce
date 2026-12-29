@@ -419,6 +419,12 @@ a.fw-book-tk:focus-visible {
   gap: var(--nds-space-12);
   min-width: 0;
 }
+/* A tablet: two and two; four in a row broke a word of a tile in its middle. */
+@media (min-width: 720px) and (max-width: 899px) {
+  .fw-book-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .fw-book-kpi {
   display: flex;
   align-items: flex-start;
@@ -489,6 +495,11 @@ a.fw-book-tk:focus-visible {
 }
 .fw-book-block.is-total {
   border-top: 2px solid var(--nds-border-strong);
+}
+/* A phone's block: an address is read whole, on two lines when it must; a finger has no hover that shows the rest. */
+.fw-book-bl-row .fw-book-ell {
+  overflow-wrap: break-word;
+  white-space: normal;
 }
 .fw-book-bl-head {
   display: flex;
@@ -686,6 +697,18 @@ a.fw-book-tk:focus-visible {
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-lg);
   background: var(--nds-surface-raised);
+}
+/* The button names the company: a long name takes a second line, it never leaves the card. */
+.fw-book-accept-foot > .nds-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 40px;
+  padding-block: var(--nds-space-8);
+  white-space: normal;
+  text-align: start;
+}
+.fw-book-accept-foot > .nds-btn > svg {
+  flex: none;
 }
 .fw-book-accept-texthead {
   display: flex;

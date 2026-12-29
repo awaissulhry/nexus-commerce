@@ -24,6 +24,8 @@ import '../../claims.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
 import { ActLine } from '../../../../../lib/undo/ActLine'
+import { counted } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../../../lib/keys/keys'
 
 export type { ClaimsListActions, ClaimsListModel } from '../../model'
 
@@ -147,7 +149,7 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
     const QuantityCell = ({ data }: ICellRendererParams<ClaimRow>) =>
       data ? (
         <span className="fw-by-cell">
-          <span className="fw-by-num">{data.quantity ? `${quantity(data.quantity.quantity, locale)} ${t(`uom.${data.quantity.uom}`)}` : t('list.lines', { count: data.lines })}</span>
+          <span className="fw-by-num">{data.quantity ? `${counted(quantity(data.quantity.quantity, locale), t(`uom.${data.quantity.uom}`))}` : t('list.lines', { count: data.lines })}</span>
           {data.kind === 'RETURN' && data.lines > 0 && <span className="fw-by-cell-sub">{t('list.returned', { returned: data.returned, count: data.lines })}</span>}
         </span>
       ) : null
@@ -271,6 +273,7 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
 
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={say(t, model.notice.words)}
           onSaid={actions?.onDismissNotice}
@@ -386,7 +389,7 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
           <ul className="fw-by-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

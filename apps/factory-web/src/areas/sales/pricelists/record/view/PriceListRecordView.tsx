@@ -21,6 +21,7 @@ import { CustomersTab } from './CustomersTab'
 import { RecordDialogs } from './Dialogs'
 import { PricesTab } from './PricesTab'
 import { VersionsTab } from './VersionsTab'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export type { PriceListRecordActions, PriceListRecordModel } from '../record-model'
 
@@ -168,9 +169,11 @@ function PriceListRecord({ model, actions, thread }: PriceListRecordProps) {
         {/* B-TH-258: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
         <RecordNotices>
           {model.notice && (
-            <Banner
+            <ActLine
+              said={model.notice}
               tone={model.notice.tone}
               title={sayAny(model.notice.words) ?? ''}
+              onSaid={actions?.onDismissNotice}
               action={
                 actions?.onDismissNotice ? (
                   <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>

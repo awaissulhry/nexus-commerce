@@ -353,6 +353,11 @@ model Shipment {
   packerUserId               String?        @db.Uuid
   packerWorkerId             String?        @db.Uuid
   packerSince                DateTime?      @db.Timestamptz(3)
+  /// What the yes to its credit covers, and who stands on the asking side of the rest (factory-domain shipping/holds/covers): { yes: { by, checkId } |
+  /// null, pieces: { "<order line>|<size>": how many }, since: [user], before: [user], putAt, no }; null: nothing was changed on it since it was made,
+  /// so a yes covers what is on it. Written only by the command that holds the shipment's row; nobody says a yes to what they put there themself
+  /// (factory_shipment_credit_covers_guard). Fixed once the goods left. The office's only.
+  creditCovers               Json?
   version              Int            @default(1)
   createdAt            DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime       @default(now()) @updatedAt @db.Timestamptz(3)

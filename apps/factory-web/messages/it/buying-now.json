@@ -421,6 +421,8 @@
   },
   "price": {
     "group": "Qui, prezzo non ancora noto",
+    "groupUntil": "Arrivata fino al {day}, prezzo non ancora noto",
+    "showAll": "Mostra tutta la merce senza prezzo",
     "groupTip": "Questa merce è contata, ma non ha valore finché non scrivi il prezzo. Allora la trova anche la fattura.",
     "write": "Scrivi il prezzo…",
     "without": "senza ordine",

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { ArrowDown, ArrowUp, BellRing, CheckCheck, Paperclip, Upload, X } from 'lucide-react'
 import { Drawer, Field, KeyValue } from '@nexus/ui/components'
-import { Button, Kbd, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { ACTION_KINDS, CAPA_LIMITS, REMINDER_DAYS_BEFORE, REMINDER_HOUR } from '@nexus/factory-domain/quality/capa/rules'
 import { DateField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
@@ -12,6 +12,7 @@ import type { CapaRecord } from '../../api'
 import { actionEditHeld, doneHeld, dueSay, remindHeld, uploadHeld } from '../../model'
 import { CellMark, personWords, useCapaWords } from '../../parts'
 import type { CapaRecordActions, CapaRecordModel } from '../view-model'
+import { Kbd } from '../../../../../lib/keys/keys'
 
 /**
  * The action (design pop:capa-action, a docked drawer opened by Enter on an action row; ⌘↑ / ⌘↓ between actions): owner,

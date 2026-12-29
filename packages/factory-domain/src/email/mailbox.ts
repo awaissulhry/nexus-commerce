@@ -309,6 +309,7 @@ export const MAIL_REFUSALS = {
   NOT_CONNECTED: 'No mailbox is connected.',
   NO_MAIL: 'No mail can go now: connect your mailbox first.',
   BLOCKED_ADDRESS: 'No mail goes to this address: it is blocked. Let it go first, under Blocked addresses.',
+  SEES_NO_PRICES: 'The login of this person shows no prices, and this mail shows prices: write to somebody else.',
   MAY_ARRIVE_TWICE: 'The mail service gave no answer: this mail may have arrived. Send it again only if it did not.',
   WENT_ALREADY: 'Only a mail that did not go can be sent again.',
   INVITATION_OVER: 'This invitation was already accepted or stopped.',

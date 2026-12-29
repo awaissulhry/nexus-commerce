@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -13,6 +13,8 @@ import { PURCHASING_MANAGE, PURCHASING_SEND } from '@nexus/factory-domain/purcha
 import { pairedLines, pricedAs, type PriceAfterValue, type PriceAfterWhy } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { groupToday, onItsClock } from '../../../core/today'
 import { companyZone, companyZones } from '../../../core/zones'
 import { orderWall } from '../orders'
 import { lastPricesOf, priceOf, type PriceFrom } from '../order-now/window'
@@ -55,21 +57,23 @@ async function unvaluedOf(db: Reader, receiptLineIds: readonly string[]): Promis
   return new Set(rows.map((row) => row.line))
 }
 
-export async function priceAfterList(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly supplierId?: string | undefined }) {
+export async function priceAfterList(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly supplierId?: string | undefined; readonly until?: BusinessDate | undefined }) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   if (!seesCost(context)) throw new ForbiddenError()
   return caller.withClient(async (db) => {
     const place = query.companyId ? { companyId: query.companyId } : {}
     const party = { select: { legalName: true, tradeName: true } }
+    // What came up to a day: each delivery on the clock of its company.
+    const until: Prisma.GoodsReceiptWhereInput = query.until === undefined ? {} : onItsClock<Prisma.GoodsReceiptWhereInput>(await groupToday(db, serverClock.now()), (_day, zone) => ({ receivedAt: { lt: businessDayRange(query.until!, zone).end } }))
     const receipts = await db.goodsReceipt.findMany({
-      where: { AND: [noOrderWhere(actor), place, query.supplierId ? { supplierId: query.supplierId } : {}] },
+      where: { AND: [noOrderWhere(actor), place, query.supplierId ? { supplierId: query.supplierId } : {}, until] },
       orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
       take: PAGE + 1,
       select: { id: true, number: true, companyId: true, siteId: true, supplierId: true, receivedAt: true, supplier: party, lines: { orderBy: { seq: 'asc' }, select: { id: true, hideCount: true, ...THING } } },
     })
-    const came = { status: 'POSTED' } as const satisfies Prisma.GoodsReceiptWhereInput
-    const noPrice = { unitPrice: 0, cancelledAt: null, receiptLines: { some: { receipt: came } } } as const satisfies Prisma.PurchaseOrderLineWhereInput
+    const came: Prisma.GoodsReceiptWhereInput = { AND: [{ status: 'POSTED' }, until] }
+    const noPrice: Prisma.PurchaseOrderLineWhereInput = { unitPrice: 0, cancelledAt: null, receiptLines: { some: { receipt: came } } }
     const orders = await db.purchaseOrder.findMany({
       where: { AND: [orderWall(actor), place, query.supplierId ? { partyId: query.supplierId } : {}, { status: { in: [...WENT] }, lines: { some: noPrice } }] },
       orderBy: [{ orderDate: 'desc' }, { id: 'desc' }],
@@ -145,7 +149,7 @@ export async function priceAfterWindow(caller: CommandCaller, query: Which & { r
     const scope = receipt ? { companyId: receipt.companyId, siteId: receipt.siteId, partyId: receipt.supplierId } : order ? { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId } : null
     if (!scope) throw new NotFoundError('Purchase order not found.')
     assertPrices(context, scope, receipt ? 'Delivery' : 'Purchase order')
-    const party = await db.party.findUniqueOrThrow({ where: { id: scope.partyId }, select: PARTY_COLUMNS })
+    const party = await db.party.findUniqueOrThrow({ where: { id: scope.partyId }, select: { ...PARTY_COLUMNS, tradeName: true } })
     const currency = order?.currency ?? party.currency
     const rows = receipt ? receipt.lines : order!.lines
     const items = new Map((await db.item.findMany({ where: { id: { in: rows.map((line) => line.itemId) } }, select: ITEM_COLUMNS })).map((item) => [item.id, item]))

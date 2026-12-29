@@ -11,6 +11,8 @@ import { WithMessages } from '../../../record-panels/i18n'
 import type { LiveState } from '../../../shell/live/use-live'
 import { NAMESPACES, NS, STATUS_TONE, waitingOf, type InquirySource, type InquiryStatus, type Notice, type Phrase } from './model'
 import type { InquiryRow } from './api'
+import { ActLine } from '../../../lib/undo/ActLine'
+import { staysOpen } from '../../../lib/undo/stays'
 import './inquiries.css'
 
 /** The page's catalogues (`sales-inquiries`, the list frame's `lists`) around a view. */
@@ -85,35 +87,41 @@ export function NextUp({ next, onGo }: { readonly next: { readonly id: string; r
 }
 
 /** One notice (a receipt or a refusal) with its link and the lines under it. */
-export function NoticeLine({ notice, onDismiss }: { notice: Notice | null | undefined; onDismiss?: () => void }) {
+/** Done, but it names what is left to do: it stays on the page until it is closed. */
+const STAYS = ['new.doneFiles']
+
+export function NoticeLine({ notice, onDismiss, after = false }: { notice: Notice | null | undefined; onDismiss?: () => void; /** It answers an act of the person, on the page itself (never a standing line, never in a window). */ after?: boolean }) {
   const { t, say } = useWords()
   if (!notice) return null
-  return (
-    <Banner
-      tone={notice.tone}
-      title={say(notice)}
-      action={
-        <span className="fw-inq-actions">
-          {notice.link && (
-            <Button size="sm" variant="quiet" asChild>
-              <Link href={notice.link.href}>{say(notice.link.label)}</Link>
-            </Button>
-          )}
-          {onDismiss && (
-            <Button size="sm" variant="quiet" onClick={onDismiss}>
-              {t('common.dismiss')}
-            </Button>
-          )}
-        </span>
-      }
-    >
-      {notice.lines && notice.lines.length > 0 ? (
-        <ul className="fw-inq-lines">
-          {notice.lines.map((line, index) => (
-            <li key={index}>{say(line)}</li>
-          ))}
-        </ul>
-      ) : null}
+  const action = (
+    <span className="fw-inq-actions">
+      {notice.link && (
+        <Button size="sm" variant="quiet" asChild>
+          <Link href={notice.link.href}>{say(notice.link.label)}</Link>
+        </Button>
+      )}
+      {onDismiss && (
+        <Button size="sm" variant="quiet" onClick={onDismiss}>
+          {t('common.dismiss')}
+        </Button>
+      )}
+    </span>
+  )
+  const under = notice.lines && notice.lines.length > 0 ? (
+      <ul className="fw-inq-lines">
+        {notice.lines.map((line, index) => (
+          <li key={index}>{say(line)}</li>
+        ))}
+      </ul>
+    ) : null
+  // The answer of a press, on the page itself: done, it is said at the foot; all else stays there until it is closed, and comes into sight.
+  return after ? (
+    <ActLine said={notice} tone={notice.tone} title={say(notice) ?? ''} onSaid={notice.link || staysOpen(STAYS, notice) ? undefined : onDismiss} action={action}>
+      {under}
+    </ActLine>
+  ) : (
+    <Banner tone={notice.tone} title={say(notice)} action={action}>
+      {under}
     </Banner>
   )
 }

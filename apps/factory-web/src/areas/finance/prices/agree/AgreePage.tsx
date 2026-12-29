@@ -6,7 +6,6 @@ import { PRICED_ORDERS_READ } from '@nexus/factory-domain/pricing/lives'
 import { PRICED_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
 import { listFilter, valuesIn } from '../../../../list-frame/filters/model'
-import { isApiError } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { LINES_GRID_NS } from '../../../../lib/lines-grid/model'
 import { unclearIn } from '../../../../lib/lines-grid/numbers'
@@ -22,7 +21,7 @@ import { BarCustomers } from '../../agreed-prices/BarCustomers'
 import { readOfficePrices } from '../../prices-by-customer/api'
 import { PRICES_BAR, pricesAddressOf, pricesQueryOf, type PricesAddress } from '../../prices-by-customer/model'
 import { PricesTop } from '../top/PricesTop'
-import { putBack, rowsOf, setPrice, showOf, tabOf, type AgreeRow, type Set as Done, type Show } from './model'
+import { noOf, putAllBack, whyOf, rowsOf, setPrice, showOf, tabOf, type AgreeRow, type Set as Done, type Show } from './model'
 import { AgreeView, pieceOf } from './view/AgreeView'
 
 /**
@@ -70,7 +69,11 @@ export function AgreePage() {
   }, [rows])
 
   const mark = (keys: readonly string[], on: boolean) => setBusy((current) => new Set(on ? [...current, ...keys] : [...current].filter((key) => !keys.includes(key))))
-  const said = (error: unknown): string => t(isApiError(error) && error.kind === 'conflict' ? 'no.moved' : 'no.failed')
+  /** Why it did not go: the order's own reason in the reader's language. "Try again" only where another try can help. */
+  const said = (error: unknown): string => {
+    const no = noOf(error, locale)
+    return no.words ?? (no.sheet ? sheet(no.sheet) : t(no.key!))
+  }
   const undoAll = (done: readonly Done[], message: string) => {
     const back = done.filter((entry) => entry.was.back !== null)
     if (back.length !== done.length) return toast(message, 'success')
@@ -78,12 +81,7 @@ export function AgreePage() {
     const left = [...back]
     doneWithUndo({
       message,
-      undo: async () => {
-        while (left.length > 0) {
-          await putBack(api, left[0]!)
-          left.shift()
-        }
-      },
+      undo: () => putAllBack(api, left, t('done.wasFree')),
       refusal: said,
       onAnswer: () => load(true),
     })
@@ -109,12 +107,14 @@ export function AgreePage() {
     mark(keys, true)
     const done: Done[] = []
     let failure: unknown = null
+    const why: string[] = []
     // One after the other: each line is its own act on its order, and one refused line never stops the others.
     for (const row of list) {
       try {
         done.push(await setPrice(api, row, priceOf(row)))
       } catch (error) {
         failure = error
+        why.push(`${pieceOf(row)}: ${said(error)}`)
       }
     }
     mark(keys, false)
@@ -130,8 +130,8 @@ export function AgreePage() {
       return !failure
     }
     setPicked(new Set())
-    if (done.length > 0) undoAll(done, failure ? t('done.part', { done: done.length, all: list.length }) : t('done.many', { count: done.length }))
-    else toast(said(failure), 'danger')
+    if (done.length > 0) undoAll(done, failure ? t('done.part', { count: done.length, all: list.length, why: whyOf(why, (count) => t('done.more', { count })) }) : t('done.many', { count: done.length }))
+    else toast(whyOf(why, (count) => t('done.more', { count })), 'danger')
     return !failure
   }
 

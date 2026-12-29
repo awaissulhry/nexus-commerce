@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { ArrowRight, FileText, Hash, Plus, ScanLine, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react'
-import { Input, Kbd, Skeleton, Spinner } from '@nexus/ui/primitives'
+import { Input, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -11,6 +11,7 @@ import { RecordTypeIcon } from '../../../areas/search/RecordTypeIcon'
 import type { Findable } from '../find-list'
 import { findTexts, placeWords } from '../find-words'
 import { groupOf, groupsOf, hrefOf, isOpenable, isStale, moveHighlight, nextGroupStart, paletteResults, type PalettePage, type PaletteRecord, type PaletteRecords, type PaletteResult } from '../palette-model'
+import { Kbd } from '../../../lib/keys/keys'
 import '../palette.css'
 
 /**

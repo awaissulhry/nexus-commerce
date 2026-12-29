@@ -314,9 +314,9 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         </span>
         <div className="fw-bk-head-text">
           <div className="fw-bk-head-top">
-            <h1 className="fw-bk-id" data-long={name.length > 8 || undefined}>
+            <h2 className="fw-bk-id" data-long={name.length > 8 || undefined}>
               <bdi>{name}</bdi>
-            </h1>
+            </h2>
             {/* Listen: the round speaker of P (its words stay for the screen reader). */}
             <span className="fw-bk-listen">
               <ReadAloudButton text={readText} lang={model.speechLang} size="md" showVoice={false} labels={ds.readAloud} />
@@ -401,7 +401,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {view.basket.toMeasure ? <MeasureLine toMeasure={view.basket.toMeasure} base={view.basket.words.size} bundleId={view.basket.id} leftOut={view.basket.toMeasure.nameLeftOut === true && !(view.basket.ownColumns ?? []).some((fact) => fact.nameLeftOut)} /> : null}
         {/* owr-s5-19 step 2: the step bar's hint "Change the step of B-0001J2" names the basket, never its card code */}
         {bar ? <StepBar bar={bar} code={name} {...(view.basket.repair ? { readyWords: tb('flag.repairDone') } : {})} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
-        {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
+        {model.elsewhere && model.scanned && model.dock.dock.kind !== 'workThere' && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
         <Facts view={view} timeZone={model.timeZone} />
         {/* owr-s5-f4 (look18 N8; P fplus.js:94 fHold): a work order on hold is the head's ONE "On hold" chip (and the dock's held acts with
             the floor's words) — no card; a quality hold or a first piece says its kind in the floor's words. Never the server's English
@@ -543,7 +543,7 @@ function Locked({ model, read, restricted, onAction }: { readonly model: BasketP
           <bdi>{basketNameOf(read.basket.code)}</bdi>
         </p>
       ) : null}
-      <h1 className="fw-bk-lock-title">{fw(`lock.${restricted}`)}</h1>
+      <h2 className="fw-bk-lock-title">{fw(`lock.${restricted}`)}</h2>
       {other && team ? (
         <span className="fw-bk-lock-teams">
           <TeamChip team={{ name: team.name, ...teamPictureOf(team) }} />
@@ -638,7 +638,7 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
       <p className="fw-bk-lock-id">
         <bdi>{basketNameOf(view.basket.code)}</bdi>
       </p>
-      <h1 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h1>
+      <h2 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h2>
       {!offRoute && bar?.now ? <StepName dept={bar.now.dept} name={bar.now.name} /> : null}
       {/* Nobody checked it: it is not taken here, and goes to Quality. */}
       {model.inspection === 'NOT_CHECKED' ? (

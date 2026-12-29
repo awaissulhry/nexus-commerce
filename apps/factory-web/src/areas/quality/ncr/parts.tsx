@@ -13,6 +13,8 @@ import { QualityMessages } from '../_shared/parts'
 import { chipClassOf } from '../../_shared/record-frame/band-chip'
 import type { NcrStage, NcrSummary, Severity } from './api'
 import { decidedOf, quantityText, SEVERITY_TONE, STAGE_TONE, type Say } from './model'
+import { counted } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../lib/keys/keys'
 import './ncr.css'
 
 /**
@@ -90,7 +92,7 @@ export function DecidedBar({ ncr, compact = false }: { ncr: Pick<NcrSummary, 'qu
 /** The quantity affected and suspect in the NCR's unit ("40 pcs · 12 suspect"). */
 export function QuantityText({ ncr }: { ncr: Pick<NcrSummary, 'quantityAffected' | 'quantitySuspect' | 'uom'> }) {
   const { t, locale } = useNcrWords()
-  const affected = `${quantityText(ncr.quantityAffected, locale)} ${t(`uom.${ncr.uom}`)}`
+  const affected = `${counted(quantityText(ncr.quantityAffected, locale), t(`uom.${ncr.uom}`))}`
   return <span className="fw-q-num">{ncr.quantitySuspect && Number(ncr.quantitySuspect) > 0 ? t('quantity.withSuspect', { affected, suspect: quantityText(ncr.quantitySuspect, locale) }) : affected}</span>
 }
 
@@ -160,7 +162,7 @@ export function KeysDialog({ own, withSelection = true, frame = true, onClose }:
       <ul className="fw-ncr-keys">
         {(frame ? listKeys(own, withSelection) : own).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

@@ -38,7 +38,7 @@ import { openPress, PRICE_BACK_ACTION, PRICE_GOING_ACTION, PRICE_NOT_WRITTEN_ACT
 
 export interface PriceAfterBody extends Which {
   readonly version: number
-  readonly lines: readonly { readonly id: string; readonly unitPrice: string }[]
+  readonly lines: readonly { readonly id: string; readonly unitPrice?: string | undefined }[]
 }
 
 /** Every line once, each with a price above 0: a price left out would say 0 for ever. */
@@ -48,7 +48,7 @@ function pricesOf(body: PriceAfterBody, lineIds: readonly string[]): Map<string,
   body.lines.forEach((line, index) => {
     if (!lineIds.includes(line.id) || prices.has(line.id)) issues.push({ path: `body/lines/${index}/id`, message: 'Not a thing of these goods, or twice.' })
     else if (!priceIsKnown(line.unitPrice)) issues.push({ path: `body/lines/${index}/unitPrice`, message: 'A price above 0.' })
-    prices.set(line.id, line.unitPrice)
+    prices.set(line.id, line.unitPrice ?? '')
   })
   if (issues.length === 0 && lineIds.some((id) => !prices.has(id))) issues.push({ path: 'body/lines', message: 'Every thing needs its price.' })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
@@ -95,7 +95,7 @@ async function writeOrder(caller: CommandCaller, receiptId: string, body: PriceA
     }
     await tieGoods(tools, receipt, order, made.map((entry) => ({ receiptLineId: entry.key, orderLineId: entry.purchaseOrderLineId })))
     const gone = await letItGo(tools, context, order.id, GOODS_ARE_HERE, undefined)
-    return { why: 'NO_ORDER' as const, order: gone.order, going: gone.going, pressId: null, waitsForYes: gone.waitsForYes }
+    return { why: 'NO_ORDER' as const, order: gone.order, going: { how: GOODS_ARE_HERE as typeof GOODS_ARE_HERE, goesAt: gone.going.goesAt }, pressId: null, waitsForYes: gone.waitsForYes }
   })
   return result
 }
@@ -123,7 +123,7 @@ async function writePrices(caller: CommandCaller, orderId: string, body: PriceAf
     }
     tools.audit({ action: PRICE_GOING_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, typed: [...prices].map(([lineId, unitPrice]) => ({ lineId, unitPrice: markMoney('cost', unitPrice) })) } })
     tools.emit({ type: 'purchase_order.price_going', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, pressId, askedById: context.actorId } })
-    return { why: 'NO_PRICE' as const, order: headOf(order), going: { how: GOODS_ARE_HERE, goesAt: toUtcIso(orderGoesAt(tools.now)) }, pressId, waitsForYes: asks ? { approver: asks.approver?.name ?? null } : null }
+    return { why: 'NO_PRICE' as const, order: headOf(order), going: { how: GOODS_ARE_HERE as typeof GOODS_ARE_HERE, goesAt: toUtcIso(orderGoesAt(tools.now)) }, pressId, waitsForYes: asks ? { approver: asks.approver?.name ?? null } : null }
   })
   return result
 }

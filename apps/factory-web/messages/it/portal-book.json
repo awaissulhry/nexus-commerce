@@ -41,7 +41,7 @@
   "grid": {
     "count_one": "{count} cliente",
     "count_other": "{count} clienti",
-    "search": "Cercate un nome, un telefono, una città…",
+    "search": "Nome, telefono, città…",
     "searchLabel": "Cercate un cliente",
     "filters": "Mostrate i clienti di un tipo",
     "archive": "Archivio",
@@ -63,7 +63,7 @@
       "address": "Indirizzo",
       "orders": "I suoi ordini"
     },
-    "newRow": "Scrivete un nome per aggiungere un cliente",
+    "newRow": "Nuovo cliente: il nome",
     "newRowLabel": "Nuovo cliente: scrivete un nome",
     "newHint": "Un nome scritto è un nuovo cliente. Il resto lo completate quando lo avete.",
     "open": "Aprite {name}",
@@ -240,7 +240,7 @@
   },
   "accept": {
     "title": "Prima di aprire I vostri clienti",
-    "lead": "I vostri clienti è la vostra rubrica: la vostra azienda è titolare di questi dati personali, e la fabbrica fa funzionare il software per voi (è il responsabile del trattamento).",
+    "lead": "Questa è la vostra rubrica dei clienti: la vostra azienda è titolare di questi dati personali, e la fabbrica fa funzionare il software per voi (è il responsabile del trattamento).",
     "body": "Per questo la vostra azienda accetta una volta l'accordo sul trattamento dei dati. Poi la rubrica si apre per ogni persona della vostra azienda che può usarla.",
     "text": "Il testo dell'accordo sul trattamento dei dati",
     "placeholder": "Il testo arriva dal consulente privacy della fabbrica. Finché non c'è, la rubrica resta chiusa.",
@@ -249,7 +249,7 @@
     "goShort": "Accettate l'accordo",
     "notYou": "Lo accetta il vostro amministratore per la vostra azienda. Chiedete a {admins}.",
     "notYouNobody": "Lo accetta il vostro amministratore per la vostra azienda.",
-    "done": "Accettato. I vostri clienti è aperto.",
+    "done": "Accettato. La rubrica è aperta.",
     "changed": "Il testo è cambiato. Rileggetelo, poi accettate."
   },
   "refused": {

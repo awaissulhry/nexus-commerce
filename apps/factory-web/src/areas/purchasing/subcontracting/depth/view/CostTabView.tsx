@@ -91,6 +91,7 @@ function Cost({ model, actions }: { model: CostModel; actions?: CostActions }) {
       </div>
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={sayWords(model.notice.words)}
           onSaid={actions?.onDismissNotice}

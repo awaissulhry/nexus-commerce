@@ -18,7 +18,7 @@ vi.mock('../../../../lib/window-shell/view/WindowShell', () => ({
 const nothing = () => undefined
 const render = (node: ReactElement, locale: 'en' | 'it' = 'en'): string => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['buying-now']) }, node)).replace(/<!-- -->/g, '').replace(/&#x27;/g, "'")
 const BUYER = ['purchasing.view', 'purchasing.manage', 'purchasing.send', 'money.cost']
-const page = (over: Partial<OrderedModel> = {}): OrderedModel => ({ prefix: '/w/SCA', permissions: BUYER, rights: buyingRights(BUYER), counts: null, list: { asOf: '2026-12-23T09:00:00.000Z', today: '2026-12-23', orders: [], more: false, came: [], cameMore: false }, failed: false, q: '', show: 'all', showCame: false, going: [], notice: null, price: { waiting: [], more: false }, ...over })
+const page = (over: Partial<OrderedModel> = {}): OrderedModel => ({ prefix: '/w/SCA', permissions: BUYER, rights: buyingRights(BUYER), counts: null, list: { asOf: '2026-12-23T09:00:00.000Z', today: '2026-12-23', orders: [], more: false, came: [], cameMore: false }, failed: false, q: '', show: 'all', showCame: false, going: [], notice: null, price: { until: null, waiting: [], more: false }, ...over })
 
 describe('a price typed for goods that are here', () => {
   it('is never 0, never a number that can be read in two ways, and every thing needs one', () => {
@@ -40,20 +40,24 @@ describe('a price typed for goods that are here', () => {
 
 describe('the page "Ordered"', () => {
   it('puts first what is here without a price, with one button; the long list stays below', () => {
-    const html = render(createElement(OrderedView, { model: page({ price: { waiting: [priceWaits(), priceWaits({ why: 'NO_PRICE', order: { id: 'po-3', number: 'SEED-PO-0003', status: 'RECEIVED', version: 4 }, value: 'USUAL' })], more: false } }), onAction: nothing }))
+    const html = render(createElement(OrderedView, { model: page({ price: { until: null, waiting: [priceWaits(), priceWaits({ why: 'NO_PRICE', order: { id: 'po-3', number: 'SEED-PO-0003', status: 'RECEIVED', version: 4 }, value: 'USUAL' })], more: false } }), onAction: nothing }))
     for (const text of ['Here, price not known yet · 2', 'no value yet', 'at your usual price for now', 'without an order', 'order SEED-PO-0003, price as agreed', 'Write the price…', '/w/SCA/warehouse/receipts/gr-7', '/w/SCA/purchasing/orders/po-3']) expect(html, text).toContain(text)
     expect(html).not.toContain('0.00')
     expect(render(createElement(OrderedView, { model: page(), onAction: nothing }))).not.toContain('price not known')
-    const found = (q: string) => render(createElement(OrderedView, { model: page({ q, price: { waiting: [priceWaits()], more: false } }), onAction: nothing }))
+    const found = (q: string) => render(createElement(OrderedView, { model: page({ q, price: { until: null, waiting: [priceWaits()], more: false } }), onAction: nothing }))
     expect(found('lining')).toContain('SEED-GR-0007')
     expect(found('buttons')).not.toContain('SEED-GR-0007')
+    // From the page that closes a month: only what came up to its last day, said so, with the way to all of them; also when none is left.
+    const upTo = (waiting: OrderedModel['price']['waiting']) => render(createElement(OrderedView, { model: page({ price: { until: '2026-11-30', waiting, more: false } }), onAction: nothing }))
+    for (const text of ['Came until 30/11/2026, price not known yet · 1', 'Show all goods without a price', '/w/SCA/purchasing/orders"']) expect(upTo([priceWaits()]), text).toContain(text)
+    expect(upTo([])).toContain('price not known yet · 0')
   })
   it('prices that wait for a yes say whose, with one press to take them back; nobody types them twice', () => {
     const waits = (approver: string | null) => priceWaits({ why: 'NO_PRICE', order: { id: 'po-3', number: 'SEED-PO-0003', status: 'RECEIVED', version: 4 }, typed: { pressId: 'press-1', forYes: true, approver } })
-    const html = render(createElement(OrderedView, { model: page({ price: { waiting: [waits('Finance')], more: false } }), onAction: nothing }))
+    const html = render(createElement(OrderedView, { model: page({ price: { until: null, waiting: [waits('Finance')], more: false } }), onAction: nothing }))
     for (const text of ['its price waits for a yes from Finance', 'Take it back']) expect(html, text).toContain(text)
     expect(html).not.toContain('Write the price…')
-    expect(render(createElement(OrderedView, { model: page({ price: { waiting: [waits(null)], more: false } }), onAction: nothing }))).toContain('its price waits for a yes')
+    expect(render(createElement(OrderedView, { model: page({ price: { until: null, waiting: [waits(null)], more: false } }), onAction: nothing }))).toContain('its price waits for a yes')
   })
   it('an order written for goods that are here is never sent: its price is written again, or it is taken back', () => {
     const list = { ...page().list!, orders: [orderedRow({ state: 'NOT_SENT', goodsHere: true, sentAt: null })] }

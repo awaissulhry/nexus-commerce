@@ -60,7 +60,7 @@ import { BOOK_NS } from '../book/model'
 import { RequestLines } from './lines/RequestLines' // Session 2 PR 4
 import { useLocale } from '../../../lib/i18n/provider' // owb-f1d
 // ---- owner round 2026-12-17, Session 3 PR 2: the message card (N32), "Things that wait" (N14), not read (N15), who chose the picture (N9)
-import { pictureChangeOf } from '../../../lib/order-message/model'
+import { pictureChangeOutside } from '../../../lib/order-message/model'
 import { useMessageWords } from '../../../lib/order-message/words'
 import { WaitsButton } from '../../../lib/order-waits/view/WaitsButton'
 import { WaitsWindow } from '../../../lib/order-waits/view/WaitsWindow'
@@ -591,7 +591,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           // owr-s2-11 (walks 108 / 113): "Choose an image or a PDF…" — a file of the draft (a reference), as the New order window does.
           upload={shown.may.picture && !held ? uploadPicture : null}
           onSaved={() => void onRead()}
-          changed={pictureChangeOf(record.request)}
+          changed={pictureChangeOutside(record.request)}
         />
       ) : null}
       {/* N14 (pictures 08, 09): "Things that wait" — the ONE window of both doors; each row opens the window or tab that exists. */}

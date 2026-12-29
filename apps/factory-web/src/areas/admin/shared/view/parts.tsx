@@ -4,7 +4,7 @@ import { Fragment, useMemo, type ReactNode } from 'react'
 import { Check, Search } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { SelectionLabel } from '@nexus/ui/grid'
-import { Button, Input, Kbd, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -15,6 +15,7 @@ import { GRAINS, type Grain, type Notice, type StepUpModel } from '../model'
 // gh-b-23 (VS9): a refused read is the list frame's one plain refusal, not a load error.
 import { isReadRefused } from '../model'
 import { ListRefused } from '../../../../list-frame/ListRefused'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../admin.css'
 
 /**

@@ -24,7 +24,7 @@ export interface PriceWindowState {
  * The price of goods that are here (Buying › Ordered, a delivery's mark, an invoice that came first): the window with every thing and its price, one
  * press, and the Undo of the same seconds an order has. `may`: the person buys, sends orders and sees costs; without it nothing is read.
  */
-export function usePriceAfter({ api, may, companyId, supplierId, onChanged }: { readonly api: ApiClient; readonly may: boolean; /** Both: what came from this supplier only. */ readonly companyId?: string | undefined; readonly supplierId?: string | undefined; readonly onChanged: () => void }) {
+export function usePriceAfter({ api, may, companyId, supplierId, until, onChanged }: { readonly api: ApiClient; readonly may: boolean; /** Only what came up to this day. */ readonly until?: string | undefined; /** Both: what came from this supplier only. */ readonly companyId?: string | undefined; readonly supplierId?: string | undefined; readonly onChanged: () => void }) {
   const t = useBuyingWords()
   const comma = useLocale() === 'it'
   const { doneWithUndo } = useUndo()
@@ -37,10 +37,10 @@ export function usePriceAfter({ api, may, companyId, supplierId, onChanged }: { 
 
   const load = useCallback(() => {
     if (!may) return
-    readPriceList(api, companyId && supplierId ? { companyId, supplierId } : undefined)
+    readPriceList(api, companyId && supplierId ? { companyId, supplierId } : until ? { until } : undefined)
       .then(setList)
       .catch(() => setList((shown) => shown)) // the orders below are the page: this group is not shown when it cannot be read
-  }, [api, companyId, may, supplierId])
+  }, [api, companyId, may, supplierId, until])
   useEffect(load, [load])
 
   const open = useCallback(

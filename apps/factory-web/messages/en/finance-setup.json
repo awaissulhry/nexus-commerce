@@ -54,6 +54,8 @@
         "toConfirm_other": "{count} tax codes wait for your bookkeeper"
       },
       "taxOffice": {
+        "several": "there is more than one link: no e-invoice goes",
+        "paused": "the link is paused: no e-invoice goes",
         "accountant": "your accountant gives them in",
         "linked": "the e-invoices go by themselves",
         "practice": "practice: nothing leaves the app",

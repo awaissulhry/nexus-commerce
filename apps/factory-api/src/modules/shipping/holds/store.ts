@@ -2,6 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { addedAfterYes } from '@nexus/factory-domain/shipping/holds/system'
 import { HOLD_REASON_WORDS, inForce, storedWords, type HoldFacts, type ShipmentHoldReason } from '@nexus/factory-domain/shipping/holds/holds'
 import type { CommandTools, CommandTx } from '../../../core/command'
 
@@ -160,19 +161,22 @@ export function holdView(row: HoldRow, names: ReadonlyMap<string, string>) {
 }
 export type HoldView = ReturnType<typeof holdView>
 
+/** What was added after a yes is counted on each shipment anew (./more-goods.ts); the words of any other hold go along as they are. */
+const carriedWords = (row: Pick<HoldRow, 'words'>): string | null => (addedAfterYes(row.words) === null ? storedWords(row.words) : null)
+
 /**
  * A split's new shipment carries the holds of the shipment it came from (B-W2b-386; LOG-005: a split never frees goods from a
  * hold): each hold in force, placed again on the new shipment by the same placer (the system or the person) with the same
  * reason and words; and, for a reason a person let go while none of it is in force, that release as history (so the system
  * does not hold the new shipment again for a cause a person let go). Inside the split's command, both shipments locked.
  */
-export async function carryHoldsInCommand(tools: CommandTools, from: LockedShipment, to: LockedShipment): Promise<number> {
+export async function carryHoldsInCommand(tools: CommandTools, from: LockedShipment, to: LockedShipment, /** The app's own hold for credit that a yes let go, while that yes stands. */ yes: HoldRow | null = null): Promise<number> {
   const rows = await readHolds(tools.tx, [from.id])
   const live = rows.filter((row) => row.releasedAt === null)
   const placedAt = await holdTimeOf(tools)
   for (const row of live) {
     const id = newId()
-    const words = storedWords(row.words)
+    const words = carriedWords(row)
     await tools.tx.shipmentHold.create({ data: { id, siteId: to.siteId, partyId: to.partyId, shipmentId: to.id, reason: row.reason, words, placedAt, placedById: row.placedById, createdById: actorIdOf(tools) }, select: { id: true } })
     tools.audit({ action: 'shipping.holdPlaced', recordType: 'Shipment', recordId: to.id, companyId: to.companyId, siteId: to.siteId, after: { holdId: id, reason: row.reason, words, bySystem: row.placedById === null, carriedFrom: { shipmentId: from.id, holdId: row.id } } })
     tools.emit({ type: 'shipment.hold_placed', subject: to.id, companyId: to.companyId, siteId: to.siteId, payload: { shipmentId: to.id, number: to.number, holdId: id, reason: row.reason as ShipmentHoldReason, bySystem: row.placedById === null, partyId: to.partyId /* B-SA-004 */ } })
@@ -180,6 +184,8 @@ export async function carryHoldsInCommand(tools: CommandTools, from: LockedShipm
   const inForce = new Set(live.map((row) => row.reason))
   const letGo = new Map<string, HoldRow>()
   for (const row of rows) if (row.releasedAt !== null && row.releasedById !== null && !inForce.has(row.reason) && !letGo.has(row.reason)) letGo.set(row.reason, row)
+  // The yes to the credit covered these pieces: it goes along, by who said it.
+  if (yes && !inForce.has('CREDIT')) letGo.set('CREDIT', yes)
   for (const row of letGo.values()) {
     const id = newId()
     await tools.tx.shipmentHold.create({
@@ -206,7 +212,7 @@ export async function carryHoldsOntoInCommand(tools: CommandTools, from: LockedS
   const placedAt = await holdTimeOf(tools)
   for (const row of live) {
     const id = newId()
-    const words = storedWords(row.words)
+    const words = carriedWords(row)
     await tools.tx.shipmentHold.create({ data: { id, siteId: to.siteId, partyId: to.partyId, shipmentId: to.id, reason: row.reason, words, placedAt, placedById: row.placedById, createdById: actorIdOf(tools) }, select: { id: true } })
     tools.audit({ action: 'shipping.holdPlaced', recordType: 'Shipment', recordId: to.id, companyId: to.companyId, siteId: to.siteId, after: { holdId: id, reason: row.reason, words, bySystem: row.placedById === null, carriedFrom: { shipmentId: from.id, holdId: row.id } } })
     tools.emit({ type: 'shipment.hold_placed', subject: to.id, companyId: to.companyId, siteId: to.siteId, payload: { shipmentId: to.id, number: to.number, holdId: id, reason: row.reason as ShipmentHoldReason, bySystem: row.placedById === null, partyId: to.partyId /* B-SA-004 */ } })

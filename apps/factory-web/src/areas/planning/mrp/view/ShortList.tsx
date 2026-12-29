@@ -16,6 +16,7 @@ import { buyLinesOf, fixHeld, MRP_NAMESPACE, shortageAskKey, shortageId, visible
 import { MRP_SHORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
 import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Short on open work orders (design planning.mrp sec:short-wo; B-W2a-70 on GET /planning/shortages of B-W2a-22): open
@@ -86,7 +87,7 @@ export function ShortList({ model, actions, tools, search }: { model: PlanModel;
     data ? (
       <span className="fw-by-cell">
         <span className="fw-by-num">
-          {quantity(data.short, locale)} {t(`uom.${data.material.uom}`)}
+          {counted(quantity(data.short, locale), t(`uom.${data.material.uom}`))}
         </span>
         <span className="fw-by-cell-sub">{w('short.neededBy', { date: formatDate(dayAt(data.neededBy), place) })}</span>
       </span>

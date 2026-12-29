@@ -6,7 +6,7 @@ import { Download, GitBranch, Hand, MoreHorizontal, Printer, ScanLine, Settings2
 import { Banner, DetailPopover, EmptyState, Field, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { HOLD_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
-import { Button, FilterChip, Input, Kbd, Select, Skeleton } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -56,6 +56,7 @@ import { HoldDetailModal } from './HoldDetailModal'
 import { HoldSettingsDialog } from './HoldSettingsDialog'
 import { HoldPill, HoldsMessages, HoldsStepUp, SaveMark } from './parts'
 import { ReleaseHoldDialog } from './ReleaseHoldDialog'
+import { Kbd } from '../../../../lib/keys/keys'
 
 export interface HoldsListActions {
   onView?: (view: View) => void

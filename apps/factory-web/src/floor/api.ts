@@ -262,6 +262,8 @@ export interface Credentials {
   readonly pin?: string
 }
 
+const signedOut = (error: unknown): boolean => isApiError(error) && error.kind === 'signed_out'
+
 /**
  * Sign in (or, with someone signed in, switch person; B-W2b-67: join the crew, or a member takes the tablet) and read who
  * is on. A full crew, another tablet's crew or a person not on the crew answer 409 (`operatorActive`, the crew's words).
@@ -270,7 +272,14 @@ export interface Credentials {
 export function signIn(api: ApiClient, credentials: Credentials, mode: SignInRoute = 'sign-in', override?: OverrideInput): Promise<Outcome<FloorMe>> {
   return attempt(async () => {
     await csrf(api)
-    await api.post(SIGN_IN_ROUTES[mode], { body: override ? { ...credentials, override } : credentials, schema: signedIn })
+    const send = (route: SignInRoute) => api.post(SIGN_IN_ROUTES[route], { body: override ? { ...credentials, override } : credentials, schema: signedIn })
+    await send(mode).catch(async (error: unknown) => {
+      // Nobody is signed in any more to take the tablet from: the office ended it, or this very change went through and its answer was lost on the way.
+      // Who stands here showed who they are, so they sign in; "Your sign-in ended" would be said to somebody whose sign-in just began.
+      // A wrong PIN is told with the same code, so the server is asked who is in: it never counts one wrong PIN twice.
+      if ((mode === 'switch' || mode === 'crew-switch') && signedOut(error) && (await api.get('/floor/me').then(() => false, signedOut))) return send('sign-in')
+      throw error
+    })
     return api.get('/floor/me', { schema: floorMeSchema })
   })
 }

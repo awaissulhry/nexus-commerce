@@ -6,6 +6,7 @@ import { ANONYMOUS_KINDS, type IncidentKind } from '@nexus/factory-domain/safety
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { saysOwnCall } from '../../frame/view/FloorFrameView'
 import { rangElsewhere, saidAnother, useSamePerson } from '../../calls/same'
+import type { LostByLeaving } from '../../leave-page'
 import { useFloorLanguage } from '../../../lib/floor-words/provider'
 import { useT } from '../../../lib/i18n/provider'
 import { useDepartments } from '../../../lib/department/use-departments'
@@ -87,6 +88,10 @@ type Current =
   | { readonly kind: 'held'; readonly draft: IncidentDraft; readonly why: 'offline' | 'unavailable'; readonly busy: boolean; readonly problem: TaskProblem | null }
   | { readonly kind: 'sent'; readonly report: Omit<SentReport, 'photoHeld'>; readonly capture: boolean }
 
+/** What is lost if this page goes now: a report without a name is kept nowhere else, and neither is a photo that is not up yet. */
+const lostByLeaving = (current: Current): LostByLeaving | null =>
+  current.kind === 'held' ? 'report' : current.kind === 'sent' && current.report.ticks !== 'refused' && current.report.uploads.some((photo) => photo.state !== 'added' && !photo.refusal) ? 'photo' : null
+
 /** The photos taken with the report, waiting for the office to name it (then named by its number). */
 const uploadsOf = (draft: IncidentDraft, number: string | null): PhotoUpload[] => draft.photos.map((photo, index) => ({ id: photo.id, name: photoName(number, index + 1), state: 'waiting' as const }))
 
@@ -102,6 +107,7 @@ const startReport = (offer: IncidentOffer | null): Current => ({
 
 export function FloorIncident() {
   const store = useFloor()
+  const { leavePage } = store
   const router = useFloorRouter()
   const feedback = useConfirmFeedback()
   const { frame, onFrame } = store.frame('tile.incident', { showHome: true })
@@ -239,6 +245,18 @@ export function FloorIncident() {
     }, BEAT_MS)
     return () => window.clearInterval(beat)
   }, [me, online, waitsToBeSeen, readSent])
+
+  // ---- what this page alone holds: a report without a name, a photo that is not up yet (../../leave-page.ts) ----
+  const lost = lostByLeaving(current)
+  useEffect(() => leavePage.holds(lost), [leavePage, lost])
+  useEffect(() => leavePage.release, [leavePage])
+  useEffect(() => {
+    if (lost === null) return
+    // The browser's own question, before the page is loaded anew or closed.
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [lost])
 
   // ---- photos up, one at a time, once the office has the report ------------------------------------------------------------
 
@@ -570,12 +588,17 @@ export function FloorIncident() {
         return void sendUnnamed()
       case 'discard':
         unnamed.current = null
+        leavePage.release()
         return router.push('/floor')
-      case 'another':
-        sent.current = null
-        unnamed.current = null
-        photos.current = new Map()
-        return setCurrent(startReport(null))
+      case 'another': {
+        const begin = () => {
+          sent.current = null
+          unnamed.current = null
+          photos.current = new Map()
+          setCurrent(startReport(null))
+        }
+        return void (leavePage.asks(begin) || begin())
+      }
       case 'callHelp':
         return void callHelp()
       case 'callAnother':

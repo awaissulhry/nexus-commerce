@@ -685,7 +685,7 @@ function StructureContainer() {
             onRetry: reload,
             onRole: (role) => void setRole(role),
             onNewRole: newRole.open,
-            onLend: () => row && lend.open({ employeeId: row.employeeId, name: row.name }, row.unitId),
+            onLend: () => row && lend.open({ employeeId: row.employeeId, name: row.name }, row.unitId, home?.siteId ?? null),
             onTakeOut: () => setTakeOut({ open: true, lastDay: today, busy: false, problem: null }),
             onDepartment: (departmentId) => void toggleDepartment(departmentId),
             onEdit: () => {

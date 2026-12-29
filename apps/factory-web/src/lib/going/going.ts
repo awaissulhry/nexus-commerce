@@ -38,7 +38,8 @@ export const answered = (now: Going, to: string, at: number): Going => (now.kind
 export function arrived(now: Going, seen: { readonly at: number; readonly address: string; /** Something of the page is drawn. */ readonly stands: boolean; readonly online: boolean }): Going {
   if (now.kind === 'here') return now
   if (seen.address !== now.from && seen.stands) return HERE
-  if (!seen.online && now.answeredAt === null) return now
+  // Its time begins when the network is back: then Next asks again.
+  if (!seen.online && now.answeredAt === null) return { ...now, since: seen.at }
   if (seen.at - now.since >= GIVE_UP_MS) return HERE
   return now.answeredAt !== null && seen.at - now.answeredAt >= SETTLE_MS ? HERE : now
 }

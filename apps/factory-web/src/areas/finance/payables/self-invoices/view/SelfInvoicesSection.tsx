@@ -21,6 +21,7 @@ import { DialogFrame } from '../../../_shared/parts'
 import { DEPTH, DEPTH_NAMESPACES, type DepthProblem } from '../../../invoices/test-mode/depth'
 import { SELF_INVOICE_KINDS, VAT_RATES, type SelfInvoice, type SelfInvoiceCandidate, type SelfInvoiceKind, type SelfInvoices, type VatRate } from '../api'
 import { cancelHeld, createDialogHeld, createHeld, deadlineWords, DEADLINE_TONE, draftHeld, reasonProblem, SELF_ROWS, stageOf, STATUS_TONE, type SelfInvoiceAbilities, type SelfRows } from '../model'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../../../_shared/finance.css'
 
 export type SelfDialog = { kind: 'create' } | { kind: 'cancel'; row: SelfInvoice }
@@ -275,7 +276,7 @@ function Section({ model, actions, banner }: { model: SelfInvoicesModel; actions
           <ul className="fw-fin-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

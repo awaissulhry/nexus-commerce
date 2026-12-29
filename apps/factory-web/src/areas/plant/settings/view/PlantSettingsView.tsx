@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Lock, MapPin, MoreHorizontal, Plus, RotateCcw, Sear
 import { Banner, Card, EmptyState, Field, Menu } from '@nexus/ui/components'
 import { SaveStatus } from '@nexus/ui/components/SaveStatus/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Kbd, Pill, Select, Tag, Toggle } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select, Tag, Toggle } from '@nexus/ui/primitives'
 import { CellSaveMark, Modal, StepUpModal, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../lib/i18n/format'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -41,6 +41,7 @@ import { RoutingCard, RoutingDialogs } from './RoutingCard'
 import { SymptomIconPicker } from './SymptomIconPicker'
 import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { Kbd } from '../../../../lib/keys/keys'
 import '../settings.css'
 
 export type SymptomDialog = { kind: 'new'; draft: SymptomDraft; problem: string | null } | { kind: 'icon'; id: string } | { kind: 'unsafeOff'; id: string } | { kind: 'keys' }

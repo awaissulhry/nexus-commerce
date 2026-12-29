@@ -393,10 +393,24 @@ describe('a paper that can not be printed now', () => {
 describe('a customer over the credit limit', () => {
   it('"make the paper, and it leaves" packs it with its paper, asks the yes, and only the leaving waits', async () => {
     const [terms, rule] = [newId(), newId()]
-    const [{ id: role }] = (await w.admin<Json>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND audience = 'OFFICE' ORDER BY key LIMIT 1`, [w.tenantId])) as [Json]
+    const [{ id: role }] = (await w.admin<Json>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = 'finance'`, [w.tenantId])) as [Json]
     await w.force(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "companyId", "partyId", "creditLimitAmount", "creditLimitCurrency") VALUES ($1, $2, $3, $4, 1, 'EUR')`, [terms, w.tenantId, w.companyId, w.alpha])
     await w.force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverRoleId", sequence, active, "effectiveFrom") VALUES ($1, $2, $3, 'CREDIT_OVERRIDE', 'Seed limit', '{"combinator":"and","rows":[{"id":"r1","field":"overLimit","operator":"isTrue","value":null}]}'::jsonb, $4, 10, true, now() - interval '1 day')`, [rule, w.tenantId, w.companyId, role])
     try {
+      const requests = (id: string) => w.admin<Json>(`SELECT t.status::text FROM "ApprovalTask" t JOIN "CreditCheck" c ON c.id = t."recordId" WHERE t.kind = 'CREDIT_OVERRIDE' AND c."recordId" = $1`, [id])
+      // Nobody has the role that may say yes: nothing is asked, and the answer never says that it is.
+      const early = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      const alone = await post('warehouse', path(early.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], leaves: true })
+      expect(alone.body, alone.text).toMatchObject({ shipment: { status: 'PACKED' }, left: false, waits: { for: 'CREDIT', asked: false } })
+      expect(await requests(early.id)).toEqual([])
+      // Somebody gets the role: "It left" asks them.
+      const approver = newId()
+      await w.admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience) VALUES ($1, $2, 'seed-finish-yes@example.com', 'Seed Fiona', 'ACTIVE', 'OFFICE')`, [approver, w.tenantId])
+      await w.admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, true, '{}'::uuid[], now() - interval '30 days')`, [newId(), w.tenantId, approver, role])
+      const left = await post('warehouse', `/shipping/shipments/${early.id}/ship`, {})
+      expect([left.status, left.body.error?.issues?.[0]?.path], left.text).toEqual([409, 'credit/ASKED'])
+      expect(await requests(early.id)).toEqual([{ status: 'PENDING' }])
+
       const cell = await w.release(w.lines.alpha2.BLK, '54', 1)
       const press = { create: { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cell, quantity: 1 }] }, boxes: [{ grossWeightKg: '1' }], transport: { kind: 'OUR_DRIVER' }, leaves: true }
       const done = await post('warehouse', '/shipping/finish', press)

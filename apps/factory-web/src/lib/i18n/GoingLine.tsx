@@ -1,7 +1,7 @@
-import { createTranslator, messagesFor } from '../i18n/messages'
-import { Going } from './Going'
+import { Going } from '../going/Going'
+import { createTranslator, messagesFor } from './messages'
 
-/** The words in both languages of the office and the portal (the page shows the one of `<html lang>`): without a network nothing can be fetched any more. */
+/** Another page is on its way (lib/going). The words in both languages of the office and the portal (the page shows the one of `<html lang>`): without a network nothing can be fetched any more. */
 export function GoingLine() {
   return (
     <Going>

@@ -9,6 +9,7 @@ import { plainSubject } from '@nexus/factory-domain/mail-depth/rules'
 import { CASE_LIMITS, SERVICE_CASE_RECORD } from '@nexus/factory-domain/sales/service/rules'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { assertReadsMail } from '../../../platform/email-in/whose'
 import { copyMailFiles } from '../../../platform/email-in/capture/copy'
 import { processEmailIn } from '../../../platform/email-in/service'
 import { emitSorted, joinThread, MAIL_SORT } from '../../../platform/email-in/sort'
@@ -58,6 +59,7 @@ export async function openCaseFromMail(caller: CommandCaller, inboundEmailId: st
   const actor = actorOf(context)
   const mail = isUuid(inboundEmailId) ? await caller.withClient((db) => db.inboundEmail.findUnique({ where: { id: inboundEmailId }, select: { ...MAIL_SORT, version: true, heldReason: true } })) : null
   if (!mail || !can(actor, EMAIL_TRIAGE, { companyId: mail.companyId })) throw new NotFoundError('Mail not found.')
+  await caller.withClient((db) => assertReadsMail(db, context, mail))
   if (mail.status !== 'TRIAGE' && mail.status !== 'HELD') throw new ConflictError(`This mail is ${mail.status.toLowerCase()}: only a mail that waits in Mail to sort is made into a case.`)
   if (mail.companyId !== null && body.companyId !== undefined && body.companyId !== mail.companyId) throw new ValidationError('The case is for the company the mail came to.', [{ path: 'body/companyId', message: 'The company the mail came to.' }])
   const companyId = mail.companyId ?? body.companyId ?? null

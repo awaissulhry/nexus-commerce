@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { deliveryNumber } from '@nexus/factory-domain/shipping/delivery-name'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { makeHeld, normalReference, postcodeMatches, searchProblems, TRACKABLE_STATUSES, TRACKING_LINK } from '@nexus/factory-domain/shipping/tracking-link/rules'
@@ -11,7 +12,7 @@ import { systemCallerOf } from '../../../platform/files/files'
 import { SHIPMENT_HEADER, type ShipmentHeader } from '../store'
 import { makeTrackingLinks } from './make'
 // B-OP-042 (order page N6, lines-derived): an order's shipments through their lines.
-import { shipmentsOfOrdersWhere } from '../shipments/orders-of'
+import { firstOrderRefOf, liveNoteNumberOf, shipmentsOfOrdersWhere } from '../shipments/orders-of'
 
 /**
  * "Find your order" (B-W2b-170; LOG-062; design links.tracking sec:search, `/t`): PUBLIC `POST /tracking/search` {tenant,
@@ -79,7 +80,7 @@ export async function searchTracking(app: FastifyInstance, request: FastifyReque
   await guard.check(request, reply, 'public.lookup', { subject, proof: body.proof })
   const started = Date.now()
   const auth = officeAuthOf(app)
-  const answer: Array<{ token: string; number: string; status: ShipmentHeader['status']; shippedAt: string | null }> = []
+  const answer: Array<{ token: string; name: string | null; status: ShipmentHeader['status']; shippedAt: string | null }> = []
   try {
     const found = await findShipments(app, request, body)
     if (found && found.shipments.length > 0) {
@@ -87,7 +88,7 @@ export async function searchTracking(app: FastifyInstance, request: FastifyReque
       for (const shipment of found.shipments) {
         const made = await makeTrackingLinks({ caller: system, delivery: system, email: processEmail(), clock: auth.clock, linkUrl: (token) => auth.link('/l', token), shipment, via: 'SEARCH', to: [], sender: null, createdById: SYSTEM_ACTOR_ID })
         const token = made.links[0] ? made.tokens.get(made.links[0].id) : undefined
-        if (token) answer.push({ token, number: shipment.number, status: shipment.status, shippedAt: shipment.shippedAt ? toUtcIso(shipment.shippedAt) : null })
+        if (token) answer.push({ token, name: deliveryNumber(await system.withClient(async (client) => ({ noteNumber: await liveNoteNumberOf(client, shipment.id), orderRef: await firstOrderRefOf(client, shipment) }))), status: shipment.status, shippedAt: shipment.shippedAt ? toUtcIso(shipment.shippedAt) : null })
       }
     }
   } finally {

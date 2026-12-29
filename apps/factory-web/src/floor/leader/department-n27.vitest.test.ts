@@ -161,11 +161,13 @@ describe('N27 — the department window: All departments for a team leader only'
   it('All departments sends nothing (no POST: works with no network) and is offered only to a leader', () => {
     const hook = src('../frame/phone-head.ts')
     const block = hook.slice(hook.indexOf("case 'pickAll':"), hook.indexOf('return setPick(CLOSED)', hook.indexOf("case 'pickAll':")))
-    expect(block).toContain('if (!leader || !person) return')
+    // Who leads no team has no such view.
+    expect(hook).toContain('const views = leader && !head.noTeam')
+    expect(block).toContain('if (!views || !person) return')
     expect(block).toContain('phoneHead.noteAll(person, true)')
     expect(block).not.toContain('pickDepartment')
     expect(block).not.toContain('choose(')
-    expect(hook).toContain('...(leader ? { all: allOn } : {}),')
+    expect(hook).toContain('...(views ? { all: allOn } : {}),')
   })
 })
 

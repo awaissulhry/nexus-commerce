@@ -60,6 +60,9 @@ const SESSIONS: Record<string, SessionContext> = {
   /** Works Ri.Ba. batches, but may not record payments. */
   batcher: office([grant(['receivables.view', 'receivables.riba.manage', 'money.price'])]),
   viewer: office([grant(['receivables.view'])]),
+  /** The same rights over one customer alone: another one, and the one of this batch. */
+  other: office([{ ...grant(['receivables.view', 'receivables.riba.manage', 'files.read', 'money.price']), parties: [newId()] }]),
+  theirs: office([{ ...grant(['receivables.view', 'receivables.riba.manage', 'files.read', 'money.price']), parties: [ids.P9] }]),
 }
 
 let h: Harness
@@ -203,6 +206,17 @@ describe('Ri.Ba. collections (FIN-126)', () => {
     expect(await refusal(call('finance', 'POST', `/receivables/riba/batches/${batch.id}/cancel`, { version: batch.version, reason: 'Test' }), 409)).toEqual(['riba/NOT_DRAFT'])
   })
 
+  it('the file for the bank stands with the rows it holds: who reads all of them gets it, by the batch and by its id', async () => {
+    const reads = async (session: string) => {
+      const seen = (await ok(call(session, 'GET', `/receivables/riba/batches/${batch.id}`))).batch
+      const row = (await ok(call(session, 'GET', `/receivables/riba/batches?companyId=${ids.companyA}`))).batches.find((entry: Json) => entry.id === batch.id)
+      const doors = await Promise.all([`/files/${batch.file.id}`, `/files/${batch.file.id}/download`].map(async (url) => (await call(session, 'GET', url)).statusCode))
+      return [seen.items.length, seen.file?.id ?? null, row.count, row.fileId, ...doors]
+    }
+    for (const session of ['finance', 'theirs']) expect(await reads(session), session).toEqual([2, batch.file.id, 2, batch.file.id, 200, 200])
+    expect(await reads('other')).toEqual([0, null, 0, null, 404, 404])
+  })
+
   it('holds a reminder of an instalment the bank is collecting', async () => {
     const prepared = (await ok(call('finance', 'POST', '/receivables/reminders', { companyId: ids.companyA, partyId: ids.P9, invoiceIds: [inv1.id] }), 201)).reminder
     expect(prepared.held.map((entry: Json) => entry.code)).toContain('RIBA_IN_COLLECTION')
@@ -332,7 +346,10 @@ describe('payment received notices (FIN-128)', () => {
     })
     const sent = await sendPaymentNotice(system, ribaPayment!.id, `payment-notice:${ribaPayment!.id}`)
     expect(sent.held).toBeNull()
-    const [mail] = await admin<{ to: string[]; subject: string; recordType: string }>(`SELECT "to", subject, "recordType" FROM "EmailOutbound" WHERE id = $1`, [sent.outboundId])
+    const [mail] = await admin<{ to: string[]; subject: string; recordType: string; body: string }>(`SELECT o."to", o.subject, o."recordType", m."bodyText" AS body FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o.id = $1`, [sent.outboundId])
+    // Its words stand in the customer's own chat, read by everybody of theirs: no sum.
+    expect(mail!.body).toContain('abbiamo ricevuto il Vostro pagamento del')
+    expect(mail!.body).not.toMatch(/EUR|€|\d,\d\d/)
     expect(mail).toMatchObject({ to: ['accounts.t402@example.com'], recordType: 'Party', subject: 'Abbiamo ricevuto il vostro pagamento' })
     expect((await outbox('payment.receipt_sent')).map((event) => event.payload)).toEqual([{ paymentId: ribaPayment!.id, partyId: ids.P9, outboundId: sent.outboundId }])
     // A repeat of the handler's key sends nothing twice.

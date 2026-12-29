@@ -2950,6 +2950,7 @@
       "whyPutBack": "Restores version {revision} as before",
       "whyPutBackAny": "Restores an earlier version as before",
       "saidYes": "Customer said yes · {when}",
+      "wordsHeld": "Words were written with it: who reads prices can read them.",
       "saidNo": "Customer said no · {when}",
       "via": {
         "LINK": "on the customer's link",
@@ -3839,7 +3840,8 @@
     "menu": "Move to a step…",
     "menuMany": "Move to a step…",
     "title": "Move {number} to a step",
-    "titleMany": "Move {count} orders to a step",
+    "titleMany_one": "Move {count} order to a step",
+    "titleMany_other": "Move {count} orders to a step",
     "subFacts": "the facts say: {step}",
     "subMany": "The step shown on each order. The real work does not move.",
     "pick": "The step to show",
@@ -3932,9 +3934,12 @@
     "undoing": "Undoing…",
     "done": {
       "one": "{number} now shows “{step}”. Nothing else moved.",
-      "many": "{count} orders now show “{step}”. Nothing else moved.",
-      "stay": "{count} stay as they are: {list}",
-      "unseen": "{count} are out of your reach.",
+      "many_one": "{count} order now shows “{step}”. Nothing else moved.",
+      "many_other": "{count} orders now show “{step}”. Nothing else moved.",
+      "stay_one": "{count} stays as it is: {list}",
+      "stay_other": "{count} stay as they are: {list}",
+      "unseen_one": "{count} is out of your reach.",
+      "unseen_other": "{count} are out of your reach.",
       "undone": "Back to the facts."
     },
     "failed": "The step was not moved: {why}",
@@ -3943,8 +3948,10 @@
     "refusedOther": "The server refused it. Read the order again and retry.",
     "menuCount": "Move {count} to a step…",
     "stays": {
-      "later": "At most {max} orders at a time: {count} more stay as they are. Move them after this.",
-      "other": "{count} ticked rows stay: a draft, a sent order, or closed, cancelled or waiting for a yes."
+      "later_one": "At most {max} orders at a time: {count} more stays as it is. Move it after this.",
+      "later_other": "At most {max} orders at a time: {count} more stay as they are. Move them after this.",
+      "other_one": "{count} ticked row stays: a draft, a sent order, or closed, cancelled or waiting for a yes.",
+      "other_other": "{count} ticked rows stay: a draft, a sent order, or closed, cancelled or waiting for a yes."
     }
   }
 }

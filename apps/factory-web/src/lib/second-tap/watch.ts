@@ -68,8 +68,10 @@ export function watchSecondTaps(page: Window): () => void {
     page.clearInterval(looking)
     looking = page.setInterval(() => {
       const at = page.performance.now()
-      if (!place || at - place.from > LOOK_MS) page.clearInterval(looking)
-      else if (look(FINGER, at)) place.changedAt = at
+      if (!place || at - place.from > LOOK_MS) return page.clearInterval(looking)
+      if (look(FINGER, at)) place.changedAt = at
+      // Beside the finger's point too: a button that came a few pixels away is as old as one that came right under it.
+      look(AROUND, at)
     }, LOOK_EVERY_MS)
   }
   const stop = (event: Event): void => {

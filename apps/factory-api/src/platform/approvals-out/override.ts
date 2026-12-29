@@ -11,6 +11,7 @@ import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { userAgentOf } from '@nexus/factory-domain/links/evidence'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { isOrderDesign, OVERRIDE_TASK_KIND, overrideChanges, overridePlan, SECOND_PERSON_WORDS, type OverrideOrder, type ReverseEffect } from '@nexus/factory-domain/production-brand/override'
+import { tellsOfMoney } from '@nexus/factory-domain/sales/order-log/questions'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
 import type { FactoryClient } from '@nexus/factory-db'
 import { clientAddressOf } from '../../core/client-address'
@@ -27,6 +28,7 @@ import type { RecordAdapter } from './adapter'
 import { pendingOverrideOf, viewAfterOverride } from './office'
 import { fourEyesOf, madeOf } from './design-back'
 import { decideForPartyInCommand, fail, refuse, reverseCheckOf, reverseInCommand, type DecideForOrder } from './override-acts'
+import { moneyAnswerHeld, whoAnswersMoney } from './money'
 import { adapterOf } from './records'
 import { officeHeldOf } from './page'
 import { readOfficeRow, RECORD, REQUEST_GONE, type OfficeRow } from './store' // owr-buildc-ns9f: + RECORD
@@ -114,6 +116,12 @@ async function evidenceProblem(client: Client, actor: Actor, requestId: string, 
   return file && file.recordType === RECORD && file.recordId === requestId && file.status === 'AVAILABLE' && file.supersededAt === null && officeOnly && mayOpenPriced(file, seesPrices(actor)) ? null : EVIDENCE_WORDS
 }
 
+/** A question that can hold an amount is answered in the customer's name, or its answer taken back, only by who reads its words. */
+async function readsItsMoney(request: FastifyRequest, actor: Actor, row: OfficeRow): Promise<void> {
+  const words = await request.withClient((client) => moneyAnswerHeld(client, actor, row, new Date()))
+  if (words) refuse({ code: 'MONEY', message: words.en }, 'forbidden')
+}
+
 /** Before anything: a request already waiting for a second person, or changed since the page read it. */
 async function notWaiting(request: FastifyRequest, row: OfficeRow, version: number): Promise<void> {
   if (row.version !== version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`)
@@ -126,13 +134,16 @@ async function notWaiting(request: FastifyRequest, row: OfficeRow, version: numb
  * than the people asking who may decide over the request's company; else the first such role (it then waits, "nobody else can
  * approve it yet"); none → null.
  */
-async function granterRoleOf(tools: CommandTools, row: Pick<OfficeRow, 'id' | 'companyId'>, askers: readonly string[]): Promise<string | null> {
+async function granterRoleOf(tools: CommandTools, row: Pick<OfficeRow, 'id' | 'companyId' | 'partyId' | 'kind' | 'createdById'>, askers: readonly string[]): Promise<string | null> {
   const tenantId = 'tenantId' in tools.context ? tools.context.tenantId : undefined
   if (!tenantId) return null
   const roles = await tools.tx.role.findMany({ where: { audience: 'OFFICE', permissions: { hasEvery: [PRODUCTION_BRAND_OVERRIDE, APPROVALS_DECIDE] } }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, key: true } })
   const ordered = [...roles.filter((role) => role.key !== 'owner'), ...roles.filter((role) => role.key === 'owner')]
+  // Of a question that can hold an amount: a role with somebody who reads its words.
+  const readers = tellsOfMoney(row.kind as ApprovalKind) ? new Set((await whoAnswersMoney(tools.tx, tenantId, row, tools.now)).map((person) => person.id)) : null
   for (const role of ordered) {
-    if ((await decidersOf(tools.tx, tenantId, { approverRoleId: role.id, approverUserId: null }, { companyId: row.companyId, siteId: null }, askers, tools.now, { recordType: RECORD, recordId: row.id })).length > 0) return role.id
+    const deciders = await decidersOf(tools.tx, tenantId, { approverRoleId: role.id, approverUserId: null }, { companyId: row.companyId, siteId: null }, askers, tools.now, { recordType: RECORD, recordId: row.id })
+    if (deciders.some((person) => readers === null || readers.has(person.id))) return role.id
   }
   return ordered[0]?.id ?? null
 }
@@ -170,6 +181,7 @@ export async function decideForParty(request: FastifyRequest, requestId: string,
   const status = row.status as ApprovalStatus
   const refusal = decideForRefusal({ kind, status, askedById: row.createdById }, context.actorId)
   if (refusal) refuse(refusal, refusal.code === 'OWN_ASK' ? 'forbidden' : 'conflict')
+  await readsItsMoney(request, actor, row)
   const problems = decideForPartyProblems({ kind, status, askedById: row.createdById }, { decision: body.decision, answer: body.answer, typedName: body.typedName, reason: body.reason }, context.actorId)
   // owr-buildc-ns9f: the customer's mail or PDF, when one is picked.
   const evidenceWords = await request.withClient((client) => evidenceProblem(client, actor, row.id, body.evidenceFileId))
@@ -205,13 +217,14 @@ export async function decideForParty(request: FastifyRequest, requestId: string,
 
 /** POST /approvals-out/:requestId/reverse. */
 export async function reverseAnswer(request: FastifyRequest, requestId: string, body: ReverseBody, idempotencyKey?: string) {
-  const { context, row, adapter } = await reach(request, requestId)
+  const { context, actor, row, adapter } = await reach(request, requestId)
   const auth = officeAuthOf(request.server)
   requireStepUp(auth, request)
   const kind = row.kind as ApprovalKind
   const status = row.status as ApprovalStatus
   const refusal = reverseRefusal({ kind, status, reversedAt: row.reversedAt })
   if (refusal) refuse(refusal)
+  await readsItsMoney(request, actor, row)
   const problems = reverseProblems({ kind, status, reversedAt: row.reversedAt }, body.reason)
   if (problems.length > 0) throw fail(problems, 'Say why the answer is put back.')
   await notWaiting(request, row, body.version)

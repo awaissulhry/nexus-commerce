@@ -421,6 +421,8 @@
   },
   "price": {
     "group": "Here, price not known yet",
+    "groupUntil": "Came until {day}, price not known yet",
+    "showAll": "Show all goods without a price",
     "groupTip": "These goods are counted, but have no value until you write their price. Then the invoice finds them too.",
     "write": "Write the price…",
     "without": "without an order",

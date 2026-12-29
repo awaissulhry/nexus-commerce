@@ -123,7 +123,8 @@
 /* A search field with the found records beside it (Add / Edit effect). */
 .fw-opt-picker {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  /* Beside each other while the hint of the search is whole, else under each other. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
   gap: var(--nds-space-8);
 }
 

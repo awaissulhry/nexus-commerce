@@ -952,6 +952,7 @@ async function viewFacts(request: FastifyRequest, reader: PortalReader, order: P
       counters,
       counterDues, // B-OC-003
       audience: 'customer' as const,
+      readsPrices: reader.seesPrices,
     },
   }
 }

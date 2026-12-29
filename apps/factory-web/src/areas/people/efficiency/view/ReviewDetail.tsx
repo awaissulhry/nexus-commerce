@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Banner, KeyValue, Sparkline, type TimelineStep } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import { Button, Input, Kbd, Pill, SegmentedControl } from '@nexus/ui/primitives'
+import { Button, Input, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { DetailModal, Textarea, Timeline, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -12,6 +12,7 @@ import { useWords } from '../../_shared/parts'
 import { DECISION_CHOICES, decisionHeld, differenceText, historyLine, operationHref, operationLabel, routingHref, sparkValues, standardText, styleLabel, type DecisionChoice } from '../model'
 import type { ReviewDetailState } from '../use-review'
 import type { EfficiencyActions, EfficiencyModel } from './EfficiencyView'
+import { Kbd } from '../../../../lib/keys/keys'
 
 const SPEAK_KEYS: Readonly<Record<string, DecisionChoice>> = { c: 'CHANGE', i: 'INVESTIGATE' }
 

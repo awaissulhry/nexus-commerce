@@ -14,6 +14,7 @@ import { QualityMessages } from '../../_shared/parts'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import type { ComplaintCategory, ComplaintSeverity, ComplaintStatus, SafetyAlert } from '../api'
 import { alertGarment, answerDueWords, CATEGORY_TONE, dayAt, recordHref, SEVERITY_TONE, STATUS_TONE, type Translate, type Words } from '../model'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../complaints.css'
 
 /**
@@ -213,7 +214,7 @@ export function KeysModal({ own, withSelection = true, onClose }: { own: readonl
       <dl className="fw-q-keymap">
         {listKeys(own, withSelection).map((entry) => (
           <div key={`${entry.keys.join('+')}-${entry.does}`}>
-            <dt>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</dt>
+            <dt><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></dt>
             <dd>{entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}</dd>
           </div>
         ))}

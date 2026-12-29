@@ -4,7 +4,7 @@ import { LOCALES } from '../../lib/i18n/locales' // F-CL-104
 import { CATALOGUE } from '../../lib/i18n/messages' // F-CL-104
 import { createApiClient } from '../../lib/api/client'
 import { apiErrorFrom } from '../../lib/api/errors'
-import { addFollower, bulkTasks, createTask, listAssignees, listTasks, setMyFollow, setTaskStatus, taskWriteProblem } from './api'
+import { addFollower, bulkTasks, createTask, listAssignees, listTasks, setMyFollow, setTaskStatus, taskMakeProblem, taskWriteProblem } from './api'
 import { addTaskHeld, checklistLines, createBody, draftProblem, emptyDraft, followersChangeFor, taskChangeFor, taskDueWords, type TaskItem } from './model'
 import { BATCH_HOST_WORDS, batchWordOf } from './model' // F-CL-104
 
@@ -131,6 +131,19 @@ describe('the calls (one client: company header, CSRF, Idempotency-Key, the vers
     expect(taskWriteProblem(apiErrorFrom(409, { error: { code: 'conflict', message: 'x', issues: [{ path: 'task/CLOSED' }] } }))).toMatchObject({ key: 'tasks.problem.changed', reload: true })
     expect(taskWriteProblem(apiErrorFrom(400, { error: { code: 'invalid', message: 'x', issues: [{ path: 'body/assigneeId' }] } }))).toMatchObject({ key: 'tasks.problem.assignee', reload: true })
     expect(taskWriteProblem(apiErrorFrom(404, { error: { code: 'not_found', message: 'x' } }))).toMatchObject({ key: 'tasks.problem.gone' })
+  })
+  it('a new task is sent with its window’s key at every press, and a lost answer is not called a no', async () => {
+    const c = client(() => {
+      throw new TypeError('network')
+    })
+    const lost: unknown[] = []
+    for (let press = 0; press < 2; press++) await createTask(c.api, { title: 'Call' }, 'window-key-1').catch((error: unknown) => lost.push(error))
+    await setTaskStatus(c.api, TASK, 'CANCELLED', 'undo-key-01').catch((error: unknown) => lost.push(error))
+    expect([0, 1, 2].map((press) => c.sent(press).headers.get('idempotency-key'))).toEqual(['window-key-1', 'window-key-1', 'undo-key-01'])
+    expect(lost.map((error) => taskMakeProblem(error).key)).toEqual(['tasks.problem.notKnown', 'tasks.problem.notKnown', 'tasks.problem.notKnown'])
+    // Made at the first press, and written otherwise since: the server refuses the key, and nothing is made twice.
+    expect(taskMakeProblem(apiErrorFrom(409, { error: { code: 'conflict', message: 'x' } })).key).toBe('tasks.problem.madeBefore')
+    expect(taskMakeProblem(apiErrorFrom(400, { error: { code: 'invalid', message: 'x' } })).key).toBe('tasks.problem.invalid')
   })
 })
 

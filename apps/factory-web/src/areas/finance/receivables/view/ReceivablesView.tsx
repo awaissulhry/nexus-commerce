@@ -47,6 +47,7 @@ import { rightRef } from '../../../../lib/i18n/rights'
 import { RECEIVABLES_FILTERS, REMINDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { listFilter, withoutField } from '../../../../list-frame/filters/model'
 import { scrollWay } from '../../../../lib/less-motion/scroll-way'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export interface Notice {
   readonly tone: 'danger' | 'info' | 'success' | 'warning'
@@ -880,7 +881,7 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
           <ul className="fw-frv-muted">
             {listKeys([...ownKeys, ...reminderKeys, { keys: ['J', 'K'], does: t('keys.next') }], true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>
