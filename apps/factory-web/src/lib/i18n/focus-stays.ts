@@ -43,6 +43,9 @@ export function useFocusStays(open: boolean | undefined): void {
     if (!open) return
     let held: Held | null = null
     let later: ReturnType<typeof setTimeout> | undefined
+    // A key that is still down would press what gets the focus: the window holds it until the key is up.
+    let keyDown = false
+    let waiting: Held | null = null
     const nowhere = () => !document.activeElement || document.activeElement === document.body
     const note = () => {
       const last = document.activeElement as HTMLElement | null
@@ -52,13 +55,18 @@ export function useFocusStays(open: boolean | undefined): void {
     }
     const look = () => {
       if (!held || !nowhere()) return
-      if (held.dialog.isConnected) focusHome(held)?.focus({ preventScroll: true })
+      if (!held.dialog.isConnected) return
+      const home = focusHome(held)
+      if (!home) return
+      const was = held
+      ;(keyDown ? was.dialog : home).focus({ preventScroll: true })
+      waiting = keyDown ? was : null
     }
     // Once more a moment later: a part that was switched off, or a second window that closed and whose button is gone: then the window below it.
     const lookAgain = () => {
       if (!held || !nowhere()) return
       if (held.dialog.isConnected) look()
-      else Array.from(document.querySelectorAll<HTMLElement>(WINDOW)).at(-1)?.focus({ preventScroll: true })
+      else Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"]')).at(-1)?.focus({ preventScroll: true })
     }
     // The window took the focus already, before this began to look.
     note()
@@ -70,11 +78,24 @@ export function useFocusStays(open: boolean | undefined): void {
       later = setTimeout(lookAgain, A_MOMENT)
     })
     watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })
+    const down = () => void (keyDown = true)
+    const up = () => {
+      keyDown = false
+      const was = waiting
+      waiting = null
+      if (was && document.activeElement === was.dialog) focusHome(was)?.focus({ preventScroll: true })
+    }
     document.addEventListener('focusin', note)
+    document.addEventListener('keydown', down, true)
+    document.addEventListener('keyup', up, true)
+    window.addEventListener('blur', up)
     return () => {
       watch.disconnect()
       clearTimeout(later)
       document.removeEventListener('focusin', note)
+      document.removeEventListener('keydown', down, true)
+      document.removeEventListener('keyup', up, true)
+      window.removeEventListener('blur', up)
     }
   }, [open])
 }
