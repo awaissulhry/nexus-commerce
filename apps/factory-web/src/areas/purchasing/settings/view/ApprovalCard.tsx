@@ -15,6 +15,7 @@ import { adminRuleHref, approvalStateOf, inboxHref, poFactsOf, poRulesOf } from 
 import { newRuleHref } from '../../../admin/automation/approval-rules/new-kind/new-kind'
 import type { PurchasingSettingsActions, PurchasingSettingsModel } from '../view-model'
 import { CardDescription, CardFailed, NS } from './parts'
+import { approverName, saysApprover } from '../../../../lib/role-name/role-name'
 
 /**
  * sec:approval — PO approval (SCM-078; design purchasing.settings "Who approves which POs"): the PURCHASE_ORDER rules of the
@@ -46,7 +47,7 @@ export function ApprovalCard({ model, actions }: { model: PurchasingSettingsMode
           <Link className="fw-pus-rowlink" href={adminRuleHref(latest.current.model.prefix, data.id)} onClick={(event) => open(event, data.id)}>
             <strong>{data.name}</strong>
           </Link>
-          <span className="fw-pus-sub">{data.sentence[locale]}</span>
+          <span className="fw-pus-sub">{saysApprover(data.sentence[locale], data.approver, locale)}</span>
         </span>
       )
     }
@@ -54,7 +55,7 @@ export function ApprovalCard({ model, actions }: { model: PurchasingSettingsMode
       if (!data) return null
       return (
         <span className="fw-pus-cell">
-          <span>{data.approver.name}</span>
+          <span>{approverName(data.approver, locale)}</span>
           <span className="fw-pus-sub">{t(data.approver.kind === 'ROLE' ? 'approval.byRole' : 'approval.byPerson')}</span>
         </span>
       )
@@ -86,7 +87,7 @@ export function ApprovalCard({ model, actions }: { model: PurchasingSettingsMode
     return [
       { colId: 'rule', headerName: t('approval.col.rule'), minWidth: 240, flex: 2.6, valueGetter: (params) => params.data?.name ?? '', cellRenderer: RuleCell, autoHeight: true, wrapText: true },
       { colId: 'company', headerName: t('approval.col.company'), minWidth: 120, flex: 1, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? (params.data.companyName ?? t('common.everyCompany')) : '') },
-      { colId: 'approver', headerName: t('approval.col.approver'), minWidth: 150, flex: 1.1, valueGetter: (params) => params.data?.approver.name ?? '', cellRenderer: ApproverCell, autoHeight: true, wrapText: true },
+      { colId: 'approver', headerName: t('approval.col.approver'), minWidth: 150, flex: 1.1, valueGetter: (params) => params.data ? approverName(params.data.approver, locale) : '', cellRenderer: ApproverCell, autoHeight: true, wrapText: true },
       { colId: 'signature', headerName: t('approval.col.signature'), minWidth: 130, flex: 1, cellRenderer: SignCell, autoHeight: true, wrapText: true, sortable: false },
       { colId: 'due', headerName: t('approval.col.due'), minWidth: 120, flex: 0.8, wrapHeaderText: true, autoHeaderHeight: true, valueGetter: (params) => (params.data?.dueHours ? t('approval.hours', { count: params.data.dueHours }) : '—') },
       { colId: 'fired', headerName: t('approval.col.fired'), minWidth: 120, flex: 0.8, wrapHeaderText: true, autoHeaderHeight: true, type: 'rightAligned', valueGetter: (params) => params.data?.fired30Days ?? null },

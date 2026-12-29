@@ -13,6 +13,7 @@ import type { ApprovalRule } from '../api'
 import { isRetired, NAMESPACE, newHeld, said, sortedRules, stateWords, switchHeld, type ApprovalRulesModel } from '../model'
 import { ApprovalRuleDialog, type ApprovalRuleDialogActions } from './ApprovalRuleDialog'
 import '../approval-rules.css'
+import { approverName, saysApprover } from '../../../../../lib/role-name/role-name'
 
 export interface ApprovalRulesActions extends ApprovalRuleDialogActions {
   /** Open a rule's pop-up (`?rule=<id>`, `?rule=new`), or close it (null). */
@@ -73,7 +74,7 @@ function Rules({ model, actions }: { model: ApprovalRulesModel; actions?: Approv
               latest.current.actions?.onRule?.(rule.id)
             }}
           >
-            {said(rule.sentence, locale)}
+            {saysApprover(said(rule.sentence, locale), rule.approver, locale)}
           </Link>
           <span className="fw-apr-sub">
             {rule.name}
@@ -98,9 +99,9 @@ function Rules({ model, actions }: { model: ApprovalRulesModel; actions?: Approv
       )
     }
     return [
-      { colId: 'sentence', headerName: t('rules.col.sentence'), flex: 3, minWidth: 300, valueGetter: (params) => (params.data ? said(params.data.sentence, locale) : ''), cellRenderer: SentenceCell },
+      { colId: 'sentence', headerName: t('rules.col.sentence'), flex: 3, minWidth: 300, valueGetter: (params) => (params.data ? saysApprover(said(params.data.sentence, locale), params.data.approver, locale) : ''), cellRenderer: SentenceCell },
       { colId: 'area', headerName: t('rules.col.area'), flex: 1, minWidth: 140, valueGetter: (params) => (params.data ? said(params.data.kindLabel, locale) : '') },
-      { colId: 'approver', headerName: t('rules.col.approver'), flex: 1, minWidth: 150, valueGetter: (params) => (params.data ? `${params.data.approver.name}${params.data.approver.kind === 'PERSON' ? ` (${t('rules.named')})` : ''}` : '') },
+      { colId: 'approver', headerName: t('rules.col.approver'), flex: 1, minWidth: 150, valueGetter: (params) => (params.data ? `${approverName(params.data.approver, locale)}${params.data.approver.kind === 'PERSON' ? ` (${t('rules.named')})` : ''}` : '') },
       { colId: 'meaning', headerName: t('rules.col.meaning'), flex: 1, minWidth: 140, valueGetter: (params) => (params.data?.signatureMeaning ? `${t(`meaning.${params.data.signatureMeaning}`)}${params.data.requireStepUp ? ` · ${t('rules.withCode')}` : ''}` : '—') },
       { colId: 'fired', headerName: t('rules.col.fired'), flex: 0.8, minWidth: 110, type: 'rightAligned', valueGetter: (params) => params.data?.fired30Days ?? 0 },
       {
