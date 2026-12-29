@@ -85,9 +85,11 @@ export async function letGo(request: FastifyRequest, shipmentId: string, holdId:
   if (standing.view.seen !== body.seen) throw changed(shipment)
   if (!standing.view.may) {
     // Two people in the same moment: the other's yes stands already, and only its hold is not lifted yet. They go, and that is what was asked for.
-    const said = await saidYes(request, context, shipment)
-    if (said) {
+    if (await saidYes(request, context, shipment)) {
       await syncSystemHolds(system, [shipment.id])
+      const said = await saidYes(request, context, shipment)
+      // More came on it in this moment: the yes does not cover that.
+      if (!said) throw changed(shipment)
       return { context, shipment, said }
     }
     const others = standing.view.people
