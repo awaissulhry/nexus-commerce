@@ -26,7 +26,7 @@ export default defineCalendarSource({
         companyId: row.companyId,
         siteId: row.siteId,
         dueOn,
-        done: dueOn < window.today,
+        done: dueOn < window.todayAt(row),
         count: null,
         params: { role: row.role, person: appointeeName(row) },
         ownerId: null,

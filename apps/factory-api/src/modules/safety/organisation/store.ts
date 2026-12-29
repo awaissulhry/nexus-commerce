@@ -6,6 +6,7 @@ import type { CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { userNames } from '../../people/employees/employees'
 import { dayOf, dayOrNull, mayAt } from './access'
+import { dayAt, type SafetyClock } from '../clock'
 
 /**
  * The safety organisation's rows as the screens read them (B-W2b-120): an appointment with its company, site, appointee
@@ -80,12 +81,13 @@ export async function trainingOf(client: Client, employeeIds: readonly string[],
 }
 
 /** The appointments as the screens show them (one read for the letters, the signers' names and the training). */
-export async function appointmentViews(client: Client, context: OfficeContext, rows: readonly AppointmentRow[], today: BusinessDate) {
+export async function appointmentViews(client: Client, context: OfficeContext, rows: readonly AppointmentRow[], clock: SafetyClock) {
   const letters = await newestFiles(client, 'SafetyAppointment', rows.map((row) => row.id))
   const signers = await userNames(client, rows.map((row) => row.signedById))
   const tracked = rows.filter((row) => row.employeeId !== null && courseTypeOf(row.role as SafetyRole) !== null)
   const training = await trainingOf(client, tracked.map((row) => row.employeeId!), tracked.map((row) => courseTypeOf(row.role as SafetyRole)!))
   return rows.map((row) => {
+    const today = dayAt(clock, row)
     const role = row.role as SafetyRole
     const fromDate = dayOf(row.fromDate)
     const untilDate = dayOrNull(row.untilDate)

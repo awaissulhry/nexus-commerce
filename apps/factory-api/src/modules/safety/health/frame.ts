@@ -5,11 +5,12 @@ import { holds, scopeWhere, type Permission } from '@nexus/factory-domain/core/p
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_HEALTH_MANAGE, SAFETY_HEALTH_PLANS, SAFETY_HEALTH_VIEW, SAFETY_HEALTH_VIEWS } from '@nexus/factory-domain/safety/health/permissions'
-import { AUTOMATIC_WORDS, currentJudgement, HEALTH_LAW, HEALTH_LIMITS, healthRefusalOf, healthTiles, LIVE_USE_WORDS, PRIVACY_WORDS, PROTECTED_HEALTH_LAW, TASK_LIMITS_HINT, type JudgementFacts, type VisitStatus, type VisitType } from '@nexus/factory-domain/safety/health/rules'
+import { AUTOMATIC_WORDS, currentJudgement, HEALTH_LAW, HEALTH_LIMITS, healthRefusalOf, healthTiles, type HealthTiles, LIVE_USE_WORDS, PRIVACY_WORDS, PROTECTED_HEALTH_LAW, TASK_LIMITS_HINT, type JudgementFacts, type VisitStatus, type VisitType } from '@nexus/factory-domain/safety/health/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { dayAt, placeDay, safetyClock } from '../clock'
 import { roleNeedsOf } from '../rolesheets/needs'
-import { askedPeople, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, dayOf, may, officeOf, peopleScope, PLANS_WORDS, refuse, todayOf } from './access'
+import { askedPeople, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, dayOf, may, officeOf, peopleScope, PLANS_WORDS, refuse } from './access'
 import { healthFactsOf, judgementFactsOf, proposalsOf } from './facts'
 import { doctorFor, doctorNames, PLAN_SELECT, type PlanRow } from './store'
 
@@ -28,23 +29,25 @@ import { doctorFor, doctorNames, PLAN_SELECT, type PlanRow } from './store'
 /** GET /safety/health. */
 export async function healthFrame(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   const where: Prisma.EmployeeWhereInput = { AND: [peopleScope(context, SAFETY_HEALTH_VIEW), askedPeople(query)] }
-  const tiles = await caller.withClient(async (client) => {
-    const facts = await healthFactsOf(client, where)
-    const proposals = proposalsOf(facts, today, HEALTH_LIMITS.horizonDays)
+  const { tiles, today } = await caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
+    const facts = await healthFactsOf(client, where, clock.sites)
+    const proposals = proposalsOf(facts, HEALTH_LIMITS.horizonDays)
     // Open visits of every person in reach (also people no longer in a role that needs visits), and their current judgements.
-    const open = await client.healthVisit.findMany({ where: { status: { in: ['DUE', 'BOOKED'] }, employee: where }, select: { employeeId: true, type: true, status: true, dueOn: true, bookedOn: true } })
-    const judgements = await client.fitnessJudgement.findMany({ where: { voidedAt: null, employee: { AND: [where, { status: { not: 'LEFT' } }] } }, select: { id: true, employeeId: true, outcome: true, judgedOn: true, expiresOn: true, unfitUntil: true, voidedAt: true, createdAt: true } })
+    const open = await client.healthVisit.findMany({ where: { status: { in: ['DUE', 'BOOKED'] }, employee: where }, select: { employeeId: true, type: true, status: true, dueOn: true, bookedOn: true, employee: { select: { siteId: true } } } })
+    const judgements = await client.fitnessJudgement.findMany({ where: { voidedAt: null, employee: { AND: [where, { status: { not: 'LEFT' } }] } }, select: { id: true, employeeId: true, outcome: true, judgedOn: true, expiresOn: true, unfitUntil: true, voidedAt: true, createdAt: true, employee: { select: { siteId: true } } } })
     const byPerson = new Map<string, JudgementFacts[]>()
     for (const row of judgements.map(judgementFactsOf)) byPerson.set(row.employeeId, [...(byPerson.get(row.employeeId) ?? []), row])
     const current = [...byPerson.values()].map((rows) => currentJudgement(rows)).filter((row): row is JudgementFacts => row !== null)
-    return healthTiles({
-      today,
-      visits: open.map((row) => ({ employeeId: row.employeeId, type: row.type as VisitType, status: row.status as VisitStatus, dueOn: dayOf(row.dueOn), bookedOn: row.bookedOn ? dayOf(row.bookedOn) : null })),
-      proposals,
-      current,
-    })
+    const visits = open.map((row) => ({ employeeId: row.employeeId, type: row.type as VisitType, status: row.status as VisitStatus, dueOn: dayOf(row.dueOn), bookedOn: row.bookedOn ? dayOf(row.bookedOn) : null }))
+    // A visit is late and a judgement ends on the day it is at the person's plant.
+    const dayOfPerson = new Map([...open, ...judgements].map((row) => [row.employeeId, clock.sites.of(row.employee.siteId)]))
+    const days = [...new Set(dayOfPerson.values())]
+    const parts = (days.length > 0 ? days : [dayAt(clock, query)]).map((day, i) => healthTiles({ today: day, visits: visits.filter((row) => dayOfPerson.get(row.employeeId) === day), proposals: i === 0 ? proposals : [], current: current.filter((row) => dayOfPerson.get(row.employeeId) === day) }))
+    const sum = (key: keyof HealthTiles): number => parts.reduce((total, part) => total + part[key], 0)
+    const tiles: HealthTiles = { overdue: sum('overdue'), dueIn30: sum('dueIn30'), beforeTask: sum('beforeTask'), returnVisits: sum('returnVisits'), unfitEnding: sum('unfitEnding') }
+    return { tiles, today: dayAt(clock, query) }
   })
   // Whether a grant of the session holds it anywhere (the page's buttons; each record is still checked).
   const anywhere = (permission: Permission): boolean => holds(actorOf(context), permission)
@@ -112,7 +115,7 @@ export async function editPlan(caller: CommandCaller, planId: string, body: { re
   if (!known) throw new NotFoundError('Plan not found.')
   assertMay(context, SAFETY_VIEW, known, 'Plan')
   assertMayWrite(context, SAFETY_HEALTH_PLANS, known, PLANS_WORDS)
-  const today = todayOf(now)
+  const today = await caller.withClient((client) => placeDay(client, known, now))
   if (body.setOn && body.setOn > today) throw bodyIssue('setOn', 'The doctor set the plan today at the latest.')
   const { result } = await command(caller, { name: 'safety.setHealthPlan', idempotencyKey, input: { planId, ...body } }, async (tools) => {
     const { tx } = tools

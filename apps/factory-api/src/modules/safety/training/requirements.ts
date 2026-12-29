@@ -18,9 +18,11 @@ import {
 } from '@nexus/factory-domain/safety/training/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { actorIdOf, asked, assertMayAt, officeOf, problemsError, refuse, siteScope, todayOf } from '../organisation/access'
+import type { GroupToday } from '../../../core/today'
+import { dayAt, type SafetyClock, safetyClock } from '../clock'
+import { actorIdOf, asked, assertMayAt, officeOf, problemsError, refuse, siteScope } from '../organisation/access'
 import { holdingsOf, roleNeedsOf } from '../rolesheets/needs'
-import { classRequirementsOf, countingAuthorisation, trainingNeedsOf, trainingPeopleOf, type TrainingPerson } from './needs'
+import { authorisedToday, classRequirementsOf, trainingNeedsOf, trainingPeopleOf, type TrainingPerson } from './needs'
 import { CLASS_SELECT, classView, courseRefs, i18nOf, overEveryCompany, type ClassRow } from './store'
 
 /**
@@ -89,8 +91,8 @@ export interface ListQuery {
 /** GET /safety/training/requirements. */
 export async function listRequirements(caller: CommandCaller, query: ListQuery, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
     const sheets = await client.roleSheet.findMany({
       where: { AND: [siteScope(context, SAFETY_VIEW) as Prisma.RoleSheetWhereInput, asked(query, 'strict') as Prisma.RoleSheetWhereInput, { status: 'ACTIVE' }] },
       orderBy: [{ site: { code: 'asc' } }, { code: 'asc' }, { id: 'asc' }],
@@ -105,10 +107,10 @@ export async function listRequirements(caller: CommandCaller, query: ListQuery, 
       AND: [
         siteScope(context, SAFETY_VIEW) as Prisma.EmployeeWhereInput,
         asked(query, 'strict') as Prisma.EmployeeWhereInput,
-        { OR: [{ roleSheetId: { in: sheetIds } }, { machineAuthorisations: { some: { AND: [countingAuthorisation(today), { machineClassId: { in: classIds } }] } } }] },
+        { OR: [{ roleSheetId: { in: sheetIds } }, authorisedToday(clock.sites, { machineClassId: { in: classIds } })] },
       ],
     })
-    const { needs, authorisations } = await trainingNeedsOf(client, people, today)
+    const { needs, authorisations } = await trainingNeedsOf(client, people, clock.sites)
     const roles = await roleNeedsOf(client, sheetIds)
     const classCourses = await classRequirementsOf(client, classIds)
     const authorised = (classId: string) => new Set(authorisations.filter((entry) => entry.machineClassId === classId).map((entry) => entry.employeeId)).size
@@ -136,7 +138,7 @@ export async function listRequirements(caller: CommandCaller, query: ListQuery, 
       complete: sheets.length <= L.list,
       canManageClasses: overEveryCompany(context),
       law: LAW,
-      today,
+      today: dayAt(clock, query),
     }
   })
 }
@@ -144,14 +146,14 @@ export async function listRequirements(caller: CommandCaller, query: ListQuery, 
 /** GET /safety/training/requirements/role-sheets/:roleSheetId. */
 export async function roleSheetNeeds(caller: CommandCaller, roleSheetId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
     const sheet = isUuid(roleSheetId) ? await client.roleSheet.findUnique({ where: { id: roleSheetId }, select: SHEET_SELECT }) : null
     if (!sheet) throw new NotFoundError('Role sheet not found.')
     assertMayAt(context, SAFETY_VIEW, sheet, 'Role sheet')
+    const clock = await safetyClock(client, now)
     const requirements = (await roleNeedsOf(client, [sheet.id])).get(sheet.id)?.content.requirements ?? []
     const people = await trainingPeopleOf(client, { roleSheetId: sheet.id })
-    const { needs, roleSince } = await trainingNeedsOf(client, people, today)
+    const { needs, roleSince } = await trainingNeedsOf(client, people, clock.sites)
     const requirementIds = await client.trainingRequirement.findMany({ where: { source: 'ROLE_SHEET', roleSheetId: sheet.id }, select: { id: true, courseId: true } })
     return {
       roleSheet: { id: sheet.id, code: sheet.code, name: sheet.name, nameI18n: i18nOf(sheet.nameI18n), status: sheet.status as 'ACTIVE' | 'ARCHIVED', companyId: sheet.companyId, siteId: sheet.siteId, site: sheet.site },
@@ -162,7 +164,7 @@ export async function roleSheetNeeds(caller: CommandCaller, roleSheetId: string,
         requirements.map((requirement) => requirement.courseId),
       ),
       law: LAW,
-      today,
+      today: dayAt(clock, sheet),
     }
   })
 }
@@ -174,8 +176,8 @@ async function readClass(client: Client, machineClassId: string): Promise<ClassR
 }
 
 /** The people authorised on a machine type (counting today) the caller reads people of. */
-const authorisedPeople = (client: Client, context: OfficeContext, machineClassId: string, today: BusinessDate) =>
-  trainingPeopleOf(client, { AND: [siteScope(context, SAFETY_VIEW) as Prisma.EmployeeWhereInput, { machineAuthorisations: { some: { AND: [countingAuthorisation(today), { machineClassId }] } } }] })
+const authorisedPeople = (client: Client, context: OfficeContext, machineClassId: string, sites: GroupToday) =>
+  trainingPeopleOf(client, { AND: [siteScope(context, SAFETY_VIEW) as Prisma.EmployeeWhereInput, authorisedToday(sites, { machineClassId })] })
 
 /** The courses a machine type asks, with each line's id and version (what a change is checked against). */
 const classLines = (client: Client, machineClassId: string) =>
@@ -188,12 +190,13 @@ const classLines = (client: Client, machineClassId: string) =>
 /** GET /safety/training/requirements/machine-classes/:machineClassId. */
 export async function classNeeds(caller: CommandCaller, machineClassId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
+    const today = dayAt(clock, {})
     const row = await readClass(client, machineClassId)
     const lines = await classLines(client, row.id)
-    const people = await authorisedPeople(client, context, row.id, today)
-    const { needs, authorisations } = await trainingNeedsOf(client, people, today)
+    const people = await authorisedPeople(client, context, row.id, clock.sites)
+    const { needs, authorisations } = await trainingNeedsOf(client, people, clock.sites)
     const requirements = lines.map((line) => ({ courseId: line.courseId, withinDays: line.withinDays, note: line.note }))
     const siteIds = [...new Set(people.map((person) => person.siteId))]
     const sites = siteIds.length > 0 ? await client.site.findMany({ where: { id: { in: siteIds } }, orderBy: [{ code: 'asc' }], select: { id: true, code: true, name: true } }) : []
@@ -248,19 +251,20 @@ async function checkAvailable(client: Client, row: ClassRow, requirements: reado
 }
 
 /** "What this changes" for the people authorised on the machine type (the role sheets' own diff and impact), and its fingerprint. */
-async function previewOf(client: Client, context: OfficeContext, row: ClassRow, requirements: readonly RequirementDraft[], today: BusinessDate) {
+async function previewOf(client: Client, context: OfficeContext, row: ClassRow, requirements: readonly RequirementDraft[], clock: SafetyClock) {
   const lines = await classLines(client, row.id)
   const before = classAsks(lines.map((line) => ({ courseId: line.courseId, withinDays: line.withinDays, note: line.note })))
   const after = classAsks(requirements)
   const changes = sheetChanges(before, after.content)
   await checkAvailable(client, row, requirements, changes)
-  const people = await authorisedPeople(client, context, row.id, today)
+  const people = await authorisedPeople(client, context, row.id, clock.sites)
+  const siteOf = new Map(people.map((person) => [person.employeeId, person.siteId]))
   const holdings = await holdingsOf(
     client,
     people.map((person) => person.employeeId),
     [...changes.courses.added, ...changes.courses.changed.map((change) => change.courseId)],
     [],
-    today,
+    (employeeId) => clock.sites.of(siteOf.get(employeeId)),
   )
   const impact = sheetImpact(
     people.map((person) => ({ employeeId: person.employeeId, name: person.name })),
@@ -293,10 +297,10 @@ async function writableClass(caller: CommandCaller, machineClassId: string): Pro
 export async function previewClassCourses(caller: CommandCaller, machineClassId: string, body: { readonly requirements: readonly RequirementDraft[] }, now: Date = new Date()) {
   const { context, row } = await writableClass(caller, machineClassId)
   const requirements = checkedRequirements(body.requirements)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
-    const { preview } = await previewOf(client, context, row, requirements, today)
-    return { machineClass: classView(row), ...preview, today }
+    const clock = await safetyClock(client, now)
+    const { preview } = await previewOf(client, context, row, requirements, clock)
+    return { machineClass: classView(row), ...preview, today: dayAt(clock, {}) }
   })
 }
 
@@ -309,7 +313,7 @@ export async function applyClassCourses(caller: CommandCaller, machineClassId: s
     // One change of a machine type's courses at a time (machine types are not this module's rows: no version of theirs moves).
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.training.machine-class', current_setting('factory.tenant_id', true), ${machineClassId}::text), 0))`
     const row = await readClass(tx, machineClassId)
-    const { preview, lines, changes } = await previewOf(tx, context, row, requirements, todayOf(now))
+    const { preview, lines, changes } = await previewOf(tx, context, row, requirements, await safetyClock(tx, now))
     if (preview.fingerprint !== body.fingerprint)
       refuse('IMPACT_CHANGED', 'What this changes is not what you read any more (someone changed these courses, authorised a person or recorded a training meanwhile): read it again.')
     if (preview.changes.nothing) {

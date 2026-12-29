@@ -14,9 +14,12 @@ import { riskCounts } from './risk/assessments'
 import { listMeasures, measureBar } from './risk/measures'
 import { listSheets, sheetWhere } from './rolesheets/sheets'
 import { incidentBar, incidentCounts, listIncidents } from './incidents/reads'
+import { oneDay } from '../../core/today'
 
 /** N33 — the filter bars of the safety lists: each field is a question the database can answer, an unknown one is refused; nothing filters by a person or tells one person's health. */
 
+/** One day at every plant and company, as most of the day. */
+const DAY = { sites: oneDay('2026-12-17' as never), companies: oneDay('2026-12-17' as never) }
 const ID = '0190f0e2-6666-7000-8000-000000000001'
 const OTHER = '0190f0e2-6666-7000-8000-000000000002'
 const UNKNOWN = /does not know one of these filters/
@@ -35,8 +38,8 @@ describe('N33 — Incidents', () => {
     for (const f of [`employee:${ID}`, 'injury:CUT', 'inail:DUE']) await expect(listIncidents(caller, { f })).rejects.toThrow(UNKNOWN)
   })
   it('a tile does not ask the fields it sets; a severity nobody assessed is found', () => {
-    expect(incidentBar(context, `kind:INJURY;status:OPEN;date:today;machine:${ID}`, 'kind', 'status', 'date')).toEqual({ AND: [{ machineId: { in: [ID] } }] })
-    expect(incidentBar(context, 'severity:UNKNOWN,FIRST_AID')).toEqual({ AND: [{ OR: [{ severity: null }, { severity: 'FIRST_AID' }] }] })
+    expect(incidentBar(context, `kind:INJURY;status:OPEN;date:today;machine:${ID}`, DAY.sites, 'kind', 'status', 'date')).toEqual({ AND: [{ machineId: { in: [ID] } }] })
+    expect(incidentBar(context, 'severity:UNKNOWN,FIRST_AID', DAY.sites)).toEqual({ AND: [{ OR: [{ severity: null }, { severity: 'FIRST_AID' }] }] })
   })
 })
 
@@ -51,7 +54,7 @@ describe('N33 — Health visits and judgements', () => {
     for (const f of ['outcome:UNFIT', 'limits:x', `site:${ID}`]) await expect(listJudgements(caller, { f })).rejects.toThrow(UNKNOWN)
   })
   it('late counts from the booked day, else the due day, and only an open visit', () => {
-    const late = JSON.stringify(visitBar(context, 'due:late', '2026-12-17' as never))
+    const late = JSON.stringify(visitBar(context, 'due:late', DAY as never))
     expect(late).toContain('{"OR":[{"bookedOn":{"lte":"2026-12-16')
     expect(late).toContain('{"bookedOn":null,"dueOn":{"lte":"2026-12-16')
     expect(late).toContain('"status":{"in":["DUE","BOOKED"]}')
@@ -82,7 +85,7 @@ describe('N33 — Protection', () => {
   it('an item follows the rows on screen: missing it, past its life, or in the kit', () => {
     const line = (ppeItemId: string, missing: number, replace: number) => ({ ppeItemId, missing, replace })
     const entry = { person: { roleSheetId: null, siteId: ID }, lines: [line(ID, 1, 0), line(OTHER, 0, 2)], missing: 1, replace: 2, lastIssueAt: new Date('2026-12-16T23:30:00Z') } as unknown as PersonGaps
-    const passes = (f: string, view: 'missing' | 'replace' | 'all') => gapBar(context, f, '2026-12-17' as never).passes(view)(entry)
+    const passes = (f: string, view: 'missing' | 'replace' | 'all') => gapBar(context, f, DAY.sites).passes(view)(entry)
     expect([passes(`ppe:${ID}`, 'missing'), passes(`ppe:${ID}`, 'replace'), passes(`ppe:${ID}`, 'all')]).toEqual([true, false, true])
     expect([passes(`ppe:${OTHER}`, 'missing'), passes(`ppe:${OTHER}`, 'replace')]).toEqual([false, true])
     // The last issue counts on the site's day: half past eleven at night in UTC is the next day in Italy.
@@ -90,7 +93,7 @@ describe('N33 — Protection', () => {
   })
 
   it('the words typed on the issues look in the person, the item and the size, each word by itself', () => {
-    const where = JSON.stringify(issueWhere(context, { q: 'rossi 42' }).where)
+    const where = JSON.stringify(issueWhere(context, { q: 'rossi 42' }, DAY.sites).where)
     for (const word of ['rossi', '42']) for (const column of ['lastName', 'employeeCode', 'size', 'code']) expect(where).toContain(`"${column}":{"contains":"${word}"`)
   })
 })
@@ -107,8 +110,8 @@ describe('N33 — Risk', () => {
     await expect(riskCounts(caller, { f2: `owner:${ID}` })).rejects.toThrow(UNKNOWN)
   })
   it('a tile leaves out the fields it sets and keeps the others', () => {
-    expect(measureBar(context, 'status:DONE;due:late;source:DVR', '2026-12-17' as never, 'status', 'due')).toEqual({ AND: [{ source: { in: ['DVR'] } }] })
-    expect(sheetWhere(context, { f: 'missing:KIT,TRAINING' }, '2026-12-17' as never)).toEqual({ AND: [{ AND: [{ OR: [{ kitLines: { none: {} } }, { requirements: { none: {} } }] }] }] })
+    expect(measureBar(context, 'status:DONE;due:late;source:DVR', DAY as never, 'status', 'due')).toEqual({ AND: [{ source: { in: ['DVR'] } }] })
+    expect(sheetWhere(context, { f: 'missing:KIT,TRAINING' }, DAY as never)).toEqual({ AND: [{ AND: [{ OR: [{ kitLines: { none: {} } }, { requirements: { none: {} } }] }] }] })
   })
 })
 
@@ -125,10 +128,10 @@ describe('N33 — Chemicals', () => {
     await expect(listChemicals(caller, { f: `role:${ID}` })).rejects.toThrow(UNKNOWN)
   })
   it('a sheet in another language is asked of the database, company by company', () => {
-    expect(chemicalBar(context, 'sheet:MISSING,OTHER_LANGUAGE;cabinet:cab-1', COMPANIES, '2026-12-17' as never)).toEqual({
+    expect(chemicalBar(context, 'sheet:MISSING,OTHER_LANGUAGE;cabinet:cab-1', COMPANIES, DAY as never)).toEqual({
       AND: [{ OR: [{ dataSheets: { none: { status: 'CURRENT' } } }, { OR: [{ companyId: ID, dataSheets: { some: { status: 'CURRENT' }, none: { status: 'CURRENT', language: 'it' } } }] }] }, { cabinetCode: { in: ['CAB-1'] } }],
     })
-    expect(chemicalBar(context, 'sheet:OK;status:ARCHIVED', COMPANIES, '2026-12-17' as never, 'sheet', 'status')).toEqual({ AND: [] })
+    expect(chemicalBar(context, 'sheet:OK;status:ARCHIVED', COMPANIES, DAY as never, 'sheet', 'status')).toEqual({ AND: [] })
   })
 })
 
@@ -151,7 +154,7 @@ describe('N33 — Safety calendar', () => {
       { kind: 'DEADLINE', state: 'OVERDUE' as const, dueOn: '2026-12-01', siteId: ID },
       { kind: 'MACHINE_CHECK', state: 'DUE_SOON' as const, dueOn: '2026-12-20', siteId: null },
     ]
-    expect(calendarUnder(context, items, 'state:OVERDUE', '2026-12-17' as never)).toEqual([items[0]])
-    expect(calendarUnder(context, items, 'state:OVERDUE;kind:MACHINE_CHECK', '2026-12-17' as never, 'state')).toEqual([items[1]])
+    expect(calendarUnder(context, items, 'state:OVERDUE', DAY as never)).toEqual([items[0]])
+    expect(calendarUnder(context, items, 'state:OVERDUE;kind:MACHINE_CHECK', DAY as never, 'state')).toEqual([items[1]])
   })
 })

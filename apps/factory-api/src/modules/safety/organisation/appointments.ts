@@ -5,8 +5,9 @@ import { SAFETY_ORGANISATION_MANAGE, SAFETY_VIEW } from '@nexus/factory-domain/s
 import { appointeeRefusal, endRefusal, filingRefusal, normalName, RLS_ROLES, signRefusal, type AppointmentSignMethod, type OrganisationRefusal, type SafetyRole } from '@nexus/factory-domain/safety/organisation/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, bodyIssue, dateOf, dayOf, dayOrNull, officeOf, refuse, todayOf } from './access'
+import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, bodyIssue, dateOf, dayOf, dayOrNull, officeOf, refuse } from './access'
 import { APPOINTMENT_SELECT, appointeeName, appointmentViews, NOTICE_SELECT, noticeViews, type AppointmentRow } from './store'
+import { safetyClock, dayAt, type SafetyClock } from '../clock'
 
 /**
  * The safety organisation's writes (B-W2b-120; QHS-224, QHS-226; design plant.calendar pop-up Appointment), office only,
@@ -30,9 +31,9 @@ const refuseWith = (refusal: OrganisationRefusal | null): void => {
   if (refusal) refuse(refusal.code, refusal.message, refusal.field)
 }
 
-async function viewOf(tx: CommandTx, context: OfficeContext, id: string, today: BusinessDate) {
+async function viewOf(tx: CommandTx, context: OfficeContext, id: string, clock: SafetyClock) {
   const row = (await tx.safetyAppointment.findUnique({ where: { id }, select: APPOINTMENT_SELECT })) as AppointmentRow
-  return (await appointmentViews(tx, context, [row], today))[0]!
+  return (await appointmentViews(tx, context, [row], clock))[0]!
 }
 
 export interface AppointBody {
@@ -68,7 +69,8 @@ export async function appoint(caller: CommandCaller, body: AppointBody, idempote
   const noticeId = isRls ? newId() : null
   const { result, replayed } = await command(caller, { name: 'safety.appoint', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
+    const clock = await safetyClock(tx, now)
+    const today = dayAt(clock, { companyId: body.companyId, siteId: place.siteId })
     const actorId = actorIdOf(tools.context)
     if (place.siteId) {
       const site = await tx.site.findUnique({ where: { id: place.siteId }, select: { companyId: true } })
@@ -147,7 +149,7 @@ export async function appoint(caller: CommandCaller, body: AppointBody, idempote
       notice = (await noticeViews(tx, tools.context as OfficeContext, [row!]))[0]!
     }
     tools.emit({ type: 'safety_appointment.changed', subject: id, companyId: body.companyId, siteId: place.siteId, payload: { appointmentId: id, role: body.role, change: 'MADE', noticeId } })
-    return { appointment: await viewOf(tx, tools.context as OfficeContext, id, today), notice }
+    return { appointment: await viewOf(tx, tools.context as OfficeContext, id, clock), notice }
   })
   return { ...result, replayed }
 }
@@ -178,7 +180,7 @@ export async function editAppointment(caller: CommandCaller, appointmentId: stri
     await tools.tx.safetyAppointment.update({ where: { id: appointmentId }, data: { note, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.editAppointment', recordType: 'SafetyAppointment', recordId: appointmentId, companyId: row.companyId, siteId: row.siteId, before: { note: row.note }, after: { note } })
     tools.emit({ type: 'safety_appointment.changed', subject: appointmentId, companyId: row.companyId, siteId: row.siteId, payload: { appointmentId, role: row.role as SafetyRole, change: 'EDITED', noticeId: null } })
-    return { appointment: await viewOf(tools.tx, tools.context as OfficeContext, appointmentId, todayOf(tools.now)) }
+    return { appointment: await viewOf(tools.tx, tools.context as OfficeContext, appointmentId, await safetyClock(tools.tx, tools.now)) }
   })
   return result
 }
@@ -189,7 +191,8 @@ export async function signAppointment(caller: CommandCaller, appointmentId: stri
   const { result } = await command(caller, { name: 'safety.signAppointment', idempotencyKey, input: { appointmentId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await locked(tools, appointmentId, body.version)
-    const today = todayOf(now)
+    const clock = await safetyClock(tx, now)
+    const today = dayAt(clock, row)
     const untilDate = dayOrNull(row.untilDate)
     const letterOnFile = (await tx.storedFile.count({ where: { recordType: 'SafetyAppointment', recordId: appointmentId, status: 'AVAILABLE' } })) > 0
     refuseWith(signRefusal({ signed: row.signedAt !== null, ended: untilDate !== null && untilDate < today, method: body.method, signedName: body.signedName, appointeeName: appointeeName(row), letterOnFile }))
@@ -197,7 +200,7 @@ export async function signAppointment(caller: CommandCaller, appointmentId: stri
     await tx.safetyAppointment.update({ where: { id: appointmentId }, data: { signedAt: now, signMethod: body.method, signedName: body.signedName.trim(), signedById, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'safety.signAppointment', recordType: 'SafetyAppointment', recordId: appointmentId, companyId: row.companyId, siteId: row.siteId, after: { method: body.method, signedName: body.signedName.trim(), letterOnFile } })
     tools.emit({ type: 'safety_appointment.changed', subject: appointmentId, companyId: row.companyId, siteId: row.siteId, payload: { appointmentId, role: row.role as SafetyRole, change: 'SIGNED', noticeId: null } })
-    return { appointment: await viewOf(tx, tools.context as OfficeContext, appointmentId, today) }
+    return { appointment: await viewOf(tx, tools.context as OfficeContext, appointmentId, clock) }
   })
   return result
 }
@@ -208,12 +211,13 @@ export async function endAppointment(caller: CommandCaller, appointmentId: strin
   const { result } = await command(caller, { name: 'safety.endAppointment', idempotencyKey, input: { appointmentId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await locked(tools, appointmentId, body.version)
-    const today = todayOf(now)
+    const clock = await safetyClock(tx, now)
+    const today = dayAt(clock, row)
     refuseWith(endRefusal({ fromDate: dayOf(row.fromDate), untilDate: dayOrNull(row.untilDate) }, body.untilDate, today))
     await tx.safetyAppointment.update({ where: { id: appointmentId }, data: { untilDate: dateOf(body.untilDate), endReason: body.endReason.trim(), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'safety.endAppointment', recordType: 'SafetyAppointment', recordId: appointmentId, companyId: row.companyId, siteId: row.siteId, before: { untilDate: dayOrNull(row.untilDate) }, after: { untilDate: body.untilDate }, reason: body.endReason })
     tools.emit({ type: 'safety_appointment.changed', subject: appointmentId, companyId: row.companyId, siteId: row.siteId, payload: { appointmentId, role: row.role as SafetyRole, change: 'ENDED', noticeId: null } })
-    return { appointment: await viewOf(tx, tools.context as OfficeContext, appointmentId, today) }
+    return { appointment: await viewOf(tx, tools.context as OfficeContext, appointmentId, clock) }
   })
   return result
 }
