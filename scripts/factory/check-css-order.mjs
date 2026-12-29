@@ -125,7 +125,8 @@ const LONG = {
   border: ['top', 'right', 'bottom', 'left'].flatMap((side) => ['width', 'style', 'color'].map((what) => `border-${side}-${what}`)),
   ...Object.fromEntries(['width', 'style', 'color'].map((what) => [`border-${what}`, ['top', 'right', 'bottom', 'left'].map((side) => `border-${side}-${what}`)])),
   ...Object.fromEntries([['top', 'top'], ['right', 'right'], ['bottom', 'bottom'], ['left', 'left'], ['inline-start', 'left'], ['inline-end', 'right'], ['block-start', 'top'], ['block-end', 'bottom']].map(([short, side]) => [`border-${short}`, ['width', 'style', 'color'].map((what) => `border-${side}-${what}`)])),
-  'inline-size': ['width'], 'block-size': ['height'], 'min-inline-size': ['min-width'], 'max-inline-size': ['max-width'], 'min-block-size': ['min-height'], 'max-block-size': ['max-height'], 'text-decoration': ['text-decoration-line'], 'grid-area': ['grid-row', 'grid-column'],
+  'inline-size': ['width'], 'block-size': ['height'], 'min-inline-size': ['min-width'], 'max-inline-size': ['max-width'], 'min-block-size': ['min-height'], 'max-block-size': ['max-height'], 'text-decoration': ['text-decoration-line'], container: ['container-name', 'container-type'], outline: ['outline-width', 'outline-style', 'outline-color'],
+  'grid-row': ['grid-row-start', 'grid-row-end'], 'grid-column': ['grid-column-start', 'grid-column-end'], 'grid-area': ['grid-row-start', 'grid-row-end', 'grid-column-start', 'grid-column-end'], 'grid-template': ['grid-template-rows', 'grid-template-columns', 'grid-template-areas'],
 }
 /** The widths that a media or a container rule leaves over: [from, to]. */
 const rangeOf = (head) => [Math.max(0, ...[...head.matchAll(/min-(?:width|inline-size):\s*([\d.]+)px/g)].map(([, px]) => Number(px))), Math.min(Infinity, ...[...head.matchAll(/max-(?:width|inline-size):\s*([\d.]+)px/g)].map(([, px]) => Number(px)))]
