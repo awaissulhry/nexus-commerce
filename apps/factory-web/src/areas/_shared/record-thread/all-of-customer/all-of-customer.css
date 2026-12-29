@@ -139,6 +139,20 @@
   flex: none;
 }
 
+/* In a narrow panel the head has no room for it beside the name: "2 new · Show" stands under the head, over the first messages. Nothing moves when it comes. */
+@container (max-width: 619px) {
+  .fw-cp-head.is-chat > .fw-aoc-news {
+    position: absolute;
+    z-index: 3;
+    inset-block-start: calc(100% + 8px);
+    inset-inline: 0;
+    inline-size: fit-content;
+    max-inline-size: calc(100% - 24px);
+    margin-inline: auto;
+    box-shadow: var(--nds-shadow-card);
+  }
+}
+
 @container fw-rtcol (max-width: 480px) {
   .fw-aoc-menu-words {
     display: none;
