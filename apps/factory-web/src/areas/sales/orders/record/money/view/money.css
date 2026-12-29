@@ -28,7 +28,7 @@
    under it — the kit's own S rule gives every head control a line of its own; this is the Money tab's alone (the kit is untouched). */
 @container pt (max-width: 719px) {
   .fw-om .fw-pt-head { column-gap: var(--nds-space-8); }
-  .fw-om .fw-pt-head-t { flex: 1 1 0; }
+  .fw-om .fw-pt-head-t, .fw-om .fw-pt-head-t.is-marked { flex: 1 1 0; }
   .fw-om .fw-pt-head-r { display: contents; }
   .fw-om .fw-pt-head-r > .nds-menu-wrap, .fw-om .fw-pt-head-r > .nds-detailpop-trigger { flex: none; }
   .fw-om .fw-pt-head-r > .nds-btn:not(.icon), .fw-om .fw-pt-head-r > .nds-tooltip { order: 10; }
