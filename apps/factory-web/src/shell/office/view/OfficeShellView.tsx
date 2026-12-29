@@ -11,6 +11,7 @@ import '@nexus/ui/patterns/shell/app-rail.css'
 import { Button, Kbd, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
+import { useHeadRoom } from '../../../lib/head-room/head-room'
 import { useTheme } from '../../../lib/theme/use-theme'
 import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
 import { bellWords, type BellState } from '../../../areas/home/notifications/model'
@@ -252,6 +253,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   // The overlay sits under the top bar and beside the rail: the subheader measures them (as Commerce's Settings).
   const topBar = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  useHeadRoom(body, '.fw-office-page', '.fw-office-subheader', model.path)
   const [chrome, setChrome] = useState<WorkspaceSubheaderProps['chrome']>()
 
   const prefix = companyPrefix(model.switcher.company)

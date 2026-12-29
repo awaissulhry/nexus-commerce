@@ -247,6 +247,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
     invoice: value,
     checks: checks?.value ?? null,
     related: related.value,
+    relatedUnread: related.problem != null,
     sdi: sdi?.value ?? null,
     can,
     prefix,

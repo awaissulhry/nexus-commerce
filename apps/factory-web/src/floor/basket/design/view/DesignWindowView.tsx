@@ -38,7 +38,8 @@ export interface DesignWindowModel {
   readonly since?: string | null
 }
 
-export type DesignWindowAction = { readonly type: 'close' } | { readonly type: 'retry' } | { readonly type: 'whole' }
+/** `broken`: a picture (no PDF) could not be drawn, also with a fresh address. */
+export type DesignWindowAction = { readonly type: 'close' } | { readonly type: 'retry' } | { readonly type: 'whole' } | { readonly type: 'broken' }
 
 export function DesignWindowView({ model, onAction }: { model: DesignWindowModel; onAction: (action: DesignWindowAction) => void }) {
   const tb = useT(BASKET_NS)
@@ -195,7 +196,7 @@ function Design({ model, from, onAction }: { readonly model: DesignWindowModel; 
   return (
     <section className="fw-bdesign-design">
       {shown.map((src, index) => (
-        <Page key={index} src={src} name={tb('design.page', { page: index + 1, count: pages.count })} />
+        <Page key={index} src={src} name={tb('design.page', { page: index + 1, count: pages.count })} onBroken={() => onAction({ type: 'broken' })} />
       ))}
       {from === 'LINE' ? null : <p className="fw-bdesign-note">{tb(from === 'ORDER' ? 'design.ofOrder' : 'design.ofProduct')}</p>}
       {pages.count > 1 ? (
@@ -211,12 +212,12 @@ function Design({ model, from, onAction }: { readonly model: DesignWindowModel; 
 }
 
 /** One page; a tap makes it bigger than the window (it then moves with the finger), another tap makes it fit again. */
-function Page({ src, name }: { readonly src: string; readonly name: string }) {
+function Page({ src, name, onBroken }: { readonly src: string; readonly name: string; readonly onBroken: () => void }) {
   const tb = useT(BASKET_NS)
   const [big, setBig] = useState(false)
   return (
     <button type="button" className="fw-bdesign-page" data-big={big || undefined} aria-pressed={big} aria-label={`${name} · ${tb('design.bigger')}`} onClick={() => setBig(!big)}>
-      <StoreImage src={src} alt={name} decoding="async" />
+      <StoreImage src={src} alt={name} decoding="async" onError={onBroken} />
     </button>
   )
 }

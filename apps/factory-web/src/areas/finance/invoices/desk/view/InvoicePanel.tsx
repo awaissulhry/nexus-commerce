@@ -10,7 +10,7 @@ import { paperOnScreen, pictureSrcOf } from '../../../../admin/documents/looks/p
 import { PaperView } from '../../../../admin/documents/looks/paper/view/PaperView'
 import { dayInstant, money, companyToday, type Phrase } from '../../../_shared/model'
 import type { Look, PaperFrame, PressProblem } from '../api'
-import { saidBefore, stopWords, termsMissing, type Before, type PanelModel } from '../model'
+import { saidBefore, stopWords, termsMissing, type Before, type PanelModel, goesToTaxOffice } from '../model'
 import { GoesTo } from './GoesTo'
 import { PanelFrame } from './PanelFrame'
 import { noPricesFor, type NoPrices } from '../../../../../lib/no-prices/model'
@@ -107,7 +107,7 @@ export function InvoicePanel({
     )
   const stops = saidBefore(look.problems)
   const credit = look.docType === 'TD04'
-  const sends = before.mail || before.taxOffice
+  const sends = before.mail || goesToTaxOffice(look, before)
   const held = !mayIssue ? t('held.issue') : !look.ready ? t('held.repair') : before.mail && noPricesFor(noPrices, { contactId: before.contactId }) ? t('held.noPrices') : null
   return (
     <PanelFrame

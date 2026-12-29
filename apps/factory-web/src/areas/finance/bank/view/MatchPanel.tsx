@@ -44,6 +44,8 @@ export interface MatchActions {
   onAllTheSame?: (on: boolean) => void
   onLockReason?: (text: string) => void
   onAccept?: () => void
+  /** The order the bank's words name takes the line as its deposit. */
+  onAcceptAhead?: () => void
   onChoose?: () => void
   onReverse?: () => void
   /** Put away (a cost of the bank, or no invoice of ours); null: back to match. */
@@ -193,7 +195,7 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
                   </Button>
                 </span>
               </div>
-            ) : line.suggestions.length === 0 ? (
+            ) : line.suggestions.length === 0 && line.paidAhead ? null : line.suggestions.length === 0 ? (
               <EmptyState title={t('panel.noSuggestion.title')} description={t(line.direction === 'IN' ? 'panel.noSuggestion.bodyIn' : 'panel.noSuggestion.bodyOut')} />
             ) : (
               <fieldset className="fw-bank-suggestions">
@@ -202,6 +204,21 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
                   <Suggestion key={match.id} line={line} match={match} on={picked?.id === match.id} model={model} onPick={() => actions?.onPick?.(match.id)} />
                 ))}
               </fieldset>
+            )}
+            {line.paidAhead && !line.accepted && !line.aside && (
+              <Banner
+                tone="info"
+                title={t(line.paidAhead.reference ? 'ahead.titleRef' : 'ahead.title', { number: line.paidAhead.number, reference: line.paidAhead.reference ?? '', customer: line.paidAhead.partyName })}
+              >
+                <span className="fw-bank-stack">
+                  <span>{t('ahead.body')}</span>
+                  <span>
+                    <Button size="sm" variant={line.suggestions.length === 0 ? 'primary' : 'secondary'} heldReason={!can.match ? t('held.match') : state.busy ? t('held.busy') : waits ? t('held.reading') : null} onClick={() => actions?.onAcceptAhead?.()}>
+                      <Check size={14} aria-hidden /> {t('ahead.go')}
+                    </Button>
+                  </span>
+                </span>
+              </Banner>
             )}
             {line.reversed.length > 0 && (
               <p className="fw-bank-muted">{t('panel.reversedBefore', { count: line.reversed.length, party: line.reversed[0]!.party.code, reason: line.reversed[0]!.reverseReason ?? '—' })}</p>

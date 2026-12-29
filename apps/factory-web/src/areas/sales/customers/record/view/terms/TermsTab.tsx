@@ -16,6 +16,7 @@ import { TermsAnswer } from './TermsAnswer'
 import { PartReading } from '../../../../../../lib/record-sections/Kit' // owr-s2-39b step 5: the tab while the party is read
 import { CustomerStructurePart } from '../../../../../production/order-structures/parts/CustomerStructurePart' // owb-b5 (w5.5): S3's slot (owb-ss8)
 import './terms.css'
+import { scrollWay } from '../../../../../../lib/less-motion/scroll-way'
 
 /**
  * F-CT-309 (customer page › TERMS & REQUIREMENTS tab, lane ct-; 10-design §1, §2, §8; 18-lead-settles Z10, Z21) — the tab's LAYOUT, and
@@ -58,7 +59,7 @@ function TermsTabBody({ model, actions, requirements, companyId }: TermsTabProps
     actions?.onChip?.(chip)
     const found = chip ? model.answer.chips.find((entry) => entry.id === chip) : null
     // Its first row, else its section (today's identity card has no rows of its own until ct-w2).
-    if (found && !found.door && typeof document !== 'undefined') requestAnimationFrame(() => (document.getElementById(found.rows[0] ?? '') ?? document.getElementById(found.section))?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+    if (found && !found.door && typeof document !== 'undefined') requestAnimationFrame(() => (document.getElementById(found.rows[0] ?? '') ?? document.getElementById(found.section))?.scrollIntoView({ block: 'center', behavior: scrollWay() }))
   }
   const open = model.windows.window
   return (

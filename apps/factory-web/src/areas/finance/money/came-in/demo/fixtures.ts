@@ -5,6 +5,7 @@ import { COMPANY, inShell, OPEN_ITEMS, PARTIES, PAYMENT_ROWS, PREFIX, TODAY } fr
 import { list as paymentsCase } from '../../../payments/list/fixtures'
 import { PaymentsListView } from '../../../payments/list/view/PaymentsListView'
 import { NUMBERS } from '../../../invoices/desk/demo/fixtures'
+import type { AheadOrder } from '../../../_shared/api'
 import { MoneyTopView } from '../../top/MoneyTopView'
 import { CameInWindow, type CameInModel } from '../view/CameInWindow'
 import { TakeBackWindow } from '../view/TakeBackWindow'
@@ -25,6 +26,8 @@ const base = (over: Partial<CameInModel> = {}, draft: Partial<CameInModel['draft
   mayTakeBack: true,
   ...over,
 })
+/** Orders nobody asked a deposit for. */
+const ORDERS: AheadOrder[] = [['0112', 'PO 4711'], ['0118', null]].map(([number, reference], at) => ({ id: `0c0c0c0c-0000-4000-8000-00000000000${at}`, number: `SO-DEMO-${number}`, reference: reference ?? null, currency: 'EUR', upTo: 960_000, ownInvoice: 'BY_ITSELF' as const }))
 type Case = { readonly window: 'in'; readonly model: CameInModel } | { readonly window: 'back'; readonly lock: boolean; readonly problem: string | null } | { readonly window: null }
 
 export const PAGE_TOP = (tab: 'in' | 'bank' | 'pay') => createElement(WithMessages, { namespaces: ['finance-money', 'finance-desk', 'finance'], children: createElement(MoneyTopView, { prefix: PREFIX, tab, numbers: NUMBERS, tabs: { in: true, bank: true, pay: true } }) })
@@ -57,6 +60,10 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'in-same', label: 'Finance · Is this other money?', model: { window: 'in', model: base({ asks: { same: true, lock: false } }) } },
     { id: 'in-lock', label: 'Finance · The month is closed: why it goes in anyway', model: { window: 'in', model: base({ asks: { same: false, lock: true } }) } },
     { id: 'in-nothing', label: 'Finance · Nothing to pay: the money waits', model: { window: 'in', model: base({ items: { value: [], problem: null } }) } },
+    { id: 'in-ahead-ask', label: 'Finance · Nothing to pay: is it paid ahead for an order?', model: { window: 'in', model: base({ items: { value: [], problem: null, orders: ORDERS } }) } },
+    { id: 'in-ahead', label: 'Finance · Paid ahead for an order: it becomes its deposit', model: { window: 'in', model: base({ items: { value: OPEN_ITEMS, problem: null, orders: ORDERS } }, { words: 'Acconto ordine SO-DEMO-0112' }) } },
+    { id: 'in-ahead-rest', label: 'Finance · A paper, and the rest paid ahead for an order', model: { window: 'in', model: base({ items: { value: OPEN_ITEMS.slice(0, 1), problem: null, orders: ORDERS } }, { amount: '4000,00', order: { id: ORDERS[1]!.id, first: false } }) } },
+    { id: 'in-who-order', label: 'Finance · Who paid: found by the number of an order', model: { window: 'in', model: base({ items: { value: null, problem: null }, customers: { q: '0112', found: [{ ...WHO, sub: '', order: { id: ORDERS[0]!.id, number: ORDERS[0]!.number, reference: ORDERS[0]!.reference } }], problem: null } }, { customer: null, amount: '' }) } },
     { id: 'back', label: 'Finance · Take it back: what it does, why', model: { window: 'back', lock: false, problem: null } },
     { id: 'back-lock', label: 'Finance · Take it back in a closed month', model: { window: 'back', lock: true, problem: null } },
   ],

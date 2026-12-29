@@ -1,4 +1,5 @@
 import { createElement } from 'react'
+import { NoPricesStop } from '../../../lib/no-prices/NoPrices'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { AGEING, canAs, GAMMA, inShell, NOW, PREFIX, REMINDERS, ROWS, STATEMENT, SWITCH_OFF, SWITCH_ON, TODAY, withoutPrice, type Role } from './demo/fixtures'
 import { addressOf, rowStatement, statementKey } from './model'
@@ -21,6 +22,8 @@ interface Case {
   page: ReceivablesModel
   /** B-TH-271: no thread beside the open reminder (the person does not read threads). */
   noThread?: boolean
+  /** Nobody of the customer who gets invoices sees prices. */
+  nobodySeesPrices?: boolean
 }
 
 const ADDRESS = addressOf(null)
@@ -61,11 +64,15 @@ const base = (role: Role, over: Partial<ReceivablesModel> = {}): Case => {
   }
 }
 
+/** Made-up: the only person who gets the invoices has a login that shows no prices. */
+const PAOLO = { contactId: '0190f0e2-7700-7000-8000-000000000001', name: 'Paolo Esempio', email: 'paolo@example.com' }
+const WHY = createElement(NoPricesStop, { person: PAOLO, noPrices: { people: [PAOLO], loginsHref: '#?tab=people' }, others: [] })
+
 function ReceivablesDesign({ model }: { model: Case }) {
   // B-TH-271: the open reminder's thread in its customer's own (made-up) words: "Reply to <customer>", this customer only.
   const open = model.page.reminder?.value ?? null
   const reminderThread = open && !model.noThread ? designDockedThread({ recordType: 'PaymentReminder', record: `${open.customer.code} · ${open.level}`, party: { name: open.customer.name, role: 'customer' } }) : null
-  return inShell('/finance/receivables', createElement(ReceivablesView, { model: model.page, depth: { reminderThread } }), model.role)
+  return inShell('/finance/receivables', createElement(ReceivablesView, { model: model.page, depth: { reminderThread, ...(model.nobodySeesPrices ? { reminderWhy: WHY, statementWhy: WHY } : {}) } }), model.role)
 }
 
 const gamma = ROWS[0]!
@@ -158,6 +165,16 @@ export const designScreen = defineDesignScreen<Case>({
       label: 'Gamma Demo — statement: opening + invoices − payments = balance; J / K',
       model: base('finance', statementOpen('finance')),
       note: 'Invoices 17,080.00 − payments 4,880.00 = closing 12,200.00; open: 6,100.00 (61 days late) + 3,660.00 (1 day) + 2,440.00 (not due).',
+    },
+    {
+      id: 'statement-nobody-sees-prices',
+      label: 'Nobody who gets the invoices sees prices: why, and where it is changed',
+      model: { ...base('finance', statementOpen('finance', { value: { ...STATEMENT, recipients: [] } })), nobodySeesPrices: true },
+    },
+    {
+      id: 'reminder-nobody-sees-prices',
+      label: 'A reminder that nobody may read: the same line under what holds it',
+      model: { ...base('finance', reminderOpen(0, 'finance', { value: { ...REMINDERS[0]!, held: [{ ...REMINDERS[0]!.held[0]!, code: 'NO_CONTACT' }] } })), nobodySeesPrices: true },
     },
     {
       id: 'statement-send',

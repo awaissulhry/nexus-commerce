@@ -69,8 +69,7 @@ describe('owr-b-13 13.4 — the scroll hint', () => {
     expect(view).toContain('new ResizeObserver(onChange)')
     // A grid's scroll box may be drawn later than the hint around it: it is watched from the moment it is there.
     expect(view).toContain('born?.observe(root, { childList: true, subtree: true })')
-    expect(view).toContain("window.matchMedia('(prefers-reduced-motion: reduce)').matches")
-    expect(view).toContain("box.scrollBy({ left: oneViewStep(box.clientWidth, heldLeft(box) + heldRight(box)), behavior: still ? 'auto' : 'smooth' })")
+    expect(view).toContain("box.scrollBy({ left: oneViewStep(box.clientWidth, heldLeft(box) + heldRight(box)), behavior: scrollWay() })")
     expect(view).not.toMatch(/from '@nexus\/ui\/components'/)
   })
 

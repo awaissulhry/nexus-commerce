@@ -185,10 +185,10 @@ describe('the window, drawn', () => {
       expect(draw({ ...taken, facts: FACTS, draft: weighed(), readFailed: false }, locale)).not.toContain('fw-pww-in')
     }
   })
-  it('one by one it names the order whose pieces are gone: the others are still free', () => {
+  it('one by one it names the order whose pieces are gone, and says that the others can be tried again', () => {
     const html = draw({ target: ORDERS, facts: NEW_FACTS, draft: draft({ way: 'EACH' }, NEW_FACTS), problem: { key: 'problem.TAKEN', detail: 'SEED-SO-0109', reload: false } })
     expect(html).toContain('SEED-SO-0109: somebody else put its pieces on a shipment')
-    expect(html).toContain('they are still free')
+    expect(html).toContain('You can try the other orders again')
   })
   it('says who packs it now, with the way to take it over', () => {
     expect(draw({ other: { name: 'Pia Packer' } })).toContain('Pia Packer packs it now')

@@ -11,6 +11,7 @@
     "noCountryText": "Completalo: così l’app sa se passa una frontiera doganale."
   },
   "paper": {
+    "version": "versione {revision}",
     "NOTE": "Documento di trasporto",
     "DECLARATION": "Dichiarazione UE",
     "DECLARATION_of": "Dichiarazione UE di {product}",

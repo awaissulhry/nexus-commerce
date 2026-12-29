@@ -159,6 +159,26 @@ describe('safe rendering (COL-026)', () => {
   })
 })
 
+describe('a mail is read once, whatever is in it', () => {
+  it('many spaces in a row, elements that never close and ends without a start cost no more than other words', () => {
+    const from = performance.now()
+    const spaces = ' '.repeat(400_000)
+    expect(cleanInboundText(`a${spaces}b`)).toBe('a …')
+    expect(cleanInboundText(`a \t${' '.repeat(50)}\nb`)).toBe('a\nb')
+    expect(textOfHtml(`<p>a${spaces}</p><p>b</p>`)).toBe('a\nb\n')
+    expect(textOfHtml(`<p>first</p>${'<b><i>'.repeat(300_000)}last`)).toBe('first\n')
+    expect(sanitiseMailHtml(`<p>first</p>${'<b>'.repeat(300_000)}last`)).toMatch(/^<p>first<\/p>/)
+    expect(sanitiseMailHtml(`<p>first</p>${'<b>'.repeat(1_000)}${'</q>'.repeat(300_000)}`)).toMatch(/^<p>first<\/p>/)
+    expect(performance.now() - from).toBeLessThan(2_000)
+  })
+
+  it('an honest long mail is read to its end: lines, breaks and rows that a program did not close', () => {
+    const html = `<table>${'<tr><td>row</td></tr>'.repeat(5_000)}</table>${'words<br>'.repeat(5_000)}${'<p>line'.repeat(1_500)}<p>the end</p>`
+    expect(sanitiseMailHtml(html)).toMatch(/the end<\/p>/)
+    expect(textOfHtml(html)).toMatch(/the end\n$/)
+  })
+})
+
 describe('B-TH-088: pictures pasted in a mail', () => {
   it('keeps a pasted picture as a file; a small or repeated one (a signature logo) and an inline part that is no picture stay out', () => {
     expect(keepsInlinePart({ contentType: 'image/jpeg', sizeBytes: 250_000, copies: 1 })).toBe(true)

@@ -5,7 +5,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { loginsWithoutPrices } from '../../../platform/portal/tasks/price-sight'
+import { withoutPrices } from '../../../platform/portal/tasks/price-sight'
 import { contextOf } from '../store'
 
 /**
@@ -19,8 +19,8 @@ export async function noPricesOf(caller: CommandCaller, partyId: string, company
     const party = isUuid(partyId) ? await client.party.findUnique({ where: { id: partyId }, select: { companyId: true } }) : null
     const company = await client.company.findUnique({ where: { id: companyId }, select: { id: true } })
     if (!party || !company || (party.companyId !== null && party.companyId !== companyId) || !can(actor, EMAIL_SEND, { companyId, partyId })) throw new NotFoundError('Party not found.')
-    const held = await loginsWithoutPrices(client, { companyId, partyId })
-    const contacts = held.size === 0 ? [] : await client.partyContact.findMany({ where: { partyId, status: 'ACTIVE', email: { not: null } }, select: { id: true, name: true, email: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
+    const contacts = await client.partyContact.findMany({ where: { partyId, status: 'ACTIVE', email: { not: null } }, select: { id: true, name: true, email: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
+    const held = await withoutPrices(client, { companyId, partyId }, contacts.flatMap((row) => row.email ?? []))
     return {
       people: contacts.flatMap((row) => (row.email && held.has(row.email.trim().toLowerCase()) ? [{ contactId: row.id, name: row.name, email: row.email.trim().toLowerCase() }] : [])),
       mayChange: can(actor, PARTNERS_MANAGE, { companyId, partyId }),

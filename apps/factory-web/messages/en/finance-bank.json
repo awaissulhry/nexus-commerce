@@ -290,6 +290,15 @@
       "REFUNDED": "Part of this money was given back, or is to be: cancel that first."
     }
   },
+  "ahead": {
+    "choose": "{amount} is left. Was it paid ahead for an order?",
+    "none": "No, it stays on their account",
+    "chosen": "It becomes the deposit of this order. Its invoice follows as for every deposit; in the first 10 minutes you can take it back.",
+    "title": "The bank’s words name order {number} of {customer}: nobody asked a deposit for it.",
+    "titleRef": "The bank’s words name order {number} · {reference} of {customer}: nobody asked a deposit for it.",
+    "body": "Is it paid ahead? Then the money becomes its deposit, and later the order asks so much less. Its invoice follows as for every deposit; in the first 10 minutes you can take it back.",
+    "go": "Yes, it is its deposit"
+  },
   "beside": {
     "MORE_one": "The bank paid more than invoice {number} asks. It may have paid two invoices at once: look at the bank’s words, or tick them below.",
     "MORE_other": "The bank paid more than invoices {number} ask together. Is one missing?",

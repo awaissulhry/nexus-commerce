@@ -34,7 +34,7 @@
   min-width: 0;
 }
 .fw-bd-step.is-here {
-  border-color: var(--nds-accent);
+  border-color: var(--nds-primary);
 }
 .fw-bd-step-state {
   display: inline-flex;

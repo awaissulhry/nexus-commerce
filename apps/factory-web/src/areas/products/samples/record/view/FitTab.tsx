@@ -148,7 +148,7 @@ export function FitTab({ model, round, actions }: { model: SampleRecordModel; ro
           <EmptyState title={t('fit.empty')} description={fit.spec ? t('fit.emptyBody') : t('refusal.NO_SPEC')} />
         ) : (
           <div className="fw-smp-grid" role="region" aria-label={t('fit.title')}>
-            <FitGrid<FitRow> {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={columns} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
+            <FitGrid<FitRow> cellsPress {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={columns} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
           </div>
         )}
         <p className="fw-smp-hint">{t('fit.hint')}</p>

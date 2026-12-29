@@ -1,6 +1,6 @@
 import { deflateRawSync } from 'node:zlib'
 import ExcelJS from 'exceljs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { SHEET_TYPES, sheetTypeProblem } from '@nexus/factory-domain/imports/job'
 import { decodeCsv, detectDelimiter, excelCell, readSheet, SheetError, unzipEntry, workbookProblem, zipEntries } from './sheet'
 
@@ -132,6 +132,18 @@ describe('Excel', () => {
     expect(await refusal(readSheet(macros, XLSX))).toMatch(/contains macros/)
     const bomb = zip([{ name: 'xl/worksheets/sheet1.xml', body: Buffer.from('<x/>'), claimed: 200 * 1_048_576 }])
     expect(await refusal(readSheet(bomb, XLSX))).toMatch(/too large once unpacked/)
+    // A part that is not as long as the ZIP says.
+    const longer = Buffer.from(real)
+    const entry = zipEntries(longer)!.find((part) => part.name === 'xl/worksheets/sheet1.xml')!
+    const listedAt = longer.lastIndexOf(Buffer.from('xl/worksheets/sheet1.xml')) - 46
+    longer.writeUInt32LE(entry.unpackedBytes - 1, listedAt + 24)
+    expect(workbookProblem(longer)).toBeNull()
+    const opens = vi.spyOn(ExcelJS, 'Workbook')
+    expect(await refusal(readSheet(longer, XLSX))).toMatch(/not a valid Excel workbook/)
+    expect(opens).not.toHaveBeenCalled()
+    await readSheet(real, XLSX).catch(() => undefined)
+    expect(opens).toHaveBeenCalledTimes(1)
+    opens.mockRestore()
     expect(await refusal(readSheet(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 1, 2, 3]), XLSX))).toMatch(/not a valid Excel workbook/)
     expect(await refusal(readSheet(zip([{ name: 'a.txt', body: Buffer.from('a') }]), XLSX))).toMatch(/not a valid Excel workbook/)
   })

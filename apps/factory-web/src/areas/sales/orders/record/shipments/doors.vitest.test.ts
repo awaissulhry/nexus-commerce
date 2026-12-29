@@ -160,6 +160,13 @@ describe('F-OS-202: the row ⋯ by the shipment\'s state', () => {
     expect(rowActsOf(held, ORDER_ID, null).find((entry) => entry.holdId === 'h1')?.label).toEqual({ key: 'ships.act.releaseHold', words: { reason: { ns: 'depth', key: 'holdReason.BALANCE_UNPAID' } } })
   })
 
+  it('the app’s own hold for credit is not released: who may say yes and who may ask for it open its one window', () => {
+    const held = row('DRAFT', { holds: [{ id: 'h3', reason: 'CREDIT', words: null, bySystem: true, placedAt: '2026-11-19T08:00:00.000Z' }] })
+    for (const may of [ALL, { ...ALL, holdsRelease: false }]) expect(rowActsOf({ ...held, may }, ORDER_ID, null).filter((entry) => entry.group === 'hold').map((entry) => [entry.id, entry.holdId ?? null])).toEqual([['placeHold', null], ['creditYes', 'h3']])
+    // A hold for credit that a person placed is released as any other of theirs.
+    expect(ids(rowActsOf(row('DRAFT', { holds: [{ id: 'h4', reason: 'CREDIT', words: null, bySystem: false, placedAt: '2026-11-19T08:00:00.000Z' }] }), ORDER_ID, null))).toContain('releaseHold')
+  })
+
   it('SHIPPED: Mark delivered / Mark returned (D5; L1), expected arrival held over a carrier\'s labels, Resolve with an open problem', () => {
     expect(ids(rowActsOf(row('SHIPPED'), ORDER_ID, null))).toEqual(['delivered', 'returned', 'eta'])
     const labelled = row('SHIPPED', { parcels: [{ id: 'p1', seq: 1, number: 'BRT-1', url: null, source: 'LABEL', live: true }] })

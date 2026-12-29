@@ -28,6 +28,13 @@ function png(width: number, height: number): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
 }
 
+/** A picture with a see-through part, and its data is not whole. */
+const damaged = (): Buffer => {
+  const whole = png(30, 30)
+  whole[25] = 6
+  return whole
+}
+
 const facts: SheetFacts = {
   name: 'Made-up touring jacket',
   code: 'MU-JKT-01',
@@ -66,6 +73,13 @@ describe('the product sheet PDF (owr-s4-5 step 3)', () => {
     expect(text).toContain('No picture')
     expect(text).not.toContain('MU-JKT-01')
     expect(text).not.toContain('VERSION')
+  })
+
+  it('a picture whose data is not whole is an empty tile, and the other one prints', async () => {
+    const pdf = await renderSheet(sheetPaper(facts, 'office'), { front: damaged(), back: png(30, 30) }, new Date('2026-11-30T09:00:00.000Z'))
+    expect(pdfPageCount(pdf)).toBe(1)
+    expect(pdfFlatText(pdf)).toContain('No picture')
+    expect(pdf.toString('latin1').match(/\/Subtype \/Image/g)).toHaveLength(1)
   })
 
   it('never a price: no "€" and no figure with decimals anywhere on the page (the wall)', async () => {

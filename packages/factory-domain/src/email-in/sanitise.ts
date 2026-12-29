@@ -113,10 +113,42 @@ const OPTIONS: sanitizeHtml.IOptions = {
   },
 }
 
+/** Elements of a mail that stand open at once, at most. */
+const MOST_OPEN = 2_000
+/** Ends of elements that were never opened, at most. */
+const MOST_STRAY = 10_000
+const NEVER_CLOSED = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'])
+
+/** The HTML up to the place where too many elements stand open, or too many ends have no start (a mail that a program writes closes what it opens). */
+function asFarAsItReads(html: string): string {
+  const open = new Map<string, number>()
+  let all = 0
+  let stray = 0
+  for (const tag of html.matchAll(/<(\/?)([a-z][a-z0-9]*)/gi)) {
+    const name = tag[2]!.toLowerCase()
+    if (NEVER_CLOSED.has(name)) continue
+    const count = open.get(name) ?? 0
+    if (tag[1] === '/') {
+      if (count === 0) {
+        stray += 1
+        if (stray > MOST_STRAY) return html.slice(0, tag.index)
+        continue
+      }
+      open.set(name, count - 1)
+      all -= 1
+    } else {
+      open.set(name, count + 1)
+      all += 1
+      if (all > MOST_OPEN) return html.slice(0, tag.index)
+    }
+  }
+  return html
+}
+
 /** The mail's HTML as it may be stored and shown (see above); null when nothing is left, or more than MAX_INBOUND_HTML. */
 export function sanitiseMailHtml(html: string | null | undefined): string | null {
   if (typeof html !== 'string' || html.trim() === '') return null
-  const clean = sanitizeHtml(html, OPTIONS).trim()
+  const clean = sanitizeHtml(asFarAsItReads(html), OPTIONS).trim()
   if (clean === '' || clean.length > MAX_INBOUND_HTML) return null
   return clean
 }
@@ -134,12 +166,16 @@ function decodeEntities(text: string): string {
   })
 }
 
+// Spaces at the end of a line, from the first one on.
+const SPACES_BEFORE_BREAK = /(?<![ \t])[ \t]+\n/g
+const SPACES_AT_END = /(?<![ \t])[ \t]+$/gm
+
 /** The text of an HTML mail (no part of plain text came with it): block ends become line breaks, tags go. */
 export function textOfHtml(html: string | null | undefined): string {
   if (typeof html !== 'string') return ''
-  const marked = html.replace(/<\s*br\s*\/?>/gi, '\n').replace(/<\/\s*(?:p|div|tr|li|h[1-6]|blockquote|table)\s*>/gi, '\n')
+  const marked = asFarAsItReads(html).replace(/<\s*br\s*\/?>/gi, '\n').replace(/<\/\s*(?:p|div|tr|li|h[1-6]|blockquote|table)\s*>/gi, '\n')
   const text = sanitizeHtml(marked, { allowedTags: [], allowedAttributes: {}, nonTextTags: OPTIONS.nonTextTags ?? [] })
-  return decodeEntities(text).replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')
+  return decodeEntities(text).replace(/\u00a0/g, ' ').replace(SPACES_BEFORE_BREAK, '\n').replace(/\n{3,}/g, '\n\n')
 }
 
 /**
@@ -151,7 +187,7 @@ export function cleanInboundText(text: string | null | undefined): string {
   const clean = text
     .replace(/\r\n?/g, '\n')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
-    .replace(/[ \t]+$/gm, '')
+    .replace(SPACES_AT_END, '')
     .trim()
   return clean.length <= MAX_INBOUND_TEXT ? clean : `${clean.slice(0, MAX_INBOUND_TEXT - 2).trimEnd()} …`
 }

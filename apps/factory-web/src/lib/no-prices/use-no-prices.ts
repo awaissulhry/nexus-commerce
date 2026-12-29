@@ -1,12 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { z } from 'zod'
 import { useOfficeApi, useOfficeSession } from '../session/context'
 import { companyPrefix } from '../session/session'
+import { readNoPrices } from './api'
 import type { NoPrices } from './model'
-
-const answer = z.object({ people: z.array(z.object({ contactId: z.string(), name: z.string(), email: z.string() })), mayChange: z.boolean() })
 
 /**
  * Who of this customer sees no prices, for a window that sends a paper with prices. Null while it is read, and for who writes no mails to them: the
@@ -24,8 +22,7 @@ export function useNoPrices(partyId: string | null | undefined, companyId: strin
     if (!key || !partyId || !companyId || !mayWrite) return
     const abort = new AbortController()
     const ask = () =>
-      void api
-        .get(`/parties/${encodeURIComponent(partyId)}/contacts/no-prices?companyId=${encodeURIComponent(companyId)}`, { schema: answer, signal: abort.signal })
+      void readNoPrices(api, partyId, companyId, abort.signal)
         .then((found) => !abort.signal.aborted && setRead({ key, value: { people: found.people, loginsHref: found.mayChange && opensCustomers ? `${prefix}/sales/customers/${partyId}?tab=people` : null } }))
         .catch(() => undefined)
     ask()

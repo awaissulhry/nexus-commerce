@@ -57,6 +57,7 @@ export const FILE_RENEW_REFUSALS = [
   'ASKED_RECENTLY',
   'NOTHING_TO_SHARE',
   'PAY_FIGURES',
+  'SEES_NO_PRICES',
 ] as const
 export type FileRenewRefusal = (typeof FILE_RENEW_REFUSALS)[number]
 
@@ -76,6 +77,8 @@ export interface FileRenewalFacts {
   readonly askedRecently: boolean
   /** links/pay's words for a file of the set, or null. */
   readonly payProblem: string | null
+  /** A file of it shows prices, and the login behind the address shows none. */
+  readonly seesNoPrices: boolean
 }
 
 const isFilePurpose = (purpose: string): boolean => purpose in PURPOSE_RULES && PURPOSE_RULES[purpose as LinkPurpose].renewal === 'files'
@@ -91,6 +94,7 @@ export function fileRenewalRefusal(facts: FileRenewalFacts): FileRenewRefusal | 
   if (facts.askedRecently) return 'ASKED_RECENTLY'
   if (facts.filesAvailable === 0) return 'NOTHING_TO_SHARE'
   if (facts.payProblem) return 'PAY_FIGURES'
+  if (facts.seesNoPrices) return 'SEES_NO_PRICES'
   return null
 }
 

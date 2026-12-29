@@ -52,7 +52,7 @@
 }
 
 .fw-sc-op.is-picked {
-  border-color: var(--nds-accent);
+  border-color: var(--nds-primary);
 }
 
 .fw-sc-op-pieces {

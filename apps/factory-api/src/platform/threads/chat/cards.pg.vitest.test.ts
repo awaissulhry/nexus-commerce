@@ -245,8 +245,13 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     // No door of theirs names it: the chat's card, the page, the list.
     const page = (await designer.get(`/portal/approvals/${id}`)).body
     const list = (await designer.get('/portal/approvals?state=OPEN')).body
-    expect(page).toMatchObject({ moreFiles: 1, files: [{ id: seen }] })
-    expect((list.items as { request?: { id: string }; id: string; moreFiles: number }[]).find((item) => item.id === id)).toMatchObject({ moreFiles: 1, files: [{ id: seen }] })
+    expect(page).toMatchObject({ moreFiles: 1, moreFilesSeen: true, files: [{ id: seen }] })
+    expect((list.items as { request?: { id: string }; id: string; moreFiles: number }[]).find((item) => item.id === id)).toMatchObject({ moreFiles: 1, moreFilesSeen: true, files: [{ id: seen }] })
+    // With nobody of theirs who sees prices, no buyer is promised.
+    const others = `UPDATE "User" SET status = $3::"UserStatus" WHERE "tenantId" = $1 AND "partyId" = $2 AND id <> $4 AND status = $5::"UserStatus"`
+    await planted(h, [{ sql: others, values: [world.tenantId, world.p1, 'SUSPENDED', world.p1Designer.id, 'ACTIVE'] }])
+    expect((await designer.get(`/portal/approvals/${id}`)).body).toMatchObject({ moreFiles: 1, moreFilesSeen: false })
+    await planted(h, [{ sql: others, values: [world.tenantId, world.p1, 'ACTIVE', world.p1Designer.id, 'SUSPENDED'] }])
     for (const [door, body] of Object.entries({ card, page, list })) {
       expect(JSON.stringify(body), door).not.toContain('cost sheet.pdf')
       expect(JSON.stringify(body), door).not.toContain(hidden)

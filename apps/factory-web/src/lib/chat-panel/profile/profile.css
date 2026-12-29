@@ -268,7 +268,7 @@
   border-block-start: 1px solid var(--nds-border-subtle);
 }
 .fw-cpp-rows > .fw-cpp-p:first-child { border-block-start: 0; }
-.fw-cpp-p.is-new { padding-inline: 8px; border-radius: 10px; background: var(--nds-pill-ok-bg); animation: fw-cpp-rowin 0.5s ease; }
+.fw-cpp-p.is-new { padding-inline: 8px; border-radius: 10px; background: var(--nds-success-soft); animation: fw-cpp-rowin 0.5s ease; }
 @keyframes fw-cpp-rowin { from { transform: translateY(-4px); opacity: 0.4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .fw-cpp-p.is-new { animation: none; } }
 .fw-cpp-avb {
@@ -298,8 +298,8 @@
   font-size: 10.5px;
   font-weight: var(--nds-font-weight-bold);
   line-height: 18px;
-  background: var(--nds-pill-ok-bg);
-  color: var(--nds-pill-ok-fg);
+  background: var(--nds-success-soft);
+  color: var(--nds-success-text);
 }
 .fw-cpp-flag {
   flex: none;
@@ -390,7 +390,7 @@
   border-radius: 8px;
   overflow: hidden;
 }
-.fw-cpp-hit-pic.is-voice { border-radius: 50%; background: var(--nds-pill-ok-bg); color: var(--nds-pill-ok-fg); }
+.fw-cpp-hit-pic.is-voice { border-radius: 50%; background: var(--nds-success-soft); color: var(--nds-success-text); }
 .fw-cpp-hit-pic.is-chat { border-radius: 50%; }
 .fw-cpp-tag {
   display: inline-flex;

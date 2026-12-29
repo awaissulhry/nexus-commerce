@@ -83,6 +83,7 @@ import { crewAddHeld } from './sign-in/crew-anyway' // owr-s5-ov-c3b-web (C23)
 import { useFloorChatTab } from './chat/store'
 // Fix round 21 Dec (FR-8): the screen's touches reach the server's idle end; a 401 for idle says the idle words.
 import { forgetLabels } from '../lib/garment-labels-pdf'
+import { sayTakenBack } from '../lib/router-guard/navigation'
 import { listenForTouches, SessionHeartbeat, watchSignedOut } from './session-heartbeat'
 import { PinGate, withPinGate } from './own-phone/pin-gate'
 import { PinAskHost } from './own-phone/PinAskHost'
@@ -305,6 +306,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         reachable: serverAnswers,
         held: (held, to) => {
           setMoveHeld(held)
+          if (held) sayTakenBack()
           if (!held || !ABOUT_HELP.has((to ?? '').split('?')[0]!)) return
           const known = justPressed.current ? [] : ownNow.current
           justPressed.current = false

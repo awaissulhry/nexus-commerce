@@ -282,6 +282,7 @@ export const BY_HAND_NOTES = Object.freeze({
   UNDONE: 'Opening undone by hand',
   CHANGED: 'Changed by hand: a new request in its place',
   ASKED_AGAIN: 'What was waived is asked again: this step no longer asks it',
+  PAID_AHEAD: 'Paid ahead: a deposit asks it',
 })
 
 /** A step as the planner reads it (SalesOrderMilestone). */
@@ -599,4 +600,67 @@ export function planByHand(facts: PlannerFacts, action: MoneyPlanAction): MoneyP
       return result({ payRequest: request.id, short, overridden: beyond !== null })
     }
   }
+}
+
+// ---- money paid ahead, that no paper asked for ------------------------------------------------------------------------------
+
+const asItIs = (step: PlannerStep, change: Partial<Omit<PlannedStep, 'id' | 'seq' | 'kind'>>): PlannedStep => ({ id: step.id, seq: step.seq, kind: step.kind, status: 'OPEN', amount: step.amount, sharePct: step.sharePct, dueDate: step.dueDate, label: step.label, statusNote: null, request: step.depositRequestId, ...change })
+const aheadPlan = (act: MoneyPlanAct, change: Partial<MoneyPlanResult>): MoneyPlanOutcome => ({ ok: true, plan: { act, steps: [], cancelRequests: [], newRequests: [], moveRequests: [], payRequest: null, replacements: [], depositRequired: null, remake: false, short: null, overridden: false, ...change } })
+
+/**
+ * Money came in for an order and no paper asks for it: how much of it can become the order's deposit, and out of which step (the greatest open one
+ * that asks for nothing yet; `from` null: the order has no steps, all of it falls due with the invoice). Null: the order asks for a deposit already
+ * (that is the paper) or has one, its goods left, or it is over.
+ */
+export function aheadOf(facts: PlannerFacts): { readonly from: PlannerStep | null; readonly upTo: number } | null {
+  if (isFinal(facts.order.status) || facts.order.goodsLeft || facts.requests.some((request) => request.status === 'OPEN' || request.status === 'PAID')) return null
+  const live = facts.steps.filter((step) => step.status !== 'CANCELLED')
+  if (live.some((step) => step.kind === 'DEPOSIT' && step.status !== 'WAIVED')) return null
+  if (live.length === 0) return facts.order.gross > 0 ? { from: null, upTo: facts.order.gross } : null
+  const from = live.reduce<PlannerStep | null>((most, step) => (step.status === 'OPEN' && step.amount > (most?.amount ?? 0) ? step : most), null)
+  return from && { from, upTo: from.amount }
+}
+
+/** That money as the order's deposit, asked today and paid with it: the plan keeps its total. */
+export function planPaidAhead(facts: PlannerFacts, amount: number): MoneyPlanOutcome {
+  const ahead = aheadOf(facts)
+  if (!ahead) return { ok: false, refusal: 'SECOND_DEPOSIT' }
+  if (amount <= 0 || amount > ahead.upTo) return { ok: false, refusal: 'BELOW_ZERO' }
+  const { gross } = facts.order
+  const rest = ahead.upTo - amount
+  const last = Math.max(0, ...facts.steps.map((step) => step.seq))
+  const sharePct = sharePctOf(amount, gross)
+  const other: PlannedStep[] = ahead.from
+    ? [asItIs(ahead.from, rest === 0 ? { status: 'CANCELLED', statusNote: BY_HAND_NOTES.PAID_AHEAD } : { amount: rest, sharePct: sharePctOf(rest, gross) })]
+    : rest === 0
+      ? []
+      : [{ id: null, seq: last + 20, kind: 'ON_INVOICE', status: 'OPEN', amount: rest, sharePct: sharePctOf(rest, gross), dueDate: null, label: null, statusNote: null, request: null }]
+  // Paid first, it stands first: before every step that still asks, while there is room for it.
+  const first = Math.min(...facts.steps.filter((step) => step.status !== 'CANCELLED').map((step) => step.seq))
+  const room = Number.isFinite(first) ? Array.from({ length: Math.min(first - 1, 100) }, (_, at) => first - 1 - at).find((seq) => !facts.steps.some((step) => step.seq === seq)) : undefined
+  const deposit: PlannedStep = { id: null, seq: room ?? last + 10, kind: 'DEPOSIT', status: 'OPEN', amount, sharePct, dueDate: facts.today, label: null, statusNote: null, request: 'new:1' }
+  return aheadPlan('ADD_STEP', { steps: [deposit, ...other], newRequests: [{ ref: 'new:1', kind: 'ACCONTO', amount, dueDate: facts.today, sharePct, stepKind: 'DEPOSIT' }], depositRequired: true })
+}
+
+/**
+ * The money is taken back: nobody had asked for it, so nobody asks for it now. The deposit goes, and the step it was taken out of (`otherId`; null:
+ * it was all the order asked) asks for its sum again: one that was taken whole is over for ever, and a new one like it stands in its place. Null:
+ * somebody changed the plan since; it stays as they left it.
+ */
+export function planAheadTakenBack(facts: PlannerFacts, made: { readonly depositId: string; readonly requestId: string; readonly otherId: string | null }): MoneyPlanOutcome | null {
+  const deposit = facts.steps.find((step) => step.id === made.depositId)
+  const request = facts.requests.find((entry) => entry.id === made.requestId)
+  if (deposit?.status !== 'OPEN' || deposit.depositRequestId !== made.requestId || request?.status !== 'OPEN' || request.paid !== 0 || facts.order.goodsLeft) return null
+  const other = made.otherId === null ? null : facts.steps.find((step) => step.id === made.otherId)
+  if (other === undefined || (other !== null && other.depositRequestId !== null)) return null
+  const whole = other?.status === 'CANCELLED' && other.amount === deposit.amount
+  if (other !== null && other.status !== 'OPEN' && !whole) return null
+  const amount = (whole ? 0 : (other?.amount ?? 0)) + deposit.amount
+  const again = { amount, sharePct: sharePctOf(amount, facts.order.gross) }
+  const asks: PlannedStep[] = other === null ? [] : [{ ...asItIs(other, again), ...(whole ? { id: null, seq: Math.max(...facts.steps.map((step) => step.seq)) + 10 } : {}) }]
+  return aheadPlan('REMOVE_STEP', {
+    steps: [asItIs(deposit, { status: 'CANCELLED', statusNote: BY_HAND_NOTES.REMOVED }), ...asks],
+    cancelRequests: [{ id: made.requestId, note: BY_HAND_NOTES.REMOVED }],
+    depositRequired: false,
+  })
 }

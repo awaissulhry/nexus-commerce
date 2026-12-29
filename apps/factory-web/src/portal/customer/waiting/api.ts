@@ -34,6 +34,8 @@ export const waitingApprovalSchema = z.object({
   files: z.array(file).default([]),
   /** So many more files show prices, and this reader sees none (an older answer: not said). */
   moreFiles: z.number().optional(),
+  /** Somebody of the reader's own customer sees them. */
+  moreFilesSeen: z.boolean().optional(),
   /** Whether THIS person may answer it now (an older answer: not said). */
   may: z.object({ answer: z.boolean(), withChanges: z.boolean() }).optional(),
   /** The order has another design since it was asked: nobody answers this one, a new question comes. */

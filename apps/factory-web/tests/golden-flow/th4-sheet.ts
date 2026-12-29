@@ -318,9 +318,18 @@ export default defineStage({
       await dialog.getByRole('radio', { name: new RegExp(`^${escape(BRAND_ALPHA.legalName)}`) }).click()
       await seen(dialog.getByText(shaped(F('customer.previewOne', { customer: BRAND_ALPHA.legalName }))))
       await flow.shot(page, 'field-for-alpha')
+      // On a slow line the page's new address comes after the list that is read again: a window that was closed must not come back, empty.
+      const newAddress = (url: URL) => url.pathname.endsWith('/admin/fields') && url.searchParams.has('_rsc')
+      await page.route(newAddress, async (route) => {
+        await new Promise((done) => setTimeout(done, 2_500))
+        await route.continue()
+      })
       await dialog.getByRole('button', { name: F('fieldDialog.add'), exact: true }).click()
       // The save's step-up may open late on a slow runner: answer it whenever it opens, until the dialog closes.
       await flow.stepUpUntilHidden(page, owner.person, dialog, 60_000)
+      await expect(page).not.toHaveURL(/[?&]field=/, { timeout: 30_000 })
+      await expect(dialog).toBeHidden()
+      await page.unroute(newAddress)
       const editor = (await flow.read(page, '/fields/editor?recordType=ORDER')).fields as Json[]
       expect(editor.find((field) => field.code === COLUMN.alpha.code)).toMatchObject({ partyId: alphaId, shownInPortal: true, type: 'TEXT' })
       // Set-up (no screen needed twice): B's own column, shown in its portal, and a column for every customer (the office only).

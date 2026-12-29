@@ -1,4 +1,5 @@
 {
+  "noSiteYours": "You have no site where teams work.",
   "head": {
     "teams_one": "{count} team",
     "teams_other": "{count} teams",
@@ -79,6 +80,9 @@
     "onLoan": "on loan"
   },
   "lend": {
+    "unread": "The teams, or where this person works now, could not be read. Try again.",
+    "reading": "Reading the teams…",
+    "again": "Try again",
     "title": "Lend {name}",
     "home": "Home team: {team}",
     "homeNone": "Home team: none (a shared worker)",

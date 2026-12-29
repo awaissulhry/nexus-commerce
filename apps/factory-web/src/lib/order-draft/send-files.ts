@@ -49,8 +49,10 @@ export async function sendDraftFiles(input: {
     room -= 1
     onRows((rows) => [...rows, { ...row, state: 'uploading' }])
     try {
-      await putDraftFile(port, request.id, file, { part, lineId }, key)
-      onRows((rows) => rows.filter((entry) => entry.key !== key))
+      const sent = await putDraftFile(port, request.id, file, { part, lineId }, key)
+      // It went, and it is not there: it did not arrive whole, or it is not safe. One that the virus check still looks at is on its way.
+      const bad = sent.held === false && sent.status !== 'AVAILABLE'
+      onRows((rows) => (bad ? rows.map((entry) => (entry.key === key ? { ...entry, state: 'failed' as const, failure: words.problem('files.problem.bad') } : entry)) : rows.filter((entry) => entry.key !== key)))
     } catch (error) {
       onRows((rows) => rows.map((entry) => (entry.key === key ? { ...entry, state: 'failed' as const, failure: words.failure(error) } : entry)))
     }

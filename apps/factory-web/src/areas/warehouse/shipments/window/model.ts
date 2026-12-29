@@ -2,7 +2,7 @@ import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kind
 import { titleOf } from '../../../sales/orders/record/shipments/ways/model'
 import type { ReadyOrder, Shipment, ShipmentStatus } from '../api'
 import type { Transport } from '../booking/api'
-import type { Holds } from '../holds/api'
+import type { CreditYes, Holds } from '../holds/api'
 import type { MoveTargets } from '../queue/move/api'
 import { sized } from '../../../../lib/size'
 
@@ -197,9 +197,9 @@ export interface Rights {
 }
 
 /** The hold in force (the first), who placed it and why, and whether this reader may lift it (a money hold: finance only). */
-export function holdOf(holds: Pick<Holds, 'holds'> | null): { readonly id: string; readonly by: string | null; readonly why: string | null; readonly mayLift: boolean } | null {
+export function holdOf(holds: Pick<Holds, 'holds'> | null): { readonly id: string; readonly by: string | null; readonly why: string | null; readonly mayLift: boolean; /** The app's own for the credit: it goes with a yes. */ readonly yes: CreditYes | null } | null {
   const hold = (holds?.holds ?? []).find((entry) => entry.inForce)
-  return hold ? { id: hold.id, by: hold.placedBy, why: hold.words, mayLift: hold.mayRelease } : null
+  return hold ? { id: hold.id, by: hold.placedBy, why: hold.words, mayLift: hold.mayRelease, yes: hold.yes } : null
 }
 
 /**

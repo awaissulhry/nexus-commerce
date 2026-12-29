@@ -163,6 +163,12 @@
   color: var(--nds-topbar-field-fg);
 }
 
+/* The bar is dark in light too: the grey words take the bar's own grey (5.5 : 1), not the page's (2.4 : 1). */
+.fw-topbar .nds-field > input::placeholder {
+  color: var(--nds-topbar-field-placeholder);
+  opacity: 1;
+}
+
 .fw-topbar .nds-field .lead {
   color: var(--nds-chrome-fg-2);
 }

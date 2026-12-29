@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { useCardList } from '@nexus/ui/grid/card-list/index'
 import { FilterBar, type FilterBarLabels, type FilterDimension } from '@nexus/ui/patterns'
@@ -278,6 +278,10 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
     [t, ds, locale],
   )
   const frame = useRef<HTMLDivElement>(null)
+  // The page's title is level 1 and the bar stands right under it: its heading is level 2 for who listens (the design system draws it as level 3).
+  useLayoutEffect(() => {
+    frame.current?.querySelector('.nds-fpanel-head > h3')?.setAttribute('aria-level', '2')
+  })
   const clear = () => {
     stopAll()
     setTyped({})

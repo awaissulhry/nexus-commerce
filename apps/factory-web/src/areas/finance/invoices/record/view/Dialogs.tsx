@@ -80,6 +80,8 @@ export function InvoiceDialogs({ invoice, model, actions, depth }: { invoice: In
 
 const close = (actions?: InvoiceRecordActions) => () => actions?.onDialog?.(null)
 
+const stillReading = (model: InvoiceRecordModel): boolean => model.sdi !== null && !model.sdi.value && !model.sdi.problem
+
 function SendDialog({ invoice, model, actions }: { invoice: Invoice; model: InvoiceRecordModel; actions?: InvoiceRecordActions }) {
   const t = useT('finance')
   const locale = useLocale()
@@ -87,7 +89,8 @@ function SendDialog({ invoice, model, actions }: { invoice: Invoice; model: Invo
   const again = invoice.status === 'ERROR'
   const numbers = (refused: boolean) => (sdi?.depositsFirst ?? []).flatMap((deposit) => (deposit.refused === refused ? [deposit.number] : [])).join(', ')
   const refused = numbers(true)
-  const held = model.busy ? t('held.busy') : !model.can.issueInvoices ? t('held.noIssue') : sdi && !sdi.canSend ? t('held.sdiNotNow') : refused ? t('send.depositsRefused', { numbers: refused }) : null
+  // What the tax office has of it is read first: it may have gone another way already, or wait for a deposit's invoice.
+  const held = model.busy ? t('held.busy') : !model.can.issueInvoices ? t('held.noIssue') : stillReading(model) ? t('held.checksReading') : sdi && !sdi.canSend ? t('held.sdiNotNow') : refused ? t('send.depositsRefused', { numbers: refused }) : null
   return (
     <DialogFrame title={t(again ? 'send.titleAgain' : 'send.title', { number: invoice.number ?? '—' })} held={held} go={() => actions?.onSend?.()} goLabel={model.busy ? t('common.working') : t(sdi?.wentAnotherWay ? 'send.allTheSame' : again ? 'step.sendAgain' : 'step.send')} onClose={close(actions)} problem={model.dialogProblem} size="sm">
       {sdi?.wentAnotherWay && <Banner tone="warning" title={t('send.wentAnotherWay')} />}
@@ -141,7 +144,7 @@ function FixDialog({ invoice, model, actions }: { invoice: Invoice; model: Invoi
   const problems = lineProblems(drafts)
   const changedLines = linesChanged(invoice.lines, drafts, locale)
   const changedText = causale !== (invoice.causale ?? '')
-  const held = model.busy ? t('held.busy') : !model.can.issueInvoices ? t('held.noIssue') : Object.keys(problems).length > 0 ? t('fix.problemLines') : null
+  const held = model.busy ? t('held.busy') : !model.can.issueInvoices ? t('held.noIssue') : stillReading(model) ? t('held.checksReading') : Object.keys(problems).length > 0 ? t('fix.problemLines') : null
   const partyHref = hasRecordPage('Party', OFFICE_PAGES) && model.can.viewParties ? `${model.prefix}${recordAddress({ type: 'Party', id: invoice.buyerPartyId }, OFFICE_PAGES)}` : null
   const fixes = new Set(rejection?.errors.map((error) => error.fix) ?? [])
   const resend = model.resendProblems ?? sdi?.resend?.problems ?? []

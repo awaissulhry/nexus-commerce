@@ -157,7 +157,7 @@ function FileRowOf({ row, held, onUse }: { row: PictureRow; held: string | null;
           {t('window.isNow')}
         </Pill>
       ) : (
-        <Button size="sm" variant="secondary" heldReason={held} aria-busy={row.saving || undefined} onClick={() => onUse(row.choice.fileId)}>
+        <Button size="sm" variant="secondary" heldReason={held} aria-busy={row.saving || undefined} aria-label={`${row.saving ? t('window.saving') : t('window.use')} · ${row.choice.name}`} onClick={() => onUse(row.choice.fileId)}>
           <ImageIcon size={14} aria-hidden /> {row.saving ? t('window.saving') : t('window.use')}
         </Button>
       )}

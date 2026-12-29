@@ -104,6 +104,7 @@ export function RegsTab({ model, state, actions, onHelp }: { model: RulesMarkets
         headerName: t('regs.col.changes'),
         minWidth: 130,
         flex: 0.8,
+        autoHeight: true,
         valueGetter: (params) => params.data?.openChanges ?? 0,
         cellRenderer: ({ data }: ICellRendererParams<Entry>) => (data ? data.openChanges > 0 ? <Pill className="fw-rm-wraps" tone="warning">{t('regs.openChanges', { count: data.openChanges })}</Pill> : <span className="fw-rm-muted">{t('regs.noChanges')}</span> : null),
       },

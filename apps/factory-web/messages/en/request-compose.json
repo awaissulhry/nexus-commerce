@@ -66,6 +66,7 @@
       "type": "this type is not accepted (PDF, photos, Office documents, CSV, text, or Illustrator, EPS, Photoshop and ZIP files)",
       "empty": "the file is empty",
       "size": "too large: at most {max} MB for this kind of file",
+      "bad": "it did not arrive whole, or it is not safe: choose it again",
       "photo": "Only photos here (JPG, PNG, WebP or HEIC)."
     },
     "outcome": {

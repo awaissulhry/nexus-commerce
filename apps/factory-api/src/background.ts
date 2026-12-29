@@ -6,6 +6,7 @@ import { checkTestDatabaseUrl, readWorktree, worktreeDatabaseNames } from '@nexu
 import { startCrons, type CronJob } from './core/cron'
 import { redact } from './core/logger'
 import { openQueues, queueConnection, type Log } from './core/queue'
+import { endOnUncaught } from './core/uncaught'
 import { DATABASE_POOL, insideTransactionOn, loadFactoryEnv } from './env'
 import { certificateExpiryCron } from './modules/compliance/certificates/expiry'
 // B-W2a-21: the work-order cost ledger after each stock move, scan and rework of a work order.
@@ -611,16 +612,20 @@ if (mode === 'worker') {
 }
 log.info({ prefix, environment: env.FACTORY_ENV }, `factory-${mode} started`)
 
+async function stopAll(): Promise<void> {
+  for (const stop of stops) await stop().catch((error) => log.error({ err: error }, 'a part did not stop cleanly'))
+  await kit.close()
+  redis.disconnect()
+  await database.close()
+}
 let closing = false
 async function shutdown(signal: string): Promise<void> {
   if (closing) return
   closing = true
   log.info({ signal }, `factory-${mode} shutting down`)
-  for (const stop of stops) await stop().catch((error) => log.error({ err: error }, 'a part did not stop cleanly'))
-  await kit.close()
-  redis.disconnect()
-  await database.close()
+  await stopAll()
   process.exit(0)
 }
+endOnUncaught({ log, close: stopAll })
 process.once('SIGTERM', () => void shutdown('SIGTERM'))
 process.once('SIGINT', () => void shutdown('SIGINT'))

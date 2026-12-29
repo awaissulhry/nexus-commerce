@@ -374,7 +374,7 @@ export function FloorHelp() {
         // With no network a voice note cannot go: the call goes all the same.
         sayNext.current = asksVoice(action.tile.picture) && online
         // The picture shows the finger first, then its call is worked out.
-        return action.tile.type ? afterLook(() => void press(action.tile.type!.id)) : undefined
+        return action.tile.type ? afterLook(action.tile.type.id, () => void press(action.tile.type!.id)) : undefined
       case 'stopped':
         return void reportStopped(action.machineId)
       case 'scanTag':
