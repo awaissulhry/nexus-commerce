@@ -515,7 +515,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
 
   // Safe app updates (B-W2a-42): ask for the server's version at start, on a timer, back in view and after each send;
   // take a newer one only when updateStep says nothing can be lost.
-  const queued = queuedCount(queueSnapshot.items) + keptSnapshot.waiting + pressesNow.waiting.length
+  // A press survives the reload of an update; only one that is on its way for the person at the screen is worth waiting for.
+  const queued = queuedCount(queueSnapshot.items) + keptSnapshot.waiting + pressesNow.waiting.filter((press) => press.person === pressesOf && press.refused === undefined && !press.needsPage).length
   const step = updateStep({ running: appVersion, latest: updateSnapshot.latest, queued, sending: queueSnapshot.sending, online, path: pathname, triedFor: updateSnapshot.triedFor })
   useEffect(() => {
     void updater.check()
@@ -600,8 +601,12 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     async (badgeCode: string): Promise<FloorProblem | null> => {
       if (!device || !me) return null
       if (!device.signIn.badgeOnly) {
-        setPendingSwitch(badgeCode)
-        router.push(SIGN_IN)
+        const go = () => {
+          setPendingSwitch(badgeCode)
+          router.push(SIGN_IN)
+        }
+        // "Stay here" leaves nobody's badge behind.
+        if (!leavePage.asks(go)) go()
         return null
       }
       const answer = await signIn(api, { badgeCode }, 'switch')
@@ -896,8 +901,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
-        leftHere: leftHere > 0 ? { count: leftHere, own: device?.device.mode === 'PHONE' } : null,
-        presses: me ? { waiting: pressesNow.waiting.filter((press) => press.person === me.worker.id && !isHere(press.path, pathname)), arrived: pressesNow.arrived?.person === me.worker.id ? pressesNow.arrived : null } : null,
+        leftHere: leftHere > 0 ? { count: leftHere, own: device?.device.mode === 'PHONE', opens: pressesNow.waiting.some((press) => press.refused === undefined && press.needsPage) } : null,
+        presses: me ? { waiting: pressesNow.waiting.filter((press) => press.person === me.worker.id && !press.onItsWay && !isHere(press.path, pathname)), arrived: pressesNow.arrived?.person === me.worker.id ? pressesNow.arrived : null } : null,
         aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? siteNumber } : null,
         calls: { list: callsForMe.calls, own: callsForMe.own, ownClosed: SAYS_UNSENT.has(pathname) ? null : callsForMe.ownClosed, sent: callsForMe.sent, cards: callsForMe.cards, number: siteNumber, unsent: SAYS_UNSENT.has(pathname) || redHere ? null : (hurtWaits?.ticks ?? null), onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },

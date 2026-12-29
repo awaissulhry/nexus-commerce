@@ -57,9 +57,9 @@ describe('owb-of-lm14: the page — tabs on the real page only; every write on L
     expect(view).toContain("export const BEFORE_CONFIRM_TABS: readonly RecordTab[] = ['overview', 'lines', 'files']")
     expect(view).toContain("{tab === 'lines' ? (\n        page\n      ) : tab !== 'overview' ? (\n        <>\n          <DraftFilesTab\n")
     // The band's Confirm opens its window on every tab (Lines draws its own in `page`).
-    expect(view.split('<Windows model={model} actions={actions} record={record} />').length - 1).toBeGreaterThanOrEqual(3)
+    expect(view.split('<Windows model={model} actions={actions} record={record} confirmDoor={confirmDoor} />').length - 1).toBeGreaterThanOrEqual(3)
     expect(view).toContain("(shownTabs as readonly string[]).includes(asked) ? (asked as RecordTab) : 'overview'")
-    expect(view).toContain('<Windows model={model} actions={actions} record={record} />')
+    expect(view).toContain('<Windows model={model} actions={actions} record={record} confirmDoor={confirmDoor} />')
     expect(view).toContain('{body}')
   })
   it('every new word is in English and Italian', () => {

@@ -74,6 +74,8 @@
       "offline": "Il server della fabbrica non ha risposto. Controlla la connessione e riprova.",
       "signedOut": "La sessione è scaduta. Accedi di nuovo per continuare.",
       "failed": "Non è stato possibile inviarlo. Riprova.",
+      "notKnown": "Non è arrivata risposta: non sappiamo se l'attività è stata creata. Premi di nuovo: viene creata una volta sola.",
+      "madeBefore": "L'attività era già stata creata, com'era scritta al primo tentativo. Chiudi questa finestra: la trovi in Attività.",
       "changed": "Qualcuno ha modificato l'attività dopo che l'hai letta. È stata riletta: guardala prima di modificarla.",
       "assignee": "A questa persona non si può dare l'attività: non gestisce attività qui, o non vede il record. L'elenco è stato riletto.",
       "invalid": "Non è stato possibile farlo così. Controlla i campi e riprova.",

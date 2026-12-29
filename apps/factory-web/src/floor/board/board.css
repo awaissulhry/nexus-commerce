@@ -33,6 +33,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 320 px: half a phone is narrower than "Tutto il reparto": its words take two lines */
+@media (max-width: 339.98px) {
+  .nds-floor-btn.fw-fb-scope-btn {
+    padding-inline: var(--nds-space-8);
+  }
+  .fw-fb-scope-btn .nds-floor-btn-label {
+    white-space: normal;
+  }
+}
 .nds-floor-btn.fw-fb-scope-btn[aria-pressed='true'] {
   border-color: var(--nds-primary);
   background: var(--nds-primary-soft);
@@ -226,9 +235,13 @@
 }
 .fw-fb-bcard-meta {
   margin-block-start: var(--nds-space-4);
+  margin-inline-end: -4px; /* into the card's own edge (8 px): the longest state needs it */
 }
 .fw-fb-bcard-meta .fw-ld-chip {
+  gap: var(--nds-space-4);
+  padding-inline: var(--nds-space-6); /* "In lavorazione" stands inside a card of a narrow column */
   font-size: var(--nds-font-size-sm);
+  white-space: normal; /* longer words take two lines, never the card's edge */
 }
 
 /* ── a chain (owb-fl-lm3b, P/lines.js chainHead + chainSteps): the head card, the steps as chips that wrap, ONE step's lots ─── */

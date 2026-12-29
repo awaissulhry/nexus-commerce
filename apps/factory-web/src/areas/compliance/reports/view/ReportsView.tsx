@@ -13,6 +13,7 @@ import { GAP_TYPES, KPI_KEYS, REGISTER_KINDS } from '../api'
 import { dateOfDay, dayOfDate, REPORT_SECTIONS, reviewAddress, reviewYears, type CsvWords, type ReportSection } from '../model'
 import { Cr6Panel, ExpiryPanel, GapsPanel, KpiPanel, RegisterPanel } from './Panels'
 import type { ReportsActions, ReportsModel } from './types'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../reports.css'
 
 export type { Read, ReportsActions, ReportsModel } from './types'
@@ -153,7 +154,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
             ).map(([key, does]) => (
               <div key={key}>
                 <dt>
-                  <kbd>{key}</kbd>
+                  <kbd><KeyText>{key}</KeyText></kbd>
                 </dt>
                 <dd>{does}</dd>
               </div>

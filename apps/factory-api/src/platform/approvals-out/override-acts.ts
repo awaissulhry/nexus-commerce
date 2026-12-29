@@ -7,6 +7,7 @@ import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Is
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { UNDO_NOTICE_WAIT_MS } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { isOrderDesign, REVERSE_EFFECT_WORDS, reverseVerdict, type OverrideOrder, type ReverseEffect } from '@nexus/factory-domain/production-brand/override'
+import { tellsOfMoney } from '@nexus/factory-domain/sales/order-log/questions'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { counterReverseFacts } from '../../modules/sales/change-requests/counter-reverse'
@@ -162,8 +163,8 @@ export async function tellParty(
   return { messageId: message.id, thread: { type, id }, shared }
 }
 
-/** What the party reads of a taken-back answer: why, and what it did. */
-export const reversalWords = (reason: string, effects: readonly ReverseEffect[], locale: 'it' | 'en'): string[] => reversalLines(reason, effects.map((effect) => REVERSE_EFFECT_WORDS[effect][locale]).join(' '), locale)
+/** What the party reads of a taken-back answer: why, and what it did. Null: the chat does not say why (the question can hold an amount). */
+export const reversalWords = (reason: string | null, effects: readonly ReverseEffect[], locale: 'it' | 'en'): string[] => reversalLines(reason, effects.map((effect) => REVERSE_EFFECT_WORDS[effect][locale]).join(' '), locale)
 /** From when on the party is told of one that can be undone. */
 export const tellAtOf = (reversedAt: Date): string => toUtcIso(new Date(reversedAt.getTime() + UNDO_NOTICE_WAIT_MS))
 
@@ -220,7 +221,7 @@ export async function reverseInCommand(
   // OUR message on the record's thread, in the party's language (never who of us): why, and what it did. The one about an order's design can be undone: then nobody
   // is told for a few seconds, and not at all once it is (./tell-reversal.ts).
   const waits = isOrderDesign(kind, current.recordType)
-  const told = waits ? null : await tellParty(tools, current, adapter, (locale) => reversalWords(reason, check.effects, locale))
+  const told = waits ? null : await tellParty(tools, current, adapter, (locale) => reversalWords(tellsOfMoney(kind) ? null : reason, check.effects, locale))
 
   const askedAgain = typeof done?.askedAgain === 'string' ? done.askedAgain : null
   tools.audit({

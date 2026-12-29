@@ -62,6 +62,7 @@ import {
 } from '../model'
 import { ActLine } from '../../../../lib/undo/ActLine'
 import { counted } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../../../_shared/stock/stock.css'
 import '../stock-pages.css'
 
@@ -537,7 +538,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
         </Banner>
       )}
 
-      {model.notice && <ActLine tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onSaid={actions?.onNotice ? () => actions.onNotice?.() : undefined} onDismiss={() => actions?.onNotice?.()} />}
+      {model.notice && <ActLine said={model.notice} tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onSaid={actions?.onNotice ? () => actions.onNotice?.() : undefined} onDismiss={() => actions?.onNotice?.()} />}
       {model.waiting && <WaitingBanner waiting={model.waiting} prefix={model.prefix} timeZone={model.timeZone} onDismiss={() => actions?.onDismissWaiting?.()} />}
 
       {firstNotice && (
@@ -624,7 +625,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
           <ul className="fw-stk-keys">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

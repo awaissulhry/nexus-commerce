@@ -769,6 +769,7 @@
     "erase": "Avvia una richiesta di cancellazione…",
     "eraseHint": "Una richiesta privacy con verifica di identità e 30 giorni di tempo; la richiesta resta",
     "closeThread": "Chiudi la conversazione…",
+    "noThread": "{number} non ha ancora una conversazione: non c’è niente da chiudere.",
     "threadClosed": "La conversazione di {number} è chiusa: il cliente non può più scrivere lì.",
     "details": "Dettagli",
     "detailsOf": "Dettagli · {facts}",

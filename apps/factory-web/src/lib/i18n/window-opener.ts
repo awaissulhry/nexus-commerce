@@ -31,11 +31,30 @@ export function openerAgain(opener: Opener | null, page: Pick<ParentNode, 'query
   return same[opener.place] ?? same[0] ?? null
 }
 
+/** Where a window leaves the person that nobody opened here (an address did, or a press on the page before): at the page itself, never at nothing. A page
+ * that has the button which opens it says so itself (`returnFocusTo`). */
+export const pageHere = (page: Pick<ParentNode, 'querySelector'> = document): HTMLElement | null => page.querySelector<HTMLElement>('#main-content[tabindex]')
+
+/**
+ * The page itself takes the focus where it stands: nothing moves. On a phone the head of the portal moves along with the page, and the browser
+ * brought the page's own top to the edge: the head was gone. Null: it is done, the window has nothing more to do.
+ */
+export function onThePage(here: HTMLElement | null): HTMLElement | null {
+  if (here?.id !== 'main-content') return here
+  here.focus({ preventScroll: true })
+  return null
+}
+
 /** For a window: where its focus goes as it closes, unless its page says so itself. Read as it opens, before the window takes the focus. */
 export function useWayBack(open: boolean | undefined): () => HTMLElement | null {
   const was = useRef(false)
   const opener = useRef<Opener | null>(null)
-  if (open && !was.current && typeof document !== 'undefined') opener.current = openerNow()
+  /** Nothing had the focus as it opened: no button of this page was pressed. */
+  const alone = useRef(false)
+  if (open && !was.current && typeof document !== 'undefined') {
+    opener.current = openerNow()
+    alone.current = !document.activeElement || document.activeElement === document.body
+  }
   was.current = !!open
-  return useCallback(() => openerAgain(opener.current), [])
+  return useCallback(() => (alone.current ? onThePage(pageHere()) : openerAgain(opener.current)), [])
 }

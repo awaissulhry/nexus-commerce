@@ -10,7 +10,7 @@ import { locksOf } from './store'
  *   stationWordsAt(tx, stationId, alsoMachineId?)   the station's banner: the machines marked do-not-use there, in words,
  *                                                   and `blocked` when none of its machines is usable. The floor's machine
  *                                                   screens answer it with every read and every report.
- *   stationBlock(tx, stationId)                     the hook for the floor's work modules: null, or the refusal's words
+ *   stationBlock(tx, ...stationIds)                 the hook for the floor's work modules: null, or the refusal's words
  *                                                   when the station is blocked. ONE line in a module's command, after its
  *                                                   own locks. Wired (B-W2a-35b) where a station works a machine:
  *                                                     - modules/production/scans/scans.ts reportInCommand, after
@@ -41,9 +41,15 @@ export async function stationWordsAt(tx: Reader, stationId: string | null, alsoM
   return { blocked, message: words.message, fix: words.fix }
 }
 
-/** The floor work hook: the station's words when none of its machines may be used (every one do-not-use), else null. */
-export async function stationBlock(tx: Reader, stationId: string | null): Promise<{ message: string; fix: string } | null> {
-  if (!stationId) return null
-  const words = await stationWordsAt(tx, stationId)
-  return words.blocked && words.message ? { message: words.message, fix: words.fix ?? '' } : null
+/**
+ * The floor work hook: the station's words when none of its machines may be used (every one do-not-use), else null. A floor work asks
+ * the station it is written at AND the one its tablet stands at: a department picked on the tablet never opens an unsafe machine beside it.
+ */
+export async function stationBlock(tx: Reader, ...stationIds: readonly (string | null)[]): Promise<{ message: string; fix: string } | null> {
+  for (const stationId of new Set(stationIds)) {
+    if (!stationId) continue
+    const words = await stationWordsAt(tx, stationId)
+    if (words.blocked && words.message) return { message: words.message, fix: words.fix ?? '' }
+  }
+  return null
 }

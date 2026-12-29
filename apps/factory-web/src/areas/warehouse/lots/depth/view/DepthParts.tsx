@@ -52,6 +52,7 @@ export function DepthNotice({ model, actions }: { model: LotDepthModel; actions?
   if (!model.notice) return null
   return (
     <ActLine
+      said={model.notice}
       tone={model.notice.tone}
       title={say(model.notice.words) ?? ''}
       onSaid={actions?.onDismissNotice}

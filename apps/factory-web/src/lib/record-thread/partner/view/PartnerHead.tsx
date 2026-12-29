@@ -8,6 +8,7 @@ import { widthRows } from '../../head/model'
 // owr-s1-4 (4.2): in the chat panel the partner head joins the panel's head as ONE row (owr-s1-11: no tools of its own, no ⓘ).
 import { usePanelPlace } from '../../head/panel-place'
 import { PanelHead } from '../../head/view/PanelHead'
+import { KeyText } from '../../../keys/keys'
 import '../../head/head.css'
 
 /** The partner's keys in the ⓘ: J / K, Enter on a quote, Enter, Shift+Enter, Esc (no modes, no search). A link's guest has no quotes. */
@@ -45,7 +46,7 @@ export function PartnerHead({ title, label, help, quotes, width }: { title: stri
       {PARTNER_KEYS.filter((row) => quotes || !row.quote).map((row) => (
         <div key={row.key} className="fw-rth-keyrow">
           <dt>
-            <kbd className="nds-kbd">{typeof row.glyph === 'string' ? row.glyph : t(row.glyph.key)}</kbd>
+            <kbd className="nds-kbd"><KeyText>{typeof row.glyph === 'string' ? row.glyph : t(row.glyph.key)}</KeyText></kbd>
           </dt>
           <dd>{t(row.key)}</dd>
         </div>

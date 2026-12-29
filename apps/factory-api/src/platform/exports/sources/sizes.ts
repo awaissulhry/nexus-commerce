@@ -37,7 +37,7 @@ export const sizes = defineExportSource<Query, Row>({
   },
   columns: {
     code: { value: (row) => `${row.code} · ${row.name}` },
-    sizes: { value: (row) => (row.codes.length > 0 ? sizeShown(row.codes.join(' ')) : null) },
+    sizes: { value: (row) => (row.codes.length > 0 ? { size: sizeShown(row.codes.join(' ')) } : null) },
     styles: { value: (row) => row.styleCount },
     status: { value: (row, words) => words(`status.${row.status}`) },
   },

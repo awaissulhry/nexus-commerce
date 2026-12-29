@@ -263,7 +263,7 @@ function List({ model, actions }: { model: MtmListModel; actions?: MtmListAction
           {started.length === 0 ? t('off.noneBody') : t('off.someBody')}
         </Banner>
       )}
-      <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
+      <NoticeLine after notice={model.notice} onDismiss={actions?.onDismissNotice} />
       <MetricStrip
         metrics={TILES.map((tile) => {
           const view = TILE_VIEW[tile]

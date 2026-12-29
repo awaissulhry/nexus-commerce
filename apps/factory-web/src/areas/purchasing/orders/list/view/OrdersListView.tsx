@@ -33,6 +33,7 @@ import { ListFilterBar } from '../../../../../list-frame/filters/ListFilterBar'
 import { listFilter } from '../../../../../list-frame/filters/model'
 import { ActLine } from '../../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../../lib/undo/stays'
+import { KeyText } from '../../../../../lib/keys/keys'
 
 /** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
 const STAYS = ['notice.chased']
@@ -376,6 +377,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
 
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.words.key, model.notice.words.params)}
           onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
@@ -479,7 +481,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           <ul className="fw-by-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

@@ -129,7 +129,7 @@ function RequestRow({ request, model, actions }: { request: OfficeRequest; model
           </Button>
         )}
       </div>
-      {request.question ? <p className="fw-ra-question">{questionIn(request.question, locale)}</p> : null}
+      {request.question ? <p className="fw-ra-question">{questionIn(request.question, locale)}</p> : request.question === null ? <p className="fw-ra-question fw-ra-held">{t('row.moneyHeld')}</p> : null}
       <KeyValue
         dense
         labelCase="sentence"

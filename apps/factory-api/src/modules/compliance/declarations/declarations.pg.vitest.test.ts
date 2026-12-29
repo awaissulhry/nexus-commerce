@@ -346,12 +346,15 @@ describe('versions by batch (PRD-295) and the shipment compliance pack (PRD-300)
     const text = pdfFlatText(pdf.rawPayload)
     expect(text).toContain('Pacchetto di conformità della spedizione')
     expect(text).toContain('SEED-BT-0001')
+    // The delivery by its note and the order as the customer counts it: nothing of our own series on their paper.
+    expect(text).toContain('DDT 144/2026')
+    expect(text).not.toMatch(/SEED-S[HO]-/)
     expect(text).toContain('/doc/')
     const zip = await call('warehouse', 'GET', `/compliance/declarations/shipments/${sh1}/pack/${made.version.id}/zip`)
     expect(zip.statusCode, zip.body).toBe(200)
     expect(zip.headers['content-type']).toContain('application/zip')
     const entries = zipEntries(zip.rawPayload)
-    expect([...entries.keys()].sort()).toEqual(['SEED-SH-0001 pacchetto conformita v1.pdf', 'SHA256SUMS.txt', 'documents/SEED-JKT-02-r1-DoC-it.pdf', 'documents/SEED-JKT-02-r1-user-information-it.pdf'].sort())
+    expect([...entries.keys()].sort()).toEqual(['144-2026 pacchetto conformita v1.pdf', 'SHA256SUMS.txt', 'documents/SEED-JKT-02-r1-DoC-it.pdf', 'documents/SEED-JKT-02-r1-user-information-it.pdf'].sort())
     expect(entries.get('documents/SEED-JKT-02-r1-DoC-it.pdf')!.toString('latin1')).toContain('DoC it r1')
     expect(entries.get('SHA256SUMS.txt')!.toString('utf8').trim().split('\n')).toHaveLength(3)
     const shared = (await ok('warehouse', 'POST', `/compliance/declarations/shipments/${sh1}/pack`, { share: true }, 201)).pack
@@ -361,6 +364,14 @@ describe('versions by batch (PRD-295) and the shipment compliance pack (PRD-300)
     expect(file.partyId).not.toBeNull()
     const kinds = await admin<{ kind: string }>(`SELECT kind::text FROM "GeneratedDocument" WHERE "recordType" = 'Shipment' AND "recordId" = $1 ORDER BY version`, [sh1])
     expect(kinds.map((row) => row.kind)).toEqual(['COMPLIANCE_PACK', 'COMPLIANCE_PACK'])
+    // Its delivery note is annulled: the paper with that number is no longer the pack of this delivery.
+    const annulled = await admin<{ id: string }>(`INSERT INTO "DdtCancellation" (id, "tenantId", "siteId", "partyId", "ddtId", reason, "cancelledAt")
+      SELECT gen_random_uuid(), "tenantId", "siteId", "partyId", id, 'Seed: a wrong address', now() FROM "Ddt" WHERE "shipmentId" = $1 AND number LIKE '%144/2026' RETURNING id`, [sh1])
+    expect(annulled).toHaveLength(1)
+    const again = (await ok('warehouse', 'POST', `/compliance/declarations/shipments/${sh1}/pack`, { share: true }, 201)).pack
+    expect(again.version).toMatchObject({ version: 3 })
+    expect(pdfFlatText((await call('warehouse', 'GET', `/compliance/declarations/shipments/${sh1}/pack/${again.version.id}/pdf`)).rawPayload)).not.toContain('144/2026')
+    expect((await ok('warehouse', 'POST', `/compliance/declarations/shipments/${sh1}/pack`, { share: true })).pack).toMatchObject({ made: false, version: { version: 3 } })
   })
 
   it('refuses the pack of a shipment whose leaflet is missing, and a reader without shipping.view', async () => {

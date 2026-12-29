@@ -47,6 +47,22 @@ const threadOf = (html: string) => {
 }
 const tabsOf = (html: string) => [...html.matchAll(/data-tab="([a-z]+)"/g)].map((match) => match[1])
 
+describe('the second yes to an answer in the name of a customer, about money', () => {
+  it('who reads no prices: who says yes stands there by name, in both languages; the no is theirs', () => {
+    for (const [locale, held, line] of [['en', 'This question speaks of money. Who reads prices answers it: Lucia Conti.', 'speaks of money'], ['it', 'Questa domanda parla di soldi. Risponde chi legge i prezzi: Lucia Conti.', 'parla di soldi']] as const) {
+      const text = textOf(draw('for-customer-money', locale))
+      expect(text).toContain(held)
+      expect(text.split(line)).toHaveLength(2) // said once
+      expect(text).not.toContain('12,400')
+    }
+  })
+  it('who reads prices reads what the customer was asked', () => {
+    expect(textOf(draw('for-customer-reads'))).toContain('The customer was asked: “Two jackets more: the order is 12,400.00 € now. Is that right?”')
+    expect(textOf(draw('for-customer-reads', 'it'))).toContain('Al cliente abbiamo chiesto: «Two jackets more')
+    expect(textOf(draw('for-customer-reads'))).not.toContain('speaks of money')
+  })
+})
+
 describe('B-TH-270: the review window — Change · Context & history, the request’s thread docked in it (PL6)', () => {
   it('two tabs in the window: Change and Context & history (no Conversation, no History)', () => {
     for (const id of ['w2b-307-review', 'w2b-307-review-context', 'th-270-review-thread']) expect(tabsOf(draw(id)), id).toEqual(['change', 'context'])

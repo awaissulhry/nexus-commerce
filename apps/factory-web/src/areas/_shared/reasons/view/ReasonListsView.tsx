@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Search, Sparkles, XCircle } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
@@ -146,7 +146,15 @@ function Editor({ model, actions }: { model: ReasonListsModel; actions?: ReasonL
     const CodeCell = ({ data }: ICellRendererParams<Reason>) =>
       data ? (
         <span className={data.active ? 'fw-reasons-code' : 'fw-reasons-code off'}>
-          <span>{data.code}</span>
+          {/* A long code goes on in the next line after its "_", never in the middle of a word. */}
+          <span>
+            {data.code.split(/(?<=_)/).map((part, at) => (
+              <Fragment key={at}>
+                {at > 0 ? <wbr /> : null}
+                {part}
+              </Fragment>
+            ))}
+          </span>
         </span>
       ) : null
     const LookCell = ({ data }: ICellRendererParams<Reason>) => {

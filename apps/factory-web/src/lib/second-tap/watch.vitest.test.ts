@@ -1,0 +1,76 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AIM_MS, LOOK_MS } from './second-tap'
+import { watchSecondTaps } from './watch'
+
+/** The listeners on a page of two parts: what is pressed first, and a button that comes a moment later at the same place. */
+class Part {
+  readonly tagName = 'BUTTON'
+  readonly className = ''
+  constructor(readonly textContent: string, readonly left: number, readonly top: number, readonly width: number, readonly height: number) {}
+  closest(asked: string): Part | null {
+    return asked.startsWith('button') ? this : null
+  }
+  matches(): boolean {
+    return false
+  }
+  getAttribute(): null {
+    return null
+  }
+  getBoundingClientRect(): { left: number; top: number } {
+    return { left: this.left, top: this.top }
+  }
+  has(x: number, y: number): boolean {
+    return x >= this.left && x <= this.left + this.width && y >= this.top && y <= this.top + this.height
+  }
+}
+
+const FIRST = { x: 294, y: 587 }
+const CAME_AFTER = 100
+
+/** The first press, the button that comes after it, and a press on that button `after` the first one. Whether it counts. */
+function pressedAfter(after: number, came: Part): boolean {
+  const heard = new Map<string, (event: unknown) => void>()
+  let lies: Part = new Part('Open', 200, 577, 200, 20)
+  const page = {
+    document: { elementFromPoint: (x: number, y: number) => (lies.has(x, y) ? lies : null) },
+    performance: { now: () => Date.now() },
+    setInterval: (work: () => void, every: number) => setInterval(work, every),
+    clearInterval: (id: ReturnType<typeof setInterval>) => clearInterval(id),
+    setTimeout: (work: () => void, wait: number) => setTimeout(work, wait),
+    clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+    addEventListener: (kind: string, hear: (event: unknown) => void) => void heard.set(kind, hear),
+    removeEventListener: () => undefined,
+  }
+  const stop = watchSecondTaps(page as unknown as Window)
+  let held = false
+  const press = (x: number, y: number): void => heard.get('pointerdown')!({ isPrimary: true, button: 0, clientX: x, clientY: y, target: lies, preventDefault: () => (held = true), stopImmediatePropagation: () => undefined })
+  press(FIRST.x, FIRST.y)
+  vi.advanceTimersByTime(CAME_AFTER)
+  lies = came
+  vi.advanceTimersByTime(after - CAME_AFTER)
+  press(came.left + came.width / 2, came.top + came.height / 2)
+  stop()
+  return !held
+}
+
+describe('a button that came at the place of the press before', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubGlobal('Element', Part)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  for (const [where, top] of [['right under the finger', 572], ['a few pixels beside the finger', 550]] as const) {
+    const came = () => new Part('Take back', 229, top, 163, 30)
+    it(`${where}: it does not count before anybody could read it`, () => {
+      expect(pressedAfter(CAME_AFTER + AIM_MS / 2, came())).toBe(false)
+    })
+    it(`${where}: it counts as soon as it could be read, not only when the whole look is over`, () => {
+      // The look comes every 50 ms: so much later than it came is it known at the most.
+      for (const after of [CAME_AFTER + AIM_MS + 60, 700, LOOK_MS - 50, LOOK_MS + 100]) expect(pressedAfter(after, came()), `${after} ms`).toBe(true)
+    })
+  }
+})

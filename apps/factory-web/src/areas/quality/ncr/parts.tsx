@@ -14,6 +14,7 @@ import { chipClassOf } from '../../_shared/record-frame/band-chip'
 import type { NcrStage, NcrSummary, Severity } from './api'
 import { decidedOf, quantityText, SEVERITY_TONE, STAGE_TONE, type Say } from './model'
 import { counted } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../lib/keys/keys'
 import './ncr.css'
 
 /**
@@ -161,7 +162,7 @@ export function KeysDialog({ own, withSelection = true, frame = true, onClose }:
       <ul className="fw-ncr-keys">
         {(frame ? listKeys(own, withSelection) : own).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

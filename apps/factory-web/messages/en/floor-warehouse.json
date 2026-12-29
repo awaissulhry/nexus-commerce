@@ -239,7 +239,8 @@
       "title": "No label prints for these. Write the number on it"
     },
     "badAll": "All of it: {quantity}",
-    "typeBad": "Type how many are bad, now {quantity}"
+    "typeBad": "Type how many are bad, now {quantity}",
+    "photosGone": "The photos you took are not kept. Take them again."
   },
   "putAway": {
     "row_one": "Put away {count} thing",
@@ -408,6 +409,7 @@
       "customer": "Goods of the customer",
       "return": "Return",
       "pallet": "Pallet"
-    }
+    },
+    "opens": "Open it: then it goes."
   }
 }

@@ -40,6 +40,13 @@ export function sizeShown(text: string | null | undefined, locale: SizeLocale = 
 }
 
 /**
+ * A size alone in a cell of a CSV: a spreadsheet takes "6-8" for the 6th of August and "10-12" for the 10th of December, and keeps the date. With the long
+ * dash it stays what it is, looks the same, and our own import reads it as the same size. Only for a cell that IS a size: a lot 6-8 is no size. An Excel
+ * file says of itself that the cell is text and needs none of this.
+ */
+export const sizeInCsv = (shown: string): string => shown.replace(/^(\d{1,2})-(\d{1,4})$/, '$1–$2')
+
+/**
  * The word a size list keeps for a size it was given in words: the same that every page says by rule, so nobody ever reads two words for one size
  * ("39/42" stands as "39-42" on the list too). None where the rule says it in the reader's language ("6-8 years" / "6-8 anni") or it is its own code;
  * the words themselves where no rule knows them ("Extra large tall").

@@ -31,7 +31,7 @@ export function FloorState({
       <span className="fw-floor-state-icon" aria-hidden="true">
         {icon}
       </span>
-      <h1 className="fw-floor-state-title">{title}</h1>
+      <h2 className="fw-floor-state-title">{title}</h2>
       {text ? <p className="fw-floor-state-text">{text}</p> : null}
       {children}
     </div>

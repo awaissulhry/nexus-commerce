@@ -98,12 +98,12 @@ export function NoticeView({ model, onAction, onFrame }: NoticeViewProps) {
       body = (
         <article className="fw-floor-notice-reader" aria-labelledby="fw-floor-notice-title" lang={notice.locale}>
           <header className="fw-floor-notice-head">
-            <h1 id="fw-floor-notice-title" className="fw-floor-section-title">
+            <h2 id="fw-floor-notice-title" className="fw-floor-section-title">
               <span className="fw-floor-inline-icon" aria-hidden="true">
                 <ScrollText />
               </span>
               {t('notice.heading')}
-            </h1>
+            </h2>
             <p className="fw-floor-muted">
               {t('notice.version', { label: notice.label })} · {t('notice.page', { n: page + 1, total: notice.pages.length })}
             </p>

@@ -20,6 +20,7 @@ import { rightRef } from '../../../lib/i18n/rights'
 import type { WaitingLook } from '../../_shared/record-frame/pattern-m'
 import { chipClassOf } from '../../_shared/record-frame/band-chip'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { KeyText } from '../../../lib/keys/keys'
 
 /**
  * View parts every People page shares (B-W2b-55): the catalogue wrapper (`people`, the list frame's `lists`, the DS
@@ -172,7 +173,7 @@ export function KeysModal({ own, withSelection = true, onClose }: { own: readonl
       <ul className="fw-pp-list">
         {listKeys(own, withSelection).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

@@ -20,6 +20,9 @@ import { workHeldWords } from '../../estimate/model'
 import { EstimateTab } from '../../estimate/view/EstimateTab'
 import { RepairDialogs } from './RepairDialogs'
 import { sized } from '../../../../../lib/size'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+import { STAYS } from '../../stays'
 
 /**
  * A repair or alteration's record (SCR-112, design sales.returns › Repair order, `?tab=intake|estimate|work|safety|return`; B-TH-259: on
@@ -150,9 +153,11 @@ function RepairRecord({ model, actions, thread }: { model: RepairModel; actions?
             />
           )}
           {model.receipt && (
-            <Banner
+            <ActLine
+              said={model.receipt}
               tone={model.receipt.tone}
-              title={say(t, model.receipt.words)}
+              title={say(t, model.receipt.words) ?? ''}
+              onSaid={model.receipt.href || staysOpen(STAYS, model.receipt.words) ? undefined : actions?.onDismissReceipt}
               action={
                 <span className="fw-q-actions">
                   {model.receipt.href && (

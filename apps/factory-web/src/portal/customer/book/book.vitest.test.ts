@@ -335,8 +335,9 @@ describe('owr-s3-2 — words (en + it, voi) and the acceptance screen', () => {
     expect(html).toContain('Before you open Your customers')
     expect(html).toContain('The text comes from the factory')
     expect(html).toContain('Accept for Seed Racing')
-    expect(html).toContain('Version adviser-pending')
+    expect(html).not.toContain('Version') // no version of a text that is not there yet
     const other = draw('en', false)
+    expect(other).toContain('Version adviser-pending')
     expect(other).not.toContain('Accept for')
     expect(other).toContain('Ask Bianca Brand')
     expect(draw('it', true)).toContain('Accettate per Seed Racing')

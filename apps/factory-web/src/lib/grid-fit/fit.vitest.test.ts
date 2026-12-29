@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { cutsAState, evened, fitBeside, fitWidths, longestOf, mayGive, pageIsRight, type FitColumn, type PageColumn } from './fit'
+import { cutsAState, evened, fitBeside, fitWidths, inCells, longestOf, mayGive, pageIsRight, type FitColumn, type Longest, type PageColumn } from './fit'
 
 /** The columns of a list share the room of its card (Owner 2026-12-24: no text leaves its place). Every name is made up. */
 const column = (id: string, asked: number, need: number, least = need, extra: Partial<FitColumn> = {}): FitColumn => ({ id, asked, need, least, fixed: false, ...extra })
@@ -174,23 +174,25 @@ describe("the page's widths stand in the card, but one cuts a state", () => {
 })
 
 describe('a long list draws only the rows in view', () => {
-  const list = (seen: { state: number; number: number }) => [page('state', 110, Math.max(100, seen.state), seen.state), page('name', 300, 200)]
+  const list = (seen: { state: number; number: number }) => [page('state', 110, Math.max(100, seen.state), seen.state), page('name', 300, 200, 0)]
   const top = { state: 180, number: 0 }
   const below = { state: 90, number: 40 }
+  const after = (...looks: { state: number; number: number }[]) => inCells(looks.reduce<Longest | undefined>((was, seen) => longestOf(was, seen, 20), undefined)!, 20)
   it('its first rows hold a long state: read again farther down, it keeps the same widths', () => {
-    const first = longestOf(undefined, top)
-    const again = longestOf(first, below)
-    expect([first, again, longestOf(again, undefined)]).toEqual([top, { state: 180, number: 40 }, { state: 180, number: 40 }])
-    expect([cutsAState(list(first), 410), cutsAState(list(again), 410), cutsAState(list(below), 410)]).toEqual([true, true, false])
-    expect(evened(list(again), 410)).toEqual(evened(list(first), 410))
+    expect([after(top), after(top, below), after(below, top)]).toEqual([top, { state: 180, number: 40 }, { state: 180, number: 40 }])
+    expect([cutsAState(list(after(top)), 410), cutsAState(list(after(top, below)), 410), cutsAState(list(below), 410)]).toEqual([true, true, false])
+    expect(evened(list(after(top, below)), 410)).toEqual(evened(list(after(top)), 410))
+    expect(inCells(longestOf(longestOf(undefined, top, 20), undefined, 20), 20)).toEqual(top)
   })
-  it('a longer state than before is asked for at once', () => {
-    expect(longestOf({ state: 90, number: 40 }, { state: 180, number: 30 })).toEqual({ state: 180, number: 40 })
+  it('its cells stand closer when it slides: the words are as long as before, in both directions', () => {
+    const wide = longestOf(undefined, top, 20)
+    expect(inCells(wide, 12)).toEqual({ state: 172, number: 0 })
+    expect(longestOf(wide, { state: 172, number: 0 }, 12)).toEqual(wide)
+    expect(inCells(longestOf(wide, { state: 82, number: 32 }, 12), 20)).toEqual({ state: 180, number: 40 })
   })
-  it('only the longest is kept, and it is forgotten for other letters and for closer cells', () => {
+  it('only other letters make it forget', () => {
     const grid = readFileSync(new URL('./FitGrid.tsx', import.meta.url), 'utf8')
-    expect(grid.match(/longest\.current\.clear\(\)/g)).toHaveLength(2)
-    expect(grid).toMatch(/'data-close', ''\)\s+longest\.current\.clear\(\)/)
+    expect(grid.match(/longest\.current\.clear\(\)/g)).toHaveLength(1)
     expect(grid).toMatch(/fonts\?\.ready\.then\(\(\) => \{\s+longest\.current\.clear\(\)/)
   })
 })

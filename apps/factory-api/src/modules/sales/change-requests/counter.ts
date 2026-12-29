@@ -203,7 +203,7 @@ export const COUNTER_OFFER_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>
     if (!found) return { facts: [], revisedOrder: null }
     const { row, orderNumber } = found
     const facts = counterFactsOf({ kind: row.kind as OrderRequestKind, orderNumber, askedOn: await companyDay(client, row.companyId, row.createdAt), requestedDate: dayOrNull(row.requestedDate), counter: counterOfRow(row) }, locale)
-    return { facts: facts.map((fact) => ({ label: fact.label, value: fact.value })), revisedOrder: null }
+    return { facts: facts.map((fact) => ({ label: fact.label, value: fact.value, ...(fact.typed ? { typed: true } : {}) })), revisedOrder: null }
   },
   async answerHeld(client, request, locale) {
     const found = await counteredRequest(client, request)

@@ -12,6 +12,7 @@ import type { ActionLine } from '../api'
 import { actionsCsvRows, fixHeld, fixHref, marketName } from '../model'
 import { cellOfLine, Failed, gapsHint, lineHead } from './Panels'
 import type { StatusActions, StatusModel } from './types'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * "See all N" (design cs-actions "Then 'See all 14'"): every Needs action line (at most 200) on the list frame inside a Modal —
@@ -186,7 +187,7 @@ export function KeysDialog({ onClose }: { onClose: () => void }) {
         ).map(([key, does]) => (
           <div key={key}>
             <dt>
-              <kbd>{key}</kbd>
+              <kbd><KeyText>{key}</KeyText></kbd>
             </dt>
             <dd>{does}</dd>
           </div>

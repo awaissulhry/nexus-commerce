@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import { Calendar } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Select } from '@nexus/ui/primitives'
@@ -26,6 +27,9 @@ export interface PromiseWindowModel {
 export function PromiseWindow({ model, onDate, onReason, onSave, onClose }: { model: PromiseWindowModel; onDate: (date: string) => void; onReason: (reason: PromiseReasonCode) => void; onSave: () => void; onClose: () => void }) {
   const t = useT(BASKETS_NAMESPACE)
   const locale = useLocale()
+  // The window opens while the order is still read, and its cross is another one when that is done: whoever had the focus on it would lose it. The date has it.
+  const fields = useRef<HTMLDivElement>(null)
+  useEffect(() => fields.current?.querySelector('button')?.focus(), [])
   return (
     <WindowShell
       open
@@ -38,7 +42,7 @@ export function PromiseWindow({ model, onDate, onReason, onSave, onClose }: { mo
       closeHeld={model.busy ? t('window.busy') : null}
       act={{ words: t('promise.save'), onAct: onSave, busy: model.busy, held: model.date === '' ? t('promise.pickDate') : null }}
     >
-      <div className="fw-bb-window">
+      <div ref={fields} className="fw-bb-window">
         <Field label={t('promise.date')} htmlFor="fw-ff-date">
           <DateField id="fw-ff-date" value={model.date} onChange={onDate} />
         </Field>

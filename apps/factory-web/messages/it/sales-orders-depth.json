@@ -56,7 +56,8 @@
     }
   },
   "selection": {
-    "title": "Imposta la priorità di {count} ordini",
+    "title_one": "Imposta la priorità di {count} ordine",
+    "title_other": "Imposta la priorità di {count} ordini",
     "go_one": "Imposta per {count} ordine",
     "go_other": "Imposta per {count} ordini",
     "done": "Priorità {level}",

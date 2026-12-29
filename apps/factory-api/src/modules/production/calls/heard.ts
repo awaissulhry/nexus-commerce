@@ -256,7 +256,7 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
   // Whose role answers no call can only be a first aider: they read the calls for a person hurt, and mostly there is none.
   const answers = holds(actorOf(context), PRODUCTION_CALLS_ANSWER)
   const found = await caller.withClient((db) => db.helpCall.findMany({ where: { siteId: context.siteId, teamId: null, status: { in: OPEN }, ...(answers ? {} : { perPerson: true }) }, orderBy: [{ perPerson: 'desc' }, { sentAt: 'asc' }, { id: 'asc' }], take: CALLS_MAX, select: CALL_COLUMNS }))
-  const rows = await caller.withClient((db: Reader) => withLeft<CallRow>(db, found, now))
+  const rows = await caller.withClient((db: Reader) => withLeft<CallRow>(db, found))
   const closed = await caller.withClient((db) => closedOnTheWay(db, context.siteId, context.actorId, now))
   if (rows.length === 0 && closed.length === 0) return { calls: [] }
   return systemView(caller).withClient(async (db: Reader) => {

@@ -682,6 +682,8 @@ span.fw-pband-pic {
   flex: 1 0 auto;
   padding: var(--nds-space-24) var(--nds-space-30);
   outline: none;
+  /* As .fw-office-main: the band over the page hides none of its lines when the page itself takes the focus. */
+  scroll-margin-block-start: var(--nds-space-8);
 }
 
 /* ── the foot ────────────────────────────────────────────────────────────────────────────────────────────────────── */

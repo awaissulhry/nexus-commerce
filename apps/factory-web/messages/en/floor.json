@@ -63,7 +63,8 @@
       "own_one": "{count} thing you did still waits here. Sign in: it goes when there is a network.",
       "own_other": "{count} things you did still wait here. Sign in: they go when there is a network.",
       "shared_one": "{count} thing still waits here. It goes when the person who did it signs in again.",
-      "shared_other": "{count} things still wait here. Each goes when the person who did it signs in again."
+      "shared_other": "{count} things still wait here. Each goes when the person who did it signs in again.",
+      "opens": "After that, open what the page shows: then it goes."
     }
   },
   "mode": {

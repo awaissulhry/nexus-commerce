@@ -29,6 +29,14 @@ import { asksArea, asOrdered, cameState, onlyOrdered, overOf, setArea, setBad, s
 
 type Load = DeliveryViewModel['state']
 
+/** What the person had typed, as the device keeps it with the press. */
+interface Typed {
+  readonly came: Came
+  readonly extra: ReturnType<typeof overOf>
+  /** How many photos: a device keeps none. */
+  readonly photos: number
+}
+
 export function DeliveryPage() {
   const store = useFloor()
   const router = useFloorRouter()
@@ -50,7 +58,7 @@ export function DeliveryPage() {
   const [done, setDone] = useState<TakenIn | null>(null)
   const [told, setTold] = useState<DeliveryViewModel['told']>(null)
   const [toldId, setToldId] = useState<string | null>(null)
-  useWhenGone(store.queueSnapshot.items, toldId === null ? [] : [toldId], () => setTold((now) => (now === 'saved' ? 'told' : now)))
+  useWhenGone(store.queueSnapshot.items, toldId === null ? [] : [toldId], () => setTold((now) => (now === 'saved' ? 'told' : now)), () => setTold((now) => (now === 'saved' ? 'failed' : now)))
   const [photos, setPhotos] = useState<readonly Blob[]>([])
   const [photosLeft, setPhotosLeft] = useState(0)
   /** More came than was ordered: the numbers stay, and what to do is said. */
@@ -95,6 +103,8 @@ export function DeliveryPage() {
     [api, customer, orderId, sessionEnded],
   )
   const again = useRef<() => Promise<void>>(async () => undefined)
+  /** The photos taken before the page was loaded anew: a device keeps the press, and no photo. */
+  const [photosGone, setPhotosGone] = useState(false)
   /** A press nobody answered: the numbers are held until it is known, and it goes again by itself. */
   const [waits, setWaits] = useState(false)
   const what = customer ? 'customer' : 'delivery'
@@ -103,7 +113,12 @@ export function DeliveryPage() {
   useEffect(() => {
     const kept = person === null || press.current ? null : presses.of(person, what, orderId)
     if (!kept) return
-    setCame(kept.typed as Came)
+    const was = kept.typed as Typed
+    setCame(was.came)
+    extra.current = was.extra
+    const shots = presses.photosOf(kept.key)
+    setPhotos(shots)
+    setPhotosGone(was.photos > shots.length)
     setTouched(true)
     if (kept.refused !== undefined) {
       presses.refused(kept.key, true, kept.refused)
@@ -185,6 +200,8 @@ export function DeliveryPage() {
     // The same press after an error is the same one still; other numbers are another.
     if (!press.current?.open) press.current = { body, key: press.current && JSON.stringify(press.current.body) === JSON.stringify(body) ? press.current.key : newIdempotencyKey(), open: true }
     const sent = press.current
+    const kept = { key: sent.key, person: person ?? '', what, id: orderId, path: `/floor/delivery?${customer ? 'customer' : 'order'}=${encodeURIComponent(orderId)}`, name: page.order.number, body: sent.body, typed: { came: numbers, extra: extra.current, photos: photos.length } satisfies Typed, at: new Date().toISOString() } as const
+    if (person !== null) presses.keep({ ...kept, onItsWay: true }, () => void again.current(), photos)
     const answer = await (customer ? takeCustomerGoods : takeIn)(api, orderId, sent.body, sent.key)
     going.current = false
     setBusy(null)
@@ -194,8 +211,14 @@ export function DeliveryPage() {
       setWaits(sent.open)
       // Said once: it is held, and it goes by itself, whatever page is open then.
       if (sent.open) {
-        if (person !== null) presses.keep({ key: sent.key, person, what, id: orderId, path: `/floor/delivery?${customer ? 'customer' : 'order'}=${encodeURIComponent(orderId)}`, name: page.order.number, body: sent.body, typed: numbers, at: new Date().toISOString() }, () => void again.current())
+        const mine = person === null || presses.keep(kept, () => void again.current(), photos)
         if (answer.problem.kind === 'signedOut') return void sessionEnded()
+        if (!mine) {
+          // Another page of this press heard the yes: this one asks no more, and reads what is there now.
+          press.current = null
+          setWaits(false)
+          return void read(true)
+        }
         return waits ? undefined : void feedback('warning')
       }
       // More than was ordered: nothing went in, and nothing of what was typed is lost.
@@ -210,16 +233,21 @@ export function DeliveryPage() {
       return
     }
     press.current = null
-    presses.done(sent.key, open.current)
+    // Its page was left and opened again while it hung: both send it, and the first one that hears of it tells the office what is missing and sends the photos.
+    const first = presses.done(sent.key, open.current) || person === null
     setWaits(false)
     undoKey.current = null
     feedback('success')
     setDone(answer.value)
     setNow(Date.now())
-    if (photos.length > 0) void sendPhotos(answer.value.receiptId, answer.value.number, photos)
+    if (photos.length > 0 && first) void sendPhotos(answer.value.receiptId, answer.value.number, photos)
+    else if (photos.length > 0) {
+      sentPhotos.current = photos
+      setPhotos([])
+    }
     const over = extra.current
     extra.current = []
-    const trouble = await troubleOf(answer.value, over)
+    const trouble = first ? await troubleOf(answer.value, over) : null
     if (trouble) void tell('tell.delivery', { order: page.order.number, supplier: page.customer ? (await officeWords()).to('customer.who') : page.order.supplier, number: answer.value.number, trouble })
     else setTold(null)
   }
@@ -326,7 +354,7 @@ export function DeliveryPage() {
   return (
     <>
       <DeliveryView
-        model={{ frame: { ...frame, title: t('delivery.title') }, state: can ? state : 'noRight', page, came, online, waits, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, photos: photos.length, photosLeft, pad, badPad, area, over: over && page ? overOf(page, came) : null, bad }}
+        model={{ frame: { ...frame, title: t('delivery.title') }, state: can ? state : 'noRight', page, came, online, waits, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, photos: photos.length, photosLeft, photosGone, pad, badPad, area, over: over && page ? overOf(page, came) : null, bad }}
         onAction={onAction}
         onFrame={onFrame}
       />
@@ -335,6 +363,8 @@ export function DeliveryPage() {
         title={t('delivery.photo')}
         onPhoto={(blob) => {
           setPhotos((before) => [...before, blob])
+          setPhotosGone(false)
+          if (done) void sendPhotos(done.receiptId, done.number, [blob])
           setCamera(false)
         }}
         onClose={() => setCamera(false)}

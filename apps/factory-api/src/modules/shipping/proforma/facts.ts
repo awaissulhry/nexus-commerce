@@ -174,7 +174,6 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
   const references: DocumentReference[] = [
     // B-OP-042: one CUSTOMER_ORDER reference per order it carries (its first order is always one of them).
     ...orderReferencesOf(paperOrders, dayOf),
-    { kind: 'SHIPMENT', number: shipment.number },
     ...(live ? [{ kind: 'DDT' as const, number: live.number }] : []),
   ]
   return {

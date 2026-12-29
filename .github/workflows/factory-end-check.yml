@@ -15,7 +15,8 @@
 #              factory-web
 #   pg-db      a fresh database migrated, seeded twice and the migrations replayed (= the Mac's migrate stage), then the
 #              factory-db PostgreSQL suite
-#   pg-api     the API PostgreSQL suite in 16 shards (vitest --shard: files sorted by a hash of their path), 2 workers
+#   pg-api     the API PostgreSQL suite in 16 shards (vitest --shard: files sorted by a hash of their path) and the
+#              walk over every reading route as the 17th, 2 workers
 #              each, each shard on its own PostgreSQL 17 (tmpfs, durability off) and Redis. The test kit builds one
 #              migrated template per server (factory_tpl_<hash>) and copies it for every file, as on the Mac. The
 #              golden-flow files are left out here: they run as the golden jobs.
@@ -338,7 +339,8 @@ jobs:
       # The shard count is this list's length: the step and the record take it from strategy.job-total, and the
       # summary checks that shards 1..m each reported once.
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        # The last one is the walk over every reading route: four files of minutes each, and the cut by name puts three of them into one part.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -352,10 +354,14 @@ jobs:
         env:
           FACTORY_PG_TEST_RUN: ci${{ matrix.shard }}
           FACTORY_DATABASE_URL: postgresql://factory_app@127.0.0.1:5442/factory_test_ci
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ strategy.job-total }}
           NODE_OPTIONS: --max-old-space-size=8192
         run: |
           set +e
-          npx vitest run .pg.vitest.test.ts --exclude 'src/golden-flow/**' --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=2 \
+          walk='src/platform/auth/reads/reads-'
+          if [ "$SHARD" = "$TOTAL" ]; then set -- "$walk"; else set -- .pg.vitest.test.ts --exclude "$walk*.pg.vitest.test.ts" --shard="$SHARD/$((TOTAL - 1))"; fi
+          npx vitest run "$@" --exclude 'src/golden-flow/**' --maxWorkers=2 \
             --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/report.json" 2>&1 | tee "$RUNNER_TEMP/vitest.log"
           rc=${PIPESTATUS[0]}; echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
       - name: Record

@@ -486,6 +486,7 @@ function Part({ source, customer, version, layout = 'block', about = null, host 
 
   return (
     <div className="fw-cov-part">
+      {request.moneyHeld && <p className="fw-cov-hint">{t('moneyHeld')}</p>}
       {facts.map((fact) => (
         <FactLine key={fact.kind} fact={fact} customer={customer} prefix={host.prefix} onOpen={openEvidence} />
       ))}

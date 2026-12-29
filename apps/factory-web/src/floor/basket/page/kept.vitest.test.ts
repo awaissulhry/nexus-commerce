@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { BasketHome, BasketRead } from '../api'
 import type { QueueItem } from '../../queue/model'
-import { waitsHere } from '../../queue/when-gone'
+import { settledNow, waitsHere } from '../../queue/when-gone'
 import { forgetBaskets, keepBasket, keptAt, keptBasket, soonNeeded, worked } from './kept'
 
 /** A basket with no network: as it was read, with what its person did since. Every name is made up. */
@@ -56,4 +56,15 @@ describe('a basket that was open', () => {
 it('"saved here" is true only of what still waits for the network', () => {
   const items = [item('production.scan.start', { clientEventId: 'a' }), item('production.scan.start', { clientEventId: 'b', state: 'recorded' }), item('production.scan.start', { clientEventId: 'c', refusal: { code: 'NO' } as never })]
   expect([waitsHere(items, ['a']), waitsHere(items, ['b']), waitsHere(items, ['c']), waitsHere(items, [])]).toEqual([true, false, false, false])
+})
+
+it('several that wait: each is told for itself, once, and one that is refused says nothing of the others', () => {
+  const saw = new Set<string>()
+  const ids = { zip: 'a', lining: 'b', never: 'z' }
+  const waiting = (id: string) => item('production.scan.start', { clientEventId: id })
+  const over = (id: string, refusal: object | null) => item('production.scan.start', { clientEventId: id, state: refusal ? 'waiting' : 'recorded', refusal: refusal as never })
+  expect(settledNow([waiting('a'), waiting('b')], ids, saw)).toEqual([])
+  expect(settledNow([over('a', { code: 'NO' }), waiting('b')], ids, saw)).toEqual([{ name: 'zip', how: 'refused' }])
+  expect(settledNow([over('a', { code: 'NO' }), over('b', null)], ids, saw)).toEqual([{ name: 'lining', how: 'gone' }])
+  expect(settledNow([], ids, saw)).toEqual([])
 })

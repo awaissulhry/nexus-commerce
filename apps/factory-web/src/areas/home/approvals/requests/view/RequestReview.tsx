@@ -348,7 +348,7 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
             )}
             {request.counter && (
               <Banner tone={request.counter.state === 'AGREED' ? 'success' : request.counter.state === 'WAITING' ? 'info' : 'warning'} title={said(request.counter.offer, locale)}>
-                {[said(request.counter.words, locale), record?.counterApproval?.answer ? t(`${CR}.counter.theirWords`, { words: record.counterApproval.answer }) : null].filter(Boolean).join(' · ')}
+                {[said(request.counter.words, locale), record?.counterApproval?.answer ? t(`${CR}.counter.theirWords`, { words: record.counterApproval.answer }) : record?.counterApproval?.wordsHeld ? t(`${CR}.counter.wordsHeld`) : null].filter(Boolean).join(' · ')}
               </Banner>
             )}
             {/* F-PR-09: our counter-offer asked of the customer — decided for them while it waits, or their answer reversed. */}

@@ -58,7 +58,7 @@
   .fw-pinstep-say { gap: var(--nds-space-2); }
   .fw-pinstep-name { font-size: calc(var(--nds-density-font-body) * 1.6); }
   .fw-pinstep-say > .fw-floor-hero { display: none; }
-  .fw-pinstep-say > h1:not(.fw-pinstep-name) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fw-pinstep-say > h2:not(.fw-pinstep-name) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .fw-pinstep-pad .nds-floor-pin-dots { padding: 0; }
   .fw-pinstep-pad .nds-floor-pin-message { padding-block: var(--nds-space-4); }
 }

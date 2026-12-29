@@ -23,7 +23,7 @@ const plan = {
   asks: z.array(askSchema),
 }
 const labelSchema = z.object({ id: z.string(), code: z.string(), revision: z.number() })
-const planSchema = z.object({ ...plan, label: labelSchema.nullable(), others: z.array(z.object({ styleId: z.string(), code: z.string(), name: z.string() })) })
+const planSchema = z.object({ ...plan, label: labelSchema.nullable(), maker: z.object({ kind: z.enum(['COMPANY', 'PARTY']), id: z.string() }).nullable().optional(), others: z.array(z.object({ styleId: z.string(), code: z.string(), name: z.string() })) })
 export type LabelPlan = z.infer<typeof planSchema>
 const madeSchema = z.object({ ...plan, label: labelSchema, made: z.boolean(), others: z.array(z.object({ styleId: z.string(), code: z.string(), name: z.string(), made: z.boolean(), missing: z.array(z.string()) })) })
 export type StandardLabel = z.infer<typeof madeSchema>

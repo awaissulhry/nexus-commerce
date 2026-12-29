@@ -59,13 +59,13 @@ const ids = { aBuyer: '', aDaily: '', bBuyer: '' }
 const browsers = {} as Record<keyof typeof people, Browser>
 let orders: string[] = []
 
-async function partnerPerson(email: string, partyId: string): Promise<string> {
+async function partnerPerson(email: string, partyId: string, roleKeys: readonly string[] = ['customer-buyer', 'partner-comment']): Promise<string> {
   const id = newId()
   await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
     await client.user.create({ data: { id, email, displayName: email.split('@')[0]!, locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId, partnerKind: 'CUSTOMER' }, select: { id: true } })
-    for (const key of ['customer-buyer', 'partner-comment']) {
+    for (const key of roleKeys) {
       const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key } }, select: { id: true } })
-      await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(Math.min(Date.now(), h.clock.now().getTime()) - 86_400_000) }, select: { id: true } })
     }
   })
   return id
@@ -230,6 +230,21 @@ describe('B-TH-045: portal message news everywhere and at once', { timeout: SLOW
     expect(instantMailsTo(people.bBuyer)).toEqual([])
     const settings = await browsers.aBuyer.get('/portal/email-settings')
     expect(settings.body.topics.find((entry: Json) => entry.topic === 'MESSAGES')).toMatchObject({ frequency: 'INSTANT', stored: false, locked: false })
+  })
+
+  it('a reminder names sums: its news is for who sees prices; a person of A whose role shows none has no bell item and no mail', async () => {
+    const production = 'pia.production.th045@brand-alpha.example'
+    const pia = await partnerPerson(production, partyA, ['customer-production', 'partner-comment'])
+    const [reminder] = await admin<{ id: string }>(`SELECT id FROM "PaymentReminder" WHERE "tenantId" = $1 AND "partyId" = $2 ORDER BY id LIMIT 1`, [T, partyA])
+    const made = await write([{ record: { type: 'PaymentReminder', id: reminder!.id }, input: ours('Made-up: 410,00 EUR are due.') }])
+    const before = instantMailsTo(production).length
+    await partnerNews(made)
+    expect(await admin(`SELECT id FROM "Notification" WHERE "userId" = $1 AND "recordType" = 'PaymentReminder'`, [pia])).toEqual([])
+    expect(instantMailsTo(production)).toHaveLength(before)
+    expect(await admin(`SELECT id FROM "Notification" WHERE "userId" = $1 AND "recordType" = 'PaymentReminder'`, [ids.aBuyer])).toHaveLength(1)
+    // The same words on an order: everybody of A hears them, so it is the reminder that is held.
+    await partnerNews(await write([{ record: { type: 'SalesOrder', id: orders[0]! }, input: ours('Made-up: it ships on Monday.') }]))
+    expect((await admin(`SELECT id FROM "Notification" WHERE "userId" = $1 AND "recordType" = 'SalesOrder'`, [pia])).length).toBeGreaterThanOrEqual(1)
   })
 
   it('T6: one answer of ours to three of A’s orders (one batch) is ONE bell item for each of A’s people, its count and records theirs', async () => {

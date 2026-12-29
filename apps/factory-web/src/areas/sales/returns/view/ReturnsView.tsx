@@ -22,6 +22,9 @@ import type { Notice, ReturnsListActions, ReturnsListModel } from '../view-model
 import { CloseReturnModal } from './CloseReturnModal'
 import { NewRepairModal } from './NewRepairModal'
 import { isPageKey, ReturnsMessages, say, useWords } from './parts'
+import { ActLine } from '../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../lib/undo/stays'
+import { STAYS } from '../stays'
 
 /**
  * SCR-111 Returns & repairs (Sales › After-sales), on THE RETURNS SHEET since s4 (N28): above it the offline line, the receipt, ONE
@@ -120,9 +123,11 @@ function ReturnsList({ model, actions }: { model: ReturnsListModel; actions?: Re
         </Banner>
       )}
       {model.receipt && (
-        <Banner
+        <ActLine
+          said={model.receipt}
           tone={model.receipt.tone}
-          title={say(t, model.receipt.words)}
+          title={say(t, model.receipt.words) ?? ''}
+          onSaid={staysOpen(STAYS, model.receipt.words) ? undefined : actions?.onDismissReceipt}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissReceipt?.()}>
               {t('quality:common.dismiss')}

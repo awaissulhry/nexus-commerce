@@ -92,6 +92,7 @@ const LINK_FACTS = {
   revokedAt: true,
   createdAt: true,
   createdById: true,
+  renewalOfId: true,
 } as const satisfies Prisma.OneOffLinkSelect
 
 /** The work behind "Ask for a new link" (see above). */
@@ -126,6 +127,18 @@ async function makerOf(system: FastifyRequest, createdById: string | null): Prom
   return user?.id ?? null
 }
 
+/** A link that was renewed by itself has no maker of its own: the person who made the first one is meant. */
+async function firstMakerOf(system: FastifyRequest, link: Pick<DeadLink, 'createdById' | 'renewalOfId'>): Promise<string | null> {
+  let at: Pick<DeadLink, 'createdById' | 'renewalOfId'> = link
+  for (let back = 0; back < MAX_RENEWALS_BACK && at.renewalOfId && (!at.createdById || at.createdById === SYSTEM_ACTOR_ID); back += 1) {
+    const before = await system.withClient((client) => client.oneOffLink.findUnique({ where: { id: at.renewalOfId! }, select: { createdById: true, renewalOfId: true } }))
+    if (!before) break
+    at = before
+  }
+  return makerOf(system, at.createdById)
+}
+const MAX_RENEWALS_BACK = 50
+
 const TOLD_ACTION = 'links.renewAsked'
 
 /**
@@ -138,7 +151,7 @@ async function tellLinkMaker(system: FastifyRequest, link: DeadLink, note: strin
   const now = officeAuthOf(system.server).clock.now()
   const live = linkLiveCheck(link.purpose)
   const standsFor = live ? await system.withClient((client) => live(client, link, now)).catch(() => false) : true
-  const makerId = await makerOf(system, link.createdById)
+  const makerId = await firstMakerOf(system, link)
   const refusal = makerToldRefusal({ state: linkState(link, now), standsFor, makerActive: makerId !== null, lastToldAt: null, now })
   if (refusal) return refusal
   try {

@@ -121,6 +121,7 @@ export function DueCounts({ model, can, prefix, timeZone, actions }: { model: Co
       </div>
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={say(model.notice.words) ?? ''}
           onSaid={actions?.onDismissDueNotice}

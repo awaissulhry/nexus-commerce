@@ -21,7 +21,7 @@ const SHIPPED_BY_HAND: StepOrder = { ...READY, hand: 'SHIPPED' }
 const flat = (tree: Record<string, unknown>, prefix = ''): Record<string, string> =>
   Object.fromEntries(Object.entries(tree).flatMap(([key, value]) => (typeof value === 'string' ? [[`${prefix}${key}`, value]] : Object.entries(flat(value as Record<string, unknown>, `${prefix}${key}.`)))))
 const words = flat(en as Record<string, unknown>)
-const t = (key: string, params: Record<string, string | number> = {}): string => (words[key] ?? `!${key}`).replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`))
+const t = (key: string, params: Record<string, string | number> = {}): string => (words[key] ?? words[`${key}_${params.count === 1 ? 'one' : 'other'}`] ?? `!${key}`).replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? `{${name}}`))
 
 describe('N16: Move to a step — the window', () => {
   it('one order: the five cards; the facts say "now: the facts" and cannot be picked; a closed order offers nothing', () => {
@@ -80,7 +80,7 @@ describe('N16: Move to a step — the window', () => {
   it('a move of many: the open orders go, the stays are told with the domain words, the unseen only counted', () => {
     expect(stepPlanOf([{ status: 'READY' }, { status: 'CLOSED' }, { status: 'PENDING_APPROVAL' }]).go).toHaveLength(1)
     const said = manyDoneWords({ moved: [{}, {}], stay: [{ number: 'SO-2', code: 'CLOSED' }], unseen: 1 }, 'SHIPPED', 'en').map((line) => sayText(line, t))
-    expect(said).toEqual(['2 orders now show “Shipped”. Nothing else moved.', '1 stay as they are: SO-2: The order is closed: its step is no longer moved by hand.', '1 are out of your reach.'])
+    expect(said).toEqual(['2 orders now show “Shipped”. Nothing else moved.', '1 stays as it is: SO-2: The order is closed: its step is no longer moved by hand.', '1 is out of your reach.'])
   })
 
   it('the header chip: the facts, Undo for orders.step only, the whole group when it was a move of many', () => {
@@ -153,7 +153,7 @@ describe('N16: the sheets', () => {
     const plan = stepRowsPlanOf([...many, row({ id: 'c1', life: 'DELIVERED', factStatus: 'CLOSED' })], [...many.map((_, index) => `ORDER:m${index}`), 'ORDER:c1'])
     expect(plan.go).toHaveLength(50)
     expect(plan).toMatchObject({ other: 1, later: 3 })
-    expect(staysOf(plan).map((entry) => sayText(entry, t))).toEqual([words['stepByHand.stays.later']!.replace('{max}', '50').replace('{count}', '3'), words['stepByHand.stays.other']!.replace('{count}', '1')])
+    expect(staysOf(plan).map((entry) => sayText(entry, t))).toEqual([words['stepByHand.stays.later_other']!.replace('{max}', '50').replace('{count}', '3'), words['stepByHand.stays.other_one']!.replace('{count}', '1')])
     expect(staysOf({ other: 0, later: 0 })).toEqual([])
     expect(staysOf(undefined)).toEqual([])
   })

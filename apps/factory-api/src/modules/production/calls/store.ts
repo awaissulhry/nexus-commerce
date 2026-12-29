@@ -99,7 +99,7 @@ export const scopeOfCall = (row: Pick<CallRow, 'siteId' | 'station'>) => ({ comp
 
 export async function readCall(db: Reader, id: string): Promise<CallRow | null> {
   const row: CallRow | null = await db.helpCall.findUnique({ where: { id }, select: CALL_COLUMNS })
-  return row && (await withLeft(db, [row], new Date()))[0]!
+  return row && (await withLeft(db, [row]))[0]!
 }
 
 /** The call row locked for the command. */
@@ -406,7 +406,7 @@ async function waitingOf(db: Reader, callIds: readonly string[]): Promise<Map<st
 
 /** The rows of a list (the office's inbox, the line's open calls): nobody named but office users who answered. */
 export async function callViews(db: Reader, found: readonly CallRow[], context: CallContext, now: Date, options: { /** The office's list: a call for a person hurt says who calls, so two people hurt at one station are read as two. */ readonly callers?: boolean } = {}) {
-  const rows = await withLeft<CallRow>(db, found, now)
+  const rows = await withLeft<CallRow>(db, found)
   const words = await codeWordsOf(db, rows.map((row) => row.type.code))
   const teamIds = [...new Set(rows.map((row) => row.type.responderTeamId).filter((id): id is string => id !== null))]
   const teams = new Map((teamIds.length === 0 ? [] : await db.team.findMany({ where: { id: { in: teamIds } }, select: { id: true, code: true, name: true } })).map((team) => [team.id, team]))

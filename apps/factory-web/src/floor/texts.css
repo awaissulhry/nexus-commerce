@@ -112,6 +112,15 @@
     gap: var(--nds-space-6);
     padding-inline-end: var(--nds-space-8);
   }
+  /* the person's letters and name are smaller, so no name is broken in the middle of a word ("Warehous-e") */
+  [data-density='floor'] .nds-floor-frame .nds-floor-operator-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+  }
+  [data-density='floor'] .nds-floor-frame .nds-floor-operator-name {
+    font-size: 16px;
+  }
   /* a picture and its count stand beside each other in half a phone */
   [data-density='floor'] .nds-floor-reasons-grid .nds-floor-reason {
     column-gap: var(--nds-space-4);
@@ -130,11 +139,6 @@
   [data-density='floor'] .nds-floor-actionbar .nds-floor-actionbar-actions > .nds-floor-btn {
     gap: var(--nds-space-6);
     padding-inline: var(--nds-space-8);
-  }
-  /* the letters of the person are smaller, so no name is broken in the middle of a word */
-  [data-density='floor'] .nds-floor-frame .nds-floor-operator-avatar {
-    width: 34px;
-    height: 34px;
   }
   [data-density='floor'] .nds-floor-scan .nds-floor-scan-field {
     column-gap: var(--nds-space-6);

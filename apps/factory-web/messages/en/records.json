@@ -74,6 +74,8 @@
       "offline": "The factory server did not answer. Check the connection and try again.",
       "signedOut": "Your session ended. Sign in again to go on.",
       "failed": "This could not be sent. Try again.",
+      "notKnown": "No answer came: we do not know if the task was made. Press again: it is made only once.",
+      "madeBefore": "The task was already made, as it was written at the first press. Close this window: it is in Tasks.",
       "changed": "Someone changed this task since you read it. It was read again: look before you change it.",
       "assignee": "This person may not be given the task: they cannot keep tasks here, or cannot see its record. The list was read again.",
       "invalid": "This could not be done as asked. Check the fields and try again.",

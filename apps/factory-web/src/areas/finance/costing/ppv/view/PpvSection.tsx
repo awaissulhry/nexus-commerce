@@ -23,6 +23,7 @@ import { COSTING_NAMESPACE, quantityText, signedMoney, unitCostText } from '../.
 import { differenceTone, documentRef, ppvReverseHeld, ppvStateOf, type PpvCsvWords, type PpvSectionActions, type PpvSectionModel } from '../model'
 // B-W2b-GB02 (G053): Reverse… a variance with its reason, Post a document… by hand.
 import { PpvPostDialog, PpvReverseDialog } from './PpvDialogs'
+import { KeyText } from '../../../../../lib/keys/keys'
 
 const BUILT = new Set(OFFICE_PAGES)
 
@@ -222,7 +223,7 @@ function Ppv({ model, prefix, actions }: { model: PpvSectionModel; prefix: strin
           <ul className="fw-fco-notes">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

@@ -27,10 +27,10 @@ describe('the PDF of a design opens as far as a drawing needs', () => {
     expect(performance.now() - from).toBeLessThan(1_500)
   })
 
-  it('a file that takes longer than it may stays closed, and the next one opens', async () => {
+  it('a file that takes more steps than it may stays closed, and the next one opens', async () => {
     const long = Buffer.from(`%PDF-1.5\n${'>>'.repeat(300_000)}`, 'latin1')
     const from = performance.now()
-    await expect(openPdf(long, {}, undefined, 100)).rejects.toThrow(PdfTooBig)
+    await expect(openPdf(long, {}, undefined, 100_000)).rejects.toThrow(PdfTooBig)
     expect(performance.now() - from).toBeLessThan(1_000)
     expect((await openPdf(listed('1 4 0', '0 4', Buffer.alloc(20)))).getPageCount()).toBe(1)
   })

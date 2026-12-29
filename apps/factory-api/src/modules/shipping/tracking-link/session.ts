@@ -28,6 +28,7 @@ import { linkCommand, useLink } from '../../../platform/links/use'
 import { readDocuments } from '../documents/read'
 import { currentPackingListFile } from '../shipments/packing-list'
 import { readShipment, type ShipmentHeader } from '../store'
+import { liveNoteNumberOf } from '../shipments/orders-of'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // fix-portal-numbers-1
 import { BOX_RECEIPT_CODES } from '@nexus/factory-domain/shipping/box-receipt/rules'
 
@@ -121,7 +122,7 @@ export async function trackingPage(request: FastifyRequest) {
     const typed = typedRow?.manualTrackingNumber ?? null
     const typedUrl = typed === null ? null : trackingPageOf(typedRow?.manualTrackingUrl)
     // ── end B-OP-031 ──
-    return { shipment, via, order, otherPieces, timeZone: site?.timezone ?? 'Europe/Rome', parcels, events, papers, typed, typedUrl }
+    return { shipment, via, order, noteNumber: await liveNoteNumberOf(db, shipment.id), otherPieces, timeZone: site?.timezone ?? 'Europe/Rome', parcels, events, papers, typed, typedUrl }
   })
   if (!page) throw linkUnavailable()
   const { shipment, via, parcels, events } = page
@@ -131,7 +132,7 @@ export async function trackingPage(request: FastifyRequest) {
   const latestOf = (parcelId: string): TrackingStatus | null => events.find((event) => event.parcelId === parcelId || event.parcelId === null)?.status ?? null
   return {
     shipment: {
-      number: shipment.number,
+      noteNumber: page.noteNumber,
       status: shipment.status,
       transportBy: shipment.transportBy,
       carrierName: shipment.carrierName,

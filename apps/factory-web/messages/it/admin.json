@@ -263,6 +263,7 @@
     "intro": "Le società del gruppo con i loro dati fiscali e di fatturazione elettronica, e i loro reparti produttivi, magazzini e uffici. Apri uno stabilimento per costruirne linee e postazioni.",
     "newCompany": "Nuova società",
     "newSite": "Nuovo stabilimento",
+    "companyToo": "Anche la sede legale di {name} è qui: si stampa su ogni documento",
     "newSiteHint": "Un reparto produttivo, un magazzino o un ufficio di una società.",
     "createSite": "Crea lo stabilimento",
     "held": {
@@ -323,6 +324,7 @@
       "siteCodeHint": "Breve; usato nei numeri e sulle etichette. Non si può cambiare dopo.",
       "country": "Paese",
       "company": "Società",
+      "line1Why": "L’azienda non ha ancora un indirizzo. Lo chiedono l’etichetta del capo, il documento di trasporto e la fattura.",
       "siteName": "Nome",
       "kind": "Tipo",
       "timezone": "Fuso orario",
@@ -449,6 +451,7 @@
     }
   },
   "site": {
+    "companyWaits": "Lo stabilimento c’è. La sede legale della società non è stata salvata: scrivila nella pagina della società.",
     "tab": {
       "structure": "Struttura",
       "centres": "Centri di lavoro",

@@ -108,15 +108,17 @@ function sentenceOf(rule: RuleRef, grains: ReadonlySet<Grain>, names: { people: 
 interface SubjectWords {
   readonly label: string | null
   readonly parent: { readonly type: string; readonly id: string } | null
+  /** Why this person may not say yes to it, by its kind. */
+  readonly approveHeld?: Words | null
 }
 
 /** A row's subject read once by its kind: its re-check (pending only) and its words. */
-async function subjectOfTask(db: Reader, task: TaskRow): Promise<{ readonly recheck: Recheck | null; readonly words: SubjectWords }> {
+async function subjectOfTask(db: Reader, task: TaskRow, view: ViewContext): Promise<{ readonly recheck: Recheck | null; readonly words: SubjectWords }> {
   const kind = kindOf(task.kind)
   if (!kind || kind.recordType !== task.recordType) return { recheck: task.status === 'PENDING' ? { state: 'UNKNOWN_KIND' } : null, words: { label: null, parent: null } }
   const subject = await kind.read(db, task.recordId)
   const parent = kind.parent ? await kind.parent(db, task.recordId) : null
-  return { recheck: task.status === 'PENDING' ? recheckSubject(task, kind, subject) : null, words: { label: subject?.label ?? null, parent: parent ? { type: parent.type, id: parent.id } : null } }
+  return { recheck: task.status === 'PENDING' ? recheckSubject(task, kind, subject) : null, words: { label: subject?.label ?? null, parent: parent ? { type: parent.type, id: parent.id } : null, approveHeld: task.status === 'PENDING' && kind.approveHeld ? await kind.approveHeld(db, task.recordId, actorOf(view.context), view.now) : null } }
 }
 
 function rowOf(task: TaskRow, view: ViewContext, data: Lookups, recheckState: Recheck | null, words: SubjectWords): TaskRowView {
@@ -159,7 +161,9 @@ function rowOf(task: TaskRow, view: ViewContext, data: Lookups, recheckState: Re
       ? kindOf(task.kind)
         ? recheckState?.state === 'CHANGED' || recheckState?.state === 'GONE'
           ? { allowed: false, why: recheckState.state === 'GONE' ? APPROVAL_REFUSALS.SUBJECT_GONE : APPROVAL_REFUSALS.STALE }
-          : { allowed: true, why: null }
+          : words.approveHeld
+            ? { allowed: false, why: words.approveHeld.en }
+            : { allowed: true, why: null }
         : { allowed: false, why: APPROVAL_REFUSALS.NO_KIND }
       : { allowed: false, why: APPROVAL_REFUSALS[check.code] },
     version: task.version,
@@ -171,7 +175,7 @@ export async function taskRows(db: Reader, tasks: readonly TaskRow[], view: View
   const data = await lookups(db, tasks, false)
   const rows: TaskRowView[] = []
   for (const task of tasks) {
-    const subject = await subjectOfTask(db, task)
+    const subject = await subjectOfTask(db, task, view)
     rows.push(rowOf(task, view, data, subject.recheck, subject.words))
   }
   return rows
@@ -201,7 +205,7 @@ export async function openTaskRows(db: Reader, tasks: readonly TaskRow[], view: 
   const data = await lookups(db, tasks, false)
   const rows: OpenTaskRowView[] = []
   for (const task of tasks) {
-    const subject = await subjectOfTask(db, task)
+    const subject = await subjectOfTask(db, task, view)
     const row = rowOf(task, view, data, subject.recheck, subject.words)
     const worker = task.requestedByWorkerId ? data.workers.get(task.requestedByWorkerId) : undefined
     const askers = askersOf(task, worker?.userId ?? null)
@@ -214,7 +218,7 @@ export async function openTaskRows(db: Reader, tasks: readonly TaskRow[], view: 
 /** One request as the review popup reads it: its change, its re-check line, its rules, who may decide, its history. */
 export async function taskDetailOf(db: Reader, task: TaskRow, view: ViewContext, history: readonly HistoryLine[]): Promise<TaskDetailView> {
   const data = await lookups(db, [task], true)
-  const subject = await subjectOfTask(db, task)
+  const subject = await subjectOfTask(db, task, view)
   const state = subject.recheck
   const row = rowOf(task, view, data, state, subject.words)
   const me = view.context.actorId
@@ -222,7 +226,9 @@ export async function taskDetailOf(db: Reader, task: TaskRow, view: ViewContext,
   const fields = fieldsOfKind(task.kind)
   const preview = parsePreview(task.preview)
   const askers = await askersOfTask(db, task)
-  const deciders = task.status === 'PENDING' ? await decidersOf(db, view.context.tenantId, task, task, askers, view.now, task) : []
+  const waitsFor = task.status === 'PENDING' ? await decidersOf(db, view.context.tenantId, task, task, askers, view.now, task) : []
+  const only = waitsFor.length > 0 ? ((await kindOf(task.kind)?.yesOf?.(db, task.recordId, view.context.tenantId, view.now)) ?? null) : null
+  const deciders = only === null ? waitsFor : waitsFor.filter((person) => only.has(person.id))
   const label = (field: string) => labelOf(fields, field)?.en ?? field
   const historyPeople = await peopleNames(db, history.map((entry) => entry.byId))
   const historyWorkers = new Map((await db.worker.findMany({ where: { id: { in: [...new Set(history.map((entry) => entry.byWorkerId).filter((id): id is string => id !== null))] } }, select: { id: true, displayName: true } })).map((worker) => [worker.id, worker.displayName]))
@@ -271,6 +277,8 @@ export async function taskDetailOf(db: Reader, task: TaskRow, view: ViewContext,
     // B-OP-020: the same rules as a record's open rows (openTaskRows).
     reject: rejectOf(check, approve),
     withdraw: withdrawOf(task, askers, me),
+    asked: (await kindOf(task.kind)?.asked?.(db, task.recordId, actorOf(view.context), me)) ?? null,
+    approveHeld: check.allowed ? (subject.words.approveHeld ?? null) : null,
   }
 }
 

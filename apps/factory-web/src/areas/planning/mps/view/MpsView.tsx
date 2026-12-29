@@ -13,6 +13,7 @@ import { cellHeld } from '../model'
 import type { MpsActions, MpsModel } from '../view-model'
 import { BulkStrategy } from './BulkStrategy'
 import { StrategySection } from './StrategySection'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../mps.css'
 
 export type { MpsActions, MpsModel } from '../view-model'
@@ -135,7 +136,7 @@ function KeysList({ t }: { t: (key: string) => string }) {
     <ul className="fw-mps-list">
       {listKeys(own, true).map((entry) => (
         <li key={entry.does}>
-          <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+          <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
         </li>
       ))}
     </ul>

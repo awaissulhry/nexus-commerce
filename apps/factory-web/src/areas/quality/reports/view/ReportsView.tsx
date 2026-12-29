@@ -14,6 +14,7 @@ import { dateOfDay, dayOfDate, printAddress, REPORT_SECTIONS, type CsvWords, typ
 import { ArrangeDialog } from './ArrangeDialog'
 import { ComparePanel, IncomingPanel, KpiPanel, TrendPanel } from './Panels'
 import type { ReportsActions, ReportsModel } from './types'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../reports.css'
 
 export type { Read, ReportsActions, ReportsModel } from './types'
@@ -145,7 +146,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
             ).map(([key, does]) => (
               <div key={key}>
                 <dt>
-                  <kbd>{key}</kbd>
+                  <kbd><KeyText>{key}</KeyText></kbd>
                 </dt>
                 <dd>{does}</dd>
               </div>

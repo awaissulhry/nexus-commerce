@@ -5,7 +5,7 @@ import { atQuality, type WaitingBasket } from '../../quality/final/waits-inspect
 import { readBundle } from '../bundles/store'
 import { ScanRefusedError } from '../scans/access'
 import { floorSender, officeSender, reportInCommand } from '../scans/scans'
-import { deviceStationOf, scanWorkOrderLock, siteTimeZone } from '../scans/store'
+import { workStationOf, scanWorkOrderLock, siteTimeZone } from '../scans/store'
 
 /**
  * A final inspection of a lot passed: the baskets it looked at go on, in the same command. Their Done is the scans' own report (or the second Done of a
@@ -16,7 +16,7 @@ import { deviceStationOf, scanWorkOrderLock, siteTimeZone } from '../scans/store
  * somebody's open work on it) stays there: the inspection stands, and its Done passes when that is over.
  */
 export async function passedLotReports(caller: CommandCaller, context: Inspector, header: { readonly id: string; readonly siteId: string }, lot: { readonly id: string; readonly baskets: readonly LotBasket[] }): Promise<(tools: CommandTools) => Promise<() => Promise<void>>> {
-  const stationId = context.audience === 'floor' ? await caller.withClient((db) => deviceStationOf(db, context.deviceId)) : null
+  const stationId = context.audience === 'floor' ? await caller.withClient((db) => workStationOf(db, context.deviceId)) : null
   const timeZone = await caller.withClient((db) => siteTimeZone(db, header.siteId))
   const sender = context.audience === 'floor' ? floorSender(context) : officeSender(context, header.siteId)
   return async (tools) => {

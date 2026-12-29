@@ -769,6 +769,7 @@
     "erase": "Start an erasure request…",
     "eraseHint": "A privacy request with an identity step and a 30-day clock; the request itself stays",
     "closeThread": "Close thread…",
+    "noThread": "{number} has no conversation yet: there is nothing to close.",
     "threadClosed": "The thread of {number} is closed: the customer can no longer write there.",
     "details": "Details",
     "detailsOf": "Details · {facts}",

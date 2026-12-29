@@ -15,6 +15,7 @@ import { AtpSection } from './AtpSection'
 import { CalculatorModal } from './CalculatorModal'
 import { LinesSection } from './LinesSection'
 import { RepromiseModal } from './RepromiseModal'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../promise.css'
 
 export type { PromiseActions, PromiseModel } from '../view-model'
@@ -186,7 +187,7 @@ function KeysList({ t }: { t: (key: string) => string }) {
     <ul className="fw-pdt-list">
       {listKeys(OWN_KEYS(t), true).map((entry) => (
         <li key={entry.does}>
-          <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+          <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
         </li>
       ))}
       <li>

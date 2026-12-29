@@ -19,8 +19,8 @@ const wordsFor = (locale: 'en' | 'it') => officeWordsOf(createTranslator(locale,
 const draw = (element: ReactElement, locale: 'en' | 'it' = 'en'): string => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [NS, 'ds-words', 'warehouse-dispatch']) }, element))
 const none = () => undefined
 const ACTIONS: CardActions = { onYes: none, onSend: none, onChange: none, onNo: none, onPayer: none, onOther: none, onFirst: none, onOffer: none, onDoSo: none, onKeep: none, onStop: none, onTakeBack: none, onAgain: none }
-const card = (value: OfficePackage, more: { mayAnswer?: boolean; mayPack?: boolean; late?: boolean } = {}, locale: 'en' | 'it' = 'en') =>
-  draw(createElement(PackageCard, { words: wordsFor(locale), prefix: '/w/SEED', pack: value, choices: {}, busy: false, mayAnswer: more.mayAnswer ?? true, mayPack: more.mayPack ?? true, late: more.late ?? false, actions: ACTIONS }), locale)
+const card = (value: OfficePackage, more: { mayAnswer?: boolean; mayPack?: boolean; late?: boolean; onHold?: boolean } = {}, locale: 'en' | 'it' = 'en') =>
+  draw(createElement(PackageCard, { words: wordsFor(locale), prefix: '/w/SEED', pack: value, choices: {}, busy: false, mayAnswer: more.mayAnswer ?? true, mayPack: more.mayPack ?? true, late: more.late ?? false, onHold: more.onHold ?? false, actions: ACTIONS }), locale)
 
 describe('the ways for a piece that is not ready', () => {
   const line = missingLine()
@@ -180,6 +180,11 @@ describe('drawn', () => {
     expect(html).toContain('Ask Sales, the production manager or the warehouse')
     expect(html).not.toContain('Send this change')
     expect(card(toPack(), { mayPack: false })).toContain('Ask the warehouse to pack it.')
+    // On hold: said on the card, never "to pack".
+    for (const [locale, held, free] of [['en', 'on hold', 'to pack'], ['it', 'fermo', 'da preparare']] as const) {
+      expect([card(toPack(), { onHold: true }, locale).includes(held), card(toPack(), { onHold: true }, locale).includes(`${free}</`)]).toEqual([true, false])
+      expect([card(toPack(), {}, locale).includes(held), card(toPack(), {}, locale).includes(`${free}</`)]).toEqual([false, true])
+    }
   })
   it('the bench, the stop and the packing each have their buttons', () => {
     expect(card(benched())).toContain('Do it so')

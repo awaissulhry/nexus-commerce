@@ -119,7 +119,7 @@ describe('every word of the configurator is in both languages', () => {
         for (const locale of LOCALES) if (CATALOGUE[locale][CONFIGURATOR_NS]?.[key] === undefined) missing.push(`${locale} ${key} (${file.split('/').slice(-2).join('/')})`)
       }
     }
-    for (const held of ['NO_START', 'NOT_SIZE_GRID', 'FEE']) for (const locale of LOCALES) if (CATALOGUE[locale][CONFIGURATOR_NS]?.[`price.held.${held}`] === undefined) missing.push(`${locale} price.held.${held}`)
+    for (const held of ['NO_START', 'FEE']) for (const locale of LOCALES) if (CATALOGUE[locale][CONFIGURATOR_NS]?.[`price.held.${held}`] === undefined) missing.push(`${locale} price.held.${held}`)
     expect(missing).toEqual([])
   })
 })

@@ -185,6 +185,15 @@
   max-width: 100%;
 }
 
+/* On a card the mark stands under the choice when both have no room; in the list they share one line. */
+.fw-list-cards .fw-fr-cell {
+  flex-wrap: wrap;
+}
+
+.fw-fr-cell > :is(.nds-pill, .nds-tag) {
+  flex: none;
+}
+
 .fw-fr-cell-col {
   display: flex;
   flex-direction: column;

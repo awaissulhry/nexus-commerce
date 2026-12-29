@@ -268,7 +268,7 @@ export const standardLabelContract = defineContract({
 /** The same, before the press. */
 export const standardLabelPlanContract = defineContract({
   querystring: input(labelQuestion),
-  response: { 200: output({ /** The label the garments use already; null: the press makes one. */ label: ownLabel.nullable(), ...standardPlan, others: z.array(output({ styleId: id(), code: z.string(), name: z.string() })) }) },
+  response: { 200: output({ /** The label the garments use already; null: the press makes one. */ label: ownLabel.nullable(), /** Whose name or address is missing: our company, or the customer whose brand it is. */ maker: output({ kind: z.enum(['COMPANY', 'PARTY']), id: id() }).nullable(), ...standardPlan, others: z.array(output({ styleId: id(), code: z.string(), name: z.string() })) }) },
 })
 
 export const updateTemplateContract = defineContract({

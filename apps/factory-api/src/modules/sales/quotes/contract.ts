@@ -96,6 +96,8 @@ const lineView = output({
   vatNature: z.string().nullable(),
   vatAmount: money.price(z.number().int()),
   unitCost: money.cost(z.string().nullable()),
+  /** A line made to measure: the size it is graded from (its cost is that size's); null: a sized line, a fee, or none known. */
+  baseSize: z.string().nullable(),
   costAmount: money.cost(z.number().int().nullable()),
   /** Every input of the line's cost is known (else costMissing says what is missing, in words). */
   costComplete: notMoney(z.boolean()),

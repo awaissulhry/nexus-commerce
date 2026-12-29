@@ -21,7 +21,7 @@ import { BarCustomers } from '../../agreed-prices/BarCustomers'
 import { readOfficePrices } from '../../prices-by-customer/api'
 import { PRICES_BAR, pricesAddressOf, pricesQueryOf, type PricesAddress } from '../../prices-by-customer/model'
 import { PricesTop } from '../top/PricesTop'
-import { noOf, putBack, rowsOf, setPrice, showOf, tabOf, type AgreeRow, type Set as Done, type Show } from './model'
+import { noOf, putAllBack, whyOf, rowsOf, setPrice, showOf, tabOf, type AgreeRow, type Set as Done, type Show } from './model'
 import { AgreeView, pieceOf } from './view/AgreeView'
 
 /**
@@ -81,12 +81,7 @@ export function AgreePage() {
     const left = [...back]
     doneWithUndo({
       message,
-      undo: async () => {
-        while (left.length > 0) {
-          await putBack(api, left[0]!)
-          left.shift()
-        }
-      },
+      undo: () => putAllBack(api, left, t('done.wasFree')),
       refusal: said,
       onAnswer: () => load(true),
     })
@@ -112,12 +107,14 @@ export function AgreePage() {
     mark(keys, true)
     const done: Done[] = []
     let failure: unknown = null
+    const why: string[] = []
     // One after the other: each line is its own act on its order, and one refused line never stops the others.
     for (const row of list) {
       try {
         done.push(await setPrice(api, row, priceOf(row)))
       } catch (error) {
         failure = error
+        why.push(`${pieceOf(row)}: ${said(error)}`)
       }
     }
     mark(keys, false)
@@ -133,8 +130,8 @@ export function AgreePage() {
       return !failure
     }
     setPicked(new Set())
-    if (done.length > 0) undoAll(done, failure ? t('done.part', { done: done.length, all: list.length }) : t('done.many', { count: done.length }))
-    else toast(said(failure), 'danger')
+    if (done.length > 0) undoAll(done, failure ? t('done.part', { count: done.length, all: list.length, why: whyOf(why, (count) => t('done.more', { count })) }) : t('done.many', { count: done.length }))
+    else toast(whyOf(why, (count) => t('done.more', { count })), 'danger')
     return !failure
   }
 

@@ -47,6 +47,7 @@ import { holdOnCut } from '../../quality/holds/checks'
 import { remnantSizeRefusalAt } from '../../inventory/remnants/size'
 import { photoRefusal } from './photo'
 import { assertRemnantMoveReversible, remnantsOnClose, remnantsOnMoveReversed, remnantsOnReopen, RemnantRefusedError, tagRemnantInCommand } from '../../inventory/remnants/lifecycle'
+import { deviceStationOf, workStationOf } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 // B-W2b-103 (MES-053, MES-055, MES-060, MES-063, MES-064): the table's leather checks, "Cut anyway" and the hide's photo.
 import type { FastifyRequest } from 'fastify'
@@ -65,7 +66,6 @@ import { PRODUCTION_CUT_OVERRIDE } from '@nexus/factory-domain/production/cuttin
 import { proveLead, type LeadInput } from '../guards/override'
 import { evaluateChecks, readCheckFacts, readShadedPieces } from './checks'
 import {
-  deviceStationOf,
   lastLiveEntryOf,
   latestEntryOf,
   readBundlesOf,
@@ -345,9 +345,9 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
   const first = cuttableRefusal({ workOrder, hide, lot: usedLot })
   if (first) refused(first)
   const conceded = concedes ? await passChecks(tools, [concession!], body.override) : []
-  const stationId = await deviceStationOf(tx, context.deviceId)
+  const stationId = await workStationOf(tx, context.deviceId)
   // W2a B-W2a-35b hook (plant/checks.ts, Owner answer H1): a cutting station whose machines are all do-not-use cuts nothing (before anything is issued).
-  const unsafe = await stationBlock(tx, stationId)
+  const unsafe = await stationBlock(tx, stationId, await deviceStationOf(tx, context.deviceId))
   if (unsafe) refused({ code: 'MACHINE_UNSAFE', message: `${unsafe.message} ${unsafe.fix}`.trim() })
   // Who it names: the site's floor rules (409 in words, before anything is issued; the trigger checks the same).
   const subject = await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: context.actorId, stationId })
@@ -765,7 +765,7 @@ async function reverseInCommand(tools: CommandTools, original: EntryRow, options
   // The mirror names who the site's rules name: the cutter undoing their own entry, or the entry's own worker or station.
   const subject =
     context.audience === 'floor'
-      ? await floorRecordSubjectFor(tx, { siteId: original.siteId, workerId: context.actorId, stationId: await deviceStationOf(tx, context.deviceId) })
+      ? await floorRecordSubjectFor(tx, { siteId: original.siteId, workerId: context.actorId, stationId: await workStationOf(tx, context.deviceId) })
       : await floorRecordSubjectFor(tx, { siteId: original.siteId, workerId: original.workerId, stationId: original.stationId })
   const createdById = context.audience === 'office' ? context.actorId : subject.workerId ? context.actorId : null
   const id = newId()

@@ -202,7 +202,7 @@ export interface PriceSummary {
   marginBefore: string | null
   marginAfter: string | null
   /** Why the line is not priced again by the options (a quote line), or null. */
-  held: 'NO_START' | 'NOT_SIZE_GRID' | 'FEE' | null
+  held: 'NO_START' | 'FEE' | null
   manualKept: boolean
   /** The saved price does not hold the saved options (priced by hand after the picks). */
   notHeld: boolean
