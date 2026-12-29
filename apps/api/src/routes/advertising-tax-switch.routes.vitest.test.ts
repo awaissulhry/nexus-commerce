@@ -144,7 +144,7 @@ describe('the state', () => {
   it('nobody pressed it: off, and which markets would keep the number of today', async () => {
     proven.IT = 'without_tax'
     expect(await state('AMAZON')).toEqual({
-      shop: 'AMAZON', on: false, since: null, by: null, last: null, says: ['Switched on now, Amazon Germany would keep the number of today: not proven yet that Amazon counts ad sales there without the tax.'],
+      shop: 'AMAZON', on: false, since: null, by: null, last: null, says: ['If you switch it on, nothing changes yet: Amazon Germany keeps the number of today: not proven yet that Amazon counts ad sales there without the tax.'],
       markets: [{ market: 'DE', state: 'not_proven', taxPct: 19 }, { market: 'IT', state: 'works', taxPct: 22 }],
     })
     expect((await state('EBAY')).markets).toEqual([{ market: 'FR', state: 'no_rate', taxPct: null }, { market: 'IT', state: 'works', taxPct: 22 }])
@@ -156,6 +156,11 @@ describe('the state', () => {
 })
 
 describe('what changes', () => {
+  it('Amazon, and no market is proven: the window says that nothing changes, and no word of a bid that goes down', async () => {
+    const l = await look('amazon')
+    expect(l.markets.some((m) => m.state === 'works')).toBe(false); expect(l.counts).toMatchObject({ down: 0, up: 0 })
+    expect(l.says).toEqual([expect.stringMatching(/^If you switch it on, nothing changes yet: .+ keep the number of today: not proven yet/), 'No bid and no page changes because of this now.'])
+  })
   it('Amazon: the ten products that change most, how many, and how many wait for the proof', async () => {
     proven.IT = 'without_tax'
     const l = await look('amazon')
@@ -206,7 +211,7 @@ describe('what changes', () => {
     expect(l.markets.map((m) => [m.market, m.state, m.down, m.up, m.same])).toEqual([['FR', 'no_rate', 0, 0, 1], ['IT', 'works', 3, 0, 0]])
     expect(l.movers).toEqual([{ kind: 'rule', id: 'r1', name: 'To the limit', mode: 'auto' }])
     expect(l.most.map((x) => [x.code, x.ratePct, x.firstRatePct, x.limitTax?.withTax, x.limitTax?.withoutTax])).toEqual([['high', 60, 45, 55.4, 37.4], ['middle', 45, 37.3, 55.4, 37.4], ['low', 20, null, 55.4, 37.4]])
-    expect(l.says[0]).toBe('Switched on now, eBay France would keep the number of today: the tax rate is not known. Set it in Insights, on the tab Tax.')
+    expect(l.says[0]).toBe('If you switch it on, eBay France keeps the number of today: the tax rate is not known. Set it in Insights, on the tab Tax.')
     // 90% is over the limit of today already. A rule brings it under that one at once (55.4), and from there a quarter at a time.
     await db().ebayAd.updateMany({ where: { listingId: 'high' }, data: { bidPercentage: '90.0' } })
     try { expect((await look('ebay')).most.map((x) => [x.code, x.firstRatePct])[0]).toEqual(['high', 55.4]) } finally { await db().ebayAd.updateMany({ where: { listingId: 'high' }, data: { bidPercentage: '60.0' } }) }

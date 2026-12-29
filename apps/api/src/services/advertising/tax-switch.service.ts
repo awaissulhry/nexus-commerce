@@ -273,7 +273,9 @@ export async function taxLook(shop: AdsTaxShop, to: To): Promise<AdsTaxLook> {
     // Before a press for a market that waits: it is one that this press switches on, and the others count without the tax already.
     ...m, ...(to === 'on' && m.state === 'waits' ? { state: 'works' as const } : {}), ...(byMarket.get(m.market) ?? { down: 0, up: 0, same: 0 }), ...(to === 'on' && tax.on && m.state === 'works' ? { already: true as const } : {}),
   }))
-  const says = to === 'on' ? [...taxSwitchSays({ shop, on: false, markets }), ...found.says] : taxOffSays(shop, found.lowered?.count ?? 0, found.movers.filter((m) => m.lifts && m.mode === 'auto').length)
+  // While no market works, a press moves nothing: how far a bid goes down in a day would read as if bids did.
+  const moves = markets.some((m) => m.state === 'works') ? found.says : [`No ${shop === 'EBAY' ? 'rate' : 'bid'} and no page changes because of this now.`]
+  const says = to === 'on' ? [...taxSwitchSays({ shop, on: tax.on, markets }), ...moves] : taxOffSays(shop, found.lowered?.count ?? 0, found.movers.filter((m) => m.lifts && m.mode === 'auto').length)
   // All that stands in the window: the markets with their counts, who acts and how, the ten lines (in whole percent, as they are read)
   // and the rates that stay down. When one of them is another one now, the person has not seen it.
   const shown = found.most.map((l) => [l.id, Math.round(l.limitTax?.withTax ?? -1), Math.round(l.limitTax?.withoutTax ?? -1), l.ratePct, l.firstRatePct])

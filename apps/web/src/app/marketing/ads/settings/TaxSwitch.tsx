@@ -21,7 +21,7 @@ import { serverWords } from '../_shared/serverWords'
 import { count, percent, whenCap } from '../campaigns/_manager/format'
 import { noteChange, useRead } from '../campaigns/_manager/read'
 import { post } from '../campaigns/_manager/send'
-import { FIRST_LINES, groupName, lineRow, losesNames, lossNote, lossTitle, loweredTitle, marketRows, mostTitle, moverRow, shopName, sinceWords } from './taxWords'
+import { FIRST_LINES, doneTitle, groupName, lineRow, losesNames, lossNote, lossTitle, loweredTitle, marketRows, mostTitle, moverRow, shopName, sinceWords } from './taxWords'
 
 const PATH = '/advertising/automation/tax-out'
 type To = 'on' | 'off'
@@ -35,7 +35,7 @@ export function TaxSwitchCard() {
       {said && <Banner tone="success" title={said.title} onDismiss={() => setSaid(null)}>{said.says.length > 0 && <Lines list={said.says} />}</Banner>}
       {read.error && !read.data ? <NotRead what="The two switches" onRetry={() => read.again()}>They stand as before. {read.error}</NotRead> : !read.data ? <Skeleton height={130} />
         : <div>{read.data.shops.map((s) => <SwitchRow key={s.shop} s={s} onPress={(to) => { pressed.current = document.activeElement as HTMLElement | null; setOpen({ shop: s.shop, to, more: s.on && to === 'on' }) }} />)}</div>}
-      {open && <TaxWindow {...open} backTo={() => pressed.current} onClose={() => setOpen(null)} onDone={(p) => { setOpen(null); noteChange(); read.again(true); setSaid({ title: `${shopName(open.shop)}: ${p.switch.on ? 'counts without the tax now' : 'counts with the tax again'}`, says: p.says }) }} onUnsure={() => read.again(true)} />}
+      {open && <TaxWindow {...open} backTo={() => pressed.current} onClose={() => setOpen(null)} onDone={(p) => { setOpen(null); noteChange(); read.again(true); setSaid({ title: doneTitle(p.switch), says: p.says }) }} onUnsure={() => read.again(true)} />}
     </Card>
   )
 }

@@ -7,7 +7,7 @@ import { serverWords } from '../_shared/serverWords'
 
 vi.mock('next/navigation', async (original) => ({ ...(await original<typeof import('next/navigation')>()), usePathname: () => '/w/business_a/marketing/ads/settings', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: () => undefined, replace: () => undefined }), useParams: () => ({}) }))
 vi.mock('@/design-system/components', async (original) => ({ ...(await original<typeof import('@/design-system/components')>()), Modal: (p: { title?: unknown; subtitle?: unknown; children?: unknown; footer?: unknown }) => createElement('section', null, p.title as never, p.subtitle as never, p.children as never, p.footer as never) }))
-const { SwitchRow, TaxLook } = await import('./TaxSwitch')
+const { SwitchRow, TaxLook } = await import('./TaxSwitch'), { doneTitle } = await import('./taxWords')
 
 const nothing = () => undefined
 const line = (id: string, withTax: number, withoutTax: number) => ({ id, name: `Lamp ${id}`, code: `L-${id}`, market: 'IT', limitTax: { withTax, withoutTax, held: null } })
@@ -92,11 +92,17 @@ describe('who may not see the numbers', () => {
 describe('the row', () => {
   const s: AdsTaxSwitch = { shop: 'AMAZON', on: false, since: null, by: null, last: null, markets: [], says: [] }, row = (x: Partial<AdsTaxSwitch>) => text(renderToStaticMarkup(createElement(SwitchRow, { s: { ...s, ...x }, onPress: nothing })))
   it('off, on since when and by whom, and why a market waits', () => {
-    expect(row({})).toContain('Off. Nobody has switched it on yet.')
+    expect(row({})).toContain('Off: it changes nothing now. Nobody has switched it on yet.')
     const t = row({ on: true, since: '2026-12-20T10:00:00.000Z', by: 'Ann', says: ['On, but Amazon Germany keeps the number of today: not proven yet.'] })
     expect(t).toMatch(/On since .*, by Ann\./); expect(t).toContain('On, but Amazon Germany keeps the number of today'); expect(t).toContain('Switch off…')
-    expect(row({ last: { on: false, at: '2026-12-20T10:00:00.000Z', by: 'Ann' } })).toContain('Off. Ann switched it off:')
+    expect(row({ last: { on: false, at: '2026-12-20T10:00:00.000Z', by: 'Ann' } })).toContain('Off: it changes nothing now. Ann switched it off:')
   })
+})
+it('after a press: switched on with no market ready never reads as "counts without the tax now"', () => {
+  const m = (state: 'works' | 'not_proven' | 'no_rate') => ({ market: 'IT', state, taxPct: 22 })
+  expect(doneTitle({ shop: 'AMAZON', on: true, markets: [m('not_proven'), m('no_rate')] })).toBe('Amazon: switched on, but nothing changes yet')
+  expect(doneTitle({ shop: 'EBAY', on: true, markets: [m('works'), m('no_rate')] })).toBe('eBay: counts without the tax now')
+  expect(doneTitle({ shop: 'EBAY', on: false, markets: [m('works')] })).toBe('eBay: counts with the tax again')
 })
 it('the refusals of the server are read as they are', () => {
   for (const w of ['Something changed since you read what this does. Look at it again, then switch it off.', 'Ads may cost more after this. Tick that you know it, then switch it off.', 'To let ads cost more needs the right to raise limits. These people can do it: Ann and Olga.']) expect(serverWords(w, { status: 409 })).toContain(w.replace(/\.$/, ''))

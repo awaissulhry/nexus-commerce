@@ -4,11 +4,13 @@ import type { AdsTaxLine, AdsTaxLook, AdsTaxLoss, AdsTaxMarketLook, AdsTaxMover,
 import { count, percent, whenCap } from '../campaigns/_manager/format'
 
 export const shopName = (s: AdsTaxShop) => (s === 'EBAY' ? 'eBay' : 'Amazon')
-/** "On since 26 Dec, 10:12, by Ann" · "Off. Ann switched it off on …" · "Off. Nobody has switched it on yet". */
+/** "On since 26 Dec, 10:12, by Ann" · "Off: it changes nothing now. Ann switched it off: …" · "… Nobody has switched it on yet". */
 export function sinceWords(s: AdsTaxSwitch): string {
   if (s.on) return `On since ${whenCap(s.since!)}${s.by ? `, by ${s.by}` : ''}.`
-  return s.last ? `Off. ${s.last.by} switched it off: ${whenCap(s.last.at)}.` : 'Off. Nobody has switched it on yet.'
+  return `Off: it changes nothing now. ${s.last ? `${s.last.by} switched it off: ${whenCap(s.last.at)}.` : 'Nobody has switched it on yet.'}`
 }
+/** The line after a press. On, but no market is ready: it must not say that Nexus counts without the tax now. */
+export const doneTitle = (s: Pick<AdsTaxSwitch, 'shop' | 'on' | 'markets'>): string => `${shopName(s.shop)}: ${!s.on ? 'counts with the tax again' : s.markets.some((m) => m.state === 'works') ? 'counts without the tax now' : 'switched on, but nothing changes yet'}`
 /** What holds in a market once the switch is on. */
 export function marketHolds(m: AdsTaxMarketLook, to: 'on' | 'off'): string {
   if (m.already) return 'Counts without the tax already'

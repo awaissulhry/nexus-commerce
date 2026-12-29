@@ -120,12 +120,12 @@ const WHY: Readonly<Record<Exclude<AdsTaxMarketState, 'works'>, string>> = {
 /** What the switch says of itself: which markets keep the number of today, and why. */
 export function taxSwitchSays(s: Pick<AdsTaxSwitch, 'shop' | 'on' | 'markets'>): string[] {
   const shop = channelLabel(s.shop), works = s.markets.filter((m) => m.state === 'works')
-  const start = !s.on ? 'Switched on now, ' : works.length ? 'On, but ' : 'On, but nothing changes yet: '
+  const start = s.on ? (works.length ? 'On, but ' : 'On, but nothing changes yet: ') : works.length ? 'If you switch it on, ' : 'If you switch it on, nothing changes yet: '
   return (['waits', 'not_proven', 'no_rate'] as const).flatMap((state) => {
     const kept = s.markets.filter((m) => m.state === state)
     if (!kept.length) return []
     const names = and(kept.map((m) => `${shop} ${adsMarketName(m.market)}`)), many = kept.length > 1
-    return [`${start}${names} ${s.on ? (many ? 'keep' : 'keeps') : 'would keep'} the number of today: ${state === 'waits' && many ? 'they were not ready when this was switched on, and wait for your yes' : WHY[state]}.`]
+    return [`${start}${names} ${many ? 'keep' : 'keeps'} the number of today: ${state === 'waits' && many ? 'they were not ready when this was switched on, and wait for your yes' : WHY[state]}.`]
   })
 }
 
