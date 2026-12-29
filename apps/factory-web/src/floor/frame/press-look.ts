@@ -7,9 +7,11 @@
  *
  *   - it stays a moment after the finger has left, so that a quick tap is seen too
  *   - a finger that scrolls presses nothing: the mark goes at once
- *   - a held button (`aria-disabled`) stays as it is: it says its reason
+ *   - a held button (`aria-disabled`) stays as it is: it says its reason; one that rests for a moment (`data-not-yet`) takes no press, so it shows none
+ *   - the keys of a PIN are not marked: a mark that stays tells the PIN to whoever stands behind
  */
 const PRESSES = 'button, a[href], [role="button"], [role="radio"], [role="tab"]'
+const TAKES_NONE = ':disabled, [aria-disabled="true"], [data-not-yet], .nds-floor-pin-key'
 /** How long the mark is seen, counted from the finger coming down. */
 const SEEN_MS = 300
 
@@ -18,7 +20,7 @@ type Marked = Pick<Element, 'setAttribute' | 'removeAttribute'>
 /** The button that a finger pressed, if it takes a press. */
 export function pressedAt(target: EventTarget | null): Element | null {
   const button = (target as Partial<Element> | null)?.closest?.(PRESSES) ?? null
-  return button && !button.matches(':disabled, [aria-disabled="true"]') ? button : null
+  return button && !button.matches(TAKES_NONE) ? button : null
 }
 
 export function watchPresses(page: Pick<Document, 'addEventListener' | 'removeEventListener'>): () => void {
@@ -51,13 +53,17 @@ export function watchPresses(page: Pick<Document, 'addEventListener' | 'removeEv
   }
 }
 
-/** Does the work of a press after the phone has drawn the pressed button: one picture later. A page that is not in sight draws none, so it never waits long. */
-export function afterLook(work: () => void): void {
-  let done = false
+const waiting = new Set<string>()
+
+/**
+ * Does the work of a press after the phone has drawn the pressed button: one picture later. A page that is not in sight draws none, so it never waits
+ * long. `button`: a second tap at the same button in that moment is the same press.
+ */
+export function afterLook(button: string, work: () => void): void {
+  if (waiting.has(button)) return
+  waiting.add(button)
   const go = () => {
-    if (done) return
-    done = true
-    work()
+    if (waiting.delete(button)) work()
   }
   requestAnimationFrame(() => setTimeout(go))
   setTimeout(go, 100)

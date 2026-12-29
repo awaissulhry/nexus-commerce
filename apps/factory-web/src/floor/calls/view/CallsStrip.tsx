@@ -160,7 +160,7 @@ function CallCard({ call, others, now, sent, card, onPress, onDrawn, onBasket, n
         {buttons.map(({ word }) => {
           const ButtonIcon = ICONS[word]
           return (
-            <FloorButton key={word} size="lg" variant={word === 'coming' || word === 'here' ? (call.hurt ? 'danger' : 'primary') : 'secondary'} block icon={<ButtonIcon />} onClick={() => afterLook(() => onPress(call.id, word))}>
+            <FloorButton key={word} size="lg" variant={word === 'coming' || word === 'here' ? (call.hurt ? 'danger' : 'primary') : 'secondary'} block icon={<ButtonIcon />} onClick={() => afterLook(`${call.id}.${word}`, () => onPress(call.id, word))}>
               {fw(`act.${word}`)}
             </FloorButton>
           )
