@@ -77,6 +77,33 @@ describe('read again while somebody types', () => {
     expect([shown().model.readFailed, shown().model.problem, weight()]).toEqual([false, null, '4'])
   })
 
+  it('and it is tried again by itself, until it answers; never after the window is closed', async () => {
+    vi.useFakeTimers()
+    try {
+      await act(async () => h.live!.change({ type: 'shipment.hold_released', fields: { shipmentId: 'shipment-3' } }))
+      await act(async () => h.fails.at(-1)!(new Error('no answer')))
+      h.reads = []
+      await act(async () => void (await vi.advanceTimersByTimeAsync(4_900)))
+      expect(h.reads).toHaveLength(0)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(200)))
+      expect(h.reads).toHaveLength(1)
+      await type('6')
+      await answer(facts({ hold: null }))
+      expect([shown().model.facts!.hold, weight()]).toEqual([null, '6'])
+      await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)))
+      expect(h.reads).toHaveLength(0)
+      await act(async () => h.live!.back())
+      await act(async () => h.fails.at(-1)!(new Error('no answer')))
+      h.reads = []
+      await act(async () => root!.unmount())
+      root = null
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(h.reads).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('after the line was cut it is read again; another shipment\'s hold is none of its business', async () => {
     await type('3')
     await act(async () => h.live!.change({ type: 'shipment.hold_released', fields: { shipmentId: 'shipment-4' } }))

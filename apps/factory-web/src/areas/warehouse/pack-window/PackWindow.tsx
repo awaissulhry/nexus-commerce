@@ -49,6 +49,9 @@ export interface PackWindowProps {
   readonly onDone?: () => void
 }
 
+/** A reading of its own that failed is tried again after this long. */
+const AGAIN_MS = 5_000
+
 /** A paper that did not come out. */
 const MISSING_PAPER: readonly string[] = ['done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.notOpened']
 
@@ -98,12 +101,16 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
 
   // ── reading ──
   const turn = useRef(0)
+  const later = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const again = useRef(() => undefined as void)
+  useEffect(() => () => void (later.current && clearTimeout(later.current)), [])
   /** What was read last: what is typed was typed for its boxes. */
   const seen = useRef<PackFacts | null>(null)
   /** The version it has since a label was printed in the door's question. Null: the one that was read. */
   const moved = useRef<number | null>(null)
   const read = useCallback(
-    async (way: PackDraft['way'], warehouseId: string | null, keep: PackDraft | null, /** Nobody pressed for it: when it fails, what stands here stays. */ quiet = false) => {
+    async (way: PackDraft['way'], warehouseId: string | null, keep: PackDraft | null, /** Nobody pressed for it: when it fails, what stands here stays, and it is tried again a little later. */ quiet = false) => {
+      if (later.current) clearTimeout(later.current)
       const mine = ++turn.current
       setReadFailed(false)
       try {
@@ -117,7 +124,8 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         seen.current = next
         setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null)
       } catch (error) {
-        if (mine !== turn.current || quiet) return
+        if (mine !== turn.current) return
+        if (quiet) return void (later.current = setTimeout(() => again.current(), AGAIN_MS))
         // Orders that can not travel together still go one by one.
         if (target.kind === 'orders' && target.orders.length > 1 && way === 'TOGETHER') return void read('EACH', warehouseId, keep)
         setProblem(packProblem(error, locale))
@@ -136,13 +144,13 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     if (shipmentId) readPack(api, shipmentId).then((next) => setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null), () => undefined)
   }
   /** Read again by itself, with what is typed: goods on a shipment may be held, or free, since then. */
-  const again = () => void (shipmentId && draft && read(draft.way, draft.warehouseId, draft, true))
+  again.current = () => void (shipmentId && draft && read(draft.way, draft.warehouseId, draft, true))
   useLive((change) => {
     if (!shipmentId || !Object.values(change.fields).includes(shipmentId)) return
     if (change.type === 'shipment.packer_changed') whoPacks()
-    else if (change.type === 'shipment.hold_placed' || change.type === 'shipment.hold_released') again()
+    else if (change.type === 'shipment.hold_placed' || change.type === 'shipment.hold_released') again.current()
     // The line was cut for a while: it may be held, or free, since then.
-  }, again)
+  }, () => again.current())
 
   // ── it is on hold: why, and the way out ──
   const can = useMemo(() => depthAbilitiesOf(session.permissions), [session.permissions])
@@ -151,7 +159,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const forCredit = heldId ? creditHoldOf(holds) : null
   const credit = useCreditYes(facts?.shipment ? { id: facts.shipment.id, number: facts.shipment.number, customer: facts.customer.name } : null, forCredit, can.manage, () => {
     holdActs.onRetry?.()
-    again()
+    again.current()
   })
   const byHand = heldId && holds ? inForce(holds)[0] : undefined
 
