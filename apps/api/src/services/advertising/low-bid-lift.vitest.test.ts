@@ -333,21 +333,28 @@ describe('an old bid is never lost', () => {
     expect((await nexus()).t1).toEqual([45, 45])
   })
 
-  it('a give-back the release before queued, whose bid only the queue row holds: refused, it is remembered again and comes back', async () => {
+  it.each([
+    ['its stop is over', null], ['its stop still has its mark', RANK], ['a second stop is on', BUDGET],
+  ] as const)('a give-back the release before queued, whose bid only the queue row holds (%s): refused, it is remembered again and comes back', async (_when, still) => {
     await stop(RANK); await drain()
-    // As that release did it: forgotten when queued, no mark, and a queue row that says nothing about a stop.
+    // As that release did it: forgotten when queued, and queue rows that say nothing about a stop. This release makes none: its lift says what each row is, and
+    // a forced raise without that word is refused in a stop. So these are the rows of a real lift, with that word and the memories taken away.
+    await lift(RANK)
     await inside(async () => {
-      await updateAdTargetWithSync({ adTargetId: 't2', patch: { bidCents: 60 }, actor: RANK, reason: 'restore', force: true, applyImmediately: true })
-      const row = await db().outboundSyncQueue.findFirstOrThrow({ where: { syncStatus: 'PENDING' }, orderBy: { createdAt: 'desc' } })
-      const { lowBid: _gone, ...payload } = row.payload as Record<string, unknown>
-      await db().outboundSyncQueue.update({ where: { id: row.id }, data: { payload: payload as never } })
-      await db().adTarget.update({ where: { id: 't2' }, data: { suppressedFromBidCents: null } })
-      await db().campaign.update({ where: { id: 'c' }, data: { bidsSuppressedAt: null, bidsSuppressedBy: null, bidsSuppressedFloorCents: null } })
+      for (const row of await db().outboundSyncQueue.findMany({ where: { syncStatus: 'PENDING' } })) {
+        const { lowBid, ...payload } = row.payload as Record<string, unknown>
+        expect([lowBid, payload.force]).toEqual(['back', true])
+        await db().outboundSyncQueue.update({ where: { id: row.id }, data: { payload: payload as never } })
+      }
+      await db().adGroup.updateMany({ data: { suppressedFromBidCents: null } }); await db().adTarget.updateMany({ data: { suppressedFromBidCents: null } })
+      await db().campaign.update({ where: { id: 'c' }, data: { bidsGiveBackAt: null, bidsGiveBackBy: null, ...(still ? { bidsSuppressedAt: new Date(), bidsSuppressedBy: still, bidsSuppressedFloorCents: 2 } : {}) } })
     })
+    expect(await nexus()).toEqual({ ...FREE, stop: still ? 'on' : 'none', by: still }); expect(atAmazon()).toEqual(FLOORED)
     world.gate = HALTED
     await drain()
-    expect(await nexus()).toMatchObject({ stop: 'lifting', by: RANK, t2: [2, 60] })
+    expect(await nexus()).toEqual({ ...LOW, stop: still ? 'on' : 'lifting', by: still ?? RANK })
     world.gate = () => OPEN
+    if (still) { await hoursPass(3); await finish(); expect(atAmazon()).toEqual(FLOORED); await lift(still); await drain() } // not before that stop ends
     await hoursPass(3); await finish()
     expect(atAmazon()).toEqual(FULL)
     expect(await nexus()).toEqual(FREE)

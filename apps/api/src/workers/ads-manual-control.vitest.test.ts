@@ -308,8 +308,9 @@ describe('CM-9 — a bid he sets while the no-pause floor holds survives the res
     await inside(() => database.client.adTarget.update({ where: { id: 'floor-c-t2' }, data: { bidCents: 60 } }))
     await inside(() => suppressCampaignBids('floor-c', { actor: ENGINE, reason: 'test: night floor 3' }))
     expect(await bidOf('floor-c-t2')).toEqual({ bidCents: 2, suppressedFromBidCents: 60 })
-    expect((await inside(() => updateAdTargetWithSync({ adTargetId: 'floor-c-t2', patch: { bidCents: 9 }, actor: ENGINE }))).ok).toBe(true)
-    expect((await bidOf('floor-c-t2')).suppressedFromBidCents).toBe(60)
+    // A higher one waits for the end of the stop, and is no wish of a person: the bid and the memory stay as the stop left them.
+    expect(await inside(() => updateAdTargetWithSync({ adTargetId: 'floor-c-t2', patch: { bidCents: 9 }, actor: ENGINE }))).toMatchObject({ ok: false, outboundQueueId: null, error: expect.stringContaining('a stop is on') })
+    expect(await bidOf('floor-c-t2')).toEqual({ bidCents: 2, suppressedFromBidCents: 60 })
     await inside(() => restoreCampaignBids('floor-c', { actor: ENGINE, reason: 'test: morning restore 3' }))
     expect((await bidOf('floor-c-t2')).bidCents).toBe(60)
   })
