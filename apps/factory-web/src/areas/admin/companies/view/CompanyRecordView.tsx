@@ -240,7 +240,7 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
   const { read, draft, setDraft, save, discard } = useDraft(model, company, LEGAL_FIELDS, actions)
   const editable = model.can.manageCompanies && company.status === 'ACTIVE'
   const changed = changedFields(read, draft, LEGAL_FIELDS)
-  const problems = { ...companyProblems(draft), ...(model.fieldProblems ?? {}) }
+  const problems = { ...companyProblems(draft, read), ...(model.fieldProblems ?? {}) }
   const problemCount = LEGAL_FIELDS.filter((field) => problems[field]).length
   const set = <K extends keyof CompanyDraft>(field: K, value: CompanyDraft[K]) => setDraft((current) => ({ ...current, [field]: value }))
   const error = (field: keyof CompanyDraft) => (problems[field] && (changed.includes(field) || model.fieldProblems?.[field]) ? t(problems[field]!) : undefined)
@@ -414,7 +414,7 @@ function Readiness({ company }: { company: Company }) {
   const t = useT('admin')
   if (company.invoicing.ready) return <Banner tone="success" title={t('company.ready')} />
   const outside = isAbroadCompany(company)
-  const target: Record<string, string> = { taxNumber: 'company-fiscalCode', 'country/REGIME': 'company-regimeFiscale', 'country/VAT_NUMBER': 'company-vatNumber', vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
+  const target: Record<string, string> = { taxNumber: 'company-fiscalCode', 'country/REGIME': 'company-regimeFiscale', 'vatNumber/WRONG': 'company-vatNumber', 'fiscalCode/WRONG': 'company-fiscalCode', fiscalCode: 'company-fiscalCode', rea: 'company-reaOffice', 'country/VAT_NUMBER': 'company-vatNumber', vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
   return (
     <Banner tone="warning" title={t('company.notReady', { count: company.invoicing.issues.length })}>
       <ul className="fw-adm-guards">

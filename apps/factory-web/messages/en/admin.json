@@ -142,6 +142,8 @@
     "code": "Use 1 to 20 capital letters, digits or hyphens.",
     "codeTaken": "This code is already used. Pick another.",
     "vat": "Expected a VAT number with its country, such as IT12345678901.",
+    "vatDigit": "The last digit does not fit the others. Compare the number with your visura.",
+    "fiscalCode": "A company has 11 digits, and the last one fits the others. Compare it with your visura.",
     "country": "Expected a 2-letter country code, such as IT.",
     "email": "Expected an e-mail address.",
     "amount": "Expected an amount such as 10000.00.",
@@ -310,6 +312,8 @@
       "OFFICE": "Office"
     },
     "issue": {
+      "vatNumberWrong": "VAT number: a digit is wrong",
+      "fiscalCodeWrong": "Codice fiscale: a character is wrong",
       "rea": "Register entry (REA: office and number)",
       "fiscalCode": "Codice fiscale",
       "legalName": "Legal name",

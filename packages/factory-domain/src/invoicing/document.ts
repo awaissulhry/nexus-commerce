@@ -1,4 +1,5 @@
 import { legalProblems } from '../documents/legal'
+import { ownNumberProblems } from '../org/own-numbers'
 import { createHash } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
@@ -130,7 +131,9 @@ export function sellerOf(company: CompanySellerFacts): { readonly seller: Invoic
 export function sellerProblems(company: CompanySellerFacts & { readonly currency: string }): Issue[] {
   const own = sellerOf(company).issues
   const said = new Set(own.map((issue) => (issue.path === 'company/taxNumber' ? 'company/vatNumber' : issue.path)))
-  return [...own, ...legalProblems(company as CompanyLegal).filter((issue) => !said.has(issue.path))]
+  // A number that is there and is wrong: the file would be refused at the issue. (Not one that is asked for already.)
+  const wrong = ownNumberProblems(company).filter((issue) => !said.has(`company/${issue.path}`)).map((issue) => ({ path: `company/${issue.path}/WRONG`, message: issue.message }))
+  return [...own, ...legalProblems(company as CompanyLegal).filter((issue) => !said.has(issue.path)), ...wrong]
 }
 
 /**

@@ -1,3 +1,4 @@
+import { ownNumberProblems } from '@nexus/factory-domain/org/own-numbers'
 import { companyCountry } from '@nexus/factory-domain/documents/legal'
 import { allZones, zoneOfCountry, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -78,6 +79,7 @@ export const italianCompany = (company: Pick<Company, 'address' | 'country'>, ty
 /** The message key of a readiness issue path (`company/vatNumber` → `org.issue.vatNumber`). */
 export const issueKey = (path: string, italian = true): string => {
   const field = path.replace(/^company\//, '')
+  if (field.endsWith('/WRONG')) return `org.issue.${field.slice(0, -6)}Wrong`
   // Only the tax number and the address have a name of their own outside Italy.
   const own = field === 'vatNumber' || field === 'address'
   return field.startsWith('country/') ? `company.country.stop.${field.slice(8)}` : field === 'taxNumber' ? 'company.abroad.numberMissing' : `org.issue.${field}${italian || !own ? '' : 'Abroad'}`
@@ -319,12 +321,17 @@ export const sameCompanyField = (field: keyof CompanyDraft, one: CompanyDraft, o
   field === 'vatNumber' ? vatOf(one) === vatOf(other) : String(one[field]).trim() === String(other[field]).trim()
 
 /** What is wrong with the draft, per field (a message key); the API checks again. */
-export function companyProblems(draft: CompanyDraft): Partial<Record<keyof CompanyDraft, string>> {
+/** `before`: what was read: a number that stood wrong before does not hold back another change. */
+export function companyProblems(draft: CompanyDraft, before?: CompanyDraft): Partial<Record<keyof CompanyDraft, string>> {
   const out: Partial<Record<keyof CompanyDraft, string>> = {}
   if (draft.legalName.trim() === '') out.legalName = 'form.required'
   const abroad = draftAbroad(draft)
   if (abroad && draft.homeTaxRatePct.trim() !== '' && !/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/.test(draft.homeTaxRatePct.trim())) out.homeTaxRatePct = 'form.percent'
   if (!abroad && draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(vatOf(draft))) out.vatNumber = 'form.vat'
+  for (const { path } of abroad ? [] : ownNumberProblems({ country: 'IT', vatNumber: draft.vatNumber, fiscalCode: draft.fiscalCode })) {
+    const field = path as 'vatNumber' | 'fiscalCode'
+    if (!out[field] && (!before || !sameCompanyField(field, before, draft))) out[field] = field === 'vatNumber' ? 'form.vatDigit' : 'form.fiscalCode'
+  }
   if (draft.shareCapital.trim() !== '' && !/^\d{1,16}(\.\d{1,2})?$/.test(draft.shareCapital.trim())) out.shareCapital = 'form.amount'
   if (draft.sdiReceiverCode.trim() !== '' && !/^[A-Z0-9]{7}$/i.test(draft.sdiReceiverCode.trim())) out.sdiReceiverCode = 'form.sdi'
   if (draft.pec.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.pec.trim())) out.pec = 'form.email'
