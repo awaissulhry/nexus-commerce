@@ -30,7 +30,7 @@ vi.mock('../../gateway/ebay.js', async (original) => ({
 
 import { deliver, messagesTick, undoSend } from '../send.service.js'
 import { switchWay } from '../way-switch.js'
-import { upsertIncoming } from '../thread-store.js'
+import { ensureThreadForOrder, upsertIncoming } from '../thread-store.js'
 import { planAutomatic } from './planner.js'
 import { readAutomation } from './read.js'
 import { runDue } from './runner.js'
@@ -72,7 +72,7 @@ async function carry(messageId: string) {
 const rule = async (kind = 'SIZE_CHECK') => (await inside(() => readRules())).find((r) => r.kind === kind)!
 const refused = async (work: Promise<unknown>) => work.then(() => 'went through', (e: { code?: string }) => e.code)
 const openWay = (now = new Date()) => inside(async () => {
-  await switchWay('EBAY', { on: true, readAt: now.toISOString() }, OWNER, now)
+  await switchWay('EBAY', { on: true, readAt: now.toISOString() }, { actor: OWNER, isOwner: true }, now)
   // The switch counts from the clock of the database, which is not the made-up day of this test: here it was pressed that morning.
   await db().messageSettings.updateMany({ data: { ways: { EBAY: { on: true, at: at(-3).toISOString(), by: OWNER } } } })
 })
@@ -272,7 +272,7 @@ describe('🔴 stops what has not left yet', () => {
   it('Off, the message’s own switch, the channel’s switch, Undo and Stop: none of them lets it go', async () => {
     const ways: [string, (q: { id: string; messageId: string }) => Promise<unknown>][] = [
       ['off', () => setMode({ mode: 'OFF' }, OWNER)], ['the rule off', async () => { const r = await rule(); await saveRule(r.id, { version: r.version, isOn: false }, OWNER) }],
-      ['the channel off', () => switchWay('EBAY', { on: false }, OWNER)], ['undo', (q) => undoSend(q.messageId)], ['stop', async (q) => stopOne((await run(q.id))!.id, OWNER)],
+      ['the channel off', () => switchWay('EBAY', { on: false }, { actor: OWNER, isOwner: false })], ['undo', (q) => undoSend(q.messageId)], ['stop', async (q) => stopOne((await run(q.id))!.id, OWNER)],
     ]
     for (const [name, stop] of ways) {
       vi.setSystemTime(NOW)
@@ -303,6 +303,41 @@ describe('🔴 stops what has not left yet', () => {
     await inside(() => db().buyerThread.updateMany({ where: { threadKey: `ebay:${connection}:c-${id}` }, data: { orderId: id } }))
     await tick(at(0.4)); await tick(at(0.8))
     expect(await run(id)).toMatchObject({ state: 'SKIPPED', reason: 'WROTE_ALREADY' })
+  })
+  it('🔴 a buyer who asked something BEFORE they bought: that chat names no order, and a person writes', async () => {
+    await onByItself()
+    await inside(() => upsertIncoming({ channel: 'EBAY', threadKey: `ebay:${connection}:q-1`, externalThreadId: 'q-1', externalMessageId: 'q-1', connectionId: connection, from: 'BUYER', route: 'EBAY', body: 'Bitte in Schwarz', at: at(-20), buyerName: 'asks_first', replyTo: 'asks_first' }))
+    const id = await order({ ebayMetadata: { buyer: { username: 'asks_first' } } })
+    expect(await inside(() => db().buyerThread.count({ where: { orderId: id } }))).toBe(0)
+    await tick(at(0.4)); await tick(at(0.8))
+    expect([(await message(id))!.status, (await run(id))!.reasonWords, wire.calls]).toEqual(['DRAFT', 'This buyer wrote before. You send this one.', []])
+  })
+  it('🔴 a chat about an older order of the same buyer counts too', async () => {
+    await onByItself()
+    const old = await order({ ebayMetadata: { buyer: { username: 'comes_back' } }, status: 'DELIVERED', createdAt: at(-900), purchaseDate: at(-900), paidAt: at(-900), items: [{ id: 'old-0', sku: 'T-JKT-L', productId: 'a-l', quantity: 1, price: '20.00' }] })
+    await inside(async () => { const threadId = (await ensureThreadForOrder(old))!; await db().buyerThread.update({ where: { id: threadId }, data: { lastInAt: at(-880) } }) })
+    const id = await order({ ebayMetadata: { buyer: { username: 'comes_back' } } })
+    await tick(at(0.4)); await tick(at(0.8))
+    expect([(await message(id))!.status, (await run(id))!.reasonWords]).toEqual(['DRAFT', 'This buyer wrote before. You send this one.'])
+  })
+  it('🔴 the buyer writes about an older order in the 10 seconds: the message stays here', async () => {
+    await onByItself()
+    const old = await order({ ebayMetadata: { buyer: { username: 'two_orders' } }, status: 'DELIVERED', createdAt: at(-900), purchaseDate: at(-900), paidAt: at(-900), items: [{ id: 'old-1', sku: 'T-JKT-L', productId: 'a-l', quantity: 1, price: '20.00' }] })
+    const threadId = (await inside(() => ensureThreadForOrder(old)))!
+    const id = await order({ ebayMetadata: { buyer: { username: 'two_orders' } } })
+    await tick(at(0.4)); await tick(at(0.8))
+    const sent = (await message(id))!
+    expect(sent.status).toBe('QUEUED')
+    await inside(() => db().buyerThread.update({ where: { id: threadId }, data: { lastInAt: new Date() } }))
+    await carry(sent.id)
+    expect([wire.calls, await message(id)]).toMatchObject([[], { status: 'DRAFT', errorCode: 'WROTE_BEFORE', sendKey: null }])
+  })
+  it('🔴 the channel is shut at the last moment: a draft again, and the order is free for another message', async () => {
+    await onByItself()
+    const { id, messageId } = await queued()
+    await inside(() => db().messageSettings.updateMany({ data: { ways: { EBAY: { on: false, at: new Date().toISOString(), by: OWNER } } } }))
+    await carry(messageId)
+    expect([wire.calls, await message(id)]).toMatchObject([[], { status: 'DRAFT', errorCode: 'SENDING_OFF', sendKey: null }])
   })
   it('the order is cancelled in the 10 seconds', async () => {
     await onByItself()
@@ -347,6 +382,31 @@ describe('never at night, not too many, and Nexus stops itself', () => {
     await tick(night); await tick(new Date(night.getTime() + 0.4 * HOUR))
     expect(await run(id)).toMatchObject({ state: 'PLANNED', plannedFor: new Date('2026-04-11T05:00:00.000Z') })
     expect((await tick(new Date('2026-04-11T05:01:00.000Z'))).run).toMatchObject({ alone: 1 })
+  })
+  it('🔴 the hour at the buyer’s home counts, not the market they bought on; where it is not sure, a person sends', async () => {
+    await onByItself()
+    const home = (countryCode: string, postalCode: string) => order({ shippingAddress: { name: 'Ada Prova', addressLine1: 'Street 1', city: 'Town', postalCode, countryCode, phone: '+490000000' } })
+    // 12:24 in Germany. It is 3:24 in Los Angeles, 19:24 in Tokyo and 11:24 on the Canary Islands.
+    const ids = [await home('US', '90001'), await home('JP', '100-0001'), await home('ES', '35001'), await home('ES', '28001'), await home('GR', '10431')]
+    await tick(at(0.4)); await tick(at(0.8))
+    const rows = await Promise.all(ids.map((id) => run(id)))
+    // In New York it is 6:48, too early for any message of this rule: a person gets the draft later.
+    expect(rows.map((r) => r!.messages[0]?.status)).toEqual([undefined, 'DRAFT', 'DRAFT', 'QUEUED', 'QUEUED'])
+    await tick(at(6))
+    expect((await message(ids[0]))!.status).toBe('DRAFT')
+    expect(rows[1]!.reasonWords).toBe('Nexus does not know what time it is at this buyer’s home. You send this one.')
+    // Greece is one hour ahead: at 21:30 in Germany it is 22:30 there.
+    const evening = new Date('2026-04-11T19:30:00.000Z')
+    await inside(async () => { const r = await rule(); await db().messageRule.update({ where: { id: r.id }, data: { sendFrom: 0, sendTo: 24 } }) })
+    await inside(() => db().buyerMessage.updateMany({ where: { status: 'QUEUED' }, data: { status: 'DRAFT', sendKey: null } }))
+    vi.setSystemTime(evening)
+    const late = await order({ shipByDate: new Date(evening.getTime() + 90 * HOUR), shippingAddress: { name: 'Ada Prova', addressLine1: 'Street 1', city: 'Town', postalCode: '10431', countryCode: 'GR', phone: '+300000000' } })
+    await tick(evening); await tick(new Date(evening.getTime() + 0.4 * HOUR))
+    expect(await run(late)).toMatchObject({ state: 'PLANNED', plannedFor: new Date('2026-04-12T04:00:00.000Z') })
+  })
+  it('hours that lie only in the night can get no yes: the message would never go, and never be a draft', async () => {
+    await inside(async () => { const r = await rule(); await saveRule(r.id, { version: r.version, sendFrom: 22, sendTo: 24 }, OWNER) })
+    expect((await inside(() => readSendAsk())).kinds[0].held).toBe('Its hours lie only in the night, and nothing goes by itself between 22:00 and 7:00. Change its hours first.')
   })
   it('the limit of the day counts all kinds; what is over it is a draft', async () => {
     const first = await order(); void first

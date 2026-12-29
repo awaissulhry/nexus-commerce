@@ -136,6 +136,7 @@ const place = (facts: SourceFacts): string => {
   if (markets.length === 1) return placeOf(markets[0], null)?.words.replace(/^the /, '') ?? markets[0]
   if (markets.length > 1) return markets.join(', ')
   if (facts.kind === 'EBAY_API') return facts.signInName ?? 'All countries'
+  if (facts.kind === 'WHATSAPP_API' && facts.sendingAddress) return facts.sendingAddress
   return { AMAZON_MAIL: 'All countries', ETSY_MAIL: '1 shop', SHOP_MAIL: 'Your own shop', INSTAGRAM_API: 'Your account', MESSENGER_API: 'Your Facebook Page', WHATSAPP_API: 'Your number' }[facts.kind]
 }
 

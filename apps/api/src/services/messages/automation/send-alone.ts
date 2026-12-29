@@ -30,11 +30,13 @@ const ALONE = { via: 'rule', runId: { not: null }, sentByUserId: null, direction
 const GONE = ['QUEUED', 'SENDING', 'SENT', 'UNKNOWN', 'FAILED', 'SUPPRESSED']
 export const aloneToday = (db: Db, now: Date): Promise<number> => db.buyerMessage.count({ where: { ...ALONE, status: { in: GONE }, createdAt: { gte: dayStart(now) } } })
 
+export const WROTE_BEFORE = 'This buyer wrote before. You send this one.'
+export const NO_CLOCK = 'Nexus does not know what time it is at this buyer’s home. You send this one.'
 export type Place = { go: true } | { go: false; /** Why it is a draft, for the person who reads it. */ words: string } | { go: false; later: Date }
 const draft = (words: string): Place => ({ go: false, words })
 
 /** Asked inside the transaction that writes the message, with the chat locked. Everything is read again: a person may have pressed Pause since. */
-export async function placeAlone(tx: Tx, input: { rule: EngineRule; order: { id: string; createdAt: Date; purchaseDate: Date | null; paidAt: Date | null }; threadId: string; route: MessageRoute; buyerWrote: boolean; /** Can a mail leave? Asked before the transaction. */ mails: boolean }, now: Date): Promise<Place> {
+export async function placeAlone(tx: Tx, input: { rule: EngineRule; order: { id: string; createdAt: Date; purchaseDate: Date | null; paidAt: Date | null }; threadId: string; route: MessageRoute; /** Nobody knows the hour at the buyer's home. */ clockUnsure: boolean; /** In any chat, also one without an order. */ buyerWrote: boolean; /** Can a mail leave? Asked before the transaction. */ mails: boolean }, now: Date): Promise<Place> {
   await tx.$queryRaw`SELECT id FROM "MessageSettings" FOR SHARE`
   const [rule] = await tx.$queryRaw<{ isOn: boolean; mode: string; sendYesAt: Date | null; version: number }[]>`SELECT "isOn", mode, "sendYesAt", version FROM "MessageRule" WHERE id = ${input.rule.id} AND "deletedAt" IS NULL FOR SHARE`
   const state = await readState(tx)
@@ -45,7 +47,8 @@ export async function placeAlone(tx: Tx, input: { rule: EngineRule; order: { id:
   if (shut.includes('WAY')) return draft('Answers from Nexus are off for this channel, so it is a draft.')
   if (shut.length) return draft('It waits for your yes.')
   if (!mayGoByItself(locks, cameAt(input.order))) return draft('This order came in before the yes. You send this one.')
-  if (input.buyerWrote) return draft('This buyer wrote before. You send this one.')
+  if (input.buyerWrote) return draft(WROTE_BEFORE)
+  if (input.clockUnsure) return draft(NO_CLOCK)
 
   await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${input.order.id} FOR NO KEY UPDATE`
   if (await tx.buyerMessage.count({ where: { orderId: input.order.id, runId: { not: null }, direction: 'OUT', status: { in: [...GONE, 'PENDING'] } } })) return draft('This order got one message by itself already. You send this one.')

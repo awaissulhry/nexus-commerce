@@ -32,9 +32,9 @@ export async function ownHookSecret(): Promise<string | null> {
   const { signingSecret } = await decryptCredentials(row.boxHookSecret)
   return typeof signingSecret === 'string' && signingSecret ? signingSecret : null
 }
-/** The keys that may read a mail of this business: its own first, then the one of the server (a mail that came in before). */
-export async function readingKeys(): Promise<string[]> {
+/** The keys that may read a mail of this business: its own first, then the one of the server (a mail that came in before). By the door of the business: only its own. */
+export async function readingKeys(door?: 'BUSINESS'): Promise<string[]> {
   const row = knowsBusiness() ? await prisma.businessMail.findFirst({ where: { credentials: { not: null } }, select: { credentials: true } }) : null
   const own = row ? await openKey(row.credentials).catch(() => null) : null
-  return [...new Set([own, process.env.RESEND_API_KEY?.trim() || null].filter((key): key is string => !!key))]
+  return [...new Set([own, door === 'BUSINESS' ? null : process.env.RESEND_API_KEY?.trim() || null].filter((key): key is string => !!key))]
 }

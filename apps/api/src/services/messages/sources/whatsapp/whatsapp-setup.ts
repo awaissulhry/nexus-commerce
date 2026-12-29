@@ -10,6 +10,7 @@ import { isOwnConnection, listActiveConnections } from '../../../connection-reso
 import { publicApiOrigin } from '../../../public-api-origin.js'
 import { refuse } from '../../refusal.js'
 import { sourceKeyOf } from '../source-store.js'
+import { ownNumber } from './whatsapp-number.js'
 
 export const WHATSAPP_KIND = 'WHATSAPP_API'
 export const WHATSAPP_DOOR = /^wa-[a-f0-9]{32}$/
@@ -22,15 +23,16 @@ export function doorUrl(door: string): string | null {
 }
 export const NO_PUBLIC_ADDRESS = 'The server has no public address yet, so Meta cannot reach it.'
 
-/** Makes the door of this business. Pressed twice, it is the same one. Answers the row's id. */
+/** Makes the door of this business for its number. Pressed twice, it is the same door. Answers the row's id. */
 export async function setUpWhatsApp(input: Record<string, unknown>, actor: string): Promise<string> {
   const account = (await listActiveConnections('META')).filter(isOwnConnection).find((row) => row.id === input.connectionId)
   if (!account) return refuse('NOT_FOUND', 'Meta is not connected here. Connect it in Channels › Meta first.')
   if (doorUrl('wa-') === null) return refuse('SWITCH_OFF', NO_PUBLIC_ADDRESS)
-  const sourceKey = sourceKeyOf(WHATSAPP_KIND, account.id)
+  const sourceKey = sourceKeyOf(WHATSAPP_KIND, account.id), number = ownNumber(input.number)
   return prisma.$transaction(async (tx) => {
-    const { count } = await tx.messageSource.createMany({ skipDuplicates: true, data: [{ kind: WHATSAPP_KIND, connectionId: account.id, sourceKey, label: 'WhatsApp', address: `wa-${randomBytes(16).toString('hex')}` }] })
-    const row = await tx.messageSource.findFirstOrThrow({ where: { sourceKey }, select: { id: true } })
+    const { count } = await tx.messageSource.createMany({ skipDuplicates: true, data: [{ kind: WHATSAPP_KIND, connectionId: account.id, sourceKey, label: 'WhatsApp', sendingAddress: number, address: `wa-${randomBytes(16).toString('hex')}` }] })
+    const row = await tx.messageSource.findFirstOrThrow({ where: { sourceKey }, select: { id: true, sendingAddress: true } })
+    if (row.sendingAddress !== number) await tx.messageSource.update({ where: { id: row.id }, data: { sendingAddress: number } })
     if (count) await tx.auditLog.create({ data: { userId: actor, entityType: 'MessageSource', entityId: row.id, action: 'message-source.set-up', after: { kind: WHATSAPP_KIND, connectionId: account.id } as Prisma.InputJsonValue } })
     return row.id
   })

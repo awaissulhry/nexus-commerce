@@ -59,6 +59,7 @@ const as = <T>(workspaceId: string, work: () => Promise<T>) => withWorkspace({ w
 const inside = <T>(work: () => Promise<T>) => as(LEGACY_WORKSPACE_ID, work)
 const db = () => database.client
 const USER = 'test-user'
+const BOSS = { actor: USER, isOwner: true }
 const calls = () => wire.ebay.length + wire.old.length + wire.mails.length
 let n = 0
 let connection = ''
@@ -71,8 +72,8 @@ async function chat() {
 const press = async ({ threadId, seen }: { threadId: string; seen: string }, text = 'Hallo, ja, sie passt.') => inside(() => queueSend(threadId, { text, language: 'de', seenMessageId: seen }, { actor: USER, sendKey: `k-${++n}`, via: 'app' }))
 const row = (id: string) => inside(() => db().buyerMessage.findUniqueOrThrow({ where: { id } }))
 const late = (id: string, seconds = 60) => inside(() => db().$executeRawUnsafe(`UPDATE "BuyerMessage" SET "sendAfter" = (clock_timestamp() AT TIME ZONE 'UTC') - interval '${seconds} seconds' WHERE id = '${id}' AND status = 'QUEUED'`))
-const on = (way: 'EBAY' | 'EMAIL' | 'AMAZON' = 'EBAY') => inside(() => switchWay(way, { on: true, readAt: new Date().toISOString() }, USER))
-const off = (way: 'EBAY' | 'EMAIL' = 'EBAY') => inside(() => switchWay(way, { on: false }, USER))
+const on = (way: 'EBAY' | 'EMAIL' | 'AMAZON' = 'EBAY') => inside(() => switchWay(way, { on: true, readAt: new Date().toISOString() }, BOSS))
+const off = (way: 'EBAY' | 'EMAIL' = 'EBAY') => inside(() => switchWay(way, { on: false }, BOSS))
 const refused = async (work: Promise<unknown>) => work.then(() => 'went through', (e: { code?: string }) => e.code)
 const LINES = ['NEXUS_ENABLE_MESSAGES', 'NEXUS_MESSAGES_LIVE_ROUTES', 'NEXUS_ENABLE_EBAY_MESSAGING', 'NEXUS_ENABLE_AMAZON_MESSAGING', 'NEXUS_ENABLE_OUTBOUND_EMAILS', 'RESEND_API_KEY', 'NEXUS_MESSAGES_SENDING', 'NEXUS_ENABLE_EBAY_RETURN_ACTIONS']
 const order = (over: Record<string, unknown> = {}) => inside(async () => (await db().order.create({ data: {
@@ -175,8 +176,8 @@ describe('the press', () => {
   })
 
   it('On needs the window just read, an account that can send, and a server that does not stop it', async () => {
-    expect(await refused(inside(() => switchWay('EBAY', { on: true }, USER)))).toBe('VERSION')
-    expect(await refused(inside(() => switchWay('EBAY', { on: true, readAt: new Date(Date.now() - 3_600_000).toISOString() }, USER)))).toBe('VERSION')
+    expect(await refused(inside(() => switchWay('EBAY', { on: true }, BOSS)))).toBe('VERSION')
+    expect(await refused(inside(() => switchWay('EBAY', { on: true, readAt: new Date(Date.now() - 3_600_000).toISOString() }, BOSS)))).toBe('VERSION')
     expect(await refused(on('AMAZON'))).toBe('HELD')
     wire.leave = false
     expect(await refused(on('EMAIL'))).toBe('HELD')
@@ -184,6 +185,14 @@ describe('the press', () => {
     vi.stubEnv('NEXUS_MESSAGES_SENDING', '0')
     expect(await refused(on())).toBe('HELD')
     expect(await inside(() => db().messageSettings.count({ where: { ways: { not: { equals: null } as never } } }))).toBe(0)
+  })
+
+  it('🔴 only an owner lets words go to buyers; who manages messages may stop them', async () => {
+    const helper = { actor: 'test-helper', isOwner: false }
+    expect(await refused(inside(() => switchWay('EBAY', { on: true, readAt: new Date().toISOString() }, helper)))).toBe('HELD')
+    expect((await inside(() => readRouteState('EBAY'))).open).toBe(false)
+    await on()
+    expect((await inside(() => switchWay('EBAY', { on: false }, helper))).way.isOn).toBe(false)
   })
 
   it('two channels keep their own word; the history says who and when', async () => {
@@ -199,7 +208,7 @@ describe('the press', () => {
     await on()
     expect([(await inside(() => readRouteState('EBAY'))).open, (await as(OTHER, () => readRouteState('EBAY'))).open]).toEqual([true, false])
     // The other one presses Off: the first stays on.
-    await as(OTHER, () => switchWay('EBAY', { on: false }, USER))
+    await as(OTHER, () => switchWay('EBAY', { on: false }, BOSS))
     expect([(await inside(() => readRouteState('EBAY'))).open, (await as(OTHER, () => readRouteState('EBAY'))).open]).toEqual([true, false])
     expect(await as(OTHER, () => db().auditLog.count({ where: { action: 'message-way.on' } }))).toBe(0)
   })

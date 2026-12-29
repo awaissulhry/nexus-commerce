@@ -164,8 +164,10 @@ async function yesByItself(channels: string[]): Promise<boolean> {
  * On or Off. On needs the window: `readAt` is the moment its numbers were counted, and an old one is asked again. The word is written first and the
  * queue is cleaned second, so a message that leaves at this very moment meets the word right before the wire.
  */
-export async function switchWay(way: MessageWay, input: Record<string, unknown>, actor: string, now = new Date()): Promise<{ way: WayView; back: number }> {
+export async function switchWay(way: MessageWay, input: Record<string, unknown>, who: { actor: string; isOwner: boolean }, now = new Date()): Promise<{ way: WayView; back: number }> {
+  const { actor } = who
   const on = typeof input.on === 'boolean' ? input.on : refuse('BAD_INPUT', 'Say on or off.')
+  if (on && !who.isOwner) refuse('HELD', 'Only an owner can let answers go to buyers. Ask an owner.')
   const [ready, switches] = await Promise.all([readyOf(), readSwitches()])
   const was = routeState(FIRST_ROUTE[way], switches)
   const same = switches.words[way] ? switches.words[way]!.on === on : was.open === on && on

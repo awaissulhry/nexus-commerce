@@ -49,7 +49,7 @@ const text = (body: string, more: object = {}) => ({ from: '390000000001', id: `
 const delivery = (messages: object[], more: { field?: string; contacts?: object[]; metadata?: object } = {}) => ({
   object: 'whatsapp_business_account', entry: [{ id: '102290129340398', changes: [{ field: more.field ?? 'messages', value: { messaging_product: 'whatsapp', metadata: more.metadata ?? NUMBER, contacts: more.contacts ?? [{ profile: { name: 'Test Rider' }, wa_id: '390000000001' }], [more.field === 'smb_message_echoes' ? 'message_echoes' : 'messages']: messages } }] }],
 })
-const doorOf = async (workspaceId = LEGACY_WORKSPACE_ID, connectionId = 'meta-main') => inside(async () => { const id = await setUpWhatsApp({ connectionId }, 'test-user'); return (await db().messageSource.findUniqueOrThrow({ where: { id } })).address! }, workspaceId)
+const doorOf = async (workspaceId = LEGACY_WORKSPACE_ID, connectionId = 'meta-main') => inside(async () => { const id = await setUpWhatsApp({ connectionId, number: '+39 06 0000000' }, 'test-user'); return (await db().messageSource.findUniqueOrThrow({ where: { id } })).address! }, workspaceId)
 const post = (door: string, body: object | string, secret = SECRETS['meta-main'][1]) => {
   const raw = typeof body === 'string' ? body : JSON.stringify(body)
   return app.inject({ method: 'POST', url: `/webhooks/whatsapp/${door}`, payload: raw, headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}` } })
@@ -197,6 +197,27 @@ describe('who may come in', () => {
     await post(theirs, delivery([text('An die zweite')]), SECRETS['meta-second'][1])
     expect((await post(theirs, delivery([text('Falsche Tür')]))).statusCode).toBe(401)
     expect([(await chats()).flatMap((c) => c.messages.map((m) => m.body)), (await chats(SECOND)).flatMap((c) => c.messages.map((m) => m.body))]).toEqual([['An die erste'], ['An die zweite']])
+  })
+
+  it('🔴 one Meta app for two businesses: Meta tells one address of both numbers, and only our own number comes in', async () => {
+    const door = await doorOf()
+    const other = { metadata: { display_phone_number: '+39 02 1111222', phone_number_id: '206540352242922' } }
+    expect((await post(door, delivery([text('Für die andere Firma')], other))).json()).toEqual({ received: true, used: 0 })
+    expect([await chats(), await ledger(), JSON.stringify(logs)]).toEqual([[], [], expect.not.stringMatching(/andere|1111222/)])
+    const look = async () => (await inside(() => readSources())).sources.find((s) => s.kind === 'WHATSAPP_API')!
+    expect(JSON.stringify(await look())).toContain('it ends with 222')
+    await post(door, delivery([text('Für uns')]))
+    await post(door, delivery([text('Wieder für die andere')], other))
+    expect((await chats()).flatMap((c) => c.messages.map((m) => m.body))).toEqual(['Für uns'])
+    expect(await look()).toMatchObject({ place: '+39060000000', health: { tone: 'success' } })
+    // A new number: from then on only that one counts.
+    await inside(async () => changeSource((await look()).id, { sendingAddress: '0039 02 1111222' }, 'test-user'))
+    await post(door, delivery([text('Alte Nummer')])); await post(door, delivery([text('Neue Nummer')], other))
+    expect((await chats()).flatMap((c) => c.messages.map((m) => m.body)).sort()).toEqual(['Für uns', 'Neue Nummer'])
+  })
+  it('a number without its country, or none, sets nothing up', async () => {
+    for (const number of [undefined, '', '06 0000000', '+39', 'my phone']) await expect(inside(() => setUpWhatsApp({ connectionId: 'meta-main', number }, 'test-user'))).rejects.toMatchObject({ code: 'BAD_INPUT' })
+    expect(await inside(() => db().messageSource.count({ where: { kind: 'WHATSAPP_API' } }))).toBe(0)
   })
 
   it('an address nobody has, or one that a person switched off: Meta hears "not here" and tries again later', async () => {

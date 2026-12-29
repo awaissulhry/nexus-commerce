@@ -14,7 +14,7 @@ import { refuse } from '../refusal.js'
 import { marketOf, shownName } from '../thread-rules.js'
 import { shortName } from './compose.js'
 import { linesOf } from './facts.js'
-import { DAILY_MOST, dayHours, REFUSALS_A_DAY, sendHeld } from './locks.js'
+import { DAILY_MOST, DAY_FROM, DAY_TO, dayHours, REFUSALS_A_DAY, sendHeld } from './locks.js'
 import { hashOf } from './rule-text.js'
 import { holdSettings, readRules, readState, writeStateIn, type AutomationState, type EngineRule } from './rule-store.js'
 import type { MessageRoute } from '@nexus/shared/messages'
@@ -75,7 +75,7 @@ export async function readSendAsk(now = new Date()): Promise<SendAsk> {
       id: rule.id, name: rule.name, stamp: stampOf(rule), isOn: rule.isOn, yes: state.automation === 'SEND' && !!rule.sendYesAt, week, sent, changed, stopped, drafts,
       hours: `Between ${clock(hours.sendFrom)} and ${clock(hours.sendTo)} on the buyer’s clock`,
       channels: rule.channels.flatMap((channel) => (FIRST_WAY[channel] ? [{ name: channelName(channel), open: routeState(FIRST_WAY[channel], switches).open }] : [])),
-      held: rule.mode === 'DRAFT' ? 'This message says “Drafts first”. Change that in its window first.' : drafts.length ? null : older ? 'It was changed, and it wrote no draft since then. Wait for a new draft, then read it here.' : 'It wrote no draft in the last 30 days, so there is nothing to read yet. Let it write some drafts first.',
+      held: hours.sendFrom >= hours.sendTo ? `Its hours lie only in the night, and nothing goes by itself between ${clock(DAY_TO)} and ${clock(DAY_FROM)}. Change its hours first.` : rule.mode === 'DRAFT' ? 'This message says “Drafts first”. Change that in its window first.' : drafts.length ? null : older ? 'It was changed, and it wrote no draft since then. Wait for a new draft, then read it here.' : 'It wrote no draft in the last 30 days, so there is nothing to read yet. Let it write some drafts first.',
     }
   }))
   const held = sendHeld() ?? (!kinds.length ? 'No message is on. Switch one on and let it write drafts for some days.' : kinds.every((kind) => kind.held) ? 'First read some drafts. Choose “Drafts first”, wait for the first ones, then come back.' : null)

@@ -16,9 +16,10 @@ import { buyersOf, markOf, summaryOfWays, wayState } from './waysModel'
 import page from './settings.module.css'
 import s from './ways.module.css'
 
+const NOT_OWNER = 'Only an owner can let answers go to buyers. Ask an owner.'
 const ICON = { on: Send, off: CircleOff, stopped: TriangleAlert }
 
-export function WaysCard({ state, held }: { state: Ways; held: string | null }) {
+export function WaysCard({ state, held, isOwner }: { state: Ways; held: string | null; /** Only an owner lets answers go; who manages messages may stop them. */ isOwner: boolean }) {
   const { ways, error, busy, reload, press } = state
   const { toast } = useToast()
   const [asking, setAsking] = useState<WayView | null>(null)
@@ -38,7 +39,7 @@ export function WaysCard({ state, held }: { state: Ways; held: string | null }) 
           {ways.map((way) => {
             const { words, tone } = wayState(way)
             const Icon = ICON[tone]
-            const why = held ?? (busy === way.way ? 'One moment…' : way.isOn ? null : way.held)
+            const why = held ?? (busy === way.way ? 'One moment…' : way.isOn ? null : way.held ?? (isOwner ? null : NOT_OWNER))
             return (
               <li key={way.way} data-tone={tone}>
                 <span className={s.mark}><ChannelMark channel={markOf(way.way)} /></span>

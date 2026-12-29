@@ -69,11 +69,12 @@ export function mailOf(id: string, body: unknown): ReceivedMail {
   }
 }
 
-export async function readMail(id: string): Promise<ReceivedMail> {
+/** `door` BUSINESS: the mail was named with the secret of this business alone, so a mail that only the server's account knows is none of it. */
+export async function readMail(id: string, door?: 'BUSINESS'): Promise<ReceivedMail> {
   if (!/^[\w-]{6,100}$/.test(id)) throw new MailReadError('invalid')
   let no = new MailReadError('key')
   // A mail that came in by the mailbox of the server is not known to the account of the business: the next key is asked.
-  for (const key of await readingKeys()) {
+  for (const key of await readingKeys(door)) {
     try { return await readWith(key, id) } catch (error) {
       if (!(error instanceof MailReadError) || (error.problem !== 'key' && error.problem !== 'gone')) throw error
       no = error

@@ -109,7 +109,7 @@ export async function saveKey(input: unknown, actor: Actor): Promise<void> {
     where: { id: row.id },
     data: {
       credentials: blob, credentialsKeyId: keyId, keyRefusedAt: null, lookError: null, updatedBy: actor.id,
-      ...(same ? { domainId: same.id } : row.domainId ? { domain: null, domainId: null, domainStatus: null, sendingOk: false, records: Prisma.DbNull, connect: Prisma.DbNull, startedAt: null, buyerMails: null, buyerMailsAt: null } : {}),
+      ...(same ? { domainId: same.id } : row.domainId ? { domain: null, domainId: null, domainStatus: null, sendingOk: false, records: Prisma.DbNull, connect: Prisma.DbNull, startedAt: null, ...noYes(row) } : {}),
     },
   })
   await note({ mailKey: row.credentials ? 'saved' : 'none' }, { mailKey: row.credentials ? 'a new one is saved' : 'saved', ...(same || !row.domainId ? {} : { mailDomain: null }) })
@@ -122,10 +122,13 @@ export async function forgetKey(actor: Actor): Promise<void> {
   if (!row?.credentials) return
   await prisma.businessMail.update({
     where: { id: row.id },
-    data: { credentials: null, credentialsKeyId: null, keyRefusedAt: null, domain: null, domainId: null, domainStatus: null, sendingOk: false, records: Prisma.DbNull, connect: Prisma.DbNull, startedAt: null, buyerMails: null, buyerMailsAt: null, boxDomain: null, boxDomainId: null, boxStatus: null, boxOk: false, boxRecords: Prisma.DbNull, boxConnect: Prisma.DbNull, boxHookId: null, boxHookSecret: null, boxHookKeyId: null, lookUntil: null, lookError: null, updatedBy: actor.id },
+    data: { credentials: null, credentialsKeyId: null, keyRefusedAt: null, domain: null, domainId: null, domainStatus: null, sendingOk: false, records: Prisma.DbNull, connect: Prisma.DbNull, startedAt: null, ...noYes(row), boxDomain: null, boxDomainId: null, boxStatus: null, boxOk: false, boxRecords: Prisma.DbNull, boxConnect: Prisma.DbNull, boxHookId: null, boxHookSecret: null, boxHookKeyId: null, lookUntil: null, lookError: null, updatedBy: actor.id },
   })
   await note({ mailKey: 'saved', mailDomain: row.domain }, { mailKey: 'none', mailDomain: null })
 }
+
+/** The yes to mails that go to buyers by themselves was for the domain before. A person's OFF stays: without a word the line of the server would count again. */
+const noYes = (row: Pick<Row, 'buyerMails'>) => (row.buyerMails === false ? {} : { buyerMails: null, buyerMailsAt: null })
 
 // ── 2. The domain ───────────────────────────────────────────────────
 
@@ -146,7 +149,7 @@ export async function chooseDomain(input: unknown, actor: Actor): Promise<void> 
   const connect = domain.sendingOk ? Prisma.DbNull : await linkOf(key, domain.id)
   // Another domain than the one that sends: the yes was for the old one.
   const other = row!.domain !== domain.name
-  await prisma.businessMail.update({ where: { id: row!.id }, data: { ...looked(domain), connect, lookUntil: new Date(Date.now() + LOOKS_FOR_MS), updatedBy: actor.id, ...(other ? { startedAt: null, buyerMails: null, buyerMailsAt: null } : {}) } })
+  await prisma.businessMail.update({ where: { id: row!.id }, data: { ...looked(domain), connect, lookUntil: new Date(Date.now() + LOOKS_FOR_MS), updatedBy: actor.id, ...(other ? { startedAt: null, ...noYes(row!) } : {}) } })
   if (other) await note({ mailDomain: row!.domain }, { mailDomain: domain.name })
 }
 

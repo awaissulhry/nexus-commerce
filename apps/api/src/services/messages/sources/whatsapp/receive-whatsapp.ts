@@ -6,7 +6,8 @@
  *   2. GET: the word a person typed at Meta is the one the page shows → the row notes that Meta knows the address
  *   3. POST: X-Hub-Signature-256 over the raw bytes, with the secret of the Meta app of THIS business. Not proven → nothing is read, only
  *      a fingerprint is kept, and the page says what to look at
- *   4. one ledger row per message, claimed and handled at once; when that fails the retry job does it. Meta hears 200 when all rows stand.
+ *   4. only what came for the number of THIS business (two businesses may share one Meta app: then one address hears both)
+ *   5. one ledger row per message, claimed and handled at once; when that fails the retry job does it. Meta hears 200 when all rows stand.
  *      A row is emptied when its message stands in the chat, and after 7 days in any case (cx/ingress/claims.ts, archive.ts).
  */
 import prisma from '../../../../db.js'
@@ -18,6 +19,7 @@ import { digestOf, InboundDeferred, recordInbound } from '../../../cx/ingress/le
 import { metaStoredAppId, metaWebhookSignatureCheck } from '../../../cx/token.service.js'
 import { handleWhatsAppMessage } from './handle-whatsapp.js'
 import { WHATSAPP_EVENT, whatsAppMessages, type WhatsAppPayload } from './whatsapp-event.js'
+import { numberDigits } from './whatsapp-number.js'
 import { verifyWordOf, WHATSAPP_DOOR } from './whatsapp-setup.js'
 
 export interface DoorAnswer { status: number; body: Record<string, unknown> }
@@ -25,6 +27,9 @@ export interface Door { workspaceId: string; sourceId: string; door: string }
 /** So many are handled before Meta hears the answer; the retry job takes the rest at once. */
 const INLINE_MOST = 20
 export const WRONG_SIGNATURE = 'Messages came in with a wrong signature, so Nexus read nothing of them. The app secret in Channels › Meta must be the one of the app where you put the address in.'
+
+/** Only the end of it: it may be the number of somebody else. */
+const anotherNumber = (number: string | null) => `A message came, but for another number${number ? ` (it ends with ${numberDigits(number).slice(-3)})` : ''}. Nexus read nothing of it. Look if your WhatsApp number stands right here.`
 
 /** Whose door this is; null = nobody's (or it is switched off). */
 export async function whatsAppDoor(door: string): Promise<Door | null> {
@@ -46,7 +51,7 @@ export async function verifyWhatsAppDoor(door: Door, word: unknown): Promise<boo
 
 export async function receiveWhatsApp(door: Door, rawBody: Buffer, signature: string | string[] | undefined): Promise<DoorAnswer> {
   return withIngressWorkspace(door.workspaceId, async () => {
-    const source = await prisma.messageSource.findFirst({ where: { id: door.sourceId }, select: { id: true, connectionId: true } })
+    const source = await prisma.messageSource.findFirst({ where: { id: door.sourceId }, select: { id: true, connectionId: true, sendingAddress: true, lastInAt: true } })
     if (!source?.connectionId) return { status: 404, body: { error: 'Nobody reads this address.' } }
     const appId = await metaStoredAppId(source.connectionId).catch(() => undefined)
     const verdict = appId ? await metaWebhookSignatureCheck(source.connectionId, appId, rawBody, signature) : 'error'
@@ -60,7 +65,10 @@ export async function receiveWhatsApp(door: Door, rawBody: Buffer, signature: st
     }
     let body: unknown
     try { body = JSON.parse(rawBody.toString('utf8')) } catch { return { status: 400, body: { error: 'This is no JSON.' } } }
-    const messages = whatsAppMessages(body)
+    const all = whatsAppMessages(body), ours = numberDigits(source.sendingAddress)
+    // The app may serve another business too: what came for another number is not ours, and nothing of it is kept.
+    const messages = all?.filter((message) => !!ours && numberDigits(message.number) === ours)
+    if (all?.length && !messages?.length && !source.lastInAt) await prisma.messageSource.updateMany({ where: { id: source.id }, data: { lastReadError: anotherNumber(all[0].number) } })
     // Another object, a state of a message, a field Nexus has no use for: heard, and nothing is kept of it.
     if (!messages?.length) return { status: 200, body: { received: true, used: 0 } }
     const receivedAt = new Date().toISOString()

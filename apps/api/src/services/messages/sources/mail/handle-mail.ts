@@ -147,7 +147,7 @@ async function store(source: Source, received: ReceivedMail, mail: ParsedMail, n
 const eventOf = (payload: unknown): MailEventPayload => {
   const row = (payload ?? {}) as Record<string, unknown>
   if (typeof row.emailId !== 'string' || typeof row.sourceId !== 'string') throw new Error('This row does not name a mail and an account.')
-  return { emailId: row.emailId, sourceId: row.sourceId, receivedAt: typeof row.receivedAt === 'string' ? row.receivedAt : new Date(0).toISOString() }
+  return { emailId: row.emailId, sourceId: row.sourceId, receivedAt: typeof row.receivedAt === 'string' ? row.receivedAt : new Date(0).toISOString(), ...(row.door === 'BUSINESS' ? { door: 'BUSINESS' as const } : {}) }
 }
 
 export async function handleInboundMail(payload: unknown): Promise<void> {
@@ -157,7 +157,7 @@ export async function handleInboundMail(payload: unknown): Promise<void> {
   if (!source) throw new Error('The account of this mail is not here any more.')
   let received: ReceivedMail
   try {
-    received = await readMail(event.emailId)
+    received = await readMail(event.emailId, event.door)
   } catch (error) {
     if (!(error instanceof MailReadError)) throw error
     await prisma.messageSource.update({ where: { id: source.id }, data: { lastReadError: error.message } })

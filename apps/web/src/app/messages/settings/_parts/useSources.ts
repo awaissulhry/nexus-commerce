@@ -23,7 +23,7 @@ export interface Sources {
   busy: ReadonlySet<string>
   refresh: () => Promise<void>
   /** False = refused; the reason was said. */
-  setUp: (source: SourceView) => Promise<boolean>
+  setUp: (source: SourceView, more?: Record<string, unknown>) => Promise<boolean>
   change: (source: SourceView, change: Record<string, unknown>) => Promise<boolean>
   test: (source: SourceView) => Promise<void>
   testAll: () => Promise<void>
@@ -73,7 +73,7 @@ export function useSources(): Sources {
     return fresh
   }, [refresh, toast])
 
-  const setUp = useCallback<Sources['setUp']>(async (source) => !!(await press(source, () => send('POST', messagesPath('/sources'), { kind: source.kind, connectionId: source.connectionId, markets: source.markets }))), [press])
+  const setUp = useCallback<Sources['setUp']>(async (source, more = {}) => !!(await press(source, () => send('POST', messagesPath('/sources'), { kind: source.kind, connectionId: source.connectionId, markets: source.markets, ...more }))), [press])
   const change = useCallback<Sources['change']>(async (source, what) => !!(await press(source, () => send('PATCH', path(source), what))), [press])
   const test = useCallback<Sources['test']>(async (source) => {
     const fresh = await press(source, () => send('POST', path(source, '/test'), {}))

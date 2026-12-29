@@ -307,6 +307,8 @@ describe('mails to buyers that nobody pressed for', () => {
     expect((await door('PUT', '/buyers', { on: false }, { who: 'manager' })).body.mail.buyers.on).toBe(false)
     vi.stubEnv('NEXUS_ENABLE_AUTO_BUYER_MAILS', '1')
     expect([await inside(() => autoBuyerMailsOn()), await inside(() => autoBuyerMailsOn(), SECOND)]).toEqual([false, true])
+    // The Off stays, whatever happens to the key and the domain: else the line of the server would count again without a word.
+    for (const press of [() => door('PUT', '/domain', { name: 'other.shop.example' }), () => door('PUT', '/key', { key: OTHER_KEY }), () => door('DELETE', '/key')]) { await press(); expect([(await row())!.buyerMails, await inside(() => autoBuyerMailsOn())]).toEqual([false, false]) }
   })
   it('🔴 requests that waited from before never go out in a wave: only parcels that came after the switch', async () => {
     await setUp()

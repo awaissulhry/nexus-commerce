@@ -30,7 +30,7 @@ import s from './settings.module.css'
 const NO_RIGHT = 'You can look. Ask an owner for the right to manage messages.'
 
 export function SettingsClient() {
-  const { user, has } = useAuth()
+  const { user, has, isOwner } = useAuth()
   const { toast } = useToast()
   const held = has('messages.manage') ? null : NO_RIGHT
   const sources = useSources()
@@ -50,7 +50,7 @@ export function SettingsClient() {
     <MessagesPage title="Settings" kind="page" actions={<Button size="sm" heldReason={held ?? (asking ? 'The test runs.' : count === 0 ? 'No account can be tested now.' : null)} onClick={() => void testAll()}><RefreshCw size={14} aria-hidden />Test all</Button>}>
       <div className={s.page} data-messages-area="">
         <div className={s.side}>
-          <WaysCard state={ways} held={held} />
+          <WaysCard state={ways} held={held} isOwner={isOwner} />
           <section className={s.card} aria-label="Channels">
             <header className={s.cardHead}><h2>Channels</h2>{sources.rows.length > 0 && <span role="status">{summaryOf(sources.rows)}</span>}</header>
             {sources.error && <div className={s.banner}><Banner tone="danger" title="The accounts could not be read." action={<Button size="sm" onClick={() => void sources.refresh()}>Try again</Button>}>{sources.readAt ? `${sources.error} Last read ${clockAt(sources.readAt)}.` : sources.error}</Banner></div>}
@@ -72,7 +72,7 @@ export function SettingsClient() {
           : settingsError ? <div className={s.side}><Banner tone="danger" title="The settings could not be read." action={<Button size="sm" onClick={() => void reload()}>Try again</Button>}>{settingsError}</Banner></div>
             : <div className={s.side} aria-busy="true"><Skeleton height={214} radius={12} /><Skeleton height={148} radius={12} /><Skeleton height={122} radius={12} /></div>}
       </div>
-      {sending && <SendingAddress source={sending} onClose={() => setSending(null)} onSave={(sendingAddress) => sources.change(sending, { sendingAddress })} />}
+      {sending && <SendingAddress source={sending} onClose={() => setSending(null)} onSave={(sendingAddress) => (sending.id.startsWith('new:') ? sources.setUp(sending, { number: sendingAddress }) : sources.change(sending, { sendingAddress }))} />}
     </MessagesPage>
   )
 }

@@ -596,16 +596,26 @@ export async function purgeDue(now = new Date(), limit = 500): Promise<{ purged:
  * Every chat of a buyer: by their addresses, and by orders and buyers that are known to be theirs. In SQL and letter for letter: a
  * Prisma `equals` without case is an ILIKE, where the `_` of "a_b@…" stands for any sign and finds somebody else's chat.
  */
-export async function chatsOfBuyer(who: { emails: readonly string[]; orderIds?: readonly string[]; customerIds?: readonly string[]; /** eBay writes the name of the buyer where the others have an address. */ ebayNames?: readonly string[] }): Promise<string[]> {
+export async function chatsOfBuyer(who: { emails: readonly string[]; orderIds?: readonly string[]; customerIds?: readonly string[]; /** eBay writes the name of the buyer where the others have an address. */ ebayNames?: readonly string[] }, db: Tx | typeof prisma = prisma): Promise<string[]> {
   const workspaceId = workspaceIdForQuery(), emails = [...new Set(who.emails.map((e) => e.trim().toLowerCase()).filter(Boolean))], orderIds = [...(who.orderIds ?? [])], customerIds = [...(who.customerIds ?? [])], ebayNames = [...(who.ebayNames ?? [])]
   if (!emails.length && !orderIds.length && !customerIds.length && !ebayNames.length) return []
-  const keys = ['SHOPIFY', 'WOOCOMMERCE', 'ETSY', 'MANUAL'].flatMap((channel) => emails.map((email) => buyerKeyOf(workspaceId, channel, email)!))
-  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+  const keys = [...['SHOPIFY', 'WOOCOMMERCE', 'ETSY', 'MANUAL'].flatMap((channel) => emails.map((email) => buyerKeyOf(workspaceId, channel, email)!)), ...ebayNames.flatMap((name) => buyerKeyOf(workspaceId, 'EBAY', name) ?? [])]
+  const rows = await db.$queryRaw<Array<{ id: string }>>`
     SELECT t.id FROM "BuyerThread" t LEFT JOIN "Order" o ON o.id = t."orderId" LEFT JOIN "Customer" c ON c.id = t."customerId"
      WHERE t."workspaceId" = ${workspaceId} AND (t."buyerKey" = ANY(${keys}) OR lower(t."replyTo") = ANY(${emails}) OR lower(o."customerEmail") = ANY(${emails}) OR lower(c.email) = ANY(${emails})
        OR t."orderId" = ANY(${orderIds}) OR t."customerId" = ANY(${customerIds}) OR (t.channel = 'EBAY' AND t."replyTo" = ANY(${ebayNames})))
      ORDER BY t.id`
   return rows.map((row) => row.id)
+}
+
+/**
+ * Did this buyer ever write to this business: about this order, about an older one, or before they bought (a chat that names no order)? Then a
+ * person answers, and nothing goes to them by itself. Amazon hides who a buyer is: there only its own masked address says it.
+ */
+export async function buyerWrote(order: { id: string; channel: string; customerId: string | null; customerEmail: string | null; ebayMetadata: unknown }, db: Tx | typeof prisma = prisma): Promise<boolean> {
+  const email = usableEmail(order.customerEmail), name = order.channel === 'EBAY' ? ebayBuyerOf(order) : null
+  const ids = await chatsOfBuyer({ emails: email ? [email] : [], orderIds: [order.id], customerIds: order.customerId ? [order.customerId] : [], ebayNames: name ? [name] : [] }, db)
+  return ids.length > 0 && (await db.buyerThread.count({ where: { id: { in: ids }, kind: 'BUYER', lastInAt: { not: null } } })) > 0
 }
 
 /** A buyer asked to be forgotten (Shopify customers/redact, or a person in Settings › Data and privacy): their chats are cleaned at once. */

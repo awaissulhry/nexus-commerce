@@ -66,7 +66,7 @@ export async function receiveMail(input: { rawBody: Buffer | null | undefined; h
     return { status: 200, body: { received: true, used: false } }
   }
   for (const [workspaceId, sourceId] of accounts) {
-    const stood = await withIngressWorkspace(workspaceId, () => takeIn({ emailId, sourceId, receivedAt }, verdict.webhookId!))
+    const stood = await withIngressWorkspace(workspaceId, () => takeIn({ emailId, sourceId, receivedAt, ...(business === undefined ? {} : { door: 'BUSINESS' as const }) }, verdict.webhookId!))
     if (!stood) return { status: 503, body: { error: 'The mail could not be written down. Send it again.' } }
   }
   return { status: 200, body: { received: true, used: true } }

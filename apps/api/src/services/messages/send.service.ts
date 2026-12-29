@@ -207,6 +207,7 @@ async function handBack(message: Claimed, code: string, words: string): Promise<
   if (message.threadId) threadChanged(message.threadId)
 }
 
+export const ANSWERS_ARE_OFF = 'Answers from Nexus are off for this channel. Read it, then send it later.'
 /** Words of a draft that came back: it stood in the queue before a person switched the answers on. */
 export const BEFORE_THE_SWITCH = 'It waited from before answers were switched on. Read it, then send it.'
 /** Was it queued before this moment? Every press leaves UNDO_SECONDS after it was queued. */
@@ -273,11 +274,13 @@ export async function deliver(messageId: string): Promise<'handled' | 'not-mine'
     ])
     const { sentByUserId: _who, ...words } = row
     const files = onIt.map((file) => ({ name: file.name, mime: file.mime ?? 'application/octet-stream', storageKey: file.storageKey ?? '' }))
+    const byPerson = !!message.sentByUserId || message.via !== 'rule'
     const way = await readRouteState(message.route)
+    // Nobody pressed for it: a draft again, so the order is free for another message (its key said "by itself, once for this order").
+    if (!way.open && !byPerson) { await handBack(message, 'SENDING_OFF', ANSWERS_ARE_OFF); return 'handled' }
     if (!way.open) { await finishSend(messageId, { outcome: 'DRY_RUN', errorCode: 'SENDING_OFF', words: null }); return 'handled' }
     if (way.since && queuedBefore(message.sendAfter, way.since)) { await handBack(message, 'BEFORE_SWITCH', BEFORE_THE_SWITCH); return 'handled' }
     // Nobody pressed Send: Nexus wrote it by itself. "Pause all", Off, night, a cancelled order … are asked here once more.
-    const byPerson = !!message.sentByUserId || message.via !== 'rule'
     if (!byPerson) {
       const { gate } = await import('./automation/gate.js')
       const no = await gate({ runId: message.runId, sendAfter: message.sendAfter, route: message.route })

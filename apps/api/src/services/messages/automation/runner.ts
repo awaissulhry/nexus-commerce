@@ -19,7 +19,7 @@ import { waitOf, WAIT_SELECT } from '../../fulfillment/order-wait.js'
 import { threadChanged } from '../../message-events.service.js'
 import { routeOf } from '../message-route.js'
 import { checkText, databaseNow, enqueue, UNDO_SECONDS } from '../send.service.js'
-import { ensureThreadForOrder, recount } from '../thread-store.js'
+import { buyerWrote, ensureThreadForOrder, recount } from '../thread-store.js'
 import { compose } from './compose.js'
 import { CANCEL_ASKED_WORDS, decide, MIN_ANSWER_MS, type NoReason } from './decide.js'
 import { ORDER_FACTS_SELECT, orderFacts } from './facts.js'
@@ -60,7 +60,7 @@ async function runOne(run: DueRun, rule: EngineRule | null, now: Date, alone: bo
   // By itself never at night, also when the message's own hours say more. With no time left until the morning a person decides now.
   const morning = nextMoment(now, { ...dayHours(rule), timeZone: facts.timeZone })
   const byDay = morning.getTime() <= now.getTime()
-  if (alone && rule.sendYesAt && !byDay && morning.getTime() + (decision.waitUntil ? MIN_ANSWER_MS : 0) <= (decision.lastMoment?.getTime() ?? Infinity)) return later(morning)
+  if (alone && rule.sendYesAt && !facts.clockUnsure && !byDay && morning.getTime() + (decision.waitUntil ? MIN_ANSWER_MS : 0) <= (decision.lastMoment?.getTime() ?? Infinity)) return later(morning)
 
   const input = { order, facts, line: decision.line, sizes: decision.sizes, waitUntil: decision.waitUntil }
   const words = await compose(input, decision.text.text, facts.language)
@@ -94,7 +94,7 @@ async function runOne(run: DueRun, rule: EngineRule | null, now: Date, alone: bo
     }
     const thread = await tx.buyerThread.findUniqueOrThrow({ where: { id: threadId }, select: { channel: true, connectionId: true, subject: true, replyTo: true, lastInAt: true } })
     const route = routeOf(thread)
-    const place = !alone || !byDay ? null : await placeAlone(tx, { rule, order, threadId, route, buyerWrote: !!thread.lastInAt || facts.wrote === 'BUYER', mails }, now)
+    const place = !alone || !byDay ? null : await placeAlone(tx, { rule, order, threadId, route, clockUnsure: !!facts.clockUnsure, buyerWrote: !!thread.lastInAt || facts.wrote === 'BUYER' || await buyerWrote(order, tx), mails }, now)
     // Others go first. One that cannot wait two minutes more is a draft now, never lost.
     if (place && 'later' in place && place.later.getTime() + (decision.waitUntil ? MIN_ANSWER_MS : 0) <= (decision.lastMoment?.getTime() ?? Infinity)) throw new Later(place.later)
     const why = !place || place.go ? null : 'words' in place ? place.words : 'Other messages go first, and this one cannot wait. You send it.'

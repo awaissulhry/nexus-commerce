@@ -94,9 +94,9 @@ describe.skipIf(!serverUrl)(`Meta at the same moment (needs ${CONCURRENT_PG_ENV}
   })
 
   it('Meta sends the same WhatsApp delivery five times at once: one chat, each message once, nothing left in the ledger', async () => {
-    const id = await inside(() => setUpWhatsApp({ connectionId: 'meta-race' }, 'test'))
+    const id = await inside(() => setUpWhatsApp({ connectionId: 'meta-race', number: '+39 06 0000000' }, 'test'))
     const [{ address }] = await q<{ address: string }>(`SELECT address FROM "MessageSource" WHERE id = $1`, [id])
-    const raw = Buffer.from(JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field: 'messages', value: { metadata: { phone_number_id: '106' }, contacts: [{ profile: { name: 'Test Rider' }, wa_id: '390000000001' }], messages: ['Eins', 'Zwei'].map((body, i) => ({ from: '390000000001', id: `wamid.${i}`, timestamp: String(Math.floor(Date.now() / 1000) - 10 + i), type: 'text', text: { body } })) } }] }] }))
+    const raw = Buffer.from(JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field: 'messages', value: { metadata: { display_phone_number: '39 06 0000000', phone_number_id: '106' }, contacts: [{ profile: { name: 'Test Rider' }, wa_id: '390000000001' }], messages: ['Eins', 'Zwei'].map((body, i) => ({ from: '390000000001', id: `wamid.${i}`, timestamp: String(Math.floor(Date.now() / 1000) - 10 + i), type: 'text', text: { body } })) } }] }] }))
     const signature = `sha256=${createHmac('sha256', SECRET).update(raw).digest('hex')}`
     const answers = await Promise.all(Array.from({ length: 5 }, async () => receiveWhatsApp((await whatsAppDoor(address))!, raw, signature)))
     expect(answers.map((a) => a.status)).toEqual([200, 200, 200, 200, 200])

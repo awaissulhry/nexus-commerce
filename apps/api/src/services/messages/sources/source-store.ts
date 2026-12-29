@@ -17,6 +17,7 @@ import { refuse } from '../refusal.js'
 import { NO_DOMAIN } from '../source-health.js'
 import { mailDomain } from './mail/own-box.js'
 import { usableEmail } from '../thread-store.js'
+import { ownNumber } from './whatsapp/whatsapp-number.js'
 
 export const sourceKeyOf = (kind: SourceKind, connectionId: string | null, markets: readonly string[] = []): string =>
   `${kind}:${connectionId ?? '-'}:${[...new Set(markets.map((m) => m.trim().toUpperCase()).filter(Boolean))].sort().join(',') || '-'}`
@@ -95,8 +96,8 @@ export async function changeSource(id: string, input: Record<string, unknown>, a
     if ('silentAfterHours' in input) data.silentAfterHours = Number.isInteger(input.silentAfterHours) && (input.silentAfterHours as number) >= 1 && (input.silentAfterHours as number) <= 720 ? input.silentAfterHours as number : refuse('BAD_INPUT', 'Between 1 and 720 hours.')
     const steps = { ...(row.stepsDone && typeof row.stepsDone === 'object' && !Array.isArray(row.stepsDone) ? row.stepsDone as Record<string, unknown> : {}) }
     if ('sendingAddress' in input) {
-      if (row.kind !== 'AMAZON_MAIL') refuse('BAD_INPUT', 'Only Amazon needs a sending address.')
-      const address = input.sendingAddress === null ? null : usableEmail(String(input.sendingAddress))?.toLowerCase() ?? refuse('BAD_INPUT', 'This is not a whole e-mail address.')
+      if (row.kind !== 'AMAZON_MAIL' && row.kind !== 'WHATSAPP_API') refuse('BAD_INPUT', 'Only Amazon needs a sending address.')
+      const address = row.kind === 'WHATSAPP_API' ? ownNumber(input.sendingAddress) : input.sendingAddress === null ? null : usableEmail(String(input.sendingAddress))?.toLowerCase() ?? refuse('BAD_INPUT', 'This is not a whole e-mail address.')
       data.sendingAddress = address
       // Amazon knows the old address, not this one: the step is open again.
       if (address !== row.sendingAddress) delete steps.sending

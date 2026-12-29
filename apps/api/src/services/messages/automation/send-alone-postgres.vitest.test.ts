@@ -87,7 +87,7 @@ describe.skipIf(!concurrentDatabaseUrl())(`by itself, once per order (needs ${CO
       for (const kind of ['SIZE_CHECK', 'ORDER_RECEIVED']) await createRule({ kind, isOn: true, channels: ['EBAY'], dailyCap: 500, delayMinutes: 0, ...(kind === 'SIZE_CHECK' ? { scope: { types: ['OUTERWEAR'] } } : {}) }, 'test')
       await orders(1)
       await planAutomatic(NOW); await runDue(NOW)
-      await switchWay('EBAY', { on: true, readAt: new Date().toISOString() }, 'test')
+      await switchWay('EBAY', { on: true, readAt: new Date().toISOString() }, { actor: 'test', isOwner: true })
       // The switch counts from the clock of the database, which is not the made-up noon of this test: here it was pressed that morning.
       await db().messageSettings.updateMany({ data: { ways: { EBAY: { on: true, at: at(-180).toISOString(), by: 'test' } } } })
       const ask = await readSendAsk()
@@ -144,7 +144,7 @@ describe.skipIf(!concurrentDatabaseUrl())(`by itself, once per order (needs ${CO
   }, 120_000)
 
   it.each([
-    ['"Pause all"', () => pauseAll('test')], ['Off', () => setMode({ mode: 'OFF' }, 'test')], ['"Drafts first"', () => setMode({ mode: 'DRAFT' }, 'test')], ['the switch of the channel', () => switchWay('EBAY', { on: false }, 'test')],
+    ['"Pause all"', () => pauseAll('test')], ['Off', () => setMode({ mode: 'OFF' }, 'test')], ['"Drafts first"', () => setMode({ mode: 'DRAFT' }, 'test')], ['the switch of the channel', () => switchWay('EBAY', { on: false }, { actor: 'test', isOwner: true })],
   ])('🔴 %s in the middle of runners and workers, 4 times: after the press is answered not one more call begins, and nothing stands in the queue', async (_name, press) => {
     for (let round = 0; round < 4; round++) {
       await ready()

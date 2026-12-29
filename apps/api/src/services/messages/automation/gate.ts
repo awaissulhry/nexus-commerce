@@ -12,7 +12,9 @@ import { overOf } from './decide.js'
 import { baseFacts, ORDER_FACTS_SELECT } from './facts.js'
 import { nextMoment } from './hours.js'
 import { cameAt, dayHours, LATE_MS, mayGoByItself } from './locks.js'
-import { pauseWhenRefused } from './send-alone.js'
+import { ANSWERS_ARE_OFF } from '../send.service.js'
+import { buyerWrote } from '../thread-store.js'
+import { NO_CLOCK, pauseWhenRefused, WROTE_BEFORE } from './send-alone.js'
 import { readState } from './rule-store.js'
 import { ENGINE, stopRun } from './run-store.js'
 
@@ -32,6 +34,8 @@ export async function gate(message: { runId: string | null; sendAfter: Date | nu
   if (facts.amazonShips) return no('AMAZON_SHIPS', 'Amazon ships this order now.', stop('AMAZON_SHIPS', 'Amazon ships this order now: nobody is asked.'))
   if (run.lastMoment && run.lastMoment <= now) return no('TOO_LATE', 'Too late for this message.')
   if (message.sendAfter && now.getTime() - message.sendAfter.getTime() > LATE_MS) return no('LATE', 'Nexus was away for a while, so it did not go. Read it, then send it.')
+  if (facts.clockUnsure) return no('NO_CLOCK', NO_CLOCK)
+  if (await buyerWrote(run.order)) return no('WROTE_BEFORE', WROTE_BEFORE)
   if (nextMoment(now, { ...dayHours(run.rule), timeZone: facts.timeZone }).getTime() > now.getTime()) return no('NIGHT', 'It is night for the buyer. Send it in the morning.')
   await pauseWhenRefused(now)
   // And last the words of a person, all read at one moment: nothing is asked between them and the wire.
@@ -39,7 +43,7 @@ export async function gate(message: { runId: string | null; sendAfter: Date | nu
   if (state.pausedAt) return no('PAUSED', 'All automatic messages are paused.', stop('PAUSED', 'All automatic messages were paused. It ships as ordered.'))
   if (state.automation === 'OFF') return no('PAUSED', 'Automatic messages are off.', stop('PAUSED', 'Automatic messages were switched off. It ships as ordered.'))
   if (!rule?.isOn) return no('STOPPED', 'This message was switched off.', stop('RULE_OFF', 'This message was switched off. It ships as ordered.'))
-  if (!way.open) return no('SENDING_OFF', 'Answers from Nexus are off for this channel. Read it, then send it later.')
+  if (!way.open) return no('SENDING_OFF', ANSWERS_ARE_OFF)
   if (!mayGoByItself({ automation: state.automation, sendYesAt: state.sendYesAt, pausedAt: state.pausedAt, rule, open: way.open }, cameAt(run.order))) return no('NOT_ALONE', 'It does not go by itself any more. Read it, then send it.')
   return null
 }

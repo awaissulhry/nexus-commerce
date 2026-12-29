@@ -190,6 +190,14 @@ describe('a mail of a buyer', () => {
     expect([await words(), await words(SECOND)]).toEqual([[], []])
     expect(JSON.stringify(said)).not.toContain('anna@buyer.example')
   })
+  it('🔴 a mail that only the account of the server knows cannot be called in by the door of a business', async () => {
+    await mailsWork(); await boxWorks()
+    const address = await addressOf()
+    // The server has an account of its own, and a mail of somebody else lies in it.
+    vi.stubEnv('RESEND_API_KEY', OTHER_KEY)
+    await knock(LEGACY_WORKSPACE_ID, first.hooks[0].signing_secret, letter(second, address, 'Not for you'))
+    expect(await words()).toEqual([])
+  })
   it('a business without a mailbox, or one that does not exist: closed', async () => {
     expect((await knock(SECOND, `whsec_${Buffer.from('x').toString('base64')}`, { type: 'email.received' })).status).toBe(503)
     expect((await knock('nobody', `whsec_${Buffer.from('x').toString('base64')}`, { type: 'email.received' })).status).toBe(503)

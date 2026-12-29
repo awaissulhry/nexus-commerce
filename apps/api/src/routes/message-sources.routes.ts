@@ -3,8 +3,8 @@
  *
  *   GET   /api/messages/sources            the accounts with their health, what they read and send, the steps still to do,
  *                                          and `band`: one line per channel for the page's head
- *   POST  /api/messages/sources            { kind, connectionId, markets? } gives a connected account its reading address (WhatsApp: the address Meta must know)
- *   PATCH /api/messages/sources/:id        { isOn?, label?, sendingAddress?, silentAfterHours?, step?: { id, done } }
+ *   POST  /api/messages/sources            { kind, connectionId, markets?, number? } gives a connected account its reading address (WhatsApp: the address Meta must know, and our number)
+ *   PATCH /api/messages/sources/:id        { isOn?, label?, sendingAddress? (WhatsApp: our number), silentAfterHours?, step?: { id, done } }
  *   POST  /api/messages/sources/:id/test   eBay, Instagram, Messenger: one small read now. Mail: waits for the next mail
  *   GET   /api/messages/people             who can answer: the active members of the business, id and name
  *   GET, PUT /api/messages/settings        reply goals, who answers which topic, signature, how long chats are kept;

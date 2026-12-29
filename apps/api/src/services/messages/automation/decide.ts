@@ -50,6 +50,8 @@ export interface OrderFacts {
   route: MessageRoute
   language: MessageLanguage
   timeZone: string
+  /** The clock at the buyer's home is a guess (no country, a country with more clocks): then nothing goes by itself. */
+  clockUnsure?: boolean
   status: string
   /** When it was paid; null = not paid yet. */
   paidAt: Date | null
