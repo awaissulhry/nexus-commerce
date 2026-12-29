@@ -1,7 +1,8 @@
 import { namedFor, lineWordsMoved } from '../../../platform/portal/product-name'
 import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { overrideNeededOf, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4b (A20)
-import { addToStyleAnyway, targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
+import { hasNoSku } from '../../product/styles/skus'
+import { addToStyleAnyway, offerStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
@@ -66,7 +67,9 @@ export async function lineTarget(tx: Reader, companyId: string, wanted: { styleI
     revisionId = released?.id ?? (await tx.styleRevision.findFirst({ where: { styleId: style.id, status: 'DRAFT' }, orderBy: { revision: 'desc' }, select: { id: true } }))?.id ?? null
   }
   const variants = await tx.variant.findMany({ where: { styleId: style.id, colourwayId: colourway.id, status: 'ACTIVE' }, select: { size: true } })
-  return { style, colourway, revisionId, grid: { range: style.sizes, offered: new Set(variants.map((variant) => variant.size)) } }
+  // A new product that nobody made a SKU of: every size it was made with. Its first order, or its first version in use, makes the SKUs.
+  const offered = variants.length === 0 && (await hasNoSku(tx, style.id)) ? style.sizes : variants.map((variant) => variant.size)
+  return { style, colourway, revisionId, grid: { range: style.sizes, offered: new Set(offered) } }
 }
 
 async function lineOf(tx: CommandTx, versionId: string, lineId: string): Promise<LineRecord> {
@@ -140,7 +143,7 @@ export async function addLine(caller: CommandCaller, quoteId: string, body: AddL
     // owr-s4-ov4b (BLOCKS A20): "Add this size / colour to the style and go on" — the product fixed first with a reason; else the kit's 409.
     const wanted = { styleId: body.styleId, colourwayId: body.colourwayId, sizes: body.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }
     await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
-    const stops = await targetStopIssues(tx, current.companyId, wanted, null)
+    const stops = await offerStopIssues(tx, current.companyId, wanted)
     if (stops.length > 0) throw overrideNeededOf(stops)
     const target = await lineTarget(tx, current.companyId, { styleId: body.styleId, colourwayId: body.colourwayId, styleRevisionId: body.styleRevisionId }, null, 'body', version.language)
     const sizes = sizeGrid(body.sizes, target.grid, 'body/sizes')
@@ -219,7 +222,7 @@ export async function editLine(caller: CommandCaller, quoteId: string, lineId: s
     // owr-s4-ov4b (BLOCKS A20): as the add — the product fixed first with a reason; else the kit's 409.
     const wanted = { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, sizes: (body.sizes ?? line.sizes).filter((row) => row.quantity > 0).map((row) => row.size) }
     await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
-    const stops = await targetStopIssues(tx, current.companyId, wanted, null)
+    const stops = await offerStopIssues(tx, current.companyId, wanted)
     if (stops.length > 0) throw overrideNeededOf(stops)
     const target = await lineTarget(tx, current.companyId, { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, styleRevisionId: body.styleRevisionId }, line.styleRevisionId, 'body', version.language)
     const sizes = sizeGrid(body.sizes ?? line.sizes, target.grid, 'body/sizes')

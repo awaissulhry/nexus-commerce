@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../lib/api/client'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { getStyle } from '../api'
+import { sizesOffered } from '../model'
 import { readProblem, writeProblem } from '../problems'
 import { getTemplate, listTemplates, openInquiries, quoteFromInquiry, startFromTemplate } from './api'
 import { EMPTY_INQUIRY_PICK, EMPTY_TEMPLATE_PICK, inquiryHeld, openLines, startLines, templateHeld, type NewFromKind, type NewFromModel, type StartDone } from './model'
@@ -40,7 +41,7 @@ export function useNewFrom(api: ApiClient, permissions: readonly string[]) {
         setState((current) => (current.template?.chosenId === templateId ? { ...current, template: { ...current.template, template: { status: 'ready', value: template } } } : current))
         for (const styleId of [...new Set(openLines(template).map((line) => line.styleId))]) {
           getStyle(api, styleId)
-            .then((style) => setState((current) => (current.template ? { ...current, template: { ...current.template, styles: { ...current.template.styles, [styleId]: { colourways: style.colourways, sizes: style.sizes } } } } : current)))
+            .then((style) => setState((current) => (current.template ? { ...current, template: { ...current.template, styles: { ...current.template.styles, [styleId]: { colourways: style.colourways.map((colourway) => ({ ...colourway, offeredSizes: sizesOffered(style, colourway) })), sizes: style.sizes } } } } : current)))
             .catch(() => setState((current) => (current.template ? { ...current, template: { ...current.template, styles: { ...current.template.styles, [styleId]: null } } } : current)))
         }
       })
