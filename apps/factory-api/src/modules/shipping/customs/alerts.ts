@@ -2,6 +2,7 @@ import type { Finding, RulePlace } from '@nexus/factory-domain/alerts/rules'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { exitOverdue } from '@nexus/factory-domain/shipping/customs/rules'
 import type { CommandTx } from '../../../core/command'
+import { sitesToday } from '../../../core/today'
 
 /**
  * The missing proof of exit's alert (B-W2b-409; LOG-089 "an alert when it is still missing after N days"; art. 8 c. 1 lett. a
@@ -31,6 +32,7 @@ export async function exitProofFindings(tx: CommandTx, rule: RulePlace & { reado
   const shipments = new Map(
     (await tx.shipment.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.shipmentId))] } }, select: { id: true, number: true, shippedAt: true, status: true, warehouseLeg: { select: { arrivedAt: true, forwardedAt: true } } } })).map((row) => [row.id, row]),
   )
+  const clock = await sitesToday(tx, now)
   return rows.flatMap((row) => {
     const shipment = shipments.get(row.shipmentId)
     // Made once the goods lay in our warehouse, it is of the way out of it: the days count from there.
@@ -43,7 +45,7 @@ export async function exitProofFindings(tx: CommandTx, rule: RulePlace & { reado
         recordId: shipment.id,
         label: shipment.number,
         scope: { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId },
-        facts: { declarationId: row.id, status: row.status, shippedDate: businessDate(leftAt), days: row.alertAfterDays },
+        facts: { declarationId: row.id, status: row.status, shippedDate: businessDate(leftAt, clock.zone(row.siteId)), days: row.alertAfterDays },
       },
     ]
   })

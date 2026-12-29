@@ -9,8 +9,10 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { OVERTIME_REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
+import { dayToSay, type GroupToday, onItsDay, sitesToday } from '../../../core/today'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
-import { actorIdOf, assertMay, assertMayWrite, assertVersion, dateOf, dayOf, may, officeOf, problemsError, refuse, scopeOf, todayOf, wallOf } from '../employees/access'
+import { actorIdOf, assertMay, assertMayWrite, assertVersion, dateOf, dayOf, may, officeOf, problemsError, refuse, scopeOf, wallOf } from '../employees/access'
 import { userNames } from '../employees/employees'
 import { blocking, overtimeChecks, type OvertimePlan, type WarningOut } from './checks'
 import { employmentIssue, fullName, peopleFacts, type PlannedPerson } from './planner'
@@ -152,7 +154,7 @@ async function recordOf(client: Client, context: OfficeContext, id: string, now:
     }),
     canManage: open && may(context, PEOPLE_OVERTIME_MANAGE, placedOf(row)),
     canApprove: open && may(context, PEOPLE_OVERTIME_APPROVE, placedOf(row)),
-    today: todayOf(now),
+    today: await siteDay(client, row.siteId, now),
   }
 }
 
@@ -175,9 +177,9 @@ export const overtimeRequestWall = (actor: Actor): Prisma.OvertimeRequestWhereIn
 export const stageWhere = (stage: OvertimeStatus): Prisma.OvertimeRequestWhereInput =>
   stage === 'AGREED' ? { OR: [{ status: 'AGREED' }, { status: 'ASKED', agreements: { some: { answer: 'AGREED' } } }] } : stage === 'ASKED' ? { status: 'ASKED', agreements: { none: { answer: 'AGREED' } } } : { status: stage }
 
-const requestBar = (context: OfficeContext, term: string | undefined, today: BusinessDate) =>
+const requestBar = (context: OfficeContext, term: string | undefined, clock: GroupToday) =>
   filterWhere<typeof OVERTIME_REQUEST_FILTERS, Prisma.OvertimeRequestWhereInput>(OVERTIME_REQUEST_FILTERS, asksOf(actorOf(context), OVERTIME_REQUEST_FILTERS, term), {
-    date: (ask) => dayWhere<Prisma.OvertimeRequestWhereInput>(ask, { today, column: (date) => (date ? { date } : { id: { in: [] } }) }),
+    date: (ask) => onItsDay<Prisma.OvertimeRequestWhereInput>(clock, (today) => dayWhere<Prisma.OvertimeRequestWhereInput>(ask, { today, column: (date) => (date ? { date } : { id: { in: [] } }) })),
     line: ({ values }) => ({ lineId: { in: [...values] } }),
     stage: ({ values }) => ({ OR: values.map((stage) => stageWhere(stage as OvertimeStatus)) }),
     site: ({ values }) => ({ siteId: { in: [...values] } }),
@@ -186,10 +188,11 @@ const requestBar = (context: OfficeContext, term: string | undefined, today: Bus
 /** GET /people/overtime-requests: from a week ago to six weeks ahead unless asked. */
 export async function listRequests(caller: CommandCaller, query: ListQuery, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
-  const from = query.from ?? plusDays(today, -7)
-  const to = query.to ?? plusDays(today, 42)
   return caller.withClient(async (client) => {
+    const clock = await sitesToday(client, now)
+    const today = dayToSay(clock, query.siteId)
+    const from = query.from ?? plusDays(today, -7)
+    const to = query.to ?? plusDays(today, 42)
     const rows = await client.overtimeRequest.findMany({
       where: {
         AND: [
@@ -198,7 +201,7 @@ export async function listRequests(caller: CommandCaller, query: ListQuery, now:
           query.siteId ? { siteId: query.siteId } : {},
           query.lineId ? { lineId: query.lineId } : {},
           query.stage ? stageWhere(query.stage) : {},
-          requestBar(context, query.f, today),
+          requestBar(context, query.f, clock),
         ],
       },
       select: REQUEST_SELECT,
@@ -212,7 +215,7 @@ export async function listRequests(caller: CommandCaller, query: ListQuery, now:
       const view = requestView(row, counts.get(row.id)!, names)
       let warn = 0
       let block = 0
-      if (row.status !== 'DONE' && row.status !== 'CANCELLED' && dayOf(row.date) >= today) {
+      if (row.status !== 'DONE' && row.status !== 'CANCELLED' && dayOf(row.date) >= clock.of(row.siteId)) {
         const agreements = await client.overtimeAgreement.findMany({ where: { requestId: row.id, answer: { not: 'DECLINED' } }, select: { employeeId: true } })
         const people = await peopleFacts(client, { id: { in: agreements.map((agreement) => agreement.employeeId) } })
         for (const list of (await overtimeChecks(client, people, planOf(row))).values()) {
@@ -332,7 +335,7 @@ export async function createRequest(caller: CommandCaller, body: CreateBody, ide
   assertMayWrite(context, PEOPLE_OVERTIME_MANAGE, { companyId: site.companyId, siteId: site.id }, MANAGE_WORDS)
   const problems = overtimePlanProblems({ minutes: body.minutes, startMinute: body.startMinute ?? null, reason: body.reason })
   if (problems.length > 0) throw problemsError(problems, 'The overtime request is not valid.')
-  if (body.date < todayOf(now)) throw new ValidationError('Planned overtime is for today or a later day.', [{ path: 'body/date', message: 'Today or later.' }])
+  if (body.date < (await caller.withClient((client) => siteDay(client, site.id, now)))) throw new ValidationError('Planned overtime is for today or a later day.', [{ path: 'body/date', message: 'Today or later.' }])
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'people.requestOvertime', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
@@ -383,7 +386,7 @@ export async function editRequest(caller: CommandCaller, requestId: string, body
     const next = { date: body.date ?? dayOf(row.date), startMinute: body.startMinute === undefined ? row.startMinute : body.startMinute, minutes: body.minutes ?? row.minutes, lineId: body.lineId === undefined ? row.lineId : body.lineId, reason: body.reason?.trim() ?? row.reason }
     const problems = overtimePlanProblems(next)
     if (problems.length > 0) throw problemsError(problems, 'The overtime request is not valid.')
-    if (next.date < todayOf(now)) throw new ValidationError('Planned overtime is for today or a later day.', [{ path: 'body/date', message: 'Today or later.' }])
+    if (next.date < (await siteDay(tx, row.siteId, now))) throw new ValidationError('Planned overtime is for today or a later day.', [{ path: 'body/date', message: 'Today or later.' }])
     if (next.lineId && next.lineId !== row.lineId) lineCheck(await tx.line.findUnique({ where: { id: next.lineId }, select: { siteId: true, status: true, code: true } }), row.siteId)
     if (next.date !== dayOf(row.date)) {
       const agreements = await tx.overtimeAgreement.findMany({ where: { requestId }, select: { employeeId: true } })
@@ -440,7 +443,7 @@ export async function askRequest(caller: CommandCaller, requestId: string, body:
   const { result } = await command(caller, { name: 'people.askOvertime', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const { tx } = tools
     const { row } = await lockRequest(tools, requestId, body.version, 'ASK')
-    if (dayOf(row.date) < todayOf(now)) refuse('DAY_PASSED', 'The day of this overtime has passed: cancel it.')
+    if (dayOf(row.date) < (await siteDay(tx, row.siteId, now))) refuse('DAY_PASSED', 'The day of this overtime has passed: cancel it.')
     const agreements = await tx.overtimeAgreement.findMany({ where: { requestId }, select: { employeeId: true } })
     const people = await peopleToAsk(tx, context, row.siteId, dayOf(row.date), agreements.map((agreement) => agreement.employeeId))
     await refuseBlocked(tx, people, planOf(row))

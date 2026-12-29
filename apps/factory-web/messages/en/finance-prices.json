@@ -61,6 +61,8 @@
     "clear": "Clear",
     "picked_one": "{count} line picked",
     "picked_other": "{count} lines picked",
+    "going": "Line {at} of {all} …",
+    "back": "Taking it back: line {at} of {all} …",
     "none": "No picked line has another price from the customer."
   },
   "done": {

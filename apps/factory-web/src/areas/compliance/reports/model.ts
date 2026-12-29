@@ -5,7 +5,7 @@ import { recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { csvText } from '../../quality/ncr/model'
 import type { Cr6, ExpiryItem, Expiries, GapRow, GapType, Gate, Kpis, KpiKey, Ref, Register, RegisterKind } from './api'
-import { SERVER_DAY_ZONE, serverDayOf } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { dayPlus } from '../../../lib/i18n/picker-day'
 
 /**
@@ -73,7 +73,7 @@ export { dateOfDay, dayOfDate } from '../../../lib/i18n/picker-day'
 
 /** The default period: the 365 days up to today (the API's own default). */
 export function defaultRange(now: Date = new Date()): { from: string; to: string } {
-  const to = serverDayOf(now)
+  const to = pageDayOf(now)
   return { from: dayPlus(to, -364), to }
 }
 
@@ -107,8 +107,8 @@ export function yearRange(year: number, today: string): { from: string; to: stri
   return { from: `${year}-01-01`, to: end > today ? today : end }
 }
 
-/** Today in Rome as YYYY-MM-DD (the API's "today": a period never ends after it). */
-export const romeToday = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company of the page as YYYY-MM-DD (the API's "today": a period never ends after it). */
+export const todayHere = (now: Date = new Date()): string => pageDayOf(now)
 
 /** Every year the review takes, newest first (from 2020, the API's first). */
 export const reviewYearsAll = (today: string): number[] => {

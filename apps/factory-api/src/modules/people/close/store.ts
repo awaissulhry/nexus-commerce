@@ -2,10 +2,11 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, BUSINESS_TIME_ZONE, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { effectiveCells, type CorrectionFact, type CorrectionKind, type DayCells, type MonthFacts } from '@nexus/factory-domain/people/close/rules'
 import { monthPeriod } from '@nexus/factory-domain/people/overtime/timesheets'
 import type { OfficeContext } from '../../../core/context'
+import { readableZone } from '../../../core/zones'
 import { dayFactsOf as lineDayFacts } from '../../production/labour/days'
 import { dateOf, dayOf, may } from '../employees/access'
 import { legalGateFor } from '../privacy/gate'
@@ -28,18 +29,21 @@ export interface PlaceSite {
 
 export interface Place {
   readonly company: { readonly id: string; readonly code: string; readonly legalName: string; readonly vatNumber: string | null }
+  /** The clock of the company itself: its day while it has no plant. */
+  readonly timezone: string
   readonly sites: readonly PlaceSite[]
 }
 
-const siteRow = (row: Omit<PlaceSite, 'timezone'> & { readonly timezone: string }): PlaceSite => ({ ...row, timezone: row.timezone || BUSINESS_TIME_ZONE })
+const siteRow = (row: Omit<PlaceSite, 'timezone'> & { readonly timezone: string }): PlaceSite => ({ ...row, timezone: readableZone(row.timezone) })
 
 /** A company and its sites as the close reads them (null: none). */
 export async function placeOf(db: Client, companyId: string): Promise<Place | null> {
-  const company = isUuid(companyId) ? await db.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, legalName: true, vatNumber: true } }) : null
+  const company = isUuid(companyId) ? await db.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, legalName: true, vatNumber: true, timezone: true } }) : null
   if (!company) return null
+  const { timezone, ...own } = company
   // Every site, archived ones too: a close is the whole company's, and a site archived mid-month holds days of it.
   const sites = await db.site.findMany({ where: { companyId }, select: { id: true, companyId: true, code: true, name: true, timezone: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
-  return { company, sites: sites.map(siteRow) }
+  return { company: own, timezone: readableZone(timezone), sites: sites.map(siteRow) }
 }
 
 /** The caller holds one of the permissions over every site of the company: a close and its counts are the whole company's. */
@@ -62,7 +66,7 @@ export function periodOfMonth(month: string, path: string): { readonly from: Bus
 
 /** The earliest "today" of the sites: a month is over only when it is over everywhere. */
 export function earliestToday(place: Place, now: Date): BusinessDate {
-  return place.sites.map((site) => businessDate(now, site.timezone)).sort()[0] ?? businessDate(now)
+  return place.sites.map((site) => businessDate(now, site.timezone)).sort()[0] ?? businessDate(now, place.timezone)
 }
 
 /** The month before this one, at the sites' earliest "today". */

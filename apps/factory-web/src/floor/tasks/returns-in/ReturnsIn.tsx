@@ -9,8 +9,9 @@ import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
 import { readScan } from '../../scan/scan-model'
 import type { TaskProblem } from '../shared/task-api'
-import { fetchReturn, findReturn, postGrades, postReceipt, uploadPhoto, type DockReturn, type ReturnGrade } from './api'
-import { anyOpen, countAll, countLine, emptyArrival, lineToGrade, matchScan, MAX_PARCELS, MAX_PHOTOS, piecesIn, placeConfirmed, placeOf, receiptBody, receiveHeld, toGrade, type Arrival, type ReturnsStage, countOf, notSentOf, sendEach, type KeptPhoto, type NotSent } from './model'
+import { fetchReturn, findReturn, postGrades, postReceipt, type DockReturn, type ReturnGrade } from './api'
+import { anyOpen, countAll, countLine, emptyArrival, lineToGrade, matchScan, MAX_PARCELS, MAX_PHOTOS, piecesIn, placeConfirmed, placeOf, receiptBody, receiveHeld, toGrade, type Arrival, type ReturnsStage, type KeptPhoto } from './model'
+import { photosOf } from './waiting-photos'
 import { ReturnsInView, type ReturnsInAction } from './view/ReturnsInView'
 import { heldByNotice } from '../../model'
 
@@ -47,9 +48,6 @@ export function FloorReturnsIn() {
   const [linePhotos, setLinePhotos] = useState<Shot[]>([])
   const [placeOk, setPlaceOk] = useState(false)
   const [busy, setBusy] = useState<'read' | 'receive' | 'grade' | null>(null)
-  // They outlive their return: the next one is opened while they still wait.
-  const [kept, setKept] = useState<readonly KeptPhoto[]>([])
-  const [keptBusy, setKeptBusy] = useState(false)
   const [done, setDone] = useState({ pieces: 0, graded: 0 })
   const [problem, setProblem] = useState<{ problem: TaskProblem; code: string | null } | null>(null)
   const parcelShots = useRef(new Map<string, Blob>())
@@ -109,40 +107,21 @@ export function FloorReturnsIn() {
     else if (answer.problem.kind === 'notFound') refuse('NOT_OPEN', dock.number)
   }, [api, dock, refuse])
 
-  const send = useCallback(
-    async (photo: KeptPhoto): Promise<NotSent | null> => {
-      const answer = await uploadPhoto(api, photo.returnId, photo.target, photo.blob, photo.name, photo.key)
-      return answer.ok ? null : notSentOf(answer.problem)
-    },
-    [api],
-  )
-  /** The photos onto their record, one after another. One that could not go stays here and is offered again (the record stands either way). */
+  /** The photos onto their record: from here on they are the app's, and go by themselves whatever page is open (waiting-photos.ts). The record stands either way. */
+  const { returnPhotos, returnPhotosNow } = store
+  const person = me?.worker.id ?? null
   const sendPhotos = useCallback(
-    async (returnId: string, target: KeptPhoto['target'], shots: readonly Shot[], name: string) => {
-      const left = await sendEach(
-        shots.map((shot, index) => ({ key: shot.key, returnId, target, blob: shot.blob, name: `${name}-${index + 1}.jpg`, why: 'again' })),
-        send,
-      )
-      if (left.length > 0) setKept((before) => [...before, ...left])
+    (returnId: string, target: KeptPhoto['target'], shots: readonly Shot[], name: string) => {
+      if (person !== null) returnPhotos.add(person, shots.map((shot, index) => ({ key: shot.key, returnId, target, blob: shot.blob, name: `${name}-${index + 1}.jpg` })))
     },
-    [send],
+    [person, returnPhotos],
   )
-  const sendAgain = useCallback(async () => {
-    const going = kept.filter((photo) => photo.why === 'again')
-    if (keptBusy || going.length === 0) return
-    if (!navigator.onLine) return void feedback('warning')
-    setKeptBusy(true)
-    const left = await sendEach(going, send)
-    // Another one may have come to wait meanwhile.
-    setKept((before) => [...left, ...before.filter((photo) => !going.includes(photo))])
-    setKeptBusy(false)
-    feedback(left.length === 0 ? 'success' : 'warning')
-  }, [feedback, kept, keptBusy, send])
-  // This page alone holds them: whoever leaves it is asked first (../../leave-page.ts).
-  const { leavePage } = store
-  const waits = kept.length > 0
-  useEffect(() => leavePage.holds(waits ? 'returnPhoto' : null), [leavePage, waits])
-  useEffect(() => leavePage.release, [leavePage])
+  const photos = photosOf(returnPhotosNow, person)
+  const waited = useRef(0)
+  useEffect(() => {
+    if (waited.current > 0 && photos.waiting === 0) feedback('success')
+    waited.current = photos.waiting
+  }, [feedback, photos.waiting])
 
   const receive = useCallback(async () => {
     if (!dock || !arrival || busy) return
@@ -166,7 +145,7 @@ export function FloorReturnsIn() {
       const blob = parcelShots.current.get(photo.key)
       return blob ? [{ key: photo.key, blob }] : []
     })
-    await sendPhotos(answer.value.return.id, { kind: 'receipt', id: answer.value.receiptId }, shots, `${answer.value.return.number}-parcel`)
+    sendPhotos(answer.value.return.id, { kind: 'receipt', id: answer.value.receiptId }, shots, `${answer.value.return.number}-parcel`)
     setBusy(null)
     parcelShots.current.clear()
     receiptKey.current = null
@@ -195,7 +174,7 @@ export function FloorReturnsIn() {
       return fail(answer.problem, dock.number)
     }
     feedback('success')
-    await sendPhotos(dock.id, { kind: 'line', id: line.id }, linePhotos, `${dock.number}-line-${line.seq}`)
+    sendPhotos(dock.id, { kind: 'line', id: line.id }, linePhotos, `${dock.number}-line-${line.seq}`)
     setBusy(null)
     setDone((before) => ({ ...before, graded: before.graded + 1 }))
     setDock(answer.value)
@@ -346,9 +325,9 @@ export function FloorReturnsIn() {
       case 'next':
         return reset()
       case 'sendPhotosAgain':
-        return void sendAgain()
+        return online ? returnPhotos.again() : feedback('warning')
       case 'dropPhotos':
-        return setKept((before) => before.filter((photo) => photo.why !== action.why))
+        return person === null ? undefined : returnPhotos.drop(person, action.why)
       case 'dismiss':
         return setProblem(null)
       case 'retry':
@@ -404,9 +383,9 @@ export function FloorReturnsIn() {
         camera,
         placeOk,
         busy,
-        photosFailed: countOf(kept, 'again'),
-        photosRefused: { open: countOf(kept, 'open'), other: countOf(kept, 'other') },
-        photosBusy: keptBusy,
+        photosFailed: photos.waiting,
+        photosRefused: { open: photos.open, other: photos.other },
+        photosBusy: returnPhotosNow.busy,
         done,
         problem,
       }}

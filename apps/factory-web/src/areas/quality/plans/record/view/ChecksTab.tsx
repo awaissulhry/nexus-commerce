@@ -12,6 +12,7 @@ import { checksSummary, newCheck, specOf, versionProblems, withType, type CheckD
 import { AddIcon, problemAt, useSay } from '../../view/parts'
 import type { PlanRecordModel } from './PlanRecordView'
 import { OrderedList } from '../../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
+import { typedPlain, typedShown } from '../../../../../lib/i18n/typed-decimal'
 
 export interface ChecksActions {
   onChecks?: (checks: CheckDraft[]) => void
@@ -337,10 +338,10 @@ function CheckRow({
           {check.type === 'MEASUREMENT' && (
             <div className="fw-qp-three">
               <Field label={t('checks.nominal')} hint={t('checks.nominalHint')} error={error('nominal')}>
-                <Input id={fieldId(at('nominal'))} inputMode="decimal" value={check.nominal} onChange={(event) => onChange({ nominal: event.target.value.replace(',', '.') })} />
+                <Input id={fieldId(at('nominal'))} inputMode="decimal" value={typedShown(check.nominal, locale)} onChange={(event) => onChange({ nominal: typedPlain(event.target.value) })} />
               </Field>
               <Field label={t('checks.tolerance')} error={error('tolerance')}>
-                <Input id={fieldId(at('tolerance'))} inputMode="decimal" value={check.tolerance} onChange={(event) => onChange({ tolerance: event.target.value.replace(',', '.') })} />
+                <Input id={fieldId(at('tolerance'))} inputMode="decimal" value={typedShown(check.tolerance, locale)} onChange={(event) => onChange({ tolerance: typedPlain(event.target.value) })} />
               </Field>
               <Field label={t('checks.uom')}>
                 <Select value={check.uom || 'CM'} onChange={(event) => onChange({ uom: event.target.value })}>

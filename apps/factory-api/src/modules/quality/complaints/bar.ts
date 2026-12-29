@@ -1,11 +1,10 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
 import { AWAITING_ANSWER, type ComplaintCategory, type ComplaintSeverity, type ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import { COMPLAINT_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
-import { serverClock } from '../../../core/time'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { type GroupToday, onItsClock, onItsDay } from '../../../core/today'
 
 type Where = Prisma.ComplaintWhereInput
 
@@ -13,8 +12,7 @@ type Where = Prisma.ComplaintWhereInput
 export const complaintScope = (actor: Actor): Where => scopeWhere(actor, QUALITY_COMPLAINTS_VIEW, { company: 'companyId', party: 'partyId' }) as Where
 
 /** N33 — the filter bar of Complaints: the where its list, its tiles and its file share. */
-export function complaintBar(actor: Actor, term: string | undefined): Where {
-  const today = businessDate(serverClock.now())
+export function complaintBar(actor: Actor, term: string | undefined, /** Each complaint on the clock of its company. */ clock: GroupToday): Where {
   return filterWhere<typeof COMPLAINT_FILTERS, Where>(COMPLAINT_FILTERS, asksOf(actor, COMPLAINT_FILTERS, term), {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     order: ({ values }) => ({ salesOrderId: { in: [...values] } }),
@@ -23,8 +21,8 @@ export function complaintBar(actor: Actor, term: string | undefined): Where {
     severity: ({ values }) => ({ severity: { in: values as ComplaintSeverity[] } }),
     owner: ({ values }) => ({ ownerId: { in: [...values] } }),
     product: ({ values }) => ({ styleId: { in: [...values] } }),
-    received: (ask) => dayWhere<Where>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (receivedAt) => (receivedAt ? { receivedAt } : { id: { in: [] } }) }),
-    answerDue: (ask) => dayWhere<Where>(ask, { today, column: (answerDueOn) => ({ answerDueOn }), open: { status: { in: [...AWAITING_ANSWER] } } }),
+    received: (ask) => onItsClock<Where>(clock, (today, zone) => dayWhere<Where>(ask, { today, zone, column: (receivedAt) => (receivedAt ? { receivedAt } : { id: { in: [] } }) })),
+    answerDue: (ask) => onItsDay<Where>(clock, (today) => dayWhere<Where>(ask, { today, column: (answerDueOn) => ({ answerDueOn }), open: { status: { in: [...AWAITING_ANSWER] } } })),
   })
 }
 

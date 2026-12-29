@@ -98,10 +98,12 @@ export async function putBack(api: ApiClient, set: Set, wasFree: string): Promis
   else await setOurPrice(api, was.lineId, { orderId: was.orderId, price: was.back.price, version, undo: true, ...(sameAmount(was.back.price, '0') ? { freeReason: wasFree } : {}) })
 }
 
-/** Each of `left` back; one that is refused never stops the others, and stays in the list for another press. Throws the first refusal. */
-export async function putAllBack(api: ApiClient, left: Set[], wasFree: string): Promise<void> {
+/** Each of `left` back; one that is refused never stops the others, and stays in the list for another press. Throws the first refusal. `far`: which of how many. */
+export async function putAllBack(api: ApiClient, left: Set[], wasFree: string, far?: (at: number, all: number) => void): Promise<void> {
   let refused: unknown = null
-  for (const set of [...left]) {
+  const all = [...left]
+  for (const [index, set] of all.entries()) {
+    if (all.length > 1) far?.(index + 1, all.length)
     try {
       await putBack(api, set, wasFree)
       left.splice(left.indexOf(set), 1)

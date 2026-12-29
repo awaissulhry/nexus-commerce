@@ -7,6 +7,7 @@ import { Banner, Card, EmptyState, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Countdown, Modal } from '../../../../../lib/i18n/ds-parts'
+import { useCardList } from '@nexus/ui/grid/card-list/index'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -80,6 +81,7 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
   }, [query])
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const [help, setHelp] = useState(!!model.helpOpen)
+  const phone = useCardList()
   const items = model.list.items
   const rowsKey = items?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
@@ -315,6 +317,26 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
 
   const pressedTile = model.rows === 'DRAFT' ? 'toPack' : model.rows === 'SHIPPED' ? 'inTransit' : null
 
+  // The page's own presses. On a phone they stand with the list: New beside its search, the end of the day first in the row under it: it is pressed
+  // every evening, and nobody must look for it.
+  // B-W2b-412 (design page.h "End of day (W2b manifest)", ⋯ "Book a pickup (W2b)").
+  const dispatch = model.dispatch ? <DispatchBand model={model.dispatch} actions={actions?.dispatch} /> : null
+  const fresh = model.can.manage ? (
+    <Button size="sm" variant="primary" onClick={() => actions?.onNew?.()} aria-keyshortcuts="c" {...(phone ? { 'aria-label': t('list.new'), title: t('list.new') } : {})}>
+      <PackagePlus size={phone ? 18 : 14} aria-hidden /> {phone ? null : t('list.new')}
+    </Button>
+  ) : null
+  const listTools = (
+    <span className="fw-sh-inline">
+      {phone ? dispatch : null}
+      {rowsSelect}
+    </span>
+  )
+
+  // On a phone the numbers are one row that slides: open tracking problems, the last of them, stand first there.
+  const problems = model.depth ? (exceptionsCount(model.depth) ?? 0) : 0
+  const first = <Metric,>(metrics: Metric[]): Metric[] => (phone && problems > 0 ? [...metrics.slice(-1), ...metrics.slice(0, -1)] : metrics)
+
   return (
     <div className="fw-sh">
       <div className="fw-sh-head">
@@ -323,15 +345,12 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
           {' · '}
           {t(`live.${model.live}`)}
         </span>
-        <span className="fw-sh-inline">
-          {/* B-W2b-412 (design page.h "End of day (W2b manifest)", ⋯ "Book a pickup (W2b)"). */}
-          {model.dispatch && <DispatchBand model={model.dispatch} actions={actions?.dispatch} />}
-          {model.can.manage ? (
-            <Button size="sm" variant="primary" onClick={() => actions?.onNew?.()} aria-keyshortcuts="c">
-              <PackagePlus size={14} aria-hidden /> {t('list.new')}
-            </Button>
-          ) : null}
-        </span>
+        {phone ? null : (
+          <span className="fw-sh-inline">
+            {dispatch}
+            {fresh}
+          </span>
+        )}
       </div>
 
       {model.notice && (
@@ -353,7 +372,7 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
       {model.depth ? <QueueCutOffs model={model.depth} actions={actions?.depth} cardExtra={model.dispatch ? (card) => (card.carrierCode ? <PickupCardLine rows={pickups.get(card.carrierCode)} /> : null) : undefined} /> : <CutOffStrip model={model} actions={actions} />}
 
       <MetricStrip
-        metrics={[
+        metrics={first([
           ...TILES.map((tile) => {
             const count = model.tiles?.[tile.key] ?? null
             return {
@@ -375,18 +394,22 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
                 },
               ]
             : []),
-        ]}
+        ])}
       />
 
       {/* N33: one bar above the day's board and the list: a state picked in it changes between the two. */}
-      <ListFilterBar filter={bar} />
+      <div className={phone ? 'fw-list-first' : undefined}>
+        {phone ? searchField : null}
+        <ListFilterBar filter={bar} />
+        {phone ? fresh : null}
+      </div>
       {model.depth?.grid ? (
         <QueueGrid
           model={model.depth}
           actions={actions?.depth}
-          search={searchField}
+          search={phone ? undefined : searchField}
           filter={bar /* N33 */}
-          tools={<span className="fw-sh-inline">{rowsSelect}</span>}
+          tools={listTools}
           keys={ownKeys}
           onHelp={() => setHelp(true)}
           selectionExtra={model.dispatch ? (rows) => dispatchSelection(rows.map((row) => ({ id: row.id, number: row.number, status: row.status, transportBy: row.transportBy, carrierCode: row.carrierCode, ...('siteId' in row ? { siteId: row.siteId } : { ddt: row.ddtNumber }) }))) : undefined}
@@ -398,9 +421,9 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
           rowId={(row) => row.id}
           columns={columns}
           count={items ? t(model.list.more ? 'list.countMore' : 'list.count', { count: items.length }) : '—'}
-          search={searchField}
+          search={phone ? undefined : searchField}
           filter={bar /* N33 */}
-          tools={<span className="fw-sh-inline">{rowsSelect}</span>}
+          tools={listTools}
           selection={{
             selected,
             onChange: setSelected,

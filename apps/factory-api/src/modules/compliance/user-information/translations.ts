@@ -3,7 +3,7 @@ import { USER_INFORMATION_CHECK } from '@nexus/factory-domain/compliance/user-in
 import { checkRefusal, sectionsOf, translationRefusal } from '@nexus/factory-domain/compliance/user-information/rules'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
-import { declarationsCommand, officeOf, refused, STYLE_SELECT, todayOf } from '../declarations/common'
+import { declarationsCommand, officeOf, refused, STYLE_SELECT, declarationDay } from '../declarations/common'
 import { readRevision } from '../declarations/facts'
 import { lockStyleDeclarations } from '../declarations/generate'
 import { KIND, LANGUAGES_MAX, languageProblems, LEAFLET_SELECT, writableLeaflet } from './common'
@@ -44,7 +44,7 @@ export async function startTranslations(caller: CommandCaller, documentId: strin
     if (wanted.length > LANGUAGES_MAX) throw new ValidationError('The translations are not valid.', [{ path: 'body/packs', message: `At most ${LANGUAGES_MAX} languages in one go.` }])
     const style = await db.style.findUniqueOrThrow({ where: { id: row.styleId }, select: STYLE_SELECT })
     const revision = await readRevision(db, row.styleId, row.revision)
-    const { plans, reads } = await planTranslations(db, { style, revision, companyId: row.companyId, day: todayOf(), citedCertificateId: row.certificateId }, wanted, sectionsOf(row.sections).sections)
+    const { plans, reads } = await planTranslations(db, { style, revision, companyId: row.companyId, day: await declarationDay(db, row.companyId), citedCertificateId: row.certificateId }, wanted, sectionsOf(row.sections).sections)
     return { row, style, plans, reads }
   })
   const { row, style, plans, reads } = prepared

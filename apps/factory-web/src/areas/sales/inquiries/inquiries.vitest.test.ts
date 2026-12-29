@@ -363,9 +363,9 @@ describe('Sales › Incoming (B-TH-216)', () => {
     expect(bandCount(list, 'OPEN', true)).toEqual({ key: 'band.countUnknown' })
     for (const locale of LOCALES) {
       const all = words(locale)
-      for (const tile of LIST_TILES) expect(all[`band.count.${tile}`], `${locale} band.count.${tile}`).toContain('{count}')
+      for (const tile of LIST_TILES) expect(all[`band.count.${tile}`] ?? all[`band.count.${tile}_other`], `${locale} band.count.${tile}`).toContain('{count}')
     }
-    expect(words('en')['band.count.OPEN']).toBe('{count} open')
+    expect(words('en')['band.count.OPEN_other']).toBe('{count} open')
     expect(words('en')['tile.WAITING_CUSTOMER']).toBe('Need info')
   })
 
@@ -934,7 +934,7 @@ describe('F-CQ-103: the Incoming list — kinds, To answer and Ended, Most urgen
       for (const tile of ['TO_ANSWER', 'ENDED']) {
         expect(all[`tile.${tile}`], `${locale} tile.${tile}`).toBeTruthy()
         expect(all[`tile.hint.${tile}`], `${locale} tile.hint.${tile}`).toBeTruthy()
-        expect(all[`band.count.${tile}`], `${locale} band.count.${tile}`).toContain('{count}')
+        expect(all[`band.count.${tile}`] ?? all[`band.count.${tile}_other`], `${locale} band.count.${tile}`).toContain('{count}')
       }
     }
     expect(bandCount({ counts: { TO_ANSWER: 3 }, complete: true }, 'TO_ANSWER', false)).toEqual({ key: 'band.count.TO_ANSWER', params: { count: 3 } })

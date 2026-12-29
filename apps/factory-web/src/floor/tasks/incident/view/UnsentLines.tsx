@@ -1,8 +1,8 @@
 'use client'
 
-import { CloudOff, ShieldCheck, TriangleAlert } from 'lucide-react'
-import { FloorButton } from '@nexus/ui/floor'
+import { ShieldCheck } from 'lucide-react'
 import { useT } from '../../../../lib/i18n/provider'
+import { WaitCard } from '../../../frame/view/WaitCard'
 import type { UnsentLine } from '../unsent'
 
 export interface UnsentShown {
@@ -28,22 +28,7 @@ export function UnsentLines({ shown, onOpen }: { readonly shown: UnsentShown; re
           {t('unsent.arrived', { number: arrived })}
         </p>
       ) : null}
-      {line ? (
-        <div role="status" className="fw-floor-notice fw-floor-notice-card" data-tone={no ? 'danger' : 'warning'}>
-          <span className="fw-floor-inline-icon" aria-hidden="true">
-            {no ? <TriangleAlert /> : <CloudOff />}
-          </span>
-          <span className="fw-floor-notice-card-text">
-            <strong>{t(`unsent.${line.what}`, { count: line.count })}</strong>
-            <span>{t(`unsent.text.${line.what}`)}</span>
-          </span>
-          {opens ? (
-            <FloorButton size="md" variant="secondary" onClick={() => onOpen(line.id)}>
-              {t('unsent.open')}
-            </FloorButton>
-          ) : null}
-        </div>
-      ) : null}
+      {line ? <WaitCard no={no} title={t(`unsent.${line.what}`, { count: line.count })} text={t(`unsent.text.${line.what}`)} open={t('unsent.open')} onOpen={opens ? () => onOpen(line.id) : undefined} /> : null}
     </>
   )
 }

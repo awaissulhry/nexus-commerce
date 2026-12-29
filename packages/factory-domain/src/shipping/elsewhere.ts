@@ -111,6 +111,8 @@ export interface ElsewhereCell {
 export interface ElsewhereInput {
   /** When the goods left (ISO). */
   readonly shippedAt: string
+  /** The company's clock (IANA): the day of its papers. */
+  readonly zone: string
   readonly externalDdt: { readonly number: string; readonly date: BusinessDate } | null
   /** false: an immediate invoice travelled with the goods instead of a DDT (R-23). */
   readonly ddtRequired: boolean
@@ -122,8 +124,8 @@ const oneLine = (value: string): boolean => !/[\r\n\t\u0000-\u001f\u007f]/.test(
 /** The paper DDT number as recorded: trimmed (the per-customer key compares it so). */
 export const paperDdtNumber = (value: string): string => value.trim()
 
-/** The day a shipment left, as the database compares a paper DDT's date with it (Europe/Rome). */
-export const leftOn = (shippedAt: string): BusinessDate => businessDate(new Date(shippedAt))
+/** The day a shipment left on the clock of its company: a paper DDT is dated on it or before (the database asks the same). */
+export const leftOn = (shippedAt: string, zone: string): BusinessDate => businessDate(new Date(shippedAt), zone)
 
 /** The earliest moment the goods may have left: the latest covering release of its lines (null: one is not covered). */
 export function earliestLeaving(cells: readonly Pick<ElsewhereCell, 'releasedAt'>[]): string | null {
@@ -163,7 +165,7 @@ export function elsewhereProblems(input: ElsewhereInput, now: Date, at = 'body')
   } else {
     const number = paperDdtNumber(ddt.number)
     if (number.length === 0 || number.length > ELSEWHERE_LIMITS.ddtNumber || !oneLine(number)) push('DDT_NUMBER', `${at}/externalDdt/number`, `A paper DDT number is 1 to ${ELSEWHERE_LIMITS.ddtNumber} characters on one line, as printed.`)
-    if (Number.isFinite(left) && ddt.date > leftOn(input.shippedAt)) push('DDT_AFTER_LEFT', `${at}/externalDdt/date`, 'The paper DDT is dated on or before the day the goods left.')
+    if (Number.isFinite(left) && ddt.date > leftOn(input.shippedAt, input.zone)) push('DDT_AFTER_LEFT', `${at}/externalDdt/date`, 'The paper DDT is dated on or before the day the goods left.')
   }
   return problems
 }

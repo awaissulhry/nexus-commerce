@@ -20,6 +20,7 @@ import { serverClock } from '../../../core/time'
 import { checkUnit } from '../mtm/check'
 import { latestOf, profileOf, type ProfileRow } from '../mtm/store'
 import { defaultLineDescription, lineTarget } from './lines'
+import { leavesSizeOut, takeOwnSize } from '../price-waterfall/own-size'
 import { chainForQuote, keepListVersion, listPriceOf } from './list-price'
 import { refreshVersion } from './pricing'
 import { assertDraft, assertQuotable, detailInCommand, onQuote } from './quotes'
@@ -48,7 +49,8 @@ import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
  * notStartedProblem: Style.mtmAllowed, the style's template and its rules ON — GATE-MTM, switched off per template; the database's
  * QuoteLine_mtm_style refuses an unflagged style too), a revision that is not the rider's newest, another customer's profile. The
  * base size: the one typed (a size of the style's range), else the one the measures point to (B-W2b-248's base size rule). The
- * price: as W1's size-grid line (the customer's list price unless one is typed). Cost: the base size's cell of the cost sheet
+ * price: as W1's size-grid line (the customer's list price unless one is typed), with the list's surcharge of the base size as a step of its own
+ * (../price-waterfall/own-size.ts); graded from another size, it follows. Cost: the base size's cell of the cost sheet
  * (./pricing.ts). Outside the certified range is not refused here: the line rule (modules/sales/mtm/line-check) holds the send and
  * the order. Each write is one command on the Quote: audit, quote.lines_changed.
  */
@@ -230,13 +232,15 @@ export async function addUnitInCommand(tools: CommandTools, current: QuoteRow, v
     select: { id: true },
   })
   if (fromList) await keepListVersion(tools, version, chain)
+  // At its list price it takes the list's surcharge of the size it is graded from, as a step of its own; a price typed stays as typed.
+  const sized = fromList && (unit.unitPrice === undefined || unit.unitPrice === null) ? await takeOwnSize(tools, current, version, id, false) : null
   await refreshVersion(tools, current, version, new Set([id]))
   tools.audit({
     action: 'quotes.addLine',
     recordType: 'Quote',
     recordId: current.id,
     companyId: current.companyId,
-    after: { lineId: id, ...unitAudit({ seq, styleId: target.style.id, colourwayId: target.colourway.id, styleRevisionId: target.revisionId, measurementProfileId: unit.profile.id, baseSize: facts.baseSize, description, note, ...price }), revision: unit.profile.revision, listVersionId: fromList ? listed.versionId : null, ...(unit.audit ?? {}) },
+    after: { lineId: id, ...unitAudit({ seq, styleId: target.style.id, colourwayId: target.colourway.id, styleRevisionId: target.revisionId, measurementProfileId: unit.profile.id, baseSize: facts.baseSize, description, note, ...price, ...sized }), revision: unit.profile.revision, listVersionId: fromList ? listed.versionId : null, ...(unit.audit ?? {}) },
   })
   tools.emit({ type: 'quote.lines_changed', subject: current.id, companyId: current.companyId, payload: { quoteId: current.id, versionId: version.id, change: 'added', lineId: id, partyId: current.partyId /* B-SA-004b */ } })
   return id
@@ -287,12 +291,16 @@ export async function editMadeToMeasureLine(caller: CommandCaller, quoteId: stri
     const moved = target.colourway.id !== line.colourwayId ? ((await lineWordsMoved(tx, line, { styleId: line.styleId, colourwayId: target.colourway.id }, version.language))?.words ?? null) : line.description
     const description = body.description === undefined ? moved : (blankToNull(body.description) ?? `${defaultLineDescription(target.style, target.colourway)}, made to measure`)
     const note = body.note === undefined ? line.note : blankToNull(body.note)
+    // Graded from another size, or with a discount off the list: its price follows the list's surcharge of the size, unless the price is typed now (or was).
+    const follows = (facts.baseSize !== line.baseSize || typeof body.discountPct === 'string') && (body.unitPrice === undefined || body.unitPrice === null) && body.listUnitPrice === undefined
+    const leftOut = follows && (await leavesSizeOut(tx, current, version, line.id, tools.now))
     const recost = target.colourway.id !== line.colourwayId || target.revisionId !== line.styleRevisionId || facts.baseSize !== line.baseSize
     await tx.quoteLine.update({
       where: { id: line.id },
       data: { colourwayId: target.colourway.id, styleRevisionId: target.revisionId, measurementProfileId: next.id, baseSize: facts.baseSize, description, note, unitPrice: price.unitPrice, listUnitPrice: price.listUnitPrice, version: { increment: 1 } },
       select: { id: true },
     })
+    const sized = follows ? await takeOwnSize(tools, current, version, line.id, leftOut) : null
     await refreshVersion(tools, current, version, recost ? new Set([line.id]) : new Set())
     tools.audit({
       action: 'quotes.editLine',
@@ -300,7 +308,7 @@ export async function editMadeToMeasureLine(caller: CommandCaller, quoteId: stri
       recordId: current.id,
       companyId: current.companyId,
       before: { lineId: line.id, ...unitAudit({ seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: line.styleRevisionId, measurementProfileId: was.id, baseSize: line.baseSize, description: line.description, note: line.note, ...before }) },
-      after: { lineId: line.id, ...unitAudit({ seq: line.seq, styleId: line.styleId, colourwayId: target.colourway.id, styleRevisionId: target.revisionId, measurementProfileId: next.id, baseSize: facts.baseSize, description, note, ...price }), revision: next.revision },
+      after: { lineId: line.id, ...unitAudit({ seq: line.seq, styleId: line.styleId, colourwayId: target.colourway.id, styleRevisionId: target.revisionId, measurementProfileId: next.id, baseSize: facts.baseSize, description, note, ...price, ...sized }), revision: next.revision },
     })
     tools.emit({ type: 'quote.lines_changed', subject: current.id, companyId: current.companyId, payload: { quoteId: current.id, versionId: version.id, change: 'changed', lineId: line.id, partyId: current.partyId /* B-SA-004b */ } })
     return detailInCommand(tools, current.id)

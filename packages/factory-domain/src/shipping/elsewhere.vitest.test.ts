@@ -24,7 +24,7 @@ const NOW = new Date('2026-11-19T10:00:00.000Z')
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000).toISOString()
 const daysAgo = (days: number) => hoursAgo(days * 24)
 const cell = (over: Partial<ElsewhereCell> = {}): ElsewhereCell => ({ workOrderSizeId: 'c1', label: 'WO-DEMO-0042 BLK 52', quantity: 3, shippable: 5, releasedAt: daysAgo(5), serialTracked: false, serials: 0, ...over })
-const input = (over: Partial<ElsewhereInput> = {}): ElsewhereInput => ({ shippedAt: daysAgo(2), externalDdt: { number: '123/2026', date: '2026-11-17' }, ddtRequired: true, cells: [cell()], ...over })
+const input = (over: Partial<ElsewhereInput> = {}): ElsewhereInput => ({ shippedAt: daysAgo(2), zone: 'Europe/Rome', externalDdt: { number: '123/2026', date: '2026-11-17' }, ddtRequired: true, cells: [cell()], ...over })
 const codes = (value: ElsewhereInput) => elsewhereProblems(value, NOW).map((problem) => problem.code)
 
 describe('the release that covers a cell’s garments', () => {
@@ -90,7 +90,9 @@ describe('the paper DDT (R-23, R-10)', () => {
     expect(paperDdtNumber('  123/2026 ')).toBe('123/2026')
     expect(codes(input({ externalDdt: { number: '123', date: '2026-11-18' } }))).toEqual(['DDT_AFTER_LEFT'])
     // 23:30 UTC on 10 November is already 11 November in Rome: a DDT of the 11th is on the day it left.
-    expect(leftOn('2026-11-10T23:30:00.000Z')).toBe('2026-11-11')
+    expect(leftOn('2026-11-10T23:30:00.000Z', 'Europe/Rome')).toBe('2026-11-11')
+    // One evening, two companies: the paper of the one in Lahore is of the next day already.
+    expect([leftOn('2026-11-10T20:30:00.000Z', 'Europe/Rome'), leftOn('2026-11-10T20:30:00.000Z', 'Asia/Karachi')]).toEqual(['2026-11-10', '2026-11-11'])
     expect(codes(input({ shippedAt: '2026-11-10T23:30:00.000Z', externalDdt: { number: '123', date: '2026-11-11' }, cells: [cell({ releasedAt: '2026-11-09T08:00:00.000Z' })] }))).toEqual([])
   })
 

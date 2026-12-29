@@ -13,8 +13,11 @@ import {
   feeProblems,
   lowersAFloor,
   orderPriceSourceOf, // B-OM-006
+  ownSizeOf,
+  typedNetOf,
   stepsProblem,
   suggestedPriceOf,
+  withOwnSize,
   type BuiltWaterfall,
   type WaterfallStep,
 } from './rules'
@@ -58,6 +61,63 @@ describe('the waterfall (SAL-174, SAL-175)', () => {
     expect(stepsProblem(result.steps, '460', '435')).toBeNull()
   })
 
+  it('one piece made to measure takes the surcharge of the size it is graded from as a change of its price: it costs what that size costs', () => {
+    const line = { start: { kind: 'LIST' as const, unitPrice: '549', source: { type: 'PriceListEntry', id: ENTRY } }, discount: { pct: '10' }, currency: 'EUR' as const }
+    const charge = { surchargeId: SURCHARGE, size: '60', added: '30' }
+    const piece = built(buildWaterfall({ ...line, ownSize: charge }))
+    expect(piece.steps.map((step) => [step.kind, step.delta ?? null, step.unitPrice ?? null])).toEqual([
+      ['LIST', null, '549'],
+      ['DISCOUNT', '-54.9', '494.1'],
+      ['SIZE_SURCHARGE', '30', '524.1'],
+      ['NET', null, '524.1'],
+    ])
+    expect(piece.steps[2]).toMatchObject({ sizes: { '60': '30' }, source: { type: 'SizeSurcharge', id: SURCHARGE } })
+    expect(piece.unitPrice).toBe(built(buildWaterfall({ ...line, sizeCharges: [charge] })).sizePrices['60'])
+    expect(stepsProblem(piece.steps, '524.1', '549')).toBeNull()
+    expect(explainWaterfall(piece.steps, 'EUR').rows[2]!.text).toBe('Size surcharge (Size 60) + 30.00 = 524.10')
+    expect(ownSizeOf(piece.steps)).toEqual(charge)
+    expect(ownSizeOf(built(buildWaterfall({ ...line, sizeCharges: [charge] })).steps)).toBeNull()
+    // A net typed is the last word.
+    expect(built(buildWaterfall({ ...line, ownSize: charge, net: { unitPrice: '500', reasonCode: 'VOLUME' } })).unitPrice).toBe('500')
+  })
+
+  it('graded from another size the step goes with it: every other change stays the figure it is, a net typed stays the net', () => {
+    const start = { kind: 'LIST' as const, unitPrice: '549', source: { type: 'PriceListEntry', id: ENTRY } }
+    const [of60, of64] = [{ surchargeId: SURCHARGE, size: '60', added: '30' }, { surchargeId: BREAK, size: '64', added: '45' }]
+    const plain = built(buildWaterfall({ start, options: [{ optionId: OPTION, label: 'Thermal liner', amount: '20', pct: null }], ownSize: of60, currency: 'EUR' }))
+    const moved = withOwnSize(plain.steps, of64)
+    expect([moved.unitPrice, ownSizeOf(moved.steps), stepsProblem(moved.steps, '614', '549')]).toEqual(['614', of64, null])
+    const off = withOwnSize(moved.steps, null)
+    expect([off.unitPrice, ownSizeOf(off.steps), stepsProblem(off.steps, '569', '549')]).toEqual(['569', null, null])
+    expect(withOwnSize(off.steps, of60).steps).toEqual(plain.steps)
+    const typed = built(buildWaterfall({ start, ownSize: of60, net: { unitPrice: '560', reasonCode: 'VOLUME', note: 'Made-up words.' }, currency: 'EUR' }))
+    const typedMoved = withOwnSize(typed.steps, of64)
+    expect(typedMoved.steps.map((step) => [step.kind, step.delta ?? null, step.unitPrice ?? null])).toEqual([
+      ['LIST', null, '549'],
+      ['SIZE_SURCHARGE', '45', '594'],
+      ['MANUAL', '-34', '560'],
+      ['NET', null, '560'],
+    ])
+    expect(typedMoved.steps[2]).toMatchObject({ reasonCode: 'VOLUME', note: 'Made-up words.' })
+    expect(stepsProblem(typedMoved.steps, '560', '549')).toBeNull()
+  })
+
+  it('a net typed for one piece that is just what the steps make says so itself, and stays through every size', () => {
+    const start = { kind: 'LIST' as const, unitPrice: '549', source: { type: 'PriceListEntry', id: ENTRY } }
+    const of60 = { surchargeId: OPTION, size: '60', added: '30' }
+    const net = { unitPrice: '494.1', reasonCode: 'VOLUME', note: 'Made-up words.', stays: true }
+    const typed = built(buildWaterfall({ start, discount: { pct: '10', reasonCode: 'VOLUME' }, net, currency: 'EUR' }))
+    expect(typed.steps.map((step) => step.kind)).toEqual(['LIST', 'DISCOUNT', 'NET'])
+    expect([typedNetOf(typed.steps), typed.adjustmentReason, orderPriceSourceOf(typed.steps), stepsProblem(typed.steps, '494.1', '549')]).toEqual([{ reasonCode: 'VOLUME', note: 'Made-up words.' }, 'VOLUME', 'MANUAL', null])
+    const larger = withOwnSize(typed.steps, of60)
+    expect(larger.steps.map((step) => [step.kind, step.delta ?? null, step.unitPrice ?? null])).toEqual([['LIST', null, '549'], ['DISCOUNT', '-54.9', '494.1'], ['SIZE_SURCHARGE', '30', '524.1'], ['MANUAL', '-30', '494.1'], ['NET', null, '494.1']])
+    expect([typedNetOf(larger.steps), stepsProblem(larger.steps, '494.1', '549')]).toEqual([null, null])
+    expect(withOwnSize(larger.steps, null).steps).toEqual(typed.steps)
+    // Nobody typed a net: the discount has a reason, the price follows the size.
+    const free = built(buildWaterfall({ start, discount: { pct: '10', reasonCode: 'VOLUME' }, currency: 'EUR' }))
+    expect([typedNetOf(free.steps), withOwnSize(free.steps, of60).unitPrice]).toEqual([null, '524.1'])
+  })
+
   it('leaves out a change of 0 and a manual net equal to the running price', () => {
     const result = built(buildWaterfall({ start: { kind: 'LIST', unitPrice: '400', source: { type: 'PriceListEntry', id: ENTRY } }, options: [{ optionId: OPTION, label: 'Default armour', amount: null, pct: null }], net: { unitPrice: '400', reasonCode: 'OTHER' }, currency: 'EUR' }))
     expect(result.steps.map((step) => step.kind)).toEqual(['LIST', 'NET'])
@@ -96,6 +156,11 @@ describe('the waterfall (SAL-174, SAL-175)', () => {
     expect(stepsProblem([steps[0], { kind: 'NET', unitPrice: '430', extra: 1 } as never], '430', null)).toMatch(/does not know/)
     expect(stepsProblem([{ kind: 'BREAK', delta: '-1', unitPrice: '1', source: { type: 'PriceBreak', id: BREAK } }, steps[2]], '420', null)).toMatch(/^the waterfall starts with LIST/)
     expect(stepsProblem('nope', '1', null)).toBe('the waterfall is a list of steps')
+    // A size surcharge as a change of the price (one piece) names its one size with the same figure.
+    const own = (step: Partial<WaterfallStep>): WaterfallStep[] => [{ kind: 'LIST', unitPrice: '549', source: { type: 'PriceListEntry', id: ENTRY } }, { kind: 'SIZE_SURCHARGE', delta: '30', unitPrice: '579', source: { type: 'SizeSurcharge', id: SURCHARGE }, ...step }, { kind: 'NET', unitPrice: '579' }]
+    expect(stepsProblem(own({ sizes: { '60': '30' } }), '579', '549')).toBeNull()
+    const wrong: readonly (WaterfallStep['sizes'] | undefined)[] = [undefined, {}, { '60': '29' }, { '60': '30', '62': '30' }]
+    for (const sizes of wrong) expect(stepsProblem(own({ ...(sizes ? { sizes } : {}) }), '579', '549')).toMatch(/names its one size, with the same figure/)
   })
 
   it('says why this price, in words', () => {
@@ -243,6 +308,13 @@ describe('a line priced without VAT, put on the VAT-included basis of a consumer
     expect(line).toMatchObject({ unitPrice: '545.34', listUnitPrice: '549', sizes: [{ size: '50', unitPrice: null }, { size: '58', unitPrice: '573.4' }] })
     expect(line.steps!.map((step) => step.kind)).toEqual(result.steps.map((step) => step.kind))
     expect(stepsProblem(line.steps, '545.34', '549')).toBeNull()
+  })
+
+  it('the surcharge of a piece made to measure takes its VAT, as the change and by its size', () => {
+    const net = built(buildWaterfall({ start: { kind: 'LIST', unitPrice: '549', source: { type: 'PriceListEntry', id: ENTRY } }, ownSize: { surchargeId: SURCHARGE, size: '60', added: '30' }, currency: 'EUR' }))
+    const gross = linePricesOnBasis({ unitPrice: net.unitPrice, listUnitPrice: '549', sizes: [], steps: net.steps }, (price) => listPriceOnBasis(price, 'GROSS', '22'))
+    expect(gross.unitPrice).toBe('706.38')
+    expect(gross.steps![1]).toMatchObject({ kind: 'SIZE_SURCHARGE', delta: '36.6', unitPrice: '706.38', sizes: { '60': '36.6' } })
   })
 
   it('a size surcharge takes its VAT; a line without steps or list price keeps none', () => {

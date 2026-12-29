@@ -6,26 +6,7 @@ import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSettings,
 import type { OfficeContext } from '../../../core/context'
 import { problemsError, refuse } from '../../people/employees/access'
 import { readClaimRow } from './reads'
-import {
-  assertManage,
-  CLAIM_SELECT,
-  claimsClock,
-  claimViews,
-  dateOf,
-  dayOf,
-  evidenceFiles,
-  factOf,
-  guarded,
-  mayApprove,
-  officeOf,
-  stateOf,
-  todayOf,
-  useViews,
-  USE_SELECT,
-  wordingOfRow,
-  type ClaimRow,
-  type Reader,
-} from './store'
+import { assertManage, CLAIM_SELECT, claimsClock, claimViews, dateOf, dayOf, evidenceFiles, factOf, guarded, mayApprove, officeOf, stateOf, useViews, USE_SELECT, wordingOfRow, type ClaimRow, type Reader, claimDay } from './store'
 
 /**
  * The claims register's writes (B-W2b-264; PRD-380; Dir. (EU) 2024/825; design compliance.sourcing pop:sc-new, pop:sc-claim),
@@ -128,7 +109,7 @@ async function assertNamed(tx: CommandTx, companyId: string, input: ClaimInput, 
 
 async function viewIn(db: Reader, context: OfficeContext, id: string) {
   const row = (await db.sustainabilityClaim.findUniqueOrThrow({ where: { id }, select: CLAIM_SELECT })) as ClaimRow
-  return (await claimViews(db, context, [row], todayOf(claimsClock().now())))[0]!
+  return (await claimViews(db, context, [row]))[0]!
 }
 
 const changed = (tools: CommandTools, row: Pick<ClaimRow, 'id' | 'companyId' | 'code'>, status: ClaimRow['status'], change: 'DRAFTED' | 'EDITED' | 'APPROVED' | 'WITHDRAWN' | 'REPLACED') =>
@@ -231,10 +212,9 @@ export interface StepUp {
 /** POST /compliance/claims/:id/approve: a fresh code, asked after every other check (a refused approval never asks). */
 export async function approveClaim(caller: CommandCaller, claimId: string, body: { readonly version: number }, options: StepUp) {
   const context = officeOf(caller)
-  const today = todayOf(claimsClock().now())
   const before = await caller.withClient((client) => readClaimRow(client, context, claimId))
   if (!mayApprove(context, before.companyId)) throw new ForbiddenError('A claim is approved by a role that approves claims.')
-  refuseWith(await caller.withClient((client) => approvalRefusal(client, before, today)))
+  refuseWith(await caller.withClient(async (client) => approvalRefusal(client, before, await claimDay(client, before.companyId))))
   options.stepUp()
   const { result } = await guarded(() =>
     runCommand(
@@ -243,7 +223,7 @@ export async function approveClaim(caller: CommandCaller, claimId: string, body:
       async (tools) => {
         const { tx, now } = tools
         const current = (await tx.sustainabilityClaim.findUniqueOrThrow({ where: { id: before.id }, select: CLAIM_SELECT })) as ClaimRow
-        refuseWith(await approvalRefusal(tx, current, todayOf(now)))
+        refuseWith(await approvalRefusal(tx, current, await claimDay(tx, current.companyId, now)))
         await tx.sustainabilityClaim.update({ where: { id: current.id }, data: { status: 'APPROVED', approvedAt: now, approvedById: context.actorId, updatedAt: now }, select: { id: true } })
         let replaced: { id: string; code: string; usesMoved: number } | null = null
         if (current.supersedesId) {
@@ -330,7 +310,7 @@ export async function addUse(caller: CommandCaller, claimId: string, body: UseBo
         const { tx, now } = tools
         const current = (await tx.sustainabilityClaim.findUniqueOrThrow({ where: { id: claim.id }, select: CLAIM_SELECT })) as ClaimRow
         const files = await evidenceFiles(tx, current.evidenceFileIds)
-        refuseWith(useRefusal(stateOf(current, files, todayOf(now)).state))
+        refuseWith(useRefusal(stateOf(current, files, await claimDay(tx, current.companyId, now)).state))
         const record =
           recordType === 'Style'
             ? await tx.style.findUnique({ where: { id: body.recordId }, select: { companyId: true } })

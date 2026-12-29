@@ -101,7 +101,7 @@ describe('N33 — the compliance lists', () => {
     expect(limited.seen.certificateCoverage!.filter((where) => where.includes('brandPartyId') && where.includes(brand))).toHaveLength(1)
     expect(limited.answer).toMatchObject({ coverage: [], coverageCount: 3 })
     // Its parts and its renewal.
-    for (const read of [(db: never, _actor: never, context: never) => certificateDepth(db, context, id, '2026-01-02'), (db: never, actor: never) => renewalsView(db, actor, id, id, '2026-01-02')]) {
+    for (const read of [(db: never, _actor: never, context: never) => certificateDepth(db, context, id, new Date('2026-01-02T12:00:00.000Z')), (db: never, actor: never) => renewalsView(db, actor, id, id, new Date('2026-01-02T12:00:00.000Z'))]) {
       const { seen } = await asked([brand], read)
       expect(seen.certificateCoverage!.length).toBeGreaterThan(0)
       for (const where of seen.certificateCoverage!) expect(where).toContain('brandPartyId')

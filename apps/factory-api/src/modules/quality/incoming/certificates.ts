@@ -1,8 +1,8 @@
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CertificateFact } from '@nexus/factory-domain/quality/incoming/units'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
 import { asTenantSystem } from '../../production/bundles/codes'
 import type { Inspector } from '../final/access'
 import type { Reader } from './store'
@@ -41,10 +41,10 @@ export async function certificateExtras(
   context: Inspector,
   input: { readonly companyId: string; readonly itemId: string | null; readonly named: readonly string[]; readonly supplierId?: string | null | undefined },
 ): Promise<CertificateExtras> {
-  const today = businessDate(serverClock.now())
-  const day = new Date(`${today}T00:00:00.000Z`)
   const reader = context.audience === 'floor' ? asTenantSystem(caller, context) : caller
   return reader.withClient(async (db) => {
+    const today = await companyDay(db, input.companyId, serverClock.now())
+    const day = new Date(`${today}T00:00:00.000Z`)
     const choices = (
       await db.certificate.findMany({
         where: { status: 'VALID', validFrom: { lte: day }, validTo: { gte: day }, standard: { contains: '1621' }, OR: [{ companyId: null }, { companyId: input.companyId }] },

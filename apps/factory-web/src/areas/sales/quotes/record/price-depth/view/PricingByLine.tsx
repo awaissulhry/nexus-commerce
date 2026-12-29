@@ -12,7 +12,7 @@ import type { ListKey } from '../../../../../../list-frame/model'
 import type { QuoteDetail, QuoteLine } from '../../../api'
 import { money, percent, unitPrice, type Grains } from '../../../model'
 import type { PriceReason, PricingLine, QuoteListPrices, QuotePricing } from '../api'
-import { breakOf, lineFlag, lineHeld, manualOf, optionsOf, pricingRows, reasonLabel, startOf, type Tone, type Words } from '../model'
+import { breakOf, lineFlag, lineHeld, manualOf, optionsOf, pricingRows, reasonLabel, startOf, typedNetOf, type Tone, type Words } from '../model'
 import { PriceDepthMessages, usePriceWords } from '../words'
 import { ManualChange, type ManualModel } from './ManualChange'
 import { signedPrice } from './signed'
@@ -124,11 +124,12 @@ function Pricing({ model, actions }: { model: PricingByLineModel; actions?: Pric
           </span>
         )
       }
-      if (start?.kind === 'MANUAL') {
+      const typed = start?.kind === 'MANUAL' ? start : typedNetOf(data.pricing.steps)
+      if (typed) {
         return (
           <span className="fw-qpd-cell end">
             <span>{t('col.typedStart')}</span>
-            {start.reasonCode ? <span className="fw-qpd-sub">{reasonLabel(reasons, start.reasonCode, lang)}</span> : null}
+            {typed.reasonCode ? <span className="fw-qpd-sub">{reasonLabel(reasons, typed.reasonCode, lang)}</span> : null}
           </span>
         )
       }

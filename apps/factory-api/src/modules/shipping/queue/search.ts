@@ -9,11 +9,13 @@ import { cartonCodeOf, looksLikeSscc, matchRank, searchTerm, type SearchMatch } 
 import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { onItsClock, sitesToday } from '../../../core/today'
 import { officeContextOf } from '../access'
 import { factsOf, holdsInForceBy } from '../holds/store'
 // B-OP-041 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipments } from '../shipments/orders-of'
 import { shipmentBarWhere } from '../shipments/filters' // N33
+import { serverClock } from '../../../core/time'
 
 /**
  * Shipment search and its history (B-W2b-386; LOG-120; rules factory-domain shipping/queue/search). Office, shipping.view:
@@ -65,9 +67,12 @@ export async function searchShipments(caller: CommandCaller, query: SearchQuery)
   const context = officeContextOf(caller)
   const term = query.q === undefined || query.q.trim() === '' ? null : searchTerm(query.q)
   if (query.q !== undefined && query.q.trim() !== '' && term === null) throw new ValidationError('Type at least 2 characters to search.', [{ path: 'query/q', message: 'At least 2 characters.' }])
-  const shipped: Prisma.DateTimeNullableFilter | null =
+  // The days they left, each on the clock of its plant.
+  const shipped: Prisma.ShipmentWhereInput | null =
     query.shippedFrom || query.shippedTo
-      ? { ...(query.shippedFrom ? { gte: businessDayRange(query.shippedFrom).start } : {}), ...(query.shippedTo ? { lt: businessDayRange(query.shippedTo).end } : {}) }
+      ? onItsClock<Prisma.ShipmentWhereInput>(await caller.withClient((client) => sitesToday(client, serverClock.now())), (_day, zone) => ({
+          shippedAt: { ...(query.shippedFrom ? { gte: businessDayRange(query.shippedFrom, zone).start } : {}), ...(query.shippedTo ? { lt: businessDayRange(query.shippedTo, zone).end } : {}) },
+        }))
       : null
   const where: Prisma.ShipmentWhereInput = {
     AND: [
@@ -77,7 +82,7 @@ export async function searchShipments(caller: CommandCaller, query: SearchQuery)
       query.siteId ? { siteId: query.siteId } : {},
       query.companyId ? { companyId: query.companyId } : {},
       query.status ? { status: query.status } : {},
-      shipped ? { shippedAt: shipped } : {},
+      shipped ?? {},
       query.cursor && isUuid(query.cursor) ? { id: { lt: query.cursor } } : {},
     ],
   }

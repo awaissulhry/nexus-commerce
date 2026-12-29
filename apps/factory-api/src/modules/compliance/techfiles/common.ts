@@ -6,6 +6,7 @@ import { TECHFILES_MANAGE, TECHFILES_VIEW } from '@nexus/factory-domain/complian
 import { COMMAND_SETTINGS, type CommandCaller, type CommandSettings } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { ownDay } from '../../../core/today'
 import { authorityPackRecord, reachesFileRecord } from '../../../platform/files/record-scope' // FR-1o
 import { namesFor, officeOf as rulesOfficeOf, rulesGuarded, type Reader } from '../register-of-rules/common'
 
@@ -29,12 +30,13 @@ export function useTechfilesClock(next: Clock | undefined): void {
 export const techfilesClock = (): Clock => clock
 export const settings = (): CommandSettings => ({ ...COMMAND_SETTINGS, clock })
 /** Today in Rome (the database's factory_techfiles_today). */
-export const todayOf = (now: Date = clock.now()): BusinessDate => businessDate(now)
+/** Today for a technical file, its packs and its tests: at their company. */
+export const fileDay = (db: Pick<Reader, 'company'>, companyId: string | null | undefined, now: Date = clock.now()): Promise<BusinessDate> => ownDay(db, companyId, now)
 
 /** A DATE column's day (Prisma reads it as UTC midnight). */
 export const dayOf = (value: Date | null): BusinessDate | null => (value === null ? null : value.toISOString().slice(0, 10))
 /** An instant's day in Rome (signed, reviewed, decided, made available), not its UTC day (B-W2b-F35). */
-export const instantDayOf = (value: Date | null): BusinessDate | null => (value === null ? null : businessDate(value))
+export const instantDayOf = (value: Date | null, zone: string): BusinessDate | null => (value === null ? null : businessDate(value, zone))
 export const dateOfDay = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
 
 /** A database refusal of a technical-file write answered as a 409 in words (never a 500). */

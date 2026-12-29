@@ -96,6 +96,8 @@ export const priceLineContract = defineContract({
     marginPct: money.margin(pct().nullish()),
     /** The options chosen on the line as steps (default true). */
     options: z.boolean().optional(),
+    /** LIST: the list's size surcharges (on a piece made to measure: of the size it is graded from); default true. */
+    sizeSurcharge: z.boolean().optional(),
     discount: input({ pct: money.price(pct()), reasonCode: reasonCode().nullish(), note: note().nullish() }).nullish(),
     /** SAL-175: the net typed, with its reason code (PRICE_ADJUSTMENT) and words. */
     net: input({ unitPrice: money.price(unitPrice()), reasonCode: reasonCode(), note: note().nullish() }).nullish(),

@@ -19,7 +19,7 @@ import {
 } from './model'
 import type { GenealogyActions } from './view/GenealogyDialog'
 import type { QuarantineActions } from './view/QuarantineDialogs'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { plantDayOf } from '../../../../lib/i18n/clock'
 
 type Reasons = readonly { code: string; labelIt: string; labelEn: string; needsDetail: boolean }[]
 
@@ -159,7 +159,7 @@ export function useHoldsDepth(deps: {
         draft: gDraft,
         reasons: gReasons,
         people: gPeople,
-        today: new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()),
+        today: plantDayOf(),
         find: gFind,
         busy: gBusy,
         problem: gProblem,

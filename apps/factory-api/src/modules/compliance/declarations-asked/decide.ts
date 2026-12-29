@@ -5,9 +5,10 @@ import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type
 import { can } from '@nexus/factory-domain/core/permissions'
 import { SUPPLIER_DOCUMENTS_REVIEW } from '@nexus/factory-domain/purchasing/portal-profile/permissions'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, isBusinessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { isBusinessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { companyDay } from '../../../core/zones'
 import { markRemindedInCommand, taskById, closeTasksInCommand } from '../../../platform/portal/tasks/store'
 import { acceptDocument } from '../../purchasing/portal-profile/review'
 import { reevaluateInCommand } from '../material-profiles/reevaluate'
@@ -218,7 +219,7 @@ export async function answerRequest(caller: Caller, requestId: string, body: Ans
           else if (file.status !== 'AVAILABLE') issues.push({ path: 'body/fileId', message: 'The file has not arrived (confirm its upload first).' })
           else fileId = file.id
         }
-        const answeredDay = businessDate(answeredAt)
+        const answeredDay = await companyDay(tools.tx, row.companyId, answeredAt)
         const facts = await answerFacts(tools, row, body, answeredDay, issues)
         if (issues.length > 0) throw new ValidationError('The answer is not valid.', issues)
         await answerInCommand(tools, row, { uploadId, fileId, answeredAt, validTo: facts.validTo, listVersionId: facts.listVersionId }, 'OFFICE')
@@ -288,7 +289,7 @@ export async function acceptRequest(app: FastifyInstance, caller: Caller, reques
         const row = await readRequest(tools.tx, actor, requestId)
         if (row.status !== 'ANSWERED') throw new InvalidStateError(`${row.number} is ${row.status.toLowerCase()}: only an answered request is accepted.`)
         const issues: Issue[] = []
-        const facts = await answerFacts(tools, row, { validTo: body.validTo, answeredListVersionId: body.answeredListVersionId === undefined ? (row.answeredListVersionId ?? row.svhcListVersionId) : body.answeredListVersionId }, businessDate(row.answeredAt!), issues)
+        const facts = await answerFacts(tools, row, { validTo: body.validTo, answeredListVersionId: body.answeredListVersionId === undefined ? (row.answeredListVersionId ?? row.svhcListVersionId) : body.answeredListVersionId }, await companyDay(tools.tx, row.companyId, row.answeredAt!), issues)
         if (issues.length > 0) throw new ValidationError('The acceptance is not valid.', issues)
         const name = await personName(tools.tx, context.actorId)
         await tools.tx.supplierDeclarationRequest.update({

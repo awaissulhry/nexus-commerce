@@ -9,7 +9,8 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { sendWithoutName, uploadPhoto, type PhotoWay, type ReportAnswer } from './api'
 import { EMPTY_DRAFT, type IncidentDraft, type ReportBody } from './model'
-import { AGAIN_MS, ARRIVED_MS, HANGS_MS, keepsVersion, KEEPS_VERSION_MS, leftBehind, lostByLoading, QUIET_MS, unsentLine, UnsentReports, type UnsentDeps } from './unsent'
+import { AGAIN_MS, HANGS_MS, KEEPS_VERSION_MS } from '../shared/goes-later'
+import { ARRIVED_MS, keepsVersion, leftBehind, lostByLoading, QUIET_MS, unsentLine, UnsentReports, type UnsentDeps } from './unsent'
 import { UnsentLines, type UnsentShown } from './view/UnsentLines'
 
 /** A report that somebody sent is never gone with its page, and never told to the office in the time of somebody else. Made-up data. */

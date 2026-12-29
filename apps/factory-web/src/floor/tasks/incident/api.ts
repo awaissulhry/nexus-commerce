@@ -2,8 +2,9 @@ import { z } from 'zod'
 import { INCIDENT_KINDS } from '@nexus/factory-domain/safety/incidents/rules'
 import type { ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
-import { putToStore, sha256Hex, StoreError } from '../../../record-panels/store'
+import { sha256Hex, StoreError } from '../../../record-panels/store'
 import { contentTypeOf } from '../machine/api'
+import { ANSWER_MS, putPhoto, whileHere } from '../shared/goes-later'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../shared/task-api'
 import type { ReportBody } from './model'
 
@@ -45,17 +46,6 @@ const reportAnswer = z.object({
   replayed: z.boolean(),
 })
 export type ReportAnswer = z.infer<typeof reportAnswer>
-
-/** A request that hangs is given up after this, and goes again under the same key. */
-const ANSWER_MS = 20_000
-/** The bytes of a photo on weak Wi-Fi. */
-const PHOTO_MS = 120_000
-
-/** The client while the person of the press is still signed in: asked right before each request that changes something, behind the small read that goes first. */
-const whileHere = (api: ApiClient, still: () => boolean): ApiClient => ({
-  ...api,
-  request: (...call: Parameters<ApiClient['request']>) => (still() ? api.request(...call) : Promise.reject(new Error('Its person is not signed in any more.'))),
-}) as ApiClient
 
 /**
  * The report without a name, online only. `key`: kept while no answer came (unsent.ts; a resend with the same key and the
@@ -106,7 +96,7 @@ export async function uploadPhoto(client: ApiClient, incidentId: string, file: B
   if (!still()) return later
   if (!way.stored) {
     try {
-      await putToStore(upload, file, (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(PHOTO_MS) }))
+      await putPhoto(upload, file)
       way.stored = true
     } catch (error) {
       // The store said no: the address was too old. The next try asks for a new one, under the same key.

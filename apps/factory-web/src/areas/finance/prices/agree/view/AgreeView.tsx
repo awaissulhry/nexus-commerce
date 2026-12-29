@@ -31,6 +31,8 @@ export interface AgreeModel {
   readonly mayChange: boolean
   readonly picked: ReadonlySet<string>
   readonly busy: ReadonlySet<string>
+  /** Many lines on their way, one after the other: which of how many. */
+  readonly far?: { readonly at: number; readonly all: number } | null
 }
 export interface AgreeActions {
   onShow?: (show: Show) => void
@@ -137,7 +139,14 @@ function Page({ model, actions, top }: { readonly model: AgreeModel; readonly ac
           </p>
         )}
         {!model.mayChange && rows.length > 0 && <p className="fw-fin-hint fw-pra-pad">{t('readOnly')}</p>}
-        {picked.length > 0 && (
+        {model.far ? (
+          <div className="fw-pra-bar" role="status">
+            <b>{t('take.going', { at: model.far.at, all: model.far.all })}</b>
+            <span className="fw-pra-go">
+              <Spinner size={16} />
+            </span>
+          </div>
+        ) : picked.length > 0 ? (
           <div className="fw-pra-bar">
             <b>{t('take.picked', { count: picked.length })}</b>
             <span className="fw-pra-go">
@@ -149,7 +158,7 @@ function Page({ model, actions, top }: { readonly model: AgreeModel; readonly ac
               </Button>
             </span>
           </div>
-        )}
+        ) : null}
       </Card>
     </div>
   )

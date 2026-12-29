@@ -7,7 +7,7 @@
  *   went      it reached the office while the question stood there: the question goes, and they stay signed in. A report without a name and the sign-out of its
  *             person in the same second would say who it was
  */
-/** `returnPhoto`: a photo of a return that is recorded already (tasks/returns-in). */
+/** `returnPhoto`: a photo of a return that is recorded already (tasks/returns-in/waiting-photos.ts). */
 export type LostByLeaving = 'report' | 'photo' | 'returnPhoto'
 
 export interface LeaveSnapshot {

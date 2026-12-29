@@ -1451,7 +1451,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
           <span className={`fw-sheet-dot ${state}`} aria-hidden />
           {door(invoicedDoor(prefix, data, can), s(cell.word))}
         </span>
-        {cell.amount !== null && <span className="fw-sheet-sub">{s('invoiced.amount', { amount: money(cell.amount, data.currency, locale) })}</span>}
+        {cell.amount !== null && <span className="fw-sheet-sub fw-sum-line">{s('invoiced.amount', { amount: money(cell.amount, data.currency, locale) })}</span>}
       </span>
     )
   }
@@ -1604,7 +1604,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     if (!open) return <span>{amount}</span>
     const label = t('priceCheck.door', { number: data.number })
     return (
-      <button type="button" className="fw-cpw-door" data-door="" title={label} aria-label={`${label}: ${amount}`} onClick={() => open(data.id)}>
+      <button type="button" className="fw-cpw-door fw-sum-line" data-door="" title={label} aria-label={`${label}: ${amount}`} onClick={() => open(data.id)}>
         {amount}
       </button>
     )

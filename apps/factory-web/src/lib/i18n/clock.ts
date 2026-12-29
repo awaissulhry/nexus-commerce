@@ -39,6 +39,17 @@ export function setPageTimeZone(zone: string | null | undefined): void {
 
 export const pageTimeZone = (): string => shown ?? DEFAULT_TIME_ZONE
 
+let plant: string | null = null
+
+/** The clock of the plant that is chosen at the top of the office (or the only one there is), set by the frame beside the page's. */
+export function setPlantTimeZone(zone: string | null | undefined): void {
+  if (typeof window === 'undefined') return
+  plant = knownTimeZone(zone) ? zone : null
+}
+
+/** The clock of the chosen plant; with none chosen, the page's: people work, and goods are held and leave, on the day of their plant. */
+export const plantTimeZone = (): string => plant ?? pageTimeZone()
+
 const dayIn = (zone: string, at: Date | string | number): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at instanceof Date ? at : new Date(at))
 
@@ -49,6 +60,9 @@ export const serverYear = (at: Date | string | number = new Date()): number => N
 
 /** The year it is at the company of the page: the agreed prices of this year. */
 export const pageYear = (at: Date | string | number = new Date()): number => Number(pageDayOf(at).slice(0, 4))
+
+/** The day it is at the chosen plant: what a window about its people or its goods offers. */
+export const plantDayOf = (at: Date | string | number = new Date()): string => dayIn(plantTimeZone(), at)
 
 /** The day of a moment on the page's clock (`2026-12-23`): for words such as "today" and "yesterday" beside a time that is shown. */
 export const pageDayOf = (at: Date | string | number): string => dayIn(pageTimeZone(), at)

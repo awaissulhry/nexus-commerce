@@ -25,7 +25,7 @@ function wordsOf(value: unknown): PublicNotice {
   return out
 }
 
-export async function readPublicNotices(client: FactoryClient, match: CodeMatch): Promise<PublicSafetyNotice[]> {
+export async function readPublicNotices(client: FactoryClient, match: CodeMatch, /** The clock of the company whose page it is. */ zone?: string): Promise<PublicSafetyNotice[]> {
   const batch = match.kind === 'BATCH' ? await client.workOrder.findUnique({ where: { id: match.id }, select: { id: true, styleId: true, batchNumber: true } }) : null
   const styleId = match.kind === 'BATCH' ? batch?.styleId : match.id
   if (!styleId) return []
@@ -64,5 +64,5 @@ export async function readPublicNotices(client: FactoryClient, match: CodeMatch)
       words,
     })
   }
-  return noticesForPage(published, { kind: match.kind, workOrderId: batch?.id ?? null, batchNumber: batch?.batchNumber ?? null })
+  return noticesForPage(published, { kind: match.kind, workOrderId: batch?.id ?? null, batchNumber: batch?.batchNumber ?? null }, zone)
 }

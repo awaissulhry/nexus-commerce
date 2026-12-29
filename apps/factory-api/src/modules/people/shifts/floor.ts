@@ -6,9 +6,10 @@ import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { overtimeActionRefusal, overtimeStageOf, type OvertimeStatus } from '@nexus/factory-domain/people/shifts/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
 import { systemContext } from '../../../platform/outbox/system'
 import { floorOf } from '../../../platform/privacy/access'
-import { dateOf, dayOf, refuse, todayOf } from '../employees/access'
+import { dateOf, dayOf, refuse } from '../employees/access'
 import { settleAnswer } from './overtime'
 import { peopleFacts, planningFor } from './planner'
 import { valueView } from './roster'
@@ -89,7 +90,7 @@ function askView(
 /** GET /people/floor/my-shifts. */
 export async function myShifts(caller: CommandCaller, query: { readonly days?: number | undefined }, now: Date = new Date()) {
   const context = floorOf(caller)
-  const today = todayOf(now)
+  const today = await caller.withClient((client) => siteDay(client, context.siteId, now))
   const to = plusDays(today, (query.days ?? 14) - 1)
   const worker = await caller.withClient((client) => client.worker.findUnique({ where: { id: context.actorId }, select: { employeeId: true } }))
   const employeeId = worker?.employeeId ?? null
@@ -125,7 +126,7 @@ export async function myShifts(caller: CommandCaller, query: { readonly days?: n
 /** POST /people/floor/overtime-asks/:agreementId/answer: the worker's own answer, signed with the PIN (`sign`). */
 export async function answerOnFloor(caller: CommandCaller, agreementId: string, body: { readonly version: number; readonly answer: 'AGREED' | 'DECLINED'; readonly deviceTime?: string | undefined }, idempotencyKey: string | undefined, sign: () => void, now: Date = new Date()) {
   const context = floorOf(caller)
-  const today = todayOf(now)
+  const today = await caller.withClient((client) => siteDay(client, context.siteId, now))
   const own = await caller.withClient(async (client) => {
     const worker = await client.worker.findUnique({ where: { id: context.actorId }, select: { employeeId: true } })
     const agreement = isUuid(agreementId) ? await client.overtimeAgreement.findUnique({ where: { id: agreementId }, select: { employeeId: true } }) : null

@@ -1,10 +1,11 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { readDocuments, readLabel } from '../../product/compliance/read'
 import { processLabResults } from '../lab/results-store'
@@ -74,7 +75,7 @@ export async function evidenceTrail(caller: CommandCaller, query: EvidenceQuery)
     const label = await readLabel(db, header.labelTemplateId)
     const documents = revision ? (await readDocuments(db, header.styleId)).facts.filter((document) => document.revision === revision.revision) : []
 
-    const today = businessDate(serverClock.now())
+    const today = await companyDay(db, header.companyId, serverClock.now())
     const gateToday = []
     for (const cell of cells) gateToday.push({ workOrderSizeId: cell.id, cell: `${cell.colourwayCode} ${sizeShown(cell.size)}`, words: gateWords(await certificateOf(db, header, cell, today), cell) })
 

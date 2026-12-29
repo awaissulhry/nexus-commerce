@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_CAPA_MANAGE, QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permissions'
 import { CAPA_LIMITS, CAPA_STATUSES, type CapaPriority, type CapaStatus, type CapaType, type CapaView, type SourceType } from '@nexus/factory-domain/quality/capa/rules'
 import { QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
@@ -10,6 +10,7 @@ import { QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { type GroupToday, groupToday, onItsDay, onTheirDay } from '../../../core/today'
 import { officePeople } from '../complaints/list'
 import { officeOf, refuse } from './access'
 import { capaBar, OPEN_CAPA as OPEN } from './bar' // N33
@@ -52,14 +53,14 @@ export interface ListQuery {
   readonly limit?: number | undefined
 }
 
-function viewWhere(view: CapaView, me: string, today: string): Prisma.CapaWhereInput {
+function viewWhere(view: CapaView, me: string, clock: GroupToday): Prisma.CapaWhereInput {
   switch (view) {
     case 'open':
       return OPEN
     case 'mine':
       return { AND: [OPEN, { OR: [{ ownerId: me }, { team: { array_contains: [{ userId: me }] } }, { actions: { some: { ownerId: me, status: 'OPEN' } } }] }] }
     case 'overdue':
-      return { AND: [OPEN, { actions: { some: { status: 'OPEN', dueOn: { lt: asDay(today) } } } }] }
+      return { AND: [OPEN, onItsDay<Prisma.CapaWhereInput>(clock, (today) => ({ actions: { some: { status: 'OPEN', dueOn: { lt: asDay(today) } } } }))] }
     case 'closed':
       return { status: 'CLOSED' }
     case 'cancelled':
@@ -94,14 +95,14 @@ export async function listCapas(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
-  const today = businessDate(now)
+  const clock = await caller.withClient((client) => groupToday(client, now))
   const limit = Math.min(query.limit ?? CAPA_LIMITS.listDefault, CAPA_LIMITS.list)
   const filters: Prisma.CapaWhereInput[] = [scopeOfCaller(caller)]
   if (query.status) {
     const statuses = query.status.split(',').map((value) => value.trim()).filter((value) => value !== '')
     if (statuses.some((value) => !(CAPA_STATUSES as readonly string[]).includes(value))) refuse([{ path: 'query/status', message: `Statuses among ${CAPA_STATUSES.join(', ')}.` }], 'Unknown status.')
     filters.push({ status: { in: statuses as CapaStatus[] } })
-  } else filters.push(viewWhere(query.view ?? 'open', context.actorId, today))
+  } else filters.push(viewWhere(query.view ?? 'open', context.actorId, clock))
   if (query.type) filters.push({ type: query.type })
   if (query.priority) filters.push({ priority: query.priority })
   if (query.customerId) filters.push({ customerId: query.customerId })
@@ -114,7 +115,7 @@ export async function listCapas(caller: CommandCaller, query: ListQuery) {
     if (!query.sourceType || !query.sourceId || !isUuid(query.sourceId)) refuse([{ path: 'query/sourceId', message: 'Name the record by its type and id together.' }], 'Name the record.')
     filters.push({ sources: { some: { recordType: query.sourceType, recordId: query.sourceId } } })
   }
-  filters.push(searchWhere(query.q), capaBar(actor, query.f))
+  filters.push(searchWhere(query.q), capaBar(actor, query.f, clock))
   if (query.cursor) {
     const [at, id] = query.cursor.split('|')
     const when = at ? new Date(at) : null
@@ -134,7 +135,7 @@ export async function listCapas(caller: CommandCaller, query: ListQuery) {
     const actionsOf = byCapa(actions)
     const last = shown[shown.length - 1]
     return {
-      capas: shown.map((row) => capaSummary(row, { sources: sourcesOf.get(row.id) ?? [], actions: actionsOf.get(row.id) ?? [], customer: row.customerId ? (customers.get(row.customerId) ?? null) : null, labels }, now)),
+      capas: shown.map((row) => capaSummary(row, { sources: sourcesOf.get(row.id) ?? [], actions: actionsOf.get(row.id) ?? [], customer: row.customerId ? (customers.get(row.customerId) ?? null) : null, labels }, clock)),
       nextCursor: rows.length > limit && last ? `${toUtcIso(last.createdAt)}|${last.id}` : null,
       people: await namesOf(client, shown.flatMap((row) => [row.ownerId, ...teamOf(row.team).map((member) => member.userId)])),
       asOf: toUtcIso(now),
@@ -146,14 +147,14 @@ export async function listCapas(caller: CommandCaller, query: ListQuery) {
 export async function capaCounts(caller: CommandCaller, query: Pick<ListQuery, 'q' | 'f'> = {}) {
   const context = officeOf(caller)
   const now = serverClock.now()
-  const today = businessDate(now)
   return caller.withClient(async (client) => {
-    const scope: Prisma.CapaWhereInput = { AND: [scopeOfCaller(caller), searchWhere(query.q), capaBar(actorOf(context), query.f), await wallOfCaller(caller, client)] } // B-PR-10, N33
+    const clock = await groupToday(client, now)
+    const scope: Prisma.CapaWhereInput = { AND: [scopeOfCaller(caller), searchWhere(query.q), capaBar(actorOf(context), query.f, clock), await wallOfCaller(caller, client)] } // B-PR-10, N33
     return {
       tiles: {
         open: await client.capa.count({ where: { AND: [scope, OPEN] } }),
-        actionsOverdue: await client.capaAction.count({ where: { status: 'OPEN', dueOn: { lt: asDay(today) }, capa: { AND: [scope, OPEN] } } }),
-        mine: await client.capa.count({ where: { AND: [scope, viewWhere('mine', context.actorId, today)] } }),
+        actionsOverdue: await client.capaAction.count({ where: { AND: [{ status: 'OPEN', capa: { AND: [scope, OPEN] } }, onTheirDay<Prisma.CapaActionWhereInput>(clock, (ids) => ({ capa: { companyId: { in: ids } } }), (today) => ({ dueOn: { lt: asDay(today) } }))] } }),
+        mine: await client.capa.count({ where: { AND: [scope, viewWhere('mine', context.actorId, clock)] } }),
       },
       asOf: toUtcIso(now),
     }

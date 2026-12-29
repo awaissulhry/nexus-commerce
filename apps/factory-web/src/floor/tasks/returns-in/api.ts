@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
-import { putToStore, sha256Hex } from '../../../record-panels/store'
+import { sha256Hex } from '../../../record-panels/store'
+import { ANSWER_MS, putPhoto, whileHere } from '../shared/goes-later'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../shared/task-api'
 
 /**
@@ -104,19 +105,20 @@ const announced = z.object({ file: z.object({ id: z.string() }), upload: presign
 /**
  * A photo onto the receipt (`receipts/:receiptId`) or onto a garment's line (`lines/:lineId`): announced (its size and
  * SHA-256), its bytes PUT straight to the store, then confirmed. Each step's failure stops it; the receipt or the grade
- * it belongs to stands. Sent again with its `key` it is the same file with a fresh address: nothing stands there twice.
+ * it belongs to stands, and so does the end of its person's session (`still`). Sent again with its `key` it is the same file with a fresh address: nothing stands there twice.
  */
-export async function uploadPhoto(api: ApiClient, returnId: string, target: { kind: 'receipt' | 'line'; id: string }, photo: Blob, name: string, key: string): Promise<TaskOutcome<{ fileId: string }>> {
+export async function uploadPhoto(client: ApiClient, returnId: string, target: { kind: 'receipt' | 'line'; id: string }, photo: Blob, name: string, key: string, still: () => boolean): Promise<TaskOutcome<{ fileId: string }>> {
   const base = `/sales/returns/${seg(returnId)}/${target.kind === 'receipt' ? 'receipts' : 'lines'}/${seg(target.id)}/photos`
+  const api = whileHere(client, still)
   const bytes = await photo.arrayBuffer()
   const sha256 = await sha256Hex(bytes)
-  const first = await floorWrite(api, 'POST', base, { body: { originalName: name, contentType: photo.type || 'image/jpeg', sizeBytes: bytes.byteLength, sha256 }, schema: announced, idempotencyKey: key })
+  const first = await floorWrite(api, 'POST', base, { body: { originalName: name, contentType: photo.type || 'image/jpeg', sizeBytes: bytes.byteLength, sha256 }, schema: announced, idempotencyKey: key, limitMs: ANSWER_MS })
   if (!first.ok) return first
   try {
-    await putToStore(first.value.upload, bytes)
+    await putPhoto(first.value.upload, bytes)
   } catch {
     return { ok: false, problem: { kind: 'unavailable' } }
   }
-  const done = await floorWrite(api, 'POST', `${base}/${seg(first.value.file.id)}/complete`, { schema: z.object({ file: z.object({ id: z.string() }) }) })
+  const done = await floorWrite(api, 'POST', `${base}/${seg(first.value.file.id)}/complete`, { schema: z.object({ file: z.object({ id: z.string() }) }), limitMs: ANSWER_MS })
   return done.ok ? { ok: true, value: { fileId: done.value.file.id } } : done
 }

@@ -3,7 +3,6 @@ import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificat
 import { acceptsCoverage } from '@nexus/factory-domain/compliance/certificates/rules'
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { itemBrandWhere, styleBrandWhere } from '../../product/styles/store'
@@ -104,7 +103,7 @@ export async function addCoverage(caller: CommandCaller, certificateId: string, 
       const after = { ...key, colourwayIds: row.colourwayIds, sizes: row.sizes, allowsMadeToMeasure: row.allowsMadeToMeasure, note: row.note, status: row.status }
       audit({ recordType: 'CertificateCoverage', recordId: id, companyId: locked.companyId, after: { certificateId, ...after } })
       audit({ recordType: 'Certificate', recordId: certificateId, companyId: locked.companyId, after: { coverageAdded: id, ...after } })
-      return { coverage: coverageView(row), certificate: await certificateDetail(tx, actorOf(context), certificateId, businessDate(now)) }
+      return { coverage: coverageView(row), certificate: await certificateDetail(tx, actorOf(context), certificateId, now) }
     },
   )
   return result

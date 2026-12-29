@@ -7,7 +7,8 @@ import { PEOPLE_LOANS_MANAGE } from '@nexus/factory-domain/people/teams/permissi
 import { endLoanRefusal, loanProblems, loanReasonOf, loanStateOf, loansOverlap } from '@nexus/factory-domain/people/teams/rules'
 import { UNIT_REFUSALS } from '@nexus/factory-domain/people/units/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
-import { actorIdOf, assertMay, assertMayWrite, assertVersion, officeOf, problemsError, refuse, scopeOf, todayOf } from '../employees/access'
+import { dayToSay, sitesToday } from '../../../core/today'
+import { actorIdOf, assertMay, assertMayWrite, assertVersion, officeOf, problemsError, refuse, scopeOf } from '../employees/access'
 import { userNames } from '../employees/employees'
 import { nameOf } from '../employees/store'
 import { loansOfDay } from './teams'
@@ -71,9 +72,10 @@ const placedOf = (row: LoanRow) => ({ companyId: row.employee.companyId, siteId:
 /** GET /people/loans. */
 export async function listLoans(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly date?: BusinessDate | undefined; readonly lineId?: string | undefined; readonly employeeId?: string | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const date = query.date ?? todayOf(now)
   return caller.withClient(async (client) => {
-    const touching = await loansOfDay(client, date, {
+    const clock = await sitesToday(client, now)
+    const date = query.date ?? dayToSay(clock, query.siteId)
+    const touching = await loansOfDay(client, clock, query.date ?? null, {
       AND: [
         { employee: scopeOf(context, PEOPLE_VIEW) as Prisma.EmployeeWhereInput },
         query.siteId ? { siteId: query.siteId } : {},

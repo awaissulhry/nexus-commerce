@@ -348,6 +348,12 @@
     "words": "Write what it is: 1 to 300 characters.",
     "note": "Say what is wrong: 1 to 500 characters.",
     "reasons": "The reasons could not be read. Try again in a moment.",
+    "changed": "Somebody changed this just now: it says “{now}”. Enter writes yours, Esc leaves theirs.",
+    "emptied": "Somebody emptied this just now. Enter writes yours, Esc leaves it empty.",
+    "changedPick": "Somebody changed this just now: it says “{now}”. Pick again to write yours.",
+    "changedHere": "Somebody changed this just now: it says “{now}”. “{go}” writes yours.",
+    "emptiedHere": "Somebody emptied this just now. “{go}” writes yours.",
+    "waits": "What you typed waits, marked: {place}. Open that cell and press Enter to write it.",
     "failed": "It did not work. Try again."
   },
   "toast": {

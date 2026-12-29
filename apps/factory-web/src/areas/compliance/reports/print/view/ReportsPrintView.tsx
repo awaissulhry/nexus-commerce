@@ -21,7 +21,7 @@ export interface ReportsPrintModel {
   company: string
   can: boolean
   year: number
-  /** Today in Rome (the year runs to it). */
+  /** Today at the company of the page (the year runs to it). */
   today: string
   /** The year's days read (1 January to 31 December, or to today). */
   range: { from: string; to: string }

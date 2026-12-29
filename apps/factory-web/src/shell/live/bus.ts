@@ -33,7 +33,7 @@
  */
 
 import { forgetAsked } from '../../lib/api/asked-once'
-import { openLine } from './places'
+import { openLine, staffKind } from './places'
 
 /** What a listener receives: one hint. `companyId` and `siteId` are the record's, when it has them. */
 export interface LiveChange {
@@ -402,7 +402,7 @@ let tabBus: LiveBus | null = null
 export function liveBus(): LiveBus {
   if (!tabBus) {
     tabBus = createLiveBus({
-      open: typeof window !== 'undefined' && typeof EventSource !== 'undefined' ? () => openLine('office', '/api/live') : null,
+      open: typeof window !== 'undefined' && typeof EventSource !== 'undefined' ? () => openLine(staffKind(window.location.pathname), '/api/live') : null,
       probe: () => apiAnswers(),
     })
     // Development builds only: the live check counts the tab's connections (never in a production build).
