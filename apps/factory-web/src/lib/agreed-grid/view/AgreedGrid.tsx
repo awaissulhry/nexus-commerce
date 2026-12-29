@@ -56,7 +56,9 @@ import {
   pickOf,
   priceTyped,
   pricedRefsOf,
+  isPhoneRoom,
   productWidthOf,
+  stepWidthOf,
   refKey,
   refusalToastOf,
   roomOf,
@@ -114,6 +116,7 @@ export function AgreedGrid(props: AgreedGridProps) {
 
 /** owr-s4-13 (look S4 K4): the design's row heights (46 px a product, 50 px the add row; model.ts `agreedRowHeightOf`). */
 const ROW_HEIGHT = (params: { readonly data: GridRow | undefined }): number => agreedRowHeightOf(params.data)
+const PHONE_ROW_HEIGHT = (params: { readonly data: GridRow | undefined }): number => agreedRowHeightOf(params.data, true)
 
 const DEFAULT_COLUMN: ColDef<GridRow> = {
   sortable: false,
@@ -322,7 +325,8 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
     // slate strip's tint (#f1f5f9); only the strip's bands are tinted (bandClass, below).
     // owr-gh-s2-s4v-planning (visual review V03-P05 / V13-P11): the product column follows the grid's room (model.ts productWidthOf: 230,
     // up to 300 at 1440) — a fixed column, so NexusGrid hands its `width` to AG on every change (a pinned column never flexes)
-    const productWidth = productWidthOf(room, steps.length, door === 'office' ? WIDTHS.stepOffice : WIDTHS.stepPortal)
+    const stepWidth = stepWidthOf(room, door)
+    const productWidth = productWidthOf(room, steps.length, stepWidth)
     const product: ColDef<GridRow> = {
       colId: 'product',
       headerName: t('head.product'),
@@ -343,7 +347,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
         headerComponent: StepHead,
         headerComponentParams: params,
         flex: 1, // the steps share the card's width: no empty band on the right at 1440 / 1920
-        minWidth: door === 'office' ? WIDTHS.stepOffice : WIDTHS.stepPortal,
+        minWidth: stepWidth,
         cellRenderer: PriceCell,
         cellRendererParams: { stepId: step.id, first: index === 0 },
         colSpan: index === 0 ? (cell: { data?: GridRow }) => (cell.data?.kind === 'N' ? steps.length : 1) : undefined,
@@ -552,10 +556,11 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   // The customer's phone: a card for each product, never a table to push sideways.
   const narrow = useNarrow()
   const cards = door === 'portal' && narrow
+  const phone = isPhoneRoom(room)
   const keys = useMemo<ListKey[]>(() => AGREED_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(entry.id === 'enter' ? `keys.enter.${door}` : `keys.${entry.id}`) })), [t, door])
 
   return (
-    <div className="fw-agr" ref={ref}>
+    <div className={phone ? 'fw-agr is-phone' : 'fw-agr'} ref={ref}>
       <GridDensityProvider value="compact">
         <GridCard
           className="fw-agr-card"
@@ -588,7 +593,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
               <NexusGrid<GridRow>
                 domLayout="autoHeight"
                 rowHeight={AGREED_ROW_PX}
-                getRowHeight={ROW_HEIGHT}
+                getRowHeight={phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT}
                 // owr-s4-15a (look S4 K13): the heads row 40 px, the strip 30 px — the design's table (prototype css/v2.css:436, :438).
                 headerHeight={SHEET_HEAD_PX}
                 groupHeaderHeight={SHEET_STRIP_PX}

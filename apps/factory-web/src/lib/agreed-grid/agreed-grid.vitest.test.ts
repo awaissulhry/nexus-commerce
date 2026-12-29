@@ -42,6 +42,9 @@ import {
   type GridRow,
   type RefusalWhy,
   agreedRowHeightOf,
+  isPhoneRoom,
+  productWidthOf,
+  stepWidthOf,
 } from './model'
 import type { AgreedSheet } from './schema'
 import { AgreedChip, PriceCell, ProductCell, type AgreedContext } from './view/AgreedCells'
@@ -469,6 +472,17 @@ describe('owr-s4-13 — the agreed grid on the shared kit (look S4 K1 note, K4 r
     expect(note).not.toContain('Banner')
   })
 
+  it('on a phone the product stays beside the step that is seen, so a price is never typed without its product', () => {
+    // 390 px wide: the card has 352 px of room, the tick 43 and the product 130 of it. Beside them stands one whole step.
+    expect([isPhoneRoom(352), isPhoneRoom(0), isPhoneRoom(690)]).toEqual([true, false, false])
+    expect([productWidthOf(352, 3, stepWidthOf(352, 'office')), stepWidthOf(352, 'office'), stepWidthOf(320, 'office')]).toEqual([130, 177, 176])
+    expect([productWidthOf(690, 3, stepWidthOf(690, 'office')), stepWidthOf(690, 'office'), stepWidthOf(1310, 'portal')]).toEqual([230, 238, 240])
+    const heights = gridRowsOf(SEED_SHEET, true).map((row) => [agreedRowHeightOf(row), agreedRowHeightOf(row, true)])
+    for (const [wide, phone] of heights) expect(phone).toBeGreaterThan(wide!)
+    const css = readFileSync(new URL('./agreed-grid.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/max-width: 760px\) \{\s+\.fw-agr \.nds-ag-nexus \.ag-grid-pinned-left-cells \{\s+position: sticky/)
+  })
+
   it('K4: a product row is the design’s 46 px (prototype css/v2.css:658 `.sheet.pl td{height:46px}`), the add row 50 px (v2.css:667) — never the DS media row (52)', () => {
     expect(AGREED_ROW_PX).toBe(46)
     expect(AGREED_ADD_ROW_PX).toBe(50)
@@ -476,7 +490,7 @@ describe('owr-s4-13 — the agreed grid on the shared kit (look S4 K1 note, K4 r
     expect(gridRowsOf(SEED_SHEET, true).map((row) => agreedRowHeightOf(row))).toEqual([...SEED_SHEET.rows.map((row) => (row.cells.some((cell) => cell.ask && (cell.price !== null || cell.ask.wish !== null)) ? AGREED_WAITS_ROW_PX : 46)), 50])
     expect(agreedRowHeightOf(undefined)).toBe(46)
     expect(source).toContain('rowHeight={AGREED_ROW_PX}')
-    expect(source).toContain('getRowHeight={ROW_HEIGHT}')
+    expect(source).toContain('getRowHeight={phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT}')
     expect(source).not.toContain('rows="media"')
   })
 
