@@ -3,7 +3,7 @@ import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissio
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Grant } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orders/shipments'
 import type { CustomerPick } from '@nexus/factory-domain/shipping-packages/answers'
@@ -14,6 +14,7 @@ import type { CommandTools } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { ifNothingChanged } from '../../../core/nothing-changed'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
 import { portalOf } from '../../../platform/auth/portal/service'
 import { completeUpload, requestUpload, systemCallerOf } from '../../../platform/files/files'
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
@@ -204,11 +205,11 @@ export async function portalPieces(app: FastifyInstance, request: FastifyRequest
     const pieces = await customerPieces(client, place)
     const boxes = await warehouseBoxes(client, place, pieces.packages)
     const last = (await readPackages(client, { ...place, madeBy: 'CUSTOMER' }, 1, [{ createdAt: 'desc' }, { id: 'desc' }]))[0] ?? null
-    return { pieces, boxes, last, rule: await ruleOf(client, place.companyId, place.partyId) }
+    return { pieces, boxes, last, rule: await ruleOf(client, place.companyId, place.partyId), today: await companyDay(client, place.companyId, now) }
   })
   const lineIds = [...read.pieces.rows.filter((row) => row.ready + row.soon + row.packing > 0 || row.inPackages.length > 0).map((row) => row.salesOrderLineId), ...read.boxes.flatMap((box) => box.lines.map((line) => line.salesOrderLineId))]
   const facts = await portalFacts(request, open, lineIds, [], [])
-  const today = businessDate(now)
+  const today = read.today
   const rows = read.pieces.rows.flatMap((row) => {
     const base = { salesOrderLineId: row.salesOrderLineId, sizeKey: row.size, piece: portalPieceView(facts, row) }
     // The package it changes holds its pieces for it: they are free here.
@@ -282,7 +283,7 @@ export async function portalAsk(app: FastifyInstance, request: FastifyRequest, b
   const outcome = await auth.command(auth.contextFor(request, session.tenantId, session.userId), { name: 'packages.send', idempotencyKey, input: { ...body, sessionId: session.id } }, async (tools) => {
     await lockCustomer(tools.tx, session.tenantId, session.partyId)
     const rule = await ruleOf(tools.tx, open.place.companyId, open.place.partyId)
-    const plan = await planAsk(tools.tx, open.place, body, rule, businessDate(tools.now), { list: true, locale: open.locale })
+    const plan = await planAsk(tools.tx, open.place, body, rule, await companyDay(tools.tx, open.place.companyId, tools.now), { list: true, locale: open.locale })
     return { packageId: (await makePackage(tools, open.place, plan, personOf(open), 'CUSTOMER')).id }
   })
   return oneView(request, open, outcome.result.packageId)
@@ -298,7 +299,7 @@ export const portalChange = (app: FastifyInstance, request: FastifyRequest, pack
     if (isPacked(boxes)) refused('BEING_PACKED', open.locale)
     if (!customerMay(stageOfPackage(pack, boxes), false).change) refused('NOT_NOW', open.locale)
     const rule = await ruleOf(tools.tx, open.place.companyId, open.place.partyId)
-    const plan = await planAsk(tools.tx, open.place, body, rule, businessDate(tools.now), { own: pack, list: true, locale: open.locale })
+    const plan = await planAsk(tools.tx, open.place, body, rule, await companyDay(tools.tx, open.place.companyId, tools.now), { own: pack, list: true, locale: open.locale })
     await changeAsk(tools, packageId, plan, personOf(open), open.locale)
   })
 

@@ -1,5 +1,5 @@
 import { DomainError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument, documentProblems } from '@nexus/factory-domain/documents/compose'
 import type { CompanyLegal, DdtReason, DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { transferDdtDocument, type TransferDdtFacts } from '@nexus/factory-domain/inventory/transfers/ddt'
@@ -185,6 +185,3 @@ export async function printTransferDdt(files: FilesRuntime, caller: CommandCalle
     return { fileId: null, created: false, pdfProblem: `The DDT is issued; its PDF could not be stored now${why}. Print it again with POST /inventory/transfer-orders/${transferId}/ddt/pdf.` }
   }
 }
-
-/** The day a DDT issued now is dated (Europe/Rome). */
-export const ddtDayOf = (now: Date): BusinessDate => businessDate(now)

@@ -1,10 +1,11 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { protects } from '@nexus/factory-domain/product/styles/rules'
 import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { carrierHoldNote, carrierReturnNote, carrierReturnProblems, carrierReturnState, wholeAskedWords } from '@nexus/factory-domain/shipping/shipments/stock'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { companyDay } from '../../../core/zones'
 import { defaultPlaceOf, finishedItemFor, finishedPlaces, readSkus, skuKey, standardCostFor } from '../../inventory/finished/post'
 import { postMoves, type MoveDraft } from '../../inventory/ledger/post-moves'
 import { defaultPlaceFor } from '../../inventory/locations-depth/defaults'
@@ -182,7 +183,7 @@ export async function receiveCarrierReturn(caller: CommandCaller, shipmentId: st
       const hold = cells.some(waits) ? await holdPlaceFor(tx, current.siteId, siteCode, body.holdLocationId) : null
 
       const items = await itemsFor(tools, cells)
-      const day = businessDate(tools.now)
+      const day = await companyDay(tx, current.companyId, tools.now)
       const serials = new Map<string, string[]>()
       for (const serial of await tx.garmentSerial.findMany({ where: { status: 'SHIPPED', shipmentLine: { shipmentId: current.id } }, select: { serial: true, workOrderSizeId: true }, orderBy: { serial: 'asc' } })) serials.set(serial.workOrderSizeId, [...(serials.get(serial.workOrderSizeId) ?? []), serial.serial])
       const drafts: MoveDraft[] = []

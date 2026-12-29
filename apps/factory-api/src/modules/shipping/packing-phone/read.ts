@@ -2,7 +2,7 @@ import { packerHolds } from '@nexus/factory-domain/shipping-packages/rules'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { clearedBy } from '@nexus/factory-domain/quality/release/basket'
 import { trackingRefusal } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { labelCurrent } from '@nexus/factory-domain/shipping/cartons/rules'
@@ -13,6 +13,7 @@ import { SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_PACK } from '@nexus/facto
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { printsByItself } from '../../../platform/print/rules'
 import { basketPicturesOf } from '../../production/baskets/pictures'
 import { filePictures, linePictureKey, portalLinePictureFiles } from '../../product/images/small-pictures'
@@ -231,7 +232,8 @@ export async function phoneHome(caller: CommandCaller, query: { readonly at?: 'h
     const packing = departments.filter((department) => department.workCentreKind === 'PACKING')
     return { here: at === null ? packing.length === 0 : packing.some((department) => department.id === at), nowhere: at === null }
   })
-  if (query.at === 'home' && !here && !nowhere) return { today: businessDate(now), here, toPack: [], packed: [], waiting: 0, more: false }
+  const today = await caller.withClient((db) => siteDay(db, context.siteId, now))
+  if (query.at === 'home' && !here && !nowhere) return { today, here, toPack: [], packed: [], waiting: 0, more: false }
   const system = asTenantSystem(caller, context)
   // The first page of a device that stands nowhere asks only for what waits to be packed.
   const first = query.at === 'home' && !here
@@ -250,7 +252,7 @@ export async function phoneHome(caller: CommandCaller, query: { readonly at?: 'h
   // The list draws a few pictures of each box; the box itself shows every piece.
   const short = (row: PhoneBoxRow): PhoneBoxRow => ({ ...row, contents: row.contents.slice(0, SHOWN_PICTURES) })
   const more = first ? drafts.length > FIRST_FEW : drafts.length > MOST || packed.length > MOST || found.toPack.length === ASKED || found.packed.length === ASKED
-  return { today: businessDate(now), here, toPack: rows.filter((row) => row.status === 'DRAFT').map(short), packed: rows.filter((row) => row.status === 'PACKED').sort((a, b) => Number(b.labelsDue.length > 0) - Number(a.labelsDue.length > 0)).map(short), waiting: drafts.length, more }
+  return { today, here, toPack: rows.filter((row) => row.status === 'DRAFT').map(short), packed: rows.filter((row) => row.status === 'PACKED').sort((a, b) => Number(b.labelsDue.length > 0) - Number(a.labelsDue.length > 0)).map(short), waiting: drafts.length, more }
 }
 
 /** The boxes as a packer takes them (compareBoxes), known from the little that the order needs: the whole rows are read for the ones that are shown. */
@@ -267,7 +269,7 @@ async function inOrder(system: CommandCaller, context: FloorContext, shipments: 
   await system.withClient(async (db: Reader) => {
     for (const shipment of full) if ((await lawPapersMissing(db as CommandTx, shipment.id)).length > 0) waits.add(shipment.id)
   })
-  const today = businessDate(now)
+  const today = await system.withClient((db) => siteDay(db, context.siteId, now))
   const dayOf = (shipment: ShipmentRow) => (shipment.packageId ? (leaves.get(shipment.id) ?? null) : firstDay(shipment, promised))
   // One that leaves today keeps its place: somebody has to ask for its paper now.
   const later = (day: BusinessDate | null): boolean => day === null || day > today
@@ -297,6 +299,7 @@ export async function phoneBox(callers: PackCallers, shipmentId: string): Promis
   const { caller } = callers
   const { context, system, shipment } = await phoneShipment(caller, shipmentId)
   const now = serverClock.now()
+  const today = await caller.withClient((db) => siteDay(db, context.siteId, now))
   const { packages } = shipment.packageId ? await floorPackages(caller) : { packages: [] }
   const [row] = await rowsOf(caller, context, [shipment], packages, now)
   const bench = await getBench(callers, shipment.id)
@@ -320,5 +323,5 @@ export async function phoneBox(callers: PackCallers, shipmentId: string): Promis
       openAgain: openAgainRefusal({ status: shipment.status, closed: true, note: documents.ddt !== null, courierLabel: shipment.parcels.some((parcel) => parcel.trackingNumber !== null || parcel.labelledAt !== null) }),
     }
   })
-  return { today: businessDate(now), box: { ...row!, ...more }, bench }
+  return { today, box: { ...row!, ...more }, bench }
 }

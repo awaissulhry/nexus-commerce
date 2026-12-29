@@ -1,6 +1,6 @@
 import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { addressLine, addressProblems, afterPicks, asksCustomer, changesOf, lineAnswerProblems, somethingGoes, type AddressInput, type CustomerPick, type HeaderNow, type LineAnswerInput } from '@nexus/factory-domain/shipping-packages/answers'
 import { priceInWords } from '@nexus/factory-domain/threads/price-check'
 import { isSameKind, isSamePiece, needsCustomer, type OwnPiece } from '@nexus/factory-domain/shipping-packages/proposals'
@@ -10,6 +10,7 @@ import type { PackageRule } from '@nexus/factory-domain/shipping-packages/transp
 import { namesAnotherCustomer, PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
 import type { CommandTools } from '../../../core/command'
 import { NothingChanged } from '../../../core/nothing-changed'
+import { companyDay } from '../../../core/zones'
 import { tenantOf } from '../cells'
 import { NO_ANSWER, NOT_ANSWERED, rewriteLines, writeLines, type AskPlan } from './ask'
 import { customerPieces, type CustomerPieces, freeInBox, warehouseBoxes, wholeIsFree } from './pieces'
@@ -136,7 +137,7 @@ export interface AnswerBody {
 async function lookAt(tools: CommandTools, pack: PackageRow): Promise<{ pieces: CustomerPieces; outlooks: LineOutlook[]; rule: PackageRule }> {
   const rule = await ruleOf(tools.tx, pack.companyId, pack.partyId)
   const pieces = await customerPieces(tools.tx, { companyId: pack.companyId, partyId: pack.partyId })
-  return { rule, pieces, outlooks: await outlookOf(tools.tx, pack, pieces, rule, businessDate(tools.now)) }
+  return { rule, pieces, outlooks: await outlookOf(tools.tx, pack, pieces, rule, await companyDay(tools.tx, pack.companyId, tools.now)) }
 }
 
 async function writeAnswers(tools: CommandTools, pack: PackageRow, outlooks: readonly LineOutlook[], answers: readonly LineAnswerInput[], side: 'OFFICE' | 'FLOOR'): Promise<void> {

@@ -28,6 +28,7 @@ import type { ShippingAddress } from '@nexus/factory-domain/shipping/settings'
 import { parseDecimal, sum, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { onItsClock, sitesToday } from '../../../core/today'
 import { GatewayCallFailed } from '../../../platform/gateway/gateway'
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { carrierProblem } from '../labels/carrier'
@@ -193,15 +194,15 @@ export async function listPickups(caller: CommandCaller, query: ListPickupsQuery
     return { pickups: sorted.slice(0, query.limit).map((row) => rowView(row, day)), nextCursor: null }
   }
   const after = parseCursor(query.cursor)
-  const range: Prisma.DateTimeFilter = {}
-  if (query.from) range.gte = businessDayRange(query.from).start
-  if (query.to) range.lt = businessDayRange(query.to).end
+  const ranged = query.from || query.to ? await caller.withClient((client) => sitesToday(client, serverClock.now())) : null
   const rows = await caller.withClient((client) =>
     client.pickupRequest.findMany({
       where: {
         ...where,
-        ...(query.from || query.to ? { readyAt: range } : {}),
-        ...(after ? { OR: [{ readyAt: { lt: after.readyAt } }, { readyAt: after.readyAt, id: { lt: after.id } }] } : {}),
+        AND: [
+          ranged ? onItsClock<Prisma.PickupRequestWhereInput>(ranged, (_day, zone) => ({ readyAt: { ...(query.from ? { gte: businessDayRange(query.from, zone).start } : {}), ...(query.to ? { lt: businessDayRange(query.to, zone).end } : {}) } })) : {},
+          after ? { OR: [{ readyAt: { lt: after.readyAt } }, { readyAt: after.readyAt, id: { lt: after.id } }] } : {},
+        ],
       },
       select: PICKUP_SELECT,
       orderBy: [{ readyAt: 'desc' }, { id: 'desc' }],
