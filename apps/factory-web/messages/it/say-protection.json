@@ -45,6 +45,7 @@
     "no_other": "Questi {count} non proteggono",
     "tickFirst": "Prima metti una spunta",
     "began": "già ordinato o fatto",
+    "saidNo": "qualcuno ha detto no, senza un motivo",
     "unknown": "parola che non conosciamo",
     "declare_one": "{count} di questi di solito protegge, oppure è già stato ordinato, fatto o venduto. Solo chi tiene le dichiarazioni di conformità può dire che non protegge, con un motivo.",
     "declare_other": "{count} di questi di solito proteggono, oppure sono già stati ordinati, fatti o venduti. Solo chi tiene le dichiarazioni di conformità può dire che non proteggono, con un motivo.",

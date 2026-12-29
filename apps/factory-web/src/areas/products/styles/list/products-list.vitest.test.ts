@@ -11,7 +11,7 @@ import type { LooksState } from '../gallery/gallery-model'
 import { designScreen } from './fixtures'
 import { StylesListView } from './view/StylesListView'
 import { mayBringShop } from '../import/use-shop-products'
-import { agreedText, askedFirst, askedOf, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, isOwnKind, kindsOffered, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, filtersOf, rowsQuery, searchOf, STYLE_BAR, typeChoiceOf, typeWords, withTypeChoice } from './list-model'
+import { agreedText, askedFirst, askedOf, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, isOwnKind, kindsOffered, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, filtersOf, rowsQuery, searchOf, STYLE_BAR, typeChoiceOf, typeWords, withTypeChoice, waitsForAnswer, waitsForWord } from './list-model'
 import { PHONE_LIST_QUERY } from './use-phone'
 import { viewQuery } from '../model'
 
@@ -65,6 +65,12 @@ describe('the family and the type in words', () => {
     for (const ppeCategory of ['NOT_PPE', 'CATEGORY_II'] as const) expect(protectionWords(row({ ppeCategory, ppeClass: null, protectionSaid: false }))).toEqual({ key: 'list.protection.notSaid' })
     expect(protectionWords(row({ ppeCategory: 'CATEGORY_II', ppeClass: 'AA' }))).toEqual({ key: 'list.protection.ce', params: { class: 'AA' } })
     expect(protectionWords(row({ ppeCategory: 'CATEGORY_II', ppeClass: null }))).toEqual({ key: 'list.protection.noClass' })
+    // A "no" without a reason about what can protect waits for a look: said in its cell, and asked in the same window, not as "ordered before".
+    const no = row({ ppeCategory: 'NOT_PPE', protectionSaid: true, unsureNo: true })
+    expect([protectionWords(no), waitsForWord(protectionWords(no)!)]).toEqual([{ key: 'list.protection.unsureNo' }, true])
+    expect(askedOf(no)).toMatchObject({ began: false, saidNo: true })
+    expect(askedOf(row({ ppeCategory: 'NOT_PPE', protectionSaid: false }))).toMatchObject({ began: true })
+    expect([no, { ...no, status: 'ARCHIVED' as const }, row({ ppeCategory: 'NOT_PPE' }), row({ protectionSaid: false })].map(waitsForAnswer)).toEqual([true, false, false, true])
     expect(agreedText({ low: '120', high: '120', currency: 'EUR' }, 'en')).toBe('€ 120')
     expect(agreedText({ low: '120', high: '180', currency: 'EUR' }, 'en')).toBe('€ 120 – € 180')
     expect(agreedText(null, 'en')).toBeNull()

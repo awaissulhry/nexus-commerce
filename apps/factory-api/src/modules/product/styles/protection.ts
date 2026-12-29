@@ -1,6 +1,7 @@
+import type { Prisma } from '@nexus/factory-db'
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
-import { answerCheck, declaredNo, knownOf, protectionCheck, protectionLost, type ToldProduct } from '@nexus/factory-domain/product/styles/protection'
+import { answerCheck, declaredNo, knownOf, PROTECTION_GOES, protectionCheck, protectionLost, sureOfNo, type ToldProduct } from '@nexus/factory-domain/product/styles/protection'
 import { actorOf, type RequestContext } from '../../../core/context'
 import type { PpeCategory } from '@nexus/factory-domain/product/styles/rules'
 import type { CommandTx } from '../../../core/command'
@@ -45,6 +46,34 @@ export async function cameFromShop(tx: Pick<Reads, 'auditLog'>, styleIds: readon
   if (styleIds.length === 0) return new Set()
   const rows = await tx.auditLog.findMany({ where: { recordType: 'Style', recordId: { in: [...styleIds] }, action: COMMERCE_IMPORT_ACTION }, select: { recordId: true }, distinct: ['recordId'] })
   return new Set(rows.map((row) => row.recordId))
+}
+
+/**
+ * The products of these that somebody said "it does not protect" about without a reason that is kept, though they can (factory-domain
+ * product/styles/protection `sureOfNo`): an answer from before the rule asked for one. The LAST answer counts; a copy has the one of what it was
+ * copied from. Archived ones wait for nobody.
+ */
+export async function unsureNoes(db: Pick<CommandTx, 'style' | 'productTypeProfile' | '$queryRaw'>, where: Prisma.StyleWhereInput): Promise<{ readonly id: string; readonly companyId: string | null; readonly updatedAt: Date }[]> {
+  const noes = await db.style.findMany({
+    where: { AND: [where, { protectionSaid: true, ppeCategory: 'NOT_PPE', status: { not: 'ARCHIVED' } }] },
+    select: { id: true, companyId: true, updatedAt: true, name: true, nameI18n: true, description: true, productType: true, productTypeProfileId: true, ppeCategory: true, protectionSaid: true, copiedFromStyleId: true },
+  })
+  const kinds = new Map((await db.productTypeProfile.findMany({ where: { id: { in: [...new Set(noes.flatMap((style) => style.productTypeProfileId ?? []))] } }, select: { id: true, name: true } })).map((kind) => [kind.id, kind.name]))
+  const kindOf = (style: (typeof noes)[number]) => kinds.get(style.productTypeProfileId ?? '') ?? null
+  const open = noes.filter((style) => !sureOfNo(style, false, kindOf(style)))
+  if (open.length === 0) return []
+  const ids = [...new Set(open.flatMap((style) => [style.id, ...(style.copiedFromStyleId ? [style.copiedFromStyleId] : [])]))]
+  const answers = await db.$queryRaw<{ id: string; copied: boolean; codes: unknown }[]>`
+    SELECT DISTINCT ON ("recordId") "recordId"::text AS "id", "action" = 'product.styles.duplicate' AS "copied", "after" #> '{overridden,codes}' AS "codes"
+      FROM "AuditLog"
+     WHERE "recordType" = 'Style' AND "recordId" = ANY(${ids}::uuid[]) AND (jsonb_exists("after", 'ppeCategory') OR jsonb_exists("after", 'protectionSaid'))
+     ORDER BY "recordId", "at" DESC, "id" DESC`
+  const kept = new Map(answers.map((row) => [row.id, { copied: row.copied, reason: Array.isArray(row.codes) && row.codes.includes(PROTECTION_GOES) }]))
+  const reasonKept = (style: (typeof open)[number]): boolean => {
+    const own = kept.get(style.id)
+    return own?.reason === true || (own?.copied === true && style.copiedFromStyleId !== null && kept.get(style.copiedFromStyleId)?.reason === true)
+  }
+  return open.filter((style) => !sureOfNo(style, reasonKept(style), kindOf(style))).map(({ id, companyId, updatedAt }) => ({ id, companyId, updatedAt }))
 }
 
 /**

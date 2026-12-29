@@ -56,6 +56,7 @@
     },
     "short": {
       "NOT_SAID": "Non ancora detto",
+      "NO_CAN_PROTECT": "Detto no, ma può proteggere",
       "NOT_PPE": "Non DPI",
       "CATEGORY_I": "Cat. I",
       "CATEGORY_II": "Cat. II",
@@ -632,6 +633,7 @@
     "mtm": "Su misura",
     "protection": {
       "ce": "CE {class}",
+      "unsureNo": "«No» senza motivo",
       "noClass": "Nessuna classe",
       "notSaid": "Non detto"
     },

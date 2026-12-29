@@ -3,7 +3,7 @@ import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { DIGEST_ITEMS, SECTION_NEEDS, WIP_STUCK_DAYS, productsNotSaid, sectionsInOrder, type DigestContent, type DigestItem, type DigestSection, type DigestSectionContent } from '@nexus/factory-domain/insights-digest/digest'
+import { DIGEST_ITEMS, SECTION_NEEDS, WIP_STUCK_DAYS, productsNotSaid, productsSaidNo, sectionsInOrder, type DigestContent, type DigestItem, type DigestSection, type DigestSectionContent } from '@nexus/factory-domain/insights-digest/digest'
 import { kpiFileOf } from '@nexus/factory-domain/insights/kpis/registry'
 import { periodOf } from '@nexus/factory-domain/insights/periods/periods'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -150,7 +150,9 @@ const fromToday = (section: 'ALERTS' | 'APPROVALS', rows: Awaited<ReturnType<typ
     extra: section === 'ALERTS' ? mine.filter((row) => row.severity === 'HIGH').length : null,
     items: mine.slice(0, DIGEST_ITEMS).map((row) => {
       const named = item(row.record.label, { type: row.record.type, id: row.record.id })
-      return row.kind === 'PRODUCT_PROTECTION' ? { ...named, words: productsNotSaid(Number(row.words.sentence.params.count), row.state === 'OF_COMPANY' ? row.record.label : null) } : named
+      if (row.kind !== 'PRODUCT_PROTECTION') return named
+      const words = row.state.startsWith('SAID_NO') ? productsSaidNo : productsNotSaid
+      return { ...named, words: words(Number(row.words.sentence.params.count), row.state.endsWith('OF_COMPANY') ? row.record.label : null) }
     }),
   })
 }
