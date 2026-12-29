@@ -14,6 +14,7 @@ vi.mock('@nexus/ui/components', async (original) => {
 import { DECLINE_REASONS, INQUIRY_REFUSALS, INQUIRY_SOURCES, INQUIRY_STATUSES, INQUIRY_TILES, LAWFUL_BASES, quotableLines } from '@nexus/factory-domain/sales/inquiries/rules'
 // B-TH-235: what a request became (Sales › Reports' request figure opens this list with it).
 import { REQUEST_OUTCOMES } from '@nexus/factory-domain/sales/inquiries/rules'
+import { companiesWithoutNumbering } from './api'
 import { isFiltered, queryOf } from './model'
 import { emptyDecline, hasBlank } from './model' // th-backend-g step 2 (declineHeld: in the list below)
 import { ApiError } from '../../../lib/api/errors'
@@ -1129,3 +1130,16 @@ describe('N33: the filter bar of Incoming', () => {
   })
 })
 // ---- end N33
+
+describe('the companies whose doors for requests are off', () => {
+  it('only those whose request series was closed: with none at all the first request makes it', async () => {
+    const series = [
+      { companyId: 'open', kind: 'INQUIRY', status: 'ACTIVE' },
+      { companyId: 'open', kind: 'INQUIRY', status: 'CLOSED' },
+      { companyId: 'shut', kind: 'INQUIRY', status: 'CLOSED' },
+      { companyId: 'new', kind: 'QUOTE', status: 'ACTIVE' },
+    ]
+    const api = { get: async () => ({ series }) } as unknown as Parameters<typeof companiesWithoutNumbering>[0]
+    expect(await companiesWithoutNumbering(api, ['open', 'shut', 'new'])).toEqual(['shut'])
+  })
+})

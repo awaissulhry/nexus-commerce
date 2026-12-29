@@ -6,7 +6,7 @@ import { makesItself, usualPattern, usualReset } from '@nexus/factory-domain/num
 import type { CommandTools, CommandTx } from '../../core/command'
 import { serverClock } from '../../core/time'
 import { companyDay } from '../../core/zones'
-import { insertSeries } from './series'
+import { insertSeries, waitForTheOther } from './series'
 
 /**
  * The first use of a paper makes its number series. A new factory has series for the papers of one order and of buying ("Fill in the usual things"); the
@@ -20,10 +20,6 @@ import { insertSeries } from './series'
  */
 
 type Reader = FactoryClient | CommandTx
-
-/** Two first papers at once, or one beside the button, make one series: the second waits here, then reads the first one's. */
-export const waitForTheOther = (tx: CommandTx, companyId: string): Promise<number> =>
-  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.number-start', ${companyId}::text), 0))`
 
 const seriesOf = (db: Reader, companyId: string, kind: NumberKind): Promise<number> => db.numberSeries.count({ where: { companyId, kind } })
 

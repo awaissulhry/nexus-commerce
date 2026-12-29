@@ -11,6 +11,7 @@ import type { RequestContext } from '../../core/context'
 import { systemContext } from '../outbox/system'
 import { allocateNumber, type IssuedNumber } from './allocate'
 import { canNumber, firstNumberShown } from './first-use'
+import { createSeries } from './series'
 import { makeMissingSeries } from './start'
 
 /**
@@ -145,6 +146,27 @@ describe('the first paper of a kind makes its number series', () => {
   it('a first paper dated next year leaves today its own year', async () => {
     expect(await take(office(), 'SUBCONTRACT', north.company, { date: '2027-01-08' })).toMatchObject({ scopeKey: '2027', value: 1 })
     expect(await take(office(), 'SUBCONTRACT', north.company, { date: '2026-12-29' })).toMatchObject({ scopeKey: '2026', value: 1 })
+  })
+})
+
+describe('a paper of the year before the series began', () => {
+  it('goods that came on 30 December are typed on 4 January, in a factory that began this year', async () => {
+    const now = '2027-01-04T09:00:00.000Z'
+    expect(await take(office(), 'GOODS_RECEIPT', north.company, { now })).toMatchObject({ scopeKey: '2027', value: 1 })
+    expect(await take(office(), 'GOODS_RECEIPT', north.company, { now, date: '2026-12-30' })).toMatchObject({ scopeKey: '2026', value: 1 })
+    expect(await take(office(), 'GOODS_RECEIPT', north.company, { now, date: '2026-12-31' })).toMatchObject({ scopeKey: '2026', value: 2 })
+    expect(await take(office(), 'GOODS_RECEIPT', north.company, { now })).toMatchObject({ scopeKey: '2027', value: 2 })
+    // A tablet's papers are of today: an earlier year is the office's.
+    await expect(take(floor(north), 'GOODS_RECEIPT', north.company, { now, date: '2025-12-30' })).rejects.toThrow(/for 2025/)
+  })
+
+  it('a year that a person closed stays closed; a paper of the law gets no earlier year by itself', async () => {
+    await take(office(), 'MAINTENANCE_JOB', north.company)
+    await take(office(), 'MAINTENANCE_JOB', north.company, { date: '2027-01-02' })
+    await admin(`UPDATE "NumberSeries" SET status = 'CLOSED' WHERE "companyId" = $1 AND kind = 'MAINTENANCE_JOB' AND "scopeKey" = '2026'`, [north.company])
+    await expect(take(office(), 'MAINTENANCE_JOB', north.company)).rejects.toThrow(/is closed/)
+    await createSeries(callerFor(database, office()), { companyId: south.company, kind: 'DDT', year: 2027 })
+    await expect(take(office(), 'DDT', south.company, { date: '2026-12-30' })).rejects.toThrow(/for 2026/)
   })
 })
 
