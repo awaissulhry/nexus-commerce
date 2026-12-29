@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { inSight, rollFor, waitsForAnswer } from './in-sight'
+import { inSight, LastPress, rollFor, WAITS_MS } from './in-sight'
 
 const room = { top: 100, bottom: 500 }
 
@@ -22,8 +22,15 @@ describe('the words of a refusal in a window', () => {
     expect(rollFor({ top: 100, bottom: 900 }, room)).toBe(0)
   })
 
-  it('come after a press only: while somebody types nothing moves', () => {
-    expect([null, 'typed', 'pressed'].map((did) => waitsForAnswer(did as never))).toEqual([false, false, true])
+  it('come after a press only, for one press once, and not when somebody typed or rolled since, or waited long', () => {
+    const press = new LastPress()
+    expect(press.waits(0)).toBe(false)
+    press.pressed(1_000)
+    expect([press.waits(1_000), press.waits(1_000 + WAITS_MS), press.waits(1_001 + WAITS_MS)]).toEqual([true, true, false])
+    press.forget()
+    expect(press.waits(1_000)).toBe(false)
+    press.pressed(2_000)
+    expect(press.waits(2_500)).toBe(true)
   })
 
   it('for every page: the root layout holds the one part', () => {
