@@ -533,7 +533,7 @@ export function reversalProblems(input: { /** The release is of ONE basket: it i
   const problems: Issue[] = []
   if (!Number.isInteger(input.quantity) || input.quantity < 1) problems.push({ path: 'quantity', ...inWords('A reversal takes back at least one garment.', 'Si riprende almeno un capo.') })
   else if (input.quantity > input.impact.reversible) {
-    problems.push({ path: 'quantity', ...inWords(`${input.impact.reversible} garment(s) of this release can be taken back now: ${input.impact.words}`, `Ora si possono riprendere ${input.impact.reversible} capi di questo rilascio: gli altri sono già andati avanti.`) })
+    problems.push({ path: 'quantity', ...inWords(`${input.impact.reversible} garment(s) of this release can be taken back now: ${input.impact.words}`, `Ora si possono riprendere ${input.impact.reversible} capi di questo rilascio.`) })
   }
   else if (input.basket === true && input.quantity < input.impact.reversible) {
     problems.push({ path: 'quantity', ...inWords(`A basket's release is taken back whole: ${input.impact.reversible} garment(s). Its garments are checked together again.`, `Il rilascio di un cesto si riprende intero: ${input.impact.reversible} capi. Poi si controllano di nuovo insieme.`) })

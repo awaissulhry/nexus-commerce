@@ -240,7 +240,7 @@ export function textileChecks(facts: TextileFacts, switches: Switches): TextileR
       if (reading.kind === 'UNKNOWN') findings.push({ path, severity: 'WARN', ...inWords(`"${typed}" is not a fibre name of this list of Reg. (EU) 1007/2011 Annex I: check it (art. 5: only the Annex's names).`, `"${typed}" non è tra i nomi di fibra ammessi dalla legge: controllalo.`) })
       else if (reading.kind === 'NOT_TEXTILE') findings.push({ path, severity: 'WARN', ...inWords(`"${typed}" is no textile fibre: leather and fur are said by the animal-origin phrase (art. 12), not in the fibres.`, `"${typed}" non è una fibra tessile: pelle e pelliccia le dice la frase sull’origine animale.`) })
       else {
-        if (reading.brand) findings.push({ path, severity: 'WARN', ...inWords(`"${typed}" is a trade mark: the label prints the official name "${reading.fibre.key}" (art. 5); the mark may follow it.`, `"${typed}' è un marchio: l’etichetta stampa il nome ufficiale '${reading.fibre.key}"; il marchio può venire dopo.`) })
+        if (reading.brand) findings.push({ path, severity: 'WARN', ...inWords(`"${typed}" is a trade mark: the label prints the official name "${reading.fibre.key}" (art. 5); the mark may follow it.`, `"${typed}" è un marchio: l’etichetta stampa il nome ufficiale "${reading.fibre.key}" (art. 5); il marchio può venire dopo.`) })
         for (const language of languages) {
           const key = `${reading.fibre.key}|${language}`
           if (officialName(reading.fibre, language) === null && !seen.has(key)) {

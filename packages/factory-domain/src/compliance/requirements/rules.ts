@@ -369,8 +369,8 @@ const removed = <T>(before: readonly T[], after: readonly T[]): T[] => before.fi
  */
 export function looseningOf(before: Editable, after: Editable): LooseningEntry[] {
   const out: LooseningEntry[] = []
-  for (const gate of removed(before.blocks, after.blocks)) out.push({ code: 'BLOCK_REMOVED', ...inWords(`It no longer blocks the ${GATE_WORDS[gate].place}.`, 'Qui non blocca più.') })
-  for (const role of added(before.overrideRoleKeys, after.overrideRoleKeys)) out.push({ code: 'OVERRIDE_ROLE_ADDED', ...inWords(`The role ${role} may now override it.`, 'Un altro ruolo ora può derogare.') })
+  for (const gate of removed(before.blocks, after.blocks)) out.push({ code: 'BLOCK_REMOVED', ...inWords(`It no longer blocks the ${GATE_WORDS[gate].place}.`, `Non blocca più questo passo: ${GATE_WORDS[gate].it}.`) })
+  for (const role of added(before.overrideRoleKeys, after.overrideRoleKeys)) out.push({ code: 'OVERRIDE_ROLE_ADDED', ...inWords(`The role ${role} may now override it.`, `Anche il ruolo ${role} ora può derogare.`) })
   if (after.overrideMaxDays > before.overrideMaxDays) out.push({ code: 'OVERRIDE_LONGER', ...inWords(`An override may last ${after.overrideMaxDays} days (was ${before.overrideMaxDays}).`, `Una deroga può durare ${after.overrideMaxDays} giorni (prima ${before.overrideMaxDays}).`) })
   if (before.switchedOn && !after.switchedOn) out.push({ code: 'SWITCHED_OFF', ...inWords('It is switched off: no gate checks it.', 'È spento: nessun controllo lo guarda.') })
   if (before.status === 'ACTIVE' && after.status === 'ARCHIVED') out.push({ code: 'ARCHIVED', ...inWords('It is archived: no gate checks it.', 'È archiviato: nessun controllo lo guarda.') })
