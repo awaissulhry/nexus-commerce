@@ -138,7 +138,7 @@
   },
   "pick": {
     "title": "Which order do you ship from?",
-    "hint": "The orders confirmed with lines still to deliver. One ship notice is one order.",
+    "hint": "The orders you confirmed with lines still to deliver. Each notice is for one order.",
     "lines_one": "{count} open line",
     "lines_other": "{count} open lines",
     "firstDue": "first due {date}",

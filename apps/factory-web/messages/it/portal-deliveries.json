@@ -138,7 +138,7 @@
   },
   "pick": {
     "title": "Da quale ordine spedite?",
-    "hint": "Gli ordini confermati con righe ancora da consegnare. Un avviso di spedizione è un ordine.",
+    "hint": "Gli ordini confermati con righe ancora da consegnare. Ogni avviso vale per un solo ordine.",
     "lines_one": "{count} riga aperta",
     "lines_other": "{count} righe aperte",
     "firstDue": "la prima entro il {date}",

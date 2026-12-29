@@ -17,6 +17,7 @@ import { newBandOf, noticeBandOf } from './band'
 import {
   cancelHeld,
   dockedOrderOf, // B-TH-277
+  firstDaysOf,
   hasLeather,
   issueKeysOf,
   linesBody,
@@ -24,6 +25,7 @@ import {
   linesDraftOf,
   linesHeld,
   listHref,
+  newHref,
   noticeHref,
   NS,
   problemOf,
@@ -41,6 +43,7 @@ import {
   type Step,
   type TermsDraft,
 } from './model'
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { AnnounceView, type AnnounceViewModel, type SheetState } from './view/AnnounceView'
 import { CancelDialog, type CancelModel } from './view/Dialogs'
 import { NoticeView } from './view/NoticeView'
@@ -135,6 +138,8 @@ function NoticeContainer({ id }: { id: string | null }) {
         const next = await fetchShippable(api, null)
         setShippable(next)
         setPage(null)
+        // One order has something to ship: nobody picks it.
+        if (!po && next.orders.length === 1) return router.replace(newHref(frame.prefix, next.orders[0]!.id))
         startFrom(null, next, po)
       } else {
         const next = await fetchNotice(api, id)
@@ -151,7 +156,7 @@ function NoticeContainer({ id }: { id: string | null }) {
       else if (isApiError(error) && error.kind === 'forbidden') setLoad('forbidden')
       else setLoad('error')
     }
-  }, [api, id, po, startFrom])
+  }, [api, id, po, router, frame.prefix, startFrom])
 
   useEffect(() => {
     if (!allowed) return
@@ -214,17 +219,18 @@ function NoticeContainer({ id }: { id: string | null }) {
   }
 
   /** Saves the step's typed work (lines, terms) when it changed and may go; true when the page may move on. */
-  const saveStep = async (): Promise<boolean> => {
+  const saveStep = async (to?: Step): Promise<boolean> => {
     if (step === 'lines') {
       if (linesHeld(linesDraft, locale, facts)) return false
       if (isNew) {
         if (!order) return false
         setBusy(true)
         try {
-          const created = await createNotice(api, { purchaseOrderId: order.id, lines: body }, keyFor('create', { order: order.id, body }))
+          const days = firstDaysOf(lines, linesDraft, pageDayOf(new Date()))
+          const created = await createNotice(api, { purchaseOrderId: order.id, lines: body, ...days }, keyFor('create', { order: order.id, body, days }))
           setBusy(false)
           // The draft's own address: its steps go on there.
-          router.replace(noticeHref(frame.prefix, created.notice.id, hasLeather(created.notice) ? 'packing' : 'transport'))
+          router.replace(noticeHref(frame.prefix, created.notice.id, to ?? (hasLeather(created.notice) ? 'packing' : 'transport')))
         } catch (error) {
           refused(error)
         }
@@ -278,6 +284,12 @@ function NoticeContainer({ id }: { id: string | null }) {
       return
     }
     if (await saveStep()) goStep(STEPS[STEPS.indexOf(step) + 1]!)
+  }
+
+  /** From what they ship straight to the last step: the days are there, and that step says what is still missing. */
+  const toReview = async () => {
+    if (busy || step !== 'lines' || changing) return
+    if (await saveStep('review')) goStep('review')
   }
 
   /** Another step (the stepper, ← →, Back, a "Fix" link): the step's typed work is saved first when it may go. */
@@ -422,6 +434,7 @@ function NoticeContainer({ id }: { id: string | null }) {
           onSendNote: setSendNote,
           onStep: (target) => void moveTo(target),
           onNext: () => void next(),
+          onToReview: () => void toReview(),
           onBack: () => void moveTo(STEPS[Math.max(0, STEPS.indexOf(step) - 1)]!),
           onFile: (file) => void readFile(file),
           onKeepSheet: () => void keepSheet(),

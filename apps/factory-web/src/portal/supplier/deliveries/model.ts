@@ -294,6 +294,16 @@ export function termsDraftOf(notice: Notice | null): TermsDraft {
   }
 }
 
+/**
+ * The two days a new delivery starts with, so that nobody types what is known: it leaves today, and it arrives on the day they confirmed (the first one
+ * of the lines they ship). A day they confirmed that is over is not guessed again: the last step asks for it.
+ */
+export function firstDaysOf(lines: readonly ShipLine[], draft: LinesDraft, today: string): { shipDate: string; expectedDate: string | null } {
+  const days = lines.filter((line) => draft[line.id]?.include && line.confirmedDate).map((line) => line.confirmedDate!)
+  const first = days.sort()[0] ?? null
+  return { shipDate: today, expectedDate: first !== null && first >= today ? first : null }
+}
+
 /** What is wrong with the terms (a key per field). */
 export function termsProblemsOf(draft: TermsDraft): Partial<Record<TermField, string>> {
   const problems: Partial<Record<TermField, string>> = {}

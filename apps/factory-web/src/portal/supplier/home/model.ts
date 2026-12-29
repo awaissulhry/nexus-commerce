@@ -123,8 +123,9 @@ export function replyHref(prefix: string, conversation: Pick<Conversation, 'reco
 /** The orders that wait for an answer beyond those the task list asks for; null: the list says them all, or it is not read. */
 export function waitingOrdersOf(toConfirm: number, tasks: { readonly state: string; readonly groups: readonly { readonly rows: readonly { readonly kind: string; readonly href: string; readonly done?: unknown }[] }[] }): { count: number; alone: boolean } | null {
   if (tasks.state !== 'ready') return null
-  const rows = tasks.groups.flatMap((group) => group.rows).filter((row) => !row.done)
-  const count = toConfirm - rows.filter((row) => orderOfTask(row) !== null).length
+  const rows = tasks.groups.flatMap((group) => group.rows)
+  const count = toConfirm - rows.filter((row) => !row.done && orderOfTask(row) !== null).length
+  // A request marked done a moment ago still stands in the list with its Undo: then the list stays too.
   return count > 0 ? { count, alone: rows.length === 0 } : null
 }
 

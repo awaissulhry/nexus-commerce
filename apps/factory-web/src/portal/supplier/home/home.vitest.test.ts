@@ -65,6 +65,8 @@ describe('orders that wait without a request in the list (we wrote them down as 
   it('the page never says that nothing waits while an order does', () => {
     expect(waitingOrdersOf(1, list())).toEqual({ count: 1, alone: true })
     expect(waitingOrdersOf(2, list(asks))).toEqual({ count: 1, alone: false })
+    // Marked done a moment ago: its Undo stays on the page.
+    expect(waitingOrdersOf(1, list({ ...asks, done: true }))).toEqual({ count: 1, alone: false })
   })
 
   it('an order the list asks for already is not said twice; nothing is said before the list is read', () => {
