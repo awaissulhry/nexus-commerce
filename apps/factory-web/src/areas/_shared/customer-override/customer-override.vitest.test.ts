@@ -216,9 +216,9 @@ describe('F-PR-09 — which act a request offers, and why it is held', () => {
     for (const locale of ['en', 'it'] as const) {
       const said = words(locale)
       for (const key of ['decidedFor', 'decidedForUs', 'reversed', 'reversedUs']) {
-        expect(said[`fact.${key}`], key).toMatch(/“\{reason\}”/)
+        expect(said[`fact.${key}`], key).toMatch(/[“«]\{reason\}[”»]/)
         expect(said[`fact.${key}NoWhy`], key).toMatch(/\.$/)
-        expect(said[`fact.${key}NoWhy`], key).not.toMatch(/reason|“|:/)
+        expect(said[`fact.${key}NoWhy`], key).not.toMatch(/reason|[“«:]/)
       }
     }
   })
