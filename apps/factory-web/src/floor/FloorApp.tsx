@@ -1243,7 +1243,7 @@ function actOnUsed(api: ApiClient, act: UsedAct): void {
     case 'yes':
       return void usedStore.say(api, null)
     case 'numbers':
-      return void usedStore.say(api, act.numbers)
+      return void usedStore.say(api, act.numbers, act.sure)
     case 'open':
       return usedStore.open()
     case 'back':

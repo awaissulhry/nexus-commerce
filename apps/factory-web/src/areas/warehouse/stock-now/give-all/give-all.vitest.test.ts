@@ -15,7 +15,7 @@ const LEATHER = { itemId: 'i-1', itemColourId: 'c-1', name: 'Cowhide 1.2 mm', co
 const GAVE: GaveAll = {
   actId: 'act-1',
   nothing: false,
-  given: [{ ...LEATHER, quantity: '63.5000', hides: 2 }, { itemId: 'i-2', itemColourId: null, name: 'Mesh lining', colour: null, uom: 'M', quantity: '5.0000', hides: 0 }],
+  given: [{ ...LEATHER, quantity: '63.5000', hides: 2, hideCodes: ['HIDE-0001', 'HIDE-0002'], lots: ['LOT-1'], places: ['STORE'] }, { itemId: 'i-2', itemColourId: null, name: 'Mesh lining', colour: null, uom: 'M', quantity: '5.0000', hides: 0, hideCodes: [], lots: [], places: [] }],
   leftOut: [],
 }
 const html = (locale: 'en' | 'it', element: ReactElement) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['stock-now']) } as never, element)).replace(/<!-- -->/g, '')

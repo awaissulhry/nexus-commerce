@@ -1,16 +1,17 @@
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { ISSUABLE_STATUSES } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { USED_COMMAND } from '@nexus/factory-domain/inventory/stock-now/acts'
-import { basketShare } from '@nexus/factory-domain/inventory/stock-now/for-work'
+import { basketShare, muchMore } from '@nexus/factory-domain/inventory/stock-now/for-work'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { standingKey, standingScans } from '@nexus/factory-domain/production/scans/rules'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { lockWorkOrderIssues, readAtWorkOrder, readPickHeader, type PickHeader } from '../../inventory/issue/store'
-import { choiceFor, giveForWork, namesOf, type WorkMaterial } from '../../inventory/stock-now/for-work'
+import { choiceFor, codesOf, giveForWork, namesOf, placesOf, type WorkMaterial } from '../../inventory/stock-now/for-work'
+import { insteadOf } from '../../inventory/substitutions/store'
 import { readBundle } from '../bundles/store'
 import { floorOf, scanWorkOrder } from '../scans/access'
 import { readBundleScans, readOperations } from '../scans/store'
@@ -24,6 +25,9 @@ import { departmentLooks, stepDepartments } from './store'
  *   asked once    an answered basket has its moves (their key names it), so it is not asked again on any tablet
  *   never a stop  the basket went on before the question: an answer that is lost, or not given, holds nothing up; the work's page in the office
  *                 still says what it did not get
+ *   which hide    a hide goes whole and is written as cut by its number: the question names it, and who cut another one says which. Of several
+ *                 lots nobody guesses: the person says the hide
+ *   a slip        far more than the plan is asked once more (stock-now/for-work muchMore), here too: nobody empties the stock with a comma
  *   which lot     a part of a protective garment is traced by its lot: with several lots here nobody guesses, it is left out and given as it
  *                 always was (its hide scanned, or the warehouse). Another material goes the oldest lot first
  *   who           production.scan, as the Done itself, at the device's own site; whoever said it takes it back (inventory stock-now/acts)
@@ -38,6 +42,8 @@ const USED_MS = 60_000
 
 const prefixOf = (bundleId: string): string => `${USED_COMMAND}:${bundleId}~`
 type Reads = Pick<CommandTools, 'tx' | 'context'>
+
+const sum = (values: readonly { toString(): string }[]) => values.reduce<InstanceType<typeof Dec>>((all, value) => all.plus(value.toString()), ZERO)
 
 interface UsedFacts {
   readonly work: PickHeader
@@ -64,11 +70,11 @@ async function usedFacts({ tx }: Reads, bundleId: string, workOrderId: string): 
   const cut = rows.filter((row) => CUT_KINDS.has(kinds.get(row.itemId) ?? ''))
   const whole = await tx.workOrderMaterial.groupBy({ by: ['itemId', 'itemColourId'], where: { workOrderId: work.id, itemId: { in: cut.map((row) => row.itemId) } }, _sum: { baseQuantity: true } })
   const at = await readAtWorkOrder(tx, work.siteId, work.id)
-  const sum = (values: readonly { toString(): string }[]) => values.reduce<InstanceType<typeof Dec>>((all, value) => all.plus(value.toString()), ZERO)
+  const instead = await insteadOf(tx, work.id)
   const materials = cut
     .map((row) => {
       const same = (other: { readonly itemId: string; readonly itemColourId: string | null }) => other.itemId === row.itemId && other.itemColourId === row.itemColourId
-      const still = sum(whole.filter(same).map((other) => other._sum.baseQuantity ?? 0)).minus(sum(at.filter(same).map((held) => held.quantity)))
+      const still = sum(whole.filter(same).map((other) => other._sum.baseQuantity ?? 0)).minus(sum(at.filter(same).map((held) => held.quantity))).minus(instead(row))
       const planned = basketShare((row._sum.baseQuantity ?? 0).toString(), cell?.quantity ?? 0, pieces, quantityText(still))
       return { itemId: row.itemId, itemColourId: row.itemColourId, needs: planned, planned }
     })
@@ -86,7 +92,11 @@ async function basketHere(caller: CommandCaller, bundleId: string) {
   return bundle
 }
 
-const rulesOf = (item: { readonly isPpeComponent: boolean }) => ({ oldestFirst: !item.isPpeComponent, partly: true })
+/** Leather kept hide by hide is written as cut by its own number: with several lots here a person says which one. */
+const rulesOf = (item: { readonly isPpeComponent: boolean; readonly tracking: string }) => ({ oldestFirst: !item.isPpeComponent && item.tracking !== 'HIDE', partly: true })
+
+/** So many hides are offered to choose from; another one is said by its number in the warehouse. */
+const MOST_HIDES = 200
 
 /** GET /production/baskets/:bundleId/used */
 export async function askUsed(caller: CommandCaller, bundleId: string) {
@@ -94,25 +104,58 @@ export async function askUsed(caller: CommandCaller, bundleId: string) {
   return caller.withClient(async (db) => {
     const reads = { tx: db as CommandTools['tx'], context: caller.factoryContext! } as Reads
     const facts = await usedFacts(reads, bundle.id, bundle.workOrderId)
-    const asks: { itemId: string; itemColourId: string | null; name: string; colour: string | null; uom: Uom; quantity: string; hides: number }[] = []
+    const asks: UsedAsk[] = []
     if (facts && !facts.answered) {
       const known = await namesOf(reads.tx, facts.materials)
       for (const material of facts.materials) {
         const item = known.items.get(material.itemId)
         if (!item || !new Dec(material.needs).gt(0)) continue
-        const { choice } = await choiceFor(reads, facts.work, material, item, rulesOf(item))
-        // Nothing can leave the stock with a yes: it is not asked (a lot to choose, none here).
-        if ('leftOut' in choice || choice.take.length === 0) continue
-        asks.push({ itemId: item.id, itemColourId: material.itemColourId, name: item.name, colour: material.itemColourId ? (known.colours.get(material.itemColourId) ?? null) : null, uom: item.baseUom as Uom, quantity: material.planned, hides: choice.take.filter((part) => part.hideId !== null).length })
+        const { choice, free, lying } = await choiceFor(reads, facts.work, material, item, rulesOf(item))
+        const byHide = item.tracking === 'HIDE'
+        const take = 'leftOut' in choice ? [] : choice.take
+        // Nothing can leave the stock with an answer: it is not asked (a lot to choose, none here). A hide is chosen by its number.
+        if (take.length === 0 && !(byHide && free.length > 0)) continue
+        const offered = byHide ? [...free].sort((a, b) => Number(take.some((part) => part.hideId === b.hideId)) - Number(take.some((part) => part.hideId === a.hideId))).slice(0, MOST_HIDES) : []
+        const at = new Map(offered.map((part) => [part.hideId, placesOf(part, lying)]))
+        const codes = await codesOf(reads.tx, { lotIds: offered.map((part) => part.lotId), hideIds: offered.map((part) => part.hideId), placeIds: [...at.values()].flat() })
+        asks.push({
+          itemId: item.id,
+          itemColourId: material.itemColourId,
+          name: item.name,
+          colour: material.itemColourId ? (known.colours.get(material.itemColourId) ?? null) : null,
+          uom: item.baseUom as Uom,
+          planned: material.planned,
+          quantity: quantityText(sum(take.map((part) => part.quantity))),
+          byHide,
+          hideIds: take.flatMap((part) => part.hideId ?? []),
+          hides: offered.map((part) => ({ hideId: part.hideId!, code: codes.hides([part.hideId])[0] ?? '?', quantity: part.quantity, lot: codes.lots([part.lotId])[0] ?? null, place: codes.places(at.get(part.hideId) ?? [])[0] ?? null })),
+        })
       }
     }
     return { bundleId: bundle.id, code: bundle.code, asks }
   })
 }
 
-export interface SayUsedBody {
-  readonly materials?: readonly { readonly itemId: string; readonly itemColourId?: string | null | undefined; readonly quantity: string }[] | undefined
+interface UsedAsk {
+  readonly itemId: string
+  readonly itemColourId: string | null
+  readonly name: string
+  readonly colour: string | null
+  readonly uom: Uom
+  readonly planned: string
+  readonly quantity: string
+  readonly byHide: boolean
+  readonly hideIds: string[]
+  readonly hides: { readonly hideId: string; readonly code: string; readonly quantity: string; readonly lot: string | null; readonly place: string | null }[]
 }
+
+export interface SayUsedBody {
+  readonly materials?: readonly { readonly itemId: string; readonly itemColourId?: string | null | undefined; readonly quantity?: string | undefined; readonly hideIds?: readonly string[] | undefined }[] | undefined
+  /** Far more than the plan, and the person said it is right. */
+  readonly sure?: boolean | undefined
+}
+
+const pathed = (path: string, said: ReturnType<typeof inWords>): [string, [{ path: string } & ReturnType<typeof inWords>]] => [said.message, [{ path, ...said }]]
 
 /** POST /production/baskets/:bundleId/used */
 export async function sayUsed(caller: CommandCaller, bundleId: string, body: SayUsedBody, idempotencyKey?: string) {
@@ -130,8 +173,19 @@ export async function sayUsed(caller: CommandCaller, bundleId: string, body: Say
         tools.audit({ action: 'production.basketUsed', recordType: 'WorkOrder', recordId: facts.work.id, companyId: facts.work.companyId, siteId: facts.work.siteId, after: { bundleId: bundle.id, answeredBefore: true } })
         return { actId: null, given: [], leftOut: [], before: true }
       }
-      const said = new Map((body.materials ?? []).map((row) => [`${row.itemId}|${row.itemColourId ?? ''}`, row.quantity]))
-      const materials = facts.materials.map((row) => ({ itemId: row.itemId, itemColourId: row.itemColourId, needs: said.get(`${row.itemId}|${row.itemColourId ?? ''}`) ?? row.needs }))
+      const keyed = (row: { readonly itemId: string; readonly itemColourId?: string | null | undefined }) => `${row.itemId}|${row.itemColourId ?? ''}`
+      const said = new Map((body.materials ?? []).map((row, index) => [keyed(row), { ...row, path: `body/materials/${index}` }]))
+      const { items } = await namesOf(tools.tx, facts.materials)
+      const materials = facts.materials.map(({ itemId, itemColourId, needs, planned }): WorkMaterial => {
+        const answer = said.get(keyed({ itemId, itemColourId }))
+        if (!answer) return { itemId, itemColourId, needs }
+        const byHide = items.get(itemId)?.tracking === 'HIDE'
+        if (byHide && !answer.hideIds && new Dec(answer.quantity ?? '0').gt(0)) throw new ValidationError(...pathed(`${answer.path}/hideIds`, inWords('Say which hide was cut.', 'Di’ quale pelle hai tagliato.')))
+        if (answer.hideIds) return { itemId, itemColourId, needs, hideIds: answer.hideIds }
+        const quantity = answer.quantity ?? needs
+        if (!body.sure && muchMore(quantity, planned)) throw new ValidationError(...pathed(`${answer.path}/quantity`, inWords('This is more than twice the plan. Is it right?', 'È più del doppio del piano. È giusto?')))
+        return { itemId, itemColourId, needs: quantity }
+      })
       const done = await giveForWork(tools, { tenantId, work: facts.work, materials, rulesOf, key: `${prefixOf(bundle.id)}${idempotencyKey ?? `g-${newId()}`}`, permission: PRODUCTION_SCAN, used: USED_WORDS })
       tools.audit({
         action: 'production.basketUsed',
@@ -139,7 +193,7 @@ export async function sayUsed(caller: CommandCaller, bundleId: string, body: Say
         recordId: facts.work.id,
         companyId: facts.work.companyId,
         siteId: facts.work.siteId,
-        after: { bundleId: bundle.id, planned: facts.materials.map(({ itemId, itemColourId, planned }) => ({ itemId, itemColourId, planned })), given: done.given.map(({ itemId, itemColourId, quantity, hides }) => ({ itemId, itemColourId, quantity, hides })), leftOut: done.leftOut.map(({ itemId, itemColourId, why }) => ({ itemId, itemColourId, why })) },
+        after: { bundleId: bundle.id, planned: facts.materials.map(({ itemId, itemColourId, planned }) => ({ itemId, itemColourId, planned })), given: done.given.map(({ itemId, itemColourId, quantity, hides, hideCodes }) => ({ itemId, itemColourId, quantity, hides, hideCodes })), leftOut: done.leftOut.map(({ itemId, itemColourId, why }) => ({ itemId, itemColourId, why })) },
       })
       return { ...done, before: false }
     },

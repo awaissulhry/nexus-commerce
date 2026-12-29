@@ -180,7 +180,7 @@ export const giveContract = defineContract({
 
 const givenName = { itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom }
 /** What went to a work without a person choosing, and what was left out and why (./for-work). */
-export const givenLine = output({ ...givenName, quantity: decimal, /** Leather kept hide by hide: how many. */ hides: z.number().int() })
+export const givenLine = output({ ...givenName, quantity: decimal, /** Leather kept hide by hide: how many. */ hides: z.number().int(), hideCodes: z.array(z.string()), lots: z.array(z.string()), places: z.array(z.string()), /** Needed, and not in the stock's books. */ short: decimal })
 export const leftOutLine = output({ ...givenName, why: z.enum([...LEFT_OUT, 'BY_HAND']), needs: decimal, here: decimal })
 
 export const giveAllContract = defineContract({

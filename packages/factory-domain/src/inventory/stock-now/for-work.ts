@@ -119,6 +119,10 @@ function takeOf(parts: readonly FreePart[], needs: Decimal, byHide: boolean): Wo
   return { take, short: quantityText(left.gt(0) ? left : ZERO) }
 }
 
+/** A number this many times the plan is asked once more: a comma that slipped would empty the stock. */
+const MUCH_MORE = 2
+export const muchMore = (said: string, planned: string): boolean => new Dec(said).gt(new Dec(planned).times(MUCH_MORE))
+
 /**
  * What one basket used of a material by the plan: its share of its size's row, never more than the work still needs (what was given before is
  * not asked again).

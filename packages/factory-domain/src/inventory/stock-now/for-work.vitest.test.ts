@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { actPrefixOf, partPrefixOf } from './acts'
-import { basketShare, chooseForWork, type FreePart, type WorkLine } from './for-work'
+import { basketShare, chooseForWork, muchMore, type FreePart, type WorkLine } from './for-work'
 
 const office = { oldestFirst: false, partly: false }
 const cutter = { oldestFirst: true, partly: true }
@@ -52,6 +52,15 @@ describe('what a work gets of one material', () => {
     expect(chooseForWork(line({ needs: '20', byHide: true, free, atWork: { lots: ['L1'], shades: ['s2'] } }), office)).toMatchObject({ take: [{ hideId: 'B' }] })
     expect(chooseForWork(line({ needs: '80', byHide: true, free }), office)).toEqual({ leftOut: 'SHADES', here: '90.0000' })
     expect(chooseForWork(line({ needs: '80', byHide: true, free }), cutter)).toMatchObject({ take: [{ hideId: 'B' }, { hideId: 'C' }], short: '20.0000' })
+  })
+})
+
+describe('a comma that slipped', () => {
+  it('more than twice the plan is asked once more; what a cutter wastes is not', () => {
+    expect(muchMore('3014', '30.14')).toBe(true)
+    expect(muchMore('60.29', '30.14')).toBe(true)
+    expect(muchMore('60.28', '30.14')).toBe(false)
+    expect(muchMore('0', '30.14')).toBe(false)
   })
 })
 

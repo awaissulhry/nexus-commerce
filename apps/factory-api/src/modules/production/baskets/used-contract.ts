@@ -15,7 +15,9 @@ export const usedAskContract = defineContract({
       bundleId: id(),
       code: z.string(),
       /** Nothing to ask: it was answered, all of it was given before, or nothing of it is cut. */
-      asks: z.array(output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.enum(UOMS), /** By the plan of the work, for this basket. */ quantity: decimal, /** Leather kept hide by hide: how many. */ hides: z.number().int() })),
+      asks: z.array(output({ itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.enum(UOMS), /** By the plan of the work, for this basket. */ planned: decimal, /** What leaves the stock with a yes: a hide goes whole. */ quantity: decimal,
+        /** Kept hide by hide. The hides a yes takes (none: the person says which), and what one may choose from. */
+        byHide: z.boolean(), hideIds: z.array(id()), hides: z.array(output({ hideId: id(), code: z.string(), quantity: decimal, lot: z.string().nullable(), place: z.string().nullable() })) })),
     }),
   },
 })
@@ -23,6 +25,6 @@ export const usedAskContract = defineContract({
 export const sayUsedContract = defineContract({
   params,
   /** Left out: as planned. Else how much of each: what is not named is as planned. */
-  body: input({ materials: z.array(input({ itemId: id(), itemColourId: id().nullish(), quantity: quantity() })).max(20).optional() }).nullish(),
+  body: input({ materials: z.array(input({ itemId: id(), itemColourId: id().nullish(), quantity: quantity().optional(), /** Leather kept hide by hide: which ones were cut; none: nothing of it. */ hideIds: z.array(id()).max(50).optional() })).max(20).optional(), /** Far more than the plan, and it is right. */ sure: z.boolean().optional() }).nullish(),
   response: { 201: output({ /** Its one way back; null: nothing left the stock. */ actId: id().nullable(), given: z.array(givenLine), leftOut: z.array(leftOutLine), /** Somebody answered for this basket before. */ before: z.boolean() }) },
 })

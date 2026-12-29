@@ -106,9 +106,9 @@ async function lotOfLining(code: string, quantity: string): Promise<string> {
   await ok('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: A.lining, itemColourId: A.grey, lotId: id, locationId: A.bin, direction: 'IN', quantity, note: 'Made-up stock.' })
   return id
 }
-async function hideOfBlack(code: string, area: string): Promise<string> {
+async function hideOfBlack(code: string, area: string, lotId: string | null = null): Promise<string> {
   const id = newId()
-  await past(`INSERT INTO "Hide" SELECT (jsonb_populate_record(NULL::"Hide", to_jsonb(x) || jsonb_build_object('id', $1::text, 'code', $2::text, 'area', $3::text, 'baseArea', $3::text))).* FROM "Hide" x WHERE x.id = $4`, [id, code, area, A.hide2])
+  await past(`INSERT INTO "Hide" SELECT (jsonb_populate_record(NULL::"Hide", to_jsonb(x) || jsonb_build_object('id', $1::text, 'code', $2::text, 'area', $3::text, 'baseArea', $3::text, 'lotId', coalesce($5, x."lotId"::text)))).* FROM "Hide" x WHERE x.id = $4`, [id, code, area, A.hide2, lotId])
   await ok('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: A.leather, itemColourId: A.black, lotId: (await admin<{ lotId: string }>('SELECT "lotId" FROM "Hide" WHERE id = $1', [id]))[0]!.lotId, hideId: id, locationId: A.bin, direction: 'IN', quantity: area, note: 'Made-up stock.' })
   return id
 }
@@ -144,7 +144,7 @@ describe('give all to this work', { timeout: 120_000 }, () => {
   it('gives what is here in one lot, names what is short or not here, and goes back whole in one press', async () => {
     const answer = await giveAll()
     expect(answer.nothing).toBe(false)
-    expect(answer.given).toEqual([{ itemId: A.lining, itemColourId: A.grey, name: expect.any(String), colour: expect.any(String), uom: 'M', quantity: '13.2300', hides: 0 }])
+    expect(answer.given).toEqual([{ itemId: A.lining, itemColourId: A.grey, name: expect.any(String), colour: expect.any(String), uom: 'M', quantity: '13.2300', hides: 0, hideCodes: [], lots: ['SEED-LOT-LIN-01'], places: ['A1-STORE-01'], short: '0.0000' }])
     expect(line(answer, 'leftOut', A.leather, A.black)).toMatchObject({ why: 'SHORT', needs: '148.9600', here: '51.8000' })
     expect(answer.leftOut).toHaveLength(3)
     expect((answer.leftOut as Json[]).filter((row) => row.why === 'NONE_HERE')).toHaveLength(2)
@@ -160,7 +160,9 @@ describe('give all to this work', { timeout: 120_000 }, () => {
     await hideOfBlack('T-HIDE-C', '45')
     const key = freshKey()
     const answer = await giveAll('warehouse', key)
-    expect(line(answer, 'given', A.leather, A.black)).toMatchObject({ hides: 3, uom: 'FT2' })
+    expect(line(answer, 'given', A.leather, A.black)).toMatchObject({ hides: 3, uom: 'FT2', places: ['A1-STORE-01'], short: '0.0000' })
+    // Who fetches it reads which hides, and where they lie.
+    expect(line(answer, 'given', A.leather, A.black)!.hideCodes).toEqual(expect.arrayContaining(['T-HIDE-A', 'T-HIDE-B']))
     expect(line(answer, 'leftOut', A.leather, A.black)).toBeUndefined()
     const given = await atWork(A.leather, A.black)
     expect(given).toBeGreaterThanOrEqual(202.16)
@@ -188,6 +190,26 @@ describe('give all to this work', { timeout: 120_000 }, () => {
     await ok('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: A.lining, itemColourId: A.grey, lotId: second, locationId: A.bin, direction: 'OUT', quantity: '30', note: 'Made-up stock, gone again.' })
   })
 
+  it('what an approved substitute stands for is not needed any more: neither here nor where it is cut', async () => {
+    const plan = (await admin<{ bomLineId: string; styleRevisionId: string }>('SELECT m."bomLineId", w."styleRevisionId" FROM "WorkOrderMaterial" m JOIN "WorkOrder" w ON w.id = m."workOrderId" WHERE m."workOrderId" = $1 AND m."itemId" = $2 LIMIT 1', [A.wo1, A.lining]))[0]!
+    const other = newId()
+    await past(`INSERT INTO "Item" SELECT (jsonb_populate_record(NULL::"Item", to_jsonb(i) || jsonb_build_object('id', $1::text, 'code', 'T-LIN-OTHER'))).* FROM "Item" i WHERE i.id = $2`, [other, A.lining])
+    const substitute = newId()
+    await past(
+      `INSERT INTO "MaterialSubstitution" (id, "tenantId", "siteId", "workOrderId", "styleRevisionId", "bomLineId", "fromItemId", "toItemId", quantity, uom, "baseQuantity", reason, "ruleAnswer", status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 13.23, 'M', 13.23, 'Made-up substitute.', '{}', 'APPROVED')`,
+      [substitute, A.tenant, A.siteA1, A.wo1, plan.styleRevisionId, plan.bomLineId, A.lining, other],
+    )
+    const answer = await giveAll()
+    expect(line(answer, 'given', A.lining, A.grey)).toBeUndefined()
+    expect(line(answer, 'leftOut', A.lining, A.grey)).toBeUndefined()
+    expect((await back('warehouse', answer.actId)).statusCode).toBe(200)
+    await past('DELETE FROM "MaterialSubstitution" WHERE id = $1', [substitute])
+    const again = await giveAll()
+    expect(line(again, 'given', A.lining, A.grey)).toMatchObject({ quantity: '13.2300' })
+    expect((await back('warehouse', again.actId)).statusCode).toBe(200)
+  })
+
   it('needs the right of the warehouse, and the work of a customer one reaches', async () => {
     expect((await call('viewer', 'POST', `/inventory/now/work/${A.wo1}/give-all`, {})).statusCode).toBe(403)
     expect((await call('otherBrand', 'POST', `/inventory/now/work/${A.wo1}/give-all`, {})).statusCode).toBe(404)
@@ -204,8 +226,14 @@ describe('all used? asked where the basket was cut', { timeout: 120_000 }, () =>
     // One jacket of size 50: no protectors, no red leather.
     const rows = await asks()
     expect(rows).toHaveLength(2)
-    expect(rows.find((row) => row.itemId === A.leather)).toMatchObject({ itemColourId: A.black, quantity: '48.1600', hides: 1, uom: 'FT2' })
-    expect(rows.find((row) => row.itemId === A.lining)).toMatchObject({ quantity: '1.8900', hides: 0, uom: 'M' })
+    expect(rows.find((row) => row.itemId === A.leather)).toMatchObject({ itemColourId: A.black, planned: '48.1600', byHide: true, uom: 'FT2' })
+    expect(rows.find((row) => row.itemId === A.lining)).toMatchObject({ planned: '1.8900', quantity: '1.8900', byHide: false, hideIds: [], hides: [], uom: 'M' })
+    // A hide goes whole: the question says its number, its whole size and where it lies.
+    const leather = rows.find((row) => row.itemId === A.leather)!
+    expect(leather.hideIds).toHaveLength(1)
+    expect(leather.hides[0]).toMatchObject({ hideId: leather.hideIds[0], quantity: leather.quantity, place: 'A1-STORE-01' })
+    expect(leather.hides.length).toBeGreaterThan(3)
+    expect(Number(leather.quantity)).toBeGreaterThan(48.16)
   })
 
   it('yes: it leaves the stock, and no tablet asks for this basket again; who said it takes it back', async () => {
@@ -229,8 +257,60 @@ describe('all used? asked where the basket was cut', { timeout: 120_000 }, () =>
     expect(await asks()).toHaveLength(2)
   })
 
+  it('another hide: the one that was cut leaves, by its number; one that is not free here is refused, and nothing leaves', async () => {
+    const { hides, hideIds } = (await asks()).find((row) => row.itemId === A.leather)!
+    const mine = (hides as Json[]).find((hide) => hide.code === 'T-HIDE-C')!
+    expect(hideIds).not.toContain(mine.hideId)
+    const answer = await used(A.bundle1, { materials: [{ itemId: A.leather, itemColourId: A.black, hideIds: [mine.hideId] }] })
+    expect(line(answer, 'given', A.leather, A.black)).toMatchObject({ hides: 1, hideCodes: ['T-HIDE-C'], quantity: '45.0000' })
+    expect(line(answer, 'given', A.lining, A.grey)).toMatchObject({ quantity: '1.8900' })
+    expect((await back('cutter', answer.actId)).statusCode).toBe(200)
+    const before = await inStore(A.lining, A.grey)
+    const refused = await call('cutter', 'POST', `/production/baskets/${A.bundle1}/used`, { materials: [{ itemId: A.leather, itemColourId: A.black, hideIds: [newId()] }] })
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(await inStore(A.lining, A.grey)).toBe(before)
+    // Leather kept hide by hide is no number of square feet.
+    const number = await call('cutter', 'POST', `/production/baskets/${A.bundle1}/used`, { materials: [{ itemId: A.leather, itemColourId: A.black, quantity: '50' }] })
+    expect(number.statusCode, number.body).toBe(400)
+    expect(number.json().error.issues).toMatchObject([{ path: 'body/materials/0/hideIds', words: { it: expect.stringContaining('pelle') } }])
+  })
+
+  it('hides of several lots: nobody guesses which was cut; the person says it', async () => {
+    const lot = newId()
+    await past(`INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $1::text, 'code', 'T-LOT-LEA-2', 'receiptLineId', NULL))).* FROM "Lot" l JOIN "Hide" x ON x."lotId" = l.id WHERE x.id = $2`, [lot, A.hide2])
+    const hide = await hideOfBlack('T-HIDE-D', '40', lot)
+    // The work holds a hide of the first lot already: it stays with that lot, and the other hide can be said.
+    const going = (await asks()).find((entry) => entry.itemId === A.leather)!
+    expect((going.hides as Json[]).find((entry) => entry.hideId === going.hideIds[0])!.lot).not.toBe('T-LOT-LEA-2')
+    expect((going.hides as Json[]).map((entry) => entry.hideId)).toContain(hide)
+    // It holds none of it: nobody can say which hide it was but the person.
+    const held = (await admin<{ id: string }>('SELECT id FROM "StockMove" WHERE "workOrderId" = $1 AND "itemId" = $2', [A.wo1, A.leather])).map((move) => move.id)
+    await past('UPDATE "StockMove" SET "workOrderId" = $1 WHERE id = ANY($2::uuid[])', [newId(), held])
+    const row = (await asks()).find((entry) => entry.itemId === A.leather)!
+    expect(row).toMatchObject({ planned: '48.1600', quantity: '0.0000', hideIds: [] })
+    expect((row.hides as Json[]).find((entry) => entry.hideId === hide)).toMatchObject({ code: 'T-HIDE-D', lot: 'T-LOT-LEA-2' })
+    expect(line(await used(A.bundle1), 'leftOut', A.leather, A.black)).toMatchObject({ why: 'SEVERAL_LOTS' })
+    const lining = (await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE "workOrderId" = $1 AND "itemId" = $2 AND "reversalOfId" IS NULL ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [A.wo1, A.lining]))[0]!.id
+    expect((await back('cutter', lining)).statusCode).toBe(200)
+    const answer = await used(A.bundle1, { materials: [{ itemId: A.leather, itemColourId: A.black, hideIds: [hide] }, { itemId: A.lining, itemColourId: A.grey, quantity: '0' }] })
+    expect(answer.given).toEqual([expect.objectContaining({ hideCodes: ['T-HIDE-D'], lots: ['T-LOT-LEA-2'], quantity: '40.0000' })])
+    expect((await back('cutter', answer.actId)).statusCode).toBe(200)
+    await past('UPDATE "StockMove" SET "workOrderId" = $1 WHERE id = ANY($2::uuid[])', [A.wo1, held])
+    await ok('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: A.leather, itemColourId: A.black, lotId: lot, hideId: hide, locationId: A.bin, direction: 'OUT', quantity: '40', note: 'Made-up stock, gone again.' })
+  })
+
+  it('a comma that slipped: more than twice the plan is refused until the person says it is right', async () => {
+    const slip = { materials: [{ itemId: A.lining, itemColourId: A.grey, quantity: '18.9' }, { itemId: A.leather, itemColourId: A.black, hideIds: [] }] }
+    const refused = await call('cutter', 'POST', `/production/baskets/${A.bundle1}/used`, slip)
+    expect(refused.statusCode, refused.body).toBe(400)
+    expect(refused.json().error.issues).toMatchObject([{ path: 'body/materials/0/quantity', words: { it: expect.stringContaining('doppio') } }])
+    const answer = await used(A.bundle1, { ...slip, sure: true })
+    expect(answer.given).toEqual([expect.objectContaining({ itemId: A.lining, quantity: '18.9000' })])
+    expect((await back('cutter', answer.actId)).statusCode).toBe(200)
+  })
+
   it('another number: as said, also more than the plan of the whole work, and without a right of the warehouse', async () => {
-    const answer = await used(A.bundle1, { materials: [{ itemId: A.lining, itemColourId: A.grey, quantity: '20' }, { itemId: A.leather, itemColourId: A.black, quantity: '0' }] })
+    const answer = await used(A.bundle1, { materials: [{ itemId: A.lining, itemColourId: A.grey, quantity: '20' }, { itemId: A.leather, itemColourId: A.black, quantity: '0' }], sure: true })
     expect(answer.given).toEqual([expect.objectContaining({ itemId: A.lining, quantity: '20.0000' })])
     expect(await admin<{ note: string }>('SELECT note FROM "StockMove" WHERE id = $1', [answer.actId])).toEqual([{ note: 'Over-issue: Said used where it was cut.' }])
     expect((await back('cutter', answer.actId)).statusCode).toBe(200)
@@ -260,8 +340,8 @@ describe('all used? asked where the basket was cut', { timeout: 120_000 }, () =>
 
   it('less is here than was cut: what is here goes, and the rest is said', async () => {
     const lot = (await admin<{ id: string }>(`SELECT id FROM "Lot" WHERE "itemId" = $1 AND code LIKE 'SEED-LOT-LIN%'`, [A.lining]))[0]!.id
-    const answer = await used(A.bundle1, { materials: [{ itemId: A.lining, itemColourId: A.grey, quantity: '500' }, { itemId: A.leather, itemColourId: A.black, quantity: '0' }] })
-    expect(answer.given).toEqual([expect.objectContaining({ itemId: A.lining, quantity: '150.0000' })])
+    const answer = await used(A.bundle1, { materials: [{ itemId: A.lining, itemColourId: A.grey, quantity: '500' }, { itemId: A.leather, itemColourId: A.black, quantity: '0' }], sure: true })
+    expect(answer.given).toEqual([expect.objectContaining({ itemId: A.lining, quantity: '150.0000', short: '350.0000' })])
     expect(await inStore(A.lining, A.grey)).toBe(0)
     expect(lot).toBeTruthy()
     expect((await back('cutter', answer.actId)).statusCode).toBe(200)

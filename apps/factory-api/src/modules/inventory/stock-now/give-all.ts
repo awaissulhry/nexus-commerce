@@ -8,12 +8,13 @@ import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { pickingWorkOrder } from '../issue/picking'
 import { lockWorkOrderIssues, readAtWorkOrder, readPickHeader } from '../issue/store'
+import { insteadOf } from '../substitutions/store'
 import { giveRefused } from './give'
 import { giveForWork, type WorkMaterial } from './for-work'
 
 /**
  * "GIVE ALL TO THIS WORK", one press in the office (inventory.issue over the work's site and customer): every material the work still needs
- * leaves the stock for it, as far as nobody has to choose (./for-work). What is short, on hold or here in several lots is left out and named.
+ * leaves the stock for it, as far as nobody has to choose (./for-work); what an approved substitute stands for is not needed any more. What is short, on hold or here in several lots is left out and named.
  * The moves share one key, so one press takes all of it back (./acts).
  */
 
@@ -33,10 +34,11 @@ export async function giveAllToWork(caller: CommandCaller, workOrderId: string, 
       if (!ISSUABLE_STATUSES.includes(work.status)) throw giveRefused('NO_WORK', 'This work is not open for material: it is not started yet, on hold, or finished.')
       const planned = await tx.workOrderMaterial.groupBy({ by: ['itemId', 'itemColourId'], where: { workOrderId: work.id }, _sum: { baseQuantity: true } })
       const at = await readAtWorkOrder(tx, work.siteId, work.id)
+      const instead = await insteadOf(tx, work.id)
       const materials = planned
         .map((row): WorkMaterial => {
           const got = at.filter((held) => held.itemId === row.itemId && held.itemColourId === row.itemColourId).reduce((sum, held) => sum.plus(held.quantity), ZERO)
-          return { itemId: row.itemId, itemColourId: row.itemColourId, needs: quantityText(Dec.max(ZERO, new Dec(row._sum.baseQuantity?.toString() ?? '0').minus(got))) }
+          return { itemId: row.itemId, itemColourId: row.itemColourId, needs: quantityText(Dec.max(ZERO, new Dec(row._sum.baseQuantity?.toString() ?? '0').minus(got).minus(instead(row)))) }
         })
         // One order for everybody's locks.
         .sort((a, b) => `${a.itemId}|${a.itemColourId ?? ''}`.localeCompare(`${b.itemId}|${b.itemColourId ?? ''}`))

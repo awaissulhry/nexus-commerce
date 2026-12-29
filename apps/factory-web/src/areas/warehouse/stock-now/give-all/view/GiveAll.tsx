@@ -37,7 +37,16 @@ export function GiveAllButton({ model, needs, actions }: Pick<Props, 'model' | '
 export function GiveAllAnswer({ model, siteId, prefix, actions }: Omit<Props, 'needs'>) {
   const { t, amount } = useSay()
   const nameOf = (line: Pick<GivenLine, 'name' | 'colour'>) => [line.name, line.colour].filter(Boolean).join(', ')
-  const given = (line: GivenLine) => t(line.hides > 0 ? 'giveAll.hides' : 'giveAll.line', { name: nameOf(line), quantity: amount(line.quantity, line.uom), count: line.hides })
+  /** What it is, and where a hand finds it: the hide's number, the lot, the shelf. */
+  const given = (line: GivenLine) =>
+    [
+      t(line.hides > 0 ? 'giveAll.hides' : 'giveAll.line', { name: nameOf(line), quantity: amount(line.quantity, line.uom), count: line.hides }),
+      line.hideCodes.join(', '),
+      line.lots.length > 0 ? t('giveAll.lots', { count: line.lots.length, codes: line.lots.join(', ') }) : '',
+      line.places.length > 0 ? t('giveAll.places', { codes: line.places.join(', ') }) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
   const left = (line: LeftOutLine) => t(`giveAll.why.${line.why}`, { name: nameOf(line), needs: amount(line.needs, line.uom), here: amount(line.here, line.uom) })
   const { answer } = model
   if (!answer && !model.problem && !model.undone) return null

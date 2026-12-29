@@ -1,5 +1,5 @@
 import type { ItemKind } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { asksOneShadePerOrder, shadeLotKey } from '@nexus/factory-domain/inventory/reservations/shade'
@@ -26,6 +26,8 @@ export interface WorkMaterial {
   readonly itemColourId: string | null
   /** In the material's base unit. */
   readonly needs: string
+  /** A person said which hides: these, and no other. */
+  readonly hideIds?: readonly string[]
 }
 
 export interface MaterialName {
@@ -39,6 +41,12 @@ export interface GivenLine extends MaterialName {
   readonly quantity: string
   /** Leather kept hide by hide: how many. */
   readonly hides: number
+  /** Where a hand finds it: the numbers of the hides, the lots, and the places it lay at. */
+  readonly hideCodes: string[]
+  readonly lots: string[]
+  readonly places: string[]
+  /** Needed, and not in the stock's books: everything that is here went. */
+  readonly short: string
 }
 /** BY_HAND: the issue's own rules refused it: somebody gives it by hand and reads why there. */
 export interface LeftOutLine extends MaterialName {
@@ -63,6 +71,18 @@ export async function namesOf(tx: Reads['tx'], materials: readonly Pick<WorkMate
   return { items, kinds, colours }
 }
 
+/** The codes a hand reads on the shelf and on the hide. */
+export async function codesOf(tx: Reads['tx'], ids: { readonly lotIds: readonly (string | null)[]; readonly hideIds: readonly (string | null)[]; readonly placeIds: readonly string[] }) {
+  const some = (values: readonly (string | null)[]) => [...new Set(values.filter((value): value is string => value !== null))]
+  const [lotIds, hideIds, placeIds] = [some(ids.lotIds), some(ids.hideIds), some(ids.placeIds)]
+  const codes = (rows: readonly { readonly id: string; readonly code: string }[]): ReadonlyMap<string, string> => new Map(rows.map((row) => [row.id, row.code]))
+  const lots = codes(lotIds.length === 0 ? [] : await tx.lot.findMany({ where: { id: { in: lotIds } }, select: { id: true, code: true } }))
+  const hides = codes(hideIds.length === 0 ? [] : await tx.hide.findMany({ where: { id: { in: hideIds } }, select: { id: true, code: true } }))
+  const places = codes(placeIds.length === 0 ? [] : await tx.location.findMany({ where: { id: { in: placeIds } }, select: { id: true, code: true } }))
+  const read = (from: ReadonlyMap<string, string>) => (wanted: readonly (string | null)[]) => some(wanted).flatMap((id) => from.get(id) ?? [])
+  return { lots: read(lots), hides: read(hides), places: read(places) }
+}
+
 const nameOf = (known: Known, material: WorkMaterial): MaterialName => {
   const item = known.items.get(material.itemId)
   if (!item) throw new NotFoundError('Material not found.')
@@ -72,7 +92,7 @@ const nameOf = (known: Known, material: WorkMaterial): MaterialName => {
 const total = (values: readonly Decimal[]): Decimal => values.reduce<Decimal>((sum, value) => sum.plus(value), ZERO)
 
 /** What of one material would go to the work now, and what of its lot also lies at a closed place (taken place by place then). */
-export async function choiceFor(reads: Reads, work: GiveWork, material: WorkMaterial, item: ItemRow, rules: WorkLineRules): Promise<{ readonly choice: WorkLineChoice; readonly lying: readonly Lying[] }> {
+export async function choiceFor(reads: Reads, work: GiveWork, material: WorkMaterial, item: ItemRow, rules: WorkLineRules): Promise<{ readonly choice: WorkLineChoice; readonly lying: readonly Lying[]; /** What a person may choose from, the oldest first. */ readonly free: readonly FreePart[] }> {
   const { tx } = reads
   const key = { itemId: material.itemId, itemColourId: material.itemColourId }
   const lying = (await lyingFor(tx, work.siteId, key, [work])).filter((entry) => !entry.place.away)
@@ -127,7 +147,7 @@ export async function choiceFor(reads: Reads, work: GiveWork, material: WorkMate
     },
     rules,
   )
-  return { choice, lying }
+  return { choice, lying, free }
 }
 
 export interface ForWorkInput {
@@ -149,21 +169,23 @@ export async function giveForWork(tools: CommandTools, input: ForWorkInput): Pro
   const known = await namesOf(tx, input.materials)
   // The materials' reservations in one order, before any of them is read (issueInCommand takes them again).
   await lockReservations(tx, input.tenantId, input.materials.map((row) => ({ siteId: work.siteId, itemId: row.itemId, itemColourId: row.itemColourId })))
-  const given: GivenLine[] = []
+  const went: (Omit<GivenLine, 'hideCodes' | 'lots' | 'places'> & { readonly lotIds: (string | null)[]; readonly hideIds: (string | null)[]; readonly placeIds: string[] })[] = []
   const leftOut: LeftOutLine[] = []
   let actId: string | null = null
   let part = 0
   for (const material of input.materials) {
-    if (!new Dec(material.needs).gt(0)) continue
+    if (material.hideIds ? material.hideIds.length === 0 : !new Dec(material.needs).gt(0)) continue
     const name = nameOf(known, material)
     const item = known.items.get(material.itemId)!
-    const { choice, lying } = await choiceFor(tools, work, material, item, input.rulesOf(item, known.kinds.get(item.id)))
+    const found = await choiceFor(tools, work, material, item, input.rulesOf(item, known.kinds.get(item.id)))
+    const { lying } = found
+    const choice: WorkLineChoice = material.hideIds ? { take: chosenOf(material.hideIds, found.free), short: quantityText(ZERO) } : found.choice
     if ('leftOut' in choice) {
       leftOut.push({ ...name, why: choice.leftOut, needs: quantityText(new Dec(material.needs)), here: choice.here })
       continue
     }
     let got = ZERO
-    let hides = 0
+    const taken: TakenPart[] = []
     const issue = async (what: Parameters<typeof issueInCommand>[2]) => {
       const { issue: done } = await issueInCommand(tools, work.id, what, `${input.key}:${part + 1}`, 'body', { permission: input.permission, ...(input.used ? { used: input.used } : {}) })
       part += 1
@@ -173,16 +195,50 @@ export async function giveForWork(tools: CommandTools, input: ForWorkInput): Pro
     try {
       for (const entry of choice.take) {
         for (const what of takesOf(entry, material, lying)) await issue(what)
-        if (entry.hideId) hides += 1
+        taken.push(entry)
       }
     } catch (error) {
       // Refused before anything of it moved (the issue refuses before it writes): the rest of the materials goes on.
       if (!(error instanceof PickRefusedError)) throw error
       leftOut.push({ ...name, why: 'BY_HAND', needs: quantityText(new Dec(material.needs).minus(got)), here: quantityText(total(choice.take.map((entry) => new Dec(entry.quantity))).minus(got)) })
     }
-    if (got.gt(0)) given.push({ ...name, quantity: quantityText(got), hides })
+    if (!got.gt(0)) continue
+    went.push({
+      ...name,
+      quantity: quantityText(got),
+      hides: taken.filter((entry) => entry.hideId !== null).length,
+      short: choice.short,
+      lotIds: taken.map((entry) => entry.lotId),
+      hideIds: taken.map((entry) => entry.hideId),
+      placeIds: taken.flatMap((entry) => placesOf(entry, lying)),
+    })
   }
+  const codes = await codesOf(tx, { lotIds: went.flatMap((line) => line.lotIds), hideIds: went.flatMap((line) => line.hideIds), placeIds: went.flatMap((line) => line.placeIds) })
+  const given = went.map(({ lotIds, hideIds, placeIds, ...line }): GivenLine => ({ ...line, hideCodes: codes.hides(hideIds), lots: codes.lots(lotIds), places: codes.places(placeIds) }))
   return { actId, given, leftOut }
+}
+
+/** The hides a person named: each of them still free for this work, else nothing of the answer is written. */
+function chosenOf(hideIds: readonly string[], free: readonly FreePart[]): TakenPart[] {
+  return [...new Set(hideIds)].map((hideId) => {
+    const part = free.find((entry) => entry.hideId === hideId)
+    if (!part) throw new ConflictError('This hide is not free here any more. Look again.', 'Questa pelle qui non è più libera. Guarda di nuovo.')
+    return { lotId: part.lotId, hideId, quantity: part.quantity }
+  })
+}
+
+/** Where a part lies: the hide's own place; a lot's places, the oldest first, as far as they make its quantity. */
+export function placesOf(entry: TakenPart, lying: readonly Lying[]): string[] {
+  const open = lying.filter((other) => !other.place.blocked && other.hold === null)
+  if (entry.hideId) return open.filter((other) => other.balance.hideId === entry.hideId).map((other) => other.place.id)
+  const places: string[] = []
+  let left = new Dec(entry.quantity)
+  for (const other of open.filter((one) => one.balance.lotId === entry.lotId).sort(oldestFirst)) {
+    if (!left.gt(0)) break
+    places.push(other.place.id)
+    left = left.minus(other.balance.onHand)
+  }
+  return places
 }
 
 /** A hide whole; a lot (or what is kept without lots: ours) by quantity, place by place where some of it lies at a closed place. */

@@ -53,6 +53,21 @@
   display: grid;
   gap: var(--nds-space-8);
 }
+.fw-bk-used-hides {
+  display: grid;
+  gap: var(--nds-space-10);
+}
+.fw-bk-used-hides > p {
+  margin: 0;
+}
+.fw-bk-used-slip {
+  display: grid;
+  gap: var(--nds-space-4);
+  margin: 0;
+}
+.fw-bk-used-slip > b {
+  font-size: var(--nds-font-size-2xl);
+}
 .fw-fdock > .fw-bk-used {
   margin: 0 0 var(--nds-space-8);
 }

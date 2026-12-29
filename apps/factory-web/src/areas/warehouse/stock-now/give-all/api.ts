@@ -6,7 +6,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 const name = { itemId: z.string(), itemColourId: z.string().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.string() }
 const answerSchema = z.object({
   actId: z.string().nullable(),
-  given: z.array(z.object({ ...name, quantity: z.string(), hides: z.number() })),
+  given: z.array(z.object({ ...name, quantity: z.string(), hides: z.number(), hideCodes: z.array(z.string()), lots: z.array(z.string()), places: z.array(z.string()) })),
   leftOut: z.array(z.object({ ...name, why: z.enum([...LEFT_OUT, 'BY_HAND']), needs: z.string(), here: z.string() })),
   nothing: z.boolean(),
 })

@@ -1,7 +1,7 @@
 import { OWN_UNDO_MINUTES } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import type { DoneEntry } from '../undo/store'
-import { readUsed, sayUsed, unsayUsed, type UsedMaterial, type UsedNumber } from './api'
+import { readUsed, sayUsed, unsayUsed, type UsedGone, type UsedLeft, type UsedMaterial, type UsedNumber } from './api'
 
 /**
  * "All used?" at the foot of the floor, after a basket was cut. It never stands in the way: the basket went on before it is asked, a new
@@ -23,10 +23,13 @@ export interface UsedState {
   readonly personId: string
   readonly step: 'ask' | 'numbers' | 'said'
   readonly materials: readonly UsedMaterial[]
+  /** After the answer: what left the stock, and what of the question did not. */
+  readonly gone: readonly UsedGone[]
+  readonly left: readonly UsedLeft[]
   readonly actId: string | null
   readonly busy: boolean
-  /** The answer did not reach the office, or it could not be taken back: the same press again. */
-  readonly failed: 'say' | 'back' | null
+  /** The answer did not reach the office, or it could not be taken back: the same press again. `changed`: the stock moved, look again. */
+  readonly failed: 'say' | 'back' | 'changed' | null
 }
 
 /** Only a Done of the cutting step that the office wrote asks (kept on the phone, or a repair: nothing to ask yet). */
@@ -62,7 +65,7 @@ export class UsedStore {
     const answer = await readUsed(api, entry.bundleId!)
     // No network, no right, nothing to ask: no word about it, the work in the office still says what is open.
     if (turn !== this.turn || !answer.ok || answer.value.asks.length === 0) return
-    this.set({ bundleId: answer.value.bundleId, code: answer.value.code, personId, step: 'ask', materials: answer.value.asks, actId: null, busy: false, failed: null })
+    this.set({ bundleId: answer.value.bundleId, code: answer.value.code, personId, step: 'ask', materials: answer.value.asks, gone: [], left: [], actId: null, busy: false, failed: null })
   }
 
   readonly open = (): void => (this.state ? this.set({ ...this.state, step: 'numbers', failed: null }) : undefined)
@@ -77,21 +80,32 @@ export class UsedStore {
   readonly forget = (personId: string | null): void => (this.state && this.state.personId !== personId ? this.close() : undefined)
 
   /** Yes (`numbers` null: as planned), or the numbers. The same key goes again after an answer that was lost. */
-  readonly say = async (api: ApiClient, numbers: readonly UsedNumber[] | null): Promise<void> => {
+  readonly say = async (api: ApiClient, numbers: readonly UsedNumber[] | null, sure = false): Promise<void> => {
     const now = this.state
     if (!now || now.busy || now.step === 'said') return
     const { turn } = this
     this.set({ ...now, busy: true, failed: null })
-    const answer = await sayUsed(api, now.bundleId, numbers, (this.key ??= newIdempotencyKey()))
+    const answer = await sayUsed(api, now.bundleId, numbers, sure, (this.key ??= newIdempotencyKey()))
     if (turn !== this.turn) return
-    if (!answer.ok) return this.set({ ...now, busy: false, failed: 'say' })
+    if (!answer.ok) {
+      const { kind } = answer.problem
+      if (kind !== 'refused' && kind !== 'invalid') return this.set({ ...now, busy: false, failed: 'say' })
+      // The office said no: what stands here is old. The question is read again.
+      this.key = null
+      const fresh = await readUsed(api, now.bundleId)
+      if (turn !== this.turn) return
+      if (fresh.ok && fresh.value.asks.length === 0) return this.close()
+      return this.set({ ...now, step: 'ask', materials: fresh.ok ? fresh.value.asks : now.materials, busy: false, failed: 'changed' })
+    }
     this.key = null
-    // Answered on another tablet, or nothing of it was used: nothing to say, nothing to take back.
-    if (answer.value.actId === null) return this.close()
     const { actId, given } = answer.value
-    this.set({ ...now, step: 'said', materials: given, actId, busy: false, failed: null })
+    const asked = (row: UsedLeft) => now.materials.some((one) => one.itemId === row.itemId && one.itemColourId === row.itemColourId)
+    const left = answer.value.leftOut.filter(asked)
+    // Answered on another tablet, or nothing of it was used: nothing to say, nothing to take back.
+    if (actId === null && left.length === 0) return this.close()
+    this.set({ ...now, step: 'said', gone: given, left, actId, busy: false, failed: null })
     // Its way back lasts some minutes: then the card goes, and never offers what the server would refuse.
-    setTimeout(() => (this.state?.actId === actId && !this.state.busy ? this.close() : undefined), SAID_MS)
+    setTimeout(() => (this.turn === turn && this.state?.step === 'said' && !this.state.busy ? this.close() : undefined), SAID_MS)
   }
 
   readonly undo = async (api: ApiClient): Promise<void> => {
