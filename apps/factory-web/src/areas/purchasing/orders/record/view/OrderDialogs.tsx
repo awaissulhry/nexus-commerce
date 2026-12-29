@@ -6,6 +6,7 @@ import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { typedPlain, typedShown } from '../../../../../lib/i18n/typed-decimal'
 import { dayAt, quantity } from '../../../../_shared/buying/model'
 import type { PurchaseOrder } from '../../api'
 import { confirmableLines, type ConfirmationDraft, type DetailsDraft, type LineDraft, type OrderRecordActions, type OrderRecordModel } from '../../model'
@@ -160,7 +161,7 @@ function LineDialog({ order, model, actions, draft }: { order: PurchaseOrder; mo
                 </Field>
               )}
               <Field label={t('po.lineForm.quantity')} required>
-                <Input size="sm" inputMode="decimal" value={draft.quantity} onChange={(event) => set({ quantity: event.target.value.replace(',', '.') })} />
+                <Input size="sm" inputMode="decimal" value={typedShown(draft.quantity, locale)} onChange={(event) => set({ quantity: typedPlain(event.target.value) })} />
               </Field>
               <Field label={t('po.lineForm.unit')} hint={t('po.lineForm.unitHint')}>
                 <Select size="sm" value={draft.uom} onChange={(event) => set({ uom: event.target.value })}>
@@ -176,7 +177,7 @@ function LineDialog({ order, model, actions, draft }: { order: PurchaseOrder; mo
               </Field>
               {model.can.cost && (
                 <Field label={t('po.lineForm.unitPrice', { currency: order.currency, unit: t(`uom.${draft.uom}`) })} hint={t('po.lineForm.unitPriceHint')}>
-                  <Input size="sm" inputMode="decimal" value={draft.unitPrice} onChange={(event) => set({ unitPrice: event.target.value.replace(',', '.') })} />
+                  <Input size="sm" inputMode="decimal" value={typedShown(draft.unitPrice, locale)} onChange={(event) => set({ unitPrice: typedPlain(event.target.value) })} />
                 </Field>
               )}
               <Field label={t('po.lineForm.articleCode')}>
@@ -194,13 +195,13 @@ function LineDialog({ order, model, actions, draft }: { order: PurchaseOrder; mo
                     <Input size="sm" value={draft.grade} maxLength={40} onChange={(event) => set({ grade: event.target.value })} />
                   </Field>
                   <Field label={t('po.lineForm.thicknessMin')}>
-                    <Input size="sm" inputMode="decimal" value={draft.thicknessMinMm} onChange={(event) => set({ thicknessMinMm: event.target.value.replace(',', '.') })} />
+                    <Input size="sm" inputMode="decimal" value={typedShown(draft.thicknessMinMm, locale)} onChange={(event) => set({ thicknessMinMm: typedPlain(event.target.value) })} />
                   </Field>
                   <Field label={t('po.lineForm.thicknessMax')}>
-                    <Input size="sm" inputMode="decimal" value={draft.thicknessMaxMm} onChange={(event) => set({ thicknessMaxMm: event.target.value.replace(',', '.') })} />
+                    <Input size="sm" inputMode="decimal" value={typedShown(draft.thicknessMaxMm, locale)} onChange={(event) => set({ thicknessMaxMm: typedPlain(event.target.value) })} />
                   </Field>
                   <Field label={t('po.lineForm.tolerance')} hint={t('po.lineForm.toleranceHint')}>
-                    <Input size="sm" inputMode="decimal" value={draft.areaTolerancePct} onChange={(event) => set({ areaTolerancePct: event.target.value.replace(',', '.') })} />
+                    <Input size="sm" inputMode="decimal" value={typedShown(draft.areaTolerancePct, locale)} onChange={(event) => set({ areaTolerancePct: typedPlain(event.target.value) })} />
                   </Field>
                 </div>
                 <Checkbox checked={draft.oneDyeBatch} onChange={(event) => set({ oneDyeBatch: event.target.checked })} label={t('po.lineForm.oneDyeBatch')} />
