@@ -66,6 +66,11 @@ export async function typedEverywhere(h: Harness, on: TypedOn, person: { readonl
   const said = { what: words, why: words, fileName: `${words}.jpg`, description: words, size: '52', quantity: 3, customerNote: words, materialText: words, seq: 2, label: words, line: words, refuseReason: words }
   for (const [recordType, recordId] of [['SalesOrder', orderId], ['PortalOrderRequest', requestId]]) for (const action of Object.keys(ACTION_FACES)) log(recordType!, recordId!, action, said, said)
 
+  // What we asked the customer about the order, their answer and why it was taken back: the office's log says them.
+  const questionId = put('ApprovalRequest', { companyId, partyId, recordType: 'SalesOrder', recordId: orderId, kind: 'ARTWORK', question: words, answer: words, status: 'APPROVED_WITH_CHANGES', dueAt: new Date(), typedName: person.name })
+  log('ApprovalRequest', questionId, 'partners.approvals.ask', null, { kind: 'ARTWORK' })
+  log('ApprovalRequest', questionId, 'approvalsOut.answer', null, { status: 'APPROVED_WITH_CHANGES', typedName: person.name })
+
   put('RecordFollower', { recordType: 'SalesOrder', recordId: orderId, userId: personId, partyId, reason: 'ADDED' })
   await planted(h, rows)
   return { personId }

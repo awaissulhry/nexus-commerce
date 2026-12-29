@@ -1,6 +1,7 @@
 import type { DesignerShareWhat } from '@nexus/factory-domain/brand-privacy/rules'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { actionFaceOf, ORDER_LOG_ACTIONS, type OrderLogAction } from '@nexus/factory-domain/sales/order-log/faces'
+import type { LogQuestion } from '@nexus/factory-domain/sales/order-log/questions'
 import { formatTime } from '../i18n/format'
 import { INTL_LOCALE, type Locale } from '../i18n/locales'
 import { pageTimeZone } from '../i18n/clock'
@@ -48,6 +49,8 @@ export interface LogRow {
   readonly reason: string | null
   /** What somebody went past with a press, in both languages (the office's only). */
   readonly said?: { readonly en: string; readonly it: string } | undefined
+  /** What we asked the customer, on a row about a question (the office's only): what it is about, its words, and whether it still waits. */
+  readonly question?: LogQuestion | undefined
   /** owr-s2-28 step 7 (look M-7): a row the host words itself — a customer's ask (its what and its answer), not an audit line. */
   readonly story?: LogStory
 }
@@ -191,6 +194,17 @@ const KIND_OF_KEY: Readonly<Partial<Record<OrderLogAction, Exclude<ChangeKind, '
   LINE_ASK_WITHDRAWN: 'asks',
   LINE_ASK_CONFIRMED: 'asks',
   LINE_ASK_REFUSED: 'asks',
+  // What we asked the customer, and what became of it.
+  CUSTOMER_ASKED: 'asks',
+  CUSTOMER_ANSWERED: 'asks',
+  CUSTOMER_SAID_YES: 'asks',
+  CUSTOMER_SAID_YES_CHANGES: 'asks',
+  CUSTOMER_SAID_NO: 'asks',
+  CUSTOMER_YES_WRITTEN: 'asks',
+  CUSTOMER_NO_WRITTEN: 'asks',
+  CUSTOMER_ANSWER_TAKEN_BACK: 'asks',
+  CUSTOMER_ANSWER_COUNTS: 'asks',
+  QUESTION_TAKEN_BACK: 'asks',
   DRAFT_CHANGED: 'lines',
   DRAFT_DELETED: 'lines',
   DRAFT_BROUGHT_BACK: 'lines',

@@ -1,10 +1,12 @@
 import { DRAWING_PAGES_ACTION } from '../../production/print-start/pages'
 import { isDesignerShareWhat, type DesignerShareWhat } from '../../brand-privacy/rules'
 import { orderLifeOf, type OrderLife } from '../order-life'
+import { REFUSE_BACK_ACTION } from '../orders/end-back'
 import type { SalesOrderStatus } from '../orders/orders'
 import type { RequestStatus } from '../portal-ordering/rules'
 import { ACTION_ICONS, actionFaceOf, customerMayRead, PICTURE_SET_ACTION, STEP_ACTIONS, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
 import { DESIGNERS_SHARE_ACTION, DESIGNERS_STOP_ACTION } from './faces' // N22
+import { QUESTION_RECORD, questionActOf, questionIdOf, type LogQuestion } from './questions'
 import { AMEND_ACTION, CHARGE_ADDED_ACTION, LINES_CLOSED_ACTION, LINES_REOPENED_ACTION } from './faces'
 import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_PEOPLE_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
 
@@ -23,7 +25,7 @@ import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_AS
  *   order    newest first (at, then id); the API pages with the cursor of the last row (encodeLogCursor)
  */
 
-export const LOG_SUBJECT_KINDS = ['ORDER', 'LINE', 'SHIPMENT', 'FILE', 'BASKET', 'REQUEST'] as const
+export const LOG_SUBJECT_KINDS = ['ORDER', 'LINE', 'SHIPMENT', 'FILE', 'BASKET', 'REQUEST', 'QUESTION'] as const
 export type LogSubjectKind = (typeof LOG_SUBJECT_KINDS)[number]
 
 /** The audit record type of each subject kind (what the API asks the per-record audit index for). */
@@ -35,6 +37,7 @@ export const SUBJECT_OF_RECORD_TYPE: Readonly<Record<string, LogSubjectKind>> = 
   Shipment: 'SHIPMENT',
   StoredFile: 'FILE',
   Bundle: 'BASKET',
+  [QUESTION_RECORD]: 'QUESTION',
 })
 
 /** The record types a customer's log may hold (never a basket: the floor's). */
@@ -77,6 +80,8 @@ export interface OrderLogRow {
   readonly reason: string | null
   /** What was gone past with a press, in both languages: the office's only, left out for everybody else. */
   readonly said?: SaidInBoth | undefined
+  /** What we asked the customer, where the row is about a question (./questions): the office's only. */
+  readonly question?: LogQuestion | undefined
 }
 
 export interface OrderLogAnswer {
@@ -123,6 +128,10 @@ export interface LogContext {
    * says from → to as those departments (to Ready to ship: that life). Absent: such a row has no from → to.
    */
   readonly stepDepartments?: ReadonlyMap<string, number>
+  /** The name that one row carries itself, by its audit row id: who signed an answer that came by a link, which has no account to name them. */
+  readonly rowNames?: ReadonlyMap<string, string>
+  /** office: the questions of the order, by their id, as this person reads them. */
+  readonly questions?: ReadonlyMap<string, LogQuestion>
 }
 
 /** owr-s2-32 step 2: the audit action of a basket moved by hand (its order's row carries `after.from` / `after.to`, the route steps). */
@@ -277,7 +286,7 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   // N16: the step shown, set by hand — `step`, never `status` (the facts did not move).
   if (STEP_ACTIONS.has(row.action)) return { from: lifeValue(row.recordType, before.step), to: lifeValue(row.recordType, after.step) }
   if (isOfferRow(row)) return { from: null, to: null } // the order is still "Sent"
-  if (row.action === 'portalOrdering.refuse') return { from: null, to: null } // its own words: "Withdrawn" is what the customer does
+  if (row.action === 'portalOrdering.refuse' || row.action === REFUSE_BACK_ACTION) return { from: null, to: null } // its own words: "Withdrawn" is what the customer does
   const from = lifeValue(row.recordType, before.status)
   const to = lifeValue(row.recordType, after.status)
   return { from, to }
@@ -334,18 +343,23 @@ function withoutStepsBack(rows: readonly LogAuditRow[]): LogAuditRow[] {
 
 /** The rows a reader of `context.door` sees, newest first. */
 export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext): OrderLogRow[] {
-  const kept = context.door === 'portal' ? withoutStepsBack(rows.filter((row) => portalKeeps(row, context))) : rows
+  // What we ask the customer, and who took an answer back, is the office's: no other door reads a row of a question, and none that says nothing.
+  const told = rows.filter((row) => row.recordType !== QUESTION_RECORD || (context.door === 'office' && questionActOf(row) !== null))
+  const kept = context.door === 'portal' ? withoutStepsBack(told.filter((row) => portalKeeps(row, context))) : told
   return [...kept]
     .sort((a, b) => (a.at === b.at ? (a.id < b.id ? 1 : -1) : a.at < b.at ? 1 : -1))
     .map((row) => {
       // A change of a confirmed order says its own word and names its line (amendedRow).
       const amended = row.action === AMEND_ACTION ? amendedRow(row) : null
-      const face = amended ? { key: amended.action, icon: ACTION_ICONS[amended.action] } : isSentBackRow(row) ? { key: 'SENT_BACK_ON_FLOOR' as const, icon: ACTION_ICONS.SENT_BACK_ON_FLOOR } : isOfferRow(row) ? { key: 'OFFER_MADE' as const, icon: ACTION_ICONS.OFFER_MADE } : actionFaceOf(row.action)
+      const question = context.door === 'office' ? context.questions?.get(questionIdOf(row) ?? '') : undefined
+      // The order's own row that names a question says "Asked the customer" only to who reads that question.
+      const asked = context.door === 'office' && (question || row.recordType === QUESTION_RECORD) ? questionActOf(row) : null
+      const face = asked ? { key: asked, icon: ACTION_ICONS[asked] } : amended ? { key: amended.action, icon: ACTION_ICONS[amended.action] } : isSentBackRow(row) ? { key: 'SENT_BACK_ON_FLOOR' as const, icon: ACTION_ICONS.SENT_BACK_ON_FLOOR } : isOfferRow(row) ? { key: 'OFFER_MADE' as const, icon: ACTION_ICONS.OFFER_MADE } : actionFaceOf(row.action)
       const who = whoFaceOf(
         {
           audience: row.audience,
           actorId: row.actorId,
-          actorName: row.audience === 'FLOOR' && context.hiddenWorkerRows?.has(row.id) ? null : (context.names.get(row.actorId) ?? null),
+          actorName: row.audience === 'FLOOR' && context.hiddenWorkerRows?.has(row.id) ? null : (context.names.get(row.actorId) ?? context.rowNames?.get(row.id) ?? null),
           actorPartyId: context.actorParties.get(row.actorId) ?? null,
           departmentNo: context.departments?.get(row.id) ?? null,
         },
@@ -353,7 +367,7 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
         context.gate,
       )
       // owr-s2-32 step 2: a basket moved by hand says its departments only for a reader that hands their map (Today's read).
-      const values = context.stepDepartments && row.action === BASKET_MOVE_ACTION ? basketMoveValues(row, context.stepDepartments) : valuesOf(row)
+      const values = asked ? { from: null, to: null } : context.stepDepartments && row.action === BASKET_MOVE_ACTION ? basketMoveValues(row, context.stepDepartments) : valuesOf(row)
       // owr-s2-2 P10: the portal reads the answer's file name only when it may open that file (shared with it, the content wall).
       if (context.door === 'portal' && row.action === FILE_ASK_ANSWER_ACTION) {
         const fileId = text(record(row.after).fileId)
@@ -369,11 +383,12 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
         who,
         action: plainStep ? 'STEP_SHOWN' : face.key,
         icon: plainStep ? ACTION_ICONS.STEP_SHOWN : face.icon,
-        subject: (amended?.line ? { kind: 'LINE' as const, label: amended.line } : null) ?? lineNamed(row) /* s2-lines-tabs */ ?? { kind: SUBJECT_OF_RECORD_TYPE[row.recordType] ?? 'ORDER', label: context.rowLabels?.get(row.id) ?? context.labels?.get(row.recordId) ?? null },
+        subject: (asked ? { kind: 'QUESTION' as const, label: null } : null) ?? (amended?.line ? { kind: 'LINE' as const, label: amended.line } : null) ?? lineNamed(row) /* s2-lines-tabs */ ?? { kind: SUBJECT_OF_RECORD_TYPE[row.recordType] ?? 'ORDER', label: context.rowLabels?.get(row.id) ?? context.labels?.get(row.recordId) ?? null },
         from: shownValue(values.from, context),
         to: shownValue(values.to, context),
         reason: context.door === 'office' ? row.reason : null,
         ...(said ? { said } : {}),
+        ...(question ? { question } : {}),
       }
     })
 }
