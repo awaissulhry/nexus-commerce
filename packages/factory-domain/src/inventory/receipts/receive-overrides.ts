@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import type { PurchaseOrderStatus } from '../../purchasing/orders'
 import { receivingProblem } from './rules'
@@ -66,7 +67,8 @@ export function receiveOrderCheck(order: { readonly status: PurchaseOrderStatus;
 export const mayReceiveEndedLine = (may: ReceiveMay): boolean => may.office && may.override
 
 /** The words of an ended line (today's refusal). */
-export const endedLineWords = (seq: number, cancelled: boolean): string => `Order line ${seq} was ${cancelled ? 'cancelled' : 'closed short'}: it receives nothing more. Record extra goods against a new order.`
+export const endedLineWords = (seq: number, cancelled: boolean): string =>
+  said(`Order line ${seq} was ${cancelled ? 'cancelled' : 'closed short'}: it receives nothing more. Record extra goods against a new order.`, endedLineWordsIt(seq, cancelled))
 
 export const endedLineWordsIt = (seq: number, cancelled: boolean): string => `La riga ${seq} dell’ordine è ${cancelled ? 'annullata' : 'chiusa prima della fine'}: non riceve altro. Registra la merce in più su un ordine nuovo.`
 

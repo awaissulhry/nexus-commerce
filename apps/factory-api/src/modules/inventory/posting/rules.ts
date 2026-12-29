@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -107,7 +107,7 @@ async function viewOf(db: Db, context: OfficeContext, companyId: string | null, 
       },
       currency,
       approvalRules: { active, words: approvalRuleWords(active) },
-      held: withCost ? null : 'The value of an adjustment is a cost: your roles do not show costs.',
+      held: withCost ? null : said('The value of an adjustment is a cost: your roles do not show costs.', 'Il valore di una correzione è un costo: il tuo ruolo non vede i costi.'),
     },
     lowStockAlerts: { own: own?.lowStockAlerts ?? null, inForce: { on: inForce.lowStockAlerts.value, source: inForce.lowStockAlerts.source } },
   }
@@ -125,7 +125,7 @@ export async function getRules(caller: CommandCaller, query: { readonly companyI
 function assertMayChange(caller: CommandCaller, companyId: string | null): OfficeContext {
   const context = officeOf(caller)
   if (!mayWrite(actorOf(context), INVENTORY_RULES_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'The warehouse rules of every company are changed only by a role over every company.' : 'Changing the warehouse rules needs the right to change them for the company.')
+    throw new ForbiddenError(companyId === null ? 'The warehouse rules of every company are changed only by a role over every company.' : 'Changing the warehouse rules needs the right to change them for the company.', companyId === null ? 'Le regole di magazzino di tutte le aziende le cambia solo un ruolo su tutte le aziende.' : 'Per cambiare le regole di magazzino serve il permesso di cambiarle per l’azienda.')
   }
   return context
 }
@@ -148,7 +148,7 @@ async function writeRow(tools: CommandTools, context: OfficeContext, companyId: 
   await tx.inventorySettings
     .create({ data: { id, companyId, ...data, createdAt: now, updatedAt: now, createdById: context.actorId, updatedById: context.actorId }, select: { id: true } })
     .catch((error: unknown) => {
-      if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These warehouse rules were just saved by someone else: read them again.')
+      if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These warehouse rules were just saved by someone else: read them again.', 'Un’altra persona ha appena salvato queste regole di magazzino: rileggile.')
       throw error
     })
 }
@@ -189,7 +189,7 @@ async function saveCard<Value>(
     const { id, exists, rows } = await lockRow(tools, context, companyId, body.version)
     const now = loosens(rows)
     if (now && !loosened) {
-      throw new ValidationError('The rules in force changed meanwhile: read them again, then loosen them with the reason and a fresh code.', [{ path: 'body/version', message: 'Read the rules again.' }])
+      throw new ValidationError('The rules in force changed meanwhile: read them again, then loosen them with the reason and a fresh code.', [{ path: 'body/version', ...inWords('Read the rules again.', 'Rileggi le regole.') }], 'Le regole sono cambiate nel frattempo: rileggile, poi allentale con il motivo e un codice nuovo.')
     }
     const own = companyId === null ? rows.tenant : rows.company
     const before = own ? own[plan.field] : null
@@ -224,8 +224,8 @@ export function savePostingDates(caller: CommandCaller, body: { readonly company
 /** PUT /inventory/rules/adjustment-approval (the cost grain: the value is a cost). */
 export function saveAdjustmentApproval(caller: CommandCaller, body: { readonly companyId?: string | null; readonly version: number; readonly amount?: number | null; readonly reason?: string | null }, options: Options) {
   const context = officeOf(caller)
-  if (!seesCost(context)) throw new ForbiddenError('The value of an adjustment is a cost: changing it needs the cost grain.')
-  if (body.amount === undefined) throw new ValidationError('Send the value (null: none).', [{ path: 'body/amount', message: 'Send the value in minor units, or null.' }])
+  if (!seesCost(context)) throw new ForbiddenError('The value of an adjustment is a cost: changing it needs the cost grain.', 'Il valore di una rettifica è un costo: per cambiarlo serve vedere i costi.')
+  if (body.amount === undefined) throw new ValidationError('Send the value (null: none).', [{ path: 'body/amount', ...inWords('Send the value in minor units, or null.', 'Scrivi il valore, oppure lascialo vuoto.') }], 'Scrivi il valore, oppure lascialo vuoto.')
   const amount = body.amount
   return saveCard(caller, body, { card: 'ADJUSTMENT_APPROVAL', field: 'adjustmentApprovalAmount', value: amount, money: true, loosened: (before, after) => adjustmentLimitLoosened(before.adjustmentApprovalAmount.value, after.adjustmentApprovalAmount.value) }, options)
 }

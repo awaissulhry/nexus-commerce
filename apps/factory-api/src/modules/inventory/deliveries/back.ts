@@ -21,7 +21,7 @@ export async function takeBackDelivery(caller: CommandCaller, receiptId: string,
   const found = isUuid(receiptId) ? await caller.withClient((client) => client.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, companyId: true, siteId: true, supplierId: true, version: true } })) : null
   const place = found ? { companyId: found.companyId, siteId: found.siteId, partyId: found.supplierId } : null
   if (!found || !place || !(can(actor, INVENTORY_STOCK_VIEW, place) || can(actor, INVENTORY_REVERSE, place))) throw new NotFoundError('Goods receipt not found.')
-  if (!can(actor, INVENTORY_REVERSE, place)) throw new ForbiddenError('Taking a delivery back needs the right to reverse stock moves.')
+  if (!can(actor, INVENTORY_REVERSE, place)) throw new ForbiddenError('Taking a delivery back needs the right to reverse stock moves.', 'Per riprendere indietro una consegna serve il permesso di annullare i movimenti di magazzino.')
   const reason = body.reason?.trim() || 'Taken back right after the press.'
   const { result } = await command(caller, { name: 'inventory.deliveryBack', idempotencyKey, input: { receiptId, ...body }, record: { type: 'GoodsReceipt', id: found.id, expectedVersion: found.version } }, async (tools) => {
     const { receipt } = await reverseReceiptInCommand(tools, found.id, { reason, key: `inventory.deliveryBack:${idempotencyKey ?? `g-${newId()}`}` })

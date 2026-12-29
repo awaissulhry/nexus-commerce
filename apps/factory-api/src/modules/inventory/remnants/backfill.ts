@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
@@ -43,7 +43,7 @@ export async function tagW1Remnant(caller: CommandCaller, body: BackfillInput, i
     if (refusal) throw new RemnantRefusedError(refusal.code, refusal.message)
     const move = last!
     const baseArea = Dec.min(onHand, new Dec(move.baseQuantity.toString()))
-    if (!baseArea.greaterThan(0)) throw new ValidationError(`None of hide ${hide.code} is in stock.`, [{ path: 'body/hideId', message: 'Nothing in stock.' }])
+    if (!baseArea.greaterThan(0)) throw new ValidationError(`None of hide ${hide.code} is in stock.`, [{ path: 'body/hideId', ...inWords('Nothing in stock.', 'Nulla a magazzino.') }], `Della pelle ${hide.code} non c’è nulla a magazzino.`)
     let row = await tagRemnantInCommand(tools, {
       move: { id: move.id, companyId: move.companyId, siteId: move.siteId, toLocationId: move.toLocationId, quantity: move.quantity.toString(), uom: move.uom, baseQuantity: move.baseQuantity.toString(), workOrderId: move.workOrderId },
       hide: { id: hide.id, lotId: hide.lotId, itemId: hide.itemId },

@@ -8,7 +8,7 @@ import { defaultUnitPrice, inUnit, isPurchaseParty, ordersContactOf, supplierLan
 import { priceIn, sourceFor, type SourceFacts } from '@nexus/factory-domain/purchasing/sources/sources'
 import { convertibleUnits, decimalOf, type Uom } from '@nexus/factory-domain/product/units/units'
 import { arrivalDate, leadTimeWindow } from '@nexus/factory-domain/calendars/suppliers'
-import { effectiveStatus } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
+import { effectiveStatus, NO_NEW_ORDER } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { PURCHASING_SUPPLIERS_STATUS } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -149,7 +149,9 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
     // What the first need is counted from, for the words beside the day.
     const way = [...ways.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))[0] ?? null
     // Two states say it, and the send asks both: a supplier made in place is a potential PARTY; one made on its own page may be a potential supplier only.
-    const potential = party.status === 'PROSPECT' ? ('PARTY' as const) : effectiveStatus(party.status, party.supplierStatus).status === 'PROSPECT' ? ('SUPPLIER' as const) : null
+    // One that somebody put on hold or blocked is not approved from here: the send says how it stands.
+    const stopped = party.supplierStatus !== null && NO_NEW_ORDER.includes(party.supplierStatus)
+    const potential = stopped ? null : party.status === 'PROSPECT' ? ('PARTY' as const) : effectiveStatus(party.status, party.supplierStatus).status === 'PROSPECT' ? ('SUPPLIER' as const) : null
     return {
       companyName: company.tradeName ?? company.legalName,
       site: { id: site.id, code: site.code, name: site.name },

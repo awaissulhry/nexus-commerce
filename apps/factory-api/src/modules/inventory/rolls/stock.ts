@@ -1,5 +1,5 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import type { RollChange } from '@nexus/factory-domain/inventory-rolls/events'
@@ -203,7 +203,7 @@ export async function returnRoll(caller: CommandCaller, rollId: string, body: Re
       const context = contextOfTools(tools)
       await lockWorkOrderIssues(tx, context.tenantId, body.workOrderId)
       const workOrder = await readPickHeader(tx, body.workOrderId)
-      if (!workOrder || workOrder.siteId !== row.siteId) throw new ValidationError("Not a work order of the roll's site.", [{ path: 'body/workOrderId', message: "Not a work order of the roll's site." }])
+      if (!workOrder || workOrder.siteId !== row.siteId) throw new ValidationError("Not a work order of the roll's site.", [{ path: 'body/workOrderId', ...inWords("Not a work order of the roll's site.", 'Non è un ordine di lavoro dello stabilimento del rotolo.') }])
       const base = baseOf(row)
       const held = (await readAtWorkOrder(tx, row.siteId, workOrder.id, { itemId: row.itemId, lotId: row.lotId })).reduce((sum, entry) => sum.plus(entry.quantity), ZERO)
       const back = lengthIn(decision.quantity, lengthUom(row.uom), base)
@@ -315,7 +315,7 @@ export async function scrapRoll(caller: CommandCaller, rollId: string, body: Scr
 export async function correctRoll(caller: CommandCaller, rollId: string, body: CorrectRollBody, idempotencyKey?: string) {
   checkLength(body.lengthLeft, body.uom ?? 'M', 'lengthLeft', true)
   const note = body.note.trim()
-  if (note.length < 3) throw new ValidationError('Say why the length is corrected.', [{ path: 'body/note', message: 'Say why (at least 3 characters).' }])
+  if (note.length < 3) throw new ValidationError('Say why the length is corrected.', [{ path: 'body/note', ...inWords('Say why (at least 3 characters).', 'Di’ perché (almeno 3 caratteri).') }], 'Di’ perché correggi la lunghezza.')
   return rollWrite(caller, rollId, INVENTORY_ADJUST, body, {
     name: 'inventory.correctRoll',
     action: 'inventory.correctRoll',
@@ -326,7 +326,7 @@ export async function correctRoll(caller: CommandCaller, rollId: string, body: C
       const reasonCode = body.reasonCode?.trim()
       if (reasonCode) {
         const code = await tools.tx.reasonCode.findFirst({ where: { list: 'ADJUSTMENT', code: reasonCode }, select: { active: true } })
-        if (!code?.active) throw new ValidationError('Not an active adjustment reason of this company.', [{ path: 'body/reasonCode', message: 'Pick an active adjustment reason.' }])
+        if (!code?.active) throw new ValidationError('Not an active adjustment reason of this company.', [{ path: 'body/reasonCode', ...inWords('Pick an active adjustment reason.', 'Scegli un motivo di rettifica attivo.') }], 'Non è un motivo di rettifica attivo di questa azienda.')
       }
       const uom = lengthUom(row.uom)
       // correctDecision says which way the stock moves.

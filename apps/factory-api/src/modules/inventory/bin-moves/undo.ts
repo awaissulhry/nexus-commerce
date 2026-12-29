@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { UNDO_NOTE, undoRefusal } from '@nexus/factory-domain/inventory/bin-moves/rules'
 import { reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -32,7 +32,7 @@ export async function undoMove(caller: CommandCaller, moveId: string, idempotenc
   assertWholeWarehouse(context, INVENTORY_TRANSFER, original) // FR-1f: at the move's site
   const group = SCAN_KEY.exec(original.idempotencyKey)?.[1] ?? null
   if (!group || original.reason !== 'TRANSFER' || original.reversalOfId) {
-    const message = original.reference?.startsWith('Roll ') ? 'A roll moves back with a scan of it and of its place.' : 'Only a put-away or a move made by scan is undone here; ask the office to reverse another move.'
+    const message = original.reference?.startsWith('Roll ') ? said('A roll moves back with a scan of it and of its place.', 'Un rotolo torna indietro leggendo il suo codice e quello della sua ubicazione.') : said('Only a put-away or a move made by scan is undone here; ask the office to reverse another move.', 'Qui si annulla solo ciò che è stato messo a posto o spostato con lo scanner; per un altro movimento chiedi all’ufficio.')
     throw new DomainError('conflict', message, [{ path: 'refusal/NOT_A_MOVE', message }])
   }
   const { result } = await command(caller, { name: 'inventory.undoBinMove', idempotencyKey, input: { moveId } }, async (tools) => {

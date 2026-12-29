@@ -30,7 +30,10 @@ export interface IssueStock {
 
 export class ReservedForOtherError extends Error {
   override name = 'ReservedForOtherError'
-  constructor(readonly words: string) {
+  constructor(
+    readonly words: string,
+    readonly it: string,
+  ) {
     super(words)
   }
 }
@@ -106,8 +109,8 @@ export async function reservedForIssue(
   let taken: TakenFromOthers | null = null
   if (conflict) {
     const plan = options.yields ? yieldToIssue(facts.stock, facts.reservations, mine, issued, options) : null
-    if (!plan || plan.length === 0) throw new ReservedForOtherError(conflict)
     const it = issueConflict(facts.stock, facts.reservations, mine, issued, { ...words, holderOf: (reservation) => demandIt(words.holderOf(reservation)) }, { ...options, locale: 'it' }) ?? conflict
+    if (!plan || plan.length === 0) throw new ReservedForOtherError(conflict, it)
     taken = { words: conflict, it, apply: (reason, moveIds) => yieldReservations(tools, facts, plan, reason, moveIds) }
   }
   return {
@@ -138,7 +141,7 @@ async function yieldReservations(tools: CommandTools, facts: KeyFacts, plan: rea
         ? { status: 'RELEASED', releasedAt: tools.now, releasedById: context.actorId, releaseReason: reason, version: { increment: 1 }, updatedAt: tools.now }
         : { quantity: change.quantity, version: { increment: 1 }, updatedAt: tools.now },
     })
-    if (changed.count !== 1) throw new ReservedForOtherError('A reservation of this stock changed meanwhile: scan it again.')
+    if (changed.count !== 1) throw new ReservedForOtherError('A reservation of this stock changed meanwhile: scan it again.', 'Una riserva su questa merce è cambiata nel frattempo: leggi di nuovo il codice.')
     tools.audit({
       action: change.release ? 'inventory.releaseReservation' : 'inventory.reservationLowered',
       recordType: 'Reservation',

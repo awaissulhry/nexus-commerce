@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { ConflictError, DomainError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, ForbiddenError, ValidationError, type Issue, inWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { doorCode, sameName, type DoorKind } from '@nexus/factory-domain/inventory/deliveries/own'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
@@ -27,7 +27,7 @@ async function freeCode(of: 'party' | 'material', name: string, taken: (code: st
     const code = doorCode(of, name, turn)
     if (!(await taken(code))) return code
   }
-  throw new ConflictError('Too many records have a code like this name: give it another name.')
+  throw new ConflictError('Too many records have a code like this name: give it another name.', 'Troppi record hanno un codice come questo nome: dagli un altro nome.')
 }
 const refused = (path: string, issues: readonly Issue[]): never => {
   throw new ValidationError(issues[0]!.message, issues.map((issue) => ({ path: `${path}/name`, message: issue.message })))
@@ -35,7 +35,7 @@ const refused = (path: string, issues: readonly Issue[]): never => {
 
 export async function supplierAtTheDoor(tools: CommandTools, companyId: string, name: string): Promise<{ readonly id: string; readonly made: boolean }> {
   const { tx } = tools
-  if (!mayMakeSupplier(actorOf(tools.context), companyId)) throw new ForbiddenError('Adding a supplier needs the right to keep companies and people.')
+  if (!mayMakeSupplier(actorOf(tools.context), companyId)) throw new ForbiddenError('Adding a supplier needs the right to keep companies and people.', 'Per aggiungere un fornitore serve il permesso di gestire aziende e persone.')
   const plain = name.trim().replace(/\s+/g, ' ')
   const like = await tx.party.findMany({
     where: { OR: [{ companyId: null }, { companyId }], AND: [{ OR: [{ legalName: { equals: plain, mode: 'insensitive' } }, { tradeName: { equals: plain, mode: 'insensitive' } }] }] },
@@ -46,7 +46,11 @@ export async function supplierAtTheDoor(tools: CommandTools, companyId: string, 
   if (known) {
     // The path says which: the screen has its own words for each.
     const stands = known.status === 'BLOCKED' ? ['BLOCKED', 'is blocked'] : known.status === 'ARCHIVED' ? ['ARCHIVED', 'is archived'] : known.roles.includes('SUPPLIER') ? null : ['NO_SUPPLIER', 'is not a supplier yet: add that on its page']
-    if (stands) throw new DomainError('conflict', `${known.tradeName ?? known.legalName} ${stands[1]}.`, [{ path: `body/newSupplier/${stands[0]}`, message: stands[1]! }])
+    if (stands) {
+      const itIs = stands[0] === 'BLOCKED' ? 'è bloccato' : stands[0] === 'ARCHIVED' ? 'è archiviato' : 'non è ancora un fornitore: aggiungilo nella sua pagina'
+      const who = known.tradeName ?? known.legalName
+      throw new DomainError('conflict', `${who} ${stands[1]}.`, [{ path: `body/newSupplier/${stands[0]}`, ...inWords(stands[1]!, itIs) }], { en: `${who} ${stands[1]}.`, it: `${who} ${itIs}.` })
+    }
     return { id: known.id, made: false }
   }
   const company = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: { country: true, locale: true } })
@@ -64,7 +68,7 @@ export interface DoorMaterial {
 }
 export async function materialAtTheDoor(tools: CommandTools, companyId: string, thing: DoorMaterial, supplierId: string, path: string): Promise<{ readonly id: string; readonly made: boolean }> {
   const { tx } = tools
-  if (!mayMakeMaterial(actorOf(tools.context), companyId)) throw new ForbiddenError('Adding a material needs the right to keep materials.')
+  if (!mayMakeMaterial(actorOf(tools.context), companyId)) throw new ForbiddenError('Adding a material needs the right to keep materials.', 'Per aggiungere un materiale serve il permesso di gestire i materiali.')
   const plain = thing.name.trim().replace(/\s+/g, ' ')
   const like = await tx.item.findMany({ where: { OR: [{ companyId: null }, { companyId }], name: { equals: plain, mode: 'insensitive' } }, orderBy: { id: 'asc' }, select: { id: true, name: true, status: true, kind: true, baseUom: true } })
   const same = like.find((item) => item.status === 'ACTIVE' && item.kind === thing.kind && item.baseUom === thing.uom)

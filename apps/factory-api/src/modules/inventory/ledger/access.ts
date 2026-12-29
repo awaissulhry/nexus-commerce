@@ -45,7 +45,7 @@ export interface SiteRow {
 export async function siteFor(caller: CommandCaller, siteId: string | undefined | null, permission: Permission, path = 'siteId'): Promise<SiteRow> {
   const context = stockContextOf(caller)
   const wanted = siteId ?? (context.audience === 'floor' ? context.siteId : null)
-  if (!wanted) throw new NotFoundError(`Name the site (${path}).`)
+  if (!wanted) throw new NotFoundError(`Name the site (${path}).`, `Indica lo stabilimento (${path}).`)
   if (!isUuid(wanted) || (context.audience === 'floor' && wanted !== context.siteId)) throw new NotFoundError('Site not found.')
   const site = await caller.withClient((client) => client.site.findUnique({ where: { id: wanted }, select: SITE_SELECT }))
   if (!site) throw new NotFoundError('Site not found.')

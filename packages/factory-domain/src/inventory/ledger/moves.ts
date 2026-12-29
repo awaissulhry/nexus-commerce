@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, saidAlways, inWords, type Issue } from '../../core/errors'
 import { Dec, parseDecimal, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { unitShort } from '../../product/units/words'
 
@@ -100,10 +100,10 @@ export interface MoveFacts {
 /** A positive decimal that fits Decimal(18,4), or the problem with it. */
 function positiveQuantityProblem(value: DecimalInput, path: string): Issue | null {
   const quantity = quantityOf(value)
-  if (quantity === null) return { path, message: 'Expected a plain decimal such as 12.5.' }
-  if (quantity.lessThanOrEqualTo(0)) return { path, message: 'A move moves a quantity above 0; its locations give the direction.' }
-  if (quantity.decimalPlaces() > QUANTITY_SCALE) return { path, message: `At most ${QUANTITY_SCALE} decimals.` }
-  if (quantity.greaterThan(MAX_QUANTITY)) return { path, message: 'The quantity is too large.' }
+  if (quantity === null) return { path, ...inWords('Expected a plain decimal such as 12.5.', 'Scrivi un numero semplice, per esempio 12,5.') }
+  if (quantity.lessThanOrEqualTo(0)) return { path, ...inWords('A move moves a quantity above 0; its locations give the direction.', 'Un movimento sposta una quantità maggiore di 0; la direzione la danno le ubicazioni.') }
+  if (quantity.decimalPlaces() > QUANTITY_SCALE) return { path, ...inWords(`At most ${QUANTITY_SCALE} decimals.`, `Al massimo ${QUANTITY_SCALE} decimali.`) }
+  if (quantity.greaterThan(MAX_QUANTITY)) return { path, ...inWords('The quantity is too large.', 'La quantità è troppo grande.') }
   return null
 }
 
@@ -119,12 +119,12 @@ export function moveProblems(move: MoveFacts): Issue[] {
   const base = positiveQuantityProblem(move.baseQuantity, 'baseQuantity')
   if (base) problems.push(base)
   if (!quantity && !base && move.uom === move.item.baseUom && !new Dec(move.quantity).equals(new Dec(move.baseQuantity))) {
-    problems.push({ path: 'baseQuantity', message: `Entered in the item's base unit ${unitShort(move.item.baseUom, 'en')}: the base quantity is the quantity.` })
+    problems.push({ path: 'baseQuantity', ...inWords(`Entered in the item's base unit ${unitShort(move.item.baseUom, 'en')}: the base quantity is the quantity.`, `È scritto nell’unità dell’articolo, ${unitShort(move.item.baseUom, 'it')}: la quantità di base è la stessa.`) })
   }
 
   const direction = directionOf(move)
   if (direction === null) {
-    problems.push({ path: 'toLocationId', message: 'A move leaves a location, enters one, or both (two different ones).' })
+    problems.push({ path: 'toLocationId', ...inWords('A move leaves a location, enters one, or both (two different ones).', 'Un movimento esce da un’ubicazione, entra in un’ubicazione, o tutte e due le cose (due ubicazioni diverse).') })
   } else if (!move.reversalOfId) {
     const sides = REASON_SIDES[move.reason]
     const fits =
@@ -136,31 +136,31 @@ export function moveProblems(move: MoveFacts): Issue[] {
   }
 
   if ((move.reason === 'RECEIPT') !== Boolean(move.receiptLineId)) {
-    problems.push({ path: 'receiptLineId', message: 'A RECEIPT, and only it, names its goods receipt line.' })
+    problems.push({ path: 'receiptLineId', ...inWords('A RECEIPT, and only it, names its goods receipt line.', 'Solo un ricevimento indica la sua riga di ricevimento.') })
   }
   if ((move.reason === 'ISSUE' || move.reason === 'RETURN' || move.reason === 'REMNANT') && !move.workOrderId) {
-    problems.push({ path: 'workOrderId', message: `An ${move.reason} names its work order.` })
+    problems.push({ path: 'workOrderId', ...inWords(`An ${move.reason} names its work order.`, 'Questo movimento indica il suo ordine di lavoro.') })
   }
   if (move.reason === 'REMNANT' && !move.hideId) {
-    problems.push({ path: 'hideId', message: 'A REMNANT is an offcut of a hide: name the hide.' })
+    problems.push({ path: 'hideId', ...inWords('A REMNANT is an offcut of a hide: name the hide.', 'Un ritaglio viene da una pelle: indica la pelle.') })
   }
   if (REASONS_WITH_NOTE.includes(move.reason) && !move.reversalOfId && !(move.note ?? '').trim()) {
-    problems.push({ path: 'note', message: `An ${move.reason} says why (SCM-192).` })
+    problems.push({ path: 'note', ...inWords(`An ${move.reason} says why (SCM-192).`, 'Di’ il perché di questo movimento.') })
   }
 
   const { tracking } = move.item
-  if ((tracking === 'LOT' || tracking === 'HIDE') && !move.lotId) problems.push({ path: 'lotId', message: `The item is tracked by ${tracking}: name the lot.` })
-  if (tracking === 'HIDE' && !move.hideId) problems.push({ path: 'hideId', message: 'The item is tracked hide by hide: name the hide.' })
-  if (tracking !== 'HIDE' && move.hideId) problems.push({ path: 'hideId', message: `The item is tracked by ${tracking}: it has no hides.` })
-  if (tracking === 'NONE' && move.lotId && !move.lotOwned) problems.push({ path: 'lotId', message: 'The item is not tracked by lot: it has no lots.' })
+  if ((tracking === 'LOT' || tracking === 'HIDE') && !move.lotId) problems.push({ path: 'lotId', ...inWords(`The item is tracked by ${tracking}: name the lot.`, 'L’articolo si tiene a lotti: indica il lotto.') })
+  if (tracking === 'HIDE' && !move.hideId) problems.push({ path: 'hideId', ...inWords('The item is tracked hide by hide: name the hide.', 'L’articolo si tiene pelle per pelle: indica la pelle.') })
+  if (tracking !== 'HIDE' && move.hideId) problems.push({ path: 'hideId', ...inWords(`The item is tracked by ${tracking}: it has no hides.`, 'L’articolo non si tiene pelle per pelle: non ha pelli.') })
+  if (tracking === 'NONE' && move.lotId && !move.lotOwned) problems.push({ path: 'lotId', ...inWords('The item is not tracked by lot: it has no lots.', 'L’articolo non si tiene a lotti: non ha lotti.') })
   return problems
 }
 
 const SIDE_RULES = {
-  IN: 'An OPENING, RECEIPT, RETURN or REMNANT enters one location (no location it leaves).',
-  OUT: 'An ISSUE or SCRAP leaves one location (no location it enters).',
-  INSIDE: 'A TRANSFER leaves one location and enters another.',
-  ONE_SIDE: 'An ADJUSTMENT or COUNT enters one location or leaves one, not both.',
+  IN: saidAlways('An OPENING, RECEIPT, RETURN or REMNANT enters one location (no location it leaves).', 'Un’apertura, un ricevimento, un reso o un resto entra in un’ubicazione (non esce da nessuna).'),
+  OUT: saidAlways('An ISSUE or SCRAP leaves one location (no location it enters).', 'Un prelievo o uno scarto esce da un’ubicazione (non entra in nessuna).'),
+  INSIDE: saidAlways('A TRANSFER leaves one location and enters another.', 'Uno spostamento esce da un’ubicazione ed entra in un’altra.'),
+  ONE_SIDE: saidAlways('An ADJUSTMENT or COUNT enters one location or leaves one, not both.', 'Una correzione o una conta entra in un’ubicazione oppure ne esce, non tutte e due le cose.'),
 } as const
 
 // ---- stock keys and balances ------------------------------------------------------------------------------------------
@@ -363,12 +363,12 @@ export function reversalProblems(
   options: { readonly withReceipt?: boolean; readonly withShipmentUndo?: boolean } = {},
 ): string[] {
   const problems: string[] = []
-  if (move.reversalOfId) problems.push('This move is itself a reversal; it is not reversed (post the move again instead).')
-  if (reversedBy) problems.push('This move was reversed already; a move has at most one reversal.')
-  if (move.reason === 'RECEIPT' && !options.withReceipt) problems.push('A receipt move is reversed with its goods receipt, never on its own.')
+  if (move.reversalOfId) problems.push(said('This move is itself a reversal; it is not reversed (post the move again instead).', 'Questo movimento è già uno storno: non si storna, si registra di nuovo il movimento.'))
+  if (reversedBy) problems.push(said('This move was reversed already; a move has at most one reversal.', 'Questo movimento è già stato stornato: si storna una volta sola.'))
+  if (move.reason === 'RECEIPT' && !options.withReceipt) problems.push(said('A receipt move is reversed with its goods receipt, never on its own.', 'Un movimento di ricevimento si storna con il suo ricevimento, mai da solo.'))
   // W2b (B-W2b-19): the garments left with their shipment; a carrier return brings them back (Shipping), never a reversal.
   // owr-ov-d (BLOCKS D44): "Undo shipped" reverses its shipment's moves (shipping/undo), never anything else.
-  if (move.reason === 'SHIPMENT' && !options.withShipmentUndo) problems.push("A shipment's move out of finished goods is not reversed: the garments left with the shipment (a carrier return brings them back into finished goods).")
+  if (move.reason === 'SHIPMENT' && !options.withShipmentUndo) problems.push(said("A shipment's move out of finished goods is not reversed: the garments left with the shipment (a carrier return brings them back into finished goods).", 'L’uscita di una spedizione dai capi finiti non si storna: i capi sono partiti con la spedizione (un reso del corriere li riporta).'))
   return problems
 }
 

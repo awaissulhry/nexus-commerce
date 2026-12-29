@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 
 /**
  * The locations of a site (SCM-176, SCM-177, SCM-178; A2 SCR-065), pure: a tree inside the site (warehouse → zone →
@@ -28,10 +28,10 @@ export const normalizeLocationCode = (code: string): string => code.trim().toUpp
 export function locationProblems(fields: { readonly code?: string; readonly name?: string }): Issue[] {
   const problems: Issue[] = []
   if (fields.code !== undefined && !LOCATION_CODE.test(fields.code)) {
-    problems.push({ path: 'code', message: 'Expected 1 to 40 upper-case letters, digits, dots, dashes or underscores (a bin label code).' })
+    problems.push({ path: 'code', ...inWords('Expected 1 to 40 upper-case letters, digits, dots, dashes or underscores (a bin label code).', 'Da 1 a 40 lettere maiuscole, cifre, punti, trattini o trattini bassi (il codice di un’ubicazione).') })
   }
   if (fields.name !== undefined && (fields.name.trim().length < 1 || fields.name.trim().length > 120)) {
-    problems.push({ path: 'name', message: 'Expected 1 to 120 characters.' })
+    problems.push({ path: 'name', ...inWords('Expected 1 to 120 characters.', 'Da 1 a 120 caratteri.') })
   }
   return problems
 }
@@ -88,8 +88,8 @@ export function locationTree<Location extends TreeLocation>(locations: readonly 
 /** Why a location cannot be archived now, or []. */
 export function archiveProblems(facts: { readonly status: LocationStatus; readonly holdsStock: boolean; readonly activeChildren: number }): string[] {
   const problems: string[] = []
-  if (facts.status === 'ARCHIVED') problems.push('The location is archived already.')
-  if (facts.holdsStock) problems.push('The location still holds stock; move it out (or adjust it) before archiving the location.')
-  if (facts.activeChildren > 0) problems.push(`${facts.activeChildren} active location(s) sit inside it; archive or move them first.`)
+  if (facts.status === 'ARCHIVED') problems.push(said('The location is archived already.', 'L’ubicazione è già archiviata.'))
+  if (facts.holdsStock) problems.push(said('The location still holds stock; move it out (or adjust it) before archiving the location.', 'In questa ubicazione c’è ancora merce: prima spostala (o correggila), poi archiviala.'))
+  if (facts.activeChildren > 0) problems.push(said(`${facts.activeChildren} active location(s) sit inside it; archive or move them first.`, `Dentro ci sono ancora ${facts.activeChildren} ubicazioni attive: prima archiviale o spostale.`))
   return problems
 }

@@ -78,10 +78,10 @@ export async function setDefault(caller: CommandCaller, body: SetDefaultBody, id
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.default-location', ${context.tenantId}::uuid, ${site.id}::uuid, ${body.purpose}::text), 0))`
     const current = await tx.defaultLocation.findFirst({ where: { siteId: site.id, purpose: body.purpose, itemKind: body.itemKind, active: true }, select: DEFAULT_SELECT })
     if (current && body.version !== undefined && current.version !== body.version) {
-      throw new ConflictError(`The default changed since you read it (version ${current.version}): read it again.`)
+      throw new ConflictError(`The default changed since you read it (version ${current.version}): read it again.`, 'L’ubicazione abituale è cambiata nel frattempo: rileggila.')
     }
-    if (current && body.version === undefined) throw new ConflictError('This default is set already: send the version you read to change it.')
-    if (!current && body.version !== undefined) throw new ConflictError('This default was cleared since you read it: read it again.')
+    if (current && body.version === undefined) throw new ConflictError('This default is set already: send the version you read to change it.', 'Questa ubicazione abituale c’è già: rileggi la pagina, poi cambiala.')
+    if (!current && body.version !== undefined) throw new ConflictError('This default was cleared since you read it: read it again.', 'Questa ubicazione abituale è stata tolta nel frattempo: rileggila.')
     if (body.locationId === null) {
       if (!current) return { default: null }
       await tx.defaultLocation.update({ where: { id: current.id }, data: { active: false, updatedById: context.actorId, version: { increment: 1 } }, select: { id: true } })

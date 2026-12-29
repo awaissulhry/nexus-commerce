@@ -62,14 +62,14 @@ async function ddtReceipt(request: FastifyRequest, receiptId: string): Promise<{
     return { receipt, uploader: siteUploader(request, context.tenantId, receipt), floor: context }
   }
   const { context: office, receipt } = await visibleReceipt(request, receiptId, INVENTORY_RECEIVE)
-  if (!can(actorOf(office), FILES_UPLOAD, { companyId: receipt.companyId, siteId: receipt.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.')
+  if (!can(actorOf(office), FILES_UPLOAD, { companyId: receipt.companyId, siteId: receipt.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.', 'Per aggiungere una foto serve il permesso di caricare file per questa azienda.')
   return { receipt, uploader: request, floor: null }
 }
 
 /** POST /inventory/receipts/:receiptId/ddt-photos: a photo of the supplier's delivery note, then the presigned PUT. */
 export async function announceDdtPhoto(request: FastifyRequest, receiptId: string, body: PhotoUpload, idempotencyKey?: string) {
   const { receipt, uploader, floor } = await ddtReceipt(request, receiptId)
-  if (receipt.status === 'CANCELLED') throw new InvalidStateError(`Receipt ${receipt.number} was cancelled: it takes no photo.`)
+  if (receipt.status === 'CANCELLED') throw new InvalidStateError(`Receipt ${receipt.number} was cancelled: it takes no photo.`, `Il ricevimento ${receipt.number} è stato annullato: non prende foto.`)
   return requestUpload(
     processFiles(),
     uploader,
@@ -86,7 +86,7 @@ export async function announceDdtPhoto(request: FastifyRequest, receiptId: strin
       ...(floor ? { visibility: ['OFFICE', 'FLOOR'] as const, floorSiteId: receipt.siteId } : {}),
     },
     idempotencyKey,
-    { viaModule: true, room: { at: receipt.id, where: DDT_PHOTO_WHERE(receipt.id), most: DISCREPANCY_LIMITS.photos, full: () => new InvalidStateError(`Receipt ${receipt.number} holds ${DISCREPANCY_LIMITS.photos} photos already.`) } },
+    { viaModule: true, room: { at: receipt.id, where: DDT_PHOTO_WHERE(receipt.id), most: DISCREPANCY_LIMITS.photos, full: () => new InvalidStateError(`Receipt ${receipt.number} holds ${DISCREPANCY_LIMITS.photos} photos already.`, `Il ricevimento ${receipt.number} ha già ${DISCREPANCY_LIMITS.photos} foto.`) } },
   )
 }
 
@@ -105,7 +105,7 @@ export async function completeDdtPhoto(request: FastifyRequest, receiptId: strin
 /** The discrepancy a photo goes on (office: inventory.discrepancies.manage at the receipt, files.upload), not CLOSED. */
 async function discrepancyFor(caller: CommandCaller, receiptId: string, discrepancyId: string) {
   const { context, receipt } = await visibleReceipt(caller, receiptId, INVENTORY_DISCREPANCIES_MANAGE)
-  if (!can(actorOf(context), FILES_UPLOAD, { companyId: receipt.companyId, siteId: receipt.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.')
+  if (!can(actorOf(context), FILES_UPLOAD, { companyId: receipt.companyId, siteId: receipt.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.', 'Per aggiungere una foto serve il permesso di caricare file per questa azienda.')
   const row = isUuid(discrepancyId) ? await caller.withClient((client) => client.receiptDiscrepancy.findFirst({ where: { id: discrepancyId, receiptId: receipt.id }, select: { id: true, seq: true, status: true } })) : null
   if (!row) throw new NotFoundError('Discrepancy not found.')
   return { receipt, row }
@@ -114,13 +114,13 @@ async function discrepancyFor(caller: CommandCaller, receiptId: string, discrepa
 /** POST /inventory/receipts/:receiptId/discrepancies/:discrepancyId/photos */
 export async function announceDiscrepancyPhoto(caller: CommandCaller, receiptId: string, discrepancyId: string, body: PhotoUpload, idempotencyKey?: string) {
   const { receipt, row } = await discrepancyFor(caller, receiptId, discrepancyId)
-  if (row.status === 'CLOSED') throw new InvalidStateError(`Discrepancy ${row.seq} is closed: it takes no photo.`)
+  if (row.status === 'CLOSED') throw new InvalidStateError(`Discrepancy ${row.seq} is closed: it takes no photo.`, `La differenza ${row.seq} è chiusa: non prende foto.`)
   return requestUpload(
     processFiles(),
     caller,
     { companyId: receipt.companyId, recordType: DISCREPANCY_RECORD, recordId: row.id, kind: 'PHOTO', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 },
     idempotencyKey,
-    { viaModule: true, room: { at: row.id, where: { recordType: DISCREPANCY_RECORD, recordId: row.id, kind: 'PHOTO' }, most: DISCREPANCY_LIMITS.photos, full: () => new InvalidStateError(`Discrepancy ${row.seq} holds ${DISCREPANCY_LIMITS.photos} photos already.`) } },
+    { viaModule: true, room: { at: row.id, where: { recordType: DISCREPANCY_RECORD, recordId: row.id, kind: 'PHOTO' }, most: DISCREPANCY_LIMITS.photos, full: () => new InvalidStateError(`Discrepancy ${row.seq} holds ${DISCREPANCY_LIMITS.photos} photos already.`, `La differenza ${row.seq} ha già ${DISCREPANCY_LIMITS.photos} foto.`) } },
   )
 }
 
