@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openerAgain, openerNow, pageHere, type Opener } from './window-opener'
+import { onThePage, openerAgain, openerNow, pageHere, type Opener } from './window-opener'
 
 type Fake = { textContent: string; isConnected: boolean; label?: string; getAttribute: (name: string) => string | null; matches: () => boolean }
 const button = (textContent: string, isConnected = true, label?: string): Fake => ({ textContent, isConnected, getAttribute: (name) => (name === 'aria-label' ? (label ?? null) : null), matches: () => true })
@@ -32,5 +32,18 @@ describe('the way back from a window', () => {
     const at = (found: Record<string, Fake>) => pageHere({ querySelector: (selector: string) => found[selector] ?? null } as unknown as Document)
     expect(at({ '#main-content[tabindex]': main })).toBe(main)
     expect(at({})).toBeNull()
+  })
+})
+
+describe('a window that nobody opened here is closed', () => {
+  it('the page takes the focus where it stands, and the window does not do it once more; a button is the window\'s to go to', () => {
+    const asked: unknown[] = []
+    const page = { id: 'main-content', focus: (how: unknown) => asked.push(how) } as unknown as HTMLElement
+    expect(onThePage(page)).toBeNull()
+    expect(asked).toEqual([{ preventScroll: true }])
+    const door = { id: '', focus: () => asked.push('door') } as unknown as HTMLElement
+    expect(onThePage(door)).toBe(door)
+    expect(onThePage(null)).toBeNull()
+    expect(asked).toHaveLength(1)
   })
 })
