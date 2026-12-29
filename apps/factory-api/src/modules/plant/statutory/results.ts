@@ -35,7 +35,7 @@ import { assertMay, assertMayWrite, bodyIssue, may, officeOf, problemsError } fr
 import { checkAssignee, makeJobInCommand } from '../making'
 import { reportInCommand } from '../requests/requests'
 import { jobViews, lockMachine, locksOf, machineViews, readJob, readMachine, readRequest, requestViews, type MachineRow } from '../store'
-import { checkOutsideBody, lockPlan, planViews, readPlan, readResult, refuse, RESULT_COLUMNS, resultViews, todayOf, type PlanRow, type ResultRow } from './store'
+import { checkOutsideBody, lockPlan, planViews, readPlan, readResult, refuse, RESULT_COLUMNS, resultViews, plantDay, type PlanRow, type ResultRow } from './store'
 
 /**
  * The check register (B-W2b-124; QHS-205; D.Lgs. 81/2008 art. 71; design plant.preventive "Record a check result":
@@ -201,9 +201,6 @@ function recordedEvent(tools: Pick<CommandTools, 'emit'>, row: { readonly id: st
 /** POST /plant/checks/results. */
 export async function recordResult(caller: CommandCaller, body: RecordBody, idempotencyKey?: string) {
   const context = officeOf(caller)
-  const today = todayOf(new Date())
-  const problems = resultProblems(body, today)
-  if (problems.length > 0) throw problemsError(problems, 'The result is not valid.')
   if (!body.planId && !(body.machineId && body.checkTypeId)) throw bodyIssue('planId', 'Name the plan, or the machine and the check type.')
   if (body.job && !takesJob(body.outcome)) refuse(noJobForPassed())
   if (body.lock && !takesLock(body.outcome)) refuse(lockNeedsFailed())
@@ -218,6 +215,8 @@ export async function recordResult(caller: CommandCaller, body: RecordBody, idem
   })
   assertMay(context, PLANT_VIEW, known.machine, 'Machine')
   assertParts(context, known.machine, { record: true, job: Boolean(body.job), lock: Boolean(body.lock) })
+  const problems = resultProblems(body, await caller.withClient((client) => plantDay(client, known.machine.siteId, new Date())))
+  if (problems.length > 0) throw problemsError(problems, 'The result is not valid.')
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'plant.recordCheckResult', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools

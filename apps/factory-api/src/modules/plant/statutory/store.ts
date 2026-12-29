@@ -2,10 +2,12 @@ import type { Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import { dayOf, dueStateOf, keptYearsOf, reminderFromOf, type CheckIntervalUnit, type CheckOutcome, type CheckPlanStatus, type StatutoryRefusal } from '@nexus/factory-domain/plant/statutory/rules'
 import type { CommandTx } from '../../../core/command'
+import { siteDay } from '../../../core/zones'
+import { dayToSay, sitesToday } from '../../../core/today'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { bodyIssue } from '../access'
 import { locksOf, namesOf, wordsOf } from '../store'
@@ -23,7 +25,7 @@ export type Reader = Pick<
 >
 
 /** Today, in the factory's zone. */
-export const todayOf = (now: Date): BusinessDate => businessDate(now)
+export const plantDay = (db: Parameters<typeof siteDay>[0], siteId: string, now: Date): Promise<BusinessDate> => siteDay(db, siteId, now)
 
 // ---- refusals ---------------------------------------------------------------------------------------------------------------
 
@@ -160,7 +162,7 @@ async function lastDoneOf(db: Pick<Reader, 'machineCheckResult'>, planIds: reado
 }
 
 export async function planViews(db: Reader, rows: readonly PlanRow[], now: Date) {
-  const today = todayOf(now)
+  const clock = await sitesToday(db, now)
   const names = await namesOf(db, rows.map((row) => row.ownerId))
   const last = await lastDoneOf(db, rows.map((row) => row.id))
   const locks = await locksOf(db, [...new Set(rows.map((row) => row.machineId))])
@@ -183,7 +185,7 @@ export async function planViews(db: Reader, rows: readonly PlanRow[], now: Date)
       reminderFrom: reminderFromOf({ nextDueOn, reminderDays: row.reminderDays }),
       lastRemindedAt: row.lastRemindedAt ? toUtcIso(row.lastRemindedAt) : null,
       lastDone: last.get(row.id) ?? null,
-      due: dueStateOf({ status, nextDueOn }, today),
+      due: dueStateOf({ status, nextDueOn }, dayToSay(clock, row.site.id)),
       status,
       endedAt: row.endedAt ? toUtcIso(row.endedAt) : null,
       endedReason: row.endedReason,
