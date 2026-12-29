@@ -123,6 +123,24 @@ p.fw-fin-hint[role='status'] {
   max-width: 100%;
 }
 
+/* A list whose words are what somebody came for: they are read whole, and the row takes the lines it needs. */
+.ag-cell .fw-fin-whole,
+.ag-cell .fw-fin-whole > .fw-fin-cell-sub {
+  overflow: visible;
+  overflow-wrap: break-word;
+  line-height: 1.35;
+  white-space: normal;
+}
+.ag-cell .fw-fin-whole {
+  padding-block: var(--nds-space-6);
+}
+/* The code stands over its name, not beside it. */
+.fw-fin-cell > .nds-btn.link {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+}
+
 .fw-fin-link {
   color: var(--nds-text-link);
   font-weight: var(--nds-font-weight-medium);
