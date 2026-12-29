@@ -27,9 +27,9 @@ const below = (r: SqlLine) => ({
 })
 /** The bid limits of the campaign above; a line without them says nothing. */
 const limitsOf = (c: { minBidCents: number | null; maxBidCents: number | null } | undefined) => (c && (c.minBidCents != null || c.maxBidCents != null) ? { bidLimits: { minBidCents: c.minBidCents, maxBidCents: c.maxBidCents } } : {})
-/** The stops above each line whose end a person's new bid waits for. On a campaign that the Brain runs it goes at once: the Brain keeps it. */
-async function stopsAbove(lines: ReadonlyArray<{ id: string; campaignId: string; marks: StopMark[] }>): Promise<Map<string, StopMark[]>> {
-  const on = lines.filter((l) => l.marks.some(isStopped)), brain = on.length ? await brainOwnedCampaignIds([...new Set(on.map((l) => l.campaignId))]) : new Set<string>()
+/** The stops above each line whose end a person's new bid waits for. On a campaign that the Brain runs it goes at once: the Brain keeps it; for Sponsored Brands and Display too: a stop does not lower those. */
+async function stopsAbove(lines: ReadonlyArray<{ id: string; campaignId: string; marks: StopMark[]; kind: string | null }>): Promise<Map<string, StopMark[]>> {
+  const on = lines.filter((l) => l.kind?.startsWith('sp') && l.marks.some(isStopped)), brain = on.length ? await brainOwnedCampaignIds([...new Set(on.map((l) => l.campaignId))]) : new Set<string>()
   return new Map(on.filter((l) => !brain.has(l.campaignId)).map((l) => [l.id, l.marks]))
 }
 /** Keywords held low with no stop above them, in force or over (one the brain stopped, one Amazon refuses for good): since the write that set the bid it has now. */
@@ -58,7 +58,7 @@ export async function groupLines(rows: SqlLine[], scope: ManagerScope): Promise<
   const [words, products] = [count([...targets, ...ebayWords]), count([...ads, ...ebayAds])]
   const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
   const low = await lowOf(groups.filter((g) => isLow.has(g.id)).flatMap((g) => stopOf(g.id, groupBid(g).lowNowCents ?? null, g, g.campaign)))
-  const waits = await stopsAbove(groups.flatMap((g) => (g.campaign ? [{ id: g.id, campaignId: g.campaign.id, marks: [g, g.campaign] }] : [])))
+  const kindOf = new Map(rows.map((r) => [r.id, r.kind])), waits = await stopsAbove(groups.flatMap((g) => (g.campaign ? [{ id: g.id, campaignId: g.campaign.id, marks: [g, g.campaign], kind: kindOf.get(g.id) ?? null }] : [])))
   return rows.map((r) => {
     const g = group.get(r.id)
     return {
@@ -84,7 +84,7 @@ export async function keywordLines(rows: SqlLine[], scope: ManagerScope, sets: r
   const isLow = new Set(rows.filter((r) => r.low).map((r) => r.id))
   const held = targets.filter((t) => isLow.has(t.id)).map((t) => ({ t, marks: stopOf(t.id, t.bidCents, t.adGroup, t.adGroup.campaign) }))
   const low = await lowOf([...held.flatMap((h) => h.marks), ...(await lowAlone(held.filter((h) => !h.marks.length).map((h) => h.t)))])
-  const now = new Date(), waits = await stopsAbove(targets.map((t) => ({ id: t.id, campaignId: t.adGroup.campaign.id, marks: [t.adGroup, t.adGroup.campaign] })))
+  const now = new Date(), kindOf = new Map(rows.map((r) => [r.id, r.kind])), waits = await stopsAbove(targets.map((t) => ({ id: t.id, campaignId: t.adGroup.campaign.id, marks: [t.adGroup, t.adGroup.campaign], kind: kindOf.get(t.id) ?? null })))
   return rows.map((r) => {
     const t = target.get(r.id)
     const goal = (t?.adGroup.campaign.dynamicBidding as { targetAcos?: unknown } | null)?.targetAcos

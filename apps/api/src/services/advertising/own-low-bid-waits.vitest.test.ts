@@ -138,6 +138,12 @@ describe.each(BOTH)('%s: its own bid is as low as the stop\'s, and a person sets
     expect(r).toMatchObject({ ok: true, outboundQueueId: expect.any(String), keptForAfterStop: { bidCents: 45, nowCents: 2 } }); await drain(); expect(sentFor(id)).toEqual([]); expect(await row(id)).toEqual([2, 45])
     expect(await inside(() => rollbackByActionLogId({ actionLogId: r.actionLogId!, actor: 'user:kim', reason: 'test', manual: true, onlyIfStillStands: true }))).toMatchObject({ ok: true, reversed: 1 }); await drain(); await HAND.end(); await later(); await drain(); expect(atAmazon(id)).toBe(2)
   })
+  it('Sponsored Brands and Display: a stop marks such a campaign and does not lower its bids, so a bid goes at once as before', async () => {
+    for (const adProduct of ['SPONSORED_BRANDS', 'SPONSORED_DISPLAY']) {
+      await normal(id, 35); await inside(() => db().campaign.update({ where: { id: 'c' }, data: { adProduct, costType: 'cpc', bidsSuppressedAt: new Date(), bidsSuppressedBy: 'automation:budget-manager', bidsSuppressedFloorCents: 2 } }))
+      const r = await set(id, 45, { allowSbSd: true }); expect(r.keptForAfterStop ?? null).toBeNull(); expect(r.outboundQueueId ?? r.error).toEqual(expect.any(String)); expect((await row(id) as unknown[])[1]).toBeNull()
+    }
+  })
   it('without a stop it goes at once, and so does one whose stop is over', async () => {
     await normal(id, 2); expect(await set(id, 45)).toMatchObject({ ok: true, outboundQueueId: expect.any(String) }); await drain(); expect(atAmazon(id)).toBe(45)
     await normal(id, 2); await HAND.begin(); await HAND.end(); expect(await set(id, 45)).toMatchObject({ ok: true, outboundQueueId: expect.any(String) }); await drain(); expect(atAmazon(id)).toBe(45)
