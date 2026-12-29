@@ -13,6 +13,7 @@ import { QuoteRecordView } from './view/QuoteRecordView'
 // ---- B-TH-257: the quote on RecordFrame in the Office shell, with its docked thread (design only) ----
 import { inShell } from '../../orders/_demo/fixtures'
 import { designDockedThread } from '../../../_shared/record-frame/fixtures'
+import { NoPricesStop } from '../../../../lib/no-prices/NoPrices'
 
 /**
  * SCR-035 the quote record — made-up data only (PLAN §3.1): an invented company, customer, jacket and people; every
@@ -428,10 +429,14 @@ const LIBRARY = [
  * The quote as the page draws it: on RecordFrame inside the Office shell (the band in the shell's band row), with the made-up docked
  * thread of its own customer only (the page mounts the office's OfficeRecordThread docked).
  */
+const PAOLO = { contactId: '0190f0e2-7700-7000-8000-000000000001', name: 'Paolo Esempio', email: 'paolo@squadra-fittizia.example.com' }
+const SEES_NONE = { who: createElement(NoPricesStop, { person: PAOLO, noPrices: { people: [PAOLO], loginsHref: '#?tab=people' }, others: [{ id: '0190f0e2-7700-7000-8000-000000000002', name: 'Anna Esempio', email: 'anna@squadra-fittizia.example.com' }] }) }
+
 function QuoteDesign({ model }: { model: QuoteRecordViewModel }) {
   const value = model.quote.status === 'ready' ? model.quote.value : null
   const thread = value ? designDockedThread({ recordType: 'Quote', record: value.number, party: { name: value.party.legalName, role: 'customer' } }) : null
-  return inShell(`/sales/quotes/${value?.id ?? QUOTE_ID}`, createElement(QuoteRecordView, { model, thread }), 'sales')
+  const seesNone = model.send?.checks.status === 'ready' && model.send.checks.items.some((item) => item.id.startsWith('READS_NO_PRICES'))
+  return inShell(`/sales/quotes/${value?.id ?? QUOTE_ID}`, createElement(QuoteRecordView, { model, thread, ...(seesNone ? { sendParts: SEES_NONE } : {}) }), 'sales')
 }
 
 /** B-TH-078's sources on the quote: made from a request, and the accepted quote's order (made, cancelled, or why it waits). */
@@ -460,6 +465,7 @@ export const designScreen = defineDesignScreen<QuoteRecordViewModel>({
     { id: 'reject-dialog', label: 'Finance · Reject (a reason is required)', model: model({ me: PEOPLE.finance, grains: GRAINS.finance, can: CAN.finance, tab: 'approval', quote: ready(pending()), dialog: 'reject' }) },
     { id: 'approved', label: 'Sales · Approved, ready to send', model: model({ grains: GRAINS.sales, can: CAN.sales, quote: ready(withoutCost({ ...belowFloor(), status: 'APPROVED', current: { ...belowFloor().current, status: 'APPROVED' }, approval: { ...belowFloor().approval, requests: [request('APPROVED', PEOPLE.sales, { decisionNote: 'Ok per il primo ordine.' })] } })), approvals: { items: [approvalRow({ status: 'APPROVED', decidedBy: { id: PEOPLE.finance, name: 'Fiona Conti', you: false }, decidedAt: at(29, 10, 12), decisionNote: 'Ok per il primo ordine.', mayDecide: false, held: 'NOT_WAITING' })], problem: null } }) },
     { id: 'send-dialog', label: 'Sales · Send to customer (ready)', model: model({ grains: GRAINS.sales, can: CAN.sales, quote: ready(withoutCost(quote())), send: sendModel() }), note: 'The shared send part (SCR-037) on the quote: recipient, copies, subject, checks, what freezes, the PDF.' },
+    { id: 'send-dialog-no-prices', label: 'Sales · Send to customer: the contact sees no prices, the others are one press', model: model({ grains: GRAINS.sales, can: CAN.sales, quote: ready(withoutCost(quote())), send: sendModel({ recipient: { name: PAOLO.name, email: PAOLO.email } }, 'it', [{ code: 'READS_NO_PRICES', severity: 'BLOCKS', path: 'contactId', message: '', lineId: null, size: null }]) }) },
     { id: 'w2b-382-fee-unread', label: 'B-W2b-382 · a fee line in a goods line’s colourway, the style still being read', model: model({ quote: ready(quote({ lines: WITH_FEE })), styles: {} }), note: 'One row per colourway (no duplicate key): Nero keeps the goods line’s pieces by size; the fee is not a grid row of its own.' },
     { id: 'w2b-382-fee', label: 'B-W2b-382 · a fee line in a goods line’s colourway (style read)', model: model({ quote: ready(quote({ lines: WITH_FEE })) }), note: 'The black row’s pieces and price are the goods line’s; the development fee is a line of its own in Table.' },
     { id: 'price-owner', label: 'Owner · Price & margin', model: model({ tab: 'price' }) },
