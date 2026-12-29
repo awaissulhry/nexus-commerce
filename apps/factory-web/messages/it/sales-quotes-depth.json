@@ -125,7 +125,7 @@
       "archived": "Archiviata: ripristinala per modificarla.",
       "right": "Il tuo ruolo non può gestire le curve taglie."
     },
-    "how": "Nell'offerta: Azioni del modello › Riempi con una curva sul blocco modello, indica il totale, le taglie restano modificabili.",
+    "how": "Nell'offerta: Azioni del prodotto › Riempi con una curva sul blocco del prodotto, indica il totale, le taglie restano modificabili.",
     "keys": {
       "new": "Nuova curva"
     },
@@ -216,7 +216,7 @@
   },
   "fill": {
     "curve": "Curva taglie",
-    "curveHint": "Le curve della scala taglie di questo modello (Vendite › Impostazioni vendite).",
+    "curveHint": "Le curve della scala taglie di questo prodotto (Vendite › Impostazioni vendite).",
     "editable": "Le taglie restano modificabili dopo il riempimento.",
     "noCurves": "Nessuna curva per questa scala taglie: aggiungila in Vendite › Impostazioni vendite.",
     "pick": "Scegli una curva",
@@ -244,17 +244,17 @@
     "inquiriesFound_other": "{count} richieste aperte",
     "inquiryLine": "{pieces} pezzi · ricevuta il {received}",
     "left": {
-      "archived": "Riga {line}: il modello è archiviato.",
+      "archived": "Riga {line}: il prodotto è archiviato.",
       "feeNet": "Riga {line}: l’addebito è netto e questo cliente compra IVA inclusa: aggiungilo nell’offerta.",
       "feeNoPrice": "Riga {line}: un addebito senza prezzo: aggiungilo nell'offerta con il prezzo.",
       "mtm": "Riga {line}: un capo su misura si quota a parte.",
       "noColourway": "Riga {line}: nessuna variante scelta: aggiungila nell'offerta.",
       "noSizes": "Riga {line}: nessun pezzo indicato: aggiungili nell'offerta.",
-      "noStyle": "Riga {line}: nessun modello indicato.",
+      "noStyle": "Riga {line}: nessun prodotto indicato.",
       "noneOffered": "Riga {line}: nessuna sua taglia è offerta in questa variante.",
       "other": "Riga {line}: non aggiunta.",
-      "privateLabel": "Riga {line}: un modello private label di un altro cliente.",
-      "scope": "Riga {line}: il modello non è rilasciato per questa variante o taglia.",
+      "privateLabel": "Riga {line}: un prodotto private label di un altro cliente.",
+      "scope": "Riga {line}: il prodotto non è rilasciato per questa variante o taglia.",
       "size": "Riga {line}: la taglia {size} non è offerta nella sua variante.",
       "skipped": "Riga {line}: esclusa come scelto."
     },
@@ -381,7 +381,7 @@
   "paste": {
     "area": "Celle da un foglio",
     "areaHint": "La prima riga indica Modello, Variante colore, un eventuale Prezzo e i codici taglia; una riga per modello e colore.",
-    "columns": "Colonne trovate: modello, variante, taglie {sizes} · {rows} righe.",
+    "columns": "Colonne trovate: prodotto, variante, taglie {sizes} · {rows} righe.",
     "columnsPrice": "Anche una colonna prezzo.",
     "count": {
       "added_one": "1 riga nuova",
@@ -397,18 +397,18 @@
       "empty": "Prima incolla le celle."
     },
     "left": {
-      "archived": "Riga {row}: il modello è archiviato.",
+      "archived": "Riga {row}: il prodotto è archiviato.",
       "cell": "Riga {row}, taglia {size}: non sono pezzi interi.",
-      "colourway": "Riga {row}: non è una variante attiva del modello.",
+      "colourway": "Riga {row}: non è una variante attiva del prodotto.",
       "notOffered": "Riga {row}: la taglia {size} non è offerta in questa variante.",
-      "notSize": "Riga {row}: {size} non è una taglia del modello.",
+      "notSize": "Riga {row}: {size} non è una taglia del prodotto.",
       "nothing": "Riga {row}: nessun pezzo può entrare.",
       "other": "Riga {row}: non può entrare.",
       "priceBad": "Riga {row}: il prezzo non si legge: vale il prezzo di listino.",
       "priceKept": "Riga {row}: la riga è già nell'offerta e mantiene il prezzo (cambialo con Prezzo obiettivo).",
       "schedule": "Riga {row}: il piano di consegna della riga non tornerebbe più.",
-      "style": "Riga {row}: non è un modello venduto da questa azienda.",
-      "twice": "Riga {row}: questo modello e colore sono incollati due volte."
+      "style": "Riga {row}: non è un prodotto venduto da questa azienda.",
+      "twice": "Riga {row}: questo prodotto e colore sono incollati due volte."
     },
     "leftTitle_one": "1 cosa non è entrata",
     "leftTitle_other": "{count} cose non sono entrate",
@@ -731,7 +731,7 @@
       "noneActive": "Nessuno dei selezionati è attivo.",
       "noneArchived": "Nessuno dei selezionati è archiviato.",
       "pickQuote": "Scegli l'offerta.",
-      "pickStyle": "Prima scegli un modello.",
+      "pickStyle": "Prima scegli un prodotto.",
       "right": "Il tuo ruolo non può gestire i modelli di offerta."
     },
     "keys": {
@@ -750,7 +750,7 @@
     "name": "Nome",
     "new": "Nuovo modello",
     "noLines": "Ancora nessuna riga: aggiungi i modelli qui sotto.",
-    "noStyles": "Nessun modello trovato",
+    "noStyles": "Nessun prodotto trovato",
     "otherStyle": "Un altro modello",
     "pickStyle": "Modello trovato",
     "piecesHint": "Pezzi per taglia; lascia vuote tutte le taglie per indicarle quando nasce l'offerta.",
@@ -811,7 +811,7 @@
   },
   "view": {
     "blocks": "Blocchi",
-    "blocksHint": "Una scheda per modello: colori × taglie.",
+    "blocksHint": "Una scheda per prodotto: colori × taglie.",
     "label": "Mostra le righe come",
     "table": "Tabella",
     "tableHint": "Tutte le righe in elenco: selezionane più di una per cambiarle insieme."

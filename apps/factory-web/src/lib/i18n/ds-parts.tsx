@@ -23,6 +23,7 @@ import {
   Modal as DsModal,
   Timeline as DsTimeline,
 } from '@nexus/ui/components'
+import { comboKeys } from './combo-keys'
 import {
   DetailModal as DsDetailModal,
   EditModeBar as DsEditModeBar,
@@ -211,7 +212,12 @@ export const Countdown: typeof DsCountdown = (props) => <DsCountdown {...props} 
 export const Timeline: typeof DsTimeline = (props) => <DsTimeline {...props} labels={own(useDsWords().timeline, props.labels)} />
 export const FileDropzone: typeof DsFileDropzone = (props) => <DsFileDropzone {...props} labels={own(useDsWords().fileDropzone, props.labels)} />
 export const FileRow: typeof DsFileRow = (props) => <DsFileRow {...props} labels={own(useDsWords().fileRow, props.labels)} />
-export const Combobox: typeof DsCombobox = (props) => <DsCombobox {...props} labels={own(useDsWords().combobox, props.labels)} />
+/** The search field with its keys (./combo-keys): the arrows and Enter pick, as in every other list of the program. The wrapper has no box of its own. */
+export const Combobox: typeof DsCombobox = (props) => (
+  <span style={{ display: 'contents' }} onKeyDown={comboKeys}>
+    <DsCombobox {...props} labels={own(useDsWords().combobox, props.labels)} />
+  </span>
+)
 export const MediaStrip: typeof DsMediaStrip = (props) => <DsMediaStrip {...props} labels={own(useDsWords().mediaStrip, props.labels)} />
 export const JobProgress: typeof DsJobProgress = (props) => <DsJobProgress {...props} labels={own(useDsWords().jobProgress, props.labels)} />
 export const PreferencesModal: typeof DsPreferencesModal = (props) => <DsPreferencesModal {...props} labels={own(useDsWords().preferences, props.labels)} />
