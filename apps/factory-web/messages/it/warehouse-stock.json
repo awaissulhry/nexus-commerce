@@ -13,7 +13,7 @@
     "importOpening": "Importa la giacenza iniziale",
     "exportView": "Esporta questa vista (CSV)",
     "shortcuts": "Scorciatoie da tastiera",
-    "search": "Cerca o scansiona materiale, lotto, pelle",
+    "search": "Scansiona o scrivi: lotto",
     "searchAll": "Cerca o scansiona materiale, lotto, pelle o ubicazione",
     "viewLabel": "Righe",
     "view": {
@@ -125,8 +125,7 @@
       "empty": "Nessuna giacenza al {day}"
     },
     "reservedYes": "Riservata",
-    "reservedNo": "Niente di riservato",
-    "searchShort": "Scansiona o scrivi: lotto"
+    "reservedNo": "Niente di riservato"
   },
   "adj": {
     "title": "Rettifica giacenza",
@@ -339,13 +338,12 @@
       "value": "Valore",
       "currency": "Valuta"
     },
-    "search": "Cerca materiale, lotto, pelle o posto",
+    "search": "Materiale, lotto, posto, documento",
     "searchAll": "Cerca nel registro: materiale, lotto, pelle, posto, documento, nota",
     "countOf_one": "{loaded} di {count} movimento caricati · altri scorrendo",
     "countOf_other": "{loaded} di {count} movimenti caricati · altri scorrendo",
     "writeOff": "Perdita · {reason}",
-    "writeOffOpen": "Scarica a perdita…",
-    "searchShort": "Materiale, lotto, posto, documento"
+    "writeOffOpen": "Scarica a perdita…"
   },
   "rev": {
     "title": "Storna questo movimento",

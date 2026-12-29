@@ -138,7 +138,7 @@
     "notYet": "Not read yet",
     "new": "New shipment",
     "keyNew": "New shipment",
-    "search": "Search number, order, customer or tracking",
+    "search": "Number, order, customer, tracking",
     "searchAll": "Search number, order, customer's order number, customer or tracking",
     "rowsLabel": "Rows",
     "tableLabel": "Shipments",
@@ -184,8 +184,7 @@
     "evidence": {
       "AWAITED": "EU proof awaited",
       "PARTIAL": "EU proof partial"
-    },
-    "searchShort": "Number, order, customer, tracking"
+    }
   },
   "bulk": {
     "export_one": "Export {count} (CSV)",

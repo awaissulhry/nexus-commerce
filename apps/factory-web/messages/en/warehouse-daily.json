@@ -79,7 +79,7 @@
     "title_other": "Reserve {count} hides to a work order",
     "intro": "Each hide is reserved whole: no other work order can count on it, and it is issued only to this one.",
     "workOrder": "Work order",
-    "search": "Find a work order by number, batch or style",
+    "search": "Number, batch or style",
     "searchAll": "Find a work order by number, batch or style",
     "searching": "Looking for open work orders…",
     "noneFound": "No open work order matches.",
@@ -124,8 +124,7 @@
       "forbidden": "Your role may not reserve stock here.",
       "workOrder": "That work order cannot take reservations (it is not open, or its materials do not include this leather).",
       "notOpen": "That work order is not open any more. Pick another."
-    },
-    "searchShort": "Number, batch or style"
+    }
   },
   "wo": {
     "title": "Write off",

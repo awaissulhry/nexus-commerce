@@ -30,15 +30,14 @@
     "count_other": "{count} transfers",
     "countMore": "The first {count} transfers",
     "countReading": "Reading…",
-    "search": "Search number, delivery note or material",
+    "search": "Number, note, site, material, lot",
     "searchAll": "Search number, delivery note, site, material, lot or hide",
     "copyMany_one": "Copy {count} number",
     "copyMany_other": "Copy {count} numbers",
     "copied_one": "{count} number copied",
     "copied_other": "{count} numbers copied",
     "foot": "The tiles count the transfers that match the search and the filters.",
-    "footMore": "More transfers match than are shown: narrow the filters.",
-    "searchShort": "Number, note, site, material, lot"
+    "footMore": "More transfers match than are shown: narrow the filters."
   },
   "tile": {
     "IN_TRANSIT": "In transit",

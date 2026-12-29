@@ -30,15 +30,14 @@
     "count_other": "{count} trasferimenti",
     "countMore": "I primi {count} trasferimenti",
     "countReading": "Lettura…",
-    "search": "Cerca numero, DDT, sede o materiale",
+    "search": "Numero, DDT, sede, materiale, lotto",
     "searchAll": "Cerca numero, DDT, sede, materiale, lotto o pelle",
     "copyMany_one": "Copia {count} numero",
     "copyMany_other": "Copia {count} numeri",
     "copied_one": "{count} numero copiato",
     "copied_other": "{count} numeri copiati",
     "foot": "I riquadri contano i trasferimenti che corrispondono alla ricerca e ai filtri.",
-    "footMore": "Ci sono più trasferimenti di quelli mostrati: restringi i filtri.",
-    "searchShort": "Numero, DDT, sede, materiale, lotto"
+    "footMore": "Ci sono più trasferimenti di quelli mostrati: restringi i filtri."
   },
   "tile": {
     "IN_TRANSIT": "In viaggio",

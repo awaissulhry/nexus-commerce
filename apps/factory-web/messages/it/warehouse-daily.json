@@ -79,7 +79,7 @@
     "title_other": "Riserva {count} pelli a un ordine di lavoro",
     "intro": "Ogni pelle viene riservata intera: nessun altro ordine di lavoro può contarci e si preleva solo per questo.",
     "workOrder": "Ordine di lavoro",
-    "search": "Cerca un ordine di lavoro o un modello",
+    "search": "Numero, lotto o modello",
     "searchAll": "Cerca un ordine di lavoro per numero, lotto di produzione o modello",
     "searching": "Ricerca degli ordini di lavoro aperti…",
     "noneFound": "Nessun ordine di lavoro aperto corrisponde.",
@@ -124,8 +124,7 @@
       "forbidden": "Il tuo ruolo non può riservare merce qui.",
       "workOrder": "Quell'ordine di lavoro non accetta riserve (non è aperto, o i suoi materiali non comprendono questa pelle).",
       "notOpen": "Quell'ordine di lavoro non è più aperto. Scegline un altro."
-    },
-    "searchShort": "Numero, lotto o modello"
+    }
   },
   "wo": {
     "title": "Scarica a perdita",
