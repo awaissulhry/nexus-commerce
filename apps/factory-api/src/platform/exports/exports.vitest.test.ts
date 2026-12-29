@@ -252,7 +252,7 @@ describe('the orders file reads kind=mtm and writes Made to measure and Riders, 
 // ── end B-SA-020 ──
 
 describe('N33: the movements file reads the bar and every older term of its screen', () => {
-  const query = (address: string) => (moves.query(new URLSearchParams(address)) as unknown as { ledger: Record<string, unknown>; keyed: boolean })
+  const query = (address: string) => (moves.query(new URLSearchParams(address)) as unknown as { ledger: Record<string, unknown>; keyed: boolean; postedSince: Date | null })
   const [item, lot, other] = ['01980000-0000-7000-8000-0000000000a1', '01980000-0000-7000-8000-0000000000b1', '01980000-0000-7000-8000-0000000000a2']
 
   it('an older stock key and the same key in the bar are one file; several materials are no key', () => {
