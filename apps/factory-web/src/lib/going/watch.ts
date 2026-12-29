@@ -1,5 +1,5 @@
 import { onNavigation, onTakenBack } from '../router-guard/navigation'
-import { answered, arrived, goes, HERE, wordsFor, type Going } from './going'
+import { answered, arrived, goes, HERE, wordsFor, type Going } from './on-its-way'
 
 /** On what was pressed, while its page is on the way. */
 export const GOING = 'data-fw-going'
