@@ -1,7 +1,7 @@
 'use client'
 
 /** The cells of the view Keywords, and the pieces its window shares with them: the bid with its small line, who sets it. */
-import { CheckCheck, CircleX, Clock, Moon, Send, type LucideIcon } from 'lucide-react'
+import { CheckCheck, CircleX, Clock, Moon, Send, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { DetailPopover, Sparkline } from '@/design-system/components'
 import { entityLinksColumn, integerColumn, keepFromGrid, switchColumn, type ColDef } from '@/design-system/grid'
 import { Button, Tag, Tooltip } from '@/design-system/primitives'
@@ -19,7 +19,7 @@ import { suggestedWords } from './suggestedModel'
 export interface KeywordRow extends BidGridRow { id: string; pending: boolean }
 export interface KeywordDoing { idea: (r: KeywordRow) => void; mayIdea: string | null }
 
-const ICON: Record<BidState, LucideIcon> = { low: Moon, hour: Clock, wait: Clock, way: Send, arrived: CheckCheck, refused: CircleX }
+const ICON: Record<BidState, LucideIcon> = { low: Moon, left: TriangleAlert, hour: Clock, wait: Clock, way: Send, arrived: CheckCheck, refused: CircleX }
 /** The normal bid, and one small line under it when there is something to know. */
 export function BidSaid({ row, only }: { row: BidGridRow; only?: 'line' }) {
   const s = bidSaid(row), Icon = s.state ? ICON[s.state] : null

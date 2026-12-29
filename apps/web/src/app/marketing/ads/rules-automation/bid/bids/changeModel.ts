@@ -4,7 +4,7 @@
  */
 import { adjustNothing, adjustPlan, adjustStart, readDraft, currenciesOf, withHow, type AdjustDraft, type AdjustHow, type AdjustLine } from './adjustModel'
 import { money } from '../_shared/format'
-import { waitsNow, normalBid, type BidGridRow } from './bidsModel'
+import { isLeftLow, waitsNow, normalBid, type BidGridRow } from './bidsModel'
 import { isEbayRow } from './ebayKeywords'
 import { LOW_NOW } from './adjustModel'
 import { limitWords } from '../../../_shared/limitWords'
@@ -44,6 +44,8 @@ export function goesSaid(send: readonly AdjustLine[]): string {
   return [parts.length ? `${parts.join('; ')}.` : '', low ? `${bids(low)} ${low === 1 ? 'is' : 'are'} held low: yours ${low === 1 ? 'waits and goes' : 'wait and go'} when that ends.` : '',
     now ? `After Send you can stop ${now < send.length ? `${now === 1 ? 'the one' : `the ${now}`} for Amazon` : it} for ${waitWords()}, and take ${it} back for 24 hours.` : `You can take ${it} back for 24 hours.`].filter(Boolean).join(' ')
 }
+/** "Now" in the table: the normal bid, from which a change is counted. One that did not come back is low for good until somebody sends it: there the low one. */
+export const nowOf = (l: Pick<AdjustLine, 'now' | 'row'>): number | null => (isLeftLow(l.row) ? l.row.bidNow ?? null : l.now)
 export const brainSaid = (send: readonly AdjustLine[]): string | null => { const n = send.filter((l) => l.goesManual).length; return n ? `${n === 1 ? 'One of them is' : `${n} of them are`} set by the Brain: it stops there until you let it in again.` : null }
 
 /** What became of one bid, in the words of the result line: it goes, it waits, it went smaller, it did not go and why. */
