@@ -296,7 +296,8 @@ function LoosenGates({ state, actions, switchingOff, loosenings }: { state: Gate
       <div className="fw-rm-form">
         {loosenings.map((entry) => (
           <div key={entry.code} className="fw-rm-stack-tight">
-            <b>{entry.code}</b>
+            <b>{entry.name}</b>
+            <span className="fw-rm-muted">{entry.code}</span>
             <ul className="fw-rm-lines">
               {entry.lines.map((line, index) => (
                 <li key={`${line.code}-${index}`}>{t(`loosen.code.${line.code}`, { ...line.params, gate: line.params.gate ? t(`gate.${line.params.gate}`) : '', role: line.params.role ? roleName(t, String(line.params.role)) : '' })}</li>
@@ -306,7 +307,7 @@ function LoosenGates({ state, actions, switchingOff, loosenings }: { state: Gate
         ))}
         <p className="fw-rm-muted">{t('loosen.stepUpNote')}</p>
         {switchingOff.length > 0 && (
-          <Field label={t('loosen.offReason', { codes: switchingOff.join(', ') })} hint={t('loosen.offReasonHint')} required>
+          <Field label={t('loosen.offReason', { codes: switchingOff.map((code) => `“${loosenings.find((entry) => entry.code === code)?.name ?? code}”`).join(', ') })} hint={t('loosen.offReasonHint')} required>
             <Textarea value={reason} rows={3} maxLength={500} onChange={(event) => actions?.onReason?.(event.target.value)} />
           </Field>
         )}
