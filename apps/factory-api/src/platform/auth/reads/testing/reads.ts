@@ -22,11 +22,11 @@ import { admin, startWorld, type World } from '../../../../golden-flow/testing/w
  *      asks the same: their answer names none.
  *   4. In the areas of money a person of a customer with no papers yet asks as well: they read no sum.
  *
- * What a route may say all the same stands in NAMES and SUMS, with why. The routes are dealt over the files reads-1 and reads-2, by turns.
+ * What a route may say all the same stands in NAMES and SUMS, with why. The routes are dealt over the files reads-1 … reads-4, by turns.
  * Run one with `node scripts/factory/run-pg-tests.mjs platform/auth/reads/reads-1`.
  */
 
-export const PARTS = 2
+export const PARTS = 4
 
 /** Words of a route that another customer's record happens to have too, and they are ours: which, and why. */
 const NAMES: Readonly<Record<string, readonly [words: RegExp, why: string]>> = {
@@ -85,7 +85,7 @@ export function readsByTurns(part: number): void {
     const budget = { max: 1_000_000, timeWindowMs: 60_000, perAddressMax: 9_000_000, houseMax: 9_000_000 }
     app = await buildApp({ environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, rateLimit: budget }, { database: w.h.database, routesRoot: root, authenticate: testAuthenticator((request) => sessions[String(request.headers['x-test-session'])] ?? null), logger: false })
     for (const row of await rows<{ name: string; columns: string[] }>(`SELECT c.table_name AS name, array_agg(c.column_name::text) AS columns FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' GROUP BY 1`)) columns.set(row.name, row.columns)
-  }, 240_000)
+  }, 600_000)
 
   afterAll(async () => {
     await app?.close()
@@ -134,13 +134,19 @@ export function readsByTurns(part: number): void {
     return found
   }
   const oneOf = (segment: string) => segment.replace(/ies$/, 'y').replace(/s$/, '').replaceAll('-', '').toLowerCase()
-  /** The tables a path's or a query's name can mean: its own, else those called like it or like the segment before it. */
+  /** The tables a path's or a query's name can mean: those called like the segment before it, its own, those called like it. */
   function tablesOf(name: string, before: string): string[] {
     const own = name.replace(/Ids?$/, '')
-    const exact = own.replace(/^./, (letter) => letter.toUpperCase())
-    if (columns.has(exact)) return [exact]
-    const words = [own.toLowerCase(), oneOf(before)].filter((word) => word.length > 2)
-    return [...new Set([TABLES[`${own}Id`] ?? '', ...[...columns.keys()].filter((table) => words.some((word) => table.toLowerCase().endsWith(word)))])].filter((table) => table !== '').slice(0, 4)
+    const called = (word: string, how: (table: string) => boolean) => (word.length > 2 ? [...columns.keys()].filter((table) => how(table.toLowerCase())) : [])
+    const [mine, segment] = [own.toLowerCase(), oneOf(before)]
+    return [
+      ...new Set([
+        ...called(segment, (table) => table === segment),
+        ...[own.replace(/^./, (letter) => letter.toUpperCase()), TABLES[`${own}Id`] ?? ''].filter((table) => columns.has(table)),
+        ...called(segment, (table) => table.endsWith(segment)),
+        ...called(mine, (table) => table.endsWith(mine)),
+      ]),
+    ].slice(0, 8)
   }
   async function idsFor(name: string, before: string): Promise<readonly string[]> {
     if (name === 'companyId') return [w.id('company:A')]
@@ -186,9 +192,9 @@ export function readsByTurns(part: number): void {
     let urls = [route]
     for (const { name, before } of names) {
       const ids = await idsFor(name, before)
-      urls = urls.flatMap((url) => ids.slice(0, names.length === 1 ? 18 : 6).map((id) => url.replace(`:${name}`, id)))
+      urls = urls.flatMap((url) => ids.slice(0, names.length === 1 ? 48 : 12).map((id) => url.replace(`:${name}`, id)))
     }
-    return urls.slice(0, 36)
+    return urls.slice(0, 144)
   }
 
   /** The figures of an answer that are a sum of money. */
@@ -229,6 +235,6 @@ export function readsByTurns(part: number): void {
       expect([...new Set(wrong)]).toEqual([])
       // The walk itself works: so many routes do name the others to who works for everybody.
       expect(named).toBeGreaterThan(60)
-    }, 240_000)
+    }, 600_000)
   })
 }
