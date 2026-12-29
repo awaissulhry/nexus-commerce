@@ -96,6 +96,9 @@
     text-align: start;
   }
   /* What the row is about stands over the rest. */
+  .nds-summary-table[data-fits='cards'] > tbody > tr > td[data-fits-wide] {
+    grid-column: 1 / -1;
+  }
   .nds-summary-table[data-fits='cards'] > tbody > tr > td:first-child {
     grid-column: 1 / -1;
   }
@@ -125,8 +128,14 @@
     display: none;
   }
 
+  /* A pill is as wide as its word, also inside a part of its cell. */
+  .nds-summary-table[data-fits='cards'] > tbody > tr > td :is(.nds-pill, .nds-tag) {
+    justify-self: start;
+  }
+
   /* A text its page keeps on one line goes on in a second one where it would stand outside its card, or end in dots. */
   .nds-summary-table td[data-fits-wrap] *:not(.nds-btn, .nds-btn *, [data-fits-whole]) {
+    min-width: 0;
     max-width: 100%;
     overflow-wrap: break-word;
     text-overflow: clip;
