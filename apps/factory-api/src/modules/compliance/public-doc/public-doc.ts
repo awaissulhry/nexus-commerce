@@ -4,7 +4,7 @@ import { formatPublicDocCode, publicDocAddress, publicDocCodeHex, publicDocCodeO
 import type { AddressView, LookupBody, PublicDocPage } from '@nexus/factory-domain/compliance/public-doc/contracts'
 import { MAX_CODE_MATCHES } from '@nexus/factory-domain/compliance/public-doc/contracts'
 import { pickPage, publicDocPage, servedFileIds } from '@nexus/factory-domain/compliance/public-doc/rules'
-import { NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { DOCUMENT_CONTENT_TYPE } from '@nexus/factory-domain/product/compliance/rules'
@@ -192,7 +192,7 @@ export async function officeAddress(caller: CommandCaller, query: { readonly sty
   const context = caller.factoryContext
   if (!context) throw new UnauthenticatedError()
   if ((query.styleId === undefined) === (query.workOrderId === undefined)) {
-    throw new ValidationError('Name one record.', [{ path: 'querystring', message: 'Give styleId or workOrderId, not both.' }])
+    throw new ValidationError('Name one record.', [{ path: 'querystring', ...inWords('Give styleId or workOrderId, not both.', 'Indica il modello o l’ordine di lavoro, non tutti e due.') }], 'Indica un solo documento.')
   }
   const actor = actorOf(context)
   const view = await caller.withClient(async (client): Promise<AddressView> => {

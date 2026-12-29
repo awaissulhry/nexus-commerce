@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 
 /**
@@ -528,20 +528,20 @@ export function reversalImpact(facts: ReversalFacts): ReversalImpact {
 /** The reversal asked, every problem at once (the serials' own problems come from the API's read). */
 export function reversalProblems(input: { /** The release is of ONE basket: it is taken back whole (every garment of it no shipment holds), and the whole basket is checked again. */ readonly basket?: boolean; readonly quantity: number; readonly impact: ReversalImpact; readonly tracking: 'BATCH' | 'SERIAL'; readonly serialIds: readonly string[]; readonly serialsTo: SerialsTo | null | undefined }): Issue[] {
   const problems: Issue[] = []
-  if (!Number.isInteger(input.quantity) || input.quantity < 1) problems.push({ path: 'quantity', message: 'A reversal takes back at least one garment.' })
+  if (!Number.isInteger(input.quantity) || input.quantity < 1) problems.push({ path: 'quantity', ...inWords('A reversal takes back at least one garment.', 'Si riprende almeno un capo.') })
   else if (input.quantity > input.impact.reversible) {
-    problems.push({ path: 'quantity', message: `${input.impact.reversible} garment(s) of this release can be taken back now: ${input.impact.words}` })
+    problems.push({ path: 'quantity', ...inWords(`${input.impact.reversible} garment(s) of this release can be taken back now: ${input.impact.words}`, `Ora si possono riprendere ${input.impact.reversible} capi di questo rilascio: gli altri sono già andati avanti.`) })
   }
   else if (input.basket === true && input.quantity < input.impact.reversible) {
-    problems.push({ path: 'quantity', message: `A basket's release is taken back whole: ${input.impact.reversible} garment(s). Its garments are checked together again.` })
+    problems.push({ path: 'quantity', ...inWords(`A basket's release is taken back whole: ${input.impact.reversible} garment(s). Its garments are checked together again.`, `Il rilascio di un cesto si riprende intero: ${input.impact.reversible} capi. Poi si controllano di nuovo insieme.`) })
   }
   if (input.tracking === 'SERIAL') {
-    if (new Set(input.serialIds).size !== input.serialIds.length) problems.push({ path: 'serialIds', message: 'Each serial once.' })
-    if (input.serialIds.length !== input.quantity) problems.push({ path: 'serialIds', message: `Name exactly ${input.quantity} serial(s): one per garment taken back.` })
-    if (!input.serialsTo) problems.push({ path: 'serialsTo', message: 'Say where the serials go: MADE (rework, then a new inspection) or VOID (scrapped).' })
+    if (new Set(input.serialIds).size !== input.serialIds.length) problems.push({ path: 'serialIds', ...inWords('Each serial once.', 'Ogni matricola una volta sola.') })
+    if (input.serialIds.length !== input.quantity) problems.push({ path: 'serialIds', ...inWords(`Name exactly ${input.quantity} serial(s): one per garment taken back.`, `Indica esattamente ${input.quantity} matricole: una per ogni capo ripreso.`) })
+    if (!input.serialsTo) problems.push({ path: 'serialsTo', ...inWords('Say where the serials go: MADE (rework, then a new inspection) or VOID (scrapped).', 'Indica dove vanno le matricole: di nuovo in lavorazione (e poi un’altra ispezione) oppure scartate.') })
   } else {
-    if (input.serialIds.length > 0) problems.push({ path: 'serialIds', message: 'The style traces its garments by batch: name no serial.' })
-    if (input.serialsTo) problems.push({ path: 'serialsTo', message: 'The style traces its garments by batch: no serial moves.' })
+    if (input.serialIds.length > 0) problems.push({ path: 'serialIds', ...inWords('The style traces its garments by batch: name no serial.', 'I capi di questo modello si seguono per lotto: non indicare matricole.') })
+    if (input.serialsTo) problems.push({ path: 'serialsTo', ...inWords('The style traces its garments by batch: no serial moves.', 'I capi di questo modello si seguono per lotto: nessuna matricola cambia.') })
   }
   return problems
 }

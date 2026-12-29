@@ -93,7 +93,7 @@ describe('a result and the evidence rule (Q14)', () => {
   it("a supplier report names its article and a period that holds the lot's receipt day; refused under (b)", () => {
     const supplier = { ...base, evidence: 'SUPPLIER_REPORT' as const, article: 'Nappa 1.2 black', periodFrom: '2026-01-01', periodTo: '2026-12-31' }
     expect(resultProblems(supplier, context).problems).toEqual([])
-    expect(resultProblems({ ...supplier, periodTo: '2026-10-19' }, context).problems).toEqual([
+    expect(resultProblems({ ...supplier, periodTo: '2026-10-19' }, context).problems).toMatchObject([
       { path: 'periodTo', message: "The supplier's report covers 2026-01-01 to 2026-10-19; lot LA-000101 was received on 2026-10-20, outside that period." },
     ])
     expect(resultProblems({ ...supplier, article: '' }, context).problems.map((issue) => issue.path)).toEqual(['article'])
@@ -204,7 +204,7 @@ describe('the release checklist (QHS-030; design W3: the quality role, not the r
     // Unblocking a lot asks the same; the refusal lists it with the others.
     expect(incoming({ step: 'REJECT', accepted: '0', rejected: '12' }, 'UNBLOCK').fix).toBe('Reject the lot.')
     const refused = releaseChecklist(facts({ incoming: decided({ ...split, unheldHides: ['H02'] }) }, passed))
-    expect(checklistRefusal(refused, 'LA-000101').issues).toEqual([{ path: 'checks/INCOMING', message: expect.stringContaining('H02') }])
+    expect(checklistRefusal(refused, 'LA-000101').issues).toMatchObject([{ path: 'checks/INCOMING', message: expect.stringContaining('H02') }])
   })
 
   // owr-ov-f2 (BLOCKS F25, the override kit): only the inspection still open is passed with a reason ("release under concession").

@@ -1,3 +1,4 @@
+import { bothWords, readersOwn } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import { SOURCE_KINDS } from '@nexus/factory-domain/compliance/labels/render'
 import { LABEL_FIELDS, LABEL_KINDS, LABEL_QR_TARGETS, LABEL_TEMPLATE_STATUSES, LAYOUT_PRESET_KEYS, MANUFACTURE_DATE_FORMATS } from '@nexus/factory-domain/compliance/labels/rules'
@@ -12,7 +13,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
  * styles a label is for. Every write sends the version it was made on (COL-078) and an idempotency key.
  */
 
-const issue = z.object({ path: z.string(), message: z.string() })
+const issue = z.object({ path: z.string(), message: z.string(), words: bothWords.optional() }).transform(readersOwn)
 const status = z.enum(LABEL_TEMPLATE_STATUSES)
 
 export const layoutSchema = z.object({

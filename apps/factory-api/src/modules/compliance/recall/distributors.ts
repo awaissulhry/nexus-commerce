@@ -13,7 +13,7 @@ import {
   type DraftedChannel,
   type RecallKind,
 } from '@nexus/factory-domain/compliance/recall/rules'
-import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
@@ -251,14 +251,14 @@ export async function draftDistributorNotices(caller: CommandCaller, entryId: st
   const context = officeOf(caller)
   const entry = await caller.withClient((db) => visibleEntry(db, context, entryId))
   assertMay(context, RECALL_MANAGE, entryScope(entry), 'Drafting notices to distributors')
-  if (entry.status !== 'OPEN') throw new ConflictError(`Register entry ${entry.reference} is closed: distributors are told while it is open.`)
+  if (entry.status !== 'OPEN') throw new ConflictError(`Register entry ${entry.reference} is closed: distributors are told while it is open.`, `La voce ${entry.reference} è chiusa: i distributori si avvisano finché è aperta.`)
   const skipped: { partyId: string; reason: string }[] = []
   const planned = await caller.withClient(async (db) => {
     let kind: RecallKind | null = null
     if (body.recallId) {
       const recall = await db.recallAction.findUnique({ where: { id: body.recallId }, select: { registerEntryId: true, kind: true, status: true } })
-      if (!recall || recall.registerEntryId !== entry.id) throw new ValidationError('The recall is not one of this entry.', [{ path: 'body/recallId', message: 'Choose a recall or withdrawal of this register entry.' }])
-      if (recall.status === 'CANCELLED') throw new ValidationError('The recall was cancelled.', [{ path: 'body/recallId', message: 'A cancelled recall is not told to anyone.' }])
+      if (!recall || recall.registerEntryId !== entry.id) throw new ValidationError('The recall is not one of this entry.', [{ path: 'body/recallId', ...inWords('Choose a recall or withdrawal of this register entry.', 'Scegli un richiamo o un ritiro di questa voce del registro.') }], 'Il richiamo non è di questa voce.')
+      if (recall.status === 'CANCELLED') throw new ValidationError('The recall was cancelled.', [{ path: 'body/recallId', ...inWords('A cancelled recall is not told to anyone.', 'Un richiamo annullato non si comunica a nessuno.') }], 'Il richiamo è annullato.')
       kind = recall.kind
     }
     const facts = await draftFactsOf(db, entry)
@@ -267,7 +267,7 @@ export async function draftDistributorNotices(caller: CommandCaller, entryId: st
       const existing = await db.distributorNotice.findMany({ where: { registerEntryId: entry.id, status: { in: ['DRAFT', 'SENT', 'ANSWERED'] } }, select: { partyId: true } })
       const covered = new Set(existing.map((row) => row.partyId))
       for (const customer of await recipientsOfEntry(db, entry)) if (!covered.has(customer.partyId)) asked.push({ partyId: customer.partyId, channel: 'EMAIL' })
-      if (asked.length === 0) throw new ConflictError('Every recipient the trace found has a notice already (drafted or sent).')
+      if (asked.length === 0) throw new ConflictError('Every recipient the trace found has a notice already (drafted or sent).', 'Ogni destinatario trovato ha già il suo avviso (in bozza o mandato).')
     }
     const partyIds = [...new Set(asked.map((recipient) => recipient.partyId))]
     const parties = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, companyId: true, language: true } })).map((party) => [party.id, party]))
@@ -278,13 +278,13 @@ export async function draftDistributorNotices(caller: CommandCaller, entryId: st
       const at = `body/recipients/${index}`
       const party = parties.get(recipient.partyId)
       if (!party || (party.companyId !== null && party.companyId !== entry.companyId)) {
-        problems.push({ path: `${at}/partyId`, message: 'Not a party of this company (or of every company).' })
+        problems.push({ path: `${at}/partyId`, ...inWords('Not a party of this company (or of every company).', 'Non è un contatto di questa società (o di tutte).') })
         return
       }
       const own = contacts.filter((contact) => contact.partyId === recipient.partyId)
       const named = recipient.contactId ? own.find((contact) => contact.id === recipient.contactId) : undefined
       if (recipient.contactId && !named) {
-        problems.push({ path: `${at}/contactId`, message: 'Not an active contact of this party.' })
+        problems.push({ path: `${at}/contactId`, ...inWords('Not an active contact of this party.', 'Non è una persona attiva di questo contatto.') })
         return
       }
       const fit = (contact: (typeof own)[number]) => (recipient.channel === 'PHONE' ? contact.phone : recipient.channel === 'EMAIL' ? contact.email : contact.email ?? contact.phone)
@@ -308,10 +308,10 @@ export async function draftDistributorNotices(caller: CommandCaller, entryId: st
       problems.push(...distributorDraftProblems(plan, at))
       out.push(plan)
     })
-    if (problems.length > 0) throw new ValidationError('The notices are not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The notices are not valid.', problems, 'Gli avvisi non sono validi.')
     return out
   })
-  if (planned.length === 0) throw new DomainError('conflict', 'No recipient could be drafted.', skipped.map((entry, index) => ({ path: `skipped/${index}`, message: entry.reason })))
+  if (planned.length === 0) throw new DomainError('conflict', 'No recipient could be drafted.', skipped.map((entry, index) => ({ path: `skipped/${index}`, message: entry.reason })), { en: 'No recipient could be drafted.', it: 'Nessun destinatario trovato.' })
   const { result } = await guarded(() =>
     runCommand(
       caller,
@@ -354,7 +354,7 @@ export async function editDistributorNotice(caller: CommandCaller, noticeId: str
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readNotice(db, context, noticeId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Editing a notice to a distributor')
-  if (before.status !== 'DRAFT') throw new ConflictError('This notice left (or was cancelled): what was sent never changes; add a note, or send a new one.')
+  if (before.status !== 'DRAFT') throw new ConflictError('This notice left (or was cancelled): what was sent never changes; add a note, or send a new one.', 'Questo avviso è partito (o annullato) e non cambia più: aggiungi una nota, o mandane uno nuovo.')
   const after = {
     channel: (body.channel ?? before.channel) as DraftedChannel,
     contactName: body.contactName !== undefined ? textOrNull(body.contactName) : before.contactName,
@@ -364,7 +364,7 @@ export async function editDistributorNotice(caller: CommandCaller, noticeId: str
     message: body.message ?? before.message,
   }
   const problems = distributorDraftProblems(after)
-  if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The notice is not valid.', problems, 'L’avviso non è valido.')
   await guarded(() =>
     runCommand(
       caller,
@@ -425,17 +425,17 @@ export async function sendDistributorNotices(caller: CommandCaller, entryId: str
   const entry = await caller.withClient((db) => visibleEntry(db, context, entryId))
   assertMay(context, RECALL_SEND, entryScope(entry), 'Sending notices to distributors')
   options.stepUp()
-  if (entry.status !== 'OPEN') throw new ConflictError(`Register entry ${entry.reference} is closed: distributors are told while it is open.`)
+  if (entry.status !== 'OPEN') throw new ConflictError(`Register entry ${entry.reference} is closed: distributors are told while it is open.`, `La voce ${entry.reference} è chiusa: i distributori si avvisano finché è aperta.`)
   const ids = [...new Set(body.noticeIds)]
   const rows = await caller.withClient((db) => db.distributorNotice.findMany({ where: { id: { in: ids } }, select: NOTICE_SELECT }))
   const problems: Issue[] = []
   ids.forEach((id, index) => {
     const row = rows.find((entry) => entry.id === id)
-    if (!row || row.registerEntryId !== entryId) problems.push({ path: `body/noticeIds/${index}`, message: 'Not a notice of this register entry.' })
-    else if (row.status !== 'DRAFT') problems.push({ path: `body/noticeIds/${index}`, message: `${row.party.code}: this notice is ${row.status}, not a draft.` })
-    else if (row.channel === 'LINK') problems.push({ path: `body/noticeIds/${index}`, message: `${row.party.code}: a notice by link is not sent from here.` })
+    if (!row || row.registerEntryId !== entryId) problems.push({ path: `body/noticeIds/${index}`, ...inWords('Not a notice of this register entry.', 'Non è un avviso di questa voce del registro.') })
+    else if (row.status !== 'DRAFT') problems.push({ path: `body/noticeIds/${index}`, ...inWords(`${row.party.code}: this notice is ${row.status}, not a draft.`, `${row.party.code}: questo avviso non è una bozza.`) })
+    else if (row.channel === 'LINK') problems.push({ path: `body/noticeIds/${index}`, ...inWords(`${row.party.code}: a notice by link is not sent from here.`, `${row.party.code}: un avviso con link non parte da qui.`) })
   })
-  if (problems.length > 0) throw new ValidationError('Some notices cannot be sent.', problems)
+  if (problems.length > 0) throw new ValidationError('Some notices cannot be sent.', problems, 'Alcuni avvisi non si possono mandare.')
   const user = await caller.withClient((db) => db.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } }))
   const results: { noticeId: string; sent: boolean; problem: string | null }[] = []
   for (const row of ids.map((id) => rows.find((entry) => entry.id === id)!)) {
@@ -448,7 +448,7 @@ export async function sendDistributorNotices(caller: CommandCaller, entryId: str
             const { tx, now, audit } = tools
             const sentAt = row.channel === 'EMAIL' || !body.sentAt ? now : new Date(body.sentAt)
             const issues = metOnProblems(sentAt, entry.reportedAt, now, 'body/sentAt', await companyZone(tx, entry.companyId))
-            if (issues.length > 0) throw new ValidationError('The date is not valid.', issues)
+            if (issues.length > 0) throw new ValidationError('The date is not valid.', issues, 'La data non è valida.')
             const updated = await tx.distributorNotice.update({ where: { id: row.id }, data: { status: 'SENT', sentAt, sentById: context.actorId, updatedAt: now }, select: EMIT_SELECT })
             if (row.channel === 'EMAIL') {
               await sendEmail(tools, {
@@ -486,7 +486,7 @@ export async function sendDistributorNotices(caller: CommandCaller, entryId: str
           caller,
           { name: 'compliance.recall.distributorsInformed', idempotencyKey: options.idempotencyKey ? `${options.idempotencyKey}:informed` : null, input: { entryId, noticeIds: ids } },
           async (tools) => {
-            if (!(await markInformed(tools, entryId, tools.now))) throw new ConflictError('The entry moved meanwhile.')
+            if (!(await markInformed(tools, entryId, tools.now))) throw new ConflictError('The entry moved meanwhile.', 'Intanto la voce è cambiata: ricarica la pagina.')
             return {}
           },
           settings(),
@@ -513,7 +513,7 @@ export async function answerDistributorNotice(caller: CommandCaller, noticeId: s
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readNotice(db, context, noticeId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, "Recording a distributor's answer")
-  if (before.status !== 'SENT') throw new ConflictError(before.status === 'DRAFT' ? 'Send the notice first: an answer comes after it left.' : `This notice is ${before.status}: it never changes; add a note.`)
+  if (before.status !== 'SENT') throw new ConflictError(before.status === 'DRAFT' ? 'Send the notice first: an answer comes after it left.' : `This notice is ${before.status}: it never changes; add a note.`, before.status === 'DRAFT' ? 'Prima manda l’avviso: la risposta viene dopo.' : 'Questo avviso non cambia più: aggiungi una nota.')
   await guarded(() =>
     runCommand(
       caller,
@@ -522,7 +522,7 @@ export async function answerDistributorNotice(caller: CommandCaller, noticeId: s
         const { tx, now, audit } = tools
         const answeredAt = body.answeredAt ? new Date(body.answeredAt) : now
         const issues = metOnProblems(answeredAt, before.sentAt!, now, 'body/answeredAt', await companyZone(tx, before.companyId))
-        if (issues.length > 0) throw new ValidationError('The date is not valid.', issues)
+        if (issues.length > 0) throw new ValidationError('The date is not valid.', issues, 'La data non è valida.')
         const row = await tx.distributorNotice.update({ where: { id: noticeId }, data: { status: 'ANSWERED', answeredAt, answer: body.answer.trim(), answeredByName: textOrNull(body.answeredByName), updatedAt: now }, select: EMIT_SELECT })
         audit({ recordType: 'DistributorNotice', recordId: noticeId, companyId: before.companyId, before: { status: 'SENT' }, after: { status: 'ANSWERED', answeredAt: toUtcIso(answeredAt), by: 'person' } })
         emitNotice(tools, row, 'ANSWERED')
@@ -539,7 +539,7 @@ export async function failDistributorNotice(caller: CommandCaller, noticeId: str
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readNotice(db, context, noticeId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Recording that a notice did not arrive')
-  if (before.status !== 'SENT') throw new ConflictError(before.status === 'DRAFT' ? 'A draft did not leave: cancel it instead.' : `This notice is ${before.status}: it never changes; add a note.`)
+  if (before.status !== 'SENT') throw new ConflictError(before.status === 'DRAFT' ? 'A draft did not leave: cancel it instead.' : `This notice is ${before.status}: it never changes; add a note.`, before.status === 'DRAFT' ? 'Una bozza non è partita: annullala.' : 'Questo avviso non cambia più: aggiungi una nota.')
   await guarded(() =>
     runCommand(
       caller,
@@ -548,7 +548,7 @@ export async function failDistributorNotice(caller: CommandCaller, noticeId: str
         const { tx, now, audit } = tools
         const failedAt = body.failedAt ? new Date(body.failedAt) : now
         const issues = metOnProblems(failedAt, before.sentAt!, now, 'body/failedAt', await companyZone(tx, before.companyId))
-        if (issues.length > 0) throw new ValidationError('The date is not valid.', issues)
+        if (issues.length > 0) throw new ValidationError('The date is not valid.', issues, 'La data non è valida.')
         const reason = body.reason.trim()
         const row = await tx.distributorNotice.update({ where: { id: noticeId }, data: { status: 'FAILED', failedAt, failureReason: reason, updatedAt: now }, select: EMIT_SELECT })
         audit({ recordType: 'DistributorNotice', recordId: noticeId, companyId: before.companyId, before: { status: 'SENT' }, after: { status: 'FAILED', failedAt: toUtcIso(failedAt) }, reason })
@@ -566,7 +566,7 @@ export async function cancelDistributorNotice(caller: CommandCaller, noticeId: s
   const context = officeOf(caller)
   const before = await caller.withClient((db) => readNotice(db, context, noticeId))
   assertMay(context, RECALL_MANAGE, { companyId: before.companyId, partyId: before.registerEntry.partyId }, 'Cancelling a notice to a distributor')
-  if (before.status !== 'DRAFT') throw new ConflictError('Only a draft is cancelled: what left stays as it was sent.')
+  if (before.status !== 'DRAFT') throw new ConflictError('Only a draft is cancelled: what left stays as it was sent.', 'Si annulla solo una bozza: quello che è partito resta com’è.')
   await guarded(() =>
     runCommand(
       caller,
@@ -603,7 +603,7 @@ async function systemMove(caller: CommandCaller, noticeId: string, causationId: 
       async (tools) => {
         const { tx, now, audit } = tools
         const current = await tx.distributorNotice.findUnique({ where: { id: noticeId }, select: { status: true } })
-        if (current?.status !== 'SENT') throw new ConflictError('The notice moved meanwhile.')
+        if (current?.status !== 'SENT') throw new ConflictError('The notice moved meanwhile.', 'Intanto l’avviso è cambiato: ricarica la pagina.')
         const updated = await tx.distributorNotice.update({ where: { id: noticeId }, data: { ...update, status: change, updatedAt: now }, select: EMIT_SELECT })
         audit({ recordType: 'DistributorNotice', recordId: noticeId, companyId: row.companyId, before: { status: 'SENT' }, after: { status: change, by: 'system' } })
         emitNotice(tools, updated, change)

@@ -84,7 +84,7 @@ export async function openRegisterEntryFor(tools: CommandTools, opening: Registe
     shipmentIds: uniqueIds(opening.shipmentIds),
   }
   const problems = entryProblems(entry, now)
-  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems, 'La voce del registro non è valida.')
   const id = newId()
   const reference = await nextReference(tools, opening.companyId, entry.reportedAt, id)
   const record = await insertEntry(
@@ -143,7 +143,7 @@ export async function addToRegisterEntryFor(tools: CommandTools, entryId: string
   }
   if (Object.keys(changes).length === 0) return { reference: locked.reference, closed: false, added: false }
   const problems = entryProblems({ ...locked, ...changes }, now)
-  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The register entry is not valid.', problems, 'La voce del registro non è valida.')
   const written = await updateEntry(tools, locked, changes, { action: 'compliance.register.addFrom' })
   changed(tools, locked, written, 'EDITED')
   return { reference: locked.reference, closed: false, added: true }

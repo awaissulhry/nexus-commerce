@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, type BothWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { builtInWords, fillWords, missingPlaceholders, TEMPLATE_ID } from './template'
 import { sizeLocaleOf, sizeShown } from '../../product/sizes/shown'
@@ -138,6 +138,7 @@ export interface Problem {
   readonly code: string
   readonly point: string | null
   readonly message: string
+  readonly words?: BothWords
 }
 
 export interface Composition {
@@ -201,14 +202,14 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
   const category = style.ppeCategory
   const product = productName(style, language)
 
-  if (style.protectionSaid === false) blocking.push({ code: 'NOT_SAID', point: null, message: `Nobody said yet if ${style.code} protects its rider: say it on the product's page first.` })
-  else if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, message: `Style ${style.code} is not PPE: it has no Declaration of Conformity.` })
-  if (!facts.revision) blocking.push({ code: 'NO_REVISION', point: null, message: `Style ${style.code} has no version to declare.` })
+  if (style.protectionSaid === false) blocking.push({ code: 'NOT_SAID', point: null, ...inWords(`Nobody said yet if ${style.code} protects its rider: say it on the product's page first.`, `Nessuno ha ancora detto se ${style.code} protegge chi lo porta: prima scrivilo sulla pagina del prodotto.`) })
+  else if (category === 'NOT_PPE') blocking.push({ code: 'NOT_PPE', point: null, ...inWords(`Style ${style.code} is not PPE: it has no Declaration of Conformity.`, `Il modello ${style.code} non è un DPI: non ha una dichiarazione di conformità.`) })
+  if (!facts.revision) blocking.push({ code: 'NO_REVISION', point: null, ...inWords(`Style ${style.code} has no version to declare.`, `Il modello ${style.code} non ha una versione da dichiarare.`) })
   if (!facts.maker) {
     blocking.push({
       code: 'NO_MAKER',
       point: '2',
-      message: `The manufacturer of ${style.code} is not known: add a MANUFACTURER row in Rules & markets › Operators, or give the company or brand its registered address (Annex IX 2).`,
+      ...inWords(`The manufacturer of ${style.code} is not known: add a MANUFACTURER row in Rules & markets › Operators, or give the company or brand its registered address (Annex IX 2).`, `Non si sa chi è il fabbricante di ${style.code}: aggiungilo in Regole e mercati › Operatori, o dai alla società o al marchio la sua sede legale.`),
     })
   }
   const certified = category === 'CATEGORY_II' || category === 'CATEGORY_III'
@@ -221,7 +222,7 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
     const keys = [key, ...(suffix ? [suffix.key] : [])]
     const choices = keys.map((entry) => ({ entry, choice: wordsFor(book, entry, language) }))
     for (const { entry, choice } of choices) {
-      if (choice.problem) warnings.push({ code: 'PHRASE_PLACEHOLDERS', point, message: `${choice.problem}: fix the translation in Rules & markets › Phrases.` })
+      if (choice.problem) warnings.push({ code: 'PHRASE_PLACEHOLDERS', point, ...inWords(`${choice.problem}: fix the translation in Rules & markets › Phrases.`, 'Una traduzione non va bene: correggila in Regole e mercati › Frasi.') })
       if (choice.words === null) missing.push(entry)
     }
     const fromOriginal = original?.find((entry) => entry.point === point) ?? null
@@ -232,14 +233,14 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
       }
       if (!original) {
         for (const { entry, choice } of choices) {
-          if (choice.words === null) blocking.push({ code: 'PHRASE_MISSING', point, message: `Phrase ${entry} has no words in ${language}: add its translation in Rules & markets › Phrases (or generate the original in Italian or English and translate it).` })
+          if (choice.words === null) blocking.push({ code: 'PHRASE_MISSING', point, ...inWords(`Phrase ${entry} has no words in ${language}: add its translation in Rules & markets › Phrases (or generate the original in Italian or English and translate it).`, `La frase ${entry} non ha parole in ${language}: aggiungi la traduzione in Regole e mercati › Frasi (o fai l’originale in italiano o in inglese e traducilo).`) })
         }
       }
       return
     }
     const words = choices.map(({ choice }, index) => fillWords(choice.words!, index === 0 ? values : suffix!.values)).join('\n')
     const wording = choices[0]!.choice.wording
-    if (wording?.kind === 'TEMPLATE' && !['it', 'en'].includes(language)) warnings.push({ code: 'PHRASE_BUILT_IN', point, message: `Phrase ${key} in ${language} came from the built-in words.` })
+    if (wording?.kind === 'TEMPLATE' && !['it', 'en'].includes(language)) warnings.push({ code: 'PHRASE_BUILT_IN', point, ...inWords(`Phrase ${key} in ${language} came from the built-in words.`, `La frase ${key} in ${language} viene dalle parole già pronte in Nexus.`) })
     points.push({ point, text: words, source: main, wording, values: filled })
   }
 
@@ -296,7 +297,7 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
   {
     const label = facts.legislation ? (facts.legislation.labels[language] ?? facts.legislation.label) : language === 'it' ? 'Regolamento (UE) 2016/425' : 'Regulation (EU) 2016/425'
     const main = facts.legislation ? source('REGISTER', 'RegulationOrStandard', facts.legislation.id) : source('TEMPLATE')
-    if (!facts.legislation) warnings.push({ code: 'LEGISLATION_NOT_IN_REGISTER', point: '5', message: 'Reg. (EU) 2016/425 is not in the register of laws and standards: the generator wrote its name itself.' })
+    if (!facts.legislation) warnings.push({ code: 'LEGISLATION_NOT_IN_REGISTER', point: '5', ...inWords('Reg. (EU) 2016/425 is not in the register of laws and standards: the generator wrote its name itself.', 'Il regolamento (UE) 2016/425 non è nel registro delle leggi e delle norme: il suo nome è stato scritto da Nexus.') })
     put('5', 'doc.point5', { legislation: label }, main, [{ field: 'legislation', value: label, source: main }])
   }
 
@@ -304,10 +305,10 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
   {
     const listed = facts.standards.map((standard) => (standard.entry ? `${standard.entry.label}${standard.entry.ojReference ? ` (${standard.entry.ojReference})` : ''}` : standard.typed))
     for (const standard of facts.standards) {
-      if (!standard.entry) warnings.push({ code: 'STANDARD_NOT_IN_REGISTER', point: '6', message: `${standard.typed} is not in the register of laws and standards: its date is the edition typed.` })
-      else if (standard.entry.status !== 'IN_FORCE') warnings.push({ code: 'STANDARD_NOT_IN_FORCE', point: '6', message: `${standard.entry.label} is ${standard.entry.status} in the register.` })
+      if (!standard.entry) warnings.push({ code: 'STANDARD_NOT_IN_REGISTER', point: '6', ...inWords(`${standard.typed} is not in the register of laws and standards: its date is the edition typed.`, `${standard.typed} non è nel registro delle leggi e delle norme: la data è quella dell’edizione scritta.`) })
+      else if (standard.entry.status !== 'IN_FORCE') warnings.push({ code: 'STANDARD_NOT_IN_FORCE', point: '6', ...inWords(`${standard.entry.label} is ${standard.entry.status} in the register.`, `Nel registro ${standard.entry.label} non è più in vigore.`) })
     }
-    if (facts.standards.length === 0 && category !== 'NOT_PPE') warnings.push({ code: 'NO_STANDARD', point: '6', message: `Style ${style.code} names no harmonised standard: type point 6.` })
+    if (facts.standards.length === 0 && category !== 'NOT_PPE') warnings.push({ code: 'NO_STANDARD', point: '6', ...inWords(`Style ${style.code} names no harmonised standard: type point 6.`, `Il modello ${style.code} non indica una norma armonizzata: scrivi il punto 6.`) })
     const first = facts.standards[0]
     const main = first ? (first.entry ? source('REGISTER', 'RegulationOrStandard', first.entry.id) : first.source) : styleSource
     put(
@@ -339,7 +340,7 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
   if (category === 'CATEGORY_III') {
     put('8', 'doc.point8-to-type', {}, source('TO_TYPE'), [])
     if (points.find((point) => point.point === '8')?.source.kind === 'TO_TYPE') {
-      warnings.push({ code: 'POINT8_TO_TYPE', point: '8', message: 'Category III PPE: type point 8 (Module C2 or D and the notified body under whose surveillance it is).' })
+      warnings.push({ code: 'POINT8_TO_TYPE', point: '8', ...inWords('Category III PPE: type point 8 (Module C2 or D and the notified body under whose surveillance it is).', 'DPI di categoria III: scrivi il punto 8 (modulo C2 o D e l’organismo notificato che sorveglia).') })
     }
   } else if (category !== 'NOT_PPE') {
     put('8', 'doc.point8-not-applicable', {}, styleSource, [])
@@ -357,7 +358,7 @@ export function composeDeclaration(facts: DeclarationFacts, language: string, bo
       const last = points[points.length - 1]
       if (points.length > before && last && last.source.kind !== 'UNTRANSLATED') points[points.length - 1] = { ...last, text: `${last.text}\n${line}` }
     } else {
-      warnings.push({ code: 'SIGNATORY_TO_TYPE', point: '9', message: 'The signatory (name, function, place and date of issue) is typed when the DoC is signed.' })
+      warnings.push({ code: 'SIGNATORY_TO_TYPE', point: '9', ...inWords('The signatory (name, function, place and date of issue) is typed when the DoC is signed.', 'Chi firma (nome, funzione, luogo e data) si scrive quando si firma la dichiarazione.') })
       put('9', 'doc.point9', { maker: facts.maker.name }, facts.maker.source, [makerValue], { key: 'doc.point9-to-sign', values: {} })
     }
   }
@@ -377,10 +378,10 @@ export function pointEditProblems(edits: readonly PointEdit[]): Issue[] {
   const problems: Issue[] = []
   const seen = new Set<string>()
   edits.forEach((edit, index) => {
-    if (!(POINT_IDS as readonly string[]).includes(edit.point)) problems.push({ path: `body/points/${index}/point`, message: 'An Annex IX point, "1" to "9".' })
-    else if (seen.has(edit.point)) problems.push({ path: `body/points/${index}/point`, message: `Point ${edit.point} is given twice.` })
+    if (!(POINT_IDS as readonly string[]).includes(edit.point)) problems.push({ path: `body/points/${index}/point`, ...inWords('An Annex IX point, "1" to "9".', "Un punto dell'allegato IX, da \"1\" a \"9\".") })
+    else if (seen.has(edit.point)) problems.push({ path: `body/points/${index}/point`, ...inWords(`Point ${edit.point} is given twice.`, `Il punto ${edit.point} è scritto due volte.`) })
     seen.add(edit.point)
-    if (edit.text.trim() === '' || edit.text.length > WORDS_MAX) problems.push({ path: `body/points/${index}/text`, message: `The words: 1 to ${WORDS_MAX} characters.` })
+    if (edit.text.trim() === '' || edit.text.length > WORDS_MAX) problems.push({ path: `body/points/${index}/text`, ...inWords(`The words: 1 to ${WORDS_MAX} characters.`, `Le parole: da 1 a ${WORDS_MAX} caratteri.`) })
   })
   return problems
 }
@@ -517,28 +518,28 @@ export const startingState = (points: readonly AnnexPoint[]): TranslationState =
 
 /** Why a language cannot be added to an original, in words (null: fine). */
 export function translationRefusal(input: { readonly originalLanguage: string; readonly language: string; readonly taken: readonly string[] }): { code: string; message: string } | null {
-  if (!LANGUAGE.test(input.language)) return { code: 'LANGUAGE', message: `"${input.language}" is not a language code (ISO 639: "de").` }
-  if (input.language === input.originalLanguage) return { code: 'SOURCE_LANGUAGE', message: `The original is in ${input.language}.` }
-  if (input.taken.includes(input.language)) return { code: 'TAKEN', message: `This version already has a generated DoC in ${input.language}: open it.` }
+  if (!LANGUAGE.test(input.language)) return { code: 'LANGUAGE', ...inWords(`"${input.language}" is not a language code (ISO 639: "de").`, `"${input.language}" non è un codice di lingua (ISO 639: "de").`) }
+  if (input.language === input.originalLanguage) return { code: 'SOURCE_LANGUAGE', ...inWords(`The original is in ${input.language}.`, `L’originale è in ${input.language}.`) }
+  if (input.taken.includes(input.language)) return { code: 'TAKEN', ...inWords(`This version already has a generated DoC in ${input.language}: open it.`, `Questa versione ha già una dichiarazione di conformità in ${input.language}: aprila.`) }
   return null
 }
 
 /** Why a translation's state cannot move (null: fine). CHECKED is the check's own step. */
 export function stateMoveRefusal(from: TranslationState, to: Exclude<TranslationState, 'CHECKED'>): { code: string; message: string } | null {
-  if (from === to) return { code: 'SAME_STATE', message: `The translation is ${from} already.` }
+  if (from === to) return { code: 'SAME_STATE', ...inWords(`The translation is ${from} already.`, 'La traduzione è già a questo punto.') }
   return null
 }
 
 /** Why a translation cannot be checked by this person (null: fine). */
 export function checkRefusal(input: { readonly status: string; readonly translationState: TranslationState | null; readonly authorId: string | null; readonly checkerId: string; readonly points: readonly AnnexPoint[] }): { code: string; message: string } | null {
-  if (input.translationState === null) return { code: 'NOT_A_TRANSLATION', message: 'This is an original: only a translation is checked.' }
-  if (input.status !== 'DRAFT') return { code: 'NOT_DRAFT', message: `This translation is ${input.status}: it is checked no more.` }
-  if (input.translationState === 'CHECKED') return { code: 'CHECKED', message: 'This translation is checked already.' }
+  if (input.translationState === null) return { code: 'NOT_A_TRANSLATION', ...inWords('This is an original: only a translation is checked.', 'Questo è un originale: si controlla solo una traduzione.') }
+  if (input.status !== 'DRAFT') return { code: 'NOT_DRAFT', ...inWords(`This translation is ${input.status}: it is checked no more.`, 'Questa traduzione non si controlla più.') }
+  if (input.translationState === 'CHECKED') return { code: 'CHECKED', ...inWords('This translation is checked already.', 'Questa traduzione è già controllata.') }
   const open = input.points.filter((point) => point.source.kind === 'UNTRANSLATED' || point.source.kind === 'TO_TYPE').map((point) => point.point)
-  if (open.length > 0) return { code: 'WORDS_MISSING', message: `Point${open.length > 1 ? 's' : ''} ${open.join(', ')} still ${open.length > 1 ? 'hold' : 'holds'} the original's words or words to type: type ${open.length > 1 ? 'them' : 'it'} first.` }
-  if (input.authorId !== null && input.authorId === input.checkerId) return { code: 'OWN_TRANSLATION', message: 'You started this translation: a second person checks it.' }
+  if (open.length > 0) return { code: 'WORDS_MISSING', ...inWords(`Point${open.length > 1 ? 's' : ''} ${open.join(', ')} still ${open.length > 1 ? 'hold' : 'holds'} the original's words or words to type: type ${open.length > 1 ? 'them' : 'it'} first.`, `${open.length > 1 ? 'Nei punti' : 'Nel punto'} ${open.join(', ')} ci sono ancora parole dell’originale o parole da scrivere: prima scrivile.`) }
+  if (input.authorId !== null && input.authorId === input.checkerId) return { code: 'OWN_TRANSLATION', ...inWords('You started this translation: a second person checks it.', 'Hai iniziato tu questa traduzione: la controlla una seconda persona.') }
   const typists = new Set(input.points.filter((point) => point.source.kind === 'TYPED' && point.source.recordType === 'User' && point.source.recordId).map((point) => point.source.recordId!))
-  if (typists.has(input.checkerId)) return { code: 'OWN_WORDS', message: 'You typed words of this translation: a second person checks it.' }
+  if (typists.has(input.checkerId)) return { code: 'OWN_WORDS', ...inWords('You typed words of this translation: a second person checks it.', 'Hai scritto tu parole di questa traduzione: la controlla una seconda persona.') }
   return null
 }
 
@@ -556,20 +557,20 @@ export interface DraftFields {
 export function draftFieldProblems(fields: DraftFields): Issue[] {
   const problems: Issue[] = []
   const words = (value: string | null | undefined, max: number, path: string, what: string) => {
-    if (value !== undefined && value !== null && (value.trim() === '' || value.length > max)) problems.push({ path: `body/${path}`, message: `${what}: 1 to ${max} characters, or none.` })
+    if (value !== undefined && value !== null && (value.trim() === '' || value.length > max)) problems.push({ path: `body/${path}`, ...inWords(`${what}: 1 to ${max} characters, or none.`, `Da 1 a ${max} caratteri, o niente.`) })
   }
   words(fields.number, NUMBER_MAX, 'number', 'The number')
   words(fields.signedByName, NAME_MAX, 'signedByName', "The signatory's name")
   words(fields.signedByFunction, NAME_MAX, 'signedByFunction', "The signatory's function")
   words(fields.signedPlace, PLACE_MAX, 'signedPlace', 'The place of issue')
-  if (fields.marketCode !== undefined && fields.marketCode !== null && !/^[A-Z]{2}(-[A-Za-z0-9]{1,8})*$/.test(fields.marketCode)) problems.push({ path: 'body/marketCode', message: 'A market code ("DE", "CH"), or none.' })
+  if (fields.marketCode !== undefined && fields.marketCode !== null && !/^[A-Z]{2}(-[A-Za-z0-9]{1,8})*$/.test(fields.marketCode)) problems.push({ path: 'body/marketCode', ...inWords('A market code ("DE", "CH"), or none.', 'Un codice di mercato ("DE", "CH"), o niente.') })
   return problems
 }
 
 /** Why a withdrawal is refused (null: fine): words of 3 to 500 characters. */
 export function withdrawRefusal(input: { readonly status: string; readonly reason: string }): { code: string; message: string } | null {
-  if (input.status !== 'DRAFT') return { code: 'NOT_DRAFT', message: `This document is ${input.status}: only a generated draft is withdrawn here.` }
+  if (input.status !== 'DRAFT') return { code: 'NOT_DRAFT', ...inWords(`This document is ${input.status}: only a generated draft is withdrawn here.`, 'Qui si ritira solo una bozza fatta da Nexus.') }
   const reason = input.reason.trim()
-  if (reason.length < REASON_MIN || reason.length > REASON_MAX) return { code: 'REASON', message: `Say why it is withdrawn: ${REASON_MIN} to ${REASON_MAX} characters.` }
+  if (reason.length < REASON_MIN || reason.length > REASON_MAX) return { code: 'REASON', ...inWords(`Say why it is withdrawn: ${REASON_MIN} to ${REASON_MAX} characters.`, `Scrivi perché la ritiri: da ${REASON_MIN} a ${REASON_MAX} caratteri.`) }
   return null
 }

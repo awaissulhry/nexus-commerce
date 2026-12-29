@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_AMENDMENTS_REQUEST, QUALITY_AMENDMENTS_SIGN } from '@nexus/factory-domain/quality/amendments/permissions'
@@ -269,13 +269,13 @@ export interface RequestBody {
 
 /** What the correction is of, and its value before (what stands now) and after, with every check in words. */
 async function prepared(db: Reader, record: AmendedRecordRow, body: RequestBody, language: 'it' | 'en') {
-  if (!isSigned(record)) throw new AmendmentRefusedError('NOT_SIGNED', `${record.label} is ${record.status}: a record is amended once it is signed; while it is open, correct it on the record.`)
+  if (!isSigned(record)) throw new AmendmentRefusedError('NOT_SIGNED', `${record.label} is ${record.status}: a record is amended once it is signed; while it is open, correct it on the record.`, `${record.label}: un documento si corregge così solo dopo la firma. Finché è aperto, cambialo direttamente.`)
   const rowRef = body.row ?? null
   const rule = fieldRuleOf(record.type, body.field, rowRef?.type ?? null)
-  if (!rule) throw new ValidationError('A correction cannot change this field.', [{ path: 'body/field', message: `${body.field}${rowRef ? ` of a ${rowRef.type}` : ''} is not a field a correction of a ${record.type} takes.` }])
+  if (!rule) throw new ValidationError('A correction cannot change this field.', [{ path: 'body/field', ...inWords(`${body.field}${rowRef ? ` of a ${rowRef.type}` : ''} is not a field a correction of a ${record.type} takes.`, `${body.field}: questo campo non si può correggere qui.`) }], 'Una correzione non può cambiare questo campo.')
   const rows = await amendableRows(db, record)
   const row = rows.find((candidate) => candidate.type === (rowRef?.type ?? null) && candidate.id === (rowRef?.id ?? null))
-  if (!row || (rowRef === null && !(body.field in row.values))) throw new ValidationError('Not a row of this record.', [{ path: rowRef ? 'body/row' : 'body/field', message: rowRef ? `${rowRef.type} ${rowRef.id} is not a row of ${record.label}.` : `${body.field} is not a line of ${record.label}.` }])
+  if (!row || (rowRef === null && !(body.field in row.values))) throw new ValidationError('Not a row of this record.', [{ path: rowRef ? 'body/row' : 'body/field', ...inWords(rowRef ? `${rowRef.type} ${rowRef.id} is not a row of ${record.label}.` : `${body.field} is not a line of ${record.label}.`, `${rowRef ? rowRef.id : body.field} non è una riga di ${record.label}.`) }], 'Non è una riga di questo documento.')
   const corrections = correctionsOf(await readAmendments(db, record.type, record.id))
   const key = targetKey(body.field, rowRef)
   const before = currentValue(row.values[body.field] ?? null, standing(corrections), key)
@@ -296,7 +296,7 @@ export async function requestAmendment(caller: CommandCaller, type: AmendedRecor
     if (verdict) throw new AmendmentRefusedError('VERDICT', verdict.message)
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
     const waiting = waitingOn(ready.corrections, ready.key)
-    if (waiting) throw new AmendmentRefusedError('WAITING', `A correction of this field waits for its second signature already (asked ${toUtcIso(waiting.request.signedAt)}): answer it first.`)
+    if (waiting) throw new AmendmentRefusedError('WAITING', `A correction of this field waits for its second signature already (asked ${toUtcIso(waiting.request.signedAt)}): answer it first.`, `Una correzione di questo campo aspetta già la seconda firma (chiesta il ${toUtcIso(waiting.request.signedAt)}): prima rispondi a quella.`)
   }
   check(await caller.withClient((db) => prepared(db, record, body, language)))
   const { result } = await command(caller, { name: 'quality.requestAmendment', idempotencyKey, input: { type, id, ...body } }, async (tools) => {
@@ -354,10 +354,10 @@ async function requestFor(caller: CommandCaller, context: OfficeContext, request
 
 /** Why an answer cannot be given now (who asked, an answer given, the value moved since), in words; null: it can. */
 async function answerRefusal(db: Reader, context: OfficeContext, record: AmendedRecordRow, request: AmendmentRow): Promise<AmendmentRefusedError | null> {
-  if (request.signedById === context.actorId) return new AmendmentRefusedError('SAME_PERSON', 'You asked for this correction: a second person signs or refuses it.')
+  if (request.signedById === context.actorId) return new AmendmentRefusedError('SAME_PERSON', 'You asked for this correction: a second person signs or refuses it.', 'Hai chiesto tu questa correzione: la firma o la rifiuta una seconda persona.')
   const corrections = correctionsOf(await readAmendments(db, record.type, record.id))
   const entry = corrections.find((item) => item.request.id === request.id)
-  if (entry && entry.state !== 'WAITING') return new AmendmentRefusedError('ANSWERED', `This correction was ${entry.state.toLowerCase()} already (${toUtcIso(entry.answer!.signedAt)}).`)
+  if (entry && entry.state !== 'WAITING') return new AmendmentRefusedError('ANSWERED', `This correction was ${entry.state.toLowerCase()} already (${toUtcIso(entry.answer!.signedAt)}).`, `Questa correzione ha già una risposta (${toUtcIso(entry.answer!.signedAt)}).`)
   const rowRef = request.recordType && request.recordId ? { type: request.recordType as AmendedRow, id: request.recordId } : null
   const rows = await amendableRows(db, record)
   const row = rows.find((candidate) => candidate.type === (rowRef?.type ?? null) && candidate.id === (rowRef?.id ?? null))
@@ -368,7 +368,7 @@ async function answerRefusal(db: Reader, context: OfficeContext, record: Amended
   const before = storedValue(request.before)
   const rule = fieldRuleOf(record.type, field, rowRef?.type ?? null)
   const same = rule?.kind === 'decimal' && now !== null && before !== null ? Number(now) === Number(before) : now === before
-  if (!same) return new AmendmentRefusedError('STALE', `The value changed since this correction was asked (it is ${now ?? 'empty'} now): refuse it, and ask again from what stands.`)
+  if (!same) return new AmendmentRefusedError('STALE', `The value changed since this correction was asked (it is ${now ?? 'empty'} now): refuse it, and ask again from what stands.`, `Il valore è cambiato da quando è stata chiesta la correzione (ora è ${now ?? 'vuoto'}): rifiutala e chiedila di nuovo.`)
   return null
 }
 
@@ -383,7 +383,7 @@ async function answer(caller: CommandCaller, requestId: string, kind: 'SIGNED' |
   const { request, record } = await requestFor(caller, context, requestId)
   if (kind === 'REFUSED') {
     const text = reason?.trim() ?? ''
-    if (text.length < AMEND_LIMITS.reasonMin || text.length > AMEND_LIMITS.reason) throw new ValidationError('Say why it is refused.', [{ path: 'body/reason', message: `Say why, in ${AMEND_LIMITS.reasonMin} to ${AMEND_LIMITS.reason} characters.` }])
+    if (text.length < AMEND_LIMITS.reasonMin || text.length > AMEND_LIMITS.reason) throw new ValidationError('Say why it is refused.', [{ path: 'body/reason', ...inWords(`Say why, in ${AMEND_LIMITS.reasonMin} to ${AMEND_LIMITS.reason} characters.`, `Scrivi il motivo, da ${AMEND_LIMITS.reasonMin} a ${AMEND_LIMITS.reason} caratteri.`) }], 'Scrivi perché la rifiuti.')
   }
   const refusal = await caller.withClient((db) => answerRefusal(db, context, record, request))
   if (refusal) throw refusal

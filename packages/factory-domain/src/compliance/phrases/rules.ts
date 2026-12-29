@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * The phrase library (B-W2b-249; PRD-343; PPE Reg. (EU) 2016/425 art. 8(7): the label and the user information in a
@@ -88,28 +88,28 @@ export interface PhraseDraft {
 /** What is wrong with a phrase's fields, in words (paths under `body/`). Only the fields given are checked. */
 export function phraseProblems(draft: PhraseDraft): Issue[] {
   const problems: Issue[] = []
-  if (draft.key !== undefined && !KEY.test(draft.key)) problems.push({ path: 'body/key', message: 'A key of 1 to 100 characters without spaces ("warning.class-b").' })
-  if (draft.sourceLanguage !== undefined && !SOURCE_LANGUAGE.test(draft.sourceLanguage)) problems.push({ path: 'body/sourceLanguage', message: 'The source language as an ISO 639 code ("it").' })
-  if (draft.sourceText !== undefined && (draft.sourceText.trim() === '' || draft.sourceText.length > WORDS_MAX)) problems.push({ path: 'body/sourceText', message: `The source words: 1 to ${WORDS_MAX} characters.` })
-  if (draft.note !== undefined && draft.note !== null && (draft.note.trim() === '' || draft.note.length > NOTE_MAX)) problems.push({ path: 'body/note', message: `A note of 1 to ${NOTE_MAX} characters, or none.` })
+  if (draft.key !== undefined && !KEY.test(draft.key)) problems.push({ path: 'body/key', ...inWords('A key of 1 to 100 characters without spaces ("warning.class-b").', 'Un codice da 1 a 100 caratteri, senza spazi ("warning.class-b").') })
+  if (draft.sourceLanguage !== undefined && !SOURCE_LANGUAGE.test(draft.sourceLanguage)) problems.push({ path: 'body/sourceLanguage', ...inWords('The source language as an ISO 639 code ("it").', 'La lingua di partenza come codice ISO 639 ("it").') })
+  if (draft.sourceText !== undefined && (draft.sourceText.trim() === '' || draft.sourceText.length > WORDS_MAX)) problems.push({ path: 'body/sourceText', ...inWords(`The source words: 1 to ${WORDS_MAX} characters.`, `Le parole di partenza: da 1 a ${WORDS_MAX} caratteri.`) })
+  if (draft.note !== undefined && draft.note !== null && (draft.note.trim() === '' || draft.note.length > NOTE_MAX)) problems.push({ path: 'body/note', ...inWords(`A note of 1 to ${NOTE_MAX} characters, or none.`, `Una nota da 1 a ${NOTE_MAX} caratteri, o niente.`) })
   return problems
 }
 
 /** Why a proposal is refused, in words (null: fine). */
 export function proposeRefusal(input: { readonly phraseStatus: string; readonly sourceLanguage: string; readonly language: string; readonly text: string }): { code: string; message: string } | null {
-  if (input.phraseStatus !== 'ACTIVE') return { code: 'ARCHIVED', message: 'This phrase is archived: restore it before translating it.' }
-  if (input.language.length > LANGUAGE_TAG_MAX || !LANGUAGE_TAG.test(input.language)) return { code: 'LANGUAGE', message: 'The language as a BCP 47 tag ("de", "pt-BR").' }
-  if (input.language === input.sourceLanguage) return { code: 'SOURCE_LANGUAGE', message: `The phrase is written in ${input.sourceLanguage}: change its source words instead.` }
-  if (input.text.trim() === '' || input.text.length > WORDS_MAX) return { code: 'WORDS', message: `The translation: 1 to ${WORDS_MAX} characters.` }
+  if (input.phraseStatus !== 'ACTIVE') return { code: 'ARCHIVED', ...inWords('This phrase is archived: restore it before translating it.', 'Questa frase è archiviata: ripristinala prima di tradurla.') }
+  if (input.language.length > LANGUAGE_TAG_MAX || !LANGUAGE_TAG.test(input.language)) return { code: 'LANGUAGE', ...inWords('The language as a BCP 47 tag ("de", "pt-BR").', 'La lingua come codice ("de", "pt-BR").') }
+  if (input.language === input.sourceLanguage) return { code: 'SOURCE_LANGUAGE', ...inWords(`The phrase is written in ${input.sourceLanguage}: change its source words instead.`, `La frase è scritta in ${input.sourceLanguage}: cambia le sue parole di partenza.`) }
+  if (input.text.trim() === '' || input.text.length > WORDS_MAX) return { code: 'WORDS', ...inWords(`The translation: 1 to ${WORDS_MAX} characters.`, `La traduzione: da 1 a ${WORDS_MAX} caratteri.`) }
   return null
 }
 
 /** Why an approval is refused, in words (null: fine): a draft of the current words, approved by someone else. */
 export function approveRefusal(input: { readonly status: TranslationStatus; readonly sourceRevision: number; readonly phraseRevision: number; readonly authorId: string | null; readonly approverId: string }): { code: string; message: string } | null {
-  if (input.status !== 'DRAFT') return { code: 'NOT_DRAFT', message: `This translation is ${input.status}: only a proposed one is approved.` }
+  if (input.status !== 'DRAFT') return { code: 'NOT_DRAFT', ...inWords(`This translation is ${input.status}: only a proposed one is approved.`, 'Si approva solo una traduzione proposta.') }
   if (input.sourceRevision !== input.phraseRevision) {
-    return { code: 'STALE', message: `This translation is of version ${input.sourceRevision} of the source words; the phrase is at version ${input.phraseRevision}: propose it again for the current words.` }
+    return { code: 'STALE', ...inWords(`This translation is of version ${input.sourceRevision} of the source words; the phrase is at version ${input.phraseRevision}: propose it again for the current words.`, `Questa traduzione è della versione ${input.sourceRevision}; la frase è alla ${input.phraseRevision}: proponila di nuovo per le parole di adesso.`) }
   }
-  if (input.authorId !== null && input.authorId === input.approverId) return { code: 'OWN_PROPOSAL', message: 'You proposed this translation: a second person approves it.' }
+  if (input.authorId !== null && input.authorId === input.approverId) return { code: 'OWN_PROPOSAL', ...inWords('You proposed this translation: a second person approves it.', 'Hai proposto tu questa traduzione: la approva una seconda persona.') }
   return null
 }

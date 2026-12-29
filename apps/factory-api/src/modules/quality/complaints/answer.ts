@@ -2,7 +2,7 @@ import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -62,7 +62,7 @@ import { customerLanguage, lockComplaint, touchComplaint, type ComplaintRow, typ
  * words), complaint.changed {fields}; the send also complaint.status_changed {to: ANSWERED}.
  */
 
-const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The answer letter cannot be made as it stands.', [...issues])
+const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The answer letter cannot be made as it stands.', [...issues], issues.length === 1 ? undefined : { en: 'The answer letter cannot be made as it stands.', it: 'La lettera di risposta così non si può fare.' })
 
 const HELD_WORDS: Readonly<Partial<Record<HeldCode, (number: string) => string>>> = {
   CLOSED: (number) => `Complaint ${number} is closed: it changes no more.`,
@@ -70,7 +70,14 @@ const HELD_WORDS: Readonly<Partial<Record<HeldCode, (number: string) => string>>
   ANSWER_SENT: (number) => `Complaint ${number} is answered: its letter changes once it goes back to investigating.`,
   NO_ANSWER: (number) => `Complaint ${number}'s letter has no words yet: write it first.`,
 }
-const heldError = (code: HeldCode, number: string) => held(code, HELD_WORDS[code]?.(number) ?? `Complaint ${number} cannot do this now.`)
+const HELD_WORDS_IT: typeof HELD_WORDS = {
+  CLOSED: (number) => `Il reclamo ${number} è chiuso e non cambia più.`,
+  NOT_TRIAGED: (number) => `Il reclamo ${number} è nuovo: prima smistalo.`,
+  ANSWER_SENT: (number) => `Il reclamo ${number} ha già la sua risposta: per cambiare la lettera riportalo in indagine.`,
+  NO_ANSWER: (number) => `La lettera del reclamo ${number} è ancora vuota: prima scrivila.`,
+}
+const heldError = (code: HeldCode, number: string) =>
+  held(code, HELD_WORDS[code]?.(number) ?? `Complaint ${number} cannot do this now.`, HELD_WORDS_IT[code]?.(number) ?? `Con il reclamo ${number} ora non si può.`)
 
 const blank = (value: string | null | undefined): string | null => {
   if (value === null || value === undefined) return null
@@ -130,8 +137,8 @@ async function fileProblems(tx: Reader, row: ComplaintRow, fileIds: readonly str
   const problems: Issue[] = []
   fileIds.forEach((fileId, index) => {
     const file = byId.get(fileId)
-    if (!file || file.recordType !== COMPLAINT_RECORD || file.recordId !== row.id) problems.push({ path: `body/fileIds/${index}`, message: 'Only a file of this complaint goes with its letter (add it on the Activity tab first).' })
-    else if (file.status === 'DELETED' || file.status === 'QUARANTINED') problems.push({ path: `body/fileIds/${index}`, message: `This file is ${file.status.toLowerCase()}.` })
+    if (!file || file.recordType !== COMPLAINT_RECORD || file.recordId !== row.id) problems.push({ path: `body/fileIds/${index}`, ...inWords('Only a file of this complaint goes with its letter (add it on the Activity tab first).', 'Con la lettera va solo un file di questo reclamo (aggiungilo prima in Attività).') })
+    else if (file.status === 'DELETED' || file.status === 'QUARANTINED') problems.push({ path: `body/fileIds/${index}`, ...inWords(`This file is ${file.status.toLowerCase()}.`, 'Questo file non è ancora pronto, o è stato trattenuto.') })
   })
   return problems
 }
@@ -221,12 +228,12 @@ export async function previewAnswerLetter(caller: CommandCaller, complaintId: st
 /** Why the letter cannot go now, besides its state: the letterhead, the sender's files.read, the files not shared. */
 async function sendProblemsOf(caller: CommandCaller, context: OfficeContext, row: ComplaintRow, db: Reader): Promise<Issue[]> {
   const problems: Issue[] = legalProblems(await companyLegalOf(caller, row.companyId)).map((issue) => ({ ...issue, path: `letter/${issue.path}` }))
-  if (!can(actorOf(context), FILES_READ, { companyId: row.companyId })) problems.push({ path: 'letter/filesRead', message: 'The letter goes by mail only from a sender who may read files.' })
+  if (!can(actorOf(context), FILES_READ, { companyId: row.companyId })) problems.push({ path: 'letter/filesRead', ...inWords('The letter goes by mail only from a sender who may read files.', 'Solo chi può leggere i file può mandare la lettera per e-mail.') })
   if (row.answerFileIds.length > 0) {
     const files = await db.storedFile.findMany({ where: { id: { in: row.answerFileIds } }, select: { id: true, originalName: true, visibility: true, partyId: true, status: true } })
     for (const file of files) {
-      if (file.status !== 'AVAILABLE') problems.push({ path: 'fileIds', message: `${file.originalName} is ${file.status.toLowerCase()}: take it off the letter or wait.` })
-      else if (!file.visibility.includes('PARTNER') || file.partyId !== row.partyId) problems.push({ path: 'fileIds', message: `${file.originalName} is not shared with the customer: share it first.` })
+      if (file.status !== 'AVAILABLE') problems.push({ path: 'fileIds', ...inWords(`${file.originalName} is ${file.status.toLowerCase()}: take it off the letter or wait.`, `${file.originalName} non è pronto: toglilo dalla lettera o aspetta.`) })
+      else if (!file.visibility.includes('PARTNER') || file.partyId !== row.partyId) problems.push({ path: 'fileIds', ...inWords(`${file.originalName} is not shared with the customer: share it first.`, `${file.originalName} non è condiviso con il cliente: prima condividilo.`) })
     }
   }
   return problems
@@ -241,7 +248,7 @@ export async function answerCheck(caller: CommandCaller, complaintId: string) {
     const code = sendHeld({ status: complaint.status as ComplaintStatus, answerText: complaint.answerText, answerLanguage: complaint.answerLanguage })
     const problems: Issue[] = [
       ...(code ? [{ path: `held/${code}`, message: HELD_WORDS[code]?.(complaint.number) ?? code }] : []),
-      ...(contacts.length === 0 ? [{ path: 'contactIds', message: 'The customer has no active contact with an e-mail: add one to the customer first.' }] : []),
+      ...(contacts.length === 0 ? [{ path: 'contactIds', ...inWords('The customer has no active contact with an e-mail: add one to the customer first.', 'Il cliente non ha un contatto attivo con e-mail: prima aggiungine uno.') }] : []),
       ...(await sendProblemsOf(caller, context, complaint, client)),
     ]
     const suggested = contacts[0] ?? null
@@ -322,10 +329,10 @@ export async function sendAnswer(files: FilesRuntime, caller: CommandCaller, com
     const issues: Issue[] = []
     const chosen = [...new Set(body.contactIds)].flatMap((contactId, index) => {
       const contact = contacts.find((entry) => entry.id === contactId)
-      if (!contact) issues.push({ path: `body/contactIds/${index}`, message: 'Not an active contact of the customer with an e-mail.' })
+      if (!contact) issues.push({ path: `body/contactIds/${index}`, ...inWords('Not an active contact of the customer with an e-mail.', 'Non è un contatto attivo del cliente con e-mail.') })
       return contact ? [contact] : []
     })
-    if (chosen.length > ANSWER_LIMITS.recipients) issues.push({ path: 'body/contactIds', message: `At most ${ANSWER_LIMITS.recipients} recipients.` })
+    if (chosen.length > ANSWER_LIMITS.recipients) issues.push({ path: 'body/contactIds', ...inWords(`At most ${ANSWER_LIMITS.recipients} recipients.`, `Al massimo ${ANSWER_LIMITS.recipients} destinatari.`) })
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
     const language = row.answerLanguage as DocumentLanguage
     const kept = await keepLetterInCommand(tools, row, prepared)

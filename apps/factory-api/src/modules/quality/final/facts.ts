@@ -3,7 +3,7 @@ import type { GateAnswer } from '../../compliance/certificates/gate'
 import { certificateOfCell, certificatesOfCells } from '../../compliance/certificates/of-cell'
 import { certificateWaits, type CertificateWait } from '../../compliance/type-changes/waiting'
 import { notComparedWords } from '@nexus/factory-domain/product/mtm-rules/rules'
-import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
 import { classificationOf, complianceChecks, documentLanguages, documentStatus, type ComplianceCheck, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
@@ -85,9 +85,10 @@ export function makerCheck(identity: Identity, makers: Makers, workOrderNumber: 
 export class MakerRefusedError extends ConflictError {
   override name = 'MakerRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(message: string) {
+  constructor(message: string, it?: string) {
     super(message)
-    this.issues = [{ path: 'maker', message }]
+    const said = it === undefined ? { message } : inWords(message, it)
+    this.issues = [{ path: 'maker', ...said }]
   }
 }
 
@@ -210,7 +211,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const { header } = input
   const cells = await readCells(db, header.id)
   const cell = cells.find((entry) => entry.id === input.cellId)
-  if (!cell) throw new ConflictError('Not a cell of this work order.')
+  if (!cell) throw new ConflictError('Not a cell of this work order.', 'Questo colore e taglia non è nell’ordine di lavoro.')
   const style = await readStyle(db, header.styleId)
   const tracking = style?.tracking ?? 'BATCH'
   const counts = (await releasedPerCell(db, [cell.id])).get(cell.id) ?? { released: 0, reversed: 0 }

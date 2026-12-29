@@ -1,6 +1,6 @@
 import { papersInItalian } from '@nexus/factory-domain/quality/release/checks-it'
 import type { Prisma, FactoryClient } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
@@ -124,7 +124,7 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   const header = await finalWorkOrder(caller, inspection.workOrderId, QUALITY_GARMENTS_RELEASE, 'Inspection not found.') // B-PR-06
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const serialIds = [...new Set(body.serialIds ?? [])]
-  if (serialIds.length !== (body.serialIds ?? []).length) throw new ValidationError('Name each serial once.', [{ path: 'body/serialIds', message: 'Each serial once.' }])
+  if (serialIds.length !== (body.serialIds ?? []).length) throw new ValidationError('Name each serial once.', [{ path: 'body/serialIds', ...inWords('Each serial once.', 'Ogni matricola una volta sola.') }], 'Indica ogni matricola una volta sola.')
   const pre = await preRead(caller, header, inspection)
   // Every check before the signature: a release the gate refuses never asks for the code or the PIN.
   const before = await caller.withClient(async (db) =>
@@ -142,7 +142,7 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
       today: await gateDay(db, header),
     }),
   ).catch((error: unknown) => {
-    if (error instanceof Error && error.message === 'Not a cell of this work order.') throw new ValidationError('Not a cell of this work order.', [{ path: 'body/workOrderSizeId', message: 'Not a cell of this work order.' }])
+    if (error instanceof Error && error.message === 'Not a cell of this work order.') throw new ValidationError('Not a cell of this work order.', [{ path: 'body/workOrderSizeId', ...inWords('Not a cell of this work order.', 'Questo colore e taglia non è nell’ordine di lavoro.') }])
     throw error
   })
   // B-W2b-254: W1's checks keep their words; a certificate refusal is recorded as CERT-COVERAGE's GateEvent, the gate adds the other requirements.
@@ -217,7 +217,7 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
   if (held) throw new ReleaseRefusedError([{ code: held.subjectType === 'GarmentSerial' ? 'SERIALS' : 'WORK_ORDER', state: 'OPEN', message: held.message, fix: 'Quality releases the hold in the office (Quality › Holds); then release the garments.' }])
   const current = (await readInspection(tx, body.inspectionId))!
   const basket = current.bundleId ? await tx.bundle.findUnique({ where: { id: current.bundleId }, select: { code: true, workOrderSizeId: true } }) : null
-  if (basket && basket.workOrderSizeId !== body.workOrderSizeId) throw new ValidationError(`This check judged basket ${basket.code}: release its own colour and size.`, [{ path: 'body/workOrderSizeId', message: `Basket ${basket.code} is of another colour and size.` }])
+  if (basket && basket.workOrderSizeId !== body.workOrderSizeId) throw new ValidationError(`This check judged basket ${basket.code}: release its own colour and size.`, [{ path: 'body/workOrderSizeId', ...inWords(`Basket ${basket.code} is of another colour and size.`, `Il cesto ${basket.code} è di un altro colore e taglia.`) }], `Questo controllo riguarda il cesto ${basket.code}: rilascia il suo colore e la sua taglia.`)
   const gate = await cellGate(tx, {
     tenantId: context.tenantId,
     header,

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Prisma, Uom } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { customerSaid, toldApart } from '@nexus/factory-domain/compliance/recall/register-words'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds as holdsGrant, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -106,8 +106,8 @@ export function contextOf(tools: Pick<CommandTools, 'context'>): OfficeContext {
 
 export const may = (context: OfficeContext, permission: Permission, row: { readonly companyId: string; readonly siteId: string }): boolean => can(actorOf(context), permission, SCOPE_FIELDS(row))
 
-export function refuse(problems: readonly Issue[], words: string): never {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })))
+export function refuse(problems: readonly Issue[], words: string, it?: string): never {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 /** A move refused by its checks: a 409 with `stage/<CHECK>` and their words. */
@@ -127,7 +127,7 @@ export async function visibleNcr(caller: CommandCaller, ncrId: string, permissio
   const row = await caller.withClient((client) => readNcr(client, ncrId))
   // B-PR-06 (the brand wall): and every customer it names (another customer's NCR is not found, as an unknown one).
   if (!row || !(await caller.withClient((client) => reachesNcr(client, actorOf(context), QUALITY_NCR_VIEW, row.id, row)))) throw new NotFoundError('NCR not found.')
-  if (permission && !(await caller.withClient((client) => reachesNcr(client, actorOf(context), permission, row.id, row)))) throw new ForbiddenError("This needs a right your role does not hold at the NCR's site.")
+  if (permission && !(await caller.withClient((client) => reachesNcr(client, actorOf(context), permission, row.id, row)))) throw new ForbiddenError("This needs a right your role does not hold at the NCR's site.", 'Per questo serve un permesso che il tuo ruolo non ha nello stabilimento della NC.')
   return { context, row }
 }
 
@@ -136,7 +136,7 @@ export const frozenWords = (stage: NcrStage): string | null => (stage === 'CLOSE
 /** Refused before the command when the NCR never changes any more. */
 export function assertOpen(row: Pick<NcrRow, 'stage'>): void {
   const frozen = frozenWords(row.stage as NcrStage)
-  if (frozen) throw new InvalidStateError(frozen)
+  if (frozen) throw new InvalidStateError(frozen, 'Questa NC è chiusa o annullata e non cambia più.')
 }
 
 /**
@@ -148,7 +148,7 @@ export async function lockNcrRow(tools: CommandTools, ncrId: string, expectedVer
   const [locked] = await tx.$queryRaw<{ version: number; stage: NcrStage }[]>`SELECT "version", "stage"::text AS "stage" FROM "Nonconformance" WHERE "id" = ${ncrId}::uuid FOR UPDATE`
   if (!locked) throw new NotFoundError('NCR not found.')
   const frozen = frozenWords(locked.stage)
-  if (frozen) throw new InvalidStateError(frozen)
+  if (frozen) throw new InvalidStateError(frozen, 'Questa NC è chiusa o annullata e non cambia più.')
   if (expectedVersion !== undefined && locked.version !== expectedVersion) throw new StaleVersionError('Nonconformance', ncrId, locked.version, expectedVersion)
   return tx.nonconformance.update({ where: { id: ncrId }, data: { version: { increment: 1 }, updatedAt: now }, select: NCR_COLUMNS })
 }
@@ -277,56 +277,56 @@ async function resolveReferences(tx: Reader, site: { readonly id: string; readon
   // B-W2b-113: an active cause code of the list (quality.causes; the database keeps the same rule).
   if (values.causeCodeId && changed('causeCodeId')) {
     const cause = isUuid(values.causeCodeId) ? await tx.causeCode.findUnique({ where: { id: values.causeCodeId }, select: { active: true } }) : null
-    if (!cause || !cause.active) problems.push({ path: 'causeCodeId', message: 'Pick an active cause of the list (Quality settings › Causes).' })
+    if (!cause || !cause.active) problems.push({ path: 'causeCodeId', ...inWords('Pick an active cause of the list (Quality settings › Causes).', 'Scegli una causa attiva dell’elenco (Impostazioni qualità › Cause).') })
   }
   if (values.defectCodeId && changed('defectCodeId')) {
     const defect = isUuid(values.defectCodeId) ? await tx.defectCode.findUnique({ where: { id: values.defectCodeId }, select: { parentId: true, active: true, severity: true } }) : null
-    if (!defect || defect.parentId === null || !defect.active) problems.push({ path: 'defectCodeId', message: 'Pick an active defect of the library (not a category).' })
+    if (!defect || defect.parentId === null || !defect.active) problems.push({ path: 'defectCodeId', ...inWords('Pick an active defect of the library (not a category).', 'Scegli un difetto attivo della libreria (non una categoria).') })
     else severity ??= defect.severity as DefectClass | null
   }
   if (values.workOrderId && (changed('workOrderId') || changed('styleId'))) {
     const order = isUuid(values.workOrderId) ? await tx.workOrder.findUnique({ where: { id: values.workOrderId }, select: { siteId: true, styleId: true } }) : null
-    if (!order || order.siteId !== site.id || !(await reaches({ type: 'WorkOrder', id: values.workOrderId }))) problems.push({ path: 'workOrderId', message: "Not a work order of the NCR's site." })
-    else if (styleId && styleId !== order.styleId) problems.push({ path: 'styleId', message: 'The work order makes another style.' })
+    if (!order || order.siteId !== site.id || !(await reaches({ type: 'WorkOrder', id: values.workOrderId }))) problems.push({ path: 'workOrderId', ...inWords("Not a work order of the NCR's site.", 'Non è un ordine di lavoro dello stabilimento della NC.') })
+    else if (styleId && styleId !== order.styleId) problems.push({ path: 'styleId', ...inWords('The work order makes another style.', 'L’ordine di lavoro è di un altro modello.') })
     else styleId ??= order.styleId
   }
   if (styleId && (changed('styleId') || changed('workOrderId'))) {
     const style = isUuid(styleId) ? await tx.style.findUnique({ where: { id: styleId }, select: { companyId: true } }) : null
     // The style that the work order makes came with it; one that is named by itself is asked.
     const named = values.styleId !== null && changed('styleId')
-    if (!style || (style.companyId !== null && style.companyId !== site.companyId) || (named && !(await reaches({ type: 'Style', id: styleId })))) problems.push({ path: 'styleId', message: "Not a style of the site's company." })
+    if (!style || (style.companyId !== null && style.companyId !== site.companyId) || (named && !(await reaches({ type: 'Style', id: styleId })))) problems.push({ path: 'styleId', ...inWords("Not a style of the site's company.", 'Non è un modello della società dello stabilimento.') })
   }
   if (values.colourwayId && (changed('colourwayId') || changed('styleId'))) {
     const colourway = isUuid(values.colourwayId) ? await tx.colourway.findUnique({ where: { id: values.colourwayId }, select: { styleId: true } }) : null
-    if (!colourway || colourway.styleId !== styleId) problems.push({ path: 'colourwayId', message: 'A colourway of the style named.' })
+    if (!colourway || colourway.styleId !== styleId) problems.push({ path: 'colourwayId', ...inWords('A colourway of the style named.', 'Un colore del modello indicato.') })
   }
   if (values.lotId && (changed('lotId') || changed('itemId'))) {
     const lot = isUuid(values.lotId) ? await tx.lot.findUnique({ where: { id: values.lotId }, select: { siteId: true, itemId: true } }) : null
-    if (!lot || lot.siteId !== site.id || !(await reaches({ type: 'Lot', id: values.lotId }))) problems.push({ path: 'lotId', message: "Not a lot of the NCR's site." })
-    else if (itemId && itemId !== lot.itemId) problems.push({ path: 'itemId', message: 'The lot is of another material.' })
+    if (!lot || lot.siteId !== site.id || !(await reaches({ type: 'Lot', id: values.lotId }))) problems.push({ path: 'lotId', ...inWords("Not a lot of the NCR's site.", 'Non è un lotto dello stabilimento della NC.') })
+    else if (itemId && itemId !== lot.itemId) problems.push({ path: 'itemId', ...inWords('The lot is of another material.', 'Il lotto è di un altro materiale.') })
     else itemId ??= lot.itemId
   }
   if (itemId && changed('itemId')) {
     const item = isUuid(itemId) ? await tx.item.findUnique({ where: { id: itemId }, select: { companyId: true } }) : null
-    if (!item || (item.companyId !== null && item.companyId !== site.companyId)) problems.push({ path: 'itemId', message: "Not a material of the site's company." })
+    if (!item || (item.companyId !== null && item.companyId !== site.companyId)) problems.push({ path: 'itemId', ...inWords("Not a material of the site's company.", 'Non è un materiale della società dello stabilimento.') })
   }
   if (values.supplierId && changed('supplierId')) {
     const party = isUuid(values.supplierId) ? await tx.party.findUnique({ where: { id: values.supplierId }, select: { companyId: true } }) : null
-    if (!party || (party.companyId !== null && party.companyId !== site.companyId)) problems.push({ path: 'supplierId', message: "Not a supplier of the site's company." })
+    if (!party || (party.companyId !== null && party.companyId !== site.companyId)) problems.push({ path: 'supplierId', ...inWords("Not a supplier of the site's company.", 'Non è un fornitore della società dello stabilimento.') })
   }
-  if (values.foundById && values.foundByWorkerId) problems.push({ path: 'foundByWorkerId', message: 'Found by one person: an office user or a worker.' })
+  if (values.foundById && values.foundByWorkerId) problems.push({ path: 'foundByWorkerId', ...inWords('Found by one person: an office user or a worker.', 'Trovato da una persona sola: dell’ufficio o del reparto.') })
   for (const field of ['foundById', 'ownerId'] as const) {
     const userId = values[field]
     // The caller themself (found it, follows it up) is a person of the office already.
     if (!userId || !changed(field) || userId === self) continue
     const user = isUuid(userId) ? await tx.user.findUnique({ where: { id: userId }, select: { status: true } }) : null
-    if (!user || user.status !== 'ACTIVE') problems.push({ path: field, message: 'An active person of the office.' })
+    if (!user || user.status !== 'ACTIVE') problems.push({ path: field, ...inWords('An active person of the office.', 'Una persona attiva dell’ufficio.') })
   }
   if (values.foundByWorkerId && changed('foundByWorkerId')) {
     const worker = isUuid(values.foundByWorkerId) ? await tx.worker.findUnique({ where: { id: values.foundByWorkerId }, select: { siteId: true } }) : null
-    if (!worker || worker.siteId !== site.id) problems.push({ path: 'foundByWorkerId', message: "A worker of the NCR's site." })
+    if (!worker || worker.siteId !== site.id) problems.push({ path: 'foundByWorkerId', ...inWords("A worker of the NCR's site.", 'Un lavoratore dello stabilimento della NC.') })
   }
-  if (problems.length > 0) refuse(problems, 'Some of what the NCR names is not found.')
+  if (problems.length > 0) refuse(problems, 'Some of what the NCR names is not found.', 'Qualcosa di quello che la NC indica non si trova.')
   return { ...values, severity, itemId, styleId }
 }
 
@@ -403,14 +403,14 @@ export async function raiseNcrInCommand(tools: CommandTools, body: RaiseBody, ra
   const prefill = body.from ? await prefillFrom(tx, body.from.recordType, body.from.recordId, { defectIds: body.from.defectIds }) : null
   const reaches = raiser.reaches ?? (async () => true)
   // B-PR-06 (the brand wall): a record of another customer's work is as an unknown one, before anything is said of it.
-  if (body.from && (!prefill || !(await reaches(tx, { companyId: prefill.companyId ?? null, siteId: prefill.siteId ?? null }, { type: body.from.recordType, id: body.from.recordId })))) throw new NotFoundError(`${typeWords(body.from.recordType).replace(/^./, (first) => first.toUpperCase())} not found.`)
+  if (body.from && (!prefill || !(await reaches(tx, { companyId: prefill.companyId ?? null, siteId: prefill.siteId ?? null }, { type: body.from.recordType, id: body.from.recordId })))) throw new NotFoundError(`${typeWords(body.from.recordType).replace(/^./, (first) => first.toUpperCase())} not found.`, 'Il documento di partenza non si trova.')
   if (prefill?.problem) throw new ConflictError(prefill.problem)
-  if (prefill?.siteId && body.siteId && prefill.siteId !== body.siteId) refuse([{ path: 'siteId', message: `${prefill.label} is at another site.` }], 'The record is at another site.')
+  if (prefill?.siteId && body.siteId && prefill.siteId !== body.siteId) refuse([{ path: 'siteId', ...inWords(`${prefill.label} is at another site.`, `${prefill.label} è di un altro stabilimento.`) }], 'The record is at another site.', 'Il documento è di un altro stabilimento.')
   const siteId = prefill?.siteId ?? body.siteId
-  if (!siteId) refuse([{ path: 'siteId', message: 'Name the site where the problem is handled.' }], 'Name the site.')
+  if (!siteId) refuse([{ path: 'siteId', ...inWords('Name the site where the problem is handled.', 'Indica lo stabilimento dove si segue il problema.') }], 'Name the site.', 'Indica lo stabilimento.')
   const site = isUuid(siteId) ? await tx.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } }) : null
-  if (!site || (prefill?.companyId && prefill.companyId !== site.companyId)) refuse([{ path: 'siteId', message: 'Not a site you can see.' }], 'The site is not found.')
-  if (!raiser.may(QUALITY_NCR_RAISE, { companyId: site!.companyId, siteId: site!.id })) throw new ForbiddenError('You raise NCRs only at the sites your role reaches.')
+  if (!site || (prefill?.companyId && prefill.companyId !== site.companyId)) refuse([{ path: 'siteId', ...inWords('Not a site you can see.', 'Non è uno stabilimento che puoi vedere.') }], 'The site is not found.', 'Lo stabilimento non si trova.')
+  if (!raiser.may(QUALITY_NCR_RAISE, { companyId: site!.companyId, siteId: site!.id })) throw new ForbiddenError('You raise NCRs only at the sites your role reaches.', 'Puoi aprire NC solo negli stabilimenti del tuo ruolo.')
 
   // A record's own time is kept unless it is after now (a device clock ahead): then now.
   const foundOn = body.foundOn ? new Date(body.foundOn) : prefill?.foundOn && prefill.foundOn.getTime() < now.getTime() ? prefill.foundOn : now
@@ -446,9 +446,9 @@ export async function raiseNcrInCommand(tools: CommandTools, body: RaiseBody, ra
     foundOn,
   }
   const problems = ncrDraftProblems(draft, true, now)
-  if (!named.severity) problems.push({ path: 'severity', message: 'How serious it is: critical, major or minor.' })
-  if (problems.length > 0) refuse(problems, 'The NCR is not complete.')
-  if (body.containmentDueAt && new Date(body.containmentDueAt).getTime() < foundOn.getTime()) refuse([{ path: 'containmentDueAt', message: 'The containment is due after the problem was found.' }], 'The containment due time is before the problem.')
+  if (!named.severity) problems.push({ path: 'severity', ...inWords('How serious it is: critical, major or minor.', 'Quanto è grave: critica, maggiore o minore.') })
+  if (problems.length > 0) refuse(problems, 'The NCR is not complete.', 'La NC non è completa.')
+  if (body.containmentDueAt && new Date(body.containmentDueAt).getTime() < foundOn.getTime()) refuse([{ path: 'containmentDueAt', ...inWords('The containment is due after the problem was found.', 'Il contenimento scade dopo che il problema è stato trovato.') }], 'The containment due time is before the problem.', 'Il contenimento scade prima del problema.')
 
   // B-W2b-17: the containment time of the company (QualitySettings, else the tenant's, else 24 hours).
   const containmentHours = body.containmentDueAt === undefined ? (await containmentHoursOf(tx, site!.companyId)).hours : null
@@ -498,7 +498,7 @@ export async function raiseNcrInCommand(tools: CommandTools, body: RaiseBody, ra
   const links: { recordType: string; recordId: string; note: string | null }[] = [...(prefill?.links ?? [])]
   for (const [index, link] of (body.links ?? []).entries()) {
     const target = await linkTarget(tx, link.recordType, link.recordId)
-    if (!target || (target.companyId !== null && target.companyId !== row.companyId) || !(await reaches(tx, row, { type: link.recordType, id: link.recordId }))) refuse([{ path: `links/${index}/recordId`, message: `Not a ${typeWords(link.recordType)} of the NCR's company.` }], 'A linked record is not found.')
+    if (!target || (target.companyId !== null && target.companyId !== row.companyId) || !(await reaches(tx, row, { type: link.recordType, id: link.recordId }))) refuse([{ path: `links/${index}/recordId`, ...inWords(`Not a ${typeWords(link.recordType)} of the NCR's company.`, 'Non è un documento della società della NC.') }], 'A linked record is not found.', 'Un documento collegato non si trova.')
     links.push({ recordType: link.recordType, recordId: link.recordId, note: link.note?.trim() || null })
   }
   const seen = new Set<string>()
@@ -540,7 +540,7 @@ export async function raiseNcrInCommand(tools: CommandTools, body: RaiseBody, ra
   const style = row.styleId ? await tx.style.findUnique({ where: { id: row.styleId }, select: { ppeCategory: true, protectionSaid: true } }) : null
   const ppe = style !== null && protects(style)
   const wanted = body.register ?? opensRegisterEntry({ ppe, severity: row.severity as DefectClass, foundAt: row.foundAt as QualityStage, source: row.source as NcrSource })
-  if (body.register && !ppe) refuse([{ path: 'register', message: 'The PPE register keeps PPE: the NCR names no PPE style.' }], 'No PPE style.')
+  if (body.register && !ppe) refuse([{ path: 'register', ...inWords('The PPE register keeps PPE: the NCR names no PPE style.', 'Il registro DPI vale per i DPI: la NC non indica un modello DPI.') }], 'No PPE style.', 'Nessun modello DPI.')
   const entry = wanted ? await openRegister(tools, row, null) : null
 
   tools.emit({
@@ -566,12 +566,12 @@ export async function editNcr(caller: CommandCaller, ncrId: string, body: EditBo
   const { context, row } = await visibleNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   assertOpen(row)
   const touched = PROBLEM_FIELDS.filter((field) => body[field] !== undefined)
-  if (touched.length > 0 && !problemEditable(row.stage as NcrStage)) throw new InvalidStateError('The NCR is decided: its problem is read-only now (only its owner and containment due time change).')
+  if (touched.length > 0 && !problemEditable(row.stage as NcrStage)) throw new InvalidStateError('The NCR is decided: its problem is read-only now (only its owner and containment due time change).', 'La NC è decisa: il problema si può solo leggere (cambiano solo il responsabile e la scadenza del contenimento).')
   const { result } = await command(caller, { name: 'quality.editNcr', idempotencyKey, input: { ncrId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const before = await readNcr(tx, ncrId)
     const current = await lockNcrRow(tools, ncrId, body.version)
-    if (touched.length > 0 && !problemEditable(current.stage as NcrStage)) throw new InvalidStateError('The NCR is decided: its problem is read-only now (only its owner and containment due time change).')
+    if (touched.length > 0 && !problemEditable(current.stage as NcrStage)) throw new InvalidStateError('The NCR is decided: its problem is read-only now (only its owner and containment due time change).', 'La NC è decisa: il problema si può solo leggere (cambiano solo il responsabile e la scadenza del contenimento).')
     const value = <Field extends keyof NcrRow>(field: Field, given: unknown): unknown => (given !== undefined ? given : current[field])
     const changedFields = new Set<string>([...touched, ...FOLLOW_FIELDS.filter((field) => body[field] !== undefined)])
     const changed = (field: string) => changedFields.has(field)
@@ -599,21 +599,21 @@ export async function editNcr(caller: CommandCaller, ncrId: string, body: EditBo
     const problems = ncrDraftProblems({ title: body.title, description: body.description, quantityAffected: body.quantityAffected, quantitySuspect: body.quantitySuspect, zone: body.zone, size: body.size, serial: body.serial, foundOn: body.foundOn ? new Date(body.foundOn) : undefined }, false, now)
     if (body.quantityAffected !== undefined) {
       const decided = (await readDecisions(tx, [ncrId])).reduce((sum, decision) => sum.plus(decision.quantity.toString()), ZERO)
-      if (new Dec(body.quantityAffected).lt(decided)) problems.push({ path: 'quantityAffected', message: `${withUnit(decided.toFixed(4), current.uom, 'en')} are decided already: change or remove a decision first.` })
+      if (new Dec(body.quantityAffected).lt(decided)) problems.push({ path: 'quantityAffected', ...inWords(`${withUnit(decided.toFixed(4), current.uom, 'en')} are decided already: change or remove a decision first.`, `${withUnit(decided.toFixed(4), current.uom, 'it')} sono già decisi: prima cambia o togli una decisione.`) })
     }
-    if (body.uom !== undefined && body.uom !== current.uom && (await readDecisions(tx, [ncrId])).length > 0) problems.push({ path: 'uom', message: 'Decisions are made in the unit: remove them before changing it.' })
+    if (body.uom !== undefined && body.uom !== current.uom && (await readDecisions(tx, [ncrId])).length > 0) problems.push({ path: 'uom', ...inWords('Decisions are made in the unit: remove them before changing it.', 'Le decisioni usano questa unità: toglile prima di cambiarla.') })
     if (body.severity !== undefined && body.severity !== 'MINOR' && current.severity === 'MINOR') {
       const decided = await readDecisions(tx, [ncrId])
       const asIs = decided.length === 0 ? 0 : await tx.dispositionCode.count({ where: { id: { in: decided.map((decision) => decision.dispositionCodeId) }, outcome: 'USE_AS_IS' } })
-      if (asIs > 0) problems.push({ path: 'severity', message: `A ${body.severity.toLowerCase()} nonconformance is never used as is: remove the "use as is" decision first.` })
+      if (asIs > 0) problems.push({ path: 'severity', ...inWords(`A ${body.severity.toLowerCase()} nonconformance is never used as is: remove the "use as is" decision first.`, "Una non conformità così grave non si usa mai com'è: prima togli la decisione \"usa così com'è\".") })
     }
     // B-W2b-113 (the safety rule, B-W2b-90): a critical one is never regraded to second quality either.
     if (body.severity === 'CRITICAL' && current.severity !== 'CRITICAL') {
       const decided = await readDecisions(tx, [ncrId])
       const regrade = decided.length === 0 ? 0 : await tx.dispositionCode.count({ where: { id: { in: decided.map((decision) => decision.dispositionCodeId) }, outcome: 'REGRADE' } })
-      if (regrade > 0) problems.push({ path: 'severity', message: 'A critical nonconformance is never regraded to second quality: remove the regrade decision first.' })
+      if (regrade > 0) problems.push({ path: 'severity', ...inWords('A critical nonconformance is never regraded to second quality: remove the regrade decision first.', 'Una non conformità critica non diventa mai seconda scelta: prima togli quella decisione.') })
     }
-    if (problems.length > 0) refuse(problems, 'The change is not valid.')
+    if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
 
     const data: Prisma.NonconformanceUncheckedUpdateInput = {}
     const fields: NcrChangedField[] = []
@@ -775,9 +775,9 @@ export async function linkRecord(caller: CommandCaller, ncrId: string, body: { r
     const current = await lockNcrRow(tools, ncrId, body.version)
     const target = await linkTarget(tx, body.recordType, body.recordId)
     // B-PR-06 (the brand wall): another customer's record is as an unknown one; linked, it would name its number here, and the NCR would be that customer's too.
-    if (!target || (target.companyId !== null && target.companyId !== current.companyId) || !(await reachesRecord(tx, actorOf(context), QUALITY_NCR_RAISE, current, { type: body.recordType, id: body.recordId }))) refuse([{ path: 'recordId', message: `Not a ${typeWords(body.recordType)} of the NCR's company.` }], 'The record is not found.')
-    if (await tx.ncrLink.findFirst({ where: { ncrId, recordType: body.recordType, recordId: body.recordId }, select: { id: true } })) throw new ConflictError(`${target!.label} is linked already.`)
-    if ((await tx.ncrLink.count({ where: { ncrId } })) >= NCR_LIMITS.links) throw new ConflictError(`An NCR links at most ${NCR_LIMITS.links} records.`)
+    if (!target || (target.companyId !== null && target.companyId !== current.companyId) || !(await reachesRecord(tx, actorOf(context), QUALITY_NCR_RAISE, current, { type: body.recordType, id: body.recordId }))) refuse([{ path: 'recordId', ...inWords(`Not a ${typeWords(body.recordType)} of the NCR's company.`, 'Non è un documento della società della NC.') }], 'The record is not found.', 'Il documento non si trova.')
+    if (await tx.ncrLink.findFirst({ where: { ncrId, recordType: body.recordType, recordId: body.recordId }, select: { id: true } })) throw new ConflictError(`${target!.label} is linked already.`, `${target!.label} è già collegato.`)
+    if ((await tx.ncrLink.count({ where: { ncrId } })) >= NCR_LIMITS.links) throw new ConflictError(`An NCR links at most ${NCR_LIMITS.links} records.`, `Una NC ha al massimo ${NCR_LIMITS.links} collegamenti.`)
     const id = newId()
     await tx.ncrLink.create({ data: { id, siteId: current.siteId, ncrId, recordType: body.recordType, recordId: body.recordId, note: body.note?.trim() || null, createdAt: now, createdById: context.actorId }, select: { id: true } })
     tools.audit({ recordType: NCR_RECORD, recordId: ncrId, ...SCOPE_FIELDS(current), after: { link: { id, recordType: body.recordType, recordId: body.recordId } } })
@@ -795,7 +795,7 @@ export async function unlinkRecord(caller: CommandCaller, ncrId: string, linkId:
     const current = await lockNcrRow(tools, ncrId, query.version)
     const link = await tools.tx.ncrLink.findUnique({ where: { id: linkId }, select: { id: true, ncrId: true, recordType: true, recordId: true } })
     if (!link || link.ncrId !== ncrId) throw new NotFoundError('Link not found.')
-    if (current.sourceType === link.recordType && current.sourceId === link.recordId) throw new ConflictError('This is the record the NCR was raised from: it stays linked.')
+    if (current.sourceType === link.recordType && current.sourceId === link.recordId) throw new ConflictError('This is the record the NCR was raised from: it stays linked.', 'La NC è nata da questo documento: resta collegato.')
     await tools.tx.ncrLink.delete({ where: { id: linkId }, select: { id: true } })
     tools.audit({ recordType: NCR_RECORD, recordId: ncrId, ...SCOPE_FIELDS(current), before: { link } })
     emitChanged(tools, current, ['links'])
@@ -811,7 +811,7 @@ export async function registerNcr(caller: CommandCaller, ncrId: string, body: { 
   const { result } = await command(caller, { name: 'quality.registerNcr', idempotencyKey, input: { ncrId, ...body } }, async (tools) => {
     const current = await lockNcrRow(tools, ncrId, body.version)
     const entry = await openRegister(tools, current, body.description ?? null)
-    if (!entry) throw new ConflictError('The PPE register keeps PPE: name the NCR\'s PPE style first.')
+    if (!entry) throw new ConflictError('The PPE register keeps PPE: name the NCR\'s PPE style first.', 'Il registro DPI vale per i DPI: prima indica il modello DPI della NC.')
     tools.audit({ recordType: NCR_RECORD, recordId: ncrId, ...SCOPE_FIELDS(current), after: { registerEntryId: entry.id, reference: entry.reference, opened: entry.opened } })
     emitChanged(tools, current, ['register'])
     return answerOf(tools, ncrId)
@@ -828,7 +828,7 @@ export async function closeNcrHold(caller: CommandCaller, ncrId: string, holdId:
     const current = await lockNcrRow(tools, ncrId, body.version)
     const hold = isUuid(holdId) ? await tx.qualityHold.findUnique({ where: { id: holdId }, select: { id: true, ncrId: true, status: true } }) : null
     if (!hold || hold.ncrId !== ncrId) throw new NotFoundError('This NCR decides no such hold.')
-    if (hold.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${hold.status.toLowerCase()} already.`)
+    if (hold.status !== 'ACTIVE') throw new InvalidStateError(`This hold is ${hold.status.toLowerCase()} already.`, 'Questo blocco è già tolto o chiuso.')
     const closed = await closeHoldInCommand(tools, { holdId, ncrId, note: `Decided in ${current.number}: ${body.note.trim()}`, closedById: context.actorId })
     tools.audit({ recordType: NCR_RECORD, recordId: ncrId, ...SCOPE_FIELDS(current), after: { holdClosed: holdId }, reason: body.note.trim() })
     tools.emit({ type: 'ncr.hold_closed', subject: ncrId, ...SCOPE_FIELDS(current), payload: { ncrId, number: current.number, holdId, workOrdersLifted: closed.workOrdersLifted.map((entry) => entry.id) } })

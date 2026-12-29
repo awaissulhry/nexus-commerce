@@ -1,5 +1,5 @@
 import type { AqlInspectionLevel, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { INSPECTION_LEVELS } from '@nexus/factory-domain/quality/aql/iso2859'
@@ -28,8 +28,8 @@ import { assertManage, auditedProfile, lockCompanyProfiles, mayManage, mayView, 
  * retired while no active assignment and no draft or approved plan version names it, and never while it is the default.
  */
 
-const refuse = (problems: readonly Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+const refuse = (problems: readonly Issue[], words: string, it?: string): never => {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 const changed = (tools: CommandTools, row: ProfileRow, change: ProfileChange) =>
@@ -103,14 +103,14 @@ export async function createProfile(caller: CommandCaller, body: CreateProfileBo
   const code = body.code.trim().toUpperCase()
   const draft = { ...body, code, inspectionLevel: levelIn(body.inspectionLevel) }
   const problems = profileDraftProblems(draft, true)
-  if (problems.length > 0) refuse(problems, 'The AQL profile is not valid.')
+  if (problems.length > 0) refuse(problems, 'The AQL profile is not valid.', 'Il profilo AQL non è valido.')
   const id = newId()
   const { result } = await command(caller, { name: 'quality.aql.createProfile', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     await lockCompanyProfiles(tx, body.companyId)
-    if ((await tx.aqlProfile.count({ where: { companyId: body.companyId } })) >= PROFILE_LIMITS.perCompany) throw new ConflictError(`A company keeps at most ${PROFILE_LIMITS.perCompany} AQL profiles: retire some first.`)
+    if ((await tx.aqlProfile.count({ where: { companyId: body.companyId } })) >= PROFILE_LIMITS.perCompany) throw new ConflictError(`A company keeps at most ${PROFILE_LIMITS.perCompany} AQL profiles: retire some first.`, `Una società tiene al massimo ${PROFILE_LIMITS.perCompany} profili AQL: prima ritirane qualcuno.`)
     const taken = await tx.aqlProfile.findFirst({ where: { companyId: body.companyId, code }, select: { active: true } })
-    if (taken) throw new ConflictError(`AQL profile ${code} is taken in this company${taken.active ? '' : ' by a retired profile'}.`)
+    if (taken) throw new ConflictError(`AQL profile ${code} is taken in this company${taken.active ? '' : ' by a retired profile'}.`, `Il codice ${code} è già usato in questa società${taken.active ? '' : ' da un profilo ritirato'}.`)
     // The company's first profile is its default: every inspection then has a profile to start from.
     const first = (await tx.aqlProfile.count({ where: { companyId: body.companyId, active: true } })) === 0
     const isDefault = body.isDefault === true || first
@@ -169,8 +169,8 @@ export async function editProfile(caller: CommandCaller, profileId: string, body
   if (body.active === false && before.active && !reachesEveryParty(actorOf(context), QUALITY_AQL_MANAGE, { companyId: before.companyId })) throw new ForbiddenError(RETIRE_NEEDS_EVERY_CUSTOMER) // op-fx10
   const draft = { ...body, inspectionLevel: levelIn(body.inspectionLevel) }
   const problems = profileDraftProblems(draft, false)
-  if (body.isDefault === true && body.active === false) problems.push({ path: 'active', message: 'The default is a profile in use: it cannot be retired in the same change.' })
-  if (problems.length > 0) refuse(problems, 'The change is not valid.')
+  if (body.isDefault === true && body.active === false) problems.push({ path: 'active', ...inWords('The default is a profile in use: it cannot be retired in the same change.', 'Il profilo predefinito deve essere in uso: non puoi ritirarlo nello stesso cambio.') })
+  if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
   const { result } = await command(
     caller,
     { name: 'quality.aql.editProfile', idempotencyKey, input: { profileId, ...body }, record: { type: 'AqlProfile', id: before.id, expectedVersion: body.version } },
@@ -180,10 +180,10 @@ export async function editProfile(caller: CommandCaller, profileId: string, body
       const current = (await readProfile(tx, before.id))!
       if (body.active === false && current.active) {
         const problem = await retireProblem(tx, current)
-        if (problem) throw new ConflictError(problem)
+        if (problem) throw new ConflictError(problem, current.isDefault ? `${current.code} è il profilo predefinito della società: prima scegline un altro.` : `${current.code} è ancora usato da assegnazioni o piani: prima chiudile, o scegli un altro profilo.`)
       }
       const becomesDefault = body.isDefault === true && !current.isDefault
-      if (becomesDefault && !(body.active ?? current.active)) throw new ConflictError(`${current.code} is retired: make it active again to make it the default.`)
+      if (becomesDefault && !(body.active ?? current.active)) throw new ConflictError(`${current.code} is retired: make it active again to make it the default.`, `${current.code} è ritirato: riattivalo per farne il predefinito.`)
       const previousDefaultId = becomesDefault ? await clearDefault(tools, current.companyId, current.id) : null
       const data: Prisma.AqlProfileUncheckedUpdateInput = { updatedAt: now }
       if (body.name !== undefined) data.name = body.name.trim()

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { defineMachine, nextStates } from '../../state/machine'
 
@@ -129,44 +129,44 @@ const blank = (value: string | null | undefined): boolean => value === null || v
 export function certificateProblems(fields: CertificateFields): Issue[] {
   const problems: Issue[] = []
   if (blank(fields.companyId) && blank(fields.holderPartyId)) {
-    problems.push({ path: 'holderPartyId', message: 'A company or a brand party holds the certificate (the maker it names).' })
+    problems.push({ path: 'holderPartyId', ...inWords('A company or a brand party holds the certificate (the maker it names).', 'Il titolare del certificato è una società o un marchio (il fabbricante indicato).') })
   }
-  if (blank(fields.number)) problems.push({ path: 'number', message: "The certificate's number, as the notified body wrote it." })
-  if (blank(fields.notifiedBodyName)) problems.push({ path: 'notifiedBodyName', message: "The notified body's name." })
+  if (blank(fields.number)) problems.push({ path: 'number', ...inWords("The certificate's number, as the notified body wrote it.", 'Il numero del certificato, come l’ha scritto l’organismo notificato.') })
+  if (blank(fields.notifiedBodyName)) problems.push({ path: 'notifiedBodyName', ...inWords("The notified body's name.", 'Il nome dell’organismo notificato.') })
   if (!NOTIFIED_BODY_NUMBER.test(fields.notifiedBodyNumber ?? '')) {
-    problems.push({ path: 'notifiedBodyNumber', message: "The notified body's identification number: four digits, as NANDO lists it." })
+    problems.push({ path: 'notifiedBodyNumber', ...inWords("The notified body's identification number: four digits, as NANDO lists it.", 'Il numero dell’organismo notificato: quattro cifre, come in NANDO.') })
   }
 
   const standard = (fields.standard ?? '').trim()
   const ppeClass = blank(fields.ppeClass) ? null : fields.ppeClass!.trim()
   if (!STANDARD.test(standard)) {
-    problems.push({ path: 'standard', message: 'The harmonised standard with its edition, for example "EN 17092-4:2020" or "EN 1621-1:2012".' })
+    problems.push({ path: 'standard', ...inWords('The harmonised standard with its edition, for example "EN 17092-4:2020" or "EN 1621-1:2012".', 'La norma armonizzata con la sua edizione, per esempio "EN 17092-4:2020" o "EN 1621-1:2012".') })
   } else if (EN17092.test(standard)) {
     const granted = en17092ClassOf(standard)
     if (granted === null) {
-      problems.push({ path: 'standard', message: 'Name the part of EN 17092 that grants the class: EN 17092-2 (AAA) to EN 17092-6 (C); part 1 holds only the test methods.' })
+      problems.push({ path: 'standard', ...inWords('Name the part of EN 17092 that grants the class: EN 17092-2 (AAA) to EN 17092-6 (C); part 1 holds only the test methods.', 'Indica la parte della EN 17092 che dà la classe: da EN 17092-2 (AAA) a EN 17092-6 (C); la parte 1 ha solo i metodi di prova.') })
     } else if (ppeClass === null) {
-      problems.push({ path: 'ppeClass', message: `${standard.split(':')[0]} grants class ${granted}; write the class the certificate states.` })
+      problems.push({ path: 'ppeClass', ...inWords(`${standard.split(':')[0]} grants class ${granted}; write the class the certificate states.`, `${standard.split(':')[0]} dà la classe ${granted}: scrivi la classe del certificato.`) })
     } else if (ppeClass !== granted) {
-      problems.push({ path: 'ppeClass', message: `${standard.split(':')[0]} grants class ${granted}, not ${ppeClass} (EN 17092 classes: ${EN17092_CLASSES.join(', ')}).` })
+      problems.push({ path: 'ppeClass', ...inWords(`${standard.split(':')[0]} grants class ${granted}, not ${ppeClass} (EN 17092 classes: ${EN17092_CLASSES.join(', ')}).`, `${standard.split(':')[0]} dà la classe ${granted}, non ${ppeClass} (classi EN 17092: ${EN17092_CLASSES.join(', ')}).`) })
     }
   } else if (EN1621.test(standard)) {
     if (ppeClass === null || !(EN1621_LEVELS as readonly string[]).includes(ppeClass)) {
-      problems.push({ path: 'ppeClass', message: 'An EN 1621 protector has performance level 1 or 2.' })
+      problems.push({ path: 'ppeClass', ...inWords('An EN 1621 protector has performance level 1 or 2.', 'Una protezione EN 1621 ha livello 1 o 2.') })
     }
   } else if (ppeClass !== null && !OTHER_CLASS.test(ppeClass)) {
-    problems.push({ path: 'ppeClass', message: 'The class or level as the certificate states it, at most 10 letters or digits.' })
+    problems.push({ path: 'ppeClass', ...inWords('The class or level as the certificate states it, at most 10 letters or digits.', 'La classe o il livello come nel certificato, al massimo 10 lettere o cifre.') })
   }
 
   const from = isBusinessDate(fields.validFrom)
   const to = isBusinessDate(fields.validTo)
-  if (!from) problems.push({ path: 'validFrom', message: 'The first day it is valid, written YYYY-MM-DD.' })
-  if (!to) problems.push({ path: 'validTo', message: 'The last day it is valid, written YYYY-MM-DD.' })
+  if (!from) problems.push({ path: 'validFrom', ...inWords('The first day it is valid, written YYYY-MM-DD.', 'Il primo giorno in cui è valido.') })
+  if (!to) problems.push({ path: 'validTo', ...inWords('The last day it is valid, written YYYY-MM-DD.', 'L’ultimo giorno in cui è valido.') })
   if (from && to) {
     if (daysBetween(fields.validFrom, fields.validTo) <= 0) {
-      problems.push({ path: 'validTo', message: 'The last valid day comes after the first.' })
+      problems.push({ path: 'validTo', ...inWords('The last valid day comes after the first.', 'L’ultimo giorno viene dopo il primo.') })
     } else if (daysBetween(addYears(fields.validFrom, MAX_VALIDITY_YEARS), fields.validTo) > 0) {
-      problems.push({ path: 'validTo', message: `An EU type-examination certificate is valid for at most ${MAX_VALIDITY_YEARS} years (Reg. (EU) 2016/425 Annex V): the last day can be ${addYears(fields.validFrom, MAX_VALIDITY_YEARS)} at the latest.` })
+      problems.push({ path: 'validTo', ...inWords(`An EU type-examination certificate is valid for at most ${MAX_VALIDITY_YEARS} years (Reg. (EU) 2016/425 Annex V): the last day can be ${addYears(fields.validFrom, MAX_VALIDITY_YEARS)} at the latest.`, `Un certificato di esame UE del tipo vale al massimo ${MAX_VALIDITY_YEARS} anni: l’ultimo giorno può essere il ${addYears(fields.validFrom, MAX_VALIDITY_YEARS)}.`) })
     }
   }
   return problems

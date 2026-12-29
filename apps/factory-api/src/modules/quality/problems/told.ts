@@ -68,7 +68,7 @@ export async function markTold(caller: CommandCaller, toldId: string, away: bool
   const { result } = await command(caller, { name: away ? PUT_AWAY : BROUGHT_BACK, idempotencyKey: key, input: { toldId } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`factory.told|${row.id}`}, 0))::text`
     const last = await tools.tx.auditLog.findFirst({ where: { recordType: RECORD, recordId: row.id, action: { in: [PUT_AWAY, BROUGHT_BACK] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true } })
-    if ((last?.action === PUT_AWAY) === away) throw new ConflictError(away ? 'Somebody put this away already.' : 'This stands in the list already.')
+    if ((last?.action === PUT_AWAY) === away) throw new ConflictError(away ? 'Somebody put this away already.' : 'This stands in the list already.', away ? 'Qualcuno l’ha già messo via.' : 'È già nell’elenco.')
     tools.audit({ action: away ? PUT_AWAY : BROUGHT_BACK, recordType: RECORD, recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { away } })
     return { toldId: row.id, away }
   })
