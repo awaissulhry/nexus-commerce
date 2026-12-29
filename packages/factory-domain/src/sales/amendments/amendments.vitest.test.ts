@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, changeOfMoney, customerAsked, leftOutOf, nextRevision, snapshotOf, totalGoesUp, type AmendableLine, type SnapshotHeader, type SnapshotLine } from './amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import { AUTOMATIC_REASONS, isAutomaticReason, reasonOr } from './reasons' // B-OL-004
 import { putBackReasonWords, requestReasonWords, serverReasonOf, SERVER_REASON_CODES } from './reasons' // B-OC-012
-import { PRICE_REASONS, reasonForCustomer, reasonHandedOn, reasonWithoutTyped, splitReasonWords } from './reasons'
+import { PRICE_REASONS, reasonForCustomer, reasonHandedOn, reasonSaid, reasonWithoutTyped, splitReasonWords } from './reasons'
 
 const header: SnapshotHeader = { customerRef: 'PO-1', requestedDate: null, promiseDate: '2026-12-20', paymentTerms: 'Bonifico', currency: 'EUR', taxMode: 'IT_B2B', netAmount: 624_000, vatAmount: 137_280, grossAmount: 761_280 }
 const blk: SnapshotLine = {
@@ -284,6 +284,17 @@ describe('a change about money, and why it was made', () => {
     expect(of([blk], [blk, red])).toBe(false)
     expect(of([blk, red], [blk])).toBe(false)
     expect(of([blk], [{ ...blk, note: 'Made-up note' }])).toBe(false)
+    // The sizes alone: one leaves, one comes at the line's price, the same ones in another order. One that comes with a price of its own is money.
+    const sized = (sizes: SnapshotLine['sizes'], own: Partial<SnapshotLine> = {}): SnapshotLine => ({ ...blk, quantity: sizes.reduce((sum, size) => sum + size.quantity, 0), ...own, sizes })
+    const [s50, s52, s54] = blk.sizes as [SnapshotLine['sizes'][number], SnapshotLine['sizes'][number], SnapshotLine['sizes'][number]]
+    expect(of([blk], [sized([s52, s54])])).toBe(false)
+    expect(of([blk], [sized([s50, s52, s54, { size: '56', quantity: 1, unitPrice: null }])])).toBe(false)
+    expect(of([blk], [sized([s54, s52, s50])])).toBe(false)
+    expect(of([blk], [sized([s50, s52, s54, { size: '56', quantity: 1, unitPrice: '480' }])])).toBe(true)
+    // A size with a price of its own: it leaves (nothing else moved), or its price goes back to the line's.
+    const dear = sized([s50, s52, { size: '60', quantity: 1, unitPrice: '520' }])
+    expect(of([dear], [sized([s50, s52])])).toBe(false)
+    expect(of([dear], [sized([s50, s52, { size: '60', quantity: 1, unitPrice: null }])])).toBe(true)
   })
   it('without what a person typed: the words of the server stay, a customer’s request stays one', () => {
     expect(reasonWithoutTyped('We take 20 off each.')).toBeNull()
@@ -294,5 +305,8 @@ describe('a change about money, and why it was made', () => {
     // What goes on to the lines and the work orders: never empty, never typed.
     expect(reasonHandedOn('We take 20 off each.')).toBe(AUTOMATIC_REASONS.amend)
     expect(reasonHandedOn(PRICE_REASONS.typed)).toBe(PRICE_REASONS.typed)
+    // They are kept in English: a page that has no words of its own for them says them in the reader's language. What was typed stays.
+    for (const words of [...Object.values(AUTOMATIC_REASONS), ...Object.values(PRICE_REASONS)]) expect([reasonSaid(words, 'en'), reasonSaid(words, 'it') === words]).toEqual([words, false])
+    expect(reasonSaid('No 50 any more, they were too small.', 'it')).toBe('No 50 any more, they were too small.')
   })
 })

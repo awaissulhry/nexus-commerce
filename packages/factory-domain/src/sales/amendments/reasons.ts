@@ -110,3 +110,15 @@ export function reasonForCustomer(reason: string): string {
  * what a person typed, for those pages, papers and logs are read by people who read no prices. The change itself keeps it, for who does.
  */
 export const reasonHandedOn = (reason: string): string => reasonWithoutTyped(reason) ?? AUTOMATIC_REASONS.amend
+
+/** The server's own words as a page says them that has no words of its own for them (a work order that followed a change of its order). */
+const SAID_IN_ITALIAN: Readonly<Record<string, string>> = Object.freeze({
+  [AUTOMATIC_REASONS.amend]: "Modificato dalla pagina dell'ordine.",
+  [AUTOMATIC_REASONS.close]: "Chiuso dalla pagina dell'ordine.",
+  [AUTOMATIC_REASONS.reopen]: "Riaperto dalla pagina dell'ordine.",
+  [AUTOMATIC_REASONS.promise]: "Data cambiata dalla pagina dell'ordine.",
+  [PRICE_REASONS.typed]: 'Prezzo nostro scritto nella pagina Prezzi.',
+  [PRICE_REASONS.back]: 'Di nuovo al prezzo concordato.',
+})
+/** A stored reason in the reader's language where nobody typed it; what a person typed stays as it is. */
+export const reasonSaid = (reason: string, locale: 'it' | 'en'): string => (locale === 'it' ? (SAID_IN_ITALIAN[reason.trim()] ?? reason) : reason)

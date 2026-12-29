@@ -441,6 +441,11 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
     const reasonOn = async (changeId: string) => (await ok('maker', 'GET', `/production/work-order-changes/${changeId}`)).change.reason
     const pieces = await amend('sales', order, { '50': 2, '52': 3 }, { reason: PIECES })
     expect(await reasonOn(pieces.workOrders.applied[0].changeId)).toBe(PIECES)
+    // A size that leaves moves no price: production reads why.
+    const other = await salesOrder({ '50': 2, '52': 4 })
+    await workOrderFor(other, { '50': 2, '52': 4 })
+    const without = await amend('sales', other, { '52': 4 }, { reason: 'Made-up: no 50 any more, they were too small.' })
+    expect(await reasonOn([...without.workOrders.applied, ...without.workOrders.waiting][0].changeId)).toBe('Made-up: no 50 any more, they were too small.')
     // A price and pieces in one change: the DRAFT follows at once; the released one waits, and is carried out in another press, by another person.
     const line = { id: order.lineId, sizes: [{ size: '50', quantity: 0 }, { size: '52', quantity: 2 }].filter((size) => size.quantity > 0), unitPrice: '395' }
     const money = await amend('pricerOnly', order, {}, { reason: MONEY, lines: [line] })
