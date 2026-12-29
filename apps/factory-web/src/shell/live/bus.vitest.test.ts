@@ -191,6 +191,52 @@ describe('one live bus per browser tab (B-W2b-05, COL-077)', () => {
     expect(bus.state()).toBe('connecting')
   })
 
+  it('while the API does not answer nobody is told to read, however long; as soon as it answers all are told, once', async () => {
+    const api = { answers: true, asked: 0 }
+    const { bus, sources, tick } = harness({ api })
+    let reads = 0
+    bus.subscribe({ onResync: () => void (reads += 1) })
+    sources[0]!.fire('ready')
+    api.answers = false
+    sources[0]!.fire('error')
+    await settle()
+    for (let i = 0; i < 10; i += 1) {
+      tick()
+      await settle()
+    }
+    expect([bus.state(), reads]).toEqual(['offline', 0])
+    api.answers = true
+    tick()
+    await settle()
+    expect([bus.state(), reads]).toEqual(['connecting', 1])
+    // The stream itself comes back: read once more, and the turn that was waiting is not made up for.
+    api.answers = false
+    tick()
+    await settle()
+    sources[0]!.fire('ready')
+    expect([bus.state(), reads]).toEqual(['live', 2])
+    api.answers = true
+    sources[0]!.fire('error')
+    await settle()
+    expect([bus.state(), reads]).toEqual(['connecting', 2])
+  })
+
+  it('the API stops answering between two turns: the turn asks first, so no page reads into the void', async () => {
+    const api = { answers: true, asked: 0 }
+    const { bus, sources, tick } = harness({ api })
+    let reads = 0
+    bus.subscribe({ onResync: () => void (reads += 1) })
+    sources[0]!.fire('error')
+    await settle()
+    tick()
+    await settle()
+    expect(reads).toBe(1)
+    api.answers = false
+    tick()
+    await settle()
+    expect([bus.state(), reads]).toEqual(['offline', 1])
+  })
+
   it('gh-b-2: an answer that comes after the last listener left changes nothing', async () => {
     let answer: (answers: boolean) => void = () => {}
     const sources: FakeSource[] = []
