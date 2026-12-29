@@ -101,6 +101,8 @@
     "DEPOSIT_NOT_OFF": "The deposit of these goods is not taken off this invoice: the customer would be asked for it twice. Delete this draft and make it again from the goods: the deposit comes off by itself.",
     "PARTY_NUMBER": "The customer’s tax number is missing: it stands on the invoice. Type it. Or press on, and say that they have none: you are asked only once.",
     "PARTY_TAX": "The customer’s tax details are missing, or they are not enough for an invoice. You type them once.",
+    "COMPANY_REA": "Our company’s register entry (REA) is missing: the law wants it on the paper, so no invoice can be made.",
+    "COMPANY_FISCAL": "Our company’s codice fiscale is missing: the law wants it on the paper, so no invoice can be made.",
     "COMPANY_NUMBER": "Our company’s tax number is missing: it stands on the invoice.",
     "COMPANY_REGIME": "Our company still has an Italian tax regime, but its country is not Italy. Correct one of the two.",
     "COMPANY_VAT_NUMBER": "Our company still has an Italian VAT number, but its country is not Italy. Correct one of the two.",
@@ -1094,6 +1096,8 @@
     "missing": {
       "address": "The registered office: street, postal code and city",
       "other": "A company field",
+      "fiscalCode": "The codice fiscale",
+      "rea": "The register entry (REA: office and number), as the law wants it on every paper",
       "regime": "The tax regime (RF01 for the ordinary regime)",
       "vatNumber": "The Partita IVA (IT and 11 digits)"
     },

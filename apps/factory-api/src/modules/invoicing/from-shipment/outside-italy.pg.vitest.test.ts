@@ -328,14 +328,14 @@ describe('the quote and the order count no Italian VAT', () => {
 describe('where the goods start', () => {
   it('a company in Italy whose goods left from abroad goes on with a written reason: a warning, no stop', async () => {
     const [was] = await admin(`SELECT address, country, "fiscalCode" FROM "Company" WHERE id = $1`, [A.companyA])
-    await admin(`UPDATE "Company" SET country = 'IT', address = '{"line1":"Via Finta 1","postalCode":"00000","city":"Seedville","province":"MI","country":"IT"}'::jsonb, "vatNumber" = 'IT12345670017', "fiscalCode" = '12345670017', "regimeFiscale" = 'RF01' WHERE id = $1`, [A.companyA])
+    await admin(`UPDATE "Company" SET country = 'IT', address = '{"line1":"Via Finta 1","postalCode":"00000","city":"Seedville","province":"MI","country":"IT"}'::jsonb, "vatNumber" = 'IT12345670017', "fiscalCode" = '12345670017', "regimeFiscale" = 'RF01', "reaOffice" = 'MI', "reaNumber" = '0000001' WHERE id = $1`, [A.companyA])
     try {
       const seen = await look()
       expect(seen).toMatchObject({ ready: true, vatTotal: 18_480, problems: [{ code: 'GOODS_START', path: 'shipment/site', message: expect.stringContaining('the goods leave from Pakistan, the company stands in Italy') }] })
       await code()
       expect(paths((await ask([{ ddtIds: [ddt.id] }]))[0]!.problems)).toEqual(['override/GOODS_START'])
     } finally {
-      await admin(`UPDATE "Company" SET country = $2, address = $3, "vatNumber" = NULL, "fiscalCode" = $4, "regimeFiscale" = NULL WHERE id = $1`, [A.companyA, was!.country, was!.address, was!.fiscalCode])
+      await admin(`UPDATE "Company" SET country = $2, address = $3, "vatNumber" = NULL, "fiscalCode" = $4, "regimeFiscale" = NULL, "reaOffice" = NULL, "reaNumber" = NULL WHERE id = $1`, [A.companyA, was!.country, was!.address, was!.fiscalCode])
     }
   })
 

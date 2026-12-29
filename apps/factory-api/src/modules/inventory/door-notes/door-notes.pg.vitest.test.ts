@@ -38,7 +38,7 @@ const PEOPLE: Record<string, readonly Permission[]> = {
   operator: RECEIVE,
   viewer: ['inventory.stock.view'],
   /** Everything the owner has, for one supplier only. */
-  oneSupplier: [...RECEIVE, 'inventory.unplanned.decide', 'parties.view', 'parties.manage', 'product.materials.view', 'product.materials.manage', 'home.view', 'tasks.manage'],
+  oneSupplier: [...RECEIVE, 'inventory.unplanned.decide', 'parties.view', 'parties.manage', 'product.materials.view', 'product.materials.manage', 'home.view', 'tasks.manage', 'threads.read'],
 }
 const IDS: Record<string, string> = Object.fromEntries(Object.keys(PEOPLE).map((key) => [key, newId()]))
 const SESSIONS: Record<string, SessionContext> = {}
@@ -196,6 +196,9 @@ describe('the walls', () => {
       await refused('oneSupplier', 'POST', `${NOTES}/${note.id}/close`, { version: note.version, word: 'x' }, 404)
       await refused('oneSupplier', 'POST', '/inventory/deliveries/without-order', { siteId: A.siteA1, doorNoteId: note.id, keep: false, supplierId: mine, lines: [{ itemId: await anItem(), quantity: '1' }] }, 404)
     }
+    // The task that keeps it on Today has the same wall by its own address.
+    const taskAt = async (session: string, noteId: string) => (await call(session, 'GET', `/tasks/${(await admin(`SELECT "taskId" FROM "DoorNote" WHERE id = $1`, [noteId]))[0]!.taskId}`)).statusCode
+    expect([await taskAt('oneSupplier', ofMine.id), await taskAt('oneSupplier', ofTheirs.id), await taskAt('oneSupplier', typed.id), await taskAt('owner', typed.id)]).toEqual([200, 404, 404, 200])
     // A person limited to some suppliers adds no new one: they may say "not ours", not take in.
     expect((await ok('oneSupplier', 'GET', `${NOTES}/${ofMine.id}`)).note.may).toEqual({ use: false, close: true })
     expect((await ok('oneSupplier', 'GET', `${NOTES}/${own.id}`)).note.may).toEqual({ use: false, close: false })

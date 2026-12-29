@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { sellerOf } from '@nexus/factory-domain/invoicing/document'
+import { sellerProblems } from '@nexus/factory-domain/invoicing/document'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import type { NumberKind } from '@nexus/factory-domain/numbering/kinds'
 import type { CommandCaller } from '../../core/command'
@@ -33,7 +33,7 @@ export async function financeSettings(caller: CommandCaller) {
     const views = []
     for (const company of companies) {
       const facts = await companyFacts(client, company.id)
-      const seller = facts ? sellerOf(facts) : { seller: null, issues: [{ path: 'company', message: 'The company is not found.' }] }
+      const seller = { issues: facts ? sellerProblems(facts) : [{ path: 'company', message: 'The company is not found.' }] }
       const accounts = await client.integrationAccount.findMany({ where: { provider: 'SDI', companyId: company.id, status: { not: 'DISABLED' } }, select: { id: true, label: true, mode: true, status: true }, orderBy: { id: 'asc' } })
       const archived = await client.sdiSubmission.aggregate({ where: { invoice: { companyId: company.id }, archivedAt: { not: null } }, _count: { _all: true }, _max: { archivedAt: true } })
       const series = []
