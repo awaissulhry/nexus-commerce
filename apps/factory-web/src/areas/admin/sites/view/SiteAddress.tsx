@@ -21,8 +21,10 @@ export function SiteAddress({ site, manage, onOpen }: { site: SiteStructure['sit
   if (!site.address && site.kind !== 'OFFICE') return <Banner tone="warning" title={t('site.address.none')} action={press} />
   return (
     <div className="fw-adm-where">
-      <MapPin size={14} aria-hidden />
-      <span>{addressLine(site.address) ?? t('site.address.noneOffice')}</span>
+      <span className="fw-adm-where-line">
+        <MapPin size={14} aria-hidden />
+        <span>{addressLine(site.address) ?? t('site.address.noneOffice')}</span>
+      </span>
       {press}
     </div>
   )
