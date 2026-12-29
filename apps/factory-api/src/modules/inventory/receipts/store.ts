@@ -186,6 +186,9 @@ export async function broughtHidesOf(db: Pick<Reader, 'goodsReceiptLine'>, lines
 /** The line counts hides, and of all that came the number is known: its area alone is all there is to go by where it is not. */
 export const countsHides = (line: { readonly uom: Uom; readonly cameHides: number | null }, came: Decimal): boolean => line.uom === 'HIDE' && (came.isZero() || line.cameHides !== null)
 
+/** A tolerance of area is for the size of the hides. Where the order counts them their size decides nothing, and it must let none of them be missing or too many. */
+export const withoutAreaTolerance = <Line extends { readonly uom: Uom; readonly cameHides: number | null; readonly areaTolerancePct: unknown }>(line: Line, came: Decimal): Line => (countsHides(line, came) ? { ...line, areaTolerancePct: null } : line)
+
 /** What an order line expects in the base unit, with what came of it (`now`: what this delivery brings, not written yet). */
 export function expectedOf(
   line: Pick<OrderLineRow, 'quantity' | 'baseQuantity' | 'confirmedQuantity' | 'uom'> & { readonly cameHides: number | null },
@@ -200,14 +203,13 @@ export function expectedOf(
 export async function readOrderLines(db: Reader, orderId: string): Promise<{ lines: OrderLineCame[]; received: Map<string, Decimal> }> {
   const rows = await db.purchaseOrderLine.findMany({ where: { purchaseOrderId: orderId }, select: ORDER_LINE_COLUMNS, orderBy: { seq: 'asc' } })
   const hides = await cameHidesOf(db, rows)
-  // A tolerance of area is for the size of the hides; where the order counts them, their size decides nothing and none of them may be missing.
-  const lines = rows.map((line) => ({ ...line, areaTolerancePct: line.uom === 'HIDE' ? null : line.areaTolerancePct, cameHides: hides.get(line.id) ?? null }))
   const sums = await db.goodsReceiptLine.groupBy({
     by: ['purchaseOrderLineId'],
-    where: { purchaseOrderLineId: { in: lines.map((line) => line.id) }, receipt: { status: 'POSTED' } },
+    where: { purchaseOrderLineId: { in: rows.map((line) => line.id) }, receipt: { status: 'POSTED' } },
     _sum: { baseQuantity: true },
   })
-  return { lines, received: new Map(sums.map((row) => [row.purchaseOrderLineId!, dec(row._sum.baseQuantity)])) }
+  const received = new Map(sums.map((row) => [row.purchaseOrderLineId!, dec(row._sum.baseQuantity)]))
+  return { lines: rows.map((line) => withoutAreaTolerance({ ...line, cameHides: hides.get(line.id) ?? null }, received.get(line.id) ?? ZERO)), received }
 }
 
 /** The hides a lot of the order line had in earlier receipts (for the estimate) and their dye batches. */

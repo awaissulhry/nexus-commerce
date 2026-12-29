@@ -461,6 +461,8 @@ describe('leather', () => {
     expect(await statusOf(order.id)).toBe('PARTLY_RECEIVED')
     const page = (await ok('buyer', 'GET', `/purchasing/orders/${order.id}`)).order.lines as Json[]
     expect(page.find((line) => line.id === order.lines[0])).toMatchObject({ receivedBaseQuantity: '992.0000', expectedBaseQuantity: '992.0000' })
+    const depth = (await ok('buyer', 'GET', `/purchasing/orders/${order.id}/depth`)).depth.lines as Json[]
+    expect(depth.find((line) => line.id === order.lines[0])!.tolerance).toMatchObject({ source: 'NONE' })
   })
 
   it('an order that counts hides: the stock holds what is paid for the hides that came, delivery by delivery; the worker and the price difference say the same, and the bill leaves nothing', async () => {
