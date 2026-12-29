@@ -147,7 +147,9 @@
       "gone": "Il fornitore o il materiale non esiste più."
     },
     "priceOf": "Prezzo per 1 {unit}",
-    "perBase": "Sono {price} per 1 {unit}."
+    "perBase": "Sono {price} per 1 {unit}.",
+    "perHide": "Una pelle di circa {size} {unit} costa allora {price}.",
+    "inUnit": "{field} ({unit})"
   },
   "bulk": {
     "archive_one": "Archivia {count}",
@@ -250,7 +252,9 @@
     "demoted": "{supplier} ora è la riserva per {material}.",
     "changed": "{material} è stato cambiato da qualcun altro: la riga è stata riletta.",
     "added": "{material} aggiunto.",
-    "addedDemoted": "{material} aggiunto come principale: {supplier} ora è la riserva."
+    "addedDemoted": "{material} aggiunto come principale: {supplier} ora è la riserva.",
+    "unitPriced": "{material}: ora {price} per 1 {unit}, come prima {before} per 1 {beforeUnit}.",
+    "unit": "{material}: ora l’unità è {unit}. Il minimo e il multiplo sono ricalcolati."
   },
   "keys": {
     "add": "Aggiungi un materiale",

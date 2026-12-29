@@ -24,6 +24,7 @@ import { contentRefusal, planDestinationLabel, preparePlanSubmit, type PreparedP
 import { object } from '../pim/studio-publication-plan.js'
 import { json, PUBLICATION_KIND } from '../pim/studio-publication-settle.js'
 import { readActions, shopifyMark } from './actions.js'
+import { isOldPlan, OLD_CANNOT_MOVE, oldPlans, refuseBesideOld, takeOldPlanBack } from './old-plans.js'
 import { movable } from './run.service.js'
 import { priceMark, seenReview } from './seen.js'
 import { PlannedPublishError, type PlanPlace, type PlanRequest, type PlanStatus, type SeenPlace, type SeenPlan } from './types.js'
@@ -185,6 +186,7 @@ interface Keep { familyId: string; family: { sku: string; name: string | null };
 
 async function keep(k: Keep): Promise<PlanView> {
   const places = k.request.places.map(place => place.key)
+  await refuseBesideOld(k.familyId, k.request, k.when.timeZone, k.now)
   const row = await prisma.$transaction(async tx => {
     await holdFamily(tx, k.familyId)
     await refuseSecond(tx, k.familyId, places, k.request, k.now)
@@ -216,6 +218,8 @@ export interface PlanView {
   /** The product is still there to open. */
   here: boolean
   sentAt: string | null; batchId: string | null; result: string | null; resultWords: string | null
+  /** A plan of the old list wizard (`old-plans.ts`): it can be taken back, not moved. */
+  old?: true
 }
 export interface PlansAnswer { on: boolean; timeZone: string; /** Today, on the clock of the business. */ today: string; lastDay: string; plans: PlanView[]; /** Open plans that are not in the list. */ more: number }
 
@@ -246,15 +250,16 @@ export async function listPlans(query: { productId?: unknown }, now = new Date()
   }
   const mine = familyId ? { familyId } : {}
   const open = { ...mine, OR: [{ status: { in: ['WAITING', 'CHECKING', 'ASKED'] } }, { status: 'SENT', result: null }] } satisfies Prisma.PlannedPublishWhereInput
-  const [rows, count, over] = await Promise.all([
+  const [rows, count, over, old] = await Promise.all([
     prisma.plannedPublish.findMany({ where: open, omit: NO_SEEN, orderBy: [{ goesAt: 'asc' }, { familySku: 'asc' }, { id: 'asc' }], take: MOST_AT_ONCE }),
     prisma.plannedPublish.count({ where: open }),
     prisma.plannedPublish.findMany({ where: { ...mine, status: 'SENT', result: { not: null }, resultAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } }, omit: NO_SEEN, orderBy: [{ sentAt: 'desc' }, { id: 'asc' }], take: 50 }),
+    oldPlans(familyId, timeZone, now),
   ])
   const all = [...rows, ...over]
   const [people, here] = await Promise.all([personNames(all.map(row => row.personId)), prisma.product.findMany({ where: { id: { in: [...new Set(all.map(row => row.familyId))] }, deletedAt: null }, select: { id: true } })])
   const there = new Set(here.map(row => row.id))
-  return { on: plannedPublishOn(), timeZone, today: dayIn(now, timeZone), lastDay: dayIn(new Date(now.getTime() + MAX_AHEAD_DAYS * 86_400_000), timeZone), plans: all.map(row => viewOf(row, people, now, there.has(row.familyId))), more: count - rows.length }
+  return { on: plannedPublishOn(), timeZone, today: dayIn(now, timeZone), lastDay: dayIn(new Date(now.getTime() + MAX_AHEAD_DAYS * 86_400_000), timeZone), plans: [...all.map(row => viewOf(row, people, now, there.has(row.familyId))), ...old], more: count - rows.length }
 }
 
 // ── Moving and taking back ───────────────────────────────────────────────────────────────────────
@@ -279,8 +284,18 @@ function against(row: Pick<PlannedPublish, 'status' | 'version' | 'askKind'>, ve
 
 async function changeEach(body: unknown, now: Date, move: boolean, write: (tx: Prisma.TransactionClient, row: PlannedPublish) => Promise<PlannedPublish>): Promise<ChangedAnswer> {
   const answer: ChangedAnswer = { done: [], left: [] }
-  const changed: PlannedPublish[] = []
+  const changed: PlannedPublish[] = [], old: PlanView[] = []
   for (const { id, version } of wanted(body)) {
+    if (isOldPlan(id)) {
+      try {
+        if (move) throw new PlannedPublishError(OLD_CANNOT_MOVE, 422, 'old')
+        old.push(await takeOldPlanBack(id, version, (await businessPlace()).timeZone, now))
+      } catch (error) {
+        if (!(error instanceof PlannedPublishError)) throw error
+        answer.left.push({ id, sku: null, reason: error.message })
+      }
+      continue
+    }
     const known = await prisma.plannedPublish.findFirst({ where: { id }, select: { familyId: true, familySku: true } })
     if (!known) { answer.left.push({ id, sku: null, reason: 'This plan is not there any more.' }); continue }
     try {
@@ -298,9 +313,9 @@ async function changeEach(body: unknown, now: Date, move: boolean, write: (tx: P
       answer.left.push({ id, sku: known.familySku, reason: error.message })
     }
   }
-  if (!changed.length) throw new PlannedPublishError(answer.left[0].reason, 409, 'conflict')
+  if (!changed.length && !old.length) throw new PlannedPublishError(answer.left[0].reason, 409, 'conflict')
   const people = await personNames(changed.map(row => row.personId))
-  answer.done = changed.map(row => viewOf(row, people, now, true))
+  answer.done = [...changed.map(row => viewOf(row, people, now, true)), ...old]
   return answer
 }
 

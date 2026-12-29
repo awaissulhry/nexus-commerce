@@ -14,6 +14,7 @@ import { formulaDatabase } from '../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../lib/cron/clustered.js', () => ({ default: { schedule: () => ({ stop: () => {} }) } }))
 vi.mock('../db.js', () => ({
   default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }),
 }))
@@ -158,5 +159,36 @@ describe('Outbound T13 — ship-by backfill route', () => {
     expect((await post({ dryRun: false, channel: 'SHOPIFY' })).body).toMatchObject({ scanned: 3, changes: 1, changed: 1 })
     expect(await row('shop-holiday')).toEqual({ shipByDate: new Date('2027-01-04T22:59:59.999Z'), shipBySource: 'BUSINESS_DAY_RULE' })
     expect(await row('shop-channel')).toEqual({ shipByDate: newYear, shipBySource: 'CHANNEL' })
+  })
+
+  it('🔴 by itself: an open order of our own shop without a day gets one, once; every other order stays as it is', async () => {
+    const { fillShipBy } = await import('../jobs/ship-by-fill.job.js')
+    await inside(async () => {
+      await order('fill-new', { channel: 'SHOPIFY', channelOrderId: 'TEST-FILL-1' })
+      await order('fill-hold', { channel: 'SHOPIFY', channelOrderId: 'TEST-FILL-2', status: 'ON_HOLD' })
+      // Has a day, also one by an older rule: kept. Shipped, and of another channel: not looked at. Without the day of the order: marked once.
+      await order('fill-has', { channel: 'SHOPIFY', channelOrderId: 'TEST-FILL-3', shipByDate: new Date('2026-12-20T10:00:00.000Z') })
+      await order('fill-gone', { channel: 'SHOPIFY', channelOrderId: 'TEST-FILL-4', status: 'SHIPPED', shippedAt: new Date('2026-12-10T12:00:00.000Z') })
+      await order('fill-ebay', { channel: 'EBAY', channelOrderId: 'TEST-FILL-5' })
+      await order('fill-no-day', { channel: 'SHOPIFY', channelOrderId: 'TEST-FILL-6', purchaseDate: null })
+    })
+    const calls = reads.ebayOrder.mock.calls.length + reads.etsyReceipt.mock.calls.length
+    vi.stubEnv('NEXUS_ENABLE_SHIP_BY_FILL', '0')
+    expect(await inside(() => fillShipBy())).toBe(0)
+    expect(await row('fill-new')).toEqual({ shipByDate: null, shipBySource: null })
+    vi.unstubAllEnvs()
+    expect(await inside(() => fillShipBy())).toBe(3)
+    const friday = { shipByDate: new Date('2026-12-11T22:59:59.999Z'), shipBySource: 'BUSINESS_DAY_RULE' }
+    expect([await row('fill-new'), await row('fill-hold')]).toEqual([friday, friday])
+    expect(await row('fill-has')).toEqual({ shipByDate: new Date('2026-12-20T10:00:00.000Z'), shipBySource: null })
+    for (const key of ['fill-gone', 'fill-ebay']) expect(await row(key)).toEqual({ shipByDate: null, shipBySource: null })
+    expect(await row('fill-no-day')).toEqual({ shipByDate: null, shipBySource: 'UNKNOWN' })
+    expect(reads.ebayOrder.mock.calls.length + reads.etsyReceipt.mock.calls.length).toBe(calls)
+    // Nobody pressed, and the history says so.
+    expect((await audits()).filter((a) => a.entityId.startsWith('test-order-fill')).map((a) => [a.entityId, a.userId])).toEqual([['test-order-fill-hold', null], ['test-order-fill-new', null], ['test-order-fill-no-day', null]])
+    // The next hours find nothing and leave no run behind.
+    const runs = () => inside(() => database.client.cronRun.count({ where: { jobName: 'ship-by-fill' } }))
+    expect(await inside(() => fillShipBy())).toBe(0)
+    expect(await runs()).toBe(1)
   })
 })

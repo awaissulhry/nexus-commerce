@@ -15,15 +15,15 @@ export type Tone = 'danger' | 'warning' | 'success' | 'info' | 'neutral'
 
 // ── Channels and routes ─────────────────────────────────────────────
 
-export const MESSAGE_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE', 'MANUAL', 'INSTAGRAM', 'MESSENGER'] as const
+export const MESSAGE_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE', 'MANUAL', 'INSTAGRAM', 'MESSENGER', 'WHATSAPP'] as const
 export type MessageChannel = (typeof MESSAGE_CHANNELS)[number]
 export const CHANNEL_NAMES: Record<MessageChannel, string> = {
-  AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce', MANUAL: 'Own order', INSTAGRAM: 'Instagram', MESSENGER: 'Messenger',
+  AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce', MANUAL: 'Own order', INSTAGRAM: 'Instagram', MESSENGER: 'Messenger', WHATSAPP: 'WhatsApp',
 }
 export const channelName = (channel: string): string => (CHANNEL_NAMES as Record<string, string>)[channel] ?? channel
 
-/** How a message travels. ETSY lets nobody answer from outside: the page copies the text and a person says "I sent it". */
-export const MESSAGE_ROUTES = ['EMAIL', 'AMAZON', 'AMAZON_MAIL', 'EBAY', 'ETSY', 'INSTAGRAM', 'MESSENGER'] as const
+/** How a message travels. ETSY lets nobody answer from outside, and into WHATSAPP Nexus cannot send yet: the page copies the text and a person says "I sent it". */
+export const MESSAGE_ROUTES = ['EMAIL', 'AMAZON', 'AMAZON_MAIL', 'EBAY', 'ETSY', 'INSTAGRAM', 'MESSENGER', 'WHATSAPP'] as const
 export type MessageRoute = (typeof MESSAGE_ROUTES)[number]
 export const ROUTE_WORDS: Record<MessageRoute, string> = {
   EMAIL: 'Goes by e-mail from your shop address',
@@ -33,7 +33,36 @@ export const ROUTE_WORDS: Record<MessageRoute, string> = {
   ETSY: 'Etsy lets nobody answer from outside: copy the text, then paste it in Etsy',
   INSTAGRAM: 'Goes into Instagram',
   MESSENGER: 'Goes into Messenger',
+  WHATSAPP: 'Nexus cannot send into WhatsApp yet: copy the text, then paste it in WhatsApp',
 }
+
+/**
+ * One line with ONE switch on Messages › Settings, "Answers from Nexus go out": Off or On, per business, born Off. Amazon has two routes
+ * and one switch. Etsy and WhatsApp have none: nobody answers there from Nexus.
+ */
+export const MESSAGE_WAYS = ['AMAZON', 'EBAY', 'EMAIL', 'INSTAGRAM', 'MESSENGER'] as const
+export type MessageWay = (typeof MESSAGE_WAYS)[number]
+export const WAY_NAMES: Record<MessageWay, string> = { AMAZON: 'Amazon', EBAY: 'eBay', EMAIL: 'Your own shop, by e-mail', INSTAGRAM: 'Instagram', MESSENGER: 'Messenger' }
+
+/** Messages › Settings, "Answers from Nexus go out": one line per channel. */
+export interface WayView {
+  way: MessageWay
+  name: string
+  isOn: boolean
+  /** Who switched it on or off last: a person on the page, or a line on the server (no person, no time). null = nobody yet. */
+  by: 'PERSON' | 'SERVER' | null
+  at: string | null
+  person: string | null
+  /** What is true now, in one or two short sentences. */
+  words: string
+  /** Why it cannot be switched on now; null = it can. */
+  held: string | null
+  /** Where the thing that is missing is put right. */
+  fix: { words: string; href: string } | null
+}
+/** What starts when a channel is switched on, and what stays where it is: the window asks with these lines before the yes. */
+export interface WayAskLine { id: string; words: string; tone: 'plain' | 'warning' }
+export interface WayAsk { way: MessageWay; name: string; held: string | null; starts: WayAskLine[]; stays: WayAskLine[]; readAt: string }
 
 // ── States ──────────────────────────────────────────────────────────
 
@@ -409,7 +438,8 @@ export const ACTION_WORDS: Record<MessageAction, string> = { RELEASE: 'Releases 
 
 // ── Channels (Settings and the band) ────────────────────────────────
 
-export type SourceKind = 'AMAZON_MAIL' | 'ETSY_MAIL' | 'SHOP_MAIL' | 'EBAY_API' | 'META_API'
+/** INSTAGRAM_API, MESSENGER_API: read at Meta for the account and the Page this business chose. WHATSAPP_API: Meta tells us each message; nothing can be read back there. */
+export type SourceKind = 'AMAZON_MAIL' | 'ETSY_MAIL' | 'SHOP_MAIL' | 'EBAY_API' | 'INSTAGRAM_API' | 'MESSENGER_API' | 'WHATSAPP_API'
 export interface HealthView { id: string; name: string; tone: Tone | 'locked'; words: string; steps: { id: string; words: string; done: boolean }[] }
 export interface SourceView {
   id: string
@@ -509,6 +539,8 @@ export interface RuleView {
   covers?: string[]
   /** Lines × languages without words. */
   missing?: number
+  /** Only while the page says "Sends by itself": does this message go by itself, and since when? No = it makes drafts, and why. */
+  alone?: { yes: boolean; at: string | null; words: string }
 }
 /** What a rule window sends (PATCH, POST, and the test run of an unsaved rule). */
 export type RuleInput = Partial<Pick<RuleView, 'name' | 'isOn' | 'mode' | 'channels' | 'markets' | 'delayMinutes' | 'scope' | 'twoSizes' | 'waitHours' | 'onSilence' | 'skipWhen' | 'sendFrom' | 'sendTo' | 'dailyCap'>>
@@ -533,6 +565,8 @@ export interface RunView {
   messageId?: string | null
   /** While it waits for a yes: until when it still makes sense. */
   lastMoment?: string | null
+  /** It goes, or went, to the buyer by itself: nobody pressed Send. */
+  alone?: boolean
 }
 export interface AutomationView {
   state: {
@@ -545,6 +579,16 @@ export interface AutomationView {
     aiHeld?: string | null
     /** Does Send reach a buyer today? */
     sendingOn?: boolean
+    /** Why Nexus paused itself; null = a person paused it, or it is not paused. */
+    pausedWhy?: string | null
+    /** The page was set to this before, but it never ran. It is Off until somebody chooses again. */
+    asleep?: AutomationMode | null
+    /** Messages by themselves today, and the most for one day. */
+    today?: { sent: number; most: number; refused: number }
+    /** Channels of the messages that are on, whose switch in Messages › Settings is Off: there everything stays a draft. */
+    shut?: string[]
+    /** Is this person an owner? Only an owner lets messages go by themselves. */
+    isOwner?: boolean
   }
   rules: RuleView[]
   runs: { next: RunView[]; sent: RunView[]; notSent: RunView[] }
@@ -555,6 +599,31 @@ export interface AutomationView {
   /** What a rule can be about: the product types and families, with their number of product lines. */
   choices?: { types: { id: string; name: string; lines: number }[]; families: { id: string; name: string; lines: number }[] }
 }
+
+/** The window before "Sends by itself": each message with the last drafts it wrote. An owner reads them and ticks. */
+export interface SendAskDraft { id: string; buyer: string; channel: string; marketplace: string | null; product: string | null; language: string; text: string; textEn: string | null; at: string; /** What a person did with it. */ end: string; tone: Tone }
+export interface SendAskKind {
+  id: string
+  name: string
+  /** Changes when the message or its words change: the yes is for what stands here. */
+  stamp: string
+  isOn: boolean
+  /** It goes by itself already. */
+  yes: boolean
+  /** Why it cannot be ticked; null = it can. */
+  held: string | null
+  /** How many it wrote in the last 7 days, how many of the last 30 days a person sent as they were, sent changed, or stopped. */
+  week: number
+  sent: number
+  changed: number
+  stopped: number
+  /** "Between 8:00 and 21:00 on the buyer's clock". */
+  hours: string
+  /** The channels it is for; `open` = answers go out there. */
+  channels: { name: string; open: boolean }[]
+  drafts: SendAskDraft[]
+}
+export interface SendAsk { kinds: SendAskKind[]; most: number; mostEver: number; waiting: number; refusals: number; held: string | null; readAt: string }
 
 /** One line of "Texts per product": the general text, or a product line. */
 export interface TextsRow { level: 'ALL' | 'LINE' | 'PRODUCT'; targetId: string; name: string; sub: string; type: string | null; familyId: string | null; image: string | null; states: Record<MessageLanguage, TextState>; sent: number | null; never: boolean }

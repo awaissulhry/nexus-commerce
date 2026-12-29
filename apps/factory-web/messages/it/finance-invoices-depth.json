@@ -222,6 +222,7 @@
     "f24": "Codice F24 {code}",
     "deferred": "spostata a una scadenza successiva: primo semestre di importo ridotto",
     "state": {
+      "LATER": "Non ancora iniziato",
       "OPEN": "In corso",
       "TO_PAY": "Da pagare",
       "LATE": "In ritardo",

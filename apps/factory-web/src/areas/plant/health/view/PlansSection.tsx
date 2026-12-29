@@ -9,6 +9,7 @@ import type { HealthPlan } from '../api'
 import { planHeld } from '../model'
 import type { HealthPageActions, HealthPageModel, PlanDialogState } from '../view-model'
 import { HealthLaw, SectionFailed, SectionHead, SectionLoading, say, useWhen, useWords } from './parts'
+import { dayAtPlant } from '../../../../lib/i18n/clock'
 
 /**
  * design sec:plans — "Plans per role: which roles need visits and how often, as the doctor sets (QHS-252)": role · needed ·
@@ -120,7 +121,7 @@ export function PlanDialog({ model, state, actions }: { model: HealthPageModel; 
             </Select>
           </Field>
           <Field label={t('planDialog.setOn')} hint={t('planDialog.setOnHint')} error={at('setOn')}>
-            <DateField value={draft.setOn} max={model.today} onChange={(value) => set({ setOn: value })} ariaLabel={t('planDialog.setOn')} />
+            <DateField value={draft.setOn} max={dayAtPlant(plan.siteId, model.today)} onChange={(value) => set({ setOn: value })} ariaLabel={t('planDialog.setOn')} />
           </Field>
         </div>
         <Checkbox checked={draft.endOfEmployment} disabled={!plan.needed} onChange={(event) => set({ endOfEmployment: event.target.checked })} label={t('planDialog.endOfEmployment')} />

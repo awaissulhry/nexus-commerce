@@ -6,12 +6,12 @@ import type { FastifyRequest } from 'fastify'
 import { FIELDS } from '@nexus/shared/permissions'
 import { hasPermission, resolvePermissions } from './rbac.js'
 
-export interface Viewer { can: (right: string) => boolean; seesMoney: boolean; userId: string | null }
+export interface Viewer { can: (right: string) => boolean; seesMoney: boolean; userId: string | null; /** For the few switches that only an owner may set. */ isOwner?: boolean }
 
 export async function viewerOf(request: FastifyRequest): Promise<Viewer> {
   const userId = request.authUser?.id ?? null
-  if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return { can: () => true, seesMoney: true, userId }
+  if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return { can: () => true, seesMoney: true, userId, isOwner: true }
   const rights = request.__rbacResolved ?? (request.authUser ? await resolvePermissions(request.authUser) : null)
   const can = (right: string) => !!rights && hasPermission(rights, right as never)
-  return { can, seesMoney: can(FIELDS.financialsView), userId }
+  return { can, seesMoney: can(FIELDS.financialsView), userId, isOwner: !!rights?.isOwner }
 }

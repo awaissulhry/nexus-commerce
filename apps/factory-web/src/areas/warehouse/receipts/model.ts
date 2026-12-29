@@ -10,6 +10,7 @@ import type { HeldActions, HeldModel } from './held/use-held-receipt'
 import { RECEIPT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import { instantOfInput } from '../../../lib/i18n/moment'
+import { quantityInField, readQuantity, readTwoWays } from '../../../lib/typed-quantity'
 
 /**
  * Receipts (SCR-063) and receiving against a purchase order with its lots and hides one by one (SCR-061/062) — the
@@ -179,12 +180,14 @@ export function receiveDraft(orderId: string, lines: readonly ExpectedLine[], on
   }
 }
 
-/** A decimal typed by a person: a comma or a point, no grouping; null when it is no number above 0. */
+/** A decimal typed by a person; null when it is no number above 0, or could be two (lib/typed-quantity). */
 export function typedDecimal(text: string): string | null {
-  const cleaned = text.trim().replace(',', '.')
-  if (!/^\d+(\.\d+)?$/.test(cleaned)) return null
-  return new Dec(cleaned).greaterThan(0) ? cleaned : null
+  const read = readQuantity(text)
+  return read !== null && new Dec(read).greaterThan(0) ? read : null
 }
+
+/** The first typed number that could be two: how to write each. */
+const doubtIn = (texts: readonly string[]) => texts.map(readTwoWays).find((two) => two !== null) ?? null
 
 /** One base unit per unit of the order line (the line's own ratio: base quantity ÷ quantity). */
 const lineRatio = (line: ExpectedLine) => {
@@ -242,6 +245,7 @@ export function receiveChecks(draft: ReceiveDraft): ReceiveCheck[] {
     if (tracking === 'HIDE') {
       const counts = hideCounts(entry)
       if (counts.rows === 0) checks.push({ id: `hides-${seq}`, state: 'blocked', words: phrase('rc.check.noHide', { seq }) })
+      else if (doubtIn(entry.lots.flatMap((lot) => lot.hides.map((hide) => hide.area)))) checks.push({ id: `hides-${seq}`, state: 'blocked', words: phrase('rc.check.twoWays', { seq, ...doubtIn(entry.lots.flatMap((lot) => lot.hides.map((hide) => hide.area)))! }) })
       else if (counts.measured < counts.rows) checks.push({ id: `hides-${seq}`, state: 'blocked', words: phrase('rc.check.hideArea', { seq, count: counts.rows - counts.measured }) })
       else checks.push({ id: `hides-${seq}`, state: 'ok', words: phrase('rc.check.hidesOk', { seq, count: counts.rows }) })
       if (entry.lots.some((lot) => lot.hides.length === 0)) checks.push({ id: `emptyLot-${seq}`, state: 'blocked', words: phrase('rc.check.emptyLot', { seq }) })
@@ -256,10 +260,12 @@ export function receiveChecks(draft: ReceiveDraft): ReceiveCheck[] {
       }
     } else if (tracking === 'LOT') {
       if (entry.lots.length === 0) checks.push({ id: `lots-${seq}`, state: 'blocked', words: phrase('rc.check.noLot', { seq }) })
+      else if (doubtIn(entry.lots.map((lot) => lot.quantity))) checks.push({ id: `lots-${seq}`, state: 'blocked', words: phrase('rc.check.twoWays', { seq, ...doubtIn(entry.lots.map((lot) => lot.quantity))! }) })
       else if (entry.lots.some((lot) => typedDecimal(lot.quantity) === null)) checks.push({ id: `lots-${seq}`, state: 'blocked', words: phrase('rc.check.lotQuantity', { seq }) })
       else checks.push({ id: `lots-${seq}`, state: 'ok', words: phrase('rc.check.lotsOk', { seq, count: entry.lots.length }) })
     } else if (typedDecimal(entry.quantity) === null) {
-      checks.push({ id: `quantity-${seq}`, state: 'blocked', words: phrase('rc.check.quantity', { seq }) })
+      const two = doubtIn([entry.quantity])
+      checks.push({ id: `quantity-${seq}`, state: 'blocked', words: two ? phrase('rc.check.twoWays', { seq, ...two }) : phrase('rc.check.quantity', { seq }) })
     }
     if (entry.lots.some((lot) => lot.hold && !lot.holdReason.trim())) checks.push({ id: `hold-${seq}`, state: 'blocked', words: phrase('rc.check.holdReason', { seq }) })
     const diff = lineDiff(entry)
@@ -337,6 +343,12 @@ export type HideColumn = (typeof HIDE_COLUMNS)[number]
  * A paste into a hide cell: one value per line of the clipboard (a column from a spreadsheet; a tab-separated row fills
  * the columns to the right). The hides from `row` down take the values; new rows are added as needed.
  */
+/** A measure out of a list of hides: no hide has a thousand of it, so its one mark is always the decimal one, and stands in the field so that it is read so. */
+const measureIn = (text: string): string => {
+  const plain = text.trim().replace(',', '.')
+  return /^\d{1,6}\.\d{1,4}$/.test(plain) ? quantityInField(plain, 'en') : text.trim()
+}
+
 export function pasteHides(hides: readonly HideDraft[], row: number, column: HideColumn, clipboard: string, make: () => HideDraft): HideDraft[] {
   const rows = clipboard.replace(/\r/g, '').split('\n').filter((line, index, all) => line.trim() !== '' || index < all.length - 1)
   if (rows.length <= 1 && !clipboard.includes('\t')) return [...hides]
@@ -349,7 +361,7 @@ export function pasteHides(hides: readonly HideDraft[], row: number, column: Hid
     const hide = { ...next[at]! }
     values.forEach((value, index) => {
       const field = HIDE_COLUMNS[start + index]
-      if (field) hide[field] = field === 'area' || field === 'thicknessMm' ? value.trim().replace(',', '.') : value.trim()
+      if (field) hide[field] = field === 'area' || field === 'thicknessMm' ? measureIn(value) : value.trim()
     })
     next[at] = hide
   })

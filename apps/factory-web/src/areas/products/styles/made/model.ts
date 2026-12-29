@@ -60,6 +60,19 @@ export interface RowColour {
 /** The usual answer: the product's colour where it has all of them, the one colour there is, else none. */
 export const usualColour = (colours: readonly MaterialColour[], byColour: ByColour | null): string | null => (byColour ? PRODUCT_COLOUR : colours.length === 1 ? colours[0]!.id : null)
 
+/**
+ * What a row that had no colour can take. A row for one colour of the product only names its own: the material's colour of that name is the usual
+ * answer, and "the product's colour" is no answer there.
+ */
+export function rowColourOf(line: Pick<BomLine, 'colourway'>, product: readonly ProductColour[], colours: readonly MaterialColour[]): RowColour {
+  if (!line.colourway) {
+    const byColour = byColourOf(product, colours)
+    return { colours, byColour, pick: usualColour(colours, byColour) }
+  }
+  const name = line.colourway.name.trim().toLowerCase()
+  return { colours, byColour: null, pick: colours.find((one) => one.name.trim().toLowerCase() === name)?.id ?? usualColour(colours, null) }
+}
+
 export interface MaterialColour {
   readonly id: string
   readonly name: string
@@ -135,22 +148,25 @@ export function placed(tiles: readonly Tile[], key: string, to: number): readonl
 
 const QUALITY = 5
 const PACKING = 6
-/** Where a department stands in a usual route: Pattern to Stitching, then the factory's own, Quality, Packing. */
+/** Where a department stands: the factory has one order of them, and the list comes in it. One that got no place there yet (behind Packing) stands before Quality. */
 const rankOf = (departments: readonly Department[], id: string): number => {
-  const no = departments.find((one) => one.id === id)?.no ?? QUALITY - 0.5
-  return no > PACKING ? QUALITY - 0.5 : no
+  const at = departments.findIndex((one) => one.id === id)
+  const placeOf = (no: number) => departments.findIndex((one) => one.no === no)
+  const packing = placeOf(PACKING)
+  return at < 0 || (packing >= 0 && at > packing) ? (placeOf(QUALITY) >= 0 ? placeOf(QUALITY) : packing) - 0.5 : at
 }
 /** A new department stands after the last one that comes before it in a usual route; nothing stands behind Packing at the end. */
 export function added(tiles: readonly Tile[], departmentId: string, key: string, departments: readonly Department[]): Tile[] {
   const rank = rankOf(departments, departmentId)
   const before = tiles.findLastIndex((tile) => rankOf(departments, tile.departmentId) <= rank) + 1
-  const packed = rank !== PACKING && tiles.length > 0 && rankOf(departments, tiles.at(-1)!.departmentId) === PACKING
+  const isPacking = (id: string | undefined) => departments.find((one) => one.id === id)?.no === PACKING
+  const packed = !isPacking(departmentId) && isPacking(tiles.at(-1)?.departmentId)
   const at = packed ? Math.min(before, tiles.length - 1) : before
   return [...tiles.slice(0, at), { key, stepId: null, departmentId }, ...tiles.slice(at)]
 }
-/** The usual route: the open departments from Pattern to Packing, in their order. */
+/** The usual route: the open ones of the six from Pattern to Packing, in the factory's order. */
 export const usualRoute = (departments: readonly Department[]): readonly { readonly departmentId: string }[] =>
-  departments.flatMap((one) => (one.id && !one.closed && one.no <= PACKING ? [{ no: one.no, departmentId: one.id }] : [])).sort((a, b) => a.no - b.no).map(({ departmentId }) => ({ departmentId }))
+  departments.flatMap((one) => (one.id && !one.closed && one.no <= PACKING ? [{ departmentId: one.id }] : []))
 
 /** A ready route put on the product: a department that was there keeps its step (and its minutes), each once; a new one brings the ready route's minutes. */
 export function taken(base: readonly Tile[], steps: readonly { readonly departmentId: string; readonly minutes?: string | null | undefined }[], keyOf: (index: number) => string): Tile[] {
@@ -206,9 +222,11 @@ const lineName = (line: BomLine, lines: readonly BomLine[]): string => (line.pla
 
 /** The rows whose amount is no number: the press waits for them. */
 export function wrongRows(draft: Draft): readonly string[] {
-  const amounts = Object.entries(draft.amounts).filter(([, typed]) => amountOf(typed) === null)
-  const sizes = Object.entries(draft.sizes).filter(([, cells]) => Object.values(cells).some((typed) => sizeAmountOf(typed) === undefined))
-  const minutes = Object.entries(draft.minutes).filter(([, typed]) => typed.trim() !== '' && amountOf(typed) === null)
+  // What was taken out is not on the page any more: nothing of it is wrong.
+  const stays = ([id]: readonly [string, unknown]) => !draft.out.includes(id)
+  const amounts = Object.entries(draft.amounts).filter(stays).filter(([, typed]) => amountOf(typed) === null)
+  const sizes = Object.entries(draft.sizes).filter(stays).filter(([, cells]) => Object.values(cells).some((typed) => sizeAmountOf(typed) === undefined))
+  const minutes = Object.entries(draft.minutes).filter(([key, typed]) => (!draft.route || draft.route.some((tile) => tile.key === key)) && typed.trim() !== '' && amountOf(typed) === null)
   return [...new Set([...amounts, ...sizes, ...minutes].map(([id]) => id))]
 }
 

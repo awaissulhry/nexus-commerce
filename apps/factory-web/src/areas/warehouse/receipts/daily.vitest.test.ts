@@ -52,7 +52,7 @@ import {
   withCheck,
   withRequestCheck, checkProblemKeys } from './daily-model'
 import { LOTS } from './demo/fixtures'
-import { addressOf, addressText, receiptQuery, receiptViewOf, RECEIPT_BAR, RECEIPT_TABS, RECEIPT_TILES, receiptTabOf } from './model'
+import { addressOf, addressText, pasteHides, receiptQuery, receiptViewOf, RECEIPT_BAR, RECEIPT_TABS, RECEIPT_TILES, receiptTabOf, typedDecimal, type HideDraft } from './model'
 import { designScreen as receiptsScreen } from './list/fixtures'
 import { designScreen as lotsScreen } from './record/fixtures'
 
@@ -172,6 +172,19 @@ describe('New discrepancy', () => {
     expect(discrepancyBody({ ...blankDiscrepancy(), kind: 'OTHER' })).toEqual({ kind: 'OTHER', reasonCode: null, receiptLineId: null, quantity: null, uom: null, note: null })
     expect(typedQuantity('12.34567')).toBeNull()
     expect(typedQuantity('0')).toBeNull()
+  })
+
+  it('a number that could be two is asked for; an open one of 100 comes back as 100', () => {
+    const can = { manage: true, upload: true } as never
+    const held = discrepancyHeld({ ...blankDiscrepancy(), kind: 'OTHER', quantity: '1,250', uom: 'M' }, { status: 'POSTED' } as never, can, [], false)
+    expect(JSON.stringify(held)).toContain('held.twoWays')
+    const again = (quantity: string) => typedQuantity(draftOf({ quantity } as never).quantity)
+    expect([again('100.0000'), again('100'), again('12.1250')].map(Number)).toEqual([100, 100, 12.125])
+  })
+  it('in a list of hides that is pasted the one mark is the decimal one: no hide has a thousand of it', () => {
+    const make = (): HideDraft => ({ key: 'h', supplierCode: '', area: '', areaUom: 'M2', grade: '', thicknessMm: '', shade: '', defects: '' })
+    const [first, second] = pasteHides([make()], 0, 'area', '4,125\n0.98\n', make)
+    expect([first!.area, second!.area].map((area) => Number(typedDecimal(area)))).toEqual([4.125, 0.98])
   })
 
   it('an open one becomes a draft to change; a reported or closed one does not change', () => {

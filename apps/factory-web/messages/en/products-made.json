@@ -67,7 +67,7 @@
     "empty": "No route yet: it takes the normal one.",
     "emptyEdit": "No route yet: it takes the normal one. Add the departments, or take a ready route.",
     "outside": "Some work of this product is done outside. Change its route here:",
-    "usual": "All departments, in order",
+    "usual": "The usual departments, in order",
     "minutesOf": "Minutes of {name} for one piece",
     "minUnit": "min",
     "min": "{minutes} min"

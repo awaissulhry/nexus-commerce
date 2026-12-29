@@ -6,6 +6,7 @@ import { PURCHASING_SOURCES_MANAGE } from './permissions'
 import {
   approvedSupplierIds,
   buyFromSource,
+  countedOver,
   duplicateOf,
   factorOf,
   isApproved,
@@ -169,6 +170,20 @@ describe('its terms', () => {
     expect(priceIn({ unitPrice: '220.5', currency: 'EUR', purchaseUom: 'HIDE' }, 'FT2', LEATHER, 'EUR')).toBe('4.200000')
     expect(priceIn({ unitPrice: '4.20', currency: 'USD', purchaseUom: 'FT2' }, 'FT2', LEATHER, 'EUR')).toBeNull()
     expect(priceIn({ unitPrice: null, currency: 'EUR', purchaseUom: 'FT2' }, 'FT2', LEATHER, 'EUR')).toBeNull()
+  })
+})
+
+describe('another unit for a source that stands', () => {
+  const by = (over: Partial<SourceFacts>) => source('s', { purchaseUom: 'HIDE', unitPrice: '210.000000', minOrderQty: '2.0000', orderMultiple: null, ...over })
+  it('counts its price, its minimum and its steps over: the same leather for the same money', () => {
+    expect(countedOver(by({}), 'FT2', LEATHER)).toEqual({ unitPrice: '4.000000', minOrderQty: '105.0000', orderMultiple: null })
+    expect(countedOver(by({ purchaseUom: 'FT2', unitPrice: '4', minOrderQty: '100', orderMultiple: '5' }), 'HIDE', LEATHER)).toEqual({ unitPrice: '210.000000', minOrderQty: '2.0000', orderMultiple: '1.0000' })
+    expect(countedOver(by({ unitPrice: null, minOrderQty: null }), 'FT2', LEATHER)).toEqual({ unitPrice: null, minOrderQty: null, orderMultiple: null })
+  })
+  it('two hides kept as square metres are two hides again; a unit the material does not convert counts nothing', () => {
+    const metres = countedOver(by({}), 'M2', LEATHER)!
+    expect(countedOver(by({ purchaseUom: 'M2', ...metres }), 'HIDE', LEATHER)!.minOrderQty).toBe('2.0000')
+    expect(countedOver(by({}), 'KG', LEATHER)).toBeNull()
   })
 })
 

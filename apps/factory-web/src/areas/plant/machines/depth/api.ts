@@ -4,6 +4,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { presignedSchema } from '../../../../record-panels/api'
 import { putToStore, readFromStore, sha256Hex } from '../../../../record-panels/store'
 import { machineSchema } from '../../_shared/api'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * Every call of machines in depth (B-W2b-136 on the routes of apps/factory-api modules/plant/machines: contract-depth.ts):
@@ -70,7 +71,7 @@ const eventSchema = z.object({ id: z.string(), at: z.string(), from: status.null
 export type StatusEvent = z.infer<typeof eventSchema>
 const historyAnswer = z.object({
   /** The clock of the machine's plant: its days are cut on it. */
-  timeZone: z.string(),
+  timeZone: z.string().default(() => pageTimeZone()),
   from: z.string(),
   to: z.string(),
   now: z.string(),

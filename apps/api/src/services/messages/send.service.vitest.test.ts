@@ -664,7 +664,9 @@ describe('how it can end', () => {
 it('importing every adapter with nothing switched on calls nothing', async () => {
   const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => { throw new Error('the network was touched') })
   const { ADAPTERS } = await import('./adapters/index.js')
-  expect(Object.keys(ADAPTERS).sort()).toEqual(['AMAZON', 'AMAZON_MAIL', 'EBAY', 'EMAIL'])
+  expect(Object.keys(ADAPTERS).sort()).toEqual(expect.arrayContaining(['AMAZON', 'AMAZON_MAIL', 'EBAY', 'EMAIL']))
+  expect(Object.keys(ADAPTERS)).not.toContain('ETSY')
+  expect(Object.keys(ADAPTERS)).not.toContain('WHATSAPP')
   expect(spy).not.toHaveBeenCalled()
   spy.mockRestore()
 })

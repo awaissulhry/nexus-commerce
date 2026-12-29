@@ -15,6 +15,7 @@ import { KindTile } from '../../view/KindTile'
 import { useStockWords } from '../../words'
 import { cannotGo } from '../photos'
 import { PhotoPick } from './PhotoPick'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 import '../../../../purchasing/buying/buying-now.css'
 import '../../stock-now.css'
@@ -222,6 +223,7 @@ const WAYS: readonly LeatherWay[] = ['EACH', 'LIST', 'SUM', 'NONE']
 function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts; readonly line: DueLine; readonly own: CameLineDraft; readonly actions: CameWindowActions }) {
   const { selectableCard } = useDsWords()
   const t = useStockWords()
+  const doubt = useDoubt()
   const uom = t(`uom.${line.uom}`)
   const set = (key: string, next: Partial<HideDraft>) => actions.onLine(own.id, { hides: own.hides.map((hide) => (hide.key === key ? { ...hide, ...next } : hide)) })
   return (
@@ -236,7 +238,7 @@ function Leather({ facts, line, own, actions }: { readonly facts: DeliveryFacts;
       </div>
       {own.way === 'SUM' ? (
         <div className="fw-bn-two">
-          <Field label={t('leather.sumArea', { uom })}>
+          <Field label={t('leather.sumArea', { uom })} error={doubt(own.sum.area)}>
             <Input inputMode="decimal" value={own.sum.area} onChange={(event) => actions.onLine(own.id, { sum: { ...own.sum, area: event.target.value } })} />
           </Field>
           <Field label={t('leather.sumHides')} hint={t('leather.sumHint')}>

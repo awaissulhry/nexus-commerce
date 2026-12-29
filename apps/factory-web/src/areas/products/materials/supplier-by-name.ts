@@ -1,6 +1,6 @@
 import { suggestPartyCode } from '@nexus/factory-domain/parties/new-customer'
 import type { ApiClient } from '../../../lib/api/client'
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError } from '../../../lib/api/errors'
 import { createParty } from '../../parties/_shared/api'
 import type { SupplierRow } from './api'
 
@@ -17,7 +17,7 @@ export async function supplierByName(api: ApiClient, name: string, at: { readonl
       const made = await createParty(api, { code: turn > 1 ? `${code.slice(0, 21)}-${turn}` : code, kind: 'ORGANISATION', legalName: words, roles: ['SUPPLIER'], country: at.country, currency: 'EUR', language: at.language, status: 'PROSPECT' })
       return { id: made.id, code: made.code, legalName: made.legalName, tradeName: made.tradeName, status: made.status }
     } catch (error) {
-      const taken = isApiError(error) && error.kind === 'conflict' && error.issues.some((issue) => /(^|[/.])code$/.test(issuePath(issue)))
+      const taken = isApiError(error) && error.kind === 'conflict' && /code .* is taken/i.test(error.english)
       if (!taken || turn >= TURNS) throw error
     }
   }

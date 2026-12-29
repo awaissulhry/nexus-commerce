@@ -19,9 +19,10 @@ import {
   bulkReach,
   cellKey,
   cellText,
+  inUnit,
   leadTimeSay,
   PREFERENCE_TONE,
-  pricePerBase,
+  priceOtherWay,
   priceUnit,
   rowHeld,
   SOURCE_VIEWS,
@@ -40,6 +41,7 @@ import {
 import { ActLine } from '../../../../../lib/undo/ActLine'
 import { KeyText } from '../../../../../lib/keys/keys'
 import { notTaken } from '../../../../../lib/typed-cell/not-taken'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import '../sources.css'
 
 export type { ApprovedSourcesActions, ApprovedSourcesModel } from '../model'
@@ -491,13 +493,17 @@ function BulkBanner({ outcome, onDismiss }: { outcome: NonNullable<ApprovedSourc
 /** Add a source: the material (and colour, or every colour), the company it holds for, the supplier's terms. */
 function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; draft: AddDraft; actions?: ApprovedSourcesActions }) {
   const t = useWords()
+  const doubt = useDoubt()
   const held = addHeld(draft, model.can, { companyId: model.supplier.companyId, companyIdOfAddress: model.company?.id ?? null })
   const change = (next: Partial<AddDraft>) => actions?.add?.onChange?.({ ...draft, ...next, problem: null })
   const material = draft.material
   const units = material ? unitsFor(material) : []
   const locale = useLocale()
   const priced = priceUnit(draft)
-  const perBase = pricePerBase(draft)
+  const other = priceOtherWay(draft)
+  /** The other way of the price: what one of the stock's unit costs, or a whole hide and how big one is. */
+  const otherWay = other && (other.size ? t('add.perHide', { price: unitPrice(other.price, draft.currency, locale), size: quantity(other.size, locale), unit: t(`one.${priced}`) }) : t('add.perBase', { price: unitPrice(other.price, draft.currency, locale), unit: t(`one.${other.uom}`) }))
+  const inUnits = (field: string) => (priced ? t('add.inUnit', { field: t(field), unit: t(`uom.${priced}`) }) : t(field))
   const colours = material ? material.colours.filter((colour) => colour.status === 'ACTIVE') : []
   return (
     <Modal
@@ -585,7 +591,7 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
             </Select>
           </Field>
           <Field label={t('add.unit')} hint={material ? t('add.unitHint', { unit: t(`uom.${material.purchaseUom}`) }) : undefined}>
-            <Select size="sm" value={draft.purchaseUom} disabled={!material} onChange={(event) => change({ purchaseUom: event.target.value })}>
+            <Select size="sm" value={draft.purchaseUom} disabled={!material} onChange={(event) => change(inUnit(draft, event.target.value))}>
               <option value="">{material ? t('add.unitDefault', { unit: t(`uom.${material.purchaseUom}`) }) : '—'}</option>
               {units.map((uom) => (
                 <option key={uom} value={uom}>
@@ -604,17 +610,17 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
             </Select>
           </Field>
           {model.can.cost && (
-            <Field label={priced ? t('add.priceOf', { unit: t(`one.${priced}`) }) : t('add.price')} hint={perBase ? t('add.perBase', { price: unitPrice(perBase.price, draft.currency, locale), unit: t(`one.${perBase.uom}`) }) : t('add.priceHint')}>
+            <Field label={priced ? t('add.priceOf', { unit: t(`one.${priced}`) }) : t('add.price')} hint={otherWay ?? t('add.priceHint')} error={doubt(draft.unitPrice)}>
               <Input size="sm" inputMode="decimal" value={draft.unitPrice} onChange={(event) => change({ unitPrice: event.target.value })} />
             </Field>
           )}
           <Field label={t('add.currency')}>
             <Input size="sm" value={draft.currency} maxLength={3} onChange={(event) => change({ currency: event.target.value.toUpperCase() })} />
           </Field>
-          <Field label={t('field.minOrderQty')}>
+          <Field label={inUnits('field.minOrderQty')} error={doubt(draft.minOrderQty)}>
             <Input size="sm" inputMode="decimal" value={draft.minOrderQty} onChange={(event) => change({ minOrderQty: event.target.value })} />
           </Field>
-          <Field label={t('field.orderMultiple')}>
+          <Field label={inUnits('field.orderMultiple')} error={doubt(draft.orderMultiple)}>
             <Input size="sm" inputMode="decimal" value={draft.orderMultiple} onChange={(event) => change({ orderMultiple: event.target.value })} />
           </Field>
           <Field label={t('field.leadTimeDays')} hint={t('add.leadHint')}>

@@ -25,6 +25,9 @@ function wallAt(at: number, timeZone: string): number {
   return Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute)
 }
 
+/** The day and the hour that the clock of a zone shows at an instant. */
+export function clockAt(at: Date, timeZone: string): { day: string; time: string } { const words = new Date(wallAt(at.getTime(), timeZone)).toISOString(); return { day: words.slice(0, 10), time: words.slice(11, 16) } }
+
 /** Every instant at which the clock of a zone shows this day and hour: none (the clock jumps over it), one, or two (it comes twice). */
 export function instantsOf(day: string, time: string, timeZone: string): Date[] {
   const wall = Date.parse(`${day}T${time}:00Z`)

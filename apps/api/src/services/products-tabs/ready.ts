@@ -65,7 +65,7 @@ async function subject(id: string, spotKey: string): Promise<{ unit: Unit; spot:
 }
 
 /** The categories that products like this one have on this place, the most used first. */
-async function categoriesLike(unit: Unit, spot: Spot): Promise<CategoryOption[]> {
+export async function categoriesLike(unit: Unit, spot: Spot): Promise<CategoryOption[]> {
   const { units } = await catalogue(), like = units.filter((u) => u.id !== unit.id && u.type && u.type === unit.type)
   if (!like.length) return []
   const context = await productCategoryContext(like.map((u) => u.id), spot.channel, spot.market, spot.accountId), uses = new Map<string, number>()

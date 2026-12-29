@@ -67,7 +67,7 @@
     "empty": "Ancora nessun percorso: prende quello normale.",
     "emptyEdit": "Ancora nessun percorso: prende quello normale. Aggiungi i reparti, o prendi un percorso pronto.",
     "outside": "Una parte del lavoro di questo prodotto si fa fuori. Cambia il suo percorso qui:",
-    "usual": "Tutti i reparti, in ordine",
+    "usual": "I reparti di sempre, in ordine",
     "minutesOf": "Minuti di {name} per un pezzo",
     "minUnit": "min",
     "min": "{minutes} min"

@@ -360,8 +360,8 @@ export const freezeBody = (scope: { readonly companyId: string; readonly partyId
 /** A refused freeze write, as a key of `portal-access` (the API's English: a twin, a loosening, else the kind). */
 export function freezeProblemOf(error: unknown): string {
   if (isApiError(error)) {
-    if (/has an active rule for the .* already/.test(error.message)) return 'limits.freeze.problem.twin'
-    if (/cannot be opened again|cannot open them again/.test(error.message)) return 'limits.freeze.problem.loosens'
+    if (/has an active rule for the .* already/.test(error.english)) return 'limits.freeze.problem.twin'
+    if (/cannot be opened again|cannot open them again/.test(error.english)) return 'limits.freeze.problem.loosens'
     if (error.issues.some((issue) => /note/.test(issuePath(issue)))) return 'limits.freeze.problem.note'
   }
   return partnerProblem(error)

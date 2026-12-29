@@ -120,7 +120,7 @@ describe('print sheets', () => {
     expect([(await call('POST', '/sheets', { ...ASK, ids: [] })).status, (await call('POST', '/sheets', { ...ASK, percent: 120 })).status, (await call('POST', '/sheets', { ...ASK, until: '2027-13-01' })).status]).toEqual([400, 400, 400])
   })
   it('🔴 no mail leaves while sending is off; Inside never goes to somebody outside the team', async () => {
-    expect(await call('POST', '/sheets/mail', { ...ASK, to: 'shop@example.com' })).toMatchObject({ status: 409, body: { error: expect.stringContaining('switched off') } })
+    expect(await call('POST', '/sheets/mail', { ...ASK, to: 'shop@example.com' })).toMatchObject({ status: 409, body: { error: 'No mail can leave yet. An owner sets it up in Settings › Mail. Download the PDF and send it yourself.' } })
     vi.stubEnv('NEXUS_ENABLE_SHEET_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000')
     expect((await call('POST', '/sheets/mail', { ...ASK, who: 'INSIDE', to: 'shop@example.com' })).status).toBe(403)
     expect(fixture.mails).toEqual([])

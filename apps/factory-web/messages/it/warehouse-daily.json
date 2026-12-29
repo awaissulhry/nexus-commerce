@@ -194,7 +194,8 @@
       "noKey": "Apri Storia da una cifra di giacenza (un materiale in un posto) per scaricarla qui.",
       "pastDate": "Le giacenze a una data passata non si modificano.",
       "consumed": "Una pelle esaurita o rottamata non ha più nulla da rottamare.",
-      "severity": "Indica la gravità del problema: la NC la richiede."
+      "severity": "Indica la gravità del problema: la NC la richiede.",
+      "twoWays": "Potrebbero essere due numeri. Scrivi {small} oppure {large}."
     },
     "problem": {
       "onHold": "Questa merce è andata in blocco nel frattempo: ora decide la qualità. Non è stato scaricato nulla.",

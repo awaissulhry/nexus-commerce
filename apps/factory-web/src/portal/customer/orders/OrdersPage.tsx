@@ -29,6 +29,7 @@ import { PortalListView } from './view/PortalListView'
 // pg-w2 (D4): the customer's own orders' pictures (the walled partner read; one batch per page).
 import { pictureReader } from '../../../lib/record-picture/api'
 import type { ReadPictures } from '../../../lib/record-picture/cache' // owb-po-f4b
+import { Closed } from './Closed'
 import { NotInAccess, ReadFailed } from './view/parts'
 import { useOrderWords } from './words'
 // ---- owb-po7.2 + po7.3: the drafts bar, Send… (Review and send), Take it back, Delete the drafts, Withdrawn, the picture window.
@@ -124,12 +125,6 @@ function OrdersRoute() {
   const { t } = useOrderWords()
   if (!allowed) return <Closed title={t('list.title')} />
   return <ListContainer />
-}
-
-export function Closed({ title }: { title: string }) {
-  const frame = usePortalFrame()
-  usePortalBand({ title })
-  return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
 }
 
 /** owb-po-lm2 (prototype `P_FILTERS`): the tabs' count tints — In work orange, Shipped blue, Delivered emerald. */

@@ -44,6 +44,7 @@ import {
   moveHeld,
   newBookDraft,
   newJudgementDraft,
+  personChosen,
   pageMode,
   planBody,
   planDraftOf,
@@ -548,7 +549,7 @@ export function HealthPage() {
   }
 
   const pick = (person: PickedPerson | null) =>
-    setJudge((current) => (current ? { ...current, picked: person, draft: { ...current.draft, employeeId: person?.id ?? null, visitId: null }, problem: null } : current))
+    setJudge((current) => (current ? { ...current, picked: person, draft: personChosen(current.draft, { employeeId: person?.id ?? null, visitId: null, siteId: person?.site.id ?? null }, today), problem: null } : current))
 
   return (
     <HealthView

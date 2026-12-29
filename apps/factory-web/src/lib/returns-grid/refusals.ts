@@ -182,7 +182,8 @@ function aboveSold(message: string): Words | null {
 
 /** The sentences of a refusal (its own, then its issues') in both languages: the pair one comes from, or the first with an Italian start. */
 function saidBy(error: ApiError): Words {
-  const messages = [error.message, ...error.issues.flatMap((issue) => (issue.message ? [issue.message] : []))]
+  if (error.message !== error.english) return { en: error.english, it: error.message }
+  const messages = [error.english, ...error.issues.flatMap((issue) => (issue.message ? [issue.message] : []))]
   for (const message of messages) {
     const pair = DOMAIN_WORDS.find((words) => words.en === message) ?? SAID.find(([pattern]) => pattern.test(message))?.[1]
     if (pair) return pair

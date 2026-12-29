@@ -254,7 +254,8 @@
     "pickDocument": "Scegli almeno un documento da richiedere.",
     "nothingWanted": "I lotti non attendono documenti e il DDT è registrato.",
     "noRequest": "Il tuo ruolo non può chiedere documenti ai fornitori.",
-    "requestClosed": "Un ricevimento stornato o annullato non attende documenti."
+    "requestClosed": "Un ricevimento stornato o annullato non attende documenti.",
+    "twoWays": "Potrebbero essere due numeri. Scrivi {small} oppure {large}."
   },
   "report": {
     "title": "Invia segnalazione · {number}",

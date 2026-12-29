@@ -33,6 +33,15 @@ const QUARTERS: Quarters = {
   ],
 }
 
+/** 2 January 2027: the fourth quarter of 2026 is still to pay. */
+const JANUARY: Quarters = {
+  ...QUARTERS,
+  year: 2027,
+  today: '2027-01-02',
+  quarters: QUARTERS.quarters.map((entry) => quarter(entry.quarterStart.replace('2026', '2027'), entry.quarterEnd.replace('2026', '2027'), { state: 'OPEN', dueOn: '2027-05-31', f24Code: entry.f24Code })),
+  stillToPay: [quarter('2026-10-01', '2026-12-31', { invoiceCount: 21, total: 4200, liveCount: 21, liveTotal: 4200, dueOn: '2027-02-28', f24Code: '2524', state: 'TO_PAY' })],
+}
+
 type StampCase = { role: Role; kind: 'quarters'; quarters: StampDutyModel } | { role: Role; kind: 'check'; check: StampDutyCheckModel }
 
 const quarters = (role: Role, over: Partial<StampDutyModel> = {}): StampCase => {
@@ -55,6 +64,7 @@ export const designScreen = defineDesignScreen<StampCase>({
   view: StampDesign,
   cases: [
     { id: 'quarters', label: 'Finance · Q4 running; Q3 to pay and counted before an invoice arrived (Recount); Q1, Q2 paid', model: quarters('finance') },
+    { id: 'new-year', label: 'Finance · 2 January: last year\'s Q4 is still to pay and stands first', model: quarters('finance', { today: '2027-01-02', year: 2027, years: [2026, 2027], quarters: { value: JANUARY, problem: null }, paidOn: '2027-01-02' }) },
     { id: 'pay', label: 'Finance · Record the payment of Q3 (the F24 code, a day after the quarter ended)', model: quarters('finance', { paying: QUARTERS.quarters[2]!, paidOn: '2026-11-12' }) },
     { id: 'pay-held', label: 'Finance · A payment day inside the quarter: held with why', model: quarters('finance', { paying: QUARTERS.quarters[2]!, paidOn: '2026-09-15' }) },
     { id: 'recounted', label: 'Finance · Q3 counted again (notice)', model: quarters('finance', { notice: { key: 'stamp.recounted', params: { n: 3, year: '2026', count: 15 } }, quarters: { value: { ...QUARTERS, quarters: QUARTERS.quarters.map((entry, index) => (index === 2 ? { ...entry, invoiceCount: 15, total: 3000, stale: false } : entry)) }, problem: null } }) },

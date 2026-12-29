@@ -54,7 +54,9 @@ describe.skipIf(!serverUrl)(`Messages at the same moment (needs ${CONCURRENT_PG_
     database = await concurrentDatabase({ maxConnections: 16 })
     await q(`INSERT INTO "ChannelConnection" (id, "workspaceId", "channelType", "isActive", "authStatus", "grantedScopes", "updatedAt") VALUES ($1,$2,'EBAY',true,'connected',ARRAY['https://api.ebay.com/oauth/api_scope/commerce.message'],now())`, [connection, WS])
   }, 180_000)
-  beforeEach(() => {
+  beforeEach(async () => {
+    // Answers of the test before still wait their 10 seconds: on a slow machine the ticks of a later test would carry them.
+    await q(`UPDATE "BuyerMessage" SET status = 'DRAFT', "sendAfter" = NULL WHERE status = 'QUEUED'`)
     wire.calls.length = 0
     for (const [name, value] of [['NEXUS_ENABLE_MESSAGES', '1'], ['NEXUS_MESSAGES_LIVE_ROUTES', 'EBAY'], ['NEXUS_ENABLE_EBAY_MESSAGING', 'true']]) vi.stubEnv(name, value)
   })

@@ -160,3 +160,11 @@
   .tap::after, .open::after, .fold > *::after { position: absolute; inset: -14px -4px; content: ''; }
   .fold > *::after { inset: -13px; }
 }
+/* "What is left to set up": the sentence at the left, the two buttons at the right; under each other on a phone. */
+.setup.setup { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-4) var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-14, 14px); }
+.setup > svg { color: var(--nds-primary); }
+.setup h2 { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); overflow-wrap: anywhere; }
+.setup p { margin: 0; color: var(--nds-text-2); overflow-wrap: anywhere; }
+.setup small { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+.setupDo { display: flex; align-items: center; gap: var(--nds-space-8); }
+@media (max-width: 760px) { .setup.setup { grid-template-columns: minmax(0, 1fr); } .setup > svg { display: none; } .setupDo { justify-content: flex-end; } }

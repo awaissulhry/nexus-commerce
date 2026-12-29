@@ -194,7 +194,8 @@
       "noKey": "Open History from a stock figure (a material at a place) to write it off here.",
       "pastDate": "Stock as of a past date cannot be changed.",
       "consumed": "A hide that is used up or scrapped has nothing left to scrap.",
-      "severity": "Say how serious the problem is: the NCR needs it."
+      "severity": "Say how serious the problem is: the NCR needs it.",
+      "twoWays": "This could be two numbers. Write {small} or {large}."
     },
     "problem": {
       "onHold": "This stock went on hold meanwhile: quality decides it now. Nothing was written off.",

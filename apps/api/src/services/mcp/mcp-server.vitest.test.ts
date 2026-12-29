@@ -174,7 +174,7 @@ const HARD_RULES = [
   'A change tool changes nothing from here', 'approveAt; it expires at expiresAt', 'status runs_by_rule',
   'You cannot approve changes, and you cannot change what may run by rule', 'confirm-change (approvalId, planHash, code)',
   'never guess, store or reuse a code', 'Never say a change ran until approval-status says so',
-  'undo-change asks to put a change back', 'Never change an Amazon FBA quantity', 'old Amazon or eBay flat-file pages',
+  'undo-change asks to put a change back', 'Never change an Amazon FBA quantity', 'old Amazon and eBay file pages and the list wizard are closed',
   'pass the reason on in plain words and carry on',
   // Platform health watchdog (2026-10-07) — the daily checks are read first in an unattended run.
   'In a daily or unattended run read platform-health-checks first',

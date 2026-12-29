@@ -6,6 +6,10 @@
   "clock": {
     "note": "Times here are {city} time ({offset})."
   },
+  "laterPart": {
+    "title": "This part did not come.",
+    "body": "The connection may be weak. What you typed is still here."
+  },
   "problem": {
     "errorTitle": "This page could not be shown",
     "errorBody": "Something went wrong while it was drawn. Nothing you saved is lost. Try again, or go back to the start.",
@@ -860,5 +864,8 @@
     "allReadSaid_one": "{count} message is read.",
     "allReadSaid_other": "{count} messages are read.",
     "unreadAgain": "They are new again."
+  },
+  "typed": {
+    "twoWays": "This could be two numbers. Write {small} or {large}."
   }
 }

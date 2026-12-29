@@ -6,7 +6,7 @@ import { dayAt } from '../../../_shared/buying/model'
 import { behindOf } from '../../../_shared/buying/cover'
 import type { BuyWay } from '../../../purchasing/buying/order/use-buy-material'
 import type { Phrase } from '../deliveries/model'
-import { numberOf, typed } from '../deliveries/model'
+import { numberOf, typed, unread } from '../deliveries/model'
 import { asDecimal, compareDecimals, subtractDecimals, sumDecimals } from '../deliveries/numbers'
 import type { Act, CountBody, CountRow, CountScope, CountWindow, Cover, GiveBody, ItemRef, LyingPart, MoveBody, NowRow, OrderNeed, StockItem, StockPlace } from './api'
 import type { Say } from './say'
@@ -184,7 +184,7 @@ export function giveHeld(item: StockItem, draft: GiveDraft): Phrase | null {
   const need = item.needs.find((entry) => needKey(entry) === draft.needKey)
   if (!need) return { key: 'give.held.order' }
   const amount = giveAmount(item, draft)
-  if (amount === null || zero(amount)) return { key: item.item.tracking === 'HIDE' ? 'give.held.hides' : 'give.held.amount' }
+  if (amount === null || zero(amount)) return item.item.tracking === 'HIDE' ? { key: 'give.held.hides' } : unread(draft.amount, { key: 'give.held.amount' })
   if (compareDecimals(amount, looseOf(item)) > 0) return { key: zero(item.numbers.inRolls) ? 'give.held.there' : 'give.held.rolls' }
   if (isOver(item, draft) && !item.may.over) return { key: 'give.held.over', params: { order: need.number } }
   if (isOver(item, draft) && draft.overReason.trim().length < 3) return { key: 'give.held.why' }
@@ -258,7 +258,7 @@ export function moveHeld(source: Source | undefined, draft: MoveDraft, waits: Wa
   if (source.hides.length > 0) return draft.hideIds.length === 0 ? { key: 'move.held.hides' } : null
   if (waits.asks) return whichHeld(waits, draft.which)
   const amount = numberOf(draft.amount)
-  if (amount === null || zero(amount)) return { key: 'move.held.amount' }
+  if (amount === null || zero(amount)) return unread(draft.amount, { key: 'move.held.amount' })
   return compareDecimals(amount, movable(source, draft.lotId)) > 0 ? { key: 'move.held.there' } : null
 }
 export function moveBody(item: StockItem, source: Source, draft: MoveDraft, waits: Waits = NOBODY_ASKS): MoveBody {
@@ -308,9 +308,9 @@ export function countHeld(facts: CountWindow, draft: CountDraft, comma: boolean)
   if (facts.countedBy.length > 0) return { key: 'count.held.counts', params: { count: facts.countedBy.length, number: facts.countedBy.join(', ') } }
   if (facts.tooMany) return { key: 'count.held.many' }
   const line = facts.lines.find((entry) => differenceOf(entry.says, countedOf(entry, draft, comma)).state === 'NO_NUMBER')
-  if (line) return { key: 'count.held.number', params: { thing: line.item.name } }
+  if (line) return unread(countedOf(line, draft, comma), { key: 'count.held.number', params: { thing: line.item.name } }, line.item.name)
   const found = draft.found.find((entry) => numberOf(entry.counted) === null)
-  if (found) return { key: 'count.held.number', params: { thing: found.name } }
+  if (found) return unread(found.counted, { key: 'count.held.number', params: { thing: found.name } }, found.name)
   return facts.lines.length + draft.found.length === 0 ? { key: 'count.held.nothing' } : null
 }
 export function differencesOf(facts: CountWindow, draft: CountDraft, comma: boolean): number {

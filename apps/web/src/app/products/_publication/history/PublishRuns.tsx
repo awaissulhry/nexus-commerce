@@ -77,7 +77,7 @@ const COPY = {
   business: {
     ariaLabel: 'Publish history of this business',
     emptyTitle: 'No publishes yet',
-    emptyText: 'Each publish from Nexus — the product sheet, the old flat-file pages and photo uploads — appears here with its result.',
+    emptyText: 'Each publish from Nexus — the product studio, Products and photo uploads — appears here with its result.',
   },
   product: {
     ariaLabel: 'Publish history of this product',

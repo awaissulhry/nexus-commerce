@@ -168,7 +168,7 @@ export function emptyWords(view: ThreadView, filtered: boolean, counts: ThreadCo
 // ── The channel filter and the health line ──────────────────────────
 
 export interface PlaceOption { value: string; label: string; group?: string }
-const SOURCE_CHANNEL: Record<string, string | null> = { AMAZON_MAIL: 'AMAZON', ETSY_MAIL: 'ETSY', SHOP_MAIL: 'SHOPIFY', EBAY_API: 'EBAY', META_API: 'INSTAGRAM' }
+const SOURCE_CHANNEL: Record<string, string | null> = { AMAZON_MAIL: 'AMAZON', ETSY_MAIL: 'ETSY', SHOP_MAIL: 'SHOPIFY', EBAY_API: 'EBAY', INSTAGRAM_API: 'INSTAGRAM', MESSENGER_API: 'MESSENGER' }
 /** "Amazon", then "Amazon IT" …: only what the server can filter by (a market is known on Amazon's rows). */
 export function placeOptions(sources: readonly SourceView[], rows: readonly ThreadRow[]): PlaceOption[] {
   const channels = new Set<string>()

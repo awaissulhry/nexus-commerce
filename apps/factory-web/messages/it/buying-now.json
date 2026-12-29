@@ -493,7 +493,8 @@
     "invoice": {
       "NO_ORDER": "È qui merce di {supplier} senza ordine: {number}. Scrivi il prezzo, poi questa fattura la trova.",
       "NO_PRICE": "L’ordine {number} è partito «prezzo come concordato». Scrivi il prezzo, poi questa fattura combacia.",
-      "REPLACEMENT": "L’ordine {number} contiene merce nuova per il reclamo {claim}: non si aspettava nessuna fattura. Se questa fattura è per lei, scrivi il prezzo."
+      "REPLACEMENT": "L’ordine {number} contiene merce nuova per il reclamo {claim}: non si aspettava nessuna fattura. Se questa fattura è per lei, scrivi il prezzo.",
+      "GIFT": "L’ordine {number} contiene merce che era stata detta un regalo, e non si aspettava nessuna fattura. Se questa fattura è per quella merce, scrivi il prezzo."
     },
     "pressFree": "Scrivilo",
     "free": {
@@ -508,7 +509,9 @@
       "not": {
         "MORE": "Il reclamo {claim} aspetta ancora {owed}: ne è arrivata di più. Scrivi un prezzo.",
         "NO_WORTH": "Il reclamo {claim} aspetta merce come questa, ma nessuno ha scritto quanto costava quella difettosa. Scrivi un prezzo."
-      }
+      },
+      "wasPresent": "Era stata detta un regalo, e in magazzino vale 0. Scrivi un prezzo solo se la paghi davvero.",
+      "staysAtNothing": "In magazzino vale 0 e resta così: {sum} non entreranno nel suo valore. Non è ancora stata usata? Riprendi la consegna e registrala di nuovo: allora prende il prezzo."
     }
   }
 }

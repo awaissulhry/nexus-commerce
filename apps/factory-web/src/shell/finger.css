@@ -12,6 +12,12 @@
     overflow-wrap: break-word;
   }
 
+  /* A button is 44 px high wherever it stands. Many areas let a long line of a button go onto a second one, and wrote the height of a mouse (28 px) beside it, which
+     beats the design system's rule: this one is stronger than theirs. A word in a sentence is no box, and a row of a table has its own height. */
+  html .nds-phone-touch.nds-phone-touch.nds-phone-touch .nds-btn:not(.inline, .ag-root *) {
+    min-height: 44px;
+  }
+
   /* 44 px for a finger also where the eye sees less: the signs of the top bar, the way back and ⋯ in the head of a record. Nothing moves. */
   html .nds-phone-touch :is(header, .fw-office-subheader, .fw-pband) .nds-menu-wrap > .nds-btn {
     min-width: 44px;

@@ -10,7 +10,7 @@ import { balanceOrdersOf, releaseHeld, releaseWordsProblem } from '../balance/mo
 import { designScreen as balanceScreen } from '../balance/fixtures'
 import { debitableWords, debitHeld, debitInputsOf, debitProblems, emptyDebitLine, vatLimitWords } from '../debit-note/model'
 import { designScreen as debitScreen } from '../debit-note/fixtures'
-import { stampLineOf, payHeld, paidOnProblem, recountHeld, currentQuarter } from '../stamp-duty/model'
+import { stampLineOf, payHeld, paidOnProblem, recountHeld, currentQuarter, headQuarter, quarterRows, quarterSaid } from '../stamp-duty/model'
 import { designScreen as stampScreen } from '../stamp-duty/fixtures'
 import { DEPTH, depthProblem, monthName, refusalCode } from '../test-mode/depth'
 import { designScreen as testModeScreen } from '../test-mode/fixtures'
@@ -76,6 +76,16 @@ describe('stamp duty, the debit note, the VAT time limit, the balance before shi
     const year = quarters.quarters.quarters.value!
     const can = { manage: true, switch: true }
     expect(currentQuarter(year.quarters, '2026-11-14')!.quarterStart).toBe('2026-10-01')
+    // On 2 January last year's fourth quarter is still to pay: it is the head and the first row; last year chosen, it is there once.
+    const fourth = { ...year.quarters[3]!, state: 'TO_PAY' as const }
+    const january = { quarters: year.quarters.map((quarter) => ({ ...quarter, quarterStart: quarter.quarterStart.replace('2026', '2027'), quarterEnd: quarter.quarterEnd.replace('2026', '2027') })), stillToPay: [fourth] }
+    expect(headQuarter(january, '2027-01-02')).toBe(fourth)
+    expect(quarterRows(january).map((quarter) => quarter.quarterStart)).toEqual(['2026-10-01', '2027-01-01', '2027-04-01', '2027-07-01', '2027-10-01'])
+    expect(quarterRows({ quarters: year.quarters, stillToPay: [fourth] })).toEqual(year.quarters)
+    // One that has not begun is not "running".
+    expect([quarterSaid({ state: 'OPEN', quarterStart: '2027-01-01' }, '2027-01-02'), quarterSaid({ state: 'OPEN', quarterStart: '2027-04-01' }, '2027-01-02'), quarterSaid(fourth, '2027-01-02')]).toEqual(['OPEN', 'LATER', 'TO_PAY'])
+    expect(headQuarter({ ...january, stillToPay: [] }, '2027-01-02')!.quarterStart).toBe('2027-01-01')
+    expect(headQuarter(year, '2026-11-14')!.quarterStart).toBe('2026-10-01')
     expect(recountHeld(year.quarters[2]!, can, false, false)).toEqual({ key: 'stamp.held.switchOff' })
     expect(recountHeld(year.quarters[0]!, can, true, false)).toEqual({ key: 'stamp.held.paid' })
     expect(payHeld(year.quarters[3]!, can, false)).toEqual({ key: 'stamp.held.running' })

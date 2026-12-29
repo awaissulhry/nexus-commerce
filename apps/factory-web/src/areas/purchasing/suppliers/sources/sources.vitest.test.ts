@@ -27,7 +27,9 @@ import {
   cellText,
   materialSources,
   newAddDraft,
-  pricePerBase,
+  priceOtherWay,
+  inUnit,
+  unitBack,
   priceUnit,
   rowHeld,
   sourcesCan,
@@ -76,10 +78,23 @@ describe('approved sources: who may do what, the views', () => {
     const hide = { ...KANGAROO, purchaseUom: 'HIDE', units: { base: { uom: 'FT2', factor: '1', fixed: true }, purchase: { uom: 'HIDE', factor: '50', fixed: false }, consumption: { uom: 'DM2', factor: '0.107639', fixed: true } } } as typeof KANGAROO
     expect([usualUnit(hide), usualUnit({ ...hide, purchaseUom: 'FT2' })]).toEqual(['FT2', ''])
     const draft = { ...newAddDraft('EUR'), material: hide, unitPrice: '3,20' }
-    expect([priceUnit(draft), pricePerBase(draft)]).toEqual(['HIDE', { price: '0.0640', uom: 'FT2' }])
-    expect([priceUnit({ ...draft, purchaseUom: 'FT2' }), pricePerBase({ ...draft, purchaseUom: 'FT2' })]).toEqual(['FT2', null])
-    for (const unitPrice of ['', 'much', '0']) expect(pricePerBase({ ...draft, unitPrice })).toBeNull()
+    const feet = { ...draft, purchaseUom: 'FT2' }
+    expect([priceUnit(draft), priceOtherWay(draft)]).toEqual(['HIDE', { price: '0.0640', uom: 'FT2', size: null }])
+    expect([priceUnit(feet), priceOtherWay(feet)]).toEqual(['FT2', { price: '160.00', uom: 'HIDE', size: '50' }])
+    for (const unitPrice of ['', 'much', '0', '1.600']) expect(priceOtherWay({ ...draft, unitPrice })).toBeNull()
+    // The unit picked afterwards counts over what stands typed; a number that can be two stays as typed.
+    expect(inUnit({ ...draft, unitPrice: '160', minOrderQty: '2' }, 'FT2')).toMatchObject({ purchaseUom: 'FT2', unitPrice: '3.2', minOrderQty: '100', orderMultiple: '' })
+    expect(inUnit({ ...feet, unitPrice: '3,2' }, 'HIDE').unitPrice).toBe('160')
+    expect(inUnit({ ...draft, unitPrice: '1.600' }, 'FT2').unitPrice).toBe('1.600')
     expect(priceUnit(newAddDraft('EUR'))).toBeNull()
+  })
+
+  it('another unit of a line that stands has a way back to its old figures; without the cost right no price is sent', () => {
+    const before = { ...ROW, purchaseUom: 'HIDE' as const, unitPrice: '210.000000', minOrderQty: '2.0000', orderMultiple: null }
+    const after = { ...before, purchaseUom: 'FT2' as const, unitPrice: '4.000000', minOrderQty: '105.0000' }
+    expect(unitBack(before, after)).toEqual({ purchaseUom: 'HIDE', unitPrice: '210.000000', minOrderQty: '2.0000', orderMultiple: null })
+    expect(unitBack({ ...before, unitPrice: undefined }, after)).toEqual({ purchaseUom: 'HIDE', minOrderQty: '2.0000', orderMultiple: null })
+    expect(unitBack(before, before)).toBeNull()
   })
 
   it('a figure in a cell is written as the reader writes it, and the same figure is no change', () => {

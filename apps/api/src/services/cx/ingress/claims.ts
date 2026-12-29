@@ -103,7 +103,11 @@ function stillOwned(claim: InboundClaim, now: Date): Prisma.WebhookEventWhereInp
  * letter, deferred) keeps its body, so it can still be retried — for this topic at most 7 days: then the retention
  * sweep clears it too (archive.ts SHORT_LIVED_INBOUND).
  */
-export const CLEAR_BODY_WHEN_DONE: ReadonlySet<string> = new Set(['SHOPIFY customers_email_marketing_consent/update'])
+export const CLEAR_BODY_WHEN_DONE: ReadonlySet<string> = new Set([
+  'SHOPIFY customers_email_marketing_consent/update',
+  // A WhatsApp message holds a person's words, name and number. It stands in its chat now, where the 30-day rule and "Delete" reach it.
+  'WHATSAPP message',
+])
 
 /**
  * Finish a claimed attempt: done, retry after backoff, or dead letter once the budget is

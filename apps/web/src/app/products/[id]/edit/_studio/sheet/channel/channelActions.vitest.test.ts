@@ -8,8 +8,8 @@ import type { PublishActionCell } from '@nexus/shared/publish-actions'
 import { tidyServerMessage } from './rows'
 
 import {
-  ACTION_NOT_ON_CHANNEL, ACTION_ROLE_CANNOT_PUBLISH, COPY_AMAZON_EBAY, COPY_MAIN_LISTING, PRESET_AMAZON_EBAY, PRESET_MAIN_LISTING, SAVE_MAIN_LISTING, LISTING_NOT_RECORDED, PUBLISH_THIS_LISTING, SHOW_ALL_LISTINGS, SHOW_ONLY_LISTING,
-  actionMenuEntries, channelActions, copyToMarkets, fillFromPreset, listingBandActions, openRecordAction, saveAsPreset, type ChannelActionDeps, type ListingBandDeps,
+  AI_AMAZON_EBAY, AI_MAIN_LISTING, ACTION_NOT_ON_CHANNEL, ACTION_ROLE_CANNOT_PUBLISH, COPY_AMAZON_EBAY, COPY_MAIN_LISTING, PRESET_AMAZON_EBAY, PRESET_MAIN_LISTING, SAVE_MAIN_LISTING, LISTING_NOT_RECORDED, PUBLISH_THIS_LISTING, SHOW_ALL_LISTINGS, SHOW_ONLY_LISTING,
+  actionMenuEntries, aiFillsFacts, channelActions, copyToMarkets, fillFromPreset, listingBandActions, openRecordAction, saveAsPreset, type ChannelActionDeps, type ListingBandDeps,
 } from './channelActions'
 import { actionsFor, ROW } from '@/design-system/grid/actions/registry'
 import type { ChannelSheetRow } from './types'
@@ -91,6 +91,13 @@ describe('Fill from a preset', () => {
     expect([verb.available([band]), await verb.run([band]), opened]).toEqual([AVAILABLE, { ok: true }, 1])
     expect(verb.available([{ ...band, aliasId: 'x' } as ChannelSheetRow])).toEqual({ kind: 'disabled', reason: PRESET_MAIN_LISTING })
     expect(fillFromPreset({ channel: 'SHOPIFY', fillPreset: () => {} }).available([band])).toEqual({ kind: 'disabled', reason: PRESET_AMAZON_EBAY })
+  })
+  it('🔴 "AI fills the facts…" opens its own window for the main listing of Amazon and eBay, else it says why not', async () => {
+    let opened = 0
+    const verb = aiFillsFacts({ channel: 'EBAY', aiFacts: () => { opened++ } })
+    expect([verb.label, verb.available([band]), await verb.run([band]), opened]).toEqual(['AI fills the facts…', AVAILABLE, { ok: true }, 1])
+    expect(verb.available([{ ...band, aliasId: 'x' } as ChannelSheetRow])).toEqual({ kind: 'disabled', reason: AI_MAIN_LISTING })
+    expect(aiFillsFacts({ channel: 'SHOPIFY', aiFacts: () => {} }).available([band])).toEqual({ kind: 'disabled', reason: AI_AMAZON_EBAY })
   })
   it('🔴 "Save as preset…" stands beside it, opens its own window, and is grey for the same reasons', async () => {
     let opened = 0

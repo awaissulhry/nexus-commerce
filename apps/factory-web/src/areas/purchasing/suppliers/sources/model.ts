@@ -1,10 +1,11 @@
 import { baseFactor, convertibleUnits, type ItemUnits, type Uom } from '@nexus/factory-domain/product/units/units'
-import { MAX_LEAD_TIME_DAYS, SOURCE_TEXT } from '@nexus/factory-domain/purchasing/sources/sources'
+import { countedOver, MAX_LEAD_TIME_DAYS, SOURCE_TEXT } from '@nexus/factory-domain/purchasing/sources/sources'
 import type { Tone } from '@nexus/ui/primitives'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { MaterialDetail, MaterialOption } from '../../../_shared/buying/api'
 import type { LiveState } from '../../../_shared/buying/hooks'
 import type { NewSource, Preference, Source, SourceFields, SourceStatus } from './api'
+import { quantityInField, readQuantity, twoWaysPhrase } from '../../../../lib/typed-quantity'
 
 /**
  * Approved sources (SCM-005) on the supplier's Items & prices tab (SCR-057) and the material's Supplier prices (SCR-048):
@@ -93,11 +94,6 @@ export const cellKey = (rowId: string, field: CellField) => `${rowId}:${field}`
 
 /** "12,5" or "12.5" → "12.5"; spaces dropped. */
 const plain = (text: string) => text.trim().replace(/\s/g, '').replace(',', '.')
-const decimal = (text: string, places: number, min: 'zero' | 'positive'): boolean => {
-  if (!new RegExp(`^\\d{1,12}(\\.\\d{1,${places}})?$`).test(text)) return false
-  const value = Number(text)
-  return min === 'zero' ? value >= 0 : value > 0
-}
 
 /** The cell's value as it stands on the row (as text, for the input). */
 export function cellText(row: Source, field: CellField, locale: 'en' | 'it' = 'en'): string {
@@ -135,14 +131,14 @@ export function cellChange(row: Source, field: CellField, typed: string): { fiel
       return text === 'PRIMARY' || text === 'BACKUP' ? { fields: { preference: text } } : { nothing: true }
     case 'unitPrice': {
       if (text === '') return { fields: { unitPrice: null } }
-      const value = plain(text)
-      return decimal(value, 6, 'zero') ? { fields: { unitPrice: value } } : { problem: say('cell.badPrice') }
+      const value = readQuantity(text, 6)
+      return value !== null ? { fields: { unitPrice: value } } : { problem: twoWaysPhrase(text) ?? say('cell.badPrice') }
     }
     case 'minOrderQty':
     case 'orderMultiple': {
       if (text === '') return { fields: { [field]: null } }
-      const value = plain(text)
-      return decimal(value, 4, 'positive') ? { fields: { [field]: value } } : { problem: say('cell.badQuantity') }
+      const value = readQuantity(text)
+      return value !== null && Number(value) > 0 ? { fields: { [field]: value } } : { problem: twoWaysPhrase(text) ?? say('cell.badQuantity') }
     }
     case 'leadTimeDays': {
       if (text === '') return { fields: { leadTimeDays: null } }
@@ -250,15 +246,40 @@ export const unitsFor = (material: Pick<MaterialDetail, 'units'>): Uom[] => conv
 /** The unit the price is for: the picked one, else the material's own. */
 export const priceUnit = (draft: Pick<AddDraft, 'material' | 'purchaseUom'>): Uom | null => (draft.purchaseUom || draft.material?.purchaseUom || null) as Uom | null
 /**
- * A typed price for one of its unit, said for one of the unit the stock counts in: a leather is quoted by its area, and 3.20 for a whole hide is a
- * slip that only this line shows. null: nothing typed, or it is that unit already.
+ * The same price said the other way, so a slip shows: a leather is quoted by its area, and 3.20 for a whole hide, or 160 for one ft², is seen only
+ * there. For a unit the stock does not count in: what one of the stock's unit costs then. For the leather's area: what a whole hide costs then, and how
+ * big one is. null: nothing typed, a number that can be two, or there is no other way.
  */
-export function pricePerBase(draft: Pick<AddDraft, 'material' | 'purchaseUom' | 'unitPrice'>): { readonly price: string; readonly uom: Uom } | null {
+export function priceOtherWay(draft: Pick<AddDraft, 'material' | 'purchaseUom' | 'unitPrice'>): { readonly price: string; readonly uom: Uom; readonly size: string | null } | null {
   const unit = priceUnit(draft)
-  if (!draft.material || !unit || draft.unitPrice.trim() === '' || !decimal(plain(draft.unitPrice), 6, 'positive')) return null
+  const typed = readQuantity(draft.unitPrice, 6)
+  if (!draft.material || !unit || typed === null || Number(typed) <= 0) return null
   const units = unitsOf(draft.material)
-  const factor = unit === units.baseUom ? null : baseFactor(unit, units)
-  return factor && factor.gt(0) ? { price: (Number(plain(draft.unitPrice)) / factor.toNumber()).toFixed(4), uom: units.baseUom } : null
+  const factor = baseFactor(unit, units)
+  if (!factor || !factor.gt(0)) return null
+  if (unit !== units.baseUom && !AREA_UOMS.includes(unit)) return { price: (Number(typed) / factor.toNumber()).toFixed(4), uom: units.baseUom, size: null }
+  const hide = baseFactor('HIDE', units)
+  return hide && hide.gt(0) ? { price: ((Number(typed) * hide.toNumber()) / factor.toNumber()).toFixed(2), uom: 'HIDE', size: hide.div(factor).toDecimalPlaces(1).toFixed() } : null
+}
+const AREA_UOMS: readonly Uom[] = ['M2', 'DM2', 'FT2']
+/** The unit picked in the window: what stands typed is counted over with it, as for a line that stands (a number that can be two stays as typed). */
+export function inUnit(draft: AddDraft, purchaseUom: string): AddDraft {
+  const from = priceUnit(draft)
+  const next = { ...draft, purchaseUom }
+  const to = priceUnit(next)
+  if (!draft.material || !from || !to || from === to) return next
+  const typed = { unitPrice: readQuantity(draft.unitPrice, 6), minOrderQty: readQuantity(draft.minOrderQty), orderMultiple: readQuantity(draft.orderMultiple) }
+  const over = countedOver({ ...typed, purchaseUom: from, currency: draft.currency }, to, unitsOf(draft.material))
+  if (!over) return next
+  // As the person writes: with their own decimal mark, no zeros behind.
+  const comma = [draft.unitPrice, draft.minOrderQty, draft.orderMultiple].some((text) => text.includes(','))
+  const shown = (key: keyof typeof typed) => (typed[key] === null || over[key] === null ? draft[key] : quantityInField(over[key], comma ? 'it' : 'en'))
+  return { ...next, unitPrice: shown('unitPrice'), minOrderQty: shown('minOrderQty'), orderMultiple: shown('orderMultiple') }
+}
+/** A line that stands got another unit and its figures were counted over: the way back sends the old ones themselves. null: the same unit. */
+export function unitBack(before: Source, after: Source): SourceFields | null {
+  if (before.purchaseUom === after.purchaseUom) return null
+  return { purchaseUom: before.purchaseUom, minOrderQty: before.minOrderQty, orderMultiple: before.orderMultiple, ...(before.unitPrice === undefined ? {} : { unitPrice: before.unitPrice }) }
 }
 /** The unit a material's price is typed for at first: a leather's area (each tannery quotes it), else the material's own ('' in the draft). */
 export const usualUnit = (material: Pick<MaterialDetail, 'units' | 'purchaseUom'>): string => {
@@ -275,12 +296,12 @@ export function addHeld(draft: AddDraft, can: Pick<SourcesCan, 'manage' | 'cost'
   if (draft.scope === 'company' && !supplier.companyIdOfAddress) return say('add.held.noCompany')
   if (draft.purchaseUom && !unitsFor(draft.material).includes(draft.purchaseUom as Uom)) return say('cell.unitNotConverted')
   const checks: [string, string, (value: string) => boolean][] = [
-    ['unitPrice', draft.unitPrice, (value) => decimal(plain(value), 6, 'zero')],
-    ['minOrderQty', draft.minOrderQty, (value) => decimal(plain(value), 4, 'positive')],
-    ['orderMultiple', draft.orderMultiple, (value) => decimal(plain(value), 4, 'positive')],
+    ['unitPrice', draft.unitPrice, (value) => readQuantity(value, 6) !== null],
+    ['minOrderQty', draft.minOrderQty, (value) => Number(readQuantity(value)) > 0],
+    ['orderMultiple', draft.orderMultiple, (value) => Number(readQuantity(value)) > 0],
     ['leadTimeDays', draft.leadTimeDays, (value) => /^\d{1,3}$/.test(plain(value)) && Number(plain(value)) <= MAX_LEAD_TIME_DAYS],
   ]
-  for (const [field, value, valid] of checks) if (value.trim() !== '' && !valid(value)) return say(`cell.refused.${field}`)
+  for (const [field, value, valid] of checks) if (value.trim() !== '' && !valid(value)) return (field === 'leadTimeDays' ? null : twoWaysPhrase(value)) ?? say(`cell.refused.${field}`)
   if (draft.unitPrice.trim() !== '' && !can.cost) return say('add.held.noCost')
   if (!/^[A-Za-z]{3}$/.test(draft.currency.trim())) return say('add.held.currency')
   return null
@@ -289,7 +310,7 @@ export function addHeld(draft: AddDraft, can: Pick<SourcesCan, 'manage' | 'cost'
 /** The body of POST /purchasing/supplier-items from the draft (blank fields left out: the API's defaults apply). */
 export function addBody(draft: AddDraft, partyId: string, companyIdOfAddress: string | null): NewSource {
   const text = (value: string) => (value.trim() === '' ? undefined : value.trim())
-  const number = (value: string) => (value.trim() === '' ? undefined : plain(value))
+  const number = (value: string) => (value.trim() === '' ? undefined : (readQuantity(value, 6) ?? undefined))
   return {
     companyId: draft.scope === 'every' ? null : companyIdOfAddress,
     partyId,

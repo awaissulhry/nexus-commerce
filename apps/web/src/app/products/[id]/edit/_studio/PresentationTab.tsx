@@ -6,20 +6,20 @@ import { AliasMark, Button, Skeleton, TooltipPortalProvider } from '@/design-sys
 import { useSaveReporter, useStudioProduct, useStudioScope } from './contracts'
 import { useChannelSheet, commitChannelRow } from './sheet/channel/useChannelSheet'
 import { withRowIdentity } from './sheet/channel/rows'
-import type { Theme } from '@/app/products/ebay-flat-file/DescriptionStudio/types'
+import type { Theme } from '@/app/products/[id]/edit/_studio/ebay-look/DescriptionStudio/types'
 import dynamic from 'next/dynamic'
-import styles from '@/app/products/ebay-flat-file/Presentation/presentation.module.css'
+import styles from '@/app/products/[id]/edit/_studio/ebay-look/Presentation/presentation.module.css'
 
-const EbayDescriptionStudio = dynamic(() => import('@/app/products/ebay-flat-file/DescriptionStudio').then(m => m.EbayDescriptionStudio), { loading: () => <ProgressBar indeterminate ariaLabel="Opening the themes" /> })
-import { fetchJson } from '@/app/products/ebay-flat-file/DescriptionStudio/fetchJson'
-import { sayReason, sayWarning } from '@/app/products/ebay-flat-file/DescriptionStudio/words'
+const EbayDescriptionStudio = dynamic(() => import('@/app/products/[id]/edit/_studio/ebay-look/DescriptionStudio').then(m => m.EbayDescriptionStudio), { loading: () => <ProgressBar indeterminate ariaLabel="Opening the themes" /> })
+import { fetchJson } from '@/app/products/[id]/edit/_studio/ebay-look/DescriptionStudio/fetchJson'
+import { sayReason, sayWarning } from '@/app/products/[id]/edit/_studio/ebay-look/DescriptionStudio/words'
 import Link from '@/lib/workspaces/Link'
-import { OrderEditor } from '@/app/products/ebay-flat-file/Presentation/OrderEditor'
-import { usePresentationNavigationGuard } from '@/app/products/ebay-flat-file/Presentation/usePresentationNavigationGuard'
-import { PublicationReview } from '@/app/products/ebay-flat-file/Presentation/PublicationReview'
+import { OrderEditor } from '@/app/products/[id]/edit/_studio/ebay-look/Presentation/OrderEditor'
+import { usePresentationNavigationGuard } from '@/app/products/[id]/edit/_studio/ebay-look/Presentation/usePresentationNavigationGuard'
+import { PublicationReview } from '@/app/products/[id]/edit/_studio/ebay-look/Presentation/PublicationReview'
 import { useSearchParams } from 'next/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
-import { presentationListing } from '@/app/products/ebay-flat-file/Presentation/listing-selection'
+import { presentationListing } from '@/app/products/[id]/edit/_studio/ebay-look/Presentation/listing-selection'
 import { LISTING_NOT_RECORDED, aliasMarkSpoken, aliasMarkText, aliasName, pageListingSelection } from './listingScope'
 
 /** Product presentation consumes the same cells, write routing and version check as the sheet. */

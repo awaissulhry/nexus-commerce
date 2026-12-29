@@ -24,6 +24,8 @@ const NONE = { value: '', label: 'An example' }
 export interface TextWindowProps {
   ruleId: string
   kind: RuleKind
+  /** The message goes to buyers by itself now: a change of its words ends that. */
+  alone?: boolean
   rows: readonly TextsRow[]
   /** The place on show: "" = the general text. */
   current: string
@@ -37,7 +39,7 @@ export interface TextWindowProps {
   onSaved: (ruleId: string) => Promise<void>
 }
 
-export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, narrow, onGo, onClose, onSaved }: TextWindowProps) {
+export function TextWindow({ ruleId, kind, alone, rows, current, now, held, aiHeld, narrow, onGo, onClose, onSaved }: TextWindowProps) {
   const { toast } = useToast()
   const row = rows.find((r) => r.targetId === current) ?? rows[0]
   const [view, setView] = useState<TextWindowView | null>(null)
@@ -159,7 +161,7 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
   return (
     <DetailModal open onClose={onClose} fixedHeight loading={!view && !error} loadingBody={<div role="status" aria-label="The text is being read"><Skeleton height={380} radius={12} /></div>} error={!view ? error ?? undefined : undefined} onRetry={() => void read()}
       title={<span className={s.title}>{row.image && <Thumbnail src={row.image} size="grid" alt="" />}{row.name}</span>}
-      subtitle={<>{RULE_KIND_WORDS[kind]} · {row.sub}</>}
+      subtitle={<>{RULE_KIND_WORDS[kind]} · {row.sub}{alone && '. It goes by itself now: with new words it writes drafts again, until an owner says yes'}</>}
       nav={{ ids: rows.map((r) => r.targetId || 'general'), current: current || 'general', onGo: (id: string) => { if (changed) toast('The words of the last product were not saved.', 'warning'); onGo(id === 'general' ? '' : id) }, noun: 'text' }}
       footer={(
         <div className={s.foot}>

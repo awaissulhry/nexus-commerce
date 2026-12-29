@@ -179,6 +179,8 @@ export async function cleanupAbandonedWizards(): Promise<{
     where: {
       status: 'DRAFT',
       expiresAt: { lt: now },
+      // Its planned publish still waits: deleting the draft would delete the plan with it, and nobody would know.
+      scheduledPublishes: { none: { status: 'PENDING' } },
     },
     select: { id: true, productId: true, createdAt: true },
   })

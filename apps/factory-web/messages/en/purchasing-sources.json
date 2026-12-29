@@ -147,7 +147,9 @@
       "gone": "The supplier or the material is no longer there."
     },
     "priceOf": "Price for one {unit}",
-    "perBase": "That is {price} for one {unit}."
+    "perBase": "That is {price} for one {unit}.",
+    "perHide": "A hide of about {size} {unit} is {price} then.",
+    "inUnit": "{field} ({unit})"
   },
   "bulk": {
     "archive_one": "Archive {count}",
@@ -250,7 +252,9 @@
     "demoted": "{supplier} is now the backup for {material}.",
     "changed": "{material} was changed by someone else: the row was read again.",
     "added": "{material} added.",
-    "addedDemoted": "{material} added as the main one: {supplier} is now the backup."
+    "addedDemoted": "{material} added as the main one: {supplier} is now the backup.",
+    "unitPriced": "{material}: {price} for one {unit} now, as {before} for one {beforeUnit} before.",
+    "unit": "{material}: bought by the {unit} now. Its minimum and steps are counted over."
   },
   "keys": {
     "add": "Add a material",

@@ -4,7 +4,7 @@ import { ApiError } from '../../../../lib/api/errors'
 import { leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
 import type { BomView } from '../api'
 import { actions, base, bom, changed, departments, draft, facts, look, model, old, plain, routing, started } from './fixtures'
-import { added, amountOf, byColourOf, changesOf, knownStops, moved, mustBeSeen, NO_CHANGE, orderCount, placed, PRODUCT_COLOUR, refusedBecause, sameRoute, savedWords, saveOut, swapOf, takesIt, taken, ticksOut, tilesOf, usualColour, usualRoute, without, wrongRows, type Tile } from './model'
+import { added, amountOf, byColourOf, changesOf, knownStops, moved, mustBeSeen, NO_CHANGE, orderCount, placed, PRODUCT_COLOUR, refusedBecause, rowColourOf, sameRoute, savedWords, saveOut, swapOf, takesIt, taken, ticksOut, tilesOf, usualColour, usualRoute, without, wrongRows, type Tile } from './model'
 import { mayTick, STAY_WHYS } from '@nexus/factory-domain/product/save-and-use/rules'
 import { MadeView, type MadeModel } from './view/MadeView'
 
@@ -35,7 +35,11 @@ describe('the route', () => {
     expect(nos(added([], 'd6', 'new-1', departments))).toEqual([6])
     for (const order of [[1, 2, 3, 4, 5, 6], [6, 5, 4, 3, 2, 1], [6, 1, 2, 3, 4, 5], [4, 2, 6, 1, 5, 3]])
       expect(nos(order.reduce<Tile[]>((route, no) => added(route, `d${no}`, `new-${no}`, departments), []))).toEqual([1, 2, 3, 4, 5, 6])
-    // The factory's own departments go in before Quality; one that is there comes in again behind itself; a route of its own order keeps it.
+    // One the factory gave a place of its own goes in there; one that has none yet (behind Packing) before Quality; one that is there comes in again behind itself.
+    const design = departments.find((one) => one.no === 8)!
+    const own = [design, ...departments.filter((one) => one !== design)]
+    expect(nos(added(base, 'd8', 'new-1', own))).toEqual([8, 1, 2, 4, 5, 6])
+    expect(nos(added(base, 'd8', 'new-1', [...own.slice(1, 4), design, ...own.slice(4)]))).toEqual([1, 2, 8, 4, 5, 6])
     expect(nos(added(base, 'd8', 'new-1', departments))).toEqual([1, 2, 4, 8, 5, 6])
     expect(nos(added(base, 'd2', 'new-1', departments))).toEqual([1, 2, 2, 4, 5, 6])
     expect(nos(added(moved(base, 's2', 1), 'd6', 'new-1', departments))).toEqual([1, 4, 2, 5, 6, 6])
@@ -43,9 +47,9 @@ describe('the route', () => {
     expect(nos(without(base, 's4'))).toEqual([1, 2, 5, 6])
   })
 
-  it('the usual route: every open department from Pattern to Packing, in order', () => {
+  it('the usual route: the open ones of the six from Pattern to Packing, in the factory’s order', () => {
     const closed = departments.map((one) => (one.no === 3 ? { ...one, closed: true } : one))
-    expect(usualRoute([...closed].reverse())).toEqual(['d1', 'd2', 'd4', 'd5', 'd6'].map((departmentId) => ({ departmentId })))
+    expect(usualRoute(closed)).toEqual(['d1', 'd2', 'd4', 'd5', 'd6'].map((departmentId) => ({ departmentId })))
     expect(sameRoute(taken(base, usualRoute(closed), String), base)).toBe(true)
     expect(usualRoute([])).toEqual([])
   })
@@ -62,6 +66,9 @@ describe('the route', () => {
     // A new department goes with the minutes typed on it.
     expect(saveOut(draft({ route: added(base, 'd3', 'new-1', departments), minutes: { 'new-1': '12,5' } }), facts, at, true).route![2]).toEqual({ departmentId: 'd3', minutes: '12.5' })
     expect(wrongRows(draft({ minutes: { s2: 'much', s4: '0', s5: '' } }))).toEqual(['s2', 's4'])
+    // Taken out, nothing of it is on the page any more: it holds nothing back.
+    expect(wrongRows(draft({ route: without(base, 's2'), minutes: { s2: 'much', s4: '0' } }))).toEqual(['s4'])
+    expect(wrongRows(draft({ out: [plain.id], amounts: { [plain.id]: 'much' }, sizes: { [plain.id]: { M: 'much' } } }))).toEqual([])
   })
 
   it('a ready route keeps the step of every department that was there, each once', () => {
@@ -159,6 +166,11 @@ describe('the colour of a material', () => {
     expect(byColourOf(product, both)).toEqual(cells)
     expect(byColourOf(product, both.slice(1))).toBeNull()
     expect(byColourOf([], both)).toBeNull()
+    // A row for one colour of the product only names its own: "the product's colour" is no answer there.
+    const only = (name: string) => rowColourOf({ colourway: { id: 'cw', code: 'X', name } as never }, product, both)
+    expect(only(both[1]!.name.toUpperCase())).toEqual({ colours: both, byColour: null, pick: both[1]!.id })
+    expect(only('No such colour').pick).toBeNull()
+    expect(rowColourOf({ colourway: null }, product, both)).toEqual({ colours: both, byColour: cells, pick: PRODUCT_COLOUR })
     expect([usualColour(both, cells), usualColour([both[2]!], null), usualColour(both.slice(1), null), usualColour([], null)]).toEqual([PRODUCT_COLOUR, 'm3', null, null])
   })
 

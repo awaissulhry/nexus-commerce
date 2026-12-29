@@ -1,6 +1,7 @@
 import { hidesOfText, troubleText, type DeliveryAsk, type DeliveryTell, type NotGoodFault, type NotGoodLine, type TroubleLine } from '@nexus/factory-domain/inventory/deliveries/came'
 import { asDecimal, isDecimal, multiplyDecimals, sumDecimals, compareDecimals, subtractDecimals } from './numbers'
 import type { Came, CameBody, Coming, Deliveries, DeliveryFacts, DueLine, FromCustomer } from './api'
+import { quantityInField, readQuantity, readTwoWays } from '../../../../lib/typed-quantity'
 
 /** Stock › Deliveries: what the list shows and what the window "It came…" sends. Pure. */
 
@@ -65,14 +66,17 @@ export interface CameDraft {
   readonly word: string
 }
 
-export const typed = (value: string, comma: boolean): string => {
-  const short = value.includes('.') ? value.replace(/\.?0+$/, '') : value
-  return comma ? short.replace('.', ',') : short
-}
-/** A typed number as the server reads it; null: no number. Zero is a number here: nothing of it came. */
+/** A quantity as its field shows it, in the way `numberOf` reads it back. */
+export const typed = (value: string, comma: boolean): string => quantityInField(value, comma ? 'it' : 'en')
+/** A typed number as the server reads it; null: no number, or one that could be two. Zero is a number here: nothing of it came. */
 export const numberOf = (text: string): string | null => {
-  const value = text.trim().replace(/\s/g, '').replace(',', '.')
-  return isDecimal(value) ? asDecimal(value) : null
+  const value = readQuantity(text)
+  return value !== null && isDecimal(value) ? asDecimal(value) : null
+}
+/** Why a typed number is none: it could be two (how to write each), else what the window says. */
+export const unread = (text: string, otherwise: Phrase, thing?: string): Phrase => {
+  const two = readTwoWays(text)
+  return two === null ? otherwise : thing === undefined ? { key: 'twoWays', params: two } : { key: 'twoWaysOf', params: { thing, ...two } }
 }
 let hideKeys = 0
 export const newHide = (over: Partial<HideDraft> = {}): HideDraft => ({ key: `h${++hideKeys}`, supplierCode: '', area: '', grade: null, notGood: null, ...over })
@@ -184,14 +188,17 @@ export function cameHeld(facts: DeliveryFacts, draft: CameDraft): Phrase | null 
     const own = draft.lines.find((entry) => entry.id === line.purchaseOrderLineId)!
     const state = stateOf(line, own)
     const thing = nameOf(line)
-    if (state.came === null) return { key: leatherUnsaid(line, own) ? 'came.held.did' : 'came.held.number', params: { thing } }
+    if (state.came === null) {
+      const wrong = !isLeather(line) ? own.came : own.way === 'SUM' ? own.sum.area : (own.hides.find((hide) => filled(hide) && numberOf(hide.area) === null)?.area ?? '')
+      return unread(wrong, { key: leatherUnsaid(line, own) ? 'came.held.did' : 'came.held.number', params: { thing } }, thing)
+    }
     if (isLeather(line) && own.way === 'SUM' && compareDecimals(state.came, '0') > 0) {
       const hides = Number(numberOf(own.sum.hides) ?? 'NaN')
       if (!Number.isInteger(hides) || hides < 1) return { key: 'came.held.hides', params: { thing } }
     }
     if (own.notGood && !isLeather(line)) {
       const bad = numberOf(own.notGood.quantity)
-      if (bad === null || compareDecimals(bad, '0') <= 0 || compareDecimals(bad, state.came) > 0) return { key: 'came.held.bad', params: { thing } }
+      if (bad === null || compareDecimals(bad, '0') <= 0 || compareDecimals(bad, state.came) > 0) return unread(own.notGood.quantity, { key: 'came.held.bad', params: { thing } }, thing)
     }
     if (state.more && own.moreReason.trim() === '') return { key: 'came.held.more', params: { thing } }
     if (compareDecimals(state.came, '0') > 0) some = true
