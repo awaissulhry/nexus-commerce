@@ -6,6 +6,7 @@ import { plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { useToast } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { isApiError } from '../../../lib/api/errors'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { printPdf } from '../../../lib/print-pdf'
@@ -51,6 +52,8 @@ export interface PackWindowProps {
 
 /** A reading of its own that failed is tried again after this long. */
 const AGAIN_MS = 5_000
+/** Nothing answered, or the server had a fault of its own. */
+const noAnswer = (error: unknown): boolean => !isApiError(error) || error.kind === 'unavailable' || error.kind === 'internal' || error.kind === 'rate_limited'
 
 /** A paper that did not come out. */
 const MISSING_PAPER: readonly string[] = ['done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.notOpened']
@@ -103,7 +106,14 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const turn = useRef(0)
   const later = useRef<ReturnType<typeof setTimeout> | null>(null)
   const again = useRef(() => undefined as void)
-  useEffect(() => () => void (later.current && clearTimeout(later.current)), [])
+  useEffect(
+    () => () => {
+      // The window is closed: an answer that is still on its way is nobody's any more, and asks nothing again.
+      turn.current += 1
+      if (later.current) clearTimeout(later.current)
+    },
+    [],
+  )
   /** What was read last: what is typed was typed for its boxes. */
   const seen = useRef<PackFacts | null>(null)
   /** The version it has since a label was printed in the door's question. Null: the one that was read. */
@@ -125,7 +135,8 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null)
       } catch (error) {
         if (mine !== turn.current) return
-        if (quiet) return void (later.current = setTimeout(() => again.current(), AGAIN_MS))
+        // No answer: once more, a little later. A no (the right is gone, the goods are not there any more) is said, as after a press.
+        if (quiet && noAnswer(error)) return void (later.current = setTimeout(() => again.current(), AGAIN_MS))
         // Orders that can not travel together still go one by one.
         if (target.kind === 'orders' && target.orders.length > 1 && way === 'TOGETHER') return void read('EACH', warehouseId, keep)
         setProblem(packProblem(error, locale))
