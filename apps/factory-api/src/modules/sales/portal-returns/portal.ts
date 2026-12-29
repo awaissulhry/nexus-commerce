@@ -79,7 +79,7 @@ export async function portalRequestReturn(app: FastifyInstance, request: Fastify
 
 export async function heldReturn(reader: PortalReader, returnId: string) {
   const row = await reader.inTenant((db) => readReturn(db, reader.place, returnId))
-  if (!row) throw new NotFoundError('Return not found.')
+  if (!row) throw new NotFoundError('Return not found.', 'Il reso non si trova.')
   return row
 }
 
@@ -105,7 +105,7 @@ export async function portalCancelReturn(app: FastifyInstance, request: FastifyR
   const reason = (body.reason ?? '').trim()
   await asPerson(app, request, reader, { name: 'portalReturns.cancel', idempotencyKey, input: { returnId, ...body, sessionId: reader.session.id } }, async (tools) => {
     const [locked] = await tools.tx.$queryRaw<{ version: number; status: ReturnStatus }[]>`SELECT "version", "status"::text AS "status" FROM "ReturnAuthorisation" WHERE "id" = ${seen.id}::uuid FOR UPDATE`
-    if (!locked) throw new NotFoundError('Return not found.')
+    if (!locked) throw new NotFoundError('Return not found.', 'Il reso non si trova.')
     const again = cancelHeld(locked.status)
     if (again) throw new InvalidStateError(again.en)
     if (locked.version !== body.version) throw new StaleVersionError(RETURN_RECORD, seen.id, locked.version, body.version)
@@ -122,7 +122,7 @@ export async function portalReturnPhoto(files: FilesRuntime, app: FastifyInstanc
   const reader = portalReader(app, request)
   assertMayUpload(reader)
   const row = await heldReturn(reader, returnId)
-  if (!returnTakesPhotos(row.status as ReturnStatus)) throw new InvalidStateError(`Return ${customerRefOrDash('RETURN', row.customerSeq)} is decided or closed: write to us in the messages instead.`)
+  if (!returnTakesPhotos(row.status as ReturnStatus)) throw new InvalidStateError(`Return ${customerRefOrDash('RETURN', row.customerSeq)} is decided or closed: write to us in the messages instead.`, `Il reso ${customerRefOrDash('RETURN', row.customerSeq)} è già deciso o chiuso: scriveteci nei messaggi.`)
   const target = await reader.inTenant((db) => returnPhotoTarget(db, row, body.lineId))
   return announcePhoto(files, request, reader.session.tenantId, reader.place, target, body, idempotencyKey)
 }
@@ -155,7 +155,7 @@ export async function portalReportComplaint(app: FastifyInstance, request: Fasti
 
 export async function heldComplaint(reader: PortalReader, complaintId: string) {
   const row = await reader.inTenant((db) => readComplaint(db, reader.place, complaintId))
-  if (!row) throw new NotFoundError('Complaint not found.')
+  if (!row) throw new NotFoundError('Complaint not found.', 'Il reclamo non si trova.')
   return row
 }
 
@@ -174,7 +174,7 @@ export async function portalComplaintPhoto(files: FilesRuntime, app: FastifyInst
   const reader = portalReader(app, request)
   assertMayUpload(reader)
   const row = await heldComplaint(reader, complaintId)
-  if (!complaintTakesPhotos(row.status as ComplaintStatus)) throw new InvalidStateError(`Complaint ${customerRefOrDash('COMPLAINT', row.customerSeq)} is answered or closed: write to us in the messages instead.`)
+  if (!complaintTakesPhotos(row.status as ComplaintStatus)) throw new InvalidStateError(`Complaint ${customerRefOrDash('COMPLAINT', row.customerSeq)} is answered or closed: write to us in the messages instead.`, `Il reclamo ${customerRefOrDash('COMPLAINT', row.customerSeq)} ha già una risposta o è chiuso: scriveteci nei messaggi.`)
   return announcePhoto(files, request, reader.session.tenantId, reader.place, { type: COMPLAINT_RECORD, id: row.id }, body, idempotencyKey)
 }
 
@@ -202,8 +202,8 @@ export async function portalOpenFile(files: FilesRuntime, app: FastifyInstance, 
     }
     return null
   })
-  if (!row) throw new NotFoundError('File not found.')
-  if (row.recordType === COMPLAINT_RECORD && row.kind !== 'PHOTO' && !reader.readsComplaints) throw new ForbiddenError("Your access shows your complaints' status, not our letters and reports: ask your quality contact.")
+  if (!row) throw new NotFoundError('File not found.', 'Il file non si trova.')
+  if (row.recordType === COMPLAINT_RECORD && row.kind !== 'PHOTO' && !reader.readsComplaints) throw new ForbiddenError("Your access shows your complaints' status, not our letters and reports: ask your quality contact.", 'Il vostro accesso mostra a che punto sono i reclami, non le nostre lettere e i nostri rapporti: chiedete a chi da voi segue la qualità.')
   await asPerson(app, request, reader, { name: 'portalReturns.openFile', idempotencyKey, input: { fileId, mode: body.mode, sessionId: reader.session.id } }, async (tools) => {
     tools.audit({ recordType: 'StoredFile', recordId: row.id, companyId: reader.place.companyId, after: { mode: body.mode, recordType: row.recordType, recordId: row.recordId, sha256: row.sha256, byPartner: true } })
     return null

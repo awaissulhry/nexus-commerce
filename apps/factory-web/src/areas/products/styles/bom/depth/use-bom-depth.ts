@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
-import { isApiError } from '../../../../../lib/api/errors'
+import { isApiError, issueSaid } from '../../../../../lib/api/errors'
 import { useOffline } from '../../../operations/depth/online'
 import { findMaterials, getStyle, listStyles } from '../../api'
 import { readProblem, writeProblem } from '../../problems'
@@ -185,7 +185,7 @@ export function useBomDepth({
     setBusy(false)
     // A refusal is said in the pop-up too (our words, the API's sentence as its detail): the studio's notice sits behind it.
     if (!ok && failure !== null)
-      setRefusal({ key: writeProblem(failure).key, detail: isApiError(failure) ? [...new Set(failure.issues.map((issue) => issue.message ?? '').filter(Boolean))].join(' ') || failure.message || null : null })
+      setRefusal({ key: writeProblem(failure).key, detail: isApiError(failure) ? [...new Set(failure.issues.map(issueSaid).filter(Boolean))].join(' ') || failure.message || null : null })
     if (mark) markOf(mark, ok ? null : { state: 'refused', problem: 'mark.refused' })
     // The studio's notice speaks its own catalogue (the refusal's words); a success is this tab's own notice.
     setNotice(ok ? (done ?? null) : null)

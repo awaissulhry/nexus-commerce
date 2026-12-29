@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -98,7 +98,7 @@ async function ownOrder(app: FastifyInstance, request: FastifyRequest, orderId: 
 /** The order as the person may ask on it now: theirs, not a preview; `askable`: it still takes a new line (its state, the cut-off). */
 async function askPlace(app: FastifyInstance, request: FastifyRequest, orderId: string): Promise<AskPlace> {
   const place = await ownOrder(app, request, orderId)
-  if (place.reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  if (place.reader.session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
   return place
 }
 async function verdictOf(place: AskPlace, now: Date) {
@@ -204,9 +204,9 @@ export function planRow(facts: WriteFacts, asked: AskRowBody, index: number, loc
 
   let shipTo: AskPlan['shipTo']
   if (asked.shipToAddressId !== undefined && asked.shipToAddressId !== null) {
-    if (asked.shipTo !== undefined && asked.shipTo !== null) issues.push({ path: `${at}/shipTo`, message: 'Pick an address or type one, not both.' })
+    if (asked.shipTo !== undefined && asked.shipTo !== null) issues.push({ path: `${at}/shipTo`, ...inWords('Pick an address or type one, not both.', 'Scegliete un indirizzo oppure scrivetene uno: non tutti e due.') })
     const address = facts.addresses.get(asked.shipToAddressId)
-    if (!address) return refusal(asked.key, askId, 'ADDRESS_NOT_FOUND', [{ path: `${at}/shipToAddressId`, message: 'Choose one of your active delivery addresses.' }])
+    if (!address) return refusal(asked.key, askId, 'ADDRESS_NOT_FOUND', [{ path: `${at}/shipToAddressId`, ...inWords('Choose one of your active delivery addresses.', 'Scegliete uno dei vostri indirizzi di consegna in uso.') }])
     shipTo = { copy: lineShipToOf(address), addressId: address.id }
   } else if (asked.shipTo !== undefined && asked.shipTo !== null) shipTo = { copy: lineShipToOf(asked.shipTo), addressId: null }
   else if (asked.shipTo === null || asked.shipToAddressId === null) shipTo = null
@@ -374,7 +374,7 @@ export async function withdrawAsk(app: FastifyInstance, request: FastifyRequest,
   await commandOn(app, request, { name: 'portal.withdrawOrderLineAsk', idempotencyKey, input: { orderId, askId, version } }, async (tools) => {
     const row = await lockedAsk(tools, order.id, askId)
     moveRefused(place, row, 'WITHDRAW')
-    if (row.version !== version) throw new DomainError('conflict', askRowWords('CHANGED_MEANWHILE')[place.locale], [{ path: 'body/version', message: `The current version is ${row.version}.` }])
+    if (row.version !== version) throw new DomainError('conflict', askRowWords('CHANGED_MEANWHILE')[place.locale], [{ path: 'body/version', ...inWords(`The current version is ${row.version}.`, 'Questa riga è cambiata nel frattempo: rileggetela.') }])
     await tools.tx.orderLineAsk.update({ where: { id: row.id }, data: { status: 'WITHDRAWN', withdrawnAt: tools.now, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: LINE_ASK_WITHDRAWN_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { askId: row.id, status: row.status }, after: { askId: row.id, status: 'WITHDRAWN', ...cellsOfAsk(row), byPartner: true } })
     tools.emit({ type: 'order_line_ask.withdrawn', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, partyId: order.partyId, askIds: [row.id] } })
@@ -458,7 +458,7 @@ export async function announceAskFile(files: FilesRuntime, app: FastifyInstance,
 export async function completeAskFile(files: FilesRuntime, app: FastifyInstance, request: FastifyRequest, orderId: string, askId: string, fileId: string, idempotencyKey?: string) {
   const { order, ask, uploader } = await filePlace(app, request, orderId, askId, true)
   const where = { id: fileId, partyId: order.partyId, ...(ask.salesOrderLineId === null ? { recordType: ASK_FILE_RECORD, recordId: ask.id } : { recordType: 'SalesOrderLine', recordId: ask.salesOrderLineId }) }
-  if (!isUuid(fileId) || !(await uploader.withClient((client) => client.storedFile.findFirst({ where, select: { id: true } })))) throw new NotFoundError('File not found.')
+  if (!isUuid(fileId) || !(await uploader.withClient((client) => client.storedFile.findFirst({ where, select: { id: true } })))) throw new NotFoundError('File not found.', 'Il file non si trova.')
   await completeUpload(files, uploader, fileId, idempotencyKey)
   // The order's own "added a file" row (session 3 reads the adder of a file from it: the customer's own files).
   await commandOn(app, request, { name: 'portalOrders.addFile', idempotencyKey: idempotencyKey ? `${idempotencyKey}:order` : undefined, input: { orderId: order.id, fileId, askId: ask.id } }, async ({ audit }) => {

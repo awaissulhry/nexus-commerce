@@ -59,6 +59,9 @@ export function issuePath(issue: ApiIssue): string {
   return Array.isArray(path) ? path.join('.') : ''
 }
 
+/** What an issue says to a person: in the language of the page where the server has it in both, else as it came. `issue.message` stays the English one. */
+export const issueSaid = (issue: Pick<ApiIssue, 'message' | 'words'>): string => issue.words?.[pageLanguage()] ?? issue.message ?? ''
+
 /**
  * Glitch hunt C5–C8: the API closed uploads from outside here (503 with the issue `refusal/UPLOADS_CLOSED`: no virus scanner
  * runs on this server yet). Not a lost connection and not a passing outage: a screen says so in its own words, with the

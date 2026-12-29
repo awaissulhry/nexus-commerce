@@ -1,6 +1,6 @@
 import { parseSizeValue, sizeValueOf, sizeValueText, type SizeFillChange } from '@nexus/ui/grid/size-columns/index'
 import { measureOk } from '@nexus/factory-domain/product/measures/rules'
-import { isApiError, issuePath } from '../../../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid } from '../../../../../lib/api/errors'
 import type { CellInput, GradePreviewView, MeasurementSpecView, SpecCellValue, SpecPoint } from './api'
 
 /**
@@ -325,7 +325,7 @@ export function gradeHeld(grade: GradeState | null, busy: boolean, held: string 
 export function specProblem(error: unknown): { key: string; messages: string[]; reload: boolean } {
   if (!isApiError(error)) return { key: 'problem.write.internal', messages: [], reload: false }
   const paths = error.issues.map((issue) => issuePath(issue))
-  const messages = error.issues.map((issue) => issue.message ?? '').filter((message) => message !== '')
+  const messages = error.issues.map(issueSaid).filter((message) => message !== '')
   if (error.kind === 'conflict') {
     if (error.code === 'version_conflict' || paths.some((path) => path.split(/[./]/).includes('version'))) return { key: 'problem.write.moved', messages, reload: true }
     if (paths.some((path) => path.startsWith('refusal/'))) return { key: 'spec.held.rule', messages, reload: false }

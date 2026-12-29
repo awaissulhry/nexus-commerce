@@ -107,11 +107,11 @@ export async function compositionFor(db: FactoryClient, input: CompositionInput)
 /** GET /portal/catalogue/:styleId/composition?language= (the customer's portal session; read as the person). */
 export async function catalogueComposition(app: FastifyInstance, request: FastifyRequest, styleId: string, query: { readonly language?: string | undefined }) {
   const reader = portalReader(app, request)
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const language = (query.language ?? reader.session.person.locale ?? 'it').slice(0, 2).toLowerCase()
   const day = await portalDay(request, appClock(app).now())
   const answer = await reader.inTenant((db) => compositionFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId, language }))
   // Not in the customer's catalogue: the same answer as a style that does not exist.
-  if (!answer) throw new NotFoundError('Style not found.')
+  if (!answer) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return answer
 }

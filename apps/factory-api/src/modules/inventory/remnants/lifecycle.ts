@@ -204,9 +204,11 @@ export class RemnantRefusedError extends ConflictError {
   constructor(
     readonly refusalCode: string,
     message: string,
+    /** The same in Italian. */
+    it?: string,
   ) {
-    super(message)
-    this.issues = [{ path: `refusal/${refusalCode}`, message }]
+    super(message, it)
+    this.issues = [{ path: `refusal/${refusalCode}`, message, ...(it ? { words: { en: message, it } } : {}) }]
   }
 }
 

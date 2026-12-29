@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { seesPrices } from '@nexus/factory-domain/files/priced'
@@ -168,12 +168,12 @@ const nameOf = (ask: AskRow, place: number): string => askLineWords(cellsOfAsk(a
 /** The asks named, locked in one order, each still waiting at the version read (409 in words), in the body's order. */
 async function lockedAsks(tools: CommandTools, orderId: string, named: readonly ConfirmAskInput[]): Promise<{ readonly rows: AskRow[]; readonly all: Map<string, AskRow> }> {
   const ids = [...new Set(named.map((entry) => entry.askId))].sort()
-  if (ids.length !== named.length) throw new ValidationError('An ask is named twice.', [{ path: 'body/asks', message: 'An ask is named twice.' }])
+  if (ids.length !== named.length) throw new ValidationError('An ask is named twice.', [{ path: 'body/asks', ...inWords('An ask is named twice.', 'La stessa richiesta c’è due volte.') }])
   await tools.tx.$queryRaw`SELECT a.id FROM "OrderLineAsk" a WHERE a.id = ANY(${ids}::uuid[]) ORDER BY a.id FOR UPDATE`
   const all = new Map((await readAsks(tools.tx, orderId)).map((row) => [row.id, row]))
   const rows = named.map((entry, index) => {
     const row = all.get(entry.askId)
-    if (!row) throw new NotFoundError('Line not found.')
+    if (!row) throw new NotFoundError('Line not found.', 'La riga non si trova.')
     const words = askMoveProblem(row.status, 'CONFIRM')
     if (words) throw new DomainError('invalid_state', words.en, [{ path: `body/asks/${index}/${row.status}`, message: words.en }])
     if (row.version !== entry.version) throw new StaleVersionError('OrderLineAsk', row.id, row.version, entry.version)
@@ -203,7 +203,7 @@ async function plannedAsks(db: Reader, rows: readonly AskRow[], body: ConfirmAsk
       issues.push(
         mtm
           ? { path: `body/asks/${index}/size`, message: `${nameOf(ask, index)}: ${ASK_MISSING_WORDS.SIZE.en}` }
-          : { path: `body/asks/${index}/styleId`, message: facts ? `${nameOf(ask, index)}: ${facts.code} has no size yet: add one on its page.` : `${nameOf(ask, index)}: not a product this company sells.` },
+          : { path: `body/asks/${index}/styleId`, ...inWords(facts ? `${nameOf(ask, index)}: ${facts.code} has no size yet: add one on its page.` : `${nameOf(ask, index)}: not a product this company sells.`, facts ? `${nameOf(ask, index)}: ${facts.code} non ha ancora una taglia. Aggiungila nella sua pagina.` : `${nameOf(ask, index)}: questa società non vende questo prodotto.`) },
       )
       continue
     }

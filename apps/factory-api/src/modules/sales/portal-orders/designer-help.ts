@@ -65,12 +65,12 @@ async function helpRecordOf(request: FastifyRequest, reader: ReturnType<typeof p
   if (ref.type === ORDER_RECORD) {
     const order = await partnerOrder(request, reader, ref.id)
     const facts = await reader.inTenant((client) => client.salesOrder.findUnique({ where: { id: order.id }, select: { companyId: true, partyId: true, status: true } }))
-    if (!facts || facts.partyId !== session.partyId || facts.companyId !== session.company.id) throw new NotFoundError('Order not found.')
+    if (!facts || facts.partyId !== session.partyId || facts.companyId !== session.company.id) throw new NotFoundError('Order not found.', 'L’ordine non si trova.')
     if (facts.status === 'CLOSED' || facts.status === 'CANCELLED') throw new InvalidStateError(DESIGNER_HELP_CLOSED[locale])
     return { type: ORDER_RECORD, id: order.id, companyId: facts.companyId, partyId: facts.partyId }
   }
   const row = await reader.inTenant((client) => readRequest(client, ref.id))
-  if (!row || row.partyId !== session.partyId || row.companyId !== session.company.id) throw new NotFoundError('Order request not found.')
+  if (!row || row.partyId !== session.partyId || row.companyId !== session.company.id) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
   if (row.status !== 'DRAFT' && row.status !== 'SENT') throw new InvalidStateError(DESIGNER_HELP_CLOSED[locale])
   return { type: REQUEST_RECORD, id: row.id, companyId: row.companyId, partyId: row.partyId }
 }

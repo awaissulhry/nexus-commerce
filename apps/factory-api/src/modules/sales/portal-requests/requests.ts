@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { customerNumberOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import type { SendRequestBody } from '@nexus/factory-domain/sales/portal-requests/contracts'
 import { PORTAL_REQUESTS_CLOSED, requestProblems, requestTextOf, subjectOf } from '@nexus/factory-domain/sales/portal-requests/rules'
@@ -43,7 +43,7 @@ import { portalDay } from '../../../platform/portal/clock'
 export async function sendRequest(app: FastifyInstance, request: FastifyRequest, body: SendRequestBody, idempotencyKey?: string) {
   const reader = portalReader(app, request)
   const { session } = reader
-  if (session.preview) throw new ForbiddenError('A preview of the portal sends no request.')
+  if (session.preview) throw new ForbiddenError('A preview of the portal sends no request.', 'Questa è solo un’anteprima del portale: non manda richieste.')
   const now = appClock(app).now()
   const problems = requestProblems({ subject: body.subject ?? null, message: body.message, wantedDate: body.wantedDate ?? null }, await portalDay(request, now))
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
@@ -56,7 +56,7 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
     const words = PORTAL_REQUESTS_CLOSED(company.name)
     throw new DomainError('invalid_state', words.en, [{ path: 'request/closed', message: words.en }])
   }
-  if (body.shipToAddressId && !checks.shipTo) throw new ValidationError('Not one of your delivery addresses.', [{ path: 'body/shipToAddressId', message: 'Not one of your delivery addresses.' }])
+  if (body.shipToAddressId && !checks.shipTo) throw new ValidationError('Not one of your delivery addresses.', [{ path: 'body/shipToAddressId', ...inWords('Not one of your delivery addresses.', 'Questo non è uno dei vostri indirizzi di consegna.') }])
 
   const text = requestTextOf(body.subject ?? null, body.message)
   const made: NewInquiry = {

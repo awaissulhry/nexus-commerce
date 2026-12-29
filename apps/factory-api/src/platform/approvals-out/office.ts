@@ -628,7 +628,7 @@ export async function askApproval(request: FastifyRequest, given: AskBody, idemp
       const refused = DESIGN_KINDS.includes(body.kind) ? await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'REFUSED', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } }) : []
       for (const { id } of refused) await takeQuestionFilesBack(tools, id)
       await assertNoPayByLink(tx, { recordType: body.recordType, recordId: body.recordId })
-      if (body.send && to && (await suppressedAmong(tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
+      if (body.send && to && (await suppressedAmong(tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.', [], 'Le e-mail a questo indirizzo non arrivano: prima correggilo.')
       // B-TH-004 (WALL-G05, the brand wall): the address the request goes to follows the one recipient rule on the party's record.
       const sentOutside = to ? await checkRecipientRule(tx, { recordParty: partyId, to: [to], sendOutside: body.sendOutside, pathOf: () => (body.contactId ? 'body/contactId' : 'body/email') }) : []
       // owr-s3-asks: the request, its link, its task, its mail: writeAskInCommand (an accepted customer change asks with the same).

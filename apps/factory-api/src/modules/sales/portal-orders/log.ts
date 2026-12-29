@@ -88,6 +88,6 @@ export async function portalOrderLog(app: FastifyInstance, request: FastifyReque
 export async function portalRequestLog(app: FastifyInstance, request: FastifyRequest, requestId: string, query: { readonly cursor?: string | undefined; readonly limit: number }): Promise<OrderLogAnswerView> {
   const reader = portalReader(app, request)
   const row = await request.withClient((client) => readRequest(client, requestId))
-  if (!row || row.companyId !== reader.session.company.id || row.partyId !== reader.session.partyId) throw new NotFoundError('Order request not found.')
+  if (!row || row.companyId !== reader.session.company.id || row.partyId !== reader.session.partyId) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
   return reader.inTenant(async (client) => portalAnswer(client, await requestRecordsOf(client, row.id, reader.seesPrices), reader.session.partyId, query))
 }

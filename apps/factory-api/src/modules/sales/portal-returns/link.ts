@@ -143,11 +143,11 @@ export async function submitClaim(app: FastifyInstance, request: FastifyRequest,
   // Checked before the link is used: a request that cannot go uses nothing.
   if (body.type === 'RETURN') {
     const { problems, aboveSold } = await system.withClient((db) => planRequest(db, place, scope, returnBody, now))
-    if (problems.length > 0) refuse(problems, 'The return request cannot be sent like this.')
+    if (problems.length > 0) refuse(problems, 'The return request cannot be sent like this.', 'La richiesta di reso così non si può mandare.')
     if (aboveSold.length > 0) throw aboveSoldError(aboveSold)
   } else {
     const problems = complaintRequestProblems(complaintBody)
-    if (problems.length > 0) refuse(problems, 'The complaint cannot be sent like this.')
+    if (problems.length > 0) refuse(problems, 'The complaint cannot be sent like this.', 'Il reclamo così non si può mandare.')
   }
   const key = idempotencyKeyFrom(request)
   const use = await linkCommand(request, { name: 'portalReturns.claimSubmit', idempotencyKey: key, input: { type: body.type } }, async (tools) => {
@@ -183,13 +183,13 @@ async function linkCase(request: FastifyRequest, link: LinkSession, caseType: Ca
 export async function linkClaimPhoto(files: FilesRuntime, request: FastifyRequest, body: PhotoUpload & { readonly caseType: CaseType; readonly caseId: string; readonly lineId?: string | null | undefined }, idempotencyKey?: string) {
   const link = claimLinkOf(request)
   const found = await linkCase(request, link, body.caseType, body.caseId)
-  if (!found || (!found.rma && !found.complaint)) throw new NotFoundError('Case not found.')
+  if (!found || (!found.rma && !found.complaint)) throw new NotFoundError('Case not found.', 'Questo caso non si trova.')
   let target: PhotoTarget
   if (found.rma) {
-    if (!returnTakesPhotos(found.rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${customerRefOrDash('RETURN', found.rma.customerSeq)} is decided or closed: no more photos.`)
+    if (!returnTakesPhotos(found.rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${customerRefOrDash('RETURN', found.rma.customerSeq)} is decided or closed: no more photos.`, `Il reso ${customerRefOrDash('RETURN', found.rma.customerSeq)} è già deciso o chiuso: non si aggiungono altre foto.`)
     target = await systemOf(request, link).withClient((db) => returnPhotoTarget(db, found.rma!, body.lineId))
   } else {
-    if (!complaintTakesPhotos(found.complaint!.status as ComplaintStatus)) throw new InvalidStateError(`Complaint ${customerRefOrDash('COMPLAINT', found.complaint!.customerSeq)} is answered or closed: no more photos.`)
+    if (!complaintTakesPhotos(found.complaint!.status as ComplaintStatus)) throw new InvalidStateError(`Complaint ${customerRefOrDash('COMPLAINT', found.complaint!.customerSeq)} is answered or closed: no more photos.`, `Il reclamo ${customerRefOrDash('COMPLAINT', found.complaint!.customerSeq)} ha già una risposta o è chiuso: non si aggiungono altre foto.`)
     target = { type: COMPLAINT_RECORD, id: found.complaint!.id }
   }
   return announcePhoto(files, request, link.tenantId, placeOf(link), target, body, idempotencyKey)
@@ -228,7 +228,7 @@ export async function linkClaimFile(files: FilesRuntime, app: FastifyInstance, r
     const records = [...[...only].map((key) => ({ type: key.split(':')[0]!, id: key.split(':')[1]! })), ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))]
     return sharedFile(db, place, records, fileId)
   })
-  if (!row) throw new NotFoundError('File not found.')
+  if (!row) throw new NotFoundError('File not found.', 'Il file non si trova.')
   await commandOn(app, system, { name: 'portalReturns.linkOpenFile', input: { fileId, linkId: link.id, mode: body.mode } }, async (tools) => {
     tools.audit({ recordType: 'StoredFile', recordId: row.id, companyId: link.companyId, after: { mode: body.mode, recordType: row.recordType, recordId: row.recordId, linkId: link.id, sha256: row.sha256 } })
     return null
@@ -239,7 +239,7 @@ export async function linkClaimFile(files: FilesRuntime, app: FastifyInstance, r
 export async function linkInstructions(app: FastifyInstance, request: FastifyRequest, returnId: string, language: DocumentLanguage | undefined) {
   const link = claimLinkOf(request)
   const found = isUuid(returnId) ? await linkCase(request, link, 'RETURN', returnId) : null
-  if (!found?.rma) throw new NotFoundError('Return not found.')
+  if (!found?.rma) throw new NotFoundError('Return not found.', 'Il reso non si trova.')
   return instructionsPdf(request, link.tenantId, found.rma, language ?? 'it', appClock(app).now())
 }
 
@@ -247,7 +247,7 @@ export async function linkInstructions(app: FastifyInstance, request: FastifyReq
 export async function linkClaimCase(app: FastifyInstance, request: FastifyRequest, caseType: CaseType, caseId: string) {
   const link = claimLinkOf(request)
   const found = isUuid(caseId) ? await linkCase(request, link, caseType, caseId) : null
-  if (!found || (!found.rma && !found.complaint)) throw new NotFoundError('Case not found.')
+  if (!found || (!found.rma && !found.complaint)) throw new NotFoundError('Case not found.', 'Questo caso non si trova.')
   return systemOf(request, link).withClient(async (db) => {
     const party = await db.party.findUnique({ where: { id: link.partyId }, select: { language: true } })
     const options = { seesPrices: false, readsComplaints: true, now: appClock(app).now(), locale: localeOf(party?.language ?? undefined) }
@@ -270,7 +270,7 @@ export async function claimFromTracking(app: FastifyInstance, request: FastifyRe
     return { record, live }
   })
   if (!facts) throw linkUnavailable()
-  if (facts.live >= CASE_LIMITS.claimLinksFromTracking) throw new InvalidStateError('Links to report a problem with this shipment were made already: use one of them, or ask the sender.')
+  if (facts.live >= CASE_LIMITS.claimLinksFromTracking) throw new InvalidStateError('Links to report a problem with this shipment were made already: use one of them, or ask the sender.', 'Per questa spedizione ci sono già i link per segnalare un problema: usatene uno, oppure chiedete a chi ha spedito.')
   const linkId = newId()
   const token = mintLinkToken({ tenantId: tracking.tenantId, partyId: tracking.partyId, linkId })
   const { result } = await commandOn(app, system, { name: 'portalReturns.trackingClaimLink', idempotencyKey: idempotencyKeyFrom(request), input: { trackingLinkId: tracking.id } }, (tools) =>

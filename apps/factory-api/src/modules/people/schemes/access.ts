@@ -1,4 +1,4 @@
-import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import type { SchemeRefusal } from '@nexus/factory-domain/people/schemes/rules'
 
 /**
@@ -12,8 +12,8 @@ export class SchemeRefusedError extends ConflictError {
   override name = 'SchemeRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: SchemeRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

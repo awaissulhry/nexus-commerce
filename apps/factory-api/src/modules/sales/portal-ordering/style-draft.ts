@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CreateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import type { StyleDraftBody } from '@nexus/factory-domain/sales/inquiries/contracts'
 import { STYLE_DRAFTS_MAX } from '@nexus/factory-domain/sales/inquiries/rules'
@@ -53,7 +53,7 @@ export async function styleDraftOfRequest(app: FastifyInstance, request: Fastify
   const picked = body.fileIds ?? []
   const files = await draftFilesOf(request, row, picked)
   const missing = picked.filter((fileId) => !files.some((file) => file.id === fileId))
-  if (missing.length > 0) throw new ValidationError('Pick logos or references of this draft that are available.', missing.map((fileId) => ({ path: `body/fileIds/${picked.indexOf(fileId)}`, message: 'Not an available logo or reference of this draft.' })))
+  if (missing.length > 0) throw new ValidationError('Pick logos or references of this draft that are available.', missing.map((fileId) => ({ path: `body/fileIds/${picked.indexOf(fileId)}`, ...inWords('Not an available logo or reference of this draft.', 'Questo logo o questa immagine non si può usare in questa bozza.') })), 'Scegliete loghi o immagini di questa bozza che si possono usare.')
   const named = row.subject ?? row.number ?? 'Draft order'
   const styleBody: CreateStyleBody = {
     companyId: row.companyId,

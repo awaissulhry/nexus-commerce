@@ -2,7 +2,7 @@ import { linesWordedFor } from '../../../platform/portal/product-name'
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer's own number
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { addressLine, legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
@@ -66,10 +66,10 @@ export function partyUploader(request: FastifyRequest, tenantId: string, place: 
 
 export function photoProblems(body: PhotoUpload) {
   const problems = [
-    ...(PHOTO_TYPES.includes(normaliseContentType(body.contentType)) ? [] : [{ path: 'body/contentType', message: 'A photo: JPEG, PNG, WebP or HEIC.' }]),
-    ...(body.sizeBytes <= PHOTO_MAX_BYTES ? [] : [{ path: 'body/sizeBytes', message: 'At most 15 MB.' }]),
+    ...(PHOTO_TYPES.includes(normaliseContentType(body.contentType)) ? [] : [{ path: 'body/contentType', ...inWords('A photo: JPEG, PNG, WebP or HEIC.', 'Serve una foto: JPEG, PNG, WebP o HEIC.') }]),
+    ...(body.sizeBytes <= PHOTO_MAX_BYTES ? [] : [{ path: 'body/sizeBytes', ...inWords('At most 15 MB.', 'Al massimo 15 MB.') }]),
   ]
-  if (problems.length > 0) throw new ValidationError('The photo cannot be sent as it stands.', problems)
+  if (problems.length > 0) throw new ValidationError('The photo cannot be sent as it stands.', problems, 'Questa foto così non si può mandare.')
 }
 
 /** The record a photo goes on: the return itself, one of its lines, or the complaint (checked by the caller). */
@@ -82,7 +82,7 @@ export interface PhotoTarget {
 export async function returnPhotoTarget(db: Reader, rma: Pick<CaseRma, 'id'>, lineId: string | null | undefined): Promise<PhotoTarget> {
   if (!lineId) return { type: RETURN_RECORD, id: rma.id }
   const lines = await readLines(db, [rma.id])
-  if (!isUuid(lineId) || !lines.some((line) => line.id === lineId)) throw new ValidationError('Not a line of this return.', [{ path: 'body/lineId', message: 'Not a line of this return.' }])
+  if (!isUuid(lineId) || !lines.some((line) => line.id === lineId)) throw new ValidationError('Not a line of this return.', [{ path: 'body/lineId', ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') }])
   return { type: LINE_RECORD, id: lineId }
 }
 
@@ -91,7 +91,7 @@ const roomOf = (target: { readonly type: string; readonly id: string }, place: P
   at: target.id,
   where: { recordType: target.type, recordId: target.id, partyId: place.partyId, kind: 'PHOTO' },
   most: CASE_LIMITS.photos,
-  full: () => new InvalidStateError(`It holds ${CASE_LIMITS.photos} of your photos already: write to us in the messages.`),
+  full: () => new InvalidStateError(`It holds ${CASE_LIMITS.photos} of your photos already: write to us in the messages.`, `Ci sono già ${CASE_LIMITS.photos} delle vostre foto: per altro scriveteci nei messaggi.`),
 })
 
 export async function announcePhoto(files: FilesRuntime, request: FastifyRequest, tenantId: string, place: Place, target: PhotoTarget, body: PhotoUpload, idempotencyKey?: string) {
@@ -125,7 +125,7 @@ export async function completePhoto(files: FilesRuntime, request: FastifyRequest
   const file = isUuid(fileId)
     ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, partyId: place.partyId, kind: 'PHOTO', recordId: { in: targets.map((target) => target.id) } }, select: { id: true, recordType: true, recordId: true, status: true } }))
     : null
-  if (!file || !targets.some((target) => target.type === file.recordType && target.id === file.recordId)) throw new NotFoundError('File not found.')
+  if (!file || !targets.some((target) => target.type === file.recordType && target.id === file.recordId)) throw new NotFoundError('File not found.', 'Il file non si trova.')
   if (file.status === 'PENDING_UPLOAD') await own({ fileId: file.id, recordType: file.recordType, recordId: file.recordId })
   const view = await completeUpload(files, uploader, fileId, idempotencyKey, { room: roomOf({ type: file.recordType, id: file.recordId }, place) })
   return { file: { id: view.id, originalName: view.originalName, sizeBytes: view.sizeBytes, status: view.status } }
@@ -148,7 +148,7 @@ export type OpenMode = 'download' | 'preview'
 
 /** The presigned GET of a file the caller checked (60 s): a picture outside the office only as its stripped copy. */
 export async function presignOpen(files: FilesRuntime, request: FastifyRequest, tenantId: string, row: NonNullable<Awaited<ReturnType<typeof sharedFile>>>, mode: OpenMode) {
-  if (row.status !== 'AVAILABLE') throw new ConflictError('This file cannot be opened right now; try again later.')
+  if (row.status !== 'AVAILABLE') throw new ConflictError('This file cannot be opened right now; try again later.', 'Ora questo file non si apre. Riprovate più tardi.')
   const storeCaller = systemCallerOf(request)(tenantId)
   const key = await keyShownTo(files, requireContext(request), storeCaller, row)
   const shown: PreviewMode = mode === 'preview' ? previewModeOf(row.contentType) : 'download'
@@ -161,7 +161,7 @@ export async function presignOpen(files: FilesRuntime, request: FastifyRequest, 
 
 /** The return instructions PDF (an AUTHORISED return only), in the customer's language. */
 export async function instructionsPdf(request: FastifyRequest, tenantId: string, rma: CaseRma, language: DocumentLanguage, now: Date): Promise<{ pdf: Buffer; fileName: string }> {
-  if (rma.status !== 'AUTHORISED') throw new InvalidStateError(rma.status === 'REQUESTED' ? 'We have not decided yet: the instructions come once we approve the return.' : 'The goods are on their way or back with us: no instructions to print.')
+  if (rma.status !== 'AUTHORISED') throw new InvalidStateError(rma.status === 'REQUESTED' ? 'We have not decided yet: the instructions come once we approve the return.' : 'The goods are on their way or back with us: no instructions to print.', rma.status === 'REQUESTED' ? 'Non abbiamo ancora deciso: le istruzioni arrivano quando accettiamo il reso.' : 'La merce è già in viaggio o è già da noi: non ci sono istruzioni da stampare.')
   const system = systemCallerOf(request)(tenantId)
   const company = await companyLegalOf(system, rma.companyId)
   const facts = await system.withClient(async (client) => ({
@@ -171,7 +171,7 @@ export async function instructionsPdf(request: FastifyRequest, tenantId: string,
     lines: await linesWordedFor(client, await readLines(client, [rma.id]), language),
     policy: await policyOf(client, rma.companyId),
   }))
-  if (!facts.lines.some((line) => expectsGoods(line))) throw new InvalidStateError('No goods come back on this return (you only told us): no instructions to print.')
+  if (!facts.lines.some((line) => expectsGoods(line))) throw new InvalidStateError('No goods come back on this return (you only told us): no instructions to print.', 'Con questo reso non rimandate niente: non ci sono istruzioni da stampare.')
   const address = asAddress(facts.site?.address)
   const report = returnInstructions({
     language,
