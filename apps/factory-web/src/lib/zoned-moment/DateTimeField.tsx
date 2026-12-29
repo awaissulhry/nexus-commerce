@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import { DateField, DATE_TIME_FIELD_LABELS, Listbox, type DateTimeFieldProps } from '@nexus/ui/components'
+import { DateField, DATE_TIME_FIELD_LABELS, Listbox, type DateTimeFieldProps, type ListboxProps } from '@nexus/ui/components'
 import { pageTimeZone } from '../i18n/clock'
 import { wallAt, zoneWords } from '../i18n/moment'
 import { momentOf, readMoment, timesOn } from './model'
@@ -9,6 +9,8 @@ import { momentOf, readMoment, timesOn } from './model'
 export interface ZonedDateTimeFieldProps extends DateTimeFieldProps {
   /** The clock the time is typed in; without it the page's. Name it where the page is about another place (the site that ships). */
   timeZone?: string
+  /** The words of the list of hours (its search box): lib/i18n/ds-parts gives them. */
+  listLabels?: ListboxProps['labels']
 }
 
 /**
@@ -16,7 +18,7 @@ export interface ZonedDateTimeFieldProps extends DateTimeFieldProps {
  * reads and types in the reader's own zone, so 17:00 typed in Naples for Lahore would be another moment than the page shows. The same
  * props, parts, classes and words; the clock's name stands beside it.
  */
-export function ZonedDateTimeField({ value, onChange, min, max, stepMinutes = 15, defaultTime = '09:00', format, locale = 'en-GB', id, 'aria-describedby': describedBy, ariaLabel, disabled, className, labels, timeZone }: ZonedDateTimeFieldProps) {
+export function ZonedDateTimeField({ value, onChange, min, max, stepMinutes = 15, defaultTime = '09:00', format, locale = 'en-GB', id, 'aria-describedby': describedBy, ariaLabel, disabled, className, labels, listLabels, timeZone }: ZonedDateTimeFieldProps) {
   const zone = timeZone ?? pageTimeZone()
   const words = { ...DATE_TIME_FIELD_LABELS, ...labels }
   const current = readMoment(value)
@@ -49,7 +51,7 @@ export function ZonedDateTimeField({ value, onChange, min, max, stepMinutes = 15
         placeholder={words.chooseDate}
         labels={words.dateField}
       />
-      <Listbox className="nds-datetimefield-time" value={time} onChange={(next) => emit(day || firstDay, next)} options={times} ariaLabel={`${name}: ${words.time}, ${time || words.notChosen} (${clock})`} placeholder={words.timePlaceholder} disabled={disabled} width={104} />
+      <Listbox className="nds-datetimefield-time" value={time} onChange={(next) => emit(day || firstDay, next)} options={times} ariaLabel={`${name}: ${words.time}, ${time || words.notChosen} (${clock})`} placeholder={words.timePlaceholder} disabled={disabled} width={104} labels={listLabels} />
       <span className="nds-datetimefield-zone">{clock}</span>
     </div>
   )

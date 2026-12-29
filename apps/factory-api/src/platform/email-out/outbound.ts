@@ -73,7 +73,7 @@ import { bridgeOfThread } from '../threads/chat/bridge-walls'
 import { chatRefusal, OFFICE_DOOR } from '../threads/chat/refusals'
 import { madePapersOf } from '../files/made'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
-import { assertReadPrices, whoMayReadPrices } from '../portal/tasks/price-sight'
+import { assertReadPrices, whoMayReadPrices, withoutPrices } from '../portal/tasks/price-sight'
 // The factory's own mailbox: a mail waits while it may not go, and what its mail service said is kept.
 import { isNoAnswerProblem, isNotTakenProblem, isSignInProblem, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
 import { MAILBOX_ROW, settingsOf, type Mailbox } from './mailbox/account'
@@ -339,6 +339,11 @@ export interface ThreadMailInput {
   readonly about?: About | null | undefined
   /** Its words or its page show sums. A file marked as priced says so by itself. */
   readonly showsPrices?: boolean | undefined
+  /**
+   * The mail's own words, with the sums. `body` stands in the conversation, where everybody of the customer reads it, and names none. Such a
+   * mail is written only to who reads prices; one who no longer does when it leaves makes it say `body`.
+   */
+  readonly textWithSums?: string | undefined
 }
 
 export interface ThreadMailResult {
@@ -364,6 +369,7 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
 
   const recipients: Recipients = normalizeRecipients(input)
   const bodyText = cleanBody(input.body)
+  const textWithSums = input.textWithSums === undefined ? null : cleanBody(input.textWithSums)
   const attachments = [...new Set(input.attachments ?? [])]
   let subject = input.subject === null || input.subject === undefined ? null : cleanSubject(input.subject)
   if (subject === null) {
@@ -371,8 +377,8 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
     subject = latest ? replySubject(latest.subject) : ''
   }
   const problems: Issue[] = [...recipientProblems(recipients), ...subjectProblems(subject)]
-  if (bodyText.length === 0) problems.push({ path: 'body/body', message: 'Write the message.' })
-  if (bodyText.length > MAX_BODY_LENGTH) problems.push({ path: 'body/body', message: `A message holds at most ${MAX_BODY_LENGTH} characters.` })
+  if (bodyText.length === 0 || textWithSums?.length === 0) problems.push({ path: 'body/body', message: 'Write the message.' })
+  if (bodyText.length > MAX_BODY_LENGTH || (textWithSums?.length ?? 0) > MAX_BODY_LENGTH) problems.push({ path: 'body/body', message: `A message holds at most ${MAX_BODY_LENGTH} characters.` })
   const attachmentIssues = await attachmentProblems(tx, context, thread, attachments, 'PARTNER')
   problems.push(...attachmentIssues)
   if (attachments.length > 0 && attachmentIssues.length === 0) {
@@ -390,7 +396,7 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   if (problems.length > 0) throw new ValidationError('The mail is not valid.', problems)
   if (thread.companyId === null) await assertOwnPapers(tx, attachments, identity.companyId)
   // B-TH-004: one recipient rule for every mail on a party's record (the thread's party is the record's).
-  const showsPrices = input.showsPrices === true || (attachments.length > 0 && (await tx.storedFile.count({ where: { id: { in: attachments }, priced: true } })) > 0)
+  const showsPrices = input.showsPrices === true || textWithSums !== null || (attachments.length > 0 && (await tx.storedFile.count({ where: { id: { in: attachments }, priced: true } })) > 0)
   if (showsPrices && thread.partyId !== null) await assertReadPrices(tx, { partyId: thread.partyId, companyId: identity.companyId }, allRecipients(recipients))
   const sentOutside = await checkRecipientRule(tx, { recordParty: thread.partyId, to: recipients.to, cc: recipients.cc, bcc: recipients.bcc, sendOutside: input.sendOutside })
   const writtenFor = await writtenForIn(tx, thread.partyId, recipients)
@@ -436,6 +442,7 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
       cc: [...recipients.cc],
       bcc: [...recipients.bcc],
       subject,
+      textWithSums,
       emailMessageId,
       inReplyTo: threading.inReplyTo,
       referenceIds: threading.references,
@@ -637,6 +644,7 @@ const OUTBOUND_SEND = {
   referenceIds: true,
   claimedUntil: true,
   waitingSince: true,
+  textWithSums: true,
   identity: { select: { ...IDENTITY_SEND, account: { select: MAILBOX_ROW } } },
 } as const satisfies Prisma.EmailOutboundSelect
 export type ClaimedOutbound = Prisma.EmailOutboundGetPayload<{ select: typeof OUTBOUND_SEND }>
@@ -1001,9 +1009,13 @@ export function threadMailBuilder(runtime: EmailRuntime, caller: CommandCaller, 
     // s3-files (N31; contract § 6): its writer, for a file marked priced since (attachmentsOf).
     const context = caller.factoryContext
     const sender = context && 'tenantId' in context && typeof context.tenantId === 'string' ? { tenantId: context.tenantId, userId: message.authorId, now: (clock ?? COMMAND_SETTINGS.clock).now() } : null
-    const attachments = await attachmentsOf(runtime, caller, thread, message.attachmentFileIds, localeOf(row.locale), sender, { companyId: row.companyId, emails: [...row.to, ...row.cc, ...row.bcc] })
+    const readers = { companyId: row.companyId, emails: [...row.to, ...row.cc, ...row.bcc] }
+    // Its own words name sums: said while everybody it goes to reads prices, else it goes with the words of its message.
+    const partyId = thread.partyId
+    const own = row.textWithSums !== null && partyId !== null && (await caller.withClient((client) => withoutPrices(client, { companyId: row.companyId, partyId }, readers.emails))).size === 0 ? row.textWithSums : null
+    const attachments = await attachmentsOf(runtime, caller, thread, message.attachmentFileIds, localeOf(row.locale), sender, readers)
     const mail = compose(
-      { template: 'thread.message', body: message.bodyText, link: null, senderName: message.authorName, companyName: identity.displayName, attachmentNames: attachments.map((file) => file.filename) },
+      { template: 'thread.message', body: own ?? message.bodyText, link: null, senderName: message.authorName, companyName: identity.displayName, attachmentNames: attachments.map((file) => file.filename) },
       { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(runtime.webOrigin, row.companyId) },
     )
     return buildMime({

@@ -33,6 +33,14 @@ export interface MtmLine {
   readonly measurementProfileId: string | null
 }
 
+const offSaid = (off: readonly { readonly seq: number; readonly code: string | null }[]): { en: string; it: string } => {
+  const list = (line: string) => off.map(({ seq, code }) => `${line} ${seq}${code ? ` (${code})` : ''}`).join(', ')
+  return {
+    en: `No longer made to measure: ${list('line')}. Going on makes ${off.length === 1 ? 'the product' : 'these products'} made to measure again.`,
+    it: `Non più su misura: ${list('riga')}. Andando avanti ${off.length === 1 ? 'il prodotto torna' : 'questi prodotti tornano'} su misura.`,
+  }
+}
+
 /** See the file's head: refuses an unflagged style in words; `waits` while a unit's measures are not confirmed. */
 export async function mtmOrderPlan(db: Reader, lines: readonly MtmLine[], anyway?: { readonly tools: CommandTools; readonly override: OverrideInput | null | undefined }): Promise<{ waits: boolean }> {
   const units = lines.filter((line) => line.kind === 'MADE_TO_MEASURE' && line.measurementProfileId !== null)
@@ -49,7 +57,7 @@ export async function mtmOrderPlan(db: Reader, lines: readonly MtmLine[], anyway
     const { tools } = anyway
     if (anyway.override?.codes.includes('MTM_NOT_STARTED') && (tools.context.audience !== 'office' || !can(actorOf(tools.context), PRODUCT_MTM_SWITCH, {}))) throw new ForbiddenError('Starting made-to-measure for this style needs the right to switch made-to-measure on.')
     // Not named with a reason: the kit's 409 (the office's window asks why); named: passed, the styles flagged again.
-    await passChecks(tools, [{ code: 'MTM_NOT_STARTED', words: message, overridable: true }], anyway.override)
+    await passChecks(tools, [{ code: 'MTM_NOT_STARTED', words: message, said: offSaid(off.map((line) => ({ seq: line.seq, code: styles.find((style) => style.id === line.styleId)?.code ?? null }))), overridable: true }], anyway.override)
     for (const styleId of new Set(off.map((line) => line.styleId))) {
       const style = await tools.tx.style.update({ where: { id: styleId }, data: { mtmAllowed: true, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true, companyId: true } })
       tools.audit({ action: 'product.styles.flagMadeToMeasure', recordType: 'Style', recordId: styleId, companyId: style.companyId, before: { mtmAllowed: false }, after: { mtmAllowed: true } })

@@ -519,13 +519,18 @@ export function promiseProblems(change: PromiseChange): Issue[] {
 /** owr-s4-f7 (OFFICE-ORDERS row 33): the override kit's code for a promise day in the past. */
 export const PROMISE_DAY_PAST = 'PROMISE_DAY_PAST'
 
+const promisePastSaid = (day: BusinessDate): NonNullable<CheckResult['said']> => {
+  const shown = day.split('-').reverse().join('/')
+  return { en: `${shown} is in the past: the order says "Late" at once, and the customer sees this day.`, it: `Il ${shown} è già passato: l’ordine dice subito «In ritardo» e il cliente vede questo giorno.` }
+}
+
 /**
  * owr-s4-f7 (OFFICE-ORDERS row 33; P rec.js:425 "WARN, DON'T STOP", :484 the words; the Owner 2026-12-04: everything overridable) — a
  * promise day before today is a WARNING the office may pass with a reason (the kit's 409 `override/PROMISE_DAY_PAST`, then the
  * window's "Save it anyway" with its Why): the order says "Late" at once, and the customer sees the day. None from today on.
  */
 export function promiseDayChecks(change: { readonly promiseDate: BusinessDate; readonly today: BusinessDate }): CheckResult[] {
-  return change.promiseDate < change.today ? [{ code: PROMISE_DAY_PAST, words: `${change.promiseDate} is in the past: the order says "Late" at once, and the customer sees this date.`, overridable: true }] : []
+  return change.promiseDate < change.today ? [{ code: PROMISE_DAY_PAST, words: `${change.promiseDate} is in the past: the order says "Late" at once, and the customer sees this date.`, said: promisePastSaid(change.promiseDate), overridable: true }] : []
 }
 
 /**

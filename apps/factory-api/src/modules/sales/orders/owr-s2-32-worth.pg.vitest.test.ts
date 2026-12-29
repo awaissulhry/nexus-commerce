@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { COLLECT_STATES, COLLECT_STEP_KINDS } from '@nexus/factory-domain/sales/orders/customer-worth'
 import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './testing/office-world'
+import { readableText } from '../../../testing/readable'
 
 /**
  * owr-s2-32 (C-O10c, the customer's Money tab: "Orders in work: € … Delivered: € …" and Balance's In work · Delivered · Orders) — the
@@ -53,7 +54,7 @@ describe('C-O10c the groups and the money grain (owr-s2-32)', () => {
     expect(answer.orders).toBe(2)
     expect(answer.currencies).toEqual([{ currency: 'EUR', inWork: { orders: 1, amount: IN_WORK_NET }, delivered: { orders: 1, amount: DELIVERED_NET } }])
     expect(typeof answer.linesNotEqual).toBe('number')
-    expect(read.body).not.toMatch(/99999/)
+    expect(readableText(read.body)).not.toMatch(/99999/)
   })
 
   it('PRICE: the page\'s company names the same orders; another company id reads none', async () => {

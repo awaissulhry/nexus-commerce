@@ -22,8 +22,11 @@ export async function runLowBidWatchOnce(): Promise<string> {
   const { currentWorkspaceId, engineLockHeld } = await import('../services/advertising/ads-engine-lock.js')
   const plans = await engineLockHeld(currentWorkspaceId(), 'rank-defend')
   if ('held' in plans && plans.held) return 'skipped: a run of the hourly bid plans is in progress'
+  // Marks of a stop on campaigns that no stop can lower: Nexus only, so whatever the watch itself may do.
+  const { clearFalseStops, falseStopsLine } = await import('../services/advertising/stop-truth.js')
+  const wrong = await clearFalseStops().then(falseStopsLine, (e: unknown) => { logger.warn('[ads-low-bid-watch] wrong marks of a stop could not be looked at — the next run looks again', { error: e instanceof Error ? e.message : String(e) }); return '' })
   const finished = await finishGiveBacks()
-  return lowBidWatchLine(await runLowBidWatch(), finished)
+  return [lowBidWatchLine(await runLowBidWatch(), finished), wrong].filter(Boolean).join('; ')
 }
 
 let task: ReturnType<typeof cron.schedule> | null = null

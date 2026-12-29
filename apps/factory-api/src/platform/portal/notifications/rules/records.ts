@@ -28,6 +28,7 @@ import { portalClaimStateOf, readsPortalClaims } from '@nexus/factory-domain/pur
 // th2-backend step 7 (§0.5): a customer's order, quote or request by its own number, never the office's series.
 import { customerRefOf, type CustomerNumberKind } from '@nexus/factory-domain/sales/customer-numbers'
 import { requestYourNumber } from '../../../../modules/sales/portal-ordering/your-number' // owr-s2-22: a sent request's own number
+import { repairSeqOf } from '../../../../modules/sales/repairs-depth/their-number'
 // B-CP-071: a draft order's conversation is news for those who keep the party's drafts only.
 // owr-s1-2 (S1 THE CHAT, D2 a): a group's message is news only for the group's portal readers (its people, the customer's buyer).
 
@@ -129,6 +130,11 @@ export function orderNamed(order: { readonly id: string; readonly customerSeq: n
 
 /** A record of a customer by its own number (CUSTOMER_KINDS), read in the fan-out's scope; null: not one of those. */
 async function customerNamed(tx: CommandTx, recordType: string, recordId: string): Promise<{ label: string; params: Record<string, string | number | null> } | null> {
+  if (recordType === 'RepairOrder') {
+    const repair = await tx.repairOrder.findUnique({ where: { id: recordId }, select: { id: true, companyId: true, partyId: true } })
+    const seq = repair && (await repairSeqOf(tx, repair))
+    return { label: customerRefOf('REPAIR', seq) ?? '—', params: { yourKind: 'REPAIR', yourSeq: seq } }
+  }
   const kind = CUSTOMER_KINDS[recordType]
   if (!kind) return null
   const row =

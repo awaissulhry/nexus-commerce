@@ -318,7 +318,7 @@
     "mappedPo": "{order} riga {seq}",
     "mappedSubcontract": "Ordine di lavorazione {order}",
     "notMapped": "Ancora nessun ordine",
-    "mapPlaceholder": "Scegli la riga d'ordine",
+    "mapPlaceholder": "Scegli l’ordine",
     "optionPo": "{order} · riga {seq} · {item} · {quantity}",
     "optionSubcontract": "Ordine di lavorazione {order}",
     "optionService": "Un servizio (senza ordine)",

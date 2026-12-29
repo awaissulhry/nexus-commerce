@@ -24,6 +24,7 @@ const OF: Readonly<Record<CustomerNumberKind, Words>> = Object.freeze({
   ORDER: { en: 'of your order', it: 'del vostro ordine' },
   RETURN: { en: 'of your return', it: 'del vostro reso' },
   COMPLAINT: { en: 'of your complaint', it: 'del vostro reclamo' },
+  REPAIR: { en: 'of your repair', it: 'della vostra riparazione' },
 })
 const LINE: Words = { en: 'line', it: 'riga' }
 

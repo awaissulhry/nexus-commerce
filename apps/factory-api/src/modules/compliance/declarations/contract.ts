@@ -295,6 +295,7 @@ export const packContract = defineContract({
         refusals: z.array(output({ code: z.string(), message: z.string() })),
         warnings: z.array(output({ code: z.string(), message: z.string() })),
         versions: z.array(packVersion),
+        current: z.boolean().nullable(),
       }),
     }),
   },

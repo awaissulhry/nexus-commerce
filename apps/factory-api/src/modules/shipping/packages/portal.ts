@@ -10,13 +10,14 @@ import type { CustomerPick } from '@nexus/factory-domain/shipping-packages/answe
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { boxStage, customerMay, isPacked, isRunning, pieceKey, stillAhead, type PackageCourier, type PieceShare } from '@nexus/factory-domain/shipping-packages/rules'
 import { PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
+import { takeLabelFile } from '../finish/papers'
 import type { CommandTools } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { ifNothingChanged } from '../../../core/nothing-changed'
 import { serverClock } from '../../../core/time'
 import { companyDay } from '../../../core/zones'
 import { portalOf } from '../../../platform/auth/portal/service'
-import { completeUpload, requestUpload, systemCallerOf } from '../../../platform/files/files'
+import { requestUpload, systemCallerOf } from '../../../platform/files/files'
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
 import { normaliseContentType } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -367,7 +368,7 @@ export async function portalLabelDone(files: FilesRuntime, app: FastifyInstance,
   const uploader = labelUploader(request, open)
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'Package', recordId: pack.id, partyId: open.place.partyId }, select: { id: true } })) : null
   if (!file) throw new NotFoundError(open.locale === 'it' ? 'File non trovato.' : 'File not found.')
-  await completeUpload(files, uploader, file.id, idempotencyKey)
+  await takeLabelFile(files, uploader, file.id, idempotencyKey, () => refused('LABEL_UNREADABLE', open.locale))
   if (pack.labelFileId === file.id) return oneView(request, open, pack.id)
   return act(app, request, pack.id, 'packages.label', { fileId: file.id }, undefined, idempotencyKey ? `${idempotencyKey}:label`.slice(0, 128) : undefined, async (tools) => {
     await tools.tx.package.update({ where: { id: pack.id }, data: { labelFileId: file.id }, select: { id: true } })

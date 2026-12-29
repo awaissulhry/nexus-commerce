@@ -71,8 +71,17 @@ export const EVERY_CUSTOMER_RECORDS: ReadonlySet<string> = new Set([
   'FloorRefusedAction', 'FloorRoom', 'FloorSuggestion', 'FloorSyncEvent', 'HandoverNote', 'ImportJob', 'InboundEmail', 'InboundWebhook',
   'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'Mailbox', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
   'PlanVersion', 'PlanningRun', /* PR-1c */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch', 'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment',
-  'SavedView', 'StandardChange', 'StockAdjustment', /* the whole warehouse, customers' own goods among it */ 'StockCount', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
+  'SavedView', 'StandardChange', 'StockAdjustment', /* the whole warehouse, customers' own goods among it */ 'StockCount', /* photos and history: whose goods it wrote off */ 'StockWriteOff', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
 ])
+
+/**
+ * Record types that may be a customer's and do not say whose: closed (their files and their history are for who reaches every customer) on purpose,
+ * as a type nobody has placed is closed by rule.
+ *   OpeningStock                           a test report of the opening stock: of leather a customer may own (modules/inventory/opening: all of it is so)
+ *   AccidentLogEntry, ProductSafetyInjury  a person who was hurt: its row in the history is no news of their customer's
+ *   ServiceCaseLink                        it ties a case to a record that may be another customer's
+ */
+export const CLOSED_RECORDS: ReadonlySet<string> = new Set(['AccidentLogEntry', 'OpeningStock', 'ProductSafetyInjury', 'ServiceCaseLink'])
 
 /**
  * Record types whose history is every customer's when the record itself names no customer: a certificate no brand holds (our own, or

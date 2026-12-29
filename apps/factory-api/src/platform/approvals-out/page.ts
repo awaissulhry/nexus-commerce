@@ -112,7 +112,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
         ? {
             orderNumber: order.orderNumber,
             revision: order.revision,
-            reason: order.reason,
+            reason: held && order.reasonOfMoney ? '' : order.reason,
             currency: order.currency,
             vatLater: order.vatLater,
             lines: order.diff.lines.map((line) => ({

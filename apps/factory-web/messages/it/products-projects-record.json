@@ -90,7 +90,6 @@
     "saved": "Dettagli di {number} salvati.",
     "copied": "Link copiato.",
     "taskMade": "Attività creata.",
-    "taskFailed": "L’attività non si è potuta creare: riprova.",
     "fileFailed": "Il file non si è potuto aprire: riprova."
   },
   "close": {

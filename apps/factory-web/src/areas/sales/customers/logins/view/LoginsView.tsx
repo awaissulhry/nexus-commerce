@@ -268,7 +268,7 @@ export function LoginsListView({ model, actions }: { readonly model: LoginsListM
               </Button>
             )}
             {brand.may.invite && !brand.closed && (
-              <Button size="sm" variant={brand.people.length === 0 ? 'primary' : 'secondary'} onClick={() => actions?.onOpen?.({ kind: 'invite', brand, person: null })}>
+              <Button size="sm" wrap variant={brand.people.length === 0 ? 'primary' : 'secondary'} onClick={() => actions?.onOpen?.({ kind: 'invite', brand, person: null })}>
                 <UserPlus size={14} aria-hidden /> {inviteWords}
               </Button>
             )}

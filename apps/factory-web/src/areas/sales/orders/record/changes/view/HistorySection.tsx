@@ -359,6 +359,7 @@ export function whatOf(lines: readonly DiffLine[], header: readonly HeaderMove[]
 function whyOf(revision: RevisionFacts, t: Translate): string {
   if (revision.reasonCode === 'REQUEST') return t('changesTab.history.whyRequest')
   if (revision.reasonCode === 'PUT_BACK') return revision.change?.restores ? t('changesTab.history.whyPutBack', { revision: revision.change.restores }) : t('changesTab.history.whyPutBackAny')
+  if (revision.reason === null) return t('changesTab.history.whyHeld')
   const automatic = autoReasonOf(revision.reason)
   if (automatic) return t(automatic.key)
   return revision.reason.trim() ? t('changesTab.history.why', { reason: revision.reason.trim() }) : t('changesTab.history.noWhy')

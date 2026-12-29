@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, totalGoesUp, type AmendableLine, type SnapshotHeader, type SnapshotLine } from './amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
+import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, changeOfMoney, customerAsked, leftOutOf, nextRevision, snapshotOf, totalGoesUp, type AmendableLine, type SnapshotHeader, type SnapshotLine } from './amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import { AUTOMATIC_REASONS, isAutomaticReason, reasonOr } from './reasons' // B-OL-004
 import { putBackReasonWords, requestReasonWords, serverReasonOf, SERVER_REASON_CODES } from './reasons' // B-OC-012
-import { PRICE_REASONS, reasonForCustomer, splitReasonWords } from './reasons'
+import { PRICE_REASONS, reasonForCustomer, reasonWithoutTyped, splitReasonWords } from './reasons'
 
 const header: SnapshotHeader = { customerRef: 'PO-1', requestedDate: null, promiseDate: '2026-12-20', paymentTerms: 'Bonifico', currency: 'EUR', taxMode: 'IT_B2B', netAmount: 624_000, vatAmount: 137_280, grossAmount: 761_280 }
 const blk: SnapshotLine = {
@@ -265,5 +265,31 @@ describe('the reason as the customer reads it', () => {
     const ours = [...Object.values(AUTOMATIC_REASONS), ...Object.values(PRICE_REASONS), splitReasonWords(['SO-1', 'SO-2']), putBackReasonWords(2, 'CUSTOMER_REFUSED')]
     expect(ours.map(reasonForCustomer)).toEqual(ours.map(() => ''))
     expect(reasonForCustomer('Leather went up.')).toBe('Leather went up.')
+  })
+})
+
+describe('a change about money, and why it was made', () => {
+  const plain = { priceDeltaLines: null, feeAmount: null }
+  const of = (before: readonly SnapshotLine[], after: readonly SnapshotLine[], price: { priceDeltaLines: unknown; feeAmount: number | null } = plain) => changeOfMoney({ before: snapshotOf(header, [...before]), after: snapshotOf(header, [...after]), ...price })
+  const more: SnapshotLine = { ...blk, quantity: 9, netAmount: 405_000, sizes: [{ size: '50', quantity: 3, unitPrice: null }, ...blk.sizes.slice(1)] }
+  const charge: SnapshotLine = { ...blk, id: 'F1', seq: 90, kind: 'FEE', quantity: 1, unitPrice: '40', netAmount: 4_000, sizes: [] }
+  it('a price moved, a charge added or taken off, a price of its own: yes; more pieces, another product, other words: no', () => {
+    expect(of([blk], [{ ...blk, unitPrice: '430' }])).toBe(true)
+    expect(of([blk], [{ ...blk, sizes: [{ size: '50', quantity: 2, unitPrice: '480' }, ...blk.sizes.slice(1)] }])).toBe(true)
+    expect(of([blk], [blk, charge])).toBe(true)
+    expect(of([blk, charge], [blk])).toBe(true)
+    expect(of([blk], [more], { priceDeltaLines: [], feeAmount: null })).toBe(true)
+    expect(of([blk], [more], { priceDeltaLines: null, feeAmount: 0 })).toBe(true)
+    expect(of([blk], [more])).toBe(false)
+    expect(of([blk], [blk, red])).toBe(false)
+    expect(of([blk, red], [blk])).toBe(false)
+    expect(of([blk], [{ ...blk, note: 'Made-up note' }])).toBe(false)
+  })
+  it('without what a person typed: the words of the server stay, a customer’s request stays one', () => {
+    expect(reasonWithoutTyped('We take 20 off each.')).toBeNull()
+    for (const words of [AUTOMATIC_REASONS.amend, PRICE_REASONS.typed, PRICE_REASONS.back, putBackReasonWords(2, 'CUSTOMER_REFUSED')]) expect(reasonWithoutTyped(words)).toBe(words)
+    const asked = { kind: 'CHANGE', reasonCode: null, askedOn: '2026-12-01' }
+    expect(reasonWithoutTyped(requestReasonWords({ ...asked, reason: 'Please: 430 each,\nas agreed.' }))).toBe(requestReasonWords({ ...asked, reason: null }))
+    expect(reasonWithoutTyped(requestReasonWords({ ...asked, reason: null }))).toBe(requestReasonWords({ ...asked, reason: null }))
   })
 })

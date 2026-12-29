@@ -514,6 +514,20 @@ button.fw-px-line {
   }
 }
 
+/* A page with little room (a small phone, or "Large words"): the size stands under the words, so no word of them is broken. */
+@container nds-floor-frame (max-width: 339.98px) {
+  .fw-bkc.fw-px-boxline:has(> .fw-ck-size) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .fw-bkc.fw-px-boxline > .fw-ck-size {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .fw-bkc.fw-px-boxline .fw-rpic {
+    --fw-rpic-size: 56px;
+  }
+}
+
 /* The boxes that wait, on the first page of a device that stands nowhere. */
 .fw-px-wait {
   display: grid;
@@ -617,7 +631,7 @@ button.fw-px-line {
 }
 .fw-px-number small {
   color: var(--nds-text-2);
-  font-size: 13px;
+  font-size: clamp(12px, 3.5cqi, 15px); /* four in a line: "Lunghezza, cm" has a quarter of a phone */
   line-height: 1.2;
 }
 @media (max-width: 379.98px) {

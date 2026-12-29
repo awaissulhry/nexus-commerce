@@ -23,7 +23,8 @@
 # It prints counts, names and times: never a row, never a secret. It works with the bash of a Mac and of Linux.
 # Settings from the environment, all optional: FACTORY_SETTINGS (the settings file, when Docker does not know it),
 # FACTORY_UPDATE_SOURCE (where compose.yml comes from, when the images are not on ghcr.io), FACTORY_UPDATE_WAIT (seconds to
-# wait for "healthy", 900).
+# wait for "healthy", 900). Only auto.sh sets these: FACTORY_UPDATE_YES (the answer that was given before), FACTORY_UPDATE_COMMIT
+# (the build's whole commit) and FACTORY_UPDATE_IMAGES (the fingerprint of each image that may go in).
 set -euo pipefail
 umask 077
 # A value left in this shell would win over the settings file: another build, or a second, empty factory.
@@ -114,8 +115,14 @@ state() {
   local id; id=$(service "$1"); [ -n "$id" ] || { echo missing; return; }
   docker inspect -f '{{ if .State.Health }}{{ .State.Health.Status }}{{ else }}{{ .State.Status }}{{ end }}' "$id"
 }
-answer() { # answer WORD: true when the person at the keyboard types exactly this word
+answer() { # answer WORD THING: true when the person at the keyboard types exactly this word
   local typed=''
+  # auto.sh: the person said yes once, for every finished build. It names the word and the one thing it is for.
+  if [ -n "${FACTORY_UPDATE_YES:-}" ]; then
+    [ "$FACTORY_UPDATE_YES" = "$1 $2" ] || return 1
+    say "nobody is asked: the yes was given once for every finished build (auto.sh)"
+    return 0
+  fi
   (: >/dev/tty) 2>/dev/null || die "nobody can answer here: run it in a terminal"
   printf '%s' "       Type $1 and press Enter (anything else stops): " >/dev/tty
   read -r typed </dev/tty || true
@@ -170,6 +177,10 @@ stop_programs() {
   stopped=$ids
   # shellcheck disable=SC2086 # container ids, one word each
   [ -z "$ids" ] || docker stop $ids >/dev/null
+  # Docker lets the helper of an update that was cut run on: it would write into the data that comes back.
+  for name in migrate app-login; do
+    id=$(service "$name"); [ -z "$id" ] || docker stop "$id" >/dev/null 2>&1 || true
+  done
 }
 
 # Waits until the API and the web say "healthy". The migrations run first, so a long first minute is right.
@@ -182,10 +193,10 @@ wait_healthy() {
     sleep 5
   done
 }
-start_build() { # start_build FOLDER (for its log). A slow machine can need longer than Docker waits: then once more.
-  docker compose --env-file "$settings" -f "$running_compose" up -d >"$1/start.log" 2>&1 </dev/null && return 0
+start_build() { # start_build FOLDER (for its log) [SERVICE and what it needs; else all]. A slow machine can need longer than Docker waits: then once more.
+  docker compose --env-file "$settings" -f "$running_compose" up -d ${2:+"$2"} >>"$1/start.log" 2>&1 </dev/null && return 0
   say "it needs longer to start: once more"
-  docker compose --env-file "$settings" -f "$running_compose" up -d >>"$1/start.log" 2>&1 </dev/null || { tail -5 "$1/start.log" >&2; return 1; }
+  docker compose --env-file "$settings" -f "$running_compose" up -d ${2:+"$2"} >>"$1/start.log" 2>&1 </dev/null || { tail -5 "$1/start.log" >&2; return 1; }
 }
 why_not() { # the last lines of the two services that say why a build does not start
   local name id line
@@ -211,7 +222,7 @@ if [ "${1:-}" = back ]; then
   say "What the factory sent after that moment, it does not remember: mails, invoices to the tax office."
   say "It can send some of it AGAIN. Look at these lists first when it runs."
   tell "       If the connection is cut after this, it goes on alone. Then look here: cat $(printf '%q' "$from/back.log")"
-  answer BACK || die "nothing was changed"
+  answer BACK "$from" || die "nothing was changed"
   go_on_alone "$from/back.log"
 
   say "stopping the programs (the worker may take two minutes to finish what it does)"
@@ -244,6 +255,10 @@ tag=${1:?usage: update.sh sha-0123456789}
 case "$tag" in sha-*) ;; *) die "a build is named sha-<the first 10 characters of its commit>" ;; esac
 commit=${tag#sha-}
 case "$commit" in *[!0-9a-f]*|'') die "this is not the name of a build: $tag" ;; esac
+if [ -n "${FACTORY_UPDATE_COMMIT:-}" ]; then # ten characters can have a twin, the whole name cannot
+  [[ $FACTORY_UPDATE_COMMIT =~ ^[0-9a-f]{40}$ ]] && [ "${FACTORY_UPDATE_COMMIT:0:10}" = "$commit" ] || die "$FACTORY_UPDATE_COMMIT is not the whole name of $tag"
+  commit=$FACTORY_UPDATE_COMMIT
+fi
 old=$(setting FACTORY_IMAGE_TAG "$settings")
 registry=$(setting FACTORY_REGISTRY "$settings")
 [ -n "$old" ] || die "the settings file names no build (FACTORY_IMAGE_TAG): $settings"
@@ -268,7 +283,7 @@ need=$(( 1 + 2 * size )); free=$(df -Pk "$home" | awk 'NR == 2 { print int($4 / 
 [ "$free" -ge "$need" ] || die "the disk of $home has only $free GB free. The copies need $need GB"
 
 # --- 2. the new build ---------------------------------------------------------------------------------------------------
-folder="$home/update-$(date -u +%Y%m%d-%H%M%S)-$commit"
+folder="$home/update-$(date -u +%Y%m%d-%H%M%S)-${tag#sha-}"
 mkdir -m 700 "$folder"
 compose_of() { curl -fsSL "$source_of_builds/$1/infra/factory/server/compose.yml" -o "$2" && grep -q "^name: $PROJECT\$" "$2"; }
 compose_of "$commit" "$folder/compose.yml" || die "cannot download the factory's compose.yml of $commit. Is there internet? Is the name right?"
@@ -280,6 +295,12 @@ with_tag "$settings" "$tag" >"$folder/settings.after"
 cp "$self" "$folder/update.sh"
 say "downloading the new build: about 1 GB, so some minutes. The factory goes on working"
 docker compose --env-file "$folder/settings.after" -f "$folder/compose.yml" pull -q >"$folder/download.log" 2>&1 </dev/null || { tail -5 "$folder/download.log" >&2; false; } || die "the images of $tag cannot be downloaded. Is the build ready on GitHub (Factory images)? Is there internet?"
+# A tag can be moved, a fingerprint cannot: only the images that were tested go in.
+for one in ${FACTORY_UPDATE_IMAGES:-}; do
+  image="$registry/${one%@*}"
+  docker image inspect -f '{{ range .RepoDigests }}{{ println . }}{{ end }}' "$image:$tag" 2>/dev/null | grep -qxF "$image@${one#*@}" ||
+    die "the image ${one%@*} of $tag is not the one that was tested. NOTHING LIVE WAS CHANGED"
+done
 
 # --- 3. the copy --------------------------------------------------------------------------------------------------------
 copy_live() {
@@ -358,7 +379,7 @@ echo "       Now the live factory: from the build $old to $tag."
 echo "       It stands still for about $(( took / 60 + 3 )) minutes. Nobody should be working in it now."
 [ "$phone_keys" = no ] || echo "       It also adds three lines to the programs' secrets file: the keys for alarms on phones."
 tell "       If the connection is cut after this, it goes on alone. Then look here: cat $(printf '%q' "$folder/update.log")"
-answer YES || die "nothing live was changed"
+answer YES "$tag" || die "nothing live was changed"
 go_on_alone "$folder/update.log"
 
 # --- 6. the update ------------------------------------------------------------------------------------------------------
@@ -373,12 +394,15 @@ if [ "$phone_keys" = yes ]; then
   if give_phone_keys; then say "phones can ring now: each leader turns the alarm on, on their own phone"
   else say "the keys for alarms on phones could not be made: the update goes on without them"; fi
 fi
-start_build "$folder" || { why_not; die "the new build did not start"; }
+# The pages first. The worker and the scheduler send mails and invoices: they start only when the pages are open.
+start_build "$folder" factory-web || { why_not; die "the new build did not start"; }
 say "waiting until the API and the web are healthy"
 wait_healthy || { why_not; die "the new build is not healthy"; }
+date -u '+%Y-%m-%d %H:%M UTC' >"$folder/open" # from here on people can work in it (auto.sh: nothing goes back by itself)
+start_build "$folder" || { why_not; die "the pages are open, but not every program of the new build started"; }
 now=$(live_sql factory "$DONE_MIGRATIONS")
 [ "$now" = "$after" ] || die "the live database has $now steps, the rehearsal had $after"
-for name in factory-worker factory-scheduler; do [ "$(state $name)" = running ] || die "$name does not run: '$(state $name)'"; done
+for name in factory-worker factory-scheduler; do case "$(state $name)" in running|healthy|starting) ;; *) die "$name does not run: '$(state $name)'" ;; esac; done
 hint=$undo_hint; undo_hint=''
 tell ''
 say "DONE: the factory runs the build $tag. Everybody who has a page open presses reload once."

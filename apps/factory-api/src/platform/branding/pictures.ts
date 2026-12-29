@@ -54,9 +54,17 @@ export function printablePicture(bytes: Uint8Array): Promise<Buffer | null> {
   return answer
 }
 
+const isWebp = (bytes: Uint8Array): boolean => {
+  const head = Buffer.from(bytes.subarray(0, 12)).toString('latin1')
+  return head.startsWith('RIFF') && head.endsWith('WEBP')
+}
+
 /** A photo, a drawing or a label from outside, before it is painted into a PDF; null: it does not open, and the paper says so or leaves it out. */
 export async function pictureForPdf(bytes: Uint8Array): Promise<Buffer | null> {
-  return logoTypeOf(bytes) === 'image/jpeg' && imageSizeOf(bytes) ? Buffer.from(bytes) : printablePicture(bytes)
+  if (logoTypeOf(bytes) === 'image/jpeg' && imageSizeOf(bytes)) return Buffer.from(bytes)
+  // The PDF maker does not know a WebP: it is written again, the same points.
+  if (isWebp(bytes)) return sharp(Buffer.from(bytes), OPENING).timeout({ seconds: MAX_SECONDS }).toColourspace('srgb').png().toBuffer().catch(() => null)
+  return printablePicture(bytes)
 }
 
 /** The pictures of a paper by their file: only those that open. */

@@ -1,0 +1,41 @@
+/* One size of letters in all fields of a phone: 16 px. The design system gives it to what one types in and to the browser's own lists; the boxes to
+   choose from, the days, the hours and the sizes stood beside them with 13. (Under 16 px an iPhone also zooms the page into the field.) */
+@media (max-width: 760px) {
+  html .nds-phone-touch :is(.nds-listbox-btn, .nds-ms-btn, .nds-combo-in, .nds-size-grid-input),
+  html .nds-phone-touch .fw-rt-composer .fw-rt-cx-box textarea.fw-rt-cx-text {
+    font-size: 16px;
+  }
+  /* A long choice takes a second line instead of dots: the box may grow, but not in a row of a table, which has its own height. */
+  html .nds-phone-touch .nds-listbox-btn:not(.ag-row *) > span:not(.nds-listbox-lead) {
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: break-word;
+  }
+
+  /* 44 px for a finger also where the eye sees less: the signs of the top bar, the way back and ⋯ in the head of a record. Nothing moves. */
+  html .nds-phone-touch :is(header, .fw-office-subheader, .fw-pband) .nds-menu-wrap > .nds-btn {
+    min-width: 44px;
+  }
+  html .nds-phone-touch .nds-combo {
+    min-height: 44px;
+  }
+  html .nds-phone-touch :is(header .nds-tbtn, .fw-ptop-chat, .fw-rcf-dback > a, .nds-detailhdr .back) {
+    position: relative;
+  }
+  html .nds-phone-touch :is(header .nds-tbtn, .fw-ptop-chat, .fw-rcf-dback > a, .nds-detailhdr .back)::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  /* The signs of the top bar stand 4 px apart in the office and 8 in the portal: each answers up to its neighbour, never over it. */
+  html .nds-phone-touch .fw-topbar :is(.nds-tbtn, .fw-ptop-chat)::after {
+    width: calc(100% + 4px);
+  }
+  html .nds-phone-touch .fw-ptop :is(.nds-tbtn, .fw-ptop-chat)::after {
+    width: calc(100% + 8px);
+  }
+}

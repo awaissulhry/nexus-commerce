@@ -42,6 +42,8 @@ export interface SendCheck {
   readonly size: string | null
   /** owr-s4-ov4a (BLOCKS A21, A41): a line rule's stop this sender may pass with a reason ("Accept small run", "Use anyway"). */
   readonly overridable?: boolean
+  /** The same stop in both languages, for the window that asks why it is passed; never part of the list of checks. */
+  readonly said?: { readonly en: string; readonly it: string }
 }
 
 /** An address as the party keeps it (PartyAddress). */

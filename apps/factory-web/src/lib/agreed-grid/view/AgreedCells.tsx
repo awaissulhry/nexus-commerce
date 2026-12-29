@@ -22,6 +22,8 @@ import type { AgreedCell, AgreedRef, AgreedRow, AgreedSheet, AgreedStep } from '
 
 /** What every cell reads (AG's grid context, set again when it changes). */
 export interface AgreedContext {
+  /** What is typed in a price and not saved yet, by its cell: a field that the table draws anew (a phone is turned) takes it over. */
+  readonly typed?: Map<string, string>
   readonly door: AgreedDoor
   readonly may: AgreedMay
   readonly sheet: AgreedSheet
@@ -204,7 +206,7 @@ function OfficeCell({ ctx, row, cell, step }: CellProps) {
         </span>
         <span className="fw-agr-pin">
           {ctx.may.price ? (
-            <MoneyField value={cell.price} placeholder="—" label={t('cell.priceFor', { step: t(stepWords.key, stepWords.params) })} busy={ctx.busy.has(key)} onCommit={(text) => ctx.onPrice(row, cell, text)} />
+            <MoneyField typed={ctx.typed} id={key} value={cell.price} placeholder="—" label={t('cell.priceFor', { step: t(stepWords.key, stepWords.params) })} busy={ctx.busy.has(key)} onCommit={(text) => ctx.onPrice(row, cell, text)} />
           ) : (
             <span className={cell.price === null ? 'fw-agr-muted' : 'fw-agr-strong'}>{euroWords(cell.price, locale)}</span>
           )}
@@ -319,22 +321,32 @@ function WishField({ ctx, row, cell, busy }: { ctx: AgreedContext; row: AgreedRo
  * A money field that saves itself: Tab or leaving the field saves, Enter leaves it (so it saves), Esc puts the price back. A refused
  * value stays typed and the field says so (aria-invalid); a new price from the server replaces what is shown.
  */
-export function MoneyField({ value, placeholder, label, busy, onCommit }: { value: string | null; placeholder: string; label: string; busy: boolean; onCommit: (text: string) => Promise<boolean> }) {
-  const [text, setText] = useState(() => plainAmount(value))
+export function MoneyField({ typed, id = '', value, placeholder, label, busy, onCommit }: { typed?: Map<string, string>; id?: string; value: string | null; placeholder: string; label: string; busy: boolean; onCommit: (text: string) => Promise<boolean> }) {
+  // Half typed when the table drew the field anew: it goes on with it, and has the cursor again. Never saved by itself: "77" may be on its way to "770".
+  const [halfTyped] = useState(() => typed?.get(id))
+  const [text, setText] = useState(() => halfTyped ?? plainAmount(value))
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (halfTyped !== undefined) field.current?.focus({ preventScroll: true })
+  }, [halfTyped])
   const [refused, setRefused] = useState(false)
   const shown = useRef(value)
   useEffect(() => {
     if (shown.current === value) return
     shown.current = value
+    typed?.delete(id)
     setText(plainAmount(value))
     setRefused(false)
-  }, [value])
+  }, [value, typed, id])
   const commit = async () => {
+    typed?.delete(id)
     if (text.trim() === plainAmount(value)) {
       setRefused(false)
       return
     }
     const ok = await onCommit(text)
+    // Refused, it stays typed: also for a field that is drawn anew.
+    if (!ok) typed?.set(id, text)
     setRefused(!ok)
   }
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -343,6 +355,7 @@ export function MoneyField({ value, placeholder, label, busy, onCommit }: { valu
       event.currentTarget.blur()
     } else if (event.key === 'Escape') {
       event.preventDefault()
+      typed?.delete(id)
       setText(plainAmount(value))
       setRefused(false)
     }
@@ -360,7 +373,9 @@ export function MoneyField({ value, placeholder, label, busy, onCommit }: { valu
       aria-label={label}
       aria-invalid={refused || undefined}
       aria-busy={busy || undefined}
+      ref={field}
       onChange={(event) => {
+        typed?.set(id, event.target.value)
         setText(event.target.value)
         setRefused(false)
       }}

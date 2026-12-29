@@ -354,7 +354,7 @@
       "label": "Actual efficiency of {lane}, last 4 weeks",
       "empty": "Nothing reported",
       "none": "Not counted for a work centre",
-      "last": "Last week {pct} %",
+      "last": "Last week {pct} %",
       "lastNone": "Last week: nothing available"
     },
     "efficiency": {

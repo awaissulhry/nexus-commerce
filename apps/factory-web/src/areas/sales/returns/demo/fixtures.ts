@@ -341,6 +341,7 @@ const REPAIR_ACTIONS_RECEIVED: Repair['actions'] = [
 export const REPAIR_RECEIVED: Repair = {
   id: uid('7720', 1),
   number: 'REP-DEMO-0001',
+  customerNumber: '#1',
   companyId: COMPANY_ID,
   site: SITE,
   party: CUSTOMER,

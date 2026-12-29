@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { departmentOfAnswer, type DepartmentAnswer } from '../../../lib/department/model'
 import { useLocale, useT } from '../../../lib/i18n/provider'
+import { roleName } from '../../../lib/role-name/role-name'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
@@ -468,7 +469,7 @@ function StructureContainer() {
     setRoleBusy(true)
     try {
       await patchEmployee(api, person.id, { version: person.version, jobRole: role.trim() || null })
-      setNotice(made ? { key: 'notice.roleMade', params: { name: role } } : { key: 'notice.role', params: { name: person.name, role } })
+      setNotice(made ? { key: 'notice.roleMade', params: { name: role } } : { key: 'notice.role', params: { name: person.name, role: roleName({ name: role }, locale) } })
       reload()
     } catch (error) {
       setNotice({ key: problemKeyOf(error, true) })

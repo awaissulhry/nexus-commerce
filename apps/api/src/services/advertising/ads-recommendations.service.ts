@@ -456,7 +456,7 @@ async function scopeReasons(recs: Recommendation[], facts: Map<Recommendation, L
 }
 
 /** `byHand`: the person read each new bid and said yes to it, so exactly that bid goes, as from the page Bids. "Everything is stopped" still holds it, as before. */
-export async function applyRecommendation(args: { kind: string; payload: Record<string, unknown>; userId?: string; byHand?: boolean }): Promise<{ ok: boolean; result: unknown }> {
+export async function applyRecommendation(args: { kind: string; payload: Record<string, unknown>; userId?: string; byHand?: boolean }): Promise<{ ok: boolean; result: unknown; error?: string }> {
   switch (args.kind) {
     case 'bid': {
       const changes = args.payload.changes as Array<{ targetId: string; proposedBidCents: number }>, stopped = args.byHand ? await automationHaltRefusal() : null
@@ -469,8 +469,10 @@ export async function applyRecommendation(args: { kind: string; payload: Record<
       return { ok: true, result: await applyHarvest({ negatives: args.payload.negatives as HarvestCandidate[], userId: args.userId }) }
     case 'harvest-graduate':
       return { ok: true, result: await applyHarvest({ graduations: args.payload.graduations as Array<HarvestCandidate & { bidEur?: number }>, userId: args.userId }) }
-    case 'retail-pause':
-      return { ok: true, result: await applyRetailGuard({ campaignIds: args.payload.campaignIds as string[], actor: args.userId }) }
+    case 'retail-pause': {
+      const result = await applyRetailGuard({ campaignIds: args.payload.campaignIds as string[], actor: args.userId })
+      return result.notStopped.length && !result.paused.length ? { ok: false, error: 'Nothing was stopped: these are Sponsored Brands or Display campaigns, and very low bids do not stop them. Pause them at Amazon.', result } : { ok: true, result }
+    }
     default:
       throw new Error(`unknown recommendation kind: ${args.kind}`)
   }

@@ -9,6 +9,9 @@ import { WORKORDERS_MANAGE, WORKORDERS_VIEW } from '@nexus/factory-domain/produc
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { reasonWithoutTyped } from '@nexus/factory-domain/sales/amendments/reasons'
+import { moneyChanges } from '../../../platform/audit/money-changes'
+import { readsPriceWords } from '../../sales/orders/money-waits'
 import { officeContextOf } from '../work-orders/access'
 import { reachesWorkOrder, workOrderWhere } from '../work-orders/scope'
 
@@ -121,6 +124,13 @@ export async function changeViews(db: Reader, actor: Actor, rows: readonly Chang
   const people = [...new Set(rows.flatMap((row) => [row.proposedById, row.decidedById].filter((id): id is string => id !== null)))]
   const names = new Map((people.length > 0 ? await db.user.findMany({ where: { id: { in: people } }, select: { id: true, displayName: true } }) : []).map((row) => [row.id, row.displayName]))
   const personOf = (id: string | null) => (id ? { id, name: names.get(id) ?? '' } : null)
+  // It carries why the order was changed: of a change about money that is for who reads prices.
+  const blind = (row: ChangeRow): boolean => row.partyId === null || !readsPriceWords(actor, { companyId: row.companyId, partyId: row.partyId })
+  const ofMoney = await moneyChanges(db, rows.flatMap((row) => (row.amendmentId !== null && blind(row) ? [row.amendmentId] : [])))
+  const whyOf = (row: ChangeRow): { reason: string | null; reasonHeld: boolean } => {
+    const reason = row.amendmentId !== null && ofMoney.has(row.amendmentId) ? reasonWithoutTyped(row.reason) : row.reason
+    return { reason, reasonHeld: reason === null }
+  }
   return rows.map((row) => {
     const workOrder = row.workOrderId ? (workOrders.get(row.workOrderId) ?? null) : null
     const made = row.madeWorkOrderId ? (workOrders.get(row.madeWorkOrderId) ?? null) : null
@@ -137,7 +147,7 @@ export async function changeViews(db: Reader, actor: Actor, rows: readonly Chang
       cells: cells.map((cell) => ({ ...cell, lineSeq: seqOf.get(cell.salesOrderLineId) ?? null })),
       extra: extraOf(row).map((entry) => ({ ...entry, words: CHANGE_WORDS.extra(entry.count, entry.size) })),
       extraOutcome: (row.extraOutcome as ExtraOutcome | null) ?? null,
-      reason: row.reason,
+      ...whyOf(row),
       lastError: row.lastError,
       proposedBy: personOf(row.proposedById),
       proposedAt: toUtcIso(row.createdAt),

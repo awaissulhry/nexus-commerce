@@ -155,11 +155,12 @@ export function taskWriteProblem(error: unknown): { key: string; tone: 'warning'
 }
 
 /**
- * The same for a NEW task, sent with its window's key. No answer: nobody knows if it was made, and another press makes no second one. A conflict
- * (a new task has no version): it was made at an earlier press, and its words were changed since.
+ * The same for a NEW task, sent with its window's key. No answer: nobody knows if it was made, and another press makes no second one. The key
+ * refused (a new task has no version): it was made at an earlier press, and its words were changed since.
  */
 export function taskMakeProblem(error: unknown): ReturnType<typeof taskWriteProblem> {
   if (!isApiError(error) || error.kind === 'unavailable' || error.kind === 'internal' || error.kind === 'contract') return { key: 'tasks.problem.notKnown', tone: 'warning', reload: false }
-  if (error.kind === 'conflict') return { key: 'tasks.problem.madeBefore', tone: 'warning', reload: true }
+  // A rule of the database is a conflict too, with its name (`refusal/DATABASE_RULE`): then nothing was made.
+  if (error.kind === 'conflict') return { key: error.issues.length === 0 ? 'tasks.problem.madeBefore' : 'tasks.problem.failed', tone: 'warning', reload: error.issues.length === 0 }
   return taskWriteProblem(error)
 }

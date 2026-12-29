@@ -4,13 +4,17 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { mailboxAdapter } from '../../../adapters/mailbox/mailbox'
 import { MadeUpMailbox, MadeUpMailServer, returnedLetter, type MadeUpLetter } from '../../../adapters/mailbox/testing'
-import { callerFor, type CommandCaller } from '../../../core/command'
+import { textOf } from '../../../adapters/ses/fake'
+import { callerFor, command, type CommandCaller } from '../../../core/command'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
+import { joinThread, type MailRow } from '../../email-in/sort'
 import { fanOut } from '../../notifications/fan-out'
 import { systemContext } from '../../outbox/system'
 import { useSecrets } from '../../secrets/service'
+import { ensureThread } from '../../threads/threads'
 import { bounceTaskHandler } from '../delivery-status/tasks'
-import { emailSendHandler } from '../outbound'
+import { emailSendHandler, sendEmail } from '../outbound'
 import { lookForReturnedMails } from './returned'
 
 /**
@@ -183,6 +187,55 @@ describe('a mail that came back', () => {
     // Once: it is not offered again, and a second press is refused.
     expect(await inList()).toMatchObject({ again: null })
     expect((await press({ newAddresses: ['ella.new@customer.example'], twice: true })).status).toBe(409)
+  })
+
+  it('the answer to one that names sums brings none of them into the conversation, by what it quotes', async () => {
+    const { result } = await command(system(), { name: 'test.answered', input: {} }, async (tools) => {
+      const record = { type: 'Party', id: partyA }
+      const { outbound } = await sendEmail(tools, { record, sender: { userId: newId(), name: 'Seed', email: null }, workingIn: a.companies[0]!.id, to: ['bookkeeper@customer.example'], sendOutside: true, subject: 'It arrived', body: 'It arrived.', textWithSums: 'Dear customer,\nit arrived: 12.50 EUR.' })
+      const { emailMessageId } = await tools.tx.emailOutbound.findUniqueOrThrow({ where: { id: outbound.id }, select: { emailMessageId: true } })
+      const { thread } = await ensureThread(tools, record, null)
+      const mail = { inReplyTo: emailMessageId, referenceIds: [], fromName: null, fromAddress: 'bookkeeper@customer.example', subject: 'Re: It arrived', receivedAt: new Date(), bodyText: 'Thank you, 12.50 is right.\n\n> Dear customer,\n> it arrived: 12.50 EUR.', bodyHtml: '<p>Thank you</p><blockquote>it arrived: 12.50 EUR.</blockquote>' }
+      const joined = []
+      for (const answer of [mail, { ...mail, inReplyTo: null, bodyText: 'We pay 12.50 tomorrow.', bodyHtml: null }]) joined.push((await joinThread(tools, thread, { ...answer, emailMessageId: `<${newId()}@customer.example>` } as unknown as MailRow, [], null)).messageId)
+      return joined
+    })
+    const [answer, other] = await Promise.all(result.map((id) => one(`SELECT "bodyText" AS text, "bodyHtml" AS html FROM "Message" WHERE id = $1`, [id])))
+    expect(answer).toEqual({ text: 'Thank you, 12.50 is right.\n\n> Dear customer,\n> it arrived: … EUR.', html: '<p>Thank you</p><blockquote>it arrived: … EUR.</blockquote>' })
+    // A mail that quotes nothing of ours stays as it was written.
+    expect(other!.text).toBe('We pay 12.50 tomorrow.')
+  })
+
+  it('one that names sums goes to the new address with them, or without them when who has it now sees no prices', async () => {
+    /** The worker sends it; its words as they left, and as the customer's conversation shows them. */
+    const goes = async (id: string) => {
+      const event = await one(`SELECT * FROM "OutboxEvent" WHERE type = 'email.queued' AND subject = $1`, [id])
+      await emailSendHandler(() => h.email, { clock: { now: () => new Date(Date.now() + 11_000) } }).handle(envelope(event), { caller: system(), attempt: 1 })
+      expect((await mailOf(id)).status).toBe('SENT')
+      return { left: textOf(sending.taken.at(-1)!.raw), chat: (await one(`SELECT m."bodyText" AS text FROM "Message" m JOIN "EmailOutbound" e ON e."messageId" = m.id WHERE e.id = $1`, [id])).text as string }
+    }
+    for (const seesPrices of [true, false]) {
+      const contact = newId()
+      const [old, now] = [`rita.old.${seesPrices}@customer.example`, `rita.new.${seesPrices}@customer.example`]
+      await rows(`INSERT INTO "PartyContact" (id, "tenantId", "partyId", name, email) VALUES ($1, $2, $3, 'Rita Example', $4)`, [contact, a.id, partyA, old])
+      const { result } = await command(system(), { name: 'test.ownWords', input: {} }, async (tools) => {
+        const { outbound } = await sendEmail(tools, { record: { type: 'Party', id: partyA }, sender: { userId: newId(), name: 'Seed', email: null }, workingIn: a.companies[0]!.id, to: [old], subject: 'It arrived', body: 'It arrived.', textWithSums: 'It arrived: 12.50 EUR.' })
+        return { id: outbound.id }
+      })
+      expect(await goes(result.id)).toMatchObject({ left: expect.stringContaining('It arrived: 12.50 EUR.'), chat: 'It arrived.' })
+      mailbox.reset([...mailbox.letters, letter(returnedLetter({ mailId: (await mailOf(result.id)).emailMessageId, address: old }))])
+      await look()
+      await rows(`UPDATE "PartyContact" SET email = $2 WHERE id = $1`, [contact, now])
+      const press = async () => {
+        const again = await owner.post(`/email/delivery/${result.id}/again`, { newAddresses: [now], twice: true })
+        expect(again.status, JSON.stringify(again.body)).toBe(200)
+        return goes(again.body.id)
+      }
+      const second = seesPrices ? await press() : await withLoginWithoutPrices(h.database, { tenantId: a.id, partyId: partyA, email: now }, press)
+      expect(second.chat).toBe('It arrived.')
+      expect(second.left.includes('12.50')).toBe(seesPrices)
+      expect(second.left).toContain('It arrived')
+    }
   })
 
   it('from a full mailbox blocks nothing: the sender hears it, and the paper no longer says "sent"', async () => {

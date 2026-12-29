@@ -13,6 +13,7 @@ import type { ListKey } from '../../../../list-frame/model'
 import type { AlertRule } from '../api'
 import { bulkHeld } from '../model'
 import type { RulesModel } from './RulesView'
+import { saysRole } from '../../../../lib/role-name/role-name'
 
 export interface AlertsActions {
   onSelect?: (ids: readonly string[]) => void
@@ -49,7 +50,7 @@ export function AlertsList({ model, actions }: { model: RulesModel; actions?: Al
       data ? (
         <span className="fw-qrule-cell">
           <button type="button" className="fw-qrule-link" onClick={() => latest.current.actions?.onRuleOpen?.(data.id)}>
-            {locale === 'it' ? data.sentence.it : data.sentence.en}
+            {saysRole(locale === 'it' ? data.sentence.it : data.sentence.en, data.role, locale)}
           </button>
           {EVENT_FACTS[data.event].timing === 'ESCALATION' && <span className="fw-qrule-sub">{t('alerts.capaNote')}</span>}
         </span>

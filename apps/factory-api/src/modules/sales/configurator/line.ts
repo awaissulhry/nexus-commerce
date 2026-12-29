@@ -178,7 +178,7 @@ function refusedIn(check: Awaited<ReturnType<typeof checkStyleOptions>>): Domain
 async function passOptionRules(tools: CommandTools, check: Awaited<ReturnType<typeof checkStyleOptions>>, override: OverrideInput | null | undefined): Promise<void> {
   const blocks = check.check.blocks
   if (!blocks.every((finding) => OPTION_RULES_PASSABLE.has(finding.code))) throw refusedIn(check)
-  await passChecks(tools, [{ code: 'OPTIONS_REFUSED', words: blocks.map((finding) => finding.message.en).join(' '), overridable: true }], override)
+  await passChecks(tools, [{ code: 'OPTIONS_REFUSED', words: blocks.map((finding) => finding.message.en).join(' '), said: { en: blocks.map((finding) => finding.message.en).join(' '), it: blocks.map((finding) => finding.message.it).join(' ') }, overridable: true }], override)
 }
 
 /** owr-s4-ov4a (A41): who passes the options' rules — product.styles.manage over the document's company (403 in words). */

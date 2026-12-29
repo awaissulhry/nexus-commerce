@@ -175,6 +175,7 @@
     "waterfall": "Come è prezzata la riga {line}",
     "mismatch": "I passaggi sommano {total}; la riga dice {given}.",
     "noSteps": "Prezzata {price} a mano, senza scala di prezzo: riprezzala per vedere come nasce un prezzo.",
+    "measured": "Su misura: il listino lo conta come una delle sue taglie. Un supplemento per le misure non è compreso.",
     "noStepsList": "Prezzata {price} senza scala di prezzo: riprezzala dal listino per vedere il prezzo di listino, il suo scaglione e le sue maggiorazioni.",
     "stepsProblem": "I passaggi salvati non tornano più con il prezzo della riga: riprezzala.",
     "bySize": "Prezzo per taglia: quanto aggiunge ogni taglia",

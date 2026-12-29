@@ -49,7 +49,7 @@ const windowSchema = z.object({
   currency: z.string(),
   cameOn: z.string().nullable(),
   standing: z.string().nullable(),
-  lines: z.array(z.object({ id: z.string(), item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string() }), colour: named.nullable(), quantity: z.string(), uom: z.enum(UOMS), unitPrice: z.string().nullable(), priceFrom: z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL']).nullable() })),
+  lines: z.array(z.object({ id: z.string(), item: z.object({ id: z.string(), code: z.string(), name: z.string(), kind: z.string() }), colour: named.nullable(), quantity: z.string(), uom: z.enum(UOMS), unitPrice: z.string().nullable().default(null), priceFrom: z.enum(['INVOICE', 'AGREED', 'LAST', 'USUAL']).nullable() })),
 })
 export type PriceFacts = z.infer<typeof windowSchema>
 export const readPriceFacts = (api: ApiClient, of: PriceOf, signal?: AbortSignal): Promise<PriceFacts> => api.get('/purchasing/price-after/window', { query: { ...of }, schema: windowSchema, signal })

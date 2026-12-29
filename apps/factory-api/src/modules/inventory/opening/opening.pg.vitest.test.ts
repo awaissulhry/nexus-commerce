@@ -451,6 +451,15 @@ describe('who may import, and the tenant, company and site walls', () => {
     expect([one.statusCode, one.json().error.message]).toEqual([403, none.json().error.message])
     const { jobs } = await ok('importer', 'GET', `/inventory/opening/summary?siteId=${A.siteA1}`)
     expect((await call('oneCustomer', 'GET', `/imports/${jobs[0].id}`)).statusCode).toBe(404)
+    // Nor its test reports, by the list or by their own address, and adds none: a report may be of leather a customer owns.
+    const [report] = (await ok('importer', 'GET', `/inventory/opening/reports?companyId=${A.companyA}`)).reports as Json[]
+    const upload = { companyId: A.companyA, originalName: 'made-up.pdf', contentType: 'application/pdf', sizeBytes: 3, sha256: 'a'.repeat(64) }
+    for (const [method, url, body] of [['GET', `/inventory/opening/reports?companyId=${A.companyA}`, undefined], ['POST', '/inventory/opening/reports', upload]] as const) {
+      const answer = await call('oneCustomer', method, url, body)
+      expect([answer.statusCode, answer.json().error.message], url).toEqual([403, one.json().error.message])
+    }
+    expect((await call('importer', 'GET', `/files/${report!.id}`)).statusCode).toBe(200)
+    expect((await call('oneCustomer', 'GET', `/files/${report!.id}`)).statusCode).toBe(404)
     // Nor starts one of their own: a line of before answers its material, lot and place.
     const start = await call('oneCustomer', 'POST', '/imports', { importerKey: 'inventory.opening', companyId: A.companyA, file: { originalName: 'made-up.csv', contentType: 'text/csv', sizeBytes: 3, sha256: 'a'.repeat(64) } })
     expect([start.statusCode, start.json().error.issues]).toEqual([403, [{ path: 'importerKey', message: one.json().error.message }]])

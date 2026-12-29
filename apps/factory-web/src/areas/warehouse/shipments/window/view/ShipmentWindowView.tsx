@@ -88,7 +88,7 @@ export interface ShipmentWindowModel {
   readonly collection?: CollectionModel | null
   /** The read of the collection failed: its reason (a key of `shipments`); null or absent: read. */
   readonly collectionFailed?: string | null
-  readonly may: { readonly edit: boolean; readonly open: boolean; readonly track: boolean }
+  readonly may: { readonly edit: boolean; readonly open: boolean; readonly track: boolean; /** Parcels are made and filled; left out: as `edit`. */ readonly boxes?: boolean }
   readonly foot: { readonly act: FootAct; readonly more: FootMore; readonly planner: boolean }
   /** The shipment's page in Warehouse (the DDT, the labels, the papers: one path) and its Documents tab. */
   readonly href: string | null
@@ -143,6 +143,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({})
   const ready = model.state === 'ready'
   const ChipIcon = HEAD_ICON[model.head.icon]
+  const boxes = model.may.boxes ?? model.may.edit
   const pieces = model.parcels.reduce((n, box) => n + box.rows.length, 0)
   // Only what is on it still: a piece that moved away is ticked no more.
   const picked = new Set(model.parcels.flatMap((box) => box.rows.map((row) => row.lineId)).filter((id) => ticked.has(id)))
@@ -305,7 +306,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
               count={model.parcels.filter((box) => box.id !== null).length}
               info={<p>{t('parcels.info')}</p>}
               buttons={
-                model.may.edit
+                boxes
                   ? [
                       <Button key="add" size="sm" onClick={actions.onAddParcel} disabled={model.busy}>
                         <Plus size={14} aria-hidden />
@@ -350,7 +351,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                       />
                     ) : null}
                   </div>
-                  {box.rows.length === 0 ? <p className="fw-sw-empty">{t('parcel.empty')}</p> : null}
+                  {box.rows.length === 0 && boxes ? <p className="fw-sw-empty">{t('parcel.empty')}</p> : null}
                   {box.rows.map((row) => (
                     <div key={row.lineId} className="fw-sw-row">
                       {model.may.edit && pieces > 1 ? <Checkbox checked={picked.has(row.lineId)} onChange={() => toggle(row.lineId)} aria-label={t('parcel.pick', { label: row.label })} /> : null}
@@ -361,7 +362,7 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                         {row.quantity > 1 ? ` · ${t('parcel.pieces', { count: row.quantity })}` : ''}
                       </span>
                       {/* a loose piece goes into the only parcel too */}
-                      {model.may.edit && model.parcels.some((other) => other.id !== null && other.id !== box.id) ? (
+                      {boxes && model.parcels.some((other) => other.id !== null && other.id !== box.id) ? (
                         <span className="fw-sw-pmove" role="group" aria-label={t('parcel.moveTo')}>
                           {model.parcels
                             .filter((other) => other.id !== null)

@@ -43,9 +43,9 @@ class LookAnswer extends Error {
 export const becomesMeasured = (planned: readonly PlannedLine[]): number[] => [...new Set(planned.filter((line) => line.kind !== 'MADE_TO_MEASURE' && line.people?.length === 1 && line.people[0]!.sheet === true).map((line) => line.requestSeq))]
 
 /** The stops as the window asks them: a size at its line, each other stop by its tick or its words; the price is said, never asked. */
-export function questionsOf(checks: readonly CheckResult[]): { readonly questions: { code: string; words: string; answer: 'TICK' | 'WORDS' | 'STOP' }[]; readonly priceLater: boolean } {
+export function questionsOf(checks: readonly CheckResult[]): { readonly questions: { code: string; words: string; said?: { en: string; it: string }; answer: 'TICK' | 'WORDS' | 'STOP' }[]; readonly priceLater: boolean } {
   return {
-    questions: checks.filter((check) => check.code !== SIZE_NOT_NAMED && !(check.code === PRICE_TO_FOLLOW && check.overridable)).map((check) => ({ code: check.code, words: check.words, answer: check.overridable ? (tickPasses(check.code) ? 'TICK' : 'WORDS') : 'STOP' })),
+    questions: checks.filter((check) => check.code !== SIZE_NOT_NAMED && !(check.code === PRICE_TO_FOLLOW && check.overridable)).map((check) => ({ code: check.code, words: check.words, ...(check.said ? { said: { ...check.said } } : {}), answer: check.overridable ? (tickPasses(check.code) ? 'TICK' : 'WORDS') : 'STOP' })),
     priceLater: checks.some((check) => check.code === PRICE_TO_FOLLOW && check.overridable),
   }
 }

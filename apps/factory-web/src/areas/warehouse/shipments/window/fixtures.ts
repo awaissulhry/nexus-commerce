@@ -88,7 +88,7 @@ export const designScreen = defineDesignScreen<ShipmentWindowModel>({
       ['held-credit-ask-first', 'Held for credit: nobody known planned the goods; somebody asks first', 'askFirst', {}],
       ['held-credit-nobody', 'Held for credit: nobody else may say yes', 'nobody', {}],
       ['held-credit-refused', 'Held for credit: the yes was refused, in words', 'may', { problem: 'You cannot say yes to these goods. Here is who can.' }],
-    ] as const).map(([id, label, yes, state]) => ({ id, label, model: { ...base, noCarrier: null, hold: { by: null, why: null, mayLift: false, yes: { of: CREDIT_YES[yes], state: { ...CREDIT_STATE, ...state } } }, may: { edit: false, open: true, track: true }, foot: { act: null, more: null, planner: false } } })),
+    ] as const).map(([id, label, yes, state]) => ({ id, label, model: { ...base, noCarrier: null, hold: { by: null, why: null, mayLift: false, yes: { of: CREDIT_YES[yes], state: { ...CREDIT_STATE, ...state } } }, may: { edit: true, boxes: false, open: true, track: true }, foot: { act: null, more: null, planner: false } } })),
     { id: 'owing', label: 'A payment that is due (after the 409)', model: { ...base, owing: ['SO-2026-0041', 'SO-2026-0043'], foot: { act: { kind: 'ship', words: 'anyway' }, more: 'pack', planner: false } }, note: 'Ship it anyway; the history keeps it.' },
     { id: 'refused', label: 'A refused step: the DDT is issued in Warehouse', model: { ...base, problem: { key: 'problem.write.state', detail: 'Issue the DDT first.' } } },
     { id: 'planner', label: 'Plan only (no pack and send)', model: { ...base, noCarrier: null, foot: { act: null, more: null, planner: true } } },

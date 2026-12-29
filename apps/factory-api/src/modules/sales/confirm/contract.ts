@@ -18,6 +18,8 @@ const question = output({
   /** The stop's code (core/overrides): what the tick, or the words, pass. */
   code: z.string(),
   words: z.string(),
+  /** The same in both languages, where the rule has them: the window says the reader's. */
+  said: z.object({ en: z.string(), it: z.string() }).optional(),
   /** TICK: a tick is its yes · WORDS: it needs a reason · STOP: this person may not pass it. */
   answer: z.enum(['TICK', 'WORDS', 'STOP']),
   /** STOP: who may, by name; none: nobody is known. */
