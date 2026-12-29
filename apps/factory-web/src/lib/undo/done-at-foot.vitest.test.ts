@@ -50,6 +50,13 @@ describe('what an act did, said by a page’s own bar, stands at the foot', () =
     expect(stacked(room, [44, 60, 44])).toEqual([70, 122, 190])
     expect(stacked(room, [])).toEqual([])
   })
+  it('keeps its words beside its button on a phone, where a banner\'s button has a row of its own', () => {
+    // The two rules that must agree: in one row that never breaks, a button as wide as the row leaves the words the width of one letter.
+    expect(read('../../../../../packages/ui/src/styles/components.css')).toMatch(/@media \(max-width: 559px\) \{ \.nds-banner-action \{[^}]*flex-basis: 100%/)
+    const css = read('./undo.css')
+    expect(css).toMatch(/\.nds-banner\.success\.success\[data-done\] \{[^}]*flex-wrap: nowrap;/)
+    expect(css).toMatch(/\.nds-banner\.success\.success\[data-done\] > \.nds-banner-action \{[^}]*flex: 0 0 auto;[^}]*max-width: 50%;/)
+  })
   it('is in every shell that has a place for messages, and is no bar of the page itself', () => {
     expect(read('./place.tsx')).toContain('useEffect(() => doneAtFoot(), [])')
     expect(read('./ActLine.tsx')).toContain('data-stays=""')
