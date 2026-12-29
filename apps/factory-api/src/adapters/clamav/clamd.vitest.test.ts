@@ -1,7 +1,7 @@
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EICAR } from '../../platform/files/scan/fake'
-import { ScannerUnavailableError } from '../../platform/files/scan/port'
+import { ScanNotFinishedError, ScannerUnavailableError } from '../../platform/files/scan/port'
 import { clamdScanner, engineOf, instreamFrames, verdictOf } from './clamd'
 
 /**
@@ -123,13 +123,11 @@ describe('clamd INSTREAM', () => {
     await expect(scanner.scan(Buffer.from('a'))).rejects.toBeInstanceOf(ScannerUnavailableError)
   })
 
-  it('a scan that does not finish in time is FAILED; a scanner that does not even say its version is unavailable', async () => {
+  it('a scan that does not finish in its time says so, also in a time of its own; a scanner that does not even say its version is unavailable', async () => {
     const slow = await fakeClamd('slow')
-    expect(await clamdScanner({ host: '127.0.0.1', port: slow.port, scanTimeoutMs: 200 }).scan(Buffer.from('a'))).toEqual({
-      verdict: 'FAILED',
-      engine: 'ClamAV 1.4.1/27450',
-      finding: 'The scanner did not finish within 1 s.',
-    })
+    const scanner = clamdScanner({ host: '127.0.0.1', port: slow.port, scanTimeoutMs: 200 })
+    await expect(scanner.scan(Buffer.from('a'))).rejects.toThrow(new ScanNotFinishedError('The scanner did not finish within 1 s.'))
+    await expect(clamdScanner({ host: '127.0.0.1', port: slow.port }).scan(Buffer.from('a'), 200)).rejects.toBeInstanceOf(ScanNotFinishedError)
     const silent = await fakeClamd('silent')
     await expect(clamdScanner({ host: '127.0.0.1', port: silent.port, scanTimeoutMs: 200 }).scan(Buffer.from('a'))).rejects.toBeInstanceOf(ScannerUnavailableError)
   })
@@ -150,6 +148,8 @@ describe('the protocol pieces', () => {
     expect(engineOf('ClamAV 1.4.1')).toBe('ClamAV 1.4.1')
     expect(verdictOf('stream: OK', 'e')).toEqual({ verdict: 'CLEAN', engine: 'e' })
     expect(verdictOf('stream: Win.Test.EICAR_HDB-1 FOUND', 'e')).toEqual({ verdict: 'INFECTED', engine: 'e', finding: 'Win.Test.EICAR_HDB-1' })
+    // Over a limit of the scanner's own: not read to its end, so neither clean nor a virus.
+    expect(verdictOf('stream: Heuristics.Limits.Exceeded.MaxFileSize FOUND', 'e')).toEqual({ verdict: 'FAILED', engine: 'e', finding: 'The file holds more than the scanner can read to its end.' })
     expect(verdictOf('Can\'t allocate memory ERROR', 'e')).toMatchObject({ verdict: 'FAILED', finding: expect.stringContaining('allocate memory') })
   })
 })

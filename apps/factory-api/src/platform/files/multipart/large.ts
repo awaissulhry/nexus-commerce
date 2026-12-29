@@ -18,7 +18,7 @@ import { assertGenericPath, type UploadPath } from '../owned'
 import { cleanFileName, fileMachine, normaliseContentType, normaliseVisibility, sharingProblems, storageKeyFor, type FileAudience, type FileKind, type QuarantineReason, type Sharing } from '../rules'
 import { heldForScan } from '../scan/rules'
 import { scanFile } from '../scan/scan'
-import { processScanner } from '../scan/service'
+import { scannerForUpload } from '../scan/service'
 import type { FilesRuntime } from '../service'
 import { insertNewVersion, planNewVersion, type NewVersionInput, type VersionPlan } from '../versions/versions'
 import { supersedeEarlierVersions } from '../versions/supersede'
@@ -361,7 +361,7 @@ export async function completeLargeUpload(runtime: FilesRuntime, caller: Command
   // It came whole and cannot be opened: put aside, and said in words below.
   const opens = differs !== null || (await arrivedOpens(runtime, caller, file))
   const reason = opens ? differs : UNREADABLE
-  const scanner = processScanner()
+  const scanner = scannerForUpload(file)
   const { result } = await command(
     caller,
     { name: 'files.completeLargeUpload', idempotencyKey, input: { sessionId }, record: { type: 'StoredFile', id: file.id, expectedVersion: file.version } },

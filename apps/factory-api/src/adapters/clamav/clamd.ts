@@ -1,5 +1,5 @@
 import { createConnection, type Socket } from 'node:net'
-import { ScannerUnavailableError, type ScanVerdict, type VirusScanner } from '../../platform/files/scan/port'
+import { ScanNotFinishedError, ScannerUnavailableError, type ScanVerdict, type VirusScanner } from '../../platform/files/scan/port'
 
 /**
  * The ClamAV adapter (PLT-245; B-W2a-42): clamd's own protocol over TCP, with no npm package (node:net only).
@@ -14,8 +14,8 @@ import { ScannerUnavailableError, type ScanVerdict, type VirusScanner } from '..
  * The scanner is platform infrastructure (a ClamAV container in the API's private network, one per environment), not a
  * tenant's integration account: it is called directly from here, like the KMS key provider, without an IntegrationCall
  * row. A connection that is refused, cannot be made in `connectTimeoutMs` or closes without an answer throws
- * ScannerUnavailableError (the file stays held); a scan that does not finish in `scanTimeoutMs` is FAILED.
- * Live use needs the Owner's spend yes (GATE-SPEND: the scanner service).
+ * ScannerUnavailableError (the file stays held); a scan that does not finish in its time throws ScanNotFinishedError. A file that goes over a limit of
+ * the scanner's own (`AlertExceedsMax`, infra/factory/server/compose.yml) is FAILED: it was not read to its end, so it is not clean.
  */
 
 export interface ClamdOptions {
@@ -33,14 +33,10 @@ const CHUNK = 64 * 1024
 const VERSION_TTL_MS = 10 * 60_000
 const MAX_REPLY = 4096
 
-class ScanTimedOut extends Error {
-  override name = 'ScanTimedOut'
-}
-
 /** One command on a fresh connection: the reply up to its NUL (or the end of the stream). */
-function exchange(options: ClamdOptions, write: (socket: Socket) => void): Promise<string> {
+function exchange(options: ClamdOptions, write: (socket: Socket) => void, patienceMs?: number): Promise<string> {
   const connectTimeoutMs = options.connectTimeoutMs ?? 5_000
-  const scanTimeoutMs = options.scanTimeoutMs ?? 30_000
+  const scanTimeoutMs = patienceMs ?? options.scanTimeoutMs ?? 30_000
   return new Promise<string>((resolve, reject) => {
     const socket = createConnection({ host: options.host, port: options.port })
     const chunks: Buffer[] = []
@@ -61,7 +57,7 @@ function exchange(options: ClamdOptions, write: (socket: Socket) => void): Promi
     socket.on('connect', () => {
       connected = true
       clearTimeout(connectTimer)
-      scanTimer = setTimeout(() => done(new ScanTimedOut(`The scanner did not finish within ${Math.max(1, Math.round(scanTimeoutMs / 1000))} s.`)), scanTimeoutMs)
+      scanTimer = setTimeout(() => done(new ScanNotFinishedError(`The scanner did not finish within ${Math.max(1, Math.round(scanTimeoutMs / 1000))} s.`)), scanTimeoutMs)
       try {
         write(socket)
       } catch (error) {
@@ -95,6 +91,7 @@ export function verdictOf(reply: string, engine: string): ScanVerdict {
   const text = reply.trim()
   if (/^stream: OK$/i.test(text)) return { verdict: 'CLEAN', engine }
   const found = /^stream: (.+) FOUND$/i.exec(text)
+  if (found && /^Heuristics\.Limits\.Exceeded/i.test(found[1]!)) return { verdict: 'FAILED', engine, finding: 'The file holds more than the scanner can read to its end.' }
   if (found) return { verdict: 'INFECTED', engine, finding: found[1]!.trim().slice(0, 200) }
   if (/size limit exceeded/i.test(text)) return { verdict: 'FAILED', engine, finding: 'The file is larger than the scanner takes.' }
   return { verdict: 'FAILED', engine, finding: `The scanner could not read this file (${text.replace(/\s*ERROR$/i, '').slice(0, 160) || 'no answer'}).` }
@@ -116,10 +113,10 @@ export function instreamFrames(bytes: Uint8Array): Buffer[] {
 export function clamdScanner(options: ClamdOptions): VirusScanner {
   const now = options.now ?? Date.now
   let version: { engine: string; at: number } | null = null
-  const engine = async (): Promise<string> => {
+  const engine = async (patienceMs?: number): Promise<string> => {
     if (version && now() - version.at < VERSION_TTL_MS) return version.engine
     try {
-      version = { engine: engineOf(await exchange(options, (socket) => socket.write('zVERSION\0'))), at: now() }
+      version = { engine: engineOf(await exchange(options, (socket) => socket.write('zVERSION\0'), patienceMs)), at: now() }
     } catch (error) {
       throw error instanceof ScannerUnavailableError ? error : new ScannerUnavailableError('The virus scanner did not say its version.')
     }
@@ -127,17 +124,16 @@ export function clamdScanner(options: ClamdOptions): VirusScanner {
   }
   return {
     kind: 'clamav',
-    async scan(bytes) {
-      const name = await engine()
-      try {
-        const reply = await exchange(options, (socket) => {
+    async scan(bytes, patienceMs) {
+      const name = await engine(patienceMs)
+      const reply = await exchange(
+        options,
+        (socket) => {
           for (const frame of instreamFrames(bytes)) socket.write(frame)
-        })
-        return verdictOf(reply, name)
-      } catch (error) {
-        if (error instanceof ScanTimedOut) return { verdict: 'FAILED', engine: name, finding: error.message }
-        throw error
-      }
+        },
+        patienceMs,
+      )
+      return verdictOf(reply, name)
     },
   }
 }

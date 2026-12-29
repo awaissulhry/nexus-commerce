@@ -909,13 +909,15 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   files.delete. Floor, portal and link sessions see files through their audience rule above, never an office template.
 - Virus scan on uploads (B-W2a-42; PLT-245; `platform/files/scan/`, `adapters/clamav/`): `FACTORY_VIRUS_SCAN` off
   (default: confirmed uploads AVAILABLE unscanned, NOT_SCANNED) | fake (local/test: EICAR infected) | clamav (clamd INSTREAM
-  over `node:net`, `FACTORY_CLAMAV_HOST`/`_PORT`/`_TIMEOUT_MS`; platform infrastructure, no IntegrationCall row; live use
-  needs the Owner's spend yes). With a scanner, `completeUpload` holds a matching upload QUARANTINED `scan_pending` (scan
+  over `node:net`, `FACTORY_CLAMAV_HOST`/`_PORT`/`_TIMEOUT_MS`; platform infrastructure, no IntegrationCall row). On the server
+  it is always `clamav`, whether the scanner runs or not: the API asks once a minute with the test virus (`scan/watch.ts`).
+  While it does not answer, a file from outside waits, held, and what our own people send goes in unscanned (`scannerForUpload`);
+  after half an hour the doors from outside shut, and they open again by themselves. With a scanner, `completeUpload` holds a matching upload QUARANTINED `scan_pending` (scan
   PENDING), then scans it inline (`scan.ts scanFile`: files.read → scanner → ONE command files.recordScan): CLEAN →
   AVAILABLE + `file.available`; INFECTED → `virus_found` + the signature (never served; the trigger refuses AVAILABLE);
-  FAILED → `scan_failed`; the scanner or the store not answering changes nothing (held, words on the file). Confirming a
+  FAILED → `scan_failed`; the scanner or the store not answering, or not in time, changes nothing (held, words on the file). Confirming a
   held file again is "Try again" (FAILED → PENDING via files.rescan). Clustered cron `files.scanPending` (5 min) scans
-  what is still PENDING after a minute. Modules that act on `status === 'AVAILABLE'` after completeUpload keep working:
+  what is still PENDING after a minute, with more time for each; it fails in words when files have waited for an hour. Modules that act on `status === 'AVAILABLE'` after completeUpload keep working:
   a clean file comes back AVAILABLE from the same call. Tests: `useScanner(fakeScanner())` (`scan/fake.ts`).
 - Files in depth (B-W2b-160; COL-046, COL-047, COL-052, COL-058, PLT-216; `platform/files/{versions,preview,thumbs,multipart}/`,
   factory-domain `files/{versions,preview,thumbs}`): a NEW VERSION is a new StoredFile (new key: nothing stored is overwritten),
@@ -931,8 +933,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   A DELETED file leaves the store with its stripped copy and small preview: call `gone.ts removeContent(files, caller, ids)` after the command that
   deleted the rows (never remove the keys one by one). It writes `files.contentRemoved` (a count) per file; cron `files.sweepDeleted` (nightly 03:35)
   takes what stayed behind: DELETED files without that row, and failed removals of the ledger that no file names. Held and REMOVED files are never touched.
-  Uploads from outside (portal, link) call `multipart/outside.ts assertOutsideUploadsOpen()` first: closed on staging/production
-  unless FACTORY_VIRUS_SCAN=clamav (FV1:02; GATE-SPEND).
+  Uploads from outside (portal, link) call `multipart/outside.ts assertOutsideUploadsOpen()` first: closed on every live
+  environment unless FACTORY_VIRUS_SCAN=clamav and that scanner works (FV1:02; `scan/watch.ts`).
 - Required documents, expiry and markup (B-W2b-177; COL-048, COL-049, COL-055; `platform/files/{required,expiry,markup}/`,
   factory-domain `files/{required,expiry,markup}`): a module's status command calls `required/check.ts assertRequiredDocuments(tools,
   { recordType, recordId, toStatus })` — BLOCK rules not met refuse the move (409 in words), WARN ones come back; satisfied by a

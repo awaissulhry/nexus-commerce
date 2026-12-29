@@ -108,11 +108,32 @@ It deletes no file: the folders `update-…` with the copies of the data stay un
 keeps the build that runs and the one before it. It never changes itself: a new auto.sh is switched on by a person, with a
 YES. `update.sh` by hand works as before.
 
+## Files from outside (the virus scanner)
+Customers and suppliers can add photos and files only while a virus scanner (ClamAV) works on this machine. Nobody switches it on:
+- At the end of each update, when the new build runs, `update.sh` looks whether the machine has 3 GB of free memory. If it has, it
+  starts the two parts `scanner` and `scanner-signatures`, asks for the test virus, and writes `FACTORY_SCANNER=1` into the settings
+  file. If it has not, or if the scanner does not answer as it should, it stays off, and the script says why. The update is good all
+  the same, and the next one tries again.
+- The API asks the scanner once a minute. It works: the doors are open. It is silent: a file from outside waits, held, and nobody can
+  open it; the page says that it is being checked. Silent for half an hour: these doors shut, and the page says so before anybody
+  drops a file. It works again: all goes on by itself, and what waited is checked within five minutes.
+- Your own people (office, tablets) are never stopped by it: while the scanner is silent, their files go in unchecked, as without one.
+- New signatures come four times a day. For some 15 seconds the scanner loads them; a file that comes then waits.
+- The scanner has no way to the internet, the database or the stored files. When the machine runs out of memory it ends first, and it
+  starts again after five minutes.
+
+      bash update.sh scanner      # try again now (after the machine got more memory, for example)
+
+To keep it off: write `FACTORY_SCANNER=0` into the settings file, then `bash update.sh scanner`.
+
+ClamAV gives signatures only to versions that it still cares for. The version stands in `compose.yml`, with its fingerprint; when
+the log of `scanner-signatures` says OUTDATED for weeks, a person puts a newer one there.
+
 ## Is all well?
     bash check.sh
 
 It only reads. It says OK or LOOK for each part, the pages, the data (every table against the last update's copy), who used it,
-the phones and the logs: counts and times, never a row or a secret.
+the phones, the virus scanner and the logs: counts and times, never a row or a secret.
 
 ## After the machine restarts
 Docker starts the database, Redis and the programs again by itself (`restart: unless-stopped`), once Docker runs.

@@ -1,11 +1,12 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { readFactoryVariables } from '../../../env'
 import { processScanner } from '../scan/service'
+import { scannerTrusted } from '../scan/watch'
 
 /**
  * Uploads from outside need the virus scanner (B-W2b-160, follow-up FV1:02 of B-W2a-42; GATE-SPEND): in a live
  * environment (staging, production, own-server: every environment but local and test) an upload from a partner's portal
- * or from a one-off link is refused unless the scanner is ClamAV (FACTORY_VIRUS_SCAN=clamav); local and test runs are not
+ * or from a one-off link is refused unless the scanner is ClamAV (FACTORY_VIRUS_SCAN=clamav) and works (scan/watch.ts); local and test runs are not
  * gated (the fake scanner or none). Every
  * route that takes a file from outside calls `assertOutsideUploadsOpen()` before it announces the upload — today the
  * supplier's confirmation PDF on its PO link (modules/purchasing/confirm/upload.ts); the portal and link upload steps
@@ -40,10 +41,10 @@ export function outsideUploadsRefusal(environment: string | undefined, scanner: 
   return locale === 'it' ? CLOSED_WORDS.it : CLOSED_WORDS.en
 }
 
-/** The process's scanner, or null when it is off or its configuration is broken (then nothing is scanned). */
+/** The process's scanner, or null when it is off, has been silent for too long, or its configuration is broken. */
 function scannerKind(): ScannerKind {
   try {
-    return processScanner()?.kind ?? null
+    return scannerTrusted() ? (processScanner()?.kind ?? null) : null
   } catch {
     return null
   }

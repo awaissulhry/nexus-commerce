@@ -71,7 +71,32 @@ if [ "$keys" = 3 ]; then ok "the keys for alarms on phones are there"; else look
 phones=$(sql 'select count(*) from "PushSubscription" where "revokedAt" is null')
 if [ "${phones:-0}" -gt 0 ] 2>/dev/null; then ok "$phones phones or computers have the alarm on"; else look "no phone has the alarm on yet: each leader turns it on, on their own phone"; fi
 
-echo "5. The logs since this start"
+echo "5. Files from customers and suppliers (the virus scanner)"
+wanted=''; [ -z "$settings" ] || [ ! -f "$settings" ] || wanted=$(setting FACTORY_SCANNER "$settings")
+if [ "$wanted" = 0 ]; then ok "off, as a person wrote (FACTORY_SCANNER=0): customers and suppliers cannot add photos and files"
+elif [ "$wanted" != 1 ]; then look "off: customers and suppliers cannot add photos and files. Why: the end of the last update.log. Try again: bash update.sh scanner"
+else
+  answer=$(docker exec "$api" node dist/platform/files/scan/cli.js 2>/dev/null)
+  case "$answer" in
+    works:*) ok "it finds the test virus and passes a good file (${answer#works: })" ;;
+    *) look "it does not work, so the doors for files from outside close by themselves: ${answer:-the program could not be asked}" ;;
+  esac
+  for name in scanner scanner-signatures; do
+    id=$(service "$name"); [ -n "$id" ] || { look "$name is not there"; continue; }
+    words="$name: $(docker inspect -f '{{ .State.Status }}, {{ .State.Health.Status }}, started again by itself {{ .RestartCount }} times' "$id")"
+    case "$words" in *' running, healthy, '*' 0 times' | 'scanner-signatures: running, starting, '*' 0 times') ok "$words" ;; *) look "$words" ;; esac
+  done
+  days=$(docker exec "$(service scanner)" sh -c 'echo $(( ($(date +%s) - $(stat -c %Y /var/lib/clamav/daily.c?d | sort -n | tail -1)) / 86400 ))' 2>/dev/null)
+  if [ "${days:-99}" -le 3 ] 2>/dev/null; then ok "its signatures are $days days old"
+  elif [ "$(docker inspect -f '{{ .State.Health.Status }}' "$id" 2>/dev/null)" = starting ]; then ok "its signatures are ${days:-?} days old, and it fetches the newest now"
+  else look "its signatures are ${days:-?} days old: new ones come every day. Look: docker logs $PROJECT-scanner-signatures-1"; fi
+fi
+waits=$(sql "select count(*) from \"StoredFile\" where status = 'QUARANTINED' and \"quarantineReason\" = 'scan_pending' and \"updatedAt\" < now() - interval '15 minutes'")
+if [ "$waits" = 0 ]; then ok "no file waits for its check"; else look "${waits:-?} files have waited for their check for more than 15 minutes: nobody can open them yet"; fi
+virus=$(sql "select count(*) from \"StoredFile\" where status = 'QUARANTINED' and \"quarantineReason\" = 'virus_found'")
+if [ "$virus" = 0 ]; then ok "no file with a virus was sent"; else look "${virus:-?} files with a virus were sent: they are held, and nobody can open them"; fi
+
+echo "6. The logs since this start"
 for name in factory-api factory-worker factory-scheduler factory-web; do
   id=$(service "$name"); [ -n "$id" ] || continue
   n=$(docker logs --since "${since}Z" "$id" 2>&1 | grep -cE '"level":(50|60)|^ *(Error|TypeError|Unhandled)' || true)

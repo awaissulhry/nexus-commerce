@@ -12,18 +12,22 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { buildApp } from '../../../core/app'
+import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { createGateway } from '../../gateway/gateway'
 import { useGateway } from '../../gateway/service'
+import { systemContext } from '../../outbox/system'
 import { testRedis, type TestRedis } from '../../outbox/testing'
 import { createSecretsService } from '../../secrets/envelope'
 import { localKeyProvider } from '../../secrets/local'
-import { createFilesRuntime, useFiles } from '../service'
+import { completeUpload, requestUpload } from '../files'
+import { createFilesRuntime, processFiles, useFiles } from '../service'
 import { EICAR, FAKE_SCAN_FAIL, fakeScanner, type FakeScanner } from './fake'
-import type { ScanVerdict, VirusScanner } from './port'
+import { ScanNotFinishedError, type ScanVerdict, type VirusScanner } from './port'
 import { scanningOn, useScanner } from './service'
-import { sweepPendingScans } from './sweep'
+import { scanSweepCron, sweepPendingScans } from './sweep'
+import { watchScanner } from './watch'
 
 /**
  * The virus scan on uploads (PLT-245; B-W2a-42) on the local stack, through the app's real files routes: a throwaway
@@ -84,6 +88,13 @@ async function upload(body: Buffer, fields: Record<string, unknown> = {}): Promi
   expect(sent.statusCode, sent.body).toBe(200)
   const confirmed = await call('admin', 'POST', `/files/${file.id}/complete`)
   return { status: confirmed.statusCode, file: confirmed.json().file }
+}
+/** The same as a customer's portal or a supplier's link does it: the tenant's own caller, no person of ours. */
+async function fromOutside(body: Buffer): Promise<File> {
+  const caller = callerFor(database, Object.freeze({ ...systemContext(tenant, `outside-${newId()}`), grants: [grant(['files.upload'])] }))
+  const { file, upload: put } = await requestUpload(processFiles(), caller, { companyId: company, recordType: 'Quote', recordId: quote, kind: 'DOCUMENT', originalName: 'Theirs.pdf', contentType: 'application/pdf', sizeBytes: body.length, sha256: sha256(body) })
+  expect((await app.inject({ method: 'PUT', url: put.url, headers: put.headers, payload: body })).statusCode).toBe(200)
+  return (await completeUpload(processFiles(), caller, file.id)) as unknown as File
 }
 const confirm = async (fileId: string) => {
   const answer = await call('admin', 'POST', `/files/${fileId}/complete`)
@@ -206,6 +217,46 @@ describe('with a scanner, an upload waits until the scan says clean', () => {
     expect(await downloadStatus('admin', file.id)).toBe(200)
   })
 
+  it('a scan that takes longer than a person waits: the file goes on waiting; the sweep gives it more time, and says FAILED when that is not enough', async () => {
+    const times: (number | undefined)[] = []
+    useScanner({
+      kind: 'fake',
+      async scan(_, patienceMs) {
+        times.push(patienceMs)
+        throw new ScanNotFinishedError('The scanner did not finish within 150 s.')
+      },
+    })
+    const { file } = await upload(pdf('slow'))
+    expect(file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'PENDING', quarantineReason: 'scan_pending' })
+    const later = { now: () => new Date(Date.now() + 5 * 60_000) }
+    expect(await sweepPendingScans({ database, log: { info() {}, warn() {}, error() {} }, clock: later })).toMatchObject({ scanned: 1, overdue: 0 })
+    expect(times).toEqual([undefined, 150_000])
+    expect((await call('admin', 'GET', `/files/${file.id}`)).json().file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'FAILED', scanFinding: 'The scanner did not finish within 150 s.' })
+  })
+
+  it('the scanner is dead and the API knows it: what our own people send goes in unscanned, what comes from outside waits', async () => {
+    const watch = watchScanner({ scanner, log: { info() {}, warn() {} }, everyMs: 3_600_000 })
+    try {
+      await watch.look()
+      expect((await upload(pdf('while it works'))).file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'CLEAN' })
+      scanner.down()
+      await watch.look()
+      expect((await upload(pdf('ours'))).file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'NOT_SCANNED' })
+      const file = await fromOutside(pdf('theirs'))
+      expect(file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'PENDING', quarantineReason: 'scan_pending' })
+      expect(await downloadStatus('admin', file.id)).toBe(409)
+      const virus = await fromOutside(Buffer.from(`%PDF-1.7 ${EICAR}`))
+      expect(virus).toMatchObject({ status: 'QUARANTINED', scanStatus: 'PENDING' })
+      scanner.up()
+      const later = { now: () => new Date(Date.now() + 5 * 60_000) }
+      await sweepPendingScans({ database, log: { info() {}, warn() {}, error() {} }, clock: later, scanner })
+      expect((await call('admin', 'GET', `/files/${file.id}`)).json().file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'CLEAN' })
+      expect((await call('admin', 'GET', `/files/${virus.id}`)).json().file).toMatchObject({ status: 'QUARANTINED', scanStatus: 'INFECTED' })
+    } finally {
+      watch.stop()
+    }
+  })
+
   it('a scan that failed stays held with why; Try again moves FAILED → PENDING → CLEAN, audited', async () => {
     const once = scripted('FAILED')
     useScanner(once)
@@ -246,6 +297,18 @@ describe('with a scanner, an upload waits until the scan says clean', () => {
 })
 
 describe('the sweep (files.scanPending)', () => {
+  it('files that wait for more than an hour make the job fail, in words; before that it only tries again', async () => {
+    scanner.down()
+    const { file } = await upload(pdf('waits'))
+    const log = { info() {}, warn() {}, error() {} }
+    const at = (minutes: number) => scanSweepCron({ database, log, scanner, clock: { now: () => new Date(Date.now() + minutes * 60_000) } }).run({ name: 'files.scanPending', scheduledAt: new Date() })
+    await at(30)
+    await expect(at(61)).rejects.toThrow('1 file has waited for the virus scan for more than an hour: the virus scanner does not work.')
+    scanner.up()
+    await at(61)
+    expect((await call('admin', 'GET', `/files/${file.id}`)).json().file).toMatchObject({ status: 'AVAILABLE', scanStatus: 'CLEAN' })
+  })
+
   it('scans the uploads still held for their scan once the scanner answers; while it is down they stay held', async () => {
     scanner.down()
     const { file } = await upload(pdf('swept'))

@@ -7,7 +7,8 @@ import { processGateway } from '../../gateway/service'
 import type { FileView } from '../contract'
 import { tenantOf, viewOf } from '../files' // B-SA-002: tenantOf
 import type { FilesRuntime } from '../service'
-import { ScannerUnavailableError, type ScanVerdict, type VirusScanner } from './port'
+import { ScanNotFinishedError, ScannerUnavailableError, type ScanVerdict, type VirusScanner } from './port'
+import { turns } from '../opens'
 import { retryChange, verdictChange, waitsForScan, type ScanStatus } from './rules'
 import { supersedeEarlierVersions } from '../versions/supersede'
 import { fileLivePartyId } from '../record-scope' // B-SA-002
@@ -22,10 +23,28 @@ import { fileLivePartyId } from '../record-scope' // B-SA-002
  *      audit row, and `file.available` when it became AVAILABLE. A verdict another scan recorded meanwhile wins.
  * The scanner or the store not answering changes nothing: the file stays held (QUARANTINED, PENDING) and the answer
  * says so (`outcome`); the person tries again, or the sweep (sweep.ts) scans it when the scanner is back. Never CLEAN by
- * default.
+ * default. The same when the scan did not finish while a person waited: the sweep gives it more time, and says FAILED when that is not enough.
  */
 
 export type ScanOutcome = 'scanned' | 'scanner_unavailable' | 'store_unavailable' | 'not_waiting'
+
+export interface ScanPatience {
+  /** The last look: a scan that does not finish in this time is FAILED, and a person decides. Without it the file goes on waiting. */
+  readonly lastMs?: number
+}
+
+/** A large file stands in memory while it is scanned, so one of them at a time; a photo waits for nobody. */
+const LARGE_SCAN = 25 * 1_048_576
+const oneLarge = turns()
+
+async function judge(scanner: VirusScanner, bytes: Buffer, { lastMs }: ScanPatience): Promise<ScanVerdict> {
+  try {
+    return await scanner.scan(bytes, lastMs)
+  } catch (error) {
+    if (lastMs !== undefined && error instanceof ScanNotFinishedError) return { verdict: 'FAILED', engine: scanner.kind === 'clamav' ? 'ClamAV' : 'Fake scanner', finding: error.message }
+    throw error
+  }
+}
 
 const SELECT = {
   id: true,
@@ -151,10 +170,10 @@ async function scannerAccountOf(caller: CommandCaller, companyId: string | null)
   return (rows.find((row) => row.companyId !== null) ?? rows[0])?.id ?? null
 }
 
-async function ledgeredScan(caller: CommandCaller, accountId: string, scanner: VirusScanner, row: Pick<ScanRow, 'id' | 'sizeBytes'>, bytes: Buffer): Promise<ScanVerdict> {
+async function ledgeredScan(caller: CommandCaller, accountId: string, scanner: VirusScanner, row: Pick<ScanRow, 'id' | 'sizeBytes'>, bytes: Buffer, patience: ScanPatience): Promise<ScanVerdict> {
   // One attempt: a scan the scanner did not answer stays held, and the person's Try again or the sweep scans it later.
   return processGateway().call(gatewayAccount(caller, accountId), { name: 'files.scan', idempotent: true, maxAttempts: 1, request: { fileId: row.id, sizeBytes: row.sizeBytes, engine: scanner.kind } }, async (call) => {
-    const verdict = await scanner.scan(bytes)
+    const verdict = await judge(scanner, bytes, patience)
     call.answer({ response: { verdict: verdict.verdict, engine: verdict.engine } })
     return verdict
   })
@@ -164,8 +183,14 @@ async function ledgeredScan(caller: CommandCaller, accountId: string, scanner: V
  * Scans a file that waits for its scan (PENDING, or FAILED: tried again) and records the verdict. Returns the file as it
  * is now, and what happened.
  */
-export async function scanFile(files: FilesRuntime, scanner: VirusScanner, caller: CommandCaller, fileId: string): Promise<{ file: FileView; outcome: ScanOutcome }> {
-  let row = await readRow(caller, fileId)
+export async function scanFile(files: FilesRuntime, scanner: VirusScanner, caller: CommandCaller, fileId: string, patience: ScanPatience = {}): Promise<{ file: FileView; outcome: ScanOutcome }> {
+  const row = await readRow(caller, fileId)
+  const scan = () => scanRow(files, scanner, caller, row, patience)
+  return row.sizeBytes > LARGE_SCAN ? oneLarge(scan) : scan()
+}
+
+async function scanRow(files: FilesRuntime, scanner: VirusScanner, caller: CommandCaller, asked: ScanRow, patience: ScanPatience): Promise<{ file: FileView; outcome: ScanOutcome }> {
+  let row = asked
   if (!waitsForScan(scanned(row))) return { file: viewOf(row), outcome: 'not_waiting' }
   if (row.scanStatus === 'FAILED') row = await retry(caller, row)
   if (row.scanStatus !== 'PENDING') return { file: viewOf(row), outcome: 'not_waiting' }
@@ -180,9 +205,9 @@ export async function scanFile(files: FilesRuntime, scanner: VirusScanner, calle
   let verdict: Awaited<ReturnType<VirusScanner['scan']>>
   try {
     const accountId = await scannerAccountOf(caller, row.companyId)
-    verdict = accountId === null ? await scanner.scan(bytes) : await ledgeredScan(caller, accountId, scanner, row, bytes)
+    verdict = accountId === null ? await judge(scanner, bytes, patience) : await ledgeredScan(caller, accountId, scanner, row, bytes, patience)
   } catch (error) {
-    if (error instanceof ScannerUnavailableError || error instanceof GatewayRefusal || error instanceof GatewayCallFailed) return { file: viewOf(row), outcome: 'scanner_unavailable' }
+    if (error instanceof ScannerUnavailableError || error instanceof ScanNotFinishedError || error instanceof GatewayRefusal || error instanceof GatewayCallFailed) return { file: viewOf(row), outcome: 'scanner_unavailable' }
     throw error
   }
   return { file: await record(caller, row, verdict), outcome: 'scanned' }
