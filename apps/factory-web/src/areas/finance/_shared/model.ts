@@ -591,7 +591,8 @@ export function lineProblems(drafts: readonly LineDraft[]): Record<string, strin
 /** The lines as the API takes them back: every field of the stored line kept, the typed ones replaced. */
 export function lineInputsOf(lines: readonly InvoiceLine[], drafts: readonly LineDraft[]) {
   return lines
-    .filter((line) => line.kind !== 'DEPOSIT_DEDUCTION')
+    // The stamp duty's line is the server's own: it is decided again from the lines at every save, and none is taken from outside.
+    .filter((line) => line.kind !== 'DEPOSIT_DEDUCTION' && line.chargeKind !== 'STAMP_DUTY')
     .map((line) => {
       const draft = drafts.find((entry) => entry.id === line.id)
       return {
