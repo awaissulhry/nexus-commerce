@@ -16,6 +16,7 @@ import { SALES_SAMPLES_MANAGE } from '../samples/permissions'
 import type { LineShipTo } from '../portal-ordering/grid'
 import { isEmptyChange, joinedNoteProblem, lineFieldCell, lineFieldProblems, mergedChange, type LineField, type LineFieldAsk, type LineFieldsNow } from './line-fields'
 import { ONE_PERSON_WORDS, TO_MEASURE_SIZE } from '../../product/styles/to-measure'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Change and cancel requests from the portal (B-W2b-183; SAL-077 "change request from the portal", SAL-078 "cancel request
@@ -458,19 +459,19 @@ export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
       return
     }
     const key = `${cell.lineId}|${cell.size}`
-    if (seen.has(key)) issues.push({ path: `${at}/size`, message: `Size ${cell.size} of line ${line.seq} is asked twice.` })
+    if (seen.has(key)) issues.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} of line ${line.seq} is asked twice.` })
     seen.add(key)
     const before = line.sizes.find((entry) => entry.size === cell.size)?.quantity ?? 0
     // B-PR-27a: a line asked in another colourway takes the sizes made in that colourway (checked with the colourway below).
     const colourSizes = colourOf.has(line.id) ? facts.colourways?.get(line.id)?.get(colourOf.get(line.id) ?? '') : undefined
     if (!line.sizes.some((entry) => entry.size === cell.size) && !(facts.offered.get(line.id)?.has(cell.size) ?? false) && !(colourSizes?.has(cell.size) ?? false)) {
-      issues.push({ path: `${at}/size`, message: `Size ${cell.size} is not made for line ${line.seq}.` })
+      issues.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} is not made for line ${line.seq}.` })
     } else if (!Number.isInteger(cell.quantity) || cell.quantity < 0 || cell.quantity > MAX_SIZE_QUANTITY) {
       issues.push({ path: `${at}/quantity`, message: `Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.` })
     } else if (cell.size === TO_MEASURE_SIZE && cell.quantity > Math.max(1, before)) {
       issues.push({ path: `${at}/quantity`, message: ONE_PERSON_WORDS.en })
     } else if (cell.quantity === before && !waiting?.cells.some((entry) => entry.lineId === cell.lineId && entry.size === cell.size) /* s2-lines-tabs: asked back */) {
-      issues.push({ path: `${at}/quantity`, message: `Size ${cell.size} of line ${line.seq} already has ${before} piece(s).` })
+      issues.push({ path: `${at}/quantity`, message: `Size ${sizeShown(cell.size)} of line ${line.seq} already has ${before} piece(s).` })
     }
   })
   issues.push(...colourProblems(ask, all, facts, lines))
@@ -580,7 +581,7 @@ function colourProblems(ask: ChangeAsk, all: ChangeAsk, facts: ChangeFacts, line
       return
     }
     const missing = sizesAfter(line, all.cells).filter((size) => size.quantity > 0 && !made.has(size.size)).map((size) => size.size)
-    if (missing.length > 0) issues.push({ path: `${at}/colourwayId`, message: `Line ${line.seq}: ${missing.length === 1 ? `size ${missing[0]} is` : `sizes ${missing.join(', ')} are`} not made in this colourway.` })
+    if (missing.length > 0) issues.push({ path: `${at}/colourwayId`, message: `Line ${line.seq}: ${missing.length === 1 ? `size ${sizeShown(missing[0])} is` : `sizes ${sizeShown(missing.join(', '))} are`} not made in this colourway.` })
     if (sizesAfter(line, all.cells).every((size) => size.quantity === 0)) issues.push({ path: `${at}/lineId`, message: `Every piece of line ${line.seq} is asked away: ask to cancel that line instead.` })
   })
   return issues
@@ -1077,10 +1078,10 @@ export function productionAskProblems(ask: ProductionAsk, facts: ProductionAskFa
           return
         }
         const key = `${cell.lineId}|${cell.size}`
-        if (seen.has(key)) issues.push({ path: `${at}/size`, message: `Size ${cell.size} of line ${line.seq} is named twice.` })
+        if (seen.has(key)) issues.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} of line ${line.seq} is named twice.` })
         seen.add(key)
         const pieces = line.sizes.find((entry) => entry.size === cell.size)?.quantity ?? 0
-        if (pieces <= 0) issues.push({ path: `${at}/size`, message: `Size ${cell.size} is not on line ${line.seq}.` })
+        if (pieces <= 0) issues.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} is not on line ${line.seq}.` })
         else if (!Number.isInteger(cell.quantity) || cell.quantity < 1 || cell.quantity > pieces) issues.push({ path: `${at}/quantity`, message: `From 1 to ${pieces} piece(s).` })
       })
       if (issues.length > 0) break

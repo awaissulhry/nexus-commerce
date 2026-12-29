@@ -12,6 +12,7 @@ import { baseFactor, COST_SCALE, decimalOf, decimalText, QUANTITY_SCALE, roundTo
 import type { CellCostView, CostCellView, LabourRateUsedView, MaterialLineView, MaterialPriceView, MissingCode, MissingInputView, OverheadUsedView, WaterfallStepView } from './contracts'
 import { categoryOf, COST_CATEGORIES, pickOverhead, pickRate, type CostCategory, type CostingMaterial, type LabourRate, type OverheadRule } from './inputs'
 import { unitShort } from '../product/units/words'
+import { sizeShown } from '../product/sizes/shown'
 
 /**
  * The style cost sheet (features FIN-001, FIN-002, FIN-004; plan §4.7 stage 04-cost), pure: what one garment of each size
@@ -185,7 +186,7 @@ export function prepareSheet(facts: CostFacts): PreparedSheet {
         : null
     const sizes = new Map<string, string>()
     for (const size of facts.sizes) {
-      if (netQuantity(line, size) === null) sizes.set(size, note(missingOf('BOM_QUANTITY', { lineId: line.id, size }, `BOM line ${line.seq} (${material.code}) has no quantity for size ${size}.`)))
+      if (netQuantity(line, size) === null) sizes.set(size, note(missingOf('BOM_QUANTITY', { lineId: line.id, size }, `BOM line ${line.seq} (${material.code}) has no quantity for size ${sizeShown(size)}.`)))
     }
     lineProblems.set(line.id, { unit, sizes })
   }

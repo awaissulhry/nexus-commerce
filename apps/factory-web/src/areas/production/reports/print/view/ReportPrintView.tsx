@@ -10,6 +10,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import type { DailyReport } from '../../api'
 import { anythingRecorded, pctText, siteEfficiency } from '../../model'
+import { sized } from '../../../../../lib/size'
 import '../../reports.css'
 
 /** SCR-240-print — the daily production report on paper (the morning meeting): one view model, nothing fetched. */
@@ -95,7 +96,7 @@ function ReportPrint({ model }: { model: ReportPrintModel }) {
                       label={t('lane.tableLabel', { lane: title })}
                       columns={[t('col.style'), t('col.size'), t('col.good'), t('col.scrap'), t('col.rework')]}
                       align={[undefined, undefined, 'right', 'right', 'right']}
-                      rows={lane.rows.map((row) => ({ id: `${row.style.id}|${row.size}`, cells: [`${row.style.code} · ${row.style.name}`, row.size, String(row.good), String(row.scrap), String(row.rework)] }))}
+                      rows={lane.rows.map((row) => ({ id: `${row.style.id}|${row.size}`, cells: [`${row.style.code} · ${row.style.name}`, sized(row.size), String(row.good), String(row.scrap), String(row.rework)] }))}
                     />
                   )}
                 </section>

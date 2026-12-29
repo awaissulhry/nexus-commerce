@@ -11,6 +11,7 @@ import type { RequestView as RequestRead } from '../api'
 import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { quoteText, shipToText, stateTone, type StateLinks } from '../model'
 import { useRequestWords } from '../words'
+import { sized } from '../../../../lib/size'
 import '../requests.css'
 
 /**
@@ -217,7 +218,7 @@ export function RequestRecordView({ model, actions, thread }: { model: RequestRe
                     const style = [line.style ? `${line.style.code} ${line.style.name}` : line.description, line.colourway?.name ?? line.colourText].filter(Boolean).join(', ') || '—'
                     const sizes = Object.entries(line.sizes)
                       .filter(([, count]) => count > 0)
-                      .map(([size, count]) => `${size} × ${count}`)
+                      .map(([size, count]) => `${sized(size)} × ${count}`)
                       .join(', ')
                     return <li key={line.id}>{sizes ? t('details.line', { style, sizes }) : t('details.lineQuantity', { style, count: line.quantity ?? 0 })}</li>
                   })}

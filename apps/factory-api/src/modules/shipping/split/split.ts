@@ -36,6 +36,7 @@ import { readShipment, type ShipmentHeader } from '../store'
 import { ordersChanged, ordersOfShipment } from '../shipments/orders-of'
 // owb- (order workflow, S3 ss1 step 1.2): our warehouse first.
 import { legOf, planLegInCommand } from '../warehouse-leg/store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Split one order into several shipments (B-W2b-386; LOG-005; rules factory-domain shipping/split). Office: shipping.view
@@ -87,7 +88,7 @@ async function readLines(db: Reader, shipmentId: string): Promise<LineFacts[]> {
     size: line.size,
     packed: packedBy.get(line.id) ?? 0,
     serials: serialsBy.get(line.id) ?? 0,
-    label: `${line.workOrderSize.workOrder.style.code} ${line.workOrderSize.colourway.code} ${line.size} (${line.workOrderSize.workOrder.number})`,
+    label: `${line.workOrderSize.workOrder.style.code} ${line.workOrderSize.colourway.code} ${sizeShown(line.size)} (${line.workOrderSize.workOrder.number})`,
   }))
 }
 

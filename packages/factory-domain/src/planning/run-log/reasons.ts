@@ -2,6 +2,7 @@ import type { BusinessDate } from '../../core/time'
 import { decimalOf, type Uom } from '../../product/units/units'
 import { quantityWords, whyLine } from '../explain'
 import type { RequirementAction } from '../explode'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Why each proposal of a run exists, in plain words (B-W2b-306; PLN-095; design planning.mrp run-log), pure: one sentence
@@ -75,7 +76,7 @@ const FIELD_WORDS: Readonly<Record<string, string>> = Object.freeze({
 
 /** One planned work or subcontract order in one sentence. */
 export function plannedOrderReason(row: PlannedReasonFacts): string {
-  const sizes = row.sizes.map((entry) => `${entry.size}×${entry.quantity}`).join(', ')
+  const sizes = row.sizes.map((entry) => `${sizeShown(entry.size)}×${entry.quantity}`).join(', ')
   const verb = row.kind === 'SUBCONTRACT' ? `Send ${row.quantity} ${row.label} (${sizes}) to ${row.workshop ?? 'a workshop'}${row.operationSeqs.length > 0 ? ` for steps ${row.operationSeqs.join(', ')}` : ''}` : `Make ${row.quantity} ${row.label} (${sizes})`
   const forWhom = row.orderLines.length > 0 ? `for ${someOf(row.orderLines)}, needed ${row.needDate}: no work order makes these pieces yet` : 'for stock'
   const when = `It starts ${row.startDate} and is due ${row.dueDate}.`

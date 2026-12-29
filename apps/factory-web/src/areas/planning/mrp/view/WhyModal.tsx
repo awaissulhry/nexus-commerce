@@ -11,6 +11,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { dayAt, decimalValue, quantity } from '../../../_shared/buying/model'
 import type { Explain, PegDemand, PlanLine, StockLine } from '../api'
 import { draftHeld, MRP_NAMESPACE, type PlanActions, type PlanModel } from '../model'
+import { sized } from '../../../../lib/size'
 import '../mrp.css'
 
 /**
@@ -178,7 +179,7 @@ function WhyBody({ explain, unit, q, model, actions }: { explain: Explain; unit:
                 id: `${source.orderLineId}-${source.size}-${index}`,
                 cells: [
                   `${source.orderNumber} · ${t('why.lineSeq', { seq: source.lineSeq })}`,
-                  source.size,
+                  sized(source.size),
                   source.made > 0 ? t('why.piecesMade', { pieces: source.pieces, made: source.made }) : String(source.pieces),
                   `${q(source.quantity)} ${unit}`,
                   `${q(source.issued)} ${unit}`,

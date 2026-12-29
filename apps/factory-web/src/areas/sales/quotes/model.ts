@@ -28,7 +28,8 @@ import { ENDS_SOON_DAYS, QUOTE_GROUP_TERMS, type QuoteGroupTerm } from '@nexus/f
 import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 import { QUOTE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import { addressBar, olderWindow, valuesIn, withoutField } from '../../../list-frame/filters/model'
-import { pageDayOf } from '../../../lib/i18n/clock'
+import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { sized } from '../../../lib/size'
 
 /**
  * The quotes screens' pure rules (SCR-034 list, SCR-035 record; B-W1-21, B-W1-24): what a person may see of the money
@@ -586,7 +587,7 @@ export function gridValueOf(lines: readonly QuoteLine[]): Record<string, Record<
 export function gridShapeOf(lines: readonly QuoteLine[], style: StyleDetail | null, extraColourways: readonly string[] = []): { sizes: SizeGridSize[]; colours: SizeGridColour[] } {
   if (style) {
     const labels = new Map(style.matrix.sizes.map((size) => [size.code, size.label]))
-    const sizes = style.sizes.map((code) => ({ key: code, label: labels.get(code) ?? code }))
+    const sizes = style.sizes.map((code) => ({ key: code, label: sized(labels.get(code) ?? code) }))
     const wanted = new Set([...lines.map((line) => line.colourwayId), ...extraColourways])
     const colours = style.colourways
       .filter((colourway) => wanted.has(colourway.id))
@@ -596,7 +597,7 @@ export function gridShapeOf(lines: readonly QuoteLine[], style: StyleDetail | nu
   const sizeKeys: string[] = []
   for (const line of lines) for (const row of line.sizes) if (!sizeKeys.includes(row.size)) sizeKeys.push(row.size)
   return {
-    sizes: sizeKeys.map((key) => ({ key, label: key })),
+    sizes: sizeKeys.map((key) => ({ key, label: sized(key) })),
     // B-W2b-382 (XF7:05): one row per colourway, also when a fee line shares a goods line's colourway.
     colours: colourRowsOf(lines),
   }

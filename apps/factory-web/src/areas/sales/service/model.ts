@@ -21,7 +21,8 @@ import {
 } from '@nexus/factory-domain/sales/service/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { CaseAction, CaseRecord, CaseRow, CaseStatus, ChangeBody, MoveBody, Moved, OpenBody, Person, RepairBody, WarrantyCheck } from './api'
-import { pageDayOf } from '../../../lib/i18n/clock'
+import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * Warranty & service (SCR-217 the list, SCR-413 the case; B-W2b-353 on B-W2b-345's API), pure: who may do what, the page's
@@ -580,7 +581,7 @@ export function newBodyOf(draft: NewDraft, companyId: string): OpenBody {
     contactId: orNull(draft.contactId),
     serial: orNull(draft.serial),
     batchNumber: orNull(draft.batchNumber),
-    size: orNull(draft.size),
+    size: orNull(sizeKept(draft.size)),
     problem: draft.problem.trim(),
     customerWants: draft.customerWants || null,
     priority: draft.priority,

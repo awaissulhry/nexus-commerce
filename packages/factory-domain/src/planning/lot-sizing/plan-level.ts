@@ -1,4 +1,5 @@
 import type { PlanLevel } from './parameters'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * Plan by style, colour or size (B-W2b-318; PLN-008), pure: how the run's make and subcontract pass (planning/planned-
@@ -28,6 +29,6 @@ export function planLevelOf(levels: readonly (PlanLevel | null | undefined)[]): 
 /** The size groups of a plan level (codes in run order, with their words); null: the site's size-run rule decides. */
 export function sizeSplitByLevel(level: PlanLevel | null | undefined, sizes: readonly string[]): { readonly codes: string[]; readonly words: string | null }[] | null {
   if (!level || sizes.length === 0) return null
-  if (level === 'SKU') return sizes.map((size) => ({ codes: [size], words: size }))
+  if (level === 'SKU') return sizes.map((size) => ({ codes: [size], words: sizeShown(size) }))
   return [{ codes: [...sizes], words: null }]
 }

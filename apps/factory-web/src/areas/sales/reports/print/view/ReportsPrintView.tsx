@@ -15,6 +15,7 @@ import { REQUEST_FIGURES, type Requests } from '../../api'
 import { requestGroupName } from '../../model'
 import { backlogWeekLabel, bucketLabel, countText, groupName, pctText, reasonWords, valueText, workingTime, type ReportsCan } from '../../model'
 import { usePrintedWhen } from '../../../../../lib/session/printed-when'
+import { sized } from '../../../../../lib/size'
 import '../../reports.css'
 
 /** The styles printed by the returns (the most returned first). */
@@ -178,7 +179,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
                     align={FIGURES_RIGHT}
                     label={t('returns.heatTitle')}
                     widths={['30%']}
-                    columns={[t('drill.col.style'), ...returns!.heatmap.sizes.map((size) => (size === 'none' ? t('returns.noSize') : size))]}
+                    columns={[t('drill.col.style'), ...returns!.heatmap.sizes.map((size) => (size === 'none' ? t('returns.noSize') : sized(size)))]}
                     rows={returns!.heatmap.styles.slice(0, PRINT_GROUPS).map((style, row) => ({ id: style.key, cells: [`${style.code} · ${style.name}`, ...returns!.heatmap.cells[row]!.map((value) => (value === null ? '—' : countText(value, locale)))] }))}
                   />
                 ) : null}

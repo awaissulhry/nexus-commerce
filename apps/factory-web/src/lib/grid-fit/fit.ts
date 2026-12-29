@@ -111,6 +111,19 @@ export function pageIsRight(columns: readonly PageColumn[], room: number): boole
   return columns.every((column, at) => widths[at]! >= column.head - 1)
 }
 
+/** Less room than this is no room to share: the columns are as wide as their words, and the list slides. */
+export const LEAST_ROOM = 120
+
+/**
+ * The columns beside the pinned ones. A pinned column may leave next to nothing on a phone: then no column is made wider than its words, or the first
+ * number would stand at the far end of its column, out of sight. `inside`: the width of the list's own window.
+ */
+export function fitBeside(columns: readonly FitColumn[], inside: number, pinned: number, bar = 0): ReturnType<typeof fitWidths> {
+  const real = Math.floor(inside - pinned - bar)
+  if (real >= LEAST_ROOM) return fitWidths(columns, real)
+  return fitWidths(columns.map((column) => (column.fixed ? column : { ...column, most: Math.max(column.least, column.need) })), LEAST_ROOM)
+}
+
 /** Numbers with one unit after them: "337.8 / 2400 min". Without its end it says something else. */
 const AMOUNT = /^[-+−±]?\d[\d.,\s/×–−+-]*\p{L}{0,5}[²³]?$/u
 /** Words may end in dots; a number, an amount with its unit, a date, a code (one word with a digit in it) or a short word may not. */

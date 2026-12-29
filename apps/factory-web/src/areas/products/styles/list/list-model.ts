@@ -14,6 +14,7 @@ import { isOneSize } from '@nexus/factory-domain/product/sheet/paper'
 // N33: the filter bar above the list.
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../../list-frame/filters/model'
+import { sized } from '../../../../lib/size'
 
 export interface StyleFilters {
   view: StyleListView
@@ -192,10 +193,10 @@ export const marginHintKey = (row: Pick<ProductRow, 'marginPct' | 'marginFrom'>)
  *  domain's ONE rule (product/sheet/paper isOneSize), the Overview's and the PDF's too. */
 
 export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { readonly baseSize?: string | null }): ListWords | { text: string } {
-  if (row.sizes.length === 1) return isOneSize(row.sizes[0]!) ? { key: 'list.oneSize' } : { text: row.sizes[0]! }
+  if (row.sizes.length === 1) return isOneSize(row.sizes[0]!) ? { key: 'list.oneSize' } : { text: sized(row.sizes[0]!) }
   if (row.sizes.length > 1) {
     const range = `${row.sizes[0]}–${row.sizes[row.sizes.length - 1]}`
-    return row.baseSize ? { key: 'list.sizesBase', params: { range, base: row.baseSize } } : { text: range }
+    return row.baseSize ? { key: 'list.sizesBase', params: { range: sized(range), base: sized(row.baseSize) } } : { text: sized(range) }
   }
   return row.mtmAllowed ? { key: 'list.mtm' } : { text: '—' }
 }

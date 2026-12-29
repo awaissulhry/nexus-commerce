@@ -1,5 +1,6 @@
 import { decimalOf, decimalText, type Uom } from '../units/units'
 import { withUnit } from '../units/words'
+import { sizeShown } from '../sizes/shown'
 
 /**
  * Two revisions of a style compared, part by part (B-W2b-220; features PRD-168 "compare any two versions: BOM, POMs,
@@ -431,7 +432,7 @@ function toleranceText(point: PointFacts, sizes: readonly string[]): Written {
   const order = [...sizes.filter((size) => point.values[size]), ...Object.keys(point.values).filter((size) => !sizes.includes(size))]
   const per = order.map((size) => ({ size, text: `${decimalText(point.values[size]!.minus)} / ${decimalText(point.values[size]!.plus)}` }))
   if (per.length === 0) return null
-  return per.every((entry) => entry.text === per[0]!.text) ? per[0]!.text : per.map((entry) => `${entry.size}: ${entry.text}`).join('; ')
+  return per.every((entry) => entry.text === per[0]!.text) ? per[0]!.text : per.map((entry) => `${sizeShown(entry.size)}: ${entry.text}`).join('; ')
 }
 
 export const PROTECTOR_FIELDS: readonly CompareField[] = [
@@ -518,7 +519,7 @@ export function compareSpecs(before: SpecSnapshot, after: SpecSnapshot, range: r
   const measureSizes = sizesOf(range, ...[...points(before.measurements), ...points(after.measurements)].map((point) => Object.keys(point.values)))
   const nominals = (point: PointFacts) => Object.fromEntries(Object.entries(point.values).map(([size, value]) => [size, decimalText(value.nominal)]))
   const pointSide = (point: PointFacts | null) => (point ? side({ uom: point.uom, tolerance: toleranceText(point, measureSizes) }, nominals(point)) : null)
-  const specText = (spec: MeasurementFacts | null): string | null => (spec ? joined([spec.status, `base ${spec.baseSize}`, spec.gradeRule]) : null)
+  const specText = (spec: MeasurementFacts | null): string | null => (spec ? joined([spec.status, `base ${sizeShown(spec.baseSize)}`, spec.gradeRule]) : null)
   sections.push(
     section(
       'measurements',

@@ -10,6 +10,7 @@ import { QualityMessages } from '../../../quality/_shared/parts'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 import type { Entry, Trace } from '../api'
 import { RISK_TONE, STATUS_TONE } from '../model'
+import { sized } from '../../../../lib/size'
 import '../register.css'
 
 /**
@@ -76,7 +77,7 @@ export function TraceTables({ trace, compact = false }: { trace: Trace; compact?
         <span key="wo" className="fw-q-code">
           {order.number}
         </span>,
-        `${cell.colourwayCode} · ${cell.size}`,
+        `${cell.colourwayCode} · ${sized(cell.size)}`,
         cell.concerned,
         cell.released,
         cell.packed,

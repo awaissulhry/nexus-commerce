@@ -10,6 +10,7 @@ import { unitPrice } from '../../../quotes/model'
 import type { Words } from '../../../quotes/record/lines-depth/model'
 import { useDepthWords } from '../../../quotes/record/lines-depth/words'
 import { headerPatch, INCOTERMS, linesBlindHeld, linesChanged, newLineKey, templateProblems, type LineDraft, type TemplateDraft } from '../model'
+import { sized } from '../../../../../lib/size'
 import '../../../quotes/quotes.css'
 
 export interface TemplateComposer {
@@ -253,7 +254,7 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
                         <strong>{line.styleCode}</strong> {line.styleName}
                       </span>,
                       line.colourwayId ? line.colourwayCode || '—' : <Tag key="c">{t('from.colourAtUse')}</Tag>,
-                      Object.values(line.sizes).some((value) => value.trim() !== '') ? Object.entries(line.sizes).filter(([, value]) => value.trim() !== '' && value.trim() !== '0').map(([size, value]) => `${size} ${value}`).join(' · ') : <Tag key="z">{t('tpl.sizesAtUse')}</Tag>,
+                      Object.values(line.sizes).some((value) => value.trim() !== '') ? Object.entries(line.sizes).filter(([, value]) => value.trim() !== '' && value.trim() !== '0').map(([size, value]) => `${sized(size)} ${value}`).join(' · ') : <Tag key="z">{t('tpl.sizesAtUse')}</Tag>,
                       ...(model.grains.price ? [line.unitPrice ? unitPrice(line.unitPrice, model.currency, locale) : t('tpl.priceFromList')] : []),
                       readOnly ? (
                         '—'
@@ -321,7 +322,7 @@ export function TemplateDialog({ model, actions }: { model: TemplateDialogModel;
                   {composer.style && (
                     <div className="fw-qd-delivery-sizes" role="group" aria-label={t('tpl.piecesHint')}>
                       {composer.style.sizes.map((size) => (
-                        <Field key={size} label={size}>
+                        <Field key={size} label={sized(size)}>
                           <Input size="sm" inputMode="numeric" placeholder="0" value={composer.sizes[size] ?? ''} onChange={(event) => actions?.onComposer?.({ sizes: { ...composer.sizes, [size]: event.target.value } })} />
                         </Field>
                       ))}

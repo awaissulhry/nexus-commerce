@@ -5,6 +5,7 @@ import { freezeVerdict, type FreezeRuleFacts, type FreezeVerdict, type OrderFree
 import { dayWords, type OrderRequestKind, type Words } from './rules'
 // B-SA-046b: which pieces a design change is for, kept in the impact (no column of its own).
 import { DEFAULT_DESIGN_APPLIES_TO, type DesignAppliesTo } from './rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * B-PR-24 (production plan §3 "Before Send it sees: what is frozen, priced or not, earliest date"; 08-backend §4.2 "Impact
@@ -169,7 +170,7 @@ export function fixedWords(rules: readonly FreezeRuleFacts[], verdict: Pick<Free
     at.line === null
       ? own
       : at.size !== null
-        ? { it: `La riga ${at.line}, taglia ${at.size}`, en: `Line ${at.line}, size ${at.size}` }
+        ? { it: `La riga ${at.line}, taglia ${sizeShown(at.size, 'it')}`, en: `Line ${at.line}, size ${sizeShown(at.size)}` }
         : { it: `${own.it} della riga ${at.line}`, en: `${own.en} of line ${at.line}` }
   const note = rules.find((rule) => rule.id === verdict.ruleId)?.note?.trim()
   if (note) return { it: `${part.it}: ${note}`, en: `${part.en}: ${note}` }

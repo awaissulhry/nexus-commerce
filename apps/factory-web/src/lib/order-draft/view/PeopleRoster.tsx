@@ -23,6 +23,7 @@ import {
 } from '../model'
 import { useDraftWords } from '../words'
 import { ACCEPT } from './files'
+import { sized } from '../../size'
 
 /**
  * F-CP-154 (customer page plan C5; 12 §2 part 4 "People & sizes"; review A5, G6; lead pick: no "Saved measurements" in v1): the
@@ -236,7 +237,7 @@ export function PersonDialog({ model, actions }: { model: PersonDialogModel; act
         </div>
         {model.draft.measureBy === 'SIZE' ? (
           <Field label={t('draftPage.person.size')} required hint={t('draftPage.person.sizeHint')} error={error('size')}>
-            <Input value={model.draft.size} maxLength={40} autoComplete="off" onChange={(event) => actions?.onField?.('size', event.target.value)} />
+            <Input value={sized(model.draft.size)} maxLength={40} autoComplete="off" onChange={(event) => actions?.onField?.('size', event.target.value)} />
           </Field>
         ) : null}
         {model.draft.measureBy === 'SHEET' ? (

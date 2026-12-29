@@ -25,6 +25,7 @@ import { refreshVersion } from './pricing'
 import { assertDraft, assertQuotable, detailInCommand, onQuote } from './quotes'
 import { decimal, officeContextOf, officeQuote, quotePartyOf, readCurrentVersion, readLineRecords, type LineRecord, type QuoteRow, type Reader, type VersionRow } from './store'
 import type { QuoteDetail } from './views'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * A quote's made-to-measure units (B-W2b-358; SAL-276, SAL-300; follow-up MM1:01 "Quotes and orders take a MADE_TO_MEASURE line
@@ -125,7 +126,7 @@ async function unitFacts(tx: CommandTx, input: { readonly companyId: string; rea
     const message = `Version ${input.profile.revision} of ${input.profile.riderName}'s ${input.profile.garmentType} measures is not the newest (version ${latest.revision} is): use the newest.`
     throw new DomainError('conflict', message, [{ path: `${at}/measurementProfileId`, message }])
   }
-  if (input.baseSize && !style.sizes.includes(input.baseSize)) throw invalid([{ path: `${at}/baseSize`, message: `${input.baseSize} is not a size of ${style.code}'s range (${style.sizes.join(', ') || 'none'}).` }])
+  if (input.baseSize && !style.sizes.includes(input.baseSize)) throw invalid([{ path: `${at}/baseSize`, message: `${sizeShown(input.baseSize)} is not a size of ${style.code}'s range (${sizeShown(style.sizes.join(', ')) || 'none'}).` }])
   let baseSize = input.baseSize ?? null
   if (!baseSize) {
     const answer = await checkUnit(tx, { kind: 'QUOTE', companyId: input.companyId, seq: input.seq, styleId: style.id, colourwayId: input.colourwayId, profileId: input.profile.id, baseSize: null, now: serverClock.now() })
@@ -317,7 +318,7 @@ export async function outOfChart(caller: CommandCaller, quoteId: string, lineId:
     if (line.kind !== 'SIZE_GRID') throw new InvalidStateError('An out-of-chart size is asked on a size-grid line.')
     const style = await tx.style.findUnique({ where: { id: line.styleId }, select: { code: true, sizes: true } })
     if (style?.sizes.includes(body.size)) {
-      const message = `Size ${body.size} is in ${style.code}'s chart (${style.sizes.join(', ')}): add it to the size grid.`
+      const message = `Size ${sizeShown(body.size)} is in ${style.code}'s chart (${sizeShown(style.sizes.join(', '))}): add it to the size grid.`
       throw new DomainError('conflict', message, [{ path: 'body/size', message }])
     }
     await addUnitInCommand(tools, current, version, {
@@ -328,7 +329,7 @@ export async function outOfChart(caller: CommandCaller, quoteId: string, lineId:
       baseSize: body.baseSize,
       unitPrice: decimal(line.unitPrice),
       listUnitPrice: decimal(line.listUnitPrice),
-      description: `${line.description ?? style?.code ?? ''} - size ${body.size} out of the chart, made to measure`.trim(),
+      description: `${line.description ?? style?.code ?? ''} - size ${sizeShown(body.size)} out of the chart, made to measure`.trim(),
       note: line.note,
       after: line.seq,
       at: 'body',

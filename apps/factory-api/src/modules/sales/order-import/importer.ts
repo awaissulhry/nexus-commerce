@@ -10,6 +10,7 @@ import { styleBrandWhere } from '../../product/styles/store'
 import type { CheckRow, ImportAdapter } from '../../../platform/imports/registry'
 import { kitCheckOf, makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
 import { seasonByCode } from '../seasons/store'
+import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * The sheet import of sales orders (B-W2b-303; SAL-215; factory-domain sales/order-import; platform/imports): the importer
@@ -119,7 +120,7 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
         rowsOf.forEach((index) => answers[index]!.push({ column: 'colour', message: `${style.code} has no active colour ${line.colour}.` }))
         continue
       }
-      lines.push({ styleId: style.id, colourwayId: colourway.id, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), ...(line.unitPrice !== null ? { unitPrice: line.unitPrice } : {}), ...(line.note !== null ? { note: line.note } : {}) })
+      lines.push({ styleId: style.id, colourwayId: colourway.id, sizes: line.sizes.map((size) => ({ size: sizeKept(size.size), quantity: size.quantity })), ...(line.unitPrice !== null ? { unitPrice: line.unitPrice } : {}), ...(line.note !== null ? { note: line.note } : {}) })
     }
     if (refusedAt(answers, at)) continue
     const body: ManualOrderBody = {

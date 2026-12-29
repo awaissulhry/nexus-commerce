@@ -13,6 +13,7 @@ import type { CardPreview, OrderFile } from '../../record-thread/files-view/mode
 import { whenWords } from '../../i18n/when'
 import { MESSAGE_TILES, fromLineOf, paragraphsOf, titleKeyOf, toNameOf, type MessageCardActions, type MessageCardModel } from '../model'
 import { useMessageWords } from '../words'
+import { sized } from '../../size'
 import '../../record-thread/files-view/view/files-tiles.css'
 import '../order-message.css'
 
@@ -178,7 +179,7 @@ function Tile({ file, preview, size, open, large, actions }: { readonly file: Or
           <span className="fw-ft-name" title={file.name}>
             {file.name}
           </span>
-          <span className="fw-ft-meta">{[word, size].filter(Boolean).join(' · ')}</span>
+          <span className="fw-ft-meta">{[word, sized(size)].filter(Boolean).join(' · ')}</span>
         </div>
       </div>
     </li>

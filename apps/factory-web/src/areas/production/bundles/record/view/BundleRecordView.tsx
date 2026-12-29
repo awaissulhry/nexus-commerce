@@ -29,6 +29,7 @@ import { rightRef } from '../../../../../lib/i18n/rights'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the bundle on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { sized } from '../../../../../lib/size'
 
 export type { BundleRecordActions, BundleRecordModel } from '../record-model'
 
@@ -123,7 +124,7 @@ function Ready({ record, model, actions }: { record: BundleRecord; model: Bundle
         // Any other place, the work order (a link with the right) and its status left the band for the Progress tab's "Where it is"
         // facts (the place there already; the work order and its status added).
         title: record.bundle.code,
-        ref: `${record.style.code} ${record.style.name} · ${record.bundle.colourwayCode} ${record.bundle.size}`,
+        ref: `${record.style.code} ${record.style.name} · ${record.bundle.colourwayCode} ${sized(record.bundle.size)}`,
         status: (
           <Pill tone={record.bundle.status === 'ACTIVE' ? 'success' : 'neutral'} className={chipClassOf(record.bundle.status === 'ACTIVE' ? 'success' : 'neutral')}>
             {t(`status.${record.bundle.status}`)}

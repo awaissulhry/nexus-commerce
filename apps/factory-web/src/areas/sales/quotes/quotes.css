@@ -195,9 +195,21 @@ p.fw-quo-hint[role='status'] {
   overflow-x: clip;
 }
 
+/* The price is never cut: a price of six figures with cents fits, on every screen. */
 .fw-quo-price {
   width: 120px;
-  max-width: 100%;
+  min-width: 96px;
+}
+
+/* On a tablet the lines take the whole width, and the summary stands below them: beside it seven columns had 45 px each. */
+@media (max-width: 1199px) {
+  .fw-quo-main > .nds-record-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fw-quo-main .fw-quo-rail {
+    position: static;
+  }
 }
 
 .fw-quo-cell {

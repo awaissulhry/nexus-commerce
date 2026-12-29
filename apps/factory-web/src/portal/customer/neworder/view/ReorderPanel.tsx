@@ -13,6 +13,7 @@ import { droppedOf, noticeTone, noticeWords, orderLinesLabel, ownOrderRef, reord
 import { useOrderingWords } from '../words'
 import { useDraftWords } from '../../../../lib/order-draft/words'
 import { Loading, ReadFailed } from './parts'
+import { sized } from '../../../../lib/size'
 
 /**
  * sec:reorder (design portal.customer.neworder "Copy a past order at today's prices with every difference spelled out",
@@ -175,7 +176,7 @@ function OrderLines({ model, actions }: { model: ReorderModel; actions?: Reorder
     return [
       { colId: 'style', headerName: t('reorder.col.style'), cellRenderer: StyleCell, flex: 1.4, minWidth: 200, sortable: false, valueGetter: ({ data }) => (data ? `${data.style.code} · ${data.style.name}` : '') },
       { colId: 'colour', headerName: t('reorder.col.colour'), cellRenderer: ColourCell, flex: 1, minWidth: 170, sortable: false, valueGetter: ({ data }) => (data ? data.colourway.name : '') },
-      { colId: 'sizes', headerName: t('reorder.col.sizes'), cellRenderer: SizesCell, flex: 1.2, minWidth: 170, sortable: false, autoHeight: true, wrapText: true, valueGetter: ({ data }) => (data ? data.sizes.map((row) => `${row.size}×${row.quantity}`).join(' ') : '') },
+      { colId: 'sizes', headerName: t('reorder.col.sizes'), cellRenderer: SizesCell, flex: 1.2, minWidth: 170, sortable: false, autoHeight: true, wrapText: true, valueGetter: ({ data }) => (data ? data.sizes.map((row) => `${sized(row.size)}×${row.quantity}`).join(' ') : '') },
       { colId: 'pieces', headerName: t('reorder.col.pieces'), flex: 0.5, minWidth: 90, sortable: false, valueGetter: ({ data }) => (data ? words.pieces(data.sizes.reduce((sum, row) => sum + row.quantity, 0)) : '') },
       ...(seesPrices
         ? [{ colId: 'price', headerName: t('reorder.col.priceNow'), flex: 0.7, minWidth: 120, sortable: false, valueGetter: ({ data }: { data?: PastLine }) => (data ? (words.price(data.priceNow, currency) ?? '—') : '') }]

@@ -9,6 +9,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { BASKET_NS } from '../../parts'
 import type { DesignPicture } from '../api'
 import { designSheetOf, type DesignLoad, type DesignPages } from '../model'
+import { sized } from '../../../../lib/size'
 import '../design.css'
 
 /**
@@ -89,7 +90,7 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
         <div className="fw-bdesign-make">
           <span>{tb('design.size')}</span>
           <strong>
-            <bdi>{sheet.size}</bdi>
+            <bdi>{sized(sheet.size)}</bdi>
           </strong>
         </div>
       ) : null}

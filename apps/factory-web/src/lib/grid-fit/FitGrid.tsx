@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { gridGeometry, NexusGrid, type ColDef, type ColGroupDef, type GridApi, type NexusGridProps } from '@nexus/ui/grid'
-import { fitWidths, pageIsRight } from './fit'
+import { fitBeside, LEAST_ROOM, pageIsRight } from './fit'
 import { measureColumns } from './measure'
 import { letRowsStand } from './rows-stand'
 import './grid-fit.css'
@@ -19,8 +19,6 @@ const TURNS = 5
 const SELECTION_COLUMN = 'ag-Grid-SelectionColumn'
 /** The least a column may be set to while a list is tight; how narrow it really gets is `fitWidths`. */
 const LOOSE = 40
-/** Less room than this is no room to share: the columns are as wide as with this much, and the list slides. */
-const LEAST_ROOM = 120
 const loosened = <T,>(defs: readonly Def<T>[]): Def<T>[] =>
   defs.map((def) => (isGroup(def) ? { ...def, children: loosened(def.children) } : isFixed(def) ? { ...def, resizable: false, maxWidth: undefined } : !def.minWidth || def.minWidth <= LOOSE ? def : { ...def, minWidth: LOOSE }))
 
@@ -124,7 +122,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
     }
     const inRoom = middle.reduce((total, column) => total + column.getActualWidth(), 0) <= room
     if (onlyCut && middle.every((column, at) => column.getActualWidth() >= columns[at]!.least - 1) && (inRoom || !stood.current)) return
-    const { widths, fits } = fitWidths(columns, room)
+    const { widths, fits } = fitBeside(columns, box.clientWidth, pinned, bar)
     stood.current = fits
     if (!fits && frameOf && !frameOf.hasAttribute('data-close')) {
       // Before a column goes beyond the edge the cells stand a little closer, and all is measured once more.

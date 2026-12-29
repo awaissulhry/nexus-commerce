@@ -17,6 +17,7 @@ import type { ApprovalRow, QuoteDetail } from '../../../sales/quotes/api'
 import { APPROVAL_TONE, linesWithoutPrice, marginTone, money, percent, unitPrice } from '../../../sales/quotes/model'
 import { APPROVAL_VIEWS, heldKey, recheck, type ApprovalsActions, type ApprovalsViewModel } from '../model'
 import { useReadFirst } from '../read-first'
+import { sized } from '../../../../lib/size'
 import '../approvals.css'
 
 export type { ApprovalsViewModel, ApprovalsActions } from '../model'
@@ -382,7 +383,7 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
                     id: line.id,
                     cells: [
                       `${line.style.code} · ${line.colourway.name}`,
-                      line.sizes.map((size) => `${size.size}×${size.quantity}`).join(' · '),
+                      line.sizes.map((size) => `${sized(size.size)}×${size.quantity}`).join(' · '),
                       ...(model.grains.price ? [unitPrice(line.unitPrice, quote.current.currency, locale), money(line.netAmount, quote.current.currency, locale)] : []),
                       ...(model.grains.margin
                         ? [

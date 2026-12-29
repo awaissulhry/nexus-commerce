@@ -5,6 +5,7 @@ import { PRODUCT_TYPES, type ProductType } from '../../product/styles/rules'
 import { decimalText } from '../../product/units/units'
 import { Dec, HUNDRED, parseDecimal, type Decimal } from '../../tax/decimal'
 import { listPriceText } from '../pricelists/pricelists'
+import { sizeKept } from '../../product/sizes/read'
 
 /**
  * Price lists in depth (B-W2b-325; SAL-166, SAL-167, SAL-178, SAL-180; design record "Price list" › Breaks & surcharges,
@@ -46,8 +47,8 @@ const pctIn = (value: string | null, max: number, maxIncluded: boolean): boolean
 }
 const wholeQuantity = (value: number): boolean => Number.isSafeInteger(value) && value >= 2 && value <= PRICING_DEPTH_LIMITS.maxQuantity
 
-/** A size code as stored: trimmed, capitals. */
-export const sizeCodeOf = (value: string): string => value.trim().toUpperCase()
+/** A size code as stored: trimmed, capitals; "39-42", as the shop and the pages write it, is the 39_42 of the size list. */
+export const sizeCodeOf = (value: string): string => sizeKept(value).toUpperCase()
 
 /** A price, a percent or an amount as the API answers it: no trailing zeros. */
 export const pctText = (value: string): string => decimalText(new Dec(value).toDecimalPlaces(PCT.scale, Dec.ROUND_HALF_UP))

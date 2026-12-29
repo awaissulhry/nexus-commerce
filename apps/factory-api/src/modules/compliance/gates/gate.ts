@@ -12,6 +12,7 @@ import { ensureW1Requirement, gateRequirements } from '../requirements/store'
 import { checkerFor, checksAsked, countryOf, marketOfCountry, overridesFor, readGateStyle, readMarkets, styleLabelTemplateId } from './facts'
 // B-W2b-283 (FU1:01): the markets the style is sold in.
 import { soldThereTargets, styleMarketCodes } from '../../product/markets/store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The one gate through the API (B-W2b-254; PRD-272): work-order release, label print, final release and shipment call it
@@ -88,7 +89,7 @@ export async function workOrderTargets(db: Reader, workOrderId: string, cellIds?
   return cells.map((cell) => {
     const destination = countryOf((cell.salesOrderLine as { order?: { shipTo?: unknown } } | null)?.order?.shipTo ?? null)
     const market = marketOfCountry(destination, markets)
-    return { key: cell.id, label: `${cell.colourway.code} ${cell.size}`, colourwayId: cell.colourwayId, colourwayCode: cell.colourway.code, size: cell.size, madeToMeasure: madeToMeasureOf(cell.workOrder, cell), measurementProfileId: cell.measurementProfileId, destination, market, sellsThere: false }
+    return { key: cell.id, label: `${cell.colourway.code} ${sizeShown(cell.size)}`, colourwayId: cell.colourwayId, colourwayCode: cell.colourway.code, size: cell.size, madeToMeasure: madeToMeasureOf(cell.workOrder, cell), measurementProfileId: cell.measurementProfileId, destination, market, sellsThere: false }
   })
 }
 
@@ -116,7 +117,7 @@ export async function shipmentTargets(db: Reader, shipmentId: string, on: { /** 
     seen.add(key)
     styles.set(styleId, [
       ...(styles.get(styleId) ?? []),
-      { key: line.id, label: `${line.workOrderSize.colourway.code} ${line.size}`, colourwayId: line.workOrderSize.colourwayId, colourwayCode: line.workOrderSize.colourway.code, size: line.size, madeToMeasure, measurementProfileId, destination, market, sellsThere: false },
+      { key: line.id, label: `${line.workOrderSize.colourway.code} ${sizeShown(line.size)}`, colourwayId: line.workOrderSize.colourwayId, colourwayCode: line.workOrderSize.colourway.code, size: line.size, madeToMeasure, measurementProfileId, destination, market, sellsThere: false },
     ])
   }
   return { number: shipment.number, companyId: shipment.companyId, siteId: shipment.siteId, styles }

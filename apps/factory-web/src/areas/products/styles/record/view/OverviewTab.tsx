@@ -34,6 +34,7 @@ import { fileProblem, galleryHeld, PICTURE_MAX_BYTES, pictureSrc } from '../gall
 import { VariantsTab } from './VariantsTab'
 import { departmentToneClass } from '../../../../../lib/department/model'
 import { DepartmentFace } from '../../made/view/MadeView'
+import { sized } from '../../../../../lib/size'
 // ---- end owb-pd4
 
 const PRODUCT_TYPES: StyleView['productType'][] = ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER']
@@ -307,7 +308,7 @@ function SizesShort({ style, model, actions }: { style: StyleView; model: StyleR
   const { t, tp } = useProductWords()
   const answer = sizesAnswerOf(style)
   // owr-s4-15b (look round 3 C4; design prod.js:77 "One size · base"): a one-size scale's code ("ONE") is said as the design's "One size".
-  const sizeWord = (size: string) => (isOneSize(size) ? tp('list.oneSize') : size)
+  const sizeWord = (size: string) => (isOneSize(size) ? tp('list.oneSize') : sized(size))
   return (
     <Section id="pd-sizes" icon={<Ruler />} tone="blue" count={style.sizes.length || null} title={t('sizes.title')} answer={boldFirst(t(answer.key, answer.params))} info={<p>{t('sizes.info')}</p>}>
       <SizedChips style={style} model={model} actions={actions} />

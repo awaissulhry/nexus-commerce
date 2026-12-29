@@ -16,6 +16,7 @@ import { CONDITION_TONE, DIE_ROWS, DIES_BAR, diesFiltered, retireHeldOf } from '
 import type { DieCellState, DiesActions, DiesModel } from '../view-model'
 import { DieDialogs } from './DieDialogs'
 import { DIES_NAMESPACES, sayDie, useDieWords } from './words'
+import { sized } from '../../../../../lib/size'
 
 export type { DiesActions, DiesModel } from '../view-model'
 export { DIES_NAMESPACES }
@@ -124,7 +125,7 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
           <span className="fw-pl-sub fw-pl-ellipsis">{data.style.name}</span>
         </span>
       ) : null
-    const SizeCell = ({ data }: ICellRendererParams<Die>) => (data ? <span className={data.size ? 'fw-pl-code' : 'fw-pl-sub'}>{data.size ?? t('die.everySize')}</span> : null)
+    const SizeCell = ({ data }: ICellRendererParams<Die>) => (data ? <span className={data.size ? 'fw-pl-code' : 'fw-pl-sub'}>{sized(data.size) ?? t('die.everySize')}</span> : null)
     const PieceCell = ({ data }: ICellRendererParams<Die>) =>
       data ? (
         <span className="fw-pl-cell">

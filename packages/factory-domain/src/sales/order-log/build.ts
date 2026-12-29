@@ -9,6 +9,7 @@ import { DESIGNERS_SHARE_ACTION, DESIGNERS_STOP_ACTION } from './faces' // N22
 import { QUESTION_RECORD, questionActOf, questionIdOf, type LogQuestion } from './questions'
 import { AMEND_ACTION, CHARGE_ADDED_ACTION, LINES_CLOSED_ACTION, LINES_REOPENED_ACTION } from './faces'
 import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_PEOPLE_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The ONE order log's builder (owb- order workflow, b3.1; research R-base D): the AuditLog rows of ONE order's records (the
@@ -178,7 +179,7 @@ const privateValue = (value: Record<string, unknown>): LogValue | null => (isDes
 function askedLineValue(value: Record<string, unknown>): LogValue | null {
   const size = text(value.size)
   const pieces = typeof value.quantity === 'number' ? String(value.quantity) : null
-  return textValue([text(value.description)?.trim().slice(0, 120) ?? null, size !== null && pieces !== null ? `${size} × ${pieces}` : (size ?? (pieces === null ? null : `× ${pieces}`))].filter((part) => part !== null).join(' · '))
+  return textValue([text(value.description)?.trim().slice(0, 120) ?? null, size !== null && pieces !== null ? `${sizeShown(size)} × ${pieces}` : (sizeShown(size) ?? (pieces === null ? null : `× ${pieces}`))].filter((part) => part !== null).join(' · '))
 }
 
 /** s2-lines-tabs: a line's note and material as they read, the line's number first ("2 · Name on the back"). */

@@ -16,6 +16,7 @@ import type { LineSchedule } from '../api'
 import type { LineDrawerSection } from '../drawer-sections'
 import { newRowKey, remainderOf, scheduleChanged, scheduleProblems, sizesText, type DeliveryRow, type Words } from '../model'
 import { useDepthWords } from '../words'
+import { sized } from '../../../../../../lib/size'
 
 export interface LineDrawerModel {
   line: QuoteLine
@@ -139,7 +140,7 @@ export function LineDrawer({ model, actions }: { model: LineDrawerModel; actions
               <SizeGridView colours={shape.colours} sizes={shape.sizes} value={gridValueOf([line])} caption={sales('grid.captionOf', { style: line.style.code })} locale={INTL_LOCALE[locale]} copy={copy} />
             </div>
           )}
-          <p className="fw-quo-hint">{refused.length === 0 ? t('drawer.certAll') : t('drawer.certRefused', { count: refused.length, sizes: refused.map((row) => row.size).join(' · ') })}</p>
+          <p className="fw-quo-hint">{refused.length === 0 ? t('drawer.certAll') : t('drawer.certRefused', { count: refused.length, sizes: refused.map((row) => sized(row.size)).join(' · ') })}</p>
           {!grains.price && <p className="fw-quo-hint">{sales('summary.noPrice')}</p>}
         </section>
 

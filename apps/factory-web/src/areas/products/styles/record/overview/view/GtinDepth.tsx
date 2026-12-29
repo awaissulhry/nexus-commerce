@@ -8,6 +8,7 @@ import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import type { AssignView, GtinRange } from '../api'
 import { assignHeld, confirmHeld, gtinText, MATRIX_SHOWS, valueOf, waitingForGtin, type MatrixShow, type StyleDepthActions, type StyleDepthModel } from '../model'
 import { DepthNotice, DialogProblem, useDepthT } from './parts'
+import { sized } from '../../../../../../lib/size'
 
 type Sku = Pick<SkuView, 'id' | 'sku' | 'gtin' | 'status' | 'colourwayCode' | 'size'>
 
@@ -157,7 +158,7 @@ function Preview({ view, skuOf }: { view: AssignView; skuOf: (id: string) => Sku
           widths={['36%', '24%', undefined]}
           rows={view.assignments.map((row) => {
             const sku = skuOf(row.skuId)
-            return { id: row.skuId, cells: [<b key="s">{row.sku}</b>, sku ? `${sku.colourwayCode} · ${sku.size}` : '—', <span key="g" className="fw-sdp-mono">{gtinText(row.gtin)}</span>] }
+            return { id: row.skuId, cells: [<b key="s">{row.sku}</b>, sku ? `${sku.colourwayCode} · ${sized(sku.size)}` : '—', <span key="g" className="fw-sdp-mono">{gtinText(row.gtin)}</span>] }
           })}
         />
       )}
@@ -190,7 +191,7 @@ function Given({ view, skuOf }: { view: AssignView; skuOf: (id: string) => Sku |
         widths={['36%', '24%', undefined]}
         rows={view.assignments.map((row) => {
           const sku = skuOf(row.skuId)
-          return { id: row.skuId, cells: [<b key="s">{row.sku}</b>, sku ? `${sku.colourwayCode} · ${sku.size}` : '—', <span key="g" className="fw-sdp-mono">{gtinText(row.gtin)}</span>] }
+          return { id: row.skuId, cells: [<b key="s">{row.sku}</b>, sku ? `${sku.colourwayCode} · ${sized(sku.size)}` : '—', <span key="g" className="fw-sdp-mono">{gtinText(row.gtin)}</span>] }
         })}
       />
       <p className="fw-st-hint">{t('gtin.leftAfter', { left: view.range.left })}</p>

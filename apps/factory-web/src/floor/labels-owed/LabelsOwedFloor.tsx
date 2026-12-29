@@ -10,6 +10,7 @@ import { floorStepUp } from '../tasks/shared/step-up'
 import type { TaskProblem } from '../tasks/shared/task-api'
 import { printNotGood, printOwed, readOwed, sayElsewhere, sayLooked, undoElsewhere, undoLooked } from './api'
 import { FLOOR_OWED_NS, OwedCard, type OwedCardAction, type OwedCardModel, type OwedSheet } from './view/OwedCard'
+import { sized } from '../../lib/size'
 
 /**
  * The labels still to print of a basket, a shipment or a work order, on the phone and the tablet. It says it and offers both acts; it holds
@@ -74,7 +75,7 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
 
   /** What a press made: its PDF is printed where no printer can be added, and said. */
   const made = async (value: OwedPrinted, key: 'printed' | 'again', line: OwedLine) => {
-    const came = await labelsCame(api, value.pdf, { of: listed, name: `${line.workOrder.number} ${line.size}`, count: value.printed })
+    const came = await labelsCame(api, value.pdf, { of: listed, name: `${line.workOrder.number} ${sized(line.size)}`, count: value.printed })
     setSaid(value.problem ? { key: 'printer', count: 0 } : value.printed > 0 && came ? { key: key === 'printed' && value.pdf?.length ? 'pdf' : key, count: value.printed } : null)
   }
 

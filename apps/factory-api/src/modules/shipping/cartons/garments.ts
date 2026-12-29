@@ -11,6 +11,7 @@ import { assertMay, shippingContextOf, type ShippingContext } from '../access'
 import { passStoredUnreleased } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { holdInForce, type BenchLine } from './store'
+import { skusMeant } from '@nexus/factory-domain/product/sizes/read'
 
 /**
  * The packing bench's shared steps (B-W2b-384): who may work on a shipment, a refusal in words with its code, the hold
@@ -107,7 +108,11 @@ async function pieceOf(tx: CommandTx, code: string, cellId: string | null, lines
       workOrderId: serial.workOrderSize.workOrderId,
     }
   }
-  const variant = await tx.variant.findFirst({ where: { OR: [{ sku: { in: codes } }, { gtin: { in: codes } }] }, select: { size: true, colourway: { select: { id: true, code: true, style: { select: { id: true, code: true } } } } } })
+  // The SKU exactly as it is scanned comes first, always; only when nothing has it, the same with its size written as the shop writes it ("…-39-42").
+  const select = { size: true, colourway: { select: { id: true, code: true, style: { select: { id: true, code: true } } } } } as const
+  const meant = codes.flatMap(skusMeant)
+  const variant =
+    (await tx.variant.findFirst({ where: { OR: [{ sku: { in: codes } }, { gtin: { in: codes } }] }, select })) ?? (meant.length > 0 ? await tx.variant.findFirst({ where: { sku: { in: meant } }, select }) : null)
   if (variant) {
     return { kind: 'SKU', code: code.trim(), styleId: variant.colourway.style.id, styleCode: variant.colourway.style.code, colourwayId: variant.colourway.id, colourwayCode: variant.colourway.code, size: variant.size }
   }

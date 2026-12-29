@@ -15,6 +15,7 @@ import { PapersList } from '../../papers-needed/view/PapersList'
 import type { PackFacts } from '../api'
 import { OpenPoints } from '../../leaving/view/OpenPoints'
 import { asksOf, leavesNow, leavesWith, anotherBox, contentsOf, isPacked, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
+import { sized } from '../../../../lib/size'
 import '../pack-window.css'
 
 /**
@@ -268,7 +269,7 @@ function Boxes({ facts, draft, set }: { readonly facts: PackFacts; readonly draf
                     <li key={piece.cellId}>
                       <span className="fw-pww-pic">{piece.picture ? <StoreImage src={piece.picture.url} alt="" loading="lazy" fallback={<Shirt size={16} aria-hidden />} /> : <Shirt size={16} aria-hidden />}</span>
                       <span className="fw-pww-piece">
-                        {[`${piece.name} ${piece.colour}`.trim(), piece.size].filter(Boolean).join(', ')} <small>{piece.order}</small>
+                        {[`${piece.name} ${piece.colour}`.trim(), sized(piece.size)].filter(Boolean).join(', ')} <small>{piece.order}</small>
                       </span>
                       {last || packed ? (
                         <b>{contents[index]![piece.cellId]}</b>
@@ -280,7 +281,7 @@ function Boxes({ facts, draft, set }: { readonly facts: PackFacts; readonly draf
                           max={piece.quantity}
                           value={contents[index]![piece.cellId] ?? 0}
                           onChange={(quantity) => set({ boxes: putIn(draft.boxes, box.key, piece.cellId, quantity) })}
-                          aria-label={t('boxes.howMany', { piece: `${piece.name} ${piece.colour} ${piece.size}`, box: index + 1 })}
+                          aria-label={t('boxes.howMany', { piece: `${piece.name} ${piece.colour} ${sized(piece.size)}`, box: index + 1 })}
                           decrementLabel={t('boxes.less')}
                           incrementLabel={t('boxes.more')}
                         />

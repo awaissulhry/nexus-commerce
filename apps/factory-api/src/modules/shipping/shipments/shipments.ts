@@ -43,6 +43,7 @@ import { legStateOf } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 import { newLabelsOf, newLabelView } from '../warehouse-leg/new-labels'
 import { shipToOfDelivery } from '../deliver-to'
 import { twinNamesOf } from '../twin-names'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * The office's shipments (B-W1-46; LOG-001, LOG-002, LOG-039, GAP-002; A2 SCR-066, SCR-067): plan a DRAFT shipment
@@ -368,7 +369,7 @@ type CellRow = Prisma.WorkOrderSizeGetPayload<{ select: typeof CELL_SELECT }>
 /** B-W2b-275: a cell that ships names its order line (a SAMPLE cell of an internal or uncharged round names none). */
 type ShippableCell = CellRow & { readonly salesOrderLineId: string; readonly partyId: string; readonly salesOrderLine: { readonly orderId: string } }
 
-const cellLabel = (cell: CellRow): string => `${cell.workOrder.number} ${cell.colourway.code} ${cell.size}`
+const cellLabel = (cell: CellRow): string => `${cell.workOrder.number} ${cell.colourway.code} ${sizeShown(cell.size)}`
 
 /** The requested garments per cell (a cell named twice adds up), in request order. */
 function garmentsByCell(lines: readonly { readonly workOrderSizeId: string; readonly quantity: number }[]): Map<string, { quantity: number; index: number }> {
@@ -766,7 +767,7 @@ export async function changeLine(caller: CommandCaller, shipmentId: string, line
     const line = await lineOf(tools.tx, current.id, lineId)
     const problems = lineQuantityProblems({ id: line.id, workOrderSizeId: line.workOrderSizeId, parcelId: line.parcelId, quantity: line.quantity, serials: line.serials.length, serialTracked: false }, body.quantity)
     if (problems.length > 0) throw new ConflictError(problems.join(' '))
-    const label = `${line.workOrderSize.workOrder.number} ${line.workOrderSize.colourway.code} ${line.workOrderSize.size}`
+    const label = `${line.workOrderSize.workOrder.number} ${line.workOrderSize.colourway.code} ${sizeShown(line.workOrderSize.size)}`
     // B-W2b-19: a repair cell's line (made before the rule) never grows; it can only come off.
     if (body.quantity > line.quantity && line.workOrderSize.workOrder.kind === 'REPAIR') throw new InvalidStateError(repairCellWords(line.workOrderSize.workOrder.number))
     let cap: ReleaseCap | null = null

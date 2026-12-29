@@ -50,6 +50,7 @@ import { BodiesDialog } from '../../bodies/view/BodiesDialog'
 // ---- B-TH-267: the certificate on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
+import { sized } from '../../../../../lib/size'
 
 export interface CertificateRecordActions {
   onDialog?: (dialog: RecordDialog | null) => void
@@ -492,7 +493,7 @@ function StyleCoverage({ coverage, style, model, actions }: { coverage: Coverage
                     </th>
                     {grid.sizes.map((size) => (
                       <th key={size} scope="col">
-                        {size}
+                        {sized(size)}
                       </th>
                     ))}
                   </tr>

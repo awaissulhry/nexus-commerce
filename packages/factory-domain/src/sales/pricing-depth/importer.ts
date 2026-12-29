@@ -8,6 +8,7 @@ import { decimalText } from '../../product/units/units'
 import { Dec, parseDecimal } from '../../tax/decimal'
 import { PRICE_LIST_LIMITS } from '../pricelists/pricelists'
 import { PRICING_DEPTH_LIMITS, sizeCodeOf } from './rules'
+import { sizeShown } from '../../product/sizes/shown'
 
 /**
  * The price list import and export (B-W2b-325; SAL-183; design sales.pricelists pop:pricelists.import "Import prices" —
@@ -194,10 +195,10 @@ const surchargesCell = () =>
       const at = part.search(/[=:]/)
       if (at <= 0) return fail('Expected size surcharges like 52=10; 54=5%.')
       const size = sizeCodeOf(part.slice(0, at))
-      if (!SIZE.test(size)) return fail(`${size}: a size code of 1 to 40 characters, without spaces.`)
-      if (rows.some((row) => row.size === size)) return fail(`Size ${size} is listed twice.`)
+      if (!SIZE.test(size)) return fail(`${sizeShown(size)}: a size code of 1 to 40 characters, without spaces.`)
+      if (rows.some((row) => row.size === size)) return fail(`Size ${sizeShown(size)} is listed twice.`)
       const value = surchargeValue(part.slice(at + 1).trim(), context.numberFormat)
-      if (value === null) return fail(`${size}: expected an amount above 0 (6 decimals at most), or a percent like 5% (above 0, at most 100).`)
+      if (value === null) return fail(`${sizeShown(size)}: expected an amount above 0 (6 decimals at most), or a percent like 5% (above 0, at most 100).`)
       rows.push(value.endsWith('%') ? { size, amount: null, pct: value.slice(0, -1) } : { size, amount: value, pct: null })
     }
     return surchargesText(rows)

@@ -21,6 +21,7 @@ import type { ComplaintsListActions, ComplaintsListModel } from '../view-model'
 import { LogComplaintModal } from './LogComplaintModal'
 import { AcknowledgeDialog, CategoryTag, ComplaintsMessages, DueText, isPageKey, KeysModal, SafetyBanner, say, SeverityTag, StatusPill, useWords } from './parts'
 import { TriageModal } from './TriageModal'
+import { sized } from '../../../../lib/size'
 
 export type { ComplaintsListActions, ComplaintsListModel } from '../view-model'
 
@@ -116,7 +117,7 @@ function Complaints({ model, actions }: { model: ComplaintsListModel; actions?: 
       const garment = garmentWords(data)
       return (
         <span className="fw-q-cell">
-          <span className="fw-q-code">{data.style ? `${data.style.code}${data.size ? ` · ${data.size}` : ''}` : (data.size ?? '—')}</span>
+          <span className="fw-q-code">{data.style ? `${data.style.code}${data.size ? ` · ${sized(data.size)}` : ''}` : (sized(data.size) ?? '—')}</span>
           <span className="fw-q-hint fw-q-code">{garment ? say(t, garment) : ''}</span>
         </span>
       )

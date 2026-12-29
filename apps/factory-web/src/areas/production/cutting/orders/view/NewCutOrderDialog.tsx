@@ -13,6 +13,7 @@ import type { Phrase } from '../../model'
 import type { Station, WaitingCell, WaitingGroup } from '../api'
 import { cellGarments, cellHeld, draftGarments, draftRatio, groupKeyOf, layPlies, newOrderHeld, ORDERS_NAMESPACE, type NewOrderDraft, type OrdersCan } from '../model'
 import { OrdersMessages, useSay } from './parts'
+import { sized } from '../../../../../lib/size'
 
 export interface NewOrderModel {
   /** The materials with cells waiting (per material and colour at a site); null while they are read. */
@@ -64,7 +65,7 @@ function Dialog({ model, can, actions }: { model: NewOrderModel; can: OrdersCan;
     () => [
       { colId: 'workOrder', headerName: t('newOrder.col.workOrder'), minWidth: 120, flex: 1, valueGetter: (params) => params.data?.workOrder.number ?? '' },
       { colId: 'style', headerName: t('newOrder.col.style'), minWidth: 110, flex: 1, valueGetter: (params) => params.data?.style.code ?? '' },
-      { colId: 'cell', headerName: t('newOrder.col.cell'), minWidth: 90, flex: 0.7, valueGetter: (params) => (params.data ? `${params.data.colourway.code} ${params.data.size}` : '') },
+      { colId: 'cell', headerName: t('newOrder.col.cell'), minWidth: 90, flex: 0.7, valueGetter: (params) => (params.data ? `${params.data.colourway.code} ${sized(params.data.size)}` : '') },
       { colId: 'left', headerName: t('newOrder.col.left'), minWidth: 110, flex: 0.8, type: 'rightAligned', valueGetter: (params) => (params.data ? t('newOrder.leftOf', { left: params.data.left, quantity: params.data.quantity }) : '') },
       { colId: 'due', headerName: t('newOrder.col.due'), minWidth: 100, flex: 0.7, valueGetter: (params) => (params.data?.workOrder.dueDate ? formatDate(`${params.data.workOrder.dueDate}T12:00:00Z`, { locale }) : '—') },
     ],
@@ -162,7 +163,7 @@ function Dialog({ model, can, actions }: { model: NewOrderModel; can: OrdersCan;
                       align={['left', 'left', 'right', 'right']}
                       rows={picked.map((cell) => {
                         const garments = cellGarments(draft, group, cell)
-                        const label = `${cell.workOrder.number} ${cell.colourway.code} ${cell.size}`
+                        const label = `${cell.workOrder.number} ${cell.colourway.code} ${sized(cell.size)}`
                         return {
                           id: cell.workOrderSizeId,
                           cells: [

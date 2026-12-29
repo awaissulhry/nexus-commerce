@@ -13,6 +13,7 @@ import { officeContextOf } from '../work-orders/access'
 import { cellLabel, readWorkOrder } from '../work-orders/store'
 import { officeWorkOrder } from '../work-orders/work-orders'
 import { completionView, readCompletionFacts, reportInStock, reportsOf, shareGate, type CompletionView } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Report finished to stock (B-W2a-12; GAP-003 work order completion into finished-goods stock, MES-011 partial
@@ -88,8 +89,8 @@ export async function reportFinished(caller: CommandCaller, workOrderId: string,
       const cell = cellOf.get(line.cellId)!
       const sku = facts.skus.get(skuKey(cell.colourwayId, cell.size))
       if (!sku) {
-        throw new ValidationError(`${cell.colourwayCode} ${cell.size} has no SKU: generate the style's SKU matrix (Product › Styles) first.`, [
-          { path: `body/cells/${index}/cellId`, message: `Style ${facts.style.code} has no SKU for ${cell.colourwayCode} ${cell.size}.` },
+        throw new ValidationError(`${cell.colourwayCode} ${sizeShown(cell.size)} has no SKU: generate the style's SKU matrix (Product › Styles) first.`, [
+          { path: `body/cells/${index}/cellId`, message: `Style ${facts.style.code} has no SKU for ${cell.colourwayCode} ${sizeShown(cell.size)}.` },
         ])
       }
       const itemId = await finishedItemFor(tools, sku, { styleName: facts.style.name, colourwayName: cell.colourwayName, garmentTracking: facts.style.garmentTracking, companyId: facts.style.companyId })

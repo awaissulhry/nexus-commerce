@@ -42,7 +42,8 @@ import type { ApiIssue } from '../../../lib/api/errors'
 import type { SplitBody } from './api'
 import { directShippedOf, lifeOfOrder, orderActOf, type LegFacts, type OrderAct } from './record/band/model' // owb-of5: the band's ONE act
 import { printedOnceOf } from './record/print/model' // owr-s2-39a: "Print and start the work…" only before the first print
-import { pageDayOf } from '../../../lib/i18n/clock'
+import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { sized } from '../../../lib/size'
 
 /**
  * The sales order screens' pure rules (SCR-038 list and board, SCR-039 the order studio; B-W1-25 part 2): what a person
@@ -1013,7 +1014,7 @@ export function gridOf(group: StyleGroup, layer: GridLayer): { sizes: { key: str
     value[line.id] = Object.fromEntries(line.sizes.filter((size) => size.size !== null).map((size) => [size.size!, size.progress[layer]]))
   }
   return {
-    sizes: sizes.map((size) => ({ key: size, label: size })),
+    sizes: sizes.map((size) => ({ key: size, label: sized(size) })),
     // A colour's sizes the order does not hold are "not offered" (never a 0 that looks like an answer).
     colours: group.lines.map((line) => ({ key: line.id, label: line.colourway ? `${line.colourway.code} · ${line.colourway.name}` : '—', offered: line.sizes.flatMap((size) => (size.size === null ? [] : [size.size])) })),
     value,

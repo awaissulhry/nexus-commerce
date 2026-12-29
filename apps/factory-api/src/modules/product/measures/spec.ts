@@ -41,6 +41,7 @@ import {
   type LockedSpec,
   type ValueRecord,
 } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * A style revision's measurement spec (B-W2b-224; PRD-063, PRD-052, PRD-069; design products.styles › Sizes &
@@ -117,7 +118,7 @@ export async function startSpec(caller: CommandCaller, styleId: string, revision
     const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_COLUMNS })
     const baseSize = (body.baseSize ?? style.baseSize ?? style.sizes[0] ?? '').toUpperCase()
     const problems: Issue[] = []
-    if (!style.sizes.includes(baseSize)) problems.push({ path: 'body/baseSize', message: `The base size is one of the style's sizes: ${style.sizes.join(', ')}.` })
+    if (!style.sizes.includes(baseSize)) problems.push({ path: 'body/baseSize', message: `The base size is one of the style's sizes: ${sizeShown(style.sizes.join(', '))}.` })
     const gradeRuleId = body.gradeRuleId ?? null
     if (gradeRuleId) problems.push(...(await ruleProblems(tx, caller, gradeRuleId, style.sizeScaleId)))
     let copied: ValueRecord[] = []
@@ -167,7 +168,7 @@ export async function updateSpec(caller: CommandCaller, styleId: string, revisio
     const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_COLUMNS })
     const problems: Issue[] = []
     const baseSize = body.baseSize?.toUpperCase()
-    if (baseSize !== undefined && !style.sizes.includes(baseSize)) problems.push({ path: 'body/baseSize', message: `The base size is one of the style's sizes: ${style.sizes.join(', ')}.` })
+    if (baseSize !== undefined && !style.sizes.includes(baseSize)) problems.push({ path: 'body/baseSize', message: `The base size is one of the style's sizes: ${sizeShown(style.sizes.join(', '))}.` })
     if (body.gradeRuleId) problems.push(...(await ruleProblems(tx, caller, body.gradeRuleId, style.sizeScaleId)))
     if (problems.length > 0) throw invalid(problems, NOUN)
     const data = { ...(baseSize !== undefined ? { baseSize } : {}), ...(body.gradeRuleId !== undefined ? { gradeRuleId: body.gradeRuleId } : {}) }
@@ -224,7 +225,7 @@ export async function writeCells(tools: CommandTools, locked: LockedSpec, values
 
 /** A cell as an audit row keeps it: "CHEST_W 54: 58 → 59 (−1/+1)". */
 const cellWords = (codeOf: (id: string) => string, cell: { pointOfMeasureId: string; size: string; nominal: string | null; toleranceMinus?: string; tolerancePlus?: string }, before: { nominal: string } | null) =>
-  `${codeOf(cell.pointOfMeasureId)} ${cell.size}: ${before ? measureText(before.nominal) : '—'} → ${cell.nominal === null ? '—' : `${cell.nominal}${cell.toleranceMinus !== undefined ? ` (−${cell.toleranceMinus}/+${cell.tolerancePlus})` : ''}`}`
+  `${codeOf(cell.pointOfMeasureId)} ${sizeShown(cell.size)}: ${before ? measureText(before.nominal) : '—'} → ${cell.nominal === null ? '—' : `${cell.nominal}${cell.toleranceMinus !== undefined ? ` (−${cell.toleranceMinus}/+${cell.tolerancePlus})` : ''}`}`
 
 async function typedCells(
   tools: CommandTools,

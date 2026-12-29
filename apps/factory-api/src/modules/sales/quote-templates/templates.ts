@@ -19,6 +19,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { refuseStrangeAccount } from '../../../platform/documents/accounts'
 import { officeContextOf, officeQuote, readCurrentVersion, readQuote, type Reader } from '../quotes/store'
 import { assertMayManage, databaseRefusal, invalid, officeTemplate, readTemplate, sizesOf, TEMPLATE_COLUMNS, TEMPLATE_LINE_COLUMNS, templateBrandWhere, templateView, type TemplateRow } from './store'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * Quote templates (B-W2b-294; SAL-144 "Templates speed daily quoting", SAL-252 "Company-scoped templates"; design sales.settings
@@ -128,7 +129,7 @@ async function lineStyleProblems(db: Reader, lines: readonly TemplateLineInput[]
       if (!colourway || colourway.styleId !== style.id) issues.push({ path: `${path}/colourwayId`, message: `Not a colourway of ${style.code}.` })
       else if (colourway.status !== 'ACTIVE') issues.push({ path: `${path}/colourwayId`, message: `${style.code} ${colourway.code} is archived: it is not quoted.` })
     }
-    for (const size of Object.keys(line.sizes ?? {})) if (!style.sizes.includes(size)) issues.push({ path: `${path}/sizes/${size}`, message: `${style.code} has no size ${size}.` })
+    for (const size of Object.keys(line.sizes ?? {})) if (!style.sizes.includes(size)) issues.push({ path: `${path}/sizes/${size}`, message: `${style.code} has no size ${sizeShown(size)}.` })
   })
   return issues
 }

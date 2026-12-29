@@ -9,6 +9,7 @@ import { leathersNotListed, type PickedLeather } from '../../product/leathers/no
 import { pickedLeatherWord, requestLineLeathersOf } from '../portal-ordering/choice-leather'
 import { readLines } from '../portal-ordering/store'
 import { companyDay } from '../../../core/zones'
+import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
  * What stands in the way of an order, ALL of it at once: the look at a Confirm (./look) names every stop it has, and what would stop its Print
@@ -107,7 +108,7 @@ export async function certificatesMissing(
       for (const size of line.sizes.length > 0 ? line.sizes : [null]) {
         const colour = line.colourwayId ? (colours.get(line.colourwayId) ?? null) : null
         const key = `${line.colourwayId ?? ''}|${size ?? ''}`
-        targets.set(key, { key, label: [colour, size].filter(Boolean).join(' ') || style.code, colourwayId: line.colourwayId, colourwayCode: colour, size, destination, market, sellsThere: false })
+        targets.set(key, { key, label: [colour, sizeShown(size)].filter(Boolean).join(' ') || style.code, colourwayId: line.colourwayId, colourwayCode: colour, size, destination, market, sellsThere: false })
       }
     }
     const { decision } = await decideGate(db, {

@@ -131,6 +131,7 @@ import {
   type MeasureDraft,
 } from './plan/model'
 import type { BenchAction, BenchModel, ChoiceModel } from './plan/view/PlanBench'
+import { sized } from '../../../lib/size'
 
 /**
  * The live SCR-097 (`/floor/final`): the inspection bench. It reads the site's work orders to inspect (or the one a
@@ -454,7 +455,7 @@ export function FloorFinal() {
       setPin(null)
       const cell = loaded.final.cells.find((entry) => entry.workOrderSizeId === release.cellId)
       await reload()
-      return setStage({ kind: 'done', cell: cell ? `${cell.colourwayCode} ${cell.size}` : '', quantity: answer.value.release.quantity, releaseNumber: answer.value.release.releaseNumber, secondPerson: answer.value.release.secondPerson.reasons.length > 0 })
+      return setStage({ kind: 'done', cell: cell ? `${cell.colourwayCode} ${sized(cell.size)}` : '', quantity: answer.value.release.quantity, releaseNumber: answer.value.release.releaseNumber, secondPerson: answer.value.release.secondPerson.reasons.length > 0 })
     }
     ended(answer)
     if (answer.problem.kind === 'stepUp') return setStage({ ...release, signing: true })
@@ -1275,7 +1276,7 @@ export function orderModel(loaded: Loaded, context: { online: boolean; can: { re
   const made = final.maker.made
   const cells: CellModel[] = final.cells.map((cell) => ({
     id: cell.workOrderSizeId,
-    label: `${cell.colourwayCode} ${cell.size}`,
+    label: `${cell.colourwayCode} ${sized(cell.size)}`,
     pieces: cell.pieces,
     released: cell.released,
     releasable: cell.releasable,
