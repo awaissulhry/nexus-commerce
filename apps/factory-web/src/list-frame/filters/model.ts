@@ -1,6 +1,7 @@
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { mayFilter, readTerm, withAsk, type ChoiceAsk, type DayAsk, type DayWord, type FieldOf, type FilterField, type KeyOf, type ListFilterSpec, type RangeAsk, type TermRead } from '@nexus/factory-domain/views/filters/spec'
 import { FILTER_LIMITS, FILTER_TERM, formatTerm, parseTerm } from '@nexus/factory-domain/views/filters/term'
+import { INTL_LOCALE, type Locale } from '../../lib/i18n/locales'
 import type { FilterChoice } from './host'
 
 /** N33 — the filter bar above a list, without a screen: what a list gives its frame, and what a person typed as a term. */
@@ -277,3 +278,11 @@ export function boundText(value: number | null, kind: RangeAsk['kind'], comma: b
   const text = String(kind === 'amount' ? value / 100 : value)
   return comma ? text.replace('.', ',') : text
 }
+
+const SAID = ': '
+/** The name of two date boxes with the days the list asks ("Due from – to: 5 Dec 2026 – 9 Dec 2026"), and the name alone again. */
+export const withDays = (name: string, days: string | null): string => (days === null ? name : `${name}${SAID}${days}`)
+export const withoutDays = (label: string): string => label.split(SAID)[0]!
+/** "5 dic 2026": the month is a word, so nobody reads it as the 12th of May beside a box that writes 12/05. */
+export const dayInWords = (iso: string, locale: Locale): string =>
+  new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${iso}T12:00:00Z`))
