@@ -131,6 +131,23 @@ describe('the people of a plant', () => {
   })
 })
 
+describe('the machines of a plant', () => {
+  it('are late with a check when its day is over there, and a check is recorded up to today there', async () => {
+    const [{ id: machineId }] = (await admin<{ id: string }>(`SELECT id FROM "Machine" m WHERE m."siteId" = $1 AND m.status <> 'RETIRED' AND NOT EXISTS (SELECT 1 FROM "MachineCheckPlan" p WHERE p."machineId" = m.id) ORDER BY id LIMIT 1`, [ids.site])) as [{ id: string }]
+    const [{ id: checkTypeId }] = (await admin<{ id: string }>(`SELECT id FROM "MachineCheckType" WHERE "tenantId" = $1 AND active ORDER BY code LIMIT 1`, [ids.tenant])) as [{ id: string }]
+    const { plan } = await call('POST', '/plant/checks/plans', { machineId, checkTypeId, interval: 12, intervalUnit: 'MONTH', firstDueOn: today(WEST), reminderDays: 0 }, 201)
+    const find = async () => (await call('GET', `/plant/checks/plans?machineId=${machineId}`)).plans[0]
+    expect(await inBoth(async () => (await find()).due.state)).toEqual(['DUE_SOON', 'OVERDUE'])
+    const [there, here] = await inBoth(async () => (await call('GET', `/plant/checks/counts?siteId=${ids.site}`)).tiles.OVERDUE)
+    expect(here - there).toBeGreaterThan(0)
+    const done = (performedOn: string, status: number) => call('POST', '/plant/checks/results', { planId: plan.id, performedOn, outcome: 'PASSED', performedBy: 'Made-up body' }, status)
+    await standIn(WEST)
+    await done(today(EAST), 400)
+    await standIn(EAST)
+    await done(today(EAST), 201)
+  })
+})
+
 describe('the goods of a plant', () => {
   it('are held up to a day of that plant, and late when it is over there', async () => {
     const [{ code: reasonCode }] = (await admin<{ code: string }>(`SELECT code FROM "ReasonCode" WHERE "tenantId" = $1 AND "list" = 'HOLD' AND active AND NOT "needsDetail" ORDER BY code LIMIT 1`, [ids.tenant])) as [{ code: string }]
