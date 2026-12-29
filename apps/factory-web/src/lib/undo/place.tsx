@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'r
 import { ToastProvider, useToast } from '@nexus/ui/components'
 import { pageLanguage } from '../api/shape-sentence'
 import { onFileRefused } from '../file-refused/refused'
+import { useSaidAbove } from '../into-sight/said-above'
 import { keepClear } from './foot'
 import { watchReach } from './reach'
 
@@ -28,6 +29,7 @@ const Place = createContext<ToastPlaceValue | null>(null)
 export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceValue['hrefOf']; readonly children?: ReactNode }) {
   const value = useMemo<ToastPlaceValue>(() => ({ hrefOf }), [hrefOf])
   useEffect(() => keepClear(), [])
+  useSaidAbove()
   useEffect(() => watchReach(), [])
   const { toast } = useToast()
   useEffect(() => onFileRefused((words) => toast(words[pageLanguage()], 'danger', { duration: READ_MS })), [toast])
