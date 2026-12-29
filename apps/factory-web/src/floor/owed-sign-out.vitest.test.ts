@@ -125,7 +125,46 @@ describe('a sign-out that the server did not hear', () => {
     expect(owed()).toBe('sign-out')
   })
 
-  it('heard, or answered with a no: nothing is owed; also of a crew', async () => {
+  it('only "nobody is signed in" ends it: any other no may come from what stands between, or ended nothing, and the person would be in again', async () => {
+    for (const [kind, status] of [['forbidden', 403], ['not_found', 404], ['conflict', 409], ['rate_limited', 429], ['internal', 500], ['unavailable', 502]] as const) {
+      const { state, api } = server('ana')
+      const between = { ...api, post: async () => Promise.reject(new ApiError(kind, status, kind, 'made-up')) } as unknown as ApiClient
+      await signOut(between)
+      expect([owed(), await whoIsIn(between), state.who], kind).toEqual(['sign-out', 'nobody', 'ana'])
+      expect(await payOwedSignOut(between)).toBe(false)
+      expect(await whoIsIn(api)).toBe('nobody')
+      await vi.waitFor(() => expect([state.who, owed()]).toEqual([null, null]))
+    }
+  })
+
+  it('there is no crew any more to leave or to end: the plain sign-out ends what is left, and nobody asks for ever', async () => {
+    for (const leave of [leaveCrew, endCrew]) {
+      const { state, api } = server('ana')
+      const alone = { ...api, post: (path: string, options?: object) => (path.startsWith('/floor/crew/') ? Promise.reject(new ApiError('conflict', 409, 'conflict', 'no crew')) : api.post(path, options)) } as unknown as ApiClient
+      await leave(alone)
+      expect(owed()).toBe('sign-out')
+      expect([await payOwedSignOut(alone), state.who, owed()]).toEqual([true, null, null])
+      // Kept from before: the same in one go.
+      state.who = 'ana'
+      owe('end')
+      expect([await payOwedSignOut(alone), state.who, owed()]).toEqual([true, null, null])
+    }
+  })
+
+  it('another tab has said it, and the next person is in: this one says it no more', async () => {
+    const { state, api } = server('ana')
+    state.up = false
+    await signOut(api)
+    state.up = true
+    // The other tab: the same store, its own program.
+    vi.resetModules()
+    const other = await import('./api')
+    expect((await other.signIn(api, { badgeCode: 'ben' })).ok).toBe(true)
+    await payOwedSignOut(api)
+    expect(state.who).toBe('ben')
+  })
+
+  it('heard, or nobody was in any more: nothing is owed; also of a crew', async () => {
     for (const [leave, what] of [[signOut, null], [leaveCrew, 'leave'], [endCrew, 'end']] as const) {
       const good = server('ana')
       await leave(good.api)
@@ -154,6 +193,9 @@ describe('a sign-out that the server did not hear', () => {
   })
 
   it('a browser that keeps nothing: as long as the app is open', () => {
+    vi.stubGlobal('localStorage', undefined)
+    owe('end')
+    expect(owed()).toBe('end')
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('refused') }, setItem: () => { throw new Error('refused') }, removeItem: () => { throw new Error('refused') } })
     owe('leave')
     expect(owed()).toBe('leave')

@@ -6,7 +6,7 @@ import { DEVICE_MODES } from '@nexus/factory-domain/auth/floor/modes'
 import type { KioskReport } from '@nexus/factory-domain/auth/floor/kiosk'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { WORK_CENTRE_KINDS } from './model'
-import { heard, owe, owed, settleSignOut, type OwedSignOut } from './owed-sign-out'
+import { owe, owed, owedAfter, settleSignOut, type OwedSignOut } from './owed-sign-out'
 import type { SessionPing } from './session-heartbeat'
 import type { HideCard, LocationCard, WorkOrderCard } from './scan/scan-model'
 
@@ -131,8 +131,8 @@ const settle = (api: ApiClient): Promise<void> =>
     }),
   )
 const notOwed = <T>(answer: T): T => (owe(null), answer)
-const stillOwed = (error: unknown): never => {
-  if (heard(error)) owe(null)
+const stillOwed = (what: OwedSignOut) => (error: unknown): never => {
+  owe(owedAfter(what, error))
   throw error
 }
 /** True: nothing is owed any more. */
@@ -326,7 +326,7 @@ export function leaveCrew(api: ApiClient): Promise<Outcome<CrewView | null>> {
         await csrf(api, signal)
         const answer = await api.post('/floor/crew/leave', { body: {}, schema: z.object({ status: z.literal('left'), crew: crewView.nullable() }), signal })
         return answer.crew
-      }).then(notOwed, stillOwed),
+      }).then(notOwed, stillOwed('leave')),
     { conflict: 'unavailable' },
   )
 }
@@ -340,7 +340,7 @@ export function endCrew(api: ApiClient): Promise<Outcome<true>> {
         await csrf(api, signal)
         await api.post('/floor/crew/end', { body: {}, schema: z.object({ status: z.literal('ended') }), signal })
         return true as const
-      }).then(notOwed, stillOwed),
+      }).then(notOwed, stillOwed('end')),
     { conflict: 'unavailable' },
   )
 }

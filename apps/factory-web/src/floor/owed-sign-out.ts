@@ -14,12 +14,12 @@ export type OwedSignOut = 'sign-out' | 'leave' | 'end'
 const KEPT = 'nexus-floor-sign-out-owed'
 const WHAT: readonly OwedSignOut[] = ['sign-out', 'leave', 'end']
 
-/** Where the browser keeps nothing: as long as the app is open. */
+/** Only where the browser keeps nothing. Else another tab that has said it already would be said again here, with the cookie of whoever came after. */
 let here: OwedSignOut | null = null
 
 export function owed(): OwedSignOut | null {
   try {
-    const kept = globalThis.localStorage?.getItem(KEPT)
+    const kept = globalThis.localStorage.getItem(KEPT)
     return WHAT.find((what) => what === kept) ?? here
   } catch {
     return here
@@ -27,17 +27,25 @@ export function owed(): OwedSignOut | null {
 }
 
 export function owe(what: OwedSignOut | null): void {
-  here = what
+  here = null
   try {
-    if (what === null) globalThis.localStorage?.removeItem(KEPT)
-    else globalThis.localStorage?.setItem(KEPT, what)
+    if (what === null) globalThis.localStorage.removeItem(KEPT)
+    else globalThis.localStorage.setItem(KEPT, what)
   } catch {
-    // A browser that keeps nothing: `here` has it.
+    here = what
   }
 }
 
-/** The server answered, also with a no: that session is over, or was none. No answer, or one of a server in trouble: not heard. */
-export const heard = (error: unknown): boolean => isApiError(error) && ['signed_out', 'step_up', 'forbidden', 'not_found', 'conflict', 'invalid'].includes(error.kind)
+/**
+ * What is still owed after this answer. Only "nobody is signed in" is an end of it. Every other no may come from something between the device and the server
+ * (a tunnel, a guest Wi-Fi), or ended nothing: taken for an end, the person would be in again.
+ */
+export function owedAfter(what: OwedSignOut, error: unknown): OwedSignOut | null {
+  if (!isApiError(error)) return what
+  if (error.kind === 'signed_out') return null
+  // There is no crew any more to leave or to end: the plain sign-out ends whatever is left.
+  return error.kind === 'conflict' ? 'sign-out' : what
+}
 
 let saying: Promise<void> | null = null
 /**
@@ -45,16 +53,20 @@ let saying: Promise<void> | null = null
  * their cookie away.
  */
 export function settleSignOut(say: (what: OwedSignOut) => Promise<unknown>): Promise<void> {
-  const what = owed()
-  if (saying || what === null) return saying ?? Promise.resolve()
-  saying = say(what)
-    .then(
-      () => owe(null),
-      (error: unknown) => {
-        if (!heard(error)) throw error
-        owe(null)
-      },
-    )
-    .finally(() => (saying = null))
+  const first = owed()
+  if (saying || first === null) return saying ?? Promise.resolve()
+  const run = async (what: OwedSignOut): Promise<void> => {
+    try {
+      await say(what)
+      owe(null)
+    } catch (error) {
+      const left = owedAfter(what, error)
+      owe(left)
+      if (left === null) return
+      if (left !== what) return run(left)
+      throw error
+    }
+  }
+  saying = run(first).finally(() => (saying = null))
   return saying
 }
