@@ -930,7 +930,7 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       expect(await asked()).toEqual(['PRICE_YES_NO'])
       const preview = await as(owner, 'GET', `/production/orders/${orderId}/print-start`)
       expect(preview.overrideCodes).toContain('PRICE_YES_NO')
-      expect(JSON.stringify(preview.problems)).not.toContain('10000')
+      expect(readableText(preview.problems)).not.toContain('10000')
       // One piece made first is work too: the same question, before the leather is cut.
       const offer = (await as(owner, 'GET', `/production/orders/${orderId}/one-first`)).lines[0]
       const oneFirst = await owner.send('POST' as never, `/production/orders/${orderId}/one-first`, { salesOrderLineId: offer.salesOrderLineId, size: offer.sizes[0].size }, { headers: { 'idempotency-key': `price-${newId()}` } } as never)

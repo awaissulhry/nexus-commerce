@@ -17,6 +17,7 @@ import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
 import { readDdt, startForPaper } from '../ddt/store'
+import { readableText } from '../../../testing/readable'
 import { papersPdf } from './papers'
 
 /**
@@ -272,7 +273,7 @@ describe('what the Shipping page reads of a packed shipment', () => {
       const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
       const look = await get('warehouse', path(shipment.id, 'finish'))
       expect(look.body, look.text).toMatchObject({ leavingAsks: ['PAYMENT_DUE_AT_SHIP'], notPaid: [number] })
-      expect(look.text).not.toContain('76543')
+      expect(readableText(look.body)).not.toContain('76543')
       const done = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })
       expect(done.status, done.text).toBe(200)
       const asked = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { version: done.body.shipment.version })
