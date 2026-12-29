@@ -10,6 +10,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import type { Read } from '../view-model'
+import { KeyText } from '../../../../lib/keys/keys'
 
 // The GHS pictograms, the signal word and the cabinet QR's bare mark live in src/lib (the Floor's cabinet reader draws them too).
 export { CabinetQr, GhsMark, GhsMarks, SignalWord } from '../../../../lib/chemicals/marks'
@@ -113,7 +114,7 @@ export function KeysModal({ onClose }: { onClose: () => void }) {
       <ul className="fw-ch-list">
         {listKeys(PAGE_KEYS(t)).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

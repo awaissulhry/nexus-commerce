@@ -11,11 +11,12 @@ import { pictureChanged } from './cache'
 export interface PictureChange {
   readonly name: string
   readonly at: string
+  /** The customer's side reads no name of ours: the window says "the factory" in the reader's language. */
+  readonly factory?: true
 }
 
-/** `factory`: the customer's side reads no name of ours (the server says "The factory"): the window says it in the reader's language. */
 export const changedWords = (change: PictureChange | null | undefined, locale: Locale): { readonly name: string; readonly when: string; readonly factory?: true } | null =>
-  change ? { name: change.name, when: whenWords(change.at, locale), ...(change.name === 'The factory' ? { factory: true as const } : {}) } : null
+  change ? { name: change.name, when: whenWords(change.at, locale), ...(change.factory ? { factory: true as const } : {}) } : null
 
 /** The order (or the Draft / Sent order) whose picture changed; null: another event. */
 export function pictureSetOf(change: { readonly type: string; readonly fields: Readonly<Record<string, unknown>> }): { readonly record: 'order' | 'request'; readonly id: string } | null {

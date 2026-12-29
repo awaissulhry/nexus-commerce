@@ -68,8 +68,9 @@ const MAX_DEPTH = 64
 /** The letters of one file that are looked at: a few times its length and what its lists unpack to. */
 class Work {
   private left: number
-  constructor(length: number) {
-    this.left = 4 * length + 4 * UNPACKED_MAX
+  /** `most`: what whoever asks can wait for; an honest file needs a small part of the first. */
+  constructor(length: number, most: number) {
+    this.left = Math.min(4 * length + 4 * UNPACKED_MAX, most)
   }
   spend(letters: number): void {
     this.left -= letters
@@ -216,9 +217,9 @@ class SourcePdf {
   private listed = 0
   trailer: Map<string, Value> = new Map()
 
-  constructor(bytes: Uint8Array) {
+  constructor(bytes: Uint8Array, most: number) {
     this.s = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('latin1')
-    this.work = new Work(this.s.length)
+    this.work = new Work(this.s.length, most)
     const header = this.s.indexOf('%PDF-')
     if (header < 0 || header > 1024) throw new PdfMergeError('One of the files is not a PDF.')
     try {
@@ -548,7 +549,7 @@ export interface MergedPdf {
 const GROWS_BY = 4 * UNPACKED_MAX
 
 /** The files' pages, in order, as one PDF. Refuses (PdfMergeError) a file it cannot read, an encrypted one, more pages than `maxPages`. */
-export function mergePdfs(files: readonly Uint8Array[], options: { readonly title: string; readonly maxPages?: number }): MergedPdf {
+export function mergePdfs(files: readonly Uint8Array[], options: { readonly title: string; readonly maxPages?: number; readonly most?: number }): MergedPdf {
   try {
     return merged(files, options)
   } catch (error) {
@@ -557,7 +558,7 @@ export function mergePdfs(files: readonly Uint8Array[], options: { readonly titl
   }
 }
 
-function merged(files: readonly Uint8Array[], options: { readonly title: string; readonly maxPages?: number }): MergedPdf {
+function merged(files: readonly Uint8Array[], options: { readonly title: string; readonly maxPages?: number; readonly most?: number }): MergedPdf {
   if (files.length === 0) throw new PdfMergeError('There is nothing to merge.')
   const longest = files.reduce((sum, file) => sum + file.byteLength, 0) * 2 + GROWS_BY
   let length = 0
@@ -565,7 +566,7 @@ function merged(files: readonly Uint8Array[], options: { readonly title: string;
     length += by
     if (length > longest) throw new PdfMergeError('One of the files says too much for its size: it cannot be read.')
   }
-  const sources = files.map((file) => new SourcePdf(file))
+  const sources = files.map((file) => new SourcePdf(file, options.most ?? Number.POSITIVE_INFINITY))
   const out = new Map<number, PdfObject>()
   const numbers = new Map<string, number>()
   const queue: { readonly source: number; readonly number: number; readonly target: number }[] = []
@@ -669,4 +670,4 @@ function merged(files: readonly Uint8Array[], options: { readonly title: string;
 }
 
 /** The pages of a PDF (what mergePdfs reads), for a check. */
-export const pdfPages = (bytes: Uint8Array): number => mergePdfs([bytes], { title: 'check' }).pages
+export const pdfPages = (bytes: Uint8Array, most?: number): number => mergePdfs([bytes], { title: 'check', ...(most === undefined ? {} : { most }) }).pages

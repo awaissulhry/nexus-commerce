@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { LOOK_MS, SAME_PLACE_PX } from '../../../src/lib/second-tap/second-tap'
+import { AIM_MS, LOOK_MS, SAME_PLACE_PX } from '../../../src/lib/second-tap/second-tap'
 import { words } from './words' // op-fx11
 
 /**
@@ -116,10 +116,12 @@ async function whenItAnswers(button: Locator): Promise<void> {
   await expect(button, 'pale while it does not answer yet').not.toHaveAttribute('data-not-yet', 'true', { timeout: 10_000 })
 }
 
+/** So long a stage lets a new button stand before it presses it at the place of the press before: as long as reading takes, and the app's own looks. */
+const READ_MS = AIM_MS + 150
 /**
- * On every page a press that comes right after another one at the same place does not count on a button that only just came there: nobody read it
+ * On every page a press at the place of the one before does not count on a button that only just came there: nobody read it
  * (src/lib/second-tap/second-tap.ts). A stage is quicker than any person, and by chance a window shows its button where the row was that opened it:
- * then the stage waits until the window stands still and the press before is over for the app too.
+ * then the stage waits until the window stands still, and as long as reading takes. No longer: a page that holds a button back for more is a fault.
  */
 async function whenItIsRead(button: Locator, timeout = 30_000): Promise<void> {
   const page = button.page()
@@ -127,7 +129,7 @@ async function whenItIsRead(button: Locator, timeout = 30_000): Promise<void> {
   if (!last || Date.now() - last.at > LOOK_MS) return
   await button.click({ trial: true, timeout })
   const box = await button.boundingBox()
-  if (box && Math.hypot(box.x + box.width / 2 - last.x, box.y + box.height / 2 - last.y) <= SAME_PLACE_PX + 8) await page.waitForTimeout(Math.max(0, last.at + LOOK_MS + 100 - Date.now()))
+  if (box && Math.hypot(box.x + box.width / 2 - last.x, box.y + box.height / 2 - last.y) <= SAME_PLACE_PX + 8) await page.waitForTimeout(READ_MS)
 }
 
 /** Clicks a button once it is no longer held; a held one fails with the reason it gives (aria-description). */

@@ -9,10 +9,13 @@ import { defineHandler, type EventHandler } from '../outbox/dispatch'
 import { untilDue } from './hold-give'
 import { adapterFor, reversalWords, tellAtOf, tellParty } from './override-acts'
 import { lockRequest, RECORD } from './store'
+import { makersOf } from './tell-makers'
 
 /**
  * The party hears that its answer about the design of an order was taken back when the time for the office's Undo is over (./reverse-undo.ts), and not at all when it
  * was undone by then: nothing is written to its conversation before, so nothing ever has to be taken away from there.
+ *
+ * The office hears of it at the same time where goods were printed or cut with the design (./tell-makers.ts).
  *
  *   approval_request.reversed {tellAt}   the worker waits until then and writes OUR message, once: only while the very same taking back stands
  */
@@ -48,8 +51,12 @@ export async function tellReversal(caller: CommandCaller, event: Pick<EventEnvel
   const { result } = await runCommand(caller, { name: 'approvalsOut.tellReversal', idempotencyKey: `tell-reversal:${event.eventId}`, input: { requestId, tellAt } }, async (tools) => {
     const row = await lockRequest(tools.tx, requestId)
     // Undone in this very moment: nothing is said.
-    const told = (await isToTell(tools.tx, row, tellAt)) ? await tellParty(tools, row, adapterFor(row), (locale) => reversalWords(row.reverseReason!, ['DESIGN_ASK_AGAIN'], locale)) : null
-    tools.audit({ action: TOLD_ACTION, recordType: RECORD, recordId: requestId, companyId: row.companyId, after: told ? { reversedAt: toUtcIso(row.reversedAt!), thread: told.thread, shared: told.shared, messageId: told.messageId } : { undone: true } })
+    const due = await isToTell(tools.tx, row, tellAt)
+    const byId = due ? (await tools.tx.approvalRequest.findUniqueOrThrow({ where: { id: requestId }, select: { reversedById: true } })).reversedById : null
+    const makers = due ? await makersOf(tools, row, { kind: 'TAKEN_BACK', byId }) : null
+    const told = due ? await tellParty(tools, row, adapterFor(row), (locale) => reversalWords(row.reverseReason!, ['DESIGN_ASK_AGAIN'], locale), makers?.people) : null
+    const note = await makers?.write()
+    tools.audit({ action: TOLD_ACTION, recordType: RECORD, recordId: requestId, companyId: row.companyId, after: told ? { reversedAt: toUtcIso(row.reversedAt!), thread: told.thread, shared: told.shared, ...(note ? { makersMessageId: note.messageId } : {}), messageId: told.messageId } : { undone: true } })
     return { told: told !== null }
   }, { ...COMMAND_SETTINGS, clock })
   return result.told

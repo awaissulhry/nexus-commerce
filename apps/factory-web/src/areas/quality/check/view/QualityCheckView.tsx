@@ -217,7 +217,7 @@ function NotGoodTab({ model, rows }: { readonly model: QualityCheckModel; readon
   if (rows.length === 0) return <EmptyState title={t('empty.notGood')} description={t('empty.notGoodBody')} />
   return (
     <div className="fw-qc-scroll">
-      <table className="fw-qc-table">
+      <table className="fw-qc-table fw-qc-cards">
         <thead>
           <tr>
             <th scope="col">{t('col.piece')}</th>
@@ -234,9 +234,9 @@ function NotGoodTab({ model, rows }: { readonly model: QualityCheckModel; readon
                 <td>
                   <Piece row={row} name={<PieceLink prefix={model.can.bundles ? model.prefix : null} bundleId={row.bundleId} name={pieceName(row, t('toMeasure'))} />} />
                 </td>
-                <td>{dash(row.note ? faultOfNote(row.note, locale) : null)}</td>
-                <td>{dash(row.department)}</td>
-                <td className="fw-q-num">{sinceWords(row.sentAt, model.now, locale, t('yesterday'))}</td>
+                <td data-label={t('col.wrong')}>{dash(row.note ? faultOfNote(row.note, locale) : null)}</td>
+                <td data-label={t('col.mending')}>{dash(row.department)}</td>
+                <td data-label={t('col.sentBack')} className="fw-q-num">{sinceWords(row.sentAt, model.now, locale, t('yesterday'))}</td>
               </tr>
             ))}
           </tbody>
@@ -261,7 +261,7 @@ function ReleasedTab({ model, rows, onAction }: { readonly model: QualityCheckMo
   if (rows.length === 0) return <EmptyState title={t('empty.released')} description={t('empty.releasedBody')} />
   return (
     <div className="fw-qc-scroll">
-      <table className="fw-qc-table">
+      <table className="fw-qc-table fw-qc-cards">
         <thead>
           <tr>
             <th scope="col">{t('col.piece')}</th>
@@ -285,9 +285,9 @@ function ReleasedTab({ model, rows, onAction }: { readonly model: QualityCheckMo
                     <span className="fw-q-hint">{[t('size', { size: row.size }), t('pieces', { count: row.garments }), ...(row.number ? [row.number] : [])].join(' · ')}</span>
                   </span>
                 </td>
-                <td>{dash(customerName(row.customer))}</td>
-                <td>{dash(row.by)}</td>
-                <td className="fw-q-num">{formatDateTime(row.releasedAt, { locale })}</td>
+                <td data-label={t('col.customer')}>{dash(customerName(row.customer))}</td>
+                <td data-label={t('col.releasedBy')}>{dash(row.by)}</td>
+                <td data-label={t('col.released')} className="fw-q-num">{formatDateTime(row.releasedAt, { locale })}</td>
                 <td>
                   <span className="fw-q-actions fw-qc-end">
                     {row.undo ? (

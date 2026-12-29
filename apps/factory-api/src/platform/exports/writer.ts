@@ -94,6 +94,10 @@ async function xlsxOf(sheet: ExportSheet): Promise<Uint8Array> {
       } else if ('minor' in cell) {
         target.value = cell.minor / 100
         target.numFmt = money[index] === 'mixed' && cell.currency ? `#,##0.00 "${cell.currency}"` : '#,##0.00'
+      } else if ('size' in cell) {
+        // Text, whatever a spreadsheet thinks of "6-8".
+        target.value = cell.size
+        target.numFmt = '@'
       } else if ('day' in cell) {
         const [year, month, day] = cell.day.split('-').map(Number)
         target.value = year && month && day ? new Date(Date.UTC(year, month - 1, day)) : cell.day

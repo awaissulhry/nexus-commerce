@@ -2,7 +2,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { SheetChip, SheetColumnId } from './model'
-import { widthsForRoom } from './room'
+import { LEAST_TWO, widthsForRoom } from './room'
+import { hasTwoButtons } from './rows'
 import { ChipRow } from './view/SheetCells'
 
 const COLUMNS: readonly SheetColumnId[] = ['what', 'customer', 'wanted', 'promised', 'where', 'news', 'material', 'sizes', 'pieces', 'details', 'act']
@@ -35,6 +36,18 @@ describe('Waits · news stands whole in sight before the pinned buttons', () => 
   it('with room to spare the news takes it, up to three chips in a line', () => {
     expect(widthsForRoom(1300, COLUMNS, 'office')).toMatchObject({ what: 196, news: 282 })
     expect(widthsForRoom(3000, COLUMNS, 'office')).toMatchObject({ what: 196, news: 380 })
+  })
+
+  it('an order still being written has "+" and the bin beside its whole number: Order keeps the room for them, the others make up for it', () => {
+    const widths = widthsForRoom(ROOM[1470], COLUMNS, 'office', {}, 0, true)
+    expect(widths.identity).toBeGreaterThanOrEqual(LEAST_TWO)
+    expect(sum(widths)).toBeLessThanOrEqual(ROOM[1470])
+    expect(widthsForRoom(600, COLUMNS, 'office', {}, 0, true).identity).toBe(LEAST_TWO)
+    expect(widthsForRoom(600, COLUMNS, 'office').identity).toBe(214)
+    const draft = { number: 'SO-2026-0020', life: 'DRAFT', may: { open: true, confirm: true, deleteDraft: true, editLines: 'DRAFT' } } as const
+    expect(hasTwoButtons(draft, 'office')).toBe(true)
+    expect(hasTwoButtons({ ...draft, number: null }, 'office')).toBe(false)
+    expect(hasTwoButtons({ ...draft, life: 'CONFIRMED' }, 'office')).toBe(false)
   })
 
   it('a width that a person pulled is theirs: it is not moved, the others make up for it', () => {

@@ -156,7 +156,7 @@ p.fw-src-muted[role='status'] {
 
 .fw-src-line-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: var(--nds-space-8) var(--nds-space-12);
   min-width: 0;
 }

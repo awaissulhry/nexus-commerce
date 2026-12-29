@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { drawn } from '../../../lib/testing/drawn'
 import type { ApiClient } from '../../../lib/api/client'
 import { createTranslator, flattenMessages, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
@@ -283,7 +283,7 @@ describe('N22 — a customer whose contact details are hidden', () => {
     const model: CustomerBodyModel = { t: words(locale), tab, record, history, free: [], prefix: '/p/BRAND-ALPHA', money: false, mayManage: true, pictures: null, words: { money: String, day: (day) => day, at: (iso) => iso, talk: () => '' } }
     const none = () => undefined
     const no = () => Promise.resolve(false)
-    return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [BOOK_NS]) }, createElement(CustomerBody, { model, actions: { onLink: none, onSale: no, onDeliver: none, onPay: none, onChangePayment: none, onTakeOut: none, onAddPart: none, onPatchPart: no } })))
+    return drawn(createElement(I18nProvider, { locale, messages: messagesFor(locale, [BOOK_NS]) }, createElement(CustomerBody, { model, actions: { onLink: none, onSale: no, onDeliver: none, onPay: none, onChangePayment: none, onTakeOut: none, onAddPart: none, onPatchPart: no } })))
   }
 
   it('People & addresses: the name stays, phone, e-mail and addresses say "Hidden by your Admin", no add and no typing', () => {

@@ -1,6 +1,6 @@
 import type { ApiFile } from '../../../../record-panels/api'
 import type { PanelRead } from '../../../../record-panels/model'
-import type { Assignable, TaskDraft, TaskItem } from '../../../../record-panels/tasks/model'
+import type { Assignable, TaskDraft, TaskMade, TaskItem } from '../../../../record-panels/tasks/model'
 import type { ProjectPage } from '../api'
 import type { Notice, Phrase, ProjectsCan } from '../model'
 import type { CloseDraft, EditDraft } from './model'
@@ -65,7 +65,7 @@ export interface ProjectRecordActions {
   /** The Edit details dialog. */
   edit?: { onDraft: (patch: Partial<EditDraft>) => void; onSubmit: () => void; onReload: () => void; onRetryLeads: () => void; onCancel: () => void }
   /** Tasks: New task (the ONE dialog of the record panels), its people read again, its close. */
-  task?: { onOpen: () => void; onCreate: (draft: TaskDraft, key: string) => Promise<boolean>; onRetryPeople: () => void; onCancel: () => void; onRetry: () => void }
+  task?: { onOpen: () => void; onCreate: (draft: TaskDraft, key: string) => Promise<TaskMade>; onRetryPeople: () => void; onCancel: () => void; onRetry: () => void }
   /** Files: open one (its download), read again. */
   files?: { onOpen: (fileId: string) => void; onRetry: () => void }
 }

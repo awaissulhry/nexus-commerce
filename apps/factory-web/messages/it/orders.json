@@ -2945,6 +2945,7 @@
       "restoreRow": "Ripristinato com'era prima della versione {restores} · Versione {revision}",
       "restoredBy": "Ripristinata com'era nella versione {revision}",
       "why": "Perché: {reason}",
+      "whyHeld": "Perché: questa modifica riguarda i soldi. Lo legge chi vede i prezzi.",
       "noWhy": "Nessun motivo indicato",
       "whyRequest": "Fatta per la richiesta del cliente",
       "whyPutBack": "Ripristina com'era la versione {revision}",
@@ -3700,7 +3701,8 @@
         "actualFinal": "Definitivo: ogni ordine di lavoro è finito",
         "actualOpen": "Risulta alto finché il lavoro è aperto",
         "actualNone": "Ancora nessun costo registrato",
-        "differenceHint": "attuale rispetto all'offerta"
+        "differenceHint": "attuale rispetto all'offerta",
+        "noPrice": "Un materiale non ha ancora un prezzo"
       },
       "value": {
         "pct": "{pct}",

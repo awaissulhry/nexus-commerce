@@ -299,9 +299,9 @@ export const COLOUR_CUT = 'COLOUR_CUT'
  * reason. While nothing is cut it is accepted: the old line is closed short and its cells are proposed lowered in the same change.
  * Null when every such line is free.
  */
-async function colourCutProblem(db: Reader, tenantId: string, cells: readonly AskedCell[]): Promise<Issue | null> {
+async function colourCutProblem(db: Reader, tenantId: string, cells: readonly AskedCell[]): Promise<(Issue & { readonly words: { readonly en: string; readonly it: string } }) | null> {
   const words = await colourCutOf(db, tenantId, cells)
-  return words ? { path: 'request/COLOUR_CUT', message: words.en } : null
+  return words ? { path: 'request/COLOUR_CUT', message: words.en, words } : null
 }
 
 /** The words in both languages (B-SA-045). */
@@ -742,7 +742,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       // pieces cut, "Accept anyway" with a reason (409 `override/COLOUR_CUT` without one); the cut pieces are extra pieces of its work
       // orders, with the outcome the accepter names (extraOutcome, as any accept that leaves pieces cut beyond the new figures).
       const inWork = await colourCutProblem(tx, context.tenantId, cells)
-      if (inWork) await passChecks(tools, [{ code: COLOUR_CUT, words: inWork.message, overridable: true }], body.override)
+      if (inWork) await passChecks(tools, [{ code: COLOUR_CUT, words: inWork.message, said: inWork.words, overridable: true }], body.override)
       const asked = amendmentOf(row, cells, fresh, freshLines, reason)
       // B-SA-042 (R1): the extra pieces' outcome goes with the amendment (CHARGE makes it a priced change).
       const amend = asked ? { ...asked, extraOutcome: body.extraOutcome ?? null } : null

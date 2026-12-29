@@ -12,6 +12,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { STATUS_TONE } from '../../orders/model'
 import { SOURCING_NAMESPACE } from '../model'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * View parts every SCR-222 view shares (B-W2b-347): the catalogues (`purchasing-sourcing`, the list frame's `lists`), the words
@@ -117,7 +118,7 @@ export function KeysModal({ onClose }: { onClose: () => void }) {
       <ul className="fw-src-list">
         {listKeys(PAGE_KEYS(t)).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

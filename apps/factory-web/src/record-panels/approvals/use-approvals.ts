@@ -35,6 +35,9 @@ export interface ApprovalsOptions {
   readonly can: { readonly view: boolean; readonly ask: boolean }
   /** The record's files as last read (null while read or not readable). */
   readonly files: ReadonlyArray<{ id: string; originalName: string; contentType: string; status: string; supersededAt?: string | null }> | null
+  /** The files could not be read: said, with "Try again" (`onFilesRetry`), never "no files". */
+  readonly filesUnread?: boolean
+  readonly onFilesRetry?: () => void
   readonly party: { readonly name: string; readonly emails: readonly string[] } | null
   /** Reads the record's thread and history again after an ask or a withdrawal (the API writes there too). */
   readonly reloadThread?: () => void
@@ -47,7 +50,7 @@ export interface ApprovalsOptions {
  * given once is kept in memory only, until dismissed), withdraws (with the request's version), and reads again when the
  * live stream says a request of this record changed (approval_request.asked / answered / withdrawn / expired).
  */
-export function useApprovals({ api, record, title, can, files, party, reloadThread }: ApprovalsOptions): { model: ApprovalsPanelModel | null; actions: ApprovalsPanelActions } {
+export function useApprovals({ api, record, title, can, files, filesUnread, onFilesRetry, party, reloadThread }: ApprovalsOptions): { model: ApprovalsPanelModel | null; actions: ApprovalsPanelActions } {
   const locale = useLocale()
   const enabled = can.view && takesApprovals(record.type)
   const [read, setRead] = useState<ApprovalsPanelModel['read']>({ status: 'loading' })
@@ -185,12 +188,13 @@ export function useApprovals({ api, record, title, can, files, party, reloadThre
       if (link) void navigator.clipboard?.writeText(link.url).then(() => setNotice({ key: 'note.copied', tone: 'success' }), () => setNotice({ key: 'note.copyFailed', tone: 'warning' }))
     },
     onDismissLink: () => setLink(null),
+    ...(onFilesRetry ? { onFilesRetry } : {}),
     onDismissNotice: () => setNotice(null),
   }
 
   if (!enabled) return { model: null, actions }
   return {
-    model: { can: { ask: can.ask }, read, ask, files: askFiles, party, withdraw, busy, notice, link },
+    model: { can: { ask: can.ask }, read, ask, files: askFiles, ...(filesUnread ? { filesUnread } : {}), party, withdraw, busy, notice, link },
     actions,
   }
 }

@@ -78,6 +78,17 @@ export function serverReasonOf(reason: string | null | undefined): ServerReasonC
 // ── session 2 (owner round 2026-12-17): what the customer reads of a reason, now that a change by itself asks for its yes ──
 /** Finance › Prices: the reason of a price typed there, or put back to the agreed one. */
 export const PRICE_REASONS = Object.freeze({ typed: 'Our price typed on the Prices sheet.', back: 'Back to the agreed price.' } as const)
+
+/**
+ * What of the stored reason of a change about money (amendments changeOfMoney) is for a person who reads no prices: the words the server wrote, which name
+ * no amount. Null: a person typed it. Of a customer's request that was carried out, that it was one, without what they wrote with it.
+ */
+export function reasonWithoutTyped(reason: string): string | null {
+  const text = reason.trim()
+  if ((Object.values(PRICE_REASONS) as string[]).includes(text)) return text
+  const code = serverReasonOf(text)
+  return code === null ? null : code === 'REQUEST' ? text.replace(/( from the portal):[\s\S]*$/, '$1') : text
+}
 const SPLIT_REASON = 'Split: parts moved to '
 /** A split with no typed reason: the numbers of the orders its parts moved to. */
 export const splitReasonWords = (numbers: readonly string[]): string => `${SPLIT_REASON}${numbers.join(', ')}.`

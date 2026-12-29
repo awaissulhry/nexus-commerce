@@ -61,6 +61,7 @@ import { useBodies } from '../bodies/use-bodies'
 import { bodiesCsv } from '../depth/model'
 // ---- B-TH-267: the docked thread on the certificate (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 const ACTS = ['check', 'register', 'coverage', 'suspend', 'withdraw', 'reinstate'] as const
 
@@ -205,7 +206,7 @@ function CertificateRecordContainer({ certificateId }: { certificateId: string }
   const exportReviews = (reviews: readonly Review[]) => {
     const header = [t('ren.csv.style'), t('ren.csv.revision'), t('ren.csv.compared'), t('ren.csv.kind'), t('ren.csv.before'), t('ren.csv.after'), t('ren.csv.status'), t('ren.csv.answered'), t('ren.csv.reference')]
     const lines = reviewsCsv(reviews, header, { status: (review) => t(`ren.status.${review.status}`), kind: (kind) => t(`ren.kind.${kind}`) }).map(csvLine)
-    downloadText(`type-changes-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\r\n'))
+    downloadText(`type-changes-${pageDayOf(new Date())}.csv`, lines.join('\r\n'))
     setNotice({ key: 'ren.done.exported', params: { count: reviews.length }, tone: 'success' })
   }
   const renewals = useRenewals({
@@ -229,7 +230,7 @@ function CertificateRecordContainer({ certificateId }: { certificateId: string }
     onExport: (rows) => {
       const header = [d('csv.number'), d('csv.name'), d('csv.country'), d('csv.address'), d('csv.scopes'), d('csv.clothing'), d('csv.nando'), d('csv.email'), d('csv.phone'), d('csv.certificates'), d('csv.status')]
       const lines = bodiesCsv(rows, header, { status: (body) => d(`bodies.status.${body.status}`), scope: (body) => d(`scope.${body.clothing.state}.GARMENT`) }).map(csvLine)
-      downloadText(`notified-bodies-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\r\n'))
+      downloadText(`notified-bodies-${pageDayOf(new Date())}.csv`, lines.join('\r\n'))
     },
   })
 

@@ -30,7 +30,7 @@ export function BoxesPart({ boxes, tone, rtl, now, onOpen }: { readonly boxes: B
         <HomeSection id="fw-px-boxes" words={t('home.title')} count={boxes.toPack.length} tone={tone}>
           {first ? <FirstBox row={first} today={boxes.today} t={t} now={now} onOpen={() => onOpen(first)} /> : null}
           {rest.length > 0 ? (
-            <ul className="fw-bkc-list" aria-label={t('home.title')}>
+            <ul className="fw-bkc-list fw-px-boxlist" aria-label={t('home.title')}>
               {rest.map((row) => (
                 <li key={row.shipmentId}>
                   <BoxLine row={row} today={boxes.today} t={t} now={now} rtl={rtl} onOpen={() => onOpen(row)} />
@@ -43,7 +43,7 @@ export function BoxesPart({ boxes, tone, rtl, now, onOpen }: { readonly boxes: B
       ) : null}
       {boxes.packed.length > 0 ? (
         <HomeSection id="fw-px-packed" words={t('home.packedHead')} count={boxes.packed.length} tone="cyan">
-          <ul className="fw-bkc-list" aria-label={t('home.packedHead')}>
+          <ul className="fw-bkc-list fw-px-boxlist" aria-label={t('home.packedHead')}>
             {boxes.packed.map((row) => (
               <li key={row.shipmentId}>
                 <BoxLine row={row} today={boxes.today} t={t} now={now} rtl={rtl} onOpen={() => onOpen(row)} />
@@ -63,7 +63,7 @@ export function BoxesWait({ boxes, rtl, now, onOpen, onAll }: { readonly boxes: 
   return (
     <section className="fw-px-wait" aria-label={words}>
       <h2 className="fw-floor-section-title">{words}</h2>
-      <ul className="fw-bkc-list">
+      <ul className="fw-bkc-list fw-px-boxlist">
         {boxes.toPack.map((row) => (
           <li key={row.shipmentId}>
             <BoxLine row={row} today={boxes.today} t={t} now={now} rtl={rtl} onOpen={() => onOpen(row.shipmentId)} />

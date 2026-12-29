@@ -30,6 +30,8 @@ const LONG_ORDERS: readonly OrdersSheetOrder[] = [
   order('ORDER:l1', { ...LONG, chips: LONG_CHIPS, lines: [line('ORDER:l1', 1, { product: null, kind: 'DESCRIBED', text: 'Una giacca impermeabile lunga per il meccanico' })] }),
   order('ORDER:l2', { ...LONG, number: 'SO-2026-0102', life: 'IN_PRODUCTION', daysLate: 112, where: { stage: 'SEWING', health: 'LATE', held: true }, chips: LONG_CHIPS.slice(1, 4) }),
   order('ORDER:l3', { ...LONG, number: 'SO-2026-0103', life: 'READY_TO_SHIP', chips: LONG_CHIPS.slice(3) }),
+  // An order the office is still writing, new to the reader: the dot, the whole number and both its buttons.
+  order('ORDER:l4', { ...LONG, number: 'SO-2026-0020', life: 'DRAFT', unread: true, promised: null, where: null, may: { open: true, confirm: true, deleteDraft: true, editLines: 'DRAFT' } }),
   ...SHEET_ORDERS,
 ]
 

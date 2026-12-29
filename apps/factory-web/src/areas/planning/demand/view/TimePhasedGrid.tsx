@@ -91,7 +91,7 @@ export function TimePhasedGrid({ model, actions, words, bar }: { model: DemandMo
     if (!horizon) return []
     const plain = { sortable: false, suppressHeaderMenuButton: true } as const
     return [
-      { ...plain, colId: 'line', headerName: t('grid.col.line'), minWidth: 230, flex: 1.6, pinned: 'left', cellRenderer: LineCell },
+      { ...plain, colId: 'line', headerName: t('grid.col.line'), minWidth: 252, flex: 1.6, pinned: 'left', cellRenderer: LineCell },
       { ...plain, colId: 'strategy', headerName: t('grid.col.strategy'), minWidth: 132, flex: 0.8, cellRenderer: StrategyCell },
       // owr-gh-s2-s4v-planning (visual review V09-P05): a number stands right in its cell (.fw-dm-num), so its head stands right too — the
       // "1" sat under the line between "Wk 51" and "Wk 52" with the heads on the left: which week was it?

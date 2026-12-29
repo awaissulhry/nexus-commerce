@@ -126,7 +126,8 @@
     "actualOpen": "Reads high while work is open",
     "actualNone": "No cost posted yet",
     "difference": "Difference",
-    "differenceHint": "Margin now less the margin quoted"
+    "differenceHint": "Margin now less the margin quoted",
+    "noPrice": "A material has no price yet"
   },
   "meter": {
     "label": "Margin now {now} against {quoted} quoted",

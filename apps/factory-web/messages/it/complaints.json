@@ -274,6 +274,8 @@
     "noHold": "Questo passo non blocca alcuna merce: apri una NC per bloccare la merce del lotto ancora qui."
   },
   "photos": {
+    "titleUnread": "Foto",
+    "listUnread": "Non è stato possibile leggere le foto. Potrebbero essercene. Riprova.",
     "title_one": "{count} foto",
     "title_other": "{count} foto",
     "none": "Nessuna foto.",

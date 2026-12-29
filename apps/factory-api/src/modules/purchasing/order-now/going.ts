@@ -1,6 +1,6 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { ORDER_HOWS, orderMailMessage, orderWaitMs, OUTSIDE_REASON } from '@nexus/factory-domain/purchasing/order-now/order-now'
+import { GOING_HOWS, orderMailMessage, orderWaitMs, OUTSIDE_REASON } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
 import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
@@ -30,7 +30,7 @@ import { noteForPerson } from './tell-person'
 
 export const ORDER_GOES_HANDLER = 'purchasing.orderGoes'
 
-const payload = z.object({ purchaseOrderId: z.uuid(), number: z.string(), orderVersion: z.number().int(), how: z.enum(ORDER_HOWS), askedById: z.uuid(), passedCodes: z.array(z.string()) })
+const payload = z.object({ purchaseOrderId: z.uuid(), number: z.string(), orderVersion: z.number().int(), how: z.enum(GOING_HOWS), askedById: z.uuid(), passedCodes: z.array(z.string()) })
 
 export const GOING_WORDS = Object.freeze({
   held: (number: string, reasons: string) => `Order ${number} did not go to the supplier: ${reasons} It waits as a draft under Buying › Ordered.`,

@@ -61,6 +61,7 @@ import { keyShownTo } from './thumbs/outside'
 import { MissingFileError } from './missing'
 import { sharingNarrows, supersedeEarlierVersions } from './versions/supersede'
 // B-PR-44: a file's record read through its own resolver, its parent's, its work order's or its party (fail closed for limited people).
+import { opensMailFiles } from '../email-in/whose'
 import { opensSheetOf } from '../imports/jobs'
 import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import { opensPriceListVersion, shutListPdfs } from '../../modules/sales/pricelists/store'
@@ -79,7 +80,7 @@ import { filesOfWaitingMails, unsentPortalFiles } from '../threads/chat/unsent-f
 import { questionFileOnlyNarrows, questionFileStays } from './question-files'
 import { draftRecordsWalledFor, isRequestRecord } from './draft-read' // s2-draft-files: a draft's files follow the draft's read right
 // B-CP-014 (the money wall D6): a priced file opens only for someone who sees prices.
-import { mayOpenPriced, PRICED_LOCK, pricedFileProblem, pricedUnmarkHeld, seesPrices, type PricedLock } from '@nexus/factory-domain/files/priced'
+import { mayOpenPriced, opensMoneyPaper, PRICED_LOCK, pricedFileProblem, pricedUnmarkHeld, seesPrices, type PricedLock } from '@nexus/factory-domain/files/priced'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 
 /**
@@ -291,6 +292,8 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   // B-CP-014: a priced file opens only for someone who sees prices (any audience: a portal or link through its own capped grain,
   // never the floor) — the file, its download, preview, versions and history answer the same 404 as a wrong id.
   if (!mayOpenPriced(row, seesPricesOf(context))) throw new NotFoundError('File not found.')
+  // The files of a record that is money ask what its page asks (a cost is no price, and old files carry no mark).
+  if (!path.askedByPage && !opensMoneyPaper(actorOf(context), row)) throw new NotFoundError('File not found.')
   return asOutsideNames(caller, context, row)
 }
 
@@ -323,8 +326,11 @@ export const seesPricesOf = (context: RequestContext): boolean => seesPrices(act
 export async function officeReachesRecord(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null; readonly id?: string } & Partial<WordsFile>): Promise<boolean> {
   const context = contextOf(caller)
   if (context.audience !== 'office') return true
-  const found = await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
+  // The PDF of a price list: its company here, and its own wall below (who sees that list).
+  const found: FileRecordScope = record.recordType === PRICE_LIST_PDF_RECORD ? { kind: 'none' } : await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
   if (OWN_SHEETS.has(record.recordType) ? !(await opensOwnSheet(caller, context, record, found)) : !reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
+  // The files of a received mail: for who reads the mail, or the request made from it.
+  if (record.recordType === 'InboundEmail' && !(await caller.withClient((client) => opensMailFiles(client, actorOf(context), record)))) return false
   // The PDF of a price list: for who sees that list, as it prices now.
   if (record.recordType === PRICE_LIST_PDF_RECORD && !(await opensPriceListVersion(caller, record.recordId, record.id))) return false
   // The factory's own copy of a tech pack names suppliers and workshops: not for who does not read the library of materials.
@@ -339,7 +345,7 @@ export async function officeReachesRecord(caller: CommandCaller, record: { reado
   const { id: fileId } = record
   return fileId !== undefined && (await caller.withClient((client) => passedFile(client, context.actorId, fileId)))
 }
-/** A sheet one person sent in or asked for themselves: theirs, whoever's rows it holds. */
+/** A sheet one person sent in or asked for themselves: theirs, whoever's rows it holds. What they asked for holds what THEY may see: nobody else's. */
 const OWN_SHEETS: ReadonlySet<string> = new Set(['ImportJob', 'ExportJob'])
 async function opensOwnSheet(caller: CommandCaller, context: RequestContext, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null; readonly id?: string } & Partial<WordsFile>, found: FileRecordScope): Promise<boolean> {
   const actor = actorOf(context)
@@ -347,7 +353,7 @@ async function opensOwnSheet(caller: CommandCaller, context: RequestContext, rec
   const reaches = () => reachesFileRecord(actor, FILES_READ, found, record.companyId ?? null)
   if (record.recordType === 'ExportJob') {
     const job = isUuid(record.recordId) ? await caller.withClient((client) => client.exportJob.findUnique({ where: { id: record.recordId }, select: { requestedById: true } })) : null
-    return isMine(job?.requestedById) || reaches()
+    return isMine(job?.requestedById)
   }
   // The sheet of an import says what the import says: it opens to who sees that import (its own wall: platform/imports/who.ts).
   const opens = await opensSheetOf(caller, record.recordId)
@@ -452,7 +458,7 @@ export async function readOfficeReached(caller: CommandCaller, fileId: string): 
   if (contextOf(caller).audience === 'office' && !(await officeReachesRecord(caller, row))) throw new NotFoundError('File not found.')
   // B-CP-014: a priced file is changed by id (shared, kept, deleted, tagged, marked up, a new version, a restore) only by someone
   // who sees prices: for anyone else it is as unknown as a wrong id (the system and modules' own callers see prices).
-  if (!mayOpenPriced(row, seesPricesOf(contextOf(caller)))) throw new NotFoundError('File not found.')
+  if (!mayOpenPriced(row, seesPricesOf(contextOf(caller))) || !opensMoneyPaper(actorOf(contextOf(caller)), row)) throw new NotFoundError('File not found.')
   return row
 }
 
@@ -1092,7 +1098,7 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   const sees = seesPricesOf(context)
   const views = rows
     .filter((row) => audienceSees(viewerOf(context), row))
-    .map((row) => (!mayOpenPriced(row, sees) ? lockedView(viewOf(row), PRICED_LOCK) : isMeasurementSheet(row) && !opens ? lockedView(viewOf(row)) : viewOf(row)))
+    .map((row) => (!mayOpenPriced(row, sees) || !opensMoneyPaper(actorOf(context), row) ? lockedView(viewOf(row), PRICED_LOCK) : isMeasurementSheet(row) && !opens ? lockedView(viewOf(row)) : viewOf(row)))
   // B-TH-024: the office sees where a copy came from (the source's record, name and version), when it may open that record.
   // B-CP-014: a locked row keeps its origin's name empty too.
   if (context.audience !== 'office') return views
@@ -1103,19 +1109,38 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
 async function withOrigins(caller: CommandCaller, views: readonly FileView[]): Promise<FileView[]> {
   const sourceIds = [...new Set(views.flatMap((view) => (view.sourceFileId ? [view.sourceFileId] : [])))]
   if (sourceIds.length === 0) return [...views]
-  const sources = await caller.withClient((client) => client.storedFile.findMany({ where: { id: { in: sourceIds } }, select: { id: true, recordType: true, recordId: true, originalName: true, versionNo: true, companyId: true, category: true, priced: true /* B-CP-014 */ } }))
+  const sources = await caller.withClient((client) => client.storedFile.findMany({ where: { id: { in: sourceIds } }, select: { id: true, recordType: true, recordId: true, kind: true, createdById: true, originalName: true, versionNo: true, companyId: true, category: true, priced: true /* B-CP-014 */ } }))
   const reachable = new Map<string, (typeof sources)[number]>()
   const sees = seesPricesOf(contextOf(caller)) // B-CP-014
   for (const source of sources) {
     if (!(await officeReachesRecord(caller, source))) continue
     // B-TH-083: a sheet's name is not shown to a reader who may not open it. B-CP-014: nor a priced source's to one who sees no prices.
-    reachable.set(source.id, !mayOpenPriced(source, sees) || (isMeasurementSheet(source) && !(await opensMeasurementSheets(caller, source))) ? { ...source, originalName: '' } : source)
+    reachable.set(source.id, !mayOpenPriced(source, sees) || !opensMoneyPaper(actorOf(contextOf(caller)), source) || (isMeasurementSheet(source) && !(await opensMeasurementSheets(caller, source))) ? { ...source, originalName: '' } : source)
   }
   return views.map((view) => {
     if (!view.sourceFileId) return view
     const source = reachable.get(view.sourceFileId)
     return { ...view, origin: source ? { fileId: source.id, recordType: source.recordType, recordId: source.recordId, originalName: source.originalName, versionNo: source.versionNo } : null }
   })
+}
+
+/**
+ * An upload that arrived and is of no use: a module looked into it and says no in words. It goes in the same request (its row DELETED with why, its bytes
+ * out of the store), so it is not asked again and stands nowhere as held. Only before its confirmation, by whoever may upload it.
+ */
+export async function refuseUpload(runtime: FilesRuntime, caller: CommandCaller, fileId: string, reason: string, path: UploadPath = {}): Promise<void> {
+  const before = await readOffice(caller, fileId)
+  mayWrite(caller, FILES_UPLOAD, { companyId: before.companyId, floorSiteId: null, partyId: null })
+  assertGenericPath(before.recordType, before.kind, path)
+  const { result } = await command(caller, { name: 'files.refuseUpload', input: { fileId, reason }, record: { type: 'StoredFile', id: fileId } }, async ({ tx, audit, now }) => {
+    const current = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: SELECT_FOR.office })
+    if (current.status !== 'PENDING_UPLOAD') return false
+    assertTransition(fileMachine, current.status, 'DELETED', { legalHold: current.legalHold, retainUntil: current.retainUntil, now })
+    await tx.storedFile.update({ where: { id: fileId }, data: { status: 'DELETED', deletedAt: now }, select: { id: true } })
+    audit({ action: 'files.delete', recordType: 'StoredFile', recordId: fileId, companyId: current.companyId, before: { status: current.status }, after: { status: 'DELETED' }, reason })
+    return true
+  })
+  if (result) await removeContent(runtime, caller, [fileId])
 }
 
 /** files.delete: refused while retained or on legal hold; then its content, copies included, is removed from the store (gone.ts; what fails, the nightly sweep). */
@@ -1341,7 +1366,7 @@ export async function setPriced(caller: CommandCaller, fileId: string, input: { 
   if (!input.priced && !sees) throw pricedUnmarkHeld()
   // The answer from the file's view (plain JSON: a command never returns a Date), locked as every list locks it.
   const shown = async (view: FileView): Promise<FileView> =>
-    !mayOpenPriced(view, sees) ? lockedView(view, PRICED_LOCK) : isMeasurementSheet(view) && !(await opensMeasurementSheets(caller, view)) ? lockedView(view) : view
+    !mayOpenPriced(view, sees) || !opensMoneyPaper(actorOf(context), view) ? lockedView(view, PRICED_LOCK) : isMeasurementSheet(view) && !(await opensMeasurementSheets(caller, view)) ? lockedView(view) : view
   if (before.priced === input.priced) return shown(viewOf(before))
   // ---- B-OF-012: a document that shows our prices by its kind (a priced generated document, an invoice's file) never loses the mark.
   if (!input.priced) {

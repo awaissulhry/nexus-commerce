@@ -17,7 +17,7 @@ import { ReceiptsListView } from './view/ReceiptsListView'
 // B-W2b-182 (SCM-110): the inbound board and its switch.
 import { InboundBoard, useInboundOn } from '../inbound/InboundBoard'
 import { InboundMenu } from '../inbound/view/InboundBoardView'
-import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
 import { counted } from '@nexus/factory-domain/product/units/words'
 
 
@@ -176,7 +176,7 @@ function ReceiptsContainer() {
         row.quantities.map((entry) => `${counted(entry.baseQuantity, t(`uom.${entry.uom}`))}`).join(' + '),
         ...(can.cost ? [row.value ? (row.value.valueAmount / 100).toFixed(2) : '', row.value?.currency ?? ''] : []),
       ])
-      downloadText(`receipts-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, csvRows))
+      downloadText(`receipts-${pageDayOf(new Date())}.csv`, csvOf(header, csvRows))
     },
     [rows.items, can.cost, t],
   )

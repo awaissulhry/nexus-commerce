@@ -1,6 +1,7 @@
 import { PO_APPROVAL_WORDS } from '@nexus/factory-domain/purchasing/po-approvals/approvals'
 import type { CommandTools } from '../../../core/command'
 import type { Reader, TaskRef } from '../../../platform/approvals/kinds/kind'
+import { pricesApproved, pricesRefused } from '../price-after/press'
 
 /**
  * What a purchase order does with the decision on its request (B-W2b-305; SCM-078, SCM-080), called by the PURCHASE_ORDER
@@ -13,6 +14,9 @@ import type { Reader, TaskRef } from '../../../platform/approvals/kinds/kind'
  *   a no, taken back, or changed (STALE)
  *                 the order is a draft again (PENDING_APPROVAL → DRAFT, its revision unchanged; approvalTaskId stays until
  *                 the next ask replaces it): it can be changed, and its next Send asks again
+ *
+ * A request about prices typed for goods that are here (the order was sent long ago): its yes writes them, its no leaves them out
+ * (../price-after/press.ts).
  *
  * The order's version moves with it, so a write that read the waiting order is refused as stale (unless the command is
  * the order's own: its version guard moved it already).
@@ -33,7 +37,7 @@ async function waitingOrder(tools: CommandTools, task: TaskRef) {
 /** The yes: the order goes to its supplier right after (purchase_order.approved → the worker's send). */
 export async function afterApproved(tools: CommandTools, task: TaskRef): Promise<void> {
   const order = await waitingOrder(tools, task)
-  if (!order) return
+  if (!order) return pricesApproved(tools, task)
   tools.audit({ action: 'purchasing.approved', recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { status: 'PENDING_APPROVAL', approvalTaskId: task.id, approvedById: task.decidedById, next: 'SEND' } })
   tools.emit({ type: 'purchase_order.approved', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, taskId: task.id } })
 }
@@ -41,7 +45,7 @@ export async function afterApproved(tools: CommandTools, task: TaskRef): Promise
 /** A no, a withdrawal or a change: the order is a draft again. */
 export async function backToDraft(tools: CommandTools, task: TaskRef, outcome: 'REJECTED' | 'WITHDRAWN' | 'STALE'): Promise<void> {
   const order = await waitingOrder(tools, task)
-  if (!order) return
+  if (!order) return pricesRefused(tools, task, outcome)
   const guarded = tools.record?.type === 'PurchaseOrder' && tools.record.id === order.id
   await tools.tx.purchaseOrder.update({ where: { id: order.id }, data: { status: 'DRAFT', ...(guarded ? {} : { version: { increment: 1 } }) }, select: { id: true } })
   tools.audit({

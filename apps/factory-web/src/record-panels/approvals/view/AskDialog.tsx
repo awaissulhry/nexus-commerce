@@ -64,7 +64,17 @@ export function AskDialog({ model, actions }: { model: ApprovalsPanelModel; acti
         <fieldset className="fw-ra-fieldset">
           <legend className="fw-ra-legend">{t(rule.needsFiles ? 'ask.filesNeeded' : 'ask.files')}</legend>
           <p className="fw-ra-muted">{t('ask.filesHint')}</p>
-          {files === null ? (
+          {model.filesUnread ? (
+            <Banner
+              tone="warning"
+              title={t('ask.filesUnread')}
+              action={
+                <Button size="sm" onClick={() => actions?.onFilesRetry?.()}>
+                  {t('retry')}
+                </Button>
+              }
+            />
+          ) : files === null ? (
             <p className="fw-ra-muted" role="status">
               {t('ask.filesLoading')}
             </p>

@@ -130,7 +130,7 @@
       "where": "Where it is",
       "steps": "Repair {number} progress",
       "sendTo": "Send the garment to",
-      "sendToHint": "Put the number {number} on the transport document (DDT) that travels with it."
+      "sendToHint": "Write “Repair {number}” on the transport document (DDT) that travels with it."
     },
     "estimate": {
       "title": "Estimate",

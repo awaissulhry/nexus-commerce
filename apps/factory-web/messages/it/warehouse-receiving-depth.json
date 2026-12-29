@@ -258,11 +258,11 @@
   },
   "waiting": {
     "title": "Merce senza ordine: in attesa in {place} dal {since}",
-    "body": "Non è a magazzino e non si usa finché un ordine d'acquisto non la nomina.",
+    "body": "Niente è a magazzino e niente si usa finché qualcuno non dice di chi è.",
     "buyer": "Il buyer {name} ha il compito, entro il {due}.",
     "buyerNobody": "Il compito del buyer aspetta qualcuno che lo prenda.",
     "noTask": "Nessun buyer è stato ancora chiesto.",
-    "noOrderYet": "{supplier} non ha ancora un ordine aperto per questo sito per questa merce: prima crealo e invialo.",
+    "noOrderYet": "Non c’è un ordine di {supplier} per questa merce.",
     "toOrders": "Ordini d'acquisto",
     "askBuyer": "Chiedi a un buyer",
     "sendBack": "Rimanda…",
@@ -322,7 +322,20 @@
       "order": "Quell'ordine non può prendere questa merce (altro fornitore, altro sito, o non inviato).",
       "period": "Il mese è chiuso per i movimenti di magazzino: chiedi all’amministrazione.",
       "changed": "La merce è cambiata nel frattempo: qualcun altro l’ha registrata, rimandata o cambiata. Rileggila."
-    }
+    },
+    "keep": "È nostra: mettila a magazzino",
+    "kept": "A magazzino senza ordine.",
+    "keepDialog": {
+      "title": "È nostra",
+      "sub": "{number} da {supplier}",
+      "body": "Va subito a magazzino, senza ordine. Ogni cosa va al suo posto solito.",
+      "hides": "Quante pelli di {thing}?",
+      "press": "Metti a magazzino",
+      "held": "Di’ quante pelli sono.",
+      "problem": "Non è stato possibile metterla a magazzino. Rileggi la pagina e riprova."
+    },
+    "keepDone": "A magazzino.",
+    "keepUndone": "Resta di nuovo da parte, come {number}."
   },
   "problem": {
     "write": "Non è andato: riprova.",

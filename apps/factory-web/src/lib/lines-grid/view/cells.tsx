@@ -114,7 +114,7 @@ function CellBody<R>({ row, column, context, editable }: { readonly row: GridRow
   if (!editable && column.onOpen && row.line !== null) {
     const open = column.onOpen
     return (
-      <button type="button" className={`${className} is-door`} tabIndex={-1} onClick={() => open(row)}>
+      <button type="button" className={`${className} is-door`} tabIndex={-1} aria-label={text === '' && nothing === '' ? column.label : undefined} onClick={() => open(row)}>
         {body}
       </button>
     )

@@ -62,6 +62,7 @@ import {
 } from '../model'
 import { ActLine } from '../../../../lib/undo/ActLine'
 import { counted } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../../../_shared/stock/stock.css'
 import '../stock-pages.css'
 
@@ -624,7 +625,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
           <ul className="fw-stk-keys">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

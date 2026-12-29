@@ -17,7 +17,7 @@ import { blockProblemOf } from '../depth/model'
 import { DEPTH_WORDS } from '../depth/view/DepthDialogs'
 import { usePrint } from '../depth/usePrint'
 import { wallOf } from '../../stock/daily/model'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone, SERVER_DAY_ZONE, pageDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/locations` (SCR-065): reads this company's sites with their places (`GET /inventory/locations`,
@@ -127,7 +127,7 @@ function Container() {
         row.stock?.hides ?? '',
         row.stock ? unitTotals(row.stock.quantities, unit, locale) : '',
       ])
-      downloadText(`locations-${site?.code ?? 'site'}-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, lines))
+      downloadText(`locations-${site?.code ?? 'site'}-${pageDayOf(new Date())}.csv`, csvOf(header, lines))
     },
     [t, stockWords, site?.code, locale],
   )

@@ -1,6 +1,6 @@
 import type { PanelRead } from '../../../../record-panels/model'
 import type { ReadPictures } from '../../../../lib/record-picture/cache' // owr-s5-f5a (rows 7 + 9)
-import type { Assignable, TaskDraft } from '../../../../record-panels/tasks/model'
+import type { Assignable, TaskDraft, TaskMade } from '../../../../record-panels/tasks/model'
 import type { WizardActions } from '../../../admin/import/view/ImportWizard'
 import type {
   BomExportFormat,
@@ -289,7 +289,7 @@ export interface StyleRecordActions {
   onAddPapers?: () => void
   onAssignLabel?: (templateId: string | null) => Promise<boolean>
   /** W2a: the task for Compliance (resolves true when it was made). */
-  onTellCompliance?: (draft: TaskDraft, key: string) => Promise<boolean>
+  onTellCompliance?: (draft: TaskDraft, key: string) => Promise<TaskMade>
   // W2a
   onDuplicate?: () => void
   duplicate?: DuplicateActions

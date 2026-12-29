@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import { floorPaperWaits, sentByTheFloor } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import { floorFileName } from '@nexus/factory-domain/threads/chat/floor-chat'
 import type { CommandCaller, CommandTx } from '../../core/command'
@@ -58,7 +59,8 @@ export function contentOwnerOf(found: FileRecordScope): ContentOwner {
     case 'unknown':
       return UNKNOWN
     default:
-      return { kind: 'party', partyId: null }
+      // A record nobody has placed says nothing of whose it is.
+      return found.untyped ? UNKNOWN : { kind: 'party', partyId: null }
   }
 }
 
@@ -108,7 +110,9 @@ export async function contentChainsOf(client: Reader, fileIds: Iterable<string>)
   const byRecord = await ownersAtOnce(client, [...nodes.values()])
   for (const node of nodes.values()) {
     const key = `${node.recordType}:${node.recordId}`
-    if (!byRecord.has(key)) byRecord.set(key, contentOwnerOf(await fileRecordScope(client, node.tenantId, node)))
+    if (byRecord.has(key)) continue
+    // A price list's own PDF is made for the customers it prices and shows none of them another one's product (sales/pricelists printableEntries).
+    byRecord.set(key, node.recordType === PRICE_LIST_PDF_RECORD ? { kind: 'party', partyId: null } : contentOwnerOf(await fileRecordScope(client, node.tenantId, node)))
   }
   const out = new Map<string, ContentChain>()
   for (const id of wanted) {

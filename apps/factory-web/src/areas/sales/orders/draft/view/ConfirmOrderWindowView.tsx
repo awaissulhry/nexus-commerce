@@ -53,7 +53,7 @@ export interface ConfirmWindowModel {
  * what the order still needs (confirm-row: a product or a new one, its colour, its pieces; an order that came as text: the customer's text over
  * them). No second window: what comes up only with the press joins the questions here. Draws its model; fetches nothing (the hook reads and sends).
  */
-export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindowModel; actions?: ConfirmActions }) {
+export function ConfirmOrderWindowView({ model, actions, door }: { model: ConfirmWindowModel; actions?: ConfirmActions; /** The page's own button that opens it: the window may have opened by itself. */ door?: () => HTMLElement | null }) {
   const { t, locale } = useDraftWords()
   const f = useFlowWords()
   const { record, confirm, lines } = model
@@ -87,6 +87,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
       open
       size="lg"
       icon={null}
+      returnFocusTo={door}
       onClose={() => actions?.onClose?.()}
       title={<ConfirmHead recordId={record.request.id} read={model.picture?.read ?? null} subtitle={[requestTitleOf(record.request, { draft: f('owr.band.draft') }), model.customer || null, f('lm.confirm.pieces', { count: record.request.summary.pieces })].filter(Boolean).join(' · ')} />}
       closeHeld={confirm.busy ? t('save.saving') : null}

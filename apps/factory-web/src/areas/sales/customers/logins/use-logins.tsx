@@ -20,7 +20,7 @@ import { NS as NEW_BRAND_NS, type LinkToGive, type RulesMissing } from '../new-b
 import { useAskToPublish } from '../new-brand/use-ask-to-publish'
 import { proveCode } from '../new-brand/prove-code'
 import { readLogins, type Login, type LoginBrand, type Logins } from './api'
-import { actsAtOnce, draftFor, draftProblems, invites, kindOfRole, linkToGive, needsCode, NS, type LoginWindow, type PersonDraft } from './model'
+import { actsAtOnce, changesNothing, draftFor, draftProblems, invites, kindOfRole, linkToGive, needsCode, NS, type LoginWindow, type PersonDraft } from './model'
 import { ActWindowView } from './view/ActWindowView'
 
 /**
@@ -202,6 +202,10 @@ export function useLogins(partyId: string | null): LoginsState {
     setTried(true)
     setRefused(null)
     if (Object.keys(draftProblems(open.kind, typed, today)).length > 0) return
+    if (open.person && changesNothing(open, typed)) {
+      toast(t('said.nothingChanged', { name: open.person.displayName }), 'success')
+      return close()
+    }
     setBusy(true)
     setCodeProblem(null)
     try {

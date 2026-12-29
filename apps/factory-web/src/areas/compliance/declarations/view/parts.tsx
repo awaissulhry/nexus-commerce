@@ -17,6 +17,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { ApiProblem, DocStatus, Source } from '../api'
 import { CELL_TONE, indicatorKind, LAW, languageName, problemCodeKey, sourceHref, sourceKey, STATUS_TONE, BLOCKING } from '../model'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../declarations.css'
 
 /**
@@ -213,7 +214,7 @@ export function KeysModal({ onClose }: { onClose: () => void }) {
       <ul className="fw-decl-list">
         {listKeys(PAGE_KEYS(t)).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

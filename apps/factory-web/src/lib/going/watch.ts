@@ -6,10 +6,12 @@ export const GOING = 'data-fw-going'
 const LOOK_MS = 60
 const PARTS = 'a[href], button, [role="tab"], [role="button"], [role="menuitem"], [role="option"], .ag-row'
 
+/** React holds a part hidden until everything in it is here, its words too. */
+const seen = (part: Element): boolean => (part as HTMLElement).style?.display !== 'none'
 /** Something is drawn where the pages stand: words, a picture, or that it reads. A page whose program is still on the way is empty. */
-const stands = (document: Document): boolean => {
+export const stands = (document: Pick<Document, 'getElementById'>): boolean => {
   const main = document.getElementById('main-content')
-  return main === null || (main.textContent ?? '').trim() !== '' || main.querySelector('svg, img, canvas, [aria-busy="true"]') !== null
+  return main === null || [...main.children].some((part) => seen(part) && ((part.textContent ?? '').trim() !== '' || part.querySelector('svg, img, canvas, [aria-busy="true"]') !== null))
 }
 
 /** Shows on `line` what is on its way. Returns the way back. */

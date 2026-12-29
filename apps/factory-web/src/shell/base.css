@@ -878,3 +878,13 @@ button.nds-listbox-btn > span {
 :is(.fw-office-subheader, .fw-pband) :is(a, button, input, select, textarea, [tabindex]) {
   scroll-margin-block-start: calc(-1 * var(--fw-head-room, 0px));
 }
+
+/* On a phone the three dots of a page never stand alone in a row under its buttons: the button before them takes the row, and they stand beside it. */
+@media (max-width: 480px) {
+  :is(.fw-pp-actions, .fw-ev-acts, .fw-by-actions, .fw-lp-inline, .fw-cutting-actions, .fw-labour-actions, .fw-decl-actions):has(> .nds-btn + .nds-menu-wrap:last-child, > .nds-tooltip + .nds-menu-wrap:last-child) > :nth-last-child(2) {
+    flex: 1 1 calc(100% - 64px);
+  }
+  :is(.fw-pp-actions, .fw-ev-acts, .fw-by-actions, .fw-lp-inline, .fw-cutting-actions, .fw-labour-actions, .fw-decl-actions) > .nds-tooltip:nth-last-child(2):has(+ .nds-menu-wrap) > .nds-btn {
+    width: 100%;
+  }
+}

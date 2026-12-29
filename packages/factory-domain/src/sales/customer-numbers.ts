@@ -5,7 +5,7 @@
  * are never renumbered. Null: the record has no number of its own yet (a row made before the number was given, never shown).
  */
 
-export const CUSTOMER_NUMBER_KINDS = ['REQUEST', 'QUOTE', 'ORDER', 'RETURN', 'COMPLAINT'] as const
+export const CUSTOMER_NUMBER_KINDS = ['REQUEST', 'QUOTE', 'ORDER', 'RETURN', 'COMPLAINT', 'REPAIR'] as const
 export type CustomerNumberKind = (typeof CUSTOMER_NUMBER_KINDS)[number]
 
 const WORDS: Readonly<Record<CustomerNumberKind, { readonly en: string; readonly it: string }>> = Object.freeze({
@@ -14,6 +14,8 @@ const WORDS: Readonly<Record<CustomerNumberKind, { readonly en: string; readonly
   ORDER: { en: 'Your order', it: 'Il vostro ordine' },
   RETURN: { en: 'Your return', it: 'Il vostro reso' },
   COMPLAINT: { en: 'Your complaint', it: 'Il vostro reclamo' },
+  // Counted, not kept: modules/sales/repairs-depth/their-number.
+  REPAIR: { en: 'Your repair', it: 'La vostra riparazione' },
 })
 
 export interface CustomerNumber {

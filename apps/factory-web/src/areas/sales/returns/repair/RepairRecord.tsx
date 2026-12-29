@@ -108,6 +108,7 @@ function Container({ repairId }: { repairId: string }) {
   const [receipt, setReceipt] = useState<RepairModel['receipt']>(null)
   const [edit, setEdit] = useState<RepairModel['edit']>(null)
   const [photos, setPhotos] = useState<PhotoView[]>([])
+  const [photosUnread, setPhotosUnread] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [checklist, setChecklist] = useState<ChecklistDraft>(BLANK_CHECKLIST)
   const [checkBusy, setCheckBusy] = useState(false)
@@ -144,7 +145,13 @@ function Container({ repairId }: { repairId: string }) {
 
   const loadPhotos = useCallback(async () => {
     if (!can.filesRead) return
-    const files = await listRepairPhotos(api, repairId).catch(() => [])
+    let files: Awaited<ReturnType<typeof listRepairPhotos>>
+    try {
+      files = await listRepairPhotos(api, repairId)
+      setPhotosUnread(false)
+    } catch {
+      return setPhotosUnread(true)
+    }
     setPhotos(files.map((file) => ({ id: file.id, name: file.originalName, src: null })))
     for (const file of files) {
       photoAddress(api, file.id)
@@ -405,6 +412,7 @@ function Container({ repairId }: { repairId: string }) {
     changedAt,
     edit,
     photos,
+    photosUnread,
     uploading,
     checklist,
     checkProblem,
@@ -426,6 +434,7 @@ function Container({ repairId }: { repairId: string }) {
         actions={{
           ...estimate.actions,
           onReload: () => void load(),
+          onPhotosRetry: () => void loadPhotos(),
           onDismissReceipt: () => setReceipt(null),
           onEdit: () => setEdit({ draft: intakeOf(repair), busy: false, problem: null }),
           onEditDraft: (patch) => setEdit((open) => (open ? { ...open, draft: { ...open.draft, ...patch } } : open)),

@@ -7,12 +7,13 @@ import { productNamesIn, type ReaderLocale } from '../../../platform/portal/prod
 import type { Place } from '../portal-returns/store'
 import { ownWordsOf } from './own-words'
 import { customerLines, dayOrNull, isoOrNull, LINE_COLUMNS, totalsOf, type Reader } from './store'
+import { repairRefOf, repairRefsOf } from './their-number'
 import { companyDay } from '../../../core/zones'
 
 /**
  * The customer's views of their repairs (B-W2b-342; follow-ups RR1:01, RR1:02): the portal's (as the person, in the
  * tenant's office scope) and a claim link's (as the tenant's system), both for the session's company and party only.
- * What the customer reads: the repair's number, kind, where it is (the stepper's steps and the next step as codes: the
+ * What the customer reads: their own number of the repair (./their-number.ts), kind, where it is (the stepper's steps and the next step as codes: the
  * pages say them in their own words), what they asked (their own words alone: ./own-words.ts), the garment as they named it, their own photos (shared with
  * them), where to send the garment, and the estimate once SENT (its lines and total in the price grain; never our cost,
  * an internal note, who in the office, a draft or a withdrawn revision). A held action is a code.
@@ -96,11 +97,12 @@ export async function customerRepairs(db: Reader, place: Place, locale: ReaderLo
   const estimates = await customerEstimates(db, rows.map((row) => row.id))
   const words = await garmentWords(db, rows, place.partyId, locale)
   const fitted = await fittedAmong(db, rows.map((row) => row.id))
+  const refOf = await repairRefsOf(db, rows)
   return rows.map((row) => {
     const estimate = estimates.find((entry) => entry.repairId === row.id) ?? null
     return {
       id: row.id,
-      number: row.number,
+      number: refOf(row.id),
       kind: row.kind,
       stage: row.stage,
       channel: row.channel,
@@ -170,7 +172,7 @@ export async function customerRepairView(db: Reader, row: CustomerRepairRow, opt
   const address = asAddress(site?.address)
   return {
     id: row.id,
-    number: row.number,
+    number: await repairRefOf(db, row),
     kind: row.kind,
     stage: row.stage,
     channel: row.channel,

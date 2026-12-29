@@ -577,7 +577,7 @@ describe('dates (SAL-206): a new promise keeps its reason (B-OL-004: none needed
     // owr-s4-f7 (pin moved; OFFICE-ORDERS row 33): a day in the past is the override kit's warning — without a reason, a 409 that may
     // be passed (`override/PROMISE_DAY_PAST`); nothing is written (the version below is still the order's).
     const past = await refused('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: order.version, promiseDate: addDays(TODAY, -1), reason: 'Leather late.' }, 409)
-    expect(past.issues).toEqual([{ path: 'override/PROMISE_DAY_PAST', message: `${addDays(TODAY, -1)} is in the past: the order says "Late" at once, and the customer sees this date.` }])
+    expect(past.issues).toEqual([{ path: 'override/PROMISE_DAY_PAST', message: `${addDays(TODAY, -1)} is in the past: the order says "Late" at once, and the customer sees this date.`, words: { en: expect.stringContaining('is in the past'), it: expect.stringContaining('è già passato') } }])
     const stale = await refused('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: order.version + 5, promiseDate: later, reason: 'Leather late.' }, 409)
     expect(stale.issues).toEqual([{ path: 'version', message: `The current version is ${order.version}.` }])
 

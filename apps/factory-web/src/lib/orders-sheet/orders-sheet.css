@@ -686,6 +686,19 @@ button.fw-osh-placeholder {
     display: none;
   }
 }
+/* "+" and the bin beside a whole number: the letter and the dots go first, then the two stand closer (24 px each); the number is never cut */
+@container fw-osh-order (max-width: 296px) {
+  .fw-osh-id.is-two {
+    gap: var(--nds-space-2);
+  }
+  .fw-osh-id.is-two > :is(.fw-osh-badge, .fw-osh-dots) {
+    display: none;
+  }
+  .fw-osh-id.is-two > .nds-btn {
+    width: 24px;
+    padding-inline: 0;
+  }
+}
 /* A line's small picture after its C (30 px, the garment fits). */
 .fw-osh-linepic {
   display: inline-flex;

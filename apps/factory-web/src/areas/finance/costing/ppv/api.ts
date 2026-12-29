@@ -68,7 +68,7 @@ export function getPpv(api: ApiClient, query: PpvQuery, signal?: AbortSignal): P
 export const PPV_REFUSALS = ['WAITS_FOR_ACCOUNTANT', 'OTHER_PLACE', 'NOT_READY', 'LOCKED', 'IS_REVERSAL', 'REVERSED_ALREADY'] as const
 export type PpvRefusal = (typeof PPV_REFUSALS)[number]
 /** Why a document's line took no variance, mirroring factory-domain PPV_SKIPS (the screen words each code). */
-export const PPV_SKIPS = ['CUSTOMER_OWNED', 'NOT_GOODS', 'NO_ORDER_LINE', 'NO_STANDARD', 'NO_RATE', 'NO_QUANTITY', 'TAKEN'] as const
+export const PPV_SKIPS = ['CUSTOMER_OWNED', 'NOT_GOODS', 'NO_ORDER_LINE', 'NO_PRICE', 'NO_STANDARD', 'NO_RATE', 'NO_QUANTITY', 'TAKEN'] as const
 export type PpvSkip = (typeof PPV_SKIPS)[number]
 
 const reverseAnswerSchema = z.object({ variance: ppvRowSchema, reversal: ppvRowSchema, replayed: z.boolean() })

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { BASKET_ACTIONS, basketCodeOf, movedStepsOf } from './latest-log'
 import { officeWorld, type Json, type OfficeWorld } from './testing/office-world'
+import { readableText } from '../../../testing/readable'
 
 /**
  * owr-s2-32 step 2 (look S2-21 Today › Last changes; prototype office.js:51 "Basket B-0408" · "6 Packing → Ready to ship") through the
@@ -136,7 +137,7 @@ describe('owr-s2-32 step 3b — the board says how many "I paid" notices are sti
   it('the OPEN notices of the customer\'s orders, an answered one not counted; a count, never an amount', async () => {
     const answer = await board('priced', w.ids.p1)
     expect(answer.saysPaid).toBe(1)
-    expect(JSON.stringify(answer)).not.toContain('10000')
+    expect(readableText(answer)).not.toContain('10000')
   })
   it('WALL: another customer\'s board counts none of P1\'s; another customer\'s role reads none of them', async () => {
     expect((await board('priced', w.ids.p4)).saysPaid).toBe(0)

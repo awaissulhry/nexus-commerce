@@ -65,7 +65,7 @@ describe('what still waits before a month is locked', () => {
     // September is closed for good (above): October and November were jumped over once December is chosen.
     const december = await finance.get(`/accounting/locks/waiting?companyId=${companyId}&month=2026-12`)
     expect(december.status, JSON.stringify(december.body)).toBe(200)
-    expect(december.body).toEqual({ month: '2026-12', openBefore: [{ month: '2026-10', handedOver: false }, { month: '2026-11', handedOver: false }], handedOver: false, supplierInvoices: 0, creditNotes: 0, taxOfficePapers: 0, bankLines: 0 })
+    expect(december.body).toEqual({ month: '2026-12', openBefore: [{ month: '2026-10', handedOver: false }, { month: '2026-11', handedOver: false }], handedOver: false, supplierInvoices: 0, creditNotes: 0, taxOfficePapers: 0, bankLines: 0, goodsWithoutPrice: { count: 0, href: null }, pricedAfter: [] })
     expect((await finance.get(`/accounting/locks/waiting?companyId=${companyId}&month=2026-09`)).body.openBefore).toEqual([])
     expect((await finance.get('/accounting/locks/waiting?companyId=01a2a27d-3756-7260-aec7-ee36da277187&month=2026-12')).status).toBe(404)
     // It wrote nothing: still the one lock.

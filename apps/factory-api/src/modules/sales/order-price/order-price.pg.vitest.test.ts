@@ -580,6 +580,65 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await as(owner, 'PUT', `/pricing/prices/lines/${lineId}`, { orderId, version: line.version, price: '480' }, 409)).error.message).toBe(PRICES_WRITE_WORDS.frozenLine.en)
   })
 
+  it('the Undo of a price in the sheet asks the customer nothing: it stood there before; the same words never let a price go up unasked', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, taken and taken back', 2))
+    const lines = await linesNow(orderId)
+    await toFollow(lines.map((line) => line.id))
+    await priced(orderId, ['500', '300'], false)
+    const [one_, two] = [lines[0]!.id, lines[1]!.id]
+    const put = async (lineId: string, price: string, undo?: true, more: Json = {}) => as(owner, 'PUT', `/pricing/prices/lines/${lineId}`, { orderId, version: (await linesNow(orderId)).find((line) => line.id === lineId)!.version, price, ...(undo ? { undo } : {}), ...more })
+    const state = async () => [(await linesNow(orderId)).map((line) => line.price), (await openQuestions(orderId)).length, await orderWaits(orderId)]
+    // Two lines of one order, lower, and both back.
+    await put(one_, '480')
+    await put(two, '280')
+    await put(one_, '500', true)
+    await put(two, '300', true)
+    expect(await state()).toEqual([['500', '300'], 0, false])
+    // Not what stood there: it goes up, so the customer is asked, whatever the press calls itself.
+    await put(one_, '480')
+    await put(one_, '510', true)
+    expect(await state()).toEqual([['510', '300'], 1, true])
+    // A price nobody said yes to yet is no price to go back to unasked.
+    await put(one_, '490')
+    await put(one_, '510', true)
+    expect(await state()).toEqual([['510', '300'], 1, true])
+    // Free before: back to 0 with its words.
+    await put(two, '0', undefined, { freeReason: 'Made-up: a gift' })
+    await put(two, '300')
+    await put(two, '0', true, { freeReason: 'Made-up: it was free before' })
+    expect((await linesNow(orderId)).map((line) => line.price)).toEqual(['510', '0'])
+    // A colleague changed it in between, or the moment is over: no Undo any more.
+    await answer((await openQuestions(orderId))[0]!.id, 'APPROVED')
+    await put(one_, '400')
+    await force(`UPDATE "SalesOrderAmendment" SET "createdAt" = "createdAt" - interval '1 hour' WHERE "orderId" = $1`, [orderId])
+    await put(one_, '510', true)
+    expect(await state()).toEqual([['510', '0'], 1, true])
+  })
+
+  it('a yes that the customer gave in between was to the lower price: then the Undo is a plain press and asks; the same after more pieces', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, a yes in between', 2))
+    const [one_, two] = (await linesNow(orderId)).map((line) => line.id)
+    await toFollow([one_!, two!])
+    await priced(orderId, ['500', '300'], false)
+    const put = async (lineId: string, price: string, undo?: true) => as(owner, 'PUT', `/pricing/prices/lines/${lineId}`, { orderId, version: (await linesNow(orderId)).find((line) => line.id === lineId)!.version, price, ...(undo ? { undo } : {}) })
+    await put(one_!, '400')
+    await put(two!, '390')
+    const [asked] = await openQuestions(orderId)
+    await answer(asked!.id, 'APPROVED')
+    expect([await openQuestions(orderId), await orderWaits(orderId)]).toEqual([[], false])
+    await put(one_!, '500', true)
+    expect([(await linesNow(orderId)).map((line) => line.price), (await openQuestions(orderId)).length, await orderWaits(orderId)]).toEqual([['500', '390'], 1, true])
+
+    // More pieces at the lower price, without a question: going back to the higher one on all of them asks.
+    await answer((await openQuestions(orderId))[0]!.id, 'APPROVED')
+    await put(one_!, '400')
+    const [size] = await admin<{ size: string; quantity: number }>('SELECT size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1', [one_])
+    await as(owner, 'POST', `/sales/orders/${orderId}/amendments`, { version: await orderVersion(orderId), reason: 'Made-up: more of them', askCustomer: false, lines: [{ id: one_, sizes: [{ size: size!.size, quantity: size!.quantity + 8 }] }, { id: two }] }, 201)
+    expect(await orderWaits(orderId)).toBe(false)
+    await put(one_!, '500', true)
+    expect([(await openQuestions(orderId)).length, await orderWaits(orderId)]).toEqual([1, true])
+  })
+
   it('another price in the sheet while the customer still thinks: one question, about the price of now, and the order goes on', async () => {
     const orderId = await confirmed(await sentOrder('Made-up suits, typed twice in the sheet'))
     const [line] = await linesNow(orderId)
@@ -871,7 +930,7 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       expect(await asked()).toEqual(['PRICE_YES_NO'])
       const preview = await as(owner, 'GET', `/production/orders/${orderId}/print-start`)
       expect(preview.overrideCodes).toContain('PRICE_YES_NO')
-      expect(JSON.stringify(preview.problems)).not.toContain('10000')
+      expect(readableText(preview.problems)).not.toContain('10000')
       // One piece made first is work too: the same question, before the leather is cut.
       const offer = (await as(owner, 'GET', `/production/orders/${orderId}/one-first`)).lines[0]
       const oneFirst = await owner.send('POST' as never, `/production/orders/${orderId}/one-first`, { salesOrderLineId: offer.salesOrderLineId, size: offer.sizes[0].size }, { headers: { 'idempotency-key': `price-${newId()}` } } as never)

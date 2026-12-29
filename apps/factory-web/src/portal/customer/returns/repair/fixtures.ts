@@ -82,7 +82,7 @@ function repair(stage: Stage, over: Partial<Repair> = {}): Repair {
   const answered = ['APPROVED', 'IN_REPAIR', 'REPAIRED', 'SHIPPED'].includes(stage)
   return {
     id: id(3501),
-    number: 'REP-2026-0042',
+    number: '#2',
     kind: 'REPAIR',
     stage,
     channel: 'PORTAL',
@@ -168,7 +168,7 @@ export const designScreen = defineDesignScreen<RepairCaseBuilder>({
     { id: 'accept-refused', label: 'Accept refused (the estimate changed meanwhile)', model: repairCase(() => ({ repair: sent(), dialog: { kind: 'accept', busy: false, problem: 'portal.problem.changed' } })) },
     { id: 'decline', label: 'Decline the estimate (with your words)', model: repairCase(() => ({ repair: sent(), dialog: decline('Troppo caro per una giacca di quattro anni.') })), note: 'DS Modal: why (needed); Keep it / Decline the estimate.' },
     { id: 'decline-empty', label: 'Decline without words', model: repairCase(() => ({ repair: sent(), dialog: decline('', true) })), note: 'The button held with why; the field says it after a try.' },
-    { id: 'accepted', label: 'Accepted: the notice', model: repairCase(() => ({ repair: repair('APPROVED'), notice: { tone: 'success', key: 'portal.notice.accepted', params: { number: 'REP-2026-0042' } } })), note: 'The estimate says when and how it was accepted.' },
+    { id: 'accepted', label: 'Accepted: the notice', model: repairCase(() => ({ repair: repair('APPROVED'), notice: { tone: 'success', key: 'portal.notice.accepted', params: { number: '#2' } } })), note: 'The estimate says when and how it was accepted.' },
     { id: 'declined', label: 'Declined: we decide', model: repairCase(() => ({ repair: repair('ESTIMATED', { estimate: estimate('DECLINED'), next: { code: 'WE_DECIDE', forYou: false }, actions: { addPhotos: null, answer: 'NOT_ASKED' } }) })) },
     { id: 'in-repair', label: 'Status › in repair', model: repairCase(() => ({ repair: repair('IN_REPAIR') })), note: 'Add photos is gone from the band once the work started.' },
     { id: 'repaired', label: 'Status › repaired: we check it', model: repairCase(() => ({ repair: repair('REPAIRED') })) },
@@ -183,7 +183,7 @@ export const designScreen = defineDesignScreen<RepairCaseBuilder>({
       model: repairCase(() => ({
         repair: repair('AWAITING_GOODS', { estimate: null }),
         tab: 'request',
-        dialog: { kind: 'photos', model: { number: 'REP-2026-0042', targets: [{ id: null, label: 'Foto del danno', count: 2 }], target: null, picked: [{ id: 'p1', name: 'manica.jpg', type: 'image/jpeg', size: 912_000, state: 'waiting', problem: null }, { id: 'p2', name: 'video.mov', type: 'video/quicktime', size: 20_000_000, state: 'waiting', problem: 'photos.problem.type' }], left: 7, held: null, busy: false, done: null } },
+        dialog: { kind: 'photos', model: { number: '#2', targets: [{ id: null, label: 'Foto del danno', count: 2 }], target: null, picked: [{ id: 'p1', name: 'manica.jpg', type: 'image/jpeg', size: 912_000, state: 'waiting', problem: null }, { id: 'p2', name: 'video.mov', type: 'video/quicktime', size: 20_000_000, state: 'waiting', problem: 'photos.problem.type' }], left: 7, held: null, busy: false, done: null } },
       })),
     },
     { id: 'photo', label: 'A photo full size', model: repairCase(() => ({ repair: repair('AWAITING_GOODS'), tab: 'request', dialog: { kind: 'photo', model: { photos: [{ id: id(3701), name: 'spalla-1.jpg' }, { id: id(3702), name: 'spalla-2.jpg' }], index: 0, state: 'loading', src: null } } })) },

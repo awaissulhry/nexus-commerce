@@ -379,6 +379,8 @@ const packView = z.object({
   refusals: z.array(z.object({ code: z.string() })),
   warnings: z.array(z.object({ code: z.string() })),
   versions: z.array(packVersion),
+  /** Whether the newest version still says what is true now; null: none was made. */
+  current: z.boolean().nullable(),
 })
 export type PackView = z.infer<typeof packView>
 

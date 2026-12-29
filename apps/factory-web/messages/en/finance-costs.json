@@ -72,7 +72,9 @@
     "goal": "Goal…",
     "whole": "Everything about it",
     "wholeNote": "From the quote to now, each line, each work order, its papers",
-    "notBooked": "{number} is finished, but nothing is booked for: {parts}."
+    "notBooked": "{number} is finished, but nothing is booked for: {parts}.",
+    "noPrice_one": "Material for {numbers} has no price yet, so its real cost is not known.",
+    "noPrice_other": "Material for {numbers} has no price yet, so their real cost is not known."
   },
   "add": {
     "title": "Add a cost to {number}",

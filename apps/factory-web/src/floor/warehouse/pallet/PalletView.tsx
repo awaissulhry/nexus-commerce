@@ -134,7 +134,7 @@ export function PalletView({ model, onAction, onFrame }: { readonly model: Palle
                 {comes && page.transfer.due ? ` · ${t('delivery.due', { day: floorDate(`${page.transfer.due}T12:00:00.000Z`, { locale }) })}` : ''}
               </p>
             </section>
-            <ul className="fw-wh-lines" aria-label={t('pallet.lines')} inert={model.waits === true}>
+            <ul className="fw-wh-lines" aria-label={t('pallet.lines')} inert={model.waits === true || model.busy === 'say'}>
               {rows.map((entry) => (
                 <PalletThing key={entry.key} row={entry} comes={comes} less={model.less} locale={locale} onOpen={() => onAction({ type: 'open', row: entry.key })} />
               ))}

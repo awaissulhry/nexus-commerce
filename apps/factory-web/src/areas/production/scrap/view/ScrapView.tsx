@@ -15,6 +15,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { LiveState } from '../../_shared/hooks'
 import type { Replacement } from '../../cutting/api'
 import type { OverLimitAnswer, ScrapRow, ScrapTiles } from '../api'
+import { Unread } from '../../../_shared/Unread'
 import {
   APPROVAL_TONE,
   approvable,
@@ -59,6 +60,7 @@ import { useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
 import { sized } from '../../../../lib/size'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export interface ScrapModel {
   readonly prefix: string
@@ -73,6 +75,8 @@ export interface ScrapModel {
   readonly tiles: ScrapTiles | null
   /** The open lower-quantity requests (their version and who asked). */
   readonly reductions: readonly Replacement[]
+  /** They could not be read: a row must not say that nothing waits on it. */
+  readonly reductionsUnread?: boolean
   readonly asOf: string | null
   readonly live: LiveState
   readonly updates: number
@@ -213,6 +217,8 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
         />
       )}
 
+      {model.reductionsUnread && <Unread title={t('list.reductionsUnread')} onRetry={actions?.onRetry} />}
+
       <section aria-label={t('tiles.label')}>
         <MetricStrip
           metrics={TILES.map((tile) => {
@@ -244,7 +250,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
                 <span>
-                  <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                  <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
                 </span>
               </li>
             ))}

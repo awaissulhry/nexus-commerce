@@ -15,7 +15,10 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 
 const gate = z.enum(COMPLIANCE_GATES)
 const check = z.string()
-const first = output({ code: z.string(), message: z.string(), fix: z.string().nullable(), who: z.enum(WHO), fixPlace: z.enum(FIX_PLACES), legalReference: z.string() }).nullable()
+/** One sentence for both readers; a page shows the reader's own. */
+const inBoth = output({ en: z.string(), it: z.string() })
+const said = output({ message: inBoth, fix: inBoth.nullable() })
+const first = output({ code: z.string(), message: z.string(), fix: z.string().nullable(), said, who: z.enum(WHO), fixPlace: z.enum(FIX_PLACES), legalReference: z.string() }).nullable()
 const cell = output({
   marketCode: z.string(),
   state: z.enum(CELL_STATES),
@@ -28,7 +31,7 @@ const cell = output({
   blockedGates: z.array(gate),
   first,
 })
-const action = output({ styleId: id(), styleCode: z.string(), marketCode: z.string(), requirementCode: z.string(), words: z.string(), who: z.enum(WHO), fixPlace: z.enum(FIX_PLACES), severity: z.enum(['BLOCKED', 'MISSING', 'EXPIRING']) })
+const action = output({ styleId: id(), styleCode: z.string(), marketCode: z.string(), requirementCode: z.string(), words: z.string(), said, who: z.enum(WHO), fixPlace: z.enum(FIX_PLACES), severity: z.enum(['BLOCKED', 'MISSING', 'EXPIRING']) })
 const boardQuery = {
   companyId: id().optional(),
   /** "IT,DE": the markets asked (default: the switched-on ones). */
@@ -97,6 +100,7 @@ export const cellContract = defineContract({
           state: z.enum(LINE_STATES),
           message: z.string(),
           fix: z.string().nullable(),
+          said,
           evidence: output({ recordType: z.string(), recordId: id(), label: z.string() }).nullable(),
           who: z.enum(WHO),
           fixPlace: z.enum(FIX_PLACES),

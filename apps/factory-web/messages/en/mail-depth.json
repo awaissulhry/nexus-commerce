@@ -115,7 +115,9 @@
       "signedOut": "You were signed out.",
       "unavailable": "Nexus cannot be reached right now.",
       "failed": "That did not work.",
-      "partial": "{done} of {count} done; the rest changed meanwhile."
+      "partial": "{done} of {count} done; the rest changed meanwhile.",
+      "notTheirs": "This colleague cannot take it: they do not look after this customer, or they sort no mail. Choose another one.",
+      "partialTheirs": "{done} of {count} given. This colleague cannot take the others: they do not look after those customers."
     },
     "problem": {
       "read": "Couldn't read the team inboxes.",
@@ -143,7 +145,8 @@
       "clearFollowUp_one": "Follow-up cleared: {count} mail.",
       "clearFollowUp_other": "Follow-up cleared: {count} mails.",
       "move_one": "Moved: {count} mail.",
-      "move_other": "Moved: {count} mails."
+      "move_other": "Moved: {count} mails.",
+      "passOn": "Passed on."
     }
   },
   "verb": {
@@ -297,6 +300,28 @@
       "replaced": "Replaced: the old address no longer works.",
       "turnedOff": "Turned off: no mail is matched through it any more.",
       "pointed": "Saved: mail it cannot place goes there now."
+    }
+  },
+  "passOn": {
+    "line": "A mail of a customer you do not look after",
+    "only": "It is of a customer you do not look after: pass it on",
+    "open": "Pass it on…",
+    "openNamed": "Pass on the mail of {time}",
+    "lies": "In {name}",
+    "count_one": "{count} of a customer you do not look after",
+    "count_other": "{count} of customers you do not look after",
+    "body": "You do not see who wrote it or what it says. A colleague who looks after this customer sees all of it.",
+    "people": "To a colleague in {name}",
+    "otherInbox": "To another team inbox",
+    "inbox": "Into a team inbox: a colleague takes it from there",
+    "held": "Choose a person or a team inbox first",
+    "go": "Pass it on",
+    "close": "Close",
+    "none": {
+      "gone": "It was thrown away: it goes nowhere any more.",
+      "elsewhere": "It is in a team inbox you do not work in. You need to do nothing: the people of that inbox find it there.",
+      "nobody": "There is nobody here you could give it to. You need to do nothing: who looks after this customer finds it in the same list.",
+      "alone": "You are alone in this team inbox, and there is no other one. Ask who keeps the team inboxes to add a colleague who looks after this customer."
     }
   }
 }

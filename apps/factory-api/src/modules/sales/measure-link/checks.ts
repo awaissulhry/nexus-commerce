@@ -24,14 +24,15 @@ export interface LinkRuleChecks {
   readonly warnings: LinkRuleWarning[]
 }
 
-export async function linkRuleChecks(db: Reader, garmentType: string, measures: Measures, locale: string): Promise<LinkRuleChecks> {
+/** `both`: each stop in both languages too, for a window of the office; a customer's link gets its own language alone. */
+export async function linkRuleChecks(db: Reader, garmentType: string, measures: Measures, locale: string, both = false): Promise<LinkRuleChecks> {
   const record = await readTemplate(db, { code: garmentType })
   if (!record || !record.template.rulesOn) return { on: false, blocks: [], warnings: [] }
   const results = checkRules(ruleFieldsOf(record.rules, record.points), templatePointsOf(record.points), measures).filter((result) => result.outcome === 'BROKEN')
   const words = (result: (typeof results)[number]): string => wordsIn(result.words, locale) ?? result.detail
   return {
     on: true,
-    blocks: results.filter((result) => result.severity === 'BLOCK').map((result) => ({ path: `body/values/${result.pointCode}`, message: words(result) })),
+    blocks: results.filter((result) => result.severity === 'BLOCK').map((result) => ({ path: `body/values/${result.pointCode}`, message: words(result), ...(both ? { words: { en: wordsIn(result.words, 'en') ?? result.detail, it: wordsIn(result.words, 'it') ?? result.detail } } : {}) })),
     warnings: results.filter((result) => result.severity === 'WARN').map((result) => ({ code: result.code, pointCode: result.pointCode, message: words(result) })),
   }
 }

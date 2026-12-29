@@ -32,6 +32,7 @@ import { activeRecalls, noticeTiles, type NoticeTiles, type RecallTiles } from '
 import { RegisterListView } from './view/RegisterListView'
 // B-W2b-357: the header's ⋯ › Accident log.
 import { accidentLogLink } from '../../../lib/safety-reports/words'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * The PPE register's list container (`/w/<company>/compliance/register`, SCR-113): reads the view (`GET
@@ -249,7 +250,7 @@ function RegisterContainer() {
   }
 
   const onExport = (list: readonly Entry[]) => {
-    const day = new Date().toISOString().slice(0, 10)
+    const day = pageDayOf(new Date())
     downloadText(t('csv.file', { day }), registerCsv(list, t))
     setNotice({ key: 'done.exported', tone: 'success', params: { count: list.length } })
   }

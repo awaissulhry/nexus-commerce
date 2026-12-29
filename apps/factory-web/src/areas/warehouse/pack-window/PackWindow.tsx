@@ -6,7 +6,7 @@ import { plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { useToast } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { isApiError } from '../../../lib/api/errors'
+import { ApiError, isApiError } from '../../../lib/api/errors'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { printPdf } from '../../../lib/print-pdf'
@@ -57,6 +57,9 @@ const noAnswer = (error: unknown): boolean => !isApiError(error) || error.kind =
 
 /** A paper that did not come out. */
 const MISSING_PAPER: readonly string[] = ['done.noteNotPrinted', 'done.labelNotPrinted', 'done.nothingPrinted', 'done.noteNotReady', 'done.notOpened']
+
+/** The label's file did not come, or it came and cannot be read; false: all is well, or there is none. */
+type LabelFailed = false | 'away' | 'unreadable'
 
 export function PackWindow(props: PackWindowProps): ReactElement {
   return (
@@ -233,7 +236,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     if (!answers) stays.current.clear()
     setBusy(true)
     setProblem(null)
-    let labelFailed = false
+    let labelFailed: LabelFailed = false
     let paper: 'yes' | 'note' | 'notReady' | 'no' | null = printsItself(facts) && !file ? null : 'yes'
     let asked: readonly Stopped[] = []
     const run = async (): Promise<Uint8Array | null> => {
@@ -260,7 +263,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       if (asked.length > 0) throw asked[0]!.error
       const done = [...finished.current.values()]
       if (done.length === 0) throw round.failed?.error ?? [...stays.current.values()][0]
-      if (file) await addLabelFile(api, done[0]!.shipment.id, file).catch(() => void (labelFailed = true))
+      if (file) await addLabelFile(api, done[0]!.shipment.id, file).catch((error: unknown) => void (labelFailed = error instanceof ApiError && error.issues.some((issue) => issue.path === 'refusal/LABEL_UNREADABLE') ? 'unreadable' : 'away'))
       if (paper === null) return null
       const came = labelsCame(done)
       // The courier's own label goes with the note: then there is a label to print all the same.
@@ -292,7 +295,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
     conclude({ opened: failed && (paper === 'yes' || paper === 'note') ? 'no' : paper, labelFailed })
   }
   /** It is packed, whatever became of the print: the message says what is true, and Undo takes all of it back. */
-  const conclude = ({ opened: openedAs, labelFailed }: { readonly opened: 'yes' | 'note' | 'notReady' | 'no' | null; readonly labelFailed: boolean }) => {
+  const conclude = ({ opened: openedAs, labelFailed }: { readonly opened: 'yes' | 'note' | 'notReady' | 'no' | null; readonly labelFailed: LabelFailed }) => {
     if (!facts) return
     const done = [...finished.current.values()]
     opened.current = false
@@ -317,7 +320,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       const said = packProblem(error, locale)
       return said.detail ?? t(said.key)
     }
-    const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, over ? t('done.over', { boxes: over }) : null, waits ? t(waits) : null, refused ? t('done.waitsNo', { why: refused }) : null, forLabel.length > 0 ? t('done.waitsLabel', { number: numbersOf(forLabel) }) : null, labelFailed ? t('done.labelFile') : null, open.length > 0 ? t('done.some', { done: done.length, all: lastWorks.current.length }) : null, ...open.filter((entry) => entry.tried).map((entry) => t('done.stays', { number: entry.number, why: whyNot(entry.error) })), open.some((entry) => !entry.tried) ? t('done.notTried', { numbers: open.filter((entry) => !entry.tried).map((entry) => entry.number).join(', ') }) : null].filter(Boolean).join(' ')
+    const words = [t(left ? 'done.left' : papers, { number: numbersOf(done) }), short ? t('done.beforeTheDriver') : null, over ? t('done.over', { boxes: over }) : null, waits ? t(waits) : null, refused ? t('done.waitsNo', { why: refused }) : null, forLabel.length > 0 ? t('done.waitsLabel', { number: numbersOf(forLabel) }) : null, labelFailed ? t(labelFailed === 'unreadable' ? 'done.labelUnreadable' : 'done.labelFile') : null, open.length > 0 ? t('done.some', { done: done.length, all: lastWorks.current.length }) : null, ...open.filter((entry) => entry.tried).map((entry) => t('done.stays', { number: entry.number, why: whyNot(entry.error) })), open.some((entry) => !entry.tried) ? t('done.notTried', { numbers: open.filter((entry) => !entry.tried).map((entry) => entry.number).join(', ') }) : null].filter(Boolean).join(' ')
     // A label sent to a printer is no label on the box: a silent printer is said while the box is still there, or the driver.
     for (const { shipment, labels } of done)
       void newLabelsCame(api, shipment.id, [...(labels.boxIds ?? []), ...(labels.coming ?? [])]).then((said) => (said === 'LATE' ? toast(t('done.labelNotOut', { number: shipment.number }), 'danger', { duration: 15_000 }) : undefined))

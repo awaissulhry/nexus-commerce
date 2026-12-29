@@ -36,7 +36,9 @@ export const workOrderChangeSchema = z.object({
   /** LOWER_TO_ORDER only: the pieces already cut beyond the new figure, each in words. */
   extra: z.array(z.object({ workOrderSizeId: z.string(), salesOrderLineId: z.string(), size: z.string(), count: z.number(), words })),
   extraOutcome: z.enum(EXTRA_OUTCOMES).nullable(),
-  reason: z.string(),
+  /** Null: a person typed it, the change is about money, and this person reads no such words. */
+  reason: z.string().nullable(),
+  reasonHeld: z.boolean().optional(),
   /** A refused apply's words, as the API said them (it stays PROPOSED). */
   lastError: z.string().nullable(),
   proposedBy: person,

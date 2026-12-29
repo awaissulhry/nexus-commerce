@@ -155,6 +155,7 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
   const [complaint, setComplaint] = useState<Complaint | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [photos, setPhotos] = useState<PhotoView[]>([])
+  const [photosUnread, setPhotosUnread] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [changedAt, setChangedAt] = useState<string | null>(null)
   const [edit, setEdit] = useState<{ draft: FactsDraft; busy: boolean; problem: string | null } | null>(null)
@@ -193,7 +194,13 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
 
   const loadPhotos = useCallback(async () => {
     if (!can.filesRead) return
-    const files = await listPhotos(api, complaintId).catch(() => [])
+    let files: Awaited<ReturnType<typeof listPhotos>>
+    try {
+      files = await listPhotos(api, complaintId)
+      setPhotosUnread(false)
+    } catch {
+      return setPhotosUnread(true)
+    }
     setPhotos(files.map((file) => ({ id: file.id, name: file.originalName, src: null })))
     for (const file of files) {
       photoAddress(api, file.id)
@@ -653,11 +660,11 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
   const party = { id: complaint.party.id, name: complaint.party.legalName }
   const thread = can.threadsRead ? <OfficeRecordThread docked record={ref} title={`${complaint.number} · ${complaint.party.legalName}`} recordLabel={complaint.number} party={party} partyRole="customer" /> : null
 
-  const triageModel: TriageModel | null = triage ? { ...triage, people: people?.value ?? null, peopleProblem: people?.problem ?? null, styles, photos, offline } : null
+  const triageModel: TriageModel | null = triage ? { ...triage, people: people?.value ?? null, peopleProblem: people?.problem ?? null, styles, photos, photosUnread, offline } : null
 
   return (
     <ComplaintRecordView
-      model={{ prefix, can, tab, complaint, photos, offline, today, notice, changedAt, edit, styles, dialog, dialogBusy, dialogProblem, sites, triage: triageModel, hrefs, linkOptions, raisedFrom, investigation, answer, personId: me /* B-TH-266 */ }}
+      model={{ prefix, can, tab, complaint, photos, photosUnread, offline, today, notice, changedAt, edit, styles, dialog, dialogBusy, dialogProblem, sites, triage: triageModel, hrefs, linkOptions, raisedFrom, investigation, answer, personId: me /* B-TH-266 */ }}
       thread={thread}
       actions={{
         onTriage: openTriage,
@@ -683,6 +690,7 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
         onTriageGo: () => undefined,
         onTriageClose: () => setTriage(null),
         onTriageRetry: () => undefined,
+        onPhotosRetry: () => void loadPhotos(),
         onTriageDraft: (patch) => {
           triageKey.current = null
           setTriage((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current))

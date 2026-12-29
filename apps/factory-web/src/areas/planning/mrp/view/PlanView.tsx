@@ -478,8 +478,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
                 {t('common.retry')}
               </Button>
             </>
-          ) : null}
-          {heldReasons.length > 0 ? heldReasons.map((entry) => t(`plan.heldReason.${entry.reason}`, { count: entry.lots })).join(' · ') : null}
+          ) : heldReasons.length > 0 ? heldReasons.map((entry) => t(`plan.heldReason.${entry.reason}`, { count: entry.lots })).join(' · ') : null}
         </Banner>
       )}
 

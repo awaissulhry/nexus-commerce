@@ -6,7 +6,7 @@ import { ApiError } from '../../../../lib/api/errors'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { makeThing, readLeatherFacts } from './make'
-import { bodyOfThing, codeOf, leatherPicks, NO_FACTS, NO_LEATHER, THING_KINDS, thingHeld, unitsOfKind, withKind, type LeatherAnswers, type NewThing as Thing } from './model'
+import { bodyOfThing, codeOf, leatherPatch, leatherPicks, NO_FACTS, NO_LEATHER, THING_KINDS, thingHeld, unitsOfKind, withKind, type LeatherAnswers, type NewThing as Thing } from './model'
 import { LeatherPicks } from './view/LeatherPicks'
 import { NewThing } from './view/NewThing'
 import { newerThan } from '../record/record-model'
@@ -96,5 +96,14 @@ describe('a new material in three answers', () => {
 describe('"Someone else changed it" on a material', () => {
   it('is said only of a newer one than the page shows: the news of its own making says nothing', () => {
     expect([newerThan({ version: 1 }, { version: 1 }), newerThan({ version: 2 }, { version: 1 }), newerThan({ version: 1 }, { version: 2 }), newerThan({ version: 3 }, null)]).toEqual([false, true, false, false])
+  })
+})
+
+describe('what leather is it, asked later', () => {
+  it('sends what is answered, a part too; a thickness only whole and the right way round', () => {
+    expect(leatherPatch(NO_LEATHER)).toBeNull()
+    expect(leatherPatch({ ...NO_LEATHER, tannage: 'CHROME' })).toEqual({ tannage: 'CHROME' })
+    expect(leatherPatch({ animal: ' goat ', tannage: null, grade: 'A', min: '0,8', max: '1' })).toEqual({ animalSpecies: 'goat', grade: 'A', thicknessMinMm: '0.8', thicknessMaxMm: '1' })
+    for (const [min, max] of [['1', ''], ['', '1'], ['1.2', '1'], ['0', '1'], ['x', '1']] as const) expect(leatherPatch({ ...NO_LEATHER, tannage: 'CHROME', min, max })).toBeNull()
   })
 })

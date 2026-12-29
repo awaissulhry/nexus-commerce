@@ -158,7 +158,7 @@ export function netBody(line: Pick<PricingLine, 'steps' | 'fromList'>, net: stri
 
 /** Why a line's price cannot be set here (Words), or null: a fee keeps its own price, a line no list or cost can start. */
 export function lineHeld(line: Pick<PricingLine, 'kind' | 'fromList' | 'suggested'>, how: 'LIST' | 'SUGGESTED' | 'NET'): Words | null {
-  if (line.kind !== 'SIZE_GRID') return { key: 'held.fee' }
+  if (line.kind === 'FEE') return { key: 'held.fee' }
   if (how === 'LIST' && !line.fromList) return { key: 'held.noList' }
   if (how === 'SUGGESTED' && (!line.suggested || line.suggested.unitPrice === null || line.suggested.unitPrice === undefined)) return { key: line.suggested?.basedOn ? 'held.noCost' : 'held.noCostSheet' }
   return null
@@ -247,8 +247,9 @@ export interface CostCell {
   total?: string | null
 }
 
-export function costBreakdown(sheet: { readonly cells: readonly CostCell[] }, line: Pick<QuoteLine, 'colourwayId' | 'sizes' | 'quantity' | 'unitCost'>): CostBreakdown | null {
-  const rows = line.sizes.filter((row) => row.quantity > 0)
+export function costBreakdown(sheet: { readonly cells: readonly CostCell[] }, line: Pick<QuoteLine, 'kind' | 'colourwayId' | 'sizes' | 'baseSize' | 'quantity' | 'unitCost'>): CostBreakdown | null {
+  // One made to measure has no size rows: it is costed as one piece of its base size.
+  const rows = line.kind === 'MADE_TO_MEASURE' ? (line.baseSize ? [{ size: line.baseSize, quantity: 1 }] : []) : line.sizes.filter((row) => row.quantity > 0)
   const pieces = rows.reduce((sum, row) => sum + row.quantity, 0)
   if (pieces === 0) return null
   let material = 0

@@ -29,7 +29,7 @@ import { listPlaces, type PlaceView } from '../locations/depth/api'
 import { lowStock, postMove, whyFigure, type LowRow, type MoveInput, type WaitingAdjustment } from './depth/api'
 import { DEPTH_NAMESPACE, lowCount, moveHeldKey, moveInputs, movePlan, moveProblemOf, moveTargets, placesById, whyKeyOf, type MoveActions, type MoveDialogModel } from './depth/model'
 import { wallOf } from './daily/model'
-import { pageTimeZone } from '../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
 import { useMove } from '../stock-now/now/use-move'
 
 /**
@@ -342,7 +342,7 @@ function StockContainer() {
     (picked: LowRow[]) => {
       const header = ['site', 'material', 'materialName', 'colour', 'minimum', 'onHand', 'onOrder', 'reserved', 'position', 'short', 'unit'].map((column) => w(`wd.low.csv.${column}`))
       const csvRows = picked.map((row) => [row.site.code, row.item.code, row.item.name, row.colour?.code ?? '', row.minimum, row.onHand, row.onOrder, row.reserved, row.position, row.short, s(`uom.${row.item.baseUom}`)])
-      downloadText(`below-minimum-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, csvRows))
+      downloadText(`below-minimum-${pageDayOf(new Date())}.csv`, csvOf(header, csvRows))
     },
     [s, w],
   )

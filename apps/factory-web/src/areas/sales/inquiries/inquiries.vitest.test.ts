@@ -223,6 +223,9 @@ describe('the lines asked', () => {
   it('sizes typed as 50:5 52:10 (or =, x, commas); anything else does not read', () => {
     expect(parseSizes('50:5 52:10, 54=5')).toEqual({ '50': 5, '52': 10, '54': 5 })
     expect(parseSizes('50:5 XL')).toBeNull()
+    // Copied from a file: the long dash is the same size.
+    expect(parseSizes('6–8:5')).toEqual(parseSizes('6-8:5'))
+    expect(parseSizes('6–8:5')).not.toBeNull()
     expect(parseSizes('S:10 M:20 S:5')).toEqual({ S: 15, M: 20 })
     // What the page writes itself reads back, with a blank in the size too.
     const written: Record<string, number>[] = [{ W32_L34: 5, W34_L34: 2 }, { '6_8Y': 5 }, { US_8: 5 }, { '55_56CM': 5, '57_58CM': 1 }, { '39_42': 5 }, { '52': 1, '54': 2 }]

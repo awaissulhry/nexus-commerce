@@ -233,6 +233,7 @@
     "until": "{name} può entrare fino al {date}.",
     "noEnd": "{name} può entrare, senza fine.",
     "changed": "{name}: ora {role}.",
+    "nothingChanged": "Non hai cambiato nulla: {name} resta come prima.",
     "asBefore": "Annullato: {name} come prima.",
     "takenAway": "{name} non ha più un accesso. Puoi invitare di nuovo questa persona.",
     "opened": "{brand} può entrare di nuovo.",

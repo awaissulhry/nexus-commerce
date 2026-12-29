@@ -83,6 +83,14 @@ function draftOf(thing: NewThing, companyId: string | null, turn: number) {
   }
 }
 
+/** What was answered of a leather's facts, as a change; null: nothing yet, or a thickness that is none. */
+export function leatherPatch({ animal, tannage, grade, min, max }: LeatherAnswers): Record<string, string> | null {
+  const [from, to] = [plain(min), plain(max)]
+  if (from !== '' || to !== '') if (!(Number(from) > 0) || !(Number(to) >= Number(from))) return null
+  const patch = { ...(animal.trim() ? { animalSpecies: animal.trim() } : {}), ...(tannage ? { tannage } : {}), ...(grade.trim() ? { grade: grade.trim() } : {}), ...(from ? { thicknessMinMm: from, thicknessMaxMm: to } : {}) }
+  return Object.keys(patch).length > 0 ? patch : null
+}
+
 /** Why "Make it" waits (a key), or null. */
 export function thingHeld(thing: NewThing, busy: boolean): string | null {
   if (thing.name.trim() === '') return 'bom.new.held.name'

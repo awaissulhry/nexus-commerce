@@ -17,6 +17,7 @@ import './counts.css'
 import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-6a: the record band's chips (owr-b-16)
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
+import { KeyText } from '../../../lib/keys/keys'
 
 /**
  * View parts Warehouse › Counts (SCR-132) shares between the list, the count record and the dialogs: the catalogue
@@ -140,7 +141,7 @@ export function KeysModal({ own, withSelection = true, onClose }: { own: readonl
       <ul className="fw-cn-list">
         {listKeys(own, withSelection).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

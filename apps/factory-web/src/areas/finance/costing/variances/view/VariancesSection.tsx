@@ -18,6 +18,7 @@ import { CLOSE_NS } from '../../../../production/work-orders/close/model'
 import type { VarianceRow } from '../api'
 import { COSTING_NAMESPACE, decimalText, labourHref, quantityText, signedMoney, unitCostText } from '../../model'
 import { amountTone, totalsOf, varianceUnit, type VariancesCsvWords, type VariancesSectionActions, type VariancesSectionModel } from '../model'
+import { KeyText } from '../../../../../lib/keys/keys'
 
 /**
  * SCR-462-variances — Finance › Costing › Variances by work order (design finance.costing: the bridge's "biggest reason"
@@ -181,7 +182,7 @@ function VariancesList({ model, prefix, actions, oneSite }: { model: VariancesSe
           <ul className="fw-fco-notes">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

@@ -16,10 +16,11 @@ const LEATHER = line('leather', { name: 'Black leather', tracking: 'HIDE', uom: 
 const page: DeliveryPage = { order: { id: 'po', number: 'PO-DEMO-7', version: 3, supplier: 'Demo Leather', due: '2026-12-22' }, closed: false, lines: [ZIPS, LEATHER] }
 const start = asOrdered(page)
 const nothing = () => undefined
-const text = (extra: Partial<DeliveryViewModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => {
+const markup = (extra: Partial<DeliveryViewModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => {
   const model: DeliveryViewModel = { frame: phoneFrame({ locale }), state: 'ready', page, came: start, online: true, busy: null, problem: null, done: null, undoOpen: false, told: null, photos: 0, photosLeft: 0, pad: null, bad: null, ...extra }
-  return renderToStaticMarkup(createElement(I18nProvider, { locale: locale === 'it' ? 'it' : 'en', messages: messagesFor(locale, [...FLOOR_NAMESPACES]) } as never, createElement(FloorWordsProvider, { locale } as never, createElement(DeliveryView, { model, onAction: nothing })))).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+  return renderToStaticMarkup(createElement(I18nProvider, { locale: locale === 'it' ? 'it' : 'en', messages: messagesFor(locale, [...FLOOR_NAMESPACES]) } as never, createElement(FloorWordsProvider, { locale } as never, createElement(DeliveryView, { model, onAction: nothing }))))
 }
+const text = (...of: Parameters<typeof markup>) => markup(...of).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
 describe('a delivery: the numbers of the order stand there', () => {
   it('nothing touched: one press, with what is open of the order', () => {
@@ -93,6 +94,11 @@ describe('the page says only what is true', () => {
     expect(none).not.toContain('All is here')
     expect(none).not.toContain('Take a photo')
     expect(text({ page: { ...own, forOffice: ['Demo sheep leather'] }, told: 'told' })).toContain('The office has it')
+  })
+
+  it('from the press on, not only once nobody answered: no number changes and no photo is taken of what is on its way already', () => {
+    const held = (html: string) => html.split(' inert').length - 1
+    expect([held(markup()), held(markup({ busy: 'take' })), held(markup({ waits: true })), held(markup({ busy: 'undo' }))]).toEqual([0, 2, 2, 0])
   })
 
   it('no network: it waits, and what was typed stays', () => {

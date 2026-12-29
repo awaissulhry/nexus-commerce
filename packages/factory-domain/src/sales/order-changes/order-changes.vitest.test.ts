@@ -27,6 +27,10 @@ describe('what freezes at each stage (SAL-218)', () => {
       { field: 'DELIVERY_DATE' as const, lineId: null, seq: null, size: null, verdict: freezeVerdict(rules, 'DELIVERY_DATE', 'CUT') },
     ]
     expect(frozenProblems(changes, false).map((issue) => issue.path)).toEqual(['body/lines/10/SIZE_QUANTITY'])
+    // Words for a person, in both languages: where it is changed, never an address of the server.
+    expect(frozenProblems(changes, false)[0]!.words!.en).toMatch(/: change it on the order, in Lines\.$/)
+    expect(frozenProblems(changes, false)[0]!.words!.it).toMatch(/^Riga 10, taglia 52: .*nell’ordine, in Righe\.$/)
+    expect(JSON.stringify(frozenProblems(changes, false))).not.toMatch(/POST|amendment/)
     expect(frozenProblems(changes, true)).toEqual([])
     const blocked = [{ ...changes[0]!, verdict: freezeVerdict(rules, 'SIZE_QUANTITY', 'FINISHED') }]
     expect(frozenProblems(blocked, true)[0]!.message).toMatch(/^Line 10, size 52: Pieces finished — size frozen: it cannot change any more\.$/)

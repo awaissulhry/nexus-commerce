@@ -341,6 +341,7 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
         vatNature: line.vatNature,
         vatAmount: asMoney('price', line.vatAmount),
         unitCost: asMoney('cost', decimal(line.unitCost)),
+        baseSize: line.kind === 'MADE_TO_MEASURE' ? line.baseSize : null,
         costAmount: asMoney('cost', line.costAmount),
         costComplete: line.costAmount !== null,
         // B-W2b-330: a fee has no cost sheet, so nothing is missing.

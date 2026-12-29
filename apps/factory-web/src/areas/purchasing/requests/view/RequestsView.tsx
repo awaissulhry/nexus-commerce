@@ -45,6 +45,7 @@ import { RequestDetailView } from './RequestDetail'
 import { DraftPosDialog, RejectDialog } from './RequestDialogs'
 import { ActLine } from '../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../lib/undo/stays'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../../../_shared/buying/buying.css'
 import '../requests.css'
 
@@ -435,7 +436,7 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
           <ul className="fw-by-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
             <li>

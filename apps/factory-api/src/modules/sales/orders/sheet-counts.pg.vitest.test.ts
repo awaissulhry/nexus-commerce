@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { officeWorld, type Json, type OfficeWorld } from './testing/office-world'
+import { readableText } from '../../../testing/readable'
 
 /**
  * Next round 2026-12-18 (B2, PR-2's leftover "I paid"): a count on a list or a card is a count of the SAME rows the order page's "Things that
@@ -117,7 +118,7 @@ describe('saysPaid — the board counts the order page\'s PAYMENT_NOTICE rows, m
     for (const order of [w.ids.so1, w.ids.so2, w.ids.so3]) rows += (await pageWaits('priced', order)).filter((row) => row.kind === 'PAYMENT_NOTICE').length
     expect(await board('priced')).toBe(rows)
     const answer = await w.get('priced', `/sales/orders/board?partyId=${w.ids.p1}`)
-    expect(answer.body).not.toContain('12300')
+    expect(readableText(answer.body)).not.toContain('12300')
   })
 
   it('WALL: a role limited to another customer counts none of P1\'s notices', async () => {

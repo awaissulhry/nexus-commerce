@@ -34,6 +34,7 @@ import { lockRepair, moveStageInCommand } from '../repairs/stages'
 import { peopleOf, readRepair, type RepairRow } from '../repairs/store'
 import { dayOrNull, ESTIMATE_COLUMNS, estimatesOf, isoOrNull, itemsOf, LINE_COLUMNS, linesOf, officeLines, sumsOf, type EstimateRow, type LineRow, type Reader } from './store'
 import { companyDay } from '../../../core/zones'
+import { repairRefOf } from './their-number'
 
 /**
  * A repair quote from parts and labour (B-W2b-342; SAL-387; design sales.returns rec "Repair order" › Estimate: "Parts and
@@ -427,7 +428,9 @@ export interface AnswerInput {
  * a note that names the estimate (never its amount).
  */
 export async function answerInCommand(tools: CommandTools, repair: RepairRow, estimate: EstimateRow, input: AnswerInput): Promise<void> {
-  const held = answerHeld(factsOf(repair, estimate, 1, await companyDay(tools.tx, repair.companyId, tools.now)))
+  const facts = factsOf(repair, estimate, 1, await companyDay(tools.tx, repair.companyId, tools.now))
+  // Whoever answers reads the refusal: a customer by their own number.
+  const held = answerHeld(input.via === 'OFFICE' ? facts : { ...facts, repairNumber: await repairRefOf(tools.tx, repair) })
   if (held) throw new InvalidStateError(held)
   const problems: Issue[] = []
   if (input.at.getTime() > tools.now.getTime() + 5 * 60_000) problems.push({ path: 'body/at', message: 'The answer came now or earlier.' })

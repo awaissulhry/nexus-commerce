@@ -2,9 +2,9 @@ import type { ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { createDraft, discardDraft, fetchPastOrder, reorderInto } from '../../neworder/api'
 
-/** Why a line cannot be copied (a word each in `portal-order-acts` said.cannot). */
+/** Why a line cannot be copied (a word each in `portal-order-acts` said.cannot; `SEVERAL`: not every line for the same reason). STYLE_NOT_SOLD: not in THIS customer's list today. */
 export const WHY_NOT = ['MADE_TO_MEASURE', 'STYLE_NOT_SOLD', 'COLOUR_DISCONTINUED', 'NO_SIZES_LEFT', 'NO_SIZES_RECORDED'] as const
-export type WhyNot = (typeof WHY_NOT)[number]
+export type WhyNot = (typeof WHY_NOT)[number] | 'SEVERAL'
 
 /** Nothing of the order can be made again from here: why. */
 export class CannotOrderAgain extends Error {
@@ -14,11 +14,12 @@ export class CannotOrderAgain extends Error {
   }
 }
 
-/** The first reason why no line of this order can be copied; null: not known. */
+/** Why no line of this order can be copied: the one reason, or that there are several; null: not known. */
 async function whyNot(api: ApiClient, orderId: string): Promise<WhyNot | null> {
   const past = await fetchPastOrder(api, orderId).catch(() => null)
   const codes = (past?.lines ?? []).filter((line) => !line.addable).flatMap((line) => line.notices.map((notice) => notice.code as string))
-  return WHY_NOT.find((code) => codes.includes(code)) ?? null
+  const [first, second] = WHY_NOT.filter((code) => codes.includes(code))
+  return second ? 'SEVERAL' : (first ?? null)
 }
 
 /**

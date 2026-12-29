@@ -99,9 +99,9 @@ export function Reminders({ companyId, currency, prefix, onChanged }: { companyI
       const after = await guard('stepUp.sentence.reminders', () => flip(on, now, switchKey))
       take(after, false)
       onChanged()
-      const waiting = on ? await getReminderCounts(api, companyId).then((counts) => counts.toApprove).catch(() => 0) : 0
+      const waiting = on ? await getReminderCounts(api, companyId).then((counts) => counts.toApprove).catch(() => null) : 0
       doneWithUndo({
-        message: on ? (waiting > 0 ? t('reminders.done.onWaiting', { count: waiting }) : t('reminders.done.on')) : t('reminders.done.off'),
+        message: on ? (waiting === null ? t('reminders.done.onUncounted') : waiting > 0 ? t('reminders.done.onWaiting', { count: waiting }) : t('reminders.done.on')) : t('reminders.done.off'),
         // Off again needs no code; on again does, and the session has a fresh one from a moment ago or asks.
         undo: async (key) => {
           const latest = await getReminderRules(api, companyId)

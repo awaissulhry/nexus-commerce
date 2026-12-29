@@ -5,6 +5,7 @@ import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testi
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { LOCAL_COOKIE_SECRET } from '../env'
+import { readableText } from '../testing/readable'
 import { buildApp } from './app'
 import { command, idempotencyKeyFrom } from './command'
 import { testAuthenticator, type SessionContext } from './context'
@@ -131,7 +132,7 @@ describe('TH-0A Open 3: a rule of the database answers 409 in words for every au
     // No record id, no area prefix, no SQL or Prisma words reach the caller (the request id is the only id in the answer).
     expect(JSON.stringify(body.error.issues)).not.toMatch(UUID)
     expect(body.error.message).not.toMatch(UUID)
-    for (const word of ['threads:', 'check_violation', '23514', 'P2039', 'Database error', 'prisma']) expect(answer.body).not.toContain(word)
+    for (const word of ['threads:', 'check_violation', '23514', 'P2039', 'Database error', 'prisma']) expect(readableText(answer.body)).not.toContain(word)
     const rows = await db.admin.query('SELECT count(*)::int AS n FROM "Message" WHERE "threadId" = $1', [thread])
     expect(rows.rows[0].n).toBe(0)
   })

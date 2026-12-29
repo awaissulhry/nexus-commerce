@@ -20,6 +20,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { nameInstead } from '../../brand-privacy/facts'
 import { typedIn } from '../../brand-privacy/mask'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
+import { reasonsOfMoneyChanges } from '../../../platform/audit/money-changes'
 import { hearsWaitsOf, readsPriceWords } from './money-waits'
 import { DESIGN_KINDS, wordsOfDesign } from '../../../platform/approvals-out/office'
 import { passedChanges } from '../../../platform/threads/designer/passes'
@@ -299,8 +300,10 @@ export async function officeRows(db: Reader, actor: Actor, read: readonly Pick<A
  * A row as this person reads it; the row itself stays. What was typed about a price, a payment or the credit is for who reads prices or has the order
  * in hand; why an order aims at another margin only for who reads margins (platform/audit/money-words asks the same for the log of everything).
  */
-export function forReader<T extends LogAuditRow>(actor: Actor, place: LogPlace, row: T): T {
+export function forReader<T extends LogAuditRow>(actor: Actor, place: LogPlace, row: T, /** Why an order was changed, by row, where the change is about money (platform/audit/money-changes). */ changes: ReadonlyMap<string, string | null>): T {
   if (row.reason === null) return row
+  const kept = changes.get(row.id)
+  if (kept !== undefined && !readsPriceWords(actor, place)) return { ...row, reason: kept }
   const reads = row.action === MARGIN_TARGET_ACTION ? can(actor, grainPermission('margin'), place) : !reasonOfMoney(row) || readsPriceWords(actor, place)
   return reads ? row : { ...row, reason: null }
 }
@@ -309,10 +312,11 @@ export function forReader<T extends LogAuditRow>(actor: Actor, place: LogPlace, 
 async function officeAnswer(db: Reader, actor: Actor, place: LogPlace, records: LogRecords, query: { readonly cursor?: string | undefined; readonly limit: number }, filter: LogPageFilter = {}): Promise<OrderLogAnswerView> {
   const page = await readLogPage(db, records, query, { ...filter, noPayments: !hearsWaitsOf(actor, place) })
   const readsPrices = readsPriceWords(actor, place)
+  const changes = readsPrices ? new Map<string, string | null>() : await reasonsOfMoneyChanges(db, page.rows)
   const questionOf = (row: AuditRead) => records.questions?.get(questionIdOf(row) ?? '')
   const read = page.rows.map((row) => {
     const question = questionOf(row)
-    return question ? { ...row, reason: questionReason(row, question, readsPrices) } : forReader(actor, place, row)
+    return question ? { ...row, reason: questionReason(row, question, readsPrices) } : forReader(actor, place, row, changes)
   })
   const people = await peopleOf(db, page.rows, 'office')
   const rowNames = new Map(page.rows.flatMap((row) => { const name = signedBy(row); return name ? [[row.id, name] as const] : [] }))

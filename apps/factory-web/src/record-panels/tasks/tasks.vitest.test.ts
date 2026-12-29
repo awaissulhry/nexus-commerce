@@ -143,6 +143,7 @@ describe('the calls (one client: company header, CSRF, Idempotency-Key, the vers
     expect(lost.map((error) => taskMakeProblem(error).key)).toEqual(['tasks.problem.notKnown', 'tasks.problem.notKnown', 'tasks.problem.notKnown'])
     // Made at the first press, and written otherwise since: the server refuses the key, and nothing is made twice.
     expect(taskMakeProblem(apiErrorFrom(409, { error: { code: 'conflict', message: 'x' } })).key).toBe('tasks.problem.madeBefore')
+    expect(taskMakeProblem(apiErrorFrom(409, { error: { code: 'conflict', message: 'x', issues: [{ path: 'refusal/DATABASE_RULE' }] } })).key).toBe('tasks.problem.failed')
     expect(taskMakeProblem(apiErrorFrom(400, { error: { code: 'invalid', message: 'x' } })).key).toBe('tasks.problem.invalid')
   })
 })

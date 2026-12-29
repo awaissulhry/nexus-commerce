@@ -1,3 +1,4 @@
+import { pointWords } from '@nexus/factory-domain/compliance/cert-gate/points'
 import { BODY_MEASURE_UNITS, MAX_MEASURE_POINTS, MAX_SCALE_SIZES, MEASURE_POINT, SCALE_CODE, SIZE_CODE } from '@nexus/factory-domain/product/sizes/rules'
 import { usualMeasuresOf } from '@nexus/factory-domain/product/sizes/usual'
 import { csvOf, type LibraryCan } from '../library/model'
@@ -99,6 +100,12 @@ export function pointsOf(scale: Pick<ScaleView, 'sizes' | 'measureUnits'>): stri
   for (const size of [...scale.sizes].sort((a, b) => a.seq - b.seq)) for (const point of Object.keys(size.bodyMeasures ?? {})) if (!points.includes(point)) points.push(point)
   for (const point of Object.keys(scale.measureUnits)) if (!points.includes(point)) points.push(point)
   return points
+}
+
+/** A place on the body as people say it ("Petto", "Chest"); one that nobody knows is said by its code ("Back length"). */
+export function pointName(point: string, locale: 'it' | 'en'): string {
+  const words = pointWords(point)[locale]
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 const num = (value: string, locale: 'it' | 'en') => new Intl.NumberFormat(locale === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 2 }).format(Number(value))
