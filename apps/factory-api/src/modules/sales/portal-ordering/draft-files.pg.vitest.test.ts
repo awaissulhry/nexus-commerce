@@ -21,6 +21,7 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Answer, type Browser, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { ScannerUnavailableError } from '../../../platform/files/scan/port'
 import { useScanner } from '../../../platform/files/scan/service'
 import { PARTNER_RULES } from '../../../platform/portal/notifications/rules'
 import { partyReaders } from '../../../platform/portal/tasks/people'
@@ -349,6 +350,31 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
     const sheet = await call('aBuyer', 'PATCH', `${base}/${G.sheet.id}`, { version: back.request.version, part: 'LOGO' })
     expect(sheet.status).toBe(409)
     expect(issuesOf(sheet)).toEqual([{ path: 'refusal/SHEET_STAYS', message: DRAFT_FILE_WORDS.SHEET_STAYS.en }])
+  })
+
+  it('its confirm says what became of a file: here; the virus check still looks at it (`held`); or it did not arrive whole, and waits for nothing', async () => {
+    const draft = await draftWithLine()
+    const base = `/portal/order-requests/${draft.id}/files`
+    const send = async (name: string, whole = true): Promise<Json> => {
+      const announced = await ok('aBuyer', 'POST', base, meta('REFERENCE', name, 'image/png', png(name)), 201)
+      await h.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: png(name) })
+      // What lies in the store is not what was announced.
+      if (!whole) await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET "sizeBytes" = "sizeBytes" + 7 WHERE id = '${announced.file.id}'; COMMIT;`)
+      return (await call('aBuyer', 'POST', `${base}/${announced.file.id}/complete`)).body.file
+    }
+    expect(await send('made-up-good.png')).toMatchObject({ status: 'AVAILABLE', held: false })
+    expect(await send('made-up-half.png', false)).toMatchObject({ status: 'QUARANTINED', held: false })
+    // The scanner does not answer now: the file waits for it. It answers "not safe": nothing will show later.
+    useScanner({ kind: 'clamav', scan: () => Promise.reject(new ScannerUnavailableError('made-up: busy')) })
+    try {
+      expect(await send('made-up-looked-at.png')).toMatchObject({ status: 'QUARANTINED', held: true })
+      useScanner({ kind: 'clamav', scan: async () => ({ verdict: 'INFECTED', engine: 'made-up', finding: 'made-up' }) })
+      expect(await send('made-up-not-safe.png')).toMatchObject({ status: 'QUARANTINED', held: false })
+    } finally {
+      useScanner(undefined)
+    }
+    // Only its confirm says it: a list of files does not.
+    expect(JSON.stringify((await ok('aBuyer', 'GET', `/portal/order-requests/${draft.id}`)).request.files)).not.toContain('"held"')
   })
 
   it('refused in words: no upload capability (and the read says so), a sent request; closed on staging without the scanner (the e-mail way)', async () => {

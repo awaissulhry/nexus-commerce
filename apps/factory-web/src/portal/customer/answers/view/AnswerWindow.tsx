@@ -104,7 +104,7 @@ function Grid({ asks, drafts, files, busy, onBig, onTick, onWrite, onWords }: An
               <span className="fw-pans-name">{words.cardOf(ask)}</span>
               <span className="fw-pans-about">{words.aboutOf(ask)}</span>
               {ask.question.trim() ? <span className="fw-pans-asks">{ask.question}</span> : null}
-              {ask.moreFiles ? <span className="fw-pans-asks">{t('window.priced', { count: ask.moreFiles })}</span> : null}
+              {ask.moreFiles ? <span className="fw-pans-asks">{t(ask.moreFilesUnseen ? 'window.pricedOnly' : 'window.priced', { count: ask.moreFiles })}</span> : null}
             </SelectableCard>
             {face && files.of(face)?.state === 'error' ? (
               <Button size="sm" onClick={() => files.want(face, true)}>
@@ -172,7 +172,7 @@ function Big({ ask, alone, drafts, files, busy, facts, onBig, onTick, onWrite, o
         </ul>
       ) : null}
       {/* Nothing says "this is all of it" when it is not. */}
-      {ask.moreFiles ? <p className="fw-pans-about">{t('window.priced', { count: ask.moreFiles })}</p> : null}
+      {ask.moreFiles ? <p className="fw-pans-about">{t(ask.moreFilesUnseen ? 'window.pricedOnly' : 'window.priced', { count: ask.moreFiles })}</p> : null}
       {draft.writing ? <Words ask={ask} words={draft.words} busy={busy} onWords={onWords} /> : null}
       <div className="fw-pans-acts">
         {draft.yes ? (

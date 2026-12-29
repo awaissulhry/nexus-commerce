@@ -17,6 +17,8 @@ import { honourPeriodLocks } from '../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import { markDepositPaid } from '../sales/deposits/deposits'
+import { askPaidAheadInCommand } from '../sales/orders/paid-ahead'
+import { followDepositInCommand } from '../sales/orders/schedule'
 import { lockAll, lockMoney, tenantOf } from './locks'
 import { answerNoticeWith } from './notices'
 import { refundedOf } from './refunds'
@@ -183,6 +185,8 @@ export interface RecordPaymentInput {
   readonly noticeId?: string | undefined
   /** The bank kept the little that is missing: the invoices this money goes on are closed with it, within the company's limit. */
   readonly closeShort?: boolean | undefined
+  /** Paid ahead for an order that asked for no deposit. */
+  readonly forOrder?: { readonly orderId: string; readonly amount?: number | undefined } | undefined
   /** B-W2a-F8: the reason a payment dated inside a SOFT-locked month goes in anyway. */
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
@@ -296,7 +300,17 @@ export async function recordPayment(caller: CommandCaller, body: RecordPaymentIn
   return recordingCommand(async () => {
     const { result } = await command(caller, { name: 'payments.record', idempotencyKey, input: body }, async (tools) => {
       const payment = await insertPayment(tools, checked, body.periodLockOverride)
-      const placed = await allocateInCommand(tools, payment, body.allocations ?? [], 'body/allocations', { settle: false })
+      const asks = [...(body.allocations ?? [])]
+      let ahead: string | null = null
+      if (body.forOrder) {
+        const alsoOn = { requests: asks.flatMap((ask) => ask.depositRequestId ?? []), invoices: asks.flatMap((ask) => ask.invoiceId ?? []) }
+        const { orderId, amount } = body.forOrder
+        ahead = await askPaidAheadInCommand(tools, actorOf(context), { orderId, amount: amount!, paymentId: payment.id, companyId: payment.companyId, partyId: payment.partyId, currency: payment.currency, alsoOn })
+        asks.push({ depositRequestId: ahead, amount: amount! })
+      }
+      const placed = await allocateInCommand(tools, payment, asks, 'body/allocations', { settle: false })
+      // Asked and paid in one press: the order says it paid at once.
+      if (ahead) await followDepositInCommand(tools, ahead)
       if (body.closeShort) await closeShortInCommand(tools, payment, placed)
       await settleOrders(tools, [
         ...(await ordersOfInvoices(tools.tx, placed.flatMap((row) => (row.target === 'INVOICE' ? [row.targetId] : [])))),

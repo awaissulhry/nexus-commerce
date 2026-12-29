@@ -21,6 +21,7 @@ import { actionHeld, ageWords, alertSentence, alertsKeys, assigneeWords, barPick
 import { AlertPopup, AlertsDialogs } from './AlertPopup'
 import { RulesSection } from './RulesSection'
 import '../alerts.css'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 export type { AlertsViewModel } from '../model'
 
@@ -188,7 +189,7 @@ function Alerts({ model, actions, ruleRoutes }: { model: AlertsViewModel; action
             { id: 'keys', label: t('band.keys'), onSelect: () => actions?.onDialog?.({ kind: 'help' }) },
           ]}
         />
-        <Button variant="secondary" onClick={() => rulesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+        <Button variant="secondary" onClick={() => rulesRef.current?.scrollIntoView({ behavior: scrollWay(), block: 'start' })}>
           <ListChecks size={14} aria-hidden /> {t('band.rules')}
         </Button>
       </div>

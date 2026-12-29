@@ -219,7 +219,7 @@ a.fw-rr-policy {
   display: grid;
   gap: var(--nds-space-8);
   padding-block-end: var(--nds-space-12);
-  border-block-end: 1px solid var(--nds-border-default);
+  border-block-end: 1px solid var(--nds-border);
 }
 .fw-rr-look:last-child {
   border-block-end: 0;
@@ -269,7 +269,7 @@ a.fw-rr-policy {
   block-size: 72px;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--nds-border-default);
+  border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-sm);
   background: none;
   cursor: pointer;

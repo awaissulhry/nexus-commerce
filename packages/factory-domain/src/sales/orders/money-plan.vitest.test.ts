@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { depositInvoiceHolds, coverageOf, overdueOf, planByHandMarkOf, settledByOf, UNDO_HELD, UNDO_HELD_WORDS, undoVerdictOf, type PlanStep, type UndoFacts } from './money-plan'
+import { aheadOf, depositInvoiceHolds, coverageOf, overdueOf, planAheadTakenBack, planByHandMarkOf, planPaidAhead, settledByOf, UNDO_HELD, UNDO_HELD_WORDS, undoVerdictOf, type PlanStep, type UndoFacts } from './money-plan'
 // B-OM-011 … 016: the hand planner.
 import { amountOfPct, BY_HAND_NOTES, MONEY_PLAN_REFUSALS, MONEY_PLAN_REFUSAL_WORDS, planByHand, sharePctOf, type MoneyPlanAction, type MoneyPlanOutcome, type PlannerFacts, type PlannerRequest, type PlannerStep } from './money-plan'
 // B-OM-024: a request short, within the tolerance — one rule for the plan read and ACCEPT_SHORT.
@@ -229,6 +229,43 @@ describe('the hand planner: what each act writes, or why not in words', () => {
     const noDeposit = facts({ steps: [step({ id: 'inv', seq: 10, kind: 'ON_INVOICE', amount: 100_000 })], requests: [] })
     expect(plan(act({ act: 'ADD_STEP', kind: 'DEPOSIT', amount: 30_000, dueDate: '2026-12-01', label: null, from: 'inv' }, noDeposit)).depositRequired).toBe(true)
     expect(refusal(act({ act: 'ADD_STEP', kind: 'DEPOSIT', amount: 30_000, dueDate: null, label: null, from: 'inv' }, noDeposit))).toBe('NO_DAY')
+  })
+
+  it('money paid ahead that nobody asked for becomes the deposit: the plan keeps its total, also when it is all the order asks; taken back, all stands as before', () => {
+    const steps = [step({ id: 'inv', seq: 10, kind: 'ON_INVOICE', amount: 60_000 }), step({ id: 'del', seq: 20, kind: 'ON_DELIVERY', amount: 40_000 })]
+    const none = facts({ steps, requests: [] })
+    expect(aheadOf(none)).toMatchObject({ from: { id: 'inv' }, upTo: 60_000 })
+    // One that asks for a deposit already, one whose goods left and one that is over take none: there the money has its paper, or its invoice.
+    expect([aheadOf(facts()), aheadOf({ ...none, order: { ...none.order, goodsLeft: true } }), aheadOf({ ...none, order: { ...none.order, status: 'CLOSED' } })]).toEqual([null, null, null])
+    const part = plan(planPaidAhead(none, 25_000))
+    expect(part.steps.map((entry) => [entry.id, entry.seq, entry.kind, entry.status, entry.amount, entry.request])).toEqual([[null, 9, 'DEPOSIT', 'OPEN', 25_000, 'new:1'], ['inv', 10, 'ON_INVOICE', 'OPEN', 35_000, null]])
+    expect(plan(planPaidAhead({ ...none, steps: [...steps, step({ id: 'old', seq: 9, kind: 'DEPOSIT', amount: 1_000, status: 'CANCELLED' })] }, 25_000)).steps[0]!.seq).toBe(8)
+    expect([part.newRequests, part.depositRequired]).toEqual([[{ ref: 'new:1', kind: 'ACCONTO', amount: 25_000, dueDate: none.today, sharePct: '25.0000', stepKind: 'DEPOSIT' }], true])
+    const all = plan(planPaidAhead(none, 60_000))
+    expect(all.steps.map((entry) => [entry.kind, entry.status, entry.amount])).toEqual([['DEPOSIT', 'OPEN', 60_000], ['ON_INVOICE', 'CANCELLED', 60_000]])
+    expect([refusal(planPaidAhead(none, 60_001)), refusal(planPaidAhead(none, 0)), refusal(planPaidAhead(facts(), 1_000))]).toEqual(['BELOW_ZERO', 'BELOW_ZERO', 'SECOND_DEPOSIT'])
+
+    const made = { depositId: 'dep', requestId: 'r-dep', otherId: 'inv' }
+    const after = (amount: number, inv: Partial<PlannerStep>, paid = 0) =>
+      facts({ steps: [step({ id: 'inv', seq: 10, kind: 'ON_INVOICE', amount: 60_000 - amount, ...inv }), steps[1]!, step({ id: 'dep', seq: 30, kind: 'DEPOSIT', amount, depositRequestId: 'r-dep' })], requests: [request({ id: 'r-dep', amount, paid })] })
+    const back = (given: PlannerFacts) => {
+      const outcome = planAheadTakenBack(given, made)
+      return outcome && plan(outcome).steps.map((entry) => [entry.id, entry.status, entry.amount])
+    }
+    expect(back(after(25_000, {}))).toEqual([['dep', 'CANCELLED', 25_000], ['inv', 'OPEN', 60_000]])
+    // The step it had taken whole is over for ever: a new one like it asks again.
+    expect(back(after(60_000, { amount: 60_000, status: 'CANCELLED' }))).toEqual([['dep', 'CANCELLED', 60_000], [null, 'OPEN', 60_000]])
+    // Other money lies on it, or somebody changed the plan since: it stays as they left it.
+    expect([back(after(25_000, {}, 1_000)), back(after(25_000, { status: 'CANCELLED' })), back(after(25_000, { depositRequestId: 'r-x' }))]).toEqual([null, null, null])
+  })
+
+  it('an order with no steps at all asks for everything with its invoice: the deposit comes first, the rest stays with the invoice', () => {
+    const none = facts({ steps: [], requests: [] })
+    expect(aheadOf(none)).toEqual({ from: null, upTo: 100_000 })
+    expect(plan(planPaidAhead(none, 30_000)).steps.map((entry) => [entry.seq, entry.kind, entry.amount])).toEqual([[10, 'DEPOSIT', 30_000], [20, 'ON_INVOICE', 70_000]])
+    expect(plan(planPaidAhead(none, 100_000)).steps.map((entry) => entry.kind)).toEqual(['DEPOSIT'])
+    const after = facts({ steps: [step({ id: 'dep', seq: 10, kind: 'DEPOSIT', amount: 100_000, depositRequestId: 'r-dep' })], requests: [request({ id: 'r-dep', amount: 100_000 })] })
+    expect(plan(planAheadTakenBack(after, { depositId: 'dep', requestId: 'r-dep', otherId: null })!).steps.map((entry) => entry.status)).toEqual(['CANCELLED'])
   })
 
   it('B-OM-014 change a step: another open step takes the difference; refused without one, below zero, on money placed', () => {

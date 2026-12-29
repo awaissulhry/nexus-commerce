@@ -19,6 +19,7 @@ import type { InvoiceCounts, InvoiceRow, PickupAnswer, SdiStatus, SupplierOption
 import { daysLate, invoiceHref, MATCH_TONE, PAYABLES_NAMESPACE, rowHeld, STATUS_TONE, tilesOf, withBar, withTile, type ForeignDraft, type PayablesAddress, type PayablesCan, type Phrase } from '../model'
 import { ForeignDialog } from './ForeignDialog'
 import '../payables.css'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 export type LiveState = 'connecting' | 'live' | 'offline'
 
@@ -287,7 +288,7 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
             triggerProps={{ 'aria-label': t('band.more') }}
             items={[
               // B-W2b-417: Self-invoices TD17/18/19 (design page.h ⋯) — the section below.
-              { id: 'self', label: t('band.selfInvoices'), onSelect: () => document.getElementById('fw-selfinv')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
+              { id: 'self', label: t('band.selfInvoices'), onSelect: () => document.getElementById('fw-selfinv')?.scrollIntoView({ block: 'start', behavior: scrollWay() }) },
             ]}
           />
         </span>

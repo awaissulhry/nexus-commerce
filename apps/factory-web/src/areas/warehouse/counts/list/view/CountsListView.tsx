@@ -23,6 +23,7 @@ import { CalendarClock } from 'lucide-react'
 import { DUE_SECTION_ID, DueCounts, useCountsDepthWords } from '../../depth/view/DueCounts'
 import { ScheduleDialog } from '../../depth/view/ScheduleDialog'
 import { ActLine } from '../../../../../lib/undo/ActLine'
+import { scrollWay } from '../../../../../lib/less-motion/scroll-way'
 
 export type { CountsListActions, CountsListModel } from '../../view-model'
 
@@ -298,7 +299,7 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
                   hint: model.schedules.due.value ? td('cd.due.tileHint', { overdue: model.schedules.due.value.tiles.overdue, today: model.schedules.due.value.tiles.dueToday }) : td('cd.due.tileHintNone'),
                   onClick: () => {
                     const heading = document.getElementById(DUE_SECTION_ID)
-                    heading?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+                    heading?.scrollIntoView({ block: 'start', behavior: scrollWay() })
                     heading?.focus({ preventScroll: true })
                   },
                   active: false,

@@ -46,6 +46,7 @@ import { rightRef } from '../../../../lib/i18n/rights'
 // N33: the filter bars.
 import { RECEIVABLES_FILTERS, REMINDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { listFilter, withoutField } from '../../../../list-frame/filters/model'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 export interface Notice {
   readonly tone: 'danger' | 'info' | 'success' | 'warning'
@@ -476,7 +477,7 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
   const focusReminders = () => {
     actions?.onAddress?.({ reminders: 'toApprove' })
     const section = document.getElementById('reminders')
-    section?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    section?.scrollIntoView({ behavior: scrollWay(), block: 'start' })
     section?.focus({ preventScroll: true })
   }
 

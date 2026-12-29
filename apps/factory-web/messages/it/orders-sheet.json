@@ -717,7 +717,7 @@
     "keys": {
       "arrows": "Spostati da una cella all’altra",
       "enter": "Scrivi nella cella, o apri ciò che nomina",
-      "tab": "Salva e vai alla cella dopo",
+      "tab": "Mentre scrivi: salva, cella dopo. Altrimenti: esci dal foglio",
       "esc": "Esci dalla cella senza salvare",
       "select": "Seleziona l’ordine della riga",
       "range": "Seleziona tutti gli ordini tra due caselle"

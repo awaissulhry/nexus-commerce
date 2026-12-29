@@ -1,7 +1,8 @@
 'use client'
 
 import { PackagePlus, X } from 'lucide-react'
-import { Banner, Field, SuggestField } from '@nexus/ui/components'
+import { Banner, Field } from '@nexus/ui/components'
+import { SuggestField } from '../../../../../lib/suggest-field/SuggestField'
 import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { LooseChoices, LooseItem, Uom } from '../api'

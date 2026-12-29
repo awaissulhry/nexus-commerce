@@ -101,7 +101,7 @@
   margin: 0;
 }
 .fw-call-unsent-goes {
-  font-weight: var(--nds-font-weight-regular);
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-call-state {
   font-weight: var(--nds-font-weight-bold);

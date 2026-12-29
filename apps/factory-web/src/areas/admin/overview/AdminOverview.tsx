@@ -40,6 +40,7 @@ import { AdminOverviewView } from './view/AdminOverviewView'
 import { DepartmentWindow, type DepartmentDialog, type DepartmentWindowProps } from './view/DepartmentWindow'
 import { FillWindow } from './view/FillWindow'
 import { readsLists } from '../../../lib/i18n/program-lists'
+import { scrollWay } from '../../../lib/less-motion/scroll-way'
 
 readsLists('admin-security')
 
@@ -176,7 +177,7 @@ export function AdminOverview() {
     else if (press.kind === 'bank') setBank({ id: press.companyId, name: press.name })
     else {
       setPoints(true)
-      requestAnimationFrame(() => document.getElementById('departments')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+      requestAnimationFrame(() => document.getElementById('departments')?.scrollIntoView({ behavior: scrollWay(), block: 'center' }))
     }
   }
 

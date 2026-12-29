@@ -27,7 +27,7 @@ import { commandOn } from '../portal/tasks/clock'
 import { closeTasksInCommand } from '../portal/tasks/store'
 // B-PR-29: the customer's named approver answers its production approvals.
 import { approverVerdict } from './approver'
-import { colleaguesWhoMay } from './ask-colleague'
+import { colleaguesWhoMay, somebodySeesPrices } from './ask-colleague'
 import { HOLD_REFUSALS } from '@nexus/factory-domain/approvals-out/hold'
 import { refuseWhileHeld, waitingHoldOf } from './hold'
 import { partnerPage, recordHeldOf } from './page'
@@ -117,7 +117,8 @@ const sameFiles = (seen: readonly string[], now: readonly string[]): boolean => 
 
 /**
  * The files of a question that may not reach this reader: one whose content is another customer's (files/content-wall: nothing says that it is there),
- * and a priced one without the price right (`priced`: the reader learns that there is one, and who sees it).
+ * and a priced one without the price right (`priced`: the reader learns that there is one, and who sees it). A link holds the price right by its purpose
+ * (links/purposes): the file opens there, so its page names it.
  */
 async function leftOut(caller: CommandCaller, system: CommandCaller, who: Pick<Answerer, 'via'>, seesPrices: boolean, fileIds: readonly string[]): Promise<{ readonly walled: ReadonlySet<string>; readonly priced: ReadonlySet<string> }> {
   const walled = await walledForOutside(caller, fileIds)
@@ -127,19 +128,22 @@ async function leftOut(caller: CommandCaller, system: CommandCaller, who: Pick<A
 }
 
 /** The page of a question as this reader may read it. */
-type ReaderPage = Awaited<ReturnType<typeof partnerPage>> & { readonly moreFiles: number }
+type ReaderPage = Awaited<ReturnType<typeof partnerPage>> & { readonly moreFiles: number; readonly moreFilesSeen: boolean }
 
 /**
  * The pages of these questions for whoever reads them outside the factory: the ONE way to them (the list, the page, the chat's card, a link, the
  * answer to an answer), so that no door can forget a wall.
  */
-async function pagesFor(request: FastifyRequest, system: CommandCaller, who: Pick<Answerer, 'via' | 'locale'>, rows: readonly PartnerRow[], now: Date): Promise<ReaderPage[]> {
+async function pagesFor(request: FastifyRequest, system: CommandCaller, who: Pick<Answerer, 'via' | 'locale' | 'tenantId'>, rows: readonly PartnerRow[], now: Date): Promise<ReaderPage[]> {
   const pages = []
   for (const row of rows) pages.push(await partnerPage(system, row, who.locale, now))
   const { walled, priced } = await leftOut(request, system, who, seesPricesOf(request, who), pages.flatMap((page) => page.files.map((file) => file.id)))
-  return pages.map((page) => ({ ...page, files: page.files.filter((file) => !walled.has(file.id) && !priced.has(file.id)), moreFiles: page.files.filter((file) => priced.has(file.id)).length }))
+  // All of them are the reader's own customer's: who of theirs sees what they do not. Read only when a file is left out.
+  const [first] = rows
+  const moreFilesSeen = priced.size > 0 && first !== undefined && (await system.withClient((client) => somebodySeesPrices(client, who.tenantId, first, now)))
+  return pages.map((page) => ({ ...page, files: page.files.filter((file) => !walled.has(file.id) && !priced.has(file.id)), moreFiles: page.files.filter((file) => priced.has(file.id)).length, moreFilesSeen }))
 }
-const pageFor = async (request: FastifyRequest, system: CommandCaller, who: Pick<Answerer, 'via' | 'locale'>, row: PartnerRow, now: Date): Promise<ReaderPage> => (await pagesFor(request, system, who, [row], now))[0]!
+const pageFor = async (request: FastifyRequest, system: CommandCaller, who: Pick<Answerer, 'via' | 'locale' | 'tenantId'>, row: PartnerRow, now: Date): Promise<ReaderPage> => (await pagesFor(request, system, who, [row], now))[0]!
 
 /** Reads the request as the session sees it, and the record's own hold as the system does. */
 export async function prepare(ground: AnswerGround, who: Answerer, requestId: string, body: AnswerBody) {
@@ -406,7 +410,7 @@ export async function linkApproval(app: FastifyInstance, request: FastifyRequest
   const locale = await linkLocale(request, link.tenantId, row, language)
   const system = systemCallerOf(request)(link.tenantId)
   const now = clockOf(app).now()
-  const page = await pageFor(request, system, { via: 'LINK', locale }, row, now)
+  const page = await pageFor(request, system, { via: 'LINK', locale, tenantId: link.tenantId }, row, now)
   // B-PR-29: a request of the customer's named approver is answered in the portal, by that person.
   const named = await system.withClient((client) => approverVerdict(client, row, { via: 'LINK', userId: null }, locale, now))
   // B-PR-26: a counter-offer is answered in the portal, never by a link.
@@ -551,7 +555,7 @@ export async function portalApprovals(app: FastifyInstance, request: FastifyRequ
     const waitingForBuyer = row.status === 'OPEN' && (named === null || named.may) ? (await answererHeldOf(system, row, who, seesPricesOf(request, who), who.locale)) !== null : false
     // ---- end F-PR-14
     const mine = mayApprove && page.may.answer && (named === null || named.may) && !waitingForBuyer && !holds.has(row.id)
-    items.push({ version: row.version, name: names.get(row.id) ?? null, files: page.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })), moreFiles: page.moreFiles, may: { answer: mine, withChanges: mine && page.may.withChanges }, changed: page.changed, held: holds.get(row.id) ?? null, id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, colleagues: waitingForBuyer ? (colleagues ??= await system.withClient((client) => colleaguesWhoMay(client, who.tenantId, who, who.userId, now))) : [], order: orderOf.get(row.id) ?? null })
+    items.push({ version: row.version, name: names.get(row.id) ?? null, files: page.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })), moreFiles: page.moreFiles, moreFilesSeen: page.moreFilesSeen, may: { answer: mine, withChanges: mine && page.may.withChanges }, changed: page.changed, held: holds.get(row.id) ?? null, id: row.id, kind: page.request.kind, words: page.request.words, question: page.request.question /* gh-s1-walk2-order (E16): the page's own words */, dueAt: page.request.dueAt, status: page.request.status, decided: page.request.decided, waitingFor: named && !named.may ? named.name : null, waitingForBuyer, colleagues: waitingForBuyer ? (colleagues ??= await system.withClient((client) => colleaguesWhoMay(client, who.tenantId, who, who.userId, now))) : [], order: orderOf.get(row.id) ?? null })
   }
   return { state, next, items }
 }

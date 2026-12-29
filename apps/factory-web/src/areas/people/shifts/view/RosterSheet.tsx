@@ -28,6 +28,7 @@ import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
+import { useOneStop } from '../../../../lib/one-stop/one-stop'
 import type { ListKey } from '../../../../list-frame/model'
 import type { RosterCell, RosterDay, ShiftChoice } from '../api'
 import { cellId, cellsOfRange, choiceText, dayShort, OPTION_DEFAULT, OPTION_OFF, optionOf, paperCell, type CellRef, type LineRow, type PersonRow, type SheetRow, type TeamRow } from '../model'
@@ -113,6 +114,8 @@ export function RosterSheet({ model, actions, days, onHelp, onCells }: { model: 
   const locale = useLocale()
   const ds = useDsWords()
   const apiRef = useRef<GridApi<SheetRow> | null>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
+  useOneStop(sheetRef, () => !!apiRef.current && !apiRef.current.isDestroyed() && apiRef.current.getEditingCells().length > 0)
   const compact = model.dates.length > 14
   const editable = model.roster.status === 'ready' && model.roster.value.canEdit !== 'NONE'
 
@@ -374,7 +377,7 @@ export function RosterSheet({ model, actions, days, onHelp, onCells }: { model: 
     )
 
   return (
-    <div className="fw-rs-sheet" role="region" aria-label={t('sheet.label')}>
+    <div ref={sheetRef} className="fw-rs-sheet" role="region" aria-label={t('sheet.label')}>
       <GridSheet
         height={height}
         density="compact"

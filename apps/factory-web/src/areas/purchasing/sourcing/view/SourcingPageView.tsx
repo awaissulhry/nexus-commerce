@@ -15,6 +15,7 @@ import { NewSampleDialog } from './NewSampleDialog'
 import { KeysModal, NoSourcingAccess, SOURCING_NAMESPACES, useWords } from './parts'
 import { SamplesSection } from './SamplesSection'
 import { ActLine } from '../../../../lib/undo/ActLine'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 export type { SourcingPageActions, SourcingPageModel } from '../view-model'
 
@@ -46,7 +47,7 @@ function Page({ model, actions }: { model: SourcingPageModel; actions?: Sourcing
   const goToList = () => {
     const section = listRef.current
     if (!section) return
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    section.scrollIntoView({ behavior: scrollWay(), block: 'start' })
     section.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
   }
 
