@@ -722,10 +722,12 @@
   unicode-bidi: isolate;
 }
 /* Mirror ONLY what points the reading way: chevrons and arrows (never digits, ticks or photos). The design system's own floor parts are
-   frozen (packages/ui): the reason grid's pager chevrons are turned here, from outside. */
+   frozen (packages/ui): the reason grid's pager chevrons are turned here, from outside. Every arrow on a button (Back, Next, Open) turns by
+   itself: whoever draws one gives it no thought. */
 [dir='rtl'] .nds-floor-reasons-pager .lucide-chevron-left,
 [dir='rtl'] .nds-floor-reasons-pager .lucide-chevron-right,
 [dir='rtl'] .fw-floor-home .lucide-arrow-left,
+[dir='rtl'] .nds-floor-btn :is(.lucide-arrow-left, .lucide-arrow-right),
 [dir='rtl'] .fw-mirror {
   transform: scaleX(-1);
 }

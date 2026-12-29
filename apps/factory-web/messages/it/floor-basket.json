@@ -26,7 +26,8 @@
     "openBasket": "Apri il cesto {code}",
     "mine": "Il tuo cesto",
     "goOn": "Continua",
-    "nothingElse": "Nessun altro cesto qui adesso"
+    "nothingElse": "Nessun altro cesto qui adesso",
+    "recordsNothing": "Con questo telefono puoi leggere e chiamare aiuto. Per segnare il lavoro usa il tablet del reparto."
   },
   "item": {
     "CHANGED_DESIGN": "Il disegno è cambiato",
@@ -35,6 +36,10 @@
     "HANDOVER": "Nota di passaggio turno",
     "PROBLEM": "Problema",
     "ASK": "Richiesta"
+  },
+  "itemHere": {
+    "ANSWER": "È arrivata una risposta",
+    "SOLVED": "Un problema qui è risolto"
   },
   "state": {
     "WAITING": "In attesa",
@@ -478,6 +483,7 @@
     "NOT_QUALIFIED": "Non sei ancora abilitato per questa fase. Chiedi al capo squadra.",
     "MACHINE_UNSAFE": "La macchina qui è segnata da non usare. Chiedi al capo squadra.",
     "NO_STATION": "Scegli prima il tuo reparto.",
+    "DEVICE_NO_STATION": "Con questo dispositivo non si può ancora segnare il lavoro. Usa il tablet del reparto, o dillo in ufficio.",
     "ACCESS_ASKED": "Qualcuno del tuo reparto ha già chiesto questo cesto. Il capo squadra risponde prima a quella richiesta.",
     "stay": {
       "NOT_ON_ROUTE": "Questa fase non è nel percorso del cesto.",

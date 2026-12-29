@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, CameraOff } from 'lucide-react'
+import { ArrowRight, CameraOff } from 'lucide-react'
 import { FloorButton, type CameraScanner } from '@nexus/ui/floor'
 import { Input } from '@nexus/ui/primitives'
 import { useT } from '../../../lib/i18n/provider'
@@ -35,7 +35,6 @@ export function BasketScanView({ model, camera, onCode, onFrame }: { readonly mo
   const [typed, setTyped] = useState('')
   const send = useRef(onCode)
   send.current = onCode
-  const rtl = model.frame.locale === 'ur'
 
   useEffect(() => {
     if (!camera || model.held || !video.current) return
@@ -88,7 +87,7 @@ export function BasketScanView({ model, camera, onCode, onFrame }: { readonly mo
           </label>
           <div className="fw-bscan-type">
             <Input id="fw-bscan-no" fieldClassName="fw-bscan-field" placeholder={tb('scanPage.example')} value={typed} autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={Boolean(model.held)} onChange={(event) => setTyped(event.target.value)} />
-            <FloorButton type="submit" size="md" variant="secondary" className="fw-bscan-open" icon={rtl ? <ArrowLeft /> : <ArrowRight />} heldReason={model.held ?? null}>
+            <FloorButton type="submit" size="md" variant="secondary" className="fw-bscan-open" icon={<ArrowRight />} heldReason={model.held ?? null}>
               {tb('scanPage.open')}
             </FloorButton>
           </div>

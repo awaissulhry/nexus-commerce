@@ -2,7 +2,7 @@
 
 import { CheckPinLine } from '../../check/CheckPinLine'
 import { useState, type ReactNode } from 'react'
-import { ArrowRight, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, CloudOff, Hand, Lock, MapPin, Package, Play, Route, RotateCcw, ScanLine } from 'lucide-react'
+import { ArrowRight, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, CloudOff, Hand, Lock, MapPin, Package, Play, Route, RotateCcw, ScanLine, Smartphone } from 'lucide-react'
 import { HelpsTeamLine } from '../../HelpsTeamLine'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
@@ -75,6 +75,10 @@ export interface BasketHomeViewModel {
   readonly chain?: HomeChain | null
   /** A badge scanned here did not open this phone. */
   readonly badgeRefused?: boolean
+  /** Nothing can be recorded on this phone: said first on the page. */
+  readonly recordsNothing?: boolean
+  /** The site writes the station, never a person: news of this place, not "yours". */
+  readonly ofThePlace?: boolean
   /** The worker notice holds the scans: why, in words (the scan field says so, as Home's does); null: nothing holds them. */
   readonly scanHeld?: string | null
   /**
@@ -137,6 +141,14 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
     <FloorFrameView frame={model.frame} onFrame={onFrame} lead={phone ? undefined : <DepartmentButton current={department} onPress={() => onAction({ type: 'pickOpen' })} />}>
       <div className="fw-bk-stack fw-home">
         {model.flash ? <FlashLine flash={model.flash} /> : null}
+        {model.recordsNothing ? (
+          <p className="fw-floor-notice" data-tone="warning">
+            <span className="fw-floor-inline-icon" aria-hidden="true">
+              <Smartphone />
+            </span>
+            {tb('homePage.recordsNothing')}
+          </p>
+        ) : null}
         {model.pickFirst ? (
           <FloorButton size="lg" variant="primary" block icon={<MapPin />} onClick={() => onAction({ type: 'pickOpen' })}>
             {fw('homePage.pickFirst')}
@@ -159,6 +171,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
         {lists ? (
           <ForYouList
             items={lists.forYou}
+            ofThePlace={model.ofThePlace ?? false}
             rtl={rtl}
             locale={model.locale}
             onOpen={(item) => onAction({ type: 'open', code: item.code!, item })}

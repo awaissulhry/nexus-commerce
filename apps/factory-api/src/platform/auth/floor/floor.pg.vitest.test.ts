@@ -751,7 +751,8 @@ describe('revocation ends sessions', () => {
     expect((await signIn(device, ola)).status).toBe(401)
     const temporary = await signIn(device, ola, reset.body.pin)
     expect(temporary.body).toMatchObject({ status: 'signed_in', pinMustChange: true })
-    expect((await me(device)).body).toMatchObject({ pinMustChange: true, permissions: [] })
+    // What a record of work names at this site (the default: the person who is signed in).
+    expect((await me(device)).body).toMatchObject({ pinMustChange: true, permissions: [], workNames: 'WORKER' })
     expect((await device.browser.post('/floor/pin', { currentPin: reset.body.pin, newPin: '123456' })).status).toBe(400)
     // Fix round 21 Dec (FR-5, R3 #13): /floor/me names the worker's own employee number (the new-PIN pad checks it at the first typing);
     // the API still refuses a PIN that is it.

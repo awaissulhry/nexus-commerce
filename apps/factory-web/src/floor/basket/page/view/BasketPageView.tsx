@@ -632,40 +632,46 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
   const here = model.dock.here
   const offRoute = !view.here.onRoute
   const step = bar ? (bar.next ?? bar.now) : null
+  const changed = () => onAction({ type: 'changed' })
   return (
-    <section className="fw-bk-card fw-bk-lock" data-tone="warning" role="status">
-      <Route className="fw-bk-lock-icon" aria-hidden="true" />
-      <p className="fw-bk-lock-id">
-        <bdi>{basketNameOf(view.basket.code)}</bdi>
-      </p>
-      <h2 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h2>
-      {!offRoute && bar?.now ? <StepName dept={bar.now.dept} name={bar.now.name} /> : null}
-      {/* Nobody checked it: it is not taken here, and goes to Quality. */}
-      {model.inspection === 'NOT_CHECKED' ? (
-        <p className="fw-bk-dock-note" data-tone="danger">
-          <strong>{fw('check.notChecked')}</strong>
-          <br />
-          {tb('check.notCheckedLine')}
+    <>
+      {/* A call for this basket goes out from here too: who has it, and who comes, is seen here. */}
+      <ProblemCard read={view} onChanged={changed} />
+      <AskCard read={view} onChanged={changed} />
+      <section className="fw-bk-card fw-bk-lock" data-tone="warning" role="status">
+        <Route className="fw-bk-lock-icon" aria-hidden="true" />
+        <p className="fw-bk-lock-id">
+          <bdi>{basketNameOf(view.basket.code)}</bdi>
         </p>
-      ) : null}
-      {dock.kind === 'takeHere' ? (
-        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-dept-fill ${here ? departmentToneClass(here.tone) : ''}`} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'takeHere' })}>
-          {fw('dock.takeHere')}
-          {here ? <DockChip dept={here} /> : null}
-        </FloorButton>
-      ) : null}
-      {dock.kind === 'offRoute' && model.dock.canAsk ? (
-        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
-          {fw('dock.askLeader')}
-        </FloorButton>
-      ) : null}
-      {model.dock.problem ? (
-        <p role="alert" className="fw-bk-dock-note" data-tone="danger">
-          {model.dock.problem}
-        </p>
-      ) : null}
-      {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={() => onAction({ type: 'changed' })} /> : null}
-    </section>
+        <h2 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h2>
+        {!offRoute && bar?.now ? <StepName dept={bar.now.dept} name={bar.now.name} /> : null}
+        {/* Nobody checked it: it is not taken here, and goes to Quality. */}
+        {model.inspection === 'NOT_CHECKED' ? (
+          <p className="fw-bk-dock-note" data-tone="danger">
+            <strong>{fw('check.notChecked')}</strong>
+            <br />
+            {tb('check.notCheckedLine')}
+          </p>
+        ) : null}
+        {dock.kind === 'takeHere' ? (
+          <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-dept-fill ${here ? departmentToneClass(here.tone) : ''}`} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'takeHere' })}>
+            {fw('dock.takeHere')}
+            {here ? <DockChip dept={here} /> : null}
+          </FloorButton>
+        ) : null}
+        {dock.kind === 'offRoute' && model.dock.canAsk ? (
+          <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
+            {fw('dock.askLeader')}
+          </FloorButton>
+        ) : null}
+        {model.dock.problem ? (
+          <p role="alert" className="fw-bk-dock-note" data-tone="danger">
+            {model.dock.problem}
+          </p>
+        ) : null}
+        {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
+      </section>
+    </>
   )
 }
 

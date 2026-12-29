@@ -90,8 +90,11 @@ export function ForYouList({
   chipsOf,
   onAnswer,
   pending,
+  ofThePlace = false,
 }: {
   readonly items: readonly ForYouItem[]
+  /** The site writes the station, never a person: whoever stands here now may not have called, so nothing is "yours". */
+  readonly ofThePlace?: boolean
   readonly onOpen: (item: ForYouItem) => void
   /** The basket's picture of a line, where the page knows it. */
   readonly pictureOf?: (item: ForYouItem) => ReactNode
@@ -139,7 +142,7 @@ export function ForYouList({
               )}
               <span className="fw-fy-text">
                 <span className="fw-fy-title">
-                  {fw(`item.${item.kind}`)}
+                  {fw(ofThePlace && (item.kind === 'SOLVED' || item.kind === 'ANSWER') ? `itemHere.${item.kind}` : `item.${item.kind}`)}
                   {when ? (
                     <>
                       {' · '}

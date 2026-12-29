@@ -1,0 +1,43 @@
+import { useEffect, useRef } from 'react'
+import type { ApiClient } from '../lib/api/client'
+import { fetchMe, floorMeSchema, type FloorMe } from './api'
+
+/**
+ * The office gives a person their job (or another one) while they stand signed in at the tablet: the screen follows by itself, nobody signs
+ * out and in for it. Two ways it hears of it: whoever has no job yet is asked for every few seconds, everybody else with the asks that keep
+ * the session (session-heartbeat.ts).
+ */
+
+/**
+ * Nobody chose what this person does here: the pages say so, and open by themselves once it is chosen. Not somebody who must choose a new PIN
+ * first: until then the server gives them no right either.
+ */
+export const hasNoJob = (me: Pick<FloorMe, 'permissions' | 'pinMustChange'> | null): boolean => me !== null && me.permissions.length === 0 && !me.pinMustChange
+
+/**
+ * This site writes only the station on a record of work, and the person's own phone has none: nothing can be recorded on it. It says so
+ * before a press, not after it. Reading and calling for help go on.
+ */
+export const recordsNothing = (me: Pick<FloorMe, 'workNames' | 'device'> | null): boolean => me !== null && me.workNames === 'STATION' && me.device.mode === 'PHONE' && me.device.station === null
+
+export const sameRights = (one: readonly string[], other: readonly string[]): boolean => one.length === other.length && one.every((right) => other.includes(right))
+
+export const JOB_ASK_MS = 10_000
+
+export function useRightsNow({ me, api, online, take }: { readonly me: FloorMe | null; readonly api: ApiClient; readonly online: boolean; readonly take: (me: FloorMe) => void }) {
+  const now = useRef({ me, take })
+  now.current = { me, take }
+  /** Takes what the server says of the same person, when their job is another one now. */
+  const heard = useRef((answer: unknown) => {
+    const said = floorMeSchema.safeParse(answer)
+    const { me: here, take: took } = now.current
+    if (said.success && here && said.data.worker.id === here.worker.id && !sameRights(said.data.permissions, here.permissions)) took(said.data)
+  })
+  const waits = hasNoJob(me) ? me!.worker.id : null
+  useEffect(() => {
+    if (waits === null || !online) return
+    const timer = setInterval(() => void fetchMe(api).then((answer) => (answer.ok && answer.value ? heard.current(answer.value) : undefined)), JOB_ASK_MS)
+    return () => clearInterval(timer)
+  }, [api, online, waits])
+  return heard.current
+}

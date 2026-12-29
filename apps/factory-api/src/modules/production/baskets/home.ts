@@ -234,7 +234,8 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const bundleOf = new Map(read.bundles.map((bundle) => [bundle.id, bundle]))
   const codeOf = (bundleId: string) => bundleOf.get(bundleId)?.code ?? null
   const items: Omit<Item, 'picture'>[] = []
-  const mine = (call: (typeof read.siteCalls)[number]) => call.workerId === context.actorId || call.deviceId === context.deviceId
+  // News of a call go to who called; on a tablet that everybody uses the next person reads them only where no call names anybody.
+  const mine = (call: (typeof read.siteCalls)[number]) => (call.workerId !== null ? call.workerId === context.actorId : call.deviceId === context.deviceId)
   for (const call of read.siteCalls) {
     if (!call.bundleId) continue
     const group = floorGroupOf(call.typeCode)
