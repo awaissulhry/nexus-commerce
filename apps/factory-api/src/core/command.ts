@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, FactoryDatabase, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { mergeOverridden, type OverriddenNote } from '@nexus/factory-domain/core/overrides'
 import { isPermission, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -257,8 +257,8 @@ export class StaleVersionError extends ConflictError {
     readonly currentVersion: number,
     readonly sentVersion: number,
   ) {
-    super(`This ${recordType} changed since it was read (version ${sentVersion}); it is now at version ${currentVersion}. Reload it and apply the change again.`)
-    this.issues = [{ path: 'version', message: `The current version is ${currentVersion}.` }]
+    super(said(`This ${recordType} changed since it was read (version ${sentVersion}); it is now at version ${currentVersion}. Reload it and apply the change again.`, `Questi dati sono cambiati dopo che li hai letti (versione ${sentVersion}); ora sono alla versione ${currentVersion}. Ricarica la pagina e rifai la modifica.`))
+    this.issues = [{ path: 'version', ...inWords(`The current version is ${currentVersion}.`, `La versione di adesso è ${currentVersion}.`) }]
   }
 }
 
@@ -266,7 +266,7 @@ export class StaleVersionError extends ConflictError {
 export class IdempotencyKeyReusedError extends ConflictError {
   override name = 'IdempotencyKeyReusedError'
   constructor() {
-    super('This Idempotency-Key was already used for a different request. Send a new key for a new request.')
+    super(said('This Idempotency-Key was already used for a different request. Send a new key for a new request.', 'Il programma ha usato due volte la stessa chiave: ricarica la pagina e riprova.'))
   }
 }
 
@@ -279,7 +279,7 @@ export function idempotencyKeyFrom(request: Pick<FastifyRequest, 'headers'>): st
   const value = request.headers[IDEMPOTENCY_KEY_HEADER]
   if (value === undefined) return undefined
   if (typeof value !== 'string' || !KEY.test(value)) {
-    throw new ValidationError('The Idempotency-Key header is not valid.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, message: `Expected ${KEY_RULE}.` }])
+    throw new ValidationError('The Idempotency-Key header is not valid.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, ...inWords(`Expected ${KEY_RULE}.`, 'La chiave del programma non va bene.') }], 'Il programma ha mandato una chiave non valida: ricarica la pagina e riprova.')
   }
   return value
 }
@@ -322,25 +322,25 @@ function checkSpec(spec: CommandSpec<string, unknown>, context: RequestContext):
   if (!isPermission(spec.name)) throw new ApiError('internal_error', `Command name ${JSON.stringify(spec.name)} is not <module>.<action>.`)
   const key = spec.idempotencyKey ?? null
   if (key !== null && (typeof key !== 'string' || !KEY.test(key))) {
-    throw new ValidationError('The Idempotency-Key is not valid.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, message: `Expected ${KEY_RULE}.` }])
+    throw new ValidationError('The Idempotency-Key is not valid.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, ...inWords(`Expected ${KEY_RULE}.`, 'La chiave del programma non va bene.') }], 'Il programma ha mandato una chiave non valida: ricarica la pagina e riprova.')
   }
   if (key === null && (context.audience === 'floor' || context.audience === 'link')) {
     // A floor device resends its queue and a link may be clicked twice: without a key a resend would write twice.
     throw new ValidationError(`An Idempotency-Key is required for ${context.audience} writes.`, [
       { path: `headers/${IDEMPOTENCY_KEY_HEADER}`, message: 'Required.' },
-    ])
+    ], 'Il programma non ha mandato la sua chiave: ricarica la pagina e riprova.')
   }
   const record = spec.record
   if (record) {
-    if (!isUuid(record.id)) throw new NotFoundError(`${record.type} not found.`)
+    if (!isUuid(record.id)) throw new NotFoundError(`${record.type} not found.`, 'Questa scheda non si trova.')
     if (record.expectedVersion !== undefined && (!Number.isSafeInteger(record.expectedVersion) || record.expectedVersion < 1)) {
-      throw new ValidationError('The version is not valid.', [{ path: 'version', message: 'Expected a whole number from 1.' }])
+      throw new ValidationError('The version is not valid.', [{ path: 'version', ...inWords('Expected a whole number from 1.', 'Qui va un numero intero, da 1 in su.') }], 'La versione non va bene: ricarica la pagina.')
     }
     // A link opens one record; it cannot be used to change another.
     if (context.audience === 'link' && (record.type !== context.record.type || record.id !== context.record.id)) throw new ForbiddenError()
   }
   if (spec.deviceTime !== undefined && !(spec.deviceTime instanceof Date && Number.isFinite(spec.deviceTime.getTime()))) {
-    throw new ValidationError('The device time is not valid.', [{ path: 'deviceTime', message: 'Expected a time.' }])
+    throw new ValidationError('The device time is not valid.', [{ path: 'deviceTime', ...inWords('Expected a time.', 'Qui va un’ora.') }], 'L’ora del dispositivo non va bene: controlla il suo orologio.')
   }
   return key
 }
@@ -416,7 +416,7 @@ async function guardRecord(tx: CommandTx, record: CommandRecord<string, unknown>
   const field = record.transition?.field ?? 'status'
   const select: Record<string, true> = record.transition ? { version: true, [field]: true } : { version: true }
   const row = await delegate.findUnique({ where: { id: record.id }, select })
-  if (!row) throw new NotFoundError(`${record.type} not found.`)
+  if (!row) throw new NotFoundError(`${record.type} not found.`, 'Questa scheda non si trova.')
   const version = row.version as number
   if (record.expectedVersion !== undefined && record.expectedVersion !== version) {
     throw new StaleVersionError(record.type, record.id, version, record.expectedVersion)
@@ -432,7 +432,7 @@ async function guardRecord(tx: CommandTx, record: CommandRecord<string, unknown>
   const { count } = await delegate.updateMany({ where: { id: record.id, version }, data })
   if (count !== 1) {
     const current = await delegate.findUnique({ where: { id: record.id }, select: { version: true } })
-    if (!current) throw new NotFoundError(`${record.type} not found.`)
+    if (!current) throw new NotFoundError(`${record.type} not found.`, 'Questa scheda non si trova.')
     throw new StaleVersionError(record.type, record.id, current.version as number, version)
   }
   return {

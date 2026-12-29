@@ -1,7 +1,7 @@
 import { ACCOUNT_OUT_OF_REACH, isAdminAssignment, isLive, moneyNotHeld, ONLY_OWNER_GIVES_PRICES, ONLY_OWNER_SEES_MONEY, OWNER_ONLY, priceGiverProblems, scopeProblems, seesPrices, uncoveredScope } from '@nexus/factory-domain/auth/roles/roles'
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -122,26 +122,26 @@ async function createAssignment(
   const scope = { allCompanies: input.allCompanies, companyIds: input.companyIds, siteIds: input.siteIds, partyIds: input.partyIds }
   const problems = at(path, scopeProblems(scope))
   const role = await tx.role.findUnique({ where: { id: input.roleId }, select: { key: true, system: true, audience: true, grains: true } })
-  if (!role) problems.push({ path: `${path}roleId`, message: 'No role of the tenant has this id.' })
+  if (!role) problems.push({ path: `${path}roleId`, ...inWords('No role of the tenant has this id.', 'Questo ruolo non c’è.') })
   // B-W2b-162: a partner role goes to a partner's people from its Portal access (platform/auth/partners), never here.
-  else if (role.audience === 'PARTNER') problems.push({ path: `${path}roleId`, message: "A portal role is given to a customer's or supplier's people in its Portal access, not to office people." })
-  else if (role.audience !== 'OFFICE') problems.push({ path: `${path}roleId`, message: 'A floor role is given to floor workers (Floor → Workers), not to people.' })
-  else if (role.system && !templateOf(role.key)) problems.push({ path: `${path}roleId`, message: 'This system role was retired; it gives nothing.' })
+  else if (role.audience === 'PARTNER') problems.push({ path: `${path}roleId`, ...inWords("A portal role is given to a customer's or supplier's people in its Portal access, not to office people.", 'Un ruolo del portale si dà alle persone di un cliente o di un fornitore, in Accesso al portale, non a quelle dell’ufficio.') })
+  else if (role.audience !== 'OFFICE') problems.push({ path: `${path}roleId`, ...inWords('A floor role is given to floor workers (Floor → Workers), not to people.', 'Un ruolo di reparto si dà a chi lavora in reparto (Reparto → Operatori), non a quelle dell’ufficio.') })
+  else if (role.system && !templateOf(role.key)) problems.push({ path: `${path}roleId`, ...inWords('This system role was retired; it gives nothing.', 'Questo ruolo di sistema non si usa più: non dà niente.') })
   if (!scope.allCompanies && scope.companyIds.length > 0) {
     const found = await tx.company.count({ where: { id: { in: [...scope.companyIds] }, status: 'ACTIVE' } })
-    if (found !== new Set(scope.companyIds).size) problems.push({ path: `${path}companyIds`, message: 'Every company must be an active company of the tenant.' })
+    if (found !== new Set(scope.companyIds).size) problems.push({ path: `${path}companyIds`, ...inWords('Every company must be an active company of the tenant.', 'Ogni società deve essere una nostra società attiva.') })
   }
   const siteCompanies = await siteCompaniesOf(tx, scope.siteIds)
   if (scope.siteIds.length > 0) {
     const outside = [...siteCompanies.values()].some((companyId) => !scope.allCompanies && !scope.companyIds.includes(companyId))
-    if (siteCompanies.size !== new Set(scope.siteIds).size || outside) problems.push({ path: `${path}siteIds`, message: 'Every site must be a site of the companies reached.' })
+    if (siteCompanies.size !== new Set(scope.siteIds).size || outside) problems.push({ path: `${path}siteIds`, ...inWords('Every site must be a site of the companies reached.', 'Ogni stabilimento deve essere di una delle società scelte.') })
   }
   const validFrom = input.validFrom ? new Date(input.validFrom) : options.now
   const validTo = input.validTo ? new Date(input.validTo) : null
-  if (validTo && validTo.getTime() <= validFrom.getTime()) problems.push({ path: `${path}validTo`, message: 'The end must come after the start.' })
-  if (problems.length > 0) throw new ValidationError('The role assignment is not valid.', problems)
+  if (validTo && validTo.getTime() <= validFrom.getTime()) problems.push({ path: `${path}validTo`, ...inWords('The end must come after the start.', 'La fine viene dopo l’inizio.') })
+  if (problems.length > 0) throw new ValidationError('The role assignment is not valid.', problems, 'Questo ruolo così non si può dare.')
   const wider = at(path, uncoveredScope(options.assignerGrants, scope, siteCompanies))
-  if (wider.length > 0) throw new DomainError('forbidden', 'You can give roles only where your own right to give roles reaches.', wider)
+  if (wider.length > 0) throw new DomainError('forbidden', 'You can give roles only where your own right to give roles reaches.', wider, { en: 'You can give roles only where your own right to give roles reaches.', it: 'Puoi dare ruoli solo dove arriva il tuo permesso di darli.' })
   // B-CP-011: a role that sees prices only from the Owner (403 `<path>roleId/onlyOwnerGivesPrices`).
   await assertOwnerGivesPrices(tx, role!.grains, options.grantedById, options.now, `${path}roleId`)
 
@@ -224,14 +224,14 @@ export async function siteCompaniesOf(tx: CommandTx, siteIds: readonly string[])
 export async function assertWithinAssignerScope(tx: CommandTx, row: AssignmentRow, assignerGrants: readonly Grant[]): Promise<void> {
   const scope = { allCompanies: row.allCompanies, companyIds: row.companyIds, siteIds: row.siteIds, partyIds: row.partyIds }
   const wider = uncoveredScope(assignerGrants, scope, await siteCompaniesOf(tx, row.siteIds))
-  if (wider.length > 0) throw new DomainError('forbidden', 'You can end roles only where your own right to give roles reaches.', wider)
+  if (wider.length > 0) throw new DomainError('forbidden', 'You can end roles only where your own right to give roles reaches.', wider, { en: 'You can end roles only where your own right to give roles reaches.', it: 'Puoi togliere ruoli solo dove arriva il tuo permesso di darli.' })
 }
 
 /** Refuses to end the last administrator's administrator assignment (the tenant would have nobody to fix access). */
 export async function assertKeepsAnAdmin(tx: CommandTx, row: AssignmentRow & { user: { status: string } }, now: Date): Promise<void> {
   if (row.user.status !== 'ACTIVE' || !isLive(row, now) || !isAdminAssignment({ permissions: row.role.permissions as never }, row)) return
   if ((await activeAdmins(tx, now, { assignmentId: row.id })).size === 0) {
-    throw new InvalidStateError('This is the last administrator of the tenant: give an administrator role to someone else first.')
+    throw new InvalidStateError('This is the last administrator of the tenant: give an administrator role to someone else first.', 'È l’ultimo amministratore: prima da’ un ruolo di amministratore a qualcun altro.')
   }
 }
 

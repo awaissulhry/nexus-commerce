@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { ARRIVED_PATH, ARRIVED_WORDS } from '@nexus/factory-domain/core/errors'
+import { said, ARRIVED_PATH, ARRIVED_WORDS } from '@nexus/factory-domain/core/errors'
 import type { Clock } from '@nexus/factory-domain/ports/clock'
 import type { DoneSince } from './command'
 import { errorBodyFor, STATUS_OF } from './errors'
@@ -20,7 +20,7 @@ declare module 'fastify' {
   }
 }
 
-const notKnown = (request: FastifyRequest): string => JSON.stringify(errorBodyFor('not_ready', String(request.id), 'It is not known whether this was done.'))
+const notKnown = (request: FastifyRequest): string => JSON.stringify(errorBodyFor('not_ready', String(request.id), said('It is not known whether this was done.', 'Non si sa se è stato fatto: ricarica la pagina e controlla.')))
 const arrived = (request: FastifyRequest): string =>
   JSON.stringify(errorBodyFor('invalid_state', String(request.id), ARRIVED_WORDS.en, [{ path: ARRIVED_PATH, message: ARRIVED_WORDS.en, words: ARRIVED_WORDS }], ARRIVED_WORDS))
 

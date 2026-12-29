@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
@@ -83,7 +83,7 @@ export async function fingerprintOf(client: Client, asOf: Date): Promise<Fingerp
 export async function readFingerprint(auth: OfficeAuth, request: FastifyRequest, asOfText: string | undefined) {
   const now = auth.clock.now()
   const asOf = asOfText ? new Date(asOfText) : now
-  if (asOf.getTime() > now.getTime()) throw new ValidationError('A fingerprint is of a time that has passed.', [{ path: 'querystring/asOf', message: 'Choose a time in the past.' }])
+  if (asOf.getTime() > now.getTime()) throw new ValidationError('A fingerprint is of a time that has passed.', [{ path: 'querystring/asOf', ...inWords('Choose a time in the past.', 'Scegli un momento passato.') }], 'L’impronta è di un momento già passato.')
   const fingerprint = await request.withClient((client) => fingerprintOf(client, asOf))
   return { asOf: toUtcIso(asOf), fingerprint, line: fingerprintLine(fingerprint) }
 }
@@ -154,7 +154,7 @@ const EVIDENCE = 'RestoreDrill'
 export async function announceEvidence(request: FastifyRequest, body: EvidenceBody, idempotencyKey: string | undefined) {
   const drillId = body.drillId ?? newId()
   if (body.drillId && (await request.withClient((client) => client.restoreDrill.findUnique({ where: { id: body.drillId }, select: { id: true } })))) {
-    throw new ConflictError('This drill is recorded already: a drill never changes; record a new one.')
+    throw new ConflictError('This drill is recorded already: a drill never changes; record a new one.', 'Questa prova è già registrata e non cambia più: registrane una nuova.')
   }
   const answer = await requestUpload(processFiles(), request, {
     companyId: null,
@@ -196,18 +196,18 @@ export async function recordDrill(auth: OfficeAuth, request: FastifyRequest, bod
       path: `body/${issue.path}`,
     })),
   ]
-  if (body.evidenceFileId && !body.id) problems.push({ path: 'body/id', message: 'The evidence belongs to the drill it was announced for: send that drill id.' })
-  if (problems.length > 0 || !parsed.fingerprint) throw new ValidationError('The drill is not valid.', problems)
+  if (body.evidenceFileId && !body.id) problems.push({ path: 'body/id', ...inWords('The evidence belongs to the drill it was announced for: send that drill id.', 'Il documento è di un’altra prova: caricalo di nuovo per questa.') })
+  if (problems.length > 0 || !parsed.fingerprint) throw new ValidationError('The drill is not valid.', problems, 'La prova non va bene.')
   const restored = parsed.fingerprint
   const id = body.id ?? newId()
 
   const { result } = await auth.command(context, { name: 'security.recordDrill', idempotencyKey, input: body }, async (tools) => {
     const { tx, now, audit, emit } = tools
-    if (await tx.restoreDrill.findUnique({ where: { id }, select: { id: true } })) throw new ConflictError('This drill is recorded already: a drill never changes; record a new one.')
+    if (await tx.restoreDrill.findUnique({ where: { id }, select: { id: true } })) throw new ConflictError('This drill is recorded already: a drill never changes; record a new one.', 'Questa prova è già registrata e non cambia più: registrane una nuova.')
     if (body.evidenceFileId) {
       const file = await tx.storedFile.findUnique({ where: { id: body.evidenceFileId }, select: { recordType: true, recordId: true, status: true } })
-      if (!file || file.recordType !== EVIDENCE || file.recordId !== id) throw new ValidationError('The evidence is not a file of this drill.', [{ path: 'body/evidenceFileId', message: 'Upload the evidence for this drill.' }])
-      if (file.status !== 'AVAILABLE') throw new ConflictError('The evidence file has not arrived yet: finish its upload, then save the drill.')
+      if (!file || file.recordType !== EVIDENCE || file.recordId !== id) throw new ValidationError('The evidence is not a file of this drill.', [{ path: 'body/evidenceFileId', ...inWords('Upload the evidence for this drill.', 'Carica il documento per questa prova.') }], 'Il documento non è un file di questa prova.')
+      if (file.status !== 'AVAILABLE') throw new ConflictError('The evidence file has not arrived yet: finish its upload, then save the drill.', 'Il documento non è ancora arrivato: finisci di caricarlo, poi salva la prova.')
     }
     const source = await fingerprintOf(tx, backupAt)
     const checks = compareFingerprints(source, restored)

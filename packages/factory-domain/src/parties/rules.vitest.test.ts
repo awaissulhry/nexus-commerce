@@ -60,7 +60,7 @@ describe('a party (SAL-001, SCM-001, SCM-002)', () => {
   })
 
   it('asks a reason where one is required', () => {
-    expect(reasonProblems(' ', true)).toEqual([{ path: 'reason', message: 'Say why: the reason is kept with the change.' }])
+    expect(reasonProblems(' ', true)).toEqual([{ path: 'reason', message: 'Say why: the reason is kept with the change.', words: { en: 'Say why: the reason is kept with the change.', it: 'Scrivi perché: il motivo resta con la modifica.' } }])
     expect(reasonProblems(undefined, false)).toEqual([])
     expect(reasonProblems('x'.repeat(501), false)).toHaveLength(1)
   })

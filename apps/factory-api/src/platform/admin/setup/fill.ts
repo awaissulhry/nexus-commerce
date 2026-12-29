@@ -86,12 +86,12 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
   const helpCalls = allowed('helpCalls', at(body.helpCalls), mayAt(PRODUCTION_CALLS_MANAGE))
   const endsAt = new Map((body.shiftEnds ?? []).map((entry) => [entry.siteId, entry.ends] as const))
   const badEnds = (body.shiftEnds ?? []).flatMap((entry, index) => timingProblems({ idleMinutes: FLOOR_SESSION.defaultIdleMinutes, shiftEnds: entry.ends }).map((issue) => ({ path: `body/shiftEnds/${index}/ends`, message: issue.message })))
-  if (badEnds.length > 0) throw new ValidationError('The ends of the shifts are not valid.', badEnds)
+  if (badEnds.length > 0) throw new ValidationError('The ends of the shifts are not valid.', badEnds, 'Le ore di fine dei turni non vanno bene.')
   const shiftEnds = allowed('shiftEnds', at([...endsAt.keys()]), mayAt(DEVICES_MANAGE))
   const machines = allowed('machines', body.machines ? [true] : [], () => mayManageLists(office)).length > 0
   const cartons = allowed('cartons', companies, (company) => can(actor, SHIPPING_PACKAGING_MANAGE, { companyId: company.id }))
   if (left.size > 0 && numbers.length === 0 && !sizes && ticked.length === 0 && !centres && !stations && [addresses, baskets, places, morningRun, helpCalls, shiftEnds, cartons].every((part) => part.length === 0) && !machines) {
-    throw new ForbiddenError('Filling in needs the right to keep the sites, the number series, the products, the departments, the floor rules, the places, the plan, the help calls, the devices, the machines or the packaging.')
+    throw new ForbiddenError('Filling in needs the right to keep the sites, the number series, the products, the departments, the floor rules, the places, the plan, the help calls, the devices, the machines or the packaging.', 'Per compilare ti serve il permesso di gestire almeno una di queste cose: stabilimenti, numerazioni, prodotti, reparti, regole di reparto, ubicazioni, piano, chiamate di aiuto, dispositivi, macchine o imballaggi.')
   }
 
   const { result } = await command(caller, { name: 'setup.fill', idempotencyKey, input: body }, async (tools) => {
@@ -152,7 +152,7 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
     return { made, helpCalls: called, left: [...left] }
   }).catch((error: unknown) => {
     // Another person made one of the same things in the same moment.
-    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Somebody else is setting this up at the same time: load the page again.')
+    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Somebody else is setting this up at the same time: load the page again.', 'Qualcun altro sta impostando la stessa cosa: ricarica la pagina.')
     throw error
   })
   return result

@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { SECURITY_SETTINGS_MANAGE } from '@nexus/factory-domain/auth/sessions/permissions'
-import { ConflictError, DomainError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { command } from '../../../core/command'
@@ -38,14 +38,14 @@ export async function setOutsideFiles(request: FastifyRequest, allowed: boolean,
   const context = requireContext(request) as OfficeContext
   await command(request, { name: OUTSIDE_FILES_ACT, idempotencyKey, input: { allowed } }, async ({ tx, now, audit, emit }) => {
     if (!(await holdsOwnerRole(tx, context.actorId, now))) {
-      throw new DomainError('forbidden', 'Only the Owner says whether customers and suppliers may send files.', [{ path: 'outsideFiles/onlyOwner', message: 'Only the Owner says whether customers and suppliers may send files.' }])
+      throw new DomainError('forbidden', 'Only the Owner says whether customers and suppliers may send files.', [{ path: 'outsideFiles/onlyOwner', ...inWords('Only the Owner says whether customers and suppliers may send files.', 'Solo il titolare decide se clienti e fornitori possono mandare file.') }])
     }
     const before = await tx.securitySettings.findUnique({ where: { id: context.tenantId }, select: { ...SELECT, version: true } })
     const data = { outsideFiles: allowed, outsideFilesAt: now }
     const version = before ? before.version + 1 : 1
     if (before) {
       const { count } = await tx.securitySettings.updateMany({ where: { id: context.tenantId, version: before.version }, data: { ...data, version } })
-      if (count !== 1) throw new ConflictError('The security settings changed meanwhile. Reload them, then try again.')
+      if (count !== 1) throw new ConflictError('The security settings changed meanwhile. Reload them, then try again.', 'Le impostazioni di sicurezza sono cambiate nel frattempo. Ricarica la pagina, poi riprova.')
     } else await tx.securitySettings.create({ data: { id: context.tenantId, ...data, createdById: context.actorId } })
     audit({ recordType: 'SecuritySettings', recordId: context.tenantId, companyId: null, before: { outsideFiles: before?.outsideFiles ?? false }, after: { outsideFiles: allowed } })
     emit({ type: 'security.settings_changed', subject: context.tenantId, payload: { part: 'OUTSIDE_FILES', version } })

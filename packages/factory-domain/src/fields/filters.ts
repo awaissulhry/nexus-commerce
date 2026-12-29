@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { said, inWords, type Issue } from '../core/errors'
 import { isBusinessDate } from '../core/time'
 import { Dec } from '../tax/decimal'
 import { FIELD_CODE, FIELD_LIMITS, type FieldType } from './rules'
@@ -34,12 +34,12 @@ export function parseFilter(term: string | undefined | null): { readonly clauses
   if (term === undefined || term === null || term.trim() === '') return { clauses: [], problems: [] }
   const parts = term.split(';').map((part) => part.trim()).filter((part) => part !== '')
   const problems: Issue[] = []
-  if (parts.length > FIELD_LIMITS.clauses) problems.push({ path: 'cf', message: `At most ${FIELD_LIMITS.clauses} custom field filters at once.` })
+  if (parts.length > FIELD_LIMITS.clauses) problems.push({ path: 'cf', ...inWords(`At most ${FIELD_LIMITS.clauses} custom field filters at once.`, `Al massimo ${FIELD_LIMITS.clauses} filtri sui campi personalizzati insieme.`) })
   const clauses: FilterClause[] = []
   for (const part of parts.slice(0, FIELD_LIMITS.clauses)) {
     const match = CLAUSE.exec(part)
     if (!match || !FIELD_CODE.test(match[1]!)) {
-      problems.push({ path: 'cf', message: `"${part}" is not a custom field filter (code:value, code>=value, code<=value).` })
+      problems.push({ path: 'cf', ...inWords(`"${part}" is not a custom field filter (code:value, code>=value, code<=value).`, `«${part}» non è un filtro su un campo personalizzato (codice:valore, codice>=valore, codice<=valore).`) })
       continue
     }
     const [, code, sign, rest] = match as unknown as [string, string, string, string]
@@ -47,9 +47,9 @@ export function parseFilter(term: string | undefined | null): { readonly clauses
     else if (sign === ':' && rest === '-') clauses.push({ code, op: 'unset', values: [] })
     else if (sign === ':') {
       const values = rest.split(',').map((value) => value.trim()).filter((value) => value !== '')
-      if (values.length === 0 || values.length > FIELD_LIMITS.multi) problems.push({ path: 'cf', message: `"${part}": give 1 to ${FIELD_LIMITS.multi} values.` })
+      if (values.length === 0 || values.length > FIELD_LIMITS.multi) problems.push({ path: 'cf', ...inWords(`"${part}": give 1 to ${FIELD_LIMITS.multi} values.`, `«${part}»: scrivi da 1 a ${FIELD_LIMITS.multi} valori.`) })
       else clauses.push({ code, op: 'any', values })
-    } else if (rest.trim() === '') problems.push({ path: 'cf', message: `"${part}": give the value to compare with.` })
+    } else if (rest.trim() === '') problems.push({ path: 'cf', ...inWords(`"${part}": give the value to compare with.`, `«${part}»: scrivi il valore da confrontare.`) })
     else clauses.push({ code, op: sign === '>=' ? 'gte' : 'lte', values: [rest.trim()] })
   }
   return { clauses, problems }
@@ -60,16 +60,16 @@ export function clauseProblem(type: FieldType, clause: FilterClause): string | n
   if (clause.op === 'set' || clause.op === 'unset') return null
   if (clause.op === 'gte' || clause.op === 'lte') {
     const value = clause.values[0]!
-    if (type === 'DATE') return isBusinessDate(value) ? null : `${clause.code}: a day like 2026-12-31.`
-    if (type === 'NUMBER') return /^-?\d+(\.\d+)?$/.test(value) ? null : `${clause.code}: a number like 12.5.`
-    if (type === 'MONEY') return /^-?\d+$/.test(value) ? null : `${clause.code}: an amount in whole minor units (89900).`
-    return `${clause.code}: only a number, a day or an amount is compared.`
+    if (type === 'DATE') return isBusinessDate(value) ? null : said(`${clause.code}: a day like 2026-12-31.`, `${clause.code}: un giorno come 2026-12-31.`)
+    if (type === 'NUMBER') return /^-?\d+(\.\d+)?$/.test(value) ? null : said(`${clause.code}: a number like 12.5.`, `${clause.code}: un numero come 12.5.`)
+    if (type === 'MONEY') return /^-?\d+$/.test(value) ? null : said(`${clause.code}: an amount in whole minor units (89900).`, `${clause.code}: un importo in centesimi interi (89900).`)
+    return said(`${clause.code}: only a number, a day or an amount is compared.`, `${clause.code}: si confronta solo un numero, un giorno o un importo.`)
   }
-  if (type === 'YES_NO') return clause.values.every((value) => value === 'true' || value === 'false') ? null : `${clause.code}: true or false.`
-  if (type === 'DATE') return clause.values.every(isBusinessDate) ? null : `${clause.code}: days like 2026-12-31.`
-  if (type === 'NUMBER') return clause.values.every((value) => /^-?\d+(\.\d+)?$/.test(value)) ? null : `${clause.code}: numbers like 12.5.`
-  if (type === 'MONEY') return `${clause.code}: compare an amount with >= or <=.`
-  if (type === 'FILE') return `${clause.code}: a file field is filtered by having one (:* or :-).`
+  if (type === 'YES_NO') return clause.values.every((value) => value === 'true' || value === 'false') ? null : said(`${clause.code}: true or false.`, `${clause.code}: sì o no.`)
+  if (type === 'DATE') return clause.values.every(isBusinessDate) ? null : said(`${clause.code}: days like 2026-12-31.`, `${clause.code}: giorni come 2026-12-31.`)
+  if (type === 'NUMBER') return clause.values.every((value) => /^-?\d+(\.\d+)?$/.test(value)) ? null : said(`${clause.code}: numbers like 12.5.`, `${clause.code}: numeri come 12.5.`)
+  if (type === 'MONEY') return said(`${clause.code}: compare an amount with >= or <=.`, `${clause.code}: confronta un importo con >= o <=.`)
+  if (type === 'FILE') return said(`${clause.code}: a file field is filtered by having one (:* or :-).`, `${clause.code}: un campo con un file si filtra per averlo o no (:* o :-).`)
   return null
 }
 

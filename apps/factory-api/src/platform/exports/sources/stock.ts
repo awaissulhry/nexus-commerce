@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { parseInstant } from '@nexus/factory-domain/core/time'
@@ -204,7 +204,7 @@ export const stock = defineExportSource<Query, Row>({
   refusal: everyCustomerRefusal(INVENTORY_STOCK_VIEW),
   query(address) {
     const siteId = address.get('site') || undefined
-    if (siteId && !isUuid(siteId)) throw new ValidationError('Not a site.', [{ path: 'query/site', message: 'A site id.' }])
+    if (siteId && !isUuid(siteId)) throw new ValidationError('Not a site.', [{ path: 'query/site', ...inWords('A site id.', 'Scegli uno stabilimento dall’elenco.') }], 'Non è uno stabilimento.')
     const view = address.get('view') ?? ''
     const tile = address.get('tile') ?? ''
     // An as-of instant: a UTC instant in the past (a future or unreadable one is ignored: now), as the screen reads it.
@@ -226,7 +226,7 @@ export const stock = defineExportSource<Query, Row>({
     const locale: ExportLocale = options?.locale ?? 'it'
     // N33: the place, the supplier, the quality and Reserved are filtered below, so the file reads every row first, never only the screen's.
     const overview = await stockOverview(caller, { siteId: query.siteId, ...(query.asOf ? { asOf: query.asOf } : {}), f: query.f }, EXPORT_LIMITS.maxRows)
-    if (overview.truncated) throw new ValidationError(`More than ${EXPORT_LIMITS.maxRows} rows of stock: choose a site or a material first.`, [{ path: 'query', message: 'Narrow the list by its site or its material.' }])
+    if (overview.truncated) throw new ValidationError(`More than ${EXPORT_LIMITS.maxRows} rows of stock: choose a site or a material first.`, [{ path: 'query', ...inWords('Narrow the list by its site or its material.', 'Restringi l’elenco con lo stabilimento o il materiale.') }], `Ci sono più di ${EXPORT_LIMITS.maxRows} righe di giacenza: prima scegli uno stabilimento o un materiale.`)
     const readsHolds = !query.asOf && !!actor && holds(actor, QUALITY_HOLDS_VIEW)
     const [held, reasons] = await Promise.all([
       readsHolds ? listHolds(caller, { status: 'ACTIVE', ...(query.siteId ? { siteId: query.siteId } : {}) }).then((answer) => answer.holds) : Promise.resolve([]),

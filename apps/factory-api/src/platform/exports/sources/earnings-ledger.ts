@@ -21,7 +21,7 @@ type Query = Omit<LedgerQuery, 'cursor' | 'limit' | 'employeeId' | 'groupBy'>
 
 const idOf = (address: URLSearchParams, term: string): string | undefined => {
   const value = address.get(term) || undefined
-  if (value && !isUuid(value)) throw new ValidationError('Not a known filter.', [{ path: `query/${term}`, message: 'An id.' }])
+  if (value && !isUuid(value)) throw new ValidationError('Not a known filter.', [{ path: `query/${term}`, message: 'An id.' }], 'Questo filtro non c’è.')
   return value
 }
 

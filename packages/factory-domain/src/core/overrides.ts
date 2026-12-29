@@ -1,3 +1,5 @@
+import { said } from './errors'
+import { inWords } from './errors'
 import { DomainError, type Issue } from './errors'
 
 /**
@@ -146,10 +148,10 @@ export function overrideInputIssues(override: OverrideInput): Issue[] {
   const issues: Issue[] = []
   const ticked = new Set(override.ticked ?? [])
   const needWords = override.codes.filter((code) => !tickPasses(code))
-  if (reason === '' ? needWords.length > 0 : reason.length < OVERRIDE_REASON.min) issues.push({ path: 'reason', message: `Write a reason of ${OVERRIDE_REASON.min} characters or more.` })
+  if (reason === '' ? needWords.length > 0 : reason.length < OVERRIDE_REASON.min) issues.push({ path: 'reason', ...inWords(`Write a reason of ${OVERRIDE_REASON.min} characters or more.`, `Scrivi un motivo di almeno ${OVERRIDE_REASON.min} caratteri.`) })
   for (const code of ticked) {
-    if (!override.codes.includes(code)) issues.push({ path: 'ticked', message: `${code} is ticked but not among the codes.` })
-    else if (!tickPasses(code)) issues.push({ path: 'ticked', message: `${code} needs a reason in words, not a tick.` })
+    if (!override.codes.includes(code)) issues.push({ path: 'ticked', ...inWords(`${code} is ticked but not among the codes.`, 'Una spunta non corrisponde a nessun avviso: ricarica la pagina.') })
+    else if (!tickPasses(code)) issues.push({ path: 'ticked', ...inWords(`${code} needs a reason in words, not a tick.`, 'Questo avviso chiede un motivo scritto, non una spunta.') })
   }
   return issues
 }
@@ -207,7 +209,7 @@ export function joinedCheck(first: CheckResult, more: CheckResult): CheckResult 
 export class OverrideNeededError extends DomainError {
   override name = 'OverrideNeededError'
   constructor(refused: readonly CheckResult[]) {
-    super('conflict', refused[0]?.words ?? 'This needs a reason to go ahead.', overrideIssues(refused))
+    super('conflict', refused[0]?.words ?? said('This needs a reason to go ahead.', 'Per andare avanti serve un motivo.'), overrideIssues(refused))
   }
 }
 

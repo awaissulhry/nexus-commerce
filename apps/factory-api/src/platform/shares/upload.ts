@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../core/command'
@@ -67,7 +67,7 @@ const ofTheDay = (share: { readonly recordType: string; readonly recordId: strin
   where: { recordType: share.recordType, recordId: share.recordId, partyId: share.partyId, kind: 'ATTACHMENT', visibility: { has: 'LINK' }, createdById: null, createdAt: { gte: new Date(Date.now() - DAY_MS) } },
   most: MAX_A_DAY,
   forGood: true,
-  full: () => new InvalidStateError(`${MAX_A_DAY} files came through this link today: send the others tomorrow, or to your contact.`),
+  full: () => new InvalidStateError(`${MAX_A_DAY} files came through this link today: send the others tomorrow, or to your contact.`, `Oggi da questo link sono arrivati ${MAX_A_DAY} file: mandate gli altri domani, o al vostro contatto.`),
 })
 
 /** POST /link/share/files. */
@@ -82,10 +82,10 @@ export async function announceShareUpload(request: FastifyRequest, body: ShareUp
       ? [{ path: 'body/contentType', message: PAGE_TYPE_WORDS }]
       : (UPLOAD_RULE.contentTypes as readonly string[]).includes(contentType)
         ? []
-        : [{ path: 'body/contentType', message: 'A PDF, a picture, an office document, a CSV or a text file, or an Illustrator, EPS or Photoshop file.' }]),
-    ...(body.sizeBytes <= UPLOAD_RULE.maxBytes ? [] : [{ path: 'body/sizeBytes', message: 'At most 25 MB.' }]),
+        : [{ path: 'body/contentType', ...inWords('A PDF, a picture, an office document, a CSV or a text file, or an Illustrator, EPS or Photoshop file.', 'Un PDF, un’immagine, un documento d’ufficio, un CSV o un file di testo, o un file Illustrator, EPS o Photoshop.') }]),
+    ...(body.sizeBytes <= UPLOAD_RULE.maxBytes ? [] : [{ path: 'body/sizeBytes', ...inWords('At most 25 MB.', 'Al massimo 25 MB.') }]),
   ]
-  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems, 'Il file da caricare non va bene.')
   const answer = await requestUpload(
     processFiles(),
     uploader(request, link.tenantId, share.companyId, share.partyId),

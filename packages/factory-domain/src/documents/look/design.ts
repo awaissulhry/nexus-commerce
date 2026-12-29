@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { DOCUMENT_LAYOUTS, MANDATORY_COLUMNS, type ColumnKey, type LayoutTemplate } from '../layouts'
 import { DOCUMENT_PLACEHOLDERS } from '../../templates/documents'
 import { placeholderProblems } from '../../templates/placeholders'
@@ -234,14 +234,14 @@ export function designProblems(design: PaperDesign, at = 'body/design'): Issue[]
   const say = (path: string, message: string): void => void problems.push({ path: `${at}/${path}`, message })
   const checkRows = (part: Part, list: readonly Row[], path: string, papers: readonly Paper[]): void => {
     list.forEach((entry, index) => {
-      if (entry.band && part !== 'top') say(`${path}/${index}/band`, 'Only what stands above the lines can stand on a band of colour.')
+      if (entry.band && part !== 'top') say(`${path}/${index}/band`, said('Only what stands above the lines can stand on a band of colour.', 'Solo ciò che sta sopra le righe può stare su una fascia di colore.'))
       const taken = new Set<number>()
       entry.cells.forEach((item, place) => {
         const here = `${path}/${index}/cells/${place}`
-        if (item.at + item.span > 12) say(here, 'A row has twelve steps.')
+        if (item.at + item.span > 12) say(here, said('A row has twelve steps.', 'Una riga ha dodici passi.'))
         if (item.span < smallestSpan(item.thing.kind)) say(`${here}/span`, `Too narrow to read: ${item.thing.kind} takes at least ${smallestSpan(item.thing.kind)} of the twelve steps.`)
         for (let step = item.at; step < item.at + item.span; step += 1) {
-          if (taken.has(step)) say(here, 'Two things stand on the same place.')
+          if (taken.has(step)) say(here, said('Two things stand on the same place.', 'Due cose stanno nello stesso posto.'))
           taken.add(step)
         }
         if (!mayStandIn(item.thing.kind, part)) say(`${here}/thing`, `This cannot stand here: ${item.thing.kind}.`)
@@ -263,11 +263,11 @@ export function designProblems(design: PaperDesign, at = 'body/design'): Issue[]
     const own = design.papers[paper]
     checkRows('after', own.after, `papers/${paper}/after`, [paper])
     const here = PARTS.flatMap((part) => things(rowsOn(partRows(design, part, paper), paper)))
-    if (here.length > DESIGN_LIMITS.things) say(`papers/${paper}`, `At most ${DESIGN_LIMITS.things} things on one paper.`)
-    if (here.filter((item) => item.kind === 'picture' || item.kind === 'logo').length > DESIGN_LIMITS.pictures) say(`papers/${paper}`, `At most ${DESIGN_LIMITS.pictures} pictures on one paper.`)
+    if (here.length > DESIGN_LIMITS.things) say(`papers/${paper}`, said(`At most ${DESIGN_LIMITS.things} things on one paper.`, `Al massimo ${DESIGN_LIMITS.things} cose su un documento.`))
+    if (here.filter((item) => item.kind === 'picture' || item.kind === 'logo').length > DESIGN_LIMITS.pictures) say(`papers/${paper}`, said(`At most ${DESIGN_LIMITS.pictures} pictures on one paper.`, `Al massimo ${DESIGN_LIMITS.pictures} immagini su un documento.`))
     for (const kind of DOCUMENT_THINGS) if (here.filter((item) => item.kind === kind).length > 1) say(`papers/${paper}`, `This stands on the paper twice: ${kind}.`)
     const all = [...ids, ...own.after.flatMap((entry) => entry.cells.map((item) => item.thing.id))]
-    if (new Set(all).size !== all.length) say(`papers/${paper}`, 'Two things have the same id.')
+    if (new Set(all).size !== all.length) say(`papers/${paper}`, said('Two things have the same id.', 'Due cose hanno lo stesso codice: ricarica la pagina.'))
     for (const lost of missingThings(design, paper)) say(`papers/${paper}/required/${lost.kind}`, `The law wants this on the paper: ${lost.kind}. It can be moved, not taken off.`)
     problems.push(...columnProblems(paper, own.lines, `${at}/papers/${paper}/lines`))
   }
@@ -277,18 +277,18 @@ export function designProblems(design: PaperDesign, at = 'body/design'): Issue[]
 function columnProblems(paper: Paper, sheet: DesignLines, at: string): Issue[] {
   const problems: Issue[] = []
   const keys = sheet.columns.map((entry) => entry.key)
-  if (new Set(keys).size !== keys.length) problems.push({ path: `${at}/columns`, message: 'Each column once.' })
-  if (sheet.columns.reduce((sum, entry) => sum + entry.width, 0) !== 1000) problems.push({ path: `${at}/columns`, message: 'The widths of the columns together are the width of the sheet (1000).' })
+  if (new Set(keys).size !== keys.length) problems.push({ path: `${at}/columns`, ...inWords('Each column once.', 'Ogni colonna una volta sola.') })
+  if (sheet.columns.reduce((sum, entry) => sum + entry.width, 0) !== 1000) problems.push({ path: `${at}/columns`, ...inWords('The widths of the columns together are the width of the sheet (1000).', 'Le larghezze delle colonne insieme fanno la larghezza del foglio (1000).') })
   sheet.columns.forEach((entry, index) => {
     const own = isOwnColumn(entry.key)
-    if (own ? !takesOwnColumns(paper) : !(OFFERED_COLUMNS[paper] as readonly string[]).includes(entry.key)) problems.push({ path: `${at}/columns/${index}/key`, message: `This paper has no such column: ${entry.key}.` })
-    if (entry.width < smallestWidth(paper, entry.key)) problems.push({ path: `${at}/columns/${index}/width`, message: `Too narrow to read: ${entry.key} takes at least ${smallestWidth(paper, entry.key) / 10} % of the sheet.` })
-    if (own && !entry.label?.it.trim() && !entry.label?.en.trim()) problems.push({ path: `${at}/columns/${index}/label`, message: 'A column of your own has a name.' })
-    if (!own && entry.label && lockedColumn(paper, entry.key as ColumnKey)) problems.push({ path: `${at}/columns/${index}/label`, message: 'A column the law wants keeps its name.' })
+    if (own ? !takesOwnColumns(paper) : !(OFFERED_COLUMNS[paper] as readonly string[]).includes(entry.key)) problems.push({ path: `${at}/columns/${index}/key`, ...inWords(`This paper has no such column: ${entry.key}.`, 'Questo documento non ha questa colonna.') })
+    if (entry.width < smallestWidth(paper, entry.key)) problems.push({ path: `${at}/columns/${index}/width`, ...inWords(`Too narrow to read: ${entry.key} takes at least ${smallestWidth(paper, entry.key) / 10} % of the sheet.`, `Troppo stretta da leggere: questa colonna prende almeno il ${smallestWidth(paper, entry.key) / 10} % del foglio.`) })
+    if (own && !entry.label?.it.trim() && !entry.label?.en.trim()) problems.push({ path: `${at}/columns/${index}/label`, ...inWords('A column of your own has a name.', 'Una colonna tua ha un nome.') })
+    if (!own && entry.label && lockedColumn(paper, entry.key as ColumnKey)) problems.push({ path: `${at}/columns/${index}/label`, ...inWords('A column the law wants keeps its name.', 'Una colonna che la legge chiede tiene il suo nome.') })
   })
-  for (const key of MANDATORY_COLUMNS[documentTypeOf(paper)]) if (!keys.includes(key)) problems.push({ path: `${at}/columns/required/${key}`, message: `The law wants this column on the paper: ${key}. It can be moved, not taken off.` })
-  if (sheet.sums.length > 0 && !takesSums(paper)) problems.push({ path: `${at}/sums`, message: 'Only a bill has a sum for each order or delivery note.' })
-  if (new Set(sheet.sums).size !== sheet.sums.length) problems.push({ path: `${at}/sums`, message: 'Each sum once.' })
+  for (const key of MANDATORY_COLUMNS[documentTypeOf(paper)]) if (!keys.includes(key)) problems.push({ path: `${at}/columns/required/${key}`, ...inWords(`The law wants this column on the paper: ${key}. It can be moved, not taken off.`, 'La legge vuole questa colonna sul documento: si può spostare, non togliere.') })
+  if (sheet.sums.length > 0 && !takesSums(paper)) problems.push({ path: `${at}/sums`, ...inWords('Only a bill has a sum for each order or delivery note.', 'Solo una fattura ha un totale per ogni ordine o DDT.') })
+  if (new Set(sheet.sums).size !== sheet.sums.length) problems.push({ path: `${at}/sums`, ...inWords('Each sum once.', 'Ogni totale una volta sola.') })
   return problems
 }
 

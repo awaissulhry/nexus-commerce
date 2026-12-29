@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, type Issue } from '../../core/errors'
 
 /**
  * Session lengths per audience and the step-up rules as company settings (B-W2b-404; PLT-068, PLT-063; design
@@ -87,12 +87,12 @@ export function sessionLengthsMs(rules: SessionLengths) {
 
 /** The codes of a refused settings change (paths `body/<field>/<code>`); the web says its own words. */
 export const SECURITY_SETTINGS_REFUSALS = Object.freeze({
-  range: 'The value is outside what is allowed.',
-  idleLongest: 'The idle time cannot be longer than the longest session.',
-  unknownAction: 'There is no such action that asks for a fresh code.',
-  fixedAction: 'This action always asks for a fresh code: it cannot be switched off.',
-  repeated: 'An action is named twice.',
-  tooMany: `At most ${STEP_UP_OFF_MAX} actions can be switched off.`,
+  range: saidAlways('The value is outside what is allowed.', 'Il valore è fuori da ciò che è permesso.'),
+  idleLongest: saidAlways('The idle time cannot be longer than the longest session.', 'Il tempo senza uso non può essere più lungo della sessione più lunga.'),
+  unknownAction: saidAlways('There is no such action that asks for a fresh code.', 'Questa azione, che chiede un codice nuovo, non c’è.'),
+  fixedAction: saidAlways('This action always asks for a fresh code: it cannot be switched off.', 'Questa azione chiede sempre un codice nuovo: non si può spegnere.'),
+  repeated: saidAlways('An action is named twice.', 'Un’azione c’è due volte.'),
+  tooMany: saidAlways(`At most ${STEP_UP_OFF_MAX} actions can be switched off.`, `Si possono spegnere al massimo ${STEP_UP_OFF_MAX} azioni.`),
 })
 export type SecuritySettingsRefusal = keyof typeof SECURITY_SETTINGS_REFUSALS
 

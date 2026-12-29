@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { SECURITY_EVENTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { SECURITY_EVENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
@@ -16,7 +16,7 @@ import type { SecurityEventKindCode, SecurityEventView } from './contract'
  * Reads of the security events (B-W2b-399; PLT-075; contract.ts). Rows only, newest first; nothing counted per person.
  */
 
-const WORDS = 'The security events are read only by the administrators and the Owner: it needs the right to see them over every company.'
+const WORDS = saidAlways('The security events are read only by the administrators and the Owner: it needs the right to see them over every company.', 'Gli eventi di sicurezza li leggono solo gli amministratori e il titolare: serve il permesso di vederli per tutte le società.')
 
 export interface SecurityEventsQuery {
   /** N33: the filter bar. */
@@ -61,7 +61,7 @@ const contextOf = (caller: CommandCaller) => {
 function instantOf(value: string | undefined, path: string): Date | undefined {
   if (value === undefined) return undefined
   const parsed = parseInstant(value)
-  if (parsed === null) throw new ValidationError('Not a time.', [{ path: `querystring/${path}`, message: 'Expected an ISO 8601 time with a zone.' }])
+  if (parsed === null) throw new ValidationError('Not a time.', [{ path: `querystring/${path}`, ...inWords('Expected an ISO 8601 time with a zone.', 'Qui va un giorno con la sua ora.') }], 'Non è un’ora.')
   return parsed
 }
 
@@ -125,7 +125,7 @@ export async function securityEventsPage(client: FactoryClient, where: Prisma.Se
   let page: Prisma.SecurityEventWhereInput = {}
   if (before) {
     const anchor = await client.securityEvent.findFirst({ where: { id: before }, select: { id: true, at: true } })
-    if (!anchor) throw new ValidationError('No such event to page from.', [{ path: 'querystring/before', message: 'Not an event of this log.' }])
+    if (!anchor) throw new ValidationError('No such event to page from.', [{ path: 'querystring/before', ...inWords('Not an event of this log.', 'Ricarica l’elenco.') }], 'Questo evento non c’è più: ricarica l’elenco.')
     page = { OR: [{ at: { lt: anchor.at } }, { at: anchor.at, id: { lt: anchor.id } }] }
   }
   const rows = await client.securityEvent.findMany({ where: { AND: [where, page] }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: limit + 1, select: EVENT_SELECT })

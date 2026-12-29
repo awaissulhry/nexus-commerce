@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PARTIES_ERASE, PARTIES_PRIVACY } from '@nexus/factory-domain/parties/contact-privacy/permissions'
@@ -110,7 +110,7 @@ async function readContact(caller: CommandCaller, partyId: string, contactId: st
 
 /** The refusal of any change to an erased contact (also W1's contact PATCH, ../children.ts updateContact: F-CA-S2). */
 export const erasedRefusal = (): DomainError =>
-  new DomainError('conflict', 'This contact was erased on request: its name, e-mail and phone stay blank and it stays archived. Add a new contact for new details.', [{ path: 'privacy/CONTACT_ERASED', message: 'Erased.' }])
+  new DomainError('conflict', 'This contact was erased on request: its name, e-mail and phone stay blank and it stays archived. Add a new contact for new details.', [{ path: 'privacy/CONTACT_ERASED', message: 'Erased.' }], { en: 'This contact was erased on request: its name, e-mail and phone stay blank and it stays archived. Add a new contact for new details.', it: 'Questo contatto è stato cancellato su richiesta: nome, e-mail e telefono restano vuoti, e resta archiviato. Per dati nuovi aggiungi un contatto nuovo.' })
 
 async function writable(caller: CommandCaller, partyId: string, contactId: string, permission: typeof PARTIES_PRIVACY | typeof PARTIES_ERASE): Promise<{ context: OfficeContext; party: PartyRowData; contact: ContactRow }> {
   const context = officeOf(caller)
@@ -162,11 +162,11 @@ export async function setLawfulBasis(caller: CommandCaller, partyId: string, con
  */
 export async function recordObjection(caller: CommandCaller, partyId: string, contactId: string, body: { readonly version: number; readonly at?: string | null | undefined; readonly words: string }, idempotencyKey?: string): Promise<{ privacy: PartyContactsPrivacyView }> {
   const { party, contact } = await writable(caller, partyId, contactId, PARTIES_PRIVACY)
-  if (contact.objectedAt !== null) throw new InvalidStateError(`The objection was recorded on ${toUtcIso(contact.objectedAt).slice(0, 10)} already: it stays as recorded.`)
-  const problem = privacyWordsProblem(body.words, 'what the person asked and how (a mail, a call), without their details')
+  if (contact.objectedAt !== null) throw new InvalidStateError(`The objection was recorded on ${toUtcIso(contact.objectedAt).slice(0, 10)} already: it stays as recorded.`, `L’opposizione è già registrata il ${toUtcIso(contact.objectedAt).slice(0, 10)}: resta così.`)
+  const problem = privacyWordsProblem(body.words, 'what the person asked and how (a mail, a call), without their details', 'Scrivi che cosa ha chiesto la persona e come (una e-mail, una telefonata), senza i suoi dati.')
   if (problem) throw new ValidationError(problem.message, [{ path: `body/${problem.path}`, message: problem.message }])
   const at = body.at ? parseInstant(body.at) : null
-  if (at && at.getTime() > serverClock.now().getTime()) throw new ValidationError('An objection is recorded when it was made: today or before.', [{ path: 'body/at', message: 'Not in the future.' }])
+  if (at && at.getTime() > serverClock.now().getTime()) throw new ValidationError('An objection is recorded when it was made: today or before.', [{ path: 'body/at', ...inWords('Not in the future.', 'Non può essere un giorno futuro.') }], 'L’opposizione si registra con il giorno in cui è stata fatta: oggi o prima.')
   await command(caller, { name: 'parties.recordObjection', idempotencyKey, input: { partyId, contactId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await lockParty(tx, partyId)
@@ -289,8 +289,8 @@ export async function accessCopy(caller: CommandCaller, partyId: string, contact
   const party = await readParty(caller, partyId)
   const contact = await readContact(caller, partyId, contactId)
   assertMayWrite(context, PARTIES_PRIVACY, party)
-  if (contact.erasedAt !== null) throw new InvalidStateError('This contact was erased: we hold no name, e-mail or phone for it any more, so there is no copy to give.')
-  const problem = privacyWordsProblem(body.words, 'who asked for the copy and how (a mail, a letter), without their details')
+  if (contact.erasedAt !== null) throw new InvalidStateError('This contact was erased: we hold no name, e-mail or phone for it any more, so there is no copy to give.', 'Questo contatto è stato cancellato: non abbiamo più il suo nome, la sua e-mail o il suo telefono, quindi non c’è una copia da dare.')
+  const problem = privacyWordsProblem(body.words, 'who asked for the copy and how (a mail, a letter), without their details', 'Scrivi chi ha chiesto la copia e come (una e-mail, una lettera), senza i suoi dati.')
   if (problem) throw new ValidationError(problem.message, [{ path: `body/${problem.path}`, message: problem.message }])
   const { result } = await command(caller, { name: 'parties.accessCopy', idempotencyKey, input: { partyId, contactId, ...body } }, async (tools) => {
     tools.audit({ action: 'parties.accessCopy', recordType: 'PartyContact', recordId: contactId, companyId: party.companyId, after: { madeAt: toUtcIso(tools.now) }, reason: body.words.trim() })
@@ -319,12 +319,12 @@ async function keptOf(db: Reader, contact: ContactRow, partyId: string) {
  */
 export async function eraseContact(caller: CommandCaller, partyId: string, contactId: string, body: { readonly version: number; readonly words: string }, idempotencyKey?: string): Promise<{ privacy: PartyContactsPrivacyView; kept: Awaited<ReturnType<typeof keptOf>> }> {
   const { context, party, contact } = await writable(caller, partyId, contactId, PARTIES_ERASE)
-  const problem = privacyWordsProblem(body.words, 'what the person asked and how (a mail, a letter), without their details')
+  const problem = privacyWordsProblem(body.words, 'what the person asked and how (a mail, a letter), without their details', 'Scrivi che cosa ha chiesto la persona e come (una e-mail, una lettera), senza i suoi dati.')
   if (problem) throw new ValidationError(problem.message, [{ path: `body/${problem.path}`, message: problem.message }])
   if (contact.email) {
     const portal = await caller.withClient((client) => client.user.findFirst({ where: { partyId, email: contact.email!, status: { in: ['INVITED', 'ACTIVE', 'SUSPENDED'] } }, select: { id: true } }))
     if (portal) {
-      throw new DomainError('conflict', "This person still signs in to the portal with the contact's e-mail: end their portal access first (Portal access › End access), then erase the contact.", [{ path: 'privacy/PORTAL_USER', message: 'A portal user has this e-mail.' }])
+      throw new DomainError('conflict', "This person still signs in to the portal with the contact's e-mail: end their portal access first (Portal access › End access), then erase the contact.", [{ path: 'privacy/PORTAL_USER', ...inWords('A portal user has this e-mail.', 'Un utente del portale ha questa e-mail.') }], { en: "This person still signs in to the portal with the contact's e-mail: end their portal access first (Portal access › End access), then erase the contact.", it: 'Questa persona entra ancora nel portale con l’e-mail del contatto: prima termina il suo accesso (Accesso al portale), poi cancella il contatto.' })
     }
   }
   const { result } = await command(caller, { name: 'parties.eraseContact', idempotencyKey, input: { partyId, contactId, version: body.version, words: body.words } }, async (tools) => {

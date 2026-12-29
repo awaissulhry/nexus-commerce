@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { defineMachine } from '@nexus/factory-domain/state/machine'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 // B-W2a-42: the virus scan's reasons (held for the scan, a virus found, the scan failed).
@@ -88,20 +88,20 @@ export function uploadProblems(input: { kind: FileKind; contentType: string; siz
   if (isPageType(type)) problems.push({ path: 'body/contentType', message: PAGE_TYPE_WORDS })
   else if (isDesignType(type) && !designKindsOf(type).includes(input.kind)) problems.push({ path: 'body/contentType', message: DESIGN_KIND_WORDS })
   else if (!types.includes(type)) {
-    problems.push({ path: 'body/contentType', message: `A ${input.kind} file may be ${types.join(', ')}.` })
+    problems.push({ path: 'body/contentType', ...inWords(`A ${input.kind} file may be ${types.join(', ')}.`, `Per questo tipo di file scegli uno di questi formati: ${types.join(', ')}.`) })
   }
   if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes < 1 || input.sizeBytes > rule.maxBytes) {
-    problems.push({ path: 'body/sizeBytes', message: `A ${input.kind} file holds 1 byte to ${rule.maxBytes / MIB} MiB.` })
+    problems.push({ path: 'body/sizeBytes', ...inWords(`A ${input.kind} file holds 1 byte to ${rule.maxBytes / MIB} MiB.`, `Un file di questo tipo ha al massimo ${rule.maxBytes / MIB} MiB.`) })
   }
-  if (!SHA256.test(input.sha256)) problems.push({ path: 'body/sha256', message: 'Expected the SHA-256 of the content, 64 lower-case hex digits.' })
+  if (!SHA256.test(input.sha256)) problems.push({ path: 'body/sha256', ...inWords('Expected the SHA-256 of the content, 64 lower-case hex digits.', 'L’impronta del file non va bene: scegli di nuovo il file.') })
   return problems
 }
 
 // ---- B-TH-084 (threads plan TH-7, G12): design files download-only, never a page type --------------------------------------
 /** An SVG, HTML or script file: never stored (a browser would run it). The way out is named. */
-export const PAGE_TYPE_WORDS = 'An SVG, HTML or script file is never accepted (a browser would run it): send a PDF or PNG instead.'
+export const PAGE_TYPE_WORDS = saidAlways('An SVG, HTML or script file is never accepted (a browser would run it): send a PDF or PNG instead.', 'Un file SVG, HTML o di script non si accetta mai (un browser lo eseguirebbe): manda invece un PDF o un PNG.')
 /** A design file filed as a photo (or another kind): it is download-only. */
-export const DESIGN_KIND_WORDS = 'A design file is download-only: an Illustrator, EPS or Photoshop file goes as a file or a document, a ZIP as a document — never as a photo.'
+export const DESIGN_KIND_WORDS = saidAlways('A design file is download-only: an Illustrator, EPS or Photoshop file goes as a file or a document, a ZIP as a document — never as a photo.', 'Un file di progetto si può solo scaricare: un file Illustrator, EPS o Photoshop va come file o documento, uno ZIP come documento, mai come foto.')
 export { isDesignType, isPageType }
 // ---- end B-TH-084
 
@@ -138,11 +138,11 @@ export function sharingProblems(sharing: Sharing, at = 'body'): Issue[] {
   const floor = sharing.visibility.includes('FLOOR')
   const party = sharing.visibility.includes('PARTNER') || sharing.visibility.includes('LINK')
   if (floor !== (sharing.floorSiteId !== null)) {
-    problems.push({ path: `${at}/floorSiteId`, message: floor ? 'Name the site whose floor sees the file.' : 'Only a file shared with the floor names a site.' })
+    problems.push({ path: `${at}/floorSiteId`, ...inWords(floor ? 'Name the site whose floor sees the file.' : 'Only a file shared with the floor names a site.', floor ? 'Scegli lo stabilimento dove il reparto vede il file.' : 'Solo un file condiviso con il reparto ha uno stabilimento.') })
   }
-  if (floor && sharing.companyId === null) problems.push({ path: `${at}/companyId`, message: 'A file shared with a floor belongs to that site\'s company.' })
+  if (floor && sharing.companyId === null) problems.push({ path: `${at}/companyId`, ...inWords('A file shared with a floor belongs to that site\'s company.', 'Un file condiviso con un reparto è della società di quello stabilimento.') })
   if (party !== (sharing.partyId !== null)) {
-    problems.push({ path: `${at}/partyId`, message: party ? 'Name the party the file is shared with.' : 'Only a file shared with a portal or a link names a party.' })
+    problems.push({ path: `${at}/partyId`, ...inWords(party ? 'Name the party the file is shared with.' : 'Only a file shared with a portal or a link names a party.', party ? 'Scegli con chi condividi il file.' : 'Solo un file condiviso con un portale o un link ha un cliente o un fornitore.') })
   }
   return problems
 }
@@ -159,11 +159,11 @@ export function retentionFor(kind: FileKind, requested: Date | null, now: Date):
   if (kind === 'FISCAL_ARCHIVE') {
     const least = addYears(now, FISCAL_RETENTION_YEARS)
     if (requested !== null && requested < least) {
-      return { retainUntil: null, problems: [{ path: 'body/retainUntil', message: `A fiscal archive file is kept at least ${FISCAL_RETENTION_YEARS} years (until ${toUtcIso(least)} or later).` }] }
+      return { retainUntil: null, problems: [{ path: 'body/retainUntil', ...inWords(`A fiscal archive file is kept at least ${FISCAL_RETENTION_YEARS} years (until ${toUtcIso(least)} or later).`, `Un file dell’archivio fiscale si tiene almeno ${FISCAL_RETENTION_YEARS} anni (fino al ${toUtcIso(least)} o più tardi).`) }] }
     }
     return { retainUntil: requested ?? least, problems: [] }
   }
-  if (requested !== null && requested <= now) return { retainUntil: null, problems: [{ path: 'body/retainUntil', message: 'The retention date is in the future.' }] }
+  if (requested !== null && requested <= now) return { retainUntil: null, problems: [{ path: 'body/retainUntil', ...inWords('The retention date is in the future.', 'La data di conservazione è nel futuro.') }] }
   return { retainUntil: requested, problems: [] }
 }
 
@@ -188,7 +188,7 @@ export interface DeleteFacts {
 }
 
 /** s3-files (N11): the words of a person's delete of a removed file (sweep R1). */
-export const REMOVED_DELETE_WORDS = 'This file is removed: put it back first.'
+export const REMOVED_DELETE_WORDS = saidAlways('This file is removed: put it back first.', 'Questo file è stato tolto: prima rimettilo.')
 
 /**
  * The file's states (A1 §2.5): the trigger allows the same moves. s3-files (N11): AVAILABLE → REMOVED (taken out of an order's files,

@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 /**
  * The office's check of a delivery address a customer added in the portal (B-W2b-F13b on the wave-23 schema; design
  * portal.customer.neworder "Add a new address (waits for our approval)", portal.customer.account › Delivery addresses),
@@ -35,29 +36,29 @@ export const usableForOrders = (approval: string | null | undefined): boolean =>
 export function addressUseProblem(approval: string | null | undefined): string | null {
   if (!isApproval(approval) || approval === 'APPROVED') return null
   return approval === 'WAITING'
-    ? 'The customer added this delivery address in the portal and it waits for our check: approve it first (Sales › Delivery addresses to check), or choose another.'
-    : 'This delivery address was refused after our check: it is not used for orders. Choose another.'
+    ? said('The customer added this delivery address in the portal and it waits for our check: approve it first (Sales › Delivery addresses to check), or choose another.', 'Il cliente ha aggiunto questo indirizzo di consegna nel portale e aspetta il nostro controllo: prima approvalo, o scegline un altro.')
+    : said('This delivery address was refused after our check: it is not used for orders. Choose another.', 'Questo indirizzo di consegna è stato rifiutato dopo il nostro controllo: non si usa per gli ordini. Scegline un altro.')
 }
 
 /** Why a customer's address cannot be the default (portal words), or null when it can. */
 export function defaultProblem(approval: string | null | undefined): string | null {
-  return approval === 'WAITING' ? 'This address waits for our check: it can be your default once we approved it.' : null
+  return approval === 'WAITING' ? said('This address waits for our check: it can be your default once we approved it.', 'Questo indirizzo aspetta il nostro controllo: può essere il vostro predefinito quando l’abbiamo approvato.') : null
 }
 
 /** Why the office cannot decide this address now, or null when it can. */
 export function checkProblem(row: { readonly approvalStatus: string | null; readonly status: string }): string | null {
-  if (row.approvalStatus === null) return 'This address is one of ours: it is never checked.'
-  if (row.approvalStatus === 'APPROVED') return 'This address was approved already.'
-  if (row.approvalStatus === 'REFUSED') return 'This address was refused already.'
-  if (row.status !== 'ACTIVE') return 'The customer took this address back: there is nothing to check.'
+  if (row.approvalStatus === null) return said('This address is one of ours: it is never checked.', 'Questo indirizzo è uno dei nostri: non si controlla.')
+  if (row.approvalStatus === 'APPROVED') return said('This address was approved already.', 'Questo indirizzo è già approvato.')
+  if (row.approvalStatus === 'REFUSED') return said('This address was refused already.', 'Questo indirizzo è già rifiutato.')
+  if (row.status !== 'ACTIVE') return said('The customer took this address back: there is nothing to check.', 'Il cliente ha ritirato questo indirizzo: non c’è niente da controllare.')
   return null
 }
 
 /** Why a refusal's reason is not good (the customer reads it), or null. */
 export function refuseReasonProblem(reason: string): string | null {
   const text = reason.trim()
-  if (text.length < REFUSE_REASON_LIMITS.min) return 'Say why the address is not accepted: the customer reads it.'
-  if (text.length > REFUSE_REASON_LIMITS.max) return `At most ${REFUSE_REASON_LIMITS.max} characters.`
+  if (text.length < REFUSE_REASON_LIMITS.min) return said('Say why the address is not accepted: the customer reads it.', 'Scrivi perché l’indirizzo non va bene: il cliente lo legge.')
+  if (text.length > REFUSE_REASON_LIMITS.max) return said(`At most ${REFUSE_REASON_LIMITS.max} characters.`, `Al massimo ${REFUSE_REASON_LIMITS.max} caratteri.`)
   return null
 }
 

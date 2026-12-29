@@ -42,10 +42,10 @@ export function mailRefusal(error: unknown): never {
   }
   if ((error as { code?: unknown } | null)?.code === 'P2002' || cause?.originalCode === '23505') {
     const said = `${message} ${JSON.stringify((error as { meta?: unknown } | null)?.meta ?? null)}`
-    if (said.includes('CaptureAddress_one_live')) throw new ConflictError('This company got a new capture address at the same moment: read it again.')
-    if (said.includes('localPart')) throw new ConflictError('Another team inbox of this company has this address.')
-    if (said.includes('name')) throw new ConflictError('Another team inbox of this company has this name.')
-    throw new ConflictError('Someone changed this at the same moment: read it again.')
+    if (said.includes('CaptureAddress_one_live')) throw new ConflictError('This company got a new capture address at the same moment: read it again.', 'Nello stesso momento questa società ha avuto un nuovo indirizzo di cattura: ricarica la pagina.')
+    if (said.includes('localPart')) throw new ConflictError('Another team inbox of this company has this address.', 'Un’altra casella condivisa di questa società ha già questo indirizzo.')
+    if (said.includes('name')) throw new ConflictError('Another team inbox of this company has this name.', 'Un’altra casella condivisa di questa società ha già questo nome.')
+    throw new ConflictError('Someone changed this at the same moment: read it again.', 'Qualcuno l’ha cambiato nello stesso momento: ricarica la pagina.')
   }
   throw error
 }

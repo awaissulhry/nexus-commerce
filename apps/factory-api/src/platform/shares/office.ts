@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, asSaid, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -73,9 +73,9 @@ const scopeOf = (scope: RecordScope) => ({ companyId: scope.companyId, ...(scope
 function needs(actor: Actor, adapter: ShareRecordAdapter, scope: RecordScope, mode: 'view' | 'manage'): void {
   const where = scopeOf(scope)
   if (!can(actor, PARTNERS_SHARES_VIEW, where) && !can(actor, PARTNERS_SHARES_MANAGE, where)) throw new NotFoundError('Record not found.')
-  if (mode === 'manage' && !can(actor, PARTNERS_SHARES_MANAGE, where)) throw new ForbiddenError('Inviting a partner to this record needs the right to invite partners to records.')
+  if (mode === 'manage' && !can(actor, PARTNERS_SHARES_MANAGE, where)) throw new ForbiddenError('Inviting a partner to this record needs the right to invite partners to records.', 'Per invitare un partner a questa scheda ti serve il permesso di invitare partner.')
   if (!can(actor, mode === 'manage' ? adapter.manage : adapter.view, where)) {
-    throw new ForbiddenError(mode === 'manage' ? 'Inviting a partner to this record needs a right your role does not hold over records of this kind.' : 'Seeing who is invited to this record needs the right to see records of this kind.')
+    throw new ForbiddenError(mode === 'manage' ? 'Inviting a partner to this record needs a right your role does not hold over records of this kind.' : 'Seeing who is invited to this record needs the right to see records of this kind.', mode === 'manage' ? 'Per invitare un partner a questa scheda ti serve un permesso su schede di questo tipo, che il tuo ruolo non ha.' : 'Per vedere chi è invitato ti serve il permesso di vedere schede di questo tipo.')
   }
 }
 
@@ -87,19 +87,19 @@ function heldOf(scope: RecordScope): 'ALL_COMPANIES' | 'NO_PARTY' | null {
 }
 
 const HELD_WORDS = {
-  ALL_COMPANIES: 'This record is shared by every company: invite the partner on its quote or order instead.',
-  NO_PARTY: 'This record has no customer, supplier, workshop or brand: there is nobody outside to invite.',
+  ALL_COMPANIES: saidAlways('This record is shared by every company: invite the partner on its quote or order instead.', 'Questa scheda è di tutte le società: invita il partner dalla sua offerta o dal suo ordine.'),
+  NO_PARTY: saidAlways('This record has no customer, supplier, workshop or brand: there is nobody outside to invite.', 'Questa scheda non ha un cliente, un fornitore, un terzista o un marchio: fuori non c’è nessuno da invitare.'),
   // B-TH-069: a closed project takes no invitation (closing ended them all; reopen it first).
-  PROJECT_CLOSED: 'This project is closed: reopen it before inviting anyone.',
+  PROJECT_CLOSED: saidAlways('This project is closed: reopen it before inviting anyone.', 'Questo progetto è chiuso: riaprilo prima di invitare qualcuno.'),
 } as const
 
 const held = (code: keyof typeof HELD_WORDS): DomainError => new DomainError('invalid_state', HELD_WORDS[code], [{ path: `held/${code}`, message: HELD_WORDS[code] }])
-const refusal = (code: string, words: string): DomainError => new DomainError('conflict', words, [{ path: `refusal/${code}`, message: words }])
+const refusal = (code: string, words: string, it?: string): DomainError => new DomainError('conflict', words, [{ path: `refusal/${code}`, ...(it === undefined ? asSaid(words) : inWords(words, it)) }])
 
 /** The record as the office reads it (its scope, its reference); 404 when the person's tenant does not hold it. */
 async function recordOf(client: Client, recordType: string, recordId: string, at: 'body' | 'query' = 'body') {
   const adapter = shareRecordOf(recordType)
-  if (!adapter) throw new ValidationError('Nobody outside can be invited to this kind of record.', [{ path: `${at}/recordType`, message: 'Not a record a partner can be invited to.' }])
+  if (!adapter) throw new ValidationError('Nobody outside can be invited to this kind of record.', [{ path: `${at}/recordType`, ...inWords('Not a record a partner can be invited to.', 'A questa scheda non si può invitare un partner.') }], 'A questo tipo di scheda non si invita nessuno di esterno.')
   const scope = isUuid(recordId) ? await resolveRecord(client, recordType, recordId) : null
   const record = scope ? await adapter.read(client, recordId) : null
   if (!scope || !record) throw new NotFoundError('Record not found.')
@@ -177,7 +177,7 @@ export interface InviteBody {
   readonly sendOutside?: boolean | undefined
 }
 
-const fail = (issues: Issue[], what: string): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : what, issues)
+const fail = (issues: Issue[], what: string, it?: string): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : what, issues, issues.length === 1 ? undefined : it)
 
 /** POST /shares. */
 export async function inviteToRecord(request: FastifyRequest, body: InviteBody, idempotencyKey?: string) {
@@ -202,11 +202,11 @@ export async function inviteToRecord(request: FastifyRequest, body: InviteBody, 
   const partyId = facts.scope.partyId!
 
   const problems: Issue[] = []
-  if (body.contactId && !facts.contact?.email) problems.push({ path: 'body/contactId', message: 'Not an active contact of this partner with an e-mail.' })
-  if (!body.contactId && !body.email) problems.push({ path: 'body/email', message: 'The address the invitation goes to.' })
+  if (body.contactId && !facts.contact?.email) problems.push({ path: 'body/contactId', ...inWords('Not an active contact of this partner with an e-mail.', 'Scegli un contatto attivo di questo partner, con una e-mail.') })
+  if (!body.contactId && !body.email) problems.push({ path: 'body/email', ...inWords('The address the invitation goes to.', 'Scrivi l’indirizzo a cui va l’invito.') })
   const expiresAt = body.expiresAt === undefined ? defaultShareEnd(now) : parseInstant(body.expiresAt)
-  problems.push(...(expiresAt ? shareEndProblems(expiresAt, now) : [{ path: 'body/expiresAt', message: 'Until when: an instant.' }]), ...shareNoteProblems(body.note))
-  if (problems.length > 0) throw fail(problems, 'The invitation is not complete.')
+  problems.push(...(expiresAt ? shareEndProblems(expiresAt, now) : [{ path: 'body/expiresAt', ...inWords('Until when: an instant.', 'Scegli fino a quando.') }]), ...shareNoteProblems(body.note))
+  if (problems.length > 0) throw fail(problems, 'The invitation is not complete.', 'L’invito non è completo.')
   const to = facts.contact?.email?.trim().toLowerCase() ?? emailOrThrow(body.email!, 'body/email')
   const permissions = sharePermissionsOf(body.permissions)
   const locale: ShareLocale = body.language ?? shareLocaleOf(facts.contact?.language ?? facts.party?.language)
@@ -226,11 +226,11 @@ export async function inviteToRecord(request: FastifyRequest, body: InviteBody, 
     const again = await resolveRecord(tx, body.recordType, body.recordId)
     if (!again || again.partyId !== partyId || again.companyId !== companyId) throw new NotFoundError('Record not found.')
     const live = await tx.recordShare.count({ where: { recordType: body.recordType, recordId: body.recordId, email: to, revokedAt: null, expiresAt: { gt: at } } })
-    if (live > 0) throw refusal('ALREADY_INVITED', 'This address is invited to this record already: change what they may do, or revoke it first.')
+    if (live > 0) throw refusal('ALREADY_INVITED', 'This address is invited to this record already: change what they may do, or revoke it first.', 'Questo indirizzo è già invitato a questa scheda: cambia che cosa può fare, o prima ritira l’invito.')
     // B-TH-004 (WALL-G05, the brand wall): the invited address follows the one recipient rule of every mail on the record's party.
     const sentOutside = await checkRecipientRule(tx, { recordParty: partyId, to: [to], sendOutside: body.sendOutside, pathOf: () => (body.contactId ? 'body/contactId' : 'body/email') })
     await assertNoPayByLink(tx, { recordType: body.recordType, recordId: body.recordId })
-    if (body.send && (await suppressedAmong(tx, [to])).size > 0) throw refusal('SUPPRESSED', 'This address bounced or complained: correct it first.')
+    if (body.send && (await suppressedAmong(tx, [to])).size > 0) throw refusal('SUPPRESSED', 'This address bounced or complained: correct it first.', 'Questo indirizzo ha rifiutato le nostre e-mail: prima correggilo.')
     // The link first (the share names it), expiring with the share; its one use is never taken (RECORD_INVITE counts nothing).
     await tx.oneOffLink.createMany({
       data: [{ id: linkId, companyId, partyId, purpose: 'RECORD_INVITE', recordType: body.recordType, recordId: body.recordId, tokenHash: linkTokenHash(token.value), email: to, expiresAt: expiresAt!, maxUses: 1, contactId: facts.contact?.id ?? null, createdAt: at, updatedAt: at, createdById: context.actorId }],
@@ -295,9 +295,9 @@ async function lockLive(tx: CommandTx, shareId: string, version: number, now: Da
   await tx.$queryRaw`SELECT id FROM "RecordShare" WHERE id = ${shareId}::uuid FOR UPDATE`
   const row = await tx.recordShare.findUnique({ where: { id: shareId }, select: SHARE_OFFICE })
   if (!row) throw new NotFoundError('Invitation not found.')
-  if (row.version !== version) throw refusal('STALE', 'Someone changed this invitation a moment ago: read it again.')
+  if (row.version !== version) throw refusal('STALE', 'Someone changed this invitation a moment ago: read it again.', 'Qualcuno ha appena cambiato questo invito: ricarica la pagina.')
   const state = shareStateOf(row, now)
-  if (state !== 'LIVE') throw new DomainError('invalid_state', state === 'REVOKED' ? 'This invitation was revoked already.' : 'This invitation has ended.', [{ path: `held/${state}`, message: state }])
+  if (state !== 'LIVE') throw new DomainError('invalid_state', state === 'REVOKED' ? 'This invitation was revoked already.' : 'This invitation has ended.', [{ path: `held/${state}`, message: state }], { en: state === 'REVOKED' ? 'This invitation was revoked already.' : 'This invitation has ended.', it: state === 'REVOKED' ? 'Questo invito è già stato ritirato.' : 'Questo invito è finito.' })
   return row
 }
 

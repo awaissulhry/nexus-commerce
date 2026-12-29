@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
@@ -48,7 +48,7 @@ const AUDIT_ACTION = 'parties.setCommercialTerms'
 /** Stops the batch: the terms the row names changed since the dry run. */
 class TermsRefused extends ApiError {
   constructor(code: string, detail: string) {
-    super('conflict', `The import row for ${code} no longer fits its commercial terms: ${detail}. Run the dry run again.`)
+    super('conflict', said(`The import row for ${code} no longer fits its commercial terms: ${detail}. Run the dry run again.`, `La riga di ${code} non corrisponde più alle sue condizioni commerciali: ${detail}. Rifai la prova dell’importazione.`))
   }
 }
 

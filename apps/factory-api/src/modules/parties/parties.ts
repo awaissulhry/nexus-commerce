@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { checkAddress, defaultProblems, type AddressFields } from '@nexus/factory-domain/parties/addresses'
@@ -73,8 +73,8 @@ import {
  */
 
 const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The party is not valid.', issues)
-const codeConflict = (code: string) => new ConflictError(`The party code ${code} is taken.`)
+const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The party is not valid.', issues, 'Questa anagrafica non va bene.')
+const codeConflict = (code: string) => new ConflictError(`The party code ${code} is taken.`, `Il codice ${code} è già preso.`)
 
 // ---- reads -------------------------------------------------------------------------------------------------------------
 
@@ -322,8 +322,8 @@ export function childrenOf(body: Pick<CreatePartyBody, 'taxIdentity' | 'addresse
   }
   const addresses: (AddressFields & { isDefaultBillTo: boolean; isDefaultShipTo: boolean })[] = []
   const given = body.addresses ?? []
-  if (given.filter((address) => address.isDefaultBillTo === true).length > 1) issues.push({ path: 'body/addresses', message: 'One default invoice address.' })
-  if (given.filter((address) => address.isDefaultShipTo === true).length > 1) issues.push({ path: 'body/addresses', message: 'One default delivery address.' })
+  if (given.filter((address) => address.isDefaultBillTo === true).length > 1) issues.push({ path: 'body/addresses', ...inWords('One default invoice address.', 'Un solo indirizzo di fatturazione predefinito.') })
+  if (given.filter((address) => address.isDefaultShipTo === true).length > 1) issues.push({ path: 'body/addresses', ...inWords('One default delivery address.', 'Un solo indirizzo di consegna predefinito.') })
   for (const [index, address] of withDefaults(given).entries()) {
     const outcome = checkAddress(address)
     const defaults = { isDefaultBillTo: address.isDefaultBillTo, isDefaultShipTo: address.isDefaultShipTo }
@@ -339,7 +339,7 @@ export function childrenOf(body: Pick<CreatePartyBody, 'taxIdentity' | 'addresse
     if (outcome.ok) contacts.push(outcome.contact)
     else issues.push(...prefixed(outcome.issues, `body/contacts/${index}`))
   }
-  for (const email of duplicateEmails(contacts)) issues.push({ path: 'body/contacts', message: `Two contacts share ${email}.` })
+  for (const email of duplicateEmails(contacts)) issues.push({ path: 'body/contacts', ...inWords(`Two contacts share ${email}.`, `Due contatti hanno la stessa e-mail ${email}.`) })
   return { issues, identity, addresses, contacts }
 }
 
@@ -358,7 +358,7 @@ export async function createParty(caller: CommandCaller, body: CreatePartyBody, 
 
   const { result } = await command(caller, { name: 'parties.create', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
-    if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', message: 'No such company.' }])
+    if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', ...inWords('No such company.', 'Questa azienda non c’è.') }])
     if (await codeTaken(tx, party.code)) throw codeConflict(party.code)
     await insertParty(tools, { id, companyId, status: body.status ?? 'ACTIVE', fields: party, identity: children.identity, addresses: children.addresses, contacts: children.contacts })
     return viewInTx(tx, id, tools.now)
@@ -405,7 +405,7 @@ export async function updateParty(caller: CommandCaller, partyId: string, body: 
       return viewInTx(tx, partyId, tools.now)
     },
   ).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('The party code is taken.')
+    if (isUniqueViolation(error)) throw new ConflictError('The party code is taken.', 'Questo codice è già preso.')
     throw error
   })
   return result
@@ -424,11 +424,11 @@ export const MOVES = {
 export type PartyMove = keyof typeof MOVES
 
 const MOVE_REFUSAL: Readonly<Record<PartyMove, string>> = {
-  activate: 'Only a prospect is activated.',
-  block: 'Only an active party is blocked.',
-  unblock: 'Only a blocked party is unblocked.',
-  archive: 'A blocked party is unblocked before it is archived, so the block is never lost; an archived one is archived already.',
-  reactivate: 'Only an archived party is reactivated.',
+  activate: saidAlways('Only a prospect is activated.', 'Si attiva solo un potenziale cliente.'),
+  block: saidAlways('Only an active party is blocked.', 'Si blocca solo chi è attivo.'),
+  unblock: saidAlways('Only a blocked party is unblocked.', 'Si sblocca solo chi è bloccato.'),
+  archive: saidAlways('A blocked party is unblocked before it is archived, so the block is never lost; an archived one is archived already.', 'Chi è bloccato si sblocca prima di archiviarlo, così il blocco non si perde; chi è archiviato lo è già.'),
+  reactivate: saidAlways('Only an archived party is reactivated.', 'Si riattiva solo chi è archiviato.'),
 }
 
 /** parties.activate | block | unblock | archive | reactivate (versioned); a block keeps its reason in the audit row. */
@@ -479,7 +479,7 @@ export async function reactivateInCommand(tools: CommandTools, partyId: string):
   if (!row || row.status !== 'ARCHIVED') return
   const documents = await assertRequiredDocuments(tools, { recordType: 'Party', recordId: partyId, toStatus: 'ACTIVE' })
   const { count } = await tx.party.updateMany({ where: { id: partyId, version: row.version, status: 'ARCHIVED' }, data: { status: MOVES.reactivate.to, version: row.version + 1 } })
-  if (count !== 1) throw new ConflictError('The customer changed meanwhile: read it again.')
+  if (count !== 1) throw new ConflictError('The customer changed meanwhile: read it again.', 'Il cliente è cambiato nel frattempo: ricarica la pagina.')
   tools.audit({ action: MOVES.reactivate.name, recordType: 'Party', recordId: partyId, companyId: row.companyId, before: { status: 'ARCHIVED' }, after: { status: MOVES.reactivate.to, ...(documents && documents.sentences.length > 0 ? { documentWarnings: documents.sentences } : {}) } })
   tools.emit({ type: 'party.status_changed', subject: partyId, companyId: row.companyId, payload: { partyId, code: row.code, from: 'ARCHIVED', status: MOVES.reactivate.to } })
 }

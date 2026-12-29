@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { authorNameOf, type ShareHeldReason } from '@nexus/factory-domain/shares/rules'
@@ -41,10 +41,10 @@ const [messagePosted] = threadEvents
 const MESSAGE_PARTNER = { id: true, threadId: true, direction: true, channel: true, authorKind: true, authorName: true, bodyText: true, attachmentFileIds: true, at: true } as const
 
 const HELD_WORDS: Readonly<Record<ShareHeldReason, string>> = {
-  NO_COMMENT: 'Your invitation lets you read this record, not write on it. Ask the person who invited you.',
-  NO_UPLOAD: 'Your invitation does not let you add files to this record. Ask the person who invited you.',
-  CLOSED: 'This conversation was closed: no new message can be added.',
-  OTHER_PARTY: 'This record has no conversation you can take part in.',
+  NO_COMMENT: saidAlways('Your invitation lets you read this record, not write on it. Ask the person who invited you.', 'Il vostro invito vi fa leggere questa scheda, non scriverci. Chiedete a chi vi ha invitato.'),
+  NO_UPLOAD: saidAlways('Your invitation does not let you add files to this record. Ask the person who invited you.', 'Il vostro invito non vi fa aggiungere file a questa scheda. Chiedete a chi vi ha invitato.'),
+  CLOSED: saidAlways('This conversation was closed: no new message can be added.', 'Questa chat è chiusa: non si aggiungono messaggi nuovi.'),
+  OTHER_PARTY: saidAlways('This record has no conversation you can take part in.', 'Questa scheda non ha una chat per voi.'),
 }
 
 /** A refusal the page says in its own words from the code at `held/<CODE>`. */
@@ -59,9 +59,9 @@ async function attachmentProblems(tx: CommandTx, request: FastifyRequest, thread
   fileIds.forEach((fileId, index) => {
     const path = `body/attachments/${index}`
     const row = rows.get(fileId)
-    if (!row || walled.has(fileId) /* fix-wall-1: as a wrong id */ || !audienceSees({ audience: 'link', partyId: thread.partyId ?? '', record: { type: thread.recordType, id: thread.recordId } }, { id: row.id, recordType: row.recordType, recordId: row.recordId, visibility: row.visibility as FileAudience[], partyId: row.partyId })) problems.push({ path, message: 'File not found.' })
-    else if (seen.get(fileId)?.locked === PRICED_LOCK) problems.push({ path, message: 'File not found.' }) // B-CP-023: as a wrong id
-    else if (!seen.has(fileId)) problems.push({ path, message: 'Only an available file of this record can be attached.' })
+    if (!row || walled.has(fileId) /* fix-wall-1: as a wrong id */ || !audienceSees({ audience: 'link', partyId: thread.partyId ?? '', record: { type: thread.recordType, id: thread.recordId } }, { id: row.id, recordType: row.recordType, recordId: row.recordId, visibility: row.visibility as FileAudience[], partyId: row.partyId })) problems.push({ path, ...inWords('File not found.', 'Il file non si trova.') })
+    else if (seen.get(fileId)?.locked === PRICED_LOCK) problems.push({ path, ...inWords('File not found.', 'Il file non si trova.') }) // B-CP-023: as a wrong id
+    else if (!seen.has(fileId)) problems.push({ path, ...inWords('Only an available file of this record can be attached.', 'Potete allegare solo un file disponibile di questa scheda.') })
   })
   return problems
 }
@@ -81,7 +81,7 @@ export async function postOnShare(request: FastifyRequest, input: SharePostInput
   const link = inviteLinkOf(request)
   const draft = { bodyText: cleanBody(input.body), attachments: uniqueIds(input.attachments) }
   const problems = postProblems(draft)
-  if (problems.length > 0) throw new ValidationError('The message is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The message is not valid.', problems, 'Il messaggio non va bene.')
 
   const opened = await request.withClient(async (client) => {
     const share = await requireLiveShare(request, client)
@@ -110,7 +110,7 @@ export async function postOnShare(request: FastifyRequest, input: SharePostInput
     const again = mayOf(share, current.status, true)
     if (again.postHeld) throw heldRefusal(again.postHeld)
     const issues = await attachmentProblems(tools.tx, request, current, draft.attachments, walled)
-    if (issues.length > 0) throw new ValidationError('The message is not valid.', issues)
+    if (issues.length > 0) throw new ValidationError('The message is not valid.', issues, 'Il messaggio non va bene.')
     await useLink(tools, request, { action: 'post' })
     const id = newId()
     const row = await tools.tx.message.create({

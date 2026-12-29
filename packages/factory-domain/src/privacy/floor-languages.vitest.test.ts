@@ -10,12 +10,12 @@ describe('floor languages (PLT-128)', () => {
   })
 
   it('refuses a language the notice lacks, or any language while no notice is in force', () => {
-    expect(planFloorLanguages(['it', 'en', 'ur'], facts).problems).toEqual([{ path: 'body/locales/2', message: expect.stringMatching(/worker notice in force has no ur text or PDF/) }])
-    expect(planFloorLanguages(['it', 'en', 'ro'], { ...facts, noticeLanguages: null }).problems).toEqual([{ path: 'body/locales/2', message: expect.stringMatching(/No worker notice is in force/) }])
+    expect(planFloorLanguages(['it', 'en', 'ur'], facts).problems).toEqual([{ path: 'body/locales/2', message: expect.stringMatching(/worker notice in force has no ur text or PDF/), words: { en: 'The worker notice in force has no ur text or PDF: add it to the notice (Admin › Privacy), then add the language.', it: 'L’informativa ai lavoratori in vigore non ha un testo o un PDF in ur: aggiungilo (Sistema › Privacy e informative), poi aggiungi la lingua.' } }])
+    expect(planFloorLanguages(['it', 'en', 'ro'], { ...facts, noticeLanguages: null }).problems).toEqual([{ path: 'body/locales/2', message: expect.stringMatching(/No worker notice is in force/), words: { en: 'No worker notice is in force for this company: publish it in ro first (Admin › Privacy), then add the language.', it: 'Questa società non ha un’informativa ai lavoratori in vigore: prima pubblicala in ro (Sistema › Privacy e informative), poi aggiungi la lingua.' } }])
   })
 
   it('refuses to remove a language active workers read, and keeps at least one, each once, as ISO codes', () => {
-    expect(planFloorLanguages(['it'], facts).problems).toEqual([{ path: 'remove/en', message: expect.stringMatching(/^1 active worker of the site reads en/) }])
+    expect(planFloorLanguages(['it'], facts).problems).toEqual([{ path: 'remove/en', message: expect.stringMatching(/^1 active worker of the site reads en/), words: { en: '1 active worker of the site reads en: give them another language first (Admin › Users › Floor workers).', it: 'Un lavoratore attivo dello stabilimento legge en: prima dagli un’altra lingua (Sistema › Utenti › Operatori di reparto).' } }])
     expect(planFloorLanguages(['it'], { ...facts, workersByLanguage: { it: 4 } }).problems).toEqual([])
     expect(planFloorLanguages([], facts).problems.map((issue) => issue.path)).toContain('body/locales')
     expect(planFloorLanguages(['it', 'it', 'english'], facts).problems.map((issue) => issue.path)).toEqual(['body/locales/1', 'body/locales/2', 'remove/en'])

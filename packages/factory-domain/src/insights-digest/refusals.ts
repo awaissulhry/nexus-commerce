@@ -1,3 +1,4 @@
+import { inWords } from '../core/errors'
 /**
  * The owner digest's and alert routes' rules the database holds (factory-db …_insights_depth_w2b_guards, B-W2b-381) read back from
  * the database's own words, pure (B-W2b-435). The routes of apps/factory-api modules/insights/digest and platform/alerts/routes check
@@ -41,20 +42,20 @@ const ROUTE_KEPT = /^alerts: (route \S+ is added or removed, never changed|the k
 /** The words and issue path of a refusal of the database's digest, switch and route rules, or null when the message is another one. */
 export function databaseDigestRefusal(message: string): { readonly path: string; readonly message: string } | null {
   const I = DIGEST_REFUSAL_ISSUES
-  if (MAIL_OFF.test(message)) return { path: I.mailOff, message: "The morning e-mail goes out only while it is on and its company's morning e-mail is switched on." }
-  if (OFFICE.test(message)) return { path: I.office, message: 'The morning e-mail is for office people only.' }
-  if (SENT_ORDER.test(message)) return { path: I.state, message: 'The morning e-mail was marked as sent by another run meanwhile: nothing more to do.' }
-  if (STATE.test(message)) return { path: I.state, message: 'The morning e-mail changed meanwhile: read it again and save once more.' }
-  if (KEPT.test(message)) return { path: I.kept, message: 'A morning e-mail stays the person’s own: it is never moved to someone else.' }
-  if (TIME.test(message)) return { path: I.sendTime, message: 'A time of day is HH:MM (07:30).' }
-  if (DAYS.test(message)) return { path: I.weekdays, message: 'Weekdays are 1 (Monday) to 7 (Sunday), ascending, each once, at least one.' }
-  if (LOCALE.test(message)) return { path: I.locale, message: 'The morning e-mail is written in Italian or English.' }
-  if (ZONE.test(message)) return { path: I.timeZone, message: 'Choose a known time zone (Europe/Rome).' }
-  if (SECTIONS.test(message)) return { path: I.sections, message: 'Choose at least one section, each once.' }
-  if (SWITCH.test(message)) return { path: I.switchState, message: "The company's morning e-mail switch changed meanwhile: read it again and switch once more." }
-  if (ROUTE_WIDER.test(message)) return { path: I.routeWider, message: 'A route never reaches wider than its rule: choose a place inside the rule’s company or site.' }
-  if (ROUTE_PLACE.test(message)) return { path: I.routePlace, message: 'That place does not exist (a customer is a party we sell to, or a brand).' }
-  if (ROUTE_WHO.test(message)) return { path: I.routeWho, message: 'A route tells the holders of one office role that is not archived, or one active office person.' }
-  if (ROUTE_KEPT.test(message)) return { path: I.routeKept, message: 'A route is added or removed, never changed: remove it and add a new one.' }
+  if (MAIL_OFF.test(message)) return { path: I.mailOff, ...inWords("The morning e-mail goes out only while it is on and its company's morning e-mail is switched on.", 'L’e-mail del mattino parte solo se è accesa, e se è accesa anche per la sua società.') }
+  if (OFFICE.test(message)) return { path: I.office, ...inWords('The morning e-mail is for office people only.', 'L’e-mail del mattino è solo per le persone dell’ufficio.') }
+  if (SENT_ORDER.test(message)) return { path: I.state, ...inWords('The morning e-mail was marked as sent by another run meanwhile: nothing more to do.', 'L’e-mail del mattino nel frattempo è già partita: non c’è altro da fare.') }
+  if (STATE.test(message)) return { path: I.state, ...inWords('The morning e-mail changed meanwhile: read it again and save once more.', 'L’e-mail del mattino è cambiata nel frattempo: ricarica la pagina e salva di nuovo.') }
+  if (KEPT.test(message)) return { path: I.kept, ...inWords('A morning e-mail stays the person’s own: it is never moved to someone else.', 'L’e-mail del mattino resta di quella persona: non passa mai a un’altra.') }
+  if (TIME.test(message)) return { path: I.sendTime, ...inWords('A time of day is HH:MM (07:30).', 'Scrivi l’ora come 07:30.') }
+  if (DAYS.test(message)) return { path: I.weekdays, ...inWords('Weekdays are 1 (Monday) to 7 (Sunday), ascending, each once, at least one.', 'Scegli almeno un giorno, da 1 (lunedì) a 7 (domenica), ognuno una volta sola.') }
+  if (LOCALE.test(message)) return { path: I.locale, ...inWords('The morning e-mail is written in Italian or English.', 'L’e-mail del mattino è in italiano o in inglese.') }
+  if (ZONE.test(message)) return { path: I.timeZone, ...inWords('Choose a known time zone (Europe/Rome).', 'Scegli un fuso orario dell’elenco (Europe/Rome).') }
+  if (SECTIONS.test(message)) return { path: I.sections, ...inWords('Choose at least one section, each once.', 'Scegli almeno una sezione, ognuna una volta sola.') }
+  if (SWITCH.test(message)) return { path: I.switchState, ...inWords("The company's morning e-mail switch changed meanwhile: read it again and switch once more.", 'L’e-mail del mattino della società è cambiata nel frattempo: ricarica la pagina e riprova.') }
+  if (ROUTE_WIDER.test(message)) return { path: I.routeWider, ...inWords('A route never reaches wider than its rule: choose a place inside the rule’s company or site.', 'Un avviso non arriva più lontano della sua regola: scegli un posto dentro la società o lo stabilimento della regola.') }
+  if (ROUTE_PLACE.test(message)) return { path: I.routePlace, ...inWords('That place does not exist (a customer is a party we sell to, or a brand).', 'Questo posto non c’è (un cliente è uno a cui vendiamo, o un marchio).') }
+  if (ROUTE_WHO.test(message)) return { path: I.routeWho, ...inWords('A route tells the holders of one office role that is not archived, or one active office person.', 'L’avviso va a chi ha un ruolo d’ufficio attivo, o a una persona attiva dell’ufficio.') }
+  if (ROUTE_KEPT.test(message)) return { path: I.routeKept, ...inWords('A route is added or removed, never changed: remove it and add a new one.', 'Un destinatario si aggiunge o si toglie, non si cambia: toglilo e aggiungine uno nuovo.') }
   return null
 }

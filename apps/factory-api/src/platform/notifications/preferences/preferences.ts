@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -149,7 +149,7 @@ export async function saveRoleDefault(caller: CommandCaller, body: { readonly ro
     const { tx, now } = tools
     const role = await tx.role.findFirst({ where: { id: body.roleId, audience: 'OFFICE', archivedAt: null }, select: { id: true, name: true } })
     if (!role) {
-      const message = 'Choose an office role in use: floor and partner roles get no office notifications, and an archived role is held by nobody.'
+      const message = said('Choose an office role in use: floor and partner roles get no office notifications, and an archived role is held by nobody.', 'Scegli un ruolo d’ufficio in uso: i ruoli di reparto e dei partner non ricevono notifiche dell’ufficio, e un ruolo archiviato non è di nessuno.')
       throw new ValidationError(message, [{ path: 'body/roleId', message }])
     }
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}::text))`

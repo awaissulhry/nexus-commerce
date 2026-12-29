@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -161,7 +161,7 @@ export async function mayBeAssigned(client: Client, tenantId: string, userId: st
   return !onRecord || mayOnThread(actor, THREADS_READ, recordType, scope)
 }
 
-const ASSIGNEE_REFUSED = 'This person may not be given the task: they cannot keep tasks here, or cannot see its record.'
+const ASSIGNEE_REFUSED = saidAlways('This person may not be given the task: they cannot keep tasks here, or cannot see its record.', 'A questa persona non si può dare l’attività: qui non gestisce attività, o non vede la sua scheda.')
 
 /** The most people GET /tasks/assignees reads (by name). */
 export const ASSIGNABLE_MAX = 500
@@ -176,13 +176,13 @@ export async function taskAssignees(caller: CommandCaller, query: { readonly rec
   const actor = actorOf(context)
   const now = serverClock.now()
   const onRecord = query.recordType !== undefined || query.recordId !== undefined
-  if (onRecord && (!query.recordType || !query.recordId)) throw new ValidationError('Name the record.', [{ path: 'querystring/recordId', message: 'A record needs recordType and recordId.' }])
+  if (onRecord && (!query.recordType || !query.recordId)) throw new ValidationError('Name the record.', [{ path: 'querystring/recordId', ...inWords('A record needs recordType and recordId.', 'Scegli la scheda dall’elenco.') }], 'Scegli la scheda.')
   return caller.withClient(async (client) => {
     let scope: ScopedRecord = { companyId: null, siteId: null, partyId: null }
     if (onRecord) {
       const found = await resolveRecord(client, query.recordType!, query.recordId!)
       if (!found || !mayOnThread(actor, THREADS_READ, query.recordType, found) || !(await ownOrderHolds(client, context, { type: query.recordType!, id: query.recordId! }, found))) throw new NotFoundError('Record not found.')
-      if (!mayOnThread(actor, THREADS_POST, query.recordType, found) || !can(actor, TASKS_MANAGE, found)) throw new ForbiddenError('You may not make tasks on this record.')
+      if (!mayOnThread(actor, THREADS_POST, query.recordType, found) || !can(actor, TASKS_MANAGE, found)) throw new ForbiddenError('You may not make tasks on this record.', 'Non puoi creare attività su questa scheda.')
       scope = found
     } else if (!holds(actor, TASKS_MANAGE)) throw new ForbiddenError()
     const users = await client.user.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: ASSIGNABLE_MAX, select: { id: true, displayName: true } })
@@ -294,7 +294,7 @@ function afterCursor(cursor: string | undefined): readonly string[] | null {
   } catch {
     // fall through
   }
-  throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica l’elenco dall’inizio.') }], 'Questa pagina dell’elenco non c’è più: ricarica l’elenco.')
 }
 
 // ── B-SA-072 ──
@@ -342,13 +342,13 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
     const clock = await taskClock(client, context, now)
     let where: Prisma.TaskWhereInput
     if (query.scope === 'RECORD') {
-      if (!query.recordType || !query.recordId) throw new ValidationError('Name the record.', [{ path: 'querystring/recordId', message: 'A record list needs recordType and recordId.' }])
+      if (!query.recordType || !query.recordId) throw new ValidationError('Name the record.', [{ path: 'querystring/recordId', ...inWords('A record list needs recordType and recordId.', 'Scegli la scheda dall’elenco.') }], 'Scegli la scheda.')
       const scope = await resolveRecord(client, query.recordType, query.recordId)
       if (!scope || !mayOnThread(actor, THREADS_READ, query.recordType, scope) || !(await ownOrderHolds(client, context, { type: query.recordType, id: query.recordId }, scope))) throw new NotFoundError('Record not found.')
       where = { recordType: query.recordType, recordId: query.recordId }
     } else if (query.scope === 'PARTY') {
       // B-SA-072
-      if (!query.partyId) throw new ValidationError('Name the customer.', [{ path: 'querystring/partyId', message: 'A customer list needs partyId.' }])
+      if (!query.partyId) throw new ValidationError('Name the customer.', [{ path: 'querystring/partyId', ...inWords('A customer list needs partyId.', 'Scegli il cliente dall’elenco.') }], 'Scegli il cliente.')
       where = { partyId: query.partyId, recordType: { not: null }, recordId: { not: null } }
     } else {
       where = query.scope === 'MINE' ? { assigneeId: context.actorId } : { createdById: context.actorId }
@@ -413,8 +413,8 @@ export interface CreateBody {
 
 /** B-TH-050: the words of a task's message that is not one of its record's conversation. */
 export const TASK_MESSAGE_WORDS = Object.freeze({
-  noRecord: 'A task made from a message is on the message’s record: name the record.',
-  notFound: 'Not a message of this record’s conversation.',
+  noRecord: saidAlways('A task made from a message is on the message’s record: name the record.', 'Un’attività nata da un messaggio è sulla scheda del messaggio: scegli la scheda.'),
+  notFound: saidAlways('Not a message of this record’s conversation.', 'Non è un messaggio della chat di questa scheda.'),
 })
 
 const fieldsAudit = (row: Pick<TaskRow, 'title' | 'dueDate' | 'dueTime' | 'assigneeId' | 'status'> & { checklist: unknown }) => ({
@@ -449,9 +449,9 @@ export async function createTask(caller: CommandCaller, body: CreateBody, idempo
   const context = officeOf(caller)
   const actor = actorOf(context)
   const problems = taskFieldProblems(body, true)
-  if (problems.length > 0) throw new ValidationError('The task is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The task is not valid.', problems, 'L’attività non va bene.')
   const record = body.record ?? null
-  if (record && body.companyId) throw new ValidationError('A task on a record takes the record’s company.', [{ path: 'body/companyId', message: 'Leave it out for a task on a record.' }])
+  if (record && body.companyId) throw new ValidationError('A task on a record takes the record’s company.', [{ path: 'body/companyId', ...inWords('Leave it out for a task on a record.', 'Per un’attività su una scheda lascialo vuoto.') }], 'Un’attività su una scheda prende la società della scheda.')
   if (body.messageId && !record) throw new ValidationError(TASK_MESSAGE_WORDS.noRecord, [{ path: 'body/messageId', message: TASK_MESSAGE_WORDS.noRecord }]) // B-TH-050
 
   const { result } = await command(caller, { name: 'tasks.create', idempotencyKey, input: body }, async (tools) => {
@@ -461,7 +461,7 @@ export async function createTask(caller: CommandCaller, body: CreateBody, idempo
     if (record) {
       const found = await resolveRecord(tx, record.type, record.id)
       if (!found || !mayOnThread(actor, THREADS_READ, record.type, found) || !(await ownOrderHolds(tx, context, record, found))) throw new NotFoundError('Record not found.')
-      if (!mayOnThread(actor, THREADS_POST, record.type, found) || !can(actor, TASKS_MANAGE, found)) throw new ForbiddenError('You may not make tasks on this record.')
+      if (!mayOnThread(actor, THREADS_POST, record.type, found) || !can(actor, TASKS_MANAGE, found)) throw new ForbiddenError('You may not make tasks on this record.', 'Non puoi creare attività su questa scheda.')
       scope = found
       label = await recordLabelOf(tx, record.type, record.id)
       if (label === null) throw new NotFoundError('Record not found.')
@@ -542,7 +542,7 @@ async function lockForChange(tools: CommandTools, context: OfficeContext, id: st
   const row = await tools.tx.task.findUnique({ where: { id }, select: TASK_COLUMNS })
   const access = row ? accessOf(actorOf(context), context.actorId, row, await reachedBy(tools.tx, context, row)) : null
   if (!row || !access || access.relation === null || (await onGoneGroup(tools.tx, row)) /* owr-s1-l48b */) throw new NotFoundError(NOT_FOUND)
-  if (!access.canChange) throw new ForbiddenError('You may see this task but not change it.')
+  if (!access.canChange) throw new ForbiddenError('You may see this task but not change it.', 'Puoi vedere questa attività, non cambiarla.')
   if (row.version !== version) throw new StaleVersionError('Task', id, row.version, version)
   return row
 }
@@ -567,7 +567,7 @@ export interface UpdateBody {
 export async function updateTask(caller: CommandCaller, id: string, body: UpdateBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const problems = taskFieldProblems(body, false)
-  if (problems.length > 0) throw new ValidationError('The task is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The task is not valid.', problems, 'L’attività non va bene.')
   const { result } = await command(caller, { name: 'tasks.update', idempotencyKey, input: { id, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockForChange(tools, context, id, body.version)
@@ -589,7 +589,7 @@ export async function updateTask(caller: CommandCaller, id: string, body: Update
     }
     if (body.dueTime !== undefined) {
       const day = body.dueDate === undefined ? dayOf(row.dueDate) : body.dueDate
-      if (body.dueTime !== null && day === null) throw new ValidationError('A due time needs its day.', [{ path: 'body/dueTime', message: 'A due time needs its day.' }])
+      if (body.dueTime !== null && day === null) throw new ValidationError('A due time needs its day.', [{ path: 'body/dueTime', ...inWords('A due time needs its day.', 'Un’ora di scadenza ha bisogno del suo giorno.') }])
       data.dueTime = body.dueTime
       fields.push('dueTime')
     }
@@ -702,10 +702,10 @@ export interface BulkBody {
 /** POST /tasks/bulk: Mark done · Reassign · Set due, over every task listed, in ONE command (any refusal refuses all). */
 export async function bulkTasks(caller: CommandCaller, body: BulkBody, idempotencyKey?: string) {
   const context = officeOf(caller)
-  if (body.items.length === 0 || body.items.length > BULK_MAX) throw new ValidationError(`Choose 1 to ${BULK_MAX} tasks.`, [{ path: 'body/items', message: `Choose 1 to ${BULK_MAX} tasks.` }])
-  if (new Set(body.items.map((item) => item.id)).size !== body.items.length) throw new ValidationError('A task is listed twice.', [{ path: 'body/items', message: 'A task is listed twice.' }])
-  if (body.action === 'REASSIGN' && body.assigneeId === undefined) throw new ValidationError('Choose whom to give them to.', [{ path: 'body/assigneeId', message: 'Choose whom to give them to (null: nobody).' }])
-  if (body.action === 'SET_DUE' && body.dueDate === undefined) throw new ValidationError('Choose the due day.', [{ path: 'body/dueDate', message: 'Choose the due day (null: none).' }])
+  if (body.items.length === 0 || body.items.length > BULK_MAX) throw new ValidationError(`Choose 1 to ${BULK_MAX} tasks.`, [{ path: 'body/items', ...inWords(`Choose 1 to ${BULK_MAX} tasks.`, `Scegli da 1 a ${BULK_MAX} attività.`) }])
+  if (new Set(body.items.map((item) => item.id)).size !== body.items.length) throw new ValidationError('A task is listed twice.', [{ path: 'body/items', ...inWords('A task is listed twice.', 'Un’attività c’è due volte.') }])
+  if (body.action === 'REASSIGN' && body.assigneeId === undefined) throw new ValidationError('Choose whom to give them to.', [{ path: 'body/assigneeId', ...inWords('Choose whom to give them to (null: nobody).', 'Scegli a chi darle (o a nessuno).') }], 'Scegli a chi darle.')
+  if (body.action === 'SET_DUE' && body.dueDate === undefined) throw new ValidationError('Choose the due day.', [{ path: 'body/dueDate', ...inWords('Choose the due day (null: none).', 'Scegli il giorno di scadenza (o nessuno).') }], 'Scegli il giorno di scadenza.')
   const { result } = await command(caller, { name: 'tasks.bulk', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const issues: Issue[] = []
@@ -728,7 +728,7 @@ export async function bulkTasks(caller: CommandCaller, body: BulkBody, idempoten
       }
     }
     // All or none: one task that cannot take the change leaves every task as it was.
-    if (issues.length > 0) throw new DomainError('conflict', `${issues.length} of ${body.items.length} tasks cannot take this change; nothing was changed.`, issues)
+    if (issues.length > 0) throw new DomainError('conflict', `${issues.length} of ${body.items.length} tasks cannot take this change; nothing was changed.`, issues, { en: `${issues.length} of ${body.items.length} tasks cannot take this change; nothing was changed.`, it: `${issues.length} attività su ${body.items.length} non possono cambiare così: non è cambiato niente.` })
     const names = await namesOf(tx, done)
     const clock = await taskClock(tx, context, now)
     return { action: body.action, tasks: done.map((row) => taskView(row, names, context, now, clock.of(row))) }
@@ -770,7 +770,7 @@ export async function batchTasks(caller: CommandCaller, body: BatchBody, idempot
   const context = officeOf(caller)
   const actor = actorOf(context)
   const problems = [...taskFieldProblems(body, true), ...batchRecordProblems(body.records)]
-  if (problems.length > 0) throw new ValidationError('The tasks are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The tasks are not valid.', problems, 'Le attività non vanno bene.')
   const { result } = await command(caller, { name: 'tasks.batch', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const batchId = newId()

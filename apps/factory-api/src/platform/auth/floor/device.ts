@@ -4,7 +4,7 @@ import { kioskApplies, kioskCheck, type KioskReport } from '@nexus/factory-domai
 import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { MODE_RULES, shownLineOf, type DeviceMode } from '@nexus/factory-domain/auth/floor/modes'
 import { deviceStatus } from '@nexus/factory-domain/auth/floor/status'
-import { ConflictError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { mainFloorLanguage } from '@nexus/factory-domain/privacy/floor-languages'
 import { assertCsrf } from '../sessions/cookies'
@@ -118,7 +118,7 @@ export async function deviceInfoOf(client: FactoryClient, device: FloorDevice, n
 }
 
 // B-W2b-F56: the words of a browser that is no floor device yet (no device token at all).
-export const NOT_A_DEVICE_WORDS = 'This browser is not a floor device yet: enrol it with the QR code from Admin › Devices & printers.'
+export const NOT_A_DEVICE_WORDS = saidAlways('This browser is not a floor device yet: enrol it with the QR code from Admin › Devices & printers.', 'Questo browser non è ancora un dispositivo di reparto: registralo con il codice QR di Sistema › Dispositivi e stampanti.')
 
 export async function deviceInfo(auth: OfficeAuth, request: FastifyRequest) {
   // B-W2b-F56: no device token at all is the enrol page's state (200 in words); a token that is refused stays 401.

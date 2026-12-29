@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { hideNotSent, hideTakenBack, keepShown, showForMail } from './files-shown'
 import { EMAIL_SEND, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { outsideAddressWords, RECIPIENT_REFUSALS, recipientRule, type OutsideAddress } from '@nexus/factory-domain/email/recipient-party' // B-TH-004
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -243,10 +243,10 @@ export async function sendingIdentity(tx: CommandTx, companyId: string | null, i
       : null
   if (!identity) {
     throw new ValidationError('No sending address for this company.', [
-      { path: 'body/identityId', message: identityId ? 'Not a sending identity of the record\'s company.' : 'The company has no default sending identity; name one.' },
+      { path: 'body/identityId', ...inWords(identityId ? 'Not a sending identity of the record\'s company.' : 'The company has no default sending identity; name one.', identityId ? 'Questo indirizzo non è della società della scheda.' : 'La società non ha un indirizzo predefinito da cui inviare: scegline uno.') },
       // Glitch hunt C9–C11: only when none was named (a named one that is not the company's is the caller's mistake).
-      ...(identityId ? [] : [{ path: NO_SENDER_ISSUE, message: 'No mail can go from this company yet: it has no sending address.' }]),
-    ])
+      ...(identityId ? [] : [{ path: NO_SENDER_ISSUE, ...inWords('No mail can go from this company yet: it has no sending address.', 'Da questa società non parte ancora nessuna e-mail: non ha un indirizzo da cui inviare.') }]),
+    ], 'Questa società non ha un indirizzo da cui inviare.')
   }
   if (!identityReady(identity)) throw new SenderNotReadyError('This sending address is not verified in SES yet (domain and DKIM), or it is disabled.')
   // B-W2b-161: the company's branding names the mail it sends to partners (platform/branding sender.ts).
@@ -366,7 +366,7 @@ type SendTools = Pick<CommandTools, 'tx' | 'context' | 'now' | 'audit' | 'emit'>
 export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promise<ThreadMailResult> {
   const { tx, now, context } = tools
   const { thread } = await ensureThread(tools, input.record, input.sender.userId)
-  if (thread.status !== 'OPEN') throw new InvalidStateError('This thread is closed; reopen it to send mail.')
+  if (thread.status !== 'OPEN') throw new InvalidStateError('This thread is closed; reopen it to send mail.', 'Questa chat è chiusa: riaprila per inviare una e-mail.')
   // In whose name (in-whose-name.ts): what it answers or corrects says it, else the page.
   const linked = input.correctsMessageId ?? input.replyToMessageId ?? null
   const goesOn = thread.companyId === null && linked !== null ? ((await goesOnIn(tx, thread.id, linked)).get(linked) ?? null) : null
@@ -382,8 +382,8 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
     subject = latest ? replySubject(latest.subject) : ''
   }
   const problems: Issue[] = [...recipientProblems(recipients), ...subjectProblems(subject)]
-  if (bodyText.length === 0 || textWithSums?.length === 0) problems.push({ path: 'body/body', message: 'Write the message.' })
-  if (bodyText.length > MAX_BODY_LENGTH || (textWithSums?.length ?? 0) > MAX_BODY_LENGTH) problems.push({ path: 'body/body', message: `A message holds at most ${MAX_BODY_LENGTH} characters.` })
+  if (bodyText.length === 0 || textWithSums?.length === 0) problems.push({ path: 'body/body', ...inWords('Write the message.', 'Scrivi il messaggio.') })
+  if (bodyText.length > MAX_BODY_LENGTH || (textWithSums?.length ?? 0) > MAX_BODY_LENGTH) problems.push({ path: 'body/body', ...inWords(`A message holds at most ${MAX_BODY_LENGTH} characters.`, `Un messaggio ha al massimo ${MAX_BODY_LENGTH} caratteri.`) })
   const attachmentIssues = await attachmentProblems(tx, context, thread, attachments, 'PARTNER')
   problems.push(...attachmentIssues)
   if (attachments.length > 0 && attachmentIssues.length === 0) {
@@ -398,7 +398,7 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   problems.push(...(await messageLinkProblems(tx, thread, links, { direction: 'OUTBOUND', channel: 'EMAIL' })))
   // B-SA-061: what it is about — a part of this order (one neutral sentence otherwise), never a work order.
   if (input.about) problems.push(...(await aboutProblems(tx, actorOf(context), thread, input.about, 'PARTNER')))
-  if (problems.length > 0) throw new ValidationError('The mail is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The mail is not valid.', problems, 'L’e-mail non va bene.')
   // What the program writes itself: in a test, never our own number to a customer.
   const watch = input.undoWindow || input.asBefore ? null : wordWatch()
   if (watch && thread.partyId !== null && (await tx.party.findUnique({ where: { id: thread.partyId }, select: { roles: true } }))?.roles.includes('CUSTOMER')) watch.ownWords(`${thread.recordType}`, `${subject}\n${bodyText}\n${textWithSums ?? ''}`, input.bankReference ?? null)
@@ -523,7 +523,7 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
   if (bridge !== null) throw chatRefusal('BRIDGE_NO_MAIL', OFFICE_DOOR)
   // ---- B-SA-061: a mail's about only on a sales order's mail, never a work order (office only): said before anything is written.
   const aboutShape = aboutShapeProblems(record.type, body.about, 'PARTNER')
-  if (aboutShape.length > 0) throw new ValidationError('The mail is not valid.', aboutShape)
+  if (aboutShape.length > 0) throw new ValidationError('The mail is not valid.', aboutShape, 'L’e-mail non va bene.')
 
   // Their own new photo goes by mail as it goes in the chat: the customer is shown it with the mail, never before the mail is written.
   const shown = await showForMail(caller, context, record, scope, body)
@@ -907,7 +907,7 @@ async function noteSent(run: <Result>(spec: CommandSpec, work: (tools: CommandTo
   return 'sent'
 }
 
-const KEEPS_PLACE_WORDS = 'This kind of photo or film keeps where it was taken, so it does not go by mail. Send a photo as a JPEG.'
+const KEEPS_PLACE_WORDS = saidAlways('This kind of photo or film keeps where it was taken, so it does not go by mail. Send a photo as a JPEG.', 'Questo tipo di foto o filmato tiene il luogo dove è stato fatto, quindi non va per e-mail. Manda una foto JPEG.')
 /** A photo that cannot be cleaned of the place it was taken at: its mail does not go. */
 class PhotoKeepsPlace extends Error {
   override name = 'PhotoKeepsPlace'

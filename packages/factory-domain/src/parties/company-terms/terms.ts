@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { parseDecimal } from '../../tax/decimal'
 
@@ -73,11 +73,11 @@ export interface CompanyTermsInput {
 export function companyTermsProblems(input: CompanyTermsInput): Issue[] {
   const issues: Issue[] = []
   if (input.paymentTerms !== undefined && input.paymentTerms !== null && input.paymentTerms.trim().length > TERMS_LIMITS.paymentTerms) {
-    issues.push({ path: 'paymentTerms', message: `At most ${TERMS_LIMITS.paymentTerms} characters.` })
+    issues.push({ path: 'paymentTerms', ...inWords(`At most ${TERMS_LIMITS.paymentTerms} characters.`, `Al massimo ${TERMS_LIMITS.paymentTerms} caratteri.`) })
   }
   if (input.depositPct !== undefined && input.depositPct !== null) {
     const pct = parseDecimal(input.depositPct)
-    if (pct === null || !fitsDecimal(input.depositPct, 7, 4) || pct.lte(0) || pct.gt(100)) issues.push({ path: 'depositPct', message: 'A deposit above 0 and at most 100 percent of the gross total, or none (the party’s own).' })
+    if (pct === null || !fitsDecimal(input.depositPct, 7, 4) || pct.lte(0) || pct.gt(100)) issues.push({ path: 'depositPct', ...inWords('A deposit above 0 and at most 100 percent of the gross total, or none (the party’s own).', 'Un acconto sopra 0 e al massimo 100 per cento del totale lordo, o nessuno (vale quello del cliente).') })
   }
   return issues
 }

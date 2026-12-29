@@ -5,7 +5,7 @@ describe('databaseRoleRefusal()', () => {
   it("reads the database's archived-role refusals back as words with their issue path", () => {
     expect(databaseRoleRefusal('roles: role x is archived: it changes no more (restore it first)')).toEqual({
       path: ROLE_REFUSAL_ISSUES.archived,
-      message: 'This role is archived: it changes no more. Restore it first.',
+      message: 'This role is archived: it changes no more. Restore it first.', words: { en: 'This role is archived: it changes no more. Restore it first.', it: 'Questo ruolo è archiviato: non cambia più. Prima ripristinalo.' },
     })
     expect(databaseRoleRefusal('roles: role x is archived: it is given to nobody (assignment y)')?.message).toMatch(/given to nobody\. Pick another role/)
     expect(databaseRoleRefusal('roles: role x is archived: it is given to nobody (floor role y)')?.path).toBe(ROLE_REFUSAL_ISSUES.archived)

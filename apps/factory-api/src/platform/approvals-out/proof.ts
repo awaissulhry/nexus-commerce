@@ -110,7 +110,7 @@ export async function proofHoldFacts(db: Client, workOrderId: string): Promise<H
         : latest.status === 'REFUSED'
           ? `${which} was refused by the customer: send a new proof`
           : `${which} expired without an answer: ask the customer again`
-    facts.push({ holdId: null, reason, placedAt: toUtcIso(latest.answeredAt ?? latest.createdAt), liftedBy: "The customer's approval of the proof lifts it." })
+    facts.push({ holdId: null, reason, placedAt: toUtcIso(latest.answeredAt ?? latest.createdAt), liftedBy: said("The customer's approval of the proof lifts it.", 'Si toglie quando il cliente approva la prova.') })
   }
   return facts
 }

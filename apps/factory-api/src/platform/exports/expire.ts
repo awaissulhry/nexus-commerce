@@ -1,5 +1,5 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { said, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { EXPORT_LIMITS } from '@nexus/factory-domain/views/exports'
 import { callerFor, command } from '../../core/command'
@@ -85,7 +85,7 @@ export async function expireExports(options: ExpireOptions): Promise<ExpireResul
       }
       for (const job of due.running) {
         try {
-          if ((await failExport(caller, job, 'The export stopped half way: export the list again.')) === 'failed') stuck++
+          if ((await failExport(caller, job, said('The export stopped half way: export the list again.', 'L’esportazione si è fermata a metà: esporta di nuovo l’elenco.'))) === 'failed') stuck++
         } catch (error) {
           failed++
           options.log.error({ err: error, tenantId, jobId: job.id }, 'a stopped export could not be failed')

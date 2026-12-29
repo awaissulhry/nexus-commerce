@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -43,8 +43,8 @@ async function captureView(db: Reader, row: CaptureRow): Promise<CaptureView> {
 async function defaultInboxProblem(db: Reader | CommandTx, companyId: string, inboxId: string | null): Promise<void> {
   if (inboxId === null) return
   const inbox = await db.teamInbox.findUnique({ where: { id: inboxId }, select: { companyId: true, active: true } })
-  if (!inbox || inbox.companyId !== companyId) badBody('defaultTeamInboxId', 'A team inbox of the same company.')
-  if (!inbox.active) badBody('defaultTeamInboxId', 'This team inbox is switched off.')
+  if (!inbox || inbox.companyId !== companyId) badBody('defaultTeamInboxId', said('A team inbox of the same company.', 'Scegli una casella condivisa della stessa società.'))
+  if (!inbox.active) badBody('defaultTeamInboxId', said('This team inbox is switched off.', 'Questa casella condivisa è spenta.'))
 }
 
 /** GET /email/capture */
@@ -66,7 +66,7 @@ export async function createCapture(caller: CommandCaller, body: { readonly comp
   if (!mayManage(actorOf(context), body.companyId)) throw new NotFoundError('Company not found.')
   await caller.withClient(async (db) => {
     if (!(await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
-    if ((await receivingDomainOf(db, body.companyId)) === null) throw new ConflictError('This company sends no mail yet: add its mail domain (Admin › Connections) before its capture address.')
+    if ((await receivingDomainOf(db, body.companyId)) === null) throw new ConflictError('This company sends no mail yet: add its mail domain (Admin › Connections) before its capture address.', 'Questa società non manda ancora e-mail: prima aggiungi il suo dominio (Sistema › Connessioni e API), poi l’indirizzo di cattura.')
     if (body.defaultTeamInboxId !== undefined) await defaultInboxProblem(db, body.companyId, body.defaultTeamInboxId)
   })
   const { result } = await command(caller, { name: 'emailIn.createCapture', idempotencyKey, input: body }, async (tools) => {
@@ -74,9 +74,9 @@ export async function createCapture(caller: CommandCaller, body: { readonly comp
     // One live address per company (the partial unique index): the live one is turned off first, in this step.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.capture', ${body.companyId}::uuid::text), 0))`
     const live = await tx.captureAddress.findFirst({ where: { companyId: body.companyId, revokedAt: null }, select: CAPTURE_COLUMNS })
-    if (live && (!body.replacing || body.replacing.id !== live.id)) throw new ConflictError('This company has a capture address: replace it (send its id and version), or keep it.')
-    if (!live && body.replacing) throw new ConflictError('The address to replace is not live any more: read the capture address again.')
-    if (live && body.replacing && live.version !== body.replacing.version) throw new ConflictError('Someone changed this capture address meanwhile: read it again.')
+    if (live && (!body.replacing || body.replacing.id !== live.id)) throw new ConflictError('This company has a capture address: replace it (send its id and version), or keep it.', 'Questa società ha già un indirizzo di cattura: sostituiscilo, o tieni quello.')
+    if (!live && body.replacing) throw new ConflictError('The address to replace is not live any more: read the capture address again.', 'L’indirizzo da sostituire non è più attivo: ricarica la pagina.')
+    if (live && body.replacing && live.version !== body.replacing.version) throw new ConflictError('Someone changed this capture address meanwhile: read it again.', 'Qualcuno ha cambiato questo indirizzo di cattura nel frattempo: ricarica la pagina.')
     if (live) {
       await tx.captureAddress.update({ where: { id: live.id }, data: { revokedAt: now, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
       tools.audit({ action: 'emailIn.turnOffCapture', recordType: 'CaptureAddress', recordId: live.id, companyId: body.companyId, before: { revokedAt: null }, after: { revokedAt: toUtcIso(now), replaced: true } })
@@ -84,7 +84,7 @@ export async function createCapture(caller: CommandCaller, body: { readonly comp
     const defaultTeamInboxId = body.defaultTeamInboxId !== undefined ? body.defaultTeamInboxId : (live?.defaultTeamInboxId ?? null)
     if (defaultTeamInboxId !== null) {
       const inbox = await tx.teamInbox.findUnique({ where: { id: defaultTeamInboxId }, select: { active: true } })
-      if (!inbox?.active) badBody('defaultTeamInboxId', 'The team inbox it named is switched off: name another, or none.')
+      if (!inbox?.active) badBody('defaultTeamInboxId', said('The team inbox it named is switched off: name another, or none.', 'La sua casella condivisa è spenta: scegline un’altra, o nessuna.'))
     }
     const id = newId()
     const row = await tx.captureAddress.create({ data: { id, companyId: body.companyId, token: newReplyToken(), defaultTeamInboxId, createdAt: now, updatedAt: now, createdById: context.actorId }, select: CAPTURE_COLUMNS })
@@ -100,7 +100,7 @@ async function liveCapture(caller: CommandCaller, captureAddressId: string): Pro
   const context = officeOf(caller)
   const row = isUuid(captureAddressId) ? await caller.withClient((db) => db.captureAddress.findUnique({ where: { id: captureAddressId }, select: CAPTURE_COLUMNS })) : null
   if (!row || !mayManage(actorOf(context), row.companyId)) throw new NotFoundError('Capture address not found.')
-  if (row.revokedAt !== null) throw new ConflictError('This capture address is turned off; it changes no more.')
+  if (row.revokedAt !== null) throw new ConflictError('This capture address is turned off; it changes no more.', 'Questo indirizzo di cattura è spento: non cambia più.')
   return row
 }
 
@@ -108,7 +108,7 @@ async function liveCapture(caller: CommandCaller, captureAddressId: string): Pro
 export async function updateCapture(caller: CommandCaller, captureAddressId: string, body: { readonly version: number; readonly defaultTeamInboxId: string | null }, idempotencyKey?: string) {
   const row = await liveCapture(caller, captureAddressId)
   await caller.withClient((db) => defaultInboxProblem(db, row.companyId, body.defaultTeamInboxId))
-  if (row.defaultTeamInboxId === body.defaultTeamInboxId) throw new ConflictError('The capture address names that team inbox already.')
+  if (row.defaultTeamInboxId === body.defaultTeamInboxId) throw new ConflictError('The capture address names that team inbox already.', 'L’indirizzo di cattura usa già quella casella condivisa.')
   const { result } = await command(caller, { name: 'emailIn.updateCapture', idempotencyKey, input: { captureAddressId, ...body }, record: { type: 'CaptureAddress', id: captureAddressId, expectedVersion: body.version } }, async (tools) => {
     const updated = await tools.tx.captureAddress.update({ where: { id: captureAddressId }, data: { defaultTeamInboxId: body.defaultTeamInboxId, updatedAt: tools.now }, select: CAPTURE_COLUMNS })
     tools.audit({ recordType: 'CaptureAddress', recordId: captureAddressId, companyId: row.companyId, before: { defaultTeamInboxId: row.defaultTeamInboxId }, after: { defaultTeamInboxId: body.defaultTeamInboxId } })

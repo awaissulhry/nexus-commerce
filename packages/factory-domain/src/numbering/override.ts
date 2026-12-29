@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { saidAlways, type Issue } from '../core/errors'
 import type { Permission } from '../core/permissions'
 import { parseNumber, PatternError } from './format'
 import { isFiscalKind, kindLabel, yearOfScope, type DocumentKind } from './kinds'
@@ -47,11 +47,11 @@ export const OVERRIDE_REASON_MAX = 500
 
 /** Why a typed number is refused (codes travel; the web says its own words). */
 export const OVERRIDE_REFUSALS = Object.freeze({
-  kind: 'This kind of document always takes the next number of its series (a fiscal series never skips or reuses a number).',
-  shape: 'Type the number as it was printed: 1 to 40 letters, digits and / . _ - , no spaces.',
-  reason: 'Say why this document keeps its old number (for example: an open order carried over from the old system).',
-  taken: 'This number is used already: another document of this kind has it.',
-  future: 'The series will give this number later: type another, or move the series past it first (Admin › Documents & numbering).',
+  kind: saidAlways('This kind of document always takes the next number of its series (a fiscal series never skips or reuses a number).', 'Questo tipo di documento prende sempre il numero dopo della sua serie (una serie fiscale non salta e non riusa un numero).'),
+  shape: saidAlways('Type the number as it was printed: 1 to 40 letters, digits and / . _ - , no spaces.', 'Scrivi il numero come era stampato: da 1 a 40 lettere, cifre e / . _ - , senza spazi.'),
+  reason: saidAlways('Say why this document keeps its old number (for example: an open order carried over from the old system).', 'Scrivi perché questo documento tiene il suo numero vecchio (per esempio: un ordine aperto portato dal sistema di prima).'),
+  taken: saidAlways('This number is used already: another document of this kind has it.', 'Questo numero è già usato: ce l’ha un altro documento di questo tipo.'),
+  future: saidAlways('The series will give this number later: type another, or move the series past it first (Admin › Documents & numbering).', 'La serie darà questo numero più avanti: scrivine un altro, o prima sposta la serie oltre (Sistema › Documenti e numerazioni).'),
 })
 export type OverrideRefusal = keyof typeof OVERRIDE_REFUSALS
 

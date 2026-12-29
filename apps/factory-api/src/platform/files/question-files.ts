@@ -1,4 +1,4 @@
-import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError } from '@nexus/factory-domain/core/errors'
 import type { CommandTools } from '../../core/command'
 
 /**
@@ -6,7 +6,7 @@ import type { CommandTools } from '../../core/command'
  * renamed, taken away or put beside them: another picture is another question. A file of the question that only the office reads (the customer's mail an
  * answer was recorded from) comes and goes as any other.
  */
-const STAYS = 'The customer reads the files of this question: they stay as they are. Take the question back and ask again with the new file.'
+const STAYS = saidAlways('The customer reads the files of this question: they stay as they are. Take the question back and ask again with the new file.', 'Il cliente legge i file di questa domanda: restano come sono. Ritira la domanda e falla di nuovo con il file nuovo.')
 const isShown = (file: { readonly recordType: string; readonly visibility: readonly string[] }): boolean =>
   file.recordType === 'ApprovalRequest' && file.visibility.some((audience) => audience === 'PARTNER' || audience === 'LINK')
 

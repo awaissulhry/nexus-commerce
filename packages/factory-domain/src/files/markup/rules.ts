@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * Markup of photos and PDFs (COL-055; B-W2b-177 on the B-W2b-153 schema; QHS-063 and PRD-226 point here), pure. The shapes
@@ -72,22 +72,22 @@ export interface MarkupDraft {
 /** What is wrong with a markup, by field; none: it may be kept. */
 export function markupProblems(draft: MarkupDraft): Issue[] {
   const issues: Issue[] = []
-  if (draft.target === null) issues.push({ path: 'params/fileId', message: 'Only a picture (JPEG, PNG, WebP) or a PDF can be marked up.' })
-  if (draft.shapes.length === 0) issues.push({ path: 'body/shapes', message: 'Draw at least one arrow or circle.' })
-  if (draft.shapes.length > MARKUP_MAX_SHAPES) issues.push({ path: 'body/shapes', message: `At most ${MARKUP_MAX_SHAPES} marks.` })
+  if (draft.target === null) issues.push({ path: 'params/fileId', ...inWords('Only a picture (JPEG, PNG, WebP) or a PDF can be marked up.', 'Si può disegnare solo su un’immagine (JPEG, PNG, WebP) o un PDF.') })
+  if (draft.shapes.length === 0) issues.push({ path: 'body/shapes', ...inWords('Draw at least one arrow or circle.', 'Disegna almeno una freccia o un cerchio.') })
+  if (draft.shapes.length > MARKUP_MAX_SHAPES) issues.push({ path: 'body/shapes', ...inWords(`At most ${MARKUP_MAX_SHAPES} marks.`, `Al massimo ${MARKUP_MAX_SHAPES} segni.`) })
   const bad = draft.shapes.findIndex((shape) => !isMarkupShape(shape))
-  if (bad >= 0) issues.push({ path: `body/shapes/${bad}`, message: 'A mark is an arrow (from, to) or a circle (center, radius), in 0..1 of the picture.' })
-  if (JSON.stringify(draft.shapes).length > MARKUP_MAX_BYTES) issues.push({ path: 'body/shapes', message: 'The marks are too large to keep.' })
+  if (bad >= 0) issues.push({ path: `body/shapes/${bad}`, ...inWords('A mark is an arrow (from, to) or a circle (center, radius), in 0..1 of the picture.', 'Un segno è una freccia o un cerchio dentro l’immagine: disegnalo di nuovo.') })
+  if (JSON.stringify(draft.shapes).length > MARKUP_MAX_BYTES) issues.push({ path: 'body/shapes', ...inWords('The marks are too large to keep.', 'I segni sono troppi da salvare: togline qualcuno.') })
   const note = cleanNote(draft.note)
-  if (note !== null && note.length > MARKUP_NOTE_MAX) issues.push({ path: 'body/note', message: `A note of at most ${MARKUP_NOTE_MAX} signs.` })
+  if (note !== null && note.length > MARKUP_NOTE_MAX) issues.push({ path: 'body/note', ...inWords(`A note of at most ${MARKUP_NOTE_MAX} signs.`, `Una nota ha al massimo ${MARKUP_NOTE_MAX} caratteri.`) })
   if (draft.target === 'pdf') {
-    if (draft.page === null || !Number.isInteger(draft.page) || draft.page < 1 || draft.page > MARKUP_MAX_PAGE) issues.push({ path: 'body/page', message: 'A PDF is marked up on one page: its number.' })
-    if (draft.resultType !== null) issues.push({ path: 'body/result', message: 'A PDF is never changed: its markup is an overlay, with no new version.' })
+    if (draft.page === null || !Number.isInteger(draft.page) || draft.page < 1 || draft.page > MARKUP_MAX_PAGE) issues.push({ path: 'body/page', ...inWords('A PDF is marked up on one page: its number.', 'Su un PDF si disegna su una pagina: scegli quale.') })
+    if (draft.resultType !== null) issues.push({ path: 'body/result', ...inWords('A PDF is never changed: its markup is an overlay, with no new version.', 'Un PDF non cambia mai: i segni stanno sopra, senza una versione nuova.') })
   }
   if (draft.target === 'picture') {
-    if (draft.page !== null) issues.push({ path: 'body/page', message: 'A picture has no pages.' })
-    if (draft.resultType === null) issues.push({ path: 'body/result', message: 'A marked picture is kept as a new version: announce it.' })
-    else if (!(MARKED_PICTURE_TYPES as readonly string[]).includes(draft.resultType.toLowerCase())) issues.push({ path: 'body/result/contentType', message: 'The marked picture is a JPEG or a PNG.' })
+    if (draft.page !== null) issues.push({ path: 'body/page', ...inWords('A picture has no pages.', 'Un’immagine non ha pagine.') })
+    if (draft.resultType === null) issues.push({ path: 'body/result', ...inWords('A marked picture is kept as a new version: announce it.', 'Un’immagine con i segni diventa una versione nuova: ricarica la pagina e riprova.') })
+    else if (!(MARKED_PICTURE_TYPES as readonly string[]).includes(draft.resultType.toLowerCase())) issues.push({ path: 'body/result/contentType', ...inWords('The marked picture is a JPEG or a PNG.', 'L’immagine con i segni è un JPEG o un PNG.') })
   }
   return issues
 }

@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { PartyKind, PartyRole, PartyStatus } from '../rules'
 import { isCustomer } from '../rules'
 
@@ -24,13 +25,13 @@ export interface RiderFacts {
 
 /** Why `rider` cannot ride for `team`, in words; null when it may. */
 export function teamProblem(rider: RiderFacts, team: RiderFacts): string | null {
-  if (rider.id === team.id) return `${rider.code} cannot ride for itself.`
-  if (rider.kind !== 'PERSON') return `${rider.code} is an organisation: only a person rides for a team. Riders are people under a team or dealer.`
-  if (!isCustomer(rider.roles)) return `${rider.code} is not a customer: give the rider the customer role first.`
-  if (rider.status === 'ARCHIVED') return `${rider.code} is archived: reactivate it first.`
-  if (team.kind !== 'ORGANISATION') return `${team.code} is a person: a rider rides for a team or dealer, an organisation.`
-  if (!isCustomer(team.roles)) return `${team.code} is not a customer or a brand: a team or dealer buys from us.`
-  if (team.status === 'ARCHIVED') return `${team.code} is archived: a rider is put under a team that is not archived.`
-  if (team.companyId !== null && rider.companyId !== team.companyId) return `${team.code} belongs to one of our companies and ${rider.code} to ${rider.companyId === null ? 'every company' : 'another'}: a rider rides for a team of its own company, or for one of every company.`
+  if (rider.id === team.id) return said(`${rider.code} cannot ride for itself.`, `${rider.code} non può correre per se stesso.`)
+  if (rider.kind !== 'PERSON') return said(`${rider.code} is an organisation: only a person rides for a team. Riders are people under a team or dealer.`, `${rider.code} è un’organizzazione: per una squadra corre solo una persona.`)
+  if (!isCustomer(rider.roles)) return said(`${rider.code} is not a customer: give the rider the customer role first.`, `${rider.code} non è un cliente: prima dagli quel ruolo.`)
+  if (rider.status === 'ARCHIVED') return said(`${rider.code} is archived: reactivate it first.`, `${rider.code} è archiviato: prima riattivalo.`)
+  if (team.kind !== 'ORGANISATION') return said(`${team.code} is a person: a rider rides for a team or dealer, an organisation.`, `${team.code} è una persona: un pilota corre per una squadra o un rivenditore.`)
+  if (!isCustomer(team.roles)) return said(`${team.code} is not a customer or a brand: a team or dealer buys from us.`, `${team.code} non è un cliente o un marchio: una squadra o un rivenditore compra da noi.`)
+  if (team.status === 'ARCHIVED') return said(`${team.code} is archived: a rider is put under a team that is not archived.`, `${team.code} è archiviato: un pilota va in una squadra attiva.`)
+  if (team.companyId !== null && rider.companyId !== team.companyId) return said(`${team.code} belongs to one of our companies and ${rider.code} to ${rider.companyId === null ? 'every company' : 'another'}: a rider rides for a team of its own company, or for one of every company.`, `${team.code} e ${rider.code} non sono della stessa azienda: un pilota corre per una squadra della sua azienda, o di tutte.`)
   return null
 }

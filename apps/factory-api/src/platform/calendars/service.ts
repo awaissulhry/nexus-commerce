@@ -194,7 +194,8 @@ export async function workingCalendarsFor(client: Client, owners: readonly Calen
 
 export async function workingCalendarFor(client: Client, owner: CalendarOwner, window: DateWindow): Promise<LoadedCalendar> {
   const found = (await workingCalendarsFor(client, [owner], window)).get(ownerKey(owner))
-  if (!found) throw new NotFoundError(`${owner.scope === 'WORK_CENTRE' ? 'Work centre' : owner.scope.charAt(0) + owner.scope.slice(1).toLowerCase()} not found.`)
+  const what = owner.scope === 'WORK_CENTRE' ? 'Work centre' : owner.scope.charAt(0) + owner.scope.slice(1).toLowerCase()
+  if (!found) throw new NotFoundError(`${what} not found.`)
   return found
 }
 

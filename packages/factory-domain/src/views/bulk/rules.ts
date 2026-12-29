@@ -1,5 +1,5 @@
 import type { Grain } from '../../auth/grains/grains'
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 
 /**
  * Bulk edit with preview and inline edit in a list (B-W2b-13; PLT-182, PLT-166; design shell.lists pop:bulk-edit "Fields
@@ -117,27 +117,27 @@ export function normaliseValue(spec: BulkFieldSpec, value: unknown): BulkValue {
 
 /** Why a value cannot be written to the field, in words (the API's 400 at body/changes/<field>), or null. */
 export function valueProblem(spec: BulkFieldSpec, value: BulkValue): string | null {
-  if (value === null) return spec.nullable ? null : 'A value is needed.'
+  if (value === null) return spec.nullable ? null : said('A value is needed.', 'Serve un valore.')
   switch (spec.kind) {
     case 'date':
-      return typeof value === 'string' && isDay(value) ? null : 'Not a day (YYYY-MM-DD).'
+      return typeof value === 'string' && isDay(value) ? null : said('Not a day (YYYY-MM-DD).', 'Non è un giorno.')
     case 'integer':
-      if (typeof value !== 'number' || !Number.isInteger(value)) return 'A whole number is needed.'
-      if (spec.min !== undefined && value < spec.min) return `At least ${spec.min}.`
-      if (spec.max !== undefined && value > spec.max) return `At most ${spec.max}.`
+      if (typeof value !== 'number' || !Number.isInteger(value)) return said('A whole number is needed.', 'Serve un numero intero.')
+      if (spec.min !== undefined && value < spec.min) return said(`At least ${spec.min}.`, `Almeno ${spec.min}.`)
+      if (spec.max !== undefined && value > spec.max) return said(`At most ${spec.max}.`, `Al massimo ${spec.max}.`)
       return null
     case 'text': {
-      if (typeof value !== 'string') return 'A text is needed.'
+      if (typeof value !== 'string') return said('A text is needed.', 'Serve un testo.')
       const max = spec.maxLength ?? BULK_LIMITS.text
-      return value.length > max ? `At most ${max} characters.` : null
+      return value.length > max ? said(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) : null
     }
     case 'choice':
-      return typeof value === 'string' && (spec.choices ?? []).includes(value) ? null : 'Not one of the choices.'
+      return typeof value === 'string' && (spec.choices ?? []).includes(value) ? null : said('Not one of the choices.', 'Non è una delle scelte.')
     // ---- B-TH-060
     case 'number':
-      if (typeof value !== 'number' || !Number.isFinite(value)) return 'A number is needed.'
-      if (spec.min !== undefined && value < spec.min) return `At least ${spec.min}.`
-      if (spec.max !== undefined && value > spec.max) return `At most ${spec.max}.`
+      if (typeof value !== 'number' || !Number.isFinite(value)) return said('A number is needed.', 'Serve un numero.')
+      if (spec.min !== undefined && value < spec.min) return said(`At least ${spec.min}.`, `Almeno ${spec.min}.`)
+      if (spec.max !== undefined && value > spec.max) return said(`At most ${spec.max}.`, `Al massimo ${spec.max}.`)
       return null
     // ---- end B-TH-060
   }
@@ -147,7 +147,7 @@ export const sameValue = (a: BulkValue, b: BulkValue): boolean => a === b
 
 /** Why the person may not change a field at all (a money field without its grain), or null. */
 export function fieldHeld(spec: BulkFieldSpec, grains: ReadonlySet<Grain>): string | null {
-  return spec.grain && !grains.has(spec.grain) ? `Changing this field needs the ${spec.grain} right.` : null
+  return spec.grain && !grains.has(spec.grain) ? said(`Changing this field needs the ${spec.grain} right.`, 'Per cambiare questo campo ti serve il permesso di vedere quegli importi.') : null
 }
 
 /**
@@ -156,15 +156,15 @@ export function fieldHeld(spec: BulkFieldSpec, grains: ReadonlySet<Grain>): stri
  */
 export function askProblems(fields: Readonly<Record<string, BulkFieldSpec>>, changes: Readonly<Record<string, BulkValue>>, rowCount: number, path = 'body'): Issue[] {
   const issues: Issue[] = []
-  if (rowCount === 0) issues.push({ path: `${path}/ids`, message: 'Choose at least one row.' })
-  if (rowCount > BULK_LIMITS.rows) issues.push({ path: `${path}/ids`, message: `Edit up to ${BULK_LIMITS.rows} rows at once.` })
+  if (rowCount === 0) issues.push({ path: `${path}/ids`, ...inWords('Choose at least one row.', 'Scegli almeno una riga.') })
+  if (rowCount > BULK_LIMITS.rows) issues.push({ path: `${path}/ids`, ...inWords(`Edit up to ${BULK_LIMITS.rows} rows at once.`, `Si cambiano al massimo ${BULK_LIMITS.rows} righe insieme.`) })
   const names = Object.keys(changes)
-  if (names.length === 0) issues.push({ path: `${path}/changes`, message: 'Choose a field to change.' })
-  if (names.length > BULK_LIMITS.fields) issues.push({ path: `${path}/changes`, message: `Change up to ${BULK_LIMITS.fields} fields at once.` })
+  if (names.length === 0) issues.push({ path: `${path}/changes`, ...inWords('Choose a field to change.', 'Scegli un campo da cambiare.') })
+  if (names.length > BULK_LIMITS.fields) issues.push({ path: `${path}/changes`, ...inWords(`Change up to ${BULK_LIMITS.fields} fields at once.`, `Si cambiano al massimo ${BULK_LIMITS.fields} campi insieme.`) })
   for (const name of names) {
     const spec = Object.hasOwn(fields, name) ? fields[name] : undefined
     if (!spec) {
-      issues.push({ path: `${path}/changes/${name}`, message: 'Not a field this list edits.' })
+      issues.push({ path: `${path}/changes/${name}`, ...inWords('Not a field this list edits.', 'Questo elenco non cambia quel campo.') })
       continue
     }
     const problem = valueProblem(spec, changes[name] ?? null)

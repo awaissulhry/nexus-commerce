@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { Prisma, Uom } from '@nexus/factory-db'
 import type { ApprovalField, PreviewChange } from '@nexus/factory-domain/approvals/rules'
 import { fromMinorUnits, isMinorUnits } from '@nexus/factory-domain/core/money'
@@ -201,7 +202,7 @@ async function readSubject(client: Reader, recordId: string): Promise<ApprovalSu
     },
     snapshot: { adjustment, onHand },
     changes: onHand === null ? [] : adjustmentChanges(source, onHand),
-    held: posted ? 'This adjustment is posted already.' : null,
+    held: posted ? said('This adjustment is posted already.', 'Questa rettifica è già registrata.') : null,
   }
 }
 

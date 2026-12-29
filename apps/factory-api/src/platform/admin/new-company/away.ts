@@ -1,5 +1,5 @@
 import { COMPANIES_MANAGE, COMPANIES_VIEW, SITES_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -59,14 +59,18 @@ export async function putCompanyAway(caller: CommandCaller, companyId: string, b
     // again" brings the company back with it.
     await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${companyId}::uuid FOR UPDATE`
     const before = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: ROW })
-    if (before.status !== 'ACTIVE') throw new InvalidStateError('The company is put away already.')
-    if ((await tx.company.count({ where: { status: 'ACTIVE' } })) <= 1) throw new DomainError('conflict', 'It is the only company in use: it stays.', [{ path: 'refusal/LAST', message: 'It is the only company in use: it stays.' }])
+    if (before.status !== 'ACTIVE') throw new InvalidStateError('The company is put away already.', 'La società è già via.')
+    if ((await tx.company.count({ where: { status: 'ACTIVE' } })) <= 1) throw new DomainError('conflict', 'It is the only company in use: it stays.', [{ path: 'refusal/LAST', ...inWords('It is the only company in use: it stays.', 'È l’unica società in uso: resta.') }])
     const standing = await standingOf(tx, actor, companyId)
     if (standing.length > 0) {
       throw new DomainError(
         'conflict',
         'Something still stands in the company: finish it or move it first.',
-        standing.map((entry) => ({ path: `standing/${entry.what}`, message: `${entry.count}${entry.names.length > 0 ? `: ${entry.names.join(', ')}` : ''}` })),
+        standing.map((entry) => {
+          const line = `${entry.count}${entry.names.length > 0 ? `: ${entry.names.join(', ')}` : ''}`
+          return { path: `standing/${entry.what}`, ...inWords(line, line) }
+        }),
+        { en: 'Something still stands in the company: finish it or move it first.', it: 'Nella società c’è ancora qualcosa: prima finiscilo o spostalo.' },
       )
     }
     const sites = (await tx.site.findMany({ where: { companyId, status: 'ACTIVE' }, orderBy: { id: 'asc' }, select: { id: true } })).map((site) => site.id)
@@ -84,7 +88,7 @@ export async function openCompanyAgain(caller: CommandCaller, companyId: string,
     const { tx, audit } = tools
     await lock(tools)
     const before = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: ROW })
-    if (before.status !== 'ARCHIVED') throw new InvalidStateError('The company is in use.')
+    if (before.status !== 'ARCHIVED') throw new InvalidStateError('The company is in use.', 'La società è in uso.')
     const away = await tx.auditLog.findFirst({ where: { recordType: 'Company', recordId: companyId, action: PUT_AWAY }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { after: true } })
     const named = (away?.after as { readonly sites?: unknown } | null | undefined)?.sites
     // A company put away on the older way (its sites first, one by one) names none: its sites are opened on their own page.

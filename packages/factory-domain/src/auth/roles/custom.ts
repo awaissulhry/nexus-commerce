@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, type Issue } from '../../core/errors'
 import type { Grant, Permission } from '../../core/permissions'
 import { grainPermission, type Grain } from '../grains/grains'
 import { FACTORY_PERMISSIONS, FLOOR_AREA } from '../permissions/catalogue'
@@ -27,16 +27,16 @@ export const OWNER_TEMPLATE = 'owner'
 
 /** The codes of a refused custom-role change (paths `body/<field>/<code>` or `roles/<code>`); the web says its own words. */
 export const CUSTOM_ROLE_REFUSALS = Object.freeze({
-  beyondYou: 'A custom role never holds more than the person who makes it: you do not hold this.',
-  ownerEvery: "A custom role never holds every office permission: that is the owner's role.",
-  ownerCopy: "The owner's role cannot be copied: a custom role never holds every office permission.",
-  system: 'A ready-made role is never archived: it follows its template.',
-  readyMade: 'A ready-made role follows its template and cannot be edited; copy it into a custom role.',
-  archived: 'This role is archived: it changes no more. Restore it first.',
-  held: 'You hold this role: ask another administrator.',
-  notArchived: 'This role is not archived.',
-  alreadyArchived: 'This role is archived already.',
-  lastAdmin: 'Archiving would leave the tenant without an administrator.',
+  beyondYou: saidAlways('A custom role never holds more than the person who makes it: you do not hold this.', 'Un ruolo personalizzato non ha mai più permessi di chi lo crea: questo non ce l’hai.'),
+  ownerEvery: saidAlways("A custom role never holds every office permission: that is the owner's role.", 'Un ruolo personalizzato non ha mai tutti i permessi d’ufficio: quello è il ruolo del titolare.'),
+  ownerCopy: saidAlways("The owner's role cannot be copied: a custom role never holds every office permission.", 'Il ruolo del titolare non si copia: un ruolo personalizzato non ha mai tutti i permessi d’ufficio.'),
+  system: saidAlways('A ready-made role is never archived: it follows its template.', 'Un ruolo già pronto non si archivia mai: segue il suo modello.'),
+  readyMade: saidAlways('A ready-made role follows its template and cannot be edited; copy it into a custom role.', 'Un ruolo già pronto segue il suo modello e non si cambia: copialo in un ruolo personalizzato.'),
+  archived: saidAlways('This role is archived: it changes no more. Restore it first.', 'Questo ruolo è archiviato: non cambia più. Prima ripristinalo.'),
+  held: saidAlways('You hold this role: ask another administrator.', 'Questo ruolo è il tuo: chiedi a un altro amministratore.'),
+  notArchived: saidAlways('This role is not archived.', 'Questo ruolo non è archiviato.'),
+  alreadyArchived: saidAlways('This role is archived already.', 'Questo ruolo è già archiviato.'),
+  lastAdmin: saidAlways('Archiving would leave the tenant without an administrator.', 'Archiviandolo non resterebbe nessun amministratore.'),
 })
 export type CustomRoleRefusal = keyof typeof CUSTOM_ROLE_REFUSALS
 

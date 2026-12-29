@@ -1,3 +1,4 @@
+import { bothOf, said, saidAlways, inWords } from '../core/errors'
 import { createHash } from 'node:crypto'
 import { Decimal } from 'decimal.js'
 import { canonicalJson } from '../accounting/manifest'
@@ -198,54 +199,54 @@ export interface ConditionProblem {
  */
 export function conditionProblems(condition: RuleCondition, fields: readonly ApprovalField[], heldFields: ReadonlySet<string> = new Set()): ConditionProblem[] {
   const problems: ConditionProblem[] = []
-  if (!(RULE_COMBINATORS as readonly string[]).includes(condition.combinator)) problems.push({ path: 'condition/combinator', message: 'Join the conditions with "and" or "or".' })
-  if (condition.rows.length > APPROVAL_LIMITS.conditionRows) problems.push({ path: 'condition/rows', message: `At most ${APPROVAL_LIMITS.conditionRows} conditions.` })
+  if (!(RULE_COMBINATORS as readonly string[]).includes(condition.combinator)) problems.push({ path: 'condition/combinator', ...inWords('Join the conditions with "and" or "or".', 'Unisci le condizioni con «e» oppure «o».') })
+  if (condition.rows.length > APPROVAL_LIMITS.conditionRows) problems.push({ path: 'condition/rows', ...inWords(`At most ${APPROVAL_LIMITS.conditionRows} conditions.`, `Al massimo ${APPROVAL_LIMITS.conditionRows} condizioni.`) })
   condition.rows.forEach((row, index) => {
     const at = (part: string) => `condition/rows/${index}/${part}`
     const place = (locale: 'en' | 'it') => (locale === 'it' ? `Condizione ${index + 1}` : `Condition ${index + 1}`)
     const field = fields.find((entry) => entry.id === row.field)
     if (!field) {
-      problems.push({ path: at('field'), message: `${place('en')}: pick one of the facts this kind of request has.` })
+      problems.push({ path: at('field'), ...inWords(`${place('en')}: pick one of the facts this kind of request has.`, `${place('it')}: scegli uno dei dati di questo tipo di richiesta.`) })
       return
     }
     if (heldFields.has(field.id)) {
-      problems.push({ path: at('field'), message: `${place('en')}: ${field.label.en} is a money figure your roles do not show; someone who sees it writes this condition.` })
+      problems.push({ path: at('field'), ...inWords(`${place('en')}: ${field.label.en} is a money figure your roles do not show; someone who sees it writes this condition.`, `${place('it')}: ${field.label.it} è un importo che i tuoi ruoli non mostrano: questa condizione la scrive chi lo vede.`) })
       return
     }
     const allowed = OPERATORS_BY_KIND[field.kind]
     if (!allowed.includes(row.operator)) {
-      problems.push({ path: at('operator'), message: `${place('en')}: ${field.label.en} compares only as ${allowed.join(', ')}.` })
+      problems.push({ path: at('operator'), ...inWords(`${place('en')}: ${field.label.en} compares only as ${allowed.join(', ')}.`, `${place('it')}: questo confronto non va bene per ${field.label.it}; scegline un altro.`) })
       return
     }
     const value = row.value
     if (row.operator === 'isTrue' || row.operator === 'isFalse') {
-      if (value !== null) problems.push({ path: at('value'), message: `${place('en')}: yes or no takes no value.` })
+      if (value !== null) problems.push({ path: at('value'), ...inWords(`${place('en')}: yes or no takes no value.`, `${place('it')}: un sì o un no non ha un valore.`) })
       return
     }
     if (row.operator === 'in' || row.operator === 'notIn') {
       if (!Array.isArray(value) || value.length === 0 || value.length > APPROVAL_LIMITS.rowValues || !value.every(textOk)) {
-        problems.push({ path: at('value'), message: `${place('en')}: pick 1 to ${APPROVAL_LIMITS.rowValues} options.` })
+        problems.push({ path: at('value'), ...inWords(`${place('en')}: pick 1 to ${APPROVAL_LIMITS.rowValues} options.`, `${place('it')}: scegli da 1 a ${APPROVAL_LIMITS.rowValues} valori.`) })
         return
       }
-      if (field.options && !value.every((entry) => field.options!.some((option) => option.value === entry))) problems.push({ path: at('value'), message: `${place('en')}: pick only options of ${field.label.en}.` })
+      if (field.options && !value.every((entry) => field.options!.some((option) => option.value === entry))) problems.push({ path: at('value'), ...inWords(`${place('en')}: pick only options of ${field.label.en}.`, `${place('it')}: scegli solo valori di ${field.label.it}.`) })
       return
     }
     if (!textOk(value)) {
-      problems.push({ path: at('value'), message: `${place('en')}: enter a value (one line, at most ${APPROVAL_LIMITS.rowValue} characters).` })
+      problems.push({ path: at('value'), ...inWords(`${place('en')}: enter a value (one line, at most ${APPROVAL_LIMITS.rowValue} characters).`, `${place('it')}: scrivi un valore (una riga, al massimo ${APPROVAL_LIMITS.rowValue} caratteri).`) })
       return
     }
     if (field.kind === 'number') {
       const number = ruleNumber(value)
       if (number === undefined) {
-        problems.push({ path: at('value'), message: `${place('en')}: ${field.label.en} needs a number.` })
+        problems.push({ path: at('value'), ...inWords(`${place('en')}: ${field.label.en} needs a number.`, `${place('it')}: ${field.label.it} ha bisogno di un numero.`) })
         return
       }
       const n = Number(number)
       if ((field.min !== undefined && n < field.min) || (field.max !== undefined && n > field.max)) {
-        problems.push({ path: at('value'), message: `${place('en')}: ${field.label.en} is between ${field.min ?? '…'} and ${field.max ?? '…'}.` })
+        problems.push({ path: at('value'), ...inWords(`${place('en')}: ${field.label.en} is between ${field.min ?? '…'} and ${field.max ?? '…'}.`, `${place('it')}: ${field.label.it} va da ${field.min ?? '…'} a ${field.max ?? '…'}.`) })
       }
     }
-    if (field.kind === 'choice' && field.options && !field.options.some((option) => option.value === value)) problems.push({ path: at('value'), message: `${place('en')}: pick one of the options of ${field.label.en}.` })
+    if (field.kind === 'choice' && field.options && !field.options.some((option) => option.value === value)) problems.push({ path: at('value'), ...inWords(`${place('en')}: pick one of the options of ${field.label.en}.`, `${place('it')}: scegli uno dei valori di ${field.label.it}.`) })
   })
   return problems
 }
@@ -487,33 +488,34 @@ export const isOwnRequest = (askers: readonly string[], personId: string): boole
 // ---- refusals, in words ----------------------------------------------------------------------------------------------------
 
 export const APPROVAL_REFUSALS = Object.freeze({
-  NOT_PENDING: 'This request was decided, withdrawn or found changed already: nothing waits for a decision.',
-  OWN_REQUEST: 'You asked for this: nobody approves their own request, the Owner included. Another approver decides it.',
-  NOT_APPROVER: 'This request waits for another approver: it is not addressed to you or to a role you hold over its company.',
-  STALE: 'It changed since you looked: the request was asked about another version of the record. Ask again.',
-  NO_KIND: 'This kind of request has no checker yet: it cannot be re-read, so it cannot be approved here.',
-  SUBJECT_GONE: 'The record of this request is gone or out of your reach.',
-  NOT_REQUESTER: 'Only the person who asked for this request takes it back.',
-  NAMED_SELF: 'The approval rule names you to approve this, and nobody approves their own request: an administrator names another approver in Admin › Automation.',
-  NOT_ASKABLE: 'This kind of request is asked by its own page, not here.',
-  PENDING_EXISTS: 'A request for a yes on this record waits already: decide or withdraw it first.',
-  RULE_OFF_KIND: 'This kind of request has no checker yet: a rule for it cannot be tested.',
-  REASON_CODE: 'Pick a reason of the list "Why an approver says no" (Admin › Reasons).',
-  REASON_WORDS: 'Say why in words (1 to 2000 characters).',
-  COMMENT: 'A comment is 1 to 2000 characters.',
-  APPROVER_ROLE: 'Name an office role whose people may decide approvals, or one person.',
-  APPROVER_PERSON: 'Name an office person who is active and may decide approvals.',
-  CHANGE_GRAIN: 'This rule tests a money figure your roles do not show: someone who sees it changes the rule.',
+  NOT_PENDING: saidAlways('This request was decided, withdrawn or found changed already: nothing waits for a decision.', 'Questa richiesta è già decisa, ritirata o cambiata: niente aspetta una decisione.'),
+  OWN_REQUEST: saidAlways('You asked for this: nobody approves their own request, the Owner included. Another approver decides it.', 'L’hai chiesto tu: nessuno approva la sua richiesta, nemmeno il titolare. Decide un’altra persona.'),
+  NOT_APPROVER: saidAlways('This request waits for another approver: it is not addressed to you or to a role you hold over its company.', 'Questa richiesta aspetta un’altra persona: non è per te, né per un tuo ruolo in quella società.'),
+  STALE: saidAlways('It changed since you looked: the request was asked about another version of the record. Ask again.', 'È cambiato dopo che l’hai guardato: la richiesta era per un’altra versione. Chiedi di nuovo.'),
+  NO_KIND: saidAlways('This kind of request has no checker yet: it cannot be re-read, so it cannot be approved here.', 'Questo tipo di richiesta non si può ancora rileggere: qui non si può approvare.'),
+  SUBJECT_GONE: saidAlways('The record of this request is gone or out of your reach.', 'La scheda di questa richiesta non c’è più, o non la puoi vedere.'),
+  NOT_REQUESTER: saidAlways('Only the person who asked for this request takes it back.', 'Solo chi ha fatto questa richiesta la ritira.'),
+  NAMED_SELF: saidAlways('The approval rule names you to approve this, and nobody approves their own request: an administrator names another approver in Admin › Automation.', 'La regola di approvazione dice che approvi tu, e nessuno approva la sua richiesta: un amministratore sceglie un’altra persona in Sistema › Approvazioni, automazioni e IA.'),
+  NOT_ASKABLE: saidAlways('This kind of request is asked by its own page, not here.', 'Questo tipo di richiesta si fa dalla sua pagina, non da qui.'),
+  PENDING_EXISTS: saidAlways('A request for a yes on this record waits already: decide or withdraw it first.', 'Per questa scheda c’è già una richiesta di un sì: prima decidila o ritirala.'),
+  RULE_OFF_KIND: saidAlways('This kind of request has no checker yet: a rule for it cannot be tested.', 'Questo tipo di richiesta non si può ancora controllare: una sua regola non si può provare.'),
+  REASON_CODE: saidAlways('Pick a reason of the list "Why an approver says no" (Admin › Reasons).', 'Scegli un motivo dell’elenco «Perché chi approva dice no».'),
+  REASON_WORDS: saidAlways('Say why in words (1 to 2000 characters).', 'Scrivi perché (da 1 a 2000 caratteri).'),
+  COMMENT: saidAlways('A comment is 1 to 2000 characters.', 'Un commento ha da 1 a 2000 caratteri.'),
+  APPROVER_ROLE: saidAlways('Name an office role whose people may decide approvals, or one person.', 'Scegli un ruolo d’ufficio che può decidere le approvazioni, o una persona.'),
+  APPROVER_PERSON: saidAlways('Name an office person who is active and may decide approvals.', 'Scegli una persona attiva dell’ufficio che può decidere le approvazioni.'),
+  CHANGE_GRAIN: saidAlways('This rule tests a money figure your roles do not show: someone who sees it changes the rule.', 'Questa regola usa un importo che i tuoi ruoli non mostrano: la cambia chi lo vede.'),
   // B-OP-010
-  RULE_RETIRED: 'Office changes of an order apply at once: this kind of request asks no yes any more, so no rule of it is made or switched on.',
+  RULE_RETIRED: saidAlways('Office changes of an order apply at once: this kind of request asks no yes any more, so no rule of it is made or switched on.', 'Le modifiche dell’ufficio a un ordine valgono subito: questo tipo non chiede più un sì, quindi non se ne fanno né se ne accendono regole.'),
 })
 export type ApprovalRefusal = keyof typeof APPROVAL_REFUSALS
 
 /** "You asked for this; Lucia or Marco can approve it." (design home.approvals review, the held Approve). */
 export function ownRequestWords(others: readonly string[]): string {
-  if (others.length === 0) return `${APPROVAL_REFUSALS.OWN_REQUEST} Nobody else can approve it yet: an administrator names another approver.`
-  const names = others.length <= 2 ? others.join(' or ') : `${others.slice(0, 2).join(', ')} or ${others.length - 2} more`
-  return `You asked for this: nobody approves their own request, the Owner included. ${names} can approve it.`
+  if (others.length === 0) return said(`${APPROVAL_REFUSALS.OWN_REQUEST} Nobody else can approve it yet: an administrator names another approver.`, `${bothOf(APPROVAL_REFUSALS.OWN_REQUEST)?.it ?? APPROVAL_REFUSALS.OWN_REQUEST} Nessun altro può ancora approvare: un amministratore sceglie un’altra persona.`)
+  const names = (locale: 'en' | 'it') =>
+    others.length <= 2 ? others.join(locale === 'it' ? ' o ' : ' or ') : locale === 'it' ? `${others.slice(0, 2).join(', ')} o altri ${others.length - 2}` : `${others.slice(0, 2).join(', ')} or ${others.length - 2} more`
+  return said(`You asked for this: nobody approves their own request, the Owner included. ${names('en')} can approve it.`, `L’hai chiesto tu: nessuno approva la sua richiesta, nemmeno il titolare. Può approvare ${names('it')}.`)
 }
 
 /** The re-check line (design review "Still current · checked 10:42" / "Changed since asked: …"). */

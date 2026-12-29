@@ -111,7 +111,7 @@ export async function syncQueue(callers: SyncCallers, body: SyncBody, idempotenc
   const { caller } = callers
   const context = floorOf(caller)
   const ordered = inDeviceOrder(body.events)
-  if (!ordered.ok) throw new ValidationError(`One send names each event once: ${ordered.problem}`, [{ path: 'body/events', message: ordered.problem }])
+  if (!ordered.ok) throw new ValidationError(`One send names each event once: ${ordered.problem}`, [{ path: 'body/events', message: ordered.problem }], 'Ogni invio nomina ogni evento una volta sola: ricarica l’app.')
   const now = serverClock.now()
   const sentAt = body.sentAt ? parseInstant(body.sentAt) : null
   const clock = sentAt ? { deviceSentAt: toUtcIso(sentAt), ...clockCheck(sentAt, now) } : null

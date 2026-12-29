@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 /**
  * The notification rules the database holds since W2b-6 schema wave 47/57 (factory-db …_notify_depth_w2b_guards, B-W2b-366)
  * read back from the database's own words, pure: only e-mail has a daily digest, preferences and follows are an office
@@ -23,10 +24,10 @@ const KEPT = /^notifications: \S+ \S+ is kept, never deleted/
 
 /** The words and issue path of a refusal of the database's notification rules, or null when the message is another one. */
 export function databaseNotificationRefusal(message: string): { readonly path: string; readonly message: string } | null {
-  if (DIGEST.test(message)) return { path: NOTIFICATION_REFUSAL_ISSUES.digest, message: 'Only e-mail has a daily digest: choose as it happens or off for the app and push.' }
-  if (OFFICE.test(message)) return { path: NOTIFICATION_REFUSAL_ISSUES.office, message: 'Notification choices, devices and follows are for office people and office roles only.' }
-  if (DEVICE_OFF.test(message)) return { path: NOTIFICATION_REFUSAL_ISSUES.deviceOff, message: 'This device’s push was turned off meanwhile: turn push on again on the device.' }
-  if (VIEW_PRIVATE.test(message)) return { path: NOTIFICATION_REFUSAL_ISSUES.viewPrivate, message: 'Only the person who made this view sees it, so only they can follow it.' }
-  if (KEPT.test(message)) return { path: NOTIFICATION_REFUSAL_ISSUES.kept, message: 'A device or an inbox is turned off, never deleted.' }
+  if (DIGEST.test(message)) return { path: NOTIFICATION_REFUSAL_ISSUES.digest, ...inWords('Only e-mail has a daily digest: choose as it happens or off for the app and push.', 'Solo l’e-mail ha un riepilogo giornaliero: per l’app e il push scegli subito o mai.') }
+  if (OFFICE.test(message)) return { path: NOTIFICATION_REFUSAL_ISSUES.office, ...inWords('Notification choices, devices and follows are for office people and office roles only.', 'Le scelte delle notifiche, i dispositivi e le viste seguite sono solo per l’ufficio.') }
+  if (DEVICE_OFF.test(message)) return { path: NOTIFICATION_REFUSAL_ISSUES.deviceOff, ...inWords('This device’s push was turned off meanwhile: turn push on again on the device.', 'Il push di questo dispositivo è stato spento nel frattempo: riattivalo sul dispositivo.') }
+  if (VIEW_PRIVATE.test(message)) return { path: NOTIFICATION_REFUSAL_ISSUES.viewPrivate, ...inWords('Only the person who made this view sees it, so only they can follow it.', 'Questa vista la vede solo chi l’ha creata, quindi solo lui può seguirla.') }
+  if (KEPT.test(message)) return { path: NOTIFICATION_REFUSAL_ISSUES.kept, ...inWords('A device or an inbox is turned off, never deleted.', 'Un dispositivo o una casella si spegne, non si elimina.') }
   return null
 }

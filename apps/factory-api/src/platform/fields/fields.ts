@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { codesOf, columnIdOf, CUSTOMER_FIELD_RECORD_KEYS, optionsInUse, portalNoticeOf } from '@nexus/factory-domain/fields/access'
@@ -62,16 +62,16 @@ const reachesParty = (who: Actor, permission: typeof FIELDS_MANAGE | typeof FIEL
   grantsFor(who, permission).some((grant) => (companyId === null || grant.companies === 'all' || grant.companies.includes(companyId)) && (grant.parties === 'all' || grant.parties.includes(partyId)))
 
 function keepOrRefuse(who: Actor, companyId: string | null, partyId: string | null = null): void {
-  if (!mayKeep(who, companyId)) throw new ForbiddenError(companyId === null ? "A field or list of every company is the whole group's: keeping it needs the right to keep fields and lists over every company." : 'Keeping the fields and lists of this company needs the right to keep them over it.')
-  if (!reachesParty(who, FIELDS_MANAGE, companyId, partyId)) throw new ForbiddenError('Keeping a field for one customer needs the right to keep fields over that customer.') // B-TH-056
+  if (!mayKeep(who, companyId)) throw new ForbiddenError(companyId === null ? "A field or list of every company is the whole group's: keeping it needs the right to keep fields and lists over every company." : 'Keeping the fields and lists of this company needs the right to keep them over it.', companyId === null ? 'Un campo o un elenco di tutte le società è di tutto il gruppo: ti serve il permesso su campi ed elenchi di tutte le società.' : 'Per i campi e gli elenchi di questa società ti serve il permesso di tenerli.')
+  if (!reachesParty(who, FIELDS_MANAGE, companyId, partyId)) throw new ForbiddenError('Keeping a field for one customer needs the right to keep fields over that customer.', 'Per un campo di un solo cliente ti serve il permesso sui campi di quel cliente.') // B-TH-056
 }
 
 /** Changing who sees a money or personal field needs what it protects: its grain, or the personal right. */
 function visibilityRefusal(who: Actor, before: FieldFacts | null, after: FieldFacts): string | null {
   const grains = heldGrains(who)
   for (const facts of before ? [before, after] : [after]) {
-    if (facts.audience === 'MONEY' && facts.grain && !grains.has(facts.grain)) return `Who sees a ${facts.grain} field is changed only by someone with the ${facts.grain} grain.`
-    if (facts.audience === 'PERSONAL' && !holds(who, FIELDS_PERSONAL_VIEW)) return 'Who sees a personal field is changed only by someone who may read personal data.'
+    if (facts.audience === 'MONEY' && facts.grain && !grains.has(facts.grain)) return said(`Who sees a ${facts.grain} field is changed only by someone with the ${facts.grain} grain.`, 'Chi vede un campo di importi lo cambia solo chi vede quegli importi.')
+    if (facts.audience === 'PERSONAL' && !holds(who, FIELDS_PERSONAL_VIEW)) return said('Who sees a personal field is changed only by someone who may read personal data.', 'Chi vede un campo personale lo cambia solo chi può leggere i dati personali.')
   }
   return null
 }
@@ -209,18 +209,18 @@ const auditedField = (field: Pick<FieldRow, 'code' | 'type' | 'labelIt' | 'label
 /** B-TH-056: why this party cannot have a field of its own (in words that name no other customer), or null. */
 async function customerProblem(client: Client, partyId: string, companyId: string | null): Promise<string | null> {
   const party = await client.party.findUnique({ where: { id: partyId }, select: { roles: true, status: true, companyId: true } })
-  if (!party || !party.roles.includes('CUSTOMER')) return 'Pick one of our customers.'
-  if (party.status !== 'ACTIVE') return 'The customer is not active: a field for it is made while it is.'
-  if (companyId !== null && party.companyId !== null && party.companyId !== companyId) return "A field of one company is for a customer of that company (or of every company)."
+  if (!party || !party.roles.includes('CUSTOMER')) return said('Pick one of our customers.', 'Scegli uno dei nostri clienti.')
+  if (party.status !== 'ACTIVE') return said('The customer is not active: a field for it is made while it is.', 'Il cliente non è attivo: un suo campo si crea quando lo è.')
+  if (companyId !== null && party.companyId !== null && party.companyId !== companyId) return said("A field of one company is for a customer of that company (or of every company).", 'Un campo di una società è per un cliente di quella società (o di tutte).')
   return null
 }
 
 /** The list a select field picks from: active, of the field's company or every company's (a field of every company: every company's). */
 async function listProblem(client: Client, picklistId: string, companyId: string | null): Promise<string | null> {
   const list = await client.picklist.findUnique({ where: { id: picklistId }, select: { companyId: true, status: true } })
-  if (!list) return 'The list was not found.'
-  if (list.status !== 'ACTIVE') return 'The list is archived: restore it first.'
-  if (list.companyId !== null && list.companyId !== companyId) return companyId === null ? "A field of every company picks from a list of every company." : 'The list belongs to another company.'
+  if (!list) return said('The list was not found.', 'L’elenco non si trova.')
+  if (list.status !== 'ACTIVE') return said('The list is archived: restore it first.', 'L’elenco è archiviato: prima ripristinalo.')
+  if (list.companyId !== null && list.companyId !== companyId) return companyId === null ? said("A field of every company picks from a list of every company.", 'Un campo di tutte le società usa un elenco di tutte le società.') : said('The list belongs to another company.', 'L’elenco è di un’altra società.')
   return null
 }
 
@@ -232,17 +232,17 @@ export async function createField(caller: CommandCaller, body: CreateFieldBody, 
   const partyId = body.partyId ?? null // B-TH-056
   keepOrRefuse(who, companyId, partyId)
   if (partyId !== null && !(CUSTOMER_FIELD_RECORD_KEYS as readonly string[]).includes(record.key)) {
-    throw new ValidationError('A field for one customer goes on customers, quotes or orders.', [{ path: 'body/partyId', message: `A field for one customer goes on customers, quotes or orders, not on ${aRecord(record)}.` }])
+    throw new ValidationError('A field for one customer goes on customers, quotes or orders.', [{ path: 'body/partyId', ...inWords(`A field for one customer goes on customers, quotes or orders, not on ${aRecord(record)}.`, 'Un campo di un solo cliente va solo su clienti, offerte o ordini.') }], 'Un campo di un solo cliente va su clienti, offerte o ordini.')
   }
   const linkTo = body.linkTo ? recordOf(body.linkTo).model : null
   const draft: FieldDraft = { ...body, unit: body.unit ?? null, grain: body.grain ?? null, picklistId: body.picklistId ?? null, linkTo }
   const problems = fieldProblems(draft)
-  if (problems.length > 0) throw new ValidationError('The field is not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The field is not valid.', prefixed(problems), 'Il campo non va bene.')
   const audience = body.audience ?? (body.type === 'MONEY' ? 'MONEY' : 'INTERNAL')
   const facts: FieldFacts = { code: body.code, type: body.type, audience, grain: body.grain ?? null, shownInPortal: body.shownInPortal ?? false }
   const refusal = visibilityRefusal(who, null, facts)
   if (refusal) throw new ForbiddenError(refusal)
-  const taken = () => new DomainError('conflict', `The ${record.labelEn.toLowerCase()} already has a field ${body.code} (archived fields keep their code: restore it instead).`, [{ path: 'body/code', message: 'taken' }])
+  const taken = () => new DomainError('conflict', `The ${record.labelEn.toLowerCase()} already has a field ${body.code} (archived fields keep their code: restore it instead).`, [{ path: 'body/code', message: 'taken' }], { en: `The ${record.labelEn.toLowerCase()} already has a field ${body.code} (archived fields keep their code: restore it instead).`, it: `C’è già un campo ${body.code} (uno archiviato tiene il suo codice: ripristina quello).` })
   try {
     const { result } = await command(caller, { name: 'fields.createField', idempotencyKey, input: body }, async (tools) =>
       saidInWords(async () => {
@@ -257,7 +257,7 @@ export async function createField(caller: CommandCaller, body: CreateFieldBody, 
           if (problem) throw new DomainError('conflict', problem, [{ path: 'body/partyId', message: problem }])
         }
         const active = await tools.tx.customField.findMany({ where: { recordType: record.model, status: 'ACTIVE' }, select: { section: true, sortOrder: true } })
-        if (active.length >= FIELD_LIMITS.perRecordType) throw new DomainError('conflict', `A record type keeps at most ${FIELD_LIMITS.perRecordType} active fields: archive one first.`, [{ path: 'body/recordType', message: 'full' }])
+        if (active.length >= FIELD_LIMITS.perRecordType) throw new DomainError('conflict', `A record type keeps at most ${FIELD_LIMITS.perRecordType} active fields: archive one first.`, [{ path: 'body/recordType', message: 'full' }], { en: `A record type keeps at most ${FIELD_LIMITS.perRecordType} active fields: archive one first.`, it: `Ogni tipo di scheda ha al massimo ${FIELD_LIMITS.perRecordType} campi attivi: prima archiviane uno.` })
         const section = body.section ?? 'custom'
         const row = await tools.tx.customField.create({
           data: {
@@ -304,7 +304,7 @@ export async function editField(caller: CommandCaller, fieldId: string, body: Ed
   keepOrRefuse(who, found.companyId, found.partyId)
   const { version, status, ...change } = body
   const problems = fieldProblems(change, found)
-  if (problems.length > 0) throw new ValidationError('The field is not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The field is not valid.', prefixed(problems), 'Il campo non va bene.')
   if (change.audience !== undefined || change.grain !== undefined || change.shownInPortal !== undefined) {
     const refusal = visibilityRefusal(who, found, factsAfter(found, change))
     if (refusal) throw new ForbiddenError(refusal)
@@ -319,7 +319,7 @@ export async function editField(caller: CommandCaller, fieldId: string, body: Ed
           if (problem) throw new DomainError('conflict', problem, [{ path: 'body/status', message: problem }])
         }
         if ((await tools.tx.customField.count({ where: { recordType: before.recordType, status: 'ACTIVE' } })) >= FIELD_LIMITS.perRecordType) {
-          throw new DomainError('conflict', `A record type keeps at most ${FIELD_LIMITS.perRecordType} active fields: archive one first.`, [{ path: 'body/status', message: 'full' }])
+          throw new DomainError('conflict', `A record type keeps at most ${FIELD_LIMITS.perRecordType} active fields: archive one first.`, [{ path: 'body/status', message: 'full' }], { en: `A record type keeps at most ${FIELD_LIMITS.perRecordType} active fields: archive one first.`, it: `Ogni tipo di scheda ha al massimo ${FIELD_LIMITS.perRecordType} campi attivi: prima archiviane uno.` })
         }
       }
       const audience = change.audience ?? before.audience
@@ -349,7 +349,7 @@ export async function editField(caller: CommandCaller, fieldId: string, body: Ed
 }
 
 function staleAt(path: string, what: string): DomainError {
-  return new DomainError('conflict', `${what} changed since it was read: reload and try again.`, [{ path, message: 'changed since it was read' }])
+  return new DomainError('conflict', `${what} changed since it was read: reload and try again.`, [{ path, message: 'changed since it was read' }], { en: `${what} changed since it was read: reload and try again.`, it: 'È cambiato dopo che l’hai letto: ricarica la pagina e riprova.' })
 }
 
 /** fields.orderFields: the order of the active fields of one section of a record type (POST /fields/order). */
@@ -361,7 +361,7 @@ export async function orderFields(caller: CommandCaller, body: { recordType: Cus
       const group = (await fieldsOfModel(tools.tx, record.model)).filter((field) => field.section === body.section)
       for (const field of group) keepOrRefuse(who, field.companyId, field.partyId) // B-TH-056: its customer too
       const problems = orderProblems(group.map((field) => field.id), body.fields.map((entry) => entry.id))
-      if (problems.length > 0) throw new ValidationError('The order does not name every field of the section once.', problems.map((problem) => ({ path: `body/fields${problem.path.replace(/^ids/, '')}`, message: problem.message })))
+      if (problems.length > 0) throw new ValidationError('The order does not name every field of the section once.', problems.map((problem) => ({ path: `body/fields${problem.path.replace(/^ids/, '')}`, message: problem.message })), 'Nell’ordine ogni campo della sezione va una volta sola.')
       const places = placesOf(body.fields.map((entry) => entry.id))
       const byId = new Map(group.map((field) => [field.id, field]))
       const moved: FieldRow[] = []
@@ -391,8 +391,8 @@ export async function createPicklist(caller: CommandCaller, body: { companyId?: 
   const companyId = body.companyId ?? null
   keepOrRefuse(who, companyId)
   const problems = picklistProblems(body, true)
-  if (problems.length > 0) throw new ValidationError('The list is not valid.', prefixed(problems))
-  const taken = () => new DomainError('conflict', `There is already a list ${body.code}.`, [{ path: 'body/code', message: 'taken' }])
+  if (problems.length > 0) throw new ValidationError('The list is not valid.', prefixed(problems), 'L’elenco non va bene.')
+  const taken = () => new DomainError('conflict', `There is already a list ${body.code}.`, [{ path: 'body/code', message: 'taken' }], { en: `There is already a list ${body.code}.`, it: `C’è già un elenco ${body.code}.` })
   try {
     const { result } = await command(caller, { name: 'fields.createPicklist', idempotencyKey, input: body }, async (tools) =>
       saidInWords(async () => {
@@ -421,14 +421,14 @@ async function listOrRefuse(caller: CommandCaller, picklistId: string): Promise<
 export async function editPicklist(caller: CommandCaller, picklistId: string, body: { version: number; labelIt?: string | undefined; labelEn?: string | undefined; status?: 'ACTIVE' | 'ARCHIVED' | undefined }, idempotencyKey?: string): Promise<PicklistView> {
   const found = await listOrRefuse(caller, picklistId)
   const problems = picklistProblems(body, false)
-  if (problems.length > 0) throw new ValidationError('The list is not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The list is not valid.', prefixed(problems), 'L’elenco non va bene.')
   const archiving = body.status === 'ARCHIVED' && found.status === 'ACTIVE'
   const restoring = body.status === 'ACTIVE' && found.status === 'ARCHIVED'
   const { result } = await command(caller, { name: archiving ? 'fields.archivePicklist' : restoring ? 'fields.restorePicklist' : 'fields.editPicklist', idempotencyKey, input: { picklistId, ...body }, record: { type: 'Picklist', id: picklistId, expectedVersion: body.version } }, async (tools) =>
     saidInWords(async () => {
       if (archiving) {
         const using = await tools.tx.customField.findMany({ where: { picklistId, status: 'ACTIVE' }, select: { code: true, recordType: true } })
-        if (using.length > 0) throw new DomainError('conflict', `Fields still pick from this list (${using.map((field) => field.code).join(', ')}): archive them first.`, [{ path: 'body/status', message: 'in use' }])
+        if (using.length > 0) throw new DomainError('conflict', `Fields still pick from this list (${using.map((field) => field.code).join(', ')}): archive them first.`, [{ path: 'body/status', message: 'in use' }], { en: `Fields still pick from this list (${using.map((field) => field.code).join(', ')}): archive them first.`, it: `Dei campi usano ancora questo elenco (${using.map((field) => field.code).join(', ')}): prima archiviali.` })
       }
       const row = await tools.tx.picklist.update({ where: { id: picklistId }, data: { ...(body.labelIt === undefined ? {} : { labelIt: body.labelIt.trim() }), ...(body.labelEn === undefined ? {} : { labelEn: body.labelEn.trim() }), ...(body.status === undefined ? {} : { status: body.status }) } })
       tools.audit({ recordType: 'Picklist', recordId: picklistId, companyId: row.companyId, before: { labelIt: found.labelIt, labelEn: found.labelEn, status: found.status }, after: { labelIt: row.labelIt, labelEn: row.labelEn, status: row.status } })
@@ -443,16 +443,16 @@ export async function editPicklist(caller: CommandCaller, picklistId: string, bo
 export async function addOption(caller: CommandCaller, picklistId: string, body: { code: string; labelIt: string; labelEn: string; colour?: string | null | undefined; icon?: string | null | undefined; description?: string | null | undefined }, idempotencyKey?: string): Promise<PicklistView> {
   const list = await listOrRefuse(caller, picklistId)
   const problems = optionProblems(body, true)
-  if (problems.length > 0) throw new ValidationError('The value is not valid.', prefixed(problems))
-  const taken = (active: boolean) => new DomainError('conflict', active ? `The list already has the value ${body.code}.` : `The list already has the value ${body.code}, deactivated: activate it again instead.`, [{ path: 'body/code', message: active ? 'taken' : 'taken, inactive' }])
+  if (problems.length > 0) throw new ValidationError('The value is not valid.', prefixed(problems), 'Il valore non va bene.')
+  const taken = (active: boolean) => new DomainError('conflict', active ? `The list already has the value ${body.code}.` : `The list already has the value ${body.code}, deactivated: activate it again instead.`, [{ path: 'body/code', message: active ? 'taken' : 'taken, inactive' }], { en: active ? `The list already has the value ${body.code}.` : `The list already has the value ${body.code}, deactivated: activate it again instead.`, it: active ? `L’elenco ha già il valore ${body.code}.` : `L’elenco ha già il valore ${body.code}, ma è spento: riattiva quello.` })
   try {
     const { result } = await command(caller, { name: 'fields.addPicklistValue', idempotencyKey, input: { picklistId, ...body } }, async (tools) =>
       saidInWords(async () => {
         const current = (await picklistsOf(tools.tx, { id: picklistId }))[0]!
-        if (current.status !== 'ACTIVE') throw new DomainError('conflict', 'The list is archived: restore it before adding values.', [{ path: 'refusal/ARCHIVED', message: 'archived' }])
+        if (current.status !== 'ACTIVE') throw new DomainError('conflict', 'The list is archived: restore it before adding values.', [{ path: 'refusal/ARCHIVED', message: 'archived' }], { en: 'The list is archived: restore it before adding values.', it: 'L’elenco è archiviato: prima ripristinalo, poi aggiungi i valori.' })
         const same = current.options.find((option) => option.code === body.code)
         if (same) throw taken(same.active)
-        if (current.options.length >= FIELD_LIMITS.perList) throw new DomainError('conflict', `A list keeps at most ${FIELD_LIMITS.perList} values.`, [{ path: 'body/code', message: 'full' }])
+        if (current.options.length >= FIELD_LIMITS.perList) throw new DomainError('conflict', `A list keeps at most ${FIELD_LIMITS.perList} values.`, [{ path: 'body/code', message: 'full' }], { en: `A list keeps at most ${FIELD_LIMITS.perList} values.`, it: `Un elenco ha al massimo ${FIELD_LIMITS.perList} valori.` })
         const row = await tools.tx.picklistValue.create({
           data: { id: newId(), picklistId, code: body.code, key: `option:${picklistId}:${body.code}`, labelIt: body.labelIt.trim(), labelEn: body.labelEn.trim(), colour: body.colour ? body.colour.toLowerCase() : null, icon: body.icon ?? null, description: body.description?.trim() || null, sortOrder: nextPlace(current.options.map((option) => option.sortOrder)), createdById: createdBy(tools.context) },
         })
@@ -475,7 +475,7 @@ export async function editOption(caller: CommandCaller, picklistId: string, valu
   if (!before) throw new NotFoundError('The value was not found in this list.')
   const { version, active, ...cells } = body
   const problems = optionProblems(cells, false)
-  if (problems.length > 0) throw new ValidationError('The value is not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The value is not valid.', prefixed(problems), 'Il valore non va bene.')
   const onlyActive = Object.values(cells).every((value) => value === undefined)
   const name = active === false && before.active ? 'fields.deactivatePicklistValue' : active === true && !before.active ? 'fields.activatePicklistValue' : 'fields.editPicklistValue'
   const { result } = await command(caller, { name, idempotencyKey, input: { picklistId, valueId, ...body }, record: { type: 'PicklistValue', id: valueId, expectedVersion: version } }, async (tools) =>
@@ -508,7 +508,7 @@ export async function orderOptions(caller: CommandCaller, picklistId: string, bo
     saidInWords(async () => {
       const current = (await picklistsOf(tools.tx, { id: picklistId }))[0]!
       const problems = orderProblems(current.options.map((option) => option.id), body.values.map((entry) => entry.id))
-      if (problems.length > 0) throw new ValidationError('The order does not name every value of the list once.', problems.map((problem) => ({ path: `body/values${problem.path.replace(/^ids/, '')}`, message: problem.message })))
+      if (problems.length > 0) throw new ValidationError('The order does not name every value of the list once.', problems.map((problem) => ({ path: `body/values${problem.path.replace(/^ids/, '')}`, message: problem.message })), 'Nell’ordine ogni valore dell’elenco va una volta sola.')
       const places = placesOf(body.values.map((entry) => entry.id))
       const byId = new Map(current.options.map((option) => [option.id, option]))
       let moved = 0
@@ -540,13 +540,13 @@ export async function orderOptions(caller: CommandCaller, picklistId: string, bo
 export async function fieldsFor(caller: CommandCaller, query: { recordType: CustomRecordKey; companyId?: string | undefined; partyId?: string | undefined }) {
   const who = actor(caller)
   const record = recordOf(query.recordType)
-  if (!holds(who, record.view)) throw new ForbiddenError(`Reading the custom fields of ${aRecord(record)} needs the right to see such records.`)
+  if (!holds(who, record.view)) throw new ForbiddenError(`Reading the custom fields of ${aRecord(record)} needs the right to see such records.`, 'Per leggere questi campi personalizzati ti serve il permesso di vedere la loro scheda.')
   return caller.withClient(async (client) => ({ recordType: record.key, fields: fieldsSeen(who, await fieldsOfModel(client, record.model), query.companyId, query.partyId).map(fieldViewOf) }))
 }
 
 /** The record (404 when it is not one the person may see) and the person's rights on it. */
 async function recordFor(client: Client, who: Actor, record: CustomRecord, recordId: string): Promise<RecordFacts> {
-  if (!holds(who, record.view)) throw new ForbiddenError(`Reading the custom fields of ${aRecord(record)} needs the right to see such records.`)
+  if (!holds(who, record.view)) throw new ForbiddenError(`Reading the custom fields of ${aRecord(record)} needs the right to see such records.`, 'Per leggere questi campi personalizzati ti serve il permesso di vedere la loro scheda.')
   const facts = (await recordFactsOf(client, record.model, [recordId])).get(recordId)
   if (!facts || !can(who, record.view, facts)) throw new NotFoundError(`${record.labelEn} not found.`)
   return facts
@@ -577,7 +577,7 @@ export async function writeValues(caller: CommandCaller, recordType: CustomRecor
   const who = actor(caller)
   const record = recordOf(recordType)
   const facts = await caller.withClient((client) => recordFor(client, who, record, recordId))
-  if (!can(who, record.edit, facts)) throw new ForbiddenError(`Changing the custom fields of ${aRecord(record)} needs the right to change it.`)
+  if (!can(who, record.edit, facts)) throw new ForbiddenError(`Changing the custom fields of ${aRecord(record)} needs the right to change it.`, 'Per cambiare questi campi personalizzati ti serve il permesso di cambiare la loro scheda.')
   const { result } = await command(caller, { name: 'fields.setValues', idempotencyKey, input: { recordType, recordId, values: body.values, ...(body.recordVersion === undefined ? {} : { recordVersion: body.recordVersion }) } }, async (tools) =>
     saidInWords(async () => {
       let written: { readonly set: string[]; readonly cleared: string[] } = { set: [], cleared: [] }
@@ -598,7 +598,7 @@ export async function writeValues(caller: CommandCaller, recordType: CustomRecor
 export async function rowValues(caller: CommandCaller, recordType: CustomRecordKey, ids: readonly string[]) {
   const who = actor(caller)
   const record = recordOf(recordType)
-  if (!holds(who, record.view)) throw new ForbiddenError(`Reading the custom fields of ${aRecord(record)} needs the right to see such records.`)
+  if (!holds(who, record.view)) throw new ForbiddenError(`Reading the custom fields of ${aRecord(record)} needs the right to see such records.`, 'Per leggere questi campi personalizzati ti serve il permesso di vedere la loro scheda.')
   return caller.withClient(async (client) => {
     const facts = [...(await recordFactsOf(client, record.model, ids)).values()].filter((row) => can(who, record.view, row))
     const fields = fieldsSeen(who, await fieldsOfModel(client, record.model))

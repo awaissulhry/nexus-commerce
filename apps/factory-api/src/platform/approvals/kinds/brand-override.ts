@@ -1,7 +1,7 @@
 import { APPROVAL_KINDS, isAnswered, KIND_RULES, type ApprovalKind, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { mayDecideForParty, mayReverse } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: mayReverse (OWN_WORD_KINDS no longer read here)
 import { parsePreview, type ApprovalField } from '@nexus/factory-domain/approvals/rules'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, said, DomainError } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { OVERRIDE_TASK_KIND, overrideGrantProblem, overrideOrderOf } from '@nexus/factory-domain/production-brand/override'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
@@ -67,7 +67,7 @@ function heldOf(request: { readonly kind: ApprovalKind; readonly status: Approva
   if (request.status === 'OPEN') return null
   // owr-ov-a39a48 (BLOCKS A48): a revised order's or a proof's answer is recorded past OWN_WORD, but never put back.
   if (isAnswered(request.status) && !mayReverse(request.kind)) return `A ${name} is the customer's own word: nobody puts their answer back.`
-  if (isAnswered(request.status)) return request.reversedAt === null ? null : 'This answer was put back already.'
+  if (isAnswered(request.status)) return request.reversedAt === null ? null : said('This answer was put back already.', 'Questa risposta è già stata annullata.')
   return `This request is ${request.status.toLowerCase()}: there is nothing to decide for the customer.`
 }
 
@@ -107,7 +107,7 @@ async function readSubject(client: Reader, requestId: string): Promise<ApprovalS
 // owr-ov-a39a48 (BLOCKS A48): a revised order and a design proof are decided for the customer too (past OWN_WORD, with a reason).
 const DECIDABLE_KINDS = APPROVAL_KINDS.filter(mayDecideForParty)
 
-const NO_ACT_WORDS = 'This request names nothing to do for the customer: ask again from the approval request.'
+const NO_ACT_WORDS = saidAlways('This request names nothing to do for the customer: ask again from the approval request.', 'Questa richiesta non dice che cosa fare per il cliente: chiedi di nuovo dalla richiesta di approvazione.')
 
 /** B-PR-30a/30b: the yes carries out the act the asker named (decided for the customer, or its answer put back). */
 async function onApproved(tools: CommandTools, task: TaskRef): Promise<void> {

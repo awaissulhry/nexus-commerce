@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_MANAGE, THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -196,7 +196,7 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
     }
     if (file.visibility.includes('PARTNER')) return []
     // An earlier version is never shared more widely (the database holds the same rule): the newest one goes.
-    if (file.supersededAt !== null) return [{ path, message: 'There is a newer version of this file: take that one.' }]
+    if (file.supersededAt !== null) return [{ path, ...inWords('There is a newer version of this file: take that one.', 'C’è una versione più nuova di questo file: prendi quella.') }]
     const at = { companyId: file.companyId, siteId: null, partyId }
     const shares = (own && file.createdById === context.actorId) || can(actor, FILES_MANAGE, at)
     const mine = !shares && can(actor, ORDERS_MANAGE, at) && mayOwnFileGo({ ...file, onAMessage: carried.has(fileId) }, context.actorId, now)
@@ -217,7 +217,7 @@ export async function mayShowFiles(caller: CommandCaller, record: RecordRef, fil
   const context = contextOf(caller) as OfficeContext
   // By the record itself while nobody wrote about it: an order made in the seconds this waited has no conversation yet.
   const issues = await caller.withClient((client) => showProblemsOf(client, context, record, fileIds, sameFileOk, writtenAt))
-  if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues, 'La risposta non va bene.')
 }
 
 /** What holds these files of the record back from its customer (none: they may go), for who writes now: the box's look, an e-mail (../email-out/files-shown.ts). */
@@ -257,7 +257,7 @@ async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, given: R
   const draft = { bodyText: cleanBody(input.body), mentions: [] as string[], attachments: uniqueIds(input.attachments), forFloor: false }
   // B-SA-061: an about only on a sales order's reply, and never a work order (office only): refused in words before anything is read.
   const problems = [...noteProblems(draft), ...aboutShapeProblems(record.type, input.about, 'PARTNER')]
-  if (problems.length > 0) throw new ValidationError('The reply is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The reply is not valid.', problems, 'La risposta non va bene.')
   const { thread: existing, scope, on } = await caller.withClient(async (client) => {
     const read = await officeRecord(client, record)
     return { ...read, on: await orderWallHolds(client, context, record, read.scope) }
@@ -324,7 +324,7 @@ async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, given: R
       ]
       // Only the writer's word is missing: 409, as every question of the box.
       if (issues.length > 0 && issues.every((issue) => issue.path === 'refusal/SAME_FILE_ASK' || issues.some((other) => other.path === 'refusal/SAME_FILE_ASK' && other.message === issue.message))) throw new DomainError('conflict', issues[0]!.message, issues)
-      if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues)
+      if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues, 'La risposta non va bene.')
       return write(tools, { context: context as OfficeContext, actor, record, thread, wall, draft, mentions, links })
     },
   ).catch(notSent)

@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import { badgeCodeHash, normalizeBadgeCode } from '@nexus/factory-domain/auth/floor/badge'
 import { badgeOpensAgain, choosesFirstPin, signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
 import { hashPin, pinProblems } from '@nexus/factory-domain/auth/floor/pin'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { FactoryClient } from '@nexus/factory-db'
 import { idempotencyKeyFrom, type CommandTx } from '../../../core/command'
 import { requireStepUp } from '../office/account'
@@ -100,8 +100,8 @@ export async function letChoosePin(auth: OfficeAuth, request: FastifyRequest, wo
   const badge = before.badges[0]
   if (!badge) throw new InvalidStateError('No badge: print one first. The badge chooses the PIN.', 'Nessun badge: prima stampane uno. Con il badge si sceglie il PIN.')
   const { signs, used } = await request.withClient(async (client) => ({ signs: signsOnFloor(await floorRolesOf(client, workerId)), used: (await client.floorSession.count({ where: { badgeId: badge.id }, take: 1 })) > 0 }))
-  if (signs) throw refusedPin('SIGNS', 'This person signs with the PIN: tell them one, they change it at once.')
-  if (!badgeOpensAgain({ issuedAt: badge.issuedAt, used }, auth.clock.now())) throw refusedPin('BADGE_UNUSED', 'Nobody used this badge in its first 14 days: print a new one. It chooses a new PIN.')
+  if (signs) throw refusedPin('SIGNS', said('This person signs with the PIN: tell them one, they change it at once.', 'Questa persona firma con il PIN: digliene uno, lo cambia subito.'))
+  if (!badgeOpensAgain({ issuedAt: badge.issuedAt, used }, auth.clock.now())) throw refusedPin('BADGE_UNUSED', said('Nobody used this badge in its first 14 days: print a new one. It chooses a new PIN.', 'Nessuno ha usato questo badge nei suoi primi 14 giorni: stampane uno nuovo. Con quello si sceglie un PIN nuovo.'))
   requireStepUp(auth, request)
   const spec = { name: 'workers.choosePin' as const, idempotencyKey: idempotencyKeyFrom(request), input: null, record: { type: 'Worker' as const, id: workerId } }
   await auth.command(context, spec, async ({ tx, now, audit }) => {

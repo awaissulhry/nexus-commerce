@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { holdStopWords, type HoldReason, type HoldStage } from '@nexus/factory-domain/parties/holds/holds'
@@ -72,6 +73,6 @@ export async function orderWaitFor(db: Reader, at: PartyAt, customerRef: string 
 
 /** The words of a wait (the quote's read). */
 export async function orderWaitWords(db: Reader, at: PartyAt, wait: OrderWait, customerRef: string | null | undefined): Promise<string> {
-  if (wait === 'ACCOUNT_ON_HOLD') return (await holdWordsAt(db, at, 'ORDER')) ?? 'The customer is on hold: the order waits until the hold is released.'
-  return (await poNumberProblemFor(db, { id: at.partyId, code: await codeOf(db, at.partyId) }, at.companyId, customerRef)) ?? 'The customer\'s order number is needed.'
+  if (wait === 'ACCOUNT_ON_HOLD') return (await holdWordsAt(db, at, 'ORDER')) ?? said('The customer is on hold: the order waits until the hold is released.', 'Il cliente è bloccato: l’ordine aspetta che il blocco si tolga.')
+  return (await poNumberProblemFor(db, { id: at.partyId, code: await codeOf(db, at.partyId) }, at.companyId, customerRef)) ?? said('The customer\'s order number is needed.', 'Serve il numero d’ordine del cliente.')
 }

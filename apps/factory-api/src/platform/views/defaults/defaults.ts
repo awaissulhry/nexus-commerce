@@ -65,7 +65,7 @@ export async function setPersonalDefault(caller: CommandCaller, viewId: string, 
     )
     return result
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError('Your default view of this list changed meanwhile: read the list again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Your default view of this list changed meanwhile: read the list again.', 'La tua vista predefinita di questo elenco è cambiata nel frattempo: ricarica l’elenco.')
     throw error
   }
 }

@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { KIND_RULES, normaliseContentType, type FileKind } from '../rules'
 
 /**
@@ -57,15 +57,15 @@ export const largeMaxOf = (kind: FileKind): number => Math.min(LARGE_KIND_MAX_BY
 export function largeUploadProblems(input: { kind: FileKind; contentType: string; sizeBytes: number; sha256: string; partSizeBytes: number }): Issue[] {
   const problems: Issue[] = []
   const max = largeMaxOf(input.kind)
-  if (max === 0) return [{ path: 'body/kind', message: `A ${input.kind} file is not sent in parts.` }]
+  if (max === 0) return [{ path: 'body/kind', ...inWords(`A ${input.kind} file is not sent in parts.`, 'Un file di questo tipo non si manda a pezzi.') }]
   const types = largeTypesOf(input.kind)
-  if (!types.includes(normaliseContentType(input.contentType))) problems.push({ path: 'body/contentType', message: `A ${input.kind} file may be ${types.join(', ')}.` })
+  if (!types.includes(normaliseContentType(input.contentType))) problems.push({ path: 'body/contentType', ...inWords(`A ${input.kind} file may be ${types.join(', ')}.`, `Per questo tipo di file scegli uno di questi formati: ${types.join(', ')}.`) })
   if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes < 1 || input.sizeBytes > max) {
-    problems.push({ path: 'body/sizeBytes', message: `A ${input.kind} file sent in parts holds 1 byte to ${max / MIB} MiB.` })
+    problems.push({ path: 'body/sizeBytes', ...inWords(`A ${input.kind} file sent in parts holds 1 byte to ${max / MIB} MiB.`, `Un file di questo tipo, mandato a pezzi, ha al massimo ${max / MIB} MiB.`) })
   }
-  if (!SHA256.test(input.sha256)) problems.push({ path: 'body/sha256', message: 'Expected the SHA-256 of the whole file, 64 lower-case hex digits.' })
+  if (!SHA256.test(input.sha256)) problems.push({ path: 'body/sha256', ...inWords('Expected the SHA-256 of the whole file, 64 lower-case hex digits.', 'L’impronta del file non va bene: scegli di nuovo il file.') })
   if (!Number.isSafeInteger(input.partSizeBytes) || input.partSizeBytes < PART_SIZE_MIN || input.partSizeBytes > PART_SIZE_MAX) {
-    problems.push({ path: 'body/partSizeBytes', message: `A part holds ${PART_SIZE_MIN / MIB} to ${PART_SIZE_MAX / MIB} MiB.` })
+    problems.push({ path: 'body/partSizeBytes', ...inWords(`A part holds ${PART_SIZE_MIN / MIB} to ${PART_SIZE_MAX / MIB} MiB.`, `Un pezzo ha da ${PART_SIZE_MIN / MIB} a ${PART_SIZE_MAX / MIB} MiB.`) })
   }
   return problems
 }

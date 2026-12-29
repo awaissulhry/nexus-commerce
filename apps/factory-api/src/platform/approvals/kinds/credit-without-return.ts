@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { ApprovalField, PreviewChange } from '@nexus/factory-domain/approvals/rules'
 import { parsePreview } from '@nexus/factory-domain/approvals/rules'
 import { fromMinorUnits, isCurrencyCode } from '@nexus/factory-domain/core/money'
@@ -97,13 +98,13 @@ async function readSubject(client: Reader, lineId: string): Promise<ApprovalSubj
   const held = !CREDIT_WITHOUT_RETURN_STATUSES.includes(rma.status as ReturnStatus)
     ? `Return ${rma.number} is ${rma.status.toLowerCase()}: nothing more is credited on it.`
     : line.removedAt !== null // s4 (N28, review #11): a taken-out row is never credited
-      ? `Line ${line.seq} of ${rma.number} is taken out.`
+      ? said(`Line ${line.seq} of ${rma.number} is taken out.`, `La riga ${line.seq} di ${rma.number} è stata tolta.`)
       : line.kind === 'FREE' // s4 (N29): a FREE row has no price until it is linked to a delivered line
-        ? `Line ${line.seq} of ${rma.number} is a free row: link it to a delivered line first.`
+        ? said(`Line ${line.seq} of ${rma.number} is a free row: link it to a delivered line first.`, `La riga ${line.seq} di ${rma.number} è libera: prima collegala a una riga consegnata.`)
         : line.disposition !== null
-          ? `Line ${line.seq} of ${rma.number} is decided already.`
+          ? said(`Line ${line.seq} of ${rma.number} is decided already.`, `La riga ${line.seq} di ${rma.number} è già decisa.`)
           : line.receivedQuantity > 0
-            ? `Pieces of line ${line.seq} of ${rma.number} arrived: they are decided at the inspection.`
+            ? said(`Pieces of line ${line.seq} of ${rma.number} arrived: they are decided at the inspection.`, `I pezzi della riga ${line.seq} di ${rma.number} sono arrivati: si decidono al controllo.`)
             : null
   return {
     companyId: rma.companyId,

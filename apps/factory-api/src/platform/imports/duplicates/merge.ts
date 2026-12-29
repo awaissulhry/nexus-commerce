@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { IMPORTS_DUPLICATES_MERGE } from '@nexus/factory-domain/imports/duplicates/permissions'
@@ -191,15 +191,15 @@ export async function previewMerge(caller: CommandCaller, recordType: DuplicateR
 
 /** The refusal of a merge in words (409), the first reason first. */
 const REFUSAL_WORDS: Readonly<Record<MergeRefusal, (plan: MergePlan) => string>> = {
-  SAME_RECORD: () => 'A record cannot be merged into itself.',
-  KEPT_ARCHIVED: (plan) => `${plan.kept.code} is archived: reactivate it before merging into it.`,
-  DROPPED_ARCHIVED: (plan) => `${plan.dropped.code} is archived already.`,
-  DROPPED_BLOCKED: (plan) => `${plan.dropped.code} is blocked: unblock it first, so the block is never lost.`,
-  KIND_DIFFERS: (plan) => `${plan.dropped.code} and ${plan.kept.code} are different kinds of material.`,
-  OTHER_COMPANY: (plan) => `${plan.dropped.code} and ${plan.kept.code} belong to different companies.`,
-  EVERY_COMPANY: (plan) => `${plan.dropped.code} is for every company: it is merged only into another record for every company.`,
-  IN_USE: (plan) => `${plan.dropped.code} is used by other records (${plan.uses.reduce((sum, use) => sum + use.count, 0)}): they keep it. Open it and keep using one of them.`,
-  NO_RIGHT: () => 'Merging needs the right to merge duplicates and the right to change both records.',
+  SAME_RECORD: () => said('A record cannot be merged into itself.', 'Una scheda non si unisce a se stessa.'),
+  KEPT_ARCHIVED: (plan) => said(`${plan.kept.code} is archived: reactivate it before merging into it.`, `${plan.kept.code} è archiviato: riattivalo prima di unirci un’altra scheda.`),
+  DROPPED_ARCHIVED: (plan) => said(`${plan.dropped.code} is archived already.`, `${plan.dropped.code} è già archiviato.`),
+  DROPPED_BLOCKED: (plan) => said(`${plan.dropped.code} is blocked: unblock it first, so the block is never lost.`, `${plan.dropped.code} è bloccato: prima sbloccalo, così il blocco non si perde.`),
+  KIND_DIFFERS: (plan) => said(`${plan.dropped.code} and ${plan.kept.code} are different kinds of material.`, `${plan.dropped.code} e ${plan.kept.code} sono materiali di tipo diverso.`),
+  OTHER_COMPANY: (plan) => said(`${plan.dropped.code} and ${plan.kept.code} belong to different companies.`, `${plan.dropped.code} e ${plan.kept.code} sono di società diverse.`),
+  EVERY_COMPANY: (plan) => said(`${plan.dropped.code} is for every company: it is merged only into another record for every company.`, `${plan.dropped.code} è di tutte le società: si unisce solo a un’altra scheda di tutte.`),
+  IN_USE: (plan) => said(`${plan.dropped.code} is used by other records (${plan.uses.reduce((sum, use) => sum + use.count, 0)}): they keep it. Open it and keep using one of them.`, `${plan.dropped.code} è usato da altre schede (${plan.uses.reduce((sum, use) => sum + use.count, 0)}), che lo tengono: aprilo e continua a usare uno dei due.`),
+  NO_RIGHT: () => said('Merging needs the right to merge duplicates and the right to change both records.', 'Per unire i doppioni ti servono il permesso di unirli e quello di cambiare tutte e due le schede.'),
 }
 
 const isForeignKeyViolation = (error: unknown): boolean => {

@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { PrinterKind } from '../rules'
 
 /**
@@ -39,9 +40,9 @@ export const isDirectAddress = (target: string): boolean => target.length <= 200
 
 /** Why a printer may not take this mode (null: it may), in words. */
 export function modeProblem(printer: { readonly kind: PrinterKind; readonly relayTarget: string }, mode: PrinterMode): string | null {
-  if (mode === 'DIRECT' && printer.kind !== 'LABEL_ZPL') return 'Only a label printer (ZPL) prints straight from the station; an A4 printer prints through the relay or from the browser.'
+  if (mode === 'DIRECT' && printer.kind !== 'LABEL_ZPL') return said('Only a label printer (ZPL) prints straight from the station; an A4 printer prints through the relay or from the browser.', 'Solo una stampante di etichette (ZPL) stampa direttamente dalla postazione; una A4 stampa dal browser o con il programma di stampa.')
   if (mode === 'DIRECT' && !isDirectAddress(printer.relayTarget)) {
-    return "Say the printer's address on the local network first (as the station's browser reaches it, e.g. 192.168.1.50 or https://printer.local), then print straight to it."
+    return said("Say the printer's address on the local network first (as the station's browser reaches it, e.g. 192.168.1.50 or https://printer.local), then print straight to it.", 'Prima scrivi l’indirizzo della stampante nella rete locale (quello che vede il browser della postazione, per esempio 192.168.1.50 o https://printer.local), poi stampa direttamente.')
   }
   return null
 }

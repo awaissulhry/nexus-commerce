@@ -38,7 +38,7 @@ const PERIOD_DAYS: Readonly<Record<string, number>> = { '7d': 7, '30d': 30, '90d
 
 function idTerm(address: URLSearchParams, name: string): string | undefined {
   const value = address.get(name) || undefined
-  if (value && !isUuid(value)) throw new ValidationError(`Not a ${name}.`, [{ path: `query/${name}`, message: 'An id.' }])
+  if (value && !isUuid(value)) throw new ValidationError(`Not a ${name}.`, [{ path: `query/${name}`, message: 'An id.' }], 'Uno dei filtri non va bene: toglilo e riprova.')
   return value
 }
 

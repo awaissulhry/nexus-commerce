@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { EMAIL_TRIAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -120,17 +120,17 @@ async function fieldProblems(db: Reader, context: OfficeContext, companyId: stri
     if (problem) problems.push({ path: 'body/localPart', message: problem })
   }
   if (fields.memberIds !== undefined) {
-    if (new Set(fields.memberIds).size !== fields.memberIds.length) problems.push({ path: 'body/memberIds', message: 'Each person once.' })
+    if (new Set(fields.memberIds).size !== fields.memberIds.length) problems.push({ path: 'body/memberIds', ...inWords('Each person once.', 'Ogni persona una volta sola.') })
     // Only the members it gains are checked: one who lost a role since stays until taken off (the guard checks new ones too).
     for (const [index, userId] of fields.memberIds.entries()) {
-      if (!members.includes(userId) && !(await maySortMail(db, context.tenantId, userId, companyId, now))) problems.push({ path: `body/memberIds/${index}`, message: 'An active office person whose roles sort mail of this company.' })
+      if (!members.includes(userId) && !(await maySortMail(db, context.tenantId, userId, companyId, now))) problems.push({ path: `body/memberIds/${index}`, ...inWords('An active office person whose roles sort mail of this company.', 'Scegli una persona attiva dell’ufficio che può smistare le e-mail di questa società.') })
     }
   }
   return problems
 }
 
 const refuseProblems = (problems: readonly Issue[]): void => {
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The team inbox cannot be saved like this.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The team inbox cannot be saved like this.', problems, problems.length === 1 ? undefined : 'La casella condivisa così non si può salvare.')
 }
 
 /** POST /email/team-inboxes */
@@ -144,9 +144,9 @@ export async function createInbox(caller: CommandCaller, body: { readonly compan
   await caller.withClient(async (db) => {
     if (!(await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
     const problems = await fieldProblems(db, context, body.companyId, { name, localPart, memberIds: body.memberIds }, now)
-    if ((await db.teamInbox.count({ where: { companyId: body.companyId } })) >= TEAM_INBOX_LIMITS.perCompany) problems.push({ path: 'body/companyId', message: `A company keeps at most ${TEAM_INBOX_LIMITS.perCompany} team inboxes.` })
-    if (await db.teamInbox.findFirst({ where: { companyId: body.companyId, name }, select: { id: true } })) problems.push({ path: 'body/name', message: 'Another team inbox of this company has this name.' })
-    if (await db.teamInbox.findFirst({ where: { companyId: body.companyId, localPart }, select: { id: true } })) problems.push({ path: 'body/localPart', message: 'Another team inbox of this company has this address.' })
+    if ((await db.teamInbox.count({ where: { companyId: body.companyId } })) >= TEAM_INBOX_LIMITS.perCompany) problems.push({ path: 'body/companyId', ...inWords(`A company keeps at most ${TEAM_INBOX_LIMITS.perCompany} team inboxes.`, `Una società ha al massimo ${TEAM_INBOX_LIMITS.perCompany} caselle condivise.`) })
+    if (await db.teamInbox.findFirst({ where: { companyId: body.companyId, name }, select: { id: true } })) problems.push({ path: 'body/name', ...inWords('Another team inbox of this company has this name.', 'Un’altra casella condivisa di questa società ha già questo nome.') })
+    if (await db.teamInbox.findFirst({ where: { companyId: body.companyId, localPart }, select: { id: true } })) problems.push({ path: 'body/localPart', ...inWords('Another team inbox of this company has this address.', 'Un’altra casella condivisa di questa società ha già questo indirizzo.') })
     refuseProblems(problems)
   })
   const { result } = await command(caller, { name: 'emailIn.createTeamInbox', idempotencyKey, input: { ...body, name, localPart } }, async (tools) => {
@@ -178,9 +178,9 @@ export async function updateInbox(
   const localPart = body.localPart?.trim().toLowerCase()
   await caller.withClient(async (db) => {
     const problems = await fieldProblems(db, context, before.companyId, { name, localPart, memberIds: body.memberIds }, now, before.memberIds)
-    if (name !== undefined && name !== before.name && (await db.teamInbox.findFirst({ where: { companyId: before.companyId, name, id: { not: before.id } }, select: { id: true } }))) problems.push({ path: 'body/name', message: 'Another team inbox of this company has this name.' })
+    if (name !== undefined && name !== before.name && (await db.teamInbox.findFirst({ where: { companyId: before.companyId, name, id: { not: before.id } }, select: { id: true } }))) problems.push({ path: 'body/name', ...inWords('Another team inbox of this company has this name.', 'Un’altra casella condivisa di questa società ha già questo nome.') })
     if (localPart !== undefined && localPart !== before.localPart && (await db.teamInbox.findFirst({ where: { companyId: before.companyId, localPart, id: { not: before.id } }, select: { id: true } }))) {
-      problems.push({ path: 'body/localPart', message: 'Another team inbox of this company has this address.' })
+      problems.push({ path: 'body/localPart', ...inWords('Another team inbox of this company has this address.', 'Un’altra casella condivisa di questa società ha già questo indirizzo.') })
     }
     refuseProblems(problems)
   })
