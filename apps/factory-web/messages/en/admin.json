@@ -310,6 +310,11 @@
       "OFFICE": "Office"
     },
     "issue": {
+      "rea": "Register entry (REA: office and number)",
+      "fiscalCode": "Codice fiscale",
+      "legalName": "Legal name",
+      "shareCapital": "Share capital",
+      "currency": "Currency",
       "vatNumber": "Partita IVA (VAT number)",
       "regimeFiscale": "Tax regime (RegimeFiscale)",
       "address": "Registered office address",

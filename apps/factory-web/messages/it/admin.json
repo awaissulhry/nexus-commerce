@@ -310,6 +310,11 @@
       "OFFICE": "Ufficio"
     },
     "issue": {
+      "rea": "Iscrizione REA (ufficio e numero)",
+      "fiscalCode": "Codice fiscale",
+      "legalName": "Ragione sociale",
+      "shareCapital": "Capitale sociale",
+      "currency": "Valuta",
       "vatNumber": "Partita IVA",
       "regimeFiscale": "Regime fiscale",
       "address": "Indirizzo della sede legale",
