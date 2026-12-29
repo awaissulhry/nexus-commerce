@@ -48,7 +48,7 @@ export function BrainWindow({ row, tab, onTab, nav, market, lists, held, tasks, 
             const step = brainStepOf(c.id, owned)
             return { id: c.id, cells: [c.href ? <AdsLink key="a" className="ads-link" href={c.href}>{c.name}</AdsLink> : c.name,
               held ? <Tooltip key="l" label={held} portal><span tabIndex={0}>{MODE_WORD[step]}</span></Tooltip> : <Listbox key="l" size="sm" width={136} ariaLabel={`The Brain in ${c.name}`} value={step} onChange={(v) => { if (v !== step) tasks.askBrain({ id: c.id, name: c.name, from: step, to: v as BrainStep }) }} options={(['WATCH', 'AUTO'] as const).map((m) => { const shut = m === 'AUTO' && step !== 'AUTO' ? autoShut : null; return { value: m, label: MODE_WORD[m], note: shut ?? BRAIN_STEP_MEANS[m], ...(shut ? { heldReason: shut } : {}) } })} />,
-              <span key="w" className="ads-sub">{step === 'AUTO' ? 'It sets the bids, nobody else' : 'It decides and writes it down. Your rules and plans set the bids'}</span>] }
+              <span key="w" className="ads-sub">{step === 'AUTO' ? (stopped ? 'It is stopped: only you set the bids' : 'It sets the bids, nobody else') : 'It decides and writes it down. Your rules and plans set the bids'}</span>] }
           })} />
           {total > items.length && <p className="ads-sub">The first {items.length} of {total}. Pick a market to see the rest.</p>}</> : <p className="ads-sub">The Brain looked at no campaign here in 7 days.</p>)}
         {tab === 'did' && <Did row={row} market={market} />}
