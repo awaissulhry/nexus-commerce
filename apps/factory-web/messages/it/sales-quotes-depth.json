@@ -338,7 +338,7 @@
     "totalGross": "Totale obiettivo (IVA inclusa)",
     "totalNet": "Totale obiettivo (netto)",
     "underFloor": "Righe sotto il minimo",
-    "unitGross": "Prezzo unitario obiettivo (IVA inclusa)",
+    "unitGross": "Prezzo unitario obiettivo (senza IVA)",
     "unitNet": "Prezzo unitario obiettivo (netto)",
     "useInquiry": "Usalo",
     "valueHint": "In {currency}."

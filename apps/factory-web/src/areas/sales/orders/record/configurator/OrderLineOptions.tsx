@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { ApiClient } from '../../../../../lib/api/client'
@@ -10,6 +10,7 @@ import { useLineConfigurator } from '../../../quotes/record/configurator/use-con
 import { ConfiguratorMessages, useConfiguratorWords } from '../../../quotes/record/configurator/words'
 import { ConfiguratorView } from '../../../quotes/record/configurator/view/ConfiguratorView'
 import type { Order, OrderLine } from '../../api'
+import { typedOn } from '../lines/office-model'
 
 export interface OrderLineOptionsProps {
   api: ApiClient
@@ -76,6 +77,7 @@ function OptionsWindow({ onClose, ...props }: OrderLineOptionsProps & { onClose:
 }
 
 function Dialog({ api, order, line, permissions, onReload }: OrderLineOptionsProps) {
-  const { model, actions } = useLineConfigurator({ api, target: { kind: 'ORDER', orderId: order.id, lineId: line.id }, grains: grainsOf(permissions), onOrder: onReload, refreshKey: String(order.version) })
+  const prices = useMemo(() => typedOn(order), [order])
+  const { model, actions } = useLineConfigurator({ api, target: { kind: 'ORDER', orderId: order.id, lineId: line.id }, grains: grainsOf(permissions), onOrder: onReload, refreshKey: String(order.version), prices })
   return <ConfiguratorView model={model} actions={actions} />
 }

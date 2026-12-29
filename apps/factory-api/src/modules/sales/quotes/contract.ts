@@ -129,6 +129,8 @@ const currentView = output({
   taxMode: z.enum(PARTY_TAX_MODES).nullable(),
   /** NET for a business, GROSS (VAT included) for a consumer (Codice del Consumo art. 49). */
   priceBasis: notMoney(z.enum(['NET', 'GROSS'])),
+  /** A private customer pays this VAT (percent) on top of a price without it; null: a business. */
+  vatOnTop: notMoney(z.string().nullable()),
   taxIdentityId: id().nullable(),
   billToAddressId: id().nullable(),
   shipToAddressId: id().nullable(),

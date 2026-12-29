@@ -1,3 +1,4 @@
+import { vatOnTopOf } from '../../pricing/on-basis'
 import { belowMinimum } from '@nexus/factory-domain/sales/terms/terms'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { certificateGate } from '@nexus/factory-domain/compliance/cert-gate/gate'
@@ -318,6 +319,7 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
       language: version.language,
       taxMode: version.taxMode,
       priceBasis: priceBasisOf(version.taxMode),
+      vatOnTop: priceBasisOf(version.taxMode) === 'GROSS' ? (lines.find((line) => line.vatRatePct !== null)?.vatRatePct?.toFixed(2) ?? vatOnTopOf(party)) : null,
       taxIdentityId: version.taxIdentityId,
       billToAddressId: version.billToAddressId,
       shipToAddressId: version.shipToAddressId,

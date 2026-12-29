@@ -359,6 +359,7 @@
     "issues": "Da verificare in questa griglia"
   },
   "lines": {
+    "paid": "il cliente paga {price}",
     "empty": {
       "title": "Ancora nessuna riga",
       "body": "Scrivi sopra codice o nome di un prodotto per aggiungere la prima riga.",
@@ -385,7 +386,7 @@
       "colour": "Riga colore",
       "pieces": "Pezzi",
       "unitNet": "Prezzo unitario (netto)",
-      "unitGross": "Prezzo unitario (IVA incl.)",
+      "unitGross": "Prezzo unitario (senza IVA)",
       "net": "Netto riga",
       "unitCost": "Costo unitario",
       "margin": "Margine %",
@@ -466,7 +467,7 @@
       "qty": "Pezzi",
       "list": "Prezzo di listino",
       "unitNet": "Unitario netto",
-      "unitGross": "Unitario IVA incl.",
+      "unitGross": "Unitario senza IVA",
       "net": "Netto riga",
       "unitCost": "Costo unitario",
       "source": "Fonte del costo",

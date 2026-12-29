@@ -359,6 +359,7 @@
     "issues": "To check in this grid"
   },
   "lines": {
+    "paid": "the customer pays {price}",
     "empty": {
       "title": "No lines yet",
       "body": "Type a product code or name above to add the first line.",
@@ -385,7 +386,7 @@
       "colour": "Colour line",
       "pieces": "Pieces",
       "unitNet": "Unit price (net)",
-      "unitGross": "Unit price (VAT incl.)",
+      "unitGross": "Unit price (without VAT)",
       "net": "Line net",
       "unitCost": "Unit cost",
       "margin": "Margin %",
@@ -466,7 +467,7 @@
       "qty": "Pieces",
       "list": "List price",
       "unitNet": "Net unit",
-      "unitGross": "Unit VAT incl.",
+      "unitGross": "Unit without VAT",
       "net": "Line net",
       "unitCost": "Unit cost",
       "source": "Cost source",

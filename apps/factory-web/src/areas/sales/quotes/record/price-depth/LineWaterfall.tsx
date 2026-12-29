@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors'
 import type { QuoteDetail, QuoteLine } from '../../api'
+import { offerPrices, pricingWithoutVat } from '../../without-vat'
 import { parsePrice, readOnlyReason, type Grains } from '../../model'
 import { readProblem } from '../../problems'
 import { priceProblem } from './problems'
@@ -108,8 +109,10 @@ export function LineWaterfall({ api, quote, line, grains, editable, onQuote }: L
         if (!choice) return
         body = sizeBody(entry, how === 'SIZE_ON')
       } else if (how === 'NET') {
-        if (!net || netProblems(net, entry.unitPrice, reasons).length > 0) return
-        body = netBody(entry, parsePrice(net.text)!, net.reasonCode, net.note.trim() || null)
+        // What is typed is without VAT; the line is written as the offer holds it.
+        const typed = offerPrices(current)
+        if (!net || netProblems(net, pricingWithoutVat(entry, typed).unitPrice, reasons).length > 0) return
+        body = netBody(entry, typed.onOrder(parsePrice(net.text)!, entry.unitPrice), net.reasonCode, net.note.trim() || null)
       } else body = { start: how } as const
       setSaving(how)
       setNotice(null)
@@ -129,13 +132,14 @@ export function LineWaterfall({ api, quote, line, grains, editable, onQuote }: L
     [api, line.id, line.seq, net, onQuote, pricing, reasons, saving],
   )
 
+  const shown: LineWaterfallModel['pricing'] = pricing.status === 'ready' ? { status: 'ready', value: { ...pricing.value, line: pricingWithoutVat(pricing.value.line, offerPrices(quote)) } } : pricing
   const model: LineWaterfallModel = {
     line,
     currency: quote.current.currency,
     priceBasis: quote.current.priceBasis,
     grains,
     readOnly,
-    pricing,
+    pricing: shown,
     list,
     reasons,
     cost,
@@ -149,7 +153,7 @@ export function LineWaterfall({ api, quote, line, grains, editable, onQuote }: L
       actions={{
         onReprice: (how) => void write(how),
         onSize: (on) => void write(on ? 'SIZE_ON' : 'SIZE_OFF'),
-        onNetOpen: (open) => setNet(open ? { lineId: line.id, text: pricing.status === 'ready' ? (pricing.value.line.unitPrice ?? '') : '', reasonCode: '', note: '' } : null),
+        onNetOpen: (open) => setNet(open ? { lineId: line.id, text: shown.status === 'ready' ? (shown.value.line.unitPrice ?? '') : '', reasonCode: '', note: '' } : null),
         onNetDraft: setNet,
         onNetSave: () => void write('NET'),
         onRetry: () => setTries((value) => value + 1),

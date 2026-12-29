@@ -65,7 +65,7 @@
     "manual": "Modifica manuale",
     "typedStart": "Prezzo scritto",
     "net": "Netto unitario",
-    "netGross": "Prezzo unitario IVA inclusa",
+    "netGross": "Prezzo unitario senza IVA",
     "netOf": "Netto unitario della riga {line}",
     "cost": "Costo unitario",
     "source": "Origine del costo",

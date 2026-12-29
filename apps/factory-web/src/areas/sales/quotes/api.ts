@@ -88,6 +88,8 @@ export const currentSchema = z.object({
   /** Null: no tax details yet, the prices are net and VAT is added later. */
   taxMode: z.string().nullable(),
   priceBasis: z.enum(['NET', 'GROSS']),
+  /** A private customer pays this VAT (percent) on top; null: a business; absent: an older read. */
+  vatOnTop: z.string().nullable().optional(),
   billToAddressId: z.string().nullable(),
   shipToAddressId: z.string().nullable(),
   validUntil: z.string().nullable(),

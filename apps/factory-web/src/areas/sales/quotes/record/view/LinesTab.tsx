@@ -12,6 +12,8 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { QuoteDetail, QuoteLine, StyleDetail } from '../../api'
+import { paidWithVat } from '../../../../../lib/lines-grid/vat-on-top'
+import { offerPrices } from '../../without-vat'
 import { certificateIssues, customerSeesOf, customerSeesWords, gridShapeOf, gridValueOf, isEditable, laidOver, listPriceState, marginTone, mayWriteCost, money, offListPct, onlyCostAsks, percent, ruleWord, styleBlocks, styleTags, unitPrice, unitsOf, type NextStepView, type StyleBlock } from '../../model'
 import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 import { sizeGridWords } from './grid-copy'
@@ -225,6 +227,11 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
   const missingColourways = style ? style.colourways.filter((colourway) => colourway.status === 'ACTIVE' && !shape.colours.some((colour) => colour.key === colourway.id)) : []
   const revision = block.revision ?? block.lines.find((line) => line.styleRevision)?.styleRevision ?? null
 
+  // What a private customer pays for a price, with their VAT.
+  const paidOf = (price: string | undefined) => {
+    const paid = paidWithVat(price, offerPrices(quote).vatOnTop, currency, locale)
+    return paid ? <span className="fw-quo-hint">{t('lines.paid', { price: paid })}</span> : null
+  }
   const priceRows = shape.colours.map((colour) => {
     // B-W2b-382: the colour row's size-grid line (a fee line of the same colourway is not its price).
     const line: QuoteLine | undefined = lineOfColour(block.lines, colour.key)
@@ -240,6 +247,7 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
         line ? String(line.quantity) : '0',
         model.grains.price ? (
           editable ? (
+            <span className="fw-quo-cell">
             <TypedInput
               of={`${key}:price`}
               size="sm"
@@ -251,8 +259,13 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
               plain={(text) => parsePrice(text) ?? text.trim()}
               onWrite={async (text) => (await actions?.onPrice?.(block.styleId, colour.key, text)) ?? true}
             />
+            {paidOf(typedPrice ?? line?.unitPrice)}
+            </span>
           ) : (
-            unitPrice(line?.unitPrice, currency, locale)
+            <span className="fw-quo-cell">
+              {unitPrice(line?.unitPrice, currency, locale)}
+              {paidOf(line?.unitPrice)}
+            </span>
           )
         ) : (
           '—'

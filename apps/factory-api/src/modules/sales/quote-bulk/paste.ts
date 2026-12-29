@@ -7,6 +7,7 @@ import { MAX_QUOTE_LINES, piecesOf, priceText, type SizeRow } from '@nexus/facto
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { defaultLineDescription } from '../quotes/lines'
+import { agreedOnBasis } from '../../pricing/on-basis'
 import { chainForQuote, keepListVersion, listPriceOf } from '../quotes/list-price'
 import { refreshVersion } from '../quotes/pricing'
 import { assertDraft, assertQuotable, detailInCommand, onQuote } from '../quotes/quotes'
@@ -171,7 +172,9 @@ async function planPaste(db: Reader, current: QuoteRow, version: VersionRow, row
     }
     const priceProblem = pastedPriceProblem(row.unitPrice)
     if (priceProblem) leftOut.push({ size: null, message: `Row ${row.row}: ${priceProblem} The list price is taken instead.` })
-    const typed = priceProblem ? null : row.unitPrice
+    // A pasted price is without VAT, as one that is typed: a private customer's offer takes it with theirs.
+    const inSheet = priceProblem ? null : row.unitPrice
+    const typed = inSheet !== null && inSheet.trim() !== '' && party ? agreedOnBasis(inSheet.trim(), version.taxMode, party) : inSheet
     const listed = listPriceOf(chain, version.taxMode, party, style.id, colourway.id)
     room--
     // B-W2b-374 (XF3:01): the Options cell read as the style's values and checked by its rules (what cannot be read is said).
