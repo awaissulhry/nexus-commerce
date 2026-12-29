@@ -9,6 +9,7 @@ import { csvOf, depthProblem, readProblemOf, ruleQuery, stepsOf, type DepthFilte
 import type { RuleFields } from './view/GradeRuleDialog'
 import type { OpenRule, RuleDialog, RulesActions, RulesViewModel } from './view/RulesView'
 import { sizedCsv } from '../../../../lib/size'
+import { downloadText } from '../../../_shared/buying/hooks'
 
 /**
  * Sizes › Grade rules' container hook (B-W2b-240 on B-W2b-224's API): the rules as the address filters them (live
@@ -215,12 +216,7 @@ export function useRules({
     onExport: (ids) => {
       const picked = items.current.filter((row) => ids.includes(row.id))
       const csv = csvOf([words.csvHeader, ...picked.map((row) => [row.code, row.name, row.scale.code, sizedCsv(row.baseSize), row.points, row.steps, words.format(row.format), row.specs, words.status(row.status)])])
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(blob)
-      link.download = `grade-rules-${new Date().toISOString().slice(0, 10)}.csv`
-      link.click()
-      URL.revokeObjectURL(link.href)
+      downloadText(`grade-rules-${new Date().toISOString().slice(0, 10)}.csv`, csv)
     },
     onDismissNotice: () => setNotice(null),
   }
