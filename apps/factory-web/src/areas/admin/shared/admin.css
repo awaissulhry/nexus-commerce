@@ -266,6 +266,13 @@
   max-width: 360px;
 }
 
+.fw-adm-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
+}
+
 .fw-adm-guards {
   display: flex;
   flex-direction: column;

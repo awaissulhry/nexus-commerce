@@ -330,6 +330,8 @@
       "country": "Country",
       "company": "Company",
       "line1Why": "The company has no address yet. The garment label, the transport paper and the invoice ask for it.",
+      "line1Filled": "Filled in from the company. Change it if the plant is somewhere else.",
+      "line1For": "Orders to suppliers print it: that is where the goods arrive.",
       "siteName": "Name",
       "kind": "Kind",
       "timezone": "Time zone",
@@ -572,6 +574,14 @@
       "count_one": "{count} device",
       "count_other": "{count} devices"
     },
+    "address": {
+      "title": "Address of {name}",
+      "hint": "Orders to suppliers print it: that is where the goods arrive.",
+      "change": "Change…",
+      "write": "Write the address…",
+      "none": "This place has no address yet. No order to a supplier can go without it.",
+      "noneOffice": "No address yet"
+    },
     "dialog": {
       "line": {
         "title": "Add a line",
@@ -619,7 +629,8 @@
       "moved": "Station moved.",
       "archived": "Archived.",
       "floor": "Floor times saved.",
-      "country": "The site’s country is saved."
+      "country": "The site’s country is saved.",
+      "address": "The address of {name} is saved."
     },
     "printers": {
       "count_one": "{count} printer",

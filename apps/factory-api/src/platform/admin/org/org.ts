@@ -104,7 +104,7 @@ type LineRow = Prisma.LineGetPayload<{ select: typeof LINE }>
 type CentreRow = Prisma.WorkCentreGetPayload<{ select: typeof CENTRE }>
 type StationRow = Prisma.StationGetPayload<{ select: typeof STATION }>
 
-const addressOf = (value: Prisma.JsonValue | null, country = 'IT'): PostalAddress | null => {
+export const addressOf = (value: Prisma.JsonValue | null, country = 'IT'): PostalAddress | null => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const raw = value as Record<string, unknown>
   const text = (key: string) => (typeof raw[key] === 'string' ? (raw[key] as string) : '')

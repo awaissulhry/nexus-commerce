@@ -344,6 +344,23 @@ describe('the two lists', () => {
   })
 })
 
+describe('where the plant is', () => {
+  /** The point on the list of a factory that works already: the road to the first basket is behind it. */
+  const listed = (sites: typeof company.sites) => lists({ ...setup({ firstBasket: PRINTED }), companies: ok([{ ...company, sites }]) }).order.find((each) => each.id === 'site')!
+  const at = (over: Partial<(typeof company.sites)[number]>) => listed([{ ...company.sites[0]!, ...over }])
+
+  it('a place that takes deliveries and has no address is not done: its page opens with the window', () => {
+    const site = company.sites[0]!
+    expect(at({ address: null })).toMatchObject({ state: 'open', detail: { key: 'detail.site.noAddress', params: { name: site.name } }, action: { label: 'address', href: `${PREFIX}/admin/companies/${site.companyId}/sites/${site.id}?show=address` } })
+    expect(at({}).state).toBe('done')
+    // An office takes no delivery; a place that is closed waits for nothing.
+    const two = (over: Partial<typeof site>) => listed([site, { ...site, id: SITES[1]!.id, address: null, ...over }]).state
+    expect([two({}), two({ kind: 'OFFICE' }), two({ status: 'ARCHIVED' })]).toEqual(['open', 'done', 'done'])
+    // On the road to the first basket it is the first step that is still open.
+    expect(lists({ companies: ok([{ ...company, sites: [{ ...site, address: null }] }]) }).road[0]).toMatchObject({ id: 'site', state: 'open', action: { label: 'address' } })
+  })
+})
+
 describe('"Fill in the usual things"', () => {
   it('an empty factory: every part, with the invoice and DDT numbers starting at 1 where a person sees them', () => {
     const plan = fillPlanOf(EMPTY_SETUP, firstTicks([]))
@@ -351,6 +368,7 @@ describe('"Fill in the usual things"', () => {
     const draft = firstDraft(plan)
     expect(Object.keys(draft.starts).sort()).toEqual(START_FISCAL_KINDS.map((kind) => startKey(company.id, kind)).sort())
     expect(fillBodyOf(plan, draft)).toEqual({
+      addresses: [SITES[0]!.id],
       numbers: [{ companyId: company.id, starts: START_FISCAL_KINDS.map((kind) => ({ kind, startValue: 1 })) }],
       sizes: true,
       departments: [1, 2, 3, 4, 5, 6],
@@ -362,6 +380,14 @@ describe('"Fill in the usual things"', () => {
       machines: true,
       cartons: [company.id],
     })
+  })
+
+  it('the only place of a company gets the company’s address, seen before the press; a place of somebody else, or one nobody knows, is not in the plan', () => {
+    const site = EMPTY_SETUP.addresses!.sites[0]!
+    const plan = (over: Partial<typeof site>) => fillPlanOf({ ...FULL_SETUP, addresses: { sites: [{ ...site, ...over }] } }, firstTicks(SIX))
+    expect(plan({}).addresses).toEqual([{ siteId: site.siteId, name: site.name, address: 'Via Esempio 1, 00000 Demoville MI' }])
+    expect(fillBodyOf(plan({}), firstDraft(plan({})))).toEqual({ addresses: [site.siteId] })
+    for (const over of [{ may: false }, { usual: null }, { written: true }]) expect(nothingToFill(plan(over)), JSON.stringify(over)).toBe(true)
   })
 
   it('a ready factory: nothing to fill, so no band', () => {
@@ -394,7 +420,7 @@ describe('"Fill in the usual things"', () => {
 
   it('a person with one right fills their part only', () => {
     const plan = fillPlanOf(
-      { numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, shiftEnds: null, emergency: null, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: { usual: '05:00', sites: [{ ...EMPTY_SETUP.morningRun!.sites[0]!, may: false }] }, helpCalls: null, machines: null, cartons: null, packages: null, products: null, prices: null, customers: null, firstBasket: null, teams: null, floorNames: null, languages: null },
+      { numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, addresses: null, shiftEnds: null, emergency: null, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: { usual: '05:00', sites: [{ ...EMPTY_SETUP.morningRun!.sites[0]!, may: false }] }, helpCalls: null, machines: null, cartons: null, packages: null, products: null, prices: null, customers: null, firstBasket: null, teams: null, floorNames: null, languages: null },
       [1, 2, 3, 4, 5, 6],
     )
     expect(partsOf(plan)).toEqual(['baskets'])
@@ -555,12 +581,12 @@ describe('the words', () => {
       ...POINT_IDS.map((id) => `point.${id}`),
       ...PAPER_FIELDS.map((field) => `field.${field}`),
       ...['done', 'open', 'waiting', 'blocked', 'unknown', 'failed', 'checking', 'off'].map((state) => `state.${state}`),
-      ...['connect', 'add', 'open', 'switchOn', 'look', 'setUp', 'fill', 'certificate', 'answer', 'newOrder', 'draft', 'confirm', 'print', 'later', 'back'].map((label) => `act.${label}`),
+      ...['address', 'connect', 'add', 'open', 'switchOn', 'look', 'setUp', 'fill', 'certificate', 'answer', 'newOrder', 'draft', 'confirm', 'print', 'later', 'back'].map((label) => `act.${label}`),
       ...ONE_MORE.map((label) => `next.more.${label}`),
       ...[...ROAD_IDS, 'company'].map((id) => `road.step.${id}`),
-      ...['site', 'company', 'fill', 'product', 'certificate', 'answer', 'newOrder', 'draft', 'confirm', 'open', 'print'].map((label) => `road.press.${label}`),
+      ...['address', 'site', 'company', 'fill', 'product', 'certificate', 'answer', 'newOrder', 'draft', 'confirm', 'open', 'print'].map((label) => `road.press.${label}`),
       ...PLAN_PARTS.flatMap((part) => [`fill.part.${part}`, `fill.short.${part}`]),
-      ...['numbers', 'sizes', 'departments', 'workCentres', 'stations', 'baskets', 'places', 'morningRun', 'shiftEnds', 'helpCalls', 'machines', 'cartons'].map((part) => `made.${part}`),
+      ...['addresses', 'numbers', 'sizes', 'departments', 'workCentres', 'stations', 'baskets', 'places', 'morningRun', 'shiftEnds', 'helpCalls', 'machines', 'cartons'].map((part) => `made.${part}`),
       ...['none', 'noSafety', 'safetyOff', 'some'].flatMap((state) => [`detail.helpCalls.${state}.fill`, `detail.helpCalls.${state}.notMine`]),
       ...EMPTY_SETUP.sizes!.missing.map((scale) => `size.${scale.code}`),
     ]

@@ -330,6 +330,8 @@
       "country": "Paese",
       "company": "Società",
       "line1Why": "L’azienda non ha ancora un indirizzo. Lo chiedono l’etichetta del capo, il documento di trasporto e la fattura.",
+      "line1Filled": "È quello della società. Cambialo se lo stabilimento è altrove.",
+      "line1For": "Sta sugli ordini ai fornitori: lì arriva la merce.",
       "siteName": "Nome",
       "kind": "Tipo",
       "timezone": "Fuso orario",
@@ -572,6 +574,14 @@
       "count_one": "{count} dispositivo",
       "count_other": "{count} dispositivi"
     },
+    "address": {
+      "title": "Indirizzo di {name}",
+      "hint": "Sta sugli ordini ai fornitori: lì arriva la merce.",
+      "change": "Cambia…",
+      "write": "Scrivi l’indirizzo…",
+      "none": "Questa sede non ha ancora un indirizzo. Senza, nessun ordine a un fornitore può partire.",
+      "noneOffice": "Ancora nessun indirizzo"
+    },
     "dialog": {
       "line": {
         "title": "Aggiungi una linea",
@@ -619,7 +629,8 @@
       "moved": "Postazione spostata.",
       "archived": "Archiviato.",
       "floor": "Orari del reparto salvati.",
-      "country": "Il Paese della sede è salvato."
+      "country": "Il Paese della sede è salvato.",
+      "address": "L’indirizzo di {name} è salvato."
     },
     "printers": {
       "count_one": "{count} stampante",

@@ -298,7 +298,7 @@ export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonl
     if (!facts.contact.email) block('NO_CONTACT_EMAIL', 'contactId', `${facts.contact.name} has no e-mail: the order and its confirm link go by e-mail.`)
   }
   if (facts.companyLegal.length > 0) block('COMPANY_LEGAL', 'companyId', `The company's letterhead is incomplete: ${facts.companyLegal.map((issue) => issue.message).join(' ')}`)
-  if (!facts.deliveryAddress) block('NO_DELIVERY_ADDRESS', 'siteId', 'The delivery site has no address to print on the order.')
+  if (!facts.deliveryAddress) block('NO_DELIVERY_ADDRESS', 'siteId', 'The delivery site has no address to print on the order: write it on its page (Admin › Companies & sites).', 'Lo stabilimento di consegna non ha un indirizzo da stampare sull’ordine: scrivilo nella sua pagina (Sistema › Società e stabilimenti).')
   if (facts.requestedDate !== null && facts.requestedDate < facts.today) block('REQUESTED_DATE_PAST', 'requestedDate', `The delivery date asked for the order (${facts.requestedDate}) is past: move it to today or later.`, `Il giorno di consegna chiesto per l’ordine (${day(facts.requestedDate)}) è passato: spostalo a oggi o dopo.`)
   if (facts.lines.length === 0) block('NO_LINES', 'lines', 'Add a line: an order without lines is not sent.')
 

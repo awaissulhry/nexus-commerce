@@ -1,6 +1,6 @@
 import { CREW, crewSizeProblems } from '@nexus/factory-domain/auth/floor/crew'
 import { FLOOR_SESSION, normalizeShiftEnds, timingProblems } from '@nexus/factory-domain/auth/floor/session'
-import type { Device, FloorSettings, Line, Printer, SiteStructure, Station, WorkCentre, WorkCentreKind } from '../shared/api'
+import type { Address, Device, FloorSettings, Line, Printer, SiteStructure, Station, WorkCentre, WorkCentreKind } from '../shared/api'
 import { ORG_CODE } from '../shared/api'
 import type { Loaded, Notice } from '../shared/model'
 
@@ -31,6 +31,7 @@ export type SiteDialog =
   | { kind: 'rename'; target: 'line' | 'station' | 'centre'; id: string }
   | { kind: 'move'; stationId: string }
   | { kind: 'archive'; target: 'line' | 'station' | 'centre' | 'site'; id: string }
+  | { kind: 'address' }
 
 export interface SiteAbilities {
   /** sites.manage: lines, stations, work centres, the site itself. */
@@ -58,6 +59,8 @@ export interface SiteRecordModel {
   notice?: Notice | null
   /** B-TH-269: who reads (the docked thread's width is remembered per person and record type); design cases: none. */
   personId?: string | null
+  /** The company's own address, offered for its only place while that has none. */
+  addressStart?: Address | null
   /** A floor-times draft being edited (a fixture shows one). */
   floorDraft?: FloorDraft | null
 }
