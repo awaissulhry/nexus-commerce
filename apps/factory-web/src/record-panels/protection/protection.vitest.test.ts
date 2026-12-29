@@ -35,6 +35,8 @@ describe('"does it protect the rider?"', () => {
     const boots = { id: 'b', group: 'PROTECTS' as const }
     expect([...untickedAtFirst([{ id: 'j', group: 'RIDING' }, boots, { id: 'x', group: 'UNSURE' }, { id: 'm', group: 'HARMLESS' }])]).toEqual(['b', 'x'])
     expect(untickedAtFirst([boots]).size).toBe(0)
+    // Nor on a "no" from before, whatever it is called.
+    expect([...untickedAtFirst([{ id: 'j', group: 'RIDING', saidNo: true }, { id: 'k', group: 'RIDING' }])]).toEqual(['j'])
   })
 
   it('many: every name before the press, the number on both answers, and what running work means', () => {
