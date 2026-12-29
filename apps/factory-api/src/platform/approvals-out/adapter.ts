@@ -60,6 +60,8 @@ export interface Fact {
   readonly value: string
   /** owr-s3-asks: the value is the office's number of the request's own order: a partner reads its own name of it ("Your order 12"). */
   readonly ownOrder?: boolean
+  /** Typed by a person: of a question that can hold an amount it is read by who sees prices. */
+  readonly typed?: boolean
 }
 
 export type RevisedOrderDiff = ReturnType<typeof diffView>

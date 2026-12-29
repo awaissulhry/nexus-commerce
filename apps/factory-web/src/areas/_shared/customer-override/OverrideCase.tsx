@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { OverrideRequest } from './api'
 import { DecideDialog, ReverseDialog, type Dialog } from './CustomerOverride'
-import { NS, type DecideDraft, type Phrase } from './model'
+import { overrideHeld, NS, type DecideDraft, type Phrase } from './model'
 import { TakeBackYesWindow, type OutlookRead } from './TakeBackYes'
 import './customer-override.css'
 
@@ -41,12 +41,13 @@ function CaseState({ model }: { model: OverrideCaseModel }) {
   const [open, setOpen] = useState(model.open)
   const [dialog, setDialog] = useState<Dialog>(model.dialog)
   const close = () => setOpen(false)
+  const held = overrideHeld(model.request, dialog.act, { can: true, offline: false, busy: false, locale })
   return (
     // Where the part is mounted (a round's Approval tab, a gate, a new date): the request it acts on, then the act.
     <Card padded>
       <p className="fw-cov-text">{`${KIND_RULES[model.request.kind].name[locale]} · ${model.request.record.words[locale]}`}</p>
-      {model.request.question ? <p className="fw-cov-hint">{questionIn(model.request.question, locale)}</p> : null}
-      <Button size="sm" onClick={() => setOpen(true)}>
+      {model.request.question ? <p className="fw-cov-hint">{questionIn(model.request.question, locale)}</p> : model.request.moneyHeld ? <p className="fw-cov-hint">{t('moneyHeld')}</p> : null}
+      <Button size="sm" heldReason={held ? t(held.key, held.params) : null} onClick={() => setOpen(true)}>
         {dialog.act === 'decide' ? <Gavel size={13} aria-hidden /> : <Undo2 size={13} aria-hidden />} {dialog.act === 'decide' ? t('act.decide', { customer: model.customer }) : t('act.reverse')}
       </Button>
       {open && dialog.act === 'decide' && (

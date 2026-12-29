@@ -135,7 +135,8 @@ type ReaderPage = Awaited<ReturnType<typeof partnerPage>> & { readonly moreFiles
  */
 async function pagesFor(request: FastifyRequest, system: CommandCaller, who: Pick<Answerer, 'via' | 'locale'>, rows: readonly PartnerRow[], now: Date): Promise<ReaderPage[]> {
   const pages = []
-  for (const row of rows) pages.push(await partnerPage(system, row, who.locale, now))
+  const readsPrices = who.via === 'LINK' || seesPricesOf(request, who)
+  for (const row of rows) pages.push(await partnerPage(system, row, who.locale, now, readsPrices))
   const { walled, priced } = await leftOut(request, system, who, seesPricesOf(request, who), pages.flatMap((page) => page.files.map((file) => file.id)))
   return pages.map((page) => ({ ...page, files: page.files.filter((file) => !walled.has(file.id) && !priced.has(file.id)), moreFiles: page.files.filter((file) => priced.has(file.id)).length }))
 }

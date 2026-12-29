@@ -2,9 +2,11 @@ import { APPROVAL_KINDS, isAnswered, KIND_RULES, type ApprovalKind, type Approva
 import { mayDecideForParty, mayReverse } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: mayReverse (OWN_WORD_KINDS no longer read here)
 import { parsePreview, type ApprovalField } from '@nexus/factory-domain/approvals/rules'
 import { DomainError } from '@nexus/factory-domain/core/errors'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { OVERRIDE_TASK_KIND, overrideGrantProblem, overrideOrderOf } from '@nexus/factory-domain/production-brand/override'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { moneyAnswerHeld, wordsHeldFrom } from '../../approvals-out/money'
 import { decideForPartyInCommand, reverseInCommand } from '../../approvals-out/override-acts'
 import { adapterOf } from '../../approvals-out/records'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
@@ -41,6 +43,7 @@ import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from '.
  */
 
 export const BRAND_OVERRIDE_RECORD = 'ApprovalRequest'
+const MONEY_SELECT = { kind: true, companyId: true, partyId: true, createdById: true } as const
 
 const REQUEST_SELECT = {
   id: true,
@@ -145,4 +148,13 @@ export const BRAND_OVERRIDE_KIND: ApprovalKindDefinition = Object.freeze({
   },
   // B-PR-30a/30b: the act on the second person's yes.
   onApproved,
+  // The second yes to an answer about money is of who reads prices too, and they read the question they say yes to.
+  async approveHeld(client: Reader, recordId: string, actor: Actor, now: Date) {
+    const question = await client.approvalRequest.findUnique({ where: { id: recordId }, select: MONEY_SELECT })
+    return question ? moneyAnswerHeld(client, actor, question, now) : null
+  },
+  async asked(client: Reader, recordId: string, actor: Actor, me: string) {
+    const question = await client.approvalRequest.findUnique({ where: { id: recordId }, select: { ...MONEY_SELECT, question: true } })
+    return question ? { question: wordsHeldFrom(actor, question) && question.createdById !== me ? null : question.question } : null
+  },
 })
