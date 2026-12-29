@@ -221,6 +221,8 @@ export const basketView = output({
   quality: output({
     operationId: id(),
     atQuality: z.boolean(),
+    /** The points of the final check that this garment has not (factory-domain quality/final/on-garment): nobody is asked them. */
+    notOnIt: z.array(z.string()),
     ticks: output({ required: z.number().int(), done: z.number().int() }),
     photos: output({ required: z.number().int(), done: z.number().int() }),
     steps: z.array(

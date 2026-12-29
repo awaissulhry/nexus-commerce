@@ -58,6 +58,7 @@
     "from": "From",
     "failed": "Couldn't read the mail",
     "gone": "This mail is not there any more, or your role does not sort the mail",
+    "notTheirs": "This mail is of a customer you do not look after. In Mail to sort you can pass it on to a colleague",
     "openMade": "Open {number}"
   },
   "held": {

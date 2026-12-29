@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { ToastProvider } from '@nexus/ui/components'
 import { keepClear } from './foot'
+import { watchReach } from './reach'
 
 /**
  * Where the short messages at the foot of the page stand: ONE place for each shell. Two places draw at the same spot, one over the other, and
@@ -22,6 +23,7 @@ const Place = createContext<ToastPlaceValue | null>(null)
 export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceValue['hrefOf']; readonly children?: ReactNode }) {
   const value = useMemo<ToastPlaceValue>(() => ({ hrefOf }), [hrefOf])
   useEffect(() => keepClear(), [])
+  useEffect(() => watchReach(), [])
   return <Place.Provider value={value}>{children}</Place.Provider>
 }
 

@@ -44,6 +44,18 @@ export const designScreen = defineDesignScreen<ComposerCaseModel>({
       model: { ...base, context: { ...SALES_ORDER, recordType: 'Inquiry', recordLabel: 'INQ-2026-0007', party: null, prospect: { name: 'Nova Esempio' } }, draft: { mode: 'reply', body: 'Hello, thank you for your request.', forFloor: false } },
       note: 'A request from someone who is not a customer yet: “Make the customer first”.',
     },
+    {
+      id: 'by-mail-only',
+      label: 'Measurements: a note or an e-mail, no chat with the customer',
+      model: { ...base, context: { ...SALES_ORDER, recordType: 'MeasurementProfile', recordLabel: 'Measurements · Race suit', byMailOnly: { before: false } } },
+      note: 'Data about one person: the portal shows it to nobody of the customer, so the line says to write that person an e-mail.',
+    },
+    {
+      id: 'by-mail-only-before',
+      label: 'Measurements: something was written in that chat before',
+      model: { ...base, context: { ...SALES_ORDER, recordType: 'MeasurementProfile', recordLabel: 'Measurements · Race suit', byMailOnly: { before: true } }, draft: { mode: 'reply', body: 'Hello Alma,\nwe need the inner leg once more.', forFloor: false } },
+      note: 'What was shared there stays for the office to read; the line says that the customer never saw it.',
+    },
     { id: 'offline', label: 'Offline', model: { ...base, context: { ...SALES_ORDER, offline: true }, draft: { ...base.draft, body: 'Cutting confirmed for Thursday.' } }, note: 'Send waits: “You are offline · your text stays on this device”.' },
     {
       id: 'work-order',

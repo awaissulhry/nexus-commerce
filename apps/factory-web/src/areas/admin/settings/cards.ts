@@ -1,3 +1,4 @@
+import { departmentOfAnswer } from '../../../lib/department/model'
 import type { SetupAnswer } from '../overview/api'
 import type { Read } from '../overview/model'
 import type { Address } from '../shared/api'
@@ -381,7 +382,7 @@ export function floorCard(facts: CardFacts, context: CardContext): CardModel {
     if (open.length === 0) rows.push({ id: 'departments', state: 'warn', title, detail: said('floor.departmentsAsk'), ...change })
     else if (setup.departments.missingCentres.length > 0) rows.push({ id: 'departments', state: 'warn', title, detail: said('floor.noCentre', { count: setup.departments.missingCentres.length }), action: { label: 'fillIn', act: { kind: 'fill' } } })
     else {
-      const wordOf = (department: (typeof open)[number]): string => department.shortName ?? department.name ?? ''
+      const wordOf = (department: (typeof open)[number]): string => departmentOfAnswer(department, locale).shortName
       const span = { first: wordOf(open[0]!), last: wordOf(open.at(-1)!) }
       rows.push({ id: 'departments', state: off.length > 0 ? 'warn' : 'ok', title, detail: setup.baskets === null || setup.baskets.sites.length === 0 ? said('floor.span', span) : off.length > 0 ? said('floor.spanOff', { ...span, names: listed(off, locale) }) : said('floor.spanOn', span), ...change })
     }

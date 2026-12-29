@@ -41,6 +41,7 @@ import {
   peopleFromPaste,
   takenEmails,
   tileCounts,
+  mayBeMe,
   workerDraftWithSites /* W1-BGF */,
   workerProblems,
   type Audience,
@@ -759,7 +760,7 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
           <Button variant="primary" onClick={submit} heldReason={tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : model.busy ? t('common.saving') : null}>
-            {t('users.worker.go')}
+            {t(model.can.credentials ? 'users.worker.goBadge' : 'users.worker.go')}
           </Button>
         </>
       }
@@ -779,6 +780,14 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
         <Field label={t('users.worker.name')} required error={shown('displayName')}>
           <Input autoFocus value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} />
         </Field>
+        {/* The person of the office who also works on the floor: their own name, one press. */}
+        {draft.displayName === '' && mayBeMe(model) ? (
+          <span>
+            <Button size="sm" onClick={() => setDraft({ ...draft, displayName: model.meName! })}>
+              {t('users.worker.me', { name: model.meName! })}
+            </Button>
+          </span>
+        ) : null}
         <div className="fw-adm-form">
           <Field label={t('users.worker.site')} required error={shown('siteId')}>
             <Select value={draft.siteId} onChange={(event) => setDraft({ ...draft, siteId: event.target.value })}>

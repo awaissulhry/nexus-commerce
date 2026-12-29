@@ -101,10 +101,12 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
 
     if (sizes) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.setup-sizes', current_setting('factory.tenant_id', true)), 0))`
+      // Named in the language of the company, the first one of the factory: the lists are for all its companies.
+      const speaks = await tx.company.findFirst({ where: { status: 'ACTIVE' }, select: { locale: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
       for (const scale of await missingScales(tx)) {
         // With the body each size is usually for: a label prints nothing without it. The list says that somebody still checks them.
         const list = scale.sizes.map((code) => normaliseSize({ code, bodyMeasures: usualMeasuresOf(code) }))
-        await writeScaleInCommand(tools, { companyId: null, fields: normaliseScale(scale), dimensions: 1, sizes: list, fits: list.map(() => null), usualMeasures: true })
+        await writeScaleInCommand(tools, { companyId: null, fields: normaliseScale({ code: scale.code, name: speaks?.locale === 'en' ? scale.name : scale.nameIt }), dimensions: 1, sizes: list, fits: list.map(() => null), usualMeasures: true })
         made.sizes++
       }
     }

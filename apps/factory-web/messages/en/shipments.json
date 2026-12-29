@@ -240,8 +240,9 @@
     "size": "Size {size}",
     "cap": "Up to {count} · {batch}",
     "apart": {
-      "SITE": "from another site: make a shipment of its own",
-      "ADDRESS": "goes to another address: {place}"
+      "SITE": "From another site: make a shipment of its own.",
+      "ADDRESS": "Goes to another address: {place}.",
+      "here": "This shipment goes to {place}."
     },
     "beforeRelease_one": "{count} not released yet",
     "beforeRelease_other": "{count} not released yet",

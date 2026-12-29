@@ -112,6 +112,12 @@ export function cellValueOf(row: SheetRow, column: SheetColumnId): string {
   return ''
 }
 
+/** What the cell of a typed value says in these orders; null: the order or its line is not there any more. */
+export function saysOf(orders: readonly OrdersSheetOrder[], commit: SheetCommit): string | null {
+  const row = sheetRowsOf(orders, new Set(), false).find((entry) => entry.key === (commit.lineKey ?? commit.orderKey))
+  return row ? cellValueOf(row, commit.column) : null
+}
+
 /** A number cell takes a sum: `=500+20`, `3*150`, brackets. Digits, + − × ÷ and brackets only; anything else is not a number. */
 export function sumOf(text: string): number | null {
   const source = text.trim().replace(/^=/, '').replace(/,/g, '.').replace(/×/g, '*').replace(/÷/g, '/')

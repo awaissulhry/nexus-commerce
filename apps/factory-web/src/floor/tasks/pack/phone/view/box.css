@@ -515,7 +515,7 @@ button.fw-px-line {
 }
 
 /* A page with little room (a small phone, or "Large words"): the size stands under the words, so no word of them is broken. */
-@container nds-floor-frame (max-width: 339.98px) {
+@container nds-floor-frame (max-width: 379.98px) {
   .fw-bkc.fw-px-boxline:has(> .fw-ck-size) {
     grid-template-columns: auto minmax(0, 1fr);
   }
@@ -842,4 +842,20 @@ button.fw-px-line {
 [dir='rtl'] .fw-px-stop,
 [dir='rtl'] .fw-px-row-text {
   line-height: 1.8;
+}
+@container nds-floor-frame (max-width: 339.98px) {
+  /* the weight window, drawn larger: as on a small phone */
+  .fw-px-sizes .nds-floor-btn {
+    padding-inline: var(--nds-space-6);
+  }
+  .fw-px-sizes bdi {
+    font-size: 14px;
+    white-space: normal;
+  }
+  .fw-px-sides > [role='group'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fw-px-piece .fw-rpic {
+    --fw-rpic-size: 44px;
+  }
 }

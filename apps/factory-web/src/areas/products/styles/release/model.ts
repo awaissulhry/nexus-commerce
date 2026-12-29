@@ -1,3 +1,5 @@
+import { mayStayEmpty } from '@nexus/factory-domain/product/new-product/rules'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { BOM_ISSUE_CODES } from '@nexus/factory-domain/product/bom/rules'
 import { CHANGE_ORDER_RELEASE_CODES, GATE_FINDING_CODES, GATE_ITEMS, releasableAnyway, type GateFix, type GateItemCode, type GateState } from '@nexus/factory-domain/product/release/gate'
 import { sizeWords } from '@nexus/factory-domain/product/release/scope'
@@ -308,6 +310,23 @@ export function releaseAnywayOf(state: ReleaseState, can: Pick<StyleAbilities, '
   if (ofChangeOrder.length < gate.blockers.length && !can.releaseOverride) return false
   return gate.revision.status === 'DRAFT' && gate.mayRelease && !gate.releasable && releasableAnyway(gate.blockers)
 }
+
+/**
+ * A draft held only by what may stay empty (materials, a route, its minutes: factory-domain new-product NOTHING_STOPS): the window names it, and
+ * its one press is the yes to it. What a law asks, or what is wrong, never is in it.
+ */
+export const onlyEmpty = (state: ReleaseState, can: Pick<StyleAbilities, 'release' | 'releaseOverride' | 'changesOverride'>): boolean =>
+  releaseAnywayOf(state, can) && state.gate.status === 'ready' && state.gate.value.blockers.every((blocker) => mayStayEmpty(blocker.code))
+
+/** What stops, as the window "Do it anyway" says it: in this app's words, never the check's own. */
+export const stopWarnings = (gate: GateView, facts: Omit<GateFacts, 'gate'>, say: (phrase: Say) => string | null): OverrideWarning[] =>
+  gate.blockers.map((blocker) => ({ code: blocker.code, words: say(findingWords(blocker, { ...facts, gate })) ?? blocker.message }))
+
+/** The checks to look at, and the ones that are in order or not needed (they stand closed under the first). */
+export const sortChecks = (items: readonly ItemView[]): { readonly look: ItemView[]; readonly rest: ItemView[] } => ({
+  look: items.filter((item) => item.state === 'BLOCKED' || item.state === 'WARNING'),
+  rest: items.filter((item) => item.state === 'OK' || item.state === 'NOT_REQUIRED'),
+})
 
 export function releaseGateHeld(state: ReleaseState, style: Pick<StyleView, 'status'>, can: Pick<StyleAbilities, 'release'>): Say | null {
   if (!can.release) return studio('held.noRelease')

@@ -12,6 +12,7 @@ import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import type { ConditionBody } from '../api'
 import { fieldsOf, isRetired, MEANINGS, NAMESPACE, offeredKinds, said, saveHeld, type ApprovalRulesModel, type RuleDraft } from '../model'
 import { startDraft } from '../new-kind/new-kind'
+import { approverName, roleName } from '../../../../../lib/role-name/role-name'
 
 export interface ApprovalRuleDialogActions {
   /** Save the pop-up's draft (a new rule is written OFF); resolves true when saved. */
@@ -143,7 +144,7 @@ export function ApprovalRuleDialog({ model, actions, onClose }: { model: Approva
                 onChange={readOnly ? undefined : (condition) => set({ condition })}
                 readOnly={readOnly}
                 lead={t('rules.dialog.lead', { kind: kindWord.toLocaleLowerCase(locale) })}
-                outcome={draft.approver ? t('rules.dialog.outcome', { approver: draft.approver.name ?? roles.find((role) => role.id === draft.approver!.id)?.name ?? '' }) : null}
+                outcome={draft.approver ? t('rules.dialog.outcome', { approver: approverName({ kind: draft.approver.kind, name: draft.approver.name ?? roles.find((role) => role.id === draft.approver!.id)?.name ?? '' }, locale) }) : null}
                 locale={locale === 'it' ? 'it-IT' : 'en-GB'}
                 labels={ds.ruleBuilder}
               />
@@ -158,7 +159,7 @@ export function ApprovalRuleDialog({ model, actions, onClose }: { model: Approva
                     <option value="">{model.roles.status === 'loading' ? t('rules.dialog.reading') : model.roles.status === 'error' ? t('rules.dialog.rolesError') : t('rules.dialog.pickRole')}</option>
                     {roles.map((role) => (
                       <option key={role.id} value={role.id}>
-                        {role.name}
+                        {roleName(role, locale)}
                       </option>
                     ))}
                   </Select>

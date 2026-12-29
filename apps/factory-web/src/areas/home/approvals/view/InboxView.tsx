@@ -32,6 +32,7 @@ import { FollowUpButton, LiftDialog, RequestReview } from '../requests/view/Requ
 import { WorkOrderChangeReview } from '../work-order-changes/view/WorkOrderChangeReview'
 import { KeyText } from '../../../../lib/keys/keys'
 import '../approvals.css'
+import { approverName, saysApprover } from '../../../../lib/role-name/role-name'
 
 export type { InboxViewModel, InboxActions } from '../model'
 
@@ -210,8 +211,8 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
         return (
           <DetailPopover trigger={<span className="fw-apv-why">{rule.name}</span>} triggerLabel={t('whyMe.open', { rule: rule.name })} label={t('whyMe.title')}>
             <div className="fw-apv-popover">
-              <p className="fw-apv-hint">{locale === 'it' ? rule.sentence.it : rule.sentence.en}</p>
-              <p className="fw-apv-hint">{data.task.approver.me ? t('whyMe.named') : t('whyMe.role', { role: data.task.approver.name })}</p>
+              <p className="fw-apv-hint">{saysApprover(locale === 'it' ? rule.sentence.it : rule.sentence.en, data.task.approver, locale)}</p>
+              <p className="fw-apv-hint">{data.task.approver.me ? t('whyMe.named') : t('whyMe.role', { role: approverName(data.task.approver, locale) })}</p>
               {model.can.rules && (
                 <Link className="fw-apv-link" href={`${model.prefix}/admin/automation?view=approvals&rule=${encodeURIComponent(rule.id)}`}>
                   {t('whyMe.openRule')}
@@ -255,7 +256,7 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
       // 97 px), so the columns together grow by 10 px only.
       { colId: 'record', headerName: t('col.record'), flex: 1, minWidth: 125, valueGetter: (params) => (params.data ? recordOf(params.data).label : ''), cellRenderer: RecordCell },
       { colId: 'askedBy', headerName: t('col.askedBy'), flex: 1, minWidth: 130, valueGetter: (params) => (params.data ? askedBy(params.data) : '') },
-      ...(decidedView ? ([{ colId: 'approver', headerName: t('col.approver'), flex: 1, minWidth: 130, valueGetter: (params) => (params.data?.task ? (params.data.task.approver.me ? t('you') : params.data.task.approver.name) : params.data?.quote?.decidedBy ? (params.data.quote.decidedBy.you ? t('you') : (params.data.quote.decidedBy.name ?? t('colleague'))) : '') }] satisfies ColDef<InboxRow>[]) : []),
+      ...(decidedView ? ([{ colId: 'approver', headerName: t('col.approver'), flex: 1, minWidth: 130, valueGetter: (params) => (params.data?.task ? (params.data.task.approver.me ? t('you') : approverName(params.data.task.approver, locale)) : params.data?.quote?.decidedBy ? (params.data.quote.decidedBy.you ? t('you') : (params.data.quote.decidedBy.name ?? t('colleague'))) : '') }] satisfies ColDef<InboxRow>[]) : []),
       { colId: 'rule', headerName: t('col.rule'), flex: 1.4, minWidth: 170, valueGetter: (params) => params.data?.task?.rule?.name ?? '', cellRenderer: RuleCell },
       { colId: 'size', headerName: t('col.size'), flex: 1, minWidth: 125, valueGetter: (params) => (params.data?.task ? (locale === 'it' ? params.data.task.changeSize.it : params.data.task.changeSize.en) : '') },
       ...(model.grains.price ? ([{ colId: 'amount', headerName: t('col.amount'), flex: 1, minWidth: 120, type: 'rightAligned', valueGetter: (params) => amount(params.data) }] satisfies ColDef<InboxRow>[]) : []),

@@ -1,3 +1,4 @@
+import { opensInPortal } from '@nexus/factory-domain/portal/records'
 import { formatDate } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { defaultWidthAt, DOCK_COLUMNS, DOCK_FROM, frameMode, isThreadKey, type FrameMode } from '../../../lib/record-frame/model' // pp-k1 k1.3: the frame's core
@@ -187,6 +188,13 @@ export function accountConversationHref(prefix: string, partyId: string): string
   return `${prefix}/open/Party/${encodeURIComponent(partyId)}`
 }
 
+/** Where the answer to news of a record with no page in the portal is written: the account conversation, which says so (`?answer=here`). Its anchor
+ * is no part of the page: at `#messages` the browser would scroll that word away, and with none it keeps the news' own. */
+export const ANSWER_HERE = 'here'
+export function answerHref(prefix: string, partyId: string): string {
+  return `${accountConversationHref(prefix, partyId)}?answer=${ANSWER_HERE}#answer`
+}
+
 /** The route's rule: a record whose own page is built opens it, unless the address asks for its conversation page. */
 export function opensOwnPage(page: string | null, view: string | string[] | null | undefined): boolean {
   return page !== null && view !== CONVERSATION_VIEW
@@ -207,6 +215,12 @@ export function summaryTone(code: string | null | undefined): SummaryTone {
   if (WAITING.has(code)) return 'warning'
   if (ENDED.has(code)) return 'neutral'
   return 'info'
+}
+
+/** Where `/open/<type>/<id>` sends on to: the record's own page, the account conversation for a kind with no page here at all; null: it stays. */
+export function sentOnTo(asked: { readonly type: string; readonly page: string | null; readonly view: string | string[] | null | undefined; readonly prefix: string; readonly partyId: string }): string | null {
+  if (asked.page !== null) return opensOwnPage(asked.page, asked.view) ? `${asked.prefix}${asked.page}` : null
+  return opensInPortal(asked.type) ? null : answerHref(asked.prefix, asked.partyId)
 }
 
 /** The generic page's link to the record a summary belongs to: its `/open/` address (the route opens its own page when built). */

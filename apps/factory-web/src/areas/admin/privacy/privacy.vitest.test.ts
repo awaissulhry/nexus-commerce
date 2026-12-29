@@ -369,9 +369,12 @@ describe('SCR-086 draws every case in both languages with no key left on screen'
     const ask = draw('portal-rules-ask')
     for (const words of ['This is a sample. Did an adviser read it?', 'Yes, publish', 'Publish it anyway']) {
       expect(ask, words).toContain(words)
-      expect(draft, words).not.toContain(words)
+      // The question and its two answers stand there from the first: no press only to be asked.
+      expect(draft, words).toContain(words)
     }
-    expect(ask).not.toContain('Delete draft')
+    expect(draft).toContain('Delete draft')
+    // The two answers publish it: no third button beside them.
+    expect(draft).not.toMatch(/<button[^>]*>Publish (?!it anyway)/)
     expect(draw('sample-in-force')).toMatch(/Portal rules[\s\S]*Sample text/)
     expect(owner).not.toContain('>Sample text<')
   })

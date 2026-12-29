@@ -441,7 +441,7 @@
     },
     "none": "Nessuna",
     "noExtras": "Nessun requisito nazionale",
-    "moreExtras_one": "+ altri {count}",
+    "moreExtras_one": "+ {count} altro",
     "moreExtras_other": "+ altri {count}",
     "archived": "Archiviato",
     "on": "Acceso",

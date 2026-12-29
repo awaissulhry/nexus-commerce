@@ -164,8 +164,9 @@ export function amendmentDiff(before: OrderSnapshot, after: OrderSnapshot): Amen
     const sizes = order.flatMap((size) => ((oldSizes.get(size) ?? 0) === (newSizes.get(size) ?? 0) ? [] : [{ size, before: oldSizes.get(size) ?? 0, after: newSizes.get(size) ?? 0 }]))
     const priceBefore = old?.unitPrice ?? null
     const priceAfter = now?.unitPrice ?? null
-    const sizePrices = (line: SnapshotLine | undefined) => JSON.stringify((line?.sizes ?? []).map((size) => [size.size, size.unitPrice]))
-    const priceChanged = old !== undefined && now !== undefined && (priceBefore !== priceAfter || sizePrices(old) !== sizePrices(now))
+    // A size that leaves, one that comes at the line's price, or another order of them moves no price; a price of its own on a size does.
+    const ownPriceBefore = (size: string): string | null => old?.sizes.find((one) => one.size === size)?.unitPrice ?? null
+    const priceChanged = old !== undefined && now !== undefined && (priceBefore !== priceAfter || now.sizes.some((size) => (size.unitPrice ?? null) !== ownPriceBefore(size.size)))
     const textChanged = old !== undefined && now !== undefined && (old.description !== now.description || old.note !== now.note)
     // B-OP-014: a line closed short by the amendment (left out while work orders make it): REMOVED, what is left of it to 0.
     if (old !== undefined && now !== undefined && old.closedShortQuantity === null && now.closedShortQuantity !== null) {

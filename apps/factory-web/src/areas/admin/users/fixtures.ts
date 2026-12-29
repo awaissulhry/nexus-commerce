@@ -27,6 +27,7 @@ const users = (over: Partial<UsersViewModel> = {}): UsersViewModel => ({
   pages: 1,
   asOf: NOW,
   me: DEMO_USER.id,
+  meName: DEMO_USER.displayName,
   can: CAN,
   stepUp: STEP_UP_CLOSED,
   ...over,

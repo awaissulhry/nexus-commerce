@@ -79,7 +79,7 @@ export function OverrideModal({ model, actions }: { model: StatusModel; actions?
               {
                 id: event.id,
                 state: 'fail',
-                label: `${event.requirement.name} (${event.requirement.code})`,
+                label: `${event.requirement.nameI18n[locale] ?? event.requirement.name} (${event.requirement.code})`,
                 reason: reasonOf(event, locale),
                 ...(event.requirement.legalReference ? { law: { law: event.requirement.legalReference, plain: t('override.lawPlain') } } : {}),
               },

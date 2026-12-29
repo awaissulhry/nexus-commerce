@@ -121,5 +121,7 @@ describe('what the window starts with', () => {
     expect(takenByItself([cell('own', 's1', 4, { name: 'Demo Shop', city: 'Bologna' })])).toEqual({ own: 0 })
     expect(takenByItself([cell('a', 's1', 3), cell('b', 's1', 1)])).toEqual({ a: 3, b: 1 })
     expect(takenByItself([])).toEqual({})
+    // Added to a shipment that is there: it leaves the site of that shipment.
+    expect(takenByItself(cells, 's2')).toEqual({ done: 0, own: 0, a: 0, far: 2 })
   })
 })

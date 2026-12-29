@@ -284,6 +284,14 @@ export function demoGate(options: { blocked?: boolean; asked?: ScopePick; mode?:
   }
 }
 
+/** A draft that lacks only what may stay empty: no material and no step yet. */
+export function emptyGate(): GateView {
+  const gate = demoGate({ blocked: false })
+  const [lines, steps] = [finding('NO_LINES', 'BLOCKER'), finding('NO_STEPS', 'BLOCKER')]
+  const of = (entry: Item): Item => (entry.code === 'BOM' ? item('BOM', 'BLOCKED', 'bom', [lines]) : entry.code === 'ROUTING' ? item('ROUTING', 'BLOCKED', 'routing', [steps]) : entry.state === 'WARNING' ? item(entry.code, 'OK', entry.fix) : entry)
+  return { ...gate, items: (gate.items as Item[]).map(of), blockers: [lines, steps], releasable: false, heldBy: 'x', completenessPct: '80' }
+}
+
 const releaseModel = (over: Partial<ReleaseModel> = {}, gate: GateView = demoGate()): ReleaseModel => ({
   revisionId: gate.revision.id,
   mode: gate.revision.status === 'RELEASED' ? 'widen' : 'release',
@@ -330,6 +338,7 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'asks-loading', label: 'owr-s4-8 Changes asked: reading', model: tab({ asks: demoAsks({ part: { status: 'loading' } }) }) },
     { id: 'asks-error', label: 'owr-s4-8 Changes asked: the read failed', model: tab({ asks: demoAsks({ part: { status: 'error', problem: 'problem.unavailable' } }) }), note: 'One line with Try again; never drawn as "No change is asked."' },
     { id: 'release-held', label: 'Release version 3: a blocked material holds it', model: recordModel('owner', { release: releaseModel() }), note: 'The gate in our words with Fix per item: size spec not approved (W2b), materials approved (W2b) — a blocked material stops it; "Fix first: Materials approved".' },
+    { id: 'release-empty', label: 'Release version 3: only what may stay empty is missing — the press is the yes to it', model: recordModel('owner', { can: { ...recordModel('owner').can, releaseOverride: true }, release: releaseModel({}, emptyGate()) }), note: 'No materials and no route yet: said on top, one press; what is in order stands closed under it.' },
     { id: 'release-ready', label: 'Release version 3: passes with warnings', model: recordModel('owner', { release: releaseModel({}, demoGate({ blocked: false })) }), note: 'What happens, in words; the warnings are kept by the release.' },
     { id: 'release-partial', label: 'Release only some colourways or sizes', model: recordModel('owner', { release: releaseModel({ partial: true, pick: PART }, demoGate({ blocked: false, asked: PART })) }), note: 'ROSSO and 58 wait for a later release; the suggested scope leaves out what no certificate covers.' },
     { id: 'release-none', label: 'Release scope: nothing picked', model: recordModel('owner', { release: releaseModel({ partial: true, pick: { colourwayIds: [], sizes: ['46'] }, none: { colourways: true, sizes: false } }, demoGate({ blocked: false })) }), note: 'Held: "Pick at least one colourway and one size".' },

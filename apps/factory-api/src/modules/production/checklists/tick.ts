@@ -7,7 +7,7 @@ import { effectiveMoves } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { noPhotoCheck, nothingTickedRefusal, openSteps, photoNeededRefusal, pointsRefusal, stepsClosedRefusal, stepUnknownRefusal, standingTicks, type ChecklistOutcome } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
-import { tilePointsProblem } from '@nexus/factory-domain/quality/final/tiles'
+import { notOnIt, tilePointsProblem } from '@nexus/factory-domain/quality/final/tiles'
 import { clientIdReusedRefusal, standingKey, standingScans, subjectRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
@@ -176,7 +176,9 @@ async function tickInCommand(tools: CommandTools, context: FloorContext, input: 
   const step = steps.find((entry) => entry.code === input.stepCode)
   if (!step) refuseScan(stepUnknownRefusal(input.stepCode))
   const off = input.outcome === 'TAKEN_OFF'
-  const points = pointsOf(step!, input, at.way === null)
+  // A screen from before may still answer a point that this garment has not: that answer says nothing.
+  const onIt = (mark: string): boolean => !at.notOnIt.some((code) => mark === code || mark === notOnIt(code))
+  const points = pointsOf(step!, input.points ? { ...input, points: input.points.filter(onIt) } : input, at.way === null)
   if (points.problem) refuseScan(pointsRefusal(points.problem))
   // Reported: its steps are closed — unless a hand put the basket back since (whatever for), where the final check may ask a new round of ticks.
   const reported = standingScans(await readBundleScans(tx, locked.bundle.id)).get(standingKey(locked.bundle.id, operation!.id))

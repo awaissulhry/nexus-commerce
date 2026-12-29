@@ -29,7 +29,8 @@
     "edit": "Edit the cell (or start typing; Enter saves, Esc leaves it)",
     "paste": "Paste a column of values from a sheet",
     "openNewTab": "Open the row in a new tab",
-    "leave": "Leave the list"
+    "leave": "Leave the list",
+    "undo": "Go to “Undo” of what you just did"
   },
   "lab": {
     "title": "List frame",

@@ -333,7 +333,7 @@
     "open": "Non ancora fatto: trattiene un esito conforme.",
     "missing": "Mancanti: {list}",
     "unknown": "Non di questo ordine di lavoro: {list}",
-    "listMore_one": "{list} e altri {count}",
+    "listMore_one": "{list} e {count} altro",
     "listMore_other": "{list} e altri {count}",
     "bench_one": "{count} scansione al banco (Ispezione finale).",
     "bench_other": "{count} scansioni al banco (Ispezione finale).",

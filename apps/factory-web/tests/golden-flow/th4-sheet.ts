@@ -3,7 +3,7 @@ import { inflateRawSync } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testing/two-brands'
 import { brandMarkersIn, expectNothingOf, pageWords } from './_harness/brand-scan'
-import { COMPANY, gotoSettled, reloadSettled, seen, type Desk, type Flow, type Person } from './_harness/flow'
+import { COMPANY, gotoSettled, seen, type Desk, type Flow, type Person } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { answerOf, typeIntoCell } from './_harness/ui'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
@@ -60,7 +60,15 @@ const VALUE = { alpha: 'Made-up AL-31', alphaEdited: 'Made-up AL-32', beta: 'Mad
 const NOTE = 'Made-up: pack the Alpha jackets by size, UI flow.'
 /** owb-of-f1e: each customer's OWN column (R62) on its order, and the words typed in A's office draft. */
 const OWN = { alpha: { name: 'Alpha sleeve UI (made up)', value: 'Made-up AS-12' }, beta: { name: 'Beta crest UI (made up)', value: 'Made-up BC-77' } } as const
-const DRAFT = { typed: 'Made-up Alpha draft UI-1', other: 'Made-up Alpha draft, changed elsewhere', again: 'Made-up Alpha draft UI-2' } as const
+const DRAFT = {
+  typed: 'Made-up Alpha draft UI-1',
+  between: 'Made-up Alpha draft UI-2',
+  other: 'Made-up Alpha draft, changed elsewhere',
+  again: 'Made-up Alpha draft UI-3',
+  later: 'Made-up Alpha draft, changed elsewhere once more',
+  last: 'Made-up Alpha draft UI-4',
+  half: 'Made-up Alpha draft, ha',
+} as const
 
 type Order = { id: string; number: string }
 type Json = Record<string, any>
@@ -397,31 +405,84 @@ export default defineStage({
       await scanned(flow, page, BRAND_ALPHA, ofAlpha, 'Brand Beta’s sheet')
     })
 
-    await flow.step('CE: a draft’s cell typed on the sheet saves in place (L2); a change made meanwhile refuses the next typing in words, nothing written; read again, it saves', async () => {
+    await flow.step('CE: a draft’s cell typed on the sheet saves in place (L2); a colleague’s change of another cell stops nobody; one of the very cell is never written over unseen: the page says so, the typed words stay, and they go only when the person presses again', async () => {
       const { page } = sales
       const key = `REQUEST:${draft.id}`
       const saveWords = (words: string) => page.getByRole('status').filter({ hasText: words })
-      const subject = async () => ((await flow.read(page, `/sales/order-requests/${draft.id}/draft`)).request as Json).subject ?? null
+      const read = async () => (await flow.read(page, `/sales/order-requests/${draft.id}/draft`)).request as Json
+      const subject = async () => (await read()).subject ?? null
+      const editor = page.locator('.ag-cell-inline-editing input').first()
+      /** Someone else changes the draft (set-up, through the API, at the version it has now). */
+      const meanwhile = async (change: Json) => flow.write(page, 'PATCH', `/sales/order-requests/${draft.id}`, { version: (await read()).version, ...change })
+      const wanted = cellOf(page, key, 'wanted')
       // 1. The subject typed in the draft's row: saved through the draft's own command (PATCH /sales/order-requests/:id).
       await sheetRead(sales, `/sales/orders?life=drafts&party=${alphaId}`)
       await typeInCell(page, key, 'what', DRAFT.typed)
       await seen(saveWords(S('part.save.saved')), 60_000)
       await expect(cellOf(page, key, 'what')).toContainText(DRAFT.typed)
       expect(await subject()).toBe(DRAFT.typed)
-      // 2. Someone else changes the draft meanwhile (set-up, through the API, at the version it has now).
-      const now = (await flow.read(page, `/sales/order-requests/${draft.id}/draft`)).request as Json
-      await flow.write(page, 'PATCH', `/sales/order-requests/${draft.id}`, { version: now.version, subject: DRAFT.other })
-      // The screen still holds the version it read: its next typing is refused in words, never written over the other change.
-      await typeInCell(page, key, 'what', DRAFT.again)
-      await seen(saveWords(S('office.refused.stale')), 60_000)
+      // 2. Right after one's own save the row is read again in place. The cell is open and typed in; a colleague changes the DAY; its cell shows it, so the
+      //    row was read under the typing. Another cell: what was typed goes, and the colleague's day stays.
+      await typeIntoCell(cellOf(page, key, 'what'), editor, DRAFT.between)
+      await meanwhile({ requestedDate: '2027-03-17' })
+      await expect(wanted, 'the row is read again while the cell is open').toContainText('17', { timeout: 30_000 })
+      await editor.press('Enter')
+      await expect(cellOf(page, key, 'what')).toContainText(DRAFT.between)
+      await expect.poll(subject).toBe(DRAFT.between)
+      expect(String((await read()).requestedDate)).toContain('2027-03-17')
+      // 3. The same moment, but the colleague changes THIS cell (and the day, which shows that it was read): nothing is written, the page says what the cell
+      //    says now, the typed words stay in the cell; Enter once more writes them, knowingly.
+      await typeIntoCell(cellOf(page, key, 'what'), editor, DRAFT.again)
+      await meanwhile({ subject: DRAFT.other, requestedDate: '2027-03-23' })
+      await expect(wanted, 'the row is read again while the cell is open').toContainText('23', { timeout: 30_000 })
+      await editor.press('Enter')
+      await seen(saveWords(S('part.refused.changed', { now: DRAFT.other })), 60_000)
+      await expect(editor, 'what was typed stays in the cell').toHaveValue(DRAFT.again)
       expect(await subject()).toBe(DRAFT.other)
+      await flow.shot(page, 'cell-changed')
+      await editor.press('Enter')
+      await expect.poll(subject).toBe(DRAFT.again)
+      // 4. Longer after one's own save (eight seconds) a colleague's change waits behind "1 update · Show": the screen still holds the version it read, so
+      //    the server refuses the next typing, never written over the other change. Shown, it saves.
+      await page.waitForTimeout(9_000)
+      await meanwhile({ subject: DRAFT.later })
+      const show = page.getByRole('button', { name: S('office.updates', { count: 1 }) })
+      await seen(show, 60_000)
+      await typeInCell(page, key, 'what', DRAFT.last)
+      await seen(saveWords(S('office.refused.stale')), 60_000)
+      await expect(editor, 'what was typed stays in the cell').toHaveValue(DRAFT.last)
+      expect(await subject()).toBe(DRAFT.later)
       await flow.shot(page, 'cell-stale')
-      // 3. Read again: the typing saves.
-      await reloadSettled(page)
-      await sheetRead(sales, `/sales/orders?life=drafts&party=${alphaId}`)
-      await typeInCell(page, key, 'what', DRAFT.again)
+      await editor.press('Escape')
+      // 5. The server's no comes late, while the person types in another order already: no cell opens under their hand, nothing half is sent, and both texts
+      //    stay: the refused one waits in its cell, marked, until they open it.
+      const other = (await page.locator('.ag-row[row-id^="REQUEST:"]').evaluateAll((rows) => rows.map((row) => row.getAttribute('row-id') ?? ''))).find((id) => id !== key && !id.includes('/'))
+      expect(other, 'another draft stands on the sheet').toBeTruthy()
+      const sent: string[] = []
+      await page.route('**/api/sales/order-requests/*', async (route) => {
+        if (route.request().method() !== 'PATCH') return route.continue()
+        sent.push(route.request().url())
+        await new Promise((after) => setTimeout(after, 2_500))
+        await route.continue()
+      })
+      await typeInCell(page, key, 'what', DRAFT.last)
+      await typeIntoCell(cellOf(page, other!, 'what'), editor, DRAFT.half)
+      await seen(saveWords(S('office.refused.stale')), 60_000)
+      await expect(cellOf(page, key, 'what'), 'the refused text waits in its cell').toHaveClass(/fw-osh-cell-waits/)
+      await expect(editor, 'the cell that the person types in stays open').toHaveValue(DRAFT.half)
+      expect(sent, 'nothing half is sent').toHaveLength(1)
+      await flow.shot(page, 'cell-waits')
+      await page.unroute('**/api/sales/order-requests/*')
+      await editor.press('Escape')
+      await cellOf(page, key, 'what').dblclick()
+      await expect(editor, 'opened, the cell holds what was typed').toHaveValue(DRAFT.last)
+      await editor.press('Escape')
+      expect(await subject()).toBe(DRAFT.later)
+      await show.click()
+      await expect(cellOf(page, key, 'what')).toContainText(DRAFT.later)
+      await typeInCell(page, key, 'what', DRAFT.last)
+      await expect.poll(subject).toBe(DRAFT.last)
       await seen(saveWords(S('part.save.saved')), 60_000)
-      expect(await subject()).toBe(DRAFT.again)
       await flow.shot(page, 'cell-saved')
     })
 

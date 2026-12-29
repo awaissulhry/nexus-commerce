@@ -26,6 +26,8 @@ import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { transferDdtFactsOf } from '../../shipping/ddt/transfer'
 import { ALL_INVENTORY, startInventoryFixture, type InventoryFixture } from '../ledger/testing/fixture'
+import { systemContext } from '../../../platform/outbox/system'
+import { valueGoodsOf } from '../../purchasing/price-after/value'
 
 /**
  * Transfers between sites on the local stack (B-W2b-326; SCM-219, SCM-220), through the app's real routes on the inventory
@@ -438,6 +440,44 @@ describe('what a customer gave', () => {
     expect(refusal(await refused(call('sender', 'POST', lines, { version: own.version, itemId: ids.protector, fromLocationId: ids.bin1, quantity: '1000' }), 409))).toBe('NOT_ENOUGH_STOCK')
     const added = (await ok(call('sender', 'POST', lines, { version: own.version, itemId: ids.protector, lotId: theirs, fromLocationId: ids.bin1, quantity: '4' }), 201)).transfer
     expect(added.lines).toEqual([expect.objectContaining({ lot: expect.objectContaining({ id: theirs }), quantity: '4' })])
+  })
+})
+
+describe('goods whose price is not known yet', () => {
+  it('travel without a value, also where the material has a usual cost; the price that comes gives both plants the same', async () => {
+    const [receipt, receiptLine, lot, order, orderLine, supplier] = [newId(), newId(), newId(), newId(), newId(), newId()]
+    await f.admin(`UPDATE "Item" SET "standardCost" = 2, currency = 'EUR' WHERE id = $1`, [ids.lining])
+    await f.admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) SELECT $1, "tenantId", 'T-SUPP', 'ORGANISATION', 'Made-up supplier', ARRAY['SUPPLIER']::"PartyRole"[] FROM "Site" WHERE id = $2`, [supplier, ids.siteA1])
+    const colour = (await f.admin<{ c: string | null }>(`SELECT "itemColourId" AS c FROM "Lot" WHERE id = $1`, [ids.liningLot]))[0]!.c
+    const at = new Date()
+    await f.database.withScope({ audience: 'office', tenantId: ids.tenantA, actorId: extra.user }, (client) =>
+      client.$transaction(async (tx) => {
+        await tx.goodsReceipt.create({ data: { id: receipt, companyId: ids.companyA, siteId: ids.siteA1, number: 'T-WAITS', supplierId: supplier, receivedAt: at }, select: { id: true } })
+        await tx.goodsReceiptLine.create({ data: { id: receiptLine, siteId: ids.siteA1, receiptId: receipt, seq: 10, itemId: ids.lining, itemColourId: colour, quantity: '10', uom: 'M', baseQuantity: '10' }, select: { id: true } })
+        await tx.lot.create({ data: { id: lot, companyId: ids.companyA, siteId: ids.siteA1, itemId: ids.lining, itemColourId: colour, code: 'T-WAITS', supplierId: supplier, receiptLineId: receiptLine, receivedAt: at, qualityStatus: 'RELEASED', qualityDecidedAt: at }, select: { id: true } })
+        await tx.stockMove.create({ data: { id: newId(), companyId: ids.companyA, siteId: ids.siteA1, reason: 'RECEIPT', itemId: ids.lining, itemColourId: colour, lotId: lot, toLocationId: ids.bin1, quantity: '10', uom: 'M', baseQuantity: '10', receiptLineId: receiptLine, idempotencyKey: `move:${newId()}`, occurredAt: at }, select: { id: true } })
+        await tx.goodsReceipt.update({ where: { id: receipt }, data: { status: 'POSTED', postedAt: at }, select: { id: true } })
+      }),
+    )
+    const own = (await ok(call('manager', 'POST', '/inventory/transfer-orders', { fromSiteId: ids.siteA1, toSiteId: ids.siteC1, toLocationId: ids.storeC1, transitLocationId: extra.transit }), 201)).transfer
+    const added = (await ok(call('manager', 'POST', `/inventory/transfer-orders/${own.id}/lines`, { version: own.version, itemId: ids.lining, lotId: lot, fromLocationId: ids.bin1, quantity: '4' }), 201)).transfer
+    const sent = (await ok(call('manager', 'POST', `/inventory/transfer-orders/${own.id}/ship`, { version: added.version, transportBy: 'CARRIER', carrierName: 'Corriere Inventato', packages: 1, grossWeightKg: '1' }))).transfer
+    await ok(call('manager', 'POST', `/inventory/transfer-orders/${own.id}/receive`, { version: sent.version, lines: [{ lineId: sent.lines[0].id, quantity: '4', toLocationId: ids.storeC1 }] }))
+    const legs = async () => (await moves([sent.lines[0].id])).filter((move) => (move.fromLocationId === null) !== (move.toLocationId === null)).map((move) => [move.reason, move.unitCost])
+    expect(await legs()).toEqual([['TRANSFER_OUT', null], ['TRANSFER_IN', null]])
+
+    // The order is written afterwards, at 3.00 a metre.
+    await f.admin('SET session_replication_role = replica')
+    try {
+      await f.admin(`INSERT INTO "PurchaseOrder" (id, "tenantId", "companyId", "siteId", "partyId", number, currency, status, "orderDate") VALUES ($1, $2, $3, $4, $5, 'T-AFTER', 'EUR', 'RECEIVED', now())`, [order, ids.tenantA, ids.companyA, ids.siteA1, supplier])
+      await f.admin(`INSERT INTO "PurchaseOrderLine" (id, "tenantId", "siteId", "purchaseOrderId", seq, "itemId", "itemColourId", quantity, uom, "baseQuantity", "unitPrice", "partyId", "netAmount", "needDate") VALUES ($1, $2, $3, $4, 10, $5, $6, 10, 'M', 10, 3, $7, 3000, now())`, [orderLine, ids.tenantA, ids.siteA1, order, ids.lining, colour, supplier])
+      await f.admin(`UPDATE "GoodsReceipt" SET "purchaseOrderId" = $1 WHERE id = $2`, [order, receipt])
+      await f.admin(`UPDATE "GoodsReceiptLine" SET "purchaseOrderLineId" = $1 WHERE id = $2`, [orderLine, receiptLine])
+    } finally {
+      await f.admin('SET session_replication_role = DEFAULT')
+    }
+    await valueGoodsOf(callerFor(f.database, systemContext(ids.tenantA, 'test-transfers')), order, newId(), true)
+    expect((await legs()).map(([reason, cost]) => [reason, Number(cost)])).toEqual([['TRANSFER_OUT', 3], ['TRANSFER_IN', 3]])
   })
 })
 

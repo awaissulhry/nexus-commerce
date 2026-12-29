@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLiveChanges } from '../../../record-panels/live'
 import { zxingCamera } from '../../camera'
 import { readFloorChain, readPhoneChain, type FloorChain } from '../../chains/api'
@@ -51,7 +51,7 @@ import { BasketHomeView, type BasketHomeAction } from './view/BasketHomeView'
 
 type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'ready'; readonly home: HomeRead; readonly at: number }
 
-export function BasketHome() {
+export function BasketHome({ waiting = null }: { /** What waits for this person's yes, first on the page (../../leader/LeaderHome.tsx). */ readonly waiting?: ReactNode } = {}) {
   const t = useT('floor')
   const store = useFloor()
   const router = useFloorRouter()
@@ -210,6 +210,7 @@ export function BasketHome() {
     <BasketHomeView
       model={{
         frame,
+        waiting,
         pick: pick.model,
         pickFirst: phone && !lineId && load.state === 'ready' && head.known && !current && !head.warehouse && !head.allDepartments,
         state: load.state,
