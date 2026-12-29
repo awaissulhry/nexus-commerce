@@ -3,7 +3,7 @@ import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { awayCode, holdsParts, isAwayCode, staysBecause, TAKE_BACK_NAMES, type ListStaysBecause, type LostBecause, type StaysBecause } from '@nexus/factory-domain/imports/take-back'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { namedByType, namedInLists, referencesTo, sizesNamed } from '../../../platform/imports/duplicates/references'
-import type { TakeBack, TakeBackLook } from '../../../platform/imports/registry'
+import type { TakeBack, TakeBackLook, WrittenImport } from '../../../platform/imports/registry'
 import { BRING_BACK_ACTION, TAKE_BACK_ACTION, takenBack, type TakenBack } from '../../../platform/imports/taken-back'
 import { COMMERCE_IMPORT_ACTION } from './action'
 
@@ -54,9 +54,8 @@ interface Made {
   readonly addedToByOthers: ReadonlySet<string>
 }
 
-async function madeBy(client: Client, jobId: string): Promise<Made> {
-  const records = (await client.importRow.findMany({ where: { jobId, outcome: 'APPLIED', recordId: { not: null } }, select: { recordId: true } })).map((row) => row.recordId!)
-  const skus = await skusOf(client, { id: { in: records } })
+async function madeBy(client: Client, { id: jobId, records }: WrittenImport): Promise<Made> {
+  const skus = await skusOf(client, { id: { in: [...records] } })
   const ids = [...new Set([...skus.map((row) => row.styleId), ...records])]
   const history = await client.auditLog.findMany({ where: { recordType: 'Style', recordId: { in: ids }, action: COMMERCE_IMPORT_ACTION }, select: { recordId: true, after: true } })
   const started = new Set<string>()
@@ -214,8 +213,8 @@ async function listsOf(client: Client, products: readonly StyleRow[], going: Rea
   return { lists: lists.filter((list) => why(list) === null), stays: lists.flatMap((list) => (why(list) === null ? [] : [{ kind: 'LIST' as const, ...list, why: why(list)! }])) }
 }
 
-async function planOf(client: Client, jobId: string): Promise<Plan> {
-  const made = await madeBy(client, jobId)
+async function planOf(client: Client, job: WrittenImport): Promise<Plan> {
+  const made = await madeBy(client, job)
   // One that was archived by hand still holds its codes, so it goes too; one that is away already is no part of it.
   const here = made.started.filter((style) => !isAwayCode(style.code, style.id))
   const all = [...here, ...made.added.map((entry) => entry.style)].map((style) => style.id)
@@ -277,13 +276,13 @@ const nameSkus = async (tx: CommandTx, now: Date, rows: readonly { readonly id: 
 }
 const away = (row: SkuRow) => ({ id: row.id, sku: awayCode(row.sku, row.id, SKU_LONGEST), gtin: null })
 
-async function take(tools: CommandTools, jobId: string, taken: TakenBack | null): Promise<{ look: TakeBackLook; kept: Kept }> {
+async function take(tools: CommandTools, job: WrittenImport, taken: TakenBack | null): Promise<{ look: TakeBackLook; kept: Kept }> {
   const { tx, now } = tools
   // Locked first, then asked again: who puts one of them on an order at this moment is before us or after us, never between.
-  const made = await madeBy(tx, jobId)
+  const made = await madeBy(tx, job)
   await lockAll(tx, [...made.started, ...made.added.map((entry) => entry.style)].map((style) => style.id))
   await lockLists(tx, [...new Set(made.started.map((style) => style.sizeScaleId))])
-  const plan = await planOf(tx, jobId)
+  const plan = await planOf(tx, job)
   const before = keptOf(taken?.kept)
   // A part that another import's taking back put away has its names there: it stays as it is.
   const skus = (await skusOf(tx, { styleId: { in: plan.products.map((style) => style.id) } })).filter((row) => !isAwayCode(row.sku, row.id))
@@ -298,7 +297,7 @@ async function take(tools: CommandTools, jobId: string, taken: TakenBack | null)
       recordId: style.id,
       companyId: style.companyId,
       before: { status: style.status, code: style.code, ...(style.forEveryCustomer ? { forEveryCustomer: true } : {}), skus: own.map(({ id, sku, gtin }) => ({ id, sku, gtin })) },
-      after: { status: 'ARCHIVED', code, ...(style.forEveryCustomer ? { forEveryCustomer: false } : {}), importJobId: jobId },
+      after: { status: 'ARCHIVED', code, ...(style.forEveryCustomer ? { forEveryCustomer: false } : {}), importJobId: job.id },
     })
     tools.emit({ type: 'style.status_changed', subject: style.id, companyId: style.companyId, payload: { styleId: style.id, code, status: 'ARCHIVED' } })
   }
@@ -313,7 +312,7 @@ async function take(tools: CommandTools, jobId: string, taken: TakenBack | null)
       recordId: style.id,
       companyId: style.companyId,
       before: { sizes: style.sizes, colourways: colours.map(({ id, code }) => ({ id, code })), skus: own.map(({ id, sku, gtin }) => ({ id, sku, gtin })) },
-      after: { sizes: left, importJobId: jobId },
+      after: { sizes: left, importJobId: job.id },
     })
     changedParts(tools, style, { colours: colours.map((colour) => colour.id), archived: own.length, restored: 0, sizes: sizes.length > 0 })
   }
@@ -321,7 +320,7 @@ async function take(tools: CommandTools, jobId: string, taken: TakenBack | null)
   for (const list of plan.lists) {
     const code = awayCode(list.code, list.id, SCALE_LONGEST)
     const { companyId } = await tx.sizeScale.update({ where: { id: list.id }, data: { status: 'ARCHIVED', code, version: { increment: 1 }, updatedAt: now }, select: { companyId: true } })
-    tools.audit({ recordType: 'SizeScale', recordId: list.id, companyId, before: { status: 'ACTIVE', code: list.code, name: list.name }, after: { status: 'ARCHIVED', code, importJobId: jobId } })
+    tools.audit({ recordType: 'SizeScale', recordId: list.id, companyId, before: { status: 'ACTIVE', code: list.code, name: list.name }, after: { status: 'ARCHIVED', code, importJobId: job.id } })
     tools.emit({ type: 'size_scale.changed', subject: list.id, companyId, payload: { sizeScaleId: list.id, code } })
   }
   return { look: lookOf(plan), kept: { styles: [...new Set([...before.styles, ...plan.products.map((style) => style.id)])], parts: [...new Set([...before.parts, ...plan.parts.map((part) => part.style.id)])] } }
@@ -449,11 +448,11 @@ const backLook = (back: Back, stays: Pick<TakeBackLook, 'stays' | 'staysCount'>,
   lost: back.lost.slice(0, TAKE_BACK_NAMES),
 })
 
-async function bring(tools: CommandTools, jobId: string, taken: TakenBack): Promise<{ look: TakeBackLook; kept: Kept | null }> {
+async function bring(tools: CommandTools, job: WrittenImport, taken: TakenBack): Promise<{ look: TakeBackLook; kept: Kept | null }> {
   const { tx, now } = tools
   const kept = keptOf(taken.kept)
   await lockAll(tx, [...kept.styles, ...kept.parts])
-  const back = await backOf(tx, jobId, taken)
+  const back = await backOf(tx, job.id, taken)
   if (back.lost.some((entry) => entry.why === 'PRODUCT_AWAY')) throw new ConflictError('The products it added to are away themselves: bring those back first.')
   await lockLists(tx, back.lists.map((list) => list.id))
   for (const list of back.lists) await listAgain(tools, list)
@@ -538,10 +537,10 @@ export async function namesAgain(tools: CommandTools, styleId: string): Promise<
 }
 
 export const commerceTakeBack: TakeBack = Object.freeze({
-  look: async (client, jobId) => lookOf(await planOf(client, jobId)),
-  async lookAway(client, jobId, taken) {
-    const back = await backOf(client, jobId, taken)
-    const { stays, staysCount } = lookOf(await planOf(client, jobId))
+  look: async (client, job) => lookOf(await planOf(client, job)),
+  async lookAway(client, job, taken) {
+    const back = await backOf(client, job.id, taken)
+    const { stays, staysCount } = lookOf(await planOf(client, job))
     return backLook(back, { stays, staysCount }, (await changedByHand(client, back.products.map(({ style, before }) => ({ id: style.id, code: before.code!, name: style.name })))))
   },
   take,

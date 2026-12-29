@@ -129,16 +129,23 @@ export interface ImportAdapter {
   readonly takeBack?: TakeBack
 }
 
+/** An import whose records are asked for: who asks was let in to it before (./take-back.ts, the question of getImport), so the adapter never opens an import by its id. */
+export interface WrittenImport {
+  readonly id: string
+  /** The records its rows wrote. */
+  readonly records: readonly string[]
+}
+
 /** What the adapter of an import answers for "Take this import back"; the engine asks the rights, keeps the record of it and says when. */
 export interface TakeBack {
   /** What goes and what stays, as it is now. */
-  look(client: Reader, jobId: string): Promise<TakeBackLook>
+  look(client: Reader, job: WrittenImport): Promise<TakeBackLook>
   /** What was taken back, and what of it cannot come again. */
-  lookAway(client: Reader, jobId: string, taken: TakenBack): Promise<TakeBackLook>
+  lookAway(client: Reader, job: WrittenImport, taken: TakenBack): Promise<TakeBackLook>
   /** Puts away what nobody uses, as it is now (locked first), with its rows in the history. Answers what it did, and what `bring` needs of this and of the takings before it (`taken`). */
-  take(tools: CommandTools, jobId: string, taken: TakenBack | null): Promise<{ readonly look: TakeBackLook; readonly kept: unknown }>
+  take(tools: CommandTools, job: WrittenImport, taken: TakenBack | null): Promise<{ readonly look: TakeBackLook; readonly kept: unknown }>
   /** Brings back what was put away, with its codes; what cannot come stays away and is named. `kept`: what is away still, or null. */
-  bring(tools: CommandTools, jobId: string, taken: TakenBack): Promise<{ readonly look: TakeBackLook; readonly kept: unknown }>
+  bring(tools: CommandTools, job: WrittenImport, taken: TakenBack): Promise<{ readonly look: TakeBackLook; readonly kept: unknown }>
 }
 export type TakeBackLook = Omit<TakeBackView, 'state' | 'may' | 'at' | 'rest'>
 type Reader = FactoryClient | CommandTx

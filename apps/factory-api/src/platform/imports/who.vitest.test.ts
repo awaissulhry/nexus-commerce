@@ -102,6 +102,15 @@ describe('who sees the plan of an import', () => {
     expect(readers.filter((file) => !INSIDE.includes(file) && !/\b(getImport|importsWall)\(/.test(readFileSync(`${src}${file}`, 'utf8')))).toEqual([])
   })
 
+  it('to look at a taking back, to take back and to bring back ask for the import first, as it is asked for by itself', () => {
+    const src = readFileSync(fileURLToPath(new URL('./take-back.ts', import.meta.url)), 'utf8')
+    const doors = src.split(/^(?=export async function )/m).slice(1)
+    expect(doors.map((door) => /^export async function (\w+)/.exec(door)![1])).toEqual(['lookTakeBack', 'takeImportBack', 'bringImportBack'])
+    // The first thing each does; nothing of the import is read before it.
+    for (const door of doors) expect(door.slice(door.indexOf('{\n') + 2)).toMatch(/^ {2}const \{[^}]+\} = await opened\(caller, jobId\)\n/)
+    expect(/async function opened\([^)]*\)[^{]*\{[^\n]*\n {2}const \{ row, adapter \} = await readVisible\(caller, jobId\)\n/.test(src)).toBe(true)
+  })
+
   it('the places are of every customer: who is kept to some of them starts no import of places, at one site or at all', () => {
     const places = IMPORTERS.find((adapter) => adapter.importer.key === 'inventory.locations')!
     const run: Permission[] = ['imports.view', 'imports.run', places.permission, places.viewPermission]
