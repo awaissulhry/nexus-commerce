@@ -415,6 +415,8 @@
   flex: 1 0 auto;
   padding: var(--nds-space-24) var(--nds-space-30) var(--nds-space-26);
   outline: none;
+  /* When the page itself takes the focus (a window nobody opened is closed), the band over it hides none of its lines and nothing moves. */
+  scroll-margin-block-start: 160px;
 }
 
 /* ── B-W2b-05 → owr-b-3 W12: the tab's live state — nothing while live; ONE short notice while updates are lost ("Updates paused —
