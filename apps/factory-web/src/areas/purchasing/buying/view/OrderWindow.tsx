@@ -18,6 +18,7 @@ import type { OrderWindowState } from '../order/use-order-window'
 import { badPrice, lineSum, orderHeld, orderSum, pricesFrom, supplierReads, typedQuantity, withoutPrice, type OrderDraft, type WindowLine } from '../model'
 import { useBuyingWords } from '../words'
 import { NewSupplier } from './NewSupplier'
+import { Doubt } from '../../../../lib/doubt/Doubt'
 import '../buying-now.css'
 
 export interface OrderWindowModel extends OrderWindowState {
@@ -171,11 +172,13 @@ function Lines({ model, currency, actions }: { readonly model: OrderWindowModel;
                     <Input size="sm" inputMode="decimal" disabled={locked} aria-label={t('window.howManyOf', { thing: line.item.name })} aria-invalid={typedQuantity(line.quantity) === null} value={line.quantity} onChange={(event) => set(line.key, { quantity: event.target.value })} />
                     <span className="fw-bn-hint">{t(`uom.${line.uom}`)}</span>
                   </span>
+                  <Doubt text={line.quantity} />
                 </td>
                 {seesCost ? (
                   <>
                     <td className="fw-bn-num" data-label={t('col.price')}>
                       <Input size="sm" inputMode="decimal" disabled={locked} suffix={currency === 'EUR' ? '€' : currency} aria-label={t('window.priceOf', { thing: line.item.name })} aria-invalid={badPrice(line)} placeholder={t('window.asAgreed')} value={line.price} onChange={(event) => set(line.key, { price: event.target.value })} />
+                      <Doubt text={line.price} />
                     </td>
                     <td className="fw-bn-num" data-label={t('col.sum')}>
                       {sum === null ? '–' : money(sum, currency, locale)}
