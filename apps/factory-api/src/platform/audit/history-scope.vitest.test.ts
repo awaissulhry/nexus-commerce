@@ -83,7 +83,7 @@ const NAMES_NO_CUSTOMER = [
   'RetentionRule', 'RetentionSweep', 'ReturnFeeRule', 'ReturnPolicy', 'RiskAssessment', 'RiskAssessmentSignature', 'RiskAssessmentVersion',
   'RiskMeasure', 'RlsNotice', 'Role', 'RoleSheet', 'RouteTemplate', 'SafetyAppointment', 'SafetyCourse', 'SafetyDataSheet', 'SafetyDeadline',
   'SalesSettings', 'Season', 'SecretValue', 'SecuritySettings', 'ShiftPattern', 'ShippingSettings', 'Site', 'Size', 'SizeCurve', 'SizeScale',
-  'Skill', 'StaffNoticeAck', 'StampDutyQuarter', 'Station', 'StockCount', 'SupplierQuestionnaire', 'SvhcListVersion', 'TaxCode', 'Team',
+  'Skill', 'StaffNoticeAck', 'StampDutyQuarter', 'Station', 'SupplierQuestionnaire', 'SvhcListVersion', 'TaxCode', 'Team',
   'TeamDayMissing', 'TeamInbox', 'Tenant', 'TimesheetApproval', 'TodayLayout', 'TrainingAttendance', 'TrainingRecord', 'TrainingSession',
   'ViewFollower', 'WorkCentre', 'Worker', 'WorkerNoticeAck', 'WorkerStatement', 'WorkingTimeRule',
 ]
@@ -94,7 +94,7 @@ const EVERY_CUSTOMER = [
   'FloorRefusedAction', 'FloorRoom', 'FloorSuggestion', 'FloorSyncEvent', 'HandoverNote', 'ImportJob', 'InboundEmail', 'InboundWebhook',
   'IntegrationErrorItem', 'InvoiceRun', 'LabourDispute', 'Mailbox', 'MaterialComplianceProfile', 'OrderStructure', 'PaymentProposal', 'PickupRequest',
   'PlanVersion', 'PlanningRun', /* PR-1c: the PPE register (its page: every customer only) */ 'PpeRegisterEntry', 'PriceList', 'QualityHoldGroup', 'ReplyBatch',
-  'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment', 'SavedView', 'SdiInboxItem', 'StandardChange', 'StockAdjustment', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
+  'ReportRun', 'ReportSubscription', 'RibaBatch', 'RoleAssignment', 'SavedView', 'SdiInboxItem', 'StandardChange', 'StockAdjustment', 'StockCount', 'Suppression', 'TeamRoom', 'TransferOrder', 'WhatIfScenario',
   /* FR-1l, FR-1m: the register's wall, every customer at its own company */ 'AuthorityRequest', 'RecallAction',
 ]
 
