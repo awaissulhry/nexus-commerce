@@ -63,7 +63,7 @@ export const NOT_COUNTED_WORDS_IT: Readonly<Record<NotCountedReason, string>> = 
   QUALITY_HOLD: 'fermo per la Qualità',
   BLOCKED: 'bloccato dopo il rilascio',
   REJECTED: 'respinto',
-  OTHER_COLOUR: 'un altro colore da quello che serve agli ordini',
+  OTHER_COLOUR: 'di un colore diverso da quello che serve agli ordini',
 })
 export const NOT_COUNTED_WORDS: Readonly<Record<NotCountedReason, string>> = Object.freeze({
   CR_VI_PENDING: 'no chromium VI test result yet',

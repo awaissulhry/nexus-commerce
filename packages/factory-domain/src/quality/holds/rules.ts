@@ -183,7 +183,7 @@ const HELD_IT: Readonly<Record<HoldSubjectType, readonly [string, string]>> = Ob
   Lot: ['Il lotto', 'fermo'],
   Hide: ['La pelle', 'ferma'],
   WorkOrder: ['L’ordine di lavoro', 'fermo'],
-  Bundle: ['Il pacco', 'fermo'],
+  Bundle: ['Il cesto', 'fermo'],
   GarmentSerial: ['Il capo', 'fermo'],
   Shipment: ['La spedizione', 'ferma'],
   Parcel: ['Il collo', 'fermo'],

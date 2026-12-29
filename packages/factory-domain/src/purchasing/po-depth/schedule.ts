@@ -130,7 +130,7 @@ export function scheduleChecks(lines: readonly LineSchedule[], today: string): D
       checks.push({ code: 'SCHEDULE_NOT_THE_LINE', severity: 'BLOCKS', path, message: `The deliveries of line ${line.seq} (${line.itemCode}) are not the line any more (${plain(fixed(quantity))} of ${plain(line.quantity)}, the first on ${first}, the line on ${line.needDate}): write its schedule again.` })
     }
     for (const delivery of line.deliveries) {
-      if (delivery.needDate < today) checks.push({ code: 'DELIVERY_DATE_PAST', severity: 'BLOCKS', path: `${path}/${delivery.seq}`, message: `Delivery ${delivery.seq} of line ${line.seq} (${line.itemCode}) is asked for ${delivery.needDate}, which is past: move it.` })
+      if (delivery.needDate < today) checks.push({ code: 'DELIVERY_DATE_PAST', severity: 'BLOCKS', path: `${path}/${delivery.seq}`, message: `Delivery ${delivery.seq} of line ${line.seq} (${line.itemCode}) is asked for ${delivery.needDate}, which is past: move it.`, it: `La consegna ${delivery.seq} della riga ${line.seq} (${line.itemCode}) è chiesta per il ${delivery.needDate.split('-').reverse().join('/')}, che è passato: spostala.` })
     }
   }
   return checks

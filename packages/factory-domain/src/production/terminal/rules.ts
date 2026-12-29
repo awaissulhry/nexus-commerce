@@ -326,7 +326,7 @@ export interface WorkPlace {
 }
 
 const where = (place: WorkPlace) => `bundle ${place.bundleCode} at ${operationLabel(place.operation)}`
-const whereIt = (place: WorkPlace) => `il pacco ${place.bundleCode} all’operazione ${place.operation.seq} ${place.operation.name}`
+const whereIt = (place: WorkPlace) => `il cesto ${place.bundleCode} all’operazione ${place.operation.seq} ${place.operation.name}`
 const whereShort = (place: WorkPlace) => `${place.bundleCode} at Op ${place.operation.seq}`
 
 // ---- the team leader's take over (owr-s5-41) --------------------------------------------------------------------------------------

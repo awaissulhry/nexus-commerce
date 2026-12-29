@@ -20,7 +20,7 @@ const place = { bundleCode: 'B-0001', operation: { seq: 20, name: 'Sew' } }
 
 describe('C22: one bundle at a time is a warning ("pause it and start this?")', () => {
   it('OTHER_RUNNING and BUNDLE_RUNNING are passable warnings in the floor\'s short words; their codes are the kit\'s', () => {
-    expect(otherRunningCheck(place, 'WORKER')).toEqual({ code: 'OTHER_RUNNING', words: 'You run bundle B-0001 at Op 20 Sew: pause it and start this?', said: { en: 'You run bundle B-0001 at Op 20 Sew: pause it and start this?', it: 'Hai in corso il pacco B-0001 all’operazione 20 Sew: lo metti in pausa e inizi questo?' }, overridable: true })
+    expect(otherRunningCheck(place, 'WORKER')).toEqual({ code: 'OTHER_RUNNING', words: 'You run bundle B-0001 at Op 20 Sew: pause it and start this?', said: { en: 'You run bundle B-0001 at Op 20 Sew: pause it and start this?', it: 'Hai in corso il cesto B-0001 all’operazione 20 Sew: lo metti in pausa e inizi questo?' }, overridable: true })
     expect(otherRunningCheck(place, 'STATION').words).toBe('This station runs bundle B-0001 at Op 20 Sew: pause it and start this?')
     expect(bundleRunningCheck(placeWords(place))).toEqual({ code: 'BUNDLE_RUNNING', words: 'B-0001 at Op 20 runs: pause it and start this?', said: { en: 'B-0001 at Op 20 runs: pause it and start this?', it: 'B-0001 all’operazione 20 è in corso: lo metti in pausa e inizi questo?' }, overridable: true })
     for (const code of ['OTHER_RUNNING', 'BUNDLE_RUNNING', 'NOT_YOURS']) expect(OVERRIDE_CODE.test(code)).toBe(true)

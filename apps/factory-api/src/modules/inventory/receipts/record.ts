@@ -330,7 +330,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   const notByLot = new Map(held.notByLot.map((line) => [line.purchaseOrderLineId, line.hold]))
   if (notByLot.size > 0 && !may.office) throw new ConflictError(held.notByLot[0]!.words)
   const quarantine = notByLot.size > 0 ? await quarantineToBlock(tools, order.siteId) : null
-  for (const [, hold] of notByLot) warnings.push({ code: PPE_CERTIFICATE_NOT_BY_LOT, ...inBoth(notByLotWords(hold), notByLotWordsIt(hold)), overridable: true })
+  for (const line of held.notByLot) warnings.push({ code: PPE_CERTIFICATE_NOT_BY_LOT, ...inBoth(notByLotWords(line.hold), notByLotWordsIt(line.holdIt)), overridable: true })
   // owr-ov-fweb (BLOCKS F39, the lead): the place still blocked from an earlier such receipt takes these goods too, passed with
   // the same reason (LOCATION_BLOCKED); it stays blocked as it is and the lot stays unreleased. A count's block never.
   if (quarantine?.blocked) warnings.push({ code: LOCATION_BLOCKED, ...inBoth(quarantine.blocked, quarantine.blockedIt ?? quarantine.blocked), overridable: true })
