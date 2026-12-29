@@ -9,6 +9,11 @@
   box-sizing: border-box;
 }
 
+/* An icon keeps its size beside long words: the words take the next line. Without weight, so a style of its own still decides. */
+:where(svg.lucide) {
+  flex-shrink: 0;
+}
+
 html {
   color-scheme: light;
 }

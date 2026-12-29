@@ -483,7 +483,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     // owr-s2-collect: shipping.manage records it; the signed DDT is a file of the shipment (files.upload)
     collection: collectionOf(reads?.collection ?? null, { manage: rights.send, upload: session.permissions.includes('files.upload') }),
     collectionFailed: reads?.collectionFailed ?? null,
-    may,
+    // Held for a yes to the credit it changes as a draft does, but nothing goes into a parcel until the hold is gone: no button that is always refused.
+    may: { ...may, boxes: may.edit && !held },
     // Held for the credit limit alone, packed goods with their paper answer the press: the yes is asked, or somebody said no.
     foot: footOf(phase, { held: held && !(phase === 'packed' && !noPaperOf(reads) && forYes), rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings: null, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed), packs, noPaper: noPaperOf(reads) }),
     href: ref && session.company ? shipmentHref(prefix, session.company.id, ref) : null,

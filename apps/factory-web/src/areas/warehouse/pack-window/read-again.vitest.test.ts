@@ -1,6 +1,7 @@
 import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../../lib/api/errors'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import type { PackFacts } from './api'
@@ -75,6 +76,63 @@ describe('read again while somebody types', () => {
     await act(async () => h.live!.back())
     await act(async () => h.fails.at(-1)!(new Error('the line is still cut')))
     expect([shown().model.readFailed, shown().model.problem, weight()]).toEqual([false, null, '4'])
+  })
+
+  it('and it is tried again by itself, until it answers; never after the window is closed', async () => {
+    vi.useFakeTimers()
+    try {
+      await act(async () => h.live!.change({ type: 'shipment.hold_released', fields: { shipmentId: 'shipment-3' } }))
+      await act(async () => h.fails.at(-1)!(new Error('no answer')))
+      h.reads = []
+      await act(async () => void (await vi.advanceTimersByTimeAsync(4_900)))
+      expect(h.reads).toHaveLength(0)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(200)))
+      expect(h.reads).toHaveLength(1)
+      await type('6')
+      await answer(facts({ hold: null }))
+      expect([shown().model.facts!.hold, weight()]).toEqual([null, '6'])
+      await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)))
+      expect(h.reads).toHaveLength(0)
+      await act(async () => h.live!.back())
+      await act(async () => h.fails.at(-1)!(new Error('no answer')))
+      h.reads = []
+      await act(async () => root!.unmount())
+      root = null
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(h.reads).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('closed while such a reading is on its way: its late failure asks nothing again', async () => {
+    vi.useFakeTimers()
+    try {
+      await act(async () => h.live!.back())
+      await act(async () => root!.unmount())
+      root = null
+      h.reads = []
+      await act(async () => h.fails.at(-1)!(new Error('no answer')))
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(h.reads).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a no is no missing answer: it is said, and not asked again', async () => {
+    vi.useFakeTimers()
+    try {
+      await type('5')
+      await act(async () => h.live!.back())
+      await act(async () => h.fails.at(-1)!(new ApiError('forbidden', 403, 'forbidden', 'You may not see this shipment.', null, [])))
+      expect([shown().model.readFailed, shown().model.problem !== null, weight()]).toEqual([true, true, '5'])
+      h.reads = []
+      await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)))
+      expect(h.reads).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('after the line was cut it is read again; another shipment\'s hold is none of its business', async () => {
