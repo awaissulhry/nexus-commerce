@@ -26,7 +26,8 @@ export async function needDaysOf(db: Reader, siteId: string, needs: readonly { r
   const rows = await db.materialRequirement.findMany({ where: { id: { in: needs.map((need) => need.requirementId) }, siteId, firmDate: null }, select: { id: true } })
   const ids = rows.map((row) => row.id)
   const pegs = ids.length === 0 ? [] : await db.requirementPegging.findMany({
-    where: { requirementId: { in: ids }, OR: [{ workOrderId: { not: null } }, { salesOrderLineId: { not: null } }] },
+    // Only the garments that miss it: what the shelf, a reservation or an order on its way gives to others pulls no day.
+    where: { requirementId: { in: ids }, supplyKind: 'PLANNED', OR: [{ workOrderId: { not: null } }, { salesOrderLineId: { not: null } }] },
     select: { requirementId: true, demandDate: true, workOrder: { select: { styleId: true, styleRevisionId: true } }, salesOrderLine: { select: { styleId: true, styleRevisionId: true } } },
     orderBy: [{ demandDate: 'asc' }, { seq: 'asc' }],
   })
