@@ -452,6 +452,11 @@ const uploadAnswer = { 201: output({ file: fileView, upload: presignedView }) }
 
 /** The supplier's delivery note photo (SCM-115): office and floor. */
 export const announceDdtPhotoContract = defineContract({ params: receiptParams, body: photoBody, response: uploadAnswer })
+/** The same two for a note at the door (inventory/door-notes). */
+export const notePhotoContracts = {
+  announce: defineContract({ params: input({ noteId: id() }), body: photoBody, response: uploadAnswer }),
+  complete: defineContract({ params: input({ noteId: id(), fileId: id() }), response: { 200: output({ file: fileView }) } }),
+}
 export const completeDdtPhotoContract = defineContract({ params: input({ receiptId: id(), fileId: id() }), response: { 200: output({ file: fileView }) } })
 
 const discrepancyView = output({

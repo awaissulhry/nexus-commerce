@@ -9,7 +9,7 @@ import { useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { listSites } from '../../../_shared/buying/api'
-import { uploadDdtPhoto } from '../../receipts/daily-api'
+import { photoAddress, uploadDdtPhoto } from '../../receipts/daily-api'
 import { useStockWords } from '../words'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { readLoose, takeBack, takeInLoose, writeNote, type DoorNote, type LooseAnswer } from './api'
@@ -156,6 +156,17 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
         onNewItem: (name) => change({ itemQ: '', asking: null, lines: [...state.lines, newLine(name, `l${++lines.current}`)] }),
         onLine: (lineKey, next) => change({ lines: next === null ? state.lines.filter((line) => line.key !== lineKey) : state.lines.map((line) => (line.key === lineKey ? { ...line, ...next } : line)) }),
         onDraft: change,
+        onPhoto: (fileId) => {
+          // Opened in the press itself, so that no browser stops the new page.
+          const page = window.open('', '_blank')
+          photoAddress(api, fileId).then(
+            (address) => (page ? (page.location.href = address) : undefined),
+            () => {
+              page?.close()
+              toast(t('readFailed'), 'danger')
+            },
+          )
+        },
         onPhotos: (photos) => change({ photos }),
         onPress: () => void press(),
         onClose: () => {

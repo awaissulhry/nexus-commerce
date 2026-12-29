@@ -147,6 +147,19 @@ describe('the walls', () => {
     await refused('phone', 'POST', `${NOTES}/${note.id}/back`, { version: now.version + 1 }, 409)
   })
 
+  it('a photo of the paper: from who wrote it alone; the office sees it on the note', async () => {
+    const { note } = await ok('phone', 'POST', NOTES, WORDS, 201)
+    const photo = { originalName: 'paper.jpg', contentType: 'image/jpeg', sizeBytes: 4, sha256: 'a'.repeat(64) }
+    await refused('colleague', 'POST', `${NOTES}/${note.id}/photos`, photo, 404)
+    await refused('elsewhere', 'POST', `${NOTES}/${note.id}/photos`, photo, 404)
+    const { file } = await ok('phone', 'POST', `${NOTES}/${note.id}/photos`, photo, 201)
+    expect((await admin(`SELECT "recordType", "recordId", "floorSiteId" FROM "StoredFile" WHERE id = $1`, [file.id]))[0]).toEqual({ recordType: 'DoorNote', recordId: note.id, floorSiteId: A.siteA1 })
+    expect((await ok('owner', 'GET', `${NOTES}/${note.id}`)).note.photos).toEqual([])
+    await admin(`UPDATE "StoredFile" SET status = 'AVAILABLE', "availableAt" = now() WHERE id = $1`, [file.id]).catch(() => admin(`UPDATE "StoredFile" SET status = 'AVAILABLE' WHERE id = $1`, [file.id]))
+    expect((await ok('owner', 'GET', `${NOTES}/${note.id}`)).note.photos).toEqual([file.id])
+    expect((await ok('phone', 'GET', `${NOTES}/${note.id}`)).note.photos).toEqual([])
+  })
+
   it('a worker’s name is told to nobody while the plant’s gate is closed: not in the note, not in the task', async () => {
     const { note } = await ok('phone', 'POST', NOTES, WORDS, 201)
     const [person] = await admin(`SELECT "displayName" AS name FROM "Worker" WHERE id = $1`, [worker])

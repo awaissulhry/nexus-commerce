@@ -10,5 +10,7 @@ export const manifest = defineManifest({
   'GET /inventory/door-notes': { audiences: ['office', 'floor'], permission: 'inventory.receive', scope: 'record' },
   'GET /inventory/door-notes/:noteId': { audiences: ['office', 'floor'], permission: 'inventory.receive', scope: 'record' },
   'POST /inventory/door-notes/:noteId/close': { audiences: ['office'], permission: 'inventory.unplanned.decide', scope: 'record' },
+  'POST /inventory/door-notes/:noteId/photos': { audiences: ['office', 'floor'], permission: 'inventory.receive', scope: 'record' },
+  'POST /inventory/door-notes/:noteId/photos/:fileId/complete': { audiences: ['office', 'floor'], permission: 'inventory.receive', scope: 'record' },
   'POST /inventory/door-notes/:noteId/back': { audiences: ['office', 'floor'], permission: 'inventory.receive', scope: 'record' },
 })

@@ -1,0 +1,44 @@
+import type { FastifyRequest } from 'fastify'
+import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { DISCREPANCY_LIMITS } from '@nexus/factory-domain/inventory/receipts/discrepancies'
+import { actorOf } from '../../../core/context'
+import { completeUpload, requestUpload } from '../../../platform/files/files'
+import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view'
+import { processFiles } from '../../../platform/files/service'
+import { siteUploader, type PhotoUpload } from '../receipts/photos'
+import { ownNoteOf } from './notes'
+
+/**
+ * A photo of their paper on a note at the door, by who wrote it: announced, sent straight to the store, confirmed (as the photo of a
+ * receipt's paper, receipts/photos.ts). The phone writes no file itself: the files module is called for exactly the note's company and plant.
+ */
+export const NOTE_PHOTO = (noteId: string) => ({ recordType: 'DoorNote', recordId: noteId, kind: 'PHOTO', category: 'DDT_PHOTO', status: { not: 'DELETED' } }) as const
+
+async function noteFor(request: FastifyRequest, noteId: string) {
+  const { person, note } = await ownNoteOf(request, noteId)
+  if (person.audience === 'office' && !can(actorOf(person), FILES_UPLOAD, { companyId: note.companyId, siteId: note.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.')
+  return { note, floor: person.audience === 'floor' ? person : null, uploader: person.audience === 'floor' ? siteUploader(request, person.tenantId, note) : request }
+}
+
+export async function announceNotePhoto(request: FastifyRequest, noteId: string, body: PhotoUpload, idempotencyKey?: string) {
+  const { note, floor, uploader } = await noteFor(request, noteId)
+  if ((await uploader.withClient((client) => client.storedFile.count({ where: NOTE_PHOTO(note.id) }))) >= DISCREPANCY_LIMITS.photos) throw new InvalidStateError(`A note holds at most ${DISCREPANCY_LIMITS.photos} photos.`)
+  return requestUpload(
+    processFiles(),
+    uploader,
+    { companyId: note.companyId, recordType: 'DoorNote', recordId: note.id, kind: 'PHOTO', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, category: 'DDT_PHOTO', ...(floor ? { visibility: ['OFFICE', 'FLOOR'] as const, floorSiteId: note.siteId } : {}) },
+    idempotencyKey,
+    { viaModule: true },
+  )
+}
+
+export async function completeNotePhoto(request: FastifyRequest, noteId: string, fileId: string, idempotencyKey?: string) {
+  const { note, floor, uploader } = await noteFor(request, noteId)
+  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, ...NOTE_PHOTO(note.id), ...(floor ? sharedWithFloorAt(note.siteId) : {}) }, select: { id: true } })) : null
+  if (!file) throw new NotFoundError('Photo not found.')
+  const stored = await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true })
+  return { file: floor ? asFloorFile(stored) : stored }
+}

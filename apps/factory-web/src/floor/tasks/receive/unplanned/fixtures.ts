@@ -1,7 +1,7 @@
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { DEMO_SITE, onFloor, signedInFrame } from '../../../frame/fixtures'
 import type { Material, UnplannedReceipt, UnplannedStart } from './api'
-import { emptyDraft, lineOf, type Draft } from './model'
+import { emptyDraft, lineOf, type Draft, writtenLine, writtenSupplier } from './model'
 import { UnplannedView, type UnplannedViewModel } from './view/UnplannedView'
 
 /**
@@ -52,6 +52,8 @@ const receipt: UnplannedReceipt = {
   ],
 }
 
+const WRITTEN = { note: { id: 'n-1', version: 1, supplier: { name: 'Demo tannery' }, lines: [{ name: 'Demo zip', quantity: '4.0000', uom: 'PCS', hides: null }, { name: 'Demo hide', quantity: '90.0000', uom: 'FT2', hides: 2 }] }, asked: 'Demo Owner' }
+
 export const designScreen = defineDesignScreen<UnplannedViewModel>({
   screen: 'SCR-378',
   title: 'Goods without a PO (floor)',
@@ -74,6 +76,11 @@ export const designScreen = defineDesignScreen<UnplannedViewModel>({
     { id: 'ddt', label: 'Delivery note: number, date, photo', model: { ...base, stage: 'ddt' } },
     { id: 'ddt-photo', label: 'Delivery note with its photo kept', model: { ...base, stage: 'ddt', ddt: { ...ddt, photo: { url: PHOTO } } } },
     { id: 'place', label: 'Scan the holding place', model: { ...base, stage: 'place', draft: draft({ placeCode: 'BIN-A1-R04' }) } },
+    { id: 'words-kind', label: 'A thing in no list: what is it', model: { ...base, stage: 'quantity', draft: draft({ editing: writtenLine('Demo thing 9', 'l-7') }) } },
+    { id: 'words-lines', label: 'Something is in no list: written down', model: { ...base, draft: { ...draft({ lines: [{ ...writtenLine('Demo zip', 'l-8'), quantity: 4 }] }), supplier: writtenSupplier('Demo tannery') } } },
+    { id: 'words-wait', label: 'Written down, no answer yet', model: { ...base, online: false, wordsWait: true, draft: { ...draft({ lines: [{ ...writtenLine('Demo zip', 'l-8'), quantity: 4 }] }), supplier: writtenSupplier('Demo tannery') } } },
+    { id: 'words-done', label: 'Written down', model: { ...base, stage: 'written', written: { value: WRITTEN, photo: 'sent', back: null } } },
+    { id: 'words-back', label: 'Taken back', model: { ...base, stage: 'written', written: { value: WRITTEN, photo: null, back: 'done' } } },
     { id: 'done', label: 'Waiting for a buyer', model: { ...base, stage: 'done', done: { receipt, photo: 'sent' } } },
     { id: 'done-photo-failed', label: 'Done, the photo failed (Retry)', model: { ...base, stage: 'done', done: { receipt: { ...receipt, buyerAsked: false, ddtPhotos: 0 }, photo: 'failed' } } },
     { id: 'refused-place', label: 'Refused: not a holding place', model: { ...base, problem: { problem: { kind: 'invalid', path: 'body/placeCode', message: null }, code: null } } },

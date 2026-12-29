@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, PackagePlus, Plus, X } from 'lucide-react'
+import { Camera, Check, PackagePlus, Plus, X } from 'lucide-react'
 import { Banner, Field, type SuggestItem } from '@nexus/ui/components'
 import { SuggestField } from '../../../../../lib/suggest-field/SuggestField'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
@@ -42,6 +42,8 @@ export interface LooseActions {
   readonly onDraft: (next: Partial<Pick<LooseDraft, 'paper' | 'word' | 'keep'>>) => void
   /** Open the window of an order instead: these goods are its goods. */
   readonly onOrder: (purchaseOrderId: string) => void
+  /** Opens a photo of their paper that came with the note. */
+  readonly onPhoto: (fileId: string) => void
   readonly onPhotos: (photos: readonly File[]) => void
   readonly onPress: () => void
   readonly onClose: () => void
@@ -84,7 +86,16 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
             </Select>
           </Field>
         ) : null}
-        {state.note ? <Banner tone="info" title={t(state.note.by ? 'loose.fromNoteBy' : 'loose.fromNote', { name: state.note.by ?? '' })}>{state.note.word}</Banner> : null}
+        {state.note ? <Banner tone="info" title={t(state.note.by ? 'loose.fromNoteBy' : 'loose.fromNote', { name: state.note.by ?? '' })}>{state.note.word || state.note.photos.length > 0 ? (
+              <span className="fw-sn-photos">
+                {state.note.word}
+                {state.note.photos.map((photo, index) => (
+                  <Button key={photo} size="sm" onClick={() => actions.onPhoto(photo)}>
+                    <Camera size={14} aria-hidden /> {t('loose.paperPhoto', { number: index + 1 })}
+                  </Button>
+                ))}
+              </span>
+            ) : null}</Banner> : null}
         {choices === null && !state.problem ? <Skeleton height={48} /> : null}
         <Who state={state} actions={actions} />
         <TheirOrders state={state} onOrder={actions.onOrder} />

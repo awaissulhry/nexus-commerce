@@ -391,7 +391,8 @@
     "written": "Written down. {name} is asked.",
     "writtenNobody": "Written down. It stands under Deliveries until somebody takes it in.",
     "fromNote": "The warehouse wrote this at the door. Look at it, change what is wrong.",
-    "fromNoteBy": "{name} wrote this at the door. Look at it, change what is wrong."
+    "fromNoteBy": "{name} wrote this at the door. Look at it, change what is wrong.",
+    "paperPhoto": "Their paper, photo {number}"
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",

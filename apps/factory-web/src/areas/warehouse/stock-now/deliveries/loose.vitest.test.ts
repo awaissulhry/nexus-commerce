@@ -114,6 +114,7 @@ describe('goods without an order', () => {
       writtenAt: '2027-01-02T08:00:00.000Z',
       by: null,
       mine: false,
+      photos: [],
       may: { use: true, close: true },
     }
     const known = { id: 's-1', code: 'T', name: 'Seed tannery', openOrders: [] }

@@ -66,6 +66,8 @@ async function viewOf(db: Reader, person: Person, note: NoteRow) {
     writtenAt: toUtcIso(note.writtenAt),
     by,
     mine: isMine(person, note),
+    /** Photos of their paper, for the office. */
+    photos: office ? (await db.storedFile.findMany({ where: { recordType: 'DoorNote', recordId: note.id, kind: 'PHOTO', status: 'AVAILABLE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } })).map((file) => file.id) : [],
     receipt: office && note.receipt ? note.receipt : null,
     endedAt: note.endedAt ? toUtcIso(note.endedAt) : null,
     endedWord: note.endedWord,
@@ -159,6 +161,14 @@ async function end(tools: CommandTools, note: NoteRow, to: 'USED' | 'SENT_BACK' 
   await tools.tx.doorNote.update({ where: { id: note.id }, data: { status: to, receiptId: more.receiptId ?? null, endedAt: tools.now, endedById: by, endedWord: more.word ?? null, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
   await endTaskInCommand(tools, note, by)
   tools.audit({ action: 'inventory.doorNoteEnded', recordType: 'DoorNote', recordId: note.id, ...at(note), before: { status: 'WAITING' }, after: { status: to, receiptId: more.receiptId ?? null }, ...(more.word ? { reason: more.word } : {}) })
+}
+
+/** The note of who wrote it, for what they still add to it. */
+export async function ownNoteOf(caller: CommandCaller, noteId: string) {
+  const person = personOf(caller)
+  const note = await seenBy(caller, person, noteId)
+  if (!isMine(person, note)) throw new NotFoundError('Note not found.')
+  return { person, note }
 }
 
 export async function closeNote(caller: CommandCaller, noteId: string, body: { readonly version: number; readonly word: string }, idempotencyKey?: string) {

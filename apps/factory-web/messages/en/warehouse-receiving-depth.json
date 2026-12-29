@@ -15,8 +15,7 @@
       "filtered": "Suppliers with “{text}”",
       "clear": "Show all",
       "none": {
-        "title": "No supplier found",
-        "body": "Type another part of the name, or ask the office to add the supplier."
+        "title": "No supplier found"
       },
       "count_one": "{count} supplier",
       "count_other": "{count} suppliers"
@@ -43,8 +42,7 @@
         "body": "Scan the code or type it, then tap the material."
       },
       "none": {
-        "title": "No material matches “{code}”",
-        "body": "Try another code or part of the name. A material we do not keep yet is the office’s to add."
+        "title": "No material matches “{code}”"
       }
     },
     "tracking": {
@@ -61,7 +59,8 @@
       "hidesEmpty": "Count the hides",
       "held": {
         "NO_COLOUR": "Pick the colour that came.",
-        "NO_QUANTITY": "Type how much came."
+        "NO_QUANTITY": "Type how much came.",
+        "NO_KIND": "Say what it is."
       }
     },
     "lines": {
@@ -159,6 +158,37 @@
       "photoSending": "Sending the delivery note photo…",
       "photoSent": "Delivery note photo sent.",
       "photoFailed": "The delivery note photo did not go."
+    },
+    "words": {
+      "asItIs": "Write it as it is: {name}",
+      "nobody": "Nobody has this name in the list. Write it as it is: the office adds it.",
+      "nothing": "Nobody has this name in the list. Write it as it is: the office adds it.",
+      "kind": "What is it?",
+      "unit": "Counted in",
+      "write": "Write it down",
+      "why": "Something here is in no list yet. You write it down, the office adds it and puts it in stock.",
+      "waits": "No answer yet. It is kept on this phone and goes by itself.",
+      "done": "Written down: {name}",
+      "asked": "{name} is asked and takes it in.",
+      "askedNobody": "It stands in the office until somebody takes it in.",
+      "leaveIt": "Leave the goods at the door. Nobody uses them yet.",
+      "photoFailed": "The photo did not arrive. Give the paper to the office.",
+      "back": "Take it back",
+      "backDone": "Taken back: {name}",
+      "backText": "Nobody is asked any more.",
+      "kinds": {
+        "LEATHER": "Leather",
+        "LINING": "Lining",
+        "TRIM": "Zip, tape, velcro",
+        "TEXTILE": "Fabric",
+        "HARDWARE": "Buttons, buckles",
+        "THREAD": "Thread",
+        "LABEL": "Labels",
+        "PROTECTOR": "Protectors",
+        "PADDING": "Padding",
+        "MEMBRANE": "Membrane",
+        "PACKAGING": "Boxes, bags"
+      }
     }
   },
   "reception": {

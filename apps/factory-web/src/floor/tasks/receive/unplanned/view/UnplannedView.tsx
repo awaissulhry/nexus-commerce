@@ -14,8 +14,11 @@ import { HeldLine, ListFooter, ProblemState, TaskCard, TaskLine } from '../../..
 import { ddtDays, ddtDigits } from '../../model'
 import { DdtPhoto } from '../../view/DdtPhoto'
 import { unitWord } from '../../view/ReceiveView'
-import type { Material, UnplannedReceipt, UnplannedStart } from '../api'
-import { lineProblem, sendHeld, suppliersMatching, type Draft, type UnplannedStage } from '../model'
+import { DOOR_KINDS, doorUnits, type DoorKind } from '@nexus/factory-domain/inventory/deliveries/own'
+import type { Uom } from '@nexus/factory-domain/product/units/units'
+import { own } from '../../../../warehouse/view/parts'
+import type { Material, UnplannedReceipt, UnplannedStart, Written } from '../api'
+import { isWords, isWritten, lineProblem, mayWrite, sendHeld, suppliersMatching, type Draft, type UnplannedStage } from '../model'
 import '../../receive.css'
 import { type NoticeHeld } from '../../../../model'
 
@@ -47,6 +50,9 @@ export interface UnplannedViewModel {
   busy: 'post' | 'read' | null
   problem: { readonly problem: TaskProblem; readonly code: string | null } | null
   done: { readonly receipt: UnplannedReceipt; readonly photo: 'sending' | 'sent' | 'failed' | null } | null
+  /** Words nobody answered yet: they are kept here and go by themselves. */
+  wordsWait?: boolean
+  written?: { readonly value: Written; readonly photo: 'sending' | 'sent' | 'failed' | null; readonly back: 'going' | 'done' | null } | null
   timeZone?: string
 }
 
@@ -54,6 +60,11 @@ export type UnplannedAction =
   | { type: 'back' }
   | { type: 'supplierQuery'; value: string }
   | { type: 'supplier'; id: string }
+  | { type: 'writeSupplier' }
+  | { type: 'writeMaterial' }
+  | { type: 'kind'; kind: DoorKind }
+  | { type: 'unit'; uom: Uom }
+  | { type: 'takeBack' }
   | { type: 'materialScan'; code: string }
   | { type: 'material'; id: string }
   | { type: 'colour'; id: string }
@@ -113,7 +124,13 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
     <ScanInput label={label} keepFocus={keepFocus} hint={model.held ? floor(model.held) : hint} scannedLabel={(code) => floor('scan.read', { code })} keyboardLabel={floor('scan.type')} disabled={Boolean(model.held)} camera={camProps} onScan={onScan} />
   )
   const held = sendHeld(draft, { online: model.online, holding: model.start?.holding ?? null, busy: model.busy === 'post' })
-  const heldWords = held ? t(`unplanned.held.${held}`) : null
+  const words = isWords(draft)
+  const write = (name: string, type: 'writeSupplier' | 'writeMaterial') => (
+    <FloorButton size="lg" block variant="primary" icon={<Pencil />} onClick={() => send({ type })}>
+      {t('unplanned.words.asItIs', { name: own(name, locale) })}
+    </FloorButton>
+  )
+  const heldWords = model.wordsWait ? t('unplanned.words.waits') : held ? t(`unplanned.held.${held}`) : null
   const supplierFact = { label: t('unplanned.card.supplier'), value: draft.supplier ? draft.supplier.name : t('unplanned.card.noSupplier') }
   const ddtFact = { label: t('unplanned.card.ddt'), value: [draft.ddtNumber ?? t('unplanned.card.noDdt'), draft.ddtDate ? formatDate(`${draft.ddtDate}T12:00:00Z`, place) : null, model.ddt.photo ? t('unplanned.ddt.photoKept') : null].filter(Boolean).join(' · ') }
   const placeFact = { label: t('unplanned.card.place'), value: draft.placeCode ?? (holding ? `${holding.code} · ${holding.name}` : t('unplanned.card.noPlace')) }
@@ -172,6 +189,37 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
       </div>
     )
     actions = [{ label: t('unplanned.action.next'), icon: <Truck />, onPress: () => send({ type: 'next' }) }]
+  } else if (model.stage === 'written' && model.written) {
+    const { value, photo, back } = model.written
+    body = (
+      <div className="fw-floor-stack">
+        <FloorState
+          tone={back === 'done' ? 'info' : 'success'}
+          icon={back === 'done' ? <RotateCcw /> : <Check />}
+          title={t(back === 'done' ? 'unplanned.words.backDone' : 'unplanned.words.done', { name: own(value.note.supplier.name, locale) })}
+          text={t(back === 'done' ? 'unplanned.words.backText' : value.asked ? 'unplanned.words.asked' : 'unplanned.words.askedNobody', { name: own(value.asked ?? '', locale) })}
+        />
+        {back === 'done' ? null : (
+          <TaskLine tone="warning" icon={<Warehouse />}>
+            {t('unplanned.words.leaveIt')}
+          </TaskLine>
+        )}
+        {photo ? (
+          <TaskLine tone={photo === 'sent' ? 'success' : photo === 'failed' ? 'warning' : 'info'} icon={<Camera />}>
+            {t(photo === 'sent' ? 'unplanned.done.photoSent' : photo === 'failed' ? 'unplanned.words.photoFailed' : 'unplanned.done.photoSending')}
+          </TaskLine>
+        ) : null}
+        <FloorList label={t('unplanned.lines.title')}>
+          {value.note.lines.map((line, index) => (
+            <FloorListRow key={index} icon={<Package />} title={own(line.name, locale)} meta={[line.uom ? amount(Number(line.quantity), line.uom) : figure(Number(line.quantity)), line.hides ? t('unplanned.lines.hides', { count: line.hides }) : null].filter(Boolean).join(' · ')} />
+          ))}
+        </FloorList>
+      </div>
+    )
+    actions = [
+      ...(back === 'done' ? [] : [{ label: t('unplanned.words.back'), icon: <RotateCcw />, heldReason: back === 'going' ? t('unplanned.held.BUSY') : null, onPress: () => send({ type: 'takeBack' }) }]),
+      { label: t('unplanned.action.next'), icon: <Truck />, onPress: () => send({ type: 'next' }) },
+    ] as unknown as FloorActions
   } else if (model.stage === 'supplier') {
     const rows = suppliersMatching(model.start.suppliers, model.supplierQuery)
     body = (
@@ -189,8 +237,9 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
             </FloorButton>
           </TaskLine>
         ) : null}
+        {mayWrite(model.supplierQuery, rows) ? write(model.supplierQuery, 'writeSupplier') : null}
         {rows.length === 0 ? (
-          <FloorState tone="info" icon={<Truck />} title={t('unplanned.supplier.none.title')} text={t('unplanned.supplier.none.body')} />
+          <FloorState tone="info" icon={<Truck />} title={t('unplanned.supplier.none.title')} text={t('unplanned.words.nobody')} />
         ) : (
           <section className="fw-floor-stack" aria-labelledby="fw-unplanned-suppliers">
             <h2 id="fw-unplanned-suppliers" className="fw-floor-subtitle">
@@ -212,12 +261,13 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
       <div className="fw-floor-stack">
         <TaskCard icon={<Truck />} type={t('unplanned.card.type')} code={draft.supplier?.name ?? '—'} facts={[{ label: t('unplanned.card.lines'), value: t('unplanned.card.linesCount', { count: draft.lines.length }) }]} />
         {scanField(t('unplanned.material.scan'), t('unplanned.material.hint'), (code) => send({ type: 'materialScan', code }))}
+        {model.busy !== 'read' && model.materials !== null && mayWrite(model.materialQuery ?? '', model.materials) ? write(model.materialQuery ?? '', 'writeMaterial') : null}
         {model.busy === 'read' ? (
           <FloorState tone="info" icon={<ClipboardList />} title={t('unplanned.material.reading')} busy />
         ) : model.materials === null ? (
           <FloorState tone="info" icon={<ScanLine />} title={t('unplanned.material.ask.title')} text={t('unplanned.material.ask.body')} />
         ) : model.materials.length === 0 ? (
-          <FloorState tone="warning" icon={<Package />} title={t('unplanned.material.none.title', { code: model.materialQuery ?? '' })} text={t('unplanned.material.none.body')} />
+          <FloorState tone="warning" icon={<Package />} title={t('unplanned.material.none.title', { code: model.materialQuery ?? '' })} text={t('unplanned.words.nothing')} />
         ) : (
           <FloorList label={t('unplanned.material.title')}>
             {model.materials.map((material) => (
@@ -238,6 +288,29 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
       <div className="fw-floor-stack">
         <TaskCard icon={<Package />} type={t(`unplanned.tracking.${line.material.tracking}`)} code={line.material.code} status={line.material.name} facts={[supplierFact]} />
         <div className="fw-task-split">
+          {isWritten(line) ? (
+            <section className="fw-floor-stack" aria-labelledby="fw-unplanned-kind">
+              <h2 id="fw-unplanned-kind" className="fw-floor-section-title">
+                {t('unplanned.words.kind')}
+              </h2>
+              <div className="fw-task-reasons" role="group" aria-labelledby="fw-unplanned-kind">
+                {DOOR_KINDS.map((kind) => (
+                  <FloorButton key={kind} size="lg" block variant={line.written === kind ? 'primary' : 'secondary'} aria-pressed={line.written === kind} onClick={() => send({ type: 'kind', kind })}>
+                    {t(`unplanned.words.kinds.${kind}`)}
+                  </FloorButton>
+                ))}
+              </div>
+              {line.written ? (
+                <div className="fw-receive-chips" role="group" aria-label={t('unplanned.words.unit')}>
+                  {doorUnits(line.written).map((uom) => (
+                    <FloorButton key={uom} size="md" variant={line.material.baseUom === uom ? 'primary' : 'secondary'} aria-pressed={line.material.baseUom === uom} onClick={() => send({ type: 'unit', uom })}>
+                      {unitWord(rt, uom)}
+                    </FloorButton>
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
           {line.material.colours.length > 0 ? (
             <section className="fw-floor-stack" aria-labelledby="fw-unplanned-colour">
               <h2 id="fw-unplanned-colour" className="fw-floor-section-title">
@@ -277,7 +350,7 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
                 value={line.hideCount}
                 onChange={(value) => send({ type: 'hideCount', value })}
                 min={0}
-                max={999}
+                max={500}
                 decimals={0}
                 showPad={false}
                 decrementLabel={rt('pad.minus')}
@@ -383,10 +456,10 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
     // lines: what came so far, the delivery note, the place, and "Put it in the holding area".
     body = (
       <div className="fw-floor-stack">
-        {!model.online ? <HeldLine text={t('unplanned.held.OFFLINE')} /> : null}
+        {model.wordsWait ? <HeldLine text={t('unplanned.words.waits')} /> : !model.online && !words ? <HeldLine text={t('unplanned.held.OFFLINE')} /> : null}
         <TaskCard icon={<Warehouse />} type={t('unplanned.card.type')} code={draft.supplier?.name ?? t('unplanned.card.noSupplier')} big={{ value: String(draft.lines.length), label: t('unplanned.card.linesCount', { count: draft.lines.length }) }} facts={[ddtFact, placeFact]} />
         <TaskLine tone="warning" icon={<Warehouse />}>
-          {holding || draft.placeCode ? t('unplanned.lines.goesTo', { place: draft.placeCode ?? holding!.code }) : t('unplanned.lines.scanPlace')}
+          {words ? t('unplanned.words.why') : holding || draft.placeCode ? t('unplanned.lines.goesTo', { place: draft.placeCode ?? holding!.code }) : t('unplanned.lines.scanPlace')}
         </TaskLine>
         {draft.lines.length === 0 ? (
           <FloorState tone="info" icon={<Package />} title={t('unplanned.lines.empty.title')} text={t('unplanned.lines.empty.body')} />
@@ -428,7 +501,7 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
     )
     actions = [
       { label: t('unplanned.action.back'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }) },
-      { label: model.busy === 'post' ? t('unplanned.action.posting') : t('unplanned.action.post'), icon: <Warehouse />, heldReason: heldWords, onPress: () => send({ type: 'post' }) },
+      { label: model.busy === 'post' ? t('unplanned.action.posting') : t(words ? 'unplanned.words.write' : 'unplanned.action.post'), icon: <Warehouse />, heldReason: heldWords, onPress: () => send({ type: 'post' }) },
     ]
   }
 

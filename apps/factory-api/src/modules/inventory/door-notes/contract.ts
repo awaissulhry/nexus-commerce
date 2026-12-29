@@ -22,6 +22,7 @@ const noteView = output({
   /** Who wrote it; null: this reader may not know the worker's name. */
   by: z.string().nullable(),
   mine: z.boolean(),
+  photos: z.array(id()),
   receipt: output({ id: id(), number: z.string() }).nullable(),
   endedAt: instant().nullable(),
   endedWord: z.string().nullable(),

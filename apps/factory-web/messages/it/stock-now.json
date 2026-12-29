@@ -391,7 +391,8 @@
     "written": "Scritto. È stato chiesto a {name}.",
     "writtenNobody": "Scritto. Resta in Consegne finché qualcuno lo prende in carico.",
     "fromNote": "L’ha scritto il magazzino alla porta. Guardalo e cambia quello che non va.",
-    "fromNoteBy": "L’ha scritto {name} alla porta. Guardalo e cambia quello che non va."
+    "fromNoteBy": "L’ha scritto {name} alla porta. Guardalo e cambia quello che non va.",
+    "paperPhoto": "Il loro documento, foto {number}"
   },
   "customer": {
     "hint": "Appartiene a {customer} ed è tenuto per questo ordine. Cambia solo ciò che è diverso.",
