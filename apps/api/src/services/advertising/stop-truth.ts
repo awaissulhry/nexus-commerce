@@ -33,6 +33,8 @@ export function noLowBidsWhy(campaign: StopSource | null | undefined, allowSbSd 
 }
 
 const ENGINE = 'automation:'
+/** A stop writes its bids one after the other: after this time they are low, or none ever was. */
+const SETTLED_MS = 10 * 60_000
 /** The actor of the clean-up, in the log of changes. */
 export const FALSE_STOP_ACTOR = 'automation:low-bid-watch'
 export const FALSE_STOP_NOTE = 'It read "very low bids", but it was never stopped: no bid had been lowered. The wrong sign is gone. Nothing was sent to Amazon'
@@ -46,14 +48,14 @@ const holds = (rows: readonly Row[], floorCents: number | null): 'low bid' | 're
 /**
  * The marks that a stop of before left on a campaign, or on an ad group, whose bids it never lowered. Only a mark of an engine goes, only where no bid stands
  * at the low bid of the stop and none remembers another bid than its own; a mark of a person stays, and so does one with a person's stop beside it. Nexus only:
- * nothing is sent. Each one that goes is a line in the changes of its campaign. New ones cannot come, so a second run finds nothing.
+ * nothing is sent. A mark younger than `SETTLED_MS` waits for a later look: its stop may still be lowering the first bid. Each one that goes is a line in the changes of its campaign. New ones cannot come, so a second run finds nothing.
  */
-export async function clearFalseStops(): Promise<FalseStops> {
-  const out: FalseStops = { cleared: [], left: [] }
+export async function clearFalseStops(now = new Date()): Promise<FalseStops> {
+  const out: FalseStops = { cleared: [], left: [] }, before = new Date(now.getTime() - SETTLED_MS), settled = (m: { bidsSuppressedAt: Date | null }) => m.bidsSuppressedAt != null && m.bidsSuppressedAt < before
   const notProducts = { OR: [{ adProduct: { in: [SPONSORED_BRANDS, SPONSORED_DISPLAY] } }, { adProduct: null, type: { in: ['SB', 'SD'] } }] } as Prisma.CampaignWhereInput
   const group = { id: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, targets: { where: { isNegative: false }, select: { bidCents: true, suppressedFromBidCents: true } } } as const
   const campaigns = await prisma.campaign.findMany({
-    where: { AND: [notProducts, { OR: [{ bidsSuppressedAt: { not: null } }, { adGroups: { some: { bidsSuppressedAt: { not: null } } } }] }] },
+    where: { AND: [notProducts, { OR: [{ bidsSuppressedAt: { lt: before } }, { adGroups: { some: { bidsSuppressedAt: { lt: before } } } }] }] },
     select: { id: true, ...STOP_SOURCE_SELECT, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, adGroups: { select: group } }, orderBy: { id: 'asc' },
   })
   if (!campaigns.length) return out
@@ -63,7 +65,7 @@ export async function clearFalseStops(): Promise<FalseStops> {
     if (!noLowBidsWhy(c)) continue
     // A writer that sends to Display really lowers there: such a stop is no wrong mark, whoever made it.
     const sent = !noLowBidsWhy(c, true), real = (rows: readonly Row[], floorCents: number | null) => sent && rows.some((r) => r.cents <= (floorCents ?? 2) && r.suppressedFromBidCents != null && r.cents < r.suppressedFromBidCents)
-    const marks = [...(c.bidsSuppressedAt ? [{ adGroupId: null as string | null, m: c, rows: c.adGroups.flatMap(rowsOf) }] : []), ...c.adGroups.filter((g) => g.bidsSuppressedAt).map((g) => ({ adGroupId: g.id as string | null, m: g, rows: rowsOf(g) }))]
+    const marks = [...(settled(c) ? [{ adGroupId: null as string | null, m: c, rows: c.adGroups.flatMap(rowsOf) }] : []), ...c.adGroups.filter(settled).map((g) => ({ adGroupId: g.id as string | null, m: g, rows: rowsOf(g) }))]
     for (const { adGroupId, m, rows } of marks) {
       if (real(rows, m.bidsSuppressedFloorCents)) continue
       const why = m.bidsSuppressedBy == null ? 'no owner' as const : !m.bidsSuppressedBy.startsWith(ENGINE) || (!adGroupId && beside.some((h) => h.campaignId === c.id && !h.by.startsWith(ENGINE))) ? 'a person' as const : holds(rows, m.bidsSuppressedFloorCents)
