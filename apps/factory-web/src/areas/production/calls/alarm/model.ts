@@ -4,7 +4,8 @@ import { RING_EVERY_MS, SHIFT_MS } from '@nexus/factory-domain/production/calls/
 import type { Call } from '../api'
 
 /**
- * The alarm on the open pages of the office (pure): a person is hurt on the floor and nobody has answered for half a minute, or somebody said
+ * The alarm on the open pages of the office (pure): a person is hurt on the floor and nobody has answered for half a minute (at once, when no phone of
+ * the floor has the call: then there is nobody to wait for), or somebody said
  * that they come and nobody is there. It stands over the page until somebody comes, or until this person puts it aside: then it is one red line at the
  * top of every page, and covers the page again when it rings anew or says something else.
  */
@@ -52,7 +53,7 @@ export function hurtAlarmOf(calls: readonly Call[], closed: ReadonlySet<string>,
     const comingAt = call.ring?.comingAt ?? null
     if (comingAt !== null && call.ring?.here) continue
     const nobodyThere = comingAt !== null
-    const due = nobodyThere ? Date.parse(comingAt) + RING_EVERY_MS : Date.parse(call.sentAt) + RING.unansweredMs
+    const due = nobodyThere ? Date.parse(comingAt) + RING_EVERY_MS : call.ring?.noPhone ? 0 : Date.parse(call.sentAt) + RING.unansweredMs
     if (now.getTime() < due) {
       later(due)
       continue

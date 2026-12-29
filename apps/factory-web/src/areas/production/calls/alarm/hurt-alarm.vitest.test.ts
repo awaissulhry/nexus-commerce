@@ -17,8 +17,8 @@ vi.mock('next/navigation', () => ({ useServerInsertedHTML: (line: () => unknown)
 
 const T = Date.parse('2026-12-22T10:00:00.000Z')
 const at = (seconds: number) => new Date(T + seconds * 1000)
-const call = (over: { id?: string; code?: string; status?: string; sent?: number; coming?: number | null; here?: boolean; rung?: number; old?: boolean; rings?: boolean } = {}) =>
-  ({ id: over.id ?? 'c1', open: !['SOLVED', 'CANCELLED'].includes(over.status ?? 'SENT'), status: over.status ?? 'SENT', type: { code: over.code ?? 'SAFETY' }, sentAt: at(over.sent ?? 0).toISOString(), old: over.old ?? false, ring: { count: over.rung ?? 0, comingAt: over.coming == null ? null : at(over.coming).toISOString(), here: over.here ?? false, rings: over.rings ?? false } }) as unknown as Call
+const call = (over: { id?: string; code?: string; status?: string; sent?: number; coming?: number | null; here?: boolean; rung?: number; old?: boolean; rings?: boolean; noPhone?: boolean } = {}) =>
+  ({ id: over.id ?? 'c1', open: !['SOLVED', 'CANCELLED'].includes(over.status ?? 'SENT'), status: over.status ?? 'SENT', type: { code: over.code ?? 'SAFETY' }, sentAt: at(over.sent ?? 0).toISOString(), old: over.old ?? false, ring: { count: over.rung ?? 0, comingAt: over.coming == null ? null : at(over.coming).toISOString(), here: over.here ?? false, rings: over.rings ?? false, noPhone: over.noPhone ?? false } }) as unknown as Call
 const none = new Set<string>()
 
 describe('a person is hurt and nobody answers', () => {
@@ -26,6 +26,17 @@ describe('a person is hurt and nobody answers', () => {
     expect(hurtAlarmOf([call()], none, at(10))).toEqual({ alarm: null, lines: [], lookAt: T + 30_000 })
     expect(hurtAlarmOf([call()], none, at(31)).alarm).toMatchObject({ call: { id: 'c1' }, nobodyThere: false })
     expect(hurtAlarmOf([call({ code: 'MACHINE' })], none, at(300)).alarm).toBeNull()
+  })
+
+  it('no phone of the floor has the call: it stands there at once, also when the clock of this machine is behind; a phone takes it: it waits like every other', () => {
+    for (const seconds of [0, 1, -20]) expect(hurtAlarmOf([call({ noPhone: true })], none, at(seconds)).alarm, String(seconds)).toMatchObject({ call: { id: 'c1' }, nobodyThere: false })
+    expect(hurtAlarmOf([call({ noPhone: false })], none, at(10))).toEqual({ alarm: null, lines: [], lookAt: T + 30_000 })
+    // Somebody comes: the phones are not asked any more.
+    expect(hurtAlarmOf([call({ status: 'ON_THE_WAY', coming: 5, noPhone: true })], none, at(10)).alarm).toBeNull()
+    expect(hurtAlarmOf([call({ code: 'MACHINE', noPhone: true })], none, at(10)).alarm).toBeNull()
+    // Put aside by this person it stays a line.
+    const first = hurtAlarmOf([call({ noPhone: true })], none, at(1)).alarm!
+    expect(hurtAlarmOf([call({ noPhone: true })], new Set([first.key]), at(2))).toMatchObject({ alarm: null, lines: [{ key: first.key }] })
   })
 
   it('goes when somebody comes, and is back when nobody is there two minutes later', () => {
