@@ -209,6 +209,9 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
   )
 
   const id = newId()
+  // As an order that is typed: the first order of a new product makes its SKUs (who may not change the products makes none; the first version in use does).
+  // Before the number is taken: every way to an order holds the product first, so two of them never wait for each other.
+  await readyForFirstOrder(tools, quote.companyId, draft.lines.flatMap((line) => (line.styleId && line.colourwayId ? [{ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => size.size) }] : [])))
   const number = await allocateNumber(tools, { companyId: quote.companyId, kind: 'SALES_ORDER' }, { type: 'SalesOrder', id, date: acceptedOn })
   const stamp = { createdAt: now, updatedAt: now, createdById: actorIdOf(tools) }
   const { header } = draft
@@ -268,8 +271,6 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
     },
     select: { id: true },
   })
-  // As an order that is typed: the first order of a new product makes its SKUs (who may not change the products makes none; the first version in use does).
-  await readyForFirstOrder(tools, quote.companyId, draft.lines.flatMap((line) => (line.styleId && line.colourwayId ? [{ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => size.size) }] : [])))
   for (const line of draft.lines) {
     const lineId = newId()
     await tx.salesOrderLine.create({
