@@ -1,5 +1,5 @@
 import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import { buildWaterfall, stepPrice, type OptionCharge, type StartKind, type WaterfallStep } from '@nexus/factory-domain/sales/price-waterfall/rules'
+import { buildWaterfall, ownSizeOf, stepPrice, typedNetOf, type OptionCharge, type StartKind, type WaterfallStep } from '@nexus/factory-domain/sales/price-waterfall/rules'
 import { manualChangeOf, netOfBasis, type RepriceHeld } from '@nexus/factory-domain/sales/configurator/rules'
 import { Dec, HUNDRED } from '@nexus/factory-domain/tax/decimal'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
@@ -14,7 +14,8 @@ import { decimal, type LineRecord, type Reader, type VersionRow } from '../quote
  *                        same figures), the OPTION steps replaced by the line's options now; a manual change keeps its
  *                        amount (a rounding of -0.25 stays -0.25: the options move the price)
  *   none, at its list    a LIST start (B-W2b-330's planLinePrice: the list's break and size surcharges), the options, and the
- *                        discount W1 typed off the list (the same net before the options)
+ *                        discount W1 typed off the list (the same net before the options). A piece made to measure whose price
+ *                        does not hold the surcharge of its size keeps it out: the options move the price, nothing else
  *   none, typed by hand  not priced again (`NO_START`): the person gives the line a start in its waterfall first (Price &
  *                        margin); the options' surcharges are frozen on the line meanwhile and join it then
  *   a fee                `FEE` (a line made to measure is priced again like any other line of goods)
@@ -62,14 +63,17 @@ function rebuilt(ctx: PriceContext, version: VersionRow, line: LineRecord, steps
   const first = steps[0]!
   const breakStep = steps.find((step) => step.kind === 'BREAK')
   const discount = steps.find((step) => step.kind === 'DISCOUNT')
-  const manual = manualChangeOf(steps)
-  const sizeCharges = steps.filter((step) => step.kind === 'SIZE_SURCHARGE' && step.sizes && step.source).flatMap((step) => Object.entries(step.sizes!).map(([size, added]) => ({ surchargeId: step.source!.id, size, added })))
+  // A net typed that is just what the steps made is a change of 0: the options move the price, and the next size does not.
+  const typedNet = typedNetOf(steps)
+  const manual = manualChangeOf(steps) ?? (typedNet ? { delta: '0', ...typedNet } : null)
+  const sizeCharges = steps.filter((step) => step.kind === 'SIZE_SURCHARGE' && step.delta === undefined && step.sizes && step.source).flatMap((step) => Object.entries(step.sizes!).map(([size, added]) => ({ surchargeId: step.source!.id, size, added })))
   const input = {
     start: { kind: first.kind as StartKind, unitPrice: first.unitPrice!, ...(first.source ? { source: first.source } : {}), ...(first.reasonCode ? { reasonCode: first.reasonCode } : {}), ...(first.label ? { label: first.label } : {}), ...(first.note ? { note: first.note } : {}) },
     breakStep: breakStep && breakStep.delta && breakStep.source ? { delta: breakStep.delta, ...(breakStep.pct ? { pct: breakStep.pct } : {}), source: breakStep.source, ...(breakStep.label ? { label: breakStep.label } : {}) } : null,
     options: charges,
     discount: discount && discount.pct ? { pct: discount.pct, reasonCode: discount.reasonCode ?? null, ...(discount.label ? { label: discount.label } : {}) } : null,
     sizeCharges,
+    ownSize: ownSizeOf(steps),
     onBasis: ctx.listed.onBasis,
     toNet: toNetOf(ctx.listed.rate, ctx.listed.basis),
     currency: version.currency,
@@ -79,7 +83,7 @@ function rebuilt(ctx: PriceContext, version: VersionRow, line: LineRecord, steps
   if (Array.isArray(built)) throw fail(built)
   if (manual) {
     const target = stepPrice(new Dec(built.unitPrice).plus(manual.delta))
-    built = buildWaterfall({ ...input, net: { unitPrice: new Dec(target).lt(0) ? '0' : target, reasonCode: manual.reasonCode, note: manual.note } })
+    built = buildWaterfall({ ...input, net: { unitPrice: new Dec(target).lt(0) ? '0' : target, reasonCode: manual.reasonCode, note: manual.note, stays: typedNet !== null } })
     if (Array.isArray(built)) throw fail(built)
   }
   const out = discount?.note ? built.steps.map((step) => (step.kind === 'DISCOUNT' ? { ...step, note: discount.note! } : step)) : built.steps
@@ -97,7 +101,7 @@ export async function plannedPrice(db: Reader, ctx: PriceContext, version: Versi
   if (restart.kind === 'HELD') return { held: restart.held }
   if (restart.kind === 'STORED') return { plan: rebuilt(ctx, version, line, restart.steps, charges), start: restart.steps[0]!.kind as StartKind }
   const withCharges: PriceContext = { ...ctx, options: new Map([...ctx.options, [line.id, [...charges]]]) }
-  const plan = await planLinePrice(db, withCharges, version, line, { version: 1, start: 'LIST', options: true, ...(restart.discountPct ? { discount: { pct: restart.discountPct } } : {}) })
+  const plan = await planLinePrice(db, withCharges, version, line, { version: 1, start: 'LIST', options: true, ...(line.kind === 'MADE_TO_MEASURE' ? { sizeSurcharge: false } : {}), ...(restart.discountPct ? { discount: { pct: restart.discountPct } } : {}) })
   return { plan, start: 'LIST' }
 }
 

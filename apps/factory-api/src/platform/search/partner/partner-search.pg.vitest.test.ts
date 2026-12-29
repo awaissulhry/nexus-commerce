@@ -147,6 +147,29 @@ describe('the search opens no door that a person’s role keeps closed', { timeo
     return signIn(h, world, who)
   }
 
+  it('its own number of one digit ("#1") finds the records that carry it whole, and never the same number of another brand', async () => {
+    const own = await admin<{ seq: number; id: string; mine: boolean }>(
+      `SELECT "customerSeq" AS seq, id, "partyId" = $2 AS mine FROM "SalesOrder" WHERE "tenantId" = $1 AND "customerSeq" < 10
+       UNION ALL SELECT "customerSeq", id, "partyId" = $2 FROM "ReturnAuthorisation" WHERE "tenantId" = $1 AND "customerSeq" < 10`,
+      [world.tenantId, world.p1],
+    )
+    const numbers = [...new Set(own.filter((row) => row.mine).map((row) => row.seq))]
+    expect(numbers.length).toBeGreaterThan(0)
+    // Not an empty test: another brand counts from one, too.
+    expect(own.some((row) => !row.mine && numbers.includes(row.seq))).toBe(true)
+    for (const seq of numbers) {
+      const answer = await search(buyer, q(`#${seq}`, '&limit=50'))
+      const found = all(answer)
+      expect(answer.tooShort).toBe(false)
+      expect(found.map((result) => (result.theirRef === `#${seq}` ? result.theirRef : result.ourRef)), `#${seq}`).toEqual(found.map(() => `#${seq}`))
+      const ids = found.map((result) => result.recordId)
+      expect(own.some((row) => row.mine && row.seq === seq && ids.includes(row.id)), `#${seq}: one of mine`).toBe(true)
+      expect(own.filter((row) => !row.mine && ids.includes(row.id)), `#${seq}: another brand's`).toEqual([])
+    }
+    // A digit alone, or no number: as before.
+    for (const short of ['1', '#', '#0', '#a']) expect((await search(buyer, q(short))).tooShort, short).toBe(true)
+  })
+
   it('a designer finds no invoice, delivery note, return or complaint; finance no sample; each finds what its own pages show', async () => {
     // what a customer types: its own reference, its own number of a case ("#3"), the number on a paper
     const typed = await admin<{ word: string | null }>(

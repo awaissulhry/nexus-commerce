@@ -113,7 +113,7 @@ function Push({ model, actions }: { model: PushModel; actions: PushActions }) {
                   </ul>
                 )}
                 {actions.onPreferences && (
-                  <Button size="sm" variant="link" onClick={actions.onPreferences}>
+                  <Button className="fw-own-width" size="sm" variant="link" onClick={actions.onPreferences}>
                     {t('push.urgent.change')}
                   </Button>
                 )}

@@ -208,6 +208,8 @@ p.fw-fco-muted[role='status'] {
   font-size: var(--nds-font-size-xl);
 }
 
+/* While it waits the button stands in the box of its reason: that box is no wider either. */
+.nds-tooltip:has(> .fw-fco-print-button),
 .fw-fco-print-button {
   align-self: flex-start;
 }

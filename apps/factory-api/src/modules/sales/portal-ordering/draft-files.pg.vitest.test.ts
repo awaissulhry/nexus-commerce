@@ -29,6 +29,7 @@ import { officePutBackFile as officePutBackFamilyFile, officeRemoveFile as offic
 import { FILE_ACT_REFUSALS } from '../file-acts/rules' // s3-files
 import { styleDraftOfRequest } from './style-draft'
 import { listOfficeRequests, officeRequestView } from './office'
+import { madeUpPng } from '../../../testing/pictures'
 import { officeAnnounceFile, officeCompleteFile, officeDraftView, officeRemoveFile } from './office-drafts' // owr-s5-f1011; s3-files: + officeDraftView
 import { officeRequestPreviews } from './request-previews' // s2-request-files
 
@@ -63,7 +64,7 @@ const NS = 'draft-files-cp072'
 const T = seedUuid(NS, 'tenant')
 const partyA = seedUuid(NS, 'party:P1')
 const partyB = seedUuid(NS, 'party:P3')
-const CLOSED_WORDS = 'Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.'
+const CLOSED_WORDS = 'Photos and files cannot be added here yet. Please send them to your contact at the factory.'
 
 let h: Harness
 const people = {
@@ -109,7 +110,7 @@ async function thrown(work: Promise<unknown>): Promise<{ kind: string; message: 
 }
 const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 const pdf = (text: string): Buffer => Buffer.from(`%PDF-1.4\n% made-up file of the CP-072 test: ${text}\n%%EOF\n`)
-const png = (text: string): Buffer => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(`made-up picture: ${text}`)])
+const png = (text: string): Buffer => madeUpPng(`made-up picture: ${text}`)
 const meta = (part: string, name: string, contentType: string, bytes: Buffer, lineId?: string) => ({ part, originalName: name, contentType, sizeBytes: bytes.length, sha256: sha(bytes), ...(lineId ? { lineId } : {}) })
 
 /** Announce, PUT the bytes to the local store's presigned URL, confirm: the file as the draft reads it. */
@@ -388,7 +389,10 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
       expect(closed.status).toBe(503)
       expect(closed.body.error.message).toBe(CLOSED_WORDS)
       expect((await ok('aBuyer', 'GET', `/portal/order-requests/${draft.id}`)).request.uploads).toEqual({ open: false, words: CLOSED_WORDS })
+      // The page knows it before anybody picks a file.
+      expect((await ok('aBuyer', 'GET', '/portal/me')).filesOpen).toBe(false)
     })
+    expect((await ok('aBuyer', 'GET', '/portal/me')).filesOpen).toBe(true)
     expect(await admin('SELECT id FROM "StoredFile" WHERE "tenantId" = $1 AND "recordId" = $2', [T, draft.id])).toEqual([])
     // Sent: the request takes no more files (its thread still does).
     const read = await ok('aBuyer', 'GET', `/portal/order-requests/${draft.id}`)

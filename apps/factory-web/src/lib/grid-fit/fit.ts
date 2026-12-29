@@ -205,5 +205,7 @@ export function fitBeside(columns: readonly FitColumn[], inside: number, pinned:
 
 /** Numbers with one unit after them: "337.8 / 2400 min". Without its end it says something else. */
 const AMOUNT = /^[-+−±]?\d[\d.,\s/×–−+-]*\p{L}{0,5}[²³]?$/u
+/** Sums and nothing else, one for each currency: "CHF 128,450.75 · € 90.50". */
+const SUMS = /^(?:(?:^| · )[-+−]?(?:\p{Lu}{0,3}\p{Sc}?\s?)\d[\d.,]*(?:\s?(?:\p{Sc}|\p{Lu}{3}))?)+$/u
 /** Words may end in dots; a number, an amount with its unit, a date, a code (one word with a digit in it) or a short word may not. */
-export const mayGive = (text: string): boolean => text.trim().length >= 12 && /\p{L}{3}/u.test(text) && !/^\S*\d\S*$/.test(text.trim()) && !AMOUNT.test(text.trim())
+export const mayGive = (text: string): boolean => text.trim().length >= 12 && /\p{L}{3}/u.test(text) && !/^\S*\d\S*$/.test(text.trim()) && !AMOUNT.test(text.trim()) && !SUMS.test(text.trim())

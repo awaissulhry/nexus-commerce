@@ -15,6 +15,7 @@ import type { Translate } from '../../i18n/messages'
 import {
   AMOUNT_MAX,
   OPTIONAL_COLUMNS,
+  amountDraft,
   amountText,
   amountTyped,
   diffText,
@@ -161,6 +162,28 @@ export type Typed =
   | { readonly kind: 'amount'; readonly amount: number | null }
   /** A reason that needs its note first ("say what is wrong"). */
   | { readonly kind: 'note'; readonly reason: ReasonOption }
+
+/** The head of a column: two of them are said from the reader's side. */
+export const headWords = (door: Door, id: ColumnId, t: Translate): string => (id === 'wish' || id === 'brand' ? t(`col.${id}.${door}`) : t(`col.${id}`))
+
+/** What a typed field says as its editor opens with it ('' = nothing). */
+export function draftOf(kind: EditKind, line: SheetLine, door: Door): string {
+  if (kind === 'words') return line.item.description
+  if (kind === 'pieces') return String(line.pieces)
+  if (kind === 'reason') return line.reason.code
+  return kind === 'wish' ? (line.wish.code ?? '') : amountDraft(line.money?.[ownColumn(door)] ?? null)
+}
+
+/** A row's reason with its words: both are one answer, and either may be changed by somebody else. */
+export const reasonSays = (code: string, note: string | null): string => `${code}\n${(note ?? '').trim()}`
+
+/** The same in words, for the sentence that says what somebody else wrote there. */
+export function draftWords(kind: EditKind, line: SheetLine, { door, t, locale }: Say): string {
+  if (kind === 'reason') return [say(line.reason.words, locale), ...(line.reasonNote ? [line.reasonNote] : [])].join(': ')
+  if (kind === 'wish') return wishWordsOf(line.wish.code, t)
+  const amount = line.money?.[ownColumn(door)] ?? null
+  return kind === 'amount' && line.money && amount !== null ? amountText(amount, line.money.currency, locale) : draftOf(kind, line, door)
+}
 
 /** What a typed cell means: nothing new, a refusal in words (the text stays typed), or the ONE write. */
 export function typedOf(kind: EditKind, line: SheetLine, raw: string, reasons: readonly ReasonOption[], { door, t, locale }: Say): Typed {

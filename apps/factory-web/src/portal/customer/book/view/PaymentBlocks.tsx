@@ -6,7 +6,7 @@ import { BarChart3, ChevronDown, ChevronRight, Plus, Truck } from 'lucide-react'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import type { BookCustomer } from '../api'
-import { customerHref, lastPayment, minorToTyped, orderHref } from '../model'
+import { customerHref, lastPayment, minorToTyped, salePlain, orderHref } from '../model'
 import { BookInput } from './BookInput'
 import { CustomerPicture, PayBar, PayFlag } from './parts'
 import { LinkSelect, PayActions, orderWords } from './pay-parts'
@@ -83,6 +83,7 @@ export function PaymentBlocks({ customers, context }: { customers: readonly Book
                         <BookInput
                           size="sm"
                           value={minorToTyped(link.saleAmount)}
+                          plain={salePlain}
                           label={t('pay.sellForLabel', { order: orderWords(t, link.order) })}
                           placeholder={t('pay.sellForPh')}
                           prefix="€"

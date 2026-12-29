@@ -1,7 +1,7 @@
 import type { Uom } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { OverrideNeededError, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { inBoth, OverrideNeededError, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
 import { usabilityOf } from '@nexus/factory-domain/planning/usable'
@@ -408,7 +408,7 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
   // "Cut anyway" (their PIN, production.cut.override, a reason; never the cutter alone): 409 `override/CELL_ALL_CUT` without it.
   // The kit's note on every audit row of the cut; the lead named on the cut's own row (cutExtraLead).
   if (!decision.ok && decision.refusal.code === 'CELL_ALL_CUT') {
-    const extra = { code: 'CELL_ALL_CUT', words: decision.refusal.message, overridable: true }
+    const extra = { code: 'CELL_ALL_CUT', ...inBoth(decision.refusal.message, decision.refusal.it ?? decision.refusal.message), overridable: true }
     if (!override?.extra) throw new OverrideNeededError([extra])
     await passChecks(tools, [extra], { reason: override.reason, codes: ['CELL_ALL_CUT'] })
     decision = cutDecision({ ...decisionFacts, cutExtra: true })

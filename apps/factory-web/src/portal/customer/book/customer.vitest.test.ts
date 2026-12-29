@@ -50,7 +50,7 @@ describe('owr-s3-3 — the address and its doors', () => {
     expect(page).toContain('<BookRoute page="customer" customerId={customerId} />')
     expect(page).not.toContain('NotBuiltYet')
     const route = readFileSync(join(HERE, 'BookRoute.tsx'), 'utf8')
-    expect(route).toContain("if (page === 'customer') return <CustomerPage customerId={customerId} money={money} />")
+    expect(route).toContain("if (page === 'customer') return <CustomerPage key={customerId} customerId={customerId} money={money} />")
   })
 
   it('the tabs: Overview · Work · Money (only with prices) · People & addresses; an unknown tab opens Overview', () => {

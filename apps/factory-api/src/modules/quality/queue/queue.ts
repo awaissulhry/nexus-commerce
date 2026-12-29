@@ -1,5 +1,5 @@
 import { Dec } from '@nexus/factory-domain/tax/decimal'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { countWords, inspectedNow } from '@nexus/factory-domain/quality/final/plan'
 import { sampleWords } from '@nexus/factory-domain/quality/incoming/rules'
 import {
@@ -23,6 +23,7 @@ import { benchOf } from '../final/bench'
 import { closedWorkOrders } from '../final/named-only'
 import { PERMISSIONS, may, scopeOf, viewerOf, type Viewer } from './access'
 import { actorOf } from '../../../core/context'
+import { type GroupToday, sitesToday } from '../../../core/today'
 import { workOrderWhere } from '../../production/work-orders/scope'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
 
@@ -103,9 +104,9 @@ function rowOf(base: Omit<QueueRow, 'kindWords' | 'waiting' | 'overdue'>, now: D
 
 // ---- final inspections, and garments that wait for one -----------------------------------------------------------------------------
 
-const finalRows = (caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> => caller.withClient((db) => finalRowsIn(db, viewer, query, now, today))
+const finalRows = (caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, clock: GroupToday): Promise<QueueRow[]> => caller.withClient((db) => finalRowsIn(db, viewer, query, now, clock))
 
-async function finalRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> {
+async function finalRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery, now: Date, clock: GroupToday): Promise<QueueRow[]> {
   const rows = await db.inspection.findMany({
     where: { AND: [scopeOf(viewer, PERMISSIONS.final.view, query), { status: 'OPEN' }] },
     select: { id: true, number: true, companyId: true, siteId: true, workOrderId: true, lotSize: true, sampleSize: true, checklist: true, inspectedCount: true, planVersionId: true, inspectorWorkerId: true, inspectorUserId: true, assignedInspectorId: true, assignedInspectorWorkerId: true, dueAt: true, createdAt: true, version: true },
@@ -145,7 +146,7 @@ async function finalRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery,
         openedAt: iso(row.createdAt),
         waitingSince: iso(row.createdAt),
         dueAt: iso(row.dueAt),
-        blocks: blockOf({ kind: 'FINAL', workOrder: number, garments: row.lotSize, dueDate: dayOf(order?.dueDate) }, today),
+        blocks: blockOf({ kind: 'FINAL', workOrder: number, garments: row.lotSize, dueDate: dayOf(order?.dueDate) }, clock.of(row.siteId)),
         taken,
         // B-W2b-213: an inspection a rule opened is nobody's until an inspector takes it (`isMine`: theirs or nobody's).
         may: { record: isMine(taken) && may(viewer, PERMISSIONS.final.record, row), start: false },
@@ -186,15 +187,15 @@ async function waitingSinceOf(db: FactoryClient, covered: ReadonlyMap<string, nu
   return since
 }
 
-async function dueRows(caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<{ readonly rows: QueueRow[]; readonly closed: readonly string[] }> {
+async function dueRows(caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, clock: GroupToday): Promise<{ readonly rows: QueueRow[]; readonly closed: readonly string[] }> {
   const { workOrders, closed } = await benchOf(caller, { limit: DUE_WORK_ORDERS })
   const bench = workOrders.filter((order) => order.ready && (!query.siteId || order.siteId === query.siteId))
-  return { rows: bench.length === 0 ? [] : await caller.withClient((db) => dueRowsIn(db, bench, viewer, query, now, today)), closed }
+  return { rows: bench.length === 0 ? [] : await caller.withClient((db) => dueRowsIn(db, bench, viewer, query, now, clock)), closed }
 }
 
 type BenchRow = Awaited<ReturnType<typeof benchOf>>['workOrders'][number]
 
-async function dueRowsIn(db: FactoryClient, bench: readonly BenchRow[], viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> {
+async function dueRowsIn(db: FactoryClient, bench: readonly BenchRow[], viewer: Viewer, query: QueueQuery, now: Date, clock: GroupToday): Promise<QueueRow[]> {
   const ids = bench.map((order) => order.id)
   const companies = new Map((await db.workOrder.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true } })).map((order) => [order.id, order.companyId]))
   const inOpen = new Map<string, number>()
@@ -229,7 +230,7 @@ async function dueRowsIn(db: FactoryClient, bench: readonly BenchRow[], viewer: 
           openedAt: null,
           waitingSince: iso(since.get(order.id) ?? null),
           dueAt: null,
-          blocks: blockOf({ kind: 'FINAL_DUE', workOrder: order.number, garments, dueDate: order.dueDate }, today),
+          blocks: blockOf({ kind: 'FINAL_DUE', workOrder: order.number, garments, dueDate: order.dueDate }, clock.of(order.siteId)),
           // Nobody's yet: whoever scans the work order at the bench opens it (and becomes its inspector).
           taken: 'NOBODY',
           may: { record: false, start: may(viewer, PERMISSIONS.final.record, record) },
@@ -246,9 +247,9 @@ async function dueRowsIn(db: FactoryClient, bench: readonly BenchRow[], viewer: 
 
 // ---- incoming inspections -------------------------------------------------------------------------------------------------------------
 
-const incomingRows = (caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> => caller.withClient((db) => incomingRowsIn(db, viewer, query, now, today))
+const incomingRows = (caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, clock: GroupToday): Promise<QueueRow[]> => caller.withClient((db) => incomingRowsIn(db, viewer, query, now, clock))
 
-async function incomingRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> {
+async function incomingRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery, now: Date, clock: GroupToday): Promise<QueueRow[]> {
   const rows = await db.incomingInspection.findMany({
     where: { AND: [scopeOf(viewer, PERMISSIONS.incoming.view, query), { status: 'OPEN' }] },
     select: {
@@ -319,8 +320,8 @@ async function incomingRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQue
         waitingSince: iso(row.createdAt),
         dueAt: iso(row.dueAt),
         blocks: lot
-          ? blockOf({ kind: 'INCOMING', lot: lot.code, lotStatus: lot.qualityStatus, units: { it: withUnit(lotSize, row.uom, 'it'), en: withUnit(lotSize, row.uom, 'en') }, neededBy: { workOrders: orders.size, earliest } }, today)
-          : blockOf({ kind: 'INCOMING', lot: null, lotStatus: null, units: { it: withUnit(lotSize, row.uom, 'it'), en: withUnit(lotSize, row.uom, 'en') }, neededBy: { workOrders: 0, earliest: null } }, today),
+          ? blockOf({ kind: 'INCOMING', lot: lot.code, lotStatus: lot.qualityStatus, units: { it: withUnit(lotSize, row.uom, 'it'), en: withUnit(lotSize, row.uom, 'en') }, neededBy: { workOrders: orders.size, earliest } }, clock.of(row.siteId))
+          : blockOf({ kind: 'INCOMING', lot: null, lotStatus: null, units: { it: withUnit(lotSize, row.uom, 'it'), en: withUnit(lotSize, row.uom, 'en') }, neededBy: { workOrders: 0, earliest: null } }, clock.of(row.siteId)),
         taken,
         // A workshop's receipt is not recorded through B-W2b-98's routes yet (B-W2b-111): shown, not recordable here.
         may: { record: lot !== null && taken !== 'OTHER' && may(viewer, PERMISSIONS.incoming.record, row), start: false },
@@ -335,9 +336,9 @@ async function incomingRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQue
 
 // ---- in-process checks ------------------------------------------------------------------------------------------------------------------
 
-const checkRows = (caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> => caller.withClient((db) => checkRowsIn(db, viewer, query, now, today))
+const checkRows = (caller: CommandCaller, viewer: Viewer, query: QueueQuery, now: Date, clock: GroupToday): Promise<QueueRow[]> => caller.withClient((db) => checkRowsIn(db, viewer, query, now, clock))
 
-async function checkRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery, now: Date, today: string): Promise<QueueRow[]> {
+async function checkRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery, now: Date, clock: GroupToday): Promise<QueueRow[]> {
   const rows = await db.inProcessCheck.findMany({
     where: { AND: [scopeOf(viewer, PERMISSIONS.inprocess.view, query), { status: 'OPEN' }] },
     select: { id: true, kind: true, companyId: true, siteId: true, lineId: true, workOrderId: true, bundleId: true, workOrderOperationId: true, planVersionId: true, inspectorWorkerId: true, inspectorUserId: true, sampleSize: true, inspectedCount: true, dueAt: true, createdAt: true, version: true },
@@ -386,7 +387,7 @@ async function checkRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery,
         waitingSince: iso(row.createdAt),
         // B-W2b-213: by when (a rule's due hours, or the office's); My inspections sorts by it.
         dueAt: iso(row.dueAt),
-        blocks: kind === 'FIRST_PIECE' ? blockOf({ kind, workOrder: order?.number ?? '—', operation: at, open: true }, today) : blockOf({ kind }, today),
+        blocks: kind === 'FIRST_PIECE' ? blockOf({ kind, workOrder: order?.number ?? '—', operation: at, open: true }, clock.of(row.siteId)) : blockOf({ kind }, clock.of(row.siteId)),
         taken,
         // B-W2b-99 records a check's results for anyone with the right (a rule's check is nobody's; the floor takes it there).
         may: { record: row.planVersionId !== null && may(viewer, PERMISSIONS.inprocess.record, row), start: false },
@@ -405,14 +406,14 @@ async function checkRowsIn(db: FactoryClient, viewer: Viewer, query: QueueQuery,
 export async function queueRows(caller: CommandCaller, query: QueueQuery): Promise<{ viewer: Viewer; rows: QueueRow[]; now: Date; onlyNamed: number }> {
   const viewer = viewerOf(caller)
   const now = new Date()
-  const today = businessDate(now)
+  const clock = await caller.withClient((db) => sitesToday(db, now))
   const wants = (kinds: readonly QueueKind[]) => !query.kind || kinds.includes(query.kind)
-  const due = viewer.views.final && wants(['FINAL_DUE']) ? await dueRows(caller, viewer, query, now, today) : { rows: [], closed: [] }
+  const due = viewer.views.final && wants(['FINAL_DUE']) ? await dueRows(caller, viewer, query, now, clock) : { rows: [], closed: [] }
   const all = [
-    ...(viewer.views.final && wants(['FINAL']) ? await finalRows(caller, viewer, query, now, today) : []),
+    ...(viewer.views.final && wants(['FINAL']) ? await finalRows(caller, viewer, query, now, clock) : []),
     ...due.rows,
-    ...(viewer.views.incoming && wants(['INCOMING']) ? await incomingRows(caller, viewer, query, now, today) : []),
-    ...(viewer.views.inprocess && wants(['FIRST_PIECE', 'CUTTING', 'ROVING', 'END_OF_LINE']) ? await checkRows(caller, viewer, query, now, today) : []),
+    ...(viewer.views.incoming && wants(['INCOMING']) ? await incomingRows(caller, viewer, query, now, clock) : []),
+    ...(viewer.views.inprocess && wants(['FIRST_PIECE', 'CUTTING', 'ROVING', 'END_OF_LINE']) ? await checkRows(caller, viewer, query, now, clock) : []),
   ]
   // A restricted order is only for who is named today (../final/named-only.ts): it is no row, and the number of them is said.
   const checked = all.filter((row) => row.kind !== 'INCOMING').flatMap((row) => (row.workOrder ? [row.workOrder.id] : []))

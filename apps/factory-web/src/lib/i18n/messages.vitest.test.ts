@@ -39,6 +39,10 @@ describe('the translator', () => {
   it('fills placeholders and leaves a missing one visible', () => {
     expect(t('hello', { name: 'Ada' })).toBe('Hello Ada')
     expect(interpolate('Hello {name}')).toBe('Hello {name}')
+    // A company's own dot is the sentence's; an ellipsis stays.
+    expect(interpolate('By {name}. Welcome.', { name: 'Works S.r.l.' })).toBe('By Works S.r.l. Welcome.')
+    expect(interpolate('By {name}. Welcome.', { name: 'Works' })).toBe('By Works. Welcome.')
+    expect(interpolate('{name} writes...', { name: 'Works S.r.l.' })).toBe('Works S.r.l. writes...')
     // One day is said as one, a number or a number in words; a name that speaks of days stays as it is.
     expect(interpolate('{name}: {days} days late', { name: '1 days', days: 1 })).toBe('1 days: 1 day late')
     expect(interpolate('mancano {days} giorni', { days: '1' })).toBe('manca 1 giorno')

@@ -5,6 +5,7 @@ import { PEOPLE_ATTENDANCE_VIEW } from '@nexus/factory-domain/people/clock/permi
 import { CHECKED_LIMITS, raisedChecks, type CheckedLimit, type LimitCheck, type LimitState } from '@nexus/factory-domain/people/limits/checks'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { siteZone } from '../../../core/zones'
 import { dateOf, officeOf } from '../employees/access'
 import { personFor, requireAttendance, siteFor } from '../attendance/access'
 import { fullName } from '../attendance/store'
@@ -74,7 +75,7 @@ export async function personLimits(caller: CommandCaller, employeeId: string) {
     await requireAttendance(db, person.siteId)
     const [planned] = await peopleFacts(db, { id: person.id })
     const now = serverClock.now()
-    const today = businessDate(now)
+    const today = businessDate(now, await siteZone(db, person.siteId))
     const facts = await limitFacts(db, [planned!], { from: today, to: today }, now)
     const overtime = facts.overtimeOf(person.id, yearOf(today))
     return {

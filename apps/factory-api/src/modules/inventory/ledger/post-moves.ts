@@ -28,12 +28,12 @@ import { hardLockOn, honourPeriodLocks, lockDayOf, lockDaysOf, PeriodLockedError
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 // B-W2b-22: the one valuation of a finished garment (its company's frozen standard in force on the day).
 import { standardCostFor } from '../finished/post'
-import { waitsForPrice } from './waits'
+import { averageOnShelf, presentsOnShelf, waitsForPrice } from './waits'
 import { mayAt, postedBy, stockContextOf, type StockContext } from './access'
 // owr-ov-f: the override kit in the ledger's one writer (BLOCKS F22 a lot's concession, F33 a blocked place).
-import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { type CheckResult, type OverrideInput, inBoth } from '@nexus/factory-domain/core/overrides'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { lawWords, lotConcessionCode, lotLawOf, oneCheckPerCode } from '@nexus/factory-domain/inventory/issue/overrides'
+import { lawWords, lawWordsIt, lotConcessionCode, lotLawOf, oneCheckPerCode } from '@nexus/factory-domain/inventory/issue/overrides'
 import { INVENTORY_COUNTS_MANAGE } from '@nexus/factory-domain/inventory/counts/permissions'
 import { QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
 import { QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
@@ -611,7 +611,7 @@ function checkDraft(move: KeyedDraft, index: number, facts: Facts, batch: readon
       const law = lotLawOf(lot, item.isPpeComponent)
       const words = `Lot ${lot.code} is ${lot.qualityStatus}; only RELEASED stock is issued${law === 'CR_VI' ? ' (REACH Annex XVII entry 47: Cr VI)' : lawWords(law)}.`
       const code = concessions ? lotConcessionCode(lot, item.isPpeComponent) : null
-      if (code) concessions!.push({ code, words, overridable: true })
+      if (code) concessions!.push({ code, ...inBoth(words, `Il lotto ${lot.code} è ${lot.qualityStatus === 'BLOCKED' ? 'bloccato' : 'in quarantena'}; si preleva solo merce rilasciata${lawWordsIt(law)}.`), overridable: true })
       else problems.push({ path: 'lotId', message: words })
     }
     if (hide && (hide.state === 'CONSUMED' || hide.state === 'SCRAPPED')) problems.push({ path: 'hideId', message: `Hide ${hide.code} is ${hide.state}; it is not issued.` })
@@ -836,8 +836,11 @@ export async function valueMovesInCommand(
   const usual = (move: Dated): string | null => items.get(move.itemId)?.standardCost?.toString() ?? (move.occurredAt ? (frozen.get(frozenKey(move)) ?? null) : null)
   const asks: ValuedMove[] = changing.filter(({ cost }) => !cost).map(({ move }) => move)
   for (const row of originals.values()) asks.push({ ...row, baseQuantity: row.baseQuantity.toString() })
-  const asking = asks.filter((move) => usual(move) !== null).map((move) => ({ ...move, lotId: move.lotId ?? null, toLocationId: move.toLocationId ?? null }))
+  const asked = asks.map((move) => ({ ...move, lotId: move.lotId ?? null, toLocationId: move.toLocationId ?? null, costs: usual(move) !== null }))
+  const asking = asked.filter((move) => move.costs)
   const waits = asking.length === 0 ? () => false : await waitsForPrice(tx, asking)
+  const presents = await presentsOnShelf(tx, asking)
+  const average = await averageOnShelf(tx, asked.filter((move) => !move.costs || presents(move)))
   const basisOf = (move: ValuedMove, explicit: MoveDraft['cost'], reversed: { readonly method: ValuationMethod; readonly unitCost: string } | undefined) => {
     const known = costBasis({
       explicit,
@@ -845,7 +848,11 @@ export async function valueMovesInCommand(
       lotCost: move.lotId ? lotUnitCostWithLanded(lotValuations.get(`${move.siteId}|${move.lotId}`) ?? [], landedOn(move.siteId, move.lotId, items.get(move.itemId)?.currency ?? '')) : null,
       standardCost: null,
     })
-    return known ?? (waits({ ...move, lotId: move.lotId ?? null, toLocationId: move.toLocationId ?? null }) ? null : costBasis({ explicit: null, reversed: null, lotCost: null, standardCost: usual(move) }))
+    if (known) return known
+    const own = { ...move, lotId: move.lotId ?? null, toLocationId: move.toLocationId ?? null }
+    const cost = usual(move)
+    if (cost !== null && waits(own)) return null
+    return costBasis({ explicit: null, reversed: null, lotCost: cost === null || presents(own) ? average(own) : null, standardCost: cost })
   }
 
   const rows: ReturnType<typeof value>[] = []

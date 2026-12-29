@@ -54,8 +54,8 @@ async function firstPieceStops(tx: CommandTx, scan: { readonly workOrderId: stri
   if (!hold.held) return []
   const workOrder = await tx.workOrder.findUnique({ where: { id: scan.workOrderId }, select: { number: true } })
   const first = hold.check?.bundleId ? await tx.bundle.findUnique({ where: { id: hold.check.bundleId }, select: { code: true } }) : null
-  const words = firstPieceRefusal({ workOrderNumber: workOrder?.number ?? '', firstBundleCode: first?.code ?? null, rejected: hold.check?.outcome === 'REJECTED' }).message
-  return hold.holdingIds.filter((checkId) => !passed.has(checkId)).map((checkId) => ({ kind: 'FIRST_PIECE' as const, recordId: checkId, words }))
+  const { message: words, messageIt: it } = firstPieceRefusal({ workOrderNumber: workOrder?.number ?? '', firstBundleCode: first?.code ?? null, rejected: hold.check?.outcome === 'REJECTED' })
+  return hold.holdingIds.filter((checkId) => !passed.has(checkId)).map((checkId) => ({ kind: 'FIRST_PIECE' as const, recordId: checkId, words, it }))
 }
 
 /** The first pieces of the work order that wait undecided at its other steps: the yes at this step counts for them too. */

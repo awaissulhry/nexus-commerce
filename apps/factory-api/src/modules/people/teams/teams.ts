@@ -7,7 +7,8 @@ import { PEOPLE_TEAMS_MANAGE } from '@nexus/factory-domain/people/teams/permissi
 import { cleanStructureCode, movePlan, teamProblems, type MoveConflict } from '@nexus/factory-domain/people/teams/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { actorIdOf, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, dayOf, may, officeOf, problemsError, refuse, scopeOf, todayOf } from '../employees/access'
+import { dayToSay, type GroupToday, onItsClock, sitesToday } from '../../../core/today'
+import { actorIdOf, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, dayOf, may, officeOf, problemsError, refuse, scopeOf } from '../employees/access'
 import { nameOf } from '../employees/store'
 
 /**
@@ -34,18 +35,21 @@ export type TeamRow = Prisma.TeamGetPayload<{ select: typeof TEAM_SELECT }>
 
 const ref = (row: { readonly id: string; readonly code: string; readonly name: string }) => ({ id: row.id, code: row.code, name: row.name })
 
-/** The loans that touch a calendar day (Europe/Rome), of these people or to these lines. */
-export async function loansOfDay(client: Client, day: BusinessDate, where: Prisma.LineLoanWhereInput) {
-  const { start, end } = businessDayRange(day)
+/** The loans that touch a calendar day (left out: today) as it begins and ends at the plant of each, of these people or to these lines. */
+export async function loansOfDay(client: Client, clock: GroupToday, day: BusinessDate | null, where: Prisma.LineLoanWhereInput) {
+  const touching = onItsClock<Prisma.LineLoanWhereInput>(clock, (today, zone) => {
+    const { start, end } = businessDayRange(day ?? today, zone)
+    return { startsAt: { lt: end }, endsAt: { gt: start } }
+  })
   return client.lineLoan.findMany({
-    where: { AND: [where, { startsAt: { lt: end }, endsAt: { gt: start } }] },
+    where: { AND: [where, touching] },
     orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     select: { id: true, employeeId: true, startsAt: true, endsAt: true, fromLine: { select: { id: true, code: true, name: true } }, toLine: { select: { id: true, code: true, name: true } }, toTeamId: true, toLineId: true, employee: { select: { firstName: true, lastName: true } } },
   })
 }
 
 /** The views of many teams, with one read per related table. */
-export async function teamViews(client: Client, teams: readonly TeamRow[], today: BusinessDate) {
+export async function teamViews(client: Client, teams: readonly TeamRow[], clock: GroupToday) {
   if (teams.length === 0) return []
   const ids = teams.map((team) => team.id)
   const sites = new Map((await client.site.findMany({ where: { id: { in: [...new Set(teams.map((team) => team.siteId))] } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
@@ -57,7 +61,7 @@ export async function teamViews(client: Client, teams: readonly TeamRow[], today
     select: { teamId: true, employeeId: true, isLead: true, since: true, employee: { select: { firstName: true, lastName: true, displayName: true } } },
   })
   const memberIds = members.map((member) => member.employeeId)
-  const loans = await loansOfDay(client, today, { OR: [{ employeeId: { in: memberIds } }, { toTeamId: { in: ids } }, ...(lineIds.length > 0 ? [{ toTeamId: null, toLineId: { in: lineIds } }] : [])] })
+  const loans = await loansOfDay(client, clock, null, { OR: [{ employeeId: { in: memberIds } }, { toTeamId: { in: ids } }, ...(lineIds.length > 0 ? [{ toTeamId: null, toLineId: { in: lineIds } }] : [])] })
   return teams.map((team) => {
     const own = members.filter((member) => member.teamId === team.id)
     const ownIds = new Set(own.map((member) => member.employeeId))
@@ -91,7 +95,7 @@ export async function teamViews(client: Client, teams: readonly TeamRow[], today
   })
 }
 
-export const teamView = async (client: Client, team: TeamRow, today: BusinessDate) => (await teamViews(client, [team], today))[0]!
+export const teamView = async (client: Client, team: TeamRow, clock: GroupToday) => (await teamViews(client, [team], clock))[0]!
 
 export const readTeam = (client: Client, id: string): Promise<TeamRow | null> => client.team.findUnique({ where: { id }, select: TEAM_SELECT })
 
@@ -103,7 +107,6 @@ export async function lockTeam(tx: CommandTx, id: string): Promise<TeamRow> {
 /** GET /people/teams. */
 export async function listTeams(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly companyId?: string | undefined; readonly lineId?: string | undefined; readonly includeArchived?: boolean | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   const where: Prisma.TeamWhereInput = {
     AND: [
       scopeOf(context, PEOPLE_VIEW) as Prisma.TeamWhereInput,
@@ -115,7 +118,8 @@ export async function listTeams(caller: CommandCaller, query: { readonly siteId?
   }
   return caller.withClient(async (client) => {
     const teams = await client.team.findMany({ where, orderBy: [{ siteId: 'asc' }, { code: 'asc' }], take: 1000, select: TEAM_SELECT })
-    return { teams: await teamViews(client, teams, today), today }
+    const clock = await sitesToday(client, now)
+    return { teams: await teamViews(client, teams, clock), today: dayToSay(clock, query.siteId) }
   })
 }
 
@@ -130,24 +134,24 @@ export async function myMemberships(client: Client, context: OfficeContext) {
 /** GET /people/teams/mine: the teams the caller leads or belongs to (their employee record's), where their role reaches. */
 export async function myTeams(caller: CommandCaller, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
     const { employeeId, memberships } = await myMemberships(client, context)
     const teams = memberships.length === 0 ? [] : await client.team.findMany({ where: { id: { in: memberships.map((row) => row.teamId) } }, orderBy: [{ code: 'asc' }], select: TEAM_SELECT })
     const visible = teams.filter((team) => may(context, PEOPLE_TEAM_VIEW, team))
-    const views = await teamViews(client, visible, today)
-    return { employeeId, teams: views.map((view) => ({ ...view, mine: memberships.find((row) => row.teamId === view.id)?.isLead ? ('LEAD' as const) : ('MEMBER' as const) })), today }
+    const clock = await sitesToday(client, now)
+    const views = await teamViews(client, visible, clock)
+    return { employeeId, teams: views.map((view) => ({ ...view, mine: memberships.find((row) => row.teamId === view.id)?.isLead ? ('LEAD' as const) : ('MEMBER' as const) })), today: dayToSay(clock, visible[0]?.siteId) }
   })
 }
 
 /** GET /people/teams/:teamId. */
 export async function teamRecord(caller: CommandCaller, teamId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
     const team = isUuid(teamId) ? await readTeam(client, teamId) : null
     if (!team) throw new NotFoundError('Team not found.')
     assertMay(context, PEOPLE_VIEW, team, 'Team')
+    const clock = await sitesToday(client, now)
     const history = await client.teamMember.findMany({
       where: { teamId, until: { not: null } },
       orderBy: [{ until: 'desc' }, { id: 'desc' }],
@@ -155,10 +159,10 @@ export async function teamRecord(caller: CommandCaller, teamId: string, now: Dat
       select: { employeeId: true, isLead: true, since: true, until: true, employee: { select: { firstName: true, lastName: true } } },
     })
     return {
-      team: await teamView(client, team, today),
+      team: await teamView(client, team, clock),
       history: history.map((row) => ({ employeeId: row.employeeId, name: nameOf(row.employee), isLead: row.isLead, since: dayOf(row.since), until: dayOf(row.until!) })),
       canManage: may(context, PEOPLE_TEAMS_MANAGE, team),
-      today,
+      today: clock.of(team.siteId),
     }
   })
 }
@@ -193,7 +197,7 @@ export async function createTeam(caller: CommandCaller, body: { readonly siteId:
     await tx.team.create({ data: { id, companyId: site.companyId, siteId: site.id, lineId: body.lineId ?? null, code, name: body.name.trim(), createdAt: now, updatedAt: now, createdById: actorIdOf(tools.context) }, select: { id: true } })
     tools.audit({ action: 'people.createTeam', recordType: 'Team', recordId: id, companyId: site.companyId, siteId: site.id, after: { code, name: body.name.trim(), lineId: body.lineId ?? null } })
     tools.emit({ type: 'team.changed', subject: id, companyId: site.companyId, siteId: site.id, payload: { teamId: id, code, change: 'CREATED', employeeIds: [] } })
-    return { team: await teamView(tx, (await readTeam(tx, id))!, todayOf(now)) }
+    return { team: await teamView(tx, (await readTeam(tx, id))!, await sitesToday(tx, now)) }
   })
   return { ...result, replayed }
 }
@@ -229,7 +233,7 @@ export async function updateTeam(caller: CommandCaller, teamId: string, body: { 
       tools.emit({ type: 'team.changed', subject: team.id, companyId: team.companyId, siteId: team.siteId, payload: { teamId: team.id, code: team.code, change: 'EDITED', employeeIds: [] } })
     }
     tools.audit({ action: 'people.updateTeam', recordType: 'Team', recordId: team.id, companyId: team.companyId, siteId: team.siteId, before: { name: team.name, lineId: team.lineId }, after: fields.length > 0 ? data : { unchanged: true } })
-    return { team: await teamView(tx, (await readTeam(tx, team.id))!, todayOf(now)) }
+    return { team: await teamView(tx, (await readTeam(tx, team.id))!, await sitesToday(tx, now)) }
   })
   return result
 }
@@ -248,7 +252,7 @@ export async function archiveTeam(caller: CommandCaller, teamId: string, body: {
     await tx.team.update({ where: { id: team.id }, data: { status: 'ARCHIVED', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'people.archiveTeam', recordType: 'Team', recordId: team.id, companyId: team.companyId, siteId: team.siteId, before: { status: 'ACTIVE' }, after: { status: 'ARCHIVED' } })
     tools.emit({ type: 'team.changed', subject: team.id, companyId: team.companyId, siteId: team.siteId, payload: { teamId: team.id, code: team.code, change: 'ARCHIVED', employeeIds: [] } })
-    return { team: await teamView(tx, (await readTeam(tx, team.id))!, todayOf(now)) }
+    return { team: await teamView(tx, (await readTeam(tx, team.id))!, await sitesToday(tx, now)) }
   })
   return result
 }
@@ -272,7 +276,7 @@ export async function setLead(caller: CommandCaller, teamId: string, body: { rea
       tools.emit({ type: 'team.changed', subject: team.id, companyId: team.companyId, siteId: team.siteId, payload: { teamId: team.id, code: team.code, change: 'LEAD_SET', employeeIds: [current?.employeeId, body.employeeId].filter((value): value is string => typeof value === 'string') } })
     }
     tools.audit({ action: 'people.setTeamLead', recordType: 'Team', recordId: team.id, companyId: team.companyId, siteId: team.siteId, before: { leadEmployeeId: current?.employeeId ?? null }, after: { leadEmployeeId: body.employeeId } })
-    return { team: await teamView(tx, (await readTeam(tx, team.id))!, todayOf(now)) }
+    return { team: await teamView(tx, (await readTeam(tx, team.id))!, await sitesToday(tx, now)) }
   })
   return result
 }
@@ -295,7 +299,8 @@ interface MoveRow {
 }
 
 /** What each move would do, with the person's and the teams' facts read now; the caller's right checked per row. */
-async function planMoves(client: Client, context: OfficeContext, moves: readonly Move[], today: BusinessDate) {
+async function planMoves(client: Client, context: OfficeContext, moves: readonly Move[], now: Date) {
+  const clock = await sitesToday(client, now)
   const employeeIds = [...new Set(moves.map((move) => move.employeeId))]
   const teamIds = [...new Set(moves.flatMap((move) => (move.teamId ? [move.teamId] : [])))]
   const employees = new Map((await client.employee.findMany({ where: { id: { in: employeeIds } }, select: { id: true, companyId: true, siteId: true, status: true, firstName: true, lastName: true } })).map((row) => [row.id, row]))
@@ -321,7 +326,7 @@ async function planMoves(client: Client, context: OfficeContext, moves: readonly
     else if (toTeam && toTeam.siteId !== employee.siteId) conflict = 'TEAM_OTHER_SITE'
     else if (toTeam && toTeam.status !== 'ACTIVE') conflict = 'TEAM_ARCHIVED'
     seen.add(move.employeeId)
-    const plan = movePlan(membership ? { id: membership.id, teamId: membership.teamId, isLead: membership.isLead, since: dayOf(membership.since) } : null, move.teamId, today)
+    const plan = movePlan(membership ? { id: membership.id, teamId: membership.teamId, isLead: membership.isLead, since: dayOf(membership.since) } : null, move.teamId, clock.of(employee?.siteId))
     rows.push({
       employeeId: move.employeeId,
       name: visible ? nameOf(employee) : null,
@@ -343,7 +348,7 @@ const shownRow = ({ plan: _plan, membershipId: _membership, ...row }: MoveRow & 
 export async function previewMoves(caller: CommandCaller, body: { readonly moves: readonly Move[] }, now: Date = new Date()) {
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
-    const { rows } = await planMoves(client, context, body.moves, todayOf(now))
+    const { rows } = await planMoves(client, context, body.moves, now)
     return { rows: rows.map(shownRow), moving: rows.filter((row) => row.change === 'MOVE' && row.conflict === null).length, conflicts: rows.filter((row) => row.conflict !== null).length }
   })
 }
@@ -365,11 +370,10 @@ async function writeMove(tools: CommandTools, employeeId: string, plan: Extract<
 export async function movesInCommand(tools: CommandTools, context: OfficeContext, moves: readonly Move[], options: { readonly path?: string; readonly reason?: string | undefined } = {}) {
   const { path = 'body/moves', reason } = options
   const { tx, now } = tools
-  const today = todayOf(now)
   // The people's rows in id order (a concurrent move of the same people waits).
   const ids = [...new Set(moves.map((move) => move.employeeId))].sort()
   for (const id of ids) await tx.$queryRaw`SELECT "id" FROM "Employee" WHERE "id" = ${id}::uuid FOR UPDATE`
-  const { rows, teams } = await planMoves(tx, context, moves, today)
+  const { rows, teams } = await planMoves(tx, context, moves, now)
   const conflicts = rows.flatMap((row, index) => (row.conflict ? [{ path: `${path}/${index}`, message: row.conflict }] : []))
   if (conflicts.length > 0) refuse('MOVES_REFUSED', `${conflicts.length} of the moves cannot be made: nothing was moved.`, undefined, conflicts)
   const touched = new Map<string, string[]>()

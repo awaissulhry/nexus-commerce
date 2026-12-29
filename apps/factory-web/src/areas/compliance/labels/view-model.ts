@@ -89,7 +89,7 @@ export interface LabelRecordModel {
   can: LabelsCan
   tab: RecordTab
   detail: Read<LabelDetail>
-  /** The business day the checks are made on (Europe/Rome; the API's "today"). */
+  /** The day the checks are made on (the company's; the API's "today"). */
   today: string
   /** The builder's form while a draft is edited (null: the saved content, read only or not yet opened). */
   draft: LabelDraft | null

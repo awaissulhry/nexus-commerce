@@ -12,6 +12,9 @@ import { foldSearchText, SEARCH_LIMITS, type SearchQuery } from '../text'
  * number never finds another record (`SEED-SH-0002` is not `SEEDTRACK0002`). The query typed whole equal to their
  * reference or to our number is an exact hit.
  *
+ * "#7", the customer's own number of a record (sales/customer-numbers), is shorter than a word may be and stands inside many others ("#12" and "#7" in
+ * "#127"): it finds the record that carries it whole, and no other (`ownNumberHitOf`).
+ *
  * Order (their reference first, as RefPair shows it): their reference typed whole, our number typed whole, every word
  * found as typed, words alike; then how alike.
  */
@@ -101,6 +104,18 @@ export function partnerMatchOf(query: SearchQuery, fields: PartnerFields): Partn
   }
   const match: PartnerMatch = similar ? 'similar' : 'words'
   return { match, rank: RANK[match], score }
+}
+
+/** "#7" as typed, without zeros before it; null: not a number of the customer's own. */
+export function ownNumberOf(typed: string): string | null {
+  const digits = /^#0*([1-9]\d{0,8})$/.exec(typed.trim())?.[1]
+  return digits ? `#${digits}` : null
+}
+
+/** How a record carries the number typed: as the customer's own, or as the reference they gave it; null: another one, however near. */
+export function ownNumberHitOf(number: string, fields: PartnerFields): PartnerHit | null {
+  if (fields.theirRef?.trim() === number) return { match: 'theirs', rank: RANK.theirs, score: 1 }
+  return fields.ourRef === number ? { match: 'ours', rank: RANK.ours, score: 1 } : null
 }
 
 /** Orders two hits: their reference whole first, then our number, words as typed, words alike; then how alike. */

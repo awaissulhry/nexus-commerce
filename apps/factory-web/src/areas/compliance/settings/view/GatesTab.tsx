@@ -176,7 +176,7 @@ export function GatesTab({ model, state, actions, onHelp }: { model: RulesMarket
   }, [t, ds, locale, offline, actions])
 
   const changes = matrix && state ? gateChanges(matrix.rows, state.drafts) : 0
-  const loosenings = matrix && state ? looseningsOf(matrix.rows, state.drafts) : []
+  const loosenings = matrix && state ? looseningsOf(matrix.rows, state.drafts, locale) : []
   const applyHeld = gatesApplyHeld({ changes, busy: state?.writing.busy ?? false, offline })
   const builtIn = matrix?.rows.find((row) => row.requirement.builtIn) ?? null
   const picked = (lines ?? []).filter((line) => selected.includes(line.id))

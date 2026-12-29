@@ -1,4 +1,4 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import type { PurchaseOrderStatus } from '../../purchasing/orders'
 import { receivingProblem } from './rules'
 
@@ -33,6 +33,12 @@ export const RECEIVE_ORDER_CODES: Readonly<Partial<Record<PurchaseOrderStatus, s
   RECEIVED: 'RECEIVE_ORDER_RECEIVED',
   CLOSED: 'RECEIVE_ORDER_CLOSED',
 })
+const RECEIVE_ORDER_IT: Readonly<Partial<Record<PurchaseOrderStatus, string>>> = Object.freeze({
+  CHANGES_PROPOSED: 'Il fornitore ha proposto modifiche a questo ordine: prima accettale o rifiutale, poi ricevi la merce.',
+  DECLINED: 'Il fornitore ha rifiutato l’ordine: cambialo e mandalo di nuovo, oppure annullalo.',
+  RECEIVED: 'L’ordine è già ricevuto tutto: registra la merce in più su un ordine nuovo (o prima storna un ricevimento sbagliato).',
+  CLOSED: 'L’ordine è chiuso: non riceve più merce.',
+})
 export const RECEIVE_LINE_ENDED = 'RECEIVE_LINE_ENDED'
 export const RECEIVE_OTHER_ARTICLE = 'RECEIVE_OTHER_ARTICLE'
 export const RECEIVE_OTHER_COLOUR = 'RECEIVE_OTHER_COLOUR'
@@ -53,7 +59,7 @@ export function receiveOrderCheck(order: { readonly status: PurchaseOrderStatus;
   if (words === null) return null
   const code = RECEIVE_ORDER_CODES[order.status]
   if (code === undefined) return { code: 'ORDER_NOT_RECEIVING', words, overridable: false }
-  return { code, words, overridable: may.office && (order.status === 'CHANGES_PROPOSED' || may.override) }
+  return { code, ...inBoth(words, RECEIVE_ORDER_IT[order.status] ?? words), overridable: may.office && (order.status === 'CHANGES_PROPOSED' || may.override) }
 }
 
 /** May a line cancelled or closed short take goods with a reason? */
@@ -61,6 +67,8 @@ export const mayReceiveEndedLine = (may: ReceiveMay): boolean => may.office && m
 
 /** The words of an ended line (today's refusal). */
 export const endedLineWords = (seq: number, cancelled: boolean): string => `Order line ${seq} was ${cancelled ? 'cancelled' : 'closed short'}: it receives nothing more. Record extra goods against a new order.`
+
+export const endedLineWordsIt = (seq: number, cancelled: boolean): string => `La riga ${seq} dell’ordine è ${cancelled ? 'annullata' : 'chiusa prima della fine'}: non riceve altro. Registra la merce in più su un ordine nuovo.`
 
 /** The words of a substitute received against an order line (F20). */
 export function substituteWords(label: string, came: { readonly item: string; readonly colour: string | null }, ordered: { readonly item: string; readonly colour: string | null }): string {
@@ -70,6 +78,16 @@ export function substituteWords(label: string, came: { readonly item: string; re
     : `${label}: ${named(came)} came, not the order line's ${named(ordered)}: received against the line only as a substitute, with a reason.`
 }
 
+export function substituteWordsIt(label: string, came: { readonly item: string; readonly colour: string | null }, ordered: { readonly item: string; readonly colour: string | null }): string {
+  const named = (entry: { readonly item: string; readonly colour: string | null }) => `${entry.item}${entry.colour ? ` ${entry.colour}` : ''}`
+  return came.item === ordered.item
+    ? `${label}: la merce è arrivata nel colore ${came.colour ?? 'nessuno'}, non ${ordered.colour ?? 'nessuno'} come nella riga dell’ordine: si riceve sulla riga solo come sostituto, con un motivo.`
+    : `${label}: è arrivato ${named(came)}, non ${named(ordered)} come nella riga dell’ordine: si riceve sulla riga solo come sostituto, con un motivo.`
+}
+
 /** The words of a PPE line whose certificate no longer holds, of a material not received by lot (F39). */
 export const notByLotWords = (hold: string): string =>
   `${hold} The material is not received by lot, so it cannot wait in quarantine as a lot: receive it into the quarantine place, which is blocked until quality has checked it (with a reason), or ask quality before receiving it.`
+/** The same in Italian; `hold` is the certificate's own sentence, as it is kept. */
+export const notByLotWordsIt = (hold: string): string =>
+  `${hold} Il materiale non si riceve per lotto, quindi non può aspettare in quarantena come lotto: ricevilo nel posto di quarantena, che resta bloccato finché la Qualità non l’ha controllato (con un motivo), oppure chiedi prima alla Qualità.`

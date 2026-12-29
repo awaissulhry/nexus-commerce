@@ -193,7 +193,8 @@ export function LineCards<R>(props: {
 
 /** One field of a card: a list opens the sheet; words and numbers are typed in place (written on leaving the field). */
 function CardValue<R>({ changed, row, column, may, label, placeholder, typed, refusal, onPick, onInput }: { readonly changed: GridCellContext['changed']; readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly may: boolean; readonly label: string; readonly placeholder: string; readonly typed: CellInput | undefined; readonly refusal: string | null; readonly onPick: () => void; readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void }): ReactElement {
-  const [editing, setEditing] = useState<string | null>(null)
+  /** The open field: what is in it, and the row and its words as it was opened (a colleague may write the same field meanwhile: ../opened-cell.ts). */
+  const [editing, setEditing] = useState<{ readonly text: string; readonly start: string; readonly row: GridRow<R>; readonly typed: boolean } | null>(null)
   const typedWords = typed ? typedText(typed) : null
   const number = typedNumberOf(typed)
   const text = typedWords === null ? column.text(row.line) : number !== null && column.typedNumber ? column.typedNumber(number) : typedWords
@@ -232,20 +233,21 @@ function CardValue<R>({ changed, row, column, may, label, placeholder, typed, re
   if (may && column.edit) {
     const edit = column.edit
     const leave = () => {
-      if (editing !== null && editing !== start) {
-        const input = inputOfEdit(editing, edit, [])
-        if (input.kind !== 'new') onInput(row, column.colId, input)
+      // Only what was typed is written: a field left as it was opened never lays its old words over what came in. Held back once, the same typed again goes.
+      if (editing?.typed && (editing.text !== editing.start || typed?.kind === 'unclear')) {
+        const input = inputOfEdit(editing.text, edit, [])
+        if (input.kind !== 'new') onInput(editing.row, column.colId, input)
       }
       setEditing(null)
     }
     return (
       <>
         {editing === null ? (
-          <button type="button" className={className} onClick={() => setEditing(start)} aria-label={text ? `${label}: ${text}` : label}>
+          <button type="button" className={className} onClick={() => setEditing({ text: start, start, row, typed: false })} aria-label={text ? `${label}: ${text}` : label}>
             {body}
           </button>
         ) : (
-          <Input size="sm" autoFocus {...(column.money ? { className: 'fw-money-input' } : {})} aria-label={label} inputMode={edit.kind === 'number' ? 'decimal' : undefined} value={editing} onChange={(event) => setEditing(event.target.value)} onBlur={leave} onKeyDown={(event) => (event.key === 'Enter' ? leave() : event.key === 'Escape' ? setEditing(null) : undefined)} />
+          <Input size="sm" autoFocus {...(column.money ? { className: 'fw-money-input' } : {})} aria-label={label} inputMode={edit.kind === 'number' ? 'decimal' : undefined} value={editing.text} onChange={(event) => setEditing({ ...editing, text: event.target.value, typed: true })} onBlur={leave} onKeyDown={(event) => (event.key === 'Enter' ? leave() : event.key === 'Escape' ? setEditing(null) : undefined)} />
         )}
         {reason}
       </>

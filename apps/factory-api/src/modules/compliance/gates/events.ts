@@ -1,6 +1,8 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
+import { requirementNames } from '@nexus/factory-domain/compliance/requirements/names'
+import { textsOf } from '../requirements/store'
 import { stopInBoth } from '@nexus/factory-domain/compliance/gates/in-italian'
 import { overrideRefusal } from '@nexus/factory-domain/compliance/gates/override'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
@@ -8,10 +10,11 @@ import { COMPLIANCE_GATES, GATE_WORDS, type ComplianceGate } from '@nexus/factor
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { GATE_FEED_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { companyDay } from '../../../core/zones'
 import { asksOf, choiceOf } from '../../../platform/list-filters/where'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { namesFor, officeOf, rulesClock, rulesGuarded, type Reader } from '../register-of-rules/common'
@@ -152,7 +155,7 @@ export async function gateFeed(request: FastifyRequest, query: FeedQuery) {
     const requirementIds = [...new Set(rows.map((row) => row.requirementId))]
     const requirements = new Map(
       (requirementIds.length > 0
-        ? await db.complianceRequirement.findMany({ where: { id: { in: requirementIds } }, select: { id: true, code: true, name: true, legalReference: true, lockedBlocks: true, blocks: true, overrideRoleKeys: true, overrideMaxDays: true, status: true, switchedOn: true } })
+        ? await db.complianceRequirement.findMany({ where: { id: { in: requirementIds } }, select: { id: true, code: true, name: true, nameI18n: true, legalReference: true, lockedBlocks: true, blocks: true, overrideRoleKeys: true, overrideMaxDays: true, status: true, switchedOn: true } })
         : []
       ).map((entry) => [entry.id, entry]),
     )
@@ -208,8 +211,8 @@ export async function gateFeed(request: FastifyRequest, query: FeedQuery) {
         size: typeof explanation.size === 'string' ? explanation.size : null,
         marketCode: row.marketCode,
         requirement: requirement
-          ? { id: requirement.id, code: requirement.code, name: requirement.name, legalReference: requirement.legalReference, locked, overrideRoleKeys: requirement.overrideRoleKeys, overrideMaxDays: requirement.overrideMaxDays }
-          : { id: row.requirementId, code: '?', name: '?', legalReference: '', locked, overrideRoleKeys: [], overrideMaxDays: 0 },
+          ? { id: requirement.id, code: requirement.code, name: requirement.name, nameI18n: requirementNames({ code: requirement.code, name: requirement.name, nameI18n: textsOf(requirement.nameI18n) }), legalReference: requirement.legalReference, locked, overrideRoleKeys: requirement.overrideRoleKeys, overrideMaxDays: requirement.overrideMaxDays }
+          : { id: row.requirementId, code: '?', name: '?', nameI18n: {}, legalReference: '', locked, overrideRoleKeys: [], overrideMaxDays: 0 },
         reason: row.reason,
         said: row.outcome === 'REFUSED' ? stopInBoth(row.reason, { gate: row.gate as ComplianceGate, subjectType: row.subjectType, subjectNumber: subject?.number ?? null, marketCode: row.marketCode, requirement: requirement ?? null, facts: explanation }) : null,
         explanation,
@@ -345,7 +348,7 @@ export async function checkGateNow(request: FastifyRequest, query: { readonly ga
       // B-PR-10: another customer's shipment is not found.
       if (!facts || !can(actor, CERTIFICATES_VIEW, { companyId: facts.companyId }) || !subjectReached(await reachedSubjects(db, actor, CERTIFICATES_VIEW), 'Shipment', query.subjectId)) throw new NotFoundError('Shipment not found.')
       for (const [styleId, targets] of facts.styles) {
-        answers.push(await decideGate(db, { gate: query.gate, subjectType: 'Shipment', subjectId: query.subjectId, subjectWords: `Shipment ${facts.number}`, companyId: facts.companyId, siteId: facts.siteId, styleId, targets, day: businessDate(now), now }))
+        answers.push(await decideGate(db, { gate: query.gate, subjectType: 'Shipment', subjectId: query.subjectId, subjectWords: `Shipment ${facts.number}`, companyId: facts.companyId, siteId: facts.siteId, styleId, targets, day: await companyDay(db, facts.companyId, now), now }))
       }
     }
     const styles = new Map<string, string>()

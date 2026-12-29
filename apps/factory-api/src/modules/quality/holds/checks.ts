@@ -1,12 +1,12 @@
 import type { Prisma } from '@nexus/factory-db'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
 // owr-s5-c15-fold (BLOCKS.md C12, C13): a hold passed for one basket (factory-db HoldPass).
 import { passedStops, type PassRow, type StandingStop } from '@nexus/factory-domain/production/baskets/pass'
-import { plainHoldWordsOf } from '@nexus/factory-domain/production-brand/accept'
-import { blockedWords, workOrderOnHoldWords, type BlockingHold, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
+import { CUSTOMER_PAUSE_REASON, plainHoldWordsOf } from '@nexus/factory-domain/production-brand/accept'
+import { blockedWords, blockedWordsIt, workOrderOnHoldWords, workOrderOnHoldWordsIt, type BlockingHold, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
 import { heldByQuality } from '@nexus/factory-domain/inventory/issue/overrides'
 import type { CommandTx } from '../../../core/command'
 import type { RequestContext } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
 import { reasonWords } from '../../../platform/reasons/service'
 import { scrappedNumbers, waitingNumbers } from '../../shipping/shipments/held-back'
 
@@ -67,7 +67,7 @@ async function waitForGates(tx: Tx, tenantId: string, ids: readonly (string | nu
   }
 }
 
-const HOLD_SELECT = { id: true, subjectType: true, subjectIds: true, reasonCode: true, placedAt: true } as const satisfies Prisma.QualityHoldSelect
+const HOLD_SELECT = { id: true, siteId: true, subjectType: true, subjectIds: true, reasonCode: true, placedAt: true } as const satisfies Prisma.QualityHoldSelect
 export type ActiveHold = Prisma.QualityHoldGetPayload<{ select: typeof HOLD_SELECT }>
 
 /** The ACTIVE holds of these records of one kind (oldest first). */
@@ -77,13 +77,10 @@ export async function activeHoldsOf(tx: Pick<Tx, 'qualityHold'>, subjectType: Ho
   return tx.qualityHold.findMany({ where: { status: 'ACTIVE', subjectType, subjectIds: { hasSome: wanted } }, select: HOLD_SELECT, orderBy: [{ placedAt: 'asc' }, { id: 'asc' }] })
 }
 
-/** The words of a HOLD reason (else its code). */
-async function reasonOf(tx: Tx, code: string): Promise<string> {
-  return (await reasonWords(tx, 'HOLD')).get(code)?.labelEn ?? code
-}
-
+/** A hold as a refusal names it; its reason in both languages, else its code. */
 async function blocking(tx: Tx, hold: ActiveHold, subjectType: HoldSubjectType, label: string): Promise<BlockingHold> {
-  return { holdId: hold.id, subjectType, label, reason: await reasonOf(tx, hold.reasonCode), placedAt: toUtcIso(hold.placedAt) }
+  const reason = (await reasonWords(tx, 'HOLD')).get(hold.reasonCode)
+  return { holdId: hold.id, subjectType, label, reason: reason?.labelEn ?? hold.reasonCode, reasonIt: reason?.labelIt ?? null, placedOn: await siteDay(tx, hold.siteId, hold.placedAt) }
 }
 
 /** A refusal of the scans' shape (factory-domain production/scans/rules ScanRefusal's words and fix). */
@@ -138,20 +135,23 @@ export async function basketHoldsOnScan(tx: Tx, context: RequestContext, subject
   // Each stop with the refusal it would give (today's words) and the words its pass act shows.
   const standing: { readonly stop: StandingStop; readonly refusal: HoldRefusal; readonly level: 'BUNDLE' | 'WORK_ORDER' }[] = []
   for (const hold of bundleHolds) {
-    const words = blockedWords(await blocking(tx, hold, 'Bundle', bundle?.code ?? ''), 'it is not scanned')
-    standing.push({ stop: { kind: 'QUALITY_HOLD', recordId: hold.id, words }, refusal: { holdId: hold.id, message: words, fix: SCAN_FIX }, level: 'BUNDLE' })
+    const held = await blocking(tx, hold, 'Bundle', bundle?.code ?? '')
+    const words = blockedWords(held, 'it is not scanned')
+    standing.push({ stop: { kind: 'QUALITY_HOLD', recordId: hold.id, words, it: blockedWordsIt(held, 'non si scansiona') }, refusal: { holdId: hold.id, message: words, fix: SCAN_FIX }, level: 'BUNDLE' })
   }
   for (const hold of orderHolds) {
-    const words = blockedWords(await blocking(tx, hold, 'WorkOrder', number), 'its bundles are not scanned')
-    standing.push({ stop: { kind: 'QUALITY_HOLD', recordId: hold.id, words }, refusal: { holdId: hold.id, message: words, fix: SCAN_FIX }, level: 'WORK_ORDER' })
+    const held = await blocking(tx, hold, 'WorkOrder', number)
+    const words = blockedWords(held, 'its bundles are not scanned')
+    standing.push({ stop: { kind: 'QUALITY_HOLD', recordId: hold.id, words, it: blockedWordsIt(held, 'i suoi cesti non si scansionano') }, refusal: { holdId: hold.id, message: words, fix: SCAN_FIX }, level: 'WORK_ORDER' })
   }
   if (onHold) {
     for (const hold of plain) {
       const words = workOrderOnHoldWords(number, plainHoldWordsOf(hold, plainWords.get(hold.reasonCode)?.labelEn), 'its bundles are not scanned')
-      standing.push({ stop: { kind: hold.kind === 'BRAND' ? 'BRAND' : 'PRODUCTION_HOLD', recordId: hold.id, words }, refusal: { holdId: null, message: heldWords, fix: SCAN_FIX }, level: 'WORK_ORDER' })
+      const it = workOrderOnHoldWordsIt(number, hold.kind === 'BRAND' ? CUSTOMER_PAUSE_REASON.it : (plainWords.get(hold.reasonCode)?.labelIt ?? hold.reasonCode), 'i suoi cesti non si scansionano')
+      standing.push({ stop: { kind: hold.kind === 'BRAND' ? 'BRAND' : 'PRODUCTION_HOLD', recordId: hold.id, words, it }, refusal: { holdId: null, message: heldWords, fix: SCAN_FIX }, level: 'WORK_ORDER' })
     }
     // ON_HOLD with no record behind it (no quality hold of the work order, no WorkOrderHold): nothing names it, nothing passes it.
-    if (plain.length === 0 && orderHolds.length === 0) standing.push({ stop: { kind: 'PRODUCTION_HOLD', recordId: null, words: heldWords }, refusal: { holdId: null, message: heldWords, fix: SCAN_FIX }, level: 'WORK_ORDER' })
+    if (plain.length === 0 && orderHolds.length === 0) standing.push({ stop: { kind: 'PRODUCTION_HOLD', recordId: null, words: heldWords, it: workOrderOnHoldWordsIt(number, workOrder?.holdReason ?? null, 'i suoi cesti non si scansionano') }, refusal: { holdId: null, message: heldWords, fix: SCAN_FIX }, level: 'WORK_ORDER' })
   }
   if (standing.length === 0) return { stops: [], open: [], refusal: null, covering: [], workOrderPassed: false }
   // `passes: false` (an act no pass is for: the office's outside report): every stop refuses, as before the passes.
@@ -182,7 +182,7 @@ export async function issueHoldOf(
   tx: Tx,
   context: RequestContext,
   subject: { readonly lotId: string | null; readonly hideId: string | null; readonly workOrderId: string | null },
-): Promise<{ readonly words: string; readonly passable: boolean } | null> {
+): Promise<{ readonly words: string; readonly it: string; readonly passable: boolean } | null> {
   const tenantId = tenantOf(context)
   await waitForHolds(tx, tenantId, [subject.lotId, subject.hideId, subject.workOrderId])
   const workOrder = subject.workOrderId
@@ -193,17 +193,22 @@ export async function issueHoldOf(
   const lotHold = (await activeHoldsOf(tx, 'Lot', [subject.lotId]))[0]
   if (lotHold) {
     const lot = await tx.lot.findUnique({ where: { id: subject.lotId! }, select: { code: true } })
-    return { words: blockedWords(await blocking(tx, lotHold, 'Lot', lot?.code ?? ''), 'its stock is not issued'), passable: orderPassable }
+    const hold = await blocking(tx, lotHold, 'Lot', lot?.code ?? '')
+    return { words: blockedWords(hold, 'its stock is not issued'), it: blockedWordsIt(hold, 'la sua merce non si preleva'), passable: orderPassable }
   }
   const hideHold = (await activeHoldsOf(tx, 'Hide', [subject.hideId]))[0]
   if (hideHold) {
     const hide = await tx.hide.findUnique({ where: { id: subject.hideId! }, select: { code: true } })
-    return { words: blockedWords(await blocking(tx, hideHold, 'Hide', hide?.code ?? ''), 'it is not issued'), passable: orderPassable }
+    const hold = await blocking(tx, hideHold, 'Hide', hide?.code ?? '')
+    return { words: blockedWords(hold, 'it is not issued'), it: blockedWordsIt(hold, 'non si preleva'), passable: orderPassable }
   }
   if (!subject.workOrderId) return null
   const orderHold = (await activeHoldsOf(tx, 'WorkOrder', [subject.workOrderId]))[0]
-  if (orderHold) return { words: blockedWords(await blocking(tx, orderHold, 'WorkOrder', workOrder?.number ?? ''), 'nothing is issued to it'), passable: orderPassable }
-  if (workOrder?.status === 'ON_HOLD') return { words: workOrderOnHoldWords(workOrder.number, workOrder.holdReason, 'nothing is issued to it'), passable: heldByQuality(workOrder) }
+  if (orderHold) {
+    const hold = await blocking(tx, orderHold, 'WorkOrder', workOrder?.number ?? '')
+    return { words: blockedWords(hold, 'nothing is issued to it'), it: blockedWordsIt(hold, 'non si preleva niente per lui'), passable: orderPassable }
+  }
+  if (workOrder?.status === 'ON_HOLD') return { words: workOrderOnHoldWords(workOrder.number, workOrder.holdReason, 'nothing is issued to it'), it: `L’ordine di lavoro ${workOrder.number} è fermo${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: non si preleva niente per lui finché il fermo non si toglie.`, passable: heldByQuality(workOrder) }
   return null
 }
 
@@ -299,15 +304,17 @@ export async function holdOnRelease(tx: Tx, context: RequestContext, subject: { 
   return null
 }
 
+const blockedInBoth = (hold: BlockingHold, en: string, it: string) => ({ en: blockedWords(hold, en), it: blockedWordsIt(hold, it) })
+
 /**
  * Packing (garments into a parcel, a serial packed, the shipment PACKED): a hold of a work order of the lines, of the
- * shipment, of the parcel, or of a serial.
+ * shipment, of the parcel, or of a serial. In both languages.
  */
-export async function holdOnPacking(
+export async function packingHoldOf(
   tx: Tx,
   context: RequestContext,
   subject: { readonly shipmentId: string; readonly parcelIds?: readonly (string | null)[]; readonly workOrderIds?: readonly string[]; readonly serialIds?: readonly string[] },
-): Promise<string | null> {
+): Promise<{ readonly en: string; readonly it: string } | null> {
   const tenantId = tenantOf(context)
   const parcels = sorted(subject.parcelIds ?? [])
   const orders = sorted(subject.workOrderIds ?? [])
@@ -316,27 +323,38 @@ export async function holdOnPacking(
   const shipmentHold = (await activeHoldsOf(tx, 'Shipment', [subject.shipmentId]))[0]
   if (shipmentHold) {
     const shipment = await tx.shipment.findUnique({ where: { id: subject.shipmentId }, select: { number: true } })
-    return blockedWords(await blocking(tx, shipmentHold, 'Shipment', shipment?.number ?? ''), 'it is neither packed nor shipped')
+    return blockedInBoth(await blocking(tx, shipmentHold, 'Shipment', shipment?.number ?? ''), 'it is neither packed nor shipped', 'non si imballa e non parte')
   }
   const parcelHold = (await activeHoldsOf(tx, 'Parcel', parcels))[0]
   if (parcelHold) {
     const parcel = await tx.parcel.findFirst({ where: { id: { in: parcelHold.subjectIds.filter((id) => parcels.includes(id)) } }, select: { seq: true, shipment: { select: { number: true } } } })
-    return blockedWords(await blocking(tx, parcelHold, 'Parcel', parcel ? `${parcel.shipment.number}/${parcel.seq}` : ''), 'nothing is packed into it')
+    return blockedInBoth(await blocking(tx, parcelHold, 'Parcel', parcel ? `${parcel.shipment.number}/${parcel.seq}` : ''), 'nothing is packed into it', 'niente si imballa lì dentro')
   }
   const orderHold = (await activeHoldsOf(tx, 'WorkOrder', orders))[0]
   if (orderHold) {
     const order = await tx.workOrder.findFirst({ where: { id: { in: orderHold.subjectIds.filter((id) => orders.includes(id)) } }, select: { number: true } })
-    return blockedWords(await blocking(tx, orderHold, 'WorkOrder', order?.number ?? ''), 'its garments are not packed')
+    return blockedInBoth(await blocking(tx, orderHold, 'WorkOrder', order?.number ?? ''), 'its garments are not packed', 'i suoi capi non si imballano')
   }
   const serialHold = (await activeHoldsOf(tx, 'GarmentSerial', serials))[0]
   if (serialHold) {
     const serial = await tx.garmentSerial.findFirst({ where: { id: { in: serialHold.subjectIds.filter((id) => serials.includes(id)) } }, select: { serial: true } })
-    return blockedWords(await blocking(tx, serialHold, 'GarmentSerial', serial?.serial ?? ''), 'it is not packed')
+    return blockedInBoth(await blocking(tx, serialHold, 'GarmentSerial', serial?.serial ?? ''), 'it is not packed', 'non si imballa')
   }
   // Taken back as ours from a customer's parcel: it lies in quarantine, and Quality has not said yet that it is good.
   const waits = serials.length > 0 ? (await waitingNumbers(tx, { id: { in: [...serials] } }))[0] : undefined
-  if (waits) return `Garment ${waits.serial} came back from a customer, and it or one like it still waits for Quality in quarantine: it is not packed before Quality is done with them.`
+  if (waits)
+    return {
+      en: `Garment ${waits.serial} came back from a customer, and it or one like it still waits for Quality in quarantine: it is not packed before Quality is done with them.`,
+      it: `Il capo ${waits.serial} è tornato da un cliente, e questo o uno uguale aspetta ancora la Qualità in quarantena: non si imballa finché la Qualità non ha finito.`,
+    }
   const [scrapped] = serials.length > 0 ? await scrappedNumbers(tx, { id: { in: [...serials] } }) : []
-  if (scrapped !== undefined) return `Garment ${scrapped} came back and was written off: it is not packed. Was that a mistake? Take the write-off back first.`
+  if (scrapped !== undefined)
+    return {
+      en: `Garment ${scrapped} came back and was written off: it is not packed. Was that a mistake? Take the write-off back first.`,
+      it: `Il capo ${scrapped} è tornato ed è stato scartato: non si imballa. È stato un errore? Prima annulla lo scarto.`,
+    }
   return null
 }
+
+/** The same refusal as one sentence, as the record and today's answers say it. */
+export const holdOnPacking = async (...asked: Parameters<typeof packingHoldOf>): Promise<string | null> => (await packingHoldOf(...asked))?.en ?? null

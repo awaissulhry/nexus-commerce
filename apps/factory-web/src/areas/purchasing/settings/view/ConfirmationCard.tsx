@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { BellRing, ExternalLink, Mail } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Button, Pill, Skeleton, Toggle } from '@nexus/ui/primitives'
+import { IntoView } from '../../../../lib/less-motion/IntoView'
 import { EditModeBar } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { alertRuleHref, auditHref, buyerAlertsOf, ownSwitchRow, REMINDERS, switchHeld, switchWordsKey } from '../model'
@@ -13,6 +14,7 @@ import { timingDraftOf } from '../timing/model'
 import { TimingSection } from '../timing/view/TimingSection'
 import type { PurchasingSettingsActions, PurchasingSettingsModel } from '../view-model'
 import { CardDescription, CardFailed, NS, ViewOnly } from './parts'
+import { roleName, saysRole } from '../../../../lib/role-name/role-name'
 
 /**
  * sec:confirm — Confirmation (SCM-087; design purchasing.settings "Confirm-by hours and reminders"; follow-up PU2:01): the
@@ -62,7 +64,13 @@ export function ConfirmationCard({ model, actions, shortcut }: { model: Purchasi
                 <Mail size={12} aria-hidden /> {t('confirm.mails')}
               </li>
             </ul>
-            {turningOn && <p className="fw-pus-warn" role="note">{t('confirm.turningOn')}</p>}
+            {turningOn && (
+              <IntoView>
+                <p className="fw-pus-warn" role="note">
+                  {t('confirm.turningOn')}
+                </p>
+              </IntoView>
+            )}
             {changed && (
               <EditModeBar
                 count={1}
@@ -127,9 +135,9 @@ function BuyerAlert({ model }: { model: PurchasingSettingsModel }) {
               <Pill tone={rule.enabled ? 'success' : 'neutral'}>{t(rule.enabled ? 'alert.on' : 'alert.off')}</Pill>
               <strong>{rule.name}</strong>
             </span>
-            <span className="fw-pus-sub">{rule.sentence[locale]}</span>
+            <span className="fw-pus-sub">{saysRole(rule.sentence[locale], rule.recipient, locale)}</span>
             <span className="fw-pus-sub">
-              {rule.recipient ? t('alert.tells', { role: rule.recipient.name }) : t('alert.tellsNobody')}
+              {rule.recipient ? t('alert.tells', { role: roleName({ name: rule.recipient.name }, locale) }) : t('alert.tellsNobody')}
               {' · '}
               {rule.place.label ?? t('alert.everywhere')}
             </span>

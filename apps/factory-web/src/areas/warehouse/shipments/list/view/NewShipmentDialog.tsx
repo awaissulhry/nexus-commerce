@@ -277,10 +277,13 @@ function QuantitiesStep({ orders, model, actions }: { orders: readonly ReadyOrde
     }
   }
   // What does not go with the rest starts at 0, and says why beside its number.
-  const apart = apartOf(orders.flatMap((order) => order.cells))
+  const apart = apartOf(orders.flatMap((order) => order.cells), model.join?.siteId)
+  const placeOf = (to: { readonly name?: string | null | undefined; readonly city?: string | null | undefined } | null | undefined): string => [to?.name, to?.city].filter(Boolean).join(', ')
+  // Put with a shipment that is there already, the garments go where that one goes, which this list does not know.
+  const here = model.join ? '' : placeOf(orders[0]?.goesTo)
   const apartWords = (cell: ReadyCell): string | null => {
     const why = apart.get(cell.workOrderSizeId)
-    return why === undefined ? null : why === 'SITE' ? t('new.apart.SITE') : t('new.apart.ADDRESS', { place: [cell.lineShipTo?.name, cell.lineShipTo?.city].filter(Boolean).join(', ') })
+    return why === undefined ? null : why === 'SITE' ? t('new.apart.SITE') : [t('new.apart.ADDRESS', { place: placeOf(cell.lineShipTo) }), here === '' ? null : t('new.apart.here', { place: here })].filter(Boolean).join(' ')
   }
   // owr-b-68 (BLOCKS D22): a size may also take garments not released yet (for who may): the note says so.
   const before = orders.some((order) => order.cells.some((cell) => notReleasedYet(cell) > 0))
@@ -306,7 +309,7 @@ function QuantitiesStep({ orders, model, actions }: { orders: readonly ReadyOrde
                 <Field
                   key={cell.workOrderSizeId}
                   label={t('new.size', { size: cell.size })}
-                  hint={[apartWords(cell), t('new.cap', { count: cap, batch: cell.batchNumber ?? cell.workOrderNumber }), unreleased > 0 ? t('new.beforeRelease', { count: unreleased }) : null].filter(Boolean).join(' · ')}
+                  hint={[apartWords(cell), [t('new.cap', { count: cap, batch: cell.batchNumber ?? cell.workOrderNumber }), unreleased > 0 ? t('new.beforeRelease', { count: unreleased }) : null].filter(Boolean).join(' · ')].filter(Boolean).join(' ')}
                   error={problem ? t(problem.key, problem.params) : undefined}
                 >
                   <NumberStepper

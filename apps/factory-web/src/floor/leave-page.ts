@@ -1,12 +1,14 @@
 /**
- * Some things live only as long as their page: a report without a name (it is kept nowhere, so that nobody reads it on the device), and the photos of a
- * report that the office has not got yet. The page says so. But the bar at the foot takes the page away with one tap, and a danger that somebody reported
- * was gone without a word. So that tap asks first: stay here, or leave and lose it.
+ * A report of an accident that the office has not got yet, or a photo of one, goes by itself whatever page is open, but only while its person is signed in
+ * (tasks/incident/unsent.ts). Who signs out leaves it behind until they sign in here again. So "Sign out" asks first: stay, or go and leave it here.
  *
- *   asks      the person's own taps that take the page away (moves.ts `push`, signing out, "report another"). Not Help: the way to it is never held
- *   went      it reached the office while the question stood there: nothing is lost any more, and the person goes where they wanted to
+ *   asks      the person's own "Sign out", and the end of a crew. Nothing else asks: no page takes a report away any more, and the sign-out of a tablet that
+ *             nobody touched says it in its warning
+ *   went      it reached the office while the question stood there: the question goes, and they stay signed in. A report without a name and the sign-out of its
+ *             person in the same second would say who it was
  */
-export type LostByLeaving = 'report' | 'photo'
+/** `returnPhoto`: a photo of a return that is recorded already (tasks/returns-in/waiting-photos.ts). */
+export type LostByLeaving = 'report' | 'photo' | 'returnPhoto'
 
 export interface LeaveSnapshot {
   readonly lost: LostByLeaving
@@ -24,21 +26,13 @@ export class LeavePage {
   }
   readonly getSnapshot = (): LeaveSnapshot | null => this.asked
 
-  /** What the page alone holds now; null: nothing. */
+  /** What a sign-out would leave behind now; null: nothing, or somebody else is signed in: then the question was not theirs. */
   readonly holds = (lost: LostByLeaving | null): void => {
     this.lost = lost
-    const go = lost === null ? this.asked?.go : undefined
     if (lost === null) this.say(null)
-    go?.()
   }
 
-  /** The page is gone, or what it held was thrown away on purpose. */
-  readonly release = (): void => {
-    this.lost = null
-    this.say(null)
-  }
-
-  /** The person's own tap would take the page away. True: they are asked, and `go` waits for the answer. */
+  /** The person's own tap would sign them out. True: they are asked, and `go` waits for the answer. */
   readonly asks = (go: () => void): boolean => {
     if (this.lost === null) return false
     this.say({ lost: this.lost, go })
@@ -48,7 +42,7 @@ export class LeavePage {
   readonly stay = (): void => this.say(null)
   readonly leave = (): void => {
     const go = this.asked?.go
-    this.release()
+    this.holds(null)
     go?.()
   }
 

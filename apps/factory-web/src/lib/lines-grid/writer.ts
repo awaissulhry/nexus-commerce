@@ -20,9 +20,13 @@ export interface GridWriter {
   readonly settle: () => Promise<Unsaved>
   /** What was refused is let go (the host's Discard): its cells read as saved again. */
   readonly forget: () => void
+  /** One typed cell is let go: it reads as saved again. What else is typed in its row goes, when this cell was what the row waited for. */
+  readonly drop: (key: string, columnId: string) => void
   /** Every row not saved goes again. */
   readonly retry: () => void
   readonly unsaved: () => Unsaved
+  /** What is typed in this row is on its way: not answered yet. */
+  readonly going: (key: string) => boolean
   /** Something is typed, on its way, or not saved. */
   readonly busy: () => boolean
 }
@@ -36,7 +40,15 @@ export interface GridWriterDoor {
   readonly onUnsaved: (unsaved: Unsaved) => void
   readonly onSaving: () => void
   readonly onAnswers: (results: readonly RowResult[]) => void
+  /**
+   * A cell that was refused goes again with its row, or with "Try again": what goes in its place. Null: the same. Asked when the row was read anew, so that
+   * what somebody else wrote there since is never written over unseen.
+   */
+  readonly again?: (key: string, columnId: string, input: CellInput) => CellInput | null
 }
+
+/** The host reads a refused row again and draws it: asked before that, a cell would still say its old words. */
+export const READ_ANEW_MS = 60
 
 export function createGridWriter(door: GridWriterDoor): GridWriter {
   let unsaved: Unsaved = new Map()
@@ -44,6 +56,7 @@ export function createGridWriter(door: GridWriterDoor): GridWriter {
   let running = 0
   let timer: ReturnType<typeof setTimeout> | null = null
   const pending = new Map<string, RowWrite>()
+  const flying = new Map<string, number>()
 
   const keep = (next: Unsaved) => {
     unsaved = next
@@ -58,10 +71,24 @@ export function createGridWriter(door: GridWriterDoor): GridWriter {
         running -= 1
       })
   }
-  const run = async (batch: readonly RowWrite[]) => {
+  /** Cells refused before go again beside those typed now (`all`: each of them is one, "Try again"): the host may hold one back. */
+  const askedAgain = async (batch: readonly RowWrite[], all: boolean): Promise<void> => {
+    const { again } = door
+    const olds = () => batch.flatMap(({ key, cells }) => (unsaved.get(key)?.refusal ? Object.entries(unsaved.get(key)!.cells).filter(([id, input]) => input.kind !== 'unclear' && (all || !(id in cells))).map(([id, input]) => ({ key, id, input })) : []))
+    if (!again || olds().length === 0) return
+    await new Promise((resolve) => setTimeout(resolve, READ_ANEW_MS))
+    const held = olds().flatMap(({ key, id, input }) => {
+      const other = again(key, id, input)
+      return other ? [{ key, cells: { [id]: other } }] : []
+    })
+    if (held.length > 0) keep(typedInto(unsaved, held))
+  }
+  const run = async (batch: readonly RowWrite[], all: boolean) => {
     const onWrite = door.write()
     if (!onWrite) return
-    const writes = withRefused(batch, unsaved)
+    await askedAgain(batch, all)
+    // "Try again" sends what stands in the cells now: one of them may be held back.
+    const writes = withRefused(all ? batch.filter(({ key }) => unsaved.get(key)?.refusal).map(({ key }) => ({ key, cells: {} })) : batch, unsaved)
     const asked = writes.filter((write) => door.isLine(write.key) || writesSomething(write))
     // An empty row with everything cleared again is empty: nothing of it waits, no word of a refusal stays.
     const emptied = writes.filter((write) => !asked.includes(write)).map((write) => write.key)
@@ -84,10 +111,15 @@ export function createGridWriter(door: GridWriterDoor): GridWriter {
     keep(afterAnswers(unsaved, asked, [...unclear, ...results]))
     door.onAnswers([...unclear, ...results])
   }
-  const send = (batch: readonly RowWrite[]) => {
+  const send = (batch: readonly RowWrite[], all = false) => {
     if (batch.length === 0) return
+    for (const { key } of batch) flying.set(key, (flying.get(key) ?? 0) + 1)
     keep(typedInto(unsaved, batch)) // what is typed shows at once, until its write is answered
-    after(() => run(batch))
+    after(() =>
+      run(batch, all).finally(() => {
+        for (const { key } of batch) flying.set(key, (flying.get(key) ?? 1) - 1)
+      }),
+    )
   }
   const flush = () => {
     if (timer) clearTimeout(timer)
@@ -101,7 +133,7 @@ export function createGridWriter(door: GridWriterDoor): GridWriter {
       pending.set(key, { key, cells: { ...(pending.get(key)?.cells ?? {}), [columnId]: input } })
       timer ??= setTimeout(flush, 0)
     },
-    send,
+    send: (batch) => send(batch),
     after,
     flush,
     settle: async () => {
@@ -116,8 +148,21 @@ export function createGridWriter(door: GridWriterDoor): GridWriter {
       pending.clear()
       if (unsaved.size > 0) keep(new Map())
     },
-    retry: () => send([...unsaved].map(([key, row]) => ({ key, cells: row.cells }))),
+    drop: (key, columnId) => {
+      const row = unsaved.get(key)
+      if (!row || !(columnId in row.cells)) return
+      const { [columnId]: _gone, ...cells } = row.cells
+      void _gone
+      const next = new Map(unsaved)
+      const waited = row.refusal?.cell === columnId
+      if (Object.keys(cells).length === 0) next.delete(key)
+      else next.set(key, { cells, refusal: waited ? null : row.refusal })
+      keep(next)
+      if (waited && Object.keys(cells).length > 0) send([{ key, cells }])
+    },
+    retry: () => send([...unsaved].map(([key, row]) => ({ key, cells: row.cells })), true),
     unsaved: () => unsaved,
+    going: (key) => pending.has(key) || (flying.get(key) ?? 0) > 0,
     busy: () => pending.size > 0 || running > 0 || unsaved.size > 0,
   }
 }

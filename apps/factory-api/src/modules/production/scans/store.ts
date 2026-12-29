@@ -4,6 +4,7 @@ import type { WorkCentreKind } from '@nexus/factory-domain/product/routing/opera
 import { workStationId } from '@nexus/factory-domain/production/baskets/station-pick'
 import { SCAN_KINDS, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import type { CommandTx } from '../../../core/command'
+import { placeThen } from './place-then'
 
 /**
  * The operation scans' reads and locks (B-W1-42): a work order as the scans see it, its frozen operations with their
@@ -177,16 +178,24 @@ export async function deviceStationOf(db: Reader, deviceId: string): Promise<str
 /** The station that work done on this device is written at: the department its person picked in this session counts (domain workStationId). */
 export async function workStationOf(db: Reader, deviceId: string): Promise<string | null> {
   const device = await db.device.findUnique({ where: { id: deviceId }, select: { siteId: true, stationId: true, currentSessionId: true } })
-  if (!device?.stationId || !device.currentSessionId) return device?.stationId ?? null
-  const session = await db.floorSession.findUnique({ where: { id: device.currentSessionId }, select: { stationId: true, endedAt: true } })
-  if (!session?.stationId || session.endedAt !== null || session.stationId === device.stationId) return device.stationId
-  const stations = await db.station.findMany({ where: { id: { in: [device.stationId, session.stationId] }, siteId: device.siteId }, select: { id: true, status: true, workCentreId: true } })
+  if (!device?.stationId) return null
+  const pickedId = await pickedStationOf(db, deviceId, device.currentSessionId)
+  if (pickedId === null || pickedId === device.stationId) return device.stationId
+  const stations = await db.station.findMany({ where: { id: { in: [device.stationId, pickedId] }, siteId: device.siteId }, select: { id: true, status: true, workCentreId: true } })
   const kinds = new Map((await db.workCentre.findMany({ where: { id: { in: stations.map((station) => station.workCentreId) } }, select: { id: true, kind: true } })).map((row) => [row.id, row.kind]))
   const place = (id: string) => {
     const station = stations.find((row) => row.id === id)
     return station ? { id, kind: kinds.get(station.workCentreId) ?? null, active: station.status === 'ACTIVE' } : null
   }
-  return workStationId({ own: place(device.stationId) ?? { id: device.stationId, kind: null }, picked: place(session.stationId) })
+  return workStationId({ own: place(device.stationId) ?? { id: device.stationId, kind: null }, picked: place(pickedId) })
+}
+
+/** The station of the department picked in the open sign-in; of an action that the device kept, in the sign-in of its moment (./place-then.ts). */
+async function pickedStationOf(db: Reader, deviceId: string, sessionId: string | null): Promise<string | null> {
+  const kept = placeThen(deviceId)
+  if (kept) return kept.stationId
+  const session = sessionId === null ? null : await db.floorSession.findUnique({ where: { id: sessionId }, select: { stationId: true, endedAt: true } })
+  return session?.endedAt === null ? session.stationId : null
 }
 
 /** Workers' display names (office reads: inside one record only). */

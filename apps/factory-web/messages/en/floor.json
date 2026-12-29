@@ -34,7 +34,12 @@
       "seconds_one": "{count} second",
       "seconds_other": "{count} seconds",
       "stay": "I am here",
-      "signOut": "Sign out now"
+      "signOut": "Sign out now",
+      "leaves": {
+        "report": "Your report is not sent yet: it goes when you sign in here again.",
+        "photo": "A photo of your report is not sent yet: it goes when you sign in here again.",
+        "returnPhoto": "Not all photos of the return are sent yet: they go when you sign in here again."
+      }
     },
     "refused_one": "{count} refused",
     "refused_other": "{count} refused",
@@ -49,14 +54,19 @@
     },
     "lost": {
       "report": {
-        "title": "Not sent yet",
-        "body": "This report has no name, so it is kept nowhere. If you leave this page now, it is lost.",
-        "leave": "Leave, do not send it"
+        "title": "Your report is not sent yet",
+        "body": "If you sign out now, it waits here and goes when you sign in on this tablet again. It is written nowhere: if the app is closed before that, it is lost.",
+        "leave": "Sign out"
       },
       "photo": {
         "title": "A photo is not sent yet",
-        "body": "If you leave this page now, the photo is lost. The report itself goes.",
-        "leave": "Leave without the photo"
+        "body": "The report itself is safe. If you sign out now, the photo waits here until you sign in on this tablet again. If the app is closed before that, the photo is lost.",
+        "leave": "Sign out"
+      },
+      "returnPhoto": {
+        "title": "Not all photos of the return are sent yet",
+        "body": "The return itself is recorded. If you sign out now, the photos wait here until you sign in on this tablet again. If the app is closed before that, they are lost.",
+        "leave": "Sign out"
       }
     },
     "leftHere": {

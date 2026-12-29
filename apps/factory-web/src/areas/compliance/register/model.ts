@@ -5,7 +5,7 @@ import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filter
 import { REGISTER_KINDS, REGISTER_RISKS, type Entry, type EntryDetail, type EntryQuery, type PartyOption, type RegisterCounts, type RegisterKind, type RegisterRisk, type ReversedRelease, type StyleOption, type Trace } from './api'
 // B-W2b-357: the register header's ⋯ › Accident log.
 import type { AccidentLogLink } from '../../../lib/safety-reports/words'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * The PPE register's rules without React or the API (SCR-113; design compliance.register; Reg. (EU) 2016/425 art. 8(4),
@@ -198,7 +198,7 @@ export function evidenceSubject(entry: Pick<Entry, 'batchNumbers' | 'serials'>):
 
 /**
  * A day picked in a dialog as the instant the API takes: today → now (the API's own clock; a later hour would be "in the
- * future"), another day → 10:00 UTC of that day (around midday in Rome, inside the business day the rule compares).
+ * future"), another day → 10:00 UTC of that day (by day everywhere we work, inside the day the rule compares).
  */
 export function dayInstant(day: string, today: string, now: Date = new Date()): string | undefined {
   if (!day) return undefined
@@ -206,9 +206,9 @@ export function dayInstant(day: string, today: string, now: Date = new Date()): 
   return `${day}T10:00:00.000Z`
 }
 
-/** Today's business day in Rome (the register's days). */
-export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company of the page (the register's days). */
+export function todayHere(now: Date = new Date()): string {
+  return pageDayOf(now)
 }
 
 // ---- New entry --------------------------------------------------------------------------------------------------------------

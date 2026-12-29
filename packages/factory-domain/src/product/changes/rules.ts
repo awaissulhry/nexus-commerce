@@ -418,6 +418,9 @@ export function sendBackWords(order: OrderFacts & { readonly revision: number | 
   return `Change order ${order.number} is ${order.status === 'APPROVED' ? 'approved' : 'waiting for approval'}: ${draft} is frozen. Sent back to draft, it changes again; its decisions so far are cleared and its approvers decide again after Submit.`
 }
 
+export const sendBackWordsIt = (order: OrderFacts & { readonly revision: number | null }): string =>
+  `La modifica ${order.number} è ${order.status === 'APPROVED' ? 'approvata' : 'in attesa di approvazione'}: ${order.revision === null ? 'la sua versione in bozza' : `la versione ${order.revision}`} è bloccata. Se torna in bozza si può cambiare di nuovo; le decisioni prese finora si cancellano e chi approva decide di nuovo dopo «Invia».`
+
 /** A cancellation says why, and is not for an order already decided for good. */
 export function cancelRefusal(order: OrderFacts, reason: string | null): ChangeRefusal | null {
   if (!isLiveOrder(order.status)) return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: it is not cancelled.`)

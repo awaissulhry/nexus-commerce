@@ -13,6 +13,7 @@ import {
   COUNTED_KINDS,
   activityErrors,
   activityPatch,
+  asksAdviser,
   draftOf,
   editedLocales,
   inForceOf,
@@ -110,17 +111,21 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
   const shown = editable ? languagesInOrder([...locales, ...requiredLanguages(notice.kind), ...Object.keys(dialog.texts)].map((code) => ({ locale: code }))) : locales
   const otherDraft = model.notices.value ? draftOf(model.notices.value, notice.kind) : null
   const canNewVersion = model.can.manage && !draft && !otherDraft
-  const asking = editable && dialog.askSample
+  // Our sample is not read by an adviser yet: the question stands beside its two answers from the first, not behind one more press.
+  const asking = editable && (dialog.askSample || asksAdviser(notice))
   const footer = asking ? (
     <>
       <span className="fw-priv-ask" role="status">
         {t('pv.sample.question')}
       </span>
       <span className="grow" />
-      <Button onClick={() => actions?.onPublish?.('ANYWAY')} disabled={dialog.busy}>
+      <Button variant="danger-outline" onClick={() => actions?.onDeleteDraft?.(false)} disabled={dialog.busy}>
+        <Trash2 size={14} aria-hidden /> {t('pv.notice.deleteDraft')}
+      </Button>
+      <Button onClick={() => actions?.onPublish?.('ANYWAY')} heldReason={held ? say(held) : null} disabled={dialog.busy}>
         {t('pv.sample.anyway')}
       </Button>
-      <Button variant="primary" autoFocus onClick={() => actions?.onPublish?.('READ')} disabled={dialog.busy}>
+      <Button variant="primary" autoFocus={dialog.askSample} onClick={() => actions?.onPublish?.('READ')} heldReason={held ? say(held) : null} disabled={dialog.busy}>
         {t('pv.sample.yes')}
       </Button>
     </>
@@ -248,7 +253,7 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
                     </Button>
                   </span>
                 ) : language?.body ? (
-                  <div className="fw-priv-body">{language.body}</div>
+                  <div className="fw-priv-body" lang={language.locale} dir={language.locale === 'ar' || language.locale === 'ur' ? 'rtl' : undefined}>{language.body}</div>
                 ) : (
                   <p className="fw-priv-muted">{t('pv.notice.pdfLanguage')}</p>
                 )}

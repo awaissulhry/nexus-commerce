@@ -122,6 +122,7 @@ function Ready({ claim, model, actions, thread, credits }: { claim: Claim; model
   const t = useT('purchasing-claims')
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
+  const newGoods = (claim.newGoods?.deliveries ?? []).map((entry) => entry.number).join(', ')
   const href = `${model.prefix}/purchasing/claims/${claim.id}`
   // ⌘J is the frame's (the thread).
 
@@ -203,6 +204,19 @@ function Ready({ claim, model, actions, thread, credits }: { claim: Claim; model
               }
             />
           )}
+          {claim.newGoods && !settled ? (
+            <Banner
+              tone={claim.newGoods.complete ? 'success' : 'info'}
+              title={t(claim.newGoods.complete ? 'newGoods.all' : 'newGoods.part', { deliveries: newGoods })}
+              action={
+                claim.newGoods.complete && model.can.manage ? (
+                  <Button size="sm" onClick={() => actions?.onDialog?.({ kind: 'close', note: t('newGoods.note', { deliveries: newGoods }) })}>
+                    {t('newGoods.close')}
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : null}
           {settled ? (
             <Banner tone="info" title={claim.status === 'CLOSED' ? t('record.readOnlyClosed', { time: claim.closedAt ? formatDateTime(claim.closedAt, place) : '—' }) : t('record.readOnlyCancelled', { time: claim.cancelledAt ? formatDateTime(claim.cancelledAt, place) : '—' })}>
               {claim.status === 'CLOSED' ? claim.closeNote : claim.cancelReason}

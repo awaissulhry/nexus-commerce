@@ -41,6 +41,7 @@ import {
   NO_CHOICE_TOAST,
   NS,
   WIDTHS,
+  AGREED_PHONE_PX,
   agreedRowHeightOf,
   askableOf,
   barChipsOf,
@@ -77,6 +78,7 @@ import {
 } from '../model'
 import type { AgreedCell, AgreedRow, AgreedSheet, AgreedStep } from '../schema'
 import { AgreedCards } from './AgreedCards'
+import type { HalfTyped } from '../../typed-cell/field'
 import { AgreedChip, LinesCell, PriceCell, ProductCell, StepHead, StripHead, type AgreedContext, type StepHeadParams } from './AgreedCells'
 import '../agreed-grid.css'
 
@@ -303,7 +305,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const onStepOut = useCallback((step: AgreedStep) => void run({ kind: 'stepOut', stepId: step.id, version: step.version }, `step:${step.id}`), [run])
   const onStepAdd = useCallback(() => void run({ kind: 'stepAdd' }, 'step:new'), [run])
 
-  const typed = useRef(new Map<string, string>())
+  const typed = useRef(new Map<string, HalfTyped>())
   const context = useMemo<AgreedContext>(
     () => ({ typed: typed.current, door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onTakeBack, onYes, onAskOpen: setAsking, onAskBack, onAskSend, onPick, onAdd }),
     [door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onTakeBack, onYes, onAskBack, onAskSend, onPick, onAdd],
@@ -345,7 +347,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
     }
     const stepColumns = steps.map((step, index): ColDef<GridRow> => {
       const words = stepWordsOf(step)
-      const params: Omit<StepHeadParams, 'displayName'> = { step, index, steps, rows: sheet.rows, door, mayPrice: may.price, t, busy: stepBusy.has(`step:${step.id}`), onUpTo: onStepUpTo, onOut: onStepOut }
+      const params: Omit<StepHeadParams, 'displayName'> = { step, index, steps, rows: sheet.rows, door, mayPrice: may.price, t, busy: stepBusy.has(`step:${step.id}`), typed: typed.current, onUpTo: onStepUpTo, onOut: onStepOut }
       return {
         colId: `step:${step.id}`,
         headerName: t('head.pieces', { step: t(words.key, words.params) }),
@@ -609,7 +611,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
                 rowHeight={AGREED_ROW_PX}
                 getRowHeight={rowHeight}
                 // owr-s4-15a (look S4 K13): the heads row 40 px, the strip 30 px — the design's table (prototype css/v2.css:436, :438).
-                headerHeight={SHEET_HEAD_PX}
+                headerHeight={phone ? AGREED_PHONE_PX.head : SHEET_HEAD_PX}
                 groupHeaderHeight={SHEET_STRIP_PX}
                 rowData={rows}
                 columnDefs={columnDefs}

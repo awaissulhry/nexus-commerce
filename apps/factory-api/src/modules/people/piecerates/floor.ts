@@ -5,9 +5,10 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { decimalText, inForceOn, versionStateOf, type RateBasis } from '@nexus/factory-domain/people/piecerates/rates'
 import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { systemContext } from '../../../platform/outbox/system'
 import { floorOf, payGuarded } from './access'
-import { day, RATE_SELECT, todayOf, VERSION_SELECT, versionRowOf } from './store'
+import { day, RATE_SELECT, VERSION_SELECT, versionRowOf } from './store'
 
 /**
  * Piece rates on the floor (B-W2b-34; MES-255; design people.piecerates "Publish rates": "on the floor (My day) … reading
@@ -31,7 +32,7 @@ function systemCallerOf(caller: CommandCaller): CommandCaller {
 /** floor.work: the publications to the signed-in worker of versions that pay now or later, with their rates. */
 export async function floorMine(caller: CommandCaller) {
   const context = floorOf(caller)
-  const today = todayOf(serverClock.now())
+  const today = await caller.withClient((client) => siteDay(client, context.siteId, serverClock.now()))
   return systemCallerOf(caller).withClient(async (client) => {
     const publications = await client.ratePublication.findMany({
       where: { siteId: context.siteId, status: 'PUBLISHED', onFloor: true, workerIds: { has: context.actorId } },

@@ -16,15 +16,16 @@ import {
 } from '@nexus/factory-domain/compliance/techfiles/rules'
 import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { runCommand, type CommandCaller } from '../../../core/command'
+import { companyZone } from '../../../core/zones'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { putGeneratedFile, recordGeneratedFile, storeCall } from '../../../platform/files/files'
 import { processFiles, type FilesRuntime } from '../../../platform/files/service'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { currentFileOf, readDocumentFiles } from '../../product/compliance/read'
 import { writeZip, type ZipEntry } from '../../accounting/guest/zip'
-import { dateOfDay, dayOf, instantDayOf, settings, techfilesClock, type Reader } from './common'
+import { dateOfDay, dayOf, instantDayOf, settings, techfilesClock, type Reader, fileDay } from './common'
 import { renderPackPdf } from './pdf'
 import { coveringCertificates, evidenceOf, readItems, type FileRow } from './store'
 import { clockOf } from '@nexus/factory-domain/documents/model'
@@ -155,6 +156,7 @@ const sha = (bytes: Uint8Array | string): string => createHash('sha256').update(
 async function collect(db: Reader, pack: Pack, file: FileRow) {
   const include = new Set(pack.scope.include)
   const style = await db.style.findUniqueOrThrow({ where: { id: file.styleId }, select: { id: true, code: true, name: true } })
+  const zone = await companyZone(db, pack.companyId)
   const entries: Entry[] = []
   const seenFiles = new Set<string>()
   const paper: { -readonly [Key in keyof PackPaperInput]?: PackPaperInput[Key] } = {}
@@ -183,7 +185,7 @@ async function collect(db: Reader, pack: Pack, file: FileRow) {
     const evidence = await evidenceOf(db, items)
     const index = items.map((item) => {
       const view = evidence(item)
-      return { point: item.point as AnnexIIIPoint, state: item.state, evidence: view ? view.label : item.note ?? '-', reviewedOn: instantDayOf(item.reviewedAt) }
+      return { point: item.point as AnnexIIIPoint, state: item.state, evidence: view ? view.label : item.note ?? '-', reviewedOn: instantDayOf(item.reviewedAt, zone) }
     })
     paper.index = index
     addSection('Technical file index (Annex III)', 'technical-file-index.json', 'TechnicalFile', file.id, index.map((row) => ({ ...row, law: POINT_INFO[row.point].law })))
@@ -197,7 +199,7 @@ async function collect(db: Reader, pack: Pack, file: FileRow) {
         revision: signed.revision,
         signedByName: signed.signedByName ?? '',
         signedByFunction: signed.signedByFunction ?? '',
-        signedOn: instantDayOf(signed.signedAt) ?? '',
+        signedOn: instantDayOf(signed.signedAt, zone) ?? '',
         classReasoning: signed.classReasoning,
         rows: rows.map((row) => ({ hazard: row.hazardNote ? `${words(row.hazard)}: ${row.hazardNote}` : words(row.hazard), zone: row.garmentZone, intendedUse: row.intendedUse, misuse: row.foreseeableMisuse, control: row.control, clause: row.standardClause, residual: row.residualRisk })),
       }
@@ -246,7 +248,7 @@ async function collect(db: Reader, pack: Pack, file: FileRow) {
     const releases = orderIds.length ? await db.qualityRelease.findMany({ where: { workOrderId: { in: orderIds } }, select: { inspectionId: true, quantity: true } }) : []
     paper.inspections = inspections.map((row) => {
       const order = orders.find((entry) => entry.id === row.workOrderId)!
-      return { workOrder: order.number, batch: order.batchNumber, inspection: row.number ?? row.id.slice(0, 8), status: row.status, decidedOn: instantDayOf(row.decidedAt), released: releases.filter((release) => release.inspectionId === row.id).reduce((sum, release) => sum + release.quantity, 0) }
+      return { workOrder: order.number, batch: order.batchNumber, inspection: row.number ?? row.id.slice(0, 8), status: row.status, decidedOn: instantDayOf(row.decidedAt, zone), released: releases.filter((release) => release.inspectionId === row.id).reduce((sum, release) => sum + release.quantity, 0) }
     })
     addSection('Final inspections and releases', 'inspections.json', 'TechnicalFile', file.id, paper.inspections)
   }
@@ -365,7 +367,7 @@ export async function buildPack(caller: CommandCaller, packId: string, work: Bui
     const pdf = await renderPackPdf(paper)
     const zip = writeZip([{ path: paper.fileName, bytes: pdf }, { path: 'SHA256SUMS.txt', bytes: Buffer.from(manifest, 'utf8') }, ...zipped], now)
     if (zip.length > PACK_LIMITS.zipBytes) throw new Refused(`The pack's ZIP would be larger than ${PACK_LIMITS.zipBytes / 1024 / 1024} MiB: build it for fewer batches or leave some kinds out.`)
-    const retainDay = retainUntilOf(businessDate(now))
+    const retainDay = retainUntilOf(await caller.withClient((db) => fileDay(db, pack.companyId, now)))
     const retainUntil = dateOfDay(retainDay)
     const preparedPdf = await putGeneratedFile(files, caller, { companyId: pack.companyId, recordType: 'EvidencePack', recordId: pack.id, kind: 'DOCUMENT', originalName: paper.fileName, contentType: 'application/pdf', body: pdf, visibility: ['OFFICE'], retainUntil })
     // B-W2b-278 (FU4:01): the ZIP is a DOCUMENT file like the PDF (platform/files/rules.ts takes application/zip), checked by the files rules.

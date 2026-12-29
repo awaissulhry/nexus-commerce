@@ -11,7 +11,8 @@ import { UNIT_ACTIONS } from '@nexus/factory-domain/people/units/history'
 import { cleanUnitText, closeBlockers, codeFromName, moveProblems, OPEN_ORDER_STATES, UNIT_REFUSALS, unitFieldProblems, type TreeUnit, type UnitRefusal } from '@nexus/factory-domain/people/units/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { actorIdOf, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, dayOrNull, may, officeOf, refuse, todayOf } from '../employees/access'
+import { siteDay } from '../../../core/zones'
+import { actorIdOf, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, dayOrNull, may, officeOf, refuse } from '../employees/access'
 import { lockStructure, lockUnit, readUnit, unitRecordView, type UnitRow } from './read'
 
 /**
@@ -114,6 +115,8 @@ export interface CreateUnitBody extends ProfileBody {
 /** POST /people/units. */
 export async function createUnit(caller: CommandCaller, body: CreateUnitBody, idempotencyKey?: string) {
   const context = officeOf(caller)
+  const parentId = body.parentId ?? null
+  const parent = parentId && isUuid(parentId) ? await caller.withClient((client) => readUnit(client, parentId)) : null
   const kindWord = cleanUnitText(body.kindWord)
   const about = cleanUnitText(body.about)
   const pictureKind = body.pictureKind ?? 'LETTERS'
@@ -131,11 +134,9 @@ export async function createUnit(caller: CommandCaller, body: CreateUnitBody, id
       standInUntil: body.standInUntil ?? null,
       worksForPartyIds: body.worksForPartyIds ?? [],
     },
-    todayOf(new Date()),
+    await caller.withClient((client) => siteDay(client, body.siteId ?? parent?.siteId, new Date())),
   )
   if (problems.length > 0) refuseAll(problems)
-  const parentId = body.parentId ?? null
-  const parent = parentId && isUuid(parentId) ? await caller.withClient((client) => readUnit(client, parentId)) : null
   if (parentId && (!parent || !may(context, PEOPLE_VIEW, parent))) refuse('PARENT_NOT_FOUND', UNIT_REFUSALS.PARENT_NOT_FOUND, 'parentId')
   const siteId = body.siteId ?? parent?.siteId
   if (!siteId) return refuse('SITE_NEEDED', UNIT_REFUSALS.SITE_NEEDED, 'siteId')
@@ -232,7 +233,7 @@ export async function updateUnit(caller: CommandCaller, unitId: string, body: Up
       standInEmployeeId: body.standInEmployeeId !== undefined ? body.standInEmployeeId : unit.standInEmployeeId,
       standInUntil: standInUntilOf(body, unit),
     }
-    const today = todayOf(now)
+    const today = await siteDay(tx, unit.siteId, now)
     const problems = unitFieldProblems(
       {
         ...(body.name !== undefined ? { name: body.name } : {}),
@@ -343,7 +344,7 @@ export async function closeUnit(caller: CommandCaller, unitId: string, body: { r
     const unit = await lockUnit(tx, unitId)
     assertVersion('unit', unit.version, body.version)
     if (unit.status !== 'ACTIVE') refuse('UNIT_CLOSED', UNIT_REFUSALS.UNIT_CLOSED)
-    const blockers = closeBlockers(await closeFactsOf(tx, unit.id, todayOf(now)))
+    const blockers = closeBlockers(await closeFactsOf(tx, unit.id, await siteDay(tx, unit.siteId, now)))
     if (blockers.length > 0) refuseAll(blockers)
     await tx.team.update({ where: { id: unit.id }, data: { status: 'ARCHIVED', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: UNIT_ACTIONS.close, recordType: 'Team', recordId: unit.id, companyId: unit.companyId, siteId: unit.siteId, before: { status: 'ACTIVE' }, after: { status: 'ARCHIVED' } })

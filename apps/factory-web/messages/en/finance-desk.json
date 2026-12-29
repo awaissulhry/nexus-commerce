@@ -177,7 +177,8 @@
     "said": "They say: I paid · {count}",
     "unsent": "Has its number, the mail did not go · {count}",
     "notSent": "Not at the tax office yet · {count}",
-    "vat": "The VAT of a deposit is not clear · {count}"
+    "vat": "The VAT of a deposit is not clear · {count}",
+    "deposit": "Deposit paid, its invoice waits · {count}"
   },
   "held": {
     "answer": "Your role does not book payments. Ask Finance.",
@@ -321,6 +322,7 @@
   },
   "side": {
     "plain": "Your papers have no look yet: this is the plain paper the customer gets.",
+    "noAccount": "The invoice does not say where to pay: the company has no bank account yet.",
     "noTerms": "The invoice names no day to pay by: “When must they pay?” is not set.",
     "back": "Back to the list",
     "credit": "Credit note for {customer}",
@@ -451,5 +453,10 @@
     "AGREES": "the VAT is right",
     "waits": "waits for you",
     "order": "Open the order"
+  },
+  "deposit": {
+    "notMade": "nobody has made its invoice yet",
+    "closed": "the month is closed",
+    "order": "Open the order’s money"
   }
 }

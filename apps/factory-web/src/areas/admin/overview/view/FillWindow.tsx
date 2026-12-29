@@ -9,14 +9,15 @@ import { Button, Checkbox, Input } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { FillBody } from '../api'
-import { badEnds, badStarts, callWords, emptyBody, fillBodyOf, firstDraft, lookOfReady, partsOf, startKey, whichHour, type FillPlan, type PlanPart } from '../fill'
+import { badEnds, badStarts, callWords, emptyBody, fillBodyOf, firstDraft, lookOfReady, nothingToFill, partsOf, startKey, whichHour, type FillPlan, type PlanPart } from '../fill'
 
 /**
  * "Fill in the usual things": the list before the press. Every part that has something to make, ticked, with what exactly will be made; a
  * part may be left out. An invoice and a delivery-note series show their first number, because it is fixed after the first paper; empty =
- * this series is not made now. Nothing that is there already is touched, except a SAFETY call that is switched off: the window says so. Draws the plan; fetches nothing.
+ * this series is not made now. Nothing that is there already is touched, except a SAFETY call that is switched off: the window says so. Opened by its address when
+ * nothing is left (`nothing`), it says that, and has one button. Draws the plan; fetches nothing.
  */
-export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: FillPlan; busy: boolean; problem: string | null; onClose: () => void; onFill: (body: FillBody) => void }) {
+export function FillWindow({ plan, nothing, busy, problem, onClose, onFill }: { plan: FillPlan; nothing: 'allThere' | 'notYours'; busy: boolean; problem: string | null; onClose: () => void; onFill: (body: FillBody) => void }) {
   const t = useT('factory-setup')
   const ta = useT('admin')
   const td = useT('admin-documents')
@@ -132,6 +133,14 @@ export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: Fil
     ),
   }
 
+  if (nothingToFill(plan))
+    return (
+      <Modal open onClose={onClose} icon={CheckCheck} tone="blue" title={t('fill.title')} footer={<Button onClick={onClose}>{ta('common.close')}</Button>}>
+        <div className="fw-adm-modal-body">
+          <p>{t(`fill.${nothing}`)}</p>
+        </div>
+      </Modal>
+    )
   return (
     <Modal
       open

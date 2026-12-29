@@ -20,6 +20,7 @@ import { useScanner } from '../scan/service'
 import { processFiles } from '../service'
 import { runExpiryReminders } from '../expiry/remind'
 import { assertRequiredDocuments } from './check'
+import { madeUpPng } from '../../../testing/pictures'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -52,8 +53,8 @@ type Json = Record<string, any>
 const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
 const sha256 = (body: Buffer): string => createHash('sha256').update(body).digest('hex')
 const pdf = (text: string): Buffer => Buffer.from(`%PDF-1.7 made-up test file: ${text}`)
-// A made-up 1×1 PNG (the browser sends the marked picture; its bytes are not read here).
-const png = (seed: number): Buffer => Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex'), Buffer.from([seed])])
+// The marked picture that the browser sends.
+const png = (seed: number): Buffer => madeUpPng(String(seed))
 
 function grantOf(key: string): Grant {
   const template = templateOf(key)!

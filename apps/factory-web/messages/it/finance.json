@@ -33,7 +33,7 @@
     "title": "Conto bancario",
     "updated": "Aggiornato",
     "number": "Numero di conto",
-    "numberHint": "Solo se la vostra banca non ha un IBAN.",
+    "numberHint": "Solo se la tua banca non ha un IBAN.",
     "swift": "SWIFT / BIC"
   },
   "basis": {
@@ -101,6 +101,8 @@
     "DEPOSIT_NOT_OFF": "L’acconto di questa merce non è tolto da questa fattura: il cliente lo pagherebbe due volte. Elimina questa bozza e rifalla dalla merce: l’acconto si toglie da solo.",
     "PARTY_NUMBER": "Manca il numero fiscale del cliente: sta sulla fattura. Scrivilo. Oppure vai avanti e scrivi che non ce l’ha: si chiede una volta sola.",
     "PARTY_TAX": "I dati fiscali del cliente mancano, o non bastano per una fattura. Si scrivono una volta sola.",
+    "COMPANY_REA": "Manca l’iscrizione REA della nostra azienda: la legge la vuole sul documento, quindi non si può fare nessuna fattura.",
+    "COMPANY_FISCAL": "Manca il codice fiscale della nostra azienda: la legge lo vuole sul documento, quindi non si può fare nessuna fattura.",
     "COMPANY_NUMBER": "Manca il numero fiscale della nostra azienda: sta sulla fattura.",
     "COMPANY_REGIME": "La nostra azienda ha ancora un regime fiscale italiano, ma il suo paese non è l’Italia. Correggi uno dei due.",
     "COMPANY_VAT_NUMBER": "La nostra azienda ha ancora una partita IVA italiana, ma il suo paese non è l’Italia. Correggi uno dei due.",
@@ -1094,6 +1096,8 @@
     "missing": {
       "address": "La sede legale: via, CAP e città",
       "other": "Un campo dell’azienda",
+      "fiscalCode": "Il codice fiscale",
+      "rea": "L’iscrizione REA (ufficio e numero), che la legge vuole su ogni documento",
       "regime": "Il regime fiscale (RF01 per il regime ordinario)",
       "vatNumber": "La partita IVA (IT e 11 cifre)"
     },
@@ -1305,7 +1309,7 @@
     "whyTitle": "Perché senza IVA?"
   },
   "homeTax": {
-    "title": "L’imposta sulle vostre fatture",
+    "title": "L’imposta sulle tue fatture",
     "type": "Scrivi l’aliquota",
     "change": "Cambia l’aliquota",
     "leaves": "La merce lascia il paese ({country})",

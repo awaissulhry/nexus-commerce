@@ -27,7 +27,7 @@ import { pageTimeZone } from '../../../lib/i18n/clock'
  */
 export function LeatherPage() {
   return (
-    <WithMessages namespaces={[NAMESPACE, 'buying', 'lists']}>
+    <WithMessages namespaces={[NAMESPACE, 'buying', 'lists', 'ds-words']}>
       <LeatherContainer />
     </WithMessages>
   )

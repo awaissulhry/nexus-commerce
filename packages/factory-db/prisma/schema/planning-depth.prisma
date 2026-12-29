@@ -398,8 +398,8 @@ model WhatIfScenario {
   /// the working plan changed since as conflicts. Never change.
   basePlanVersionId String       @db.Uuid
   basedAt           DateTime     @db.Timestamptz(3)
-  /// The moves, in order (at most 500): [{ "slotId": "…", "workOrderId": "…", "to": { "lineId": "…", "startAt": "…",
-  /// "endAt": "…" } }]; changed only while DRAFT.
+  /// The moves, in order (at most 500): [{ "kind": "MOVE", "slotId": "…", "slotVersion": 1, "workOrderId": "…", "operationId": "…",
+  /// "from": { "lane": { "kind": "LINE", "id": "…" }, "startAt": "…", "endAt": "…" }, "to": … }]; changed only while DRAFT.
   moves             Json         @default("[]")
   status            WhatIfStatus @default(DRAFT)
   /// APPLIED exactly: when and by whom; DISCARDED exactly: when and by whom.

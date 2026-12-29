@@ -41,6 +41,8 @@ import {
   piecesOf,
   sheetRowsOf,
   sideActOf,
+  placeWords,
+  saysOf,
   sumOf,
   targetOf,
   totalsOf,
@@ -161,6 +163,25 @@ describe('owb-of3 step 1 — a cell a person may not type in takes nothing (L2)'
     const p = rowOf(rows, DRAFT.key)
     expect(commitOf(p, 'wanted', '3/1/2027', 'office', true)).toEqual({ kind: 'commit', commit: { orderKey: DRAFT.key, lineKey: null, column: 'wanted', value: '2027-01-03' } })
     expect(commitOf(p, 'wanted', '31/02/2027', 'office', true)).toEqual({ kind: 'refused', why: 'day' })
+  })
+})
+
+describe('a text that was not taken, and what its cell says in rows read again', () => {
+  const place = (key: string) => placeWords(rowOf(sheetRowsOf([DRAFT], new Set(), false), key), 'Pieces', (n) => `line ${n}`)
+  it('says of which order, line and column: the number, else the subject, else the customer', () => {
+    expect(place('REQUEST:r1/L1')).toBe(`${DRAFT.number ?? `“${DRAFT.subject}”`}, line 1, Pieces`)
+    const named = (over: Partial<OrdersSheetOrder>) => placeWords(sheetRowsOf([{ ...DRAFT, ...over }], new Set(), false)[0]!, 'Subject', String)
+    expect(named({ number: 'SO-7' })).toBe('SO-7, Subject')
+    expect(named({ number: null, subject: 'Race kit' })).toBe('“Race kit”, Subject')
+    expect(named({ number: null, subject: null, customer: { id: 'c', code: 'ALPHA', name: 'Brand Alpha' } })).toBe('Brand Alpha, Subject')
+    expect(named({ number: null, subject: null, customer: null })).toBe('Subject')
+  })
+  it('the cell of a commit in fresh rows, or null when its order or its line is gone', () => {
+    const commit = { orderKey: DRAFT.key, lineKey: 'REQUEST:r1/L1', column: 'pieces', value: '6' } as const
+    expect(saysOf([DRAFT], commit)).toBe('5')
+    expect(saysOf([DRAFT], { ...commit, lineKey: null, column: 'what' })).toBe(DRAFT.subject ?? '')
+    expect(saysOf([{ ...DRAFT, lines: [] }], commit)).toBeNull()
+    expect(saysOf([], commit)).toBeNull()
   })
 })
 

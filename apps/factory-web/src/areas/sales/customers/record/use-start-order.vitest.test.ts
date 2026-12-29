@@ -65,7 +65,7 @@ describe('New order on a customer’s page', () => {
   it('Undo takes away the draft just made, at its version, and goes back to the customer; a draft with something in it stays, in words', async () => {
     await hook()()
     seen.answer = async () => ({ discarded: true })
-    await lastAsk().undo('undo-key')
+    await lastAsk().undo('undo-key', () => undefined)
     expect(seen.posted.at(-1)).toEqual({ path: '/sales/order-requests/draft-1/discard', body: { version: 1 }, key: 'undo-key' })
     expect(seen.pushed.at(-1)).toBe('/w/DEMO/sales/customers/party-alpha')
     expect(lastAsk().refusal!(new ApiError('conflict', 409, 'conflict', 'moved'))).toBe('Something stands in the draft already. Delete it on its own page.')

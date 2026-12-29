@@ -29,7 +29,7 @@ export interface RoleChoice {
 }
 
 export type PeopleDialog =
-  | { kind: 'invite'; draft: InviteDraft; roles: readonly RoleChoice[]; problems: Partial<Record<keyof InviteDraft, string>>; showProblems: boolean; busy: boolean; failed: string | null }
+  | { kind: 'invite'; /** Mail can leave the company's address; absent: yes. */ mailGoes?: boolean; draft: InviteDraft; roles: readonly RoleChoice[]; problems: Partial<Record<keyof InviteDraft, string>>; showProblems: boolean; busy: boolean; failed: string | null }
   | { kind: 'role'; person: { id: string; name: string }; current: string | null; choice: string; roles: readonly RoleChoice[]; busy: boolean; failed: string | null }
   | { kind: 'raise'; person: { id: string; name: string }; busy: boolean; failed: string | null }
   | { kind: 'deactivate'; people: readonly { id: string; name: string }[]; state: 'loading' | 'error' | 'ready'; summary: HandoverSummary | null; choice: string; busy: boolean; failed: string | null }
@@ -88,7 +88,7 @@ export function PeopleDialogs({ dialog, actions, prices = true }: { dialog: Peop
         sheet
         size="lg"
         title={t('invite.title')}
-        subtitle={t('invite.subtitle')}
+        subtitle={t(dialog.mailGoes === false ? 'invite.subtitleNoMail' : 'invite.subtitle')}
         footer={
           <>
             <Button variant="secondary" onClick={close} disabled={dialog.busy}>

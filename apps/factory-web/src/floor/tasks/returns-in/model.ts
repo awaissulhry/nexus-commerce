@@ -1,3 +1,5 @@
+import { DOES_NOT_OPEN_PATH } from '@nexus/factory-domain/files/opens'
+import type { TaskProblem } from '../shared/task-api'
 import { asksCause, heldForSafety, restockAsksWhy, restockHeldWords, suggestionFor, wordsBeside, type GoodsOutcome, type GradedLine } from '@nexus/factory-domain/sales/returns/rules'
 import type { DockLine, DockReturn, ParcelCondition, ReceiptBody, ReturnGrade } from './api'
 import { sized } from '../../../lib/size'
@@ -149,4 +151,27 @@ export const placeConfirmed = (place: { code: string } | null, code: string): bo
 export function garmentOf(line: DockLine): string {
   const parts = [line.style?.code, line.colourway?.code, sized(line.size)].filter((part): part is string => Boolean(part))
   return parts.length > 0 ? parts.join(' · ') : (line.description ?? '')
+}
+
+// ---- the photos that wait here for the office ------------------------------------------------------------------------------
+
+/**
+ * Why a photo is not at the office: `again`: nobody answered, or not now, so the same press may bring it there; `open`: the photo itself cannot be opened;
+ * `other`: the office says no and will say it again (the return is closed, its garment was taken out, it has enough photos).
+ */
+export type NotSent = 'again' | 'open' | 'other'
+export function notSentOf(problem: TaskProblem): NotSent {
+  if (problem.kind === 'invalid' && problem.path?.replace(/\./g, '/') === DOES_NOT_OPEN_PATH) return 'open'
+  return ['offline', 'unavailable', 'rateLimited', 'signedOut', 'stepUp'].includes(problem.kind) ? 'again' : 'other'
+}
+
+/** A photo of a parcel or of a garment that is recorded already; it waits in the app until the office has it (waiting-photos.ts). */
+export interface KeptPhoto {
+  /** Names it to the office, too: sent once more it is the same photo, not a second one. */
+  readonly key: string
+  readonly returnId: string
+  readonly target: { readonly kind: 'receipt' | 'line'; readonly id: string }
+  readonly blob: Blob
+  readonly name: string
+  readonly why: NotSent
 }

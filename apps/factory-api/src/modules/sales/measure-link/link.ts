@@ -12,6 +12,7 @@ import { idempotencyKeyFrom, type CommandCaller } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, type RequestContext, type SystemContext } from '../../../core/context'
 import type { EmailRuntime } from '../../../platform/email-out/service'
 import { completeUpload, MissingFileError, presignedView, requestUpload, storeCall, systemCallerOf } from '../../../platform/files/files'
+import type { Room } from '../../../platform/files/room'
 import { removeContent } from '../../../platform/files/gone'
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
 import { attachmentDisposition, DOWNLOAD_URL_SECONDS, normaliseContentType } from '../../../platform/files/rules'
@@ -159,6 +160,15 @@ export interface PhotoBody {
 
 const fileAnswer = (file: { id: string; originalName: string; sizeBytes: number; status: string }) => ({ id: file.id, view: viewOfName(file.originalName) ?? 'FRONT', sizeBytes: file.sizeBytes, status: file.status })
 
+/** The photos that one link takes, for good: one that was taken out keeps its place. */
+const roomOf = (link: LinkSession): Room => ({
+  at: revisionIdFor(link.id),
+  where: { recordType: PROFILE_RECORD, recordId: revisionIdFor(link.id), partyId: link.partyId, category: 'BODY_PHOTO' },
+  most: LINK_PHOTOS_MAX,
+  full: () => new LinkRefusedError('PHOTOS_FULL', `This link took ${LINK_PHOTOS_MAX} photos already: send the form with the ones you have, or ask the sender for a new link.`),
+  forGood: true,
+})
+
 /** POST /link/measure/photos. */
 export async function announceMeasurePhoto(files: FilesRuntime, request: FastifyRequest, body: PhotoBody, idempotencyKey?: string) {
   const link = measureLinkOf(request)
@@ -173,8 +183,6 @@ export async function announceMeasurePhoto(files: FilesRuntime, request: Fastify
   if (problems.length > 0) throw new ValidationError('The photo cannot be sent as it stands.', problems)
   const uploader = photoUploader(request, link)
   const revisionId = revisionIdFor(link.id)
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: PROFILE_RECORD, recordId: revisionId, partyId: link.partyId, category: 'BODY_PHOTO' } }))
-  if (held >= LINK_PHOTOS_MAX) throw new LinkRefusedError('PHOTOS_FULL', `This link took ${LINK_PHOTOS_MAX} photos already: send the form with the ones you have, or ask the sender for a new link.`)
   const extension = contentType === 'image/png' ? 'png' : 'jpg'
   const answer = await requestUpload(
     files,
@@ -194,7 +202,7 @@ export async function announceMeasurePhoto(files: FilesRuntime, request: Fastify
       partyId: link.partyId,
     },
     idempotencyKey,
-    { viaModule: true },
+    { viaModule: true, room: roomOf(link) },
   )
   return { file: fileAnswer(answer.file), upload: answer.upload }
 }
@@ -213,7 +221,7 @@ export async function completeMeasurePhoto(files: FilesRuntime, request: Fastify
   const link = measureLinkOf(request)
   const row = await linkPhoto(request, link, fileId)
   if (!row) throw new NotFoundError('File not found.')
-  const view = await completeUpload(files, photoUploader(request, link), fileId, idempotencyKey, { viaModule: true })
+  const view = await completeUpload(files, photoUploader(request, link), fileId, idempotencyKey, { viaModule: true, room: roomOf(link) })
   return { file: fileAnswer(view) }
 }
 

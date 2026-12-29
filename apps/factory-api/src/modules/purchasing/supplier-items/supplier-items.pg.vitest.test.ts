@@ -275,7 +275,7 @@ describe("the plan's Draft PO with an approved source", () => {
     // owr-ov-f2 (BLOCKS F1, the override kit): no approved source is a stop passed with a reason (409 override/… without one).
     const words = 'Seed Leather Supplier S.p.A. is not an approved source of SEED-PRO-300: pick one of its sources, or add this supplier to them first.'
     const refusal = await refused('buyer', 'POST', '/purchasing/from-plan', { lines: [{ id: protector.id, version: protector.version, supplierId: A.supplier }] }, 409)
-    expect(refusal.issues).toEqual([{ path: 'override/SOURCE_NOT_APPROVED', message: words }])
+    expect(refusal.issues).toEqual([{ path: 'override/SOURCE_NOT_APPROVED', message: words, words: { en: 'Seed Leather Supplier S.p.A. is not an approved source of SEED-PRO-300: pick one of its sources, or add this supplier to them first.', it: 'Seed Leather Supplier S.p.A. non è una fonte approvata di SEED-PRO-300: scegli una delle sue fonti, oppure prima aggiungi questo fornitore.' } }])
     await refused('buyer', 'POST', '/purchasing/from-plan', { lines: [{ id: protector.id, version: protector.version, supplierId: A.supplier }], override: { reason: 'ok', codes: ['SOURCE_NOT_APPROVED'] } }, 400)
     const reason = 'Our usual sources are out of stock this month'
     const passed = await ok('buyer', 'POST', '/purchasing/from-plan', { lines: [{ id: protector.id, version: protector.version, supplierId: A.supplier }], override: { reason, codes: ['SOURCE_NOT_APPROVED'] } })

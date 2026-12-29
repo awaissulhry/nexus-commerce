@@ -317,3 +317,58 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: var(--nds-space-10);
 }
+
+/* A phone's first screen: the search and Filters in one line, and one row that slides for everything that sorts, groups, shows and exports. Before, they
+ * stood in five lines and the first card began under the screen. Nothing is hidden and nothing is a press further away. */
+.fw-list-first {
+  display: flex;
+  align-items: flex-start;
+  /* A page that draws it itself (shipments) has a wider space between its parts; the row under it belongs to it, so it stands closer. */
+  margin-block-end: calc(var(--nds-space-8) * -1);
+  gap: var(--nds-space-8);
+}
+/* Drawn by the frame, right above the cards: the same 8 px. */
+.fw-list > .fw-list-first {
+  margin-block-end: var(--nds-space-8);
+}
+.fw-list-first > .fw-filters {
+  margin: 0;
+}
+/* The search takes the room, also where a list gives it a second field; the presses beside it never shrink. */
+.fw-list-first > * {
+  flex: none;
+}
+.fw-list-first > :first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.fw-list-first > .nds-field,
+.fw-list-first .nds-input {
+  height: 44px;
+}
+.fw-list-first > .nds-field > input {
+  text-overflow: ellipsis;
+}
+.fw-list-first .nds-btn {
+  height: 44px;
+  min-width: 44px;
+}
+.fw-list-first .fw-filters button[aria-expanded] {
+  height: 44px;
+}
+@media (max-width: 719px) {
+  .fw-list-cards > .nds-cardlist-bar:not(.is-selecting, .nds-cardlist-bulk, :has(> .nds-cardlist-search)) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    /* It ends where the list ends: a list also stands in a window or a card, where nobody knows the room beside it. The 2 px are the focus ring's. */
+    margin-inline: calc(-1 * var(--nds-space-2));
+    padding: var(--nds-space-2);
+    scrollbar-width: none;
+  }
+  .fw-list-cards > .nds-cardlist-bar:not(.is-selecting, .nds-cardlist-bulk, :has(> .nds-cardlist-search)) > * {
+    flex: none;
+  }
+  .fw-list-cards > .nds-cardlist-bar:not(.is-selecting, .nds-cardlist-bulk, :has(> .nds-cardlist-search)) .nds-seg {
+    flex-wrap: nowrap; /* one line: the row is as high as its presses */
+  }
+}

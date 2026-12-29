@@ -158,6 +158,8 @@ model SupplierClaim {
   // W2b: the nonconformance it came from (Restrict, not Prisma's SetNull default: that would also clear tenantId and siteId).
   ncr           Nonconformance?     @relation(fields: [tenantId, siteId, ncrId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   lines         SupplierClaimLine[]
+  // The order lines whose goods answer it.
+  replacedBy    PurchaseOrderLine[]
 
   @@unique([tenantId, companyId, number])
   // The target of the lines' reference: a line names its claim's site and supplier.

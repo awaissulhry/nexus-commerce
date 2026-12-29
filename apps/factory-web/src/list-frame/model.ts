@@ -71,6 +71,7 @@ export const FRAME_KEYS: readonly ListKey[] = Object.freeze([
   { keys: ['x'], does: 'keys.select' },
   { keys: ['⇧', 'click'], does: 'keys.range' },
   { keys: ['Tab'], does: 'keys.leave' },
+  { keys: ['⌥', 'Z'], does: 'keys.undo' },
   { keys: ['?'], does: 'keys.help' },
 ])
 

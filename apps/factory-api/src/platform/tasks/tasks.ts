@@ -4,7 +4,7 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { canTransition } from '@nexus/factory-domain/state/machine'
@@ -47,12 +47,15 @@ import { heldRoles } from '../auth/roles/access'
 import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { followInCommand } from '../threads/followers'
 import { recordLabelOf } from '../threads/labels'
+import { EVERY_PARTY_MARKER } from '../../modules/quality/wall'
+import { EVERY_CUSTOMER_RECORDS } from '../audit/history-scope'
 import { mayOnThread, resolveRecord } from '../threads/records'
 import { ownOrderHolds, ownOrdersFilter } from '../threads/order-wall' // the designer's wall: a task on an order they are not on
 // B-SA-071: "Each order's supervisor" — the production supervisor of a sales order or a work order (the one resolver), else the
 // record's customer's default.
 import { customerDefaultsOf, supervisorOf } from '../../modules/production/supervisor/resolver'
 import { goneGroupIds, notOnGoneGroupsOrNone, onGoneGroup } from '../threads/chat/gone-groups' // owr-s1-l48b
+import { taskClock, taskDay } from './clock'
 
 /**
  * Tasks on any record (B-W2a-20; COL-037; design home.tasks "My tasks", shell.panels popup task-new and side panel
@@ -134,7 +137,9 @@ const reachedBy = (client: Client | CommandTx, context: OfficeContext, row: Pick
 /** What the person may do with a task: see it (and why), and change it. */
 export function accessOf(actor: Actor, personId: string, row: Pick<TaskRow, 'createdById' | 'assigneeId' | 'recordType' | 'companyId' | 'siteId' | 'partyId'>, /* the order wall */ reached = true): { readonly relation: TaskRelation; readonly canChange: boolean } {
   const scope = scopeOf(row)
-  const relation = relationOf(row, personId, row.recordType !== null && reached && mayOnThread(actor, THREADS_READ, row.recordType, scope))
+  // A record that may be anybody's and names no customer: by the record, only for who reaches everybody.
+  const place = scope.partyId === null && row.recordType !== null && EVERY_CUSTOMER_RECORDS.has(row.recordType) ? { ...scope, partyId: EVERY_PARTY_MARKER } : scope
+  const relation = relationOf(row, personId, row.recordType !== null && reached && mayOnThread(actor, THREADS_READ, row.recordType, place))
   if (relation === null) return { relation, canChange: false }
   const manages = can(actor, TASKS_MANAGE, scope) || (row.recordType === null && holds(actor, TASKS_MANAGE))
   const canChange = manages && (relation !== 'RECORD' || mayOnThread(actor, THREADS_POST, row.recordType, scope))
@@ -199,8 +204,7 @@ async function namesOf(client: Client, rows: readonly TaskRow[]): Promise<Map<st
   return new Map((await client.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
 }
 
-export function taskView(row: TaskRow, names: ReadonlyMap<string, string>, context: OfficeContext, now: Date) {
-  const today = businessDate(now)
+export function taskView(row: TaskRow, names: ReadonlyMap<string, string>, context: OfficeContext, now: Date, /** The day it counts on (./clock.ts). */ today: BusinessDate) {
   const person = (id: string | null) => (id ? { id, name: names.get(id) ?? '', me: id === context.actorId } : null)
   const access = accessOf(actorOf(context), context.actorId, row)
   const checklist = checklistOf(row.checklist)
@@ -253,7 +257,7 @@ export async function getTask(caller: CommandCaller, id: string) {
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const row = await readVisible(client, context, id)
-    return { task: taskView(row, await namesOf(client, [row]), context, now) }
+    return { task: taskView(row, await namesOf(client, [row]), context, now, await taskDay(client, context, row, now)) }
   })
 }
 
@@ -333,9 +337,9 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
-  const today = businessDate(now)
   const after = afterCursor(query.cursor)
   return caller.withClient(async (client) => {
+    const clock = await taskClock(client, context, now)
     let where: Prisma.TaskWhereInput
     if (query.scope === 'RECORD') {
       if (!query.recordType || !query.recordId) throw new ValidationError('Name the record.', [{ path: 'querystring/recordId', message: 'A record list needs recordType and recordId.' }])
@@ -361,18 +365,18 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
     const seen = (row: Parameters<typeof accessOf>[2] & Pick<TaskRow, 'recordId'>) => (query.scope === 'PARTY' ? mayOnThread(actor, THREADS_READ, row.recordType, scopeOf(row)) && reached(row) /* B-SA-072 */ : accessOf(actor, context.actorId, row, reached(row)).relation !== null)
     // N33: the state, the tile and the bar are asked before the limit, the most urgent first: what is cut are the last ones.
     const read = await client.task.findMany({
-      where: { AND: [base, barWhere(asks, today), asks.has('status') || status === 'ALL' ? {} : { status }, query.tile ? tileWhere(query.tile, today, now) : {}] },
+      where: { AND: [base, clock.where((today) => barWhere(asks, today)), asks.has('status') || status === 'ALL' ? {} : { status }, query.tile ? clock.where((today) => tileWhere(query.tile!, today, now)) : {}] },
       orderBy: ORDER,
       take: limit,
       select: TASK_COLUMNS,
     })
     const counted = await client.task.findMany({
-      where: { AND: [base, barWhere(ofTiles, today), { OR: TASK_TILES.map((tile) => tileWhere(tile, today, now)) }] },
+      where: { AND: [base, clock.where((today) => barWhere(ofTiles, today)), clock.where((today) => ({ OR: TASK_TILES.map((tile) => tileWhere(tile, today, now)) }))] },
       orderBy: ORDER,
       take: limit,
       select: { id: true, status: true, dueDate: true, closedAt: true, createdById: true, assigneeId: true, recordType: true, recordId: true, companyId: true, siteId: true, partyId: true },
     })
-    const tileRows = counted.filter(seen).map((row) => tileOf({ status: row.status as TaskStatus, dueDate: dayOf(row.dueDate), closedAt: row.closedAt }, today, now))
+    const tileRows = counted.filter(seen).map((row) => tileOf({ status: row.status as TaskStatus, dueDate: dayOf(row.dueDate), closedAt: row.closedAt }, clock.of(row), now))
     const tiles = TASK_TILES.map((tile) => ({ tile, count: tileRows.filter((entry) => entry === tile).length }))
     const shown = read.filter(seen).sort(compareRows)
     const fromCursor = after === null ? shown : shown.filter((row) => compareRows(row, { ...row, dueDate: after[0] === NO_DUE ? null : dateOf(after[0]!), dueTime: after[1] === '99:99' ? null : after[1]!, createdAt: new Date(after[2]!), id: after[3]! }) > 0)
@@ -380,11 +384,11 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
     const names = await namesOf(client, page)
     return {
       asOf: toUtcIso(now),
-      today,
+      today: clock.own,
       tiles,
       total: shown.length,
       complete: read.length < limit && counted.length < limit, // B-SA-072
-      items: page.map((row) => taskView(row, names, context, now)),
+      items: page.map((row) => taskView(row, names, context, now, clock.of(row))),
       nextCursor: fromCursor.length > query.limit ? cursorOf(page[page.length - 1]!) : null,
       live: { events: taskEvents.map((event) => event.type) },
     }
@@ -475,7 +479,7 @@ export async function createTask(caller: CommandCaller, body: CreateBody, idempo
     const assigneeId = body.assigneeId === undefined ? context.actorId : body.assigneeId
     if (assigneeId !== null && !(await mayBeAssigned(tx, context.tenantId, assigneeId, scope, record !== null, now, record?.type))) throw new ValidationError(ASSIGNEE_REFUSED, [{ path: 'body/assigneeId', message: ASSIGNEE_REFUSED }])
     const row = await insertTaskInCommand(tools, context, { ...body, record, scope, label, assigneeId }) // B-SA-071: the one write of a new task
-    return { task: taskView(row, await namesOf(tx, [row]), context, now) }
+    return { task: taskView(row, await namesOf(tx, [row]), context, now, await taskDay(tx, context, row, now)) }
   })
   return result
 }
@@ -596,7 +600,7 @@ export async function updateTask(caller: CommandCaller, id: string, body: Update
     const next = await writeTask(tx, row, data, now)
     tools.audit({ recordType: 'Task', recordId: id, companyId: row.companyId, siteId: row.siteId, before: fieldsAudit(row), after: fieldsAudit(next) })
     emitAbout(tools, next).changed(next.status as TaskStatus, fields)
-    return { task: taskView(next, await namesOf(tx, [next]), context, now) }
+    return { task: taskView(next, await namesOf(tx, [next]), context, now, await taskDay(tx, context, next, now)) }
   })
   return result
 }
@@ -608,7 +612,7 @@ export async function assignTask(caller: CommandCaller, id: string, body: { read
     const { tx, now } = tools
     const row = await lockForChange(tools, context, id, body.version)
     const next = await assignInCommand(tools, context, row, body.assigneeId)
-    return { task: taskView(next, await namesOf(tx, [next]), context, now) }
+    return { task: taskView(next, await namesOf(tx, [next]), context, now, await taskDay(tx, context, next, now)) }
   })
   return result
 }
@@ -633,7 +637,7 @@ export async function setTaskStatus(caller: CommandCaller, id: string, body: { r
     const { tx, now } = tools
     const row = await lockForChange(tools, context, id, body.version)
     const next = await statusInCommand(tools, context, row, body.status)
-    return { task: taskView(next, await namesOf(tx, [next]), context, now) }
+    return { task: taskView(next, await namesOf(tx, [next]), context, now, await taskDay(tx, context, next, now)) }
   })
   return result
 }
@@ -683,7 +687,7 @@ export async function snoozeTask(caller: CommandCaller, id: string, body: { read
     const next = await writeTask(tx, row, { snoozedUntil: until }, now)
     tools.audit({ action: 'tasks.snooze', recordType: 'Task', recordId: id, companyId: row.companyId, siteId: row.siteId, before: { snoozedUntil: row.snoozedUntil ? toUtcIso(row.snoozedUntil) : null }, after: { snoozedUntil: until ? toUtcIso(until) : null } })
     emitAbout(tools, next).changed('OPEN', ['snoozedUntil'])
-    return { task: taskView(next, await namesOf(tx, [next]), context, now) }
+    return { task: taskView(next, await namesOf(tx, [next]), context, now, await taskDay(tx, context, next, now)) }
   })
   return result
 }
@@ -726,7 +730,8 @@ export async function bulkTasks(caller: CommandCaller, body: BulkBody, idempoten
     // All or none: one task that cannot take the change leaves every task as it was.
     if (issues.length > 0) throw new DomainError('conflict', `${issues.length} of ${body.items.length} tasks cannot take this change; nothing was changed.`, issues)
     const names = await namesOf(tx, done)
-    return { action: body.action, tasks: done.map((row) => taskView(row, names, context, now)) }
+    const clock = await taskClock(tx, context, now)
+    return { action: body.action, tasks: done.map((row) => taskView(row, names, context, now, clock.of(row))) }
   })
   return result
 }
@@ -804,10 +809,11 @@ export async function batchTasks(caller: CommandCaller, body: BatchBody, idempot
       made.push(await insertTaskInCommand(tools, context, { title: body.title, description: body.description, dueDate: body.dueDate, dueTime: body.dueTime, record, scope: found, label, assigneeId, batchId }))
     }
     const names = await namesOf(tx, made)
+    const clock = await taskClock(tx, context, now)
     if (made.length === 0) tools.audit({ recordType: 'Task', recordId: batchId, after: { batchId, made: 0, skipped: skipped.length } }) // fx-3: every record skipped is still an answer (200), its attempt audited
     return {
       batchId,
-      made: made.map((row) => ({ record: { type: row.recordType!, id: row.recordId! }, task: taskView(row, names, context, now) })),
+      made: made.map((row) => ({ record: { type: row.recordType!, id: row.recordId! }, task: taskView(row, names, context, now, clock.of(row)) })),
       skipped,
     }
   })

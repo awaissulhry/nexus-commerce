@@ -15,7 +15,7 @@ import type { BackPlace } from '../../../lib/record-frame/back'
 // N33: the filter bar above every grid of the list.
 import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { addressBar, termOfAddress, withoutField } from '../../../list-frame/filters/model'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone, plantTimeZone } from '../../../lib/i18n/clock'
 import { momentAt } from '../../../lib/i18n/moment'
 
 /**
@@ -330,12 +330,12 @@ export function cutOffsBySite(sites: readonly SiteSettings[] | null): Map<string
  * The instant (ISO, UTC) of a wall-clock time on a day in a zone (`2026-10-29`, `17:00`, Europe/Rome → 16:00Z); null for
  * a day or a time that is not one.
  */
-export function zonedInstant(day: string, time: string, timeZone = pageTimeZone()): string | null {
+export function zonedInstant(day: string, time: string, timeZone = plantTimeZone()): string | null {
   return momentAt(day, time, timeZone)?.toISOString() ?? null
 }
 
 /** Today in a zone (YYYY-MM-DD). */
-export function zonedToday(now: Date = new Date(), timeZone = SERVER_DAY_ZONE): string {
+export function zonedToday(now: Date = new Date(), timeZone = plantTimeZone()): string {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map((part) => [part.type, part.value]))
   return `${parts.year}-${parts.month}-${parts.day}`
 }
@@ -769,12 +769,12 @@ export function ordersOfNew(model: Pick<NewShipmentModel, 'orders' | 'salesOrder
 
 /**
  * The garments that do not go with the rest of a shipment, with why: one shipment leaves one site, and goes to the order's address. The
- * site is the one of the first garments that can leave. Those of another site, and those of a line with an address of its own, are not
+ * site is the one of the shipment that is there already (`siteId`), else of the first garments that can leave. Those of another site, and those of a line with an address of its own, are not
  * taken by themselves: a person who wants them types their number.
  */
-export function apartOf(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'siteId' | 'shippable' | 'lineShipTo'>[]): ReadonlyMap<string, 'SITE' | 'ADDRESS'> {
-  const first = cells.find((cell) => cell.shippable > 0 && !cell.lineShipTo) ?? cells.find((cell) => cell.shippable > 0)
-  const why = (cell: (typeof cells)[number]): 'SITE' | 'ADDRESS' | null => (first && cell.siteId !== first.siteId ? 'SITE' : cell.lineShipTo ? 'ADDRESS' : null)
+export function apartOf(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'siteId' | 'shippable' | 'lineShipTo'>[], siteId?: string | undefined): ReadonlyMap<string, 'SITE' | 'ADDRESS'> {
+  const leaves = siteId ?? (cells.find((cell) => cell.shippable > 0 && !cell.lineShipTo) ?? cells.find((cell) => cell.shippable > 0))?.siteId
+  const why = (cell: (typeof cells)[number]): 'SITE' | 'ADDRESS' | null => (leaves !== undefined && cell.siteId !== leaves ? 'SITE' : cell.lineShipTo ? 'ADDRESS' : null)
   return new Map(
     cells.flatMap((cell): [string, 'SITE' | 'ADDRESS'][] => {
       const said = why(cell)
@@ -783,8 +783,8 @@ export function apartOf(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'sit
   )
 }
 /** What a shipment takes by itself: everything that is released and goes with the rest. */
-export function takenByItself(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'siteId' | 'shippable' | 'lineShipTo'>[]): Record<string, number> {
-  const apart = apartOf(cells)
+export function takenByItself(cells: readonly Pick<ReadyCell, 'workOrderSizeId' | 'siteId' | 'shippable' | 'lineShipTo'>[], siteId?: string | undefined): Record<string, number> {
+  const apart = apartOf(cells, siteId)
   return Object.fromEntries(cells.map((cell) => [cell.workOrderSizeId, apart.has(cell.workOrderSizeId) ? 0 : cell.shippable]))
 }
 

@@ -422,7 +422,7 @@ describe('owr-ov-f2: a lot released under concession while its incoming inspecti
     await admin(`UPDATE "Lot" SET "crViStatus" = 'PASS', "crViMgKg" = '1.100', "crViEvidence" = 'LOT_REPORT', "crViTestedAt" = now() WHERE id = $1`, [lot.lotId])
     row = await current()
     const waiting = await refused('lab', 'POST', `/quality/lots/${lot.lotId}/release`, { version: row.version, confirmCode: row.code }, 409)
-    expect(waiting.issues).toEqual([{ path: 'override/LOT_INCOMING_OPEN', message: expect.stringContaining(`Incoming inspection ${opened.inspection.number} is still open`) }])
+    expect(waiting.issues).toEqual([{ path: 'override/LOT_INCOMING_OPEN', message: expect.stringContaining(`Incoming inspection ${opened.inspection.number} is still open`), words: { en: 'Incoming inspection IIN-2026-0006 is still open: the lot waits for its decision. Released under concession, it is usable at once; the inspection stays open and its finding stays on the lot.', it: 'L’ispezione in ingresso IIN-2026-0006 è ancora aperta: il lotto aspetta la sua decisione. Rilasciato in concessione, si può usare subito; l’ispezione resta aperta e ciò che ha trovato resta sul lotto.' } }])
     await refused('lab', 'POST', `/quality/lots/${lot.lotId}/release`, { version: row.version, confirmCode: row.code, override: { ...override, reason: 'ok' } }, 400)
 
     const released = await ok('lab', 'POST', `/quality/lots/${lot.lotId}/release`, { version: row.version, confirmCode: row.code, override })
@@ -474,8 +474,8 @@ describe('owr-ov-f: the whole lot accepted under concession (BLOCKS F25, the dec
     // With it: only the concession is left — 409, each stop may be passed.
     const asked = await refused('chief', 'POST', url, whole, 409)
     expect(asked.issues).toEqual([
-      { path: 'override/INCOMING_MANDATORY_MISSING', message: expect.stringMatching(/^Answer the mandatory checks before accepting the whole lot: Shade against the swatch\. Under concession/) },
-      { path: 'override/INCOMING_CRITICAL', message: 'The whole lot is accepted over 1 unit of the sample with a critical defect only under concession, with your reason; the finding stays on the inspection.' },
+      { path: 'override/INCOMING_MANDATORY_MISSING', message: expect.stringMatching(/^Answer the mandatory checks before accepting the whole lot: Shade against the swatch\. Under concession/), words: { en: 'Answer the mandatory checks before accepting the whole lot: Shade against the swatch. Under concession, with your reason, it is accepted without them; they stay unanswered on the inspection.', it: 'Rispondi ai controlli obbligatori prima di accettare tutto il lotto: Shade against the swatch. In concessione, con il tuo motivo, si accetta senza; restano senza risposta nell’ispezione.' } },
+      { path: 'override/INCOMING_CRITICAL', message: 'The whole lot is accepted over 1 unit of the sample with a critical defect only under concession, with your reason; the finding stays on the inspection.', words: { en: 'The whole lot is accepted over 1 unit of the sample with a critical defect only under concession, with your reason; the finding stays on the inspection.', it: 'Tutto il lotto si accetta nonostante 1 unità del campione con un difetto critico solo in concessione, con il tuo motivo; il difetto resta nell’ispezione.' } },
     ])
     expect(paths(await refused('chief', 'POST', url, { ...whole, override: { ...override, codes: ['INCOMING_MANDATORY_MISSING'] } }, 409))).toEqual(['override/INCOMING_CRITICAL'])
     // KEEP: anything else wrong stays a 400 in words, the whole-lot stops listed with it (a reason written too short).

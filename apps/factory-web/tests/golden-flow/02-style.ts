@@ -51,9 +51,14 @@ export default defineStage({
       const sizes = page.getByRole('group', { name: 'Sizes', exact: true })
       // A new product starts with every size of its scale ticked: press only those that differ.
       await expect(sizes.getByRole('button', { name: '52', exact: true })).toBeVisible()
-      for (const button of await sizes.getByRole('button').all()) {
-        const wanted = (STYLE.sizes as readonly string[]).includes((await button.innerText()).trim())
+      // Each by its name, never by its place: "All of them" comes beside them as soon as one is not ticked. It is no size: it has no "pressed".
+      const names = await sizes.locator('button[aria-pressed]').allInnerTexts()
+      expect(names.length).toBeGreaterThan(STYLE.sizes.length)
+      for (const name of names.map((text) => text.trim())) {
+        const button = sizes.getByRole('button', { name, exact: true })
+        const wanted = (STYLE.sizes as readonly string[]).includes(name)
         if (((await button.getAttribute('aria-pressed')) === 'true') !== wanted) await button.click()
+        await expect(button).toHaveAttribute('aria-pressed', String(wanted))
       }
       const base = page.getByRole('group', { name: 'Base size', exact: true }).getByRole('button', { name: '52', exact: true })
       if ((await base.getAttribute('aria-pressed')) !== 'true') await base.click()

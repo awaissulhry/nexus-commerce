@@ -100,6 +100,8 @@ export const LINE_COLUMNS = {
   uom: true,
   baseQuantity: true,
   unitPrice: true,
+  // No invoice comes for its goods: a present, or new goods for bad ones (./price-after).
+  noInvoice: true,
   netAmount: true,
   needDate: true,
   grade: true,

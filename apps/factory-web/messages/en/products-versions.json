@@ -132,6 +132,7 @@
     "OK": "Done",
     "WARNING": "Warning, does not stop it",
     "BLOCKED": "Stops the release",
+    "EMPTY": "Empty for now",
     "NOT_REQUIRED": "Not needed"
   },
   "finding": {

@@ -16,7 +16,8 @@ import { fakeSignatureHeaders } from '../inbound/verifiers'
 import { systemContext } from '../outbox/system'
 import { SECRET_PURPOSES, storeSecret } from '../secrets/store'
 import { useThreadRecords, type RecordScope } from '../threads/records'
-import { deliverOutbound, emailSendHandler, threadMailBuilder } from './outbound'
+import { SYSTEM_ACTOR_ID } from '../../core/context'
+import { deliverOutbound, emailSendHandler, sendEmail, threadMailBuilder } from './outbound'
 import { ABOUT_WORDS } from '../threads/about' // B-SA-061
 import { createEmailRuntime } from './service'
 
@@ -725,5 +726,25 @@ describe('a file with prices and who reads it', () => {
     expect(waits.status, JSON.stringify(waits.body)).toBe(201)
     await withLoginWithoutPrices(h.database, { tenantId: tenant.id, partyId: partyOne, email: 'buyer@example.com' }, () => work(waits.body.email.id))
     expect(await outboundOf(waits.body.email.id)).toMatchObject({ status: 'FAILED', lastError: expect.stringMatching(/one of its readers sees no prices/) })
+  })
+})
+
+describe('a mail that the program writes itself', () => {
+  it('never tells a customer our own number: the tests stop it before it is queued; what a person typed goes as it is', async () => {
+    await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, 'MAIL-1', 'ORGANISATION', 'Seed Brand Alpha S.r.l.', '{CUSTOMER}') ON CONFLICT DO NOTHING`, [partyOne, tenant.id])
+    const queued = async () => (await first<{ n: number }>('SELECT count(*)::int AS n FROM "EmailOutbound"')).n
+    const write = (subject: string, body: string, over: { undoWindow?: boolean; asBefore?: boolean; bankReference?: string } = {}) =>
+      command(system(), { name: 'test.writeMail', input: { subject } }, async (tools) => (await sendEmail(tools, { record: { type: 'Quote', id: quoteNew }, sender: { userId: SYSTEM_ACTOR_ID, name: 'Seed', email: null }, to: ['buyer@example.com'], subject, body, ...over })).messageId)
+    const before = await queued()
+    await expect(write('Il vostro ordine 7', 'Il vostro ordine SO-2026-00012 è pronto.')).rejects.toThrow(/our own number SO-2026-00012/)
+    await expect(write('RMA-2026-00003', 'Il vostro reso è arrivato.')).rejects.toThrow(/our own number RMA-2026-00003/)
+    expect(await queued()).toBe(before)
+    await write('Il vostro ordine 7', 'Il vostro ordine 7 (PO-77) è pronto.')
+    await write('Domanda', 'Come detto al telefono, si tratta di SO-2026-00012.', { undoWindow: true })
+    await write('Domanda', 'Come detto al telefono, si tratta di SO-2026-00012.', { asBefore: true })
+    // What they write on the transfer keeps our number, for our bank; beside it the number is still found.
+    await write('Il vostro ordine 7', 'Con bonifico bancario, causale «Acconto SO-2026-00012».', { bankReference: 'Acconto SO-2026-00012' })
+    await expect(write('Il vostro ordine 7', 'Per SO-2026-00012, causale «Acconto SO-2026-00012».', { bankReference: 'Acconto SO-2026-00012' })).rejects.toThrow(/our own number SO-2026-00012/)
+    expect(await queued()).toBe(before + 4)
   })
 })

@@ -250,6 +250,8 @@
   min-width: 0;
 }
 
+/* While it waits the button stands in the box of its reason: that box is no wider either. */
+.nds-tooltip:has(> .fw-dp-print-button),
 .fw-dp-print-button {
   align-self: flex-start;
 }

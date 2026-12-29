@@ -118,7 +118,8 @@
     },
     "variants": {
       "title": "Variants and markets",
-      "answer": "{colourways} colourways, {skus} SKUs. Also the markets, GTINs, pictures, names per language, private label and lifecycle.",
+      "answer_one": "{count} colourway, {skus} SKUs. Also the markets, GTINs, pictures, names per language, private label and lifecycle.",
+      "answer_other": "{count} colourways, {skus} SKUs. Also the markets, GTINs, pictures, names per language, private label and lifecycle.",
       "open": "Show the variants and markets",
       "close": "Hide the variants and markets",
       "info": "Colourways and sizes, the SKU matrix with its GTINs, the markets it is sold in, the pictures and the product's other details. Closed to keep the page short."
@@ -188,6 +189,7 @@
     },
     "lock": "Version {revision} is released: it is frozen.",
     "answerShort": "{from} to {to}. The base size is {base}.",
+    "all": "All of them",
     "sizesLabel": "Sizes",
     "marked": "Sizes (the base size is marked)"
   },

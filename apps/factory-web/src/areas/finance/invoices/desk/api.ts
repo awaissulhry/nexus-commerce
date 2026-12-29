@@ -4,6 +4,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { SeenSums } from '@nexus/factory-domain/invoicing/presses/rules'
 import { paperDesign } from '@nexus/factory-domain/documents/look/design'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
+import { depositWaitSchema } from '../../../_shared/invoice-waits/api'
 import { orderVatSchema } from '../../../_shared/vat-check/api'
 
 /**
@@ -27,7 +28,7 @@ export type SaidRow = z.infer<typeof saidRow>
 export type LateRow = z.infer<typeof lateRow>
 export type DraftRow = z.infer<typeof draftRow>
 
-export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), /** Deposits whose VAT is not the one their order says: a person's word first. */ vat: group(orderVatSchema), refused: group(refusedRow), notSent: group(notSentRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
+export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), /** Paid deposits whose invoice waits, and why. */ deposits: group(depositWaitSchema).default(null), /** Deposits whose VAT is not the one their order says: a person's word first. */ vat: group(orderVatSchema), refused: group(refusedRow), notSent: group(notSentRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
 export type Work = z.infer<typeof workSchema>
 export const getWork = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<Work> => api.get('/invoicing/work', { query: { companyId }, schema: workSchema, signal })
 
@@ -98,6 +99,8 @@ export const lookSchema = z.object({
   /** Paid before, not on an invoice yet: the mail does not ask for it again. */
   paidBefore: z.number().optional(),
   depositsUnsent: z.array(z.string()).optional(),
+  /** It does not say where to pay. */
+  noAccount: z.boolean().optional(),
   depositsRefused: z.array(z.string()).optional(),
   depositKept: z.number().optional(),
   depositStays: z.enum(['NEXT', 'OVER', 'NOT_HERE']).optional(),

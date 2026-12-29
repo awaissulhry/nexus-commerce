@@ -6,10 +6,11 @@ import { callerFor, COMMAND_SETTINGS, runCommand, type CommandSettings, type Com
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { stopOwnPhones } from '../../../platform/auth/floor/registry'
 import { endSessions } from '../../../platform/auth/floor/store'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
-import { actorIdOf, dateOf, dayOf, todayOf } from '../employees/access'
+import { actorIdOf, dateOf, dayOf } from '../employees/access'
 import { auditedEmployee, readEmployee } from '../employees/store'
 import { endMembership } from '../employees/writes'
 
@@ -61,7 +62,7 @@ async function dueFor(client: CommandTools['tx'], caseId: string, now: Date) {
   const leaver = await client.leaverCase.findUnique({ where: { id: caseId }, select: { id: true, employeeId: true, lastWorkingDay: true, status: true, steps: { orderBy: { seq: 'asc' }, select: { id: true, kind: true, status: true } } } })
   if (!leaver || leaver.status !== 'OPEN') return null
   const employee = (await readEmployee(client, leaver.employeeId))!
-  const today = todayOf(now)
+  const today = await siteDay(client, employee.siteId, now)
   const lastWorkingDay = dayOf(leaver.lastWorkingDay)
   const activeWorkers = await client.worker.count({ where: { employeeId: employee.id, status: 'ACTIVE' } })
   const account = employee.userId ? await client.user.findUnique({ where: { id: employee.userId }, select: { status: true } }) : null
@@ -104,7 +105,7 @@ async function closeCase(tools: CommandTools, caseId: string, employeeId: string
   // Anything still on the floor goes (a skipped badge-off step leaves no live sign-in behind a person who left).
   await switchOffFloor(tools, employeeId, caseId)
   const before = (await readEmployee(tx, employeeId))!
-  await endMembership(tools, employeeId, todayOf(now), lastWorkingDay)
+  await endMembership(tools, employeeId, await siteDay(tx, before.siteId, now), lastWorkingDay)
   const planned = await tx.lineLoan.findMany({ where: { employeeId, startsAt: { gt: now } }, select: { id: true } })
   if (planned.length > 0) await tx.lineLoan.deleteMany({ where: { id: { in: planned.map((loan) => loan.id) } } })
   await tx.lineLoan.updateMany({ where: { employeeId, startsAt: { lte: now }, endsAt: { gt: now } }, data: { endsAt: now, version: { increment: 1 } } })

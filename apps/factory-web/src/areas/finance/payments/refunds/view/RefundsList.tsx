@@ -98,7 +98,7 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
         return (
           <span className="fw-fin-cell fw-fin-num">
             <span>{money(data.note.refundableAmount, data.note.currency, locale)}</span>
-            {(data.note.refundedAmount ?? 0) > 0 && <span className="fw-fin-cell-sub">{d('refunds.alreadyRefunded', { amount: money(data.note.refundedAmount, data.note.currency, locale) })}</span>}
+            {(data.note.refundedAmount ?? 0) > 0 && <span className="fw-fin-cell-sub fw-sum-line">{d('refunds.alreadyRefunded', { amount: money(data.note.refundedAmount, data.note.currency, locale) })}</span>}
           </span>
         )
       return <span className="fw-fin-num">{money(data.refund.amount, data.refund.currency, locale)}</span>

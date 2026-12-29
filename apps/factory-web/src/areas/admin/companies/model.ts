@@ -78,9 +78,11 @@ export const italianCompany = (company: Pick<Company, 'address' | 'country'>, ty
 /** The message key of a readiness issue path (`company/vatNumber` → `org.issue.vatNumber`). */
 export const issueKey = (path: string, italian = true): string => {
   const field = path.replace(/^company\//, '')
-  return field.startsWith('country/') ? `company.country.stop.${field.slice(8)}` : field === 'taxNumber' ? 'company.abroad.numberMissing' : `org.issue.${field}${italian ? '' : 'Abroad'}`
+  // Only the tax number and the address have a name of their own outside Italy.
+  const own = field === 'vatNumber' || field === 'address'
+  return field.startsWith('country/') ? `company.country.stop.${field.slice(8)}` : field === 'taxNumber' ? 'company.abroad.numberMissing' : `org.issue.${field}${italian || !own ? '' : 'Abroad'}`
 }
-export const ISSUE_FIELDS = ['vatNumber', 'regimeFiscale', 'address', 'pec'] as const
+export const ISSUE_FIELDS = ['vatNumber', 'regimeFiscale', 'address', 'pec', 'rea', 'fiscalCode', 'legalName', 'shareCapital', 'currency'] as const
 
 /** The one most serious gap, said plainly (design 02 admin.org "Can each company work?"). */
 export type Readiness =
@@ -311,6 +313,10 @@ export const draftAbroad = (draft: Pick<CompanyDraft, 'addressCountry'>): boolea
 
 /** The VAT number as it is kept: an Italian one stands on every paper without its "IT", and is taken so. */
 const vatOf = (draft: Pick<CompanyDraft, 'addressCountry' | 'vatNumber'>): string => (draftAbroad(draft) ? draft.vatNumber : (canonicalVatNumber(draft.vatNumber, 'IT', 'IT_B2B') ?? ''))
+
+/** The same value of a field, also where the server keeps it another way than it is typed (a VAT number without its "IT"). */
+export const sameCompanyField = (field: keyof CompanyDraft, one: CompanyDraft, other: CompanyDraft): boolean =>
+  field === 'vatNumber' ? vatOf(one) === vatOf(other) : String(one[field]).trim() === String(other[field]).trim()
 
 /** What is wrong with the draft, per field (a message key); the API checks again. */
 export function companyProblems(draft: CompanyDraft): Partial<Record<keyof CompanyDraft, string>> {

@@ -8,9 +8,9 @@ import { storeUrl } from '../../../../record-panels/store'
 import { phrase, readProblem } from '../../../_shared/stock/model'
 import { part, PART_LOADING, type Part } from '../shared/model'
 import { checkLifecycle, lotDepth, makeTraceReport, regroupLot, saveAttributes, splitLot, splitRead, reportFileLink, traceReports, type LotDepth, type TraceReportRow } from './api'
-import { attributeChanges, attributeDraftOf, attributeProblems, blankReport, DEPTH_NAMESPACE, depthCan, draftOf, regroupBodyOf, reportBodyOf, reportHeld, splitBodyOf, splitHeld, splitProblem, todayIn } from './model'
+import { attributeChanges, attributeDraftOf, attributeProblems, blankReport, DEPTH_NAMESPACE, depthCan, draftOf, regroupBodyOf, reportBodyOf, reportHeld, splitBodyOf, splitHeld, splitProblem } from './model'
 import type { AttributesDialog, LotDepthActions, LotDepthModel, ReportDialog, SplitDialog } from './view-model'
-import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { plantDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * B-W2b-320 — the lot record's W2b parts (container hook; SCR-201-record): reads `GET /inventory/lots/:id/depth` with the
@@ -137,7 +137,7 @@ export function useLotDepth(api: ApiClient, lotId: string, permissions: readonly
 
   // ---- the dated trace report ----------------------------------------------------------------------------------------------------
   const openReport = useCallback(() => {
-    const today = todayIn(pageTimeZone())
+    const today = plantDayOf()
     setReport({ draft: blankReport(today, options.language), today, busy: false, problem: null, done: null })
   }, [options.language])
 

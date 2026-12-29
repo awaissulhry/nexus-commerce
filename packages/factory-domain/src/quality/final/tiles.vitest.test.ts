@@ -122,7 +122,7 @@ describe('what a signed check may say', () => {
   it('a garment without a label: its points are not there, with why; nobody has to tick them, and a tick says nothing about them', () => {
     const none = { codes: LABEL_POINTS, note: noLabelNote('The label comes tomorrow') }
     for (const ticked of [nine, new Map([...nine].filter(([code]) => !(LABEL_POINTS as readonly string[]).includes(code)))]) {
-      const answer = checkAnswers(ticked, [], none)
+      const answer = checkAnswers(ticked, [], [none])
       expect(answer.ok).toBe(true)
       if (!answer.ok) return
       for (const row of answer.answers) expect(row, row.code).toEqual((LABEL_POINTS as readonly string[]).includes(row.code) ? { code: row.code, ok: null, note: 'Nessuna etichetta · No label: The label comes tomorrow' } : { code: row.code, ok: true, note: null })
@@ -205,7 +205,7 @@ describe('the first look at a garment', () => {
     expect(firstLookOpen(tiles, [zips])?.message).not.toMatch(/Zips/)
     // Another person looked at the armour: two people may share the first look.
     expect(firstLookOpen(tiles, [zips, tick('ARMOUR', ['ARMOUR_FITTED'], { workerId: 'w2' })])).toBeNull()
-    expect(firstLookCheck('Not looked at yet: Zips.')).toMatchObject({ overridable: true, words: expect.stringContaining('Not looked at yet: Zips.') })
+    expect(firstLookCheck(firstLookOpen(tiles, [tick('ARMOUR', ['ARMOUR_FITTED'])])!)).toMatchObject({ overridable: true, words: expect.stringContaining('Not looked at yet: Zips'), said: { it: expect.stringContaining('Non ancora guardato: cerniere') } })
   })
 
   it('what a refusal names is what the screen shows, whatever is ticked: a Done is stopped exactly while a tile shown is open', () => {

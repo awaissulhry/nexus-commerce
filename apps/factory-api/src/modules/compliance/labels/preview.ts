@@ -21,7 +21,7 @@ import { labelMeasuresOf, type GateAnswer } from '../certificates/gate'
 import { certificateOfCell } from '../certificates/of-cell'
 import { classLabelHoldFor } from '../type-changes/reviews'
 import { renderGarmentLabelPdf } from './pdf'
-import { factsOf, findStyle, labelStyleOf, officeOf, readTemplate, readVisibleStyle, TEMPLATE_SELECT, todayOf, type Reader, type StyleRow, type TemplateRow } from './store'
+import { factsOf, findStyle, labelStyleOf, officeOf, readTemplate, readVisibleStyle, TEMPLATE_SELECT, type Reader, type StyleRow, type TemplateRow, labelDay } from './store'
 import { usualNumberOf } from './usual-number'
 // B-W2b-GF2 (G032): the origin claim's words come from the phrase library.
 import { approvedTexts } from '../phrases/store'
@@ -179,8 +179,8 @@ interface Preview {
 async function render(caller: CommandCaller, templateId: string, query: CellQuery): Promise<Preview & { readonly row: TemplateRow }> {
   const context = officeOf(caller)
   const row = await readTemplate(caller, templateId)
-  const date = query.date ?? todayOf()
   return caller.withClient(async (client) => {
+    const date = query.date ?? (await labelDay(client, row.companyId))
     const { style, revisionId } = await styleFor(client, context, row, query)
     const cell = await readCell(client, style, row.id, { revisionId, colourwayId: query.colourwayId, size: query.size, date })
     const values: LabelValues = {

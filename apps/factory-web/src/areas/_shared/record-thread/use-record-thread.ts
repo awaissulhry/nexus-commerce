@@ -47,6 +47,7 @@ import { deletedHere, floorMoved, orderMadeHere, sendRefusalKey } from './chat-s
 import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
 import type { VoiceTake } from '../../../lib/voice'
 import { officeDeleteRight } from '../../../lib/record-thread/card/model'
+import { writtenByMailOnly } from '@nexus/factory-domain/threads/by-mail-only'
 import { floorPriceRefused, NOT_SHAREABLE_TYPES, portalRefusal, undoRefusalKey } from './state'
 import { amountBody, floorPriceFound } from '../../../lib/record-thread/helpers/amount'
 import { correctionWay } from '../../../lib/record-thread/card/model'
@@ -295,8 +296,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }, [api, key, server.cursor])
   const loadEmails = useCallback(async () => {
     try {
-      const { emails: list, goesOn, companies } = await listEmails(api, key)
-      setMailNames({ goesOn, companies })
+      const { emails: list, goesOn, companies, about } = await listEmails(api, key)
+      setMailNames({ goesOn, companies, about })
       setEmails(new Map(list.flatMap((email) => (email.messageId ? [[email.messageId, email] as const] : []))))
     } catch {
       // The mail states are a detail of the cards: without them the messages still show.
@@ -743,8 +744,9 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     people: chatMentions ? withMentionWords(withMentionTags(key, people.filter((person) => person.id !== session.user.id))) : withMentionTags(key, people.filter((person) => person.id !== session.user.id)),
     // B-TH-237: "In the portal only" — a customer, threads.post, a thread shared with customers, and no NO_PORTAL answer yet.
     // The designer's wall: a factory designer writes to the office alone, until the office lets them write to this customer.
-    portal: party !== null && writes.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
+    portal: party !== null && writes.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !writtenByMailOnly(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
     ...(passesOn ? { passOn: true } : {}),
+    ...(party !== null && writtenByMailOnly(host.record.type) ? { byMailOnly: { before: cards.some((card) => card.kind === 'ours' && card.channel === 'PORTAL') } } : {}),
     // A designer's own files go by the office's look, or with their own words; who manages orders sends what they put in themselves; any
     // other file of the record, and everybody else's, needs the right to share files.
     ...(can.share || isDesigner(session.permissions) ? {} : { showsFiles: CHAT_SWITCHES.writerSendsOwnFiles && held.has('orders.manage') ? ('OWN' as const) : false }),
@@ -817,7 +819,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       canPick: can.readFiles,
       to: work.to,
       cc: work.cc,
-      subject: work.subject || defaultSubject(lastSubject, host.recordLabel),
+      subject: work.subject || defaultSubject(lastSubject, mailNames.about, host.recordLabel),
       contacts,
       // B-TH-289 (B-TH-096; T8-F05): on a message to the customer — reminders are Home's (home.view), held offline.
       followUp: !passesOn && followUpOffered(work.draft.mode, { remind: true })

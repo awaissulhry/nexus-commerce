@@ -14,6 +14,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { madeUpJpeg } from '../../../testing/pictures'
 import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { fileStateOf, officeOnlyFile, uploadBody } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
@@ -313,7 +314,7 @@ describe('the pieces’ minimum grade (MES-055, B-W2b-95)', () => {
 })
 
 describe('the wrong hide (MES-063) and the photo of the hide (MES-060)', () => {
-  const bytes = Buffer.from(`made-up hide on the table ${run}`)
+  const bytes = madeUpJpeg(`made-up hide on the table ${run}`)
   const sha256 = createHash('sha256').update(bytes).digest('hex')
   /** A photo of the hide taken at the table: announced, sent to the store, confirmed. */
   async function photo(hide: string): Promise<string> {
@@ -389,7 +390,7 @@ describe('B-W2b-219: the site\'s shade rule and the photo before cutting (Floor 
     return ok('rules', 'POST', `/production/settings/${siteA1}/cutting-rules`, { ...change, ...(now.version === null ? {} : { version: now.version }) }, 200, cid('rules'))
   }
   async function photoOf(hide: string): Promise<string> {
-    const bytes = Buffer.from(`made-up photo of ${hide} ${run}`)
+    const bytes = madeUpJpeg(`made-up photo of ${hide} ${run}`)
     const sha256 = createHash('sha256').update(bytes).digest('hex')
     const answer = await ok('cutter', 'POST', `/production/cutting/hides/${hides[hide]!.id}/photos`, { originalName: 'hide.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256 }, 201, cid('photo'))
     const sent = await app.inject({ method: 'PUT', url: answer.upload.url, headers: answer.upload.headers, payload: bytes })
@@ -442,7 +443,7 @@ describe('owr-ov-c6 (C58): more sets than the cell — "Cut extra" with the lead
     const body = { clientEventId: cid('cut-extra'), code: hides['EXTRA']!.code, lines: [{ workOrderSizeId: blkCell, sets: cell!.quantity + 1 }] }
     const asked = await call('cutter', 'POST', cutUrl(), body, body.clientEventId)
     expect(asked.statusCode, asked.body).toBe(409)
-    expect(asked.json().error.issues).toEqual([{ path: 'override/CELL_ALL_CUT', message: expect.stringMatching(/all cut|to cut; this logs/) }])
+    expect(asked.json().error.issues).toEqual([{ path: 'override/CELL_ALL_CUT', message: expect.stringMatching(/all cut|to cut; this logs/), words: { en: 'BLK 50 is all cut (1 garment).', it: 'BLK 50 è già tagliata tutta (1 capo).' } }])
     expect(await cutsOf('EXTRA')).toBe(0)
     // Neither a warning nor extra: nothing for the lead to sign.
     expect((await call('cutter', 'POST', anywayUrl(), anyway(body, { warnings: [] }), body.clientEventId)).statusCode).toBe(400)

@@ -15,7 +15,8 @@
       }
     },
     "files": {
-      "closed": "Files cannot be uploaded here yet: e-mail them to your contact at the factory, naming «{draft}». We add them to the request when you send it.",
+      "closed": "Photos and files cannot be added here yet. Please send them to your contact at the factory and write “{draft}”.",
+      "closedNew": "Photos and files cannot be added here yet. Please send them to your contact at the factory.",
       "failed": "Not uploaded: {reason}",
       "full": "This draft already holds 50 files: remove one, or write to us in the messages for the rest.",
       "scanning": "held for the virus scan: it reaches the factory once it is clean",
@@ -119,6 +120,7 @@
     "shipToWaiting": "We check this new address before the first delivery. You can still send the request: we check it when we confirm.",
     "waiting": "waits for our check",
     "untitled": "Draft order {date}",
+    "untitledSent": "Order of {date}",
     "title": "Draft order · {title}",
     "at": "{time}",
     "on": "{day}, {time}"
@@ -436,6 +438,8 @@
     "closeSmall": "Close. It stays in your drafts.",
     "draftsTip": "Your other drafts",
     "sentText": "Sent as a message",
+    "notArrived_one": "{names}: this file did not arrive. Please send it to your contact at the factory.",
+    "notArrived_other": "{names}: these files did not arrive. Please send them to your contact at the factory.",
     "sent1Lead": "Now:",
     "sent2Lead": "Next:",
     "sent3Lead": "Until then",
@@ -460,8 +464,8 @@
     "deleted": "The draft is deleted.",
     "broughtBack": "The draft is back.",
     "subjectFrom": "From the first product. Type another name if you want.",
-    "topMore": "Day, reference, message, files (if you want)",
-    "topLess": "Close day, reference, message, files",
+    "topMore": "Subject, day, message, files",
+    "topLess": "Close subject, day, message, files",
     "readyToSend": "Ready to send. You can take it back until the factory confirms."
   },
   "review": {

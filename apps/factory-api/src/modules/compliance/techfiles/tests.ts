@@ -8,10 +8,11 @@ import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { runCommand, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { groupToday } from '../../../core/today'
 import { completeUpload, requestUpload, retainFilesInCommand } from '../../../platform/files/files'
 import { normaliseContentType } from '../../../platform/files/rules'
 import { processFiles } from '../../../platform/files/service'
-import { assertMay, companyReach, dateOfDay, dayOf, guarded, officeOf, settings, techfilesClock, todayOf, type Reader } from './common'
+import { assertMay, companyReach, dateOfDay, dayOf, guarded, officeOf, settings, techfilesClock, type Reader, fileDay } from './common'
 import { TEST_SELECT, testView, type TestRow, type TestView } from './production'
 import { reachesWorkOrder } from '../../production/work-orders/scope' // B-PR-10
 import { reachesBrand, styleWorkWall } from '../wall' // B-PR-10
@@ -67,15 +68,15 @@ export interface ListTestsQuery {
 export async function listTests(request: FastifyRequest, query: ListTestsQuery) {
   const actor = actorOf(officeOf(request))
   const now = techfilesClock().now()
-  const today = todayOf(now)
   return request.withClient(async (db) => {
+    const days = await groupToday(db, now)
     const where: Prisma.ProductionControlTestWhereInput[] = [companyReach(actor) as Prisma.ProductionControlTestWhereInput, styleWorkWall(actor, TECHFILES_VIEW) as Prisma.ProductionControlTestWhereInput] // B-PR-10
     if (query.styleId) where.push({ styleId: query.styleId })
     if (query.workOrderId) where.push({ workOrderId: query.workOrderId })
     if (query.state === 'DUE') where.push({ result: null })
     if (query.state === 'RECORDED') where.push({ result: { not: null } })
     const rows = await db.productionControlTest.findMany({ where: { AND: where }, select: TEST_SELECT, orderBy: [{ dueOn: 'asc' }, { id: 'asc' }], take: 1000 })
-    return { tests: rows.map((row) => testView(row, today)), asOf: toUtcIso(now) }
+    return { tests: rows.map((row) => testView(row, days.of(row.companyId))), asOf: toUtcIso(now) }
   })
 }
 
@@ -93,7 +94,10 @@ async function lockedTest(tx: CommandTx, context: OfficeContext, testId: string)
   return row
 }
 
-const answerOf = async (caller: CommandCaller, testId: string): Promise<{ test: TestView }> => ({ test: testView(await caller.withClient((db) => readTest(db, testId))) })
+const answerOf = async (caller: CommandCaller, testId: string): Promise<{ test: TestView }> => caller.withClient(async (db) => {
+  const row = await readTest(db, testId)
+  return { test: testView(row, await fileDay(db, row.companyId)) }
+})
 
 /** The lab report of a test being recorded: an available PDF or picture uploaded as a file of this test, of its company. */
 async function checkLabReport(tx: Reader, test: Pick<TestRow, 'id' | 'companyId'>, fileId: string): Promise<void> {
@@ -156,7 +160,7 @@ export async function planTest(caller: CommandCaller, body: PlanBody, key: strin
           if (order.companyId !== companyId) throw new ValidationError('The work order is of another company.', [{ path: 'body/workOrderId', message: `Work order ${order.number} is another company's.` }])
           siteId = order.siteId
         }
-        const recorded = body.record ? recordedData(body.record, todayOf(now)) : null
+        const recorded = body.record ? recordedData(body.record, await fileDay(tx, companyId, now)) : null
         const id = newId()
         const row = await tx.productionControlTest.create({
           data: {
@@ -244,7 +248,7 @@ export async function recordTest(caller: CommandCaller, testId: string, body: Re
         const before = await lockedTest(tx, context, testId)
         if (before.result !== null) throw new ConflictError(`This test is recorded already (${before.result} on ${dayOf(before.testedOn)}): a result changes no more. Plan and record another test.`)
         if (body.labReportFileId) await checkLabReport(tx, before, body.labReportFileId)
-        const { data, retainUntil } = recordedData(body, todayOf(now))
+        const { data, retainUntil } = recordedData(body, await fileDay(tx, before.companyId, now))
         const row = await tx.productionControlTest.update({ where: { id: testId }, data: { ...data, updatedAt: now }, select: TEST_SELECT })
         if (body.labReportFileId) await retainFilesInCommand(tools, [body.labReportFileId], dateOfDay(retainUntil), `The lab report of a production-control test is kept until ${retainUntil} (QHS-110, PPE Reg. art. 8(3)).`)
         audit({ recordType: 'ProductionControlTest', recordId: testId, companyId: row.companyId, before: testAudit(before), after: testAudit(row) })
@@ -322,7 +326,7 @@ export async function removeTest(caller: CommandCaller, testId: string, version:
         await tx.$queryRaw`SELECT id FROM "ProductionControlTest" WHERE id = ${testId}::uuid FOR UPDATE`
         const row = await lockedTest(tx, context, testId)
         if (row.version !== version) throw new ConflictError(`This test changed since it was read (version ${version}); it is now at version ${row.version}. Reload it.`)
-        if (row.result !== null && dayOf(row.retainUntil)! >= todayOf(tools.now)) {
+        if (row.result !== null && dayOf(row.retainUntil)! >= (await fileDay(tx, row.companyId, tools.now))) {
           throw new ConflictError(`This test is recorded and kept until ${dayOf(row.retainUntil)} (QHS-110, PPE Reg. art. 8(3)): it is not removed before.`)
         }
         await tx.productionControlTest.delete({ where: { id: testId } })

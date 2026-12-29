@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { csvLine, downloadText, liveMatches, useLive } from '../../../quality/_shared/hooks'
 import { failedAgain, failedRead, problemKey, ready, reading, type Notice, type Read } from '../../../quality/_shared/model'
-import { todayInRome, writeProblemKey } from '../declarations/model'
+import { todayHere, writeProblemKey } from '../declarations/model'
 import { listProfiles } from '../profiles/api'
 import { createPlan, createVersion, editPlan, listPlans, listRules, listSubstances, listVersions, loadStarter, switchPlan, switchRule, type PlansAnswer, type RulesAnswer, type SubstancesAnswer, type TestPlan, type VersionsAnswer } from './api'
 import { DEPTH_NAMESPACE } from './frame/parts'
@@ -37,7 +37,7 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
   const can = useMemo(() => substancesCan(session.permissions), [session.permissions])
   const address = useMemo(() => substancesAddressOf(params), [params])
   const prefix = pathname.replace(/\/compliance\/tests\/?$/, '')
-  const today = useMemo(() => todayInRome(), [])
+  const today = useMemo(() => todayHere(), [])
 
   const [substances, setSubstances] = useState<Read<SubstancesAnswer>>(reading())
   const [rules, setRules] = useState<Read<RulesAnswer>>(reading())

@@ -169,6 +169,8 @@ const SHELL_OF: Record<string, string> = {
   '(office)': 'shell/office/OfficeShell.tsx',
   '(portal)': 'portal/shell/PortalShell.tsx',
   '(floor)': 'floor/FloorApp.tsx',
+  // A page of a link has no shell: its layout takes the place that mounts one of its own.
+  '(links)': 'lib/undo/place.tsx',
 }
 const IMPORT = /(?:^|\n)\s*(?:import|export)\s+(?!type\b)[^'"]*?\bfrom\s+['"](\.[^'"]*)['"]|\bimport\(\s*['"](\.[^'"]*)['"]\s*\)/g
 const CALLER = /\buseToast\(\)/

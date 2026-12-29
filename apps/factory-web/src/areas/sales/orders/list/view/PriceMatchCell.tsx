@@ -66,7 +66,7 @@ export function PriceDiffCell({ row, t, locale }: { row: Pick<OrderRow, 'priceDi
   if (row.priceDiff === undefined) return null
   const diff = priceDiffOf(row)
   const amount = signedMoney(diff, row.currency, locale)
-  if (!diff?.words) return <span className="fw-sheet-plain">{amount}</span>
+  if (!diff?.words) return <span className="fw-sheet-plain fw-sum-line">{amount}</span>
   const words = t(diff.words.key)
   return (
     <span className="fw-sheet-cell" title={words}>

@@ -60,7 +60,7 @@ import {
   previewProblemKey,
   raisesSafety,
   refusalKey,
-  romeToday,
+  todayHere,
   sendBodyOf,
   sendDraftOf,
   sendRefusalKey,
@@ -139,7 +139,7 @@ function RecordContainer({ complaintId }: { complaintId: string }) {
   const prefix = companyPrefix(session.company?.code ?? '')
   const tab = tabOf(params?.get('tab'))
   const me = session.user.id
-  const today = romeToday()
+  const today = todayHere()
   const [offline, setOffline] = useState(false)
   useEffect(() => {
     const update = () => setOffline(typeof navigator !== 'undefined' && navigator.onLine === false)

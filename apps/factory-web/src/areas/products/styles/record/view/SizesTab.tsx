@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight, CircleHelp, FileText, Ruler } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { FilterChip, Pill, Select } from '@nexus/ui/primitives'
+import { Button, FilterChip, Pill, Select } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
@@ -146,6 +146,12 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
                 {sizeWord(code)}
               </FilterChip>
             ))}
+            {/* A product that comes in every size of its list: one press, not one for each size. It comes and goes, so it stands behind them: no size moves under the finger. */}
+            {may && codes.length > 2 && draft.sizes.length < codes.length ? (
+              <Button size="sm" onClick={() => setDraft({ ...draft, sizes: [...codes], baseSize: draft.baseSize ?? codes[Math.floor((codes.length - 1) / 2)]! })}>
+                {t('sizes.all')}
+              </Button>
+            ) : null}
           </span>
         </div>
         {draft.sizes.length > 0 ? (

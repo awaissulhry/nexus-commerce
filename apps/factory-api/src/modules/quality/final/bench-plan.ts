@@ -290,8 +290,6 @@ async function photoTarget(request: FastifyRequest, inspectionId: string, result
 /** POST /quality/inspections/:inspectionId/results/:resultId/photos: the photo announced, then the presigned PUT. */
 export async function announceResultPhoto(request: FastifyRequest, inspectionId: string, resultId: string, body: PhotoUpload, idempotencyKey?: string) {
   const { inspection, result, uploader, floor } = await photoTarget(request, inspectionId, resultId)
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: RESULT_RECORD, recordId: result.id, kind: 'PHOTO', status: { not: 'DELETED' } } }))
-  if (held >= PLAN_LIMITS.photosPerResult) throw new InvalidStateError(`This result holds ${PLAN_LIMITS.photosPerResult} photos already.`)
   return requestUpload(
     processFiles(),
     uploader,
@@ -307,7 +305,7 @@ export async function announceResultPhoto(request: FastifyRequest, inspectionId:
       ...(floor ? { visibility: ['OFFICE', 'FLOOR'] as const, floorSiteId: inspection.siteId } : {}),
     },
     idempotencyKey,
-    { viaModule: true },
+    { viaModule: true, room: { at: result.id, where: { recordType: RESULT_RECORD, recordId: result.id, kind: 'PHOTO' }, most: PLAN_LIMITS.photosPerResult, full: () => new InvalidStateError(`This result holds ${PLAN_LIMITS.photosPerResult} photos already.`) } },
   )
 }
 

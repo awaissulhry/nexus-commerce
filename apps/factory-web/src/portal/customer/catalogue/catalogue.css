@@ -346,11 +346,16 @@ a.fw-pcat-name:focus-visible {
 .fw-pprod-last { margin: 0; font-size: var(--nds-font-size-sm); }
 .fw-pprod-link { display: inline-block; margin-inline-start: var(--nds-space-4); color: var(--nds-text-link); }
 .fw-pprod-last .fw-pprod-link { margin: 0; }
+/* While it waits the button stands in the box of its reason: that box is no wider either. */
+.nds-tooltip:has(> .fw-pprod-order) {
+  align-self: flex-start;
+}
 .fw-pprod-order.nds-btn { align-self: flex-start; min-height: 44px; }
 .fw-pprod-empty { margin: 0; padding: var(--nds-space-16); color: var(--nds-text-2); }
 .fw-pprod-paperbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 @media (max-width: 719px) {
   .fw-pprod-head { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-12); }
   .fw-pprod-pic { aspect-ratio: 16 / 10; }
+  .nds-tooltip:has(> .fw-pprod-order),
   .fw-pprod-order.nds-btn { align-self: stretch; }
 }

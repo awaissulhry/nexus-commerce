@@ -1,7 +1,7 @@
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { issueProblems, type IssueProblem } from '@nexus/factory-domain/invoicing/checks'
-import { billToOf, fatturaPaInputOf, isAbroadSeller, NO_TAX_NUMBER, sellerOf, type BillTo, type CompanySellerFacts, type InvoiceSeller, type ViesProof } from '@nexus/factory-domain/invoicing/document'
+import { billToOf, fatturaPaInputOf, isAbroadSeller, NO_TAX_NUMBER, sellerOf, sellerProblems, type BillTo, type CompanySellerFacts, type InvoiceSeller, type ViesProof } from '@nexus/factory-domain/invoicing/document'
 import { checkFatturaPaInput } from '@nexus/factory-domain/invoicing/fatturapa/build'
 import { computeInvoiceTotals, lineProblems, treatmentOf, type CoreLine, type InvoiceTotals } from '@nexus/factory-domain/invoicing/invoices'
 import type { PartyKind, PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules'
@@ -110,15 +110,16 @@ export const billToFrom = (facts: PartyFacts): ReturnType<typeof billToOf> =>
   billToOf({ legalName: facts.party.legalName, identity: facts.identity, address: facts.address, vies: facts.viesProof, abroad: facts.abroad })
 
 /** The company's seller data (Company row). */
-export async function companyFacts(db: Reader, companyId: string): Promise<CompanySellerFacts | null> {
+export async function companyFacts(db: Reader, companyId: string): Promise<(CompanySellerFacts & { readonly currency: string }) | null> {
   const row = await db.company.findUnique({
     where: { id: companyId },
-    select: { legalName: true, vatNumber: true, fiscalCode: true, regimeFiscale: true, reaOffice: true, reaNumber: true, shareCapital: true, soleShareholder: true, inLiquidation: true, address: true, country: true },
+    select: { legalName: true, currency: true, vatNumber: true, fiscalCode: true, regimeFiscale: true, reaOffice: true, reaNumber: true, shareCapital: true, soleShareholder: true, inLiquidation: true, address: true, country: true },
   })
   if (!row) return null
   const address = row.address as Partial<PostalAddress> | null
   return {
     legalName: row.legalName,
+    currency: row.currency,
     country: row.country,
     vatNumber: row.vatNumber,
     fiscalCode: row.fiscalCode,
@@ -243,7 +244,7 @@ export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readon
     stored: { netTotal: invoice.netTotal, vatTotal: invoice.vatTotal, grossTotal: invoice.grossTotal, vatSummary: invoice.vatSummary, stampDutyAmount: invoice.stampDutyAmount, lines },
     computed,
     lineIssues,
-    dataIssues: [...seller.issues, ...buyer.issues],
+    dataIssues: [...(company ? sellerProblems(company) : seller.issues), ...buyer.issues],
     fatturaPa,
     deposit,
   }), ...(await shippedAndMoneyProblems(db, invoice, lines)),
@@ -361,14 +362,16 @@ async function accountProblems(db: Reader, invoice: InvoiceRow, lines: readonly 
   return problems
 }
 
-/** From a company outside Italy: an invoice to be paid that names no account to pay to. */
-async function bankProblems(db: Reader, invoice: InvoiceRow): Promise<IssueProblem[]> {
-  if (!['TD01', 'TD02', 'TD05'].includes(invoice.docType) || invoice.grossTotal <= 0) return []
+/** An invoice to be paid by bank transfer that names no account to pay to. */
+export async function saysNoAccount(db: Reader, invoice: InvoiceRow): Promise<boolean> {
+  if (!['TD01', 'TD02', 'TD05'].includes(invoice.docType) || invoice.grossTotal <= 0) return false
   const terms = paymentTermsOf(invoice.paymentTerms)
-  if (terms?.condition === 'TP03' || (terms?.installments[0] && terms.installments[0].method !== 'MP05')) return []
+  if (terms?.condition === 'TP03' || (terms?.installments[0] && terms.installments[0].method !== 'MP05')) return false
   const company = await db.company.findUnique({ where: { id: invoice.companyId }, select: { iban: true, bankAccountNumber: true } })
-  return company?.iban || company?.bankAccountNumber || terms?.installments.some((part) => part.iban) ? [] : [BANK_MISSING]
+  return !(company?.iban || company?.bankAccountNumber || terms?.installments.some((part) => part.iban))
 }
+/** From a company outside Italy it is asked with a reason; from an Italian one the press only says it (presses/check.ts). */
+const bankProblems = async (db: Reader, invoice: InvoiceRow): Promise<IssueProblem[]> => ((await saysNoAccount(db, invoice)) ? [BANK_MISSING] : [])
 
 /** The payment terms as stored (Invoice.paymentTerms), or null. */
 export function paymentTermsOf(value: unknown): { condition: 'TP01' | 'TP02' | 'TP03'; installments: { method: string; amount: number; dueDate?: string | null; iban?: string | null }[] } | null {

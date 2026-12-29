@@ -144,6 +144,7 @@ import { seedWarehouseParts } from './testing/warehouse-parts' // pieces that le
 import { PHONE_ALARM_FREE, seedPhoneAlarm } from './testing/phone-alarm' // the alarm on a phone that sleeps
 import { seedBasketsPressesAnswers, type BasketsPressesAnswersFixture } from './testing/baskets-presses-answers' // a basket in a carton, a money press, a company's part, a portal answer
 import { seedChatWaitsOks } from './testing/chat-waits-oks' // messages of a chat that wait, and the OK under a message
+import { seedDoorNotes } from './testing/door-notes' // notes written at the door
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -211,7 +212,7 @@ async function removeRow(table: string, pk: string, id: unknown): Promise<void> 
  * the generated cases first see that the guard refuses, then, with the table's own triggers off for that one statement, that the wall ALONE
  * refuses it too (`on the wall`). The wall stays proven; nothing is left out.
  */
-const GUARD_FIRST: ReadonlySet<string> = new Set(['ParcelBasket', 'MoneyPress', 'ApprovalAnswerHold'])
+const GUARD_FIRST: ReadonlySet<string> = new Set(['ParcelBasket', 'MoneyPress', 'ApprovalAnswerHold', 'DoorNote'])
 async function onTheWall<T>(table: string, work: () => Promise<T>): Promise<T> {
   await db.admin.query(`ALTER TABLE ${table} DISABLE TRIGGER USER`)
   try {
@@ -1281,6 +1282,9 @@ beforeAll(async () => {
   // Messages of a chat that wait, and the OK under a message (no CLI seed change), in each tenant (testing/chat-waits-oks.ts).
   await seedChatWaitsOks({ db: factory, namespace: 'iso-a' })
   await seedChatWaitsOks({ db: factory, namespace: 'iso-b' })
+  // Notes written at the door (…_door_notes_guards; no CLI seed change), in each tenant (testing/door-notes.ts).
+  await seedDoorNotes({ db: factory, namespace: 'iso-a' })
+  await seedDoorNotes({ db: factory, namespace: 'iso-b' })
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1475,6 +1479,7 @@ it('covers every classified table and every runtime role', () => {
     'DistributorNotice',
     'DocumentLook', // how a company's papers look (config.json)
     'DocumentTemplate',
+    'DoorNote', // goods at the door, in the words of who received them
     'DueTimer',
     'EarningsEntry',
     'EconomicOperatorRole',

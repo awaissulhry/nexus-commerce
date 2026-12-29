@@ -192,3 +192,16 @@ describe('"Needs you" counts everything only this person can solve', () => {
     }
   })
 })
+
+describe('a paid deposit whose invoice waits', () => {
+  const wait = { ...item('INVOICE_TO_ISSUE:p-1:c-1:deposit:d-1', 'ALERT'), kind: 'INVOICE_TO_ISSUE', severity: 'HIGH', words: { sentence: { key: 'INVOICE_TO_ISSUE.DEPOSIT.CUSTOMER_TAX', params: {} } } } as unknown as TodayItem
+  it('is a row, and not one of the counted alerts', () => {
+    const mine = queueOf([answer([item('a', 'APPROVAL')], 4)], [wait])
+    expect(mine.items.map((entry) => entry.key)).toEqual(['a', wait.key])
+    expect(mine.alerts).toBe(3)
+  })
+  it('stands alone, also beside goods to invoice', () => {
+    const points = pointsOf({ invoices: [{ orderId: 'o-1' } as never], prices: [], lacks: [], needs: [], needKey: () => '', items: [wait], numbers: new Map() } as never)
+    expect(points.find((point) => point.key === wait.key)).toMatchObject({ of: 'item', order: null })
+  })
+})

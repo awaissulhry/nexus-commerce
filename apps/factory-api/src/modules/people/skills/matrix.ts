@@ -2,7 +2,6 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/people/employees/rules'
 import { PEOPLE_AUTHORISATIONS_MANAGE, PEOPLE_SKILLS_MANAGE, PEOPLE_SKILLS_VIEW } from '@nexus/factory-domain/people/skills/permissions'
 import { authorisationStateOf, endsWithin, traineeStateOf, type SkillLevel } from '@nexus/factory-domain/people/skills/rules'
@@ -14,6 +13,8 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { serverClock } from '../../../core/time'
+import { dayToSay, type GroupToday, onItsDay, sitesToday } from '../../../core/today'
+import { siteDay } from '../../../core/zones'
 import { recordFactsOf } from '../../safety/records/holdings'
 import { trainingNeedsOf } from '../../safety/training/needs'
 import { courseRefs } from '../../safety/training/store'
@@ -66,7 +67,9 @@ export interface MatrixQuery {
 }
 
 /** The people of the matrix: at work today, where this person may read skills. The choices of its filter bar stand behind the same wall (N33). */
-export const matrixWall = (actor: Actor, today: BusinessDate = businessDate(serverClock.now())): Prisma.EmployeeWhereInput => ({ AND: [wallOf(actor, PEOPLE_SKILLS_VIEW) as Prisma.EmployeeWhereInput, { status: 'ACTIVE', startDate: { lte: dateOf(today) } }] })
+export const matrixWall = (actor: Actor, /** Left out: the choices of the bar, which may name who begins in some days. */ today?: GroupToday): Prisma.EmployeeWhereInput => ({
+  AND: [wallOf(actor, PEOPLE_SKILLS_VIEW) as Prisma.EmployeeWhereInput, { status: 'ACTIVE' }, today ? onItsDay<Prisma.EmployeeWhereInput>(today, (day) => ({ startDate: { lte: dateOf(day) } })) : {}],
+})
 
 /** The bar's where. A row shows its team's line, else the person's home line: the filter asks the same. */
 function matrixBar(actor: Actor, term: string | undefined): Prisma.EmployeeWhereInput {
@@ -82,14 +85,13 @@ function matrixBar(actor: Actor, term: string | undefined): Prisma.EmployeeWhere
 /** GET /people/skills/matrix. The bar, like the search, stands before the tiles count and before the 500 rows are cut. */
 export async function skillsMatrix(caller: CommandCaller, query: MatrixQuery) {
   const context = officeOf(caller)
-  const today = businessDate(serverClock.now())
-  const until = addDays(today, ENDING_DAYS)
   const show = query.show ?? 'ALL'
   return caller.withClient(async (client) => {
+    const clock = await sitesToday(client, serverClock.now())
     const words = query.q?.trim()
     const where: Prisma.EmployeeWhereInput = {
       AND: [
-        matrixWall(actorOf(context), today),
+        matrixWall(actorOf(context), clock),
         matrixBar(actorOf(context), query.f),
         query.siteId ? { siteId: query.siteId } : {},
         query.companyId ? { companyId: query.companyId } : {},
@@ -116,6 +118,9 @@ export async function skillsMatrix(caller: CommandCaller, query: MatrixQuery) {
       },
     })
     const ids = people.map((person) => person.id)
+    // The day it is at each person's plant: one for all of them most of the day, two at night.
+    const todayOf = new Map(people.map((person) => [person.id, clock.of(person.siteId)]))
+    const days = [...new Set(todayOf.values())]
     const companies = [...new Set(people.map((person) => person.companyId))]
     const siteIds = [...new Set(people.map((person) => person.siteId))]
     const skills =
@@ -138,23 +143,26 @@ export async function skillsMatrix(caller: CommandCaller, query: MatrixQuery) {
     const safetyPeople = people.filter((person) => may(context, SAFETY_VIEW, person))
     const trainingPeople = people.map((person) => ({ employeeId: person.id, name: `${person.firstName} ${person.lastName}`, companyId: person.companyId, siteId: person.siteId, roleSheetId: person.roleSheetId, startDate: dayOf(person.startDate) }))
     const safetyIds = new Set(safetyPeople.map((person) => person.id))
-    const { needs } = ids.length === 0 || (!machinesShown && safetyIds.size === 0) ? { needs: [] } : await trainingNeedsOf(client, trainingPeople, today)
+    const { needs } = ids.length === 0 || (!machinesShown && safetyIds.size === 0) ? { needs: [] } : { needs: (await Promise.all(days.map((day) => trainingNeedsOf(client, trainingPeople.filter((person) => todayOf.get(person.employeeId) === day), day)))).flatMap((found) => found.needs) }
     const held = heldByTrainingOf(needs, required)
     const showSafety = (show === 'ALL' || show === 'SAFETY') && safetyIds.size > 0
-    const cells: DueCell[] = safetyIds.size > 0
-      ? dueCellsOf({ needs: needs.filter((need) => safetyIds.has(need.employeeId)), records: await recordFactsOf(client, [...safetyIds]), today })
-      : []
+    const records = safetyIds.size > 0 ? await recordFactsOf(client, [...safetyIds]) : []
+    const cells: DueCell[] = days.flatMap((day) => {
+      const here = (row: { readonly employeeId: string }): boolean => safetyIds.has(row.employeeId) && todayOf.get(row.employeeId) === day
+      return safetyIds.size > 0 ? dueCellsOf({ needs: needs.filter(here), records: records.filter(here), today: day }) : []
+    })
     const courses = showSafety ? await courseRefs(client, cells.map((cell) => cell.courseId)) : []
 
     const levelCells = levels.map((row) => {
       const facts = { traineeUntil: dayOrNull(row.traineeUntil), signedOffOn: dayOrNull(row.signedOffOn) }
-      return { employeeId: row.employeeId, skillId: row.skillId, levelId: row.id, level: row.level as SkillLevel, since: dayOf(row.since), traineeUntil: facts.traineeUntil, trainee: traineeStateOf(facts, today), signedOffOn: facts.signedOffOn, version: row.version }
+      return { employeeId: row.employeeId, skillId: row.skillId, levelId: row.id, level: row.level as SkillLevel, since: dayOf(row.since), traineeUntil: facts.traineeUntil, trainee: traineeStateOf(facts, todayOf.get(row.employeeId)!), signedOffOn: facts.signedOffOn, version: row.version }
     })
     const authorisationCells = authorisations.map((row) => {
       const facts = { authorisedOn: dayOf(row.authorisedOn), validUntil: dayOrNull(row.validUntil), revoked: false }
+      const today = todayOf.get(row.employeeId)!
       const state = authorisationStateOf(facts, today)
       const heldBy = state === 'AUTHORISED' ? (held.get(holdingKey(row.employeeId, row.machineClassId)) ?? []) : []
-      return { employeeId: row.employeeId, machineClassId: row.machineClassId, authorisationId: row.id, state, authorisedOn: facts.authorisedOn, validUntil: facts.validUntil, ending: endsWithin(facts, today, until), held: heldBy.length > 0, heldBy, version: row.version }
+      return { employeeId: row.employeeId, machineClassId: row.machineClassId, authorisationId: row.id, state, authorisedOn: facts.authorisedOn, validUntil: facts.validUntil, ending: endsWithin(facts, today, addDays(today, ENDING_DAYS)), held: heldBy.length > 0, heldBy, version: row.version }
     })
     const isTraineeCell = (cell: (typeof levelCells)[number]) => cell.trainee === 'TRAINEE' || cell.trainee === 'OVERDUE'
     const due = safetyIds.size > 0 ? countDue(cells) : null
@@ -217,7 +225,7 @@ export async function skillsMatrix(caller: CommandCaller, query: MatrixQuery) {
       courses,
       sites,
       tiles,
-      today,
+      today: dayToSay(clock, query.siteId),
     }
   })
 }
@@ -225,11 +233,11 @@ export async function skillsMatrix(caller: CommandCaller, query: MatrixQuery) {
 /** GET /people/employees/:employeeId/skills (the employee record's Skills & training tab). */
 export async function employeeSkills(caller: CommandCaller, employeeId: string) {
   const context = officeOf(caller)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
     const employee = isUuid(employeeId) ? await client.employee.findUnique({ where: { id: employeeId }, select: { id: true, companyId: true, siteId: true, firstName: true, lastName: true, status: true } }) : null
     if (!employee) throw new NotFoundError('Employee not found.')
     assertMay(context, PEOPLE_SKILLS_VIEW, employee, 'Employee')
+    const today = await siteDay(client, employee.siteId, serverClock.now())
     const levels = await client.employeeSkill.findMany({ where: { employeeId }, orderBy: [{ removedAt: { sort: 'desc', nulls: 'first' } }, { skill: { sortOrder: 'asc' } }, { since: 'desc' }], select: LEVEL_SELECT })
     const authorisations = await client.machineAuthorisation.findMany({ where: { employeeId }, orderBy: [{ revokedAt: { sort: 'desc', nulls: 'first' } }, { authorisedOn: 'desc' }], select: AUTHORISATION_SELECT })
     const levelRows = await levelViews(client, levels, today)
@@ -253,11 +261,11 @@ const AUTHORISATION_ACTIONS = ['people.authoriseMachine', 'people.changeMachineA
 export async function cellDetail(caller: CommandCaller, query: { readonly employeeId: string; readonly skillId?: string | undefined; readonly machineClassId?: string | undefined }) {
   const context = officeOf(caller)
   if ((query.skillId ? 1 : 0) + (query.machineClassId ? 1 : 0) !== 1) throw new ValidationError('Name one skill or one class of machine.', [{ path: 'querystring/skillId', message: 'Give exactly one of skillId and machineClassId.' }])
-  const today: BusinessDate = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
     const employee = isUuid(query.employeeId) ? await client.employee.findUnique({ where: { id: query.employeeId }, select: { id: true, companyId: true, siteId: true, firstName: true, lastName: true } }) : null
     if (!employee) throw new NotFoundError('Employee not found.')
     assertMay(context, PEOPLE_SKILLS_VIEW, employee, 'Employee')
+    const today = await siteDay(client, employee.siteId, serverClock.now())
     const levels = query.skillId ? await client.employeeSkill.findMany({ where: { employeeId: employee.id, skillId: query.skillId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: LEVEL_SELECT }) : []
     const authorisations = query.machineClassId ? await client.machineAuthorisation.findMany({ where: { employeeId: employee.id, machineClassId: query.machineClassId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: AUTHORISATION_SELECT }) : []
     const recordIds = [...levels.map((row) => row.id), ...authorisations.map((row) => row.id)]

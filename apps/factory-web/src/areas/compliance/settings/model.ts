@@ -337,8 +337,8 @@ export function gateLoosenings(row: GateRow, draft: GateDraft | undefined): Loos
 }
 
 /** Every changed row's loosenings (the "Confirm a looser rule" dialog's lines), in the matrix's order. */
-export function looseningsOf(rows: readonly GateRow[], drafts: Readonly<Record<string, GateDraft>>): { code: string; name: string; lines: LooseLine[] }[] {
-  return rows.map((row) => ({ code: row.requirement.code, name: row.requirement.name, lines: gateLoosenings(row, drafts[row.requirement.code]) })).filter((entry) => entry.lines.length > 0)
+export function looseningsOf(rows: readonly GateRow[], drafts: Readonly<Record<string, GateDraft>>, locale: string): { code: string; name: string; lines: LooseLine[] }[] {
+  return rows.map((row) => ({ code: row.requirement.code, name: nameIn(row.requirement, locale), lines: gateLoosenings(row, drafts[row.requirement.code]) })).filter((entry) => entry.lines.length > 0)
 }
 
 /** Why one cell of the matrix may not change (null: it may). */

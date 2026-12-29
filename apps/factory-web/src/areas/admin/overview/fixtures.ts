@@ -212,7 +212,7 @@ const noop = () => undefined
 function OverviewDesign({ model: { open, ...viewModel } }: { model: OverviewCase }) {
   const over =
     open === 'fill' && viewModel.plan
-      ? createElement(FillWindow, { plan: viewModel.plan, busy: false, problem: null, onClose: noop, onFill: noop })
+      ? createElement(FillWindow, { plan: viewModel.plan, nothing: 'allThere', busy: false, problem: null, onClose: noop, onFill: noop })
       : open && open !== 'fill'
         ? createElement(DepartmentWindow, { dialog: open, offers: readyOffers([], 'en'), busy: false, problem: null, onClose: noop, onAdd: noop, onReady: noop, onWork: noop })
         : null
@@ -266,6 +266,7 @@ export const designScreen = defineDesignScreen<OverviewCase>({
     { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, shiftEnds: 0, helpCalls: 0, machines: 0, cartons: 0 }, helpCalls: [], left: ['numbers', 'departments'] } } } },
     { id: 'refused', label: 'A department that cannot be closed now', model: { ...wrongKind, notice: { kind: 'said', tone: 'danger', key: 'refusal.WORK_BASKETS', params: { names: 'B-0001' } } } },
     { id: 'window-fill', label: 'The list of "Fill in"', model: { ...model(FACTS), open: 'fill' } },
+    { id: 'window-fill-none', label: 'The list of "Fill in", opened by its address when all of it is there', model: { ...started, open: 'fill' } },
     { id: 'window-calls', label: 'The list of "Fill in": a site with four help calls, one with SAFETY switched off', model: { ...callsShort, open: 'fill' }, note: 'What a site has stays; the calls it lacks are named, SAFETY first. Only a SAFETY call that is off is switched on again, and the window says so.' },
     { id: 'window-another', label: 'Another department', model: { ...model(FACTS), open: { kind: 'new' } } },
     { id: 'window-work', label: 'What happens here?', model: { ...wrongKind, open: { kind: 'work', tick: wrongKind.departments!.rows.find((tick) => tick.wrong)! } } },

@@ -116,7 +116,7 @@ describe('a grouped list on a phone', () => {
     const head = grouped.indexOf('className="fw-list-cards fw-list-cards-head"')
     expect(head).toBeGreaterThan(0)
     expect(head).toBeLessThan(grouped.indexOf('{groups.groups.map('))
-    expect(grouped.slice(0, grouped.indexOf('{groups.groups.map('))).toContain('search={search}')
+    expect(grouped.slice(0, grouped.indexOf('{groups.groups.map('))).toContain('search={first ? undefined : search}')
     expect(grouped).not.toContain('index === 0')
     expect(source('../list-frame/list-frame.css')).toMatch(/\.fw-list-cards-head > \.nds-cardlist-cards \{\s*display: none;\s*\}/)
   })

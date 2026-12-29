@@ -102,10 +102,10 @@ describe('a courier’s own label among the papers', () => {
   it('one that just came is asked whether it opens; one that did not come yet, or is confirmed already, is not', async () => {
     const png = await picture().png().toBuffer()
     const [good] = await stored('image/png', png)
-    const asked = (contentType: string, bytes: Uint8Array | null, status = 'PENDING_UPLOAD') =>
-      labelOpens({ storage: { read: async () => bytes } } as never, { withClient: async (read: (client: unknown) => unknown) => read({ storedFile: { findUnique: async () => ({ id: 'f', contentType, storeAccountId: 'a', storageKey: 'k', status }) } }) } as never, 'f')
+    const asked = (contentType: string, bytes: Uint8Array | null, status = 'PENDING_UPLOAD', quarantineReason: string | null = null) =>
+      labelOpens({ storage: { read: async () => bytes } } as never, { withClient: async (read: (client: unknown) => unknown) => read({ storedFile: { findUnique: async () => ({ id: 'f', contentType, storeAccountId: 'a', storageKey: 'k', status, quarantineReason }) } }) } as never, 'f')
     expect([await asked('image/png', png), await asked('application/pdf', good!)]).toEqual([true, true])
     expect([await asked('image/png', png.subarray(0, 60)), await asked('application/pdf', Buffer.from('%PDF-1.4 seed')), await asked('image/jpeg', Buffer.from('seed'))]).toEqual([false, false, false])
-    expect([await asked('image/png', null), await asked('image/png', png.subarray(0, 60), 'AVAILABLE')]).toEqual([true, true])
+    expect([await asked('image/png', null), await asked('image/png', png.subarray(0, 60), 'AVAILABLE'), await asked('image/png', null, 'DELETED'), await asked('image/png', null, 'DELETED', 'type_mismatch')]).toEqual([true, true, true, false])
   })
 })

@@ -8,6 +8,7 @@ import type { Order, OrderStatus } from '../../../api'
 import type { Phrase } from '../../../model'
 import type { ElsewhereBody, ElsewherePreview } from './api'
 import { sized } from '../../../../../../lib/size'
+import { pageTimeZone } from '../../../../../../lib/i18n/clock'
 
 /**
  * F-OP-123 (order page N5; 10-order-page §8.5; review R-9, R-10, R-23) — "Record a shipment made elsewhere…", pure: the door (held
@@ -51,14 +52,15 @@ export interface ElsewhereForm {
   readonly note: string
 }
 
-/** "Left on" by default: 09:00 in Rome on that day, never later than now (rounded down to 5 minutes). */
+/** "Left on" by default: 09:00 at the company on that day, never later than now (rounded down to 5 minutes). */
 export function defaultLeaving(day: string, now: Date): string {
-  const nine = zonedInstant(day, '09:00') ?? now.toISOString()
+  const nine = zonedInstant(day, '09:00', pageTimeZone()) ?? now.toISOString()
   return Date.parse(nine) > now.getTime() ? new Date(Math.floor(now.getTime() / 300_000) * 300_000).toISOString() : nine
 }
 
 export function emptyForm(now: Date): ElsewhereForm {
-  const today = zonedToday(now)
+  // A paper's day and the time the page shows: the company's clock, not that of the plant at the top.
+  const today = zonedToday(now, pageTimeZone())
   return { quantities: {}, serials: {}, ddtNumber: '', ddtDate: today, invoiceInstead: false, shippedAt: defaultLeaving(today, now), leftTouched: false, transportBy: 'CARRIER', carrierName: '', trackingNumber: '', holdReason: '', note: '' }
 }
 
@@ -130,7 +132,7 @@ export function liveProblems(form: ElsewhereForm, cells: readonly ReadyCell[], p
     }
   })
   const ddt = body.externalDdt === null ? null : { number: body.externalDdt.number, date: body.externalDdt.date }
-  return elsewhereProblems({ shippedAt: body.shippedAt, externalDdt: ddt, ddtRequired: body.ddtRequired, cells: lines }, now)
+  return elsewhereProblems({ shippedAt: body.shippedAt, zone: pageTimeZone(), externalDdt: ddt, ddtRequired: body.ddtRequired, cells: lines }, now)
 }
 
 // ---- F-OP-307 (order page walk #9): a field's problem shows only once the person tried to record, or left that field — never on open
@@ -244,7 +246,7 @@ export function afterRefusal(error: unknown, customer: string): { readonly anywa
 }
 
 /** owr-b-68 (BLOCKS D45): the preview's warnings — shown as warnings above the lines (never a refusal: Record asks the reason). */
-export const previewWarnings = (preview: Pick<ElsewherePreview, 'warnings'> | null): readonly { readonly code: string; readonly words: string }[] => preview?.warnings ?? []
+export const previewWarnings = (preview: Pick<ElsewherePreview, 'warnings'> | null): readonly OverrideWarning[] => preview?.warnings ?? []
 
 /** The "Made elsewhere" chip of a shipment row (its paper DDT, or the immediate invoice that travelled instead); null: made here. */
 export function madeElsewhereChip(row: { readonly origin?: 'NEXUS' | 'ELSEWHERE' | undefined; readonly externalDdt?: { readonly number: string } | null | undefined }): Phrase | null {

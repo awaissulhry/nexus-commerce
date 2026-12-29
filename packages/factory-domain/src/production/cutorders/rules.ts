@@ -94,6 +94,8 @@ export type CutOrderRefusalCode = (typeof CUT_ORDER_REFUSALS)[number]
 export interface CutOrderRefusal {
   readonly code: CutOrderRefusalCode
   readonly message: string
+  /** The same in Italian, of a refusal somebody may pass. */
+  readonly it?: string
 }
 
 // ---- the plan -------------------------------------------------------------------------------------------------------------
@@ -233,6 +235,7 @@ export function cellFullRefusal(cell: { readonly workOrderNumber: string; readon
   return {
     code: 'CELL_FULL',
     message: `${cell.workOrderNumber} ${cell.colourway} ${sizeShown(cell.size)} makes ${cell.quantity}; other cut orders of this material cut ${cell.elsewhere}, so ${left} ${left === 1 ? 'is' : 'are'} left, not ${asked}.`,
+    it: `${cell.workOrderNumber} ${cell.colourway} ${sizeShown(cell.size)} fa ${cell.quantity}; altri ordini di taglio di questo materiale ne tagliano ${cell.elsewhere}: ${left === 1 ? 'ne resta 1' : `ne restano ${left}`}, non ${asked}.`,
   }
 }
 

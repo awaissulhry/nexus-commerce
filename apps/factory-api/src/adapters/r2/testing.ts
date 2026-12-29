@@ -119,10 +119,13 @@ export class FakeR2 {
     }
     if (request.method === 'GET') {
       if (!object) return { response: { statusCode: 404, headers: { 'content-type': 'application/xml' }, body: Readable.from([Buffer.from('<Error><Code>NoSuchKey</Code></Error>')]) } }
-      const body = object.body ?? Buffer.alloc(0)
+      // `Range: bytes=0-1023`: its beginning, answered with 206.
+      const last = /^bytes=0-(\d+)$/.exec(Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'range')?.[1] ?? '')?.[1]
+      const whole = object.body ?? Buffer.alloc(0)
+      const body = last === undefined ? whole : whole.subarray(0, Number(last) + 1)
       return {
         response: {
-          statusCode: 200,
+          statusCode: last === undefined ? 200 : 206,
           headers: { 'content-length': String(body.length), 'content-type': object.contentType, etag: '"fake"' },
           body: Readable.from([body]),
         },

@@ -37,8 +37,29 @@
     "parcelHint": "Fotografa solo il collo e i prodotti: niente persone nella foto.",
     "lineHint": "Fotografa solo il capo; segna il danno con una freccia o un cerchio.",
     "full": "Al massimo {count} foto qui",
-    "failed_one": "{count} foto non è arrivata in ufficio: la registrazione resta; l'ufficio può aggiungerla.",
-    "failed_other": "{count} foto non sono arrivate in ufficio: la registrazione resta; l'ufficio può aggiungerle."
+    "failed_one": "{count} foto non è arrivata in ufficio. Parte da sola, su qualsiasi pagina. Prima non chiudere l’app.",
+    "failed_other": "{count} foto non sono arrivate in ufficio. Partono da sole, su qualsiasi pagina. Prima non chiudere l’app.",
+    "again_one": "Manda di nuovo la foto",
+    "again_other": "Manda di nuovo le foto",
+    "sending": "Invio in corso…",
+    "no": {
+      "open_one": "{count} foto non si può aprire. Scattala di nuovo.",
+      "open_other": "{count} foto non si possono aprire. Scattale di nuovo.",
+      "other_one": "L'ufficio non prende più {count} foto: il reso è chiuso, o ha già abbastanza foto.",
+      "other_other": "L'ufficio non prende più {count} foto: il reso è chiuso, o ha già abbastanza foto."
+    },
+    "remove_one": "Toglila",
+    "remove_other": "Toglile",
+    "line": {
+      "waits_one": "Una foto di un reso non è ancora partita",
+      "waits_other": "{count} foto di resi non sono ancora partite",
+      "text_one": "Parte da sola appena c’è la rete, finché non esci. Prima non chiudere l’app.",
+      "text_other": "Partono da sole appena c’è la rete, finché non esci. Prima non chiudere l’app.",
+      "no_one": "L’ufficio non prende una foto di un reso",
+      "no_other": "L’ufficio non prende {count} foto di resi",
+      "noText": "Apri la pagina: c’è scritto perché.",
+      "open": "Apri"
+    }
   },
   "offline": {
     "short": "Serve la rete",

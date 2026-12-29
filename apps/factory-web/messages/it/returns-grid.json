@@ -348,6 +348,12 @@
     "words": "Serve una descrizione: da 1 a 300 caratteri.",
     "note": "Serve una descrizione di che cosa non va: da 1 a 500 caratteri.",
     "reasons": "Non è stato possibile leggere i motivi. Riprovare tra poco.",
+    "changed": "Un’altra persona l’ha cambiato adesso: ora è “{now}”. Invio scrive il tuo, Esc lascia il loro.",
+    "emptied": "Un’altra persona l’ha svuotato adesso. Invio scrive il tuo, Esc lo lascia vuoto.",
+    "changedPick": "Un’altra persona l’ha cambiato adesso: ora è “{now}”. Scegli di nuovo per scrivere il tuo.",
+    "changedHere": "Un’altra persona l’ha cambiato adesso: ora è “{now}”. “{go}” scrive il tuo.",
+    "emptiedHere": "Un’altra persona l’ha svuotato adesso. “{go}” scrive il tuo.",
+    "waits": "Quello che hai scritto aspetta, segnato: {place}. Apri quella cella e premi Invio per scriverlo.",
     "failed": "Non ha funzionato. Riprovare."
   },
   "toast": {

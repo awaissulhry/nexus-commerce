@@ -70,7 +70,7 @@ export async function materialAtTheDoor(tools: CommandTools, companyId: string, 
   const same = like.find((item) => item.status === 'ACTIVE' && item.kind === thing.kind && item.baseUom === thing.uom)
   if (same) return { id: same.id, made: false }
   if (like[0]) {
-    const stands = like.some((item) => item.status === 'ACTIVE') ? ['OTHER', 'is one of our materials already, as something else or in another unit: pick it from the list'] : ['ARCHIVED', 'is in the archive']
+    const stands = like.some((item) => item.kind === 'FINISHED') ? ['PRODUCT', 'is a finished product of ours'] : like.some((item) => item.status === 'ACTIVE') ? ['OTHER', 'is one of our materials already, as something else or in another unit: pick it from the list'] : ['ARCHIVED', 'is in the archive']
     throw new DomainError('conflict', `${like[0].name} ${stands[1]}.`, [{ path: `${path}/newItem/${stands[0]}`, message: stands[1]! }])
   }
   const code = await freeCode('material', plain, async (tried) => (await tx.item.findFirst({ where: { code: tried }, select: { id: true } })) !== null)

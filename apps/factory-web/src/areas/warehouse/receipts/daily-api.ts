@@ -109,6 +109,9 @@ async function uploadPhoto(api: ApiClient, path: string, photo: Blob, name: stri
 /** The supplier's delivery note photo (SCM-115): a PHOTO of the receipt (office: files.upload + inventory.receive). */
 export const uploadDdtPhoto = (api: ApiClient, receiptId: string, photo: Blob, name: string) => uploadPhoto(api, `${receiptUrl(receiptId)}/ddt-photos`, photo, name)
 
+/** The same photo onto a note written at the door (by who wrote it). */
+export const uploadNotePhoto = (api: ApiClient, noteId: string, photo: Blob, name: string) => uploadPhoto(api, `/inventory/door-notes/${enc(noteId)}/photos`, photo, name)
+
 /** A photo of a discrepancy (inventory.discrepancies.manage + files.upload; not once it is closed). */
 export const uploadDiscrepancyPhoto = (api: ApiClient, receiptId: string, discrepancyId: string, photo: Blob, name: string) => uploadPhoto(api, `${receiptUrl(receiptId)}/discrepancies/${enc(discrepancyId)}/photos`, photo, name)
 

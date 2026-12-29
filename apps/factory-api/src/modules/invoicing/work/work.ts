@@ -17,6 +17,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { openInvoices, settingsFor } from '../../receivables/store'
 import { invoiceWall } from '../invoices'
+import { depositWaitRows } from './deposit-waits'
 import { depositsWaitingForVat } from '../order-vat/reads'
 import { termsOfOrders } from '../terms'
 import { mayOn, officeContextOf, type Reader } from '../store'
@@ -31,7 +32,7 @@ import { dayToSay, groupToday, type GroupToday } from '../../../core/today'
 
 /**
  * GET /invoicing/work (invoices.view): everything about invoices that waits for a person, in one answer: goods that left without an invoice,
- * files the tax office refused or never got (./tax-office.ts), customers who say "I paid", invoices past their day, drafts. Each group is read with its own right and is
+ * paid deposits whose own invoice was refused (./deposit-waits.ts), files the tax office refused or never got (./tax-office.ts), customers who say "I paid", invoices past their day, drafts. Each group is read with its own right and is
  * null without it; every row over its company and its customer. The presses that are under way are a read of their own (../presses/reads.ts):
  * the draft of one is not a draft that waits. Read only.
  */
@@ -239,6 +240,7 @@ export async function invoiceWork(caller: CommandCaller, query: { readonly compa
     return {
       asOf: dayToSay(days, query.companyId),
       goods,
+      deposits: page((await depositWaitRows(db, context, company, days, now)).filter((row) => !row.vatFirst)),
       vat: await depositsWaitingForVat(db, context, company),
       refused: await refusedOf(db, where, now),
       notSent: await notSentOf(db, where, businessDate(now)), // the Italian tax office counts its days in Italy

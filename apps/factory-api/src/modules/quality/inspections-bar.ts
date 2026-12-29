@@ -2,7 +2,6 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { QUALITY_INCOMING_VIEW } from '@nexus/factory-domain/quality/incoming/permissions'
 import { QUALITY_INPROCESS_VIEW } from '@nexus/factory-domain/quality/inprocess/permissions'
@@ -11,7 +10,7 @@ import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions
 import { HELD_LOT_FIELDS, INSPECTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import type { DayAsk } from '@nexus/factory-domain/views/filters/spec'
 import { actorOf, type FloorContext, type OfficeContext } from '../../core/context'
-import { serverClock } from '../../core/time'
+import { type GroupToday, onItsClock } from '../../core/today'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../platform/list-filters/where'
 import { workOrderWhere } from '../production/work-orders/scope'
 import { incomingLotWhere, ownLotWhere } from './incoming/lot-wall'
@@ -31,7 +30,8 @@ const asks = (context: FloorContext | OfficeContext, term: string | undefined) =
   if (term && context.audience !== 'office') throw new ForbiddenError()
   return asksOf(actorOf(context), INSPECTION_FILTERS, term)
 }
-const days = <Where extends object>(ask: DayAsk, column: (value: { gte?: Date; lte?: Date; lt?: Date } | null) => Where, open?: Where): Where => dayWhere<Where>(ask, { today: businessDate(serverClock.now(), BUSINESS_TIME_ZONE), zone: BUSINESS_TIME_ZONE, column, ...(open ? { open } : {}) }) as Where
+const days = <Where extends object>(clock: GroupToday, ask: DayAsk, column: (value: { gte?: Date; lte?: Date; lt?: Date } | null) => Where, open?: Where): Where =>
+  onItsClock<Where>(clock, (today, zone) => dayWhere<Where>(ask, { today, zone, column, ...(open ? { open } : {}) }) as Where)
 /** The wheres of the states asked, any of them. */
 const any = <Where extends object>(values: readonly string[], of: Readonly<Record<string, Where>>): Where => ({ OR: values.map((value) => of[value] ?? NONE) }) as unknown as Where
 const ofWorkOrder = {
@@ -42,7 +42,7 @@ const ofWorkOrder = {
 const site = ({ values }: { readonly values: readonly string[] }) => ({ siteId: { in: [...values] } })
 
 /** Final inspections. `inspector`: who it is assigned to, as the Assigned column names them (an office inspector; a bench worker never by name). */
-export const finalBar = (context: OfficeContext, term: string | undefined): Prisma.InspectionWhereInput =>
+export const finalBar = (context: OfficeContext, term: string | undefined, clock: GroupToday): Prisma.InspectionWhereInput =>
   filterWhere<Spec, Prisma.InspectionWhereInput>(INSPECTION_FILTERS, asks(context, term), {
     kind: ({ values }) => (values.includes('FINAL') ? {} : NONE),
     status: ({ values }) => any<Prisma.InspectionWhereInput>(values, { OPEN: { status: 'OPEN' }, PASSED: { status: 'PASSED' }, FAILED: { status: 'FAILED' }, CANCELLED: { status: 'CANCELLED' } }),
@@ -51,13 +51,13 @@ export const finalBar = (context: OfficeContext, term: string | undefined): Pris
     inspector: ({ values }) => ({
       OR: [{ assignedInspectorId: { in: values.filter(isUuid) } }, ...(values.includes('bench') ? [{ assignedInspectorWorkerId: { not: null } }] : []), ...(values.includes('none') ? [{ assignedInspectorId: null, assignedInspectorWorkerId: null }] : [])],
     }),
-    due: (ask) => days<Prisma.InspectionWhereInput>(ask, (dueAt) => ({ dueAt }), { status: 'OPEN' }),
-    decided: (ask) => days<Prisma.InspectionWhereInput>(ask, (decidedAt) => ({ decidedAt })),
+    due: (ask) => days<Prisma.InspectionWhereInput>(clock, ask, (dueAt) => ({ dueAt }), { status: 'OPEN' }),
+    decided: (ask) => days<Prisma.InspectionWhereInput>(clock, ask, (decidedAt) => ({ decidedAt })),
     site,
   })
 
 /** Incoming lots and goods back from a workshop: they name no customer, work order or product, and no assigned inspector. */
-export const incomingBar = (context: FloorContext | OfficeContext, term: string | undefined): Prisma.IncomingInspectionWhereInput =>
+export const incomingBar = (context: FloorContext | OfficeContext, term: string | undefined, clock: GroupToday): Prisma.IncomingInspectionWhereInput =>
   filterWhere<Spec, Prisma.IncomingInspectionWhereInput>(INSPECTION_FILTERS, asks(context, term), {
     kind: ({ values }) => (values.includes('INCOMING') ? {} : NONE),
     status: ({ values }) =>
@@ -72,23 +72,23 @@ export const incomingBar = (context: FloorContext | OfficeContext, term: string 
     product: () => NONE,
     supplier: ({ values }) => ({ lot: { is: { supplierId: { in: [...values] } } } }),
     inspector: () => NONE,
-    due: (ask) => days<Prisma.IncomingInspectionWhereInput>(ask, (dueAt) => ({ dueAt }), { status: 'OPEN' }),
-    decided: (ask) => days<Prisma.IncomingInspectionWhereInput>(ask, (decidedAt) => ({ decidedAt })),
+    due: (ask) => days<Prisma.IncomingInspectionWhereInput>(clock, ask, (dueAt) => ({ dueAt }), { status: 'OPEN' }),
+    decided: (ask) => days<Prisma.IncomingInspectionWhereInput>(clock, ask, (decidedAt) => ({ decidedAt })),
     site,
   })
 
 const outcomes = (...outcome: InProcessOutcome[]): Prisma.InProcessCheckWhereInput => ({ status: 'DECIDED', outcome: { in: outcome } })
 
 /** In-line checks. Never the operator whose piece was looked at, nor who looked. */
-export const inprocessBar = (context: FloorContext | OfficeContext, term: string | undefined): Prisma.InProcessCheckWhereInput =>
+export const inprocessBar = (context: FloorContext | OfficeContext, term: string | undefined, clock: GroupToday): Prisma.InProcessCheckWhereInput =>
   filterWhere<Spec, Prisma.InProcessCheckWhereInput>(INSPECTION_FILTERS, asks(context, term), {
     kind: ({ values }) => (values.includes('INLINE') ? {} : NONE),
     status: ({ values }) => any<Prisma.InProcessCheckWhereInput>(values, { OPEN: { status: 'OPEN' }, PASSED: outcomes(...PASSING_OUTCOMES), AMBER: outcomes('AMBER'), FAILED: outcomes('REJECTED', 'FAIL', 'RED'), CANCELLED: { status: 'CANCELLED' } }),
     ...ofWorkOrder,
     supplier: () => NONE,
     inspector: () => NONE,
-    due: (ask) => days<Prisma.InProcessCheckWhereInput>(ask, (dueAt) => ({ dueAt }), { status: 'OPEN' }),
-    decided: (ask) => days<Prisma.InProcessCheckWhereInput>(ask, (decidedAt) => ({ decidedAt })),
+    due: (ask) => days<Prisma.InProcessCheckWhereInput>(clock, ask, (dueAt) => ({ dueAt }), { status: 'OPEN' }),
+    decided: (ask) => days<Prisma.InProcessCheckWhereInput>(clock, ask, (decidedAt) => ({ decidedAt })),
     site,
   })
 

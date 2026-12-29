@@ -40,7 +40,7 @@
 .fw-pra-head,
 .fw-pra-row {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1.7fr) minmax(0, 1fr) 3.5rem 6rem 7.5rem 8.5rem 8rem;
+  grid-template-columns: 20px minmax(0, 1.7fr) minmax(0, 1fr) 3.5rem 6rem 7.5rem 8.5rem 10.5rem;
   align-items: center;
   gap: var(--nds-space-12);
   padding: var(--nds-space-8) var(--nds-space-12);
@@ -106,6 +106,7 @@
 }
 
 .fw-pra .is-num {
+  white-space: nowrap; /* a sum stands on one line */
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -169,8 +170,8 @@
   }
 
   .fw-pra-row {
-    /* The last one holds the state: it is never narrower than its words, so it lies on no name. */
-    grid-template-columns: 20px repeat(3, minmax(0, auto)) minmax(min-content, 1fr);
+    /* The pieces and the two prices whole; the state stands above our price and what is left beside it, the customer above the rest. */
+    grid-template-columns: 20px repeat(3, minmax(min-content, auto)) minmax(0, 1fr);
     gap: var(--nds-space-6) var(--nds-space-12);
   }
 
@@ -179,11 +180,11 @@
   }
 
   .fw-pra-who {
-    grid-column: 2 / span 3;
+    grid-column: 2 / span 2;
   }
 
   .fw-pra-state {
-    grid-column: 5;
+    grid-column: 4 / -1;
     grid-row: 2;
     justify-self: end;
   }

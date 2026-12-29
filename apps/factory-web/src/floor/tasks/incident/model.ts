@@ -13,7 +13,7 @@ import { callWords, isOld } from '../help/model'
  *   three taps           What happened? (Incident · Near miss · Hazard) → Where? ("Here: this station" first, this station's
  *                        machines, the site's areas, somewhere else in words) → Send
  *   without a name       a near miss or a hazard only, naming nobody (factory-domain ANONYMOUS_KINDS): sent ONLINE only, never
- *                        kept in the tablet's queue (its ledger names the tablet); held in this page while the network is gone
+ *                        kept in the tablet's queue (its ledger names the tablet); in the app's memory while it waits (unsent.ts)
  *   with the name        saved in the tablet's queue first (`safety.incident.report`), so it is never lost offline
  *   photo and people     optional: a photo ("no faces"), up to 4 within 30 minutes of the report, sent once the office has it;
  *                        the people for an incident (me, another worker of this tablet, someone from outside by name)
@@ -61,7 +61,7 @@ export interface PersonDraft {
   readonly involvement: Involvement
 }
 
-/** A photo taken on this tablet, not sent yet: in this page's memory only (never the queue: it has no bytes). */
+/** A photo taken on this tablet, not sent yet: in the app's memory only (never the queue: it has no bytes). */
 export interface TakenPhoto {
   readonly id: string
   readonly blob: Blob

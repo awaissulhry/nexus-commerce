@@ -2,7 +2,7 @@ import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { identityAt } from '@nexus/factory-domain/parties/tax'
 import {
   completeProblems,
@@ -23,6 +23,7 @@ import { SHIPPING_EVIDENCE_MANAGE } from '@nexus/factory-domain/shipping/shipmen
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { officeContextOf } from '../access'
@@ -85,9 +86,9 @@ async function evidenceRow(db: CommandTx, shipmentId: string) {
 }
 
 /** The customer's tax mode in force today; null: it has no tax details yet. */
-async function taxModeToday(db: CommandTx, partyId: string) {
+async function taxModeToday(db: CommandTx, partyId: string, today: BusinessDate) {
   const rows = await db.partyTaxIdentity.findMany({ where: { partyId }, select: { taxMode: true, validFrom: true } })
-  return identityAt(rows.map((row) => ({ taxMode: row.taxMode, validFrom: row.validFrom.toISOString().slice(0, 10) })), businessDate(serverClock.now()))?.taxMode ?? null
+  return identityAt(rows.map((row) => ({ taxMode: row.taxMode, validFrom: row.validFrom.toISOString().slice(0, 10) })), today)?.taxMode ?? null
 }
 
 /** Some pieces of it that go on their own: from which warehouse, to whom (../warehouse-parts). */
@@ -106,7 +107,7 @@ interface SentPiece extends PieceWay {
 async function needOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'salesOrderId' | 'siteId' | 'shipTo' | 'shippedAt'>, piece?: PieceWay) {
   const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { taxMode: true, partyId: true } })
   // An order made before the customer had tax details: what the customer is today, else undecided (the proof is kept).
-  const taxMode = order ? (order.taxMode ?? (await taxModeToday(db, order.partyId))) : 'IT_B2B'
+  const taxMode = order ? (order.taxMode ?? (await taxModeToday(db, order.partyId, await siteDay(db, shipment.siteId, serverClock.now())))) : 'IT_B2B'
   // The sale is the way to the customer: out of our warehouse once the goods lie there.
   const way = piece ?? (await wayOf(db, shipment))
   const { from } = await leavingFrom(db, way.siteId)

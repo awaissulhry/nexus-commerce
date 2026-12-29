@@ -46,9 +46,9 @@ describe('the order a receipt is against', () => {
     const overrider = { office: true, override: true }
     const floor = { office: false, override: true }
     expect(receiveOrderCheck({ status: 'SENT', revision: 1 }, office)).toBeNull()
-    expect(receiveOrderCheck({ status: 'CHANGES_PROPOSED', revision: 1 }, office)).toEqual({ code: 'RECEIVE_ORDER_CHANGES_PROPOSED', words: receivingProblem('CHANGES_PROPOSED'), overridable: true })
+    expect(receiveOrderCheck({ status: 'CHANGES_PROPOSED', revision: 1 }, office)).toEqual({ code: 'RECEIVE_ORDER_CHANGES_PROPOSED', words: receivingProblem('CHANGES_PROPOSED'), said: { en: receivingProblem('CHANGES_PROPOSED'), it: 'Il fornitore ha proposto modifiche a questo ordine: prima accettale o rifiutale, poi ricevi la merce.' }, overridable: true })
     expect(receiveOrderCheck({ status: 'RECEIVED', revision: 1 }, office)).toMatchObject({ code: 'RECEIVE_ORDER_RECEIVED', overridable: false })
-    for (const status of ['DECLINED', 'RECEIVED', 'CLOSED'] as const) expect(receiveOrderCheck({ status, revision: 1 }, overrider)).toEqual({ code: `RECEIVE_ORDER_${status}`, words: receivingProblem(status), overridable: true })
+    for (const status of ['DECLINED', 'RECEIVED', 'CLOSED'] as const) expect(receiveOrderCheck({ status, revision: 1 }, overrider)).toEqual({ code: `RECEIVE_ORDER_${status}`, words: receivingProblem(status), said: { en: receivingProblem(status), it: expect.stringMatching({ DECLINED: /ha rifiutato l’ordine/, RECEIVED: /già ricevuto tutto/, CLOSED: /è chiuso/ }[status]) }, overridable: true })
     // The goods-in tablet: today's refusals until the floor's window lands.
     expect(receiveOrderCheck({ status: 'CHANGES_PROPOSED', revision: 1 }, floor)?.overridable).toBe(false)
     expect(receiveOrderCheck({ status: 'CANCELLED', revision: 1 }, overrider)).toEqual({ code: 'ORDER_NOT_RECEIVING', words: 'The order is cancelled: no goods are received against it.', overridable: false })

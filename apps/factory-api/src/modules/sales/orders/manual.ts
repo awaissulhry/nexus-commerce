@@ -371,7 +371,7 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
 export const kitCheckOf = (issue: Issue): CheckResult | null => {
   const overridable = issue.path.startsWith(OVERRIDE_ISSUE)
   const prefix = overridable ? OVERRIDE_ISSUE : issue.path.startsWith(CHECK_ISSUE) ? CHECK_ISSUE : null
-  return prefix === null || issue.path.length === prefix.length ? null : { code: issue.path.slice(prefix.length), words: issue.message, overridable }
+  return prefix === null || issue.path.length === prefix.length ? null : { code: issue.path.slice(prefix.length), words: issue.message, ...(issue.words ? { said: issue.words } : {}), overridable }
 }
 // owr-s4-ov4a (the override kit): every problem `override/<CODE>` → the kit's 409 (its window asks why); else as before. owr-s2-ov3: every
 // problem the kit's, one of them a `check/<CODE>` (a stop the person may not pass) → the kit's 409 too, naming every code (as a hold was).

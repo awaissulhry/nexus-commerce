@@ -121,7 +121,7 @@ function Section({ model, onRetry }: { model: SupplierPricesModel; onRetry?: () 
             <Link className="fw-sources-link" href={`${model.prefix}/purchasing/orders/${encodeURIComponent(row.lastPurchase.purchaseOrderId)}`}>
               {row.lastPurchase.number}
             </Link>
-            <span className="fw-sources-sub">
+            <span className="fw-sources-sub fw-sum-line">
               {formatDate(dayAt(row.lastPurchase.orderDate), { locale })}
               {model.can.cost && row.lastPurchase.unitPrice !== undefined ? ` · ${unitPrice(row.lastPurchase.unitPrice, row.lastPurchase.currency, locale)} / ${t(`uom.${row.lastPurchase.uom}`)}` : ''}
             </span>

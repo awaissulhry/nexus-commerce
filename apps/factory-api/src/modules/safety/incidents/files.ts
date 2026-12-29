@@ -4,13 +4,14 @@ import { FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
-import { floorPhotoRefusal, refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
+import { floorPhotoRefusal, INCIDENT_LIMITS, refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
 import type { CommandTx } from '../../../core/command'
 import { completeUpload, downloadFile, requestUpload, systemCallerOf } from '../../../platform/files/files'
 import { asFloorFile } from '../../../platform/files/floor-view' // owr-f1-wall5
 import { processFiles } from '../../../platform/files/service'
 import { asTenantSystem } from '../../production/serials/facts'
-import { anonymousKey, assertMay, assertMayWrite, floorOf, officeOf, placeCaller, refuse, type Placed } from './access'
+import { IncidentRefusedError, anonymousKey, assertMay, assertMayWrite, floorOf, officeOf, placeCaller, refuse, type Placed } from './access'
+import type { Room } from '../../../platform/files/room'
 
 /**
  * An incident's files (B-W2b-125; design plant.incidents record "photos" (MediaStrip), pop-up "Report an incident … photo",
@@ -61,14 +62,14 @@ async function officeIncident(request: FastifyRequest, incidentId: string) {
   return row
 }
 
-const photoUpload = (request: FastifyRequest, tenantId: string, place: Placed, incidentId: string, body: AnnounceBody, key: string | undefined, requestId?: string, fromTablet = false) =>
+const photoUpload = (request: FastifyRequest, tenantId: string, place: Placed, incidentId: string, body: AnnounceBody, key: string | undefined, requestId?: string, fromTablet = false, room?: Room) =>
   requestUpload(
     processFiles(),
     placeCaller(request, tenantId, place, [FILES_UPLOAD], requestId),
     // owr-f1-wall5: a tablet's photo carries the floor's mark; the visibility stays the office's (the database's rule).
     { companyId: place.companyId, recordType: 'Incident', recordId: incidentId, kind: 'PHOTO', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE'], ...(fromTablet ? { category: FLOOR_PHOTO_CATEGORY } : {}) },
     key,
-    { viaModule: true },
+    { viaModule: true, ...(room ? { room } : {}) },
   )
 
 /** POST /safety/incidents/:id/photos. */
@@ -117,21 +118,26 @@ async function floorIncident(request: FastifyRequest, incidentId: string) {
   const found = await asTenantSystem(request).withClient(async (db) => {
     const row = await db.incident.findFirst({ where: { id: incidentId, siteId: context.siteId, reportedVia: 'FLOOR', OR: [{ deviceId: context.deviceId }, { reporterAnonymous: true }] }, select: { id: true, companyId: true, siteId: true, reportedAt: true, reporterAnonymous: true, status: true } })
     if (!row) return null
-    const photos = await db.storedFile.count({ where: { recordType: 'Incident', recordId: row.id, kind: 'PHOTO', status: { in: ['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED'] } } })
-    return { row, photos }
+    return { row }
   })
   if (!found) throw new NotFoundError('Report not found.')
-  return { context, row: found.row, photos: found.photos, now }
+  return { context, row: found.row, now }
 }
 
 /** POST /safety/floor/incidents/:id/photos. */
 export async function announceFloorPhoto(request: FastifyRequest, incidentId: string, body: AnnounceBody, idempotencyKey: string | undefined) {
-  const { context, row, photos, now } = await floorIncident(request, incidentId)
-  refuse(floorPhotoRefusal({ reportedAt: row.reportedAt, photos, now }))
+  const { context, row, now } = await floorIncident(request, incidentId)
+  refuse(floorPhotoRefusal({ reportedAt: row.reportedAt, photos: 0, now }))
   if (row.status === 'CANCELLED') refuse(refusalOf('NOT_OPEN'))
   // A report without a name: its photo's rows name no tablet (a fresh request id, the key hashed as the report's).
   const key = idempotencyKey && row.reporterAnonymous ? anonymousKey(context, idempotencyKey) : idempotencyKey
-  return photoUpload(request, context.tenantId, row, row.id, body, key, row.reporterAnonymous ? newId() : undefined, true)
+  return photoUpload(request, context.tenantId, row, row.id, body, key, row.reporterAnonymous ? newId() : undefined, true, {
+    // Asked when it is announced only: a photo of an accident that comes late is taken.
+    at: row.id,
+    where: { recordType: 'Incident', recordId: row.id, kind: 'PHOTO' },
+    most: INCIDENT_LIMITS.floorPhotos,
+    full: () => new IncidentRefusedError(refusalOf('PHOTOS_FULL')),
+  })
 }
 
 /** POST /safety/floor/incidents/:id/photos/:fileId/complete. */

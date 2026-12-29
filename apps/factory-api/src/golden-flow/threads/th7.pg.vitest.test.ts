@@ -17,6 +17,7 @@ import { everyHandler, searchIndexers, settler } from '../daily/testing/day'
 import { addressesOf, asBrand, BRAND_ALPHA, BRAND_BETA, findMarkers, mailText, markersOf, setUpBrand, type BrandInWorld, type Seen } from '../portal/testing/two-brands'
 import { admin, ok, pdf, person, putBytes, QUIET, sha256, startWorld, type Person, type World } from '../testing/world'
 import { DATABASE_FUTURE_MS, oneClock } from '../testing/world'
+import { madeUpPng } from '../../testing/pictures'
 
 /**
  * B-TH-087 — GOLDEN FLOW TH-7: CUSTOMERS SEND FILES (threads plan TH-7, B-TH-083 / 084 / 085; §0 the brand wall; Owner rule
@@ -72,7 +73,7 @@ const B = (method: 'GET' | 'POST', url: string, body?: unknown, status: number |
 /** The office's own number of a request (INQ-…): the office reads it, a customer never (§0.5). */
 const officeNumber = async (inquiryId: string) => (await admin<{ number: string }>(w, 'SELECT number FROM "Inquiry" WHERE id = $1', [inquiryId]))[0]!.number
 /** A made-up picture: the PNG signature, then words (the local store keeps bytes; the fake scanner reads them). */
-const png = (text: string): Buffer => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(`made-up picture of the golden flow: ${text}`)])
+const png = (text: string): Buffer => madeUpPng(`made-up picture of the golden flow: ${text}`)
 const meta = (name: string, contentType: string, bytes: Buffer, measurementSheet?: boolean) => ({ originalName: name, contentType, sizeBytes: bytes.length, sha256: sha256(bytes), ...(measurementSheet === undefined ? {} : { measurementSheet }) })
 /** Each opening of a measurement sheet (B-TH-083): who, from where, how. */
 const openings = (fileId: string) =>

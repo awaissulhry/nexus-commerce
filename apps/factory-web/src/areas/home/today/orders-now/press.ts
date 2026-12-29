@@ -2,7 +2,7 @@ import type { AttentionKind } from '@nexus/factory-domain/insights/attention'
 import type { TodayItem } from '../model'
 
 /** The word on a row's button (`today.orders.press.*`): the act of the page it opens, as that page says it. Every kind has one, so no row stands without its door. */
-export type PressWord = 'REPORT' | 'WHO' | 'DAYS' | 'CERTIFICATE' | 'SERIOUS' | 'ANSWER' | 'DECIDE' | 'MAKE_ORDER' | 'CHANGES' | 'READ' | 'SORT' | 'INVOICE' | 'REPAIR' | 'MAIL' | 'SIGN_IN' | 'PAPER' | 'INSPECT' | 'ESTIMATE' | 'WORK_ORDER' | 'RELEASE' | 'COMPLETE' | 'SAY' | 'SEND_BACK' | 'REPLACE' | 'MAKE_REPAIR' | 'NOTE' | 'ASK_AGAIN' | 'REMIND' | 'TASK' | 'OPEN'
+export type PressWord = 'TAX_DETAILS' | 'REPORT' | 'WHO' | 'DAYS' | 'CERTIFICATE' | 'SERIOUS' | 'ANSWER' | 'DECIDE' | 'MAKE_ORDER' | 'CHANGES' | 'READ' | 'SORT' | 'INVOICE' | 'REPAIR' | 'MAIL' | 'SIGN_IN' | 'PAPER' | 'INSPECT' | 'ESTIMATE' | 'WORK_ORDER' | 'RELEASE' | 'COMPLETE' | 'SAY' | 'SEND_BACK' | 'REPLACE' | 'MAKE_REPAIR' | 'NOTE' | 'ASK_AGAIN' | 'REMIND' | 'TASK' | 'OPEN'
 
 const BY_KIND: Readonly<Record<AttentionKind, PressWord>> = {
   ORDER_PROMISE: 'OPEN',
@@ -66,6 +66,11 @@ const BY_KIND: Readonly<Record<AttentionKind, PressWord>> = {
 
 /** Where a row of one kind asks for different things, by what it says. */
 const BY_STATE: Readonly<Record<string, PressWord>> = {
+  'INVOICE_TO_ISSUE.DEPOSIT.CUSTOMER_TAX': 'TAX_DETAILS',
+  'INVOICE_TO_ISSUE.DEPOSIT.CUSTOMER': 'OPEN',
+  'INVOICE_TO_ISSUE.DEPOSIT.COMPANY': 'OPEN',
+  'INVOICE_TO_ISSUE.DEPOSIT.VAT': 'OPEN',
+  'INVOICE_TO_ISSUE.DEPOSIT.OTHER': 'OPEN',
   'ACCIDENT_REPORTED.NOT_JUDGED': 'SERIOUS',
   'INAIL_DEADLINE.NOBODY': 'WHO',
   'INAIL_DEADLINE.NOT_NAMED': 'WHO',

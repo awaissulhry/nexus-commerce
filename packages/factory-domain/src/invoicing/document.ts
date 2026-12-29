@@ -1,3 +1,4 @@
+import { legalProblems } from '../documents/legal'
 import { createHash } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
@@ -119,6 +120,28 @@ export function sellerOf(company: CompanySellerFacts): { readonly seller: Invoic
       : {}),
   }
   return { seller, issues }
+}
+
+/**
+ * Everything that keeps the company from issuing an invoice: what the invoice itself needs of its seller (sellerOf), and what its paper must print
+ * (documents/legal legalProblems, the printer's own list). One question for the issue, the settings and "Ready to issue invoices": a number is
+ * never given to an invoice whose paper can not be made.
+ */
+export function sellerProblems(company: CompanySellerFacts & { readonly currency: string }): Issue[] {
+  const own = sellerOf(company).issues
+  const said = new Set(own.map((issue) => (issue.path === 'company/taxNumber' ? 'company/vatNumber' : issue.path)))
+  return [...own, ...legalProblems(company as CompanyLegal).filter((issue) => !said.has(issue.path))]
+}
+
+/**
+ * An invoice that got its number while the company had no register entry (REA) keeps a company its printer refuses. The entry the company has now
+ * is put where NONE stood; what stood stays as it was. Only of the same company: its codice fiscale is the one on the invoice.
+ */
+export function withRegisterEntry(asIssued: CompanyLegal, today: CompanyLegal): CompanyLegal {
+  const has = (company: CompanyLegal): boolean => !!company.reaOffice?.trim() && !!company.reaNumber?.trim()
+  const number = (company: CompanyLegal): string => (company.fiscalCode ?? '').replace(/\s+/g, '').toUpperCase()
+  if (has(asIssued) || !has(today) || number(asIssued) === '' || number(asIssued) !== number(today)) return asIssued
+  return { ...asIssued, reaOffice: today.reaOffice, reaNumber: today.reaNumber }
 }
 
 /** A FatturaPA address as a paper prints it: its house number, when it stands apart, behind its street. */

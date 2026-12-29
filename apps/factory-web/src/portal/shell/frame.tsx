@@ -8,7 +8,8 @@ import type { LifeNote, OrderLife } from '@nexus/factory-domain/sales/order-life
 import { browserApi } from '../../lib/api/browser'
 import type { HealthState } from '../../lib/production/model'
 import type { ApiClient } from '../../lib/api/client'
-import { apiAnswers, createLiveBus, type LiveBus, type LiveChange, type LiveSource, type LiveState } from '../../shell/live/bus'
+import { apiAnswers, createLiveBus, type LiveBus, type LiveChange, type LiveState } from '../../shell/live/bus'
+import { openLine } from '../../shell/live/places'
 import type { MyAccess, PortalMe } from './api'
 import type { PortalKind } from './nav/portal-nav'
 
@@ -329,7 +330,7 @@ let portalBus: LiveBus | null = null
 export function portalLiveBus(): LiveBus {
   if (!portalBus) {
     portalBus = createLiveBus({
-      open: typeof window !== 'undefined' && typeof EventSource !== 'undefined' ? () => new EventSource('/api/portal/live', { withCredentials: true }) as unknown as LiveSource : null,
+      open: typeof window !== 'undefined' && typeof EventSource !== 'undefined' ? () => openLine('portal', '/api/portal/live', { withCredentials: true }) : null,
       // gh-b-2: "No connection" only when the API does not answer (the stream down alone is not it)
       probe: () => apiAnswers(),
     })

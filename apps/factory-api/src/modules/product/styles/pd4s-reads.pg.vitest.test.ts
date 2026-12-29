@@ -190,7 +190,7 @@ describe('owr-s4-f10 W4 a released product\'s sizes are frozen (PATCH /product/s
     const sizes = trousers.sizes.filter((size: string) => size !== other)
     // owr-s4-eb (the override kit): the 409 lists the stop to pass (override/SIZES_FROZEN); a reason too short is refused (400).
     const asked = await call('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes })
-    expect(asked.json().error.issues).toEqual([{ path: 'override/SIZES_FROZEN', message: FROZEN }])
+    expect(asked.json().error.issues).toEqual([{ path: 'override/SIZES_FROZEN', message: FROZEN, words: { en: 'Its version is released: how the product is sized is frozen. Start the next version, or change it anyway with a reason.', it: 'La sua versione è rilasciata: le taglie del prodotto sono fissate. Inizia la versione nuova, oppure cambiale comunque con un motivo.' } }])
     expect((await call('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes, override: { reason: 'x', codes: ['SIZES_FROZEN'] } })).statusCode).toBe(400)
     const reason = 'The customer drops one size (made up).'
     const changed = (await ok('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: trousers.version, sizes, override: { reason, codes: ['SIZES_FROZEN'] } })).style

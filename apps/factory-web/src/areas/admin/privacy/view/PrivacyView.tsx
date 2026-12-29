@@ -78,6 +78,8 @@ export interface PrivacyActions extends DialogActions {
   onUploadDpia?: (file: File) => void
   onDpiaForm?: (change: Partial<PrivacyViewModel['dpiaForm']>) => void
   onStoreDpia?: () => void
+  /** The person signed the paper themself, today: name, day and the day it is looked at again are filled in. */
+  onSignedByMe?: () => void
   onOpenFile?: (fileId: string) => void
   onRegisterFilter?: (filter: RegisterFilter) => void
   onSelectActivities?: (ids: string[]) => void
@@ -770,8 +772,16 @@ export function DpiaForm({ model, actions }: { model: PrivacyViewModel; actions?
   const t = useT('privacy')
   const locale = useLocale()
   const editable = model.can.manage
+  const empty = model.dpiaForm.signedByName === '' && model.dpiaForm.signedOn === ''
   return (
     <div className="fw-priv-form">
+      {editable && empty && (
+        <span>
+          <Button size="sm" onClick={() => actions?.onSignedByMe?.()}>
+            {t('pv.dpia.byMeToday')}
+          </Button>
+        </span>
+      )}
       <Field label={t('pv.dpia.signedBy')} hint={t('pv.dpia.signedByHint')} required>
         <Input value={model.dpiaForm.signedByName} disabled={!editable} onChange={(event) => actions?.onDpiaForm?.({ signedByName: event.target.value })} />
       </Field>

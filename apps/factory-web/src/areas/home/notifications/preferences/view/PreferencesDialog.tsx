@@ -43,6 +43,7 @@ export function PreferencesDialog({ model, actions, initialTab = 'mine' }: { mod
 
 function Preferences({ model, actions, initialTab }: { model: PreferencesModel; actions: PreferencesActions; initialTab: 'mine' | 'roles' }) {
   const t = useT('home-mywork')
+  const locale = useLocale()
   const [tab, setTab] = useState<'mine' | 'roles'>(initialTab)
   const held = model.held ? t(model.held) : null
   const matrix = model.matrix.status === 'ready' ? model.matrix.data : null
@@ -142,7 +143,7 @@ function Preferences({ model, actions, initialTab }: { model: PreferencesModel; 
                       const cell = cellOf(matrix.cells, event, channel)
                       if (!cell) return <td key={channel}>—</td>
                       const save = model.saving[cellKey(event, channel)]
-                      const source = cell.source === 'ROLE' ? t('prefs.source.ROLE', { role: cell.role?.name ?? '' }) : t(`prefs.source.${cell.source}`)
+                      const source = cell.source === 'ROLE' ? t('prefs.source.ROLE', { role: cell.role ? roleName(cell.role, locale) : '' }) : t(`prefs.source.${cell.source}`)
                       return (
                         <td key={channel} data-cell={cellKey(event, channel)}>
                           <span className="fw-prefs-cell-label">{t(`prefs.channel.${channel}`)}</span>

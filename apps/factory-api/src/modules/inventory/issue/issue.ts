@@ -9,7 +9,7 @@ import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/bloc
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_ISSUE, INVENTORY_ISSUE_OVER, INVENTORY_REVERSE } from '@nexus/factory-domain/inventory/permissions'
 // owr-ov-f: the override kit on the office issue (BLOCKS F22, F23, F26, F27, F33).
-import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { type CheckResult, type OverrideInput, inBoth } from '@nexus/factory-domain/core/overrides'
 import { heldByQuality, LOT_BLOCKED, LOT_QUARANTINE, QUALITY_HOLD, RESERVED_FOR_OTHER } from '@nexus/factory-domain/inventory/issue/overrides'
 import { INVENTORY_ISSUE_OVERRIDE, INVENTORY_RESERVE_OVERRIDE, INVENTORY_SUBSTITUTION_OVERRIDE, QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
 // owr-ov-ffloor (BLOCKS F29): the shade rule passed on the floor's sheet.
@@ -340,7 +340,7 @@ export async function issueInCommand(
   const held = await issueHoldOf(tx, tools.context, { lotId: lot?.id ?? null, hideId: hide?.id ?? null, workOrderId: workOrder.id })
   if (held) {
     if (!(held.passable && mayPass(QUALITY_HOLDS_RELEASE))) refused({ code: 'QUALITY_HOLD', message: held.words })
-    checks.push({ code: QUALITY_HOLD, words: held.words, overridable: true })
+    checks.push({ code: QUALITY_HOLD, ...inBoth(held.words, held.it), overridable: true })
   }
   const holdFacts = workOrder.status === 'ON_HOLD' ? await tx.workOrder.findUnique({ where: { id: workOrder.id }, select: { holdRecordType: true, heldFromStatus: true } }) : null
   if (hide && body.quantity !== undefined) throw new ValidationError('A hide is issued whole, with what it measures.', [{ path: `${path}/quantity`, message: 'Leave it out for a hide.' }])
@@ -403,7 +403,7 @@ export async function issueInCommand(
         shadeOverride = shadeOverrideOf(tools.context, { companyId: workOrder.companyId, siteId: workOrder.siteId }, body.shadeOverrideReason, `${path}/shadeOverrideReason`)
         // owr-ov-ffloor (BLOCKS F29): on the floor, a warning the team leader passes with a reason (inventory.shade.override).
         if (!shadeOverride && onFloor && mayPass(INVENTORY_SHADE_OVERRIDE)) {
-          checks.push({ code: refusal.code, words: refusal.message, overridable: true })
+          checks.push({ code: refusal.code, ...inBoth(refusal.message, refusal.it), overridable: true })
           shadeOverride = body.override?.reason.trim() || null
         } else if (!shadeOverride) refused(refusal)
       }
@@ -445,7 +445,7 @@ export async function issueInCommand(
     }
     throw error
   })
-  if (reserved.taken) checks.push({ code: RESERVED_FOR_OTHER, words: reserved.taken.words, overridable: true })
+  if (reserved.taken) checks.push({ code: RESERVED_FOR_OTHER, ...inBoth(reserved.taken.words, reserved.taken.it), overridable: true })
   const occurredAt = body.occurredAt ? parseInstant(body.occurredAt)! : undefined
   const asEntered = requested && takes.length === 1 && requested.uom !== item.baseUom
   const drafts: MoveDraft[] = takes.map((take) => ({

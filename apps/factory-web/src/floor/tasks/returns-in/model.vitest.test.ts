@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DockLine, DockReturn } from './api'
-import { countAll, countLine, emptyArrival, lineToGrade, matchScan, placeConfirmed, placeOf, receiptBody, receiveHeld, restockHeldOf, roomOf, suggestionOf, takes, toGrade } from './model'
+import { countAll, countLine, emptyArrival, lineToGrade, matchScan, placeConfirmed, placeOf, receiptBody, receiveHeld, restockHeldOf, roomOf, notSentOf, suggestionOf, takes, toGrade } from './model'
 
 /** SCR-180's rules: what a label matches, what a parcel may bring, the receipt, grading and the place (made-up data). */
 
@@ -113,5 +113,15 @@ describe('grading and the place', () => {
     expect(placeConfirmed(placeOf(rma), ' a1-qua ')).toBe(true)
     expect(placeConfirmed(placeOf(rma), 'A1-FG')).toBe(false)
     expect(placeOf({ ...rma, places: { inspection: null, quarantine: null, finishedGoods: null }, lines: [line(10, { receivedQuantity: 1 })] })).toBeNull()
+  })
+})
+
+describe('a photo that did not reach the office', () => {
+  it('is offered again only when the same press may bring it there', () => {
+    for (const kind of ['offline', 'unavailable', 'rateLimited', 'signedOut'] as const) expect(notSentOf({ kind }), kind).toBe('again')
+    expect(notSentOf({ kind: 'invalid', path: 'refusal/FILE_DOES_NOT_OPEN', message: null })).toBe('open')
+    expect(notSentOf({ kind: 'invalid', path: 'body/sizeBytes', message: null })).toBe('other')
+    expect(notSentOf({ kind: 'conflict', message: 'It holds 12 photos already.' })).toBe('other')
+    expect(notSentOf({ kind: 'notFound' })).toBe('other')
   })
 })

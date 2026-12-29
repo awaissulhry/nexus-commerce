@@ -74,9 +74,9 @@
     "received": "Ricevuto",
     "difference": "Differenza",
     "reason": "Causale",
-    "resolvedBy": "Sistemata con",
+    "resolvedBy": "Risolta con",
     "arrived": "Messo in",
-    "resolve": "Sistema",
+    "resolve": "Risolvi…",
     "place": "Ubicazione",
     "take": "Da prendere"
   },
@@ -459,15 +459,15 @@
     "openDifferencesBody": "La merce mancante resta su {place} finché non è sistemata."
   },
   "settle": {
-    "title": "Sistema la differenza della riga {seq}",
+    "title": "Risolvi la differenza della riga {seq}",
     "line": "Riga",
     "missing": "Mancante",
     "reason": "Causale",
     "onPlace": "Su",
-    "how": "Come si sistema",
+    "how": "Come si risolve",
     "note": "Nota",
-    "submit": "Sistema",
-    "done": "Sistemata: {resolution}."
+    "submit": "Risolvi",
+    "done": "Risolta: {resolution}."
   },
   "cancel": {
     "title": "Annulla {number}",

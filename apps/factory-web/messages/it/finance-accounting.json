@@ -333,7 +333,7 @@
       "fail_other": "{count} scritture di {month} non quadrano: i loro totali non sono la somma delle righe."
     },
     "fixesLabel": "Dove correggere \"{check}\"",
-    "moreFixes_one": "e altri {count}",
+    "moreFixes_one": "e {count} altro",
     "moreFixes_other": "e altri {count}",
     "explain": "Perché si può procedere (conservato con l'esportazione)",
     "explainHint": "A parole che il commercialista legge: cosa è aperto e quando si chiude."
@@ -521,6 +521,16 @@
       "other": {
         "more": "Della merce ha avuto il valore dopo il blocco: il valore di magazzino a fine mese è più alto di {amount} rispetto a quel giorno.",
         "less": "Della merce ha avuto il valore dopo il blocco: il valore di magazzino a fine mese è più basso di {amount} rispetto a quel giorno."
+      }
+    },
+    "pricedAfterFiles": {
+      "more_one": "{count} consegna ha avuto il prezzo dopo i file per il commercialista: il valore di magazzino a fine mese è più alto di {amount} rispetto a quel giorno.",
+      "more_other": "{count} consegne hanno avuto il prezzo dopo i file per il commercialista: il valore di magazzino a fine mese è più alto di {amount} rispetto a quel giorno.",
+      "less_one": "{count} consegna ha avuto il prezzo dopo i file per il commercialista: il valore di magazzino a fine mese è più basso di {amount} rispetto a quel giorno.",
+      "less_other": "{count} consegne hanno avuto il prezzo dopo i file per il commercialista: il valore di magazzino a fine mese è più basso di {amount} rispetto a quel giorno.",
+      "other": {
+        "more": "Della merce ha avuto il valore dopo i file per il commercialista: il valore di magazzino a fine mese è più alto di {amount} rispetto a quel giorno.",
+        "less": "Della merce ha avuto il valore dopo i file per il commercialista: il valore di magazzino a fine mese è più basso di {amount} rispetto a quel giorno."
       }
     },
     "now": {

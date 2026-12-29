@@ -136,6 +136,19 @@ export function newOrderProblem(standing: Standing): string | null {
   return status === 'INACTIVE' ? `${at}: no new purchase order goes to it; set it approved again to buy from it.` : `${at}: no new purchase order goes to it; pick another approved source.`
 }
 
+/** The same in Italian (null: nothing against it). */
+export function newOrderProblemIt(standing: Standing): string | null {
+  const status = standing.supplierStatus
+  if (status === null || !NO_NEW_ORDER.includes(status)) return null
+  const at = `${standing.name} come fornitore è ${status === 'ON_HOLD' ? 'sospeso' : status === 'BLOCKED' ? 'bloccato' : 'non attivo'}${standing.since ? ` dal ${standing.since.split('-').reverse().join('/')}` : ''}${reasonWords(standing.reason)}`
+  return status === 'INACTIVE' ? `${at}: nessun ordine d’acquisto nuovo; approvalo di nuovo per comprare da lui.` : `${at}: nessun ordine d’acquisto nuovo; scegli un’altra fonte approvata.`
+}
+export function sendProblemIt(standing: Standing, orderKind: 'STANDARD' | 'SAMPLE' = 'STANDARD'): string | null {
+  const problem = newOrderProblemIt(standing)
+  if (problem) return problem
+  return standing.supplierStatus === 'PROSPECT' && orderKind !== 'SAMPLE' ? `${standing.name} è ancora un potenziale fornitore: riceve solo un ordine di campioni; prima approvalo come fornitore.` : null
+}
+
 /** Why an order to the supplier is not sent as its supplier status stands: a new order's problem, or a prospect's standard order. */
 export function sendProblem(standing: Standing, orderKind: 'STANDARD' | 'SAMPLE' = 'STANDARD'): string | null {
   const problem = newOrderProblem(standing)

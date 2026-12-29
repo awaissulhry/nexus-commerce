@@ -271,6 +271,8 @@ export const withoutOrderContract = defineContract({
     /** One of ours, or the name of one nobody wrote down yet. */
     supplierId: id().optional(),
     newSupplier: input({ name: z.string().trim().min(1).max(200) }).optional(),
+    /** What was written at the door about them: used up by this press. */
+    doorNoteId: id().optional(),
     /** "It is ours": in stock now, without an order. */
     keep: z.boolean().optional(),
     supplierDdtNumber: z.string().trim().max(RECEIPT_LIMITS.code).nullish(),

@@ -10,7 +10,9 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { GatewayCallFailed, GatewayRefusal } from '../../gateway/gateway'
 import type { FileView } from '../contract'
-import { audited, checkSite, contextOf, mayWrite, presignedView, readOffice, SELECT_FOR, storeAccountOf, storeCall, tenantOf, viewOf, withRecordParty, type OfficeRow } from '../files'
+import { audited, checkSite, contextOf, mayWrite, presignedView, readOffice, SELECT_FOR, storeAccountOf, storeCall, tenantOf, viewOf, withRecordParty, type OfficeRow, arrivedOpens, UNREADABLE } from '../files'
+import { doesNotOpen } from '../opens'
+import { doesNotOpenWords } from '@nexus/factory-domain/files/opens'
 import { fileLivePartyId } from '../record-scope' // B-SA-002
 import { assertGenericPath, type UploadPath } from '../owned'
 import { cleanFileName, fileMachine, normaliseContentType, normaliseVisibility, sharingProblems, storageKeyFor, type FileAudience, type FileKind, type QuarantineReason, type Sharing } from '../rules'
@@ -333,7 +335,10 @@ function mismatchOf(file: OfficeRow, object: { sizeBytes: number; contentType: s
 /** POST /files/uploads/:sessionId/complete. */
 export async function completeLargeUpload(runtime: FilesRuntime, caller: CommandCaller, sessionId: string, idempotencyKey?: string): Promise<{ file: FileView; session: SessionView }> {
   const read = await readSession(caller, sessionId)
-  if (read.session.status === 'COMPLETED') return { file: viewOf(read.file), session: sessionViewOf(read.session, read.file.sizeBytes) }
+  if (read.session.status === 'COMPLETED') {
+    if (read.file.status === 'QUARANTINED' && read.file.quarantineReason === UNREADABLE && doesNotOpenWords(read.file.contentType)) throw doesNotOpen(read.file.contentType)
+    return { file: viewOf(read.file), session: sessionViewOf(read.session, read.file.sizeBytes) }
+  }
   assertOpen(read.session, runtime.clock.now())
   const { file } = read
   const count = partCountOf(file.sizeBytes, read.session.partSizeBytes)
@@ -352,7 +357,10 @@ export async function completeLargeUpload(runtime: FilesRuntime, caller: Command
   }
   const object = await storeCall(() => runtime.multipart.digest(caller, file.storeAccountId, file.storageKey))
   if (!object) throw new InvalidStateError(stored === null ? NO_UPLOAD : 'The joined file is not in the file store; nothing was changed. Try again.')
-  const reason = mismatchOf(file, object)
+  const differs = mismatchOf(file, object)
+  // It came whole and cannot be opened: put aside, and said in words below.
+  const opens = differs !== null || (await arrivedOpens(runtime, caller, file))
+  const reason = opens ? differs : UNREADABLE
   const scanner = processScanner()
   const { result } = await command(
     caller,
@@ -376,6 +384,7 @@ export async function completeLargeUpload(runtime: FilesRuntime, caller: Command
       return { file: viewOf(row), session: sessionViewOf(ended, row.sizeBytes) }
     },
   )
+  if (!opens) throw doesNotOpen(file.contentType)
   if (scanner && reason === null) return { file: (await scanFile(runtime, scanner, caller, file.id)).file, session: result.session }
   return result
 }

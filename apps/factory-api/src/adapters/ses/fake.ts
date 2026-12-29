@@ -105,6 +105,16 @@ export class FakeSes implements MailAdapter {
     return { sesMessageId }
   }
 
+  /**
+   * The words of a mail that the program writes on a conversation with a customer (platform/email-out/outbound.ts sendEmail), before they are queued.
+   * `bankReference`: the one text in them that may hold our number; the same number beside it is still found. Not a refusal that a module may pass over:
+   * the test fails.
+   */
+  ownWords(recordType: string, text: string, bankReference: string | null): void {
+    const ours = this.mailbox ? null : ourSeriesIn(bankReference ? text.replaceAll(bankReference, '') : text)
+    if (ours) throw new Error(`The mail on a ${recordType} tells a customer our own number ${ours}: name it as they count it (factory-domain sales/customer-numbers, shipping/delivery-name)`)
+  }
+
   async createIdentity(call: GatewayCall, domain: string): Promise<IdentityState> {
     return this.getIdentity(call, domain)
   }

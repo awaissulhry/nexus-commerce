@@ -65,24 +65,32 @@ export const UNPACKED_MAX = 16 * 1024 * 1024
 const MAX_OBJECTS = 500_000
 const MAX_DEPTH = 64
 
+const TOO_MUCH = 'One of the files says too much for its size: it cannot be read.'
+
 /** The letters of one file that are looked at: a few times its length and what its lists unpack to. */
 class Work {
-  private left: number
+  left: number
   /** `most`: what whoever asks can wait for; an honest file needs a small part of the first. */
   constructor(length: number, most: number) {
     this.left = Math.min(4 * length + 4 * UNPACKED_MAX, most)
   }
   spend(letters: number): void {
     this.left -= letters
-    if (this.left < 0) throw new PdfMergeError('One of the files says too much for its size: it cannot be read.')
+    if (this.left < 0) throw new PdfMergeError(TOO_MUCH)
   }
 }
 
 class Parser {
+  /** Where it stops, whatever it is in the middle of: one list may be as long as the file. */
+  private readonly until: number
+
   constructor(
     readonly s: string,
     public i = 0,
-  ) {}
+    steps = Number.POSITIVE_INFINITY,
+  ) {
+    this.until = i + steps
+  }
 
   skip(): void {
     const s = this.s
@@ -115,6 +123,7 @@ class Parser {
 
   value(depth = 0): Value {
     if (depth > MAX_DEPTH) throw new PdfMergeError('The PDF nests its objects too deeply.')
+    if (this.i > this.until) throw new PdfMergeError(TOO_MUCH)
     this.skip()
     const s = this.s
     const code = s.charCodeAt(this.i)
@@ -161,7 +170,8 @@ class Parser {
   private name(): Value {
     const s = this.s
     const start = ++this.i
-    while (this.i < s.length && isRegular(s.charCodeAt(this.i))) this.i++
+    while (this.i < s.length && this.i <= this.until && isRegular(s.charCodeAt(this.i))) this.i++
+    if (this.i > this.until) throw new PdfMergeError(TOO_MUCH)
     return { t: 'name', v: s.slice(start, this.i).replace(/#([0-9A-Fa-f]{2})/g, (_all, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))) }
   }
 
@@ -236,7 +246,7 @@ class SourcePdf {
   private readXref(): void {
     const start = this.s.lastIndexOf('startxref')
     if (start < 0) throw new PdfMergeError('No cross-reference.')
-    const parser = new Parser(this.s, start + 'startxref'.length)
+    const parser = new Parser(this.s, start + 'startxref'.length, this.work.left)
     let at = parser.integer()
     const seen = new Set<number>()
     while (at !== null && !seen.has(at)) {
@@ -261,7 +271,7 @@ class SourcePdf {
 
   /** One cross-reference section (a table or a stream) at a byte offset; earlier sections never replace a later one's entry. */
   private readSection(at: number): Map<string, Value> {
-    const parser = new Parser(this.s, at)
+    const parser = new Parser(this.s, at, this.work.left)
     if (parser.keyword('xref')) {
       for (;;) {
         if (parser.keyword('trailer')) break
@@ -337,7 +347,7 @@ class SourcePdf {
     this.objects.clear()
     const trailerAt = this.s.lastIndexOf('trailer')
     if (trailerAt >= 0) {
-      const parser = new Parser(this.s, trailerAt + 'trailer'.length)
+      const parser = new Parser(this.s, trailerAt + 'trailer'.length, this.work.left)
       const dict = dictOf(parser.value())
       this.work.spend(parser.i - trailerAt)
       if (dict?.has('Root')) {
@@ -356,7 +366,7 @@ class SourcePdf {
   }
 
   private parseAt(at: number): PdfObject {
-    const parser = new Parser(this.s, at)
+    const parser = new Parser(this.s, at, this.work.left)
     if (parser.integer() === null || parser.integer() === null || !parser.keyword('obj')) throw new PdfMergeError('An object it cannot read.')
     const value = parser.value()
     const packed = parser.keyword('stream')
@@ -407,7 +417,7 @@ class SourcePdf {
       const data = Buffer.from(decode(dict, container.stream, this.room)).toString('latin1')
       const count = intOf(dict.get('N')) ?? 0
       const first = intOf(dict.get('First')) ?? 0
-      const parser = new Parser(data)
+      const parser = new Parser(data, 0, this.work.left)
       const at = new Map<number, number>()
       for (let k = 0; k < count; k++) {
         const objectNumber = parser.integer()
@@ -421,7 +431,7 @@ class SourcePdf {
     }
     const offset = loaded.at.get(number)
     if (offset === undefined) return NULL
-    const parser = new Parser(loaded.data, offset)
+    const parser = new Parser(loaded.data, offset, this.work.left)
     const value = parser.value()
     this.work.spend(parser.i - offset)
     return value
@@ -564,7 +574,7 @@ function merged(files: readonly Uint8Array[], options: { readonly title: string;
   let length = 0
   const grow = (by: number): void => {
     length += by
-    if (length > longest) throw new PdfMergeError('One of the files says too much for its size: it cannot be read.')
+    if (length > longest) throw new PdfMergeError(TOO_MUCH)
   }
   const sources = files.map((file) => new SourcePdf(file, options.most ?? Number.POSITIVE_INFINITY))
   const out = new Map<number, PdfObject>()

@@ -462,6 +462,11 @@
     "titlePlain": "Put into use",
     "go": "Use version {revision}",
     "checkTitle": "What was looked at",
+    "rest": "The rest is in order, or not needed: {count}",
+    "empty": {
+      "title": "You can use it already. What you see below stays empty for now.",
+      "line": "You write it when you like, in a new version: orders and the print go on all the same."
+    },
     "okBom_one": "Materials complete: {count} line, amounts, colours by colour and size",
     "okBom_other": "Materials complete: {count} lines, amounts, colours by colour and size",
     "okRouting": "Route: {steps} steps, {minutes} minutes, a step that is scanned",

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CATALOGUE, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { designScreen } from '../fixtures'
+import { badgeAtOnce, mayBeMe } from '../model'
 
 // The DS Modal opens only in a browser (a portal), so a static render of it is empty: here it draws in place (the repo's pattern).
 vi.mock('../../../../lib/i18n/ds-parts', async (original) => {
@@ -55,6 +56,22 @@ describe('FR-4 R3 #9 — the worker-made window\'s table is named by the sentenc
     expect(draw('en', 'worker-made-signer')).toContain('Make badge and first PIN')
     expect(draw('en')).toContain('Open Badge &amp; PIN')
     expect(draw('en')).not.toContain('Make the badge')
+  })
+
+  it('the badge is made with the press that adds the worker, unless there is something to read first', () => {
+    const made = { sameName: null, language: null, badge: null }
+    expect(badgeAtOnce(made, { credentials: true })).toBe(true)
+    expect(badgeAtOnce(made, { credentials: false })).toBe(false)
+    expect(badgeAtOnce({ ...made, sameName: { id: 'e-1', name: 'Demo Uno' } as never }, { credentials: true })).toBe(false)
+    expect(badgeAtOnce({ ...made, language: { state: 'WAITS', locale: 'ur', site: 'Demo' } as never }, { credentials: true })).toBe(false)
+    expect(badgeAtOnce({ ...made, language: { state: 'ON', locale: 'ur', site: 'Demo' } as never }, { credentials: true })).toBe(true)
+  })
+
+  it('"I work here too" is there while no worker has this name', () => {
+    const workers = (...names: string[]) => ({ items: names.map((displayName) => ({ displayName })) }) as never
+    expect(mayBeMe({ meName: 'Demo Uno', workers: workers('Demo Due') })).toBe(true)
+    expect(mayBeMe({ meName: 'Demo Uno', workers: workers('demo uno ') })).toBe(false)
+    expect(mayBeMe({ meName: '', workers: workers() })).toBe(false)
   })
 
   it('the unused key is gone in both languages', () => {

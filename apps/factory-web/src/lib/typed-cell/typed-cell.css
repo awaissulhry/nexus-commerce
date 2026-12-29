@@ -1,0 +1,19 @@
+/* What is typed and not written yet is marked: it waits for an answer, or was refused. Same colour as the waiting cell of the sheets. */
+.nds-field.fw-typed-open:not(:focus-within) {
+  border-color: var(--nds-warning);
+  box-shadow: inset 0 0 0 1px var(--nds-warning);
+}
+
+/* The key that does the same as a button, for who has a keyboard; a finger reads the button's word alone. */
+.fw-typed-key {
+  margin-inline-start: var(--nds-space-4);
+  color: var(--nds-text-2);
+  font: inherit;
+  font-size: var(--nds-font-size-xs);
+}
+
+@media (hover: none) {
+  .fw-typed-key {
+    display: none;
+  }
+}

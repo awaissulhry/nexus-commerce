@@ -1,9 +1,10 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_AUTHORISATIONS_MANAGE, PEOPLE_SKILLS_VIEW } from '@nexus/factory-domain/people/skills/permissions'
 import { authorisationProblems, authorisationStateOf } from '@nexus/factory-domain/people/skills/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { siteDay } from '../../../core/zones'
 import { assertMay, assertMayWrite, assertVersion, dateOf, dayOf, dayOrNull, officeOf, problemsError, refuse } from '../employees/access'
 import { assertPersonDecides } from '../privacy/decide'
 import { authorisationViews, lockPerson, readAuthorisation, type AuthorisationRow } from './store'
@@ -67,7 +68,7 @@ export async function authorise(caller: CommandCaller, body: AuthoriseBody, idem
     const machineClass = isUuid(body.machineClassId) ? await tx.machineClass.findUnique({ where: { id: body.machineClassId }, select: { id: true, code: true, labelEn: true, active: true, authorisationRequired: true } }) : null
     if (!machineClass) throw new NotFoundError('Machine class not found.')
     if (!machineClass.active) refuse('CLASS_INACTIVE', `The class ${machineClass.labelEn} is archived.`, 'machineClassId')
-    const today = businessDate(now)
+    const today = await siteDay(tx, person.siteId, now)
     const authorisedOn = body.authorisedOn ?? today
     const validUntil = body.validUntil ?? null
     const problems = authorisationProblems({ authorisedOn, validUntil })
@@ -134,7 +135,7 @@ export async function changeValidUntil(caller: CommandCaller, authorisationId: s
     const after = (await readAuthorisation(tx, row.id))!
     tools.audit({ action: 'people.changeMachineAuthorisation', recordType: 'MachineAuthorisation', recordId: row.id, companyId: person.companyId, siteId: person.siteId, before: audited(row), after: audited(after) })
     emitAuthorisation(tools, after, 'VALIDITY_CHANGED')
-    const [view] = await authorisationViews(tx, [after], businessDate(now))
+    const [view] = await authorisationViews(tx, [after], await siteDay(tx, person.siteId, now))
     return { authorisation: view! }
   })
   return result
@@ -153,7 +154,7 @@ export async function revokeAuthorisation(caller: CommandCaller, authorisationId
     const after = (await readAuthorisation(tx, row.id))!
     tools.audit({ action: 'people.revokeMachineAuthorisation', recordType: 'MachineAuthorisation', recordId: row.id, companyId: person.companyId, siteId: person.siteId, before: audited(row), after: audited(after), reason })
     emitAuthorisation(tools, after, 'REVOKED')
-    const [view] = await authorisationViews(tx, [after], businessDate(now))
+    const [view] = await authorisationViews(tx, [after], await siteDay(tx, person.siteId, now))
     return { authorisation: view! }
   })
   return result

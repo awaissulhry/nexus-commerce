@@ -136,6 +136,16 @@
   padding: var(--nds-space-8) 0;
   border-bottom: 1px solid var(--nds-border);
 }
+/* A small phone: the words stand over the count and its two buttons; beside them they had half a word of room. */
+@container nds-floor-frame (max-width: 379.98px) {
+  .fw-ii-counter {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: var(--nds-space-4);
+  }
+  .fw-ii-counter > .fw-ii-counter-text {
+    grid-column: 1 / -1;
+  }
+}
 .fw-ii-counter-text {
   display: flex;
   flex-direction: column;
@@ -416,5 +426,11 @@
   }
   .fw-ii-map-split > .fw-ii-map {
     order: -1;
+  }
+}
+@container nds-floor-frame (max-width: 339.98px) {
+  .fw-ii-mark {
+    gap: var(--nds-space-6);
+    padding-inline: var(--nds-space-8);
   }
 }

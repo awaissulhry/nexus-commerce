@@ -63,6 +63,11 @@
 .fw-osp-counts > .fw-oc-tiles {
   display: contents;
 }
+@media (hover: hover) and (pointer: fine) { /* a mouse without a sideways wheel does not slide a row: beside a wide chat all six stand there */
+  .fw-osp-counts {
+    flex-wrap: wrap;
+  }
+}
 .fw-osp-counts .fw-oc-tile {
   flex: none;
   align-items: center;

@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import { SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { isFactoryDesigner } from '@nexus/factory-domain/threads/designer/contact'
@@ -9,6 +9,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf } from '../../../core/context'
 import { ifNothingChanged } from '../../../core/nothing-changed'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
 import { assertTellsCustomer } from '../../../platform/threads/designer-wall'
 import { readsCustomerWords } from '../../../platform/threads/records'
 import { asTenantSystem } from '../../production/bundles/codes'
@@ -227,7 +228,7 @@ export async function makeForCustomer(caller: CommandCaller, body: AskBody & { r
   const { result } = await command(caller, { name: 'packages.make', idempotencyKey, input: body }, async (tools) => {
     await lockCustomer(tools.tx, tenantOf(tools.context), place.partyId)
     const rule = await ruleOf(tools.tx, place.companyId, place.partyId)
-    const plan = await planAsk(tools.tx, place, { ...body, shownPrice: undefined }, rule, businessDate(tools.now), { list: false, locale: 'en' })
+    const plan = await planAsk(tools.tx, place, { ...body, shownPrice: undefined }, rule, await companyDay(tools.tx, place.companyId, tools.now), { list: false, locale: 'en' })
     return { packageId: (await makePackage(tools, place, plan, asOffice(caller), 'OFFICE')).id }
   })
   return oneView(caller, result.packageId)

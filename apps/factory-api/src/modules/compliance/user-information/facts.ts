@@ -13,6 +13,7 @@ import type { Reader, StyleRow } from '../declarations/common'
 import { certificateFactsOf, readDeclarationFacts, type FactsInput, type ReadFacts } from '../declarations/facts'
 import { operatorsFor } from '../operators/operators'
 import { translationsOf } from '../phrases/store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The facts a generated leaflet is composed from (B-W2b-258; PRD-350, PRD-353, PRD-354; Annex II 1.4), read one query after
@@ -50,7 +51,7 @@ const CERTIFICATE_SELECT = {
 } as const
 
 /** The spare protectors that could fit: the placed protectors and the approved PROTECTOR alternates of their BOM lines. */
-async function readSpareCandidates(db: Reader, revisionId: string, placements: readonly PlacementFact[], day: BusinessDate): Promise<SpareCandidate[]> {
+async function readSpareCandidates(db: Reader, revisionId: string, placements: readonly PlacementFact[], day: BusinessDate, zone: string): Promise<SpareCandidate[]> {
   const placedIds = [...new Set(placements.map((placement) => placement.protector.id))]
   if (placedIds.length === 0) return []
   const lines = await db.bomLine.findMany({ where: { revisionId, itemId: { in: placedIds } }, select: { id: true, itemId: true } })
@@ -80,7 +81,7 @@ async function readSpareCandidates(db: Reader, revisionId: string, placements: r
       placed: placedIds.includes(itemId),
       replaces: [...(replaces.get(itemId) ?? [])],
       certificates: [...new Map(own.map((row) => [row.id, row])).values()].map((row) => {
-        const facts = certificateFactsOf(row)
+        const facts = certificateFactsOf(row, zone)
         return { id: row.id, number: row.number, standard: row.standard, ppeClass: row.ppeClass, validTo: facts.validTo, valid: certificateValidOn(facts, day) }
       }),
     }
@@ -128,7 +129,7 @@ export async function readLeafletFacts(db: Reader, input: FactsInput & { readonl
         note: placement.positionNote,
       }))
       findings = view.findings.map((finding) => ({ code: finding.code, placementId: finding.placementId, message: finding.message }))
-      spareCandidates = await readSpareCandidates(db, input.revision.id, placements, input.day)
+      spareCandidates = await readSpareCandidates(db, input.revision.id, placements, input.day, await companyZone(db, input.companyId))
     }
   }
 

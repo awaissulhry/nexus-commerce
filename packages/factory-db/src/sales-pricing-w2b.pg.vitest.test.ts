@@ -211,12 +211,19 @@ describe('the price waterfall', () => {
     await expect(write(steps('430.000000', [{ kind: 'MANUAL', delta: '-5.000000', unitPrice: '424.000000', reasonCode: 'VOLUME' }]))).rejects.toThrow(/430.000000 - 5.000000 makes 425.000000, not 424.000000/)
     await expect(write(steps('430.000000', [{ kind: 'MANUAL', delta: 0, unitPrice: '430.000000', reasonCode: 'VOLUME' }]))).rejects.toThrow(/its delta is a decimal string, never 0/)
     await expect(write(steps('430.000000', [{ kind: 'SIZE_SURCHARGE', sizes: { '56': '20.000000' } }]))).rejects.toThrow(/name their source/)
-    await expect(write(steps('430.000000', [{ kind: 'SIZE_SURCHARGE', sizes: { '56': '20.000000' }, delta: '1.000000', source: { type: 'SizeSurcharge', id: randomUUID() } }]))).rejects.toThrow(/beside the running price/)
+const surcharge = { type: 'SizeSurcharge', id: randomUUID() }
+    await expect(write(steps('430.000000', [{ kind: 'SIZE_SURCHARGE', sizes: { '56': '20.000000' }, unitPrice: '450.000000', source: surcharge }]))).rejects.toThrow(/beside the running price/)
+    // As a change of the price (one piece made to measure) it names its one size, with the same figure.
+    for (const sizes of [{}, { '56': '20.000000' }, { '56': '1.000000', '58': '1.000000' }]) {
+      await expect(write(steps('431.000000', [{ kind: 'SIZE_SURCHARGE', sizes, delta: '1.000000', unitPrice: '431.000000', source: surcharge }]))).rejects.toThrow(/names its one size, with the same figure/)
+    }
+    await expect(write(steps('430.000000', [{ kind: 'SIZE_SURCHARGE', sizes: { '56': '1.000000' }, delta: '1.000000', unitPrice: '430.000000', source: surcharge }]))).rejects.toThrow(/430.000000 \+ 1.000000 makes 431.000000/)
     await expect(write([{ kind: 'NET', unitPrice: '430.000000' }, { kind: 'NET', unitPrice: '430.000000' }])).rejects.toThrow(/starts with LIST/)
     await expect(write(steps('430.000000', [{ kind: 'LIST', unitPrice: '430.000000', source: { type: 'PriceListEntry', id: randomUUID() } }]))).rejects.toThrow(/only the first step is the start/)
     await expect(write(steps('430.000000').map((step, i) => (i === 1 ? { ...step, colour: 'red' } : step)))).rejects.toThrow(/a field the waterfall does not know/)
     await expect(write(steps('430.000000').map((step, i) => (i === 1 ? { ...step, source: { type: 'PriceBreak', id: 'nope' } } : step)))).rejects.toThrow(/its source is \{ "type": a record type, "id": a UUID \}/)
     await expect(write({ steps: [] })).rejects.toThrow(/a list of steps/)
+    expect(await write(steps('430.000000', [{ kind: 'SIZE_SURCHARGE', sizes: { '56': '20.000000' }, delta: '20.000000', unitPrice: '450.000000', source: surcharge }, { kind: 'MANUAL', delta: '-20.000000', unitPrice: '430.000000', reasonCode: 'GOODWILL' }]))).toBe(1)
     // Size surcharges sit beside the running price; a discount and a manual change with their percent and reason.
     expect(
       await write(

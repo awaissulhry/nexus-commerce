@@ -25,7 +25,7 @@ export const publicSafetyNotice = output({
   kind: z.enum(RECALL_KINDS),
   /** The action's number (RCL-2026-0003), to quote when asking. */
   number: z.string(),
-  /** The day it was published (Europe/Rome). */
+  /** The day it was published, at the company whose page it is. */
   publishedOn: businessDateField(),
   /**
    * STYLE: every garment of the style. BATCH: this batch whole (a batch page), or the batches listed (a style page). PART:
@@ -65,7 +65,7 @@ export interface NoticePage {
 }
 
 /** The notices a page shows, newest first. */
-export function noticesForPage(recalls: readonly PublishedRecall[], page: NoticePage): PublicSafetyNotice[] {
+export function noticesForPage(recalls: readonly PublishedRecall[], page: NoticePage, /** The clock of the company whose page it is. */ zone?: string): PublicSafetyNotice[] {
   const shown: { at: number; notice: PublicSafetyNotice }[] = []
   for (const recall of recalls) {
     let reach: NoticeReach | null
@@ -80,7 +80,7 @@ export function noticesForPage(recalls: readonly PublishedRecall[], page: Notice
       notice: {
         kind: recall.kind,
         number: recall.number,
-        publishedOn: businessDate(recall.publishedAt),
+        publishedOn: businessDate(recall.publishedAt, zone),
         reach,
         batches: reach === 'STYLE' ? [] : page.kind === 'BATCH' && page.batchNumber !== null && reach === 'BATCH' ? [page.batchNumber] : [...recall.wholeBatches],
         bySerial: recall.bySerial,

@@ -136,7 +136,7 @@ describe('rules & markets: Chromium VI and the gates', () => {
     expect(gateLoosenings(textile, { ...gateDraftOf(textile), switchedOn: true })).toEqual([])
     const drafts = { [label.requirement.code]: draft, [textile.requirement.code]: { ...gateDraftOf(textile), switchedOn: true } }
     expect(gateChanges(rows, drafts)).toBe(2)
-    expect(looseningsOf(rows, drafts).map((entry) => entry.code)).toEqual([label.requirement.code])
+    expect(looseningsOf(rows, drafts, 'it').map((entry) => [entry.code, entry.name])).toEqual([[label.requirement.code, label.requirement.nameI18n.it ?? label.requirement.name]])
     expect(switchesOff(rows, drafts)).toEqual([label.requirement.code])
     expect(LOOSENINGS).toContain('BLOCK_REMOVED')
   })

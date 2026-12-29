@@ -57,7 +57,7 @@ describe('the customer’s own draft design at Confirm', () => {
     expect([...done.colours]).toEqual([[0, at.colourways[0]!.id], [1, at.colourways[0]!.id]])
     expect(at.design).toMatchObject({ sizes: ['50', '54'], status: 'DRAFT' })
     expect(cells(at)).toEqual(['Petrol blue 50', 'Petrol blue 54'])
-    expect(done.checks).toEqual([{ code: OWN_DESIGN_COMPLETED, overridable: true, words: 'Going on adds to VIO-482913, this customer’s own draft design: colour “Petrol blue” and sizes 50, 54. It stays a draft.' }])
+    expect(done.checks).toEqual([{ code: OWN_DESIGN_COMPLETED, overridable: true, words: 'Going on adds to VIO-482913, this customer’s own draft design: colour “Petrol blue” and sizes 50, 54. It stays a draft.', said: { en: expect.stringMatching(/^Going on adds to VIO-482913, /), it: expect.stringMatching(/^Andando avanti si aggiunge a VIO-482913, .*colore “Petrol blue” e taglie 50, 54\. Resta una bozza\.$/) } }])
     const rows = at.audit.mock.calls.map(([entry]) => entry).filter((entry) => entry.after?.raisedFrom === 'CONFIRM')
     expect(rows).toEqual([{ recordType: 'Style', recordId: DESIGN, companyId: COMPANY, before: { sizes: [] }, after: { raisedFrom: 'CONFIRM', partyId: CUSTOMER, from, sizes: ['50', '54'], coloursAdded: ['Petrol blue'] } }])
   })

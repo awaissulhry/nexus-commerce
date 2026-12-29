@@ -1,4 +1,4 @@
-import type { Job, Worker } from 'bullmq'
+import { DelayedError, type Job, type Worker } from 'bullmq'
 import type { Redis } from 'ioredis'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { isPermission } from '@nexus/factory-domain/core/permissions'
@@ -10,6 +10,7 @@ import { HANDLER_QUEUES, JOB_DEFAULTS, type HandlerQueue, type Log, type QueueKi
 import { publishLive } from '../../core/sse'
 import { reportError } from '../../observability/tracker'
 import { systemContext } from './system'
+import { keptFor, redisUndoKeep, type UndoKeep } from './undo-keep'
 
 /**
  * What happens to a published event (plan A1 §3.3, §3.4, §3.5), in the worker:
@@ -119,10 +120,17 @@ export const partnerCallers =
 
 /** Runs one handler job. */
 // B-W2b-F46: + log (HandlerTools.log).
-export async function runHandler(job: Job<EventEnvelope>, handlers: readonly EventHandler[], database: FactoryDatabase, log?: Log): Promise<void> {
+// + keep: which acts a page still holds open (the person is at the message with Undo); absent where a test runs a handler.
+export async function runHandler(job: Job<EventEnvelope>, handlers: readonly EventHandler[], database: FactoryDatabase, log?: Log, keep?: UndoKeep): Promise<void> {
   const handler = handlers.find((entry) => entry.name === job.name)
   if (!handler) throw new HandlerConfigError(`No handler ${job.name} in this worker`)
   const event = eventEnvelope.parse(job.data)
+  const kept = await keptFor(keep, handler, event, new Date())
+  if (kept > 0) {
+    // Back among the jobs that wait: no worker stands still for it, and it counts as no try.
+    await job.moveToDelayed(Date.now() + kept, job.token)
+    throw new DelayedError()
+  }
   const caller = callerFor(database, systemContext(event.tenantId, event.correlationId))
   await handler.handle(event, { caller, attempt: job.attemptsMade + 1, database, asPartner: partnerCallers(database, event), ...(log ? { log } : {}) })
 }
@@ -139,13 +147,15 @@ export function startEventWorkers(options: DispatchSettings & { readonly databas
     names.add(handler.name)
   }
   const concurrency = options.concurrency ?? 4
+  const keep = options.live ? redisUndoKeep(options.live, options.kit.prefix) : undefined
   const workers: Worker[] = [
     options.kit.work<EventEnvelope>('events', (job) => dispatchEvent(eventEnvelope.parse(job.data), options), { concurrency }),
     // Each its own workers: a slow mail service holds up mails, never a help call.
-    ...HANDLER_QUEUES.map((queue) => options.kit.work<EventEnvelope>(queue, (job) => runHandler(job, options.handlers, options.database, options.log), { concurrency })),
+    ...HANDLER_QUEUES.map((queue) => options.kit.work<EventEnvelope>(queue, (job) => runHandler(job, options.handlers, options.database, options.log, keep), { concurrency })),
   ]
   for (const worker of workers) {
     worker.on('failed', (job, error) => {
+      if (error instanceof DelayedError) return // it only waits longer
       const attempts = job?.opts.attempts ?? JOB_DEFAULTS.attempts ?? 1
       const final = (job?.attemptsMade ?? 0) >= attempts
       options.log[final ? 'error' : 'warn'](

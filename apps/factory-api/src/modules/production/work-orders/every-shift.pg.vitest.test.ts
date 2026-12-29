@@ -305,7 +305,7 @@ describe('split a work order (MES-010)', () => {
     const record = (await ok('viewer', 'GET', `/production/work-orders/${running}`)).workOrder
     const cell = record.cells[0]
     const words = 'Work order SEED-WO-0001 is IN_PROGRESS: its sizes were frozen at its release (MES-005). The split lowers it (never below what is already cut) and makes a new DRAFT with the pieces moved.'
-    expect((await refused('manager', 'POST', `/production/work-orders/${running}/split`, { cells: [{ cellId: cell.id, quantity: 1 }] }, 409)).issues).toEqual([{ path: 'override/SPLIT_RELEASED', message: words }])
+    expect((await refused('manager', 'POST', `/production/work-orders/${running}/split`, { cells: [{ cellId: cell.id, quantity: 1 }] }, 409)).issues).toEqual([{ path: 'override/SPLIT_RELEASED', message: words, words: { en: expect.any(String), it: expect.stringContaining('è già partito: le sue taglie si sono fissate al rilascio. Dividerlo lo abbassa (mai sotto ciò che è già tagliato) e crea una nuova BOZZA con i pezzi spostati') } }])
     expect(await ok('manager', 'POST', `/production/work-orders/${running}/split/preview`, { cells: [{ cellId: cell.id, quantity: 1 }] })).toMatchObject({ refusal: null })
     const parent = await draft({ '50': 1, '52': 1 })
     const [c50, c52] = parent.cells as Json[]
@@ -335,7 +335,7 @@ describe('split a work order (MES-010)', () => {
     const words = `Work order ${parent.number} is RELEASED: its sizes were frozen at its release (MES-005). The split lowers it (never below what is already cut) and makes a new DRAFT with the pieces moved.`
     const asked = [{ cellId: c50!.id, quantity: 2 }, { cellId: c52!.id, quantity: 1 }]
     // Without a reason: asked why, nothing written.
-    expect((await refused('manager', 'POST', `/production/work-orders/${parent.id}/split`, { cells: asked }, 409)).issues).toEqual([{ path: 'override/SPLIT_RELEASED', message: words }])
+    expect((await refused('manager', 'POST', `/production/work-orders/${parent.id}/split`, { cells: asked }, 409)).issues).toEqual([{ path: 'override/SPLIT_RELEASED', message: words, words: { en: expect.any(String), it: expect.stringContaining('è già partito: le sue taglie si sono fissate al rilascio. Dividerlo lo abbassa (mai sotto ciò che è già tagliato) e crea una nuova BOZZA con i pezzi spostati') } }])
     const reason = 'The customer wants the 50s a week earlier (made up).'
     // Below what is cut: 2 of BLK 52 are bundled, so at most 1 moves — in the preview and the split (400 in words).
     const below = 'BLK 52: 2 piece(s) are already in the works and stay on this work order; move at most 1.'

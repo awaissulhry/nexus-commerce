@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { followHints, moved } from './follow'
+import { putAway, watchStill } from './still'
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -16,9 +17,63 @@ function page() {
   const said: string[] = []
   const hint = { matches: () => true, querySelector: () => ({ id: 'tip-1' }), dispatchEvent: (event: Event) => said.push(event.type) }
   const children: unknown[] = []
-  const doc = { body: { children }, querySelector: (selector: string) => (selector === '[aria-describedby~="tip-1"]' ? { getBoundingClientRect: () => ({ ...spot }) } : null) } as unknown as Document
+  const doc = { addEventListener: () => undefined, removeEventListener: () => undefined, body: { children }, querySelector: (selector: string) => (selector === '[aria-describedby~="tip-1"]' ? { getBoundingClientRect: () => ({ ...spot }) } : null) } as unknown as Document
   return { doc, spot, said, frames, open: () => (children.push(hint), born()), close: () => (children.splice(0), born()), frame: () => frames.splice(0).forEach((step) => step()) }
 }
+
+describe('a hint opens when the mouse comes to its button, never when the button comes to the mouse', () => {
+  const mouse = () => {
+    const heard: Record<string, (event: unknown) => void> = {}
+    const still = watchStill({ addEventListener: (name: string, look: (event: unknown) => void) => void (heard[name] = look), removeEventListener: (name: string) => void delete heard[name] } as unknown as Document)
+    return { still, heard, say: (name: string, x: number, y: number, pointerType = 'mouse') => heard[name]!({ pointerType, screenX: x, screenY: y }) }
+  }
+
+  it('after a press a window opens under the mouse: its button came; the first real move ends that', () => {
+    const m = mouse()
+    m.say('pointerover', 10, 10)
+    m.say('pointermove', 50, 60)
+    m.say('pointerdown', 50, 60)
+    m.say('pointerup', 50, 60)
+    expect(m.still.came()).toBe(false)
+    m.say('pointerover', 50, 60)
+    expect(m.still.came()).toBe(true)
+    // The browser says a move also when only the page moved: the same place is no move.
+    m.say('pointermove', 50, 60)
+    expect(m.still.came()).toBe(true)
+    m.say('pointermove', 51, 60)
+    expect(m.still.came()).toBe(false)
+  })
+
+  it('a mouse that comes, also in one jump, and a finger: as ever', () => {
+    const m = mouse()
+    m.say('pointerover', 400, 300)
+    expect(m.still.came()).toBe(false)
+    m.say('pointerover', 20, 30)
+    expect(m.still.came()).toBe(false)
+    m.say('pointerover', 20, 30, 'touch')
+    expect(m.still.came()).toBe(false)
+    m.still.stop()
+    expect(Object.keys(m.heard)).toEqual([])
+  })
+
+  it('is put away in the design system\'s own way, and nothing around it hears a drag; the keyboard\'s hint stays', () => {
+    vi.stubGlobal('Event', class { constructor(readonly type: string, readonly init?: object) {} })
+    const said: { type: string; init?: object }[] = []
+    const button = (keyboard: boolean) => ({ matches: () => keyboard, querySelector: () => null, dispatchEvent: (event: { type: string }) => said.push(event) }) as unknown as HTMLElement
+    expect(putAway(button(true))).toBe(false)
+    expect(putAway(button(false))).toBe(true)
+    expect(said).toEqual([expect.objectContaining({ type: 'dragstart' })])
+    expect(said[0]!.init).toBeUndefined()
+    vi.unstubAllGlobals()
+    const tooltip = read('../../../../../packages/ui/src/primitives/Tooltip.tsx')
+    expect(tooltip).toContain("onDragStartCapture={() => send('dismiss')}")
+    expect(tooltip).toContain("send('pointer-move')")
+    // Born under a mouse that lies still, or while somebody types.
+    const follow = read('./follow.ts')
+    expect(follow).toContain('if (still.came()) for (const { hint, button } of openHints(page)) if (!spots.has(hint)) putAway(button)')
+    expect(follow).toContain("page.addEventListener('input', typed, true)")
+  })
+})
 
 describe('an open hint stays at its button', () => {
   afterEach(() => vi.unstubAllGlobals())

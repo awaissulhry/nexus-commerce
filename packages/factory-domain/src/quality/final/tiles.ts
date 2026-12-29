@@ -1,8 +1,8 @@
-import type { CheckResult } from '../../core/overrides'
+import { inBoth, type CheckResult } from '../../core/overrides'
 import { standingTicks, stepMet, type ChecklistOutcome, type ChecklistStep, type StepTickFact } from '../../production/checklists/rules'
 import { effectiveMoves, type MoveFact } from '../../production/baskets/place'
 import { checkedOperationOf, scannedOperations, type ScanOperation } from '../../production/scans/rules'
-import { CHECKLIST_ITEMS, checklistOf, CHECK_ITEMS, NOTE_MAX, PACK_POINTS_NOT_TICKED, PACKING_ITEMS, SOFT_CHECKLIST_CODES, type ChecklistAnswer, type ChecklistCode } from './rules'
+import { CHECKLIST_ITEMS, CHECKLIST_WORDS_IT, checklistOf, CHECK_ITEMS, NOTE_MAX, PACK_POINTS_NOT_TICKED, PACKING_ITEMS, SOFT_CHECKLIST_CODES, type ChecklistAnswer, type ChecklistCode } from './rules'
 
 /**
  * The final check on the basket's own page: the tiles that ask the points of the checklist, and the answers the ticks give (pure).
@@ -191,10 +191,11 @@ const wordsOf = (codes: readonly string[]): string => codes.map((code) => CHECKL
 /**
  * The answers of a signed check at the quality step: every one of its nine points either answered by the person who signs (good, or
  * not on this garment), or named as a fault with their words. Nothing is filled in: an open point stops the check, by its name. What is
- * `notThere` (the points of a label that the garment has not) is written so, with why.
+ * `notThere` (the points of a label that the garment has not, what a garment like this has not) is written so, with why: the first reason that
+ * names a point is its reason.
  */
-export function checkAnswers(answered: PointAnswers, faults: readonly PointFault[], notThere: NotThere | null = null): CheckAnswers {
-  const absent = new Set(notThere?.codes ?? [])
+export function checkAnswers(answered: PointAnswers, faults: readonly PointFault[], notThere: readonly NotThere[] = []): CheckAnswers {
+  const absent = new Map([...notThere].reverse().flatMap((entry) => entry.codes.map((code) => [code, entry.note] as const)))
   const refused = (code: 'POINTS_OPEN' | 'FAULT_NOT_SOFT' | 'FAULT_WORDS', message: string, fix: string, open: readonly string[] = []): CheckAnswers => ({ ok: false, code, message, fix, open })
   const hard = faults.map((fault) => fault.code).filter((code) => !CHECK_ITEMS.some((item) => item.code === code) || !(SOFT_CHECKLIST_CODES as readonly string[]).includes(code))
   if (hard.length > 0) return refused('FAULT_NOT_SOFT', `Nobody passes a garment over this: ${wordsOf(hard)}.`, 'Press Not good: the basket goes back to be put right.', hard)
@@ -202,7 +203,7 @@ export function checkAnswers(answered: PointAnswers, faults: readonly PointFault
   if ([...faulty.values()].some((note) => note.length < 3 || note.length > NOTE_MAX)) return refused('FAULT_WORDS', 'A point that is not quite good says what is wrong.', 'Write a few words on the point.')
   const open = CHECK_ITEMS.map((item) => item.code).filter((code) => !answered.has(code) && !faulty.has(code) && !absent.has(code))
   if (open.length > 0) return refused('POINTS_OPEN', `Not looked at yet: ${wordsOf(open)}.`, 'Open the words that have no tick, look at the points, then tick them.', open)
-  const answers: ChecklistAnswer[] = CHECK_ITEMS.map((item) => (absent.has(item.code) ? { code: item.code, ok: null, note: notThere!.note } : faulty.has(item.code) ? { code: item.code, ok: false, note: faulty.get(item.code)! } : { code: item.code, ok: answered.get(item.code)!, note: null }))
+  const answers: ChecklistAnswer[] = CHECK_ITEMS.map((item) => (absent.has(item.code) ? { code: item.code, ok: null, note: absent.get(item.code)! } : faulty.has(item.code) ? { code: item.code, ok: false, note: faulty.get(item.code)! } : { code: item.code, ok: answered.get(item.code)!, note: null }))
   return { ok: true, answers: checklistOf(answers), faults: [...faulty].map(([code, note]) => ({ code, note })) }
 }
 
@@ -210,9 +211,10 @@ export function checkAnswers(answered: PointAnswers, faults: readonly PointFault
  * What of the garment nobody looked at when somebody says that the quality step is done, whoever ticked (the release asks for a signature of its own).
  * A label is asked when it is on the garment (production/serials/owed), so it stops nobody here. Null: every point is answered.
  */
-export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTick[]): { readonly message: string; readonly fix: string } | null {
-  const answers = checkAnswers(labelStillToCome(pointsTicked(tiles, ticks, null)), [])
-  return answers.ok ? null : { message: answers.message, fix: answers.fix }
+export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTick[], notOnIt: readonly string[] = []): { readonly message: string; readonly messageIt: string; readonly fix: string } | null {
+  const answers = checkAnswers(new Map([...labelStillToCome(pointsTicked(tiles, ticks, null)), ...notOnIt.map((code) => [code, null] as const)]), [])
+  // Nothing is named as a fault here, so what stops it is a point nobody looked at.
+  return answers.ok ? null : { message: answers.message, messageIt: `Non ancora guardato: ${answers.open.map((code) => CHECKLIST_WORDS_IT[code as ChecklistCode] ?? code).join(', ')}.`, fix: answers.fix }
 }
 
 /** A tile of the first look as a screen draws it: its points, and whether somebody answered them all. */
@@ -230,12 +232,19 @@ export function firstLookTiles(tiles: readonly TileStep[], ticks: readonly TileT
 
 /** The code of a Done at the quality step entered for a person, over points nobody ticked: a warning, passed with a reason. */
 export const CHECK_POINTS_NOT_TICKED = 'CHECK_POINTS_NOT_TICKED'
-export const firstLookCheck = (open: string): CheckResult => ({ code: CHECK_POINTS_NOT_TICKED, words: `${open} Look at the garment, or say why it goes on without.`, overridable: true })
+export const firstLookCheck = (open: { readonly message: string; readonly messageIt: string }): CheckResult => ({
+  code: CHECK_POINTS_NOT_TICKED,
+  ...inBoth(`${open.message} Look at the garment, or say why it goes on without.`, `${open.messageIt} Guarda il capo, oppure di’ perché va avanti senza.`),
+  overridable: true,
+})
 
 /** The packing points nobody ticked, when a team leader or the office enters the Done for someone: a warning, passed with a reason. */
 export const packPointsCheck = (open: readonly Pick<ChecklistStep, 'words'>[]): CheckResult => ({
   code: PACK_POINTS_NOT_TICKED,
-  words: `Nobody ticked: ${open.map((step) => step.words).join(', ')}. Look at the garment, or say why it is packed without.`,
+  ...inBoth(
+    `Nobody ticked: ${open.map((step) => step.words).join(', ')}. Look at the garment, or say why it is packed without.`,
+    `Nessuno ha spuntato: ${open.map((step) => step.words).join(', ')}. Guarda il capo, oppure di’ perché si imballa senza.`,
+  ),
   overridable: true,
 })
 

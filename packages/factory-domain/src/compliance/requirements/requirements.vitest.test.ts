@@ -77,6 +77,8 @@ describe('the one gate (PRD-272)', () => {
     expect(decision.refusal!.line.target.key).toBe('c2')
     expect(decision.refusal!.words).toBe('Work order WO-1 (BLK 54) for Italy (IT) cannot have its labels printed: No certificate covers it. Who can fix it: compliance. How: cover it. Requirement CERT-COVERAGE (Reg. (EU) 2016/425 art. 8(2), Annex V).')
     expect(decision.refusedTargets.map((refusal) => refusal.line.target.key)).toEqual(['c2'])
+    // A promise is named in the reader's language too.
+    expect(decide({ ...base, subjectWords: 'A promise of JKT-100', targets: [target({ label: 'BLK 54' })], requirements: [W1], check: () => ({ ...gone, facts: { code: 'protection.notSaid' } }) }).refusal!.italian).toMatch(/^Una promessa di JKT-100 .*non può /)
   })
 
   it('a language rule for every market waits until the style sells there; one for that market applies', () => {

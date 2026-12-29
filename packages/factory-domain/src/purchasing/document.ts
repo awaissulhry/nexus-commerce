@@ -39,6 +39,8 @@ export interface SupplierLine {
   readonly quantity: DecimalString
   readonly uom: string
   readonly unitPrice: DecimalString
+  /** Nothing is paid for it: 0 is its price then, not one that follows. */
+  readonly free?: boolean | undefined
   readonly netAmount: MinorUnits
   readonly needDate: BusinessDate
   readonly leather: SupplierLeather | null
@@ -82,6 +84,7 @@ const WORDS = {
     deliveries: (parts: string) => `consegne: ${parts}`,
     delivery: (quantity: string, uom: string, date: string) => `${quantity} ${uom} entro il ${date}`,
     priceAgreed: 'prezzo come concordato',
+    freeOfCharge: 'senza addebito',
   },
   en: {
     colour: (name: string, code: string | null) => (code ? `colour ${name} (supplier code ${code})` : `colour ${name}`),
@@ -94,6 +97,7 @@ const WORDS = {
     deliveries: (parts: string) => `deliveries: ${parts}`,
     delivery: (quantity: string, uom: string, date: string) => `${quantity} ${uom} by ${date}`,
     priceAgreed: 'price as agreed',
+    freeOfCharge: 'free of charge',
   },
 } as const
 
@@ -129,7 +133,8 @@ export function lineText(line: SupplierLine, language: DocumentLanguage): string
   }
   if (line.note) parts.push(line.note)
   // A line that goes without a price says so, so nobody reads its 0,00 as a gift.
-  if (/^0+(\.0*)?$/.test(line.unitPrice)) parts.push(words.priceAgreed)
+  if (line.free) parts.push(words.freeOfCharge)
+  else if (/^0+(\.0*)?$/.test(line.unitPrice)) parts.push(words.priceAgreed)
   return parts.join(' · ')
 }
 

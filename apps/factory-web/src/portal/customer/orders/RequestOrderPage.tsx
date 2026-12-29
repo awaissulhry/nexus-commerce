@@ -114,7 +114,7 @@ export function CustomerRequestRoute({ id }: { id: string }) {
       </WithMessages>
     )
   return (
-    <WithMessages namespaces={[NS, ORDER_PAGE_NS, 'ds-words', 'lists', 'order-draft', ANSWERS_NS, HOME_NS /* the one window of a yes */, BOOK_NS /* owr-portal-fb: For your customer's talk links (S3's words) */]}>
+    <WithMessages namespaces={[NS, ORDER_PAGE_NS, 'ds-words', 'lists', 'order-draft', 'request-compose' /* no file can come now */, ANSWERS_NS, HOME_NS /* the one window of a yes */, BOOK_NS /* owr-portal-fb: For your customer's talk links (S3's words) */]}>
       <RequestOrderContainer id={id} record={record} reading={kind === 'reading'} failed={failed} onRead={read} onRecord={setRecord} />
     </WithMessages>
   )
@@ -357,7 +357,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     const read = await fetchRequestRecord(api, id)
     return (read ? requestLinesOf(read, locale) : []).find((line) => line.id === lineId)?.mockup?.fileId ?? null
   }, [api, id, locale])
-  const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort, onDesign, designOn })
+  const filesActs = useFilesTabActs({ api, orderId: id, side, filesOpen: frame.me.filesOpen !== false, held, reload: reloadFiles, port: filesPort, onDesign, designOn })
   // s3-files: Rename… · Replace… · Remove (Undo) where the request read's `canChange` says yes; "Removed (n)" from its own `removedFiles`.
   const removedFiles = useMemo(() => (record ? requestRemovedFilesOf(record) : []), [record])
   const fileTiles = usePortalFileTiles({ api, orderId: id, read: filesRead, reload: reloadFiles, held, removedFiles })
@@ -527,7 +527,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           onDismissNotice: () => setNotice(null),
           // owr-portal-fb (H7 · H8): the confirmed order's doors on the request — the picture window, Open big, the request's chat (H9 is S2's),
           // the brand's book, the Files tab's doors and the ONE viewer.
-          ...(shown?.may.picture ? { onPicture: () => setPictureOpen(true) } : {}),
+          ...(shown?.may.picture && frame.me.filesOpen !== false ? { onPicture: () => setPictureOpen(true) } : {}),
           onMockupBig: mockupBig.open,
           ...(shown?.closed && chat && !preview ? { onWrite: chat } : {}),
           onAsk: () => (shown ? frame.ask({ type: 'PortalOrderRequest', id, label: shown.title }) : undefined),
@@ -590,6 +590,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           save={orderPictureSaver(api, orderPicturePath('portal', 'request', id))}
           // owr-s2-11 (walks 108 / 113): "Choose an image or a PDF…" — a file of the draft (a reference), as the New order window does.
           upload={shown.may.picture && !held ? uploadPicture : null}
+          closed={frame.me.filesOpen === false}
           onSaved={() => void onRead()}
           changed={pictureChangeOutside(record.request)}
         />

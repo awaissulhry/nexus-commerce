@@ -2,7 +2,7 @@ import type { FactoryClient, FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as reminderEvents, REMINDER_CHANGES } from '@nexus/factory-domain/reminders/events'
 import {
@@ -36,6 +36,7 @@ import { isFollowUp, stopAnsweredFollowUps } from '../../threads/follow-ups'
 import { asksOf, dayWhere, filterWhere } from '../../list-filters/where' // N33
 import { REMINDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/home'
 import { goneGroupIds, notOnGoneGroups } from '../../threads/chat/gone-groups' // owr-s1-l48b
+import { personClock } from '../clock'
 
 /**
  * Remind me about this (B-W2b-388; COL-041; design shell.panels popup remind-me, side panel "Reminders I set", home.tasks
@@ -113,11 +114,11 @@ const viewWhere = (view: ReminderView | 'ALL'): Where =>
   view === 'ALL' ? {} : view === 'DONE' ? { doneAt: { not: null } } : view === 'CAME_BACK' ? { doneAt: null, cameBackAt: { not: null } } : view === 'WAITING' ? { doneAt: null, cameBackAt: null } : { doneAt: null }
 
 /** What the filter bar asks (N33). `when`: the day it came back, else the one it will. */
-const barWhere = (asks: ReturnType<typeof asksOf>, today: BusinessDate): Where =>
+const barWhere = (asks: ReturnType<typeof asksOf>, clock: { readonly day: BusinessDate; readonly zone: string }): Where =>
   filterWhere<typeof REMINDER_FILTERS, Where>(REMINDER_FILTERS, asks, {
     state: (ask) => ({ OR: ask.values.map((state) => viewWhere(state as ReminderState)) }),
     recordType: (ask) => ({ recordType: { in: [...ask.values] } }),
-    when: (ask) => dayWhere<Where>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (when) => (when === null ? { cameBackAt: null, remindAt: null } : { OR: [{ cameBackAt: when }, { cameBackAt: null, remindAt: when }] }) }),
+    when: (ask) => dayWhere<Where>(ask, { today: clock.day, zone: clock.zone, column: (when) => (when === null ? { cameBackAt: null, remindAt: null } : { OR: [{ cameBackAt: when }, { cameBackAt: null, remindAt: when }] }) }),
   })
 
 /** GET /reminders: my reminders of one list (open first: what came back, then by when it comes back), with the lists' counts. */
@@ -131,10 +132,11 @@ export async function listReminders(caller: CommandCaller, query: { readonly vie
   return caller.withClient(async (db) => {
     // owr-s1-l48b: a reminder on a deleted chat group leaves the lists and the counts (its door opens nothing; the row stays).
     const asks = asksOf(actorOf(context), REMINDER_FILTERS, query.f)
+    const clock = await personClock(db, context, now)
     const own: Where = { userId: context.actorId, ...record, AND: [notOnGoneGroups(await goneGroupIds(db))] }
-    const mine: Where = { AND: [own, barWhere(new Map([...asks].filter(([key]) => key !== 'state')), businessDate(now))] }
+    const mine: Where = { AND: [own, barWhere(new Map([...asks].filter(([key]) => key !== 'state')), clock)] }
     const rows = await db.reminder.findMany({
-      where: { AND: [own, barWhere(asks, businessDate(now)), viewWhere(query.view)] },
+      where: { AND: [own, barWhere(asks, clock), viewWhere(query.view)] },
       orderBy: query.view === 'DONE' ? [{ doneAt: 'desc' }, { id: 'asc' }] : [{ cameBackAt: { sort: 'desc', nulls: 'last' } }, { remindAt: { sort: 'asc', nulls: 'last' } }, { since: 'asc' }, { id: 'asc' }],
       take: REMINDER_LIMITS.list + 1,
       select: REMINDER_COLUMNS,

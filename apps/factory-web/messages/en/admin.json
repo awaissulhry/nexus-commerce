@@ -196,7 +196,7 @@
     "tooLong": "This is too long for a QR code.",
     "badge": {
       "title": "New badge for {name}",
-      "body": "Print it now (a card printer or plain paper). It replaces the old badge, which stops working at once. It is shown only this once.",
+      "body": "Print it now (a card printer or plain paper). If there was another badge before, that one stops working at once. It is shown only this once.",
       "qr": "Badge code for {name}",
       "stored": "I printed or saved the badge",
       "printHint": "Print uses the browser; the badge prints the QR code and the grouped code, never the PIN."
@@ -310,6 +310,11 @@
       "OFFICE": "Office"
     },
     "issue": {
+      "rea": "Register entry (REA: office and number)",
+      "fiscalCode": "Codice fiscale",
+      "legalName": "Legal name",
+      "shareCapital": "Share capital",
+      "currency": "Currency",
       "vatNumber": "Partita IVA (VAT number)",
       "regimeFiscale": "Tax regime (RegimeFiscale)",
       "address": "Registered office address",
@@ -784,6 +789,8 @@
       "noRolesRight": "You may add workers, not give floor roles: an administrator gives them later.",
       "rolesStepUp": "Giving floor roles asks for a fresh code.",
       "go": "Add worker",
+      "goBadge": "Add and make the badge",
+      "me": "I work here too: {name}",
       "made": "{name} is added",
       "madeBody": "Two things before the first sign-in on a tablet:",
       "step": "Step",

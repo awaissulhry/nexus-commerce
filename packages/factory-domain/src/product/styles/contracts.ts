@@ -388,8 +388,8 @@ export type StyleFamily = (typeof STYLE_FAMILIES)[number]
  */
 export const MARGIN_SOURCES = ['KEPT', 'ROUGH', 'KIND'] as const
 export type MarginSource = (typeof MARGIN_SOURCES)[number]
-/** One step of "How it is made" (design § 5q): the department, never the minutes. */
-export const routeSummaryStep = output({ departmentId: id(), number: z.number().int(), shortName: z.string(), tone: z.string(), icon: z.string() })
+/** One step of "How it is made" (design § 5q): the department with its names (a page says it in its own language), never the minutes. */
+export const routeSummaryStep = output({ departmentId: id(), number: z.number().int(), name: z.string().nullish(), shortName: z.string(), nameI18n: z.record(z.string(), z.string()).nullish(), tone: z.string(), icon: z.string() })
 export type RouteSummaryStep = z.infer<typeof routeSummaryStep>
 // ---- end owb-pd1 1.2
 

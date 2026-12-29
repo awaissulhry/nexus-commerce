@@ -3,7 +3,7 @@ import { FACTORY_PERMISSIONS } from '../../auth/permissions/catalogue'
 import { PARTNER_ROLE_TEMPLATES, ROLE_TEMPLATES } from '../../auth/roles/templates'
 import { queryWords } from '../text'
 import { GROUPS_OF_KIND, partnerSearchAnswer, partnerSearchQuery, PARTNER_SEARCH_GROUPS } from './contracts'
-import { compareHits, partnerMatchOf, partnerTextOf, singleOf, trigramsOf, wordSimilarity } from './match'
+import { compareHits, partnerMatchOf, partnerTextOf, singleOf, trigramsOf, wordSimilarity, ownNumberHitOf, ownNumberOf } from './match'
 import { PORTAL_SEARCH } from './permissions'
 
 const order = { theirRef: 'PO-4471/B', ourRef: 'ORD-2026-00042', words: ['SH-2026-0007', '1Z999AA10123456784'] }
@@ -86,6 +86,15 @@ describe('portal search: the contract, the groups and the permission', () => {
     expect(() => partnerSearchQuery.parse({ q: 'x', group: 'invoices' })).toThrow()
     const result = { recordType: 'SalesOrder', recordId: '0190f0e8-0000-7000-8000-000000000001', group: 'orders', theirRef: 'PO-4471', ourRef: 'ORD-1', subtitle: null, status: 'CONFIRMED', date: null, match: 'theirs' }
     expect(partnerSearchAnswer.parse({ query: 'po-4471', words: ['po-4471'], tooShort: false, groups: [{ group: 'orders', count: 1, results: [result] }], found: 1, single: result, capped: false }).single?.theirRef).toBe('PO-4471')
+  })
+
+  it("finds the customer's own number whole, and none that only holds it", () => {
+    expect(['#7', ' #7 ', '#007', '#12'].map(ownNumberOf)).toEqual(['#7', '#7', '#7', '#12'])
+    expect(['7', '#', '#0', '#7a', '# 7', '#1234567890', 'PO #7'].map(ownNumberOf)).toEqual([null, null, null, null, null, null, null])
+    const ours = (ourRef: string | null, theirRef: string | null = null) => ownNumberHitOf('#7', { ourRef, theirRef, words: ['#7', '7'] })?.match ?? null
+    expect([ours('#7'), ours('#77'), ours('#17'), ours('#12'), ours(null), ours('7')]).toEqual(['ours', null, null, null, null, null])
+    // Their own reference may look like it: theirs comes first, as ever.
+    expect([ours('#12', '#7'), ours('#12', 'PO #7')]).toEqual(['theirs', null])
   })
 
   it('is a partner permission every main partner role holds, never an office or floor role', () => {

@@ -128,8 +128,8 @@ describe('the window', () => {
   })
   it('the address may wait, and the window says until when: before the first order is confirmed', () => {
     const first = designScreen.cases[0]!.id
-    expect(draw(first)).toContain('later is fine. You need the address before you confirm the first order.')
-    expect(draw(first, 'it')).toContain('L’indirizzo serve prima di confermare il primo ordine.')
+    expect(draw(first)).toContain('later is fine. You need the address before you confirm the first order, and the tax details before their first invoice')
+    expect(draw(first, 'it')).toContain('L’indirizzo serve prima di confermare il primo ordine, i dati fiscali prima della prima fattura')
   })
 
   it('gives the link once: WhatsApp, copy, stop; a repeated press says it was shown', () => {

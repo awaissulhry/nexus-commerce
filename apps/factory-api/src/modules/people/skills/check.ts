@@ -2,7 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_SKILLS_VIEW } from '@nexus/factory-domain/people/skills/permissions'
 import {
   assignmentOutcome,
@@ -20,9 +20,11 @@ import type { SkillLevel } from '@nexus/factory-domain/people/skills/rules'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { classCoursesOf, courseHoldingsOf } from '../../safety/records/holdings'
 import { assertMay, dayOf, dayOrNull, officeOf } from '../employees/access'
 import { qualificationRuleFor, type QualificationRule } from './rule'
+import { workStationOf } from '../../production/scans/store'
 
 /**
  * qualificationCheck(employee, operation, machine) (B-W2b-39; MES-024, MES-246; design floor.operation "Checks before it
@@ -57,6 +59,7 @@ type Client = FactoryClient | CommandTx
 type Reader = Pick<
   CommandTx,
   | 'employee'
+  | 'site'
   | 'worker'
   | 'skill'
   | 'employeeSkill'
@@ -204,8 +207,9 @@ const needOf = (skill: { id: string; code: string; name: string }, levels: Map<s
 /** The check of one person for one operation on one machine or at one station (either part may be left out). */
 export async function qualificationCheck(db: Reader, input: QualificationInput, options: CheckOptions = {}): Promise<QualificationCheck> {
   const now = options.now ?? serverClock.now()
-  const today = businessDate(now)
   const person = await personOf(db, input, options.names ?? 'FULL')
+  // A training or an authorisation ends with the day at the person's plant.
+  const today = await siteDay(db, person.siteId, now)
   const operation = await operationOf(db, input)
   const machines = await machinesOf(db, input)
   const classIds = [...new Set(machines.map((machine) => machine.classId))]
@@ -270,9 +274,11 @@ export class QualificationRefusedError extends ConflictError {
   constructor(
     readonly refusal: string,
     message: string,
+    /** The same in Italian, of a refusal somebody may pass with a reason. */
+    it?: string,
   ) {
     super(message)
-    this.issues = [{ path: `refusal/${refusal}`, message }]
+    this.issues = [{ path: `refusal/${refusal}`, message, ...(it ? { words: { en: message, it } } : {}) }]
   }
 }
 
@@ -282,7 +288,7 @@ export class QualificationRefusedError extends ConflictError {
  */
 export function assertAssignable(check: QualificationCheck, overrideReason: string | null | undefined): { readonly reason: string; readonly codes: readonly string[] } | null {
   const outcome = assignmentOutcome(check, overrideReason)
-  if (!outcome.assignable) throw new QualificationRefusedError(outcome.refusal, outcome.message)
+  if (!outcome.assignable) throw new QualificationRefusedError(outcome.refusal, outcome.message, outcome.it)
   return outcome.override
 }
 
@@ -349,9 +355,10 @@ export async function floorCheck(caller: CommandCaller, query: { readonly worker
   if (workerId !== context.actorId && !can(actorOf(context), 'floor.lead', { siteId: context.siteId })) throw new ForbiddenError("Only a team leader checks another worker's skills on the floor.")
   if (query.operationId && query.workOrderOperationId) throw new ValidationError('Name the operation once.', [{ path: 'querystring/operationId', message: 'Name the operation once: operationId or workOrderOperationId.' }])
   return caller.withClient(async (db) => {
-    const device = isUuid(context.deviceId) ? await db.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true } }) : null
+    const device = isUuid(context.deviceId) ? await db.device.findUnique({ where: { id: context.deviceId }, select: { id: true } }) : null
     if (!device) throw new NotFoundError('Device not found.')
-    const stationId = query.machineId ? null : device.stationId
+    // The machines of the place where the work is done: of the department picked here, when this tablet's own station does another kind of work.
+    const stationId = query.machineId ? null : await workStationOf(db, context.deviceId)
     const check = await qualificationCheck(db, { workerId, operationId: query.operationId, workOrderOperationId: query.workOrderOperationId, machineId: query.machineId, stationId }, { names: 'DISPLAY' })
     if (check.person.siteId !== context.siteId) throw new NotFoundError('Worker not found.')
     const guard = qualificationGuard(check)
@@ -363,11 +370,11 @@ export async function floorCheck(caller: CommandCaller, query: { readonly worker
 export async function lineCheck(caller: CommandCaller, query: { readonly employeeId: string; readonly lineId: string }) {
   const context = officeOf(caller)
   const now = serverClock.now()
-  const today = businessDate(now)
   return caller.withClient(async (db) => {
     const employee = isUuid(query.employeeId) ? await db.employee.findUnique({ where: { id: query.employeeId }, select: { id: true, companyId: true, siteId: true, firstName: true, lastName: true } }) : null
     if (!employee) throw new NotFoundError('Employee not found.')
     assertMay(context, PEOPLE_SKILLS_VIEW, employee, 'Employee')
+    const today = await siteDay(db, employee.siteId, now)
     const line = isUuid(query.lineId) ? await db.line.findUnique({ where: { id: query.lineId }, select: { id: true, code: true, name: true, companyId: true, siteId: true } }) : null
     if (!line || line.companyId !== employee.companyId) throw new NotFoundError('Line not found.')
     const operations = await lineOperations(db, line)

@@ -5,7 +5,7 @@ import { REGISTER_MANAGE } from '@nexus/factory-domain/compliance/register/permi
 import { ForbiddenError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_COMPLAINTS_ACKNOWLEDGE, QUALITY_COMPLAINTS_LOG, QUALITY_COMPLAINTS_MANAGE, QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
 import {
   acknowledgeHeld,
@@ -27,6 +27,7 @@ import {
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
+import { companyDay } from '../../../core/zones'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { followInCommand } from '../../../platform/threads/followers'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
@@ -146,7 +147,7 @@ export async function changeComplaint(caller: CommandCaller, complaintId: string
       fields.push('channel')
     }
     if (receivedAt && receivedAt.getTime() !== row.receivedAt.getTime()) {
-      if (row.answerDueOn && businessDate(receivedAt) > dayOf(row.answerDueOn)) problems.push({ path: 'body/receivedAt', message: `The answer is due on ${dayOf(row.answerDueOn)}: the complaint came in on or before that day.` })
+      if (row.answerDueOn && (await companyDay(tx, row.companyId, receivedAt)) > dayOf(row.answerDueOn)) problems.push({ path: 'body/receivedAt', message: `The answer is due on ${dayOf(row.answerDueOn)}: the complaint came in on or before that day.` })
       data.receivedAt = receivedAt
       fields.push('receivedAt')
     }
@@ -245,7 +246,7 @@ export async function triageComplaint(caller: CommandCaller, complaintId: string
     const row = await lockComplaint(tools, seen.id, body.version)
     const note = noteOf(body.note)
     const styleId = body.styleId ?? row.styleId
-    const problems: Issue[] = [...triageProblems({ category: body.category, severity: body.severity, answerDueOn: body.answerDueOn, styleId }, businessDate(row.receivedAt)), ...(await ownerProblems(tools, body.ownerId, row))]
+    const problems: Issue[] = [...triageProblems({ category: body.category, severity: body.severity, answerDueOn: body.answerDueOn, styleId }, await companyDay(tx, row.companyId, row.receivedAt)), ...(await ownerProblems(tools, body.ownerId, row))]
     if (body.styleId && body.styleId !== row.styleId) {
       const style = isUuid(body.styleId) ? await tx.style.findUnique({ where: { id: body.styleId }, select: { id: true } }) : null
       if (!style) problems.push({ path: 'body/styleId', message: 'Not a style of the tenant.' })

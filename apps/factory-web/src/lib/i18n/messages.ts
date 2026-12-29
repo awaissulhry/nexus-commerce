@@ -139,7 +139,13 @@ const withSizes = (locale: Locale | FloorLocale, params: Params | undefined): Pa
 /** `{name}` → its value; one day is said as one ("1 day late"). A placeholder with no value is left as it is, so a missing parameter shows. */
 export function interpolate(text: string, params?: Params): string {
   if (!params) return text
-  return oneDay(text, params.days).replace(PLACEHOLDER, (whole, name: string) => (name in params ? String(params[name]) : whole))
+  return oneDay(text, params.days).replace(PLACEHOLDER, (whole, name: string, at: number, all: string) => {
+    if (!(name in params)) return whole
+    const value = String(params[name])
+    // "… by Made-up Works S.r.l." at the end of a sentence: the name's own dot is the sentence's.
+    const next = all.slice(at + whole.length)
+    return value.endsWith('.') && !value.endsWith('..') && /^\.(?!\.)/.test(next) ? value.slice(0, -1) : value
+  })
 }
 
 /** The placeholders a text uses, sorted: the i18n check compares them across languages. */

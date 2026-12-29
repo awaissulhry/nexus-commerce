@@ -162,7 +162,10 @@ export function receiveRefusal(issue: OpenIssue | null, code: string, trolleyLin
  */
 export function otherLineCheck(code: string, trolleyLine: { readonly id: string; readonly code: string } | null, here: { readonly id: string; readonly code: string } | null): CheckResult | null {
   if (!here || !trolleyLine || here.id === trolleyLine.id) return null
-  return { code: 'OTHER_LINE', words: `Trolley ${code} goes to line ${trolleyLine.code}; this tablet is at line ${here.code}. Receive it here? It moves to line ${here.code}.`, overridable: true }
+  return { code: 'OTHER_LINE', words: `Trolley ${code} goes to line ${trolleyLine.code}; this tablet is at line ${here.code}. Receive it here? It moves to line ${here.code}.`, said: {
+    en: `Trolley ${code} goes to line ${trolleyLine.code}; this tablet is at line ${here.code}. Receive it here? It moves to line ${here.code}.`,
+    it: `Il carrello ${code} va alla linea ${trolleyLine.code}; questo tablet è alla linea ${here.code}. Lo ricevi qui? Passa alla linea ${here.code}.`,
+  }, overridable: true }
 }
 
 /** Why a bundle is not taken off (null: it is). */

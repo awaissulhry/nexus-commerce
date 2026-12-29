@@ -241,6 +241,9 @@ export const tilesOnAPhone = <Tile extends { readonly id: string }>(tiles: reado
 /** The filter bar's term with a tile's own field put in (that field replaced, every other one kept: the tiles count under the bar); a tile without one: the term as it is. */
 export const tileTermOf = (f: string, bar: TileAsk | undefined): string => (bar ? withAsk(f, bar.field, bar.ask) : f)
 
+/** The term without a tile's own field again: every other filter stays. */
+export const termWithout = (f: string, bar: TileAsk): string => withAsk(f, bar.field, null)
+
 /** The list is asked for the orders with a problem: each row says that first. */
 export const asksProblems = (f: string): boolean => f !== '' && tileTermOf(f, PROBLEM_ASK) === f
 

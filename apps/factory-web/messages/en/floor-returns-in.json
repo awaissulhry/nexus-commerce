@@ -37,8 +37,29 @@
     "parcelHint": "Photograph the parcel and the products only: keep people out of the picture.",
     "lineHint": "Photograph the garment only; mark the damage with an arrow or a circle.",
     "full": "{count} photos is the most here",
-    "failed_one": "{count} photo did not reach the office: the record stands; the office can add it.",
-    "failed_other": "{count} photos did not reach the office: the record stands; the office can add them."
+    "failed_one": "{count} photo has not reached the office. It goes by itself, whatever page is open. Do not close the app before.",
+    "failed_other": "{count} photos have not reached the office. They go by themselves, whatever page is open. Do not close the app before.",
+    "again_one": "Send the photo again",
+    "again_other": "Send the photos again",
+    "sending": "Sending…",
+    "no": {
+      "open_one": "{count} photo cannot be opened. Take it again.",
+      "open_other": "{count} photos cannot be opened. Take them again.",
+      "other_one": "The office does not take {count} photo any more: the return is closed, or it has enough photos.",
+      "other_other": "The office does not take {count} photos any more: the return is closed, or it has enough photos."
+    },
+    "remove_one": "Remove it",
+    "remove_other": "Remove them",
+    "line": {
+      "waits_one": "A photo of a return is not sent yet",
+      "waits_other": "{count} photos of returns are not sent yet",
+      "text_one": "It goes by itself when there is a network, as long as you stay signed in. Do not close the app before.",
+      "text_other": "They go by themselves when there is a network, as long as you stay signed in. Do not close the app before.",
+      "no_one": "The office does not take a photo of a return",
+      "no_other": "The office does not take {count} photos of returns",
+      "noText": "Open the page: it says why.",
+      "open": "Open"
+    }
   },
   "offline": {
     "short": "Needs the network",

@@ -16,6 +16,7 @@ import { indexNewTenants } from '../../platform/search/indexing'
 import { Browser } from '../../platform/auth/sessions/testing/harness'
 import { admin, announce, call, floorWorker, linkTokenSentTo, ok, pdf, person, putBytes, QUIET, sha256, signOn, startWorld, stepped, tablet, type FloorWorker, type Person, type World } from '../testing/world'
 import { assertEveryHandler, everyHandler, searchIndexers, settler } from '../daily/testing/day'
+import { madeUpPng } from '../../testing/pictures'
 
 /**
  * The W2b-4 golden flow (B-W2b-273; design check I9): a style from concept to release with a change order, a sample round
@@ -178,7 +179,7 @@ function keysOf(value: unknown, into: string[] = []): string[] {
 const NEVER = (key: string) => /cost|margin|wage|salary|earning|pieceRate|payroll|payslip/i.test(key) || /^pay([A-Z_]|$)/.test(key)
 
 /** A made-up PNG (the local store keeps bytes; nothing decodes them). */
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('made-up golden photo')])
+const PNG = madeUpPng('made-up golden photo')
 
 /** A file of a record through the real routes: announced, its bytes sent to the presigned URL, completed. */
 async function upload(who: Person, owner: Json, name: string, body: Buffer = pdf(name), kind = 'DOCUMENT', contentType = 'application/pdf'): Promise<string> {

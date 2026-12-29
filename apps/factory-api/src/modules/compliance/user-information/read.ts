@@ -10,7 +10,7 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { declarationsClock, mayWriteDocument, namesFor, officeOf, readVisibleStyle, refused, todayOf, type Reader } from '../declarations/common'
+import { declarationsClock, mayWriteDocument, namesFor, officeOf, readVisibleStyle, refused, type Reader, declarationDay } from '../declarations/common'
 import { chosenRevision } from '../declarations/facts'
 import { rowViews } from '../declarations/read'
 import { KIND, LEAFLET_SELECT, readVisibleLeaflet, type LeafletRow } from './common'
@@ -129,7 +129,7 @@ export async function detailOf(db: Reader, context: OfficeContext, row: LeafletR
   let stale: { differences: ReturnType<typeof differences>; lists: ReturnType<typeof listsChanged>; problems: { code: string; point: string | null; message: string }[] } | null = null
   let problems: { code: string; point: string | null; message: string }[] = []
   if (generated && draft) {
-    const fresh = await recompose(db, row, todayOf())
+    const fresh = await recompose(db, row, await declarationDay(db, row.companyId))
     problems = [...fresh.composition.blocking, ...fresh.composition.warnings].map((problem) => ({ ...problem }))
     stale = { differences: differences(stored.sections, fresh.composition.content.sections), lists: listsChanged(stored, fresh.composition.content), problems: fresh.composition.blocking.map((problem) => ({ ...problem })) }
   }

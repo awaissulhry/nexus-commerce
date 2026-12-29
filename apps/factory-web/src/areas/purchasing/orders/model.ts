@@ -1,6 +1,7 @@
 import type { NumberFieldActions, NumberFieldModel } from '../../admin/documents/override/model'
 import type { Tone } from '@nexus/ui/primitives'
 import { decimalValue, phrase, type BuyingCan, type Loaded, type Part, type Phrase } from '../../_shared/buying/model'
+import { asTyped } from '../buying/model'
 import type { MaterialDetail, MaterialOption, SiteOption, SupplierOption } from '../../_shared/buying/api'
 import type { LiveState } from '../../_shared/buying/hooks'
 import type { DocumentSendModel } from '../../_shared/document-send/model'
@@ -511,9 +512,9 @@ export interface ConfirmationDraft {
 /** The open lines the supplier confirms (a cancelled or closed-short line is not answered). */
 export const confirmableLines = (order: Pick<PurchaseOrder, 'lines'>): PoLine[] => order.lines.filter((line) => !line.ended)
 
-/** A new draft: every open line as asked. */
-export function confirmationDraftOf(order: Pick<PurchaseOrder, 'lines'>): ConfirmationDraft {
-  return { byName: '', supplierRef: '', note: '', lines: Object.fromEntries(confirmableLines(order).map((line) => [line.id, { quantity: line.quantity, date: line.needDate }])) }
+/** A new draft: every open line as asked, its quantity as a person writes it (`comma`: in Italian). */
+export function confirmationDraftOf(order: Pick<PurchaseOrder, 'lines'>, comma: boolean): ConfirmationDraft {
+  return { byName: '', supplierRef: '', note: '', lines: Object.fromEntries(confirmableLines(order).map((line) => [line.id, { quantity: asTyped(line.quantity, comma), date: line.needDate }])) }
 }
 
 const sameQuantity = (a: string, b: string): boolean => {

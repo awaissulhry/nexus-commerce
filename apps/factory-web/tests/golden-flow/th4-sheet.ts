@@ -68,6 +68,7 @@ const DRAFT = {
   later: 'Made-up Alpha draft, changed elsewhere once more',
   last: 'Made-up Alpha draft UI-4',
   half: 'Made-up Alpha draft, ha',
+  piece: 'Made-up Alpha piece',
 } as const
 
 type Order = { id: string; number: string }
@@ -484,6 +485,35 @@ export default defineStage({
       await expect.poll(subject).toBe(DRAFT.last)
       await seen(saveWords(S('part.save.saved')), 60_000)
       await flow.shot(page, 'cell-saved')
+    })
+
+    await flow.step('a quick hand on a slow line: four numbers typed down one draft, each before the one above is answered; all four are saved, each in its own line, and nobody is refused by their own save', async () => {
+      const { page } = sales
+      const key = `REQUEST:${draft.id}`
+      const read = async () => (await flow.read(page, `/sales/order-requests/${draft.id}/draft`)).request as Json
+      for (let n = 1; n <= 4; n++) await flow.write(page, 'POST', `/sales/order-requests/${draft.id}/custom-lines`, { version: (await read()).version, line: { kind: 'DESCRIBED', description: `${DRAFT.piece} ${n}`, quantity: n } })
+      const pieces = async () => ((await read()).customLines as Json[]).map((line) => line.quantity)
+      const lines = ((await read()).customLines as Json[]).map((line) => String(line.id))
+      expect(await pieces()).toEqual([1, 2, 3, 4])
+      // Wide enough for the pieces to stand in sight.
+      const window = page.viewportSize()!
+      await page.setViewportSize({ width: 2_400, height: window.height })
+      await sheetRead(sales, `/sales/orders?life=drafts&party=${alphaId}`)
+      const answers: number[] = []
+      await page.route('**/api/sales/order-requests/*/custom-lines/*', async (route) => {
+        await new Promise((after) => setTimeout(after, 1_200))
+        const response = await route.fetch()
+        answers.push(response.status())
+        await route.fulfill({ response })
+      })
+      for (const [n, line] of lines.entries()) await typeInCell(page, `${key}/${line}`, 'pieces', String(21 + n))
+      await expect.poll(pieces, { timeout: 30_000 }).toEqual([21, 22, 23, 24])
+      await expect(page.locator('.fw-osh-save')).toHaveText(S('part.save.saved'))
+      await expect(page.locator('.fw-osh-cell-waits')).toHaveCount(0)
+      expect(answers).toEqual([200, 200, 200, 200])
+      await page.unroute('**/api/sales/order-requests/*/custom-lines/*')
+      await flow.shot(page, 'quick-hand')
+      await page.setViewportSize(window)
     })
 
     const alpha = await test.step('customer A’s buyer signs in through the portal’s screens', () => signInToPortal(flow, BRAND_ALPHA, alphaId))

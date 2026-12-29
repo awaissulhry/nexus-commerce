@@ -11,7 +11,7 @@ import { LINE_KIND_SEND_CHECK_CODES } from './line-kinds/codes'
 import { COMPLIANCE_SEND_CHECK_CODES } from './qualification/codes'
 import { baseFactor, convertibleUnits, COST_SCALE, decimalOf, QUANTITY_SCALE, roundTo, type ItemUnits, type Uom } from '../product/units/units'
 // W2b (B-W2b-311): where the supplier stands (SCM-008) and who receives purchase orders (SCM-004).
-import { sendProblem, type SupplierStatus } from './suppliers-depth/rules'
+import { sendProblem, sendProblemIt, type SupplierStatus } from './suppliers-depth/rules'
 import { takesOrders } from './suppliers-depth/routing'
 import { unitList, withUnit } from '../product/units/words'
 
@@ -217,6 +217,8 @@ export interface SendCheck {
   readonly severity: CheckSeverity
   readonly path: string
   readonly message: string
+  /** The same in Italian, of a stop somebody may pass: the window that asks says the reader's own. */
+  readonly it?: string
   /**
    * owr-ov-f1 (the override kit; ./send-overrides.ts): a stop (BLOCKS) this person may pass with "Do it anyway…" and a reason;
    * set only by sendOverrides (left out: not asked).
@@ -229,6 +231,8 @@ export interface SendLineFacts {
   readonly itemCode: string
   /** Decimal(18,6) as stored; "0" (or less) is not priced. */
   readonly unitPrice: string
+  /** No invoice comes for its goods: 0 is its price then, not a price that is missing. */
+  readonly free?: boolean | undefined
   readonly needDate: BusinessDate
   /** The line's quantity in the item's purchase unit; null when it cannot be converted. */
   readonly purchaseQuantity: string | null
@@ -272,18 +276,20 @@ const plain = (value: string): string => decimalOf(value).toString()
 /** Every check of a send, in order; `ready` when none BLOCKS. Warnings never stop a send. */
 export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonly checks: SendCheck[] } {
   const checks: SendCheck[] = []
-  const block = (code: SendCheckCode, path: string, message: string) => checks.push({ code, severity: 'BLOCKS', path, message })
+  const block = (code: SendCheckCode, path: string, message: string, it?: string) => checks.push({ code, severity: 'BLOCKS', path, message, ...(it ? { it } : {}) })
+  const day = (date: string): string => date.split('-').reverse().join('/')
   const warn = (code: SendCheckCode, path: string, message: string) => checks.push({ code, severity: 'WARNING', path, message })
 
   if (facts.status !== 'DRAFT') block('NOT_DRAFT', 'status', `The order is ${STATUS_WORDS[facts.status]}: only a draft is sent.`)
   if (!isPurchaseParty(facts.supplier.roles)) block('NOT_A_SUPPLIER', 'partyId', `${facts.supplier.name} is not a supplier: give it the supplier role first.`)
   if (facts.supplier.status !== 'ACTIVE') {
     const why = facts.supplier.status === 'PROSPECT' ? 'still a prospect: approve it as a supplier first' : `${facts.supplier.status.toLowerCase()}: pick another approved source`
-    block('SUPPLIER_NOT_ACTIVE', 'partyId', `${facts.supplier.name} is ${why}.`)
+    block('SUPPLIER_NOT_ACTIVE', 'partyId', `${facts.supplier.name} is ${why}.`, `${facts.supplier.name} è ${facts.supplier.status === 'PROSPECT' ? 'ancora un potenziale fornitore: prima approvalo come fornitore' : `${facts.supplier.status === 'BLOCKED' ? 'bloccato' : 'archiviato'}: scegli un’altra fonte approvata`}.`)
   } else {
     // W2b (B-W2b-311, SCM-008): on hold, blocked or inactive as a supplier (a prospect: a sample order only), in words.
-    const standing = sendProblem({ name: facts.supplier.name, partyStatus: facts.supplier.status, supplierStatus: facts.supplier.supplierStatus ?? null, reason: facts.supplier.supplierStatusReason ?? null, since: facts.supplier.supplierStatusSince ?? null }, facts.orderKind)
-    if (standing) block('SUPPLIER_NOT_ACTIVE', 'partyId', standing)
+    const stands = { name: facts.supplier.name, partyStatus: facts.supplier.status, supplierStatus: facts.supplier.supplierStatus ?? null, reason: facts.supplier.supplierStatusReason ?? null, since: facts.supplier.supplierStatusSince ?? null }
+    const standing = sendProblem(stands, facts.orderKind)
+    if (standing) block('SUPPLIER_NOT_ACTIVE', 'partyId', standing, sendProblemIt(stands, facts.orderKind) ?? undefined)
   }
   if (facts.contact === null || !facts.contact.active) block('NO_CONTACT', 'contactId', 'Choose the contact at the supplier who receives purchase orders.')
   else {
@@ -293,13 +299,13 @@ export function sendChecks(facts: SendFacts): { readonly ready: boolean; readonl
   }
   if (facts.companyLegal.length > 0) block('COMPANY_LEGAL', 'companyId', `The company's letterhead is incomplete: ${facts.companyLegal.map((issue) => issue.message).join(' ')}`)
   if (!facts.deliveryAddress) block('NO_DELIVERY_ADDRESS', 'siteId', 'The delivery site has no address to print on the order.')
-  if (facts.requestedDate !== null && facts.requestedDate < facts.today) block('REQUESTED_DATE_PAST', 'requestedDate', `The delivery date asked for the order (${facts.requestedDate}) is past: move it to today or later.`)
+  if (facts.requestedDate !== null && facts.requestedDate < facts.today) block('REQUESTED_DATE_PAST', 'requestedDate', `The delivery date asked for the order (${facts.requestedDate}) is past: move it to today or later.`, `Il giorno di consegna chiesto per l’ordine (${day(facts.requestedDate)}) è passato: spostalo a oggi o dopo.`)
   if (facts.lines.length === 0) block('NO_LINES', 'lines', 'Add a line: an order without lines is not sent.')
 
   for (const line of facts.lines) {
     const path = `lines/${line.seq}`
-    if (!decimalOf(line.unitPrice, 'unitPrice').gt(0)) block('LINE_NOT_PRICED', `${path}/unitPrice`, `Line ${line.seq} (${line.itemCode}) has no price.`)
-    if (line.needDate < facts.today) block('NEED_DATE_PAST', `${path}/needDate`, `Line ${line.seq} (${line.itemCode}) is needed on ${line.needDate}, which is past: move the date.`)
+    if (!line.free && !decimalOf(line.unitPrice, 'unitPrice').gt(0)) block('LINE_NOT_PRICED', `${path}/unitPrice`, `Line ${line.seq} (${line.itemCode}) has no price.`, `La riga ${line.seq} (${line.itemCode}) non ha un prezzo.`)
+    if (line.needDate < facts.today) block('NEED_DATE_PAST', `${path}/needDate`, `Line ${line.seq} (${line.itemCode}) is needed on ${line.needDate}, which is past: move the date.`, `La riga ${line.seq} (${line.itemCode}) serve il ${day(line.needDate)}, che è passato: sposta la data.`)
     if (line.purchaseQuantity !== null) {
       const quantity = decimalOf(line.purchaseQuantity)
       if (line.minOrderQuantity !== null && quantity.lt(decimalOf(line.minOrderQuantity))) {

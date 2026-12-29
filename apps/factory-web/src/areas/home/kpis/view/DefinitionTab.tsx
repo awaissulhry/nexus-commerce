@@ -260,7 +260,7 @@ export function DefinitionTab({ model, actions }: { model: KpiModel; actions?: K
             )}
             {periods.length > 0 && !problem && <SummaryTable label={t('now.tableLabel')} columns={[t('now.colPeriod'), t('now.colValue')]} rows={tableRows} align={['left', 'right']} density="compact" />}
             {link ? (
-              <Button size="sm" asChild>
+              <Button className="fw-own-width" size="sm" asChild>
                 <Link href={`${model.prefix}${link.href}`}>
                   {t(`now.open.${link.kind}`)} <ArrowRight size={14} aria-hidden />
                 </Link>

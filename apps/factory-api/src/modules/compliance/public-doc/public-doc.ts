@@ -7,7 +7,6 @@ import { pickPage, publicDocPage, servedFileIds } from '@nexus/factory-domain/co
 import { NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { DOCUMENT_CONTENT_TYPE } from '@nexus/factory-domain/product/compliance/rules'
 import { STYLE_COMPLIANCE_VIEW } from '@nexus/factory-domain/product/compliance/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -53,7 +52,6 @@ let clock: Clock = serverClock
 export function usePublicDocClock(next: Clock | undefined): void {
   clock = next ?? serverClock
 }
-const today = (): BusinessDate => businessDate(clock.now())
 
 /** The one answer for every miss (the page says its own words). */
 export const NOT_FOUND_WORDS = 'We could not find this code. Check it on the label.'
@@ -83,19 +81,19 @@ async function idsEndingWith(client: FactoryClient, hex: string): Promise<{ kind
 export async function pagesUnder(request: FastifyRequest, code: string): Promise<Found[]> {
   const hex = publicDocCodeHex(code)
   const tenants = await platformOf(request).withClient(async (client) => (await client.tenant.findMany({ where: { status: 'ACTIVE' }, select: { id: true }, orderBy: { id: 'asc' } })).map((row) => row.id))
-  const day = today()
+  const now = clock.now()
   const found: Found[] = []
   for (const tenantId of tenants) {
     const pages = await inTenant(request, tenantId, async (client) => {
       const own: Found[] = []
       for (const hit of await idsEndingWith(client, hex)) {
         const match: CodeMatch = { tenantId, ...hit }
-        const read = await readMatchFacts(client, match, code, day)
+        const read = await readMatchFacts(client, match, code, now)
         if (!read) continue
-        const head = await readDocSender(client, match, read.companyId, day)
+        const head = await readDocSender(client, match, read.companyId, now)
         if (!head) continue
         // B-W2b-260: `notices` (the recall notices of this batch or style).
-        const page = publicDocPage({ ...read.facts, style: { ...read.facts.style, privateLabel: head.makerRole === 'BRAND' }, notices: await readPublicNotices(client, match) }, head.sender, head.contact)
+        const page = publicDocPage({ ...read.facts, style: { ...read.facts.style, privateLabel: head.makerRole === 'BRAND' }, notices: await readPublicNotices(client, match, read.facts.zone) }, head.sender, head.contact)
         if (match.kind === 'STYLE' && page.declaration === null) continue
         // B-W2b-236: `picture` (the style's main picture, or null).
         own.push({ match, page: { ...page, picture: await readPublicPicture(client, match) } })
@@ -206,7 +204,7 @@ export async function officeAddress(caller: CommandCaller, query: { readonly sty
     const style = await client.style.findFirst({ where: { AND: [{ id: query.styleId! }, styleBrandWhere(actor, STYLE_COMPLIANCE_VIEW)] }, select: { id: true, companyId: true } })
     if (!style || !can(actor, STYLE_COMPLIANCE_VIEW, { companyId: style.companyId })) throw new NotFoundError('Style not found.')
     const code = publicDocCodeOf(style.id)
-    const read = await readMatchFacts(client, { tenantId: 'office', kind: 'STYLE', id: style.id }, code, today())
+    const read = await readMatchFacts(client, { tenantId: 'office', kind: 'STYLE', id: style.id }, code, clock.now())
     const live = read !== null && publicDocPage(read.facts, PLACEHOLDER_SENDER, { email: null }).declaration !== null
     return addressViewOf('STYLE', style.id, live)
   })

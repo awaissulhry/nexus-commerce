@@ -67,8 +67,9 @@ export interface FileStoreAdapter {
   /**
    * The object's bytes, for server-side work on an uploaded file (an import reads its sheet); null when there is no
    * object under the key. An object larger than `maxBytes` is refused (TooLargeObjectError) without reading it all.
+   * `first`: only so many bytes from its beginning (what kind of file it is), however large it is.
    */
-  read(call: GatewayCall, key: string, maxBytes: number): Promise<Buffer | null>
+  read(call: GatewayCall, key: string, maxBytes: number, first?: number): Promise<Buffer | null>
 }
 
 /** The stored object is larger than the reader allows. */
