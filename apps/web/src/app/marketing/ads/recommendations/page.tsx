@@ -1,6 +1,6 @@
 /**
  * The ideas of Nexus stand in Suggestions. This address stays so that old links, bookmarks and messages open the same thing there
- * (`view=recommendations` is read as "Who asks: Nexus idea"). `RecommendationsClient.tsx` here is parked.
+ * (`view=recommendations` is read as "Who asks: Nexus idea"). `AccountPlanPanel.tsx` here is parked.
  */
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
