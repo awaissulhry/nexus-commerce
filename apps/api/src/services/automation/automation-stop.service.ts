@@ -40,7 +40,7 @@ export function stopPermission(area: StopArea, domain: RuleDomain | undefined): 
 /** What a stop or resume changed: the area, and the halt or the rules it switched. */
 export interface StopChange { area: StopArea; domain?: RuleDomain; halted?: boolean; ruleIds?: string[] }
 
-interface AreaState { stopped: boolean; reason: string | null; basis: string | null; enabledRuleIds?: string[]; names?: string[] }
+interface AreaState { stopped: boolean; reason: string | null; basis: string | null; /** Nexus stopped it, not a person: a person may still put their own stop on it. */ byLimit?: boolean; enabledRuleIds?: string[]; names?: string[] }
 
 /**
  * A stop's or a resume's basis: the halt it starts from — whether the area is stopped, and why. Not the state row's
@@ -58,7 +58,7 @@ async function stateOf(area: StopArea, domain: RuleDomain, ruleIds?: string[]): 
   if (area === 'ebay-ads') {
     const { ebayHaltState } = await import('../marketing/ebay-ads-rule-crud.service.js')
     const s = await ebayHaltState()
-    return haltOf(s.halted, s.haltReason)
+    return { ...haltOf(s.halted, s.haltReason), byLimit: s.byLimit }
   }
   if (area === 'agent-fleet') {
     const row = await prisma.agentFleetState.findFirst()
@@ -122,13 +122,14 @@ export async function planStop(direction: 'stop' | 'resume', area: StopArea, dom
     return { ok: true, plan: { action: 'resume-automation', area, domain, ruleIds: off.map((r) => r.id), basis: null, changes: { enabledRules: { from: 0, to: off.length } }, effect: `Switches ${off.length} ${domain} rule(s) back on, each at the level it had: ${off.map((r) => r.name).join(', ')}.` } }
   }
   const s = await stateOf(area, domain)
-  if (direction === 'stop' && s.stopped) return { ok: false, error: `${name} is already stopped${s.reason ? ` (${s.reason})` : ''}.` }
+  // The stop of a limit ends by itself. A person who wants it stopped is not told "it is already": their stop is written, and only a person lifts it.
+  if (direction === 'stop' && s.stopped && !s.byLimit) return { ok: false, error: `${name} is already stopped${s.reason ? ` (${s.reason})` : ''}.` }
   if (direction === 'resume' && !s.stopped) return { ok: false, error: `${name} is not stopped: nothing to resume.${area === 'ebay-ads' ? await limitNote() : ''}` }
   return {
     ok: true,
     plan: {
       action: direction === 'stop' ? 'stop-automation' : 'resume-automation', area, domain: null, ruleIds: null, basis: s.basis,
-      changes: { [area === 'review-mailer' || area === 'buyer-messages' ? 'paused' : 'halted']: { from: s.stopped, to: direction === 'stop' } },
+      changes: { [area === 'review-mailer' || area === 'buyer-messages' ? 'paused' : 'halted']: { from: direction === 'stop' && s.byLimit ? 'stopped by its month limit' : s.stopped, to: direction === 'stop' } },
       effect: direction === 'stop'
         ? `Stops ${name}${reason ? `: ${reason}` : ''}. Nothing it governs writes until a person resumes it.`
         : `Resumes ${name}${s.reason ? ` (stopped: ${s.reason})` : ''}. Its automations act again at their own levels.`,

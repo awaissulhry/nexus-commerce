@@ -1010,8 +1010,9 @@ export async function runAnomalyGuard(): Promise<{ anomalies: number; ceilings: 
       for (const a of anoms) {
         await notifyAutomation({ type: 'ebay-ads-anomaly', severity: a.severity === 'CRITICAL' ? 'danger' : 'warn', title: `eBay ads: ${a.type.replace(/_/g, ' ')}`, body: a.message, href: '/marketing/ads?chs=ebay' })
       }
+      const allStopped = (await getAutomationState()).halted
       for (const c of ceils.filter((x) => x.pct >= 80)) {
-        await notifyAutomation({ type: 'ebay-ads-ceiling', severity: justStopped(c) ? 'danger' : 'warn', title: ceilingNoticeTitle(c), body: ceilingNoticeBody(c), href: '/marketing/ads/ebay/automation' })
+        await notifyAutomation({ type: 'ebay-ads-ceiling', severity: justStopped(c) ? 'danger' : 'warn', title: ceilingNoticeTitle(c), body: ceilingNoticeBody({ ...c, allStopped }), href: '/marketing/ads/ebay/automation' })
       }
     } catch (e) {
       logger.warn(`[E5][ebay-ads] notify failed: ${(e as Error).message}`)

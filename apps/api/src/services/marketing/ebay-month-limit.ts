@@ -9,7 +9,8 @@
  *   starts again  the month is over: `spentAt` counts only in its own month, by the same border as the sum (midnight UTC). No job is needed.
  *                 the limit is raised over the sum, or taken away: at once
  *                 a corrected report brings the sum clearly under the limit (CLEARLY_UNDER). Only a little under, it stays: a sum that goes
- *                 up and down by a few cents would stop and start the market night after night.
+ *                 up and down by a few cents would stop and start the market night after night. And never before the reports of the next
+ *                 night (NEXT_NIGHT_MS): the first report on listings of a day can be half empty, so to wait for "a report" is not enough.
  *
  * Going back to the version before is safe: it does not know `spentAt`, adds the month up itself, and stops all of eBay again within the
  * hour, and before its rules run. What it leaves (`halted` by LIMIT_STOP) becomes a stop of the markets here again.
@@ -25,6 +26,8 @@ import { ebayMarketCurrencies } from './ebay-ads-read.service.js'
 
 /** Who stopped all of eBay when the limit still did that. */
 export const LIMIT_STOP = 'auto:spend-ceiling'
+/** After this time the reports of the next night are in: they are asked for at 02:40, once a day. */
+const NEXT_NIGHT_MS = 30 * 3_600_000
 
 export interface CeilingRow {
   marketplace: string; currency: string; mtdCents: number; /** Of these, the fees of Priority that Nexus did not count before (ebay-ads-campaign-day.ts). */ newCents: number; capCents: number; pct: number
@@ -37,8 +40,9 @@ type Spent = Omit<CeilingRow, 'halted' | 'since'> & { id: string; spentAt: Date 
 export const monthStart = (now: Date): Date => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
 /** Pure: does the limit hold this market at this moment? */
 export const holdsNow = (c: { monthlyCapCents: number; spentAt: Date | null }, now: Date): boolean => c.monthlyCapCents > 0 && !!c.spentAt && c.spentAt >= monthStart(now)
-/** Pure: must it hold? `was`: it holds now. `raised`: the limit has just been raised. */
-export const mustHold = (mtdCents: number, capCents: number, was: boolean, raised: boolean): boolean => capCents > 0 && (mtdCents >= capCents || (was && !raised && mtdCents >= capCents * CLEARLY_UNDER))
+/** Pure: must it hold? `since`: it holds since then; null: it does not. `raised`: the limit has just been raised. */
+export const mustHold = (mtdCents: number, capCents: number, since: Date | null, raised: boolean, now: Date): boolean =>
+  capCents > 0 && (mtdCents >= capCents || (!!since && !raised && (mtdCents >= capCents * CLEARLY_UNDER || now.getTime() - since.getTime() < NEXT_NIGHT_MS)))
 
 /** The markets that their limit holds now (EBAY_IT …). */
 export async function marketsHeld(now = new Date()): Promise<Map<string, Date>> {
@@ -73,7 +77,7 @@ export async function checkSpendCeilings(opts: { raised?: string } = {}): Promis
   }
   for (const c of await spendOfMonth(now)) {
     if (c.spentAt && c.spentAt < start) await move(c, null, 'new_month', start)
-    const was = !!c.spentAt && c.spentAt >= start, holds = mustHold(c.mtdCents, c.capCents, was, opts.raised === c.marketplace)
+    const since = c.spentAt && c.spentAt >= start ? c.spentAt : null, was = !!since, holds = mustHold(c.mtdCents, c.capCents, since, opts.raised === c.marketplace, now)
     if (holds && !was && (await move(c, now, 'used_up', now))) logger.error(`[E5][ebay-ads] MONTH LIMIT USED UP ${c.marketplace}: ${formatMoney(c.mtdCents, c.currency)} / ${formatMoney(c.capCents, c.currency)} — this market is stopped until the 1st or a higher limit`)
     if (!holds && was) await move(c, null, c.capCents <= 0 ? 'removed' : opts.raised === c.marketplace ? 'raised' : 'corrected', now)
     const { id: _id, spentAt, ...row } = c

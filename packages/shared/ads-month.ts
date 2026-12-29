@@ -66,6 +66,8 @@ export interface AdsMonthRow {
   stopped: { since: string; campaigns: number } | null
   /** eBay: since when the limit of this month holds this market. Nexus changes nothing there, and a person neither; the ads go on. */
   heldSince?: string | null
+  /** With `heldSince`: a person has stopped all of eBay too, so no other market goes on, and the 1st alone does not start this one. */
+  shopStopped?: true
   /**
    * Campaigns that very low bids do not stop (Sponsored Brands and Display): at the limit they go on. `dayCents`: what they cost a day, over the last 7
    * finished days that were read; null: none of those was. null as a whole: there is no such campaign here, or the month is not this one.

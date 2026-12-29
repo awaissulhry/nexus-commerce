@@ -86,7 +86,7 @@ export function actionLogChange(row: {
   return { ...base, kind: 'other', what: note ?? row.actionType, from: null, to: null }
 }
 
-const LIMIT_WHY: Record<string, string> = { used_up: 'its month limit is used up', new_month: 'a new month began', raised: 'its limit was raised', removed: 'its limit was taken away', corrected: 'eBay corrected the sum down' }
+const LIMIT_WHY: Record<string, string> = { used_up: 'it reached its month limit', new_month: 'a new month began', raised: 'its limit was raised', removed: 'its limit was taken away', corrected: 'eBay corrected the sum down' }
 /** A market that its month limit stopped, or that started again by itself; null: the line is about something else. Pure. */
 export function ebayLimitSaid(row: { actionType: string; entityId?: string | null; payloadAfter: unknown }): Pick<ControlChange, 'kind' | 'what' | 'from' | 'to'> | null {
   const stop = row.actionType === 'limit_stop'

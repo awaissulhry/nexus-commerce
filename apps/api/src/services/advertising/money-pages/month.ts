@@ -179,11 +179,12 @@ export async function atMonthLimit(marketplace: string | null, now: Date = new D
 
 async function ebayRows(month: string, done: number, kind: AdsMonthAnswer['kind'], now: Date): Promise<AdsMonthRow[]> {
   const before = adsMonthPlus(month, -1)
-  const [places, limits, counts, paid] = await Promise.all([
+  const [places, limits, counts, paid, shop] = await Promise.all([
     ebayPlaces.places(),
     prisma.marketingSpendCeiling.findMany({ where: { channel: 'EBAY' }, select: { id: true, marketplace: true, monthlyCapCents: true, spentAt: true } }),
     prisma.ebayCampaign.groupBy({ by: ['marketplace'], where: { status: { in: [...EBAY_MANAGED_STATUSES] } }, _count: { _all: true } }),
     prisma.ebayCampaign.groupBy({ by: ['marketplace'], where: { status: { in: [...EBAY_MANAGED_STATUSES] }, dailyBudget: { not: null } }, _count: { _all: true } }),
+    prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { halted: true } }),
   ])
   const mine = places.filter((p) => p.hasAds || limits.some((l) => ebayMarketCode(l.marketplace) === p.market))
   const [access, spend] = await Promise.all([
@@ -203,7 +204,7 @@ async function ebayRows(month: string, done: number, kind: AdsMonthAnswer['kind'
       settingsLimitCents: null, spendCents: added(daily), dailySpendCents: daily,
       campaigns: count(counts, p.market), withBudget: count(paid, p.market), withLimit: 0, closed: 0,
       // The limit is a number in Nexus: it can be set while changes to eBay are switched off, but not without an account.
-      noWrite: who?.whyReadOnly && !/switched off/.test(who.whyReadOnly) ? who.whyReadOnly : null, stopped: null, goesOn: null, heldSince: kind === 'now' && limit && holdsNow(limit, now) ? limit.spentAt!.toISOString() : null,
+      noWrite: who?.whyReadOnly && !/switched off/.test(who.whyReadOnly) ? who.whyReadOnly : null, stopped: null, goesOn: null, heldSince: kind === 'now' && limit && holdsNow(limit, now) ? limit.spentAt!.toISOString() : null, ...(kind === 'now' && limit && holdsNow(limit, now) && shop?.halted ? { shopStopped: true as const } : {}),
     }
   })
 }

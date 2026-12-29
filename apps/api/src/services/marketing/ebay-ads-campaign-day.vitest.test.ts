@@ -172,9 +172,9 @@ describe('the number rose, and Nexus says why', { timeout: 60_000 }, () => {
   /** Yesterday, as the code before left it: the keywords over the listings. LAMP kept the row of another campaign, so its rows alone do not explain the number. */
   const rose = async () => { await left(1, { P1: { words: [60, 1800], listings: { VASE: [30, 900] } } }); await comes(KEYWORDS, [['P2', 'K2', 0, 0]], dayBefore(3)); await look(); expect(await stopped()).toBe(false); aNight(); await comes(LISTINGS, WHOLE); await look() }
   it('🔴 the stop, the notice and the page say it, and that it is Priority', () => inside(async () => {
-    await rose(); expect([await stopped(), await said()]).toEqual([true, 'eBay Italy stopped itself: its money of the month is used up. Nexus now counts all fees of Priority, so the sum rose. Raise its limit in the eBay rules. If you do not, it starts again by itself on the 1st'])
+    await rose(); expect([await stopped(), await said()]).toEqual([true, 'eBay Italy stopped itself: it reached its month limit. Nexus now counts all fees of Priority, so the sum rose. Raise the limit in the eBay rules. If you do not, it starts again by itself on the 1st'])
     await (await import('./ebay-ads-automation.service.js')).runAnomalyGuard()
-    expect(notices.filter((n) => n.type === 'ebay-ads-ceiling').map((n) => n.body)).toEqual(['€30.00 of €25.00. Nexus now counts all fees of Priority: €12.00 of it were not in the sum before. The other markets go on, and so do the ads. It starts again by itself on 1 June, or when you raise the limit'])
+    expect(notices.filter((n) => n.type === 'ebay-ads-ceiling').map((n) => n.body)).toEqual(['€30.00 of €25.00. Nexus now counts all fees of Priority: €12.00 of it were not in the sum before. The ads go on, and a market under its limit goes on too. It starts again by itself on 1 June, or when you raise the limit'])
     expect((await app.inject({ method: 'GET', url: '/api/ebay-ads/automation/state' })).json()).toMatchObject({ ceilings: [{ mtdCents: 3000, newCents: 1200, pct: 120, halted: true }] })
   }))
   it('🔴 also when the keywords are read before the listings in the first night', () => inside(async () => {

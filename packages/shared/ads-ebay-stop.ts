@@ -44,5 +44,5 @@ export function ebayStoppedWords(reason: string | null | undefined, clean: (text
 export const ebayMarketStoppedWords = (market: string): string => `All ads of eBay ${nameOf(market)} are stopped by the switch of this market`
 /** Once stopped, a market starts again by a corrected report only when its sum is under this part of the limit: a few cents must not make it jump. */
 export const CLEARLY_UNDER = 0.95
-/** One market that its month limit holds: the others go on. Nexus starts it again by itself. */
-export const ebayLimitStoppedWords = (market: string, isNew = false): string => `eBay ${nameOf(market)} stopped itself: its money of the month is used up.${roseWords(isNew)} Raise its limit in the eBay rules. If you do not, it starts again by itself on the 1st`
+/** One market that its month limit holds: the others go on. Nexus starts it again by itself. It "reached" the limit: that is true also at 97%, after eBay corrected the sum down. */
+export const ebayLimitStoppedWords = (market: string, isNew = false): string => `eBay ${nameOf(market)} stopped itself: it reached its month limit.${roseWords(isNew)} Raise the limit in the eBay rules. If you do not, it starts again by itself on the 1st`

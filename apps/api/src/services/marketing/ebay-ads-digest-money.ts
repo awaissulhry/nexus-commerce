@@ -58,11 +58,12 @@ export function formatMoney(cents: number, currency: string): string {
  * AM-21 — the monthly spend-ceiling notice in the market's OWN currency ("£41.20 of £50.00" for eBay GB). It used to
  * print "€" for every market.
  */
-export function ceilingNoticeBody(c: { mtdCents: number; capCents: number; currency: string; /** Fees of it that were not counted before. */ newCents?: number; /** The limit holds this market now. */ halted?: boolean }): string {
-  return `${formatMoney(c.mtdCents, c.currency)} of ${formatMoney(c.capCents, c.currency)}${c.newCents ? `. Nexus now counts all fees of Priority: ${formatMoney(c.newCents, c.currency)} of it were not in the sum before` : ''}${c.halted ? `. The other markets go on, and so do the ads. It starts again by itself on ${nextFirst()}, or when you raise the limit` : ''}`
+export function ceilingNoticeBody(c: { mtdCents: number; capCents: number; currency: string; /** Fees of it that were not counted before. */ newCents?: number; /** The limit holds this market now. */ halted?: boolean; /** A person has stopped all of eBay too. */ allStopped?: boolean }): string {
+  const again = !c.halted ? '' : c.allStopped ? `. The ads go on. eBay is stopped by a person too: after you start it again, this market still waits until ${nextFirst()}, or until you raise the limit` : `. The ads go on, and a market under its limit goes on too. It starts again by itself on ${nextFirst()}, or when you raise the limit`
+  return `${formatMoney(c.mtdCents, c.currency)} of ${formatMoney(c.capCents, c.currency)}${c.newCents ? `. Nexus now counts all fees of Priority: ${formatMoney(c.newCents, c.currency)} of it were not in the sum before` : ''}${again}`
 }
-/** "eBay Italy stopped: its month limit is used up", or how full the month is. */
-export const ceilingNoticeTitle = (c: { marketplace: string; pct: number; halted?: boolean }): string => (c.halted ? `eBay ${ebayMarketName(c.marketplace)} stopped: its month limit is used up` : `eBay ${ebayMarketName(c.marketplace)} has used ${c.pct}% of its month limit`)
+/** "eBay Italy stopped: it reached its month limit", or how full the month is. */
+export const ceilingNoticeTitle = (c: { marketplace: string; pct: number; halted?: boolean }): string => (c.halted ? `eBay ${ebayMarketName(c.marketplace)} stopped: it reached its month limit` : `eBay ${ebayMarketName(c.marketplace)} has used ${c.pct}% of its month limit`)
 
 export function weeklyDigestMoney(input: {
   current: CurrencySums[]

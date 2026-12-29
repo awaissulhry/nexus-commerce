@@ -37,7 +37,7 @@ const change = async (marketplace: string) => { const r = await call('POST', `/c
 const person = (halted: boolean, haltReason?: string) => call('POST', '/automation/state', { halted, ...(haltReason ? { haltReason } : {}) })
 const switchNow = () => db().marketingAutomationState.findFirstOrThrow({ where: { channel: 'EBAY' } })
 const lines = async () => (await db().campaignAction.findMany({ where: { entityType: 'AUTOMATION' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })).map((a) => [a.actionType, a.entityId, (a.payloadAfter as { reason?: string }).reason, a.createdAt.toISOString()])
-const ITALY = 'eBay Italy stopped itself: its money of the month is used up. Raise its limit in the eBay rules. If you do not, it starts again by itself on the 1st'
+const ITALY = 'eBay Italy stopped itself: it reached its month limit. Raise the limit in the eBay rules. If you do not, it starts again by itself on the 1st'
 
 beforeAll(async () => {
   database = await formulaDatabase()
@@ -81,7 +81,7 @@ describe('only the market that is over stops', { timeout: 60_000 }, () => {
   }))
   it('the notice names the market, what goes on, and how it starts again', () => inside(async () => {
     await limit('EBAY_IT', 4_000); await spent('EBAY_IT', '2031-12-27', 5_000); await (await auto()).runAnomalyGuard()
-    expect(notices.filter((n) => n.type === 'ebay-ads-ceiling')).toEqual([{ type: 'ebay-ads-ceiling', severity: 'danger', title: 'eBay Italy stopped: its month limit is used up', body: '€50.00 of €40.00. The other markets go on, and so do the ads. It starts again by itself on 1 January, or when you raise the limit', href: '/marketing/ads/ebay/automation' }])
+    expect(notices.filter((n) => n.type === 'ebay-ads-ceiling')).toEqual([{ type: 'ebay-ads-ceiling', severity: 'danger', title: 'eBay Italy stopped: it reached its month limit', body: '€50.00 of €40.00. The ads go on, and a market under its limit goes on too. It starts again by itself on 1 January, or when you raise the limit', href: '/marketing/ads/ebay/automation' }])
     // It is red once. The hours after it stays yellow, which one person gets only once while it is not read.
     notices.length = 0; at('2031-12-28T11:30:00Z'); await (await auto()).runAnomalyGuard(); expect(notices.map((n) => [n.type, n.severity])).toEqual([['ebay-ads-ceiling', 'warn']])
   }))
@@ -111,7 +111,17 @@ describe('it starts again by itself', { timeout: 60_000 }, () => {
     await over(); const seen: string[] = []
     for (const cents of [3_990, 4_010, 3_900, 4_050, 3_810]) { at(new Date(Date.now() + 86_400_000 / 4).toISOString()); await spent('EBAY_IT', '2031-12-27', cents); await look(); seen.push((await held()).join()) }
     expect(seen).toEqual(['EBAY_IT', 'EBAY_IT', 'EBAY_IT', 'EBAY_IT', 'EBAY_IT']); expect(await lines()).toHaveLength(1)
-    await spent('EBAY_IT', '2031-12-27', 3_790); await look(); expect(await held()).toEqual([]); expect((await lines()).at(-1)!.slice(0, 3)).toEqual(['limit_start', 'EBAY_IT', 'corrected'])
+    await spent('EBAY_IT', '2031-12-27', 3_790); await look(); expect(await held()).toEqual([]); // 30 hours after the stop: the next night was read
+    expect((await lines()).at(-1)!.slice(0, 3)).toEqual(['limit_start', 'EBAY_IT', 'corrected'])
+  }))
+  it('🔴 the first report on listings is half empty: the market does not start for one night, also when that report has come', () => inside(async () => {
+    // The keywords say €18 for yesterday, so the month is over; 3 minutes later the listings say €3; the next night they are whole.
+    await limit('EBAY_IT', 4_000); await spent('EBAY_IT', '2031-12-20', 2_500); at('2031-12-28T02:45:00Z'); await spent('EBAY_IT', '2031-12-27', 1_800); await look(); expect(await held()).toEqual(['EBAY_IT'])
+    at('2031-12-28T02:48:00Z'); await spent('EBAY_IT', '2031-12-27', 300); await look(); at('2031-12-28T05:45:00Z'); await look(); at('2031-12-29T02:50:00Z'); await look(); expect(await held()).toEqual(['EBAY_IT'])
+    at('2031-12-29T02:55:00Z'); await spent('EBAY_IT', '2031-12-27', 1_800); await look(); at('2031-12-30T12:00:00Z'); await look(); expect([await held(), (await lines()).length]).toEqual([['EBAY_IT'], 1])
+  }))
+  it('🔴 stopped in the last hours of December: the 1st does not wait for a report', () => inside(async () => {
+    await limit('EBAY_IT', 4_000); await spent('EBAY_IT', '2031-12-30', 5_000); at('2031-12-31T23:30:00Z'); await look(); expect(await held()).toEqual(['EBAY_IT']); at('2032-01-01T00:00:00Z'); expect(await change('EBAY_IT')).toBe('free'); await look(); expect(await held()).toEqual([])
   }))
   it('under the limit all the time: nothing is stopped at 96%', () => inside(async () => { await limit('EBAY_IT', 4_000); await spent('EBAY_IT', '2031-12-27', 3_840); await look(); expect([await held(), await lines()]).toEqual([[], []]) }))
 })
@@ -126,6 +136,16 @@ describe('a stop by a person is never lifted by this', { timeout: 60_000 }, () =
   it('🔴 “Start” lifts the person’s stop, and the market that is over still waits', () => inside(async () => {
     await limit('EBAY_IT', 4_000); await spent('EBAY_IT', '2031-12-27', 5_000); await look(); await person(true, 'Fair in town')
     expect((await person(false)).body).toMatchObject({ halted: false }); expect([await change('EBAY_IT'), await change('EBAY_DE')]).toEqual([ITALY, 'free'])
+  }))
+  it('🔴 a person asks Claude to stop eBay while the limit has it stopped: their stop is written and stays', () => inside(async () => {
+    const { applyStop, planStop } = await import('../automation/automation-stop.service.js')
+    // As the version before left it, before the first look.
+    await limit('EBAY_IT', 4_000); await spent('EBAY_IT', '2031-12-27', 5_000); await db().marketingAutomationState.updateMany({ data: { halted: true, haltedBy: 'auto:spend-ceiling', haltReason: 'spend ceiling breached for EBAY_IT' } })
+    expect(await applyStop('stop', 'ebay-ads', undefined, undefined, 'Fair in town', 'u1')).toMatchObject({ ok: true, plan: { changes: { halted: { from: 'stopped by its month limit', to: true } } } })
+    await look(); at('2032-01-01T00:50:00Z'); await look(); expect(await switchNow()).toMatchObject({ halted: true, haltReason: 'Fair in town', haltedBy: 'u1' })
+    expect(await planStop('stop', 'ebay-ads')).toEqual({ ok: false, error: expect.stringContaining('is already stopped (Fair in town)') }) // a person's stop is told as before
+    // And with only the market held, eBay itself runs: a stop is a stop.
+    await person(false); at('2031-12-28T12:00:00Z'); await look(); expect(await held()).toEqual(['EBAY_IT']); expect(await applyStop('stop', 'ebay-ads', undefined, undefined, 'Again', 'u1')).toMatchObject({ ok: true }); expect((await switchNow()).halted).toBe(true)
   }))
   it('the market’s own switch stays, whatever the limit does', () => inside(async () => {
     await limit('EBAY_IT', 4_000, { killSwitch: true }); await spent('EBAY_IT', '2031-12-27', 5_000); await look(); at('2032-01-01T00:50:00Z'); await look()
@@ -164,8 +184,8 @@ describe('what the pages and Claude read', { timeout: 60_000 }, () => {
     const helper = await E1.state(); expect(helper.level).toBe('AUTO'); expect(helper.reason).toContain('Stopped by its month limit: EBAY_GB, EBAY_IT'); expect(helper.caps).toMatchObject({ spendCeilings: expect.arrayContaining([expect.objectContaining({ marketplace: 'EBAY_IT', stoppedByLimitSince: since })]) })
     expect(await planStop('resume', 'ebay-ads')).toEqual({ ok: false, error: expect.stringContaining('The month limit holds EBAY_GB, EBAY_IT: raise that limit, or wait for the 1st of the month.') })
     at('2032-01-01T00:50:00Z'); await look()
-    expect((await listControlChanges({ days: 30 })).rows.filter((r) => r.what.startsWith('eBay Italy')).map((r) => [r.at, r.by, r.kind, r.what, r.from, r.to])).toEqual([['2032-01-01T00:00:00.000Z', 'Nexus', 'start', 'eBay Italy: a new month began', 'Stopped', 'Running'], [since, 'Nexus', 'stop', 'eBay Italy: its month limit is used up', 'Running', 'Stopped']])
-    expect((await ebayChanges({ from: day('2031-12-01'), to: day('2032-01-31'), limit: 50 }, null, false)).changes.filter((c) => c.about?.startsWith('eBay Italy')).map((c) => [c.what, c.about, c.before, c.after])).toEqual([['stop_start', 'eBay Italy: a new month began', 'Stopped', 'Runs'], ['stop_start', 'eBay Italy: its month limit is used up', 'Runs', 'Stopped']])
+    expect((await listControlChanges({ days: 30 })).rows.filter((r) => r.what.startsWith('eBay Italy')).map((r) => [r.at, r.by, r.kind, r.what, r.from, r.to])).toEqual([['2032-01-01T00:00:00.000Z', 'Nexus', 'start', 'eBay Italy: a new month began', 'Stopped', 'Running'], [since, 'Nexus', 'stop', 'eBay Italy: it reached its month limit', 'Running', 'Stopped']])
+    expect((await ebayChanges({ from: day('2031-12-01'), to: day('2032-01-31'), limit: 50 }, null, false)).changes.filter((c) => c.about?.startsWith('eBay Italy')).map((c) => [c.what, c.about, c.before, c.after])).toEqual([['stop_start', 'eBay Italy: a new month began', 'Stopped', 'Runs'], ['stop_start', 'eBay Italy: it reached its month limit', 'Runs', 'Stopped']])
     expect([(await roomNow()).ebay?.markets, (await adsTopBar({ money: true })).channels.ebay?.marketsStopped]).toEqual([undefined, undefined])
   }))
 })
@@ -177,10 +197,11 @@ describe('random months over the 1st', { timeout: 300_000 }, () => {
     let seed = 20311228; const random = () => { seed = (Math.imul(seed ^ (seed >>> 15), 1 | seed) + 0x6d2b79f5) | 0; let t = seed ^ (seed >>> 14); t = Math.imul(t ^ (t >>> 7), 61 | t) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }, below = (n: number) => Math.floor(random() * n), seen = { stops: 0, starts: 0, overThe1st: 0, late: 0, both: 0, person: 0 }
     for (let story = 0; story < 24; story++) {
       await db().campaignAction.deleteMany({}); await db().marketingSpendCeiling.deleteMany({}); await db().ebayAdsDailyPerformance.deleteMany({}); await db().marketingAutomationState.updateMany({ data: { halted: false, haltReason: null, haltedBy: null } })
-      const caps = new Map<string, number>(), costs = new Map<string, number>(), holds = new Map<string, string>(); let stoppedByPerson = false, now = Date.parse('2031-12-24T03:00:00Z') + below(5) * 86_400_000
+      const caps = new Map<string, number>(), costs = new Map<string, number>(), holds = new Map<string, number>(); let stoppedByPerson = false, now = Date.parse('2031-12-24T03:00:00Z') + below(5) * 86_400_000
       for (const m of MARKETS) if (random() < 0.95) { caps.set(m, 1_000 + below(2_200)); at(new Date(now).toISOString()); await limit(m, caps.get(m)!) }
       const month = () => new Date(now).toISOString().slice(0, 7), sumOf = (m: string) => [...costs].filter(([k]) => k.startsWith(`${m}|${month()}`)).reduce((n, [, c]) => n + c, 0)
-      const judge = (raised?: string) => { for (const m of MARKETS) { const cap = caps.get(m) ?? 0, sum = sumOf(m), was = holds.get(m) === month(), is = cap > 0 && (sum >= cap || (was && raised !== m && sum >= cap * 0.95)); if (is && !was) seen.stops++; if (!is && was) seen.starts++; if (is) holds.set(m, month()); else if (was) holds.delete(m) } }
+      const judge = (raised?: string) => { for (const m of MARKETS) { const cap = caps.get(m) ?? 0, sum = sumOf(m), since = holds.get(m), was = since !== undefined && new Date(since).toISOString().slice(0, 7) === month(), is = cap > 0 && (sum >= cap || (was && raised !== m && (sum >= cap * 0.95 || now - since! < 30 * 3_600_000))); if (is && !was) seen.stops++; if (!is && was) seen.starts++; if (is && !was) holds.set(m, now); else if (!is) holds.delete(m) } }
+      const stands = (m: string) => { const since = holds.get(m); return since !== undefined && new Date(since).toISOString().slice(0, 7) === month() }
       for (let step = 0; step < 26; step++) {
         const before = month(); now += below(20) * 3_600_000; at(new Date(now).toISOString()); if (month() !== before && holds.size) seen.overThe1st++
         const what = random(), m = MARKETS[below(3)]!
@@ -190,7 +211,7 @@ describe('random months over the 1st', { timeout: 300_000 }, () => {
         } else if (what < 0.75) { const old = caps.get(m) ?? 0, cap = holds.has(m) && random() < 0.6 ? sumOf(m) + 1 + below(800) : random() < 0.15 ? 0 : Math.max(500, old + below(3_000) - 1_000); caps.set(m, cap); await call('POST', '/automation/ceilings', { marketplace: m, monthlyCapCents: cap }); judge(cap > old || cap === 0 ? m : undefined)
         } else if (what < 0.85) { stoppedByPerson = !stoppedByPerson; seen.person++; await person(stoppedByPerson, stoppedByPerson ? 'Fair in town' : undefined); if (!stoppedByPerson) judge()
         } else { await look(); judge() }
-        const want = MARKETS.filter((x) => holds.get(x) === month()); if (want.length > 1) seen.both++
+        const want = MARKETS.filter(stands); if (want.length > 1) seen.both++
         expect([story, step, await held(), (await switchNow()).halted]).toEqual([story, step, [...want].sort(), stoppedByPerson])
         const one = MARKETS[below(3)]!; expect([story, step, one, (await change(one)) === 'free']).toEqual([story, step, one, !stoppedByPerson && !want.includes(one)])
       }

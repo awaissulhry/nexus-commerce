@@ -50,7 +50,7 @@ it('the switch of one market says which market', async () => {
 })
 it('one market that its month limit holds: 409 with the sentence there, and its neighbour is free', async () => {
   await inside(() => db().marketingSpendCeiling.create({ data: { channel: 'EBAY', marketplace: 'EBAY_DE', monthlyCapCents: 4_000, spentAt: new Date() } as never }))
-  const no = { status: 409, body: { error: 'eBay Germany stopped itself: its money of the month is used up. Raise its limit in the eBay rules. If you do not, it starts again by itself on the 1st', code: 'ebay_stopped', source: 'nexus', kind: 'STOPPED', terminal: true } }
+  const no = { status: 409, body: { error: 'eBay Germany stopped itself: it reached its month limit. Raise the limit in the eBay rules. If you do not, it starts again by itself on the 1st', code: 'ebay_stopped', source: 'nexus', kind: 'STOPPED', terminal: true } }
   expect(await call('/campaigns/stp-c/budget', { dailyBudgetCents: 900 })).toEqual(no); expect(await call('/campaigns/stp-c/action', { action: 'pause' })).toEqual(no)
   await inside(() => db().ebayCampaign.update({ where: { id: 'stp-c' }, data: { marketplace: 'EBAY_IT' } }))
   expect(await call('/campaigns/stp-c/budget', { dailyBudgetCents: 900 })).toMatchObject({ status: 200 })

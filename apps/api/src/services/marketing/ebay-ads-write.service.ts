@@ -150,7 +150,7 @@ async function haltOf(marketplace: string): Promise<{ message: string; says: str
   const state = await prisma.marketingAutomationState.findUnique({ where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) } })
   if (state?.halted) return { message: `eBay ads automation state is HALTED (${state.haltReason ?? 'no reason recorded'}) — writes blocked`, says: ebayStoppedWords(state.haltReason) }
   const limit = await heldByLimit(marketplace)
-  if (limit) return { message: `month limit is used up for EBAY/${marketplace} — ad writes in this market are halted until the 1st or a higher limit`, says: ebayLimitStoppedWords(marketplace, limit.rose) }
+  if (limit) return { message: `month limit is reached for EBAY/${marketplace} — ad writes in this market are halted until the 1st or a higher limit`, says: ebayLimitStoppedWords(marketplace, limit.rose) }
   return null
 }
 
