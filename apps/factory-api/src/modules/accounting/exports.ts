@@ -490,7 +490,7 @@ export async function downloadExportFile(request: FastifyRequest, exportId: stri
   const rule = PACKAGE_RULES[file.package as AccountingPackage]
   const missing = packageGrains(file.package as AccountingPackage).filter((grain) => !grainsOf(context).has(grain))
   if (missing.length > 0) throw new ForbiddenError(`${rule.words.en} carries ${missing.map((grain) => (grain === 'cost' ? 'costs' : 'prices')).join(' and ')}: downloading it needs the ${missing.join(' and the ')} grain.`)
-  return { download: await downloadFile(processFiles(), { caller: request, system: systemCallerOf(request) }, file.file.id) }
+  return { download: await downloadFile(processFiles(), { caller: request, system: systemCallerOf(request) }, file.file.id, { askedByPage: true }) }
 }
 
 export { periodOfRow }

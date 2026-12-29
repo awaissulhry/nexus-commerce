@@ -6,6 +6,7 @@ import { Input, Select } from '@nexus/ui/primitives'
 import type { LeatherFacts } from '@nexus/factory-domain/product/materials/contracts'
 import type { Tannage } from '@nexus/factory-domain/product/materials/rules'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import '../quick.css'
 import { KNOWN_ANIMALS, leatherPicks, thicknessKey, type LeatherAnswers } from '../model'
 
 const OTHER = '*'
@@ -25,7 +26,7 @@ export function LeatherPicks({ answers, facts, onAnswers }: { readonly answers: 
   )
   const other = <option value={OTHER}>{t('bom.new.other')}</option>
   return (
-    <div className="fw-st-form-grid">
+    <div className="fw-mq-grid">
       <div className="fw-mq-pick">
         <Field label={t('bom.new.leather.animal')}>
           <Select

@@ -11,6 +11,7 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { PaperTabs } from '../_tabs/PaperTabs'
 import { CertificateWindowView } from './CertificateWindowView'
 import type { Paper, Product } from './api'
+import { Unread } from '../../_shared/Unread'
 import { countOf, firstName, keyOf, LABELS, languagesOf, NS, type MissingModel, type OnMissing } from './model'
 import './missing.css'
 
@@ -38,6 +39,7 @@ export function MissingView({ model, onAction }: { readonly model: MissingModel;
       <p className="fw-missing-papers-hint">{t('intro')}</p>
       {model.problem ? <Banner tone="danger" title={t(model.problem)} action={<Button size="sm" onClick={() => onAction({ type: 'retry' })}>{t('retry')}</Button>} /> : null}
       {all?.more ? <Banner tone="info" title={t('many')} /> : null}
+      {model.certificateUnread ? <Unread title={t('problem.certificateUnread')} onRetry={() => onAction({ type: 'certificateAgain' })} /> : null}
       {!all && !model.problem ? (
         <div role="status" aria-label={t('loading')} className="fw-missing-papers">
           <Skeleton height={96} />

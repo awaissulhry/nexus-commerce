@@ -1,5 +1,6 @@
 'use client'
 
+import { Unread } from '../../../_shared/Unread'
 import { useEffect } from 'react'
 import Link from 'next/link'
 import { Check, Recycle, Scissors, X } from 'lucide-react'
@@ -253,6 +254,8 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
           )}
         </section>
         )}
+        {/* A request waits on this row, and what is needed to answer it could not be read: the buttons would be gone without a word. */}
+        {!reduction && model.reductionsUnread && model.can.approve && row.replacements.some((replacement) => replacement.kind === 'REDUCE' && replacement.status === 'OPEN') && <Unread title={t('held.reductionUnread')} onRetry={actions?.onRetry} />}
         {refusing && reduction && (
           <Field label={t('item.refuseNote')} hint={t('item.refuseHint')}>
             <Textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={500} />

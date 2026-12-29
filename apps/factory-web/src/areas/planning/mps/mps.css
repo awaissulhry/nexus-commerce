@@ -103,10 +103,14 @@
   min-width: 0;
 }
 
-/* The word beside the choice stays in one piece, in a card on a phone too: the choice gives it the room. */
+/* On a card "by default" stands under the choice when both have no room; in the list they share one line. */
+.fw-list-cards .fw-mps-strategy {
+  flex-wrap: wrap;
+  height: auto;
+}
+
 .fw-mps-strategy > .fw-mps-nowrap {
   flex: none;
-  overflow-wrap: normal;
 }
 
 .fw-mps-saved {

@@ -20,6 +20,7 @@ import { dayOf, officeContextOf, quantityText, seesCost, type Reader } from '../
 import type { ORDERED_STATES } from './contract'
 import { companyZones } from '../../../core/zones'
 import { dayToSay, groupToday } from '../../../core/today'
+import { sentByChat } from './order'
 
 /**
  * The tab "Ordered" (purchasing.view): every order that still asks something of somebody, the ones for the buyer first, then what is late,
@@ -124,6 +125,8 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
         site: { select: { id: true, code: true, name: true } },
         party: { select: { legalName: true, tradeName: true } },
         lines: THINGS,
+        revision: true,
+        goodsReceipts: { where: { status: 'POSTED' }, take: 1, select: { id: true } },
       },
     })
     const page = rows.slice(0, PAGE)
@@ -132,6 +135,7 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
     const reached = page.filter((order) => reachesEveryParty(actor, PURCHASING_VIEW, { companyId: order.companyId, siteId: order.siteId }))
     const every = new Set(reached.map((order) => order.id))
     const { blocks } = await blocksOf(client, waitingLines.filter((line) => every.has(line.purchaseOrderId)).map((line) => ({ id: line.lineId, siteId: line.order.siteId, expectedDate: line.expectedDate })))
+    const chats = await sentByChat(client, page.filter((order) => order.status === 'SENT' && order.confirmBy === null).map((order) => order.id))
     const orders = page.map((order) => {
       const open = waitingLines.filter((line) => line.purchaseOrderId === order.id)
       const next = [...open].sort((a, b) => a.expectedDate.localeCompare(b.expectedDate))[0] ?? null
@@ -144,6 +148,7 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
         version: order.version,
         status: order.status as PurchaseOrderStatus,
         state,
+        goodsHere: (state === 'NOT_SENT' || state === 'WAITS_YES') && order.revision === 1 && order.goodsReceipts.length > 0,
         companyId: order.companyId,
         site: order.site,
         supplier: { id: order.partyId, name: order.party.tradeName ?? order.party.legalName },
@@ -152,6 +157,7 @@ export async function orderedList(caller: CommandCaller, query: { readonly siteI
         sentAt: order.sentAt ? toUtcIso(order.sentAt) : null,
         // An order the app mailed asks for an answer by a time; one ordered by WhatsApp, phone or on paper asks nothing here.
         mailed: order.confirmBy !== null,
+        chat: order.status === 'SENT' && chats.has(order.id),
         answerBy: order.confirmBy ? toUtcIso(order.confirmBy) : null,
         comes: next ? { day: next.expectedDate, from: next.confirmedDate ? ('THEY_SAID' as const) : ('WANTED' as const) } : wanted ? { day: wanted, from: 'WANTED' as const } : null,
         daysLate: sent && next ? next.daysLate : 0,

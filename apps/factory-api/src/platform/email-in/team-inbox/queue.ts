@@ -11,6 +11,7 @@ import { serverClock } from '../../../core/time'
 import { asksOf, dayWhere, filterWhere } from '../../list-filters/where' // N33
 import { afterCursor, cursorOf } from '../../threads/threads'
 import { attachmentsOf } from '../sort'
+import { closedMails } from '../whose'
 import type { QueueMailView } from './contract'
 import { INBOX_COLUMNS, mayWork, namesOf } from './inboxes'
 import { officeOf, WORK_COLUMNS, type Reader } from './store'
@@ -77,17 +78,21 @@ export async function queueViewsOf(db: Reader, context: OfficeContext, rows: rea
   const names = await namesOf(db, rows.flatMap((row) => (row.assigneeId ? [row.assigneeId] : [])))
   const ids = rows.map((row) => row.id)
   const inquiries = ids.length === 0 ? [] : await db.inquiry.findMany({ where: { sourceEmailId: { in: ids } }, select: { id: true, number: true, sourceEmailId: true } })
+  const shut = await closedMails(db, context, rows)
   return rows.map((row) => {
-    const thread = threads.find((entry) => entry.id === row.threadId) ?? null
-    const inquiry = inquiries.find((entry) => entry.sourceEmailId === row.id) ?? null
+    const closed = shut.has(row.id)
+    const thread = closed ? null : (threads.find((entry) => entry.id === row.threadId) ?? null)
+    const inquiry = closed ? null : (inquiries.find((entry) => entry.sourceEmailId === row.id) ?? null)
     return {
       id: row.id,
       status: row.status,
       receivedAt: toUtcIso(row.receivedAt),
-      from: { address: row.fromAddress, name: row.fromName },
-      subject: row.subject,
+      from: closed ? { address: null, name: null } : { address: row.fromAddress, name: row.fromName },
+      subject: closed ? null : row.subject,
+      closed,
+      may: { passOn: row.status !== 'REJECTED' },
       verdicts: { dmarc: row.dmarcVerdict, spam: row.spamVerdict },
-      attachmentCount: attachmentsOf(row).length,
+      attachmentCount: closed ? 0 : attachmentsOf(row).length,
       thread,
       teamInboxId: row.teamInboxId,
       state: workStateOf(row, now),

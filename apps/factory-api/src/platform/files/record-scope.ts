@@ -5,6 +5,7 @@ import type { CommandTx } from '../../core/command'
 import { customersOf, partyOfCustomers } from '../../modules/quality/wall'
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall' // B-SA-002
 import { EVERY_CUSTOMER_RECORDS, NO_CUSTOMER_RECORDS } from '../audit/history-scope'
+import { partiesOfMails } from '../email-in/whose'
 import { mayOnThread, resolveRecord, wallPartyOf, type WallScope } from '../threads/records'
 import { MAX_RECORD_HOPS, RECORD_PARENTS } from './record-parents' // PR-1 (the audit wall)
 
@@ -158,17 +159,15 @@ const OWNERS_OF_MIXED: Readonly<Record<string, (client: Reader, id: string) => P
     const items = await client.ribaItem.findMany({ where: { batchId: id }, select: { partyId: true }, distinct: ['partyId'] })
     return { found: items.length > 0, partyIds: items.map((item) => item.partyId) }
   },
-  /** A mail: the customer of the conversation it was put into, else of the request made from it, else its sender's. A stranger's: nobody's. */
+  /** A mail: whose its text is too (platform/email-in/whose.ts). A stranger's: nobody's. */
   InboundEmail: async (client, id) => {
-    const mail = await client.inboundEmail.findUnique({ where: { id }, select: { senderPartyId: true, thread: { select: { partyId: true } } } })
-    if (!mail) return { found: false, partyIds: [] }
-    const party = mail.thread?.partyId ?? (await client.inquiry.findFirst({ where: { sourceEmailId: id }, select: { partyId: true } }))?.partyId ?? mail.senderPartyId
-    return { found: true, partyIds: party ? [party] : [], nobodyIsOpen: true }
+    const party = (await partiesOfMails(client, [id])).get(id)
+    return { found: party !== undefined, partyIds: party ? [party] : [], nobodyIsOpen: true }
   },
 })
 
 /** The scope of a record on the list of several customers': the one it names, or every customer. */
-async function mixedScope(client: Reader, record: { readonly recordType: string; readonly recordId: string }): Promise<FileRecordScope> {
+export async function mixedScope(client: Reader, record: { readonly recordType: string; readonly recordId: string }): Promise<FileRecordScope> {
   const every: FileRecordScope = { kind: 'customer', partyId: EVERY_PARTY_MARKER }
   if (!isUuid(record.recordId) || !Object.hasOwn(OWNERS_OF_MIXED, record.recordType)) return every
   const { found, partyIds, nobodyIsOpen } = await OWNERS_OF_MIXED[record.recordType]!(client, record.recordId)

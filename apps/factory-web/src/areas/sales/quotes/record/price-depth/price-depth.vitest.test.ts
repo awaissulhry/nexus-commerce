@@ -95,6 +95,8 @@ describe('a manual change keeps how the price was reached (SAL-175)', () => {
     expect(lineHeld({ ...BLK, suggested: { unitPrice: null, marginPct: null, basedOn: null, problem: 'x' } }, 'SUGGESTED')).toEqual({ key: 'held.noCostSheet' })
     expect(lineHeld({ ...BLK, suggested: { unitPrice: null, marginPct: null, basedOn: BLK.suggested!.basedOn, problem: 'x' } }, 'SUGGESTED')).toEqual({ key: 'held.noCost' })
     expect(lineHeld(BLK, 'LIST')).toBeNull()
+    // One made to measure is priced here like a sized line.
+    for (const how of ['LIST', 'SUGGESTED', 'NET'] as const) expect(lineHeld({ ...BLK, kind: 'MADE_TO_MEASURE' }, how), how).toBeNull()
   })
 
   it('says a refused write in its own words: a reason gone, a note asked, a moved quote read again', () => {
@@ -134,6 +136,10 @@ describe('the record\'s lines and the cost', () => {
     expect(costBreakdown({ cells: [cell('50', '190', '250'), cell('52', '196', '256')] }, line)).toEqual({ material: 194, labour: 60, overhead: null, total: 254, complete: true, changed: 4 })
     expect(costBreakdown({ cells: [cell('50', '190', null), cell('52', '196', '256')] }, line)).toMatchObject({ complete: false, total: null, changed: null })
     expect(costBreakdown({ cells: [cell('50', '190', '250')] }, line)).toBeNull()
+    // One made to measure costs one piece of the size it is graded from; none known: no breakdown.
+    const unit = { kind: 'MADE_TO_MEASURE', colourwayId: 'c1', quantity: 1, unitCost: '250', sizes: [], baseSize: '52' } as unknown as Parameters<typeof costBreakdown>[1]
+    expect(costBreakdown({ cells: [cell('50', '190', '250'), cell('52', '196', '256')] }, unit)).toMatchObject({ material: 196, total: 256, complete: true, changed: 6 })
+    expect(costBreakdown({ cells: [cell('52', '196', '256')] }, { ...unit, baseSize: null })).toBeNull()
   })
 })
 

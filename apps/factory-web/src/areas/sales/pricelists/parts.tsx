@@ -14,6 +14,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import type { PriceListKind, PriceListState, PriceVersion } from './api'
 import { STATE_TONE, VERSION_TONE, type Phrase } from './model'
 import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
+import { KeyText } from '../../../lib/keys/keys'
 import './pricelists.css'
 
 /**
@@ -170,7 +171,7 @@ export function KeysModal({ own, withSelection = true, onClose }: { own: readonl
       <ul className="fw-plist-list">
         {listKeys(own, withSelection).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

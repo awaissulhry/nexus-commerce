@@ -30,6 +30,7 @@ import { isBatchGroup, leadOf, said, teamOf } from '../requests/model'
 import { FollowUpButton, LiftDialog, RequestReview } from '../requests/view/RequestReview'
 // F-SA-245: a work-order change's decide window.
 import { WorkOrderChangeReview } from '../work-order-changes/view/WorkOrderChangeReview'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../approvals.css'
 
 export type { InboxViewModel, InboxActions } from '../model'
@@ -426,7 +427,7 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
           <ul className="fw-apv-list">
             {[...listKeys([], selecting), { keys: ['Enter'], does: t('keys.open') }, { keys: ['A'], does: t('keys.approve') }, { keys: ['R'], does: t('keys.reject') }, { keys: ['J', 'K'], does: t('keys.walk') }, { keys: ['⌘', 'Enter'], does: t('keys.confirm') }].map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

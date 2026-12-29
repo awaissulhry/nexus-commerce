@@ -556,7 +556,8 @@ export function refuseCatalogueOrder(api: ApiClient, requestId: string, body: { 
 
 /** GET /email/inbound (email.triage): how many mails wait in Mail to sort, counted on the first page of 50 (`more`: there are more). */
 export async function mailToSortCount(api: ApiClient, signal?: AbortSignal): Promise<{ count: number; more: boolean }> {
-  const answer = await api.get('/email/inbound', { query: { limit: 50 }, schema: z.object({ mails: z.array(z.object({ status: z.string() })), nextCursor: z.string().nullable() }), signal })
-  // The API's default list is what waits (email-in rules TO_SORT: TRIAGE, HELD, FAILED), the same rows Mail to sort opens on.
-  return { count: answer.mails.filter((mail) => mail.status === 'TRIAGE' || mail.status === 'HELD' || mail.status === 'FAILED').length, more: answer.nextCursor !== null }
+  const answer = await api.get('/email/inbound', { query: { limit: 50 }, schema: z.object({ mails: z.array(z.object({ status: z.string(), closed: z.boolean().default(false) })), nextCursor: z.string().nullable() }), signal })
+  // The API's default list is what waits (email-in rules TO_SORT: TRIAGE, HELD, FAILED), the same rows Mail to sort opens on; one of a
+  // customer the person does not look after is not theirs to sort.
+  return { count: answer.mails.filter((mail) => !mail.closed && (mail.status === 'TRIAGE' || mail.status === 'HELD' || mail.status === 'FAILED')).length, more: answer.nextCursor !== null }
 }

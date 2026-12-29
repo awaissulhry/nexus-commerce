@@ -88,21 +88,11 @@
 }
 
 .fw-sn-hides > li,
-.fw-sn-loose > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-}
-
 .fw-sn-hides > li > :nth-child(2),
 .fw-sn-hides > li > :nth-child(3) {
   width: 120px;
 }
 
-.fw-sn-loose > li > b {
-  flex: 1 1 160px;
-}
 
 .fw-sn-no {
   min-width: 24px;
@@ -339,4 +329,28 @@
     display: flex;
     max-width: none;
   }
+}
+
+/* Goods without an order: one thing in its frame, its facts two by two (more beside each other where there is room). */
+.fw-sn-thing {
+  display: flex;
+  flex-flow: column;
+  align-items: stretch;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+}
+
+.fw-sn-thing > .fw-sn-what > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fw-sn-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+  align-items: end;
+  gap: var(--nds-space-10);
 }

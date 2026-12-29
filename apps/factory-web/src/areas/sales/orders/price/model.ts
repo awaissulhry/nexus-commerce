@@ -114,6 +114,6 @@ export function problemOf(error: unknown, locale: string): Problem {
   if (changedSince(error)) return { key: 'problem.changed' }
   if (error.kind === 'forbidden') return { key: 'problem.forbidden' }
   if (error.issues[0]?.raw || isShapeSentence(error.issues[0]?.message ?? error.message)) return { key: 'problem.shape' }
-  if (error.kind === 'conflict' || error.kind === 'invalid') return { words: priceRefusalWords(error.issues[0]?.message ?? error.message, locale) }
+  if (error.kind === 'conflict' || error.kind === 'invalid') return { words: error.issues[0]?.words?.[locale === 'it' ? 'it' : 'en'] ?? priceRefusalWords(error.issues[0]?.message ?? error.message, locale) }
   return { key: 'problem.failed' }
 }

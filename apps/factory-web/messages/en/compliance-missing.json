@@ -80,6 +80,7 @@
   "busy": "One moment",
   "loading": "The papers are being read",
   "problem": {
+    "certificateUnread": "The notified bodies or the certificates could not be read. The window did not open. Try again.",
     "read": "The papers could not be read. Try again.",
     "forbidden": "Your role does not see these papers.",
     "failed": "It did not work. Nothing was changed. Try again.",

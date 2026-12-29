@@ -64,7 +64,7 @@ export const mtmProfiles = defineExportSource<Query, Row>({
     revision: { value: (row) => row.revision },
     takenOn: { value: (row, _words, clock) => day(row.takenAt, row, clock) },
     takenBy: { value: (row) => (row.measuredPlace ? `${row.takenBy} · ${row.measuredPlace}` : row.takenBy) },
-    baseSize: { value: (row) => sizeShown(row.baseSize) },
+    baseSize: { value: (row) => (row.baseSize ? { size: sizeShown(row.baseSize) } : null) },
     range: { value: (row, words) => (row.range.inside === null ? words('range.unknown') : row.range.inside ? words('range.inside') : `${words('range.outside')}${row.range.points.length > 0 ? `: ${row.range.points.join(', ')}` : ''}`) },
     review: { value: (row, words) => words(`review.${row.review.status}`) },
     openUnits: { value: (row) => row.openUnits },

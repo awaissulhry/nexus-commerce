@@ -67,6 +67,7 @@
     "partial": "{copied} copiati; questi non sono andati:",
     "refused": {
       "otherParty": "Quel record è di un altro cliente: un file va solo su un record dello stesso cliente, o di nessun cliente.",
+      "money": "Questo documento parla di soldi: resta sul suo record.",
       "notFound": "Il file o il record è fuori dalla tua portata, o non esiste più.",
       "forbidden": "Non puoi aggiungere file a quel record, né condividerli con il suo cliente.",
       "sameRecord": "Il file è già su questo record.",

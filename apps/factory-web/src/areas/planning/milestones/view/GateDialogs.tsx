@@ -13,6 +13,7 @@ import { dayText, draftHeld, everyOrder, gateName, heldOf, kindsLeft, reasonHeld
 import { GATE_PICKER_KINDS, roundsForGate } from '../model' // F-PR-19
 import type { MilestonesActions, MilestonesModel } from '../view-model'
 import { StartBeforeDialog } from './StartBeforeDialog'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../milestones.css'
 
 /**
@@ -215,7 +216,7 @@ export function GateDialogs({ model, actions, words }: { model: MilestonesModel;
       <ul className="fw-tna-gate-list">
         {listKeys(keys, true).map((entry) => (
           <li key={entry.does}>
-            <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

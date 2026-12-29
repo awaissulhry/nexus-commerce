@@ -86,6 +86,8 @@ interface WorkOrderFigures {
   readonly actualParts: Parts
   readonly leather: number
   readonly entries: number
+  /** Material left for it that has no price yet: what it cost so far is not all. */
+  readonly noPrice: boolean
   /** Garments per sales order line (of every order), the keys sorted. */
   readonly weights: ReadonlyMap<string, number>
   readonly method: CostingMethod
@@ -240,6 +242,17 @@ const partsOfActual = (actual: ReturnType<typeof actualOf>): Parts => ({ materia
 const partsOfMinor = (minor: { material: number; labour: number; subcontract: number; overhead: number }): Parts => ({ material: minor.material, labour: minor.labour, subcontract: minor.subcontract, overhead: minor.overhead, adjustment: 0 })
 const allKnown = <T>(list: readonly (T | null)[]): list is T[] => list.every((entry) => entry !== null)
 
+/** The work orders for which our own material left without a value: its price is not known yet (purchasing/price-after). */
+async function withoutPrice(db: Reader, workOrderIds: readonly string[]): Promise<Set<string>> {
+  if (workOrderIds.length === 0) return new Set()
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    SELECT DISTINCT m."workOrderId" AS id FROM "StockMove" m LEFT JOIN "Lot" l ON l."tenantId" = m."tenantId" AND l.id = m."lotId"
+     WHERE m."workOrderId" = ANY(${[...workOrderIds]}::uuid[]) AND m.reason IN ('ISSUE', 'SCRAP') AND m."reversalOfId" IS NULL AND l."ownerPartyId" IS NULL
+       AND NOT EXISTS (SELECT 1 FROM "StockMove" r WHERE r."tenantId" = m."tenantId" AND r."reversalOfId" = m.id)
+       AND NOT EXISTS (SELECT 1 FROM "StockValuation" v WHERE v."tenantId" = m."tenantId" AND v."moveId" = m.id)`
+  return new Set(rows.map((row) => row.id))
+}
+
 /** The work orders (not drafts) that make these lines, with their figures. */
 async function workOrderFigures(db: Reader, lineIds: readonly string[], now: Date): Promise<WorkOrderFigures[]> {
   if (lineIds.length === 0) return []
@@ -249,6 +262,7 @@ async function workOrderFigures(db: Reader, lineIds: readonly string[], now: Dat
   const cells = await db.workOrderSize.findMany({ where: { workOrderId: { in: workOrders.map((row) => row.id) } }, select: { workOrderId: true, salesOrderLineId: true, quantity: true } })
   const facts = await costFactsOf(db, workOrders, now)
   const leathers = new Set((await db.item.findMany({ where: { id: { in: unique(facts.flatMap((row) => row.entries.map((entry) => entry.itemId))) }, kind: 'LEATHER' }, select: { id: true } })).map((row) => row.id))
+  const priceless = await withoutPrice(db, workOrders.map((row) => row.id))
   const methods = new Map<string, CostingMethod>()
   for (const companyId of unique(workOrders.map((row) => row.companyId))) methods.set(companyId, (await methodInForce(db, companyId)).method)
   return facts.map((fact) => {
@@ -265,7 +279,7 @@ async function workOrderFigures(db: Reader, lineIds: readonly string[], now: Dat
     for (const cell of cells.filter((row) => row.workOrderId === workOrder.id)) if (cell.salesOrderLineId !== null) weights.set(cell.salesOrderLineId, (weights.get(cell.salesOrderLineId) ?? 0) + cell.quantity)
     const sorted = new Map([...weights.entries()].sort(([a], [b]) => a.localeCompare(b)))
     const leather = fact.entries.filter((entry) => (entry.kind === 'MATERIAL' || entry.kind === 'SCRAP') && entry.itemId !== null && leathers.has(entry.itemId)).reduce((sum, entry) => sum + entry.amount, 0)
-    return { workOrder, done, plan, planParts, actualParts, leather, entries: fact.entries.length, weights: sorted, method: methods.get(workOrder.companyId) ?? 'UNDECIDED' }
+    return { workOrder, done, plan, planParts, actualParts, leather, entries: fact.entries.length, noPrice: priceless.has(workOrder.id), weights: sorted, method: methods.get(workOrder.companyId) ?? 'UNDECIDED' }
   })
 }
 
@@ -282,7 +296,7 @@ function shareFor(figures: WorkOrderFigures, line: LineRow, mix: ReturnType<type
     : line.costAmount === null
       ? null
       : partsInMix(shareOf(line.costAmount, [pieces, Math.max(0, line.quantity - pieces)])[0]!, mix)
-  const about = { done: figures.done, cancelled: figures.workOrder.status === 'CANCELLED', entries: figures.entries }
+  const about = { done: figures.done, cancelled: figures.workOrder.status === 'CANCELLED', noPrice: figures.noPrice, entries: figures.entries }
   return { figures, pieces, estimate: costNowOf(about, plan, actual), actual, notBooked: notBookedOf(about, plan, actual) }
 }
 
@@ -719,6 +733,7 @@ export async function orderMargin(caller: CommandCaller, orderId: string): Promi
           actualCost: asMoney('cost', totalOf(sumParts(shares.map((share) => share.actual)))),
           method: entry.method,
           provisional: isProvisional(entry.method),
+          noPrice: entry.noPrice,
           notBooked: BOOKED_PARTS.filter((part) => shares.some((share) => share.notBooked.includes(part))),
         }
       }),

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ApiClient } from '../../../../lib/api/client'
+import { isApiError } from '../../../../lib/api/errors'
 import { presignedSchema } from '../../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../../record-panels/store'
 
@@ -60,8 +61,9 @@ export interface RepairBody {
 export async function readRepairOffer(api: ApiClient, signal?: AbortSignal): Promise<RepairOffer | null> {
   try {
     return await api.get('/link/claim/repair', { schema: repairOfferSchema, signal })
-  } catch {
-    return null
+  } catch (error) {
+    if (isApiError(error) && (error.kind === 'forbidden' || error.kind === 'not_found')) return null
+    throw error
   }
 }
 

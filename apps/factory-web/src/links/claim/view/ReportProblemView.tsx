@@ -171,6 +171,17 @@ function Wizard({ page, model, actions }: { page: ClaimPage; model: ClaimViewMod
       )}
       {page.cases.length > 0 && <CasesCard page={page} model={model} actions={actions} compact />}
       <RepairsCard offer={model.repairOffer ?? null} timeZone={model.timeZone} compact />
+      {model.repairUnread && (
+        <Banner
+          tone="warning"
+          title={t('repairUnread')}
+          action={
+            <Button size="sm" onClick={() => actions?.onRetry?.()}>
+              {t('retry')}
+            </Button>
+          }
+        />
+      )}
       <div className="fw-claimlink-band">
         <Stepper steps={steps} current={stepIndex(step)} onSelect={(index) => actions?.onStep?.(STEPS[index]!)} canSelect={(index) => index !== stepIndex(step)} className="fw-claimlink-stepper" />
         <div className="fw-claimlink-save">

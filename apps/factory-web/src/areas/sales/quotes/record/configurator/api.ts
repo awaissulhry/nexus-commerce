@@ -95,7 +95,7 @@ const checkPart = {
   certificateNotes: z.array(z.object({ valueId: z.string(), note: z.string() })),
 }
 
-export const REPRICE_HELD = ['NO_START', 'NOT_SIZE_GRID', 'FEE'] as const
+export const REPRICE_HELD = ['NO_START', 'FEE'] as const
 
 const artworkSchema = z.object({
   fileId: z.string(),

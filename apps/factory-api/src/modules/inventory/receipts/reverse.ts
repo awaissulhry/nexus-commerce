@@ -6,9 +6,11 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_REVERSE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { expectedBaseOf, orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules'
+import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context' // FR-1c
+import { orderGoesWithGoods } from '../../purchasing/price-after/goods'
 import { differenceTolerance, lockOrderForReceipt, receiptTolerancesOf, setOrderReceiptProgress } from '../../purchasing/receiving'
 import { mayAt, officeContextOf, postedBy, stockContextOf } from '../ledger/access'
 import { lockStock, postMoves, type PostedMove } from '../ledger/post-moves'
@@ -19,6 +21,7 @@ import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS, type ReceiptRow } fr
 import { lockOrder, sayAllInCommand } from './customer'
 import { lockGoodsOf, recountInCommand } from '../../sales/customer-materials/store' // owr-s5-gh-server-p2 (S5-21)
 import { untoldGoesToo } from './untold'
+import { waitAgain } from '../unplanned/again'
 
 /**
  * Reverse a posted goods receipt (B-W1-32; SCM-121; design rc-reverse): the office, with inventory.reverse and the
@@ -55,6 +58,8 @@ export async function reverseReceipt(caller: CommandCaller, receiptId: string, b
     async (tools) => {
       const { moves, receipt } = await reverseReceiptInCommand(tools, found.id, { reason, key, periodLockOverride: body.periodLockOverride })
       await untoldGoesToo(tools, receipt)
+      // Kept without an order and taken out of stock again: the goods still lie here (as "Take back" does, deliveries/back.ts).
+      await waitAgain(tools, receipt, context.actorId)
       return { receipt: await receiptDetail(tools.tx, tools.context, receipt), moves }
     },
   )
@@ -83,8 +88,10 @@ export async function reverseReceiptInCommand(
   const { reason, key } = input
   const { tx, now } = tools
   const by = postedBy(context)
-  const receipt = (await tx.goodsReceipt.findUnique({ where: { id: receiptId }, select: RECEIPT_COLUMNS }))!
+  let receipt = (await tx.goodsReceipt.findUnique({ where: { id: receiptId }, select: RECEIPT_COLUMNS }))!
   if (receipt.status !== 'POSTED') throw new InvalidStateError(STATE_WORDS[receipt.status])
+  // An order written for these very goods that did not go yet: it goes with them.
+  if (await orderGoesWithGoods(tools, receipt, 'BEFORE', by.createdById)) receipt = (await tx.goodsReceipt.findUnique({ where: { id: receiptId }, select: RECEIPT_COLUMNS }))!
   const order = receipt.purchaseOrderId ? await lockOrderForReceipt(tools, receipt.purchaseOrderId) : null
   const cameFor = receipt.purchaseOrderId ? null : await orderItCameFor(tools, receipt.id)
   if (receipt.kind === 'CUSTOMER_SUPPLIED') await lockGoodsOf(tx, receipt.supplierId)
@@ -116,7 +123,7 @@ export async function reverseReceiptInCommand(
     tools.audit({ action: 'inventory.lotRejected', recordType: 'Lot', recordId: lot.id, companyId: receipt.companyId, siteId: receipt.siteId, reason: note, before: { qualityStatus: lot.qualityStatus }, after: { qualityStatus: 'REJECTED' } })
   }
 
-  let orderStatus = null
+  let orderStatus: PurchaseOrderStatus | null = null
   if (order) {
     const after = await readOrderLines(tx, order.id)
     const tolerances = await receiptTolerancesOf(tx, order, after.lines)
@@ -132,6 +139,7 @@ export async function reverseReceiptInCommand(
       })),
     )
     await setOrderReceiptProgress(tools, order, orderStatus, { id: receipt.id, number: receipt.number, reversed: true })
+    if (await orderGoesWithGoods(tools, receipt, 'AFTER', by.createdById)) orderStatus = 'CANCELLED' as const
   }
   tools.audit({
     action: 'inventory.reverseReceipt',

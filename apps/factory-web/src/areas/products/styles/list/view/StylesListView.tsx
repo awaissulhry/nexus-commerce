@@ -34,6 +34,7 @@ import { SetSeasonDialog } from '../depth/view/ListDepth'
 // B-TH-251: "Add to project" on the selected styles.
 import { addToHeld } from '../../../projects/add-to/model'
 import { AddToProjectButton, AddToProjectDialog } from '../../../projects/add-to/view/AddToProjectDialog'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../../styles.css'
 
 export type { StylesListViewModel, StylesListActions } from '../list-model'
@@ -485,7 +486,7 @@ function KeyList({ keys }: { keys: readonly ListKey[] }) {
     <ul className="fw-st-list">
       {listKeys(keys, true).map((entry) => (
         <li key={entry.does}>
-          <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+          <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
         </li>
       ))}
     </ul>

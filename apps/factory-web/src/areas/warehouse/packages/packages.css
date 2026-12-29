@@ -25,11 +25,13 @@
   font-size: var(--nds-font-size-sm);
   line-height: 20px;
 }
+/* the words and their count in one line; on a phone the button goes under them */
 .fw-opk-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--nds-space-12);
+  gap: var(--nds-space-8) var(--nds-space-12);
 }
 
 /* ── one card ── */

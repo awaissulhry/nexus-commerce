@@ -53,7 +53,7 @@ const correctionRow = z.object({ id: z.string(), companyId: z.string(), siteId: 
 const invoiceRow = z.object({ id: z.string(), number: z.string().nullable(), companyId: z.string(), partyName: z.string(), issueDate: z.string().nullable() })
 const entryRow = z.object({ id: z.string(), companyId: z.string(), reference: z.string(), reportedAt: z.string(), style: z.object({ code: z.string() }).nullable() })
 const certificateRow = z.object({ id: z.string(), companyId: z.string().nullable(), number: z.string(), standard: z.string(), validTo: z.string(), daysToExpiry: z.number().nullable() })
-const mailRow = z.object({ id: z.string(), companyId: z.string().nullable(), subject: z.string().nullable(), from: z.object({ address: z.string().nullable(), name: z.string().nullable() }), receivedAt: z.string(), status: z.string() })
+const mailRow = z.object({ id: z.string(), companyId: z.string().nullable(), subject: z.string().nullable(), from: z.object({ address: z.string().nullable(), name: z.string().nullable() }), receivedAt: z.string(), status: z.string(), closed: z.boolean().default(false) })
 
 /** The list's answer, or a thrown error (the panel then says it could not be read, never "nothing here"). */
 export class PanelShapeError extends Error {
@@ -253,7 +253,8 @@ export const PANELS: readonly PanelSource[] = Object.freeze<PanelSource[]>([
     path: '/email/inbound',
     query: {},
     rows: (body) =>
-      parse(list('mails', mailRow), body).mails.map((row) => {
+      // One of a customer the person does not look after is not theirs to sort: Mail to sort lets them pass it on.
+      parse(list('mails', mailRow), body).mails.filter((row) => !row.closed).map((row) => {
         const sender = row.from.name?.trim() || row.from.address || ''
         const label = row.subject?.trim() || sender
         return {

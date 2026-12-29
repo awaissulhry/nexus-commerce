@@ -507,6 +507,13 @@ button.fw-px-line {
   font-size: 17px;
 }
 
+/* A box says a sentence ("a paper is missing: ask …"): two beside each other on a tablet, never three; a wide PC has room for more. */
+@container nds-floor-frame (min-width: 760px) {
+  .fw-bkc-list.fw-px-boxlist {
+    grid-template-columns: repeat(auto-fit, minmax(max(min(300px, 100%), min(440px, 50% - var(--nds-space-12))), 1fr));
+  }
+}
+
 /* The boxes that wait, on the first page of a device that stands nowhere. */
 .fw-px-wait {
   display: grid;

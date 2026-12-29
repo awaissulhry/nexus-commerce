@@ -304,6 +304,7 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/warehouse/receipts',
   '/warehouse/receipts/new',
   '/warehouse/receipts/[id]',
+  '/warehouse/receipts/[id]/tags',
   '/products/styles',
   '/products/styles/[id]',
   '/products/materials',

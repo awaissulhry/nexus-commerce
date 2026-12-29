@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, useToast } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
+import { orWithout } from '../../../lib/api/unread'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
@@ -73,8 +74,8 @@ export function PackagesOnTop(props: PackagesOnTopProps) {
 }
 
 /** The same on an order's page; drawn without the office's session (the render tests): nothing is read. */
-export function OrderPackages({ order }: { readonly order: { readonly id: string; readonly companyId: string } }) {
-  return useOfficeSessionIfAny() ? <PackagesOnTop customers={NO_CUSTOMERS} order={order} /> : null
+export function OrderPackages({ order, onHold }: { readonly order: { readonly id: string; readonly companyId: string } } & Pick<PackagesOnTopProps, 'onHold'>) {
+  return useOfficeSessionIfAny() ? <PackagesOnTop customers={NO_CUSTOMERS} order={order} {...(onHold ? { onHold } : {})} /> : null
 }
 const NO_CUSTOMERS: readonly Customer[] = []
 
@@ -239,7 +240,7 @@ function Container({ customers, onPackages, onMoved, order, onPack, onHold }: Pa
     if (!next) return
     const place = { companyId: next.companyId, partyId: next.partyId }
     // An address book this person may not read is simply not there: the address is typed.
-    const addressBook: Promise<Party['addresses']> = session.permissions.includes('parties.view') ? getParty(api, partyId).then((party) => party.addresses, () => []) : Promise.resolve([])
+    const addressBook: Promise<Party['addresses']> = session.permissions.includes('parties.view') ? orWithout(getParty(api, partyId).then((party) => party.addresses), []) : Promise.resolve([])
     Promise.all([fetchPieces(api, place), addressBook]).then(
       ([value, addresses]) => {
         const book: Known[] = addresses

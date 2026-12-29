@@ -14,10 +14,15 @@ import { readBack, type WrittenAsk } from './read'
  * person reads "This could not be read", or worse nothing. Send only what the contract knows, or let the contract know it.
  *
  * `scripts/factory/web-asks-known.json` holds the lines that were read by a person and are right: the page asks only when a check before it passed, or
- * two values always go together. It only gets shorter by itself: a new line is red here until it is repaired, or read and added by hand.
+ * two values always go together. Such a line names the file that asks and, after ←, the file that makes the word: another caller of the same function is
+ * a new line. (A query built inside the asking file names that file alone: give such a function a type that takes no empty value.) The list
+ * only gets shorter by itself: a new line is red here until it is repaired, or read and added by hand.
  */
 const [, , asksFile, knownFile] = process.argv
 const KNOWN = knownFile!
+
+/** The file that makes the wrong word, out of "a value, areas/x/Page.tsx:12": two pages that call one function are two lines, so that the one a person read hides no other. */
+const madeIn = (from: string): string | null => /([\w@()[\]./-]+\.tsx?):\d+/.exec(from)?.[1] ?? null
 
 export function linesOf(asks: readonly WebAsk[], routes: readonly AnsweringRoute[]): Map<string, string> {
   const lines = new Map<string, string>()
@@ -29,7 +34,9 @@ export function linesOf(asks: readonly WebAsk[], routes: readonly AnsweringRoute
       if (route.startsWith('LATER') && FROM_THE_ENVELOPE.has(fault.at)) continue
       // Any text where the contract has a list of words: the page offers that list, and only a person can see it.
       if (fault.what.startsWith('is any text')) continue
-      lines.set(`${route} · ${part} ${fault.at ? `.${fault.at} ` : ''}${fault.what} · ${fileOf(ask.at)}`, `${ask.at}, made at ${fault.from}`)
+      const asks = fileOf(ask.at)
+      const made = madeIn(fault.from)
+      lines.set(`${route} · ${part} ${fault.at ? `.${fault.at} ` : ''}${fault.what} · ${asks}${made && made !== asks ? ` ← ${made}` : ''}`, `${ask.at}, made at ${fault.from}`)
     }
   }
   return lines

@@ -14,6 +14,7 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import type { HealthPerson, ViewsOf } from '../api'
 import { JUDGEMENT_STATE_TONE, OUTCOME_TONE, VISIT_STATE_TONE, type Words } from '../model'
 import type { WhoLookedState } from '../view-model'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * The parts every SCR-212 view shares (B-W2b-148): the catalogues (`plant-health`; `lists` for the list frame; `shell` for the
@@ -205,7 +206,7 @@ export function KeysModal({ onClose }: { onClose: () => void }) {
       <ul className="fw-hv-list">
         {listKeys(PAGE_KEYS(t)).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

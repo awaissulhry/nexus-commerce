@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sizeCodeOf } from '../commerce-import/size-lists'
 import { sizeRead } from './read'
-import { sizeListWord, sizeLocaleOf, sizeShown } from './shown'
+import { sizeInCsv, sizeListWord, sizeLocaleOf, sizeShown } from './shown'
 
 describe('a size as the shop writes it', () => {
   it('what the import keeps by a safe code is read again as the shop wrote it', () => {
@@ -48,3 +48,11 @@ it('a paper in another language of the union says the years in it; one that nobo
   expect(['de', 'fr', 'es', 'it', 'pl', 'toString'].map((language) => sizeShown('6_8Y', sizeLocaleOf(language)))).toEqual(['6-8 Jahre', '6-8 ans', '6-8 años', '6-8 anni', '6-8 anni/years', '6-8 anni/years'])
   expect(['6-8 Jahre', '6-8 ans', '6-8 años'].map((words) => sizeCodeOf(words))).toEqual(['6_8Y', '6_8Y', '6_8Y'])
 })
+
+it('alone in a cell of a CSV no spreadsheet makes a date of it, and it is read again as the same size', () => {
+  const kept = ['6_8', '10_12', '39_42', '36', 'S_M', '6_8Y', '38.5_40', 'W32_L34']
+  const written = kept.map((code) => sizeInCsv(sizeShown(code, 'en')))
+  expect(written).toEqual(['6–8', '10–12', '39–42', '36', 'S/M', '6-8 years', '38.5-40', 'W32 L34'])
+  expect(written.map((words) => [sizeRead(words, kept), sizeCodeOf(words)])).toEqual(kept.map((code) => [code, code]))
+})
+

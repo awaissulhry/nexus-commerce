@@ -21,6 +21,7 @@ import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWi
 import { warehouseLegs, markArrived, type Leg } from '../../../sales/orders/record/shipments/legs/api'
 import { shipRightsOf } from '../../../sales/orders/record/shipments/legs/model'
 import { shipmentHref, shipmentTabHref } from '../../../sales/orders/record/shipments/view/hrefs'
+import { ShipmentTransportDoor } from '../../../sales/orders/record/shipments/ShipmentTransportDoor'
 import { addLines, addParcel, cancelShipment, getShipment, markPacked, placeLine, readyToShip, removeLine, shipShipment, unpack, updateShipment, type ReadyOrder, type Shipment } from '../api'
 // owr-b-69 (BLOCKS D47): Undo delivered / returned… beside Close (for who holds its right; the act asks why: "Do it anyway…").
 import { undoDelivered } from '../api'
@@ -28,7 +29,7 @@ import { undoGoKey } from '../record/doors'
 import { arrangeTransport, readTransport, setExpectedArrival, typeStatus, typeTrackingNumber, type Transport } from '../booking/api'
 import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
 import { useLive } from '../hooks'
-import { touchesShipment } from '../queue/shared/depth'
+import { depthAbilitiesOf, touchesShipment } from '../queue/shared/depth'
 import { movesCredit } from '../holds/model'
 import { useCreditYes } from '../holds/use-credit-yes'
 import { useAddedWord } from '../holds/use-added-word'
@@ -42,7 +43,7 @@ import { collectionOf } from '../collection/model'
 import { openPresigned } from '../files'
 import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, leavingAsksOf, etaOf, failedOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, undoMayOf, valueOf, type CarrierChip, type MoreOrder } from './model'
 import type { Passed } from '../../leaving/door'
-import { LEAVING_NS } from '../../leaving/model'
+import { LEAVING_NS, undoArrivalWith } from '../../leaving/model'
 import { useDoor } from '../../leaving/use-door'
 import { useLeftNotice } from '../../leaving/use-leaving'
 import { PackWindow } from '../../pack-window/PackWindow'
@@ -68,7 +69,7 @@ export interface ShipmentWindowProps {
   readonly deliverAtOnce?: boolean
   /**
    * The order tab's delivered window — only where the server asks why: DELIVERED typed over a carrier's labels needs a reason (B-OS-015),
-   * so that one press opens the window that asks it. Absent: the window offers no Mark delivered.
+   * so that one press opens the window that asks it. Absent: the window offers no Mark delivered, and asks why itself when it was sent at once.
    */
   readonly onMarkDelivered?: () => void
 }
@@ -132,9 +133,11 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const pictures = useMemo(() => pictureReader(api), [api])
   const t = useT('shipment-window')
   const s = useT('shipments')
+  const l = useT(LEAVING_NS)
   const locale = useLocale()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
+  const [asksWhy, setAsksWhy] = useState(false)
   const rights = useMemo(() => shipRightsOf(session.permissions), [session.permissions])
   const prefix = session.company ? companyPrefix(session.company.code) : ''
   const [reads, setReads] = useState<Reads | null>(null)
@@ -253,7 +256,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       if (atDoor) return false
       if (passable && again) setLeaving({ warnings: passable, ...again })
       else {
-        const said = writeProblem(error)
+        const said = writeProblem(error, locale)
         setProblem({ key: said.key, detail: said.detail ?? null })
         if (said.reload) void load()
       }
@@ -324,6 +327,21 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
    * owr-b-75 (BLOCKS D48; the look walk 12-04): a stop the person may pass (409 override/…: DELIVERED_AT_OUR_WAREHOUSE before Send on)
    * opens the window's ONE "Do it anyway…" with Mark delivered as its act, which sends the event again with the reason — never a refusal.
    */
+  /** It says which one, with Undo for who may take a delivery back. */
+  const saidDelivered = (shipment: Pick<Shipment, 'id' | 'number'>): void => {
+    const message = t('done.delivered', { number: shipment.number })
+    if (undoMayOf('DELIVERED', session.permissions) === null) return void toast(message, 'success')
+    doneWithUndo({
+      message,
+      undone: s('notice.deliveryUndone', { number: shipment.number }),
+      undo: async (undoKey) => void (await undoDelivered(api, shipment.id, null, undoArrivalWith(l('undo.reason')), undoKey)),
+      refusal: (error) => {
+        const said = writeProblem(error)
+        return said.detail ?? s(said.key)
+      },
+      onAnswer: () => onChanged?.(),
+    })
+  }
   const deliver = async (override?: OverrideInput): Promise<'done' | 'reason' | 'asked' | 'refused'> => {
     if (saving.current) await saving.current // owr-gh-s2-press-after-typing (F7)
     const now = readsRef.current
@@ -332,17 +350,17 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     setProblem(null)
     try {
       await typeStatus(api, now.shipment.id, { version: now.shipment.version, status: 'DELIVERED', ...(override ? { override } : {}) }, newIdempotencyKey())
-      toast(t('done.delivered'), 'success')
+      saidDelivered(now.shipment)
       onChanged?.()
       return 'done'
     } catch (error) {
-      if (reasonAsked(error) && onMarkDelivered) return 'reason'
+      if (reasonAsked(error)) return 'reason'
       const passable = overrideWarningsOf(error)
       if (passable) {
         setLeaving({ warnings: passable, words: t('foot.delivered'), run: (next) => void deliver(next).then(delivered) })
         return 'asked'
       }
-      const said = writeProblem(error)
+      const said = writeProblem(error, locale)
       setProblem({ key: said.key, detail: said.detail ?? null })
       void load()
       return 'refused'
@@ -353,6 +371,11 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   /** owr-b-75: 'asked' keeps the window (its "Do it anyway…" is open); 'done' and 'reason' close it. */
   const delivered = (outcome: 'done' | 'reason' | 'asked' | 'refused'): boolean => {
     if (outcome === 'refused' || outcome === 'asked') return false
+    // Who opened it has the window that asks why; else it stands here.
+    if (outcome === 'reason' && !onMarkDelivered) {
+      setAsksWhy(true)
+      return true
+    }
     onClose()
     if (outcome === 'reason') onMarkDelivered?.()
     return true
@@ -378,6 +401,21 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       })
   }, [drawn, reads]) // once, when read
 
+  // Delivered, typed over a carrier's labels: the Warehouse's own window asks why.
+  if (asksWhy && reads)
+    return (
+      <ShipmentTransportDoor
+        shipmentId={shipmentId}
+        version={reads.shipment.version}
+        can={depthAbilitiesOf(session.permissions)}
+        open="delivered"
+        onChanged={() => {
+          saidDelivered(reads.shipment)
+          onChanged?.()
+        }}
+        onClose={onClose}
+      />
+    )
   if (drawn === 'running' || (drawn === 'wait' && !failed)) return null
   if (packing && reads) return <PackWindow target={{ kind: 'shipment', shipmentId, name: reads.shipment.number }} onClose={onClose} {...(onChanged ? { onDone: onChanged } : {})} />
 
@@ -478,8 +516,11 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         onSplit: (lineIds) => {
           let made: { readonly id: string; readonly number: string } | undefined
           let count = 0
+          let boxed = false
           void run(async (row) => {
-            const lines = row.lines.filter((line) => lineIds.includes(line.id)).map((line) => ({ lineId: line.id, quantity: line.quantity }))
+            const gone = row.lines.filter((line) => lineIds.includes(line.id))
+            const lines = gone.map((line) => ({ lineId: line.id, quantity: line.quantity }))
+            boxed = gone.some((line) => line.parcelId !== null)
             count = lines.reduce((sum, line) => sum + line.quantity, 0)
             made = (await splitByHand(api, row.id, { version: row.version, reason: 'OTHER', lines }, key()))[0]
           }).then((ok) => {
@@ -487,7 +528,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
             if (!ok || !part) return
             doneWithUndo({
               message: t('done.split', { count, number: part.number }),
-              undone: t('done.splitBack'),
+              // They come back beside the boxes, not into them.
+              undone: t(boxed ? 'done.splitBackBox' : 'done.splitBack'),
               undo: async (undoKey) => {
                 const [now, whole] = await Promise.all([getShipment(api, part.id), getShipment(api, shipmentId)])
                 await mergeShipment(api, part.id, { version: now.version, intoShipmentId: whole.id, intoVersion: whole.version, words: null }, undoKey)
@@ -534,7 +576,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
           onOpenDdt: () => {
             if (!shipment) return
             void signedDdtLink(api, shipment.id).then(openPresigned, (error: unknown) => {
-              const said = writeProblem(error)
+              const said = writeProblem(error, locale)
               setProblem({ key: said.key, detail: said.detail ?? null })
             })
           },

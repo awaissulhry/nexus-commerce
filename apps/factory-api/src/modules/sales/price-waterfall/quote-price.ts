@@ -32,6 +32,9 @@ import { releasedTargetsFor, suggestedFromTarget, type ReleasedTarget } from '..
  *                                                  (an ACTIVE code of PRICE_ADJUSTMENT; one that needs words, a note);
  *                                                  then the version's money and rules (W1 refreshVersion)
  *
+ * A line made to measure is one piece without size rows: the same waterfall (list, break, options, discount, net), no size surcharge of its own; its cost is
+ * its base size's (quotes/mtm-line.ts mtmCostTarget).
+ *
  * Every figure is the price grain; the suggested price's margin and the line's margin the margin grain; the cost behind
  * the suggestion is never answered (only which revision's sheet and when it was priced). A writer that changes the price
  * without the steps (W1's line edit, W2a's amendment) has them dropped by the database: the waterfall is never stale.
@@ -247,11 +250,10 @@ export interface LinePricePlan {
 
 /**
  * B-W2b-302: the waterfall PUT …/price would write for a DRAFT goods line (no write), refused in words as the route refuses it:
- * a fee, a made-to-measure line, a missing price or reason, an inactive reason, no list for a LIST start, no cost for SUGGESTED.
+ * a fee, a missing price or reason, an inactive reason, no list for a LIST start, no cost for SUGGESTED.
  */
 export async function planLinePrice(db: Reader, ctx: PriceContext, version: VersionRow, line: LineRecord, body: PriceLineInput): Promise<LinePricePlan> {
   if (!isGoodsLine(line)) throw new DomainError('conflict', 'A fee is priced on its own: change it with PATCH …/fees/:lineId.', [{ path: 'lineId', message: 'A FEE line has no waterfall.' }])
-  if (line.kind !== 'SIZE_GRID') throw new DomainError('conflict', 'Made-to-measure comes later: only a size-grid line is priced here.', [{ path: 'lineId', message: 'Not a size-grid line.' }])
 
   const startNote = blankToNull(body.startNote)
   const discountNote = blankToNull(body.discount?.note)

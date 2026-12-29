@@ -127,6 +127,7 @@ import { UrgencyNotice, UrgencyWindow } from './UrgencyWindow'
 // ---- end F-CW-202
 import { OrderCommandManyDialog } from '../commands/view/OrderCommandManyDialog'
 import { lateKeyOf, lateOfOrder } from '../../../../../lib/production/late'
+import { KeyText } from '../../../../../lib/keys/keys'
 // ---- end F-CP-109
 
 export type { OrdersListActions, OrdersListModel } from '../list-model'
@@ -878,7 +879,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           <ul className="fw-so-list">
             {listKeys(model.layout === 'board' ? [...ownKeys, { keys: ['j', 'k'], does: t('board.keyWalk') }] : ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

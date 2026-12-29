@@ -94,6 +94,7 @@ import { depthCan, kindsRead, lotOf, numberOf, planOf, planPick, reportsAddress,
 import { addressOf, addressText, heldLotsQuery, INSPECTION_BAR, kindsOf, pressed, sitesOf, tileTerm, type InspectionsAddress } from './bar' // N33
 import { DepthMessages } from './depth/parts'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * The Inspections container (`/w/<company>/quality/inspections`, SCR-075): reads the view's rows (inspections, the reversed
@@ -744,7 +745,7 @@ function InspectionsContainer() {
   const exportRows = useCallback(
     (exportKind: 'inspections' | 'releases' | 'lots', ids: readonly string[]) => {
       const pick = new Set(ids)
-      const stamp = new Date().toISOString().slice(0, 10)
+      const stamp = pageDayOf(new Date())
       if (exportKind === 'inspections') {
         // B-W2b-127: the picked rows of every kind (a final row keeps its W1 columns after the shared ones).
         const say = (words: { key: string; params?: Readonly<Record<string, string | number>> }) => (words.key === 'text' ? String(words.params?.text ?? '') : td(words.key, words.params as Record<string, string | number> | undefined))

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlarmClock, CheckCheck, Clock, ExternalLink, Hand, Inbox, MailQuestion, Paperclip, ShieldAlert, UserRound } from 'lucide-react'
+import { AlarmClock, CheckCheck, Clock, ExternalLink, Hand, Inbox, Lock, MailQuestion, Paperclip, ShieldAlert, UserRound } from 'lucide-react'
 import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, RadioCard, SegmentedControl, Tag } from '@nexus/ui/primitives'
@@ -19,7 +19,8 @@ import { snoozeOptions } from '../../../today/snooze'
 import { SnoozeDialog } from '../../../today/view/SnoozeDialog'
 import { incomingHref, inquiryHeld, inquiryHref } from '../../create-inquiry/model'
 import type { WorkChange } from '../api'
-import { bulkReach, moveTargets, QUEUE_VIEWS, stateWords, TEAM_INBOX_BAR, untilHeld, verbHeld, viewCount, type QueueMail, type QueueView, type RowVerb, type TeamInbox, type TeamInboxDialog, type TeamInboxModel } from '../model'
+import { bulkReach, moveTargets, passOnTo, QUEUE_VIEWS, stateWords, TEAM_INBOX_BAR, untilHeld, verbHeld, viewCount, type QueueMail, type QueueView, type RowVerb, type TeamInbox, type TeamInboxDialog, type TeamInboxModel } from '../model'
+import { PassOnDialog } from './PassOnDialog'
 import '../team-inbox.css'
 
 /** What the queue asks of its container (use-team-inbox.ts). Absent in the design index: the view still draws. */
@@ -34,6 +35,8 @@ export interface TeamInboxActions {
   onDialog?: (dialog: TeamInboxDialog | null) => void
   /** One change to each mail named (one call each, the version read); resolves true when every one went. */
   onWork?: (ids: readonly string[], change: WorkChange) => Promise<boolean>
+  /** Pass on a mail of a customer the person does not look after; resolves null when it went, else why not (a key of `mail-depth`). */
+  onPassOn?: (mail: Pick<QueueMail, 'id' | 'version'>, change: WorkChange) => Promise<string | null>
   onDismissNotice?: () => void
   /** Open the mail itself (the page's DetailModal, `?open=<id>`). */
   onOpenMail?: (id: string) => void
@@ -46,7 +49,8 @@ export interface TeamInboxActions {
  * mail), Received, Record (its thread's record, or the inquiry made of it), State, Assignee and the row's ⋯ (Take, Assign
  * to…, Give back, Close or Reopen, Snooze or Wake, Follow up or Clear it, Move to…, Create an inquiry, Open the record).
  * Select several for Take N · Assign N… · Close N. Every verb that cannot run is held with its reason. Keys (the footer's
- * icon): t take, e close the focused row. It draws ONE view model and fetches nothing.
+ * icon): t take, e close the focused row. A mail of a customer the person does not look after says only that, and opens "Pass it on"
+ * (./PassOnDialog.tsx). It draws ONE view model and fetches nothing.
  */
 export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; actions?: TeamInboxActions }) {
   const t = useT('mail-depth')
@@ -90,14 +94,22 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
 
   const columns = useMemo<ColDef<QueueMail>[]>(() => {
     const FromCell = ({ data }: ICellRendererParams<QueueMail>) =>
-      data ? (
+      data?.closed ? (
+        <span className="fw-tin-sub">
+          <Lock size={12} aria-hidden /> {t('passOn.line')}
+        </span>
+      ) : data ? (
         <span className="fw-tin-cell">
           <span className="fw-tin-strong">{data.from.name ?? data.from.address ?? t('inbox.unknownSender')}</span>
           {data.from.name && data.from.address && <span className="fw-tin-sub fw-tin-code" title={data.from.address}>{data.from.address}</span>}
         </span>
       ) : null
     const SubjectCell = ({ data }: ICellRendererParams<QueueMail>) =>
-      data ? (
+      data?.closed ? (
+        <Button size="sm" variant="quiet" aria-label={t('passOn.openNamed', { time: when(data.receivedAt) })} onClick={() => act.current.openDialog({ kind: 'passOn', id: data.id })}>
+          {t('passOn.open')}
+        </Button>
+      ) : data ? (
         <span className="fw-tin-cell">
           <Button size="sm" variant="quiet" wrap onClick={() => act.current.actions?.onOpenMail?.(data.id)}>
             {data.subject ?? t('inbox.noSubject')}
@@ -130,7 +142,8 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
             {typeWord(data.thread.recordType)} <ExternalLink size={11} aria-hidden />
           </a>
         )
-      return <span className="fw-tin-sub">{t('inbox.noRecord')}</span>
+      // Not theirs: whether it has a record is not told, so nothing is claimed.
+      return <span className="fw-tin-sub">{data.closed ? '—' : t('inbox.noRecord')}</span>
     }
     const StateCell = ({ data }: ICellRendererParams<QueueMail>) => {
       if (!data) return null
@@ -148,6 +161,11 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
     }
     const menuOf = (data: QueueMail): MenuItemDef[] => {
       const { openDialog: open } = act.current
+      if (data.closed)
+        return [
+          { id: 'passOn', label: t('passOn.open'), onSelect: () => open({ kind: 'passOn', id: data.id }) },
+          ...(data.assignee ? [verbItem(data, 'giveBack', t('verb.giveBack'), () => run([data.id], { kind: 'assignee', assigneeId: null }))] : []),
+        ]
       const items: MenuItemDef[] = [
         { id: 'open', label: t('verb.open'), onSelect: () => act.current.actions?.onOpenMail?.(data.id) },
         verbItem(data, 'take', t('verb.take'), () => run([data.id], { kind: 'assignee', assigneeId: model.me })),
@@ -169,13 +187,13 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
     }
     const person = (mail: QueueMail | undefined) => (mail ? (mail.assignee ? (mail.mine ? t('inbox.assignee.you') : mail.assignee.name) : t('inbox.assignee.nobody')) : '')
     return [
-      { colId: 'from', headerName: t('col.from'), flex: 1, minWidth: 180, valueGetter: (params) => params.data?.from.name ?? params.data?.from.address ?? '', cellRenderer: FromCell },
+      { colId: 'from', headerName: t('col.from'), flex: 1, minWidth: 180, valueGetter: (params) => (params.data?.closed ? t('passOn.line') : (params.data?.from.name ?? params.data?.from.address ?? '')), cellRenderer: FromCell },
       { colId: 'subject', headerName: t('col.subject'), flex: 2, minWidth: 240, valueGetter: (params) => params.data?.subject ?? '', cellRenderer: SubjectCell },
       { colId: 'received', headerName: t('col.received'), flex: 0.8, minWidth: 150, valueGetter: (params) => (params.data ? when(params.data.receivedAt) : '') },
-      { colId: 'record', headerName: t('col.record'), flex: 0.9, minWidth: 150, valueGetter: (params) => (params.data ? (params.data.inquiry?.number ?? (params.data.thread ? typeWord(params.data.thread.recordType) : t('inbox.noRecord'))) : ''), cellRenderer: RecordCell },
+      { colId: 'record', headerName: t('col.record'), flex: 0.9, minWidth: 150, valueGetter: (params) => (params.data ? (params.data.inquiry?.number ?? (params.data.thread ? typeWord(params.data.thread.recordType) : params.data.closed ? '—' : t('inbox.noRecord'))) : ''), cellRenderer: RecordCell },
       { colId: 'state', headerName: t('col.state'), flex: 0.9, minWidth: 160, valueGetter: (params) => (params.data ? t(stateWords(params.data).key) : ''), cellRenderer: StateCell },
       { colId: 'assignee', headerName: t('col.assignee'), flex: 0.8, minWidth: 140, valueGetter: (params) => person(params.data) },
-      actionsColumn<QueueMail>({ items: menuOf, menuLabel: (data) => t('verb.menu', { subject: data.subject ?? t('inbox.noSubject') }) }),
+      actionsColumn<QueueMail>({ items: menuOf, menuLabel: (data) => t('verb.menu', { subject: data.closed ? t('passOn.line') : (data.subject ?? t('inbox.noSubject')) }) }),
     ]
     // The cells read the words, the language and the hold through the closure: a change rebuilds them.
   }, [t, ts, locale, model.prefix, model.me, model.busy, model.canInquiry, inboxList, mayManage])
@@ -200,6 +218,7 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
   const closeReach = bulkReach(rows, selected, 'close')
   const assignReach = bulkReach(rows, selected, 'assign')
   const busyText = model.busy ? t('inbox.held.busy') : null
+  const passing = dialog?.kind === 'passOn' ? rows.find((row) => row.id === dialog.id) : undefined
   const keys: ListKey[] = [
     { keys: ['t'], does: t('keys.take') },
     { keys: ['e'], does: t('keys.close') },
@@ -284,14 +303,23 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
         updates={queue.updates > 0 ? { count: queue.updates, onShow: () => actions?.onShowUpdates?.() } : null}
         more={queue.more ? { label: t(queue.loadingMore ? 'inbox.moreLoading' : 'inbox.more'), onMore: () => actions?.onMore?.(), held: queue.loadingMore ? t('inbox.moreLoading') : null } : null}
         keys={keys}
-        onOpen={(row) => actions?.onOpenMail?.(row.id)}
+        onOpen={(row) => (row.closed ? openDialog({ kind: 'passOn', id: row.id }) : actions?.onOpenMail?.(row.id))}
         state={state}
         focusRow={model.focusRow}
       />
 
-      {dialog?.kind === 'assign' && inbox && <AssignDialog inbox={inbox} me={model.me} rows={rows.filter((row) => dialog.ids.includes(row.id))} busy={model.busy} onWork={actions?.onWork} onClose={() => openDialog(null)} />}
+      {dialog?.kind === 'assign' && inbox && <AssignDialog inbox={inbox} me={model.me} rows={rows.filter((row) => dialog.ids.includes(row.id))} problem={model.notice && model.notice.tone !== 'success' ? model.notice.key : null} busy={model.busy} onWork={actions?.onWork} onClose={() => openDialog(null)} />}
       {dialog?.kind === 'move' && (
         <MoveDialog targets={moveTargets(inboxList, rows.find((row) => row.id === dialog.ids[0]) ?? { teamInboxId: queue.inboxId }, mayManage)} ids={dialog.ids} busy={model.busy} onWork={actions?.onWork} onClose={() => openDialog(null)} />
+      )}
+      {passing && (
+        <PassOnDialog
+          key={passing.id}
+          to={passOnTo(passing, { inboxes: inboxList, mayManage, me: model.me })}
+          busy={model.busy}
+          onPass={actions?.onPassOn && ((change) => actions.onPassOn!(passing, change))}
+          onClose={() => openDialog(null)}
+        />
       )}
       {dialog?.kind === 'snooze' && (
         <SnoozeDialog
@@ -318,7 +346,7 @@ interface WorkDialogProps {
 const NOBODY = '__nobody__'
 
 /** Assign to… (one mail or the selection): a member of the inbox, or nobody (back to the queue). */
-function AssignDialog({ inbox, me, rows, busy, onWork, onClose }: WorkDialogProps & { inbox: TeamInbox; me: string; rows: readonly QueueMail[] }) {
+function AssignDialog({ inbox, me, rows, problem, busy, onWork, onClose }: WorkDialogProps & { inbox: TeamInbox; me: string; rows: readonly QueueMail[]; problem: string | null }) {
   const t = useT('mail-depth')
   const [chosen, setChosen] = useState<string | null>(null)
   const held = busy ? t('inbox.held.busy') : chosen === null ? t('assign.held') : null
@@ -344,6 +372,7 @@ function AssignDialog({ inbox, me, rows, busy, onWork, onClose }: WorkDialogProp
         </>
       }
     >
+      {problem && <Banner tone="danger" title={t(problem)} />}
       <fieldset className="fw-tin-choices">
         <legend className="fw-tin-sub">{t('assign.body', { name: inbox.name })}</legend>
         {inbox.members.map((member) => (

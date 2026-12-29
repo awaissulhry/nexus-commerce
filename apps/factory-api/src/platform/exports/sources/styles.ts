@@ -74,7 +74,7 @@ export const styles = defineExportSource<Query, Row>({
     sizes: {
       value: (row, words) => {
         if (row.sizes.length === 0) return row.mtmAllowed ? words('mtm') : null
-        if (row.sizes.length === 1) return isOneSize(row.sizes[0]!) ? words('oneSize') : sizeShown(row.sizes[0]!)
+        if (row.sizes.length === 1) return isOneSize(row.sizes[0]!) ? words('oneSize') : { size: sizeShown(row.sizes[0]!) }
         const range = `${sizeShown(row.sizes[0]!)}–${sizeShown(row.sizes[row.sizes.length - 1]!)}`
         return row.baseSize ? with_(words('sizesBase'), { range, base: sizeShown(row.baseSize) }) : range
       },

@@ -12,6 +12,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import type { Problem } from '../model'
 import type { Read } from '../view-model'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * View parts every SCR-211 view shares (B-W2b-147): the catalogues (`plant-ppe`, the list frame's `lists`, `shell` for the site
@@ -113,7 +114,7 @@ export function KeysModal({ onClose }: { onClose: () => void }) {
       <ul className="fw-ppe-list">
         {listKeys(PAGE_KEYS(t)).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(entry.keys[0] === '1' ? '–' : ' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(entry.keys[0] === '1' ? '–' : ' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

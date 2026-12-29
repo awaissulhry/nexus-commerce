@@ -46,6 +46,7 @@ import { useHoldsDepth } from './depth/use-depth'
 import { officeToday, PlaceHold } from './place/PlaceHold'
 import { HoldsMessages } from './view/parts'
 import { HoldsView } from './view/HoldsView'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /** The most selected holds whose release checks are read for "Release N" (one read each). */
 const DETAILS_MAX = 50
@@ -364,7 +365,7 @@ function HoldsContainer() {
     (ids: readonly string[]) => {
       const pick = new Set(ids)
       const lines = [csvLine(CSV_HEAD.map((key) => t(key))), ...(rows.value ?? []).filter((hold) => pick.has(hold.id)).map((hold) => csvLine(csvRow(hold, t, reasonText(hold, reasons, locale), me)))]
-      downloadText(`holds-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\n'))
+      downloadText(`holds-${pageDayOf(new Date())}.csv`, lines.join('\n'))
     },
     [locale, me, reasons, rows.value, t],
   )

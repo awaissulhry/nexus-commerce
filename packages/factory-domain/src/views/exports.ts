@@ -1,5 +1,6 @@
 import type { Grain } from '../auth/grains/grains'
 import { defineMachine } from '../state/machine'
+import { sizeInCsv } from '../product/sizes/shown'
 
 /**
  * The export of a list (B-W2a-23; PLT-179; design shell.lists toolbar "Export ▾ ('This view (CSV)', 'This view
@@ -63,6 +64,8 @@ export type ExportCell =
   | { readonly minor: number; readonly currency: string | null }
   | { readonly day: string }
   | { readonly at: string }
+  /** A size as the shop writes it (product/sizes/shown): no spreadsheet makes a date of it. */
+  | { readonly size: string }
 
 /** The decimal separator of a language. */
 const decimalMark = (locale: ExportLocale): string => (locale === 'it' ? ',' : '.')
@@ -101,6 +104,7 @@ export function cellText(cell: ExportCell, locale: ExportLocale, timeZone = 'Eur
   if ('decimal' in cell) return decimalText(cell.decimal, locale)
   if ('minor' in cell) return minorText(cell.minor, locale)
   if ('day' in cell) return cell.day
+  if ('size' in cell) return sizeInCsv(cell.size)
   return instantText(cell.at, timeZone)
 }
 

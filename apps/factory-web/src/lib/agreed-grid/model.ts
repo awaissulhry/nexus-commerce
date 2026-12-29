@@ -445,7 +445,7 @@ export const AGREED_KEYS: ReadonlyArray<{ readonly keys: readonly string[]; read
   { keys: ['Esc'], id: 'esc' },
 ])
 
-/** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110); the
+/** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110; the longest Italian words need 256 and 128); the
  * product column's most (`productWide`, owr-gh-s2-s4v-planning, below). */
 export const WIDTHS = Object.freeze({ product: 230, productWide: 300, productPhone: 130, stepOffice: 238, stepPortal: 256, stepPhone: 176, lines: 128 })
 

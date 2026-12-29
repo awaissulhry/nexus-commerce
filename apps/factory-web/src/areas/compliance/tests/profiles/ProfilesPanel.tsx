@@ -13,6 +13,7 @@ import type { PageFrame } from '../substances/frame/views'
 import { evaluateMaterials, listProfiles, type ProfileList, type ProfileRow } from './api'
 import { materialHref, profilesAddressOf, profilesAddressText, profilesCan, profilesCsv, toAsk, type ProfilesAddress } from './model'
 import { ProfilesView } from './view/ProfilesView'
+import { pageDayOf } from '../../../../lib/i18n/clock'
 
 const EVENTS = ['compliance_substances.profile_evaluated', 'compliance_material_tests.', 'compliance_substances.rule_changed']
 
@@ -113,7 +114,7 @@ export function ProfilesPanel({ frame }: { frame: PageFrame }) {
     router.push(`${pathname}?${search.toString()}`, { scroll: false })
   }
   const exportRows = (rows: readonly ProfileRow[]) => {
-    downloadText(`material-profiles-${new Date().toISOString().slice(0, 10)}.csv`, profilesCsv(rows, t).map(csvLine).join('\r\n'))
+    downloadText(`material-profiles-${pageDayOf(new Date())}.csv`, profilesCsv(rows, t).map(csvLine).join('\r\n'))
     setNotice({ key: 'done.exported', params: { count: rows.length }, tone: 'success' })
   }
 

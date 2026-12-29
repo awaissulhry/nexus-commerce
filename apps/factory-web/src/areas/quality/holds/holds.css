@@ -126,8 +126,10 @@
   font-weight: 600;
 }
 
-.fw-hd-tag-codes {
-  word-break: break-all;
+.fw-hd-tag-codes > span {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .fw-hd-tag-foot {

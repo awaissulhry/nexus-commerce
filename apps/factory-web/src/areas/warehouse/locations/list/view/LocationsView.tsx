@@ -26,7 +26,9 @@ import '../../../stock/depth/depth.css'
 // N33: the filter bar.
 import { LOCATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { listFilter, valuesIn } from '../../../../../list-frame/filters/model'
+import { pageDayOf } from '../../../../../lib/i18n/clock'
 import { ActLine } from '../../../../../lib/undo/ActLine'
+import { KeyText } from '../../../../../lib/keys/keys'
 
 export interface LocationsListModel {
   prefix: string
@@ -436,7 +438,7 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
         <DepthDialogs
           dialog={depthDialog}
           places={model.site.locations as PlaceView[]}
-          today={model.today ?? new Date().toISOString().slice(0, 10)}
+          today={model.today ?? pageDayOf(new Date())}
           onClose={() => setDepthDialog(null)}
           actions={{
             onBlock: async (place, draft) => {
@@ -488,7 +490,7 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
           <ul className="fw-lc-keys">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

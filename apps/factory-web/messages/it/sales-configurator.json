@@ -27,7 +27,6 @@
     "notHeld": "Il prezzo salvato non comprende le opzioni salvate: salvale di nuovo per prezzare la riga con loro.",
     "held": {
       "NO_START": "La riga è stata prezzata a mano, senza cascata: dalle un punto di partenza (dal listino o dal costo) nella cascata dei prezzi qui sopra, poi le opzioni si aggiungono. Intanto i loro supplementi restano sulla riga.",
-      "NOT_SIZE_GRID": "Un capo su misura ha un prezzo a sé: i supplementi delle opzioni restano sulla riga, il prezzo non si muove da solo.",
       "FEE": "Una spesa non ha opzioni."
     },
     "order": {

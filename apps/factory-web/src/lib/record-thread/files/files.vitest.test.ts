@@ -75,6 +75,10 @@ describe('the picker offers the same customer’s records or none (W25, W26)', (
     expect(queryReady('q ')).toBe(false)
     expect(queryReady('Q-2')).toBe(true)
     expect(carriable([file({}), file({ id: 'held', status: 'QUARANTINED' }), file({ id: 'sheet', locked: 'MEASUREMENTS' })]).map((one) => one.id)).toEqual(['f1'])
+    // Money by its record: the order as it went to the supplier stays there, a drawing on it goes.
+    const sent = [file({ id: 'sent', recordType: 'PurchaseOrder', kind: 'FISCAL_ARCHIVE' }), file({ id: 'drawing', recordType: 'PurchaseOrder', kind: 'DOCUMENT' }), file({ id: 'invoice', recordType: 'SupplierInvoice', kind: 'DOCUMENT' })]
+    expect(carriable(sent).map((one) => one.id)).toEqual(['drawing'])
+    expect(useOnRefusal(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/MONEY_PAPER', message: 'x' }]))).toBe('useOn.refused.money')
   })
 })
 

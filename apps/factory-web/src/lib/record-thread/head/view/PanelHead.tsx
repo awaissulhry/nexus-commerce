@@ -7,6 +7,7 @@ import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { usePanelPlace, usePickRows, withPickRows, type PanelPlace } from '../panel-place'
+import { KeyText } from '../../../keys/keys'
 
 /** The chat panel's catalogue (lib/chat-panel/door.ts CHAT_PANEL_NS; kept here so rt/ never imports the panel). */
 const PANEL_NS = 'chat-panel'
@@ -124,7 +125,7 @@ function KeyRows({ door }: { door: 'office' | 'portal' | 'floor' }) {
       {PANEL_KEYS.filter((row) => door === 'office' || !row.office).map((row) => (
         <div key={row.key} className="fw-rth-keyrow">
           <dt>
-            <kbd className="nds-kbd">{row.glyph}</kbd>
+            <kbd className="nds-kbd"><KeyText>{row.glyph}</KeyText></kbd>
           </dt>
           <dd>{t(row.key)}</dd>
         </div>

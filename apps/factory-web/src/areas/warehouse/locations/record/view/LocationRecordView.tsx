@@ -28,6 +28,7 @@ import '../../../stock/depth/depth.css'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the place on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { pageDayOf } from '../../../../../lib/i18n/clock'
 import { ActLine } from '../../../../../lib/undo/ActLine'
 
 export interface LocationRecordModel {
@@ -373,7 +374,7 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
       <DepthDialogs
         dialog={depthDialog}
         places={site.locations as PlaceView[]}
-        today={model.today ?? new Date().toISOString().slice(0, 10)}
+        today={model.today ?? pageDayOf(new Date())}
         onClose={() => setDepthDialog(null)}
         actions={{
           onBlock: async (target, draft) => {
