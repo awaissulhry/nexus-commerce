@@ -200,7 +200,8 @@ export const invoiceToIssue: Source = async ({ caller, viewer }) => {
     candidates.push({
       kind: 'INVOICE_TO_ISSUE',
       state: `DEPOSIT_${row.state}`,
-      severity: deadlineSeverity(row.state),
+      // Never "when you can": nobody but a person can end it, and the day of the law runs.
+      severity: row.state === 'OPEN' ? 'MEDIUM' : 'HIGH',
       record: atCustomer ? { type: 'Party', id: row.partyId, label: customer } : { type: 'SalesOrder', id: row.order.id, label: row.order.number },
       scope: { companyId: row.companyId, siteId: null, partyId: row.partyId },
       ...depositInvoiceWaitsWords({ customer, order: row.order.number, waitsFor, dueBy: row.until, daysLeft: row.daysLeft }),

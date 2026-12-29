@@ -1,3 +1,4 @@
+import { isDepositWait } from './my-queue'
 import type { PriceWaiting } from '../../../sales/orders/price/api'
 import type { TodayItem } from '../model'
 import type { PrintNeedRow } from '../print-needs/api'
@@ -89,8 +90,9 @@ export function pointsOf(lists: { readonly invoices?: readonly ToInvoiceRow[]; r
     ...invoices.map((invoice): Point => ({ of: 'invoice', key: `to-invoice:${invoice.orderId}`, order: orderKey('ORDER', invoice.orderId), invoice })),
     ...lists.items.flatMap((item): Point[] => {
       if (hurt(item) || saidAgain(item)) return []
-      // (A deposit that is paid and not invoiced is no goods: its row stays.)
-      if (item.kind === 'INVOICE_TO_ISSUE' && invoices.length > 0 && !item.key.includes(':deposit:')) return []
+      // A paid deposit whose invoice waits is no goods, and what it needs stands at the customer: a row of its own, never folded into the order's.
+      if (isDepositWait(item)) return [{ of: 'item', key: item.key, order: null, item }]
+      if (item.kind === 'INVOICE_TO_ISSUE' && invoices.length > 0) return []
       const order = orderOfItem(item, lists.numbers)
       return item.kind === 'PORTAL_ORDER_REQUEST' && confirmed.has(order) ? [] : [{ of: 'item', key: item.key, order, item }]
     }),
