@@ -159,7 +159,8 @@ describe('the waterfall (SAL-174, SAL-175)', () => {
     // A size surcharge as a change of the price (one piece) names its one size with the same figure.
     const own = (step: Partial<WaterfallStep>): WaterfallStep[] => [{ kind: 'LIST', unitPrice: '549', source: { type: 'PriceListEntry', id: ENTRY } }, { kind: 'SIZE_SURCHARGE', delta: '30', unitPrice: '579', source: { type: 'SizeSurcharge', id: SURCHARGE }, ...step }, { kind: 'NET', unitPrice: '579' }]
     expect(stepsProblem(own({ sizes: { '60': '30' } }), '579', '549')).toBeNull()
-    for (const sizes of [undefined, {}, { '60': '29' }, { '60': '30', '62': '30' }]) expect(stepsProblem(own({ ...(sizes ? { sizes } : {}) }), '579', '549')).toMatch(/names its one size, with the same figure/)
+    const wrong: readonly (WaterfallStep['sizes'] | undefined)[] = [undefined, {}, { '60': '29' }, { '60': '30', '62': '30' }]
+    for (const sizes of wrong) expect(stepsProblem(own({ ...(sizes ? { sizes } : {}) }), '579', '549')).toMatch(/names its one size, with the same figure/)
   })
 
   it('says why this price, in words', () => {
