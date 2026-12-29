@@ -48,6 +48,13 @@ describe('the page "Ordered"', () => {
     expect(found('lining')).toContain('SEED-GR-0007')
     expect(found('buttons')).not.toContain('SEED-GR-0007')
   })
+  it('prices that wait for a yes say whose, with one press to take them back; nobody types them twice', () => {
+    const waits = (approver: string | null) => priceWaits({ why: 'NO_PRICE', order: { id: 'po-3', number: 'SEED-PO-0003', status: 'RECEIVED', version: 4 }, typed: { pressId: 'press-1', forYes: true, approver } })
+    const html = render(createElement(OrderedView, { model: page({ price: { waiting: [waits('Finance')], more: false } }), onAction: nothing }))
+    for (const text of ['its price waits for a yes from Finance', 'Take it back']) expect(html, text).toContain(text)
+    expect(html).not.toContain('Write the price…')
+    expect(render(createElement(OrderedView, { model: page({ price: { waiting: [waits(null)], more: false } }), onAction: nothing }))).toContain('its price waits for a yes')
+  })
   it('an order written for goods that are here is never sent: its price is written again, or it is taken back', () => {
     const list = { ...page().list!, orders: [orderedRow({ state: 'NOT_SENT', goodsHere: true, sentAt: null })] }
     const html = render(createElement(OrderedView, { model: page({ list }), onAction: nothing }))

@@ -79,6 +79,10 @@ export const goNow = (api: ApiClient, order: { readonly id: string; readonly ver
 export const orderBack = (api: ApiClient, id: string, back: OrderBack, idempotencyKey: string) => api.post(`${orderPath(id)}/back`, { body: { back }, schema: z.object({ order: orderHead, things: z.number() }), idempotencyKey })
 
 const firstThings = z.array(z.object({ name: z.string(), kind: z.string(), colour: z.string().nullable(), quantity: z.string(), uom, hides: z.number().nullable() }))
+const chatSchema = z.object({ digits: z.string().nullable(), text: z.string() })
+/** The text of an order that went by WhatsApp, and whose chat it is. */
+export const readChat = (api: ApiClient, orderId: string) => api.get(`/purchasing/orders/${encodeURIComponent(orderId)}/chat`, { schema: chatSchema })
+
 const orderedRow = z.object({
   id: z.string(),
   number: z.string(),
@@ -94,6 +98,8 @@ const orderedRow = z.object({
   first: firstThings,
   sentAt: z.string().nullable(),
   mailed: z.boolean(),
+  /** Ordered in a chat, no answer yet: the chat and its text can be opened once more. */
+  chat: z.boolean(),
   answerBy: z.string().nullable(),
   comes: z.object({ day: z.string(), from: z.enum(['THEY_SAID', 'WANTED']) }).nullable(),
   daysLate: z.number(),

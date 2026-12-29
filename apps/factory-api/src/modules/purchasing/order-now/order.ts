@@ -25,7 +25,7 @@ import { assertCompliant } from '../qualification/gate'
 import { assertMayBuy, lockRequests, resolveRequests } from '../requests/convert'
 import { productionOrderWhere } from '../sample-orders/store'
 import { overridesOf, refusal } from '../send'
-import { assertMay, dayOf, officeContextOf, officeOrder, quantityText, readLines, readOrder, SITE_COLUMNS, type OrderRow } from '../store'
+import { assertMay, dayOf, officeContextOf, officeOrder, quantityText, readLines, readOrder, SITE_COLUMNS, type OrderRow, type Reader } from '../store'
 import { checksOf, isCancelledLine, letterheadProblems, readFacts } from '../views'
 import { companyDay } from '../../../core/zones'
 import { oneDay } from '../../../core/today'
@@ -104,8 +104,7 @@ async function yesFirst(tools: CommandTools, orderId: string, askerId: string): 
 }
 
 /** The WhatsApp text of the order as it is written now, in the supplier's language, and the chat to open. */
-async function chatOf(tools: CommandTools, order: OrderRow) {
-  const { tx } = tools
+async function chatOf(tx: Reader, order: OrderRow) {
   const [party, contact, company, lines] = [
     await tx.party.findUniqueOrThrow({ where: { id: order.partyId }, select: { language: true } }),
     order.contactId ? await tx.partyContact.findUnique({ where: { id: order.contactId }, select: { name: true, phone: true, language: true } }) : null,
@@ -138,7 +137,25 @@ export async function letItGo<How extends GoingHow>(tools: CommandTools, context
   const goesAt = orderGoesAt(tools.now)
   tools.audit({ action: ORDER_GOING_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { how, goesAt: toUtcIso(goesAt), orderVersion: order.version, passedCodes } })
   tools.emit({ type: 'purchase_order.going', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, orderVersion: order.version, how, askedById: context.actorId, passedCodes } })
-  return { order: headOf(order), going: { how, goesAt: toUtcIso(goesAt) }, waitsForYes, chat: how === 'WHATSAPP' ? await chatOf(tools, order) : null }
+  return { order: headOf(order), going: { how, goesAt: toUtcIso(goesAt) }, waitsForYes, chat: how === 'WHATSAPP' ? await chatOf(tools.tx, order) : null }
+}
+
+/** Of these orders, those whose last press sent them by WhatsApp. */
+export async function sentByChat(db: Reader, orderIds: readonly string[]): Promise<Set<string>> {
+  if (orderIds.length === 0) return new Set()
+  const rows = await db.auditLog.findMany({ where: { recordType: 'PurchaseOrder', recordId: { in: [...orderIds] }, action: ORDER_GOING_ACTION }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { recordId: true, after: true } })
+  const last = new Map<string, unknown>()
+  for (const row of rows) if (!last.has(row.recordId)) last.set(row.recordId, (row.after as { readonly how?: unknown } | null)?.how)
+  return new Set([...last].flatMap(([orderId, how]) => (how === 'WHATSAPP' ? [orderId] : [])))
+}
+
+/** GET …/chat: the text of an order that went by WhatsApp, once more: the first tab was closed before the person sent it. */
+export async function orderChat(caller: CommandCaller, orderId: string) {
+  const order = await officeOrder(caller, orderId, PURCHASING_SEND)
+  return caller.withClient(async (db) => {
+    if (order.status !== 'SENT' || !(await sentByChat(db, [order.id])).has(order.id)) throw new InvalidStateError(`Order ${order.number} does not wait in a chat.`)
+    return chatOf(db, order)
+  })
 }
 
 /** What a colleague ordered of these things for this site just now (they are on no list, so nothing else says it); this person's own orders are no question. */

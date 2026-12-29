@@ -335,6 +335,7 @@ export const manifest = defineManifest({
   'POST /purchasing/order-now/window': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
   'GET /purchasing/order-now/things': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
   'POST /purchasing/order-now': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
+  'GET /purchasing/orders/:purchaseOrderId/chat': { audiences: ['office'], permission: 'purchasing.send', scope: 'record' },
   'POST /purchasing/orders/:purchaseOrderId/go': { audiences: ['office'], permission: 'purchasing.send', scope: 'record' },
   'POST /purchasing/orders/:purchaseOrderId/back': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
   'GET /purchasing/ordered': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },

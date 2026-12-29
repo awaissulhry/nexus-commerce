@@ -415,6 +415,10 @@
   },
   "replacement": "Per la merce non buona è già stata chiesta la sostituzione a {supplier}. Spunta questa riga solo se non vuoi aspettarla.",
   "replacementHidden": "Per la merce non buona è già stata chiesta la sostituzione. Spunta questa riga solo se non vuoi aspettarla.",
+  "chat": {
+    "blocked": "Il browser non ha aperto WhatsApp. Consenti le nuove schede per questa pagina, poi riprova.",
+    "failed": "Non è riuscito. Riprova."
+  },
   "price": {
     "group": "Qui, prezzo non ancora noto",
     "groupTip": "Questa merce è contata, ma non ha valore finché non scrivi il prezzo. Allora la trova anche la fattura.",

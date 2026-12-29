@@ -115,6 +115,9 @@ export const orderNowContract = defineContract({
   response: { 201: pressed },
 })
 
+/** The chat of an order that was sent by WhatsApp: the tab was closed, or the browser did not open it. Nothing is written. */
+export const orderChatContract = defineContract({ params: input({ purchaseOrderId: id() }), response: { 200: output({ digits: z.string().nullable(), text: z.string() }) } })
+
 /** A draft that waits under "Ordered" goes with the same wait and the same Undo. */
 export const goNowContract = defineContract({
   params: input({ purchaseOrderId: id() }),
@@ -159,6 +162,8 @@ export const orderedContract = defineContract({
           sentAt: instant().nullable(),
           /** The app mailed it; false: it was ordered by WhatsApp, by phone or on paper. */
           mailed: z.boolean(),
+          /** It was ordered in a chat, and the supplier has not answered: the chat and its text can be opened once more (GET …/chat). */
+          chat: z.boolean(),
           answerBy: instant().nullable(),
           /** The first day something of it comes; THEY_SAID it or we WANTED it. Null: nothing more is expected. */
           comes: output({ day: z.string(), from: z.enum(['THEY_SAID', 'WANTED']) }).nullable(),

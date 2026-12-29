@@ -126,6 +126,7 @@ export const orderedRow = (extra: Partial<OrderedRow> = {}): OrderedRow => ({
   ],
   sentAt: '2026-12-22T08:20:00.000Z',
   mailed: true,
+  chat: false,
   answerBy: '2026-12-24T08:20:00.000Z',
   comes: { day: '2026-12-28', from: 'WANTED' },
   daysLate: 0,

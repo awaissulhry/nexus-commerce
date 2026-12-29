@@ -415,6 +415,10 @@
   },
   "replacement": "New ones were asked from {supplier} for bad goods. Tick this line only if you do not want to wait for them.",
   "replacementHidden": "New ones were asked for, for bad goods. Tick this line only if you do not want to wait for them.",
+  "chat": {
+    "blocked": "Your browser did not open WhatsApp. Allow new tabs for this page, then try again.",
+    "failed": "That did not work. Try again."
+  },
   "price": {
     "group": "Here, price not known yet",
     "groupTip": "These goods are counted, but have no value until you write their price. Then the invoice finds them too.",

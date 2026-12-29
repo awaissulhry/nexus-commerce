@@ -41,6 +41,7 @@ export type OrderedAction =
   | { readonly type: 'show'; readonly show: OrderedShow }
   | { readonly type: 'yes'; readonly row: OrderedRow }
   | { readonly type: 'askThem'; readonly row: OrderedRow }
+  | { readonly type: 'chat'; readonly row: OrderedRow }
   | { readonly type: 'tellBuyer'; readonly row: OrderedRow }
   | { readonly type: 'send'; readonly row: OrderedRow }
   | { readonly type: 'came'; readonly row: OrderedRow }
@@ -274,6 +275,7 @@ function OrderedLine({ model, row, today, onAction }: { readonly model: OrderedM
   const acts: MenuItemDef[] = [
     { id: 'open', label: t('ordered.open'), href },
     { id: 'supplier', label: t('ordered.supplier'), href: `${model.prefix}/purchasing/suppliers/${row.supplier.id}` },
+    ...(right.order && row.chat ? [{ id: 'chat', label: t('done.openChat'), onSelect: () => onAction({ type: 'chat', row }) }] : []),
     ...(right.order && (waits || row.state === 'COMES') && !late ? [{ id: 'ask', label: t('ordered.askThem'), onSelect: () => onAction({ type: 'askThem', row }) }] : []),
     ...(right.manage && here ? [{ id: 'cancel', label: t('price.takeBack'), onSelect: () => onAction({ type: 'priceBack', row }) }] : right.manage && row.state !== 'COMES' ? [{ id: 'cancel', label: t('ordered.cancel'), href: `${href}?cancel=1` }] : []),
   ]

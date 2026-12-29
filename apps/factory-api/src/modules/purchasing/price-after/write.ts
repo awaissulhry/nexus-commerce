@@ -1,4 +1,3 @@
-import { APPROVAL_REFUSALS } from '@nexus/factory-domain/approvals/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CurrencyCode } from '@nexus/factory-domain/core/money'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
@@ -118,7 +117,10 @@ async function writePrices(caller: CommandCaller, orderId: string, body: PriceAf
     const pressId = newId()
     // The rule that would have asked a second person for an order of this value asks now that the value is known; it is said before the Undo is over.
     const asks = await wouldAsk(tools.tx, order.id, context.actorId, tools.now, [...prices].map(([lineId, unitPrice]) => ({ lineId, unitPrice })))
-    if (asks?.namesYou) throw new DomainError('conflict', APPROVAL_REFUSALS.NAMED_SELF, [{ path: 'approver', message: APPROVAL_REFUSALS.NAMED_SELF }])
+    if (asks?.namesYou) {
+      const words = 'A rule wants a second person to say yes to an order of this value, and it names only you: ask somebody else to write the price, or change the rule.'
+      throw new DomainError('conflict', words, [{ path: 'refusal/NO_APPROVER', message: words }])
+    }
     tools.audit({ action: PRICE_GOING_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, typed: [...prices].map(([lineId, unitPrice]) => ({ lineId, unitPrice: markMoney('cost', unitPrice) })) } })
     tools.emit({ type: 'purchase_order.price_going', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, pressId, askedById: context.actorId } })
     return { why: 'NO_PRICE' as const, order: headOf(order), going: { how: GOODS_ARE_HERE, goesAt: toUtcIso(orderGoesAt(tools.now)) }, pressId, waitsForYes: asks ? { approver: asks.approver?.name ?? null } : null }

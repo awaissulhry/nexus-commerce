@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { whatsappHref } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { GOODS_ARE_HERE } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLocale } from '../../../lib/i18n/provider'
@@ -13,7 +14,7 @@ import { getOrder, recordConfirmation, type ConfirmedLine } from '../orders/api'
 import { useChase } from '../orders/depth/use-chase'
 import { ChaseDialog } from '../orders/depth/view/ChaseDialog'
 import { useAskToBuy } from '../requests/ask/AskToBuy'
-import { goNow, orderBack, readOrdered, type Ordered, type OrderedRow } from './api'
+import { goNow, orderBack, readChat, readOrdered, type Ordered, type OrderedRow } from './api'
 import { useAskPerson } from './ask/use-ask-person'
 import { asTyped, buyingRights, ORDERED_SHOWS, typedQuantity, type OrderedShow } from './model'
 import { useOrderWindow } from './order/use-order-window'
@@ -165,6 +166,20 @@ export function OrderedPage() {
     again()
   }
 
+  /** The chat once more: the first tab was closed before the text was sent. A tab opened by the press itself is never blocked. */
+  const openChat = async (row: OrderedRow): Promise<void> => {
+    const tab = window.open('', '_blank')
+    try {
+      const chat = await readChat(api, row.id)
+      if (!tab) return setNotice({ tone: 'danger', key: 'chat.blocked' })
+      tab.opener = null
+      tab.location.href = whatsappHref(chat.digits, chat.text)
+    } catch {
+      tab?.close()
+      setNotice({ tone: 'danger', key: 'chat.failed' })
+    }
+  }
+
   const onAction = (action: OrderedAction): void => {
     switch (action.type) {
       case 'find':
@@ -175,6 +190,8 @@ export function OrderedPage() {
         return setShowCame(action.open)
       case 'yes':
         return openYes(action.row)
+      case 'chat':
+        return void openChat(action.row)
       case 'askThem':
         return chase.open({ orderId: action.row.id, number: action.row.number, supplier: action.row.supplier.name })
       case 'tellBuyer':
