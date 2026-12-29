@@ -25,6 +25,7 @@ import { Printer } from 'lucide-react' // owr-s2-44 item 3b: the design's `print
 import { PrintAgainWindow } from '../../print/PrintAgainWindow' // owr-s2-44 item 3b: the order's ONE Print again window (Baskets mounts it too)
 import { printAgainShownOf } from '../../print/model' // owr-s2-44 item 3b: the door's ONE rule (only after the first print)
 import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired address
+import { DesignAnswerDoor } from '../DesignAnswerDoor'
 
 /** owr-s2-16b (prototype rec.js:466 dstate): the design's state chip — its tone by the band's Design state (null: not sent). */
 const DESIGN_TONE = { NONE: 'neutral', APPROVED: 'success', WAITS: 'info', CHANGE: 'warning', BEFORE: 'warning', BACK: 'warning' } as const
@@ -92,7 +93,7 @@ export function MakeToSection({ order, model, actions }: { order: Order; model: 
   const designKey = designState === null || designState === 'HELP' ? 'NONE' : designState
   const designAnswer = model.flow ? (
     <>
-      {f('owr.make.design')} <Tag tone={DESIGN_TONE[designKey]}>{f(`owr.make.state.${designKey}`)}</Tag>
+      {f('owr.make.design')} <Tag tone={DESIGN_TONE[designKey]}>{f(`owr.make.state.${designKey}`)}</Tag> <DesignAnswerDoor order={order} model={model} />
       {mayAsk ? (
         <>
           {' '}

@@ -7,7 +7,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../flow-words'
 import { SendDesignDoor } from '../view/overview/FlowParts'
-import { bandTagsOf, designApprovedOf, designAskOpen, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE } from './model'
+import { bandTagsOf, designAnswerOf, designApprovedOf, designAskOpen, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE } from './model'
 
 /**
  * owb-of7 step 2 — "Send the design for approval" on the order (Overview's Where it is now + Changes › Customer's agreement): ONE
@@ -89,6 +89,17 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(read('../view/OrderRecordView.tsx')).toContain('design: model.flow?.design.state ?? null')
     expect(designDueOf('2026-11-28')).toBe('2026-12-05T12:00:00.000Z')
   })
+  it('their yes can be taken back, and that undone, while it is the latest question; a proof, a no or a newer question: nothing to take back', () => {
+    const yes = { id: 'a-1', version: 3, kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-12-01T09:00:00Z', reversed: null }
+    expect(designAnswerOf([yes])).toEqual({ requestId: 'a-1', version: 3, back: null })
+    expect(designAnswerOf([{ ...yes, reversed: { at: '2026-12-02T09:00:00Z', byName: 'Made-up Person', reason: 'Made up' } }])).toEqual({ requestId: 'a-1', version: 3, back: { at: '2026-12-02T09:00:00Z', name: 'Made-up Person', reason: 'Made up' } })
+    // An older answer of the API names nobody and no reason.
+    expect(designAnswerOf([{ ...yes, reversed: { at: '2026-12-02T09:00:00Z' } }])?.back).toEqual({ at: '2026-12-02T09:00:00Z', name: null, reason: '' })
+    for (const other of [{ kind: 'PROOF' }, { status: 'OPEN' }, { status: 'REFUSED' }, { status: 'APPROVED_WITH_CHANGES' }]) expect(designAnswerOf([{ ...yes, ...other }]), JSON.stringify(other)).toBeNull()
+    expect(designAnswerOf([yes, { ...yes, id: 'a-2', status: 'OPEN', createdAt: '2026-12-03T09:00:00Z' }])).toBeNull()
+    expect(designAnswerOf(null)).toBeNull()
+  })
+
   it('an answer that the office took back is no yes: the page says so, asks again, and shows no "approved by"', () => {
     const back = { kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-11-01T00:00:00Z', answer: { at: '2026-11-02T00:00:00Z', typedName: 'Made-up Buyer' }, reversed: { at: '2026-11-03T00:00:00Z' } }
     expect([designStateOf([back]), designApprovedOf([back]), designAskOpen([back])]).toEqual(['BACK', null, false])

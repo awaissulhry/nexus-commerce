@@ -42,7 +42,7 @@ export const OVERRIDE_LIMITS = Object.freeze({ reason: 1000, answer: 4000, typed
 export const KNOWN_EFFECTS = ['ROUND_UNDER_REVIEW', 'GATE_WAITING', 'SWATCH_UNDECIDED', 'ASK_AGAIN', 'DESIGN_ASK_AGAIN', 'MARK_ONLY'] as const
 
 /** Every refusal code the two routes send (`refusal/<CODE>`), each with its words in the catalogue. */
-export const KNOWN_REFUSALS = ['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED', 'PENDING', 'HELD', 'DESIGN_CHANGED', 'NO_APPROVER', 'CUT', 'LEATHER_CUT', 'APPLIED'] as const
+export const KNOWN_REFUSALS = ['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED', 'PENDING', 'HELD', 'DESIGN_CHANGED', 'NO_APPROVER', 'CUT', 'LEATHER_CUT', 'APPLIED', 'NOT_REVERSED', 'NO_UNDO', 'TWO_PEOPLE', 'ASKED_SINCE'] as const
 
 /** A phrase of the catalogue: its key and parameters. */
 export interface Phrase {
@@ -51,6 +51,12 @@ export interface Phrase {
 }
 
 export type OverrideAct = 'decide' | 'reverse'
+
+/** The records an order's design is asked on (mirror of production-brand/override isOrderDesign): its answer is taken back in a window of its own, and that can be undone. */
+const ORDER_DESIGNS: readonly string[] = ['SalesOrder', 'PortalOrderRequest', 'SalesOrderLine']
+export const isOrderDesign = (request: Pick<OverrideRequest, 'kind' | 'record'>): boolean => request.kind === 'ARTWORK' && ORDER_DESIGNS.includes(request.record.type)
+/** Why a yes is taken back, ready to press (`takeBack.reasons.*`): the customer reads the words. */
+export const TAKE_BACK_REASONS = ['wrong', 'change', 'phone'] as const
 
 // ---- which act, and why it is held --------------------------------------------------------------------------------------------
 

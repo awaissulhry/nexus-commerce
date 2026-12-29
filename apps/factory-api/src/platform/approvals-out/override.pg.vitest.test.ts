@@ -311,7 +311,7 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     const asIt = async () => (({ version: _, ...row }) => row)(await requestRow(request.id))
 
     // Before the press: it may go, what it does, and what was made already (nothing here). Not for another customer's manager.
-    expect(await as(manager.browser, 'GET', url)).toEqual({ possible: true, words: REVERSE_EFFECT_WORDS.DESIGN_ASK_AGAIN, made: { printedAt: null, cut: [] } })
+    expect(await as(manager.browser, 'GET', url)).toEqual({ possible: true, words: REVERSE_EFFECT_WORDS.DESIGN_ASK_AGAIN, twoPeople: false, made: { printedAt: null, cut: [] } })
     await as(managerB.browser, 'GET', url, undefined, 404)
     expect(pathOf(await stepped(manager, `${url}/undo`, { version: answered.version }, 409))).toBe('refusal/NOT_REVERSED')
 
@@ -344,6 +344,7 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     await fourEyes(true)
     try {
       expect(pathOf(await stepped(manager, `${url}/undo`, { version: await versionNow() }, 409))).toBe('refusal/TWO_PEOPLE')
+      expect(await as(manager.browser, 'GET', url)).toMatchObject({ possible: false, twoPeople: true })
     } finally {
       await fourEyes(false)
     }

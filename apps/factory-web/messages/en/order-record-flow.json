@@ -1010,6 +1010,8 @@
       "design": "Their approval of the design",
       "accepted": "They accepted the changed order",
       "recordedBy": "Recorded for them by {name} · {date}",
+      "takenBack": "Taken back by {name} · {date}: “{reason}”",
+      "takenBackUs": "Taken back by us · {date}: “{reason}”",
       "ours": "Our confirmation",
       "sentBy": "Sent by {name} · {date}",
       "sent": "{number} sent · {date}",

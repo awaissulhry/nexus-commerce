@@ -11,7 +11,7 @@ import { leftKeys, renderView, textOf } from '../../../lib/record-thread/parts/t
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
-import { decideForParty, readOverrideRequest, readRecordRequests, reverseAnswer, type OverrideRequest } from './api'
+import { decideForParty, readOverrideRequest, readRecordRequests, readReverseOutlook, reverseAnswer, undoReverse, type OverrideRequest } from './api'
 import { priceQuestion } from '@nexus/factory-domain/sales/order-price/rules'
 import {
   actOf,
@@ -22,6 +22,7 @@ import {
   effectKey,
   emptyDecideDraft,
   factsOf,
+  isOrderDesign,
   KNOWN_EFFECTS,
   KNOWN_REFUSALS,
   NS,
@@ -40,6 +41,7 @@ import {
   refusalCodeOf,
   reverseWhatKey,
   stepUpProblemOf,
+  TAKE_BACK_REASONS,
   taskHref,
 } from './model'
 import { CustomerOverrideContext, CustomerOverrideSlot } from './slot'
@@ -354,7 +356,7 @@ describe('F-PR-16 — Decide for and Reverse on screen', () => {
     for (const item of designScreen.cases)
       for (const locale of LOCALES) {
         const html = draw(item.id, locale)
-        expect(leftKeys(html, ['act', 'decide', 'decision', 'reverse', 'held', 'common', 'status']), `${item.id} ${locale}`).toEqual([])
+        expect(leftKeys(html, ['act', 'decide', 'decision', 'reverse', 'takeBack', 'held', 'common', 'status']), `${item.id} ${locale}`).toEqual([])
         expect(scanText(html, BRAND_ALPHA), `${item.id} ${locale}`).toEqual([])
       }
   })
@@ -381,3 +383,47 @@ describe('F-PR-16 — Decide for and Reverse on screen', () => {
   })
 })
 // ---- end F-PR-16
+
+describe("the customer's yes to the design of an order: taken back beside it, and undone", () => {
+  const YES: OverrideRequest = { ...OPEN, kind: 'ARTWORK', record: { ...OPEN.record, type: 'SalesOrder' }, status: 'APPROVED', answer: { at: '2026-11-17T10:12:00Z', typedName: 'Bruno Beta', words: null, via: 'PORTAL', personName: 'Bruno Beta' }, may: { withdraw: false, decideForParty: false, reverse: true, undoReverse: false } }
+  const words = (locale: (typeof LOCALES)[number]) => CATALOGUE[locale][NS] as Record<string, string>
+
+  it('only the design of an order: a proof is their own word, a sample round keeps its window', () => {
+    for (const type of ['SalesOrder', 'PortalOrderRequest', 'SalesOrderLine']) expect(isOrderDesign({ kind: 'ARTWORK', record: { ...YES.record, type } }), type).toBe(true)
+    expect(isOrderDesign({ kind: 'ARTWORK', record: { ...YES.record, type: 'SampleRound' } })).toBe(false)
+    expect(isOrderDesign({ ...YES, kind: 'PROOF' })).toBe(false)
+    expect(isOrderDesign(OPEN)).toBe(false)
+  })
+
+  it('before the press it reads what was made already; Undo sends the version it saw, once', async () => {
+    const outlook = { possible: true, words: null, twoPeople: false, made: { printedAt: '2026-11-17T14:05:00Z', cut: [{ line: 10, name: 'Race suit', on: '2026-11-18' }] } }
+    const { api, sent } = client(() => json(200, outlook), () => json(200, { request: YES, told: false }))
+    expect(await readReverseOutlook(api, YES.id)).toEqual(outlook)
+    expect(sent(0)).toMatchObject({ url: `/api/approvals-out/${YES.id}/reverse`, method: 'GET' })
+    expect((await undoReverse(api, YES.id, 4, 'one-press')).request.id).toBe(YES.id)
+    expect(sent(1)).toMatchObject({ url: `/api/approvals-out/${YES.id}/reverse/undo`, method: 'POST', body: { version: 4 } })
+    expect(sent(1).headers.get('idempotency-key')).toBe('one-press')
+  })
+
+  it('beside the answer: "Take back…", and once it was taken back "Undo"; the row says the rest', () => {
+    const draw = (id: string, locale: 'it' | 'en') => textOf(renderView(designScreen.view as ComponentType<{ model: unknown }>, designScreen.cases.find((item) => item.id === id)!.model, locale))
+    expect([draw('take-back-row', 'en'), draw('take-back-row', 'it'), draw('take-back-undo', 'en'), draw('take-back-undo', 'it')].map((text) => text.trim())).toEqual(['Take back…', 'Riprendi il sì…', 'Undo', 'Annulla'])
+  })
+
+  it('every no of the two new routes has its words; every ready reason is long enough to send', () => {
+    for (const locale of LOCALES) {
+      for (const code of ['NOT_REVERSED', 'NO_UNDO', 'TWO_PEOPLE', 'ASKED_SINCE']) expect(words(locale)[`refusal.${code}`], `${locale} ${code}`).toBeTruthy()
+      for (const key of TAKE_BACK_REASONS) expect(reasonHeld(words(locale)[`takeBack.reasons.${key}`]!), `${locale} ${key}`).toBeNull()
+    }
+  })
+
+  it('no window says "Undo" where a second person decides, and what stands on the design is said before the press', () => {
+    const source = readFileSync(new URL('./TakeBackYes.tsx', import.meta.url), 'utf8')
+    expect(source).toContain("t(value?.twoPeople ? 'takeBack.nextTwo' : 'takeBack.next')")
+    expect(source.indexOf('<Made outlook={outlook}')).toBeLessThan(source.indexOf("t('takeBack.why'"))
+    const part = readFileSync(new URL('./CustomerOverride.tsx', import.meta.url), 'utf8')
+    // The message with Undo stands only while the server says it can be undone; Undo in the row ends it.
+    expect(part).toContain("if (!taken.may.undoReverse) return void toast(t('takeBack.done', { customer }), 'success')")
+    expect(part).toContain("endMessage('DESIGN_BACK', request.id)")
+  })
+})

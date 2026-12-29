@@ -23,6 +23,7 @@ import { SendDesignDoor } from '../../view/overview/FlowParts' // owb-of7 step 2
 import { askAcceptanceDoorOf } from '../ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
 import { useFlowWords } from '../../flow-words' // owr-s2-9w G2
 import { LinkOnce } from '../../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
+import { DesignAnswerDoor } from '../../view/DesignAnswerDoor'
 
 /**
  * F-OC-203 (order CHANGES tab, 10-design §6; 18-lead-settles L5, L9, L10) — section 4, Customer's agreement (#confirmation: the band's,
@@ -270,7 +271,12 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
           <div>
             <dt>{f('owr.agree.design')}</dt>
             {/* owr-buildc-ns3 (no-stops S3): their yes the office recorded for them names us, never as theirs. */}
-            <dd>{flow.design.approved.ours ? f('owr.agree.recordedBy', { name: flow.design.approved.name, date: formatDayTime(flow.design.approved.at, { locale }) }) : `${flow.design.approved.name} · ${formatDayTime(flow.design.approved.at, { locale })}`}</dd>
+            <dd>{flow.design.approved.ours ? f('owr.agree.recordedBy', { name: flow.design.approved.name, date: formatDayTime(flow.design.approved.at, { locale }) }) : `${flow.design.approved.name} · ${formatDayTime(flow.design.approved.at, { locale })}`} <DesignAnswerDoor order={order} model={model} /></dd>
+          </div>
+        ) : flow.design.answer?.back ? (
+          <div>
+            <dt>{f('owr.agree.design')}</dt>
+            <dd>{f(flow.design.answer.back.name ? 'owr.agree.takenBack' : 'owr.agree.takenBackUs', { name: flow.design.answer.back.name ?? '', date: formatDayTime(flow.design.answer.back.at, { locale }), reason: flow.design.answer.back.reason })} <DesignAnswerDoor order={order} model={model} /></dd>
           </div>
         ) : null}
         {accepted ? (

@@ -253,6 +253,8 @@ export interface OrderFlowModel {
     readonly state: DesignState | null
     /** owr-s4-f9 (OFFICE-ORDERS row 31; design rec.js:583 "Their approval of the design"): who approved the latest design and when; null: not approved. */
     readonly approved?: { readonly name: string; readonly at: string; /* owr-buildc-ns3 */ readonly ours?: boolean } | null
+    /** Their yes that can be taken back, or that was. */
+    readonly answer?: DesignAnswer | null
     readonly may: boolean
     readonly held: string | null
     readonly busy: boolean
@@ -305,6 +307,20 @@ export const designSendKey = (toOffice: boolean | undefined): 'design.sendOffice
 export function designApprovedOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly reversed?: object | null | undefined; readonly answer?: { readonly at: string; readonly typedName: string; readonly via?: string } | null }[] | null | undefined): { readonly name: string; readonly at: string; readonly ours: boolean } | null {
   const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
   return latest && latest.status === 'APPROVED' && !latest.reversed && latest.answer ? { name: latest.answer.typedName, at: latest.answer.at, ours: latest.answer.via === 'OFFICE' } : null
+}
+
+/** The customer's answer about the design that the office can take back, or took back: which question, and how it was taken back. */
+export interface DesignAnswer {
+  readonly requestId: string
+  readonly version: number
+  readonly back: { readonly at: string; readonly name: string | null; readonly reason: string } | null
+}
+/** Of the latest question about the design, while its answer is a yes, or was one before it was taken back. A proof on paper is their own word: nobody takes it back. */
+export function designAnswerOf(requests: readonly { readonly id: string; readonly version: number; readonly kind: string; readonly status: string; readonly createdAt: string; readonly reversed?: { readonly at: string; readonly byName?: string | null | undefined; readonly reason?: string | undefined } | null | undefined }[] | null | undefined): DesignAnswer | null {
+  const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+  if (!latest || latest.kind !== 'ARTWORK' || latest.status !== 'APPROVED') return null
+  const { id, version, reversed } = latest
+  return { requestId: id, version, back: reversed ? { at: reversed.at, name: reversed.byName ?? null, reason: reversed.reason ?? '' } : null }
 }
 
 /** Whether a question about the design is open: a new one takes its place, also when it was about the picture before. */

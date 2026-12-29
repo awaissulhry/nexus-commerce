@@ -181,6 +181,8 @@ export const reverseOutlookContract = defineContract({
     200: output({
       possible: z.boolean(),
       words: words.nullable(),
+      /** This customer needs a second person: the press asks them, and what they granted is not undone. */
+      twoPeople: z.boolean(),
       /** The design of an order: when its pages were printed the last time, and the products whose cutting has started. Null: no order. */
       made: output({ printedAt: instant().nullable(), cut: z.array(output({ line: z.number().int(), name: z.string(), on: z.string() })) }).nullable(),
     }),

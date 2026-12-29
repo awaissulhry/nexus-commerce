@@ -10,7 +10,7 @@ import { runCommand, type CommandTools } from '../../core/command'
 import { designMade } from '../../modules/sales/orders/design-made'
 import { requireStepUp } from '../auth/office/account'
 import { officeAuthOf } from '../auth/sessions/office-auth'
-import { orderOfDesign, undoRefusalOf } from './design-back'
+import { fourEyesOf, orderOfDesign, undoRefusalOf } from './design-back'
 import { viewAfterOverride } from './office'
 import { actSettings, reach } from './override'
 import { adapterFor, refuse, reverseCheckOf, tellParty } from './override-acts'
@@ -20,7 +20,7 @@ import { lockRequest, RECORD } from './store'
  * The customer's yes to the design of an order, taken back by the office, and that undone:
  *
  *   GET  /approvals-out/:requestId/reverse        before the press: whether it may go and what it does, in words; and what was made with the design already
- *                                                 (printed, cut), which stays as it is
+ *                                                 (printed, cut), which stays as it is; and whether a second person says yes first (then nobody undoes it alone)
  *   POST /approvals-out/:requestId/reverse/undo   {version}   it was a mistake: their answer counts again, exactly as it was. While nobody asked them anew
  *                                                 (factory-domain undoReverseRefusal). In the first seconds the message to them is deleted before anybody is
  *                                                 told; later they read that their answer counts again
@@ -38,6 +38,7 @@ export async function reverseOutlook(request: FastifyRequest, requestId: string)
     return {
       possible: check?.ok ?? false,
       words: check?.words ?? null,
+      twoPeople: await fourEyesOf(client, row.partyId),
       made: made ? { printedAt: made.printedAt ? toUtcIso(made.printedAt) : null, cut: made.cut.map((line) => ({ ...line })) } : null,
     }
   })

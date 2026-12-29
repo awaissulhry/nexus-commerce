@@ -62,3 +62,44 @@
   font-family: var(--nds-font-mono);
   overflow-wrap: anywhere;
 }
+
+/* The ready words of a taking back: one press each, long ones on two lines. */
+.fw-cov-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+
+.fw-cov-reasons > .nds-fchip {
+  height: auto;
+  min-height: 32px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
+.fw-cov-made {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  margin: 0 0 var(--nds-space-6);
+  padding: 0;
+  list-style: none;
+}
+
+.fw-cov-made > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.fw-cov-made > li > svg {
+  flex: none;
+  align-self: center;
+}
+
+.fw-cov-made > li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
