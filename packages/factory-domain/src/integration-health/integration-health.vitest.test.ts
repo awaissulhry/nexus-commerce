@@ -186,17 +186,18 @@ describe('when the Owner must hear of a job', () => {
 describe('the nightly copy, by the note of the server’s script', () => {
   const now = new Date('2026-11-16T08:00:00Z')
   const hours = (n: number) => new Date(now.getTime() - n * 3_600_000)
-  const note = { setUpAt: hours(900), finishedAt: hours(10), bytes: 1, copies: 1, copiesDone: 1, copiedAt: hours(10) }
+  const note = { setUpAt: hours(900), finishedAt: hours(10), bytes: 1, copies: 1, copiesDone: 1, copiedAt: hours(10), checkedAt: null, damaged: false }
   const say = (over: Partial<typeof note> | { finishedAt: null } | { copiedAt: null }) => backupStateOf({ ...note, ...over }, now)
 
-  it('two nights without one, or without one that left this machine, is told; one night, or no other place set up, is not', () => {
-    expect([say({}), say({ finishedAt: hours(34) }), say({ finishedAt: hours(49) })]).toEqual(['ok', 'ok', 'late'])
+  it('a missed night is told the same day, so is one that did not leave this machine, and damage at once; no other place set up is not', () => {
+    expect([say({}), say({ finishedAt: hours(35) }), say({ finishedAt: hours(37) })]).toEqual(['ok', 'ok', 'late'])
     expect([say({ copiesDone: 0, copiedAt: hours(34) }), say({ copiesDone: 0, copiedAt: hours(58) }), say({ copiesDone: 0, copiedAt: null })]).toEqual(['ok', 'copy_late', 'copy_late'])
     expect(say({ copies: 0, copiesDone: 0, copiedAt: null })).toBe('here_only')
     // Set up today, and no night has passed yet.
     expect(backupStateOf({ ...note, setUpAt: hours(5), finishedAt: null, copiedAt: null }, now)).toBe('ok')
     expect(backupStateOf({ ...note, finishedAt: null }, now)).toBe('late')
-    expect((['ok', 'here_only', 'copy_late', 'late'] as const).map(backupIll)).toEqual([false, false, true, true])
+    expect(say({ damaged: true })).toBe('damaged')
+    expect((['ok', 'here_only', 'copy_late', 'late', 'damaged'] as const).map(backupIll)).toEqual([false, false, true, true, true])
   })
 })
 

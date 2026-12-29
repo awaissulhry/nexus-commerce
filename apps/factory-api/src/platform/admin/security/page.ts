@@ -50,7 +50,7 @@ const line = (part: StatusLine['part'], state: StatusLine['state'], facts: Parti
 })
 
 /** A copy on this machine alone wants a second place; it is no failure. */
-const BACKUP_LINE: Readonly<Record<BackupState, StatusLine['state']>> = { ok: 'ok', here_only: 'warning', copy_late: 'failing', late: 'failing' }
+const BACKUP_LINE: Readonly<Record<BackupState, StatusLine['state']>> = { ok: 'ok', here_only: 'warning', copy_late: 'failing', late: 'failing', damaged: 'failing' }
 
 export function drillLine(status: DrillStatus): StatusLine {
   const state: StatusLine['state'] = status.state === 'ok' ? 'ok' : status.state === 'due_soon' ? 'warning' : status.state === 'none' ? 'needs' : 'failing'

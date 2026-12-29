@@ -15,7 +15,7 @@ const time = z.iso.datetime().transform((text) => new Date(text))
 const count = z.number().int().min(0)
 const build = z.string().regex(/^sha-[0-9a-f]{10}$/).transform((tag) => tag.slice(4))
 
-const BACKUP = z.object({ version: z.literal(1), setUpAt: time, finishedAt: time.nullable(), bytes: count.nullable(), copies: count, copiesDone: count, copiedAt: time.nullable() })
+const BACKUP = z.object({ version: z.literal(1), setUpAt: time, finishedAt: time.nullable(), bytes: count.nullable(), copies: count, copiesDone: count, copiedAt: time.nullable(), checkedAt: time.nullable(), damaged: z.boolean() })
 const UPDATE = z.object({
   version: z.literal(1),
   lookedAt: time,

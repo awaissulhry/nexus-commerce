@@ -66,9 +66,10 @@
         "own": "Nessuna nota di una copia su questo server. Lo script di backup ne lascia una ogni notte; uno più vecchio no.",
         "ownOk": "Ultima copia {at}; è anche fuori da questa macchina.",
         "ownHereOnly": "Ultima copia {at}, solo su questa macchina: se si perde la macchina, si perde la copia.",
-        "ownCopyLate": "Ultima copia {at}, ma da due giorni non esce da questa macchina.",
-        "ownLate": "Nessuna copia da due giorni. L'ultima: {at}.",
-        "ownNever": "Impostata, ma nessuna copia è mai stata fatta."
+        "ownCopyLate": "Ultima copia {at}, ma non esce più da questa macchina.",
+        "ownLate": "Nessuna copia nuova dal {at}.",
+        "ownNever": "Impostata, ma nessuna copia è mai stata fatta.",
+        "ownDamaged": "Ultima copia {at}, ma il controllo ha trovato danni: forse non torna. Deve guardarci chi conosce il server."
       },
       "jobs": {
         "ok_one": "1 evento in attesa di essere gestito; nessuno fallito.",

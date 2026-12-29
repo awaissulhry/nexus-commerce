@@ -66,9 +66,10 @@
         "own": "No note of a copy on this server. Its backup script leaves one after each night; an older script does not.",
         "ownOk": "Last copy {at}; it is outside this machine too.",
         "ownHereOnly": "Last copy {at}, on this machine alone: if the machine is lost, so is the copy.",
-        "ownCopyLate": "Last copy {at}, but it has not left this machine for two days.",
-        "ownLate": "No copy for two days. The last one: {at}.",
-        "ownNever": "Set up, but no copy was ever made."
+        "ownCopyLate": "Last copy {at}, but it no longer leaves this machine.",
+        "ownLate": "No new copy since {at}.",
+        "ownNever": "Set up, but no copy was ever made.",
+        "ownDamaged": "Last copy {at}, but the check found damage: perhaps it does not come back. Somebody who knows the server must look."
       },
       "jobs": {
         "ok_one": "1 event waiting to be handled; none failed.",

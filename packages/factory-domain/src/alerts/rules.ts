@@ -384,7 +384,8 @@ export const ALERT_TEMPLATES = {
   'alerts.JOB_FAILING.WORK': { en: 'Production, people and checks: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.', it: "Produzione, persone e controlli: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
   'alerts.JOB_FAILING.CUSTOMERS': { en: 'Customers and their orders: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.', it: "Clienti e loro ordini: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
   'alerts.JOB_FAILING.UPKEEP': { en: 'The nightly upkeep of Nexus: something was not done, or not all of it. The list of jobs says what and since when.', it: "La manutenzione notturna di Nexus: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
-  'alerts.JOB_FAILING.BACKUP': { en: "The nightly copy of the factory was not made for two days, or did not leave this machine. Security & health says when the last one was.", it: "La copia notturna della fabbrica non si fa da due giorni, o non è uscita da questa macchina. Sicurezza e stato dice quando è stata l'ultima." },
+  'alerts.JOB_FAILING.BACKUP': { en: "The nightly copy of the factory was not made, or did not leave this machine. Security & health says when the last one was.", it: "La copia notturna della fabbrica non è stata fatta, o non è uscita da questa macchina. Sicurezza e stato dice quando è stata l'ultima." },
+  'alerts.JOB_FAILING.BACKUP.DAMAGED': { en: "The copies of the factory are damaged: perhaps they do not come back. Somebody who knows the server must look.", it: "Le copie della fabbrica sono danneggiate: forse non tornano. Deve guardarci chi conosce il server." },
   'alerts.JOB_FAILING.UPDATE': { en: "A new version of Nexus did not go in. Nothing was changed; the one before it goes on.", it: "Una nuova versione di Nexus non è entrata. Niente è cambiato; quella di prima continua." },
   'alerts.JOB_FAILING.UPDATE.DISK': { en: "A new version of Nexus did not go in: the server's disk is too full ({free} GB free, it needs {need} GB).", it: "Una nuova versione di Nexus non è entrata: il disco del server è troppo pieno ({free} GB liberi, ne servono {need})." },
   'alerts.JOB_FAILING.UPDATE.BACK': { en: "A new version of Nexus did not open. The one before it is back, with its data.", it: "Una nuova versione di Nexus non si è aperta. È tornata quella di prima, con i suoi dati." },
@@ -487,6 +488,7 @@ export function alertPhrase(kind: string, label: string, facts: unknown, today?:
         const code = UPDATE_TROUBLES.find((entry) => entry === text('code') && entry !== 'STOPPED')
         return code === 'DISK' ? { key: 'alerts.JOB_FAILING.UPDATE.DISK', params: { label, free: num('free'), need: num('need') } } : { key: `alerts.JOB_FAILING.UPDATE${code ? `.${code}` : ''}`, params: { label } }
       }
+      if (topic === 'BACKUP' && text('state') === 'damaged') return { key: 'alerts.JOB_FAILING.BACKUP.DAMAGED', params: { label } }
       return { key: `alerts.JOB_FAILING.${topic}`, params: { label } }
     }
     case 'LOW_STOCK':

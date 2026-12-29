@@ -303,7 +303,7 @@ describe('the nightly copy, by the note of the server’s script', { timeout: SL
   let folder: string
   const hours = (n: number) => `${new Date(Date.now() - n * 3_600_000).toISOString().slice(0, 19)}Z`
   const leave = (note: unknown) => writeFile(join(folder, BACKUP_NOTE), typeof note === 'string' ? note : JSON.stringify(note))
-  const note = (over: object) => ({ version: 1, setUpAt: hours(900), finishedAt: hours(8), bytes: 5_000_000, copies: 1, copiesDone: 1, copiedAt: hours(8), ...over })
+  const note = (over: object) => ({ version: 1, setUpAt: hours(900), finishedAt: hours(8), bytes: 5_000_000, copies: 1, copiesDone: 1, copiedAt: hours(8), checkedAt: null, damaged: false, ...over })
   const open = async () => (await admin(`SELECT "tenantId" FROM "Alert" WHERE "dedupeKey" LIKE 'JOB_FAILING:%:BACKUP' AND state <> 'RESOLVED'`)).length
 
   beforeAll(async () => {
@@ -326,7 +326,7 @@ describe('the nightly copy, by the note of the server’s script', { timeout: SL
     expect(await open()).toBe(0)
   })
 
-  it('no copy for two days, or none that left the machine: the Owner of each business is told, until one is made', async () => {
+  it('no copy for a day and a half, or none that left the machine: the Owner of each business is told, until one is made', async () => {
     await leave(note({}))
     await watchJobs({ database, log: LOG })
     expect(await open()).toBe(0)

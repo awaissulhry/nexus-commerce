@@ -921,13 +921,14 @@
       "alerts.JOB_FAILING.WORK": "Produzione, persone e controlli: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
       "alerts.JOB_FAILING.CUSTOMERS": "Clienti e loro ordini: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
       "alerts.JOB_FAILING.UPKEEP": "La manutenzione notturna di Nexus: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando.",
-      "alerts.JOB_FAILING.BACKUP": "La copia notturna della fabbrica non si fa da due giorni, o non è uscita da questa macchina. Sicurezza e stato dice quando è stata l'ultima.",
+      "alerts.JOB_FAILING.BACKUP": "La copia notturna della fabbrica non è stata fatta, o non è uscita da questa macchina. Sicurezza e stato dice quando è stata l'ultima.",
       "alerts.JOB_FAILING.UPDATE": "Una nuova versione di Nexus non è entrata. Niente è cambiato; quella di prima continua.",
       "alerts.JOB_FAILING.UPDATE.DISK": "Una nuova versione di Nexus non è entrata: il disco del server è troppo pieno ({free} GB liberi, ne servono {need}).",
       "alerts.JOB_FAILING.UPDATE.BACK": "Una nuova versione di Nexus non si è aperta. È tornata quella di prima, con i suoi dati.",
       "alerts.JOB_FAILING.UPDATE.HELP": "Dopo un aggiornamento non tutte le parti di Nexus funzionano. Deve guardarci chi conosce il server.",
       "alerts.JOB_FAILING.UPDATE.CUT": "Un aggiornamento di Nexus si è interrotto a metà. Deve guardarci chi conosce il server.",
-      "alerts.JOB_FAILING.UPDATE.SILENT": "Da un giorno il server non riesce a sapere se c'è una nuova versione di Nexus."
+      "alerts.JOB_FAILING.UPDATE.SILENT": "Da un giorno il server non riesce a sapere se c'è una nuova versione di Nexus.",
+      "alerts.JOB_FAILING.BACKUP.DAMAGED": "Le copie della fabbrica sono danneggiate: forse non tornano. Deve guardarci chi conosce il server."
     },
     "actions": {
       "menu": "Azioni su {record}",

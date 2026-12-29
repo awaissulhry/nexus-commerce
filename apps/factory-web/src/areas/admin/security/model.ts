@@ -83,7 +83,7 @@ export function lateJobsWords(count: number, minutes: number): { key: string; pa
 }
 
 export type LastBackup = SecurityFacts['backups']['last']
-const BACKUP_KEY = { ok: 'ownOk', here_only: 'ownHereOnly', copy_late: 'ownCopyLate', late: 'ownLate' } as const
+const BACKUP_KEY = { ok: 'ownOk', here_only: 'ownHereOnly', copy_late: 'ownCopyLate', late: 'ownLate', damaged: 'ownDamaged' } as const
 
 /** An own server's last nightly copy in words: as the note of its script says; without a note, that there is none. */
 export function backupWords(last: LastBackup): { key: string; params: Record<string, string>; at?: string } {

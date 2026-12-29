@@ -109,7 +109,7 @@ describe('the page (SCR-166)', () => {
       expect((await owner.get('/admin/security')).body.backups.last).toBeNull()
       await mkdir(join(folder, 'backup'))
       const at = `${new Date(Date.now() - 3_600_000).toISOString().slice(0, 19)}Z`
-      await writeFile(join(folder, BACKUP_NOTE), JSON.stringify({ version: 1, setUpAt: at, finishedAt: at, bytes: 7_000_000, copies: 0, copiesDone: 0, copiedAt: null }))
+      await writeFile(join(folder, BACKUP_NOTE), JSON.stringify({ version: 1, setUpAt: at, finishedAt: at, bytes: 7_000_000, copies: 0, copiesDone: 0, copiedAt: null, checkedAt: null, damaged: false }))
       const { body } = await owner.get('/admin/security')
       expect(body.backups.last).toEqual({ state: 'here_only', finishedAt: at.replace('Z', '.000Z'), bytes: 7_000_000, copies: 0, copiesDone: 0, copiedAt: null })
       expect(body.status.find((line: { part: string }) => line.part === 'backups')).toMatchObject({ state: 'warning', at: at.replace('Z', '.000Z') })

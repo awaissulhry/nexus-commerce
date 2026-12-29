@@ -138,7 +138,7 @@ its roles, the stored files, and the secrets files with the settings file. Then 
 `compose.yml`; their tops say what they do.
 
 ### Set up once
-1. Install restic from its release page. Check the file against the release's `SHA256SUMS`, and that file's signature.
+1. Install restic from its release page: 0.17 or newer (the one of Ubuntu 24.04 is too old). Check the file against the release's `SHA256SUMS`, and that file's signature.
 2. Make the backup password ON the machine. Never print it:
 
        (umask 077; openssl rand -base64 33 | tr -d '\n' > /absolute/path/to/secrets/backup-password)
@@ -165,8 +165,8 @@ exit code 1. Read `backup.log`, or on Linux
 `journalctl -u factory-backup`.
 
 The run leaves a small note for the app (`backup/last.json` among its files: when, how big, how many copies went out). Admin ›
-Security & health shows it, and the Owner is told by the bell and on Today when no copy was made for two days, or none went out of
-this machine for two days though one is set up. A machine whose `backup.sh` is older leaves no note: the page says that it knows of
+Security & health shows it, and the Owner is told by the bell and on Today when no copy was made for 36 hours, none went out of
+this machine for 36 hours though one is set up, or the check found damage (it then runs each night until it is good again). A machine whose `backup.sh` is older leaves no note: the page says that it knows of
 none. Take the new `backup.sh`; the next night's run leaves the first one.
 
 ### Restore test
