@@ -35,7 +35,7 @@ import { ActLine } from '../../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../../lib/undo/stays'
 
 /** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
-const STAYS = ['notice.changed', 'notice.countered', 'notice.reminded', 'notice.linesCancelled', 'notice.closedShort', 'notice.chased', 'notice.copied', 'notice.overrideAsked', 'notice.overrideApproved', 'notice.overrideRejected', 'po.notice.linkSent', 'po.notice.accepted', 'po.notice.refused', 'po.outside.done']
+const STAYS = ['notice.changed', 'notice.countered', 'notice.reminded', 'notice.linesCancelled', 'notice.closedShort', 'notice.chased', 'notice.copied', 'notice.overrideAsked', 'notice.overrideApproved', 'notice.overrideRejected', 'po.notice.linkSent', 'po.notice.accepted', 'po.notice.refused', 'po.outside.done', 'po.notice.cancelled']
 
 const JOURNEY = ['drafted', 'sent', 'confirmed', 'receiving', 'received'] as const
 

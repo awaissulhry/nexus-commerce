@@ -16,7 +16,7 @@ import { ActLine } from '../../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../../lib/undo/stays'
 
 /** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
-const STAYS = ['request.done', 'qual.done.ask']
+const STAYS = ['request.done', 'qual.done.ask', 'review.refused']
 
 export interface DocumentsTabModel {
   readonly vault: Read<Vault>

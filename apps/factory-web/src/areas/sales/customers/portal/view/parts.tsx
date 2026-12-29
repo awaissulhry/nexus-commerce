@@ -14,7 +14,7 @@ import { staysOpen } from '../../../../../lib/undo/stays'
 import '../portal.css'
 
 /** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
-const STAYS = ['done.invited', 'done.invitedLink', 'done.invitedNotSent', 'done.invitedSentLink', 'done.linkGiven', 'done.signInLink', 'done.resendLinks', 'done.passwordLink', 'done.removed', 'done.revoke', 'done.deactivate']
+const STAYS = ['done.invited', 'done.invitedLink', 'done.invitedNotSent', 'done.invitedSentLink', 'done.linkGiven', 'done.signInLink', 'done.resendLinks', 'done.passwordLink', 'done.removed', 'done.revoke', 'done.deactivate', 'done.resend']
 
 /** The partner screens' own catalogue (and the DS words through ds-parts). */
 export function PortalAccessMessages({ children }: { children?: ReactNode }) {

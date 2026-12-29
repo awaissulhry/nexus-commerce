@@ -24,7 +24,7 @@ import { ActLine } from '../../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../../lib/undo/stays'
 
 /** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
-const STAYS = ['done.applied', 'done.approved', 'done.cancelled']
+const STAYS = ['done.applied', 'done.approved', 'done.cancelled', 'done.signedOff']
 
 export type { CountRecordActions, CountRecordModel } from '../../view-model'
 

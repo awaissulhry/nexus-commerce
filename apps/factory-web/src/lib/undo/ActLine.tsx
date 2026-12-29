@@ -25,9 +25,8 @@ export function ActLine({ tone, title, onSaid, action, onDismiss, children }: Ac
   useSaidAtFoot(foot ? title : null, onSaid)
   const line = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (foot || !line.current) return
-    const { top, bottom } = line.current.getBoundingClientRect()
-    if (top < 0 || bottom > window.innerHeight) line.current.scrollIntoView({ block: 'center', behavior: scrollWay() })
+    // 'nearest' moves nothing when the line is in sight; the page keeps the room of its bars.
+    if (!foot) line.current?.scrollIntoView({ block: 'nearest', behavior: scrollWay() })
   }, [foot, title])
   if (foot) return null
   return (
