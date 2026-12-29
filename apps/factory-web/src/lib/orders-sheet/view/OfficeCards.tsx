@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Check, type LucideIcon } from 'lucide-react'
 import { departmentToneClass, type DepartmentTone } from '../../department/model'
 import '../../department/department.css'
@@ -128,14 +128,16 @@ export function OfficeFlag({ tone, icon: Icon, children }: { tone: OfficeTone; i
  * buttons under the words (or at the right with `side`). `as="a"`-free: the title link is the one door to the record.
  */
 export function RowCard({ tone, picture, title, href, sub, chip, side, problem, plain, children }: { tone: OfficeTone; picture?: ReactNode; title: ReactNode; href?: string; sub?: ReactNode; chip?: ReactNode; side?: ReactNode; problem?: boolean; /** The whole card is the door and its title reads as text (the prototype's Needs you cards). */ plain?: boolean; children?: ReactNode }) {
+  const name = useId()
   const words = (
     <>
-      <span className="fw-oc-row-t">{title}</span>
+      <span className="fw-oc-row-t" id={name}>{title}</span>
       {sub ? <span className="fw-oc-row-s">{sub}</span> : null}
     </>
   )
   return (
-    <div className={`fw-oc-row ${departmentToneClass(problem ? 'red' : tone)}`} data-pic={picture ? true : undefined}>
+    // Its buttons say only what they do ("Set the price…"): read aloud, the row's title says of which order.
+    <div className={`fw-oc-row ${departmentToneClass(problem ? 'red' : tone)}`} data-pic={picture ? true : undefined} role="group" aria-labelledby={name}>
       {picture ? <span className="fw-oc-row-pic">{picture}</span> : null}
       <div className="fw-oc-row-body">
         <div className="fw-oc-row-top">

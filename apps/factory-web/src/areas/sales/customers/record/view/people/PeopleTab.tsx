@@ -25,6 +25,7 @@ import { PeopleAnswer } from './PeopleAnswer'
 import { PeopleSection } from './PeopleSection'
 import { RefuseAddressDialog } from './RefuseAddressDialog'
 import './people.css'
+import { scrollWay } from '../../../../../../lib/less-motion/scroll-way'
 
 /**
  * F-CA-113 (customer page › PEOPLE & ADDRESSES tab, lane ca-; 10-design §1, §2, §8; 18-lead-settles Z2, Z13) — the tab's LAYOUT, and
@@ -85,7 +86,7 @@ function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, login
     actions?.onChip?.(chip)
     // owr-s2-10: the People table lives in the closed "More" now — a chip of the people opens it first
     if (chip && typeof document !== 'undefined' && SECTION_OF[chip] === 'people') document.getElementById(PEOPLE_MORE_ID)?.setAttribute('open', '')
-    if (chip && typeof document !== 'undefined') requestAnimationFrame(() => document.getElementById(SECTION_OF[chip])?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+    if (chip && typeof document !== 'undefined') requestAnimationFrame(() => document.getElementById(SECTION_OF[chip])?.scrollIntoView({ block: 'start', behavior: scrollWay() }))
   }
   const all = facesOf(model.people.all, factoryPeople)
   const faces = sectionFacesOf(all, { factory: Boolean(factory), logins: Boolean(logins) }) // everybody stands once

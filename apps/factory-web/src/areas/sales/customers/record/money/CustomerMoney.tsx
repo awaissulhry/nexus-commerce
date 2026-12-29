@@ -13,7 +13,7 @@ import type { CustomerMoneyModel } from '../../money/overview'
 import { CustomerMoneyTab } from '../view/money/CustomerMoneyTab'
 import type { DockPick } from '../view/WorkTab'
 import { pagePartsOf } from './balance'
-import { MONEY_TAB_NAMESPACES, moneyTabCanOf, type MoneyRead, type MoneyTabInput } from './model'
+import { isReading, MONEY_TAB_NAMESPACES, moneyTabCanOf, type MoneyRead, type MoneyTabInput } from './model'
 import { StopWindow } from './StopWindow' // F-CM-201: Finance's own stop container, in one centred window
 import { RefundWindowsView } from './RefundWindowsView' // F-CM-203: Finance's own refund windows, in place
 import { targetOfNote, type RefundTarget } from '../../../../finance/payments/refunds/model' // F-CM-203
@@ -108,7 +108,8 @@ function CustomerMoneyReads({ party, prefix, money, priceDiffer, glance, onPick,
   const notes = reads.refunds?.value?.creditNotesToRefund ?? null
   const holders = reads.credit?.value?.payments ?? null
   const targets: RefundTarget[] | null =
-    notes === null
+    // The money on account is read a moment later: until then the window says it is reading, never a shorter list.
+    notes === null || isReading(reads.credit)
       ? null
       : [
           ...notes.map(targetOfNote),

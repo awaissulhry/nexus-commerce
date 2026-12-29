@@ -157,3 +157,11 @@ describe('N33 — a view beside the bar', () => {
     expect(bar.change({ f: '', view: 'late' }, 'due:today').view).toBeUndefined()
   })
 })
+
+describe('the heading of the filters follows the title of the page', () => {
+  it('the design system draws it as level 3; the bar says level 2, so no level is left out', () => {
+    const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(read('../../../../../packages/ui/src/patterns/FilterPanel.tsx')).toMatch(/nds-fpanel-head">\s*<h3>/)
+    expect(read('./ListFilterBar.tsx')).toContain("querySelector('.nds-fpanel-head > h3')?.setAttribute('aria-level', '2')")
+  })
+})

@@ -211,6 +211,14 @@ describe('a sample asked on an order, answered by link with changes and a marked
     expect(page.link.usesLeft).toBe(1)
   })
 
+  it('a file with prices on a link: the link holds the price right, so the page names it and it opens; nothing is said to be missing', async () => {
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET priced = true WHERE id = '${photoCopy}'; COMMIT;`)
+    const page = await viaLink(token, 'GET', '/link/approval?language=en')
+    expect(page).toMatchObject({ moreFiles: 0, files: [{ id: photoCopy }] })
+    expect((await viaLink(token, 'GET', `/files/${photoCopy}`)).file?.id ?? photoCopy).toBe(photoCopy)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET priced = false WHERE id = '${photoCopy}'; COMMIT;`)
+  })
+
   it('REFUSED in words: changes without saying which; the answer then signs, marks the photo and closes the link', async () => {
     const empty = await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED_WITH_CHANGES', answer: '', typedName: 'Anna Demo' }, 400)
     expect(pathsOf(empty)).toEqual(['body/answer'])

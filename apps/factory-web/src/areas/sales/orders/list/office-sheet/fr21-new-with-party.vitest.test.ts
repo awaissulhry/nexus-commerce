@@ -83,13 +83,16 @@ describe('FR-11 — no POST until the press', () => {
     expect(await readChosenCustomer(api, P1, control.signal)).toBeNull()
   })
 
-  it('the window makes the draft only from a press: startOrderOf (createOfficeDraft) is called in `start` alone, and `start` only from a button', () => {
+  it('the window makes the draft only from a press: startOrderOf (createOfficeDraft) is called in `start` alone, and `start` only from a button or Enter', () => {
     const source = read('./windows/PickCustomerWindow.tsx')
     expect(source.match(/startOrderOf\(/g)).toHaveLength(1)
     const body = source.slice(source.indexOf('const start = async'))
     expect(body.indexOf('startOrderOf(')).toBeLessThan(body.indexOf('\n  }\n'))
-    // Every call of start is a button's onClick: the chosen customer's "Start the order" and a searched row.
-    const calls = [...source.matchAll(/(.{0,40})\bstart\((?!customer)/g)].map((match) => match[1])
+    // Every call of start is a press: a button's onClick (the chosen customer's "Start the order" and a searched row), or Enter with one customer found.
+    const enter = source.slice(source.indexOf('const onEnter = '), source.indexOf('const footer ='))
+    expect(enter).toContain("if (event.key !== 'Enter' || event.repeat")
+    expect(enter).toContain('void start(only)')
+    const calls = [...source.replace(enter, '').matchAll(/(.{0,40})\bstart\((?!customer)/g)].map((match) => match[1])
     expect(calls.length).toBeGreaterThanOrEqual(2)
     for (const before of calls) expect(before).toMatch(/onClick=\{\(\) => void $/)
     // The read on open is the GET helper (./new-order.ts readChosenCustomer), in an effect that writes nothing.

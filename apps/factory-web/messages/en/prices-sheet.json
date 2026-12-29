@@ -250,7 +250,7 @@
   "keys": {
     "arrows": "Move from cell to cell",
     "enter": "Type a price; Enter saves it and goes down",
-    "tab": "Save and go to the next cell",
+    "tab": "While you type: save, next cell. Else: leave the sheet",
     "esc": "Leave the cell without saving",
     "select": "Select the order of the row",
     "range": "Select every order between two boxes"

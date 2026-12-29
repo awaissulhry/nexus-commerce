@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { MessageCircle, Phone, Plus, Send, ShoppingCart, X } from 'lucide-react'
-import { Banner, Field, SuggestField } from '@nexus/ui/components'
+import { Banner, Field } from '@nexus/ui/components'
+import { SuggestField } from '../../../../lib/suggest-field/SuggestField'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { ORDER_HOWS, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'

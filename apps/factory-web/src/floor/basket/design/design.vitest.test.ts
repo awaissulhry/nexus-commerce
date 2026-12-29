@@ -63,5 +63,11 @@ describe('the design page of a basket', () => {
     expect(body({ pages: PAGES }, read({ design: { ...read().design!, of: 'ORDER' } }))).toContain('This is the picture of the order.')
     expect(body({ pages: null }, read({ design: null }))).toContain('There is no design here. Ask your team leader.')
     expect(body({ pages: null })).toContain('This design does not open here.')
+    // Each way out has the same button: the store may have it a minute later.
+    expect(body({ pages: null })).toContain('Try again')
+    const gone = body({ pages: 'gone' })
+    expect(gone).toContain('This design is not here. Look at the paper page.')
+    expect(gone).toContain('Try again')
+    expect(body({ pages: 'gone' }, read(), 'it')).toContain('Questo disegno non è qui.')
   })
 })

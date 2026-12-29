@@ -290,6 +290,15 @@
       "REFUNDED": "Una parte di questi soldi è stata restituita, o lo sarà: prima annulla quello."
     }
   },
+  "ahead": {
+    "choose": "Restano {amount}. Sono pagati in anticipo per un ordine?",
+    "none": "No, restano sul loro conto",
+    "chosen": "Diventa l’acconto di questo ordine. La fattura segue come per ogni acconto; nei primi 10 minuti puoi annullare.",
+    "title": "Le parole della banca nominano l’ordine {number} di {customer}: nessuno ha chiesto un acconto.",
+    "titleRef": "Le parole della banca nominano l’ordine {number} · {reference} di {customer}: nessuno ha chiesto un acconto.",
+    "body": "È pagato in anticipo? Allora i soldi diventano il suo acconto, e più avanti l’ordine chiede questo importo in meno. La fattura segue come per ogni acconto; nei primi 10 minuti puoi annullare.",
+    "go": "Sì, è il suo acconto"
+  },
   "beside": {
     "MORE_one": "La banca ha pagato più di quanto chiede la fattura {number}. Forse ha pagato due fatture insieme: guarda le parole della banca, o spuntale qui sotto.",
     "MORE_other": "La banca ha pagato più di quanto chiedono insieme le fatture {number}. Ne manca una?",

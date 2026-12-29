@@ -99,6 +99,8 @@ export interface WindowKeyEvent {
   readonly altKey: boolean
   /** A key that ends a composition (an IME) is not a command. */
   readonly isComposing?: boolean
+  /** The key is held down: this is not a new press. */
+  readonly repeat?: boolean
 }
 
 /**
@@ -109,6 +111,7 @@ export function windowKeyOf(event: WindowKeyEvent, state: { readonly acts: boole
   if (event.isComposing) return null
   if (event.key === 'Escape') return 'leave'
   if (event.key !== 'Enter' || event.altKey || !(event.metaKey || event.ctrlKey)) return null
+  if (event.repeat) return null // a key that is held down did its act already: it never does the one of the window that opens after it
   return state.acts && !state.held && !state.busy ? 'act' : null
 }
 

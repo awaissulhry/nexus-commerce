@@ -20,6 +20,7 @@ import { RegisterSection } from './RegisterSection'
 import { ResultDetail } from './ResultDetail'
 import { ResultDialog } from './ResultDialog'
 import { KeysModal, NoPlantView, PREVENTIVE_NAMESPACES, useWords } from './parts'
+import { scrollWay } from '../../../../lib/less-motion/scroll-way'
 
 export type { PreventivePageActions, PreventivePageModel } from '../view-model'
 
@@ -52,7 +53,7 @@ function Page({ model, actions }: { model: PreventivePageModel; actions?: Preven
   const goTo = (ref: { current: HTMLElement | null }) => {
     const section = ref.current
     if (!section) return
-    section.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    section.scrollIntoView?.({ behavior: scrollWay(), block: 'start' })
     section.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
   }
 

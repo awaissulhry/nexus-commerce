@@ -300,6 +300,8 @@ function Plain({ value, model, words }: { value: LogValue; model: ChangeLogModel
       return <>{words.count(value.n)}</>
     case 'PRIVATE':
       return <>{words.t(`value.${value.what}`)}</>
+    case 'FLOOR':
+      return <>{words.t(`value.floor.${value.who}`)}</>
     case 'PICTURE':
       return value.fileId === null || !model.picture ? <>{words.t(value.fileId === null ? 'value.design' : 'value.picture')}</> : <Value value={value} model={model} words={words} />
   }
@@ -344,6 +346,8 @@ function Value({ value, model, words }: { value: LogValue; model: ChangeLogModel
       return <Tag tone="neutral">{words.count(value.n)}</Tag>
     case 'PRIVATE':
       return <Tag tone="neutral">{words.t(`value.${value.what}`)}</Tag>
+    case 'FLOOR':
+      return <Tag tone="neutral">{words.t(`value.floor.${value.who}`)}</Tag>
     case 'PICTURE': {
       if (value.fileId === null) return <Tag tone="neutral">{words.t('value.design')}</Tag>
       const host = model.picture

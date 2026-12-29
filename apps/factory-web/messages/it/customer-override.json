@@ -30,6 +30,10 @@
     "decidedForUs": "Deciso da noi per {customer}: «{reason}»",
     "reversed": "Revocato da {name} il {when}: «{reason}»",
     "reversedUs": "Revocato da noi il {when}: «{reason}»",
+    "decidedForNoWhy": "Deciso per {customer} da {name}.",
+    "decidedForUsNoWhy": "Deciso da noi per {customer}.",
+    "reversedNoWhy": "Revocato da {name} il {when}.",
+    "reversedUsNoWhy": "Revocato da noi il {when}.",
     "pending": {
       "DECIDE_FOR": "Una decisione per {customer} aspetta una seconda persona.",
       "REVERSE": "La revoca della risposta di {customer} aspetta una seconda persona."

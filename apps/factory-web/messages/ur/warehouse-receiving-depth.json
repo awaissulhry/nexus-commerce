@@ -196,7 +196,8 @@
       "lotFree": "لاٹ {lot}: {amount} دستیاب",
       "lotHeld": "لاٹ {lot}: ہولڈ پر، منظور ہونے پر دستیاب",
       "free": "{amount} دستیاب",
-      "left": "ان کے بعد اسٹاک میں: {amount}"
+      "left": "ان کے بعد اسٹاک میں: {amount}",
+      "heldForOtherWork": "دوسرے کام کے لیے روکا گیا: {amount}"
     },
     "tableLabel": "ورک آرڈر اور آرڈر جن کے کام یہ مال آتا ہے",
     "count_one": "{count} ورک آرڈر یا آرڈر",

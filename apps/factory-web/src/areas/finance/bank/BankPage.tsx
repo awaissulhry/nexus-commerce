@@ -154,6 +154,7 @@ function Bank() {
           onAllTheSame: (on) => lines.setMatch((state) => ({ ...state, allTheSame: on })),
           onLockReason: (text) => lines.setMatch((state) => ({ ...state, lockReason: text })),
           onAccept: () => void lines.accept(),
+          onAcceptAhead: () => void lines.acceptAhead(),
           onChoose: () => lines.openChoose(),
           onReverse: () => lines.openReverse(),
           onPutAway: (as) => lines.model.current.value && void putAway([lines.model.current.value], as),
@@ -164,11 +165,12 @@ function Bank() {
         choose: {
           onSearch: (q) => void lines.searchCustomers(q),
           onCustomer: (customer) => {
-            lines.setChoose((state) => (state ? { ...state, customer, items: null, itemsProblem: null, typed: {}, problems: null } : state))
+            lines.setChoose((state) => (state ? { ...state, customer, items: null, orders: [], order: null, itemsProblem: null, typed: {}, problems: null } : state))
             if (customer) void lines.loadItems(customer.id)
             else void lines.searchCustomers('')
           },
           onTyped: (typed) => lines.setChoose((state) => (state ? { ...state, typed, problems: null } : state)),
+          onOrder: (order) => lines.setChoose((state) => (state ? { ...state, order, problems: null } : state)),
           onWriteOff: (next) => lines.setChoose((state) => (state ? { ...state, writeOff: next } : state)),
           onLockReason: (text) => lines.setChoose((state) => (state ? { ...state, lockReason: text } : state)),
           onRetryItems: () => {

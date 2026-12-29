@@ -337,7 +337,7 @@ export interface DesignAnswer {
   readonly products: readonly { readonly line: number; readonly name: string }[] | null
   readonly back: { readonly at: string; readonly name: string | null; readonly reason: string } | null
 }
-export function designAnswersOf(requests: readonly (DesignQuestion & { readonly id: string; readonly version: number; readonly answer?: { readonly at: string; readonly typedName: string; readonly via?: string } | null; readonly reversed?: { readonly at: string; readonly byName?: string | null | undefined; readonly reason?: string | undefined } | null | undefined })[] | null | undefined): DesignAnswer[] {
+export function designAnswersOf(requests: readonly (DesignQuestion & { readonly id: string; readonly version: number; readonly answer?: { readonly at: string; readonly typedName: string; readonly via?: string } | null; readonly reversed?: { readonly at: string; readonly byName?: string | null | undefined; readonly reason?: string | null | undefined } | null | undefined })[] | null | undefined): DesignAnswer[] {
   return designQuestionsOf(requests).flatMap(({ id, version, kind, status, answer, products, reversed }) =>
     kind !== 'ARTWORK' || status !== 'APPROVED' || !answer
       ? []

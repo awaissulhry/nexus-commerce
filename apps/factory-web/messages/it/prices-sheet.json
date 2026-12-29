@@ -250,7 +250,7 @@
   "keys": {
     "arrows": "Da una cella all'altra",
     "enter": "Scrivere un prezzo; Invio lo salva e scende",
-    "tab": "Salva e passa alla cella dopo",
+    "tab": "Mentre scrivi: salva, cella dopo. Altrimenti: esci dal foglio",
     "esc": "Esce dalla cella senza salvare",
     "select": "Seleziona l'ordine della riga",
     "range": "Seleziona tutti gli ordini tra due caselle"

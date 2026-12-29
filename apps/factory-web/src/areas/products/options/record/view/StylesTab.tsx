@@ -116,7 +116,7 @@ export function StylesTab({ group, model, actions }: { group: GroupRecord; model
         />
       ) : (
         <div className="fw-opt-grid" role="region" aria-label={t('styles.title')}>
-          <FitGrid<GroupOffer> {...SHEET_GRID_OPTIONS} rowData={offers} columnDefs={columns} getRowId={(params) => params.data.id} domLayout="autoHeight" />
+          <FitGrid<GroupOffer> cellsPress {...SHEET_GRID_OPTIONS} rowData={offers} columnDefs={columns} getRowId={(params) => params.data.id} domLayout="autoHeight" />
         </div>
       )}
       <p className="fw-lib-hint">{t('styles.hint')}</p>

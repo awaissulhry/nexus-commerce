@@ -17,6 +17,8 @@ import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext } from '../../../core/cont
 import { honourPeriodLocks, periodLockPreview } from '../../accounting/period-guard'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../../invoicing/from-shipment/settlement'
 import { reopenDepositInCommand } from '../../sales/deposits/deposits'
+import { askPaidAheadInCommand, lockTakenBack, unaskPaidAheadInCommand } from '../../sales/orders/paid-ahead'
+import { followDepositInCommand } from '../../sales/orders/schedule'
 import { LINE_COLUMNS, MATCH_COLUMNS, type LineRow, type MatchRow } from '../bank/store'
 import { lockAll, lockMoney } from '../locks'
 import { allocateInCommand, insertPayment, isUniqueViolation, type Allocated } from '../payments'
@@ -136,7 +138,7 @@ async function openLine(tools: CommandTools, lineId: string): Promise<LineRow> {
  * Money in with items, inside the command: locks, what is open, the plan, the payment and its allocations, the write-off.
  * Answers the payment's id.
  */
-async function recordForLine(tools: CommandTools, line: LineRow, partyId: string, asks: readonly { readonly kind: ItemKind; readonly id: string; readonly amount?: number | undefined }[], writeOff: WriteOffAsk | undefined, override: PeriodLockOverride | undefined): Promise<string> {
+async function recordForLine(tools: CommandTools, line: LineRow, partyId: string, asks: readonly { readonly kind: ItemKind; readonly id: string; readonly amount?: number | undefined }[], writeOff: WriteOffAsk | undefined, override: PeriodLockOverride | undefined, /** The payment's id, when the command named it already. */ id?: string): Promise<string> {
   const { tx } = tools
   if (line.currency !== 'EUR') throw new ConflictError(`Payments are recorded in euro (W1): this line is in ${line.currency}. Record it by hand once payments in other currencies come.`)
   await lockAll(tx, tools.context, 'deposit', asks.filter((ask) => ask.kind === 'DEPOSIT_REQUEST').map((ask) => ask.id))
@@ -163,7 +165,7 @@ async function recordForLine(tools: CommandTools, line: LineRow, partyId: string
   }
   const externalRef = await freeReferenceOf(tools, line)
   const receivedOn = receivedDay(line, await companyDay(tools.tx, line.companyId, tools.now))
-  const payment = await insertPayment(tools, { companyId: line.companyId, partyId, amount: line.amount, currency: line.currency, receivedOn, externalRef, method: 'BANK_TRANSFER', internalNote: null }, override)
+  const payment = await insertPayment(tools, { ...(id ? { id } : {}), companyId: line.companyId, partyId, amount: line.amount, currency: line.currency, receivedOn, externalRef, method: 'BANK_TRANSFER', internalNote: null }, override)
   const written: Allocated[] = await allocateInCommand(tools, payment, plan.allocations.map((allocation) => (allocation.kind === 'INVOICE' ? { invoiceId: allocation.id, amount: allocation.amount } : { depositRequestId: allocation.id, amount: allocation.amount })), 'items')
   if (writeOff && difference.kind !== null) {
     const allocationId = difference.kind === 'UNDERPAYMENT' ? (written.find((entry) => entry.targetId === difference.invoiceId)?.allocationId ?? null) : null
@@ -301,6 +303,8 @@ export interface ChooseBody extends AcceptInput {
   readonly supplierInvoiceId?: string | undefined
   /** One transfer for several invoices of the supplier (money out), in place of the one. */
   readonly supplierInvoiceIds?: readonly string[] | undefined
+  /** So much of the line was paid ahead for this order, which asked for no deposit: it becomes the order's deposit. */
+  readonly forOrder?: { readonly orderId: string; readonly amount?: number | undefined } | undefined
 }
 
 /** POST /payments/bank/lines/:lineId/match: a person's own choice, accepted at once. */
@@ -314,29 +318,41 @@ export async function chooseMatch(caller: CommandCaller, lineId: string, body: C
   items.forEach((item, index) => {
     if ((item.invoiceId === undefined) === (item.depositRequestId === undefined)) issues.push({ path: `body/items/${index}`, message: 'Name one invoice or one deposit request.' })
   })
-  const kinds = [items.length > 0, body.paymentId !== undefined, suppliers.length > 0].filter(Boolean).length
+  const kinds = [items.length > 0 || body.forOrder !== undefined, body.paymentId !== undefined, suppliers.length > 0].filter(Boolean).length
   if (kinds !== 1) issues.push({ path: 'body', message: 'Name the items the line pays, or the payment it is, or (money out) the supplier invoice it paid: one of them.' })
   if (line.amount > 0 && suppliers.length > 0) issues.push({ path: 'body/supplierInvoiceId', message: 'Money in pays customer items, not a supplier invoice.' })
+  if (line.amount < 0 && body.forOrder) issues.push({ path: 'body/forOrder', message: 'Money out is no deposit of an order.' })
   if (line.amount < 0 && suppliers.length === 0) issues.push({ path: 'body/supplierInvoiceId', message: 'Money out names the supplier invoice it paid.' })
   if (items.length > MAX_MATCH_ITEMS) issues.push({ path: 'body/items', message: `At most ${MAX_MATCH_ITEMS} items.` })
   const ids = items.map((item) => item.invoiceId ?? item.depositRequestId)
   if (new Set(ids).size !== ids.length) issues.push({ path: 'body/items', message: 'Each item once.' })
   if (body.writeOff && items.length === 0) issues.push({ path: 'body/writeOff', message: 'A difference is written off only when the line pays items.' })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
-  assertMayAccept(context, line, { partyId: body.partyId, items: items.length, paymentId: body.paymentId ?? null, supplierInvoiceId: suppliers[0] ?? null }, body.writeOff)
+  assertMayAccept(context, line, { partyId: body.partyId, items: items.length + (body.forOrder ? 1 : 0), paymentId: body.paymentId ?? null, supplierInvoiceId: suppliers[0] ?? null }, body.writeOff)
   return accepting(async () => {
     const { result } = await command(caller, { name: 'payments.bank.choose', idempotencyKey, input: { lineId, ...body } }, async (tools) => {
       await lockSupplierInvoices(tools, suppliers.filter(isUuid))
       const current = await openLine(tools, line.id)
       const asks = items.map((item) => (item.invoiceId ? { kind: 'INVOICE' as const, id: item.invoiceId, amount: item.amount } : { kind: 'DEPOSIT_REQUEST' as const, id: item.depositRequestId!, amount: item.amount }))
       let paymentId: string | null = body.paymentId ?? null
+      let ahead: { readonly requestId: string; readonly paymentId: string } | null = null
+      if (body.forOrder) {
+        const { orderId, amount } = body.forOrder
+        const recorded = newId()
+        const alsoOn = { requests: asks.flatMap((ask) => (ask.kind === 'DEPOSIT_REQUEST' ? [ask.id] : [])), invoices: asks.flatMap((ask) => (ask.kind === 'INVOICE' ? [ask.id] : [])) }
+        const requestId = await askPaidAheadInCommand(tools, actorOf(context), { orderId, amount: amount!, paymentId: recorded, companyId: current.companyId, partyId: body.partyId, currency: current.currency, alsoOn })
+        ahead = { requestId, paymentId: recorded }
+        asks.push({ kind: 'DEPOSIT_REQUEST', id: requestId, amount })
+      }
       let open = 0
       let numbers: (string | null)[] = []
       if (asks.length > 0) {
         const found = await openItemsOf(tools.tx, current.companyId, { invoiceIds: asks.filter((ask) => ask.kind === 'INVOICE').map((ask) => ask.id), depositRequestIds: asks.filter((ask) => ask.kind === 'DEPOSIT_REQUEST').map((ask) => ask.id) })
         open = found.filter((item) => item.partyId === body.partyId).reduce((sum, item) => sum + item.open, 0)
         numbers = found.map((item) => item.number)
-        paymentId = await recordForLine(tools, current, body.partyId, asks, body.writeOff, body.periodLockOverride)
+        paymentId = await recordForLine(tools, current, body.partyId, asks, body.writeOff, body.periodLockOverride, ahead?.paymentId)
+        // Asked and paid in one press: the order says it paid at once.
+        if (ahead) await followDepositInCommand(tools, ahead.requestId)
       } else if (paymentId) {
         const payment = isUuid(paymentId) ? await readPayment(tools.tx, paymentId) : null
         if (!payment || payment.companyId !== current.companyId || payment.partyId !== body.partyId) throw new NotFoundError("Not a payment of this customer and company.")
@@ -483,7 +499,7 @@ async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: Li
       const allocations = await tx.paymentAllocation.findMany({ where: { paymentId }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
       const reversedIds = new Set(allocations.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
       const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id))
-      await lockAll(tx, tools.context, 'deposit', allocations.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])))
+      const asked = await lockTakenBack(tools, paymentId, allocations.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])))
       await lockAll(tx, tools.context, 'invoice', live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : [])))
       if ((await tx.refund.count({ where: { paymentId, status: { in: ['DUE', 'PAID'] } } })) > 0) throw takeBackRefusal('REFUNDED', { en: 'Part of this payment is refunded or due to be: cancel or void the refund first, then take the acceptance back.', it: 'Parte di questo pagamento è rimborsata o lo sarà: prima annulla il rimborso, poi riprendi la conferma.' })
       // A deposit keeps what its own invoices say (the one rule of every way back of money); one this money had paid in full is asked for again.
@@ -506,6 +522,7 @@ async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: Li
         tools.emit({ type: 'payment.allocation_reversed', subject: paymentId, companyId: line.companyId, payload: { paymentId, allocationId: id, reversalOfId: allocation.id, target, targetId, partyId: current.partyId /* B-SA-004 */ } })
       }
       await reopenEmptyDeposits(tools, paymentId, reason)
+      if (asked) await unaskPaidAheadInCommand(tools, asked, reason)
       await settleOrders(tools, [...(await ordersOfInvoices(tx, live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : [])))), ...(await ordersOfRequests(tx, live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))))])
       const payment = (await readPayment(tx, paymentId))!
       const receivedOn = day(payment.receivedOn)

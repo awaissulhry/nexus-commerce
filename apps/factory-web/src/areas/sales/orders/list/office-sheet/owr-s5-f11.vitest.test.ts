@@ -190,6 +190,6 @@ describe('O1 — the "Late" tile opens the late orders (the sheet and Today), no
 describe('the words (en + it)', () => {
   it('say the new hints and the place in both languages', () => {
     expect([t('office.chip.newChatHint', { count: 1 }), t('office.chip.newChatHint', { count: 3 }), t('office.chip.withDesignerChatHint'), t('part.problem'), t('part.openProduction', { number: 'SO-1' })]).toEqual(['A new message: open the chat', '3 new messages: open the chat', 'The designer works on the graphics: open the chat', 'Problem', 'Open the production of SO-1'])
-    expect([tIt('office.chip.newChatHint', { count: 1 }), tIt('office.chip.newChatHint', { count: 3 }), tIt('office.chip.withDesignerChatHint'), tIt('part.problem'), tIt('part.openProduction', { number: 'SO-1' })]).toEqual(['Un nuovo messaggio: apri la chat', '3 nuovi messaggi: apri la chat', 'Il grafico lavora sulla grafica: apri la chat', 'Problema', 'Apri la produzione di SO-1'])
+    expect([tIt('office.chip.newChatHint', { count: 1 }), tIt('office.chip.newChatHint', { count: 3 }), tIt('office.chip.withDesignerChatHint'), tIt('part.problem'), tIt('part.openProduction', { number: 'SO-1' })]).toEqual(['Un nuovo messaggio: apri la chat', '3 nuovi messaggi: apri la chat', 'Il designer lavora sulla grafica: apri la chat', 'Problema', 'Apri la produzione di SO-1'])
   })
 })

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useT } from '../../i18n/provider'
 import { centreInList, revealInList } from '../parts/scroll' // tw- fx2 (G-1, G-3)
 import { arrivedAtEnd, byTime, END_NEAR_PX, shouldLoadOlder, staysAtEnd, walkTarget } from './model'
+import { scrollWay } from '../../less-motion/scroll-way'
 
 /**
  * pt-w1 W1.3 (lane pt-, S4; ONE SHARED THREAD): the list's behaviour both doors run — moved out of the office Feed as it was (tw- W1.3,
@@ -291,7 +292,7 @@ export function useFeedShell<M extends FeedShellMessage>(model: FeedShellModel<M
   const toBottom = () => {
     const feed = feedRef.current
     atBottom.current = true // on the way to the end: what comes meanwhile is followed
-    if (feed) feed.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' })
+    if (feed) feed.scrollTo({ top: feed.scrollHeight, behavior: scrollWay() })
     setNewCount(0)
   }
 

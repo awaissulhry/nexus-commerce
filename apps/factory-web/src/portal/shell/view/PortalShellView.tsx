@@ -2,6 +2,7 @@
 
 import { forwardRef, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref } from 'react'
 import Link from 'next/link'
+import { useHeadRoom } from '../../../lib/head-room/head-room'
 import { useBackPlace } from '../../../lib/record-frame/use-back'
 import { portalBackOf } from '../back'
 import { useRememberPlace } from '../../../lib/record-frame/place-names'
@@ -196,6 +197,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // The area's pages open under the top bar and beside the rail: the subheader measures them (as the office's does).
   const topBar = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  useHeadRoom(body, '.fw-ppage', '.fw-pband', model.path)
   const [chrome, setChrome] = useState<WorkspaceSubheaderProps['chrome']>()
   useEffect(() => {
     setChrome({ header: topBar.current, primaryNavigation: body.current?.querySelector<HTMLElement>('.h10-rail') ?? null })
@@ -463,6 +465,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         </Banner>
       ) : null}
 
+      {/* The page's own hints too: in the page they were cut at its edge. */}
+      <TooltipPortalProvider>
       <div ref={body} className="fw-pbody">
         <AppRail
           /* owr-s1-7 (P1, prototype `railHTML`): the portal's rail carries no count. */
@@ -523,6 +527,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
         </div>
         {chatPanel /* owr-s1-4 (4.4): the ONE chat panel, a column after the page (beside it from 1,240 px; over it below; full on a phone) */}
       </div>
+      </TooltipPortalProvider>
 
       {barred ? (
         <PortalActionBar

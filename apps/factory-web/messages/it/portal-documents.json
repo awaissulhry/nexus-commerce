@@ -114,6 +114,7 @@
     "countOf_other": "{count} di {total} documenti",
     "search": "Cerca nei documenti",
     "searchHint": "Titolo, numero, il vostro ordine, modello, file…",
+    "searchShort": "Titolo, numero, modello…",
     "earlier": "Anche le versioni precedenti",
     "more": "Mostra altri",
     "failed": "Non è stato possibile leggere i documenti.",

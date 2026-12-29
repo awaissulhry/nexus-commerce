@@ -33,7 +33,7 @@
     "submit": "Chiudi",
     "title": "Chiudi il reso {number}",
     "warningsBody": "Guarda il reso: righe da sostituire senza ordine di sostituzione, o merce tal quale senza DDT di reso.",
-    "checking": "Lettura di ciò che la chiusura lascerebbe aperto…",
+    "checking": "Lettura di cosa resta aperto…",
     "pendingTitle_one": "La chiusura lascia {count} cosa aperta",
     "pendingTitle_other": "La chiusura lascia {count} cose aperte",
     "pendingBody": "Puoi chiuderlo comunque: restano da fare dopo la chiusura.",

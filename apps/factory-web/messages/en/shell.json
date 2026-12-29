@@ -1,4 +1,8 @@
 {
+  "going": {
+    "opening": "Opening…",
+    "offline": "No network. The page opens by itself when it is back."
+  },
   "clock": {
     "note": "Times here are {city} time ({offset})."
   },

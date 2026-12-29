@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { PAYMENTS_BANK_VIEW } from '@nexus/factory-domain/payments/bank/permissions'
 import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { BANK_LINE_FILTERS, type BANK_LINE_STATES } from '@nexus/factory-domain/views/filters/lists/finance'
@@ -14,6 +14,7 @@ import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-
 import { openItemsOf } from '../matching/facts'
 import { officeContextOf, officePayment, type Reader } from '../store'
 import { toleranceOf } from '../write-offs/sums'
+import { aheadNamedBy } from '../../sales/orders/paid-ahead'
 import { bankAccess, LINE_COLUMNS, lineView, MATCH_COLUMNS, matchContext, matchView, type LineRow, type MatchRow } from './store'
 import { AWAY, LIVE, TO_MATCH } from './to-match'
 import { companyDay } from '../../../core/zones'
@@ -48,7 +49,7 @@ const daysBefore = (from: string, days: number): string => day(new Date(Date.par
 
 
 /** The views of these lines (their matches, names and what is open now read once). */
-async function viewsOf(db: Reader, companyId: string, lines: readonly LineRow[]) {
+async function viewsOf(db: Reader, companyId: string, lines: readonly LineRow[], actor: Actor) {
   if (lines.length === 0) return []
   const matches: MatchRow[] = await db.bankMatch.findMany({ where: { bankLineId: { in: lines.map((line) => line.id) } }, select: MATCH_COLUMNS })
   const suggestions = matches.filter((row) => row.acceptedAt === null)
@@ -59,7 +60,10 @@ async function viewsOf(db: Reader, companyId: string, lines: readonly LineRow[])
   const now = await todayAt(db, companyId)
   const by = [...new Set(lines.flatMap((line) => line.asides.map((aside) => aside.putAwayById)))]
   const people = new Map((by.length === 0 ? [] : await db.user.findMany({ where: { id: { in: by } }, select: { id: true, displayName: true } })).map((person) => [person.id, person.displayName]))
-  return lines.map((line) => lineView(line, matches, context, now, people))
+  const views = lines.map((line) => lineView(line, matches, context, now, people))
+  const waiting = new Set(views.filter((view) => view.state === 'TO_MATCH').map((view) => view.id))
+  const ahead = await aheadNamedBy(db, actor, companyId, lines.filter((line) => line.amount > 0 && waiting.has(line.id)).map((line) => ({ id: line.id, amount: line.amount, currency: line.currency, words: [line.referenceText, line.bankReference].filter(Boolean).join(' ') })), serverClock.now())
+  return views.map((view) => ({ ...view, paidAhead: ahead.get(view.id) ?? null }))
 }
 
 /** GET /payments/bank/accounts. */
@@ -105,7 +109,7 @@ export async function getStatement(caller: CommandCaller, statementId: string, q
     const importer = await db.user.findUnique({ where: { id: row.importedById }, select: { displayName: true } })
     return {
       statement: { id: row.id, companyId: row.companyId, bankAccountId: row.bankAccountId, fileId: row.fileId, fileName: row.file.originalName, format: row.format, periodStart: day(row.periodStart), periodEnd: day(row.periodEnd), importedById: row.importedById, importedBy: importer?.displayName ?? null, importedAt: toUtcIso(row.importedAt) },
-      lines: await viewsOf(db, row.companyId, lines),
+      lines: await viewsOf(db, row.companyId, lines, actorOf(officeContextOf(caller))),
     }
   })
 }
@@ -172,7 +176,7 @@ export async function listLines(caller: CommandCaller, query: { readonly company
     const rows = await db.bankLine.findMany({ where: { AND: [where, await barWhere(db, query.companyId, asks, now)] }, select: LINE_COLUMNS, orderBy: [{ bookedOn: order }, { id: order }], take: query.limit + 1 })
     const page = rows.slice(0, query.limit)
     const last = page[page.length - 1]
-    return { view, lines: await viewsOf(db, query.companyId, page), nextCursor: rows.length > query.limit && last ? `${day(last.bookedOn)}|${last.id}` : null }
+    return { view, lines: await viewsOf(db, query.companyId, page, actorOf(officeContextOf(caller))), nextCursor: rows.length > query.limit && last ? `${day(last.bookedOn)}|${last.id}` : null }
   })
 }
 
@@ -196,7 +200,7 @@ export async function getLine(caller: CommandCaller, lineId: string) {
   const line = isUuid(lineId) ? await caller.withClient((db) => db.bankLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS })) : null
   if (!line) throw new NotFoundError('Bank line not found.')
   bankAccess(caller, line.companyId)
-  return { line: (await caller.withClient((db) => viewsOf(db, line.companyId, [line])))[0]! }
+  return { line: (await caller.withClient((db) => viewsOf(db, line.companyId, [line], actorOf(officeContextOf(caller)))))[0]! }
 }
 
 /** GET /payments/:paymentId/bank-line: the line a payment came from (its live acceptance), or none. */

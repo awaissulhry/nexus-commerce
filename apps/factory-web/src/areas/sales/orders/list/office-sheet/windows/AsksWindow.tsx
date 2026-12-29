@@ -19,6 +19,7 @@ import { acceptSales, listOrderRequests, refuseRequest, type BrandRequest } from
 import type { SheetRowRead } from '../api'
 import { askAnswerOf, askEntriesOf, type AskEntry } from '../asks'
 import { customerNameOf, NS } from '../map'
+import { useReadFirst } from '../../../../../../lib/read-first/read-first'
 import { refusalWordsOf } from '../use-office-sheet'
 
 /**
@@ -59,6 +60,9 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
   }, [api, row.id, t])
 
   const entries = askEntriesOf(row, requests ?? []).filter((entry) => !answered.has(entry.ask.requestId))
+  // One answered, the next ask moves into its place, under the same finger: the asks take an answer once they stand there for a moment. So does an ask
+  // that shows a new address after a "Yes": a second press right behind the first is no yes to what nobody read.
+  const { waits } = useReadFirst(requests === null ? null : entries.map((entry) => `${entry.ask.requestId}:${JSON.stringify(unread[entry.ask.requestId] ?? [])}`).join())
   const answer = async (entry: AskEntry, yes: boolean) => {
     const plan = askAnswerOf(entry, yes, words)
     if (plan.call === 'none') {
@@ -136,15 +140,15 @@ export function AsksWindow({ row, pictures, onClose, onDone }: { row: SheetRowRe
               </div>
               <span className="fw-osp-ask-acts">
                 {saying === entry.ask.requestId ? (
-                  <Button size="sm" disabled={busy !== null} onClick={() => void answer(entry, false)}>
+                  <Button size="sm" disabled={busy !== null || waits} onClick={() => void answer(entry, false)}>
                     {t('office.asks.sendNo')}
                   </Button>
                 ) : (
-                  <Button size="sm" disabled={busy !== null} onClick={() => { setSaying(entry.ask.requestId); setWords('') }}>
+                  <Button size="sm" disabled={busy !== null || waits} onClick={() => { setSaying(entry.ask.requestId); setWords('') }}>
                     <X size={14} aria-hidden /> {t('office.asks.no')}
                   </Button>
                 )}
-                <Button size="sm" variant="primary" disabled={busy !== null || !entry.request} onClick={() => void answer(entry, true)}>
+                <Button size="sm" variant="primary" disabled={busy !== null || waits || !entry.request} onClick={() => void answer(entry, true)}>
                   <Check size={14} aria-hidden /> {t('office.asks.yes')}
                 </Button>
               </span>

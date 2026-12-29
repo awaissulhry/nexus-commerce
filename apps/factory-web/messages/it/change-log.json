@@ -23,6 +23,7 @@
     "DEPARTMENT": "Un reparto"
   },
   "action": {
+    "TASK_MADE": "Attività creata",
     "DRAFT_STARTED": "Bozza iniziata",
     "DRAFT_CHANGED": "Bozza modificata",
     "DRAFT_DELETED": "Bozza eliminata",
@@ -117,6 +118,7 @@
     "OTHER": "Una modifica"
   },
   "what": {
+    "TASK_MADE": "Attività",
     "DRAFT_STARTED": "Ordine in bozza",
     "DRAFT_CHANGED": "Ordine in bozza",
     "DRAFT_DELETED": "Ordine in bozza",
@@ -222,6 +224,10 @@
     "to": "a"
   },
   "value": {
+    "floor": {
+      "DEPARTMENT": "Il reparto",
+      "NAMED": "Solo chi è nominato"
+    },
     "none": "niente",
     "design": "Il design",
     "picture": "Immagine",

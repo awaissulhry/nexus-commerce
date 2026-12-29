@@ -168,18 +168,6 @@ function Page() {
         />
       )}
 
-      {model.notice && (
-        <Banner
-          tone={model.notice.tone}
-          title={model.notice.words}
-          action={
-            <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
-              {t('office.dismiss')}
-            </Button>
-          }
-        />
-      )}
-
       <ListFilterBar filter={bar} />
 
       {/* The first click into an order opens as fast as the second. */}

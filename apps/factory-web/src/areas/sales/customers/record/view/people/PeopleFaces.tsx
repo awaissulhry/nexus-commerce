@@ -9,6 +9,7 @@ import { PeoplePicture } from '../../../../../../lib/people-picture/view/PeopleP
 import { useT } from '../../../../../../lib/i18n/provider'
 import { faceCountsOf, type PersonFace } from '../../people/faces'
 import { PEOPLE_ANSWER_ID } from '../../people/model'
+import { scrollWay } from '../../../../../../lib/less-motion/scroll-way'
 
 /** The section the full table lives in (the "More" under the faces); a face's card opens it. */
 export const PEOPLE_MORE_ID = 'people-more'
@@ -57,7 +58,7 @@ export function PeopleFaces({ faces, customer, onAdd }: { readonly faces: readon
     const more = document.getElementById(PEOPLE_MORE_ID)
     if (more) {
       more.setAttribute('open', '')
-      more.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      more.scrollIntoView({ block: 'start', behavior: scrollWay() })
     }
   }
   return (

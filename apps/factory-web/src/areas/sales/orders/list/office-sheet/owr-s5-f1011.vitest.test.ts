@@ -203,7 +203,7 @@ describe('row 41 — the piece’s picture opens its mockup', () => {
   it('the window: the order read, the order page’s own print read (no read widened), S2’s ZoomPage at the line’s page; else the order’s page', () => {
     const window = read('./windows/LineMockupWindow.tsx')
     expect(window).toContain('getOrder(api, orderId, control.signal)')
-    expect(window).toContain('useMockupPages(api, order, order !== null)')
+    expect(window).toContain('useMockupPages(api, order, order !== null, mayReadPlaces(permissions))')
     expect(window).toContain('pagesRead.pages.find((entry) => entry.salesOrderLineId === lineId)')
     expect(window).toContain('<ZoomPage pagesRead={pagesRead} fileId={page.fileId} onClose={onClose} />')
     expect(window).toContain('if (settled && !page) fallback.current()')

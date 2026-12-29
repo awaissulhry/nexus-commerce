@@ -40,7 +40,8 @@ const officeRequestView = output({
   record: output({ type: z.string(), id: id(), words }),
   party: output({ id: id(), name: z.string() }),
   contactId: id().nullable(),
-  question: z.string(),
+  /** Its words; null: they can hold an amount, and this person reads no such words (the same for the words below). */
+  question: z.string().nullable(),
   dueAt: instant(),
   status,
   answer: output({
@@ -59,12 +60,12 @@ const officeRequestView = output({
   // waiting for a second person (its task in Home › Approvals).
   decidedForParty: output({
     byName: z.string().nullable(),
-    reason: z.string(),
+    reason: z.string().nullable(),
     /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer was recorded from (office only); null: none kept. `locked`: it
      *  shows prices and the reader sees none (B-CP-014): no name, it does not open. */
     evidence: output({ fileId: id(), name: z.string(), locked: z.boolean() }).nullable(),
   }).nullable(),
-  reversed: output({ at: instant(), byName: z.string().nullable(), reason: z.string() }).nullable(),
+  reversed: output({ at: instant(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   override: output({ taskId: id(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),
   askedBy: z.string().nullable(),
   createdAt: instant(),
@@ -260,8 +261,9 @@ const pageView = {
     }).nullable(),
   }),
   files: z.array(fileView),
-  /** So many more files show prices, and this reader sees none: a colleague who does sees them. */
+  /** So many more files show prices, and this reader sees none; `moreFilesSeen`: somebody of their own customer does. */
   moreFiles: z.number().int().optional(),
+  moreFilesSeen: z.boolean().optional(),
   may: output({ answer: z.boolean(), withChanges: z.boolean(), held: z.string().nullable() }),
   /** The order has another design since it was asked: a new question comes. */
   changed: z.boolean(),
@@ -330,6 +332,7 @@ export const portalListContract = defineContract({
           /** Its pictures and papers, shared with the customer. */
           files: z.array(fileView),
           moreFiles: z.number().int().optional(),
+          moreFilesSeen: z.boolean().optional(),
           /** Whether THIS person may answer it now. */
           may: output({ answer: z.boolean(), withChanges: z.boolean() }),
           /** The order has another design since it was asked: nobody answers it, a new question comes. */

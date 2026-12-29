@@ -63,7 +63,7 @@ export function CatalogueLens({ model, actions, onHelp }: { model: PpePageModel;
 
   const filters = (
     <span className="fw-ppe-row">
-      <Input size="sm" type="search" value={address.q} placeholder={t('catalogue.search')} aria-label={t('catalogue.search')} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />
+      <Input size="sm" type="search" value={address.q} placeholder={t('catalogue.searchShort')} title={t('catalogue.search')} aria-label={t('catalogue.search')} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />
       <Select size="sm" value={address.status} aria-label={t('catalogue.statusFilter')} onChange={(event) => actions?.onAddress?.(CATALOGUE_BAR.view(address, event.target.value as ItemStatus))}>
         {ITEM_STATUSES.map((status) => (
           <option key={status} value={status}>

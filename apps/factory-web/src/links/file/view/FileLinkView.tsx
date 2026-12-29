@@ -45,6 +45,7 @@ import {
   type Phrase,
 } from '../model'
 import '../file-link.css'
+import { scrollWay } from '../../../lib/less-motion/scroll-way'
 
 export type { FileLinkActions } from '../model'
 
@@ -282,7 +283,7 @@ function FilesCard({ page, model, actions }: { page: FilePage; model: FileLinkDe
     if (!model.focus) return
     const row = document.getElementById(`fw-fl-file-${model.focus}`)
     row?.focus()
-    row?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    row?.scrollIntoView?.({ block: 'center', behavior: scrollWay() })
   }, [model.focus])
 
   return (
