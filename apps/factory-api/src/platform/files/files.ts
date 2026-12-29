@@ -29,6 +29,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { removeContent } from './gone'
 import type { FileView } from './contract'
 import type { PresignedRequest, StoredObject } from './port'
+import { askRoomForArrived, askRoomForNew, NoRoomError } from './room'
 import { bytesToLookAt, doesNotOpen, fileOpens, turns } from './opens'
 import {
   attachmentDisposition,
@@ -652,6 +653,7 @@ export async function requestUpload(runtime: FilesRuntime, caller: CommandCaller
       throw new NotFoundError('Company not found.')
     }
     await checkSite(tx, sharing)
+    if (path.room) await askRoomForNew(tx, path.room, at)
     const id = newId()
     if (gainsCustomer(null, sharing)) await passKnownContent(tools, [{ id, sha256: input.sha256, companyId: sharing.companyId }], sharing.partyId, input.override)
     const storageKey = storageKeyFor({ tenantId: tenantOf(context), companyId: sharing.companyId, kind: input.kind, now: at, random: randomUUID() })
@@ -1016,6 +1018,7 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
     async (tools) => {
       const { tx, audit, emit, now, context: inside /* B-SA-002 */ } = tools
       const current = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: SELECT_FOR.office })
+      if (path.room) await askRoomForArrived(tx, path.room, fileId)
       // With a scanner, a matching upload waits QUARANTINED (`scan_pending`) until its scan says CLEAN (B-W2a-42).
       const to = reason === null && !scanner ? 'AVAILABLE' : 'QUARANTINED'
       assertTransition(fileMachine, current.status, to, { legalHold: current.legalHold, retainUntil: current.retainUntil, now })
@@ -1033,7 +1036,11 @@ export async function completeUpload(runtime: FilesRuntime, caller: CommandCalle
       if (options.also) await options.also(tools, row) // nr-file-acts (A2)
       return viewOf(row)
     },
-  )
+  ).catch(async (error: unknown) => {
+    if (!(error instanceof NoRoomError)) throw error
+    await refuseUpload(runtime, caller, fileId, error.said.message, path, null)
+    throw error.said
+  })
   if (scanner && reason === null) return (await scanFile(runtime, scanner, caller, fileId)).file
   return result
 }
@@ -1163,7 +1170,7 @@ async function withOrigins(caller: CommandCaller, views: readonly FileView[]): P
  * out of the store), so it is not asked again and stands nowhere as held. One that the law keeps from its first day (a fiscal copy) cannot go: it is held,
  * never available, with the same reason. Only before its confirmation, by whoever may upload it.
  */
-export async function refuseUpload(runtime: FilesRuntime, caller: CommandCaller, fileId: string, reason: string, path: UploadPath = {}): Promise<void> {
+export async function refuseUpload(runtime: FilesRuntime, caller: CommandCaller, fileId: string, reason: string, path: UploadPath = {}, why: QuarantineReason | null = UNREADABLE): Promise<void> {
   const before = await readOffice(caller, fileId)
   mayWrite(caller, FILES_UPLOAD, { companyId: before.companyId, floorSiteId: null, partyId: null })
   assertGenericPath(before.recordType, before.kind, path)
@@ -1173,8 +1180,8 @@ export async function refuseUpload(runtime: FilesRuntime, caller: CommandCaller,
     const current = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: SELECT_FOR.office })
     const to = deleteBlockers(current, now).length > 0 ? 'QUARANTINED' : 'DELETED'
     assertTransition(fileMachine, current.status, to, { legalHold: current.legalHold, retainUntil: current.retainUntil, now })
-    await tx.storedFile.update({ where: { id: fileId }, data: { status: to, ...(to === 'DELETED' ? { deletedAt: now } : {}), quarantineReason: UNREADABLE }, select: { id: true } })
-    audit({ ...(to === 'DELETED' ? { action: 'files.delete' } : {}), recordType: 'StoredFile', recordId: fileId, companyId: current.companyId, before: { status: current.status }, after: { status: to, quarantineReason: UNREADABLE }, reason })
+    await tx.storedFile.update({ where: { id: fileId }, data: { status: to, ...(to === 'DELETED' ? { deletedAt: now, quarantineReason: why } : { quarantineReason: why ?? UNREADABLE }) }, select: { id: true } })
+    audit({ ...(to === 'DELETED' ? { action: 'files.delete' } : {}), recordType: 'StoredFile', recordId: fileId, companyId: current.companyId, before: { status: current.status }, after: { status: to, quarantineReason: why }, reason })
     return { gone: to === 'DELETED' }
   }).then(
     ({ result }) => (result.gone ? removeContent(runtime, caller, [fileId]) : undefined),

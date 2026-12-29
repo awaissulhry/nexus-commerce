@@ -8,6 +8,7 @@ import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { localFileStore } from '../../adapters/local-files/local'
@@ -23,7 +24,7 @@ import { createSecretsService } from '../secrets/envelope'
 import { localKeyProvider } from '../secrets/local'
 import { SECRET_PURPOSES, storeSecret } from '../secrets/store'
 import { useThreadRecords } from '../threads/records' // B-TH-003
-import { MISSING_FILE_WORDS, MissingFileError, prepareFileCopy, putGeneratedFile, readStoredFile, recordGeneratedFile } from './files'
+import { completeUpload, MISSING_FILE_WORDS, MissingFileError, prepareFileCopy, putGeneratedFile, readStoredFile, recordGeneratedFile, requestUpload } from './files'
 import { createFilesRuntime, processFiles, useFiles } from './service'
 import { madeUpJpeg } from '../../testing/pictures'
 
@@ -284,6 +285,41 @@ describe('upload → confirm → download (COL-045)', () => {
     expect(await admin('SELECT status::text AS status, "quarantineReason", "availableAt" FROM "StoredFile" WHERE id = $1', [file.id])).toEqual([{ status: 'QUARANTINED', quarantineReason: 'type_mismatch', availableAt: null }])
     expect((await admin(`SELECT action FROM "AuditLog" WHERE "recordId" = $1 ORDER BY at, id`, [file.id])).map((row) => row.action)).toEqual(['files.requestUpload', 'files.refuseUpload'])
     expect((await download('admin', file.id)).status).toBe(409)
+  })
+
+  it('where only so many may stand: many at once are counted one after the other, those that never came give their places back, and no more arrive than fit', async () => {
+    const office = callerFor(database, { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(ALL)], requestId: newId() })
+    const files = processFiles()
+    const body = pdf('one picture, many times')
+    const where = { recordId: otherQuote, sha256: sha256(body) }
+    const room = { at: otherQuote, where, most: 3, full: () => new ConflictError('It holds 3 already.') }
+    const announceOne = (key: string) =>
+      requestUpload(files, office, { companyId: companyOne, recordType: 'Quote', recordId: otherQuote, kind: 'DOCUMENT', originalName: 'made-up.pdf', contentType: 'application/pdf', sizeBytes: body.length, sha256: sha256(body) }, key, { room })
+    const said = (done: PromiseSettledResult<unknown>[]) => done.map((one) => (one.status === 'fulfilled' ? 'goes' : (one.reason as Error).message)).sort()
+    const keys = Array.from({ length: 5 }, () => `room-${newId()}`)
+    const first = await Promise.allSettled(keys.map(announceOne))
+    expect(said(first)).toEqual(['It holds 3 already.', 'It holds 3 already.', 'goes', 'goes', 'goes'])
+    const early = keys.filter((_key, index) => first[index]!.status === 'fulfilled')
+    // They never came: a quarter of an hour later there is room again.
+    await admin('SET session_replication_role = replica')
+    await admin(`UPDATE "StoredFile" SET "createdAt" = "createdAt" - interval '16 minutes' WHERE "recordId" = $1 AND sha256 = $2`, [otherQuote, sha256(body)])
+    await admin('SET session_replication_role = DEFAULT')
+    const later = Array.from({ length: 3 }, () => `room-${newId()}`)
+    for (const key of later) await announceOne(key)
+    // Now all six come, each with its own key and a fresh address: three stand there, the others go.
+    const ids = await Promise.all(
+      [...early, ...later].map(async (key) => {
+        const { file, upload } = await announceOne(key)
+        expect((await send(upload as never, body)).statusCode).toBe(200)
+        return file.id
+      }),
+    )
+    expect(new Set(ids).size).toBe(6)
+    expect(said(await Promise.allSettled(ids.map((id) => completeUpload(files, office, id, undefined, { room }))))).toEqual(['It holds 3 already.', 'It holds 3 already.', 'It holds 3 already.', 'goes', 'goes', 'goes'])
+    expect(await admin('SELECT status::text AS status, count(*)::int AS n FROM "StoredFile" WHERE id = ANY($1::uuid[]) GROUP BY 1 ORDER BY 1', [ids])).toEqual([{ status: 'AVAILABLE', n: 3 }, { status: 'DELETED', n: 3 }])
+    // One that stands there and is confirmed once more is no other one.
+    const [there] = await admin<{ id: string }>(`SELECT id FROM "StoredFile" WHERE id = ANY($1::uuid[]) AND status = 'AVAILABLE'`, [ids])
+    expect((await completeUpload(files, office, there!.id, undefined, { room })).status).toBe('AVAILABLE')
   })
 
   it('refuses a type or size the kind does not allow, an inconsistent sharing and a short fiscal retention, storing nothing', async () => {

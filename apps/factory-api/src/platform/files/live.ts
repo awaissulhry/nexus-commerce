@@ -14,18 +14,3 @@ export const GONE_FILE_STATUSES: ReadonlySet<string> = new Set(['DELETED', 'REMO
 
 /** The file is live (in a record's files): not DELETED, not REMOVED. */
 export const isLiveFile = (status: string): boolean => !GONE_FILE_STATUSES.has(status)
-
-/** An upload that was announced and has not come after this time will not come any more: its address lived for five minutes. */
-const COMES_WITHIN_MS = 15 * 60 * 1000
-
-/**
- * The files that take a place where only so many may stand (twelve photos of a parcel). One that was announced and never came gives its place back, or bad
- * Wi-Fi would fill all of them with nothing. `again`: the same photo announced once more does not stand beside itself.
- */
-export function takesAPlace(now: Date, again?: { readonly sha256: string }): Prisma.StoredFileWhereInput {
-  return {
-    status: LIVE_FILE_STATUS,
-    OR: [{ status: { not: 'PENDING_UPLOAD' } }, { createdAt: { gte: new Date(now.getTime() - COMES_WITHIN_MS) } }],
-    ...(again ? { NOT: { status: 'PENDING_UPLOAD', sha256: again.sha256 } } : {}),
-  }
-}

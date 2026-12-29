@@ -9,9 +9,10 @@ import { command, type CommandCaller } from '../../../core/command'
 import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { completeUpload, downloadFile, requestUpload, systemCallerOf } from '../../../platform/files/files'
 import { normaliseContentType } from '../../../platform/files/rules'
+import type { Room } from '../../../platform/files/room'
 import { processFiles } from '../../../platform/files/service'
 import { held, officeReport } from './access'
-import { photosHeld } from './store'
+import { } from './store'
 
 /**
  * A report's photos (B-W2b-351; SAL-415 "photos"; design links.claim "Damage and fit photos"). A photo may show an injury: every
@@ -54,27 +55,34 @@ export function companyCaller(request: FastifyRequest, tenantId: string, company
   return view
 }
 
-/** A photo of the report announced (the limit counted first): the presigned PUT. */
+/** The photos that one report takes. */
+const roomOf = (report: { readonly id: string; readonly number: string }): Room => ({
+  at: report.id,
+  where: { recordType: SAFETY_REPORT_RECORD, recordId: report.id, kind: 'PHOTO' },
+  most: SAFETY_LIMITS.photos,
+  full: () => held('NO_PHOTOS_LEFT', report.number),
+})
+
+/** A photo of the report announced: the presigned PUT. */
 export async function announceReportPhoto(request: FastifyRequest, tenantId: string, report: { readonly id: string; readonly number: string; readonly companyId: string }, body: PhotoBody, idempotencyKey?: string) {
   photoProblems(body)
   const uploader = companyCaller(request, tenantId, report.companyId, [FILES_UPLOAD])
-  if ((await uploader.withClient((db) => photosHeld(db, report.id, processFiles().clock.now(), body))) >= SAFETY_LIMITS.photos) throw held('NO_PHOTOS_LEFT', report.number)
   const answer = await requestUpload(
     processFiles(),
     uploader,
     { companyId: report.companyId, recordType: SAFETY_REPORT_RECORD, recordId: report.id, kind: 'PHOTO', category: 'DAMAGE_PHOTO', originalName: body.originalName, contentType: normaliseContentType(body.contentType), sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE'] },
     idempotencyKey,
-    { viaModule: true },
+    { viaModule: true, room: roomOf(report) },
   )
   return { file: { id: answer.file.id, originalName: answer.file.originalName, sizeBytes: answer.file.sizeBytes, status: answer.file.status }, upload: answer.upload }
 }
 
 /** A photo of the report confirmed once its bytes are in. */
-export async function completeReportPhoto(request: FastifyRequest, tenantId: string, report: { readonly id: string; readonly companyId: string }, fileId: string, idempotencyKey?: string) {
+export async function completeReportPhoto(request: FastifyRequest, tenantId: string, report: { readonly id: string; readonly number: string; readonly companyId: string }, fileId: string, idempotencyKey?: string) {
   const uploader = companyCaller(request, tenantId, report.companyId, [FILES_UPLOAD])
   const file = isUuid(fileId) ? await uploader.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: SAFETY_REPORT_RECORD, recordId: report.id, kind: 'PHOTO' }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
-  const view = await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true })
+  const view = await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true, room: roomOf(report) })
   return { file: { id: view.id, originalName: view.originalName, sizeBytes: view.sizeBytes, status: view.status } }
 }
 

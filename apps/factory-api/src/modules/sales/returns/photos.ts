@@ -8,7 +8,7 @@ import { isFinal, RETURN_LIMITS, type ReturnStatus } from '@nexus/factory-domain
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
-import { takesAPlace } from '../../../platform/files/live'
+import type { Room } from '../../../platform/files/room'
 import { processFiles } from '../../../platform/files/service'
 import { dockReturn } from './access'
 import { LINE_RECORD, RECEIPT_RECORD, type FloorRmaRow } from './store'
@@ -60,11 +60,17 @@ async function photoTarget(request: FastifyRequest, returnId: string, permission
   return { rma, uploader, floor: context.audience === 'floor' }
 }
 
+/** The photos that one record of a return takes. */
+const roomOf = (record: { readonly type: string; readonly id: string }): Room => ({
+  at: record.id,
+  where: { recordType: record.type, recordId: record.id, kind: 'PHOTO' },
+  most: RETURN_LIMITS.photos,
+  full: () => new InvalidStateError(`It holds ${RETURN_LIMITS.photos} photos already.`),
+})
+
 async function announce(request: FastifyRequest, returnId: string, permission: Permission, record: { readonly type: string; readonly id: string }, body: PhotoUpload, idempotencyKey?: string) {
   const { rma, uploader, floor } = await photoTarget(request, returnId, permission, record)
   if (isFinal(rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${rma.number} is ${rma.status.toLowerCase()}: it takes no photo.`)
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: record.type, recordId: record.id, kind: 'PHOTO', ...takesAPlace(processFiles().clock.now(), body) } }))
-  if (held >= RETURN_LIMITS.photos) throw new InvalidStateError(`It holds ${RETURN_LIMITS.photos} photos already.`)
   return requestUpload(
     processFiles(),
     uploader,
@@ -80,7 +86,7 @@ async function announce(request: FastifyRequest, returnId: string, permission: P
       ...(floor ? { visibility: ['OFFICE', 'FLOOR'] as const, floorSiteId: rma.siteId } : {}),
     },
     idempotencyKey,
-    { viaModule: true },
+    { viaModule: true, room: roomOf(record) },
   )
 }
 
@@ -90,7 +96,7 @@ async function complete(request: FastifyRequest, returnId: string, permission: P
   // the record — available or pending — is the same not-found as an unknown id, never confirmed. The office as before.
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: record.type, recordId: record.id, kind: 'PHOTO', ...(floor ? sharedWithFloorAt(rma.siteId) : {}) }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('Photo not found.')
-  const stored = await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true })
+  const stored = await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true, room: roomOf(record) })
   return { file: floor ? asFloorFile(stored) : stored }
 }
 
