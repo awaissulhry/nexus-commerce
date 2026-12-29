@@ -441,7 +441,8 @@
       "written": "{quantity} sono su {order}, che non è ancora partito",
       "waitsYes": "{quantity} sono su {order}, che aspetta un sì"
     },
-    "openOrder": "Apri {order}"
+    "openOrder": "Apri {order}",
+    "findShort": "Materiale, posto, tuta"
   },
   "pane": {
     "from": "comprato da {name}",
@@ -706,7 +707,8 @@
       "moved": "Spostati",
       "counted": "Contati",
       "came": "Arrivati"
-    }
+    },
+    "findShort": "Materiale, posto, lotto"
   },
   "which": {
     "title": "Quale?",

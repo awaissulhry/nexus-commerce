@@ -58,7 +58,7 @@ export function HistoryView({ model, say, onAction }: { readonly model: HistoryM
               </Button>
             ) : null}
           </div>
-          <Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('history.find')} placeholder={t('history.find')} value={model.q} onChange={(event) => onAction({ type: 'find', q: event.target.value })} />
+          <Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('history.find')} title={t('history.find')} placeholder={t('history.findShort')} value={model.q} onChange={(event) => onAction({ type: 'find', q: event.target.value })} />
         </div>
         {acts === null ? (
           <div className="fw-bn-pad">{model.failed ? <Banner tone="danger" title={t('readFailed')} action={<Button size="sm" onClick={() => onAction({ type: 'retry' })}>{t('again')}</Button>} /> : <Skeleton height={220} />}</div>
