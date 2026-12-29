@@ -146,7 +146,7 @@ describe('the red button and the place, pressed on the page', () => {
     const pages = (over: object): string[] => {
       const station = its(over)
       world.station = station
-      const model = { frame: signedInFrame('tile.help'), online: true, number: '112', step: { kind: 'call' as const, callId: 'call-1' }, station, asOf: null, queued: [] }
+      const model = { frame: signedInFrame('tile.help', { device: 'phone' }), online: true, number: '112', step: { kind: 'call' as const, callId: 'call-1' }, station, asOf: null, queued: [] }
       return [draw(), draw(() => createElement(HelpView, { model }))]
     }
     const shouts = (over: object) => pages(over).map((html) => html.includes(SHOUT))
@@ -253,7 +253,7 @@ describe('the red button and the place, pressed on the page', () => {
     expect(buttons.has('Call for help: Safety')).toBe(true)
     // The page of that call says the same, with the same button.
     const { signedInFrame } = await import('../../frame/fixtures')
-    const model = { frame: signedInFrame('tile.help'), online: true, number: '112', step: { kind: 'call' as const, callId: 'call-1' }, station: { ...stationWith(), closedHurt: { id: 'call-1', by: 'LEADER' as const } }, asOf: null, queued: [] }
+    const model = { frame: signedInFrame('tile.help', { device: 'phone' }), online: true, number: '112', step: { kind: 'call' as const, callId: 'call-1' }, station: { ...stationWith(), closedHurt: { id: 'call-1', by: 'LEADER' as const } }, asOf: null, queued: [] }
     expect(draw(() => createElement(HelpView, { model }))).toMatch(/A team leader closed this call\.[^]*Still hurt\? Press again\./)
     expect(buttons.has('A person is hurt: call for help')).toBe(true)
   })
