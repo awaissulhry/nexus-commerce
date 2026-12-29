@@ -353,3 +353,8 @@
 .fw-whs-inforce-row > .nds-pill {
   white-space: normal;
 }
+
+/* Why a rule is loosened: when it comes, it stands above the save bar. */
+.fw-whs-reason {
+  scroll-margin-block-end: 7rem;
+}
