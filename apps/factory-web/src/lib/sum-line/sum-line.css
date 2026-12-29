@@ -1,16 +1,18 @@
 /*
- * A line that holds a sum of money. "€ 128,450.…" is no sum, so it never ends in dots, whatever the line's own class says elsewhere. In a row of a list,
- * which has one height, its column takes the room (lib/grid-fit/measure.ts gives such a line its whole width); in a window, a table or a card the line
- * goes on below, between its words: a sum and its sign stay together. lib/money-whole.vitest.test.ts asks for it.
+ * A line that holds a sum of money. "€ 128,450.…" is no sum. In a row of a list, which has one height, its column takes the room the line needs
+ * (lib/grid-fit/measure.ts), so nothing ends in dots there, but where a person makes the column narrower by hand: then the dots say that something is
+ * missing, or "128" would read as the whole. In a window, a table or a card the line goes on below, between its words: a sum and its sign stay together,
+ * whatever the line's own class says elsewhere. lib/money-whole.vitest.test.ts asks for it.
  */
-.fw-sum-line.fw-sum-line.fw-sum-line.fw-sum-line {
-  max-width: none;
-  overflow: visible;
-  text-overflow: clip;
-  overflow-wrap: normal;
+.ag-cell .fw-sum-line {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .fw-sum-line.fw-sum-line.fw-sum-line.fw-sum-line:not(.ag-cell *) {
   max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
   white-space: normal;
   overflow-wrap: break-word;
 }
