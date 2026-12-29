@@ -6,7 +6,6 @@ import { seesRight } from '../lib/auth/sees-money.js'
 import { changeRefusal, mailRefusal, refusalFor, reportRefusal, takeMail } from '../services/advertising/ads-report-maker.js'
 import { refusalWithoutAmounts, snapshotWithoutMoney, withoutAmounts, wordsWithoutAmounts } from '../services/advertising/one/history.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
-import { FIELDS } from '@nexus/shared/permissions'
 /**
  * Apex C.2 — advertising intelligence routes (profit-native target ACOS).
  *
@@ -18,7 +17,9 @@ import { FIELDS } from '@nexus/shared/permissions'
 
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { Prisma } from '@prisma/client'
+import { FIELDS } from '@nexus/shared/permissions'
 import prisma from '../db.js'
+import { financialFilterHookWith } from '../lib/auth/field-filter.js'
 import { answer } from '../services/automation/service-outcome.js'
 import type { BidPolicyInput, SpendCeilingInput } from '../services/advertising/ads-guardrail.service.js'
 import { computeProductTargetAcos, computeFleetTargetAcos, type AcosMode } from '../services/advertising/ads-target-acos.service.js'
@@ -43,6 +44,9 @@ import { buildManualAdjustments, type ManagedPlacement } from '../services/adver
 import { getShareOfVoice, SOV_WEEKS } from '../services/advertising/share-of-voice.service.js'
 import { olderMoney } from '../services/advertising/older-money.js'
 import { readAdsCronStatus } from '../services/runtime-status/process-views.service.js'
+
+/** What the target of a product says of its margin. The target too: it is a known part of the break-even (65, 80 or 95 %), so who sees it can count the other one back. */
+export const TARGET_ACOS_MONEY: Readonly<Record<string, string>> = Object.fromEntries(['breakevenAcos', 'limit', 'marginPct', 'targetAcos', 'tacop'].map((k) => [k, FIELDS.financialsMarginsView]))
 
 const personOf = (request: unknown): string | null => (request as { authUser?: { id?: string } }).authUser?.id ?? null
 
@@ -81,7 +85,8 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // Per-product profit-native target ACOS + break-even + TACOS/TACoP.
-  fastify.get('/advertising/target-acos', async (request, reply) => {
+  const LIMIT_MONEY = { preSerialization: financialFilterHookWith(TARGET_ACOS_MONEY) }
+  fastify.get('/advertising/target-acos', LIMIT_MONEY, async (request, reply) => {
     const q = request.query as { productId?: string; marketplace?: string; windowDays?: string; mode?: string }
     if (!q.productId) { reply.status(400); return { error: 'productId required' } }
     const result = await computeProductTargetAcos({
@@ -1219,7 +1224,7 @@ const advertisingIntelRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // Fleet view — every advertised product's target ACOS, revenue-ranked.
-  fastify.get('/advertising/target-acos/fleet', async (request, reply) => {
+  fastify.get('/advertising/target-acos/fleet', LIMIT_MONEY, async (request, reply) => {
     const q = request.query as { marketplace?: string; windowDays?: string; mode?: string }
     const items = await computeFleetTargetAcos({
       marketplace: q.marketplace ?? null,

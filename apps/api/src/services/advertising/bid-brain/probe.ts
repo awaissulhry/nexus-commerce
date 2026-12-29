@@ -333,7 +333,8 @@ export function probeOption(c: ProbeCandidate, ledger: Pick<PlanLedger, 'active'
   const center = d.bidCents
   const range = limitRange(f.limits, f.lanes)
   const uppers: Bound[] = [{ cents: bidForAcos(ctx.goal.hi, node.cr, ctx.aov, ctx.ratio) * ctx.factor, words: `the band top ${pct(ctx.goal.hi)}` }]
-  const be = f.goal.breakEvenAcos != null && f.goal.breakEvenAcos > 0 ? f.goal.breakEvenAcos : null
+  // 0 is a ceiling (nothing is left for ads), not a break-even that nobody knows.
+  const be = f.goal.breakEvenAcos ?? null
   if (be != null) uppers.push({ cents: bidForAcos(be, node.cr, ctx.aov, ctx.ratio) * ctx.factor, words: `break-even ${pct(be)}` })
   if (range.upper != null) uppers.push({ cents: range.upper, words: range.upperFrom ?? 'the highest bid' })
   const c0 = c.clicks14 / TRAFFIC_DAYS

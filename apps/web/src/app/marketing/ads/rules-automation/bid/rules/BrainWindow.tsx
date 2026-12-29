@@ -16,6 +16,7 @@ import type { BrainTab } from '../address'
 import { dayWords } from '../_shared/format'
 import { whenSaid } from '../_shared/plain'
 import { BRAIN_ID, BRAIN_STEP_MEANS, brainStepOf, reasonSaid, holdsOf, MODE_WORD, plural, worksOn, type BidRuleRow, type BrainStep, type RuleHistory as HistoryAnswer } from './bidRulesModel'
+import { lowSaid } from './brainStop'
 import { checksOf } from '../../_rules/checks'
 import type { BrainDiffDay } from '../../_rules/ruleApi'
 import { RuleHistory } from '../../_rules/RuleParts'
@@ -40,14 +41,14 @@ export function BrainWindow({ row, tab, onTab, nav, market, lists, held, tasks, 
       <div className="ads-col ads-gap">
         {news}
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={tasks.clearBrainNotice}>{notice.body}</Banner>}
-        {stopped && <Banner tone="danger" title={`The Brain is stopped ${row.stop!.market ? `in ${marketName(row.stop!.market)}` : 'in every market'}`}>Since {whenSaid(row.stop!.at, { inside: true })}. All bids stay as they are. You can start it again at any time.</Banner>}
+        {stopped && <Banner tone="danger" title={`The Brain is stopped ${row.stop!.market ? `in ${marketName(row.stop!.market)}` : 'in every market'}`}>Since {whenSaid(row.stop!.at, { inside: true })}. {lowSaid(row.low)} You can start it again at any time.</Banner>}
         {!stopped && holdsOf(row.mode).length > 0 && <Banner tone="info" title={holdsOf(row.mode)[0]!.label}>{holdsOf(row.mode).map((h) => <span key={h.label} className="ads-b-block">{reasonSaid(h)}</span>)}</Banner>}
         {tab === 'camps' && (diff.error && !diff.data ? <NotRead what="The campaigns of the Brain" onRetry={() => void diff.again()} /> : !diff.data ? wait : items.length ? <>
           <SummaryTable label="Campaigns of the Brain" density="roomy" stackOnPhone columns={['Campaign', 'The Brain', 'What that means']} widths={['46%', '22%', '32%']} align={[undefined, undefined, 'left']} rows={items.map((c) => {
             const step = brainStepOf(c.id, owned)
             return { id: c.id, cells: [c.href ? <AdsLink key="a" className="ads-link" href={c.href}>{c.name}</AdsLink> : c.name,
               held ? <Tooltip key="l" label={held} portal><span tabIndex={0}>{MODE_WORD[step]}</span></Tooltip> : <Listbox key="l" size="sm" width={136} ariaLabel={`The Brain in ${c.name}`} value={step} onChange={(v) => { if (v !== step) tasks.askBrain({ id: c.id, name: c.name, from: step, to: v as BrainStep }) }} options={(['WATCH', 'AUTO'] as const).map((m) => { const shut = m === 'AUTO' && step !== 'AUTO' ? autoShut : null; return { value: m, label: MODE_WORD[m], note: shut ?? BRAIN_STEP_MEANS[m], ...(shut ? { heldReason: shut } : {}) } })} />,
-              <span key="w" className="ads-sub">{step === 'AUTO' ? 'It sets the bids, nobody else' : 'It decides and writes it down. Your rules and plans set the bids'}</span>] }
+              <span key="w" className="ads-sub">{step === 'AUTO' ? (stopped ? 'It is stopped: only you set the bids' : 'It sets the bids, nobody else') : 'It decides and writes it down. Your rules and plans set the bids'}</span>] }
           })} />
           {total > items.length && <p className="ads-sub">The first {items.length} of {total}. Pick a market to see the rest.</p>}</> : <p className="ads-sub">The Brain looked at no campaign here in 7 days.</p>)}
         {tab === 'did' && <Did row={row} market={market} />}

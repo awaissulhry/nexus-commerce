@@ -27,7 +27,7 @@ export function readNeedsConfirmation(status: number, body: unknown): OwnLimitLi
 }
 
 /** Changes of the same press that went already, while this question waits. `stopped` is called when the person stopped them there; `was`: which of them (none named: all). */
-export interface Gone { /** One for each change that can still be stopped. */ queued: Queued[]; /** How many went, also those that nothing can stop. */ n: number; stopped: (was?: (q: Queued) => boolean) => void }
+export interface Gone { /** One for each change that can still be stopped. */ queued: Queued[]; /** How many went, also those that nothing can stop. */ n: number; stopped: (was?: (q: Queued) => boolean, /** The lines of the change log that went back with it: Nexus had only saved them. */ tookBack?: ReadonlySet<string>) => void }
 /** What the dialog shows: every limit, once, how many changes wait, and what went already. */
 export interface SendAnywayAsk { changes: number; limits: OwnLimitLine[]; gone?: Gone[]; /** It is a way back: old values that are past a limit now. Their money, when it is the same one for all. */ back?: { currency: string | null } }
 export type SendAnywayAsker = (ask: SendAnywayAsk) => Promise<boolean>

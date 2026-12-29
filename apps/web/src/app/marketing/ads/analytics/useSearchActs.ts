@@ -52,10 +52,10 @@ export function useSearchActs({ after }: { after: () => Promise<unknown> }) {
     const rows = [...new Map(bids.map((b) => [b.row.id, b.row])).values()], lines: Record<string, RowSaid> = {}
     await t.run('raise', rows, async () => {
       const sent = await sendBids(bids.map((b) => ({ targetId: b.line.id, bidCents: b.cents })), RAISED, HELD), of = new Map(sent.map((s) => [s.targetId, s])), out: Answer = { rows: {}, queued: [], codes: [] }
-      for (const b of bids) { const s = of.get(b.line.id); lines[b.line.id] = { ok: !!s?.ok, words: s?.ok ? 'On its way' : s?.words ?? 'No answer' } }
+      for (const b of bids) { const s = of.get(b.line.id); lines[b.line.id] = { ok: !!s?.ok, words: s?.ok ? (s.normal ? s.words : 'On its way') : s?.words ?? 'No answer' } }
       for (const r of rows) {
         const mine = bids.filter((b) => b.row.id === r.id).map((b) => ({ said: lines[b.line.id]!, queue: of.get(b.line.id)?.queue })), bad = mine.find((m) => !m.said.ok)
-        out.rows[r.id] = mine.some((m) => m.said.ok) ? { ok: true, words: bad ? 'Partly on its way' : 'On its way' } : { ok: false, words: bad?.said.words ?? 'Refused' }
+        out.rows[r.id] = mine.some((m) => m.said.ok) ? { ok: true, words: bad ? 'Partly on its way' : mine.every((m) => !m.queue && m.said.words !== 'On its way') ? mine[0]!.said.words : 'On its way' } : { ok: false, words: bad?.said.words ?? 'Refused' }
         out.queued.push(...mine.flatMap((m): Stop[] => (m.queue ? [{ ...m.queue, queueId: m.queue.queueId.includes(':') ? m.queue.queueId : `queue:${m.queue.queueId}`, rows: [r.id] }] : [])))
       }
       out.queued = byPress(out.queued, (x, y) => ({ ...x, rows: [...new Set([...x.rows, ...y.rows])] }))

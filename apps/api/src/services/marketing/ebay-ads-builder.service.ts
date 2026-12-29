@@ -8,7 +8,10 @@
  */
 import prisma from '../../db.js'
 import { getLiveEbayItemIds } from './ebay-listing-index.service.js'
+import type { AdsTaxPair } from '@nexus/shared/ads-places'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
+import { LIMIT_COLUMNS, storedLimit } from '../ads-core/ebay-margin.js'
+import { openTax } from '../ads-core/market-tax.js'
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
 import { NOT_STORE_PHOTO } from '../images/store-photos.js'
 import { ebayItemFamilies } from '../advertising/manager/products.js'
@@ -34,7 +37,7 @@ export interface PlanListing {
   imageUrl: string | null; productId: string | null; productName: string | null
   /** The product with all its sizes: every listing of it, main or alias, stands under this one. */
   family: { id: string; name: string } | null
-  breakEvenPct: number | null; economicsStatus: string | null
+  breakEvenPct: number | null; breakEvenTax?: AdsTaxPair; economicsStatus: string | null
   computedRatePct: number | null; rateSource: string
   trailingSales30dCents: number; forecastMonthlyFeeCents: number | null
   conflict: { campaignId: string; campaignName: string; currentRatePct: number | null } | null
@@ -62,8 +65,9 @@ export async function buildListingPlan(opts: {
     select: { itemId: true, title: true, price: true, quantity: true, imageUrl: true, productIds: true },
   })
   const itemIds = live.map((l) => l.itemId)
-  const [eco, conflicts, facts30, familyOf] = await Promise.all([
-    prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: itemIds.length ? itemIds : ['−'] } }, select: { itemId: true, breakEvenAdRatePct: true, dataStatus: true } }),
+  const [tax, eco, conflicts, facts30, familyOf] = await Promise.all([
+    openTax('EBAY'),
+    prisma.ebayListingEconomics.findMany({ where: { marketplace: short, itemId: { in: itemIds.length ? itemIds : ['−'] } }, select: { itemId: true, ...LIMIT_COLUMNS, dataStatus: true } }),
     prisma.ebayAd.findMany({
       where: { listingId: { in: itemIds.length ? itemIds : ['−'] }, status: { notIn: ['STALE'] }, campaign: { fundingModel: 'COST_PER_SALE', status: { in: [...EBAY_MANAGED_STATUSES] } } },
       select: { listingId: true, bidPercentage: true, campaign: { select: { id: true, name: true } } },
@@ -92,10 +96,11 @@ export async function buildListingPlan(opts: {
 
   const listings: PlanListing[] = live.map((l) => {
     const e = ecoBy.get(l.itemId)
-    const be = e?.breakEvenAdRatePct != null ? Number(e.breakEvenAdRatePct.toString()) : null
-    const computedRatePct = opts.strategy === 'CPS'
-      ? be != null ? Math.min(100, Math.max(2, Math.round(be * goalFactor * 10) / 10)) : fallbackRatePct
-      : null
+    // A rate is offered as a part of the lower number, as every goal: without the tax. While nobody knows the tax, the plain rate; or the
+    // part of the limit of today, when that is less: a missing tax rate never makes a start rate higher.
+    const limit = storedLimit(e, tax), be = limit.pct, base = limit.tax ? Math.min(limit.tax.withTax!, limit.tax.withoutTax!) : null
+    const partOf = (most: number) => Math.min(100, Math.max(2, Math.round(most * goalFactor * 10) / 10)), below = base == null && be != null && partOf(be) < fallbackRatePct ? partOf(be) : null
+    const computedRatePct = opts.strategy === 'CPS' ? base != null ? partOf(base) : below ?? fallbackRatePct : null
     const trailingSales = salesBy.get(l.itemId) ?? 0
     const conflict = conflictBy.get(l.itemId)
     const pid = l.productIds[0] ?? null, family = prodBy.get(familyOf.get(l.itemId) ?? '')
@@ -108,10 +113,10 @@ export async function buildListingPlan(opts: {
       productId: pid,
       productName: pid ? prodBy.get(pid)?.name ?? prodBy.get(pid)?.sku ?? null : null,
       family: family ? { id: family.id, name: family.name ?? family.sku } : null,
-      breakEvenPct: be,
+      breakEvenPct: be, ...(limit.tax ? { breakEvenTax: limit.tax } : {}),
       economicsStatus: e?.dataStatus ?? null,
       computedRatePct,
-      rateSource: be != null ? `break-even ${be}% × ${goalFactor}` : 'default (no cost data)',
+      rateSource: base != null ? `break-even without the tax ${base}% × ${goalFactor}` : below != null ? `break-even with the tax in it ${be}% × ${goalFactor}, lower than the default (the tax of the market is not known)` : be != null ? 'default (the tax of the market is not known)' : 'default (no cost data)',
       trailingSales30dCents: trailingSales,
       forecastMonthlyFeeCents: opts.strategy === 'CPS' && computedRatePct != null ? Math.round(trailingSales * (computedRatePct / 100)) : null,
       conflict: conflict ? { campaignId: conflict.campaign.id, campaignName: conflict.campaign.name, currentRatePct: conflict.bidPercentage != null ? Number(conflict.bidPercentage.toString()) : null } : null,

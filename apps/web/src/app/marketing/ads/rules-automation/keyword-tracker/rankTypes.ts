@@ -95,7 +95,7 @@ export interface BidLook {
 }
 export interface Applied {
   ok?: boolean; proposalId: string; changeSetId: string | null; applied: number; refused: number; skipped: number; undoHandleActionLogId: string | null
-  rows: Array<{ adTargetId: string; campaignName: string; fromCents: number | null; toCents: number; outcome: 'APPLIED' | 'REFUSED' | 'SKIPPED'; code?: string; reason?: string; outboundQueueId?: string; stopUntil?: string | null }>
+  rows: Array<{ adTargetId: string; campaignName: string; fromCents: number | null; toCents: number; outcome: 'APPLIED' | 'REFUSED' | 'SKIPPED'; code?: string; reason?: string; outboundQueueId?: string; stopUntil?: string | null; /** An hour had this number in force already: nothing was sent, it is the normal bid now. */ becameNormal?: true }>
 }
 export interface BidChange {
   id: string; at: string; actor: string | null; source: string; origin: { kind?: string; name?: string | null } | null
