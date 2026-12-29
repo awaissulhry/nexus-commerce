@@ -209,6 +209,13 @@ describe('the walls', () => {
     expect((await taskOf(typed.id)).assigneeId).not.toBe(IDS.oneSupplier)
   })
 
+  it('its live message names the supplier; what is only typed names nobody, and nothing of it is copied', async () => {
+    const { note } = await ok('operator', 'POST', NOTES, { siteId: A.siteA1, supplierName: 'Seed name', supplierId: theirs, lines: [{ name: 'Cosa', quantity: '1' }] }, 201)
+    await ok('operator', 'POST', `${NOTES}/${note.id}/back`, { version: (await ok('operator', 'GET', `${NOTES}/${note.id}`)).note.version })
+    const sent = await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'inventory.door_note_changed' AND subject = $1`, [note.id])
+    expect(sent.map((row) => row.payload)).toEqual([{ noteId: note.id, supplierId: theirs }, { noteId: note.id, supplierId: theirs }])
+  })
+
   it('who only receives does not end a note with other goods: nothing of that press stays', async () => {
     const { note } = await ok('phone', 'POST', NOTES, WORDS, 201)
     const receipts = await count('GoodsReceipt')

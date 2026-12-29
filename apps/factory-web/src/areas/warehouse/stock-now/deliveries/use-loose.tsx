@@ -66,8 +66,10 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
 
   /** The window filled in from what was written at the door; what is ours by now is looked up by its name. */
   const openNote = useCallback(
-    async (note: DoorNote) => {
+    async (row: DoorNote) => {
       await open()
+      // Its photo may have come after the list was read.
+      const note = await readNote(api, row.id).catch(() => row)
       const id = ++read.current
       try {
         const usual = await readLoose(api, note.site.id, '')
