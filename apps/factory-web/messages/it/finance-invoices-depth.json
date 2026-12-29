@@ -16,7 +16,7 @@
   "refusal": {
     "DATABASE": "Qualcuno l'ha cambiato nello stesso momento: è stato riletto, riprova.",
     "NOT_SENT": "Ci sono fatture non ancora al fisco: di’ chi le manda.",
-    "SWITCH_OFF": "Attende il commercialista: il suo interruttore è spento (Impostazioni amministrazione › Impostazione fiscale).",
+    "SWITCH_OFF": "Attende il commercialista: il suo interruttore è spento (Impostazioni amministrazione › IVA e senza IVA).",
     "IN_FORCE": "Un codice in vigore non si modifica mai: crea una nuova versione da un giorno successivo.",
     "OVERLAP": "Un'altra versione di questo codice copre alcuni di questi giorni: cambia prima i suoi giorni.",
     "NOT_PLANNED": "Si elimina solo una versione non ancora in vigore: terminala o archiviala.",
@@ -207,7 +207,7 @@
     "year": "Anno",
     "reading": "Lettura dei trimestri…",
     "failed": "Impossibile leggere i trimestri dell'imposta di bollo",
-    "waits": "Attende il commercialista: l'imposta di bollo è indicata sulla fattura elettronica quando dovuta, ma non è addebitata al cliente e i trimestri non vengono contati (Impostazioni amministrazione › Impostazione fiscale). Le cifre qui sotto sono quelle delle fatture emesse.",
+    "waits": "Attende il commercialista: l'imposta di bollo è indicata sulla fattura elettronica quando dovuta, ma non è addebitata al cliente e i trimestri non vengono contati (Impostazioni amministrazione › IVA e senza IVA). Le cifre qui sotto sono quelle delle fatture emesse.",
     "quarter": "T{n} {year}",
     "tableLabel": "Trimestri dell'imposta di bollo del {year}",
     "col": {
@@ -259,7 +259,7 @@
       "DUE": "Imposta di bollo decisa: {amount} dovuti, addebitati al cliente con una riga.",
       "DUE_NO_PRICE": "Imposta di bollo decisa: dovuta, addebitata al cliente con una riga.",
       "NOT_DUE": "Imposta di bollo decisa: non dovuta (c'è l'IVA, oppure l'importo senza IVA è di 77,47 EUR o meno).",
-      "SWITCH_OFF": "Imposta di bollo: attende il commercialista — la fattura elettronica la indica quando dovuta, il cliente non paga (Impostazioni amministrazione › Impostazione fiscale).",
+      "SWITCH_OFF": "Imposta di bollo: attende il commercialista — la fattura elettronica la indica quando dovuta, il cliente non paga (Impostazioni amministrazione › IVA e senza IVA).",
       "NOT_CHARGED_ON_TYPE": "Imposta di bollo decisa: non addebitata su questo tipo di documento (la fattura elettronica la indica comunque quando dovuta).",
       "NOT_EURO": "Imposta di bollo: la fattura non è in euro — si decide a mano.",
       "mismatch": "La riga dell'imposta di bollo della bozza non corrisponde alla decisione della regola (le righe sono cambiate): decidila di nuovo.",
@@ -283,7 +283,7 @@
     "pickNoneBody": "Emetti prima la fattura; una scartata si corregge e si reinvia.",
     "infoReading": "Lettura delle note di debito della fattura…",
     "infoFailed": "Impossibile leggere ora le note di debito della fattura ({why}).",
-    "waits": "Attende il commercialista: la nota di debito si prepara ora, ma l'emissione aspetta che il commercialista attivi le note di debito (Impostazioni amministrazione › Impostazione fiscale).",
+    "waits": "Attende il commercialista: la nota di debito si prepara ora, ma l'emissione aspetta che il commercialista attivi le note di debito (Impostazioni amministrazione › IVA e senza IVA).",
     "earlier": "Note di debito di questa fattura finora",
     "col": {
       "number": "Numero",
@@ -344,7 +344,7 @@
     "BEYOND": "È passato più di un anno dall'operazione del {operation} (il termine era il {until}): questa nota di credito non può ridurre l'IVA, che resta dovuta. Chiedi al commercialista prima di emetterla.",
     "NO_LIMIT": "Nessun termine per questo motivo: la nota di credito riduce l'IVA.",
     "ASK": "Per i motivi «altro» chiedi al commercialista se questa nota di credito può ridurre l'IVA.",
-    "WAITS": "Attende il commercialista: il termine per ridurre l'IVA non si verifica finché il suo interruttore è spento (Impostazioni amministrazione › Impostazione fiscale)."
+    "WAITS": "Attende il commercialista: il termine per ridurre l'IVA non si verifica finché il suo interruttore è spento (Impostazioni amministrazione › IVA e senza IVA)."
   },
   "balance": {
     "title": "Saldo prima della spedizione",
@@ -380,7 +380,7 @@
   "self": {
     "title": "Autofatture",
     "explain": "Le autofatture da inviare allo SDI per gli acquisti dall’estero, entro il 15 del mese dopo l’arrivo della fattura del fornitore.",
-    "waits": "Attende il commercialista: le autofatture si preparano, ma l'emissione aspetta che il commercialista le attivi (Impostazioni amministrazione › Impostazione fiscale).",
+    "waits": "Attende il commercialista: le autofatture si preparano, ma l'emissione aspetta che il commercialista le attivi (Impostazioni amministrazione › IVA e senza IVA).",
     "createVerb": "Crea dalla fattura del fornitore",
     "keyCreate": "Crea dalla fattura del fornitore",
     "count_one": "{count} autofattura",
