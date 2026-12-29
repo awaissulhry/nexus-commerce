@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../core/errors'
+import { said, inWords, type Issue } from '../core/errors'
 
 /**
  * The production asks a customer may make of an order (production plan, lead picks L7, L18; review fix R-50), pure. B-PR-12
@@ -60,10 +60,10 @@ export function askKindsProblems(kinds: readonly string[], at = 'body/production
     if ((LIMITS_ASK_KINDS as readonly string[]).includes(kind)) return
     const message =
       kind === URGENT_ASK_KIND
-        ? '"Urgent – asked" follows the urgency switch, not this list.'
+        ? said('"Urgent – asked" follows the urgency switch, not this list.', '«Urgente – chiesto» segue l’interruttore delle urgenze, non questa lista.')
         : kind === 'CHANGE' || kind === 'CANCEL'
-          ? "Change and cancel follow the company's cut-offs, not this list."
-          : `Expected one of ${LIMITS_ASK_KINDS.join(', ')}.`
+          ? said("Change and cancel follow the company's cut-offs, not this list.", 'Modifica e annullamento seguono i termini della società, non questa lista.')
+          : said(`Expected one of ${LIMITS_ASK_KINDS.join(', ')}.`, 'Scegli una delle richieste della lista.')
     issues.push({ path: `${at}/${index}`, message })
   })
   return issues

@@ -564,7 +564,7 @@ export const NOT_THERE: Readonly<Record<string, string>> = Object.freeze({
   'This kind of record has no approval history.': 'Questo tipo di registrazione non ha una storia di approvazioni.',
   'This lane has no capacity of its own yet; save it without a version.': 'Questa corsia non ha ancora una sua capacità; salvala senza versione.',
   'This line is not on the component checklist.': 'Questa riga non è nell’elenco dei componenti.',
-  'This link is not valid, or it is for another person: open Home › Approvals.': 'Questo link non è valido, o è per un’altra persona: apri Oggi › Approvazioni.',
+  'This link is not valid, or it is for another person: open Today › Approvals.': 'Questo link non è valido, o è per un’altra persona: apri Oggi › Approvazioni.',
   'This list has no export.': 'Questo elenco non si può esportare.',
   'This list has no such filter.': 'Questo elenco non ha questo filtro.',
   'This list is not edited in bulk.': 'Questo elenco non si modifica tutto insieme.',

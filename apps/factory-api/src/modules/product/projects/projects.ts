@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -53,7 +53,7 @@ const authorName = async (db: Reader, userId: string): Promise<string> => (await
 /** The outside company a new project is shared with: a customer, brand, supplier or subcontractor of the company, usable. */
 async function checkedParty(db: Reader, partyId: string, companyId: string): Promise<void> {
   const party = await db.party.findUnique({ where: { id: partyId }, select: { companyId: true, roles: true, status: true } })
-  if (!party || (party.companyId !== null && party.companyId !== companyId)) badBody('partyId', 'No such customer or supplier for this company.')
+  if (!party || (party.companyId !== null && party.companyId !== companyId)) badBody('partyId', said('No such customer or supplier for this company.', 'Questo cliente o fornitore non c’è per questa società.'))
   if (!(party.roles as string[]).some((role) => ['CUSTOMER', 'BRAND', 'SUPPLIER', 'SUBCONTRACTOR'].includes(role))) refuse('NOT_OUTSIDE', 'body/partyId')
   if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') refuse('PARTY_BLOCKED', 'body/partyId')
 }
@@ -111,7 +111,7 @@ export async function createProject(caller: CommandCaller, body: CreateProjectBo
   const scope = { companyId: body.companyId, siteId: null, partyId }
   if (!can(actor, PROJECTS_MANAGE, scope)) {
     // A person limited to other customers learns nothing of this one: the same words as a company that is not there.
-    if (partyId && can(actor, PROJECTS_MANAGE, { companyId: body.companyId })) badBody('partyId', 'No such customer or supplier for this company.')
+    if (partyId && can(actor, PROJECTS_MANAGE, { companyId: body.companyId })) badBody('partyId', said('No such customer or supplier for this company.', 'Questo cliente o fornitore non c’è per questa società.'))
     throw new ForbiddenError('Your role does not keep projects for this company.', 'Il tuo ruolo non gestisce progetti per questa società.')
   }
   const issues = projectProblems({ name: body.name, goal: body.goal ?? null })
@@ -155,7 +155,7 @@ export interface UpdateProjectBody {
 export async function updateProject(caller: CommandCaller, projectId: string, body: UpdateProjectBody, idempotencyKey?: string): Promise<{ project: ProjectView }> {
   const { context, row: seen } = await managedProject(caller, projectId)
   const fields = (['name', 'goal', 'leadId', 'targetDate', 'seasonCode'] as const).filter((field) => body[field] !== undefined)
-  if (fields.length === 0) badBody('version', 'Say what changes: name, goal, lead, target date or season.')
+  if (fields.length === 0) badBody('version', said('Say what changes: name, goal, lead, target date or season.', 'Scrivi che cosa cambia: nome, obiettivo, responsabile, data o stagione.'))
   assertOpen(seen.status)
   const issues = projectProblems({ name: body.name, goal: body.goal })
   if (issues.length > 0) badBody(issues[0]!.path.slice('body/'.length), issues[0]!.message)

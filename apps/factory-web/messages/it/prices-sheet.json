@@ -16,7 +16,8 @@
     "title": "Aprono questa pagina solo le persone che possono vedere i prezzi.",
     "body": {
       "office": "Un prezzo si compila da solo dai prezzi concordati per l'anno. Puoi scrivere un altro prezzo per una riga; il foglio lo segna “a mano”.",
-      "portal": "Un prezzo della fabbrica viene dai prezzi che avete concordato per l'anno. Scrivete i vostri prezzi; i prezzi della fabbrica sono in sola lettura."
+      "portal": "Un prezzo della fabbrica viene dai prezzi che avete concordato per l'anno. Scrivete i vostri prezzi; i prezzi della fabbrica sono in sola lettura.",
+      "reads": "Un prezzo della fabbrica viene dai prezzi che avete concordato per l'anno. Qui si legge soltanto."
     },
     "agreed": "Prezzi concordati {year}"
   },
@@ -244,7 +245,8 @@
     "offlineAt": "Non in linea · ultima modifica {time}",
     "lock": {
       "office": "Una bozza si può eliminare. Dopo la conferma le modifiche del cliente attendono il tuo sì.",
-      "portal": "Una bozza si può eliminare. Un ordine inviato no: dopo la conferma una modifica è una richiesta alla fabbrica."
+      "portal": "Una bozza si può eliminare. Un ordine inviato no: dopo la conferma una modifica è una richiesta alla fabbrica.",
+      "reads": "Qui leggete i prezzi. Un collega che può ordinare scrive il vostro prezzo e chiede alla fabbrica."
     }
   },
   "keys": {

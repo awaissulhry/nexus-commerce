@@ -10,7 +10,7 @@ import {
   type PortalCodeState,
 } from '@nexus/factory-domain/auth/portal/codes'
 import { portalStepUpUntil } from '@nexus/factory-domain/auth/portal/session'
-import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { ApiError } from '../../../core/errors'
 import { matchesPortalCode } from '../../../core/prove'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -36,7 +36,7 @@ import { clientAddressOf } from '../../../core/client-address'
 export class PortalStepUpRequiredError extends DomainError {
   override name = 'PortalStepUpRequiredError'
   constructor() {
-    super('forbidden', "Confirm it's you first: we e-mail you a 6-digit code (step-up).", [{ path: 'stepUp', message: 'Required.' }])
+    super('forbidden', said("Confirm it's you first: we e-mail you a 6-digit code (step-up).", 'Prima confermate che siete voi: vi mandiamo per e-mail un codice di 6 cifre.'), [{ path: 'stepUp', message: 'Required.' }])
   }
 }
 
@@ -99,8 +99,8 @@ export async function stepUp(app: FastifyInstance, request: FastifyRequest, repl
     throw codeError(path, message)
   }
   const deadWords = (state: PortalCodeState): [string, string] =>
-    state === 'tried_out' ? ['code/TRIED_OUT', PORTAL_CODE_WORDS.triedOut] : state === 'expired' ? ['code/EXPIRED', PORTAL_CODE_WORDS.expired] : ['code/USED', 'This code was already used. Ask for a new one.']
-  if (!row) return failed('code/NONE', 'Ask for a code first: we e-mail it to you.')
+    state === 'tried_out' ? ['code/TRIED_OUT', PORTAL_CODE_WORDS.triedOut] : state === 'expired' ? ['code/EXPIRED', PORTAL_CODE_WORDS.expired] : ['code/USED', said('This code was already used. Ask for a new one.', 'Questo codice è già stato usato. Chiedetene uno nuovo.')]
+  if (!row) return failed('code/NONE', said('Ask for a code first: we e-mail it to you.', 'Prima chiedete un codice: ve lo mandiamo per e-mail.'))
   const now = p.auth.clock.now()
   const state = portalCodeState(row, now)
   if (state !== 'live') return failed(...deadWords(state))

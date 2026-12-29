@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 /**
  * s2-lines-tabs (session 2 PR 3): a command that finds nothing to write — every row of a batch refused, or asked already by another tab; a
  * second click of "Ask again". core/command refuses a run that leaves no history row, so the work leaves by throwing this with its answer:
@@ -5,7 +6,7 @@
  */
 export class NothingWritten<T> extends Error {
   constructor(readonly answer: T) {
-    super('Nothing to write.')
+    super(said('Nothing to write.', 'Non c’è niente da scrivere.'))
   }
 }
 

@@ -1,5 +1,5 @@
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { askLocaleOf, askShapeProblem, FILE_ASK_LIMITS, floorAskProblem, refusalWords, type AskLocale, type FileAskAddressee, type FileAskRefusal, type FileAskTarget } from '@nexus/factory-domain/files/asks'
 import type { WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine' // of-fx5s (W-04)
@@ -105,16 +105,16 @@ export async function resolveWho(db: Reader, tenantId: string, order: AskOrder, 
   if (offFloor) throw refused(offFloor)
   const only = (field: 'userId' | 'roleId' | 'teamId' | null) => {
     for (const name of ['userId', 'roleId', 'teamId'] as const) {
-      if (name !== field && who[name] !== undefined) throw badField(`who/${name}`, `An ask to ${who.kind === 'PERSON' ? 'a person' : who.kind === 'FLOOR_TEAM' ? 'a team' : who.kind === 'STEP' ? 'whoever works a step' : 'a role'} names no ${name === 'userId' ? 'person' : name === 'roleId' ? 'role' : 'team'}.`)
+      if (name !== field && who[name] !== undefined) throw badField(`who/${name}`, said(`An ask to ${who.kind === 'PERSON' ? 'a person' : who.kind === 'FLOOR_TEAM' ? 'a team' : who.kind === 'STEP' ? 'whoever works a step' : 'a role'} names no ${name === 'userId' ? 'person' : name === 'roleId' ? 'role' : 'team'}.`, `Questa richiesta non prende ${name === 'userId' ? 'una persona' : name === 'roleId' ? 'un ruolo' : 'una squadra'}.`))
     }
-    if (field !== null && who[field] === undefined) throw badField(`who/${field}`, `Say which ${field === 'userId' ? 'person' : field === 'roleId' ? 'role' : 'team'} is asked.`)
+    if (field !== null && who[field] === undefined) throw badField(`who/${field}`, said(`Say which ${field === 'userId' ? 'person' : field === 'roleId' ? 'role' : 'team'} is asked.`, `Scegli ${field === 'userId' ? 'la persona' : field === 'roleId' ? 'il ruolo' : 'la squadra'}.`))
   }
   const none = { addresseeUserId: null, addresseeRoleId: null, addresseeTeamId: null }
 
   if (who.kind === 'PERSON') {
     only('userId')
     const user = await db.user.findFirst({ where: { id: who.userId!, audience: 'OFFICE' }, select: { id: true, displayName: true, locale: true } })
-    if (!user) throw badField('who/userId', 'This person is not someone of the office.')
+    if (!user) throw badField('who/userId', said('This person is not someone of the office.', 'Questa persona non è dell’ufficio.'))
     const problem = await personProblem(db, tenantId, order, user.id, ask, now)
     if (problem) throw refused(problem, { name: user.displayName })
     return { addressee: 'PERSON', ...none, addresseeUserId: user.id, people: [{ id: user.id, locale: askLocaleOf(user.locale) }] }
@@ -124,7 +124,7 @@ export async function resolveWho(db: Reader, tenantId: string, order: AskOrder, 
     only('roleId')
     const audience = who.kind === 'OFFICE_ROLE' ? 'OFFICE' : 'FLOOR'
     const role = await db.role.findFirst({ where: { id: who.roleId!, audience, archivedAt: null }, select: { id: true } })
-    if (!role) throw badField('who/roleId', audience === 'OFFICE' ? 'Pick a role of the office.' : 'Pick a role of the floor.')
+    if (!role) throw badField('who/roleId', audience === 'OFFICE' ? said('Pick a role of the office.', 'Scegli un ruolo dell’ufficio.') : said('Pick a role of the floor.', 'Scegli un ruolo della produzione.'))
     if (audience === 'FLOOR') return { addressee: 'FLOOR_ROLE', ...none, addresseeRoleId: role.id, people: [] }
     const holders = await db.roleAssignment.findMany({
       where: { roleId: role.id, ...liveAssignment(now), user: { status: 'ACTIVE', audience: 'OFFICE' } },
@@ -145,7 +145,7 @@ export async function resolveWho(db: Reader, tenantId: string, order: AskOrder, 
   if (who.kind === 'FLOOR_TEAM') {
     only('teamId')
     const team = await db.team.findFirst({ where: { id: who.teamId!, status: 'ACTIVE', ...(landing.siteId ? { siteId: landing.siteId } : {}) }, select: { id: true, siteId: true } })
-    if (!team || team.siteId !== landing.siteId) throw badField('who/teamId', "Pick an active team of the work order's plant.")
+    if (!team || team.siteId !== landing.siteId) throw badField('who/teamId', said("Pick an active team of the work order's plant.", 'Scegli una squadra attiva dello stabilimento di questo ordine di lavoro.'))
     return { addressee: 'FLOOR_TEAM', ...none, addresseeTeamId: team.id, people: [] }
   }
 

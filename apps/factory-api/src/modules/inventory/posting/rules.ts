@@ -64,12 +64,12 @@ function approvalRuleWords(active: number): { en: string; it: string } {
   if (active === 0) {
     return {
       en: 'No approval rule for stock adjustments is on: adjustments above the value post without a yes until one names who approves (Admin › Automation › Approval rules).',
-      it: 'Nessuna regola di approvazione per le rettifiche è attiva: le rettifiche sopra il valore si registrano senza un sì finché una regola non dice chi approva (Amministrazione › Automazione › Regole di approvazione).',
+      it: 'Nessuna regola di approvazione per le rettifiche è attiva: le rettifiche sopra il valore si registrano senza un sì finché una regola non dice chi approva (Sistema › Approvazioni, automazioni e IA).',
     }
   }
   return {
     en: `${active} approval ${active === 1 ? 'rule says' : 'rules say'} who approves an adjustment above the value (Admin › Automation › Approval rules).`,
-    it: `${active} ${active === 1 ? 'regola di approvazione dice' : 'regole di approvazione dicono'} chi approva una rettifica sopra il valore (Amministrazione › Automazione › Regole di approvazione).`,
+    it: `${active} ${active === 1 ? 'regola di approvazione dice' : 'regole di approvazione dicono'} chi approva una rettifica sopra il valore (Sistema › Approvazioni, automazioni e IA).`,
   }
 }
 

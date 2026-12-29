@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { shipToSnapshot, type AddressFacts, type ShipToSnapshot } from '../quotes/send'
 import { PEOPLE_LIMITS } from './people'
 import type { CustomLineKind, LineKind, SizeAsk, Words } from './rules'
@@ -309,15 +310,15 @@ export function lineLayoutProblems(layout: LineLayout): string[] {
   for (const part of ['hidden', 'order'] as const) {
     const list = layout[part]
     if (list === undefined) continue
-    if (list.length > LAYOUT_LIMITS.keys) out.push(`At most ${LAYOUT_LIMITS.keys} columns in ${part}.`)
-    if (list.some((key) => !LAYOUT_KEY_PATTERN.test(key))) out.push(`A column in ${part} is a column's key.`)
-    if (new Set(list).size !== list.length) out.push(`Name each column once in ${part}.`)
+    if (list.length > LAYOUT_LIMITS.keys) out.push(said(`At most ${LAYOUT_LIMITS.keys} columns in ${part}.`, `Al massimo ${LAYOUT_LIMITS.keys} colonne.`))
+    if (list.some((key) => !LAYOUT_KEY_PATTERN.test(key))) out.push(said(`A column in ${part} is a column's key.`, 'Questa colonna non si riconosce.'))
+    if (new Set(list).size !== list.length) out.push(said(`Name each column once in ${part}.`, 'Ogni colonna una volta sola.'))
   }
   if (layout.labels !== undefined) {
     const entries = Object.entries(layout.labels)
-    if (entries.length > LAYOUT_LIMITS.keys) out.push(`At most ${LAYOUT_LIMITS.keys} labels.`)
-    if (entries.some(([key]) => !LAYOUT_KEY_PATTERN.test(key))) out.push('A label is for a column key.')
-    if (entries.some(([, label]) => label.trim() !== label || label.length < 1 || label.length > LAYOUT_LIMITS.label)) out.push(`A label is 1 to ${LAYOUT_LIMITS.label} characters, no spaces at its ends.`)
+    if (entries.length > LAYOUT_LIMITS.keys) out.push(said(`At most ${LAYOUT_LIMITS.keys} labels.`, `Al massimo ${LAYOUT_LIMITS.keys} nomi di colonna.`))
+    if (entries.some(([key]) => !LAYOUT_KEY_PATTERN.test(key))) out.push(said('A label is for a column key.', 'Il nome è per una colonna che c’è.'))
+    if (entries.some(([, label]) => label.trim() !== label || label.length < 1 || label.length > LAYOUT_LIMITS.label)) out.push(said(`A label is 1 to ${LAYOUT_LIMITS.label} characters, no spaces at its ends.`, `Il nome di una colonna ha da 1 a ${LAYOUT_LIMITS.label} caratteri, senza spazi all’inizio e alla fine.`))
   }
   return out
 }
@@ -343,11 +344,11 @@ export const LINE_SHIP_TO_MAX = 200
 /** A typed address's problems in words (the database's rule, factory_line_ship_to_ok, after trimming); none: it may be kept. */
 export function lineShipToProblems(address: Partial<Record<(typeof LINE_SHIP_TO_KEYS)[number], string | null | undefined>>): string[] {
   const out: string[] = []
-  for (const key of ['line1', 'postalCode', 'city'] as const) if (!some(address[key])) out.push(`The address needs its ${key === 'line1' ? 'street' : key === 'postalCode' ? 'postal code' : 'city'}.`)
-  if (typeof address.country !== 'string' || !/^[A-Z]{2}$/.test(address.country)) out.push('The country is its two-letter code (IT, DE…).')
+  for (const key of ['line1', 'postalCode', 'city'] as const) if (!some(address[key])) out.push(said(`The address needs its ${key === 'line1' ? 'street' : key === 'postalCode' ? 'postal code' : 'city'}.`, `Nell’indirizzo manca ${key === 'line1' ? 'la via' : key === 'postalCode' ? 'il CAP' : 'la città'}.`))
+  if (typeof address.country !== 'string' || !/^[A-Z]{2}$/.test(address.country)) out.push(said('The country is its two-letter code (IT, DE…).', 'Il paese è un codice di due lettere (IT, DE…).'))
   for (const key of LINE_SHIP_TO_KEYS) {
     const value = address[key]
-    if (key !== 'country' && typeof value === 'string' && value.trim().length > LINE_SHIP_TO_MAX) out.push(`At most ${LINE_SHIP_TO_MAX} characters in an address part.`)
+    if (key !== 'country' && typeof value === 'string' && value.trim().length > LINE_SHIP_TO_MAX) out.push(said(`At most ${LINE_SHIP_TO_MAX} characters in an address part.`, `Al massimo ${LINE_SHIP_TO_MAX} caratteri in ogni parte dell’indirizzo.`))
   }
   return [...new Set(out)]
 }
