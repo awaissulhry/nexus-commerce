@@ -399,6 +399,8 @@ function SignInForm({ screen, busy, problem, errors, autoFocus, onAction }: Form
         </SubmitButton>
       </div>
       <TextLink href="/forgot-password" label={t('signIn.forgot')} />
+      {/* Whoever types only the address lands here: a customer or a supplier has a page of their own. */}
+      <TextLink href="/p/signin" label={t('signIn.partner')} />
     </form>
   )
 }

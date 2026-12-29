@@ -1,5 +1,6 @@
 'use client'
 
+import { FilesClosed } from './PhotoAdd'
 import type { ReactNode } from 'react'
 import NextLink from 'next/link'
 import { ArrowLeftRight, Banknote, BarChart3, ChevronRight, Download, FileText, ImageIcon, MessageSquare, Plus, RotateCcw, Tag as TagIcon, Truck, XCircle } from 'lucide-react'
@@ -352,6 +353,7 @@ export function RequestFiles({ title, lines, files, waiting = [], actions }: { t
         {sentence}
       </AnswerLine>
       <Waiting asks={files.asks} lines={waiting} acts={acts} actions={actions} />
+      {acts?.closed ? <FilesClosed /> : null}
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
         {total > 0 || (files.tiles?.removed?.files?.length ?? 0) > 0 ? <OrderFilesBody model={{ selected: [], ...files.tiles, read: files.read, problem: null, canShare: false, face: 'customer', viewer: files.viewer }} party={null} actions={actions?.files} /> : null}
         <FilesSaid said={acts?.said ?? null} added={acts?.addOutcome} onSaid={actions?.onFilesSaid} />

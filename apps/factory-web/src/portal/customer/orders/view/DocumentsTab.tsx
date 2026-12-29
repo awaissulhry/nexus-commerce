@@ -1,5 +1,6 @@
 'use client'
 
+import { FilesClosed } from './PhotoAdd'
 import { useEffect, useId, useRef, type ReactElement } from 'react'
 import { Check, Download, FileText, Hourglass, ImageIcon, Paperclip, Plus, Send, Undo2, X } from 'lucide-react'
 import { Banner, EmptyState, Field, useToast } from '@nexus/ui/components'
@@ -102,6 +103,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
         </AnswerLine>
       ) : null}
       <Waiting asks={asks} lines={waitingLines /* owr-s1-ordwait: each with what it waits for (a mockup and / or its sizes) */} acts={acts} actions={actions} />
+      {acts?.closed ? <FilesClosed /> : null}
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={read && total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
         {total > 0 || files.problem || (files.removed?.files?.length ?? 0) > 0 ? (
           <OrderFilesBody

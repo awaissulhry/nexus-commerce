@@ -178,7 +178,7 @@ describe('B-TH-282 / B-TH-291 — Add files and Withdraw on the customer’s req
     expect(draw('it', 'th-282-files')).toContain('Trattenuto per il controllo antivirus')
     // Closed until the virus scanner runs: the API's sentence, nothing taken.
     const closed = draw('en', 'th-282-files-closed')
-    expect(closed).toContain('Uploads from outside are closed for now')
+    expect(closed).toContain('cannot be added here yet')
     expect(closed).toContain('Nothing can be added here for now.')
   })
 

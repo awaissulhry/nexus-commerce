@@ -168,6 +168,8 @@ export function addSaidOf(outcome: AddOutcome): readonly { readonly key: string;
 
 export interface FilesActsModel {
   readonly window: AddWindow | null
+  /** This person may add files, and none can come from outside now: the tab says it in the place of the doors. */
+  readonly closed?: boolean
   /** owr-s2-12 P10: the ask window, or null. */
   readonly askWindow?: AskWindow | null
   /** owr-s2-12 P10: the asks being cancelled now. */
@@ -267,6 +269,8 @@ export function useFilesTabActs(input: {
   orderId: string
   side: PortalFilesSide | null
   held: string | null
+  /** The session's `filesOpen`: false = no file can come from outside now. */
+  filesOpen?: boolean
   reload: () => void
   port?: FilesTabPort | null
   /** PR-20: the frame's task list — which of the factory's asks its window sends a file for (the ask's id is its request's). */
@@ -285,7 +289,8 @@ export function useFilesTabActs(input: {
   const [spoken, setSpoken] = useState<{ readonly said: string | null; readonly outcome: AddOutcome | null }>({ said: null, outcome: null })
   const setSaid = useCallback((said: string | null, outcome: AddOutcome | null = null) => setSpoken({ said, outcome }), [])
   const picked = useRef<File | null>(null)
-  const may = useMemo(() => ({ add: side?.may?.add === true, zip: side?.may?.zip === true, ask: side?.may?.ask === true }), [side])
+  const closed = side?.may?.add === true && input.filesOpen === false
+  const may = useMemo(() => ({ add: side?.may?.add === true && !closed, zip: side?.may?.zip === true, ask: side?.may?.ask === true }), [side, closed])
   const [askWin, setAskWin] = useState<AskWindow | null>(null)
   const [withdrawing, setWithdrawing] = useState<readonly string[]>([])
   const askKey = useRef<string | null>(null)
@@ -504,5 +509,5 @@ export function useFilesTabActs(input: {
       asked.onAsk(ask.id, reload)
     },
   }
-  return { model: { window: win, askWindow: askWin, withdrawing, againWindow: againWin, accepting, zipping, adding, said: spoken.said, addOutcome: spoken.outcome, held, may, uploadFor }, actions }
+  return { model: { window: win, askWindow: askWin, withdrawing, againWindow: againWin, accepting, zipping, adding, said: spoken.said, addOutcome: spoken.outcome, held, may, closed, uploadFor }, actions }
 }

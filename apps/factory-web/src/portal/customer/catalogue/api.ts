@@ -58,7 +58,7 @@ export type StyleCard = z.infer<typeof styleCardSchema>
  * owr-s4-f8 (PORTAL H10; prototype prod.js:165-167 `prodNew`): "A new design… → Ask the factory" makes the customer's own DRAFT product
  * (POST /portal/catalogue/designs); its page opens next. One press, one design (the Idempotency-Key of this press).
  */
-export const askNewDesign = (api: ApiClient, body: { name: string; kind: string } | { name: string; productTypeId: string; pictureFileId?: string }, idempotencyKey: string = newIdempotencyKey()) => api.post('/portal/catalogue/designs', { body, schema: newDesignSchema, idempotencyKey })
+export const askNewDesign = (api: ApiClient, body: { name: string; pictureFileId?: string } & ({ kind: string } | { productTypeId: string }), idempotencyKey: string = newIdempotencyKey()) => api.post('/portal/catalogue/designs', { body, schema: newDesignSchema, idempotencyKey })
 /** Session 2 PR 2: `pictureWords` says in the reader's language why a picture did not come along (null: it did, or none was given). */
 const newDesignSchema = z.object({ styleId: z.string(), code: z.string(), pictureWords: z.object({ it: z.string(), en: z.string() }).nullable().optional() })
 

@@ -258,6 +258,7 @@
     "title": "Cominciate da qui",
     "order": "Mandate il vostro primo ordine",
     "orderHint": "Scrivetelo come una e-mail. Aggiungete foto o un PDF.",
+    "orderHintNoFiles": "Scrivetelo come una e-mail.",
     "chat": "Salutate la fabbrica",
     "chatHint": "La chat è aperta.",
     "people": "Aggiungete un collega",

@@ -25,7 +25,7 @@
   "receipt": {
     "hide": "Nascondi",
     "invited": "Abbiamo ricevuto la richiesta per {name} ({email}). La persona riceve un'e-mail se questo indirizzo può essere usato. L'invito è aperto fino al {date}.",
-    "invitedNotSent": "Abbiamo ricevuto la richiesta per {name} ({email}), ma ora non può partire nessuna e-mail. Inviate di nuovo l'invito più tardi.",
+    "invitedNotSent": "L'invito per {name} ({email}) c'è, ma da qui non può partire nessuna e-mail. Chiedete alla fabbrica il link per questa persona: lo trova nei suoi accessi.",
     "roleChanged": "{name} ora è {role}.",
     "deactivated_one": "{names} non può più accedere.",
     "deactivated_other": "{names} non possono più accedere.",
@@ -170,9 +170,10 @@
   "invite": {
     "title": "Invita un collega",
     "subtitle": "Alla persona invitata inviamo per e-mail un link per accedere. Vale 7 giorni.",
+    "subtitleNoMail": "La fabbrica non manda ancora e-mail da qui. Dopo l'invito chiedete a lei il link per la persona.",
     "name": "Nome",
     "email": "E-mail di lavoro",
-    "emailHint": "Accede con questo indirizzo: ogni volta riceve lì un codice.",
+    "emailHint": "Accede con questo indirizzo.",
     "role": "Ruolo",
     "language": "Lingua dell'invito",
     "languageHint": "Può cambiarla dopo l'accesso.",

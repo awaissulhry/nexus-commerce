@@ -824,6 +824,21 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await holdsOf([line!.id])).toEqual({})
   })
 
+  it('a price we asked the customer about is a price they read: the Confirm window and the news of the confirmed order do not say that they read none', async () => {
+    const order = await sentOrder('Made-up jackets, asked about before the Confirm')
+    await setPrice(order, '410')
+    const look = async () => {
+      const { version } = await one<{ version: number }>('SELECT version FROM "PortalOrderRequest" WHERE id = $1', [order.id])
+      return (await as(owner, 'POST', `/sales/order-requests/${order.id}/confirm/look`, { version, as: 'ORDER', promiseDate: '2099-03-01', map: [{ lineId: order.lineId, into: [{ styleId: G.style, colourwayId: G.black }] }] })).prices.lines
+    }
+    expect(await look()).toEqual([expect.objectContaining({ from: 'HAND', price: '410', seen: true })])
+    expect(await inTenant(h, world, async (client) => pricesToldOf(client, await confirmed(order)))).toBeNull()
+    // Set without a question: they read it nowhere before the news of the order.
+    const quiet = await sentOrder('Made-up jackets, a price nobody told them')
+    await setPrice(quiet, '410', false)
+    expect(await inTenant(h, world, async (client) => pricesToldOf(client, await confirmed(quiet)))).toBe('NOW')
+  })
+
   it('a price of the list is one answer everywhere: the card, who sets prices, the Confirm window before the press, the order, the customer’s news', async () => {
     const order = await sentOrder('Made-up jackets, a product with no colour picked')
     // The product stands on the line, its colour does not; the product is not in the customer's catalogue (its papers are not released).
