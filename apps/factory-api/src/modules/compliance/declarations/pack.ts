@@ -5,6 +5,7 @@ import {
   packFingerprintText,
   type PackLayout,
   packLocaleOf,
+  type PackLocale,
   packPaper,
   packRefusals,
   packWarnings,
@@ -173,6 +174,10 @@ async function versionViews(db: Reader, shipmentId: string, rows: readonly Versi
   return out
 }
 
+/** Everything the pack says, as one version of it keeps it: a version made before the second layout is compared as it was made. */
+const packPrint = (facts: PackFacts, locale: PackLocale, shared: boolean, layout: string | null = LAYOUT): string =>
+  sha(`${packFingerprintText(facts, locale, layout === 'compliance-pack.1' ? layout : LAYOUT)}|shared:${shared}`)
+
 const viewOfFacts = (facts: PackFacts) => ({
   shipment: { ...facts.shipment },
   customer: facts.customer,
@@ -188,6 +193,8 @@ export async function packView(caller: CommandCaller, shipmentId: string) {
   return caller.withClient(async (db) => {
     const { facts, blockers } = await readPackFacts(db, shipment)
     const locale = packLocaleOf(facts.wantedLanguage)
+    const rows = await readVersions(db, shipment.id)
+    const versions = await versionViews(db, shipment.id, rows)
     return {
       pack: {
         ...viewOfFacts(facts),
@@ -195,7 +202,9 @@ export async function packView(caller: CommandCaller, shipmentId: string) {
         contents: packContents(facts, locale).map((entry) => ({ ...entry })),
         refusals: packRefusals(facts, blockers).map((problem) => ({ ...problem })),
         warnings: packWarnings(facts).map((problem) => ({ ...problem })),
-        versions: await versionViews(db, shipment.id, await readVersions(db, shipment.id)),
+        versions,
+        /** Whether the newest version still says what is true now: its delivery note, its order, its documents; null: none was made. */
+        current: rows[0] ? rows[0].fingerprint === packPrint(facts, locale, versions[0]!.shared, rows[0].layout) : null,
       },
     }
   })
@@ -238,10 +247,8 @@ export async function makePack(caller: CommandCaller, shipmentId: string, body: 
   const locale = packLocaleOf(facts.wantedLanguage)
   const contents = packContents(facts, locale)
   if (contents.length > DOCUMENTS_MAX) throw refused('conflict', { code: 'TOO_MANY', message: `A pack holds at most ${DOCUMENTS_MAX} documents; this one has ${contents.length}.` })
-  const fingerprintIn = (layout: PackLayout) => sha(`${packFingerprintText(facts, locale, layout)}|shared:${share}`)
-  const fingerprint = fingerprintIn(LAYOUT)
-  // Each version is compared as it was made.
-  const saysTheSame = (row: VersionRow): boolean => row.fingerprint === fingerprintIn(row.layout === 'compliance-pack.1' ? row.layout : LAYOUT)
+  const fingerprint = packPrint(facts, locale, share)
+  const saysTheSame = (row: VersionRow): boolean => row.fingerprint === packPrint(facts, locale, share, row.layout)
   const before = await caller.withClient((db) => readVersions(db, shipment.id))
   const answer = async (id: string, made: boolean) => {
     const rows = await caller.withClient((db) => readVersions(db, shipment.id))
