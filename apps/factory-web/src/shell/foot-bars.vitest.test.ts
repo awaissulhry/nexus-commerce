@@ -1,4 +1,4 @@
-import { globSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -34,7 +34,7 @@ function rulesOf(file: string, css: string): Rule[] {
   })
 }
 
-const files = globSync('**/*.css', { cwd: SRC }).map((file) => file.replaceAll('\\', '/')).filter((file) => !file.startsWith('floor/')) // the floor's frame ends over its own bar
+const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map((file) => file.replaceAll('\\', '/')).filter((file) => file.endsWith('.css') && !file.startsWith('floor/')) // the floor's frame ends over its own bar
 const rules = files.flatMap((file) => rulesOf(file, readFileSync(`${SRC}${file}`, 'utf8')))
 const sticks = (rule: Rule): boolean => /^(sticky|fixed)$/.test(rule.position ?? '') || rules.some((other) => other.file === rule.file && other.selector === rule.selector && /^(sticky|fixed)$/.test(other.position ?? ''))
 const atFoot = rules.filter((rule) => rule.bottom !== null && rule.bottom !== 'auto' && sticks(rule))
