@@ -116,6 +116,21 @@
       "loaded_other": "Festività italiane {year}: {count} aggiunte.",
       "loadedSkipped_one": "Festività italiane {year}: {count} aggiunta · {skipped} già impostate, mantenute.",
       "loadedSkipped_other": "Festività italiane {year}: {count} aggiunte · {skipped} già impostate, mantenute."
+    },
+    "loadedByItself_one": "Festività nazionali del {year}: {count} giorno, caricato da solo. Togli quello che per voi non vale.",
+    "loadedByItself_other": "Festività nazionali del {year}: {count} giorni, caricati da soli. Togli quelli che per voi non valgono.",
+    "loadedBy_one": "Festività nazionali del {year}: {count} giorno, caricato da {name}.",
+    "loadedBy_other": "Festività nazionali del {year}: {count} giorni, caricati da {name}.",
+    "town": {
+      "ask": "La festa del vostro comune non è in nessun elenco.",
+      "add": "Aggiungi la festa del comune",
+      "name": "Festa del nostro comune"
+    },
+    "promises": {
+      "title_one": "{count} ordine è promesso per un giorno in cui siete chiusi.",
+      "title_other": "{count} ordini sono promessi per un giorno in cui siete chiusi.",
+      "all": "{orders}. Non è stato spostato niente: guardateli, oppure aprite quel giorno.",
+      "some": "{orders} e altri. Non è stato spostato niente: guardateli, oppure aprite quel giorno."
     }
   }
 }

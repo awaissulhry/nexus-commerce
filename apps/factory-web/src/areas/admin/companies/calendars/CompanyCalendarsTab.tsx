@@ -29,6 +29,7 @@ export function CompanyCalendarsTab({ company, sites, prefix, canManage }: { com
   const [load, setLoad] = useState<CompanyCalendarsModel['load']>({ status: 'loading' })
   const [calendar, setCalendar] = useState<Calendar | null>(null)
   const [days, setDaysState] = useState<CalendarDayRow[]>([])
+  const [promises, setPromises] = useState<CompanyCalendarsModel['promises']>(undefined)
   const [working, setWorking] = useState<WorkingTime | null>(null)
   const [patterns, setPatterns] = useState<Pattern[]>([])
   const [siteDays, setSiteDays] = useState<SiteDays[]>([])
@@ -58,6 +59,7 @@ export function CompanyCalendarsTab({ company, sites, prefix, canManage }: { com
         ])
         setCalendar(detail?.calendar ?? current)
         setDaysState(detail?.days ?? [])
+        setPromises(detail?.promises)
         setWorking(resolved)
         setPatterns(shifts)
         setSiteDays(perSite.map((entry) => ({ site: { id: entry.site.id, code: entry.site.code, name: entry.site.name }, calendar: entry.calendar ? { id: entry.calendar.id, version: entry.calendar.version } : null, days: entry.days })))
@@ -118,6 +120,7 @@ export function CompanyCalendarsTab({ company, sites, prefix, canManage }: { com
     load,
     calendar,
     days,
+    promises,
     working,
     patterns,
     sites: siteDays,

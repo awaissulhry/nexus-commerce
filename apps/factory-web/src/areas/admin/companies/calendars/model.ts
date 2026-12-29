@@ -65,6 +65,16 @@ export function holidayRows(days: readonly Pick<CalendarDayRow, 'id' | 'date' | 
   return rows
 }
 
+/** Who loaded the year's national days, in the words of one line. */
+export function loadedWords(days: readonly Pick<CalendarDayRow, 'date' | 'holidaySet' | 'byItself' | 'loadedBy'>[], year: number): { key: string; params: Record<string, string | number> } | null {
+  const mine = days.filter((day) => day.holidaySet === 'IT' && day.date.startsWith(`${year}-`))
+  if (mine.length === 0) return null
+  const who = mine.find((day) => day.loadedBy)?.loadedBy
+  return { key: mine.every((day) => day.byItself) ? 'acal.loadedByItself' : who ? 'acal.loadedBy' : 'acal.loadedAlready', params: { count: mine.length, year, name: who ?? '' } }
+}
+/** The town's own day is on no list: asked for while the year has no holiday that a person added. */
+export const townDayMissing = (days: readonly Pick<CalendarDayRow, 'date' | 'kind' | 'holidaySet'>[], year: number): boolean => !days.some((day) => day.kind === 'HOLIDAY' && day.holidaySet === null && day.date.startsWith(`${year}-`))
+
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
 
 /** "All sites" or "All sites but DN1 (open), EP1 (closed)": the list's Sites column (`t` of `admin-calendars`). */
@@ -156,6 +166,8 @@ export interface CompanyCalendarsModel {
   calendar: Calendar | null
   /** Its own dated days of the year. */
   days: readonly CalendarDayRow[]
+  /** Open orders promised for one of these days from today on; the first few by number. */
+  promises?: { readonly count: number; readonly first: readonly { readonly id: string; readonly number: string; readonly day: string }[] }
   /** The year as the calendars service resolves it (each day's state). */
   working: WorkingTime | null
   patterns: readonly Pattern[]
