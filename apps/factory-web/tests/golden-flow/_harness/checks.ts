@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import pg from 'pg'
 import type { Capture, Flow } from './flow'
+import { inPart, PLAN_STAGES } from './stages'
 
 /**
  * The end checks of the browser golden flow (PLAN §4.7), read from the run's own database (the stack's throwaway one,
@@ -22,6 +23,12 @@ import type { Capture, Flow } from './flow'
  */
 
 type Json = Record<string, any>
+
+/**
+ * Of a run in parts (`--part 2/3`) the plan's road moves stock, issues DDT and invoices, works on the tablets and opens the links: that a run did each of
+ * these, so that no check below passes on nothing, is asked where the road is. Every check itself runs in every part, on all that part did.
+ */
+const WITH_ROAD = inPart(process.env.FACTORY_BGF_PART || undefined, PLAN_STAGES[0])
 const FISCAL_KINDS = ['DDT', 'INVOICE', 'DEPOSIT_INVOICE', 'CREDIT_NOTE']
 
 /**
@@ -192,7 +199,7 @@ export const endChecks = {
         [flow.startedAt],
       )
       const unvalued = moves.filter((move) => move.valuations !== 1 || Math.abs(Number(move.valued)) !== Number(move.quantity) || Math.sign(Number(move.valued)) !== (move.inward ? 1 : -1))
-      expect.soft(moves.length, 'the run moved stock').toBeGreaterThan(0)
+      if (WITH_ROAD) expect.soft(moves.length, 'the run moved stock').toBeGreaterThan(0)
       expect.soft(unvalued.map((move) => `${move.reason} ${move.id}: ${move.valuations} valuation(s), ${move.valued} for ${move.inward ? '+' : '-'}${move.quantity}`), 'moves without their one valuation').toEqual([])
       const hides = await query(
         flow,
@@ -229,7 +236,7 @@ export const endChecks = {
         if (ours.length > 0) used.push(`${row.kind} ${ours.map((entry) => entry.formatted).join(', ')}`)
       }
       test.info().annotations.push({ type: 'numbers', description: used.join('; ') || 'no fiscal number taken' })
-      expect.soft(used.length, 'the run issued fiscal documents').toBeGreaterThan(0)
+      if (WITH_ROAD) expect.soft(used.length, 'the run issued fiscal documents').toBeGreaterThan(0)
       expect.soft(problems, 'gaps in the fiscal series').toEqual([])
     })
 
@@ -237,7 +244,7 @@ export const endChecks = {
       const floor = flow.captures.filter((capture) => capture.kind === 'floor' && capture.body !== undefined)
       const found = floor.flatMap((capture) => keyPaths(capture.body, /cost|margin|price/i).map((path) => `${describe(capture)} ${path}`))
       test.info().annotations.push({ type: 'floor', description: `${floor.length} floor answers read, none with a cost, margin or price field` })
-      expect.soft(floor.length, 'the tablets read answers').toBeGreaterThan(0)
+      if (WITH_ROAD) expect.soft(floor.length, 'the tablets read answers').toBeGreaterThan(0)
       expect.soft(found, 'cost, margin or price fields on the floor').toEqual([])
     })
 
@@ -252,7 +259,7 @@ export const endChecks = {
         keyPaths(capture.body, /price|amount|total/i).length === 0 ? [] : partiesNamed(capture.body).filter((party) => party !== own).map((party) => `${describe(capture)} names party ${party}`),
       )
       test.info().annotations.push({ type: 'links', description: `${supplier.length} supplier and ${customer.length} customer link answers read` })
-      expect.soft(supplier.length + customer.length, 'the links were read').toBeGreaterThan(0)
+      if (WITH_ROAD) expect.soft(supplier.length + customer.length, 'the links were read').toBeGreaterThan(0)
       expect.soft(supplierPrices, 'prices on the supplier’s link').toEqual([])
       expect.soft(customerCosts, 'costs or margins on the customer’s links').toEqual([])
       expect.soft(others, 'another party’s document on the customer’s links').toEqual([])
