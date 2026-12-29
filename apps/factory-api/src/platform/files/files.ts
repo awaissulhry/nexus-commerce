@@ -325,7 +325,8 @@ export const seesPricesOf = (context: RequestContext): boolean => seesPrices(act
 export async function officeReachesRecord(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null; readonly id?: string } & Partial<WordsFile>): Promise<boolean> {
   const context = contextOf(caller)
   if (context.audience !== 'office') return true
-  const found = await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
+  // The PDF of a price list: its company here, and its own wall below (who sees that list).
+  const found: FileRecordScope = record.recordType === PRICE_LIST_PDF_RECORD ? { kind: 'none' } : await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
   if (OWN_SHEETS.has(record.recordType) ? !(await opensOwnSheet(caller, context, record, found)) : !reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
   // The PDF of a price list: for who sees that list, as it prices now.
   if (record.recordType === PRICE_LIST_PDF_RECORD && !(await opensPriceListVersion(caller, record.recordId, record.id))) return false
