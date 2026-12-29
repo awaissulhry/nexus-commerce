@@ -7,6 +7,9 @@
  * Static guards only: a check that needs the local PostgreSQL (NEEDS_DATABASE) is listed as skipped and run alone, as a
  * schema check (`node scripts/factory/check-migrations-replay.mjs`).
  *
+ * A guard that takes gigabytes for minutes (HEAVY) runs on GitHub, where the guards have a machine of their own; elsewhere it is listed as skipped and run
+ * alone after a change of what it looks at.
+ *
  * Run: node scripts/factory/run-guards.mjs
  */
 import { spawnSync } from 'node:child_process'
@@ -16,12 +19,16 @@ import { fileURLToPath } from 'node:url'
 
 const DIR = fileURLToPath(new URL('.', import.meta.url))
 const NEEDS_DATABASE = new Set(['check-migrations-replay.mjs'])
+const HEAVY = new Set(process.env.CI ? [] : ['check-web-asks.mjs'])
 const found = readdirSync(DIR)
   .filter((name) => /^check-.+\.mjs$/.test(name))
   .sort()
-const guards = found.filter((name) => !NEEDS_DATABASE.has(name))
+const guards = found.filter((name) => !NEEDS_DATABASE.has(name) && !HEAVY.has(name))
 for (const name of found.filter((name) => NEEDS_DATABASE.has(name))) {
   console.log(`SKIP  ${name} (needs the local PostgreSQL: run it alone)`)
+}
+for (const name of found.filter((name) => HEAVY.has(name))) {
+  console.log(`SKIP  ${name} (7 GB for five minutes: GitHub runs it, or run it alone)`)
 }
 
 if (guards.length === 0) {
