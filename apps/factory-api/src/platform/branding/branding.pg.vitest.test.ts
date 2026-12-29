@@ -237,7 +237,7 @@ describe('logos: PNG or JPEG of the company, only through the branding routes', 
     expect((await sales.post(`/branding/${companyA}/logo`, { originalName: 'logo.png', contentType: 'image/png', sizeBytes: LIGHT.length, sha256: sha(LIGHT) })).status).toBe(403)
     const fake = await upload(owner, companyA, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), 'image/png', 'not-a-png.png')
     expect(fake.status).toBe(400)
-    expect(fake.body.error.issues[0].path).toBe('params/fileId')
+    expect(fake.body.error.issues[0].path).toBe('refusal/FILE_DOES_NOT_OPEN')
   })
 
   it('uploads a light and a dark logo; they are the company\'s only once saved', async () => {

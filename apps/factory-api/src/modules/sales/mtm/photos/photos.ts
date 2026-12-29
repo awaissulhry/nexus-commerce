@@ -7,7 +7,7 @@ import { can, type Grant, type Permission } from '@nexus/factory-domain/core/per
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_FITTINGS_MANAGE } from '@nexus/factory-domain/sales/fittings/permissions'
 import type { DeleteOnBody, PhotoBody, PhotosView, PhotoView } from '@nexus/factory-domain/sales/mtm-photos/contracts'
-import { deleteDayProblems, PHOTO_PROBLEM_WORDS, photoNameOf, photoUploadProblems, viewOfPhotoName, type MtmPhotoCategory, type PhotoProblem } from '@nexus/factory-domain/sales/mtm-photos/rules'
+import { MTM_PHOTO_LIMITS, deleteDayProblems, PHOTO_PROBLEM_WORDS, photoNameOf, photoUploadProblems, viewOfPhotoName, type MtmPhotoCategory, type PhotoProblem } from '@nexus/factory-domain/sales/mtm-photos/rules'
 import { SALES_MTM_RECORD } from '@nexus/factory-domain/sales/mtm/permissions'
 import type { ReviewStatus } from '@nexus/factory-domain/sales/mtm/rules'
 import { command, type CommandCaller } from '../../../../core/command'
@@ -149,10 +149,6 @@ async function addersOf(db: Reader, recordIds: readonly string[], fileIds: reado
   return { adders, names: await namesOf(db, [...adders.values()]) }
 }
 
-async function heldOf(db: Reader, recordType: string, recordId: string, category: MtmPhotoCategory): Promise<number> {
-  return db.storedFile.count({ where: { recordType, recordId, category, status: { not: 'DELETED' } } })
-}
-
 // ---- the read -------------------------------------------------------------------------------------------------------------
 
 /** GET /sales/mtm/profiles/:profileId/photos */
@@ -210,10 +206,8 @@ async function announce(request: FastifyRequest, context: OfficeContext, target:
   await assertStarted(request, target.profile.garmentType)
   const contentType = normaliseContentType(body.contentType)
   const uploader = photoCaller(request, context.tenantId, target.companyId, [FILES_UPLOAD])
-  const count = await uploader.withClient((db) => heldOf(db, target.recordType, target.recordId, target.category))
   const today = await request.withClient((db) => companyDay(db, target.companyId, serverClock.now()))
-  const problems: PhotoProblem[] = [...photoUploadProblems({ contentType, sizeBytes: body.sizeBytes, held: count }), ...(body.deleteOn ? deleteDayProblems({ day: body.deleteOn, today, reason: null, current: null, deleted: false }) : [])]
-  if (problems.includes('FULL')) throw held('FULL', PHOTO_PROBLEM_WORDS.FULL)
+  const problems: PhotoProblem[] = [...photoUploadProblems({ contentType, sizeBytes: body.sizeBytes, held: 0 }), ...(body.deleteOn ? deleteDayProblems({ day: body.deleteOn, today, reason: null, current: null, deleted: false }) : [])]
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? PHOTO_PROBLEM_WORDS[problems[0]!] : 'The photo cannot be added as it stands.', problemIssues(problems, UPLOAD_PATHS))
   const answer = await requestUpload(
     processFiles(),
@@ -231,7 +225,7 @@ async function announce(request: FastifyRequest, context: OfficeContext, target:
       visibility: ['OFFICE'],
     },
     idempotencyKey,
-    { viaModule: true },
+    { viaModule: true, room: { at: target.recordId, where: { recordType: target.recordType, recordId: target.recordId, category: target.category }, most: MTM_PHOTO_LIMITS.perRecord, full: () => held('FULL', PHOTO_PROBLEM_WORDS.FULL) } },
   )
   if (body.deleteOn) {
     const day = businessDayStart(body.deleteOn, await request.withClient((db) => companyZone(db, target.companyId)))

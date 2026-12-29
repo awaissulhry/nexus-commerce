@@ -52,5 +52,16 @@ export const roleNames = (names: string, locale: string): string =>
     .map((part) => (/^(, | · )$/.test(part) ? part : roleName({ name: part }, locale)))
     .join('')
 
-/** A sentence that the server wrote with a role's kept name in it. */
-export const saysRole = (sentence: string, role: NamedRole | null, locale: string): string => (role ? sentence.replace(role.name, () => roleName(role, locale)) : sentence)
+/** A sentence that the server wrote with a role's kept name in it (whom it tells, or who decides, stands last: "Finance invoice over 500 → Finance"). */
+export function saysRole(sentence: string, role: NamedRole | null, locale: string): string {
+  const at = role && role.name !== '' ? sentence.lastIndexOf(role.name) : -1
+  return role && at >= 0 ? sentence.slice(0, at) + roleName(role, locale) + sentence.slice(at + role.name.length) : sentence
+}
+
+/** Who decides a request: a role is called in the reader's language, a person has their name. */
+export interface NamedApprover {
+  readonly kind: 'ROLE' | 'PERSON'
+  readonly name: string
+}
+export const approverName = (approver: NamedApprover, locale: string): string => (approver.kind === 'ROLE' ? roleName({ name: approver.name }, locale) : approver.name)
+export const saysApprover = (sentence: string, approver: NamedApprover, locale: string): string => (approver.kind === 'ROLE' ? saysRole(sentence, { name: approver.name }, locale) : sentence)

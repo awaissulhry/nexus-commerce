@@ -55,14 +55,19 @@
   },
   "bar": {
     "yours": "I vostri prezzi concordati",
-    "agreed": "{count} concordati",
+    "agreed_one": "{count} concordato",
+    "agreed_other": "{count} concordati",
     "offers": {
-      "office": "{count} attendono il sì del cliente",
-      "portal": "{count} nuovi — il vostro sì?"
+      "office_one": "{count} attende il sì del cliente",
+      "office_other": "{count} attendono il sì del cliente",
+      "portal_one": "{count} nuovo — il vostro sì?",
+      "portal_other": "{count} nuovi — il vostro sì?"
     },
     "asks": {
-      "office": "{count} chiesti — la tua risposta?",
-      "portal": "{count} chiesti — la fabbrica risponde"
+      "office_one": "{count} chiesto — la tua risposta?",
+      "office_other": "{count} chiesti — la tua risposta?",
+      "portal_one": "{count} chiesto — la fabbrica risponde",
+      "portal_other": "{count} chiesti — la fabbrica risponde"
     },
     "yesAll_one": "Sì al nuovo prezzo",
     "yesAll_other": "Sì a tutti i {count} nuovi prezzi",

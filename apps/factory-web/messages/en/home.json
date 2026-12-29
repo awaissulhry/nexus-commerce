@@ -228,7 +228,8 @@
     },
     "panels": {
       "title": "My lists",
-      "seeAll": "See all {count}",
+      "seeAll_one": "See it",
+      "seeAll_other": "See all {count}",
       "seeAllMore": "See all",
       "moreNoList": "There are more. They have no list of their own.",
       "allShown": "{count} in all",

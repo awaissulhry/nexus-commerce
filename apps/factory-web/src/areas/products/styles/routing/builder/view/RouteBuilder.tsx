@@ -2,9 +2,9 @@
 
 import { useId, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, Info, MoreHorizontal, Plus, RotateCcw, Route, X } from 'lucide-react'
-import { Banner, Combobox, Disclosure, Field } from '@nexus/ui/components'
+import { Banner, Disclosure, Field } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Select, Tag, ToolbarButton } from '@nexus/ui/primitives'
-import { OrderedList, Textarea } from '../../../../../../lib/i18n/ds-parts'
+import { Combobox, OrderedList, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
 import type { RouteTemplate } from '../api'

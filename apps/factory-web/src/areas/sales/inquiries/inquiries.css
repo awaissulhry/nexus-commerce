@@ -354,12 +354,12 @@
   min-width: 0;
 }
 
-/* The pane stays in view while the list scrolls (the page scrolls under the shell's sticky band, 48 px). */
+/* The pane stays in view while the list scrolls: under the head of the page, as high as what is left there. */
 .fw-inq-pane {
   position: sticky;
   top: calc(var(--fw-head-room, 0px) + var(--nds-space-4));
-  height: calc(100dvh - var(--nds-topbar-h) - 48px - var(--nds-space-24) - var(--nds-space-12));
-  min-height: 560px;
+  height: calc(var(--fw-page-room, 100dvh) - var(--nds-space-16));
+  min-height: 420px;
   min-width: 0;
 }
 

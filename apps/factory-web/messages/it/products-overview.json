@@ -118,7 +118,8 @@
     },
     "variants": {
       "title": "Varianti e mercati",
-      "answer": "{colourways} varianti colore, {skus} SKU. Anche i mercati, i GTIN, le immagini, i nomi per lingua, il marchio privato e il ciclo di vita.",
+      "answer_one": "{count} variante colore, {skus} SKU. Anche i mercati, i GTIN, le immagini, i nomi per lingua, il marchio privato e il ciclo di vita.",
+      "answer_other": "{count} varianti colore, {skus} SKU. Anche i mercati, i GTIN, le immagini, i nomi per lingua, il marchio privato e il ciclo di vita.",
       "open": "Mostra varianti e mercati",
       "close": "Nascondi varianti e mercati",
       "info": "Varianti colore e taglie, la matrice degli SKU con i GTIN, i mercati in cui si vende, le immagini e gli altri dettagli del prodotto. Chiusa per tenere la pagina corta."
@@ -188,6 +189,7 @@
     },
     "lock": "La versione {revision} è rilasciata: è bloccata.",
     "answerShort": "Da {from} a {to}. La taglia base è {base}.",
+    "all": "Tutte",
     "sizesLabel": "Taglie",
     "marked": "Taglie (la taglia base è segnata)"
   },

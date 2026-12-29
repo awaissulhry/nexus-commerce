@@ -51,6 +51,10 @@
     "line": "{party} è un potenziale cliente, non ancora un cliente.",
     "make": "Crea il cliente"
   },
+  "byMail": {
+    "line": "Le misure riguardano una persona sola: il portale del cliente non ne mostra nulla. Per dirlo a quella persona, scrivile un'email.",
+    "before": "Le misure riguardano una persona sola: il portale del cliente non ne mostra nulla, e ciò che qui era stato condiviso non l'ha mai visto nessuno di loro. Per dirlo a quella persona, scrivile un'email."
+  },
   "switch": {
     "mentions": "Le menzioni restano nelle note d'ufficio: tolte da questo messaggio: {names}.",
     "amount": "Un importo resta nelle note d'ufficio: tolto da questo messaggio.",

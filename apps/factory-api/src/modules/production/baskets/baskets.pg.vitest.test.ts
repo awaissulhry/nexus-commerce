@@ -27,6 +27,7 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { madeUpJpeg } from '../../../testing/pictures'
 import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall2
 
 /**
@@ -308,7 +309,7 @@ describe('the quality step photo — refusals', () => {
 })
 
 describe('the quality step photo — a step proved by a photo (owb-fl-f1a: `[p] CODE words`)', () => {
-  const bytes = Buffer.from(`made-up front photo ${run}`)
+  const bytes = madeUpJpeg(`made-up front photo ${run}`)
   const sha256 = createHash('sha256').update(bytes).digest('hex')
   let events = 0
   const eventId = () => `qc-${run}-${String(++events).padStart(4, '0')}`
@@ -338,6 +339,8 @@ describe('the quality step photo — a step proved by a photo (owb-fl-f1a: `[p] 
     expect(before.quality).toEqual({
       operationId: A.qc,
       atQuality: true,
+      // Its jacket protects and its materials name what closes it: nothing of the final check is left out.
+      notOnIt: [],
       ticks: { required: 1, done: 0 },
       photos: { required: 1, done: 0 },
       steps: [
@@ -346,6 +349,17 @@ describe('the quality step photo — a step proved by a photo (owb-fl-f1a: `[p] 
         { code: 'PHOTO_FRONT', words: 'Photo of the front', icon: null, required: true, photo: true, done: false, ticked: false, points: [] },
       ],
     })
+    // The same garment, when somebody who keeps the declarations said that it does not protect: what it has not is not asked, and is named.
+    const styleOf = `(SELECT w."styleId" FROM "WorkOrder" w JOIN "Bundle" b ON b."workOrderId" = w.id WHERE b.id = $1)`
+    const [style] = await admin<{ id: string; category: string; said: boolean }>(`SELECT id, "ppeCategory"::text AS category, "protectionSaid" AS said FROM "Style" WHERE id = ${styleOf}`, [A.bundle2])
+    await replica(`UPDATE "Style" SET "ppeCategory" = 'NOT_PPE', "protectionSaid" = true WHERE id = $1`, [style!.id])
+    const plain = await ok('worker', 'GET', `/production/baskets/${A.bundle2}`)
+    await replica(`UPDATE "Style" SET "ppeCategory" = $2::"PpeCategory", "protectionSaid" = $3 WHERE id = $1`, [style!.id, style!.category, style!.said])
+    if (plain.check?.way?.way === 'TILES') {
+      expect(plain.quality.notOnIt).toEqual(expect.arrayContaining(['CE_MARK', 'EN17092_CLASS_LABEL', 'REFLECTIVES', 'ARMOUR_FITTED']))
+      expect(JSON.stringify(plain.quality.steps)).not.toMatch(/CE_MARK|EN17092|REFLECTIVES|ARMOUR/)
+      expect(JSON.stringify(plain.quality.steps)).toMatch(/FIBRE_COMPOSITION/)
+    } else expect(plain.quality.notOnIt).toEqual([])
     // A plain tick on the photo step, DONE or NOT_APPLICABLE: refused in words (409), nothing written.
     for (const outcome of ['DONE', 'NOT_APPLICABLE'] as const) {
       const plain = await tick('PHOTO_FRONT', outcome)
@@ -766,13 +780,10 @@ describe('owr-s5-19 step 7 — GET /production/baskets/<the basket\'s NAME>', ()
     expect((await call('worker', 'GET', '/production/baskets/B-NOT-THERE')).statusCode).toBe(404)
   })
 
-  it('step 15: the ref is a WHOLE code part — a short name ("B-1") reads no code that only contains it; a 3-part code is read by its name', async () => {
-    const [whole] = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" WHERE "siteId" = $1 AND split_part(code, '-', 3) = '1'`, [A.siteA1])
-    expect(whole!.n, 'no basket of A1 has "1" as its third part').toBe(0)
-    expect((await call('worker', 'GET', '/production/baskets/B-1')).statusCode).toBe(404)
-    // The ticket's own running part, cut short, names nothing either.
+  it('step 15: the ref is a WHOLE code part — a cut number reads no code that only contains it; a 3-part code is read by its name', async () => {
+    // The ticket's own running part, cut short at its end, names nothing.
     const ref = ticket.split('-')[2]!
-    expect((await call('worker', 'GET', `/production/baskets/${encodeURIComponent(`B-${ref.slice(1)}`)}`)).statusCode).toBe(404)
+    expect((await call('worker', 'GET', `/production/baskets/${encodeURIComponent(`B-${ref.slice(0, -1)}`)}`)).statusCode).toBe(404)
     // The seed's 3-part code (SEED-BN-0002: its ref is its last part) is read by its name too, as the floor shows it ("B-0002"),
     // when it is the only basket of A1 with that third part; by its code always.
     const second = await codeOf(A.bundle2)
@@ -782,6 +793,27 @@ describe('owr-s5-19 step 7 — GET /production/baskets/<the basket\'s NAME>', ()
     if (alike!.n === 1) expect(byName.statusCode).toBe(200)
     else expect(byName.statusCode).toBe(404)
     expect((await ok('worker', 'GET', `/production/baskets/${encodeURIComponent(second)}`)).basket.id).toBe(A.bundle2)
+  })
+
+  it('nobody types the zeros in front: "7777" and "B-7777" are basket B-007777; two of them are nobody\'s', async () => {
+    const [seven, twin] = [newId(), newId()]
+    // A ticket's number, B-007777 (base 32), and a 3-part code whose number is the same without a zero.
+    const ticket7 = formatScanId({ type: 'BUNDLE', tenantTag: tenantTag(A.tenant), ref: 7 * (32 ** 3 + 32 ** 2 + 32 + 1) })
+    expect(ticket7.split('-')[2]).toBe('007777')
+    const make = (id: string, code: string) =>
+      replica(`INSERT INTO "Bundle" SELECT (jsonb_populate_record(b, jsonb_build_object('id', $2::uuid, 'code', $3::text, 'replacedCodes', '[]'::jsonb))).* FROM "Bundle" b WHERE b.id = $1`, [A.bundle2, id, code])
+    const [there] = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Bundle" WHERE "siteId" = $1 AND ltrim(split_part(code, '-', 3), '0') = '7777'`, [A.siteA1])
+    expect(there!.n).toBe(0)
+    await make(seven, ticket7)
+    try {
+      for (const typed of ['7777', 'B-7777', '007777', 'b-007777']) expect((await ok('worker', 'GET', `/production/baskets/${encodeURIComponent(typed)}`)).basket.id, typed).toBe(seven)
+      await make(twin, 'SEED-BN-07777')
+      expect((await call('worker', 'GET', '/production/baskets/7777')).statusCode).toBe(404)
+      // The whole number is still that one basket.
+      expect((await ok('worker', 'GET', '/production/baskets/B-007777')).basket.id).toBe(seven)
+    } finally {
+      await replica(`DELETE FROM "Bundle" WHERE id = ANY($1::uuid[])`, [[seven, twin]])
+    }
   })
 
   it('two baskets of the site named alike: not found — the name is never a guess', async () => {
@@ -1567,7 +1599,7 @@ describe('owr-f1-wall2 — the work order\'s floor uploads complete only a file 
   } as const
 
   it('the allowed side: the floor note\'s own photo, announced, sent and completed (200), OFFICE + FLOOR; its answer is the floor\'s view', async () => {
-    const bytes = Buffer.from(`made-up floor note photo ${run} ${newId()}`)
+    const bytes = madeUpJpeg(`made-up floor note photo ${run} ${newId()}`)
     const announced = await ok('worker', 'POST', `/production/floor-notes/work-orders/${A.wo1}/files`, { originalName: 'basket.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }, 201)
     expect(announced.file).toMatchObject({ status: 'PENDING_UPLOAD', visibility: ['OFFICE', 'FLOOR'], floorSiteId: A.siteA1 })
     const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })

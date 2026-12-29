@@ -6,6 +6,7 @@ import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { callerFor, command, type CommandCaller } from '../../core/command'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../auth/sessions/testing/harness'
 import { systemContext } from '../outbox/system'
+import { proveKept } from '../outbox/testing-worker'
 import { defineHandler, dispatchEvent } from '../outbox/dispatch'
 import { RECORD_RULES } from '../portal/notifications/rules/records'
 import { useThreadRecords, type RecordScope } from '../threads/records'
@@ -375,4 +376,20 @@ describe('a photo of the office goes with a mail as it goes in the chat', () => 
     expect((await send(sales, mail([own], { sameFileOk: true }))).status).toBe(201)
     expect((await seenBy(own)).partyId).toBe(party)
   })
+})
+
+describe('a person at the message with Undo, with the real worker and queue', () => {
+  it('an answer to a customer waits, over a new start of the server too, and goes once', async () => {
+    await proveKept(h, {
+      who: sales,
+      somebodyElse: colleague,
+      handlers: [emailSendHandler(() => h.email)],
+      act: async () => {
+        const answer = await send(sales, { to: ['kept@customer-a.example.com'], body: 'Made-up: the jacket is ready.' })
+        expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+        return String(answer.response.headers['x-request-id'])
+      },
+      went: async () => mailsTo('kept@customer-a.example.com').length,
+    })
+  }, 60_000)
 })

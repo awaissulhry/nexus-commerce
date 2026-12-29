@@ -983,3 +983,9 @@
     white-space: normal;
   }
 }
+/* Very little room ("Large words" on a small phone): the picture is smaller, so the state stands inside its flag. */
+@container nds-floor-frame (max-width: 319.98px) {
+  .fw-ld-card .fw-rpic.fw-rpic-board {
+    --fw-rpic-size: 48px;
+  }
+}

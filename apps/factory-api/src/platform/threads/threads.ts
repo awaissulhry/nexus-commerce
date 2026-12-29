@@ -32,7 +32,8 @@ import { audienceSees, type FileAudience, type Viewer } from '../files/rules'
 import type { AttachmentView, MessageView, ThreadView } from './contract'
 import { followInCommand } from './followers'
 import { mayOnThread, resolveRecord, type RecordScope } from './records'
-import { mayShare, notShareableRefusal } from './records' // B-PR-08a
+import { writtenByMailOnly } from '@nexus/factory-domain/threads/by-mail-only'
+import { byMailOnlyRefusal, mayShare, notShareableRefusal } from './records' // B-PR-08a
 import { wallScopeOf, type WallScope } from './records' // B-PR-08a part 2
 import { designerStepOf, livePartyOf } from './records' // B-SA-002; the designer's wall
 import { orderMadeOf, threadPlaceOf, writePlaceOf } from './records' // B-SA-048
@@ -1060,6 +1061,8 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
   // ---- B-PR-08a: nothing is shared on a work order, a quality hold or a nonconformance (409 refusal/NOT_SHAREABLE, in words).
   if (audience === 'PARTNER' && !mayShare(thread.recordType)) throw notShareableRefusal()
   // ---- end B-PR-08a
+  // About one person: an e-mail to them, never a chat that all of the customer's people read.
+  if (input.direction === 'OUTBOUND' && input.channel !== 'EMAIL' && writtenByMailOnly(thread.recordType)) throw byMailOnlyRefusal()
   // The designer's wall, the last door every message passes: nothing a factory designer does writes to the customer by itself.
   if (input.direction === 'OUTBOUND' && tools.context?.audience === 'office' && designsSomewhere(actorOf(tools.context))) {
     const wall = await wallScopeOf(tools.tx, thread)

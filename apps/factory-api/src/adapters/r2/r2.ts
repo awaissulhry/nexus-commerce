@@ -169,11 +169,11 @@ export function r2FileStore(options: R2Options = {}): FileStoreAdapter & Multipa
       }
     },
 
-    async read(call: GatewayCall, key: string, maxBytes: number): Promise<Buffer | null> {
+    async read(call: GatewayCall, key: string, maxBytes: number, first?: number): Promise<Buffer | null> {
       const { client, bucketOf } = await open(call)
       let found
       try {
-        found = await client.send(new GetObjectCommand({ Bucket: bucketOf(key), Key: key }), { abortSignal: call.signal })
+        found = await client.send(new GetObjectCommand({ Bucket: bucketOf(key), Key: key, ...(first ? { Range: `bytes=0-${first - 1}` } : {}) }), { abortSignal: call.signal })
       } catch (error) {
         if (error instanceof S3ServiceException && (error.$metadata?.httpStatusCode === 404 || error.name === 'NoSuchKey')) {
           call.answer({ httpStatus: 404, response: { found: false } })

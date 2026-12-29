@@ -28,6 +28,7 @@ import { READY_FILTERS } from '@nexus/factory-domain/views/filters/lists/shippin
 import { dayPasses, type DayAsk } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf, choiceOf } from '../../../platform/list-filters/where'
 import { twinNamesOf } from '../twin-names'
+import { openDeliveryOfOrder } from '../../brand-book/orders'
 
 /**
  * What is ready to ship (SCR-066; LOG-001, LOG-002, GAP-002): per sales order, each work order cell that quality
@@ -65,6 +66,16 @@ interface ReadyBar {
 }
 
 export const READY_PAGE = 100
+
+/** The name and the town of an order's delivery address (SalesOrder.shipTo, as it was accepted); null: it says neither. */
+function placeOfOrder(shipTo: unknown): { name: string | null; city: string | null } | null {
+  const said = (key: 'name' | 'city'): string | null => {
+    const value = typeof shipTo === 'object' && shipTo !== null ? (shipTo as Record<string, unknown>)[key] : null
+    return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
+  }
+  const [name, city] = [said('name'), said('city')]
+  return name === null && city === null ? null : { name, city }
+}
 
 /**
  * N33: the filter bar first. The customer, the order and the site go into the page's own SQL; the day promised is worked out from the
@@ -168,7 +179,7 @@ async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar
         salesOrderLineId: true,
         colourway: { select: { code: true, name: true } },
         workOrder: { select: { id: true, number: true, batchNumber: true, companyId: true, styleId: true, style: { select: { code: true, name: true, garmentTracking: true } } } },
-        salesOrderLine: { select: { seq: true, shipTo: true /* s2-lines-tabs (D8) */, order: { select: { id: true, number: true, customerRef: true, status: true, companyId: true, partyId: true, party: { select: { code: true, legalName: true, tradeName: true } } } } } },
+        salesOrderLine: { select: { seq: true, shipTo: true /* s2-lines-tabs (D8) */, order: { select: { id: true, number: true, customerRef: true, status: true, shipTo: true, companyId: true, partyId: true, party: { select: { code: true, legalName: true, tradeName: true } } } } } },
       },
     })
     // B-W2b-275: the cells of these orders' lines, as the query asks (a SAMPLE cell may name no line and never ships here).
@@ -223,6 +234,12 @@ async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar
     const places = [...new Map(visible.map((cell) => [`${cell.workOrder.companyId}|${cell.partyId}`, { companyId: cell.workOrder.companyId, partyId: cell.partyId }])).values()].flatMap(({ companyId, partyId }) => (partyId ? [{ companyId, partyId }] : []))
     const promised = places.length > 0 ? await promisedPieces(client, places) : new Map<string, never>()
     const twins = await twinNamesOf(client, groups.map((group) => group.cells[0]!.salesOrderLine.order.partyId))
+    // The place is said only beside a line that goes somewhere else: only those orders are asked.
+    const direct = new Set<string>()
+    for (const group of groups) {
+      const { order } = group.cells[0]!.salesOrderLine
+      if (group.cells.some((cell) => cell.salesOrderLine.shipTo !== null) && (await openDeliveryOfOrder(client, order.id))) direct.add(order.id)
+    }
     const ordered = together ? [...groups.filter((group) => group.salesOrderId === together.id), ...groups.filter((group) => group.salesOrderId !== together.id)] : groups
     return {
       orders: ordered.map((group) => {
@@ -238,6 +255,8 @@ async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar
           partyId: order.partyId,
           party: { ...order.party, tradeName: twins.get(order.partyId) ?? order.party.tradeName },
           ordered: orderedOf.get(order.id) ?? 0,
+          // "Deliver directly" goes to the customer's own customer, and not to the order's address: then nothing is said of the place.
+          goesTo: direct.has(order.id) ? null : placeOfOrder(order.shipTo),
           cells: group.cells.map((cell) => ({
             workOrderSizeId: cell.id,
             workOrderId: cell.workOrder.id,

@@ -71,7 +71,7 @@ export interface NewShipmentModel {
   others?: string[]
   // ── end F-OP-121 ──
   /** F-OP-122: "Add this order's garments…" — step 2 only, onto this DRAFT of the same customer (the lines route; DRAFT only). */
-  join?: { shipmentId: string; number: string } | null
+  join?: { shipmentId: string; number: string; /** Where it leaves from. */ siteId?: string | undefined } | null
   /**
    * F-CW-301 (customer Work tab: "Ship N together…" from ticked orders): every ticked order's id, the asked one first. The window
    * is the `together` one; `salesOrderId` is then the first ticked order with garments ready and `others` the ticked orders that

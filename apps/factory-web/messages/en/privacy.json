@@ -289,6 +289,7 @@
       "why": "The impact assessment of floor tracking (GDPR art. 35). The floor gate opens when a signed DPIA is stored.",
       "version": "Version",
       "versionN": "Version {n}",
+      "byMeToday": "I signed it, today",
       "signedBy": "Signed by",
       "signedByHint": "As the signed document names them.",
       "signedOn": "Signed on",

@@ -19,6 +19,7 @@ import { EMPLOYEE_TABS, type EditDraft, type EmployeeRecordActions, type Employe
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordWaiting, waitingOf } from '../../../../_shared/record-frame/pattern-m' // owr-b-19 (19.1): the ONE pattern-M parts
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip'
+import { roleName } from '../../../../../lib/role-name/role-name'
 
 export type { EmployeeRecordActions, EmployeeRecordModel } from '../../view-model'
 
@@ -342,7 +343,7 @@ function FloorSignIn({ model, value, actions, place }: { model: EmployeeRecordMo
                         t('noticeState.NONE_IN_FORCE')
                       ),
                   },
-                  { label: t('floor.roles'), value: signIn.floorRoles.length > 0 ? signIn.floorRoles.map((role) => role.name).join(', ') : '—' },
+                  { label: t('floor.roles'), value: signIn.floorRoles.length > 0 ? signIn.floorRoles.map((role) => roleName(role, place.locale)).join(', ') : '—' },
                   { label: t('floor.office'), value: value.officeAccount ? t('floor.officeLinked') : t('floor.officeNone') },
                 ]}
               />

@@ -1,6 +1,8 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
+import { requirementNames } from '@nexus/factory-domain/compliance/requirements/names'
+import { textsOf } from '../requirements/store'
 import { stopInBoth } from '@nexus/factory-domain/compliance/gates/in-italian'
 import { overrideRefusal } from '@nexus/factory-domain/compliance/gates/override'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
@@ -152,7 +154,7 @@ export async function gateFeed(request: FastifyRequest, query: FeedQuery) {
     const requirementIds = [...new Set(rows.map((row) => row.requirementId))]
     const requirements = new Map(
       (requirementIds.length > 0
-        ? await db.complianceRequirement.findMany({ where: { id: { in: requirementIds } }, select: { id: true, code: true, name: true, legalReference: true, lockedBlocks: true, blocks: true, overrideRoleKeys: true, overrideMaxDays: true, status: true, switchedOn: true } })
+        ? await db.complianceRequirement.findMany({ where: { id: { in: requirementIds } }, select: { id: true, code: true, name: true, nameI18n: true, legalReference: true, lockedBlocks: true, blocks: true, overrideRoleKeys: true, overrideMaxDays: true, status: true, switchedOn: true } })
         : []
       ).map((entry) => [entry.id, entry]),
     )
@@ -208,8 +210,8 @@ export async function gateFeed(request: FastifyRequest, query: FeedQuery) {
         size: typeof explanation.size === 'string' ? explanation.size : null,
         marketCode: row.marketCode,
         requirement: requirement
-          ? { id: requirement.id, code: requirement.code, name: requirement.name, legalReference: requirement.legalReference, locked, overrideRoleKeys: requirement.overrideRoleKeys, overrideMaxDays: requirement.overrideMaxDays }
-          : { id: row.requirementId, code: '?', name: '?', legalReference: '', locked, overrideRoleKeys: [], overrideMaxDays: 0 },
+          ? { id: requirement.id, code: requirement.code, name: requirement.name, nameI18n: requirementNames({ code: requirement.code, name: requirement.name, nameI18n: textsOf(requirement.nameI18n) }), legalReference: requirement.legalReference, locked, overrideRoleKeys: requirement.overrideRoleKeys, overrideMaxDays: requirement.overrideMaxDays }
+          : { id: row.requirementId, code: '?', name: '?', nameI18n: {}, legalReference: '', locked, overrideRoleKeys: [], overrideMaxDays: 0 },
         reason: row.reason,
         said: row.outcome === 'REFUSED' ? stopInBoth(row.reason, { gate: row.gate as ComplianceGate, subjectType: row.subjectType, subjectNumber: subject?.number ?? null, marketCode: row.marketCode, requirement: requirement ?? null, facts: explanation }) : null,
         explanation,

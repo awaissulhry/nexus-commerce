@@ -11,6 +11,7 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { officeOrder } from '../orders/moves'
 import { officeQuote, readCurrentVersion, type Reader } from '../quotes/store'
 import { LIVE } from './line-designs'
+import type { Room } from '../../../platform/files/room'
 
 /**
  * The customer's artwork on a line (B-W2b-340; SAL-140): files of the line (StoredFile recordType QuoteLine or
@@ -71,10 +72,13 @@ function bodyProblems(body: ArtworkBody): void {
   if (problem) throw new ValidationError(problem, [{ path: 'body/contentType', message: problem }])
 }
 
-async function assertRoom(db: Reader, recordType: string, recordId: string): Promise<void> {
-  const count = await db.storedFile.count({ where: { recordType, recordId, category: 'ARTWORK', status: { in: [...LIVE] } } })
-  if (count >= CONFIGURATOR_LIMITS.artwork) throw new ConflictError(`A line holds at most ${CONFIGURATOR_LIMITS.artwork} artwork files: remove one first.`)
-}
+/** The artwork that one line holds. */
+const roomOf = (recordType: 'QuoteLine' | 'SalesOrderLine', lineId: string): Room => ({
+  at: lineId,
+  where: { recordType, recordId: lineId, category: 'ARTWORK' },
+  most: CONFIGURATOR_LIMITS.artwork,
+  full: () => new ConflictError(`A line holds at most ${CONFIGURATOR_LIMITS.artwork} artwork files: remove one first.`),
+})
 
 /** POST /sales/quotes/:quoteId/lines/:lineId/artwork (quotes.manage): a file announced; its presigned PUT. */
 export async function announceQuoteArtwork(files: FilesRuntime, caller: CommandCaller, quoteId: string, lineId: string, body: ArtworkBody, idempotencyKey?: string) {
@@ -86,9 +90,8 @@ export async function announceQuoteArtwork(files: FilesRuntime, caller: CommandC
     if (!line) throw new NotFoundError('Quote line not found.')
     if (version.status !== 'DRAFT') throw new InvalidStateError('The quote is not a draft: its lines take artwork only while it is a draft (make a new version).')
     if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no artwork.')
-    await assertRoom(db, 'QuoteLine', line.id)
   })
-  return requestUpload(files, caller, { companyId: quote.companyId, recordType: 'QuoteLine', recordId: lineId, kind: artworkKindOf(body.contentType), category: 'ARTWORK', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 }, idempotencyKey)
+  return requestUpload(files, caller, { companyId: quote.companyId, recordType: 'QuoteLine', recordId: lineId, kind: artworkKindOf(body.contentType), category: 'ARTWORK', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 }, idempotencyKey, { room: roomOf('QuoteLine', lineId) })
 }
 
 /** POST /sales/orders/:orderId/lines/:lineId/artwork (orders.manage): a file announced; its presigned PUT. */
@@ -100,7 +103,6 @@ export async function announceOrderArtwork(files: FilesRuntime, caller: CommandC
     const line = isUuid(lineId) ? await db.salesOrderLine.findFirst({ where: { id: lineId, orderId: order.id }, select: { id: true, kind: true } }) : null
     if (!line) throw new NotFoundError('Order line not found.')
     if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no artwork.')
-    await assertRoom(db, 'SalesOrderLine', line.id)
   })
-  return requestUpload(files, caller, { companyId: order.companyId, recordType: 'SalesOrderLine', recordId: lineId, kind: artworkKindOf(body.contentType), category: 'ARTWORK', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 }, idempotencyKey)
+  return requestUpload(files, caller, { companyId: order.companyId, recordType: 'SalesOrderLine', recordId: lineId, kind: artworkKindOf(body.contentType), category: 'ARTWORK', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 }, idempotencyKey, { room: roomOf('SalesOrderLine', lineId) })
 }

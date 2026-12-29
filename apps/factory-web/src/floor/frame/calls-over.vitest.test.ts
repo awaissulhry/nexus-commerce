@@ -49,15 +49,20 @@ it('a window that asks for a PIN, also one step later: every call is one line un
   expect(here).toMatch(/if \(inWindow && \(pin \|\| [^\n]*\{[^]*if \(first && !tapped\) return <CallLine [^\n]*more=\{more\.length\}[^\n]*setTappedIn\(host\)/)
 })
 
-it('on a phone the small card is one row, what and where, so that the number somebody types stays in sight; never a person who is hurt, never in a window', () => {
+it('on a phone the small card is one row, what and where, so that the number somebody types stays in sight; the words for a person hurt are never cut; a window keeps every line', () => {
   const css = readFileSync(fileURLToPath(new URL('./calls-over.css', import.meta.url)), 'utf8')
   const phone = css.slice(css.indexOf('@media (max-width: 479.98px)')).split('\n}\n')[0]!
-  // Every rule is of the page's card, and all but the width of the page only of a card that says what is wrong: a person who is hurt has no such line (CallLine.tsx).
-  const rules = [...phone.matchAll(/^ {2}(\.[^{]+) \{/gm)].map((found) => found[1]!)
-  expect(rules.length).toBeGreaterThan(5)
-  expect(rules.filter((rule) => !rule.startsWith('.fw-calls-page'))).toEqual([])
-  expect(rules.filter((rule) => !rule.includes('.fw-call-line-what'))).toEqual(['.fw-calls-page'])
-  expect(readFileSync(fileURLToPath(new URL('./view/CallLine.tsx', import.meta.url)), 'utf8')).toContain('{call.hurt ? null : <span className="fw-call-line-what">')
+  const rules = [...phone.matchAll(/^ {2}(\.[^{]+) \{([^}]*)\}/gm)].map((found) => ({ of: found[1]!, says: found[2]! }))
+  expect(rules.length).toBeGreaterThan(8)
+  // In a window only the word "Open" gives its room to the words of the call: the arrow says it.
+  expect(rules.filter((rule) => !rule.of.startsWith('.fw-calls-page')).map((rule) => rule.of)).toEqual(['.fw-call-line .fw-call-line-open'])
+  const hurt = rules.filter((rule) => rule.of.includes('hurt'))
+  expect(hurt.length).toBeGreaterThan(3)
+  expect(hurt.filter((rule) => /ellipsis|nowrap/.test(rule.says))).toEqual([])
+  const line = readFileSync(fileURLToPath(new URL('./view/CallLine.tsx', import.meta.url)), 'utf8')
+  expect(line).toContain('{call.hurt ? null : <span className="fw-call-line-what">')
+  // Who called is still read aloud, once: the short words are for the eye.
+  expect(line).toContain('<span className="fw-call-line-hurt" aria-hidden>')
 })
 
 it('the upper window closes by itself while a call waits: the card moves to the window that is left', () => {

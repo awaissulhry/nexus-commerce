@@ -3,7 +3,7 @@ import { businessDate, defineContract, id, input, instant, output, unitPrice } f
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { MAX_LINES, PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
-import { GOODS_ARE_HERE, PRICE_AFTER_VALUES, PRICE_AFTER_WHY } from '@nexus/factory-domain/purchasing/price-after/price-after'
+import { GOODS_ARE_HERE, PRICE_AFTER_WHY } from '@nexus/factory-domain/purchasing/price-after/price-after'
 
 /**
  * Goods whose price is not known yet (factory-domain purchasing/price-after says the rules): the list, the window's facts, the press and its Undo.
@@ -29,8 +29,6 @@ export const priceAfterListContract = defineContract({
           cameOn: businessDate(),
           things: z.number().int(),
           first,
-          /** NONE: no cost yet, counted and not valued. USUAL: at the material's usual cost for now. */
-          value: z.enum(PRICE_AFTER_VALUES),
           /** NO_PRICE: its prices are typed and wait, for the seconds of the Undo or (forYes) for the yes of the person or role a rule names. */
           typed: output({ pressId: id(), forYes: z.boolean(), approver: z.string().nullable() }).nullable(),
         }),

@@ -5,6 +5,7 @@ import { unitCostPerBase } from '@nexus/factory-domain/inventory/receipts/rules'
 import { command, type CommandCaller } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { valueMove } from '../../inventory/ledger/valuation'
+import { lotsSentOn } from '../../inventory/ledger/waits'
 import type { Reader } from '../store'
 
 /**
@@ -13,23 +14,25 @@ import type { Reader } from '../store'
  * and what came in before what went out: so what left meanwhile leaves at the cost its lot came in with. A move that has a value keeps it. The
  * costs of the work orders that waited for these values follow by themselves (costing/actual's catch-up).
  *
+ * Nothing takes the usual cost while the price of its delivery is not known (inventory/ledger/waits): the price that comes is the value it gets.
+ *
  * A material without lots knows no lot's cost: with its first price it takes that price as its usual cost, when it had none. Then
  * inventory.receipt_priced says so, once per delivery (the price variance of a company that takes it at the delivery).
  */
 
-/** The moves of these lots, of these deliveries' lines and of these materials without lots that have no value: ins first, then by time. */
+/** The moves of these lots, of these deliveries' lines and of these materials without lots that have no value: ins first, then by time, and what left a plant before it came to the other. */
 async function waitingMoves(db: Reader, of: { readonly companyId: string; readonly lotIds: readonly string[]; readonly receiptLineIds: readonly string[]; readonly itemIds: readonly string[] }): Promise<string[]> {
   const rows = await db.$queryRaw<{ id: string }[]>`
     SELECT m.id FROM "StockMove" m
-     WHERE m."companyId" = ${of.companyId}::uuid
-       AND (m."lotId" = ANY(${[...of.lotIds]}::uuid[]) OR m."receiptLineId" = ANY(${[...of.receiptLineIds]}::uuid[]) OR (m."lotId" IS NULL AND m."itemId" = ANY(${[...of.itemIds]}::uuid[])))
+     WHERE (m."lotId" = ANY(${[...of.lotIds]}::uuid[]) OR m."receiptLineId" = ANY(${[...of.receiptLineIds]}::uuid[])
+            OR (m."companyId" = ${of.companyId}::uuid AND m."lotId" IS NULL AND m."itemId" = ANY(${[...of.itemIds]}::uuid[])))
        AND NOT EXISTS (SELECT 1 FROM "StockValuation" v WHERE v."tenantId" = m."tenantId" AND v."moveId" = m.id)
-     ORDER BY (m.reason <> 'RECEIPT'), m."occurredAt", m.id`
+     ORDER BY (m.reason <> 'RECEIPT'), m."occurredAt", (m."toLocationId" IS NOT NULL), m.id`
   return rows.map((row) => row.id)
 }
 
 /** Values what came on this order and what became of it; answers how many moves have a value now. */
-export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: string, causationId: string, /** The price is new: the delivery says so, also when the usual cost stood for it until now. */ priced: boolean): Promise<number> {
+export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: string, causationId: string, /** The price is new: the delivery says so, also when its goods had a value by then. */ priced: boolean): Promise<number> {
   const facts = await system.withClient(async (db) => {
     const order = await db.purchaseOrder.findUnique({ where: { id: purchaseOrderId }, select: { id: true, companyId: true, siteId: true, currency: true } })
     if (!order) return null
@@ -38,11 +41,11 @@ export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: strin
       select: { id: true, itemId: true, receipt: { select: { id: true, number: true } }, lots: { select: { id: true } }, item: { select: { tracking: true, standardCost: true, currency: true } }, purchaseOrderLine: { select: { unitPrice: true, quantity: true, baseQuantity: true } } },
       orderBy: [{ receiptId: 'asc' }, { seq: 'asc' }],
     })
-    return { order, lines }
+    return { order, lines, lotIds: await lotsSentOn(db, lines.flatMap((line) => line.lots.map((lot) => lot.id))) }
   })
   if (!facts || facts.lines.length === 0) return 0
-  const { order, lines } = facts
-  const find = () => system.withClient((db) => waitingMoves(db, { companyId: order.companyId, lotIds: lines.flatMap((line) => line.lots.map((lot) => lot.id)), receiptLineIds: lines.map((line) => line.id), itemIds: lines.filter((line) => line.lots.length === 0).map((line) => line.itemId) }))
+  const { order, lines, lotIds } = facts
+  const find = () => system.withClient((db) => waitingMoves(db, { companyId: order.companyId, lotIds, receiptLineIds: lines.map((line) => line.id), itemIds: lines.filter((line) => line.lots.length === 0).map((line) => line.itemId) }))
   const waiting = await find()
   for (const line of waiting.length === 0 ? [] : lines) {
     if (line.lots.length > 0 || line.item.standardCost !== null || line.item.currency !== order.currency) continue
@@ -70,7 +73,7 @@ export async function valueGoodsOf(system: CommandCaller, purchaseOrderId: strin
   return valued
 }
 
-/** Somebody wrote the usual cost of a material: what lies there without a value takes it. */
+/** Somebody wrote the usual cost of a material: what lies there without a value takes it, but for the goods that wait for their own price. */
 export async function valueMaterial(system: CommandCaller, itemId: string, causationId: string): Promise<number> {
   const waiting = await system.withClient(async (db) => {
     const item = await db.item.findUnique({ where: { id: itemId }, select: { standardCost: true } })
@@ -89,9 +92,15 @@ export async function valueMaterial(system: CommandCaller, itemId: string, causa
 export function goodsValueHandler(): EventHandler {
   return defineHandler({
     name: 'purchasing.valueGoods',
-    events: ['purchase_order.sent', 'purchase_order.priced', 'material.standard_cost_changed'],
+    events: ['purchase_order.sent', 'purchase_order.priced', 'material.standard_cost_changed', 'inventory.receipt_reversed'],
     async handle(event, { caller }) {
       if (event.type === 'material.standard_cost_changed') await valueMaterial(caller, (event.payload as { itemId: string }).itemId, event.eventId)
+      else if (event.type === 'inventory.receipt_reversed') {
+        // What left while these goods waited, waits for nothing now: it was out of what is left on the shelf.
+        const { receiptId } = event.payload as { receiptId: string }
+        const lines = await caller.withClient((db) => db.goodsReceiptLine.findMany({ where: { receiptId, lots: { none: {} } }, select: { itemId: true } }))
+        for (const itemId of new Set(lines.map((line) => line.itemId))) await valueMaterial(caller, itemId, event.eventId)
+      }
       else {
         // An order that a person sends for new goods has none of them yet; one written for goods that are here goes with them.
         const { purchaseOrderId, goodsAreHere } = event.payload as { purchaseOrderId: string; goodsAreHere?: boolean }

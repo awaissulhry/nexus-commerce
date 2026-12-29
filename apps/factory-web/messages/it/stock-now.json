@@ -269,7 +269,11 @@
   "back": {
     "title": "Annulla: {from}",
     "press": "Annulla la consegna",
-    "what": "La merce esce dal magazzino e l’ordine {number} la aspetta di nuovo.",
+    "order": {
+      "WAITS": "La merce esce dal magazzino e l’ordine {number} la aspetta di nuovo.",
+      "GOES": "La merce esce dal magazzino. L’ordine {number} era stato scritto per questa merce: si annulla anche quello.",
+      "STAYS": "La merce esce dal magazzino. L’ordine {number} era stato scritto per questa merce e resta: decide l’ufficio."
+    },
     "whatNoOrder": "La merce esce dal magazzino.",
     "others": "Quello che è arrivato per i loro altri ordini resta a quegli ordini.",
     "badGoes": "Se ne va anche la consegna non buona di cui nessuno li ha avvisati.",
@@ -279,6 +283,7 @@
     "whyExample": "per esempio: ordine sbagliato",
     "held": "Di’ perché in una parola.",
     "after": "Per rimetterla, premi di nuovo “È arrivata…”.",
+    "afterNoOrder": "Per rimetterla, premi “Merce senza ordine…”.",
     "usedTitle": "Qualcosa è stato usato, quindi non può tornare indietro per intero.",
     "usedHint": "Riporta prima questi, poi annulla la consegna.",
     "used": {

@@ -19,6 +19,7 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
 import { forgetPublicDocPictures } from '../../compliance/public-doc/picture'
 import { forgetPublicDocFiles } from '../../compliance/public-doc/public-doc'
 import { uploadComplianceDocument } from '../../shipping/documents/testing/compliance'
+import { madeUpPng } from '../../../testing/pictures'
 
 /**
  * Sketches, the gallery and pattern files (B-W2b-236; PRD-016, PRD-218; SY3:01, SY3:02, SY3:03) on the local stack, through
@@ -87,7 +88,7 @@ const jpegWithGps = (): Buffer =>
     0x12, 0x34, 0x56, 0x78,
     0xff, 0xd9,
   ])
-const png = (text: string): Buffer => Buffer.from(`\x89PNG\r\n\x1a\n made-up ${text}`, 'latin1')
+const png = (text: string): Buffer => madeUpPng(`made-up ${text}`)
 
 /** A file announced, sent and confirmed through the files platform (one PUT). */
 async function upload(recordType: string, recordId: string, name: string, contentType: string, body: Buffer, kind = 'PHOTO'): Promise<string> {

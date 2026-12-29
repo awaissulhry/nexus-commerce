@@ -683,6 +683,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
         ...(can.has('portal.search') ? [{ keys: ['/'], words: t('keys.search') }] : []),
         // owb-po4.1: a moved page's chord names its page (g p → Production, a row of Orders).
         ...Object.entries(chords).map(([key, href]) => ({ keys: ['g', key], words: t('keys.go', { area: t(portalChordLabel(nav, href) ?? 'nav.home') }) })),
+        { keys: ['⌥', 'Z'], words: t('keys.undo') },
         { keys: ['?'], words: t('keys.help') },
         { keys: ['Esc'], words: t('keys.escape') },
       ],

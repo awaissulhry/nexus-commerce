@@ -14,6 +14,8 @@ import { PART_WORDS, wholeHeld } from '@nexus/factory-domain/shipping/warehouse-
 import { legMayOf, legProblems, legStateOf, NO_LABEL_WARNING } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 // owr-s3-4 step 1 (R6 B9): "Left with no carrier chosen" — a warning in the act's audit row, never a stop.
 import { leftWarningsAfter, leftWarningsOfSendOn } from '@nexus/factory-domain/shipping/shipments/left-warnings'
+import { processFiles } from '../../../platform/files/service'
+import { askLabelReads } from '../finish/papers'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { passedWarningsAfter } from '../../../platform/audit/passed-warnings'
@@ -213,6 +215,7 @@ export async function labelInCommand(tools: CommandTools, current: ShipmentHeade
 export async function officeLabel(caller: CommandCaller, shipmentId: string, body: { readonly version?: number | undefined; readonly fileId: string }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const shipment = await shipmentToPlan(caller, shipmentId)
+  await askLabelReads(processFiles(), caller, shipment.id, body.fileId)
   const { result } = await command(caller, { name: LEG_LABEL_ACTION, idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readShipment(tools.tx, shipment.id))!
     const { labelSentAt } = await labelInCommand(tools, current, { fileId: body.fileId, door: 'office', byUserId: context.actorId, locale: 'en' })

@@ -134,7 +134,7 @@ describe('F-OP-122: a shared shipment names its other orders; the customer’s D
         draft('4', { allowed: false, code: 'SHIP_TO', why: 'x' }),
         draft('5', { allowed: true, code: null, why: null }, 'PACKED'),
       ]),
-    ).toEqual([{ shipmentId: '2', number: 'SH-2', held: null }])
+    ).toEqual([{ shipmentId: '2', number: 'SH-2', siteId: 'site-1', held: null }])
   })
 
   it('the words exist in both languages', () => {

@@ -17,6 +17,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { HELP_TAKE_ACTION, HELP_TAKE_NOTE } from './help-take-contract'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * owr-s5-6 step 1 (F2; design R44 (a)) — "Help: take it": another team's basket, on the local stack with the app's real routes (a
@@ -340,7 +341,7 @@ describe('POST /production/baskets/:bundleId/help-take — the take', () => {
 describe('owr-s5-6 step 4 (F4, F5) — the chips the reads carry: Photos n, Restricted, On hold', () => {
   it('Photos n: a photo the Photo button sent about the basket counts on its read (a number only, no file id)', async () => {
     const before = (await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).basket.photos as number
-    const photo = Buffer.from(`made-up basket photo ${run}`)
+    const photo = madeUpJpeg(`made-up basket photo ${run}`)
     const sha256 = createHash('sha256').update(photo).digest('hex')
     const announced = await ok('worker', 'POST', `/production/floor-notes/work-orders/${A.wo1}/files`, { originalName: 'basket.jpg', contentType: 'image/jpeg', sizeBytes: photo.length, sha256 }, 201)
     const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: photo })

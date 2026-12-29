@@ -521,3 +521,12 @@ span.fw-pn-act {
     min-height: 44px;
   }
 }
+
+/* On paper all of it. */
+@media print {
+  .fw-pn-panel {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}

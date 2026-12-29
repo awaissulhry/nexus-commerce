@@ -329,7 +329,8 @@
   },
   "waiting": {
     "request": "Request to answer",
-    "requests": "{count} requests to answer",
+    "requests_one": "{count} request to answer",
+    "requests_other": "{count} requests to answer",
     "answerTip": "Answer the request on {number}",
     "reply": "Reply waits · {time}",
     "keeper": "{who} · {time}",
@@ -695,7 +696,14 @@
     "refused": {
       "pieces": "Type the number of pieces: a whole number, 1 or more (a sum like =4+2 works).",
       "day": "Type a day, for example 2027-01-31 or 31/01/2027.",
-      "failed": "It could not be saved. Try again."
+      "failed": "It could not be saved. Try again.",
+      "changed": "Someone changed this order meanwhile. It says “{now}” here now.",
+      "emptied": "Someone changed this order meanwhile. This cell is empty now.",
+      "enter": "Enter writes yours, Esc leaves it as it is.",
+      "pick": "Pick again if yours is right.",
+      "waits": "What you typed waits, marked: {place}. Open that cell and press Enter to write it.",
+      "typed": "You typed “{typed}”. It is not saved. Open the cell and press Enter to write it, Esc to let it go.",
+      "line": "line {n}"
     },
     "selected_one": "{count} selected",
     "selected_other": "{count} selected",

@@ -2,6 +2,7 @@ import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { REF_MIN_SYMBOLS } from '@nexus/factory-domain/numbering/scan-id'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
 import { basketPlace, effectiveMoves, lastMove, sentBackOf, standingForStart, type BasketPlace, type MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
@@ -133,8 +134,19 @@ export function readingRight(context: FloorContext | OfficeContext) {
  */
 export const BASKET_NAME = /^B-([0-9A-Z]{1,8})$/
 
+/** Its number typed alone ("1", "000001"). */
+const NUMBER_ALONE = /^\d{1,8}$/
+const LONGEST_REF = 8
+
 /** The running part a basket's name names ("B-0001J2" → "0001J2"), or null: no name (a code, an id, anything else). */
 export const nameRefOf = (value: string): string | null => BASKET_NAME.exec(value.trim().toUpperCase())?.[1] ?? null
+/**
+ * Where a number can stand in a code: in the middle of a ticket's, which writes 6 signs or more, or at the end of a 3-part code. One sign at the
+ * end is a ticket's check sign, and a short middle part is the factory's own tag: both stand in very many codes, and name no basket.
+ */
+const partInCode = (part: string) => [...(part.length >= REF_MIN_SYMBOLS ? [{ code: { contains: `-${part}-` } }] : []), ...(part.length > 1 ? [{ code: { endsWith: `-${part}` } }] : [])]
+/** What a person typed for a basket: its name, or its number alone; null: something else (a code). */
+const typedRefOf = (value: string): string | null => nameRefOf(value) ?? NUMBER_ALONE.exec(value.trim())?.[0] ?? null
 
 /**
  * The code the request names: a basket's id (read at the caller's site) or its ticket's code. owr-s5-19 step 7: or the basket's NAME
@@ -144,13 +156,17 @@ export const nameRefOf = (value: string): string | null => BASKET_NAME.exec(valu
  */
 export async function codeOf(caller: CommandCaller, value: string, siteId: string | null = null): Promise<string> {
   if (!isUuid(value)) {
-    const ref = nameRefOf(value)
+    const ref = typedRefOf(value)
     if (ref === null) return value
     // owr-s5-19 step 15: the ref as a whole code part — a ticket's middle part (`BN-<tag>-<ref>-<check>`) or a 3-part code's last one
     // (`SEED-BN-0002`, whose name the floor shows as "B-0002" too) — so a short ref ("B-1") cannot fill the take with codes that only
-    // contain it. refOfCode below keeps only the codes whose THIRD part it is.
-    const rows = await caller.withClient((db) => db.bundle.findMany({ where: { ...(siteId ? { siteId } : {}), OR: [{ code: { contains: `-${ref}-` } }, { code: { endsWith: `-${ref}` } }] }, select: { code: true }, take: 20 }))
-    const named = [...new Set(rows.map((row) => row.code).filter((code) => refOfCode(code) === ref))]
+    // contain it. refOfCode below keeps only the codes whose THIRD part it is. Nobody types the zeros in front: "1" is B-000001.
+    const parts = Array.from({ length: LONGEST_REF - ref.length + 1 }, (_, zeros) => '0'.repeat(zeros) + ref)
+    const rows = await caller.withClient((db) => db.bundle.findMany({ where: { ...(siteId ? { siteId } : {}), OR: parts.flatMap(partInCode) }, select: { code: true }, take: 20 }))
+    const codes = [...new Set(rows.map((row) => row.code))]
+    // The very number first; then the same one with zeros in front.
+    const exact = codes.filter((code) => refOfCode(code) === ref)
+    const named = exact.length > 0 ? exact : codes.filter((code) => parts.includes(refOfCode(code) ?? ''))
     return named.length === 1 ? named[0]! : value
   }
   const row = await caller.withClient((db) => db.bundle.findUnique({ where: { id: value }, select: { code: true } }))
@@ -303,7 +319,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     // owb-fl-lm8: what the basket is (the product's name, the part it carries) and who holds it now (the open stretch at its step).
     const label = (await basketWordsFor(db, [{ id: bundleId, workOrderId, quantity: card.bundle.quantity, part: own.part }])).get(bundleId)?.label ?? null
     const holderId = timing && timing.state !== 'NOT_STARTED' && timing.state !== 'REPORTED' ? (openStretchOf(stretchesOf(timingRows))?.workerId ?? null) : null
-    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, timingRows, subject, steps, ticks, way: at?.way ?? null, standingCheck, garments, atStep, finalHeader, workerTeam, helpTeam, given, helps, scanSubject, label, holderId }
+    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, timingRows, subject, steps, ticks, way: at?.way ?? null, notOnIt: at?.notOnIt ?? [], standingCheck, garments, atStep, finalHeader, workerTeam, helpTeam, given, helps, scanSubject, label, holderId }
   })
   // owr-s5-2 step 5b: small parts by its product type or its profile's mark (a molded part) — the profile through the system view
   // (the floor role reads none); a yes or no of the basket the card already reached.
@@ -419,6 +435,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       ? {
           operationId: facts.place.operationId,
           atQuality,
+          notOnIt: [...facts.notOnIt],
           ticks: { required: plainRequired.length, done: plainRequired.filter(met).length },
           photos: { required: photoSteps.length, done: photoSteps.filter(met).length },
           steps: facts.steps.map((step) => ({

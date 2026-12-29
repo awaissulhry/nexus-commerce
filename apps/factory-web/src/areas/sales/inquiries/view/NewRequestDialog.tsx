@@ -32,7 +32,7 @@ import './new-request.css'
 export interface NewRequestModel {
   readonly draft: NewRequestDraft
   /** "Make incoming request" from a mail of Mail to sort: its draft as the API read it; null for a typed one. */
-  readonly mail: { readonly id: string; readonly draft: Loaded<MailDraft> } | null
+  readonly mail: { readonly id: string; readonly draft: Loaded<MailDraft>; /** Not to be read: why (absent: it is gone). */ readonly refused?: 'mail.notTheirs' | 'mail.gone' } | null
   /** The customers this person may make a request for (GET /sales/inquiries/customers); `none`: their role reads no customer. */
   readonly customers: { readonly state: 'loading' | 'ready' | 'error' | 'none'; readonly items: readonly RequestCustomer[]; readonly total: number; readonly limited: boolean }
   readonly contacts: { readonly items: readonly ContactOption[] | null; readonly problem: string | null } | null
@@ -183,7 +183,7 @@ function Dialog({ model, me, can, prefix, actions }: { model: NewRequestModel; m
         <NoticeLine notice={model.notice} />
         {model.mail && model.mail.draft.status === 'loading' && <Skeleton height={80} />}
         {model.mail && model.mail.draft.status === 'error' && <Banner tone="danger" title={tn('mail.failed')}>{t(model.mail.draft.problem)}</Banner>}
-        {model.mail && (model.mail.draft.status === 'notFound' || model.mail.draft.status === 'forbidden') && <Banner tone="danger" title={tn('mail.gone')} />}
+        {model.mail && (model.mail.draft.status === 'notFound' || model.mail.draft.status === 'forbidden') && <Banner tone="danger" title={tn(model.mail.refused ?? 'mail.gone')} />}
         {taken && mailDraft?.inquiry && (
           <Banner
             tone="info"

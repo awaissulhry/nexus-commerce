@@ -161,7 +161,8 @@
     "ownPage": "Decided on its own page",
     "request": "{kind}: {order} · {customer}",
     "batch": "{kind} · {count} orders · {customer}",
-    "orders": "{count} orders",
+    "orders_one": "{count} order",
+    "orders_other": "{count} orders",
     "requestAsker": "{who} · {customer}",
     "chip": {
       "frozen": "Already fixed: {count}",

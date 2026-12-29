@@ -254,7 +254,7 @@ export function useGates(context: TabContext): { state: GatesState; actions: Gat
         setWriting(IDLE)
       },
       onApply: () => {
-        if (looseningsOf(rows, drafts).length > 0) setLoosen({ reason: '' })
+        if (looseningsOf(rows, drafts, locale).length > 0) setLoosen({ reason: '' })
         else void applyAll(null)
       },
       onReason: (reason) => setLoosen({ reason }),

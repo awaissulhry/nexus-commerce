@@ -240,8 +240,9 @@
     "size": "Taglia {size}",
     "cap": "Fino a {count} · {batch}",
     "apart": {
-      "SITE": "parte da un altro stabilimento: fai una spedizione a parte",
-      "ADDRESS": "va a un altro indirizzo: {place}"
+      "SITE": "Parte da un altro stabilimento: fai una spedizione a parte.",
+      "ADDRESS": "Va a un altro indirizzo: {place}.",
+      "here": "Questa spedizione va a {place}."
     },
     "beforeRelease_one": "{count} non ancora rilasciato",
     "beforeRelease_other": "{count} non ancora rilasciati",

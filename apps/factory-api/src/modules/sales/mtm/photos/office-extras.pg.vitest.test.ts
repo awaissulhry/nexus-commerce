@@ -85,7 +85,7 @@ const silent = { info: () => undefined, warn: () => undefined, error: () => unde
 function photo(): Buffer {
   const segment = (marker: number, data: number[]): number[] => [0xff, marker, ((data.length + 2) >> 8) & 0xff, (data.length + 2) & 0xff, ...data]
   const ascii = (text: string): number[] => Array.from(text, (c) => c.charCodeAt(0))
-  return Buffer.from([0xff, 0xd8, ...segment(0xe0, [...ascii('JFIF\0'), 1, 2, 0, 0, 1, 0, 1, 0, 0]), ...segment(0xfe, ascii('made-up base layer')), ...segment(0xda, [1, 1, 0, 0, 63, 0]), 0x11, 0x22, 0xff, 0x00, 0x33, 0xff, 0xd9])
+  return Buffer.from([0xff, 0xd8, ...segment(0xe0, [...ascii('JFIF\0'), 1, 2, 0, 0, 1, 0, 1, 0, 0]), ...segment(0xfe, ascii('made-up base layer')), ...segment(0xc0, [8, 0, 2, 0, 2, 1, 1, 0x11, 0]), ...segment(0xda, [1, 1, 0, 0, 63, 0]), 0x11, 0x22, 0xff, 0x00, 0x33, 0xff, 0xd9])
 }
 const photoBody = (over: Json = {}) => ({ view: 'FRONT', contentType: 'image/jpeg', sizeBytes: photo().length, sha256: createHash('sha256').update(photo()).digest('hex'), ...over })
 async function putBytes(upload: Json) {

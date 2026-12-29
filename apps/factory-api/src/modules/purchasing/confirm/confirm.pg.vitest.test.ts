@@ -23,6 +23,7 @@ import { addTenant, addUser, Browser, enrolTotp, notBehindSystemClock, startHarn
 import { LINK_UNAVAILABLE } from '../../../platform/links/authenticator'
 import { systemContext } from '../../../platform/outbox/system'
 import { tellBuyer } from './handler'
+import { MAX_SUPPLIER_FILES } from './upload'
 
 /**
  * The supplier confirms a purchase order through its PO_CONFIRM link (B-W1-31; SCM-085, SCM-086; PLAN §4.7 stage 08-buy
@@ -571,6 +572,22 @@ describe("the supplier's confirmation PDF goes with its answer (B-W1-33 for SCR-
     // The buyer finds it among the order's files; the used link uploads nothing more.
     expect((await as('GET', `/files?recordType=PurchaseOrder&recordId=${order.id}`)).files.map((entry: Json) => entry.id)).toContain(file.id)
     expect((await announce(token, pdf('again'))).statusCode).toBe(404)
+  })
+
+  it('our own documents at the order take none of the supplier’s places, shared with them or not; their sixth is refused', async () => {
+    const { order, token } = await sent()
+    const [store] = await admin(`SELECT id, "tenantId" FROM "IntegrationAccount" WHERE provider = 'R2' ORDER BY id LIMIT 1`)
+    for (let n = 1; n <= MAX_SUPPLIER_FILES; n++) {
+      const fileId = newId()
+      await admin(
+        `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt", "createdAt", "updatedAt", "createdById")
+         VALUES ($1, $2, $3, 'PurchaseOrder', $4, 'DOCUMENT', $5, 'application/pdf', 1200, repeat('d', 64), $6, $7, 'AVAILABLE', $8::"FileAudience"[], $9, now(), now(), now(), $10)`,
+        [fileId, store!.tenantId, companyA, order.id, `drawing-${n}.pdf`, store!.id, `t/${store!.tenantId}/c/${companyA}/2026/${fileId}`, n === 1 ? ['OFFICE', 'LINK'] : ['OFFICE'], n === 1 ? P2 : null, newId()],
+      )
+    }
+    for (let n = 1; n <= MAX_SUPPLIER_FILES; n++) expect((await announce(token, pdf(`theirs ${n}`))).statusCode, `theirs ${n}`).toBe(201)
+    const sixth = await announce(token, pdf('theirs 6'))
+    expect([sixth.statusCode, sixth.json().error.message]).toEqual([409, `This order holds ${MAX_SUPPLIER_FILES} of your documents already: send your answer, or reply to our e-mail.`])
   })
 
   it('refuses what is no PDF, a file not ready or of another order, and a file another link would confirm', async () => {

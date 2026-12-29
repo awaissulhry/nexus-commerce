@@ -9,6 +9,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
+import type { Room } from '../../../platform/files/room'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { certificateGateFor } from '../../compliance/certificates/gate'
 import { photoProblems, type PhotoUpload } from '../portal-returns/files'
@@ -87,19 +88,26 @@ export async function getIntake(caller: CommandCaller, repairId: string) {
 
 // ---- the office's damage photos ----------------------------------------------------------------------------------------
 
+/** The photos of the damage at one repair, the customer's and ours. */
+const allPhotos = (repair: { readonly id: string; readonly number: string }): Room => ({
+  at: repair.id,
+  where: { recordType: 'RepairOrder', recordId: repair.id, category: 'DAMAGE_PHOTO' },
+  most: DEPTH_LIMITS.photos * 2,
+  full: () => new InvalidStateError(`Repair ${repair.number} holds ${DEPTH_LIMITS.photos * 2} damage photos already.`),
+})
+
 /** POST /sales/repairs/:repairId/photos: an office photo of the damage (DAMAGE_PHOTO, OFFICE only), to PUT then confirm. */
 export async function announceOfficePhoto(files: FilesRuntime, caller: CommandCaller, repairId: string, body: PhotoUpload, idempotencyKey?: string) {
   const { repair } = await officeRepair(caller, repairId, SALES_REPAIRS_MANAGE)
   photoProblems(body)
   const held = photosHeld(repair.number, repair.stage as RepairStage)
   if (held) throw new InvalidStateError(held)
-  const count = await caller.withClient((client) => client.storedFile.count({ where: { recordType: 'RepairOrder', recordId: repair.id, category: 'DAMAGE_PHOTO', status: { not: 'DELETED' } } }))
-  if (count >= DEPTH_LIMITS.photos * 2) throw new InvalidStateError(`Repair ${repair.number} holds ${count} damage photos already.`)
   const answer = await requestUpload(
     files,
     caller,
     { companyId: repair.companyId, recordType: 'RepairOrder', recordId: repair.id, kind: 'PHOTO', category: 'DAMAGE_PHOTO', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE'] },
     idempotencyKey,
+    { room: allPhotos(repair) },
   )
   return { file: { id: answer.file.id, originalName: answer.file.originalName, sizeBytes: answer.file.sizeBytes, status: answer.file.status }, upload: answer.upload }
 }
@@ -108,6 +116,6 @@ export async function completeOfficePhoto(files: FilesRuntime, caller: CommandCa
   const { repair } = await officeRepair(caller, repairId, SALES_REPAIRS_MANAGE)
   const file = isUuid(fileId) ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'RepairOrder', recordId: repair.id, category: 'DAMAGE_PHOTO' }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
-  const view = await completeUpload(files, caller, fileId, idempotencyKey)
+  const view = await completeUpload(files, caller, fileId, idempotencyKey, { room: allPhotos(repair) })
   return { file: { id: view.id, originalName: view.originalName, sizeBytes: view.sizeBytes, status: view.status } }
 }

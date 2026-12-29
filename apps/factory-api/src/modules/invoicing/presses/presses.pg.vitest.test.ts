@@ -20,9 +20,10 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { systemContext } from '../../../platform/outbox/system'
+import { proveKept } from '../../../platform/outbox/testing-worker'
 import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../../shipping/documents/testing/compliance'
 import { serverClock } from '../../../core/time'
-import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
+import { deliverOutbound, emailSendHandler, threadMailBuilder } from '../../../platform/email-out/outbound'
 import { processFiles } from '../../../platform/files/service'
 import { createSdiRuntime, useSdi, type SdiRuntime } from '../sdi/runtime'
 import { portalWorld } from '../../../platform/auth/portal/testing/portal'
@@ -1197,4 +1198,28 @@ describe('the walls', () => {
     await expect(admin(`UPDATE "MoneyPress" SET "goesAt" = now() WHERE id = $1`, [any!.id])).rejects.toThrow(/never changes/)
     await expect(admin(`DELETE FROM "MoneyPress" WHERE id = $1`, [any!.id])).rejects.toThrow(/never deleted/)
   })
+})
+
+describe('a person at the message with Undo, with the real worker and queue', () => {
+  it('the invoice waits, over a new start of the server too: one number, one mail', async () => {
+    const one = await draft()
+    await code()
+    await proveKept(h, {
+      who: finance,
+      somebodyElse: second,
+      handlers: [...pressHandlers({ runtime: () => ({ files: processFiles(), sdi, clock: serverClock }) }), emailSendHandler(() => h.email)],
+      act: async () => {
+        const answer = await finance.post('/invoicing/presses/invoices', { items: [{ invoiceId: one.id, version: one.version }], taxOffice: false })
+        expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+        return String(answer.response.headers['x-request-id'])
+      },
+      went: async () => {
+        const number = (await invoice(one.id))!.number as string | null
+        const [sent] = await admin(`SELECT count(*)::int AS mails FROM "EmailOutbound" WHERE "recordId" = $1 AND status = 'SENT'`, [one.id])
+        // A number without its mail yet is on its way; a mail without a number never is.
+        return number === null ? sent!.mails * 100 : sent!.mails
+      },
+    })
+    expect((await invoice(one.id))!.number).toMatch(/^FT-/)
+  }, 90_000)
 })

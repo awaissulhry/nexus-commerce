@@ -10,6 +10,7 @@ import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissi
 import { saysItIsOnIt } from '@nexus/factory-domain/production/serials/owed'
 import type { LabelRefusal } from '@nexus/factory-domain/production/serials/rules'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
+import { notAsked, withNotOnIt } from '@nexus/factory-domain/quality/final/on-garment'
 import { CHECKLIST_ITEMS } from '@nexus/factory-domain/quality/final/rules'
 import { checkAnswers, checkedBasketOf, LABEL_POINTS, labelStillToCome, labelToComeNote, noLabelNote, NOT_ON_IT, pointsTicked, type CheckAnswers, type NotThere, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
 import {
@@ -197,7 +198,8 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     const at = await caller.withClient((db: Reader) => basketStepsAt(db, { workOrder: header, route: facts.route, operationId, bundleId: bundle.id, moves: facts.moves }))
     if (at.way?.way !== 'TILES') return refuse(onItsPageRefusal(bundle.code, at.way?.way === 'PAGE' ? at.way.why : 'PLAN'))
     const ticks = ticksThatCount(at, await caller.withClient((db: Reader) => readTicks(db, bundle.id, operationId)))
-    const ticked = context.audience === 'floor' ? pointsTicked(at.steps, ticks, context.actorId) : marksOf(body.points ?? [])
+    // What this garment has not was never asked: the record says so, whatever a screen from before sends.
+    const ticked = withNotOnIt(context.audience === 'floor' ? pointsTicked(at.steps, ticks, context.actorId) : marksOf(body.points ?? []), at.notOnIt)
     const noLabel = header.labelTemplateId === null ? noLabelNote(await systemView(caller).withClient((db: Reader) => whyNoLabel(db, header.id))) : null
     if (facts.makers.unnamed && body.notMakerStatement !== true) return refuse(statementRefusal(bundle.code))
     if (facts.good < 1) return refuse(nothingToCheckRefusal(bundle.code))
@@ -209,7 +211,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
       // the law asks for is still no pass, unless the order went out without a label at all.
       const notThere: NotThere | null = labelToCome ? { codes: LABEL_POINTS, note: noLabel ?? labelToComeNote } : null
       const answered = notThere ? labelStillToCome(ticked) : ticked
-      const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => noLabel === null || !notThere?.codes.includes(fault.code)), notThere)
+      const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => noLabel === null || !notThere?.codes.includes(fault.code)), [...notAsked(at.notOnIt), ...(notThere ? [notThere] : [])])
       if (!answers.ok) return refuse(pointsOpenRefusal(bundle.code, answers.message, answers.fix))
       if (answers.faults.length > 0 && !mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header)) {
         return refuse(pointsOpenRefusal(bundle.code, 'your role does not pass a garment over a point that is not good.', 'Press Not good, or ask who may.'))

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { packingWorld, sha256, type Json, type Order, type World } from './testing/world'
 import { readableText } from '../../../testing/readable'
+import { madeUpJpeg } from '../../../testing/pictures'
 
 /**
  * Packing on the phone, on a throwaway PostgreSQL with the app's real routes (./testing/world.ts: baskets that stand at Packing as in the
@@ -216,7 +217,7 @@ describe('"Close and print": one press ends the box', () => {
   })
 
   it('a photo of the box goes to the office; the customer does not see it', async () => {
-    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
+    const bytes = madeUpJpeg('made-up box')
     const announced = await w.ok('pia', 'POST', `${url()}/photos`, { originalName: 'box.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: sha256(bytes) }, 201)
     expect((await w.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })).statusCode).toBe(200)
     expect(await w.ok('pia', 'POST', `${url()}/photos/${announced.file.id}/complete`)).toMatchObject({ photos: 1 })

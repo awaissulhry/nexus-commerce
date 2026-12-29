@@ -1,6 +1,6 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CurrencyCode } from '@nexus/factory-domain/core/money'
-import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { decimalOf, type Uom } from '@nexus/factory-domain/product/units/units'
@@ -176,7 +176,17 @@ export async function pricesGo(system: CommandCaller, event: { readonly payload:
   const order = await system.withClient(async (db) => ((await settledPress(db, purchaseOrderId, pressId)) ? null : readOrder(db, purchaseOrderId)))
   if (!order) return 'SETTLED'
   const person = await asPerson(system, askedById, serverClock.now())
-  assertPrices(officeContextOf(person), order, 'Purchase order')
+  try {
+    assertPrices(officeContextOf(person), order, 'Purchase order')
+  } catch (error) {
+    if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) throw error
+    // They may not write prices any more: the goods wait for one again, for somebody who may.
+    await command(system, { name: 'purchasing.priceNotWritten', idempotencyKey: `price-no-right-${approvedTaskId ?? pressId}`, input: { purchaseOrderId, pressId } }, async (tools) => {
+      tools.audit({ action: PRICE_NOT_WRITTEN_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, why: 'NO_RIGHT' } })
+      return { went: 'SETTLED' as const }
+    })
+    return 'SETTLED'
+  }
   const { result } = await command(person, { name: 'purchasing.priceGoes', idempotencyKey: `price-goes-${approvedTaskId ?? pressId}`, input: { purchaseOrderId, pressId } }, async (tools): Promise<{ readonly went: 'WRITTEN' | 'WAITS' | 'SETTLED' }> => {
     const { tx } = tools
     await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${purchaseOrderId}::uuid FOR UPDATE`

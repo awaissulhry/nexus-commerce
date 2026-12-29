@@ -21,6 +21,7 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
 import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
 import { applyPlan, planImport } from '../../../platform/imports/worker'
 import { systemContext } from '../../../platform/outbox/system'
+import { madeUpJpeg } from '../../../testing/pictures'
 import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { fileStateOf, officeOnlyFile } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
@@ -152,7 +153,7 @@ const hides = (prefix: string, areas: readonly string[]) => areas.map((area, ind
 
 /** A picture's bytes (made up) announced, sent to the local store and confirmed: the file. */
 async function photo(session: string, url: string, name: string): Promise<Json> {
-  const body = Buffer.from(`made-up jpeg bytes ${name} ${newId()}`)
+  const body = madeUpJpeg(`made-up jpeg bytes ${name} ${newId()}`)
   const announced = await ok(session, 'POST', url, { originalName: name, contentType: 'image/jpeg', sizeBytes: body.length, sha256: sha(body) }, 201)
   expect(announced.file).toMatchObject({ kind: 'PHOTO', status: 'PENDING_UPLOAD' })
   const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })

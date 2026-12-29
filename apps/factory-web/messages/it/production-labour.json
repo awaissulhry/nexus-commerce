@@ -45,7 +45,7 @@
     "DISPUTE": "Contestazioni aperte",
     "OFF_STANDARD": "Blocchi fuori standard da approvare",
     "LINE_DAY": "Giorni di linea da chiudere",
-    "held_one": "altri {count} bloccato",
+    "held_one": "{count} altro bloccato",
     "held_other": "altri {count} bloccati"
   },
   "bulk": {

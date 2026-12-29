@@ -15,10 +15,11 @@ export function useHeadRoom(frame: RefObject<HTMLElement | null>, scrolls: strin
   useEffect(() => {
     const box = frame.current?.querySelector<HTMLElement>(scrolls)
     const top = box?.querySelector<HTMLElement>(head)
-    if (!box || !top || typeof ResizeObserver === 'undefined') return
+    if (!box || typeof ResizeObserver === 'undefined') return
     const look = () => {
       // On a phone the head of a record becomes one line on the way down: a jump from the top of the page stops below that line too.
-      const room = top.dataset.line ? headRoom({ sticks: true, height: LINE_PX }) : headRoom({ sticks: getComputedStyle(top).position === 'sticky', height: top.getBoundingClientRect().height })
+      const line = top?.dataset.line ? { sticks: true, height: LINE_PX } : null
+      const room = headRoom(line ?? (top ? { sticks: getComputedStyle(top).position === 'sticky', height: top.getBoundingClientRect().height } : null))
       box.style.scrollPaddingTop = room > 0 ? `${room}px` : ''
       // What stands in the head itself is never covered by it (shell/base.css): the browser would bring the page up to show it.
       box.style.setProperty('--fw-head-room', `${room}px`)
@@ -26,11 +27,11 @@ export function useHeadRoom(frame: RefObject<HTMLElement | null>, scrolls: strin
       box.style.setProperty('--fw-page-room', `${box.clientHeight - room}px`)
     }
     const watch = new ResizeObserver(look)
-    watch.observe(top)
+    if (top) watch.observe(top)
     // Under 720 px the head moves along with the page.
     watch.observe(box)
     const line = new MutationObserver(look)
-    line.observe(top, { attributes: true, attributeFilter: ['data-line'] })
+    if (top) line.observe(top, { attributes: true, attributeFilter: ['data-line'] })
     return () => {
       watch.disconnect()
       line.disconnect()

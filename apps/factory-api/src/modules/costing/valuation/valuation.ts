@@ -99,7 +99,9 @@ export async function keyBalances(db: Reader, filters: StockValuationFilters, as
            SUM(CASE WHEN m."toLocationId" IS NULL THEN -m."baseQuantity" ELSE m."baseQuantity" END)::text AS quantity,
            COALESCE(SUM(v."quantity"), 0)::text AS "valuedQuantity",
            COALESCE(SUM(v."valueAmount"), 0)::text AS value,
-           (COUNT(*) FILTER (WHERE v.id IS NULL))::int AS "unvaluedMoves",
+           -- Taken back before it had a value: the move and its way back (of the same key) wait for none any more.
+           GREATEST(0, COUNT(*) FILTER (WHERE v.id IS NULL) - 2 * COUNT(*) FILTER (WHERE v.id IS NULL AND m."reversalOfId" IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM "StockValuation" o WHERE o."tenantId" = m."tenantId" AND o."moveId" = m."reversalOfId")))::int AS "unvaluedMoves",
            COALESCE(ARRAY_AGG(DISTINCT v.method::text) FILTER (WHERE v.id IS NOT NULL), ARRAY[]::text[]) AS methods,
            COALESCE(ARRAY_AGG(DISTINCT v.currency) FILTER (WHERE v.id IS NOT NULL), ARRAY[]::text[]) AS currencies
       FROM "StockMove" m

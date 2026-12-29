@@ -90,7 +90,7 @@ describe('the tab\'s one answer (10-design §3)', () => {
     const head = headOf({ ...value, chain: { ...value.chain, shipments: rows } }, where({ ready: 6, making: 28, closed: 4 }), { order: { id: value.id, number: value.number, status: 'PARTLY_SHIPPED', deliveredAt: null }, shipments: [{ id: 'c', number: 'SEED-SH-0013', status: 'RETURNED', carrierName: null, shippedAt: null, deliveredAt: null, deliveredVia: null, pod: null, openProblems: 0, mayOpen: true, returned: { at: '2026-11-19T10:00:00.000Z', received: false } }], steps: [] })
     expect(head.tone).toBe('warning')
     expect(head.parts).toEqual([
-      { key: 'head.partly', params: { shipped: 40, ordered: 114 } },
+      { key: 'head.partly', params: { count: 40, ordered: 114 } },
       { key: 'head.ready', params: { count: 6 } },
       { key: 'head.making', params: { count: 28 } },
       { key: 'head.expected', params: { number: 'SEED-SH-0011' }, instants: { day: '2026-11-14T00:00:00.000Z' } },

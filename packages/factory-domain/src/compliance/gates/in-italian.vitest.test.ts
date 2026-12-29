@@ -47,6 +47,7 @@ describe('the stops of Compliance in Italian', () => {
   it('a work order with its colour and size; who protects the rider is said on the product', () => {
     const order: StoppedAt = { gate: 'WORK_ORDER_RELEASE', subjectType: 'WorkOrder', subjectNumber: 'WO-12', marketCode: null, requirement: { code: 'CERT-COVERAGE', legalReference: '' }, facts: { code: 'certificate.missing', reasons: ['certificate_expired'], colourway: 'BLK', size: '52' } }
     expect(stopInItalian(order)).toMatch(/^L’ordine di lavoro WO-12 \(BLK 52\) non può essere rilasciato: il certificato è scaduto\. Chi può risolverlo: Conformità\. Come: registra o rinnova/)
+    expect(stopInItalian({ ...order, subjectType: 'JKT-100', subjectNumber: null })).toMatch(/^JKT-100 \(BLK 52\) non può/)
     expect(stopInItalian({ ...order, facts: { code: 'protection.notSaid' } })).toMatch(/Lo dice, sulla pagina del prodotto, chi può modificarlo\.$/)
   })
   it('both readers: the English is the stored one, word for word', () => {

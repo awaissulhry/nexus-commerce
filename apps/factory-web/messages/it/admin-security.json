@@ -391,7 +391,7 @@
         "what": "Cosa",
         "since": "Da"
       },
-      "fix": "Sistema",
+      "fix": "Correggi…",
       "kind": {
         "integrationFailing": "{subject}: non funziona dalle {since}",
         "integrationFailingNoTime": "{subject}: non funziona",

@@ -691,6 +691,20 @@
   --fw-page-zoom: 1.2; /* what is measured by the screen's height is divided by it */
   zoom: var(--fw-page-zoom);
 }
+/* The windows too: they stand outside of the frame. Their head and foot keep their size, as the page's do; on a tablet the window is wider by as much. */
+[data-floor-large] .nds-modal.fw-floor-dialog > .nds-modal-b {
+  --fw-page-zoom: 1.2;
+  container: nds-floor-frame / inline-size;
+  zoom: var(--fw-page-zoom);
+}
+[data-floor-large] .nds-modal.fw-floor-dialog {
+  --fw-floor-window: min(768px, 100vw - 48px);
+}
+/* A call that stands in a window. */
+[data-floor-large] .fw-calls-over-card {
+  --fw-page-zoom: 1.2;
+  zoom: var(--fw-page-zoom);
+}
 
 /* ── owb-fl7 (pick J): Urdu, right to left — the floor only ──────────────────────────────────────────────────────────────
    The floor app sets `lang="ur"` and `dir="rtl"` on the page while it speaks Urdu (FloorApp; the office never does), so windows

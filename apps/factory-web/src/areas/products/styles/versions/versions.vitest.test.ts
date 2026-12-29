@@ -21,10 +21,13 @@ import {
   OWN_FINDING_CODES,
   pctText,
   pickOf,
+  onlyEmpty,
   releaseAnywayOf,
   releaseGateHeld,
   samePick,
   scopeChoices,
+  sortChecks,
+  stopWarnings,
   scopeSay,
   scopeToSend,
   togglePick,
@@ -33,7 +36,7 @@ import {
   type ReleaseState,
 } from '../release/model'
 import { changeLines, costLines, costState, defaultPair, mayWiden, moneyOf, pairHeld, pairIn, releasedText, versionsCan } from './model'
-import { demoCompare, demoGate, designScreen as versionsScreen, RELEASED_PART, STYLE_ORDERS, STYLE_REQUESTS, VERSIONS } from './fixtures'
+import { demoCompare, demoGate, designScreen as versionsScreen, emptyGate, RELEASED_PART, STYLE_ORDERS, STYLE_REQUESTS, VERSIONS } from './fixtures'
 // owr-s4-14b item 14: What changed (the product history), the short day, the revision rows by name.
 import { historyDetail, historyIcon, historyRowsOf, historyWhat, historyWhen, historyWho, peopleOf, shortDay, shownRows, type ProductHistoryView } from './history-model'
 import { revisionLinesOfStyle } from './model'
@@ -161,6 +164,26 @@ describe('the Release modal on the gate', () => {
     const mixed = { ...ofOrder, blockers: [...ofOrder.blockers, ...onlyCe.blockers] }
     expect(releaseAnywayOf(ready({}, mixed), { release: true, changesOverride: true })).toBe(false)
     expect(releaseAnywayOf(ready({}, mixed), { release: true, changesOverride: true, releaseOverride: true })).toBe(true)
+  })
+  it('only what may stay empty is missing: the one press is the yes to it; a law, or a thing that is wrong, never is', () => {
+    const blocked = demoGate()
+    const template = blocked.items.flatMap((entry) => entry.findings)[0]!
+    const of = (...codes: string[]) => ({ ...blocked, releasable: false, blockers: codes.map((code) => ({ ...template, code: code as typeof template.code, severity: 'BLOCKER' as const })) })
+    const may = { release: true, releaseOverride: true }
+    expect(onlyEmpty(ready({}, of('NO_LINES', 'NO_STEPS')), may)).toBe(true)
+    expect(onlyEmpty(ready({}, of('NO_LINES', 'NO_CE_CLASS')), may)).toBe(false)
+    expect(onlyEmpty(ready({}, of('NO_LINES', 'MATERIAL_BLOCKED')), may)).toBe(false)
+    expect(onlyEmpty(ready({}, of('NO_LINES')), { release: true, releaseOverride: false })).toBe(false)
+    expect(onlyEmpty(ready({}, of()), may)).toBe(false)
+  })
+  it('what needs a look stands first; the rest is counted under it; the words are this app\'s, never the check\'s own', () => {
+    const views = itemViews(demoGate(), { bom: demoBom(), routing: demoRouting() }, () => null)
+    const { look, rest } = sortChecks(views)
+    expect([...look, ...rest].map((view) => view.code).sort()).toEqual([...GATE_ITEMS].sort())
+    expect(look.every((view) => view.state === 'BLOCKED' || view.state === 'WARNING')).toBe(true)
+    expect(rest.every((view) => view.state === 'OK' || view.state === 'NOT_REQUIRED')).toBe(true)
+    const said = stopWarnings(emptyGate(), { bom: demoBom(), routing: demoRouting() }, (phrase) => `words of ${phrase.key}`)
+    expect(said.map((warning) => [warning.code, /^words of /.test(warning.words)])).toEqual([['NO_LINES', true], ['NO_STEPS', true]])
   })
   it('"Release revision N" is held with the first reason, in order', () => {
     const style = demoStyle()

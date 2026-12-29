@@ -25,7 +25,7 @@ export async function routeSummaryOf(client: Reader, styleId: string): Promise<R
   const steps = await client.routingOperation.findMany({ where: { revisionId: current.id }, select: { departmentId: true, workCentreKind: true }, orderBy: { seq: 'asc' } })
   if (steps.length === 0) return []
   // The tenant's departments: a short list (1 Pattern … 9 Assembly and the ones added), closed ones too (an old step names one).
-  const departments = await client.department.findMany({ select: { id: true, number: true, shortName: true, tone: true, icon: true }, orderBy: { number: 'asc' } })
+  const departments = await client.department.findMany({ select: { id: true, number: true, name: true, shortName: true, nameI18n: true, tone: true, icon: true }, orderBy: { number: 'asc' } })
   const byId = new Map(departments.map((department) => [department.id, department]))
   const byNumber = new Map(departments.map((department) => [department.number, department]))
   const out: RouteSummaryStep[] = []
@@ -34,7 +34,7 @@ export async function routeSummaryOf(client: Reader, styleId: string): Promise<R
     const department = step.departmentId !== null ? byId.get(step.departmentId) : ofKind === OUTSIDE ? undefined : byNumber.get(ofKind)
     if (!department) continue
     if (out.at(-1)?.departmentId === department.id) continue
-    out.push({ departmentId: department.id, number: department.number, shortName: department.shortName, tone: department.tone, icon: department.icon })
+    out.push({ departmentId: department.id, number: department.number, name: department.name, shortName: department.shortName, nameI18n: (department.nameI18n ?? null) as RouteSummaryStep['nameI18n'], tone: department.tone, icon: department.icon })
   }
   return out
 }

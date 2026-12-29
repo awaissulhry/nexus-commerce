@@ -30,6 +30,7 @@ import { staleDraftError } from './requests'
 import { isOrderPictureType } from '../orders/picture-set' // owr-s1-r5-6: the picture's ONE type rule (an image a browser shows or a PDF)
 import { removeOrphanFile, systemRemoveFile } from '../file-acts/acts' // s3-files (N11): a draft's file is removed, not deleted (a sheet is)
 import { looksPriced } from '@nexus/factory-domain/files/priced-name' // s3-files (N31): the office's price paper is born priced
+import type { Room } from '../../../platform/files/room'
 
 /**
  * B-CP-072 (customer page plan C5, 12 §2 parts 2–4; D14 — O7, the virus scanner's spend, is NOT approved): the files of a draft
@@ -151,6 +152,17 @@ async function sheetPeopleLater(tools: CommandTools, row: RequestRow, fileId: st
 }
 // ---- end B-CP-075
 
+/** The files that one draft and its lines hold. */
+const roomOf = (row: RequestRow, lines: readonly { readonly id: string }[], writer: DraftWriter): Room => ({
+  at: row.id,
+  where: { AND: [draftFilesWhere([row.id], lines.map((line) => line.id)), { partyId: row.partyId }] },
+  most: DRAFT_FILES_MAX,
+  full: () => {
+    const words = draftFileWords('TOO_MANY_FILES', writer.locale)
+    return new DomainError('conflict', words, [{ path: 'refusal/TOO_MANY_FILES', message: words }])
+  },
+})
+
 /** POST /portal/order-requests/:requestId/files */
 export async function announceDraftFile(files: FilesRuntime, writer: DraftWriter, requestId: string, body: DraftFileBody, idempotencyKey?: string) {
   assertOutsideUploadsOpen()
@@ -162,11 +174,6 @@ export async function announceDraftFile(files: FilesRuntime, writer: DraftWriter
   if (lineId !== null && !lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.')
   const contentType = normaliseContentType(body.contentType)
   sentFileOnly(row, { sheet: body.part === 'SHEET', lineId, picture: body.part === 'REFERENCE' && isOrderPictureType(contentType) }) // owr-s5-f1011 (row 39), owr-s1-r5-6
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { AND: [draftFilesWhere([row.id], lines.map((line) => line.id)), { partyId: row.partyId }] } }))
-  if (held >= DRAFT_FILES_MAX) {
-    const words = draftFileWords('TOO_MANY_FILES', writer.locale)
-    throw new DomainError('conflict', words, [{ path: 'refusal/TOO_MANY_FILES', message: words }])
-  }
   const category = DRAFT_FILE_CATEGORY[body.part]
   const answer = await requestUpload(
     files,
@@ -188,6 +195,7 @@ export async function announceDraftFile(files: FilesRuntime, writer: DraftWriter
       ...(writer.door === 'office' && looksPriced(body.originalName) ? { priced: true } : {}),
     },
     idempotencyKey,
+    { room: roomOf(row, lines, writer) },
   )
   const file = await uploader.withClient((client) => client.storedFile.findUniqueOrThrow({ where: { id: answer.file.id }, select: DRAFT_FILE_COLUMNS }))
   return { file: draftFileView({ ...file, lineId }), upload: answer.upload }
@@ -199,7 +207,8 @@ export async function completeDraftFile(files: FilesRuntime, writer: DraftWriter
   const uploader = uploaderOf(writer, row)
   const { file, lineId } = await draftFile(uploader, row, fileId)
   sentFileOnly(row, { sheet: file.category === DRAFT_FILE_CATEGORY.SHEET, lineId, picture: file.category === DRAFT_FILE_CATEGORY.REFERENCE && isOrderPictureType(file.contentType) }) // owr-s5-f1011 (row 39), owr-s1-r5-6
-  const arrived = await completeUpload(files, uploader, fileId, idempotencyKey)
+  const lines = await uploader.withClient((client) => readLines(client, [row.id]))
+  const arrived = await completeUpload(files, uploader, fileId, idempotencyKey, { room: roomOf(row, lines, writer) })
   await recordOnDraft(writer, row, 'portalOrdering.addDraftFile', idempotencyKey, { fileId, lineId, part: draftFilePartOf(file.category) })
   const done = await uploader.withClient((client) => client.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: DRAFT_FILE_COLUMNS }))
   return { file: { ...draftFileView({ ...done, lineId }), held: arrived.status === 'QUARANTINED' && arrived.quarantineReason === SCAN_REASONS.pending } }

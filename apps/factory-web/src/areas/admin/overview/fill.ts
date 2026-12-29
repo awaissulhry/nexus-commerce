@@ -134,6 +134,13 @@ export type PlanPart = (typeof PLAN_PARTS)[number]
 export const partsOf = (plan: FillPlan): PlanPart[] => PLAN_PARTS.filter((part) => (part === 'machines' ? plan.machines > 0 : plan[part].length > 0))
 export const nothingToFill = (plan: FillPlan): boolean => partsOf(plan).length === 0
 
+/** What a window with nothing to fill in may say: all of it is there; or only that this person has nothing to make (a part is somebody else's, or not theirs to read). */
+export function whyNothing(setup: SetupAnswer, ticks: readonly number[]): 'allThere' | 'notYours' {
+  const read = [setup.numbers, setup.sizes, setup.departments, setup.baskets, setup.places, setup.morningRun, setup.helpCalls, setup.shiftEnds, setup.machines, setup.cartons]
+  const asAll = JSON.parse(JSON.stringify(setup), (key, value: unknown) => (key === 'may' ? true : value)) as SetupAnswer
+  return read.every(Boolean) && nothingToFill(fillPlanOf(asAll, ticks)) ? 'allThere' : 'notYours'
+}
+
 /** What the window holds: the parts left out, and the first number of each invoice and DDT series as typed. */
 export interface FillDraft {
   readonly off: readonly PlanPart[]

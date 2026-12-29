@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { DomainError } from '@nexus/factory-domain/core/errors'
+import { BY_MAIL_ONLY_REFUSAL } from '@nexus/factory-domain/threads/by-mail-only'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { buildApp } from '../../core/app'
@@ -46,6 +47,8 @@ const identity = newId()
 const records = { WorkOrder: newId(), QualityHold: newId(), Nonconformance: newId() } as const
 const legacy = { WorkOrder: newId(), QualityHold: newId(), Nonconformance: newId() } as const
 const quote = newId()
+/** A rider's measurements: about one person, no chat with the customer (factory-domain threads/by-mail-only). */
+const measures = newId()
 const PRODUCTION = Object.keys(records) as Array<keyof typeof records>
 
 const grant = (permissions: Grant['permissions']): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
@@ -53,6 +56,7 @@ const PARTNER_READ = [grant(['threads.read', 'files.read'])]
 const OFFICE = [grant(['threads.read', 'threads.post', 'threads.manage', 'files.read', 'email.send'])]
 const SESSIONS: Record<string, SessionContext> = {
   office: { audience: 'office', tenantId: tenant, actorId: author, grants: OFFICE },
+  fitter: { audience: 'office', tenantId: tenant, actorId: author, companyId: company, grants: [grant(['threads.read', 'threads.post', 'files.read', 'files.upload', 'email.send', 'sales.measurements.view'])] },
   // Session 6 (N22): the control is a quote: a portal person reads its conversation with the price right.
   partner: { audience: 'partner', tenantId: tenant, actorId: newId(), partyId: party, grants: [grant(['threads.read', 'files.read', 'money.price'])] },
   ...Object.fromEntries(PRODUCTION.map((type) => [`link-${type}`, { audience: 'link', tenantId: tenant, linkId: newId(), partyId: party, record: { type, id: records[type] }, grants: PARTNER_READ }])),
@@ -75,11 +79,11 @@ async function note(type: string, id: string, body: string): Promise<Json> {
 }
 
 /** A shared message through the seam (OUTBOUND, as the email step writes it): the error it threw, or null when it was written. */
-async function shareThroughSeam(type: string, id: string): Promise<unknown> {
+async function shareThroughSeam(type: string, id: string, channel: 'EMAIL' | 'PORTAL' = 'EMAIL'): Promise<unknown> {
   try {
     await command(office(), { name: 'email.send', input: { recordType: type, recordId: id } }, async (tools) => {
       const { thread } = await ensureThread(tools, { type, id }, author)
-      await writeMessage(tools, thread, { direction: 'OUTBOUND', channel: 'EMAIL', author: { kind: 'USER', id: author, name: 'Ada Author' }, bodyText: 'Made-up words for the customer.' })
+      await writeMessage(tools, thread, { direction: 'OUTBOUND', channel, author: { kind: 'USER', id: author, name: 'Ada Author' }, bodyText: 'Made-up words for the customer.' })
       return null
     })
     return null
@@ -116,6 +120,7 @@ beforeAll(async () => {
     WorkOrder: production('WorkOrder'),
     QualityHold: production('QualityHold'),
     Nonconformance: production('Nonconformance'),
+    MeasurementProfile: async (client, id) => (id === measures && (await client.company.findUnique({ where: { id: company }, select: { id: true } })) ? { companyId: null, siteId: null, partyId: party } : null),
     Quote: async (client, id) => (id === quote && (await client.company.findUnique({ where: { id: company }, select: { id: true } })) ? { companyId: company, siteId: null, partyId: party } : null),
   })
   app = await buildApp(
@@ -159,6 +164,25 @@ describe('B-PR-08a production threads are never shareable (PW-05)', () => {
     expect(error).toMatchObject({ code: 'conflict', message: NOT_SHAREABLE_REFUSAL.en, issues: [{ path: 'refusal/NOT_SHAREABLE', message: NOT_SHAREABLE_REFUSAL.en }] })
     expect(await count('SELECT count(*)::int AS n FROM "Message" WHERE "partyId" IS NOT NULL')).toBe(before)
     expect(await count(`SELECT count(*)::int AS n FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m.audience = 'PARTNER'`, [records[type]])).toBe(0)
+  })
+
+  it('a rider’s measurements: no chat message to the customer, by the reply or any other way in, said in words; a note and an email go', async () => {
+    const words = async (response: { statusCode: number; body: string; json: () => Json }) => {
+      expect(response.statusCode, response.body).toBe(409)
+      expect(response.json().error.issues).toEqual([expect.objectContaining({ path: 'refusal/BY_MAIL_ONLY', words: BY_MAIL_ONLY_REFUSAL })])
+    }
+    await words(await call('fitter', 'POST', `/threads/MeasurementProfile/${measures}/replies`, { body: 'Made-up words about a body.' }))
+    expect(await shareThroughSeam('MeasurementProfile', measures, 'PORTAL')).toMatchObject({ code: 'conflict', issues: [{ path: 'refusal/BY_MAIL_ONLY' }] })
+    expect(await count(`SELECT count(*)::int AS n FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m.audience = 'PARTNER'`, [measures])).toBe(0)
+    const written = await call('fitter', 'POST', `/threads/MeasurementProfile/${measures}/notes`, { body: 'A made-up note for us.' })
+    expect(written.statusCode, written.body).toBe(201)
+    const mail = await call('fitter', 'POST', `/threads/MeasurementProfile/${measures}/emails`, { to: ['rider@customer.example.com'], subject: 'Once more', body: 'Made-up words for one person.' })
+    expect(mail.statusCode, mail.body).toBe(201)
+    expect(await admin(`SELECT "to" FROM "EmailOutbound" WHERE "recordId" = $1`, [measures])).toEqual([{ to: ['rider@customer.example.com'] }])
+    // A portal of the customer that knows the record's id reads nothing of it, the email to one person least of all.
+    const portal = await call('partner', 'GET', `/threads/MeasurementProfile/${measures}`)
+    expect(portal.body).not.toContain('Made-up words for one person.')
+    for (const text of Object.values(BY_MAIL_ONLY_REFUSAL)) expect(text).not.toMatch(/Brand|Alpha|Beta/)
   })
 
   it.each(PRODUCTION)('%s: the office’s mail from the thread is refused in words (409 refusal/NOT_SHAREABLE); no mail is queued', async (type) => {

@@ -27,6 +27,7 @@ import { headDepartmentOf, phoneHead, usePhoneHead } from '../frame/phone-head'
 import { handPeopleOf } from '../../lib/team-hand/model'
 import { useFreeBaskets } from './free-baskets'
 import { useCountsWait } from './day/counts-wait'
+import { CountsWaitLines } from './day/view/CountsWaitLines'
 import { GiveWindow, type GiveFrom } from './GiveWindow'
 import { PersonWindow } from './person/PersonWindow'
 import { namesNoWorkers } from './give'
@@ -395,7 +396,8 @@ export function LeaderHome() {
   }
 
   // They lead no team (yet): the baskets of their department, as anybody who works there. Where one person does it all, that is everybody.
-  if (leads === false) return <BasketHome />
+  // A new count of a basket still waits for their yes: it is theirs to answer with or without a team.
+  if (leads === false) return <BasketHome waiting={<CountsWaitLines rows={countsWait} onOpen={(code) => router.push(basketPath(code))} />} />
 
   return (
     <>

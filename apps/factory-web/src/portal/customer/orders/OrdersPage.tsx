@@ -63,8 +63,8 @@ import { BookBulkSelect } from './view/BookBulk' // owr-s2-7 step 1
 // ---- owb-po7b (po7.1): S2's ONE sheet part, kind `portal` (no index.ts: imported from its files), through this page's adapter.
 import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
-import { askCellsOf, lastChangeOf, markPlanOf, onePieceCellOf, parseTarget, piecesOf, sizesFromText } from '../../../lib/orders-sheet/rows'
-import type { SheetColumnId, SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
+import { askCellsOf, lastChangeOf, markPlanOf, onePieceCellOf, parseTarget, piecesOf, saysOf, sizesFromText } from '../../../lib/orders-sheet/rows'
+import type { SeenCommit, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
 import { fileChipOf, inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_COLUMNS_KEY, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, withdrawnInquiries, type PortalSheetFilter } from './sheet/adapter'
 import { requestHref } from '../requests/model' // owb-po-f4b: a request row's page
 import { MARK_MANY_MAX, markOrder, markOrders } from '../../../lib/order-seen/api' // N15 (Session 3 PR 2)
@@ -189,6 +189,7 @@ function ListContainer() {
   const chipNow = 'ALL'
   const ordersNow = true
 
+  const readList = useCallback((control: { readonly signal?: AbortSignal } = {}) => fetchSheet(api, { chip: chipNow, q, f, ...(ordersNow ? {} : { limit: 1 }), ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}), withdrawn: true }, control.signal), [api, q, f, chipNow, ordersNow, frame.me.permissions])
   const load = useCallback(async () => {
     reading.current?.abort()
     const control = new AbortController()
@@ -198,7 +199,7 @@ function ListContainer() {
       // requests hold no order: the read then brings the band's numbers only.
       // owb-po7: the drafts come with the sheet (the drafts bar holds them) for a reader who keeps drafts.
       // PR-16: and the withdrawn and refused requests (the ‹Withdrawn n› chip shows them; the server never counts them).
-      const next = await fetchSheet(api, { chip: chipNow, q, f, ...(ordersNow ? {} : { limit: 1 }), ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}), withdrawn: true }, control.signal)
+      const next = await readList(control)
       if (control.signal.aborted) return
       setRead(next)
       setRows(ordersNow ? next.items : [])
@@ -207,7 +208,7 @@ function ListContainer() {
       if (control.signal.aborted) return
       setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
     }
-  }, [api, q, f, chipNow, ordersNow])
+  }, [readList, ordersNow])
 
   const loadRequests = useCallback(async () => {
     if (!seesRequests) return
@@ -539,7 +540,7 @@ function ListContainer() {
       return { kind: 'REFUSED', words: refusalWords(error) }
     }
   }
-  const commitSheet = async (commit: SheetCommit): Promise<SheetCommitAnswer> => {
+  const commitSheet = async (commit: SeenCommit): Promise<SheetCommitAnswer> => {
     const row = rows.find((entry) => entry.id === commit.orderKey)
     if (row?.kind === 'ORDER') return askFromSheet(row, commit)
     const order = draftOf(commit.orderKey)
@@ -548,6 +549,15 @@ function ListContainer() {
       const record = await fetchDraft(api, order.id)
       const version = record.request.version
       const value = commit.value.trim()
+      // Somebody else wrote in this draft since the list was read (the factory helps with it, a colleague too): the list is read again, and what was typed
+      // goes only while its cell still says what this person saw.
+      if (version !== order.version) {
+        const item = (await readList()).items.find((entry) => entry.id === order.id)
+        const says = item ? saysOf(sheetOrdersOf([item], sheetCtx, true), commit) : null
+        if (says === null || !commit.seen.includes(says)) void load()
+        if (says === null) return { kind: 'REFUSED', words: ts('ordersSheet.failed'), stale: true }
+        if (!commit.seen.includes(says)) return { kind: 'CHANGED', says }
+      }
       if (commit.lineKey === null) {
         if (commit.column === 'what') await changeHeader(api, order.id, { version, subject: value === '' ? null : value }, newIdempotencyKey())
         else if (commit.column === 'wanted') await changeHeader(api, order.id, { version, requestedDate: value === '' ? null : value }, newIdempotencyKey())
@@ -588,7 +598,7 @@ function ListContainer() {
       void load()
       return { kind: 'SAVED' }
     } catch (error) {
-      return { kind: 'REFUSED', words: refusalWords(error) }
+      return { kind: 'REFUSED', words: refusalWords(error), ...(isApiError(error) && error.kind === 'conflict' ? { stale: true } : {}) }
     }
   }
   /** owr-s2-3 (P5): withdraw a sent order the factory has not decided — today's Withdraw (kept under "Withdrawn"). */

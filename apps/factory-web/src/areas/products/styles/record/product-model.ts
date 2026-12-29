@@ -6,7 +6,7 @@ import { GATE_ITEMS, type GateItemCode } from '@nexus/factory-domain/product/rel
 import type { GateSummaryRow } from './overview/api'
 import { findingWords, fixHref, type GateFacts, type Say } from '../release/model'
 import type { GateView } from '../release/api'
-import { departmentToneOf, type Department } from '../../../../lib/department/model'
+import { departmentOfAnswer, type Department } from '../../../../lib/department/model'
 import { pictureSrc, ordered } from './gallery/gallery-model'
 import { isOneSize } from '@nexus/factory-domain/product/sheet/paper'
 import type { StyleAbilities } from '../model'
@@ -75,8 +75,8 @@ export function overviewSectionsFor(can: Pick<StyleAbilities, 'view'>, reads: { 
 }
 
 /** "How it is made": the route's steps as department chips, in order. A summary step carries no minutes (the API sends none). */
-export function howItIsMadeOf(summary: readonly RouteSummaryStep[] | null | undefined): Department[] {
-  return (summary ?? []).map((step) => ({ no: step.number, tone: departmentToneOf(step.tone), icon: step.icon, name: step.shortName, shortName: step.shortName, id: step.departmentId }))
+export function howItIsMadeOf(summary: readonly RouteSummaryStep[] | null | undefined, locale: string): Department[] {
+  return (summary ?? []).map(({ departmentId, name, ...step }) => departmentOfAnswer({ ...step, id: departmentId, name: name ?? step.shortName }, locale))
 }
 
 /** The route summary as the product page reads it: absent (an API before pd1) or empty → null, "no route yet". */

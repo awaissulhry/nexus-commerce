@@ -1,6 +1,7 @@
 import { LAWFUL_BASES, TYPED_SOURCES, type LawfulBasis, type TypedSource } from '@nexus/factory-domain/sales/inquiries/rules'
 import type { CreateInquiryBody, FromMailBody } from '@nexus/factory-domain/sales/inquiries/contracts'
 import { requestTextOf } from '@nexus/factory-domain/sales/portal-requests/rules'
+import { isApiError, issuePath } from '../../../lib/api/errors'
 import { EMPTY_COMPOSE, fieldOfIssue, problemsOf, type ComposeDraft, type ComposeField, type ShipToChoice } from '../../../lib/request-compose/model'
 import type { MailDraft, RequestCustomer } from './api'
 import { isBlankLine, lineBodyOf, lineProblem, parsePrice, prospectProblem, type InquiriesCan, type LineDraft, type Phrase, type ProspectDraft } from './model'
@@ -61,6 +62,10 @@ export const emptyNewRequest = (currency = 'EUR'): NewRequestDraft => ({
   techPackFileIds: [],
   techPackVersion: '',
 })
+
+/** Why a mail opens no request: it is of a customer the person does not look after, or it is not theirs to read at all. */
+export const mailRefused = (error: unknown): 'mail.notTheirs' | 'mail.gone' =>
+  isApiError(error) && error.issues.some((issue) => /^refusal[./]MAIL_OF_ANOTHER$/.test(issuePath(issue))) ? 'mail.notTheirs' : 'mail.gone'
 
 /** The draft "Make incoming request" starts from: the sender as the customer Nexus knows (else a prospect from its From), its words. */
 export function newRequestFromMail(mail: MailDraft, currency = 'EUR'): NewRequestDraft {

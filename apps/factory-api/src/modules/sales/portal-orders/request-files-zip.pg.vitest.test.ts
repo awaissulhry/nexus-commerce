@@ -13,6 +13,7 @@ import { freshGuard, mailedCode, portalBrowser } from '../../../platform/auth/po
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Answer, type Browser, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { ZIP_EMPTY_WORDS } from '../orders/files-zip'
+import { madeUpPng } from '../../../testing/pictures'
 
 /**
  * owr-portal-fb (PORTAL.md H8; prototype files.js:39 "Download all" on a Draft / Sent order) — POST /portal/order-requests/:requestId/files/zip
@@ -49,7 +50,7 @@ async function ok(who: Who, method: 'GET' | 'POST' | 'PATCH', url: string, body?
 }
 const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 const pdf = (text: string): Buffer => Buffer.from(`%PDF-1.4\n% made-up file of the owr-portal-fb test: ${text}\n%%EOF\n`)
-const png = (text: string): Buffer => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(`made-up picture: ${text}`)])
+const png = (text: string): Buffer => madeUpPng(`made-up picture: ${text}`)
 
 /** Announce, PUT the bytes to the local store's presigned URL, confirm: the file as the draft reads it. */
 async function upload(requestId: string, part: string, name: string, contentType: string, bytes: Buffer, lineId?: string): Promise<Json> {

@@ -17,7 +17,7 @@ import { requireContext, SYSTEM_ACTOR_ID, type SystemContext } from '../../../co
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { completeUpload, presignedView, requestUpload, storeCall, systemCallerOf } from '../../../platform/files/files'
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
-import { LIVE_FILE_STATUS } from '../../../platform/files/live'
+import type { Room } from '../../../platform/files/room'
 import { normaliseContentType } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { keyShownTo } from '../../../platform/files/thumbs/outside'
@@ -86,18 +86,25 @@ export async function returnPhotoTarget(db: Reader, rma: Pick<CaseRma, 'id'>, li
   return { type: LINE_RECORD, id: lineId }
 }
 
+/** The photos that a customer may put at one record of a case. */
+const roomOf = (target: { readonly type: string; readonly id: string }, place: Place): Room => ({
+  at: target.id,
+  where: { recordType: target.type, recordId: target.id, partyId: place.partyId, kind: 'PHOTO' },
+  most: CASE_LIMITS.photos,
+  full: () => new InvalidStateError(`It holds ${CASE_LIMITS.photos} of your photos already: write to us in the messages.`),
+})
+
 export async function announcePhoto(files: FilesRuntime, request: FastifyRequest, tenantId: string, place: Place, target: PhotoTarget, body: PhotoUpload, idempotencyKey?: string) {
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
   assertOutsideUploadsOpen()
   photoProblems(body)
   const uploader = partyUploader(request, tenantId, place)
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: target.type, recordId: target.id, partyId: place.partyId, kind: 'PHOTO', status: LIVE_FILE_STATUS /* s4 (N30): not the ones taken out */ } }))
-  if (held >= CASE_LIMITS.photos) throw new InvalidStateError(`It holds ${CASE_LIMITS.photos} of your photos already: write to us in the messages.`)
   const answer = await requestUpload(
     files,
     uploader,
     { companyId: place.companyId, recordType: target.type, recordId: target.id, kind: 'PHOTO', originalName: body.originalName, contentType: normaliseContentType(body.contentType), sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE', 'PARTNER', 'LINK'], partyId: place.partyId },
     idempotencyKey,
+    { room: roomOf(target, place) },
   )
   return { file: { id: answer.file.id, originalName: answer.file.originalName, sizeBytes: answer.file.sizeBytes, status: answer.file.status }, upload: answer.upload }
 }
@@ -120,7 +127,7 @@ export async function completePhoto(files: FilesRuntime, request: FastifyRequest
     : null
   if (!file || !targets.some((target) => target.type === file.recordType && target.id === file.recordId)) throw new NotFoundError('File not found.')
   if (file.status === 'PENDING_UPLOAD') await own({ fileId: file.id, recordType: file.recordType, recordId: file.recordId })
-  const view = await completeUpload(files, uploader, fileId, idempotencyKey)
+  const view = await completeUpload(files, uploader, fileId, idempotencyKey, { room: roomOf({ type: file.recordType, id: file.recordId }, place) })
   return { file: { id: view.id, originalName: view.originalName, sizeBytes: view.sizeBytes, status: view.status } }
 }
 

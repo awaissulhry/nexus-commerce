@@ -182,8 +182,10 @@
     "actual": "Costo effettivo",
     "quotedPct": "Offerta %",
     "marginPct": "Margine % attuale",
-    "pieces": "{count} pezzi · {closed} chiusi a saldo",
-    "piecesOnly": "{count} pezzi"
+    "pieces_one": "{count} pezzo · {closed} chiusi a saldo",
+    "pieces_other": "{count} pezzi · {closed} chiusi a saldo",
+    "piecesOnly_one": "{count} pezzo",
+    "piecesOnly_other": "{count} pezzi"
   },
   "orderLines": {
     "title": "Margine per riga",
@@ -193,7 +195,8 @@
     "cost": "Costo",
     "margin": "Margine",
     "noCost": "nessun costo",
-    "closed": "{count} chiusi a saldo"
+    "closed_one": "{count} chiuso a saldo",
+    "closed_other": "{count} chiusi a saldo"
   },
   "shares": {
     "title": "Ordini di lavoro dietro il costo",

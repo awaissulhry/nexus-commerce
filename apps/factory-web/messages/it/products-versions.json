@@ -132,6 +132,7 @@
     "OK": "Fatto",
     "WARNING": "Avviso, non lo ferma",
     "BLOCKED": "Ferma il rilascio",
+    "EMPTY": "Vuoto per ora",
     "NOT_REQUIRED": "Non serve"
   },
   "finding": {

@@ -19,8 +19,10 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant, type TestUser } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
+import { proveKept } from '../../../platform/outbox/testing-worker'
+import { emailSendHandler } from '../../../platform/email-out/outbound'
 import { sendApproved } from '../po-approvals/approved-send'
-import { orderGoes } from './going'
+import { orderGoes, orderGoesHandler } from './going'
 
 /**
  * "Send the order" in one press on the local stack: a throwaway PostgreSQL 17 database from the migrations, the real app and office
@@ -656,4 +658,46 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     await replica(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
     expect(await planned()).toMatchObject({ needDate: before.needDate, plan: { toBuy: before.plan.toBuy, orders: before.plan.orders } })
   })
+})
+
+describe('a person at the message with Undo, with the real worker and queue', () => {
+  let other: Browser
+  const pressed = async (): Promise<{ order: Json; request: string }> => {
+    const asked = await ask()
+    const answer = await buyer.send('POST', '/purchasing/order-now', press(asked, 'MAIL'), { headers: { 'idempotency-key': key() } })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    return { order: answer.body.order, request: String(answer.response.headers['x-request-id']) }
+  }
+  const kept = async (undo?: (orderId: string) => Promise<void>) => {
+    let order: Json = {}
+    await proveKept(h, {
+      who: buyer,
+      somebodyElse: other,
+      handlers: [orderGoesHandler(), emailSendHandler(() => h.email)],
+      act: async () => {
+        const made = await pressed()
+        order = made.order
+        return made.request
+      },
+      went: async () => h.ses.mails.filter((mail) => textOf(mail.raw).includes(order.number)).length,
+      ...(undo ? { undo: () => undo(order.id) } : {}),
+    })
+    return order
+  }
+  beforeAll(async () => {
+    const colleague = await addUser(h, { id: tenant, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }, { email: 'bruno.buyer@seed-a.example.com', role: 'buyer' })
+    other = new Browser(h.app)
+    expect((await other.signIn(NS, colleague.email, colleague.password)).status).toBe(200)
+    await enrolTotp(h, other)
+  })
+
+  it('the order waits, over a new start of the server too, and goes to the supplier once', async () => {
+    const order = await kept()
+    expect(await statusOf(order.id)).toBe('SENT')
+  }, 60_000)
+
+  it('taken back while it waits, after its own twelve seconds: the supplier hears nothing', async () => {
+    const order = await kept(async (id) => void (await as('POST', `/purchasing/orders/${id}/back`, { back: 'LIST' })))
+    expect(await statusOf(order.id)).toBe('CANCELLED')
+  }, 60_000)
 })

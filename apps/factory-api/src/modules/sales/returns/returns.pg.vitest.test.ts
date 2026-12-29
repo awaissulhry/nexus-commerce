@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { withoutCustomerWords } from '@nexus/factory-domain/compliance/recall/register-words'
+import { RETURN_LIMITS } from '@nexus/factory-domain/sales/returns/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 // B-CP-011: the Owner's grants, from his template.
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
@@ -23,6 +24,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { madeUpJpeg } from '../../../testing/pictures'
 import { NOT_FOR_THE_FLOOR } from '../../../platform/files/floor-view' // owr-f1-wall3
 import { fileStateOf, officeOnlyFile } from '../../../platform/files/testing/office-only' // owr-f1-wall3
 
@@ -111,7 +113,7 @@ async function force(sql: string, values: unknown[] = []): Promise<void> {
 const valuationOf = async (moveId: string) => (await admin<{ method: string; unitCost: string; valueAmount: number }>(`SELECT method::text, "unitCost"::text AS "unitCost", "valueAmount" FROM "StockValuation" WHERE "moveId" = $1`, [moveId]))[0] ?? null
 
 async function photo(session: string, url: string, name: string): Promise<Json> {
-  const body = Buffer.from(`made-up jpeg bytes ${name} ${newId()}`)
+  const body = madeUpJpeg(`made-up jpeg bytes ${name} ${newId()}`)
   const announced = await ok(session, 'POST', url, { originalName: name, contentType: 'image/jpeg', sizeBytes: body.length, sha256: sha(body) }, 201)
   const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })
   expect(sent.statusCode, sent.body).toBe(200)
@@ -251,6 +253,33 @@ describe('the dock: find, receive with photos, grade (LOG-114, QHS-117)', () => 
     expect(stored).toEqual({ visibility: ['OFFICE', 'FLOOR'], floorSiteId: siteA, recordType: 'ReturnReceipt' })
     await photo('dock', `/sales/returns/${rma1.id}/lines/${rma1.lines[0].id}/photos`, 'zip.jpg')
     await refused('dockReceiveOnly', 'POST', `/sales/returns/${rma1.id}/lines/${rma1.lines[0].id}/photos`, { originalName: 'x.jpg', contentType: 'image/jpeg', sizeBytes: 3, sha256: 'a'.repeat(64) }, 403)
+  })
+
+  it('bad Wi-Fi: a photo sent again is the same photo, and those that never came give their places back', async () => {
+    const receiptId = (await admin<{ id: string }>('SELECT id::text AS id FROM "ReturnReceipt" WHERE "returnId" = $1 ORDER BY "createdAt" LIMIT 1', [rma1.id]))[0]!.id
+    const url = `/sales/returns/${rma1.id}/receipts/${receiptId}/photos`
+    const announce = (name: string, key = `wifi-${newId()}`) => {
+      const body = madeUpJpeg(`made-up ${name}`)
+      return app.inject({ method: 'POST', url, headers: { 'x-test-session': 'dock', 'idempotency-key': key }, payload: { originalName: `${name}.jpg`, contentType: 'image/jpeg', sizeBytes: body.length, sha256: sha(body) } })
+    }
+    const held = (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "recordId" = $1 AND kind = 'PHOTO'`, [receiptId]))[0]!.n
+    const key = `wifi-${newId()}`
+    const first = await announce('last', key)
+    for (let n = held + 1; n < RETURN_LIMITS.photos; n++) expect((await announce(`lost-${n}`)).statusCode, `photo ${n}`).toBe(201)
+    // All places are taken, and none of them came.
+    const full = await announce('one-more')
+    expect([full.statusCode, full.json().error.message]).toEqual([409, `It holds ${RETURN_LIMITS.photos} photos already.`])
+    // One of them pressed again: the same file with a fresh address, though every place is taken.
+    const again = await announce('last', key)
+    expect([again.statusCode, again.json().file.id]).toEqual([201, first.json().file.id])
+    // A quarter of an hour later.
+    await force(`UPDATE "StoredFile" SET "createdAt" = "createdAt" - interval '16 minutes' WHERE "recordId" = $1 AND status = 'PENDING_UPLOAD'`, [receiptId])
+    expect((await announce('one-more')).statusCode).toBe(201)
+    // Late, and it still comes: once.
+    const body = madeUpJpeg('made-up last')
+    const late = await announce('last', key)
+    expect((await app.inject({ method: 'PUT', url: late.json().upload.url, headers: late.json().upload.headers, payload: body })).statusCode).toBe(200)
+    for (let press = 0; press < 2; press++) expect((await ok('dock', 'POST', `${url}/${late.json().file.id}/complete`)).file).toMatchObject({ id: first.json().file.id, status: 'AVAILABLE' })
   })
 
   // ---- owr-f1-wall3 (the floor file walls, row 6): the dock completes only a photo shared with ITS floor; the office as before -----------
