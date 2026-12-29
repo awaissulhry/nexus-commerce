@@ -399,7 +399,7 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     // The order says the name the customer gave it, beside the request's number.
     expect((await getOrder(office(), confirmed.made.salesOrderId!)).order.chain.portalOrder).toMatchObject({ id, number, subject: 'Made-up team jackets' })
     // The customer's note: labelled as theirs in the order's internal note (the office-only note), on no order line.
-    const orders = await admin<{ id: string; internalNote: string | null }>(`SELECT id, "internalNote" FROM "SalesOrder" WHERE "internalNote" LIKE $1`, [`%(order request ${number})%`])
+    const orders = await admin<{ id: string; internalNote: string | null }>(`SELECT id, "internalNote" FROM "SalesOrder" WHERE "internalNote" LIKE $1`, [`%(richiesta d'ordine ${number})%`])
     expect(orders).toEqual([{ id: confirmed.made.salesOrderId, internalNote: `Nota del cliente (richiesta d'ordine ${number}): ${note}` }])
     const orderLines = await admin<{ colourway: string; pieces: number; note: string | null }>(
       `SELECT c.code AS colourway, l.quantity::int AS pieces, l.note FROM "SalesOrderLine" l JOIN "Colourway" c ON c.id = l."colourwayId" WHERE l."orderId" = $1 ORDER BY l.seq`,
@@ -408,7 +408,7 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     expect(orderLines.map((line) => [line.colourway, line.pieces])).toEqual([['BLK', 4]])
     // The row's open choice travels to the order line's note as words (the real option is picked later on the order).
     expect(orderLines[0]!.note).toMatch(/^Made-up team jackets in leather/)
-    expect(orderLines[0]!.note).toContain('Leather: Cowhide or Kangaroo — not decided yet')
+    expect(orderLines[0]!.note).toContain('Leather: Cowhide o Kangaroo — non ancora deciso')
     expect(JSON.stringify(orderLines)).not.toContain(note)
     // The send's own audit row (by the office) and its event, beside the accept's.
     const sentAudit = await admin<{ action: string; actorId: string; after: Json }>(`SELECT action, "actorId", after FROM "AuditLog" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND after->>'status' = 'SENT'`, [id])
