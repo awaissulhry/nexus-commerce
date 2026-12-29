@@ -1,4 +1,4 @@
-import { Queue, UnrecoverableError, Worker, type Job, type JobsOptions } from 'bullmq'
+import { DelayedError, Queue, UnrecoverableError, Worker, type Job, type JobsOptions } from 'bullmq'
 import { Redis } from 'ioredis'
 import { QUEUE_PREFIX_PATTERN } from '../env'
 
@@ -143,6 +143,7 @@ export function openQueues({ connection, prefix }: { readonly connection: Redis;
           try {
             return await processor(job)
           } catch (error) {
+            if (error instanceof DelayedError) throw error // moved back among the jobs that wait: nothing failed
             const attempts = job.opts.attempts ?? 1
             if (error instanceof UnrecoverableError || job.attemptsMade + 1 >= attempts) await deadLetter(name, job, error)
             throw error

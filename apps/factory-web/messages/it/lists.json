@@ -29,7 +29,8 @@
     "edit": "Modifica la cella (o inizia a scrivere; Invio salva, Esc annulla)",
     "paste": "Incolla una colonna di valori da un foglio",
     "openNewTab": "Apri la riga in una nuova scheda",
-    "leave": "Esci dall’elenco"
+    "leave": "Esci dall’elenco",
+    "undo": "Vai ad «Annulla» di quello che hai appena fatto"
   },
   "lab": {
     "title": "Cornice degli elenchi",

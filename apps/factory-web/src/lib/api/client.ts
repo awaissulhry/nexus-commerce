@@ -1,5 +1,6 @@
 import type { ZodType } from 'zod'
 import { ApiError, apiErrorFrom, networkError } from './errors'
+import { rememberAct } from './recent-acts'
 import { rememberRead } from '../store-address/fresh' // PR-14 (OFF-08 fix 1): a picture's expired address is asked again
 
 /**
@@ -161,6 +162,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       }
     }
     if (!response.ok) throw apiErrorFrom(response.status, body, response.headers)
+    // The page's own acts of the last minute, by the number of their request: the message with "Undo" takes them.
+    if (options.rememberAddresses && UNSAFE.has(method) && !request.reread && path !== '/shell/undo-keep') rememberAct(response.headers.get('x-request-id'))
     if (options.rememberAddresses && (method === 'GET' || (method === 'POST' && request.reread))) {
       const again: RequestOptions<unknown> = { query: request.query, headers: request.headers, ...(method === 'POST' ? { body: request.body, reread: true } : {}) }
       const read = `${options.company ?? ''}|${options.linkToken ?? ''}|${method} ${apiUrl(options.baseUrl, path, request.query)}${method === 'POST' ? ` ${JSON.stringify(request.body ?? null)}` : ''}`

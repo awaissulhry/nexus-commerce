@@ -375,6 +375,7 @@
     "page": "On this page",
     "search": "Search",
     "go": "Go to {area}",
+    "undo": "Go to “Undo” of what you just did",
     "help": "These shortcuts",
     "escape": "Close any pop-up"
   },

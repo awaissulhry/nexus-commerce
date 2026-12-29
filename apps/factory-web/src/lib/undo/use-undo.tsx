@@ -3,7 +3,9 @@
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../api/client'
+import { takeActs } from '../api/recent-acts'
 import { useLocale } from '../i18n/provider'
+import { sayHere } from './keep'
 import { UNDO_SECONDS, undoLost, undoRefusalSaid } from './model'
 import { useToastPlace } from './place'
 import { useUndoWords } from './words'
@@ -18,6 +20,8 @@ import { SaidLine, UndoBar } from './view/UndoBar'
  *   one key       the take-back gets the same Idempotency-Key on every press: pressed again after a lost answer, it is never done twice
  *   no answer     the bar stays, also when its time is up: "Not undone yet · Try again"
  *   the server's no   something newer stands on it: each by its name, with the link; else the page's own words (`refusal`) or a plain sentence
+ *   a person at it   the seconds stop while the mouse is over it or the keyboard in it, and the server waits with what goes outside (./keep.ts,
+ *                 ./clock.ts); ⌥ Z brings the keyboard to it (./reach.ts)
  *   a window      while one is open, the bar and what is said after it stand inside the top one, above its buttons; when it closes they are at
  *                 the foot of the page, with the seconds that are left (./windows.ts). Nothing to do for the page that calls this
  *
@@ -68,6 +72,7 @@ export function useUndo(): UndoTools {
   const doneWithUndo = useCallback(
     (ask: UndoAsk): UndoHandle => {
       const key = newIdempotencyKey()
+      const requests = takeActs()
       let ended = false
       let endBar: (() => void) | null = null
 
@@ -96,6 +101,7 @@ export function useUndo(): UndoTools {
           act={ask.act}
           words={words}
           ms={(ask.seconds ?? UNDO_SECONDS) * 1000}
+          onHere={(here) => sayHere(requests, here)}
           onUndo={onUndo}
           onReady={(end) => {
             endBar = end
