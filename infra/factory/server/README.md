@@ -105,8 +105,17 @@ it no build:
     bash /opt/factory-server/auto/auto.sh off        # no more; the factory runs on
 
 It deletes no file: the folders `update-…` with the copies of the data stay until a person deletes them. Of the images it
-keeps the build that runs and the one before it. It never changes itself: a new auto.sh is switched on by a person, with a
-YES. `update.sh` by hand works as before.
+keeps the build that runs and the one before it. `update.sh` by hand works as before.
+
+After a build went in well, `auto.sh`, `repo/backup.sh` and `repo/restore-test.sh` are renewed from the same whole commit that `LIVE`
+named, never from a branch or a tag; the one before stays beside it as `….before`, the one from before the first renewal as `….first`: to go back, copy that one over
+the new one. So whoever can merge into main decides what runs on this machine. A script that does not arrive whole, or a new `auto.sh`
+that cannot say its `status` here, is not taken. An `auto.sh` from before this can not renew itself: a person switches the new one on
+once, with a YES. `update.sh` by hand renews nothing.
+
+Each look leaves a small note for the app (`auto/last.json` among its files). Admin › Security & health says which build runs and since
+when; the Owner is told by the bell and on Today when a build did not go in (the disk is too full, it went back, it did not start), when
+an update was cut, and when for a day nobody could read which build waits. A disk that is too full is asked again each hour.
 
 ## Files from outside (the virus scanner)
 Customers and suppliers can add photos and files only when two things are true: a virus scanner (ClamAV) works on this machine, and
@@ -160,7 +169,7 @@ its roles, the stored files, and the secrets files with the settings file. Then 
 `compose.yml`; their tops say what they do.
 
 ### Set up once
-1. Install restic from its release page. Check the file against the release's `SHA256SUMS`, and that file's signature.
+1. Install restic from its release page: 0.17 or newer (the one of Ubuntu 24.04 is too old). Check the file against the release's `SHA256SUMS`, and that file's signature.
 2. Make the backup password ON the machine. Never print it:
 
        (umask 077; openssl rand -base64 33 | tr -d '\n' > /absolute/path/to/secrets/backup-password)
@@ -182,9 +191,14 @@ its roles, the stored files, and the secrets files with the settings file. Then 
    `/bin/bash backup.sh SETTINGS`, the log in `backup.log`, a `PATH` that finds docker and restic).
 
 A night keeps 14 daily, 8 weekly and 12 monthly snapshots of each kind. On Sundays it also reads back a tenth of the stored
-data (`restic check`). If a copy fails (for example, the disk is not plugged in), the others still run, and the run ends with
+data (`restic check`), each week the next one. If a copy fails (for example, the disk is not plugged in), the others still run, and the run ends with
 exit code 1. Read `backup.log`, or on Linux
 `journalctl -u factory-backup`.
+
+The run leaves a small note for the app (`backup/last.json` among its files: when, how big, how many copies went out). Admin ›
+Security & health shows it, and the Owner is told by the bell and on Today when no copy was made for 36 hours, none went out of
+this machine for 36 hours though one is set up, or the check found damage (it then reads all of them each night until they are good again). A machine whose `backup.sh` is older leaves no note: the page says that it knows of
+none. Take the new `backup.sh`; the next night's run leaves the first one.
 
 ### Restore test
     ./restore-test.sh /absolute/path/to/compose.env              # the main repository

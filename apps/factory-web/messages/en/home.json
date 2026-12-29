@@ -932,7 +932,15 @@
       "alerts.JOB_FAILING.GOODS": "Purchases, stock and shipping: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.",
       "alerts.JOB_FAILING.WORK": "Production, people and checks: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.",
       "alerts.JOB_FAILING.CUSTOMERS": "Customers and their orders: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.",
-      "alerts.JOB_FAILING.UPKEEP": "The nightly upkeep of Nexus: something was not done, or not all of it. The list of jobs says what and since when."
+      "alerts.JOB_FAILING.UPKEEP": "The nightly upkeep of Nexus: something was not done, or not all of it. The list of jobs says what and since when.",
+      "alerts.JOB_FAILING.BACKUP": "The nightly copy of the factory was not made, or did not leave this machine. Security & health says when the last one was.",
+      "alerts.JOB_FAILING.UPDATE": "A new version of Nexus did not go in. Nothing was changed; the one before it goes on.",
+      "alerts.JOB_FAILING.UPDATE.DISK": "A new version of Nexus did not go in: the server's disk is too full ({free} GB free, it needs {need} GB).",
+      "alerts.JOB_FAILING.UPDATE.BACK": "A new version of Nexus did not open. The one before it is back, with its data.",
+      "alerts.JOB_FAILING.UPDATE.HELP": "After an update not every part of Nexus runs. Somebody who knows the server must look.",
+      "alerts.JOB_FAILING.UPDATE.CUT": "An update of Nexus was cut in the middle, or waits for an answer at the server. Somebody who knows the server must look.",
+      "alerts.JOB_FAILING.UPDATE.SILENT": "For a day the server has not learnt whether a new version of Nexus waits.",
+      "alerts.JOB_FAILING.BACKUP.DAMAGED": "The copies of the factory are damaged: perhaps they do not come back. Somebody who knows the server must look."
     },
     "actions": {
       "menu": "Actions on {record}",
