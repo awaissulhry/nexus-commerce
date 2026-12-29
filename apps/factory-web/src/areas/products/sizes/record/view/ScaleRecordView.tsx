@@ -302,13 +302,13 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
                     </td>
                     <td>
                       <span className="fw-lib-actions">
-                        <Button size="sm" variant="quiet" className="icon" aria-label={t('scale.sizes.up', { code: size.code })} heldReason={orderHeld ? t(orderHeld, { count: scale.styleCount }) : index === 0 ? t('scale.sizes.first') : model.busy ? t('held.busy') : null} onClick={() => { const next = moved(order, size.code, -1); if (next) void actions?.onReorder?.(next) }}>
+                        <Button size="sm" variant="quiet" className="icon" aria-label={t('scale.sizes.up', { code: sized(size.code) })} heldReason={orderHeld ? t(orderHeld, { count: scale.styleCount }) : index === 0 ? t('scale.sizes.first') : model.busy ? t('held.busy') : null} onClick={() => { const next = moved(order, size.code, -1); if (next) void actions?.onReorder?.(next) }}>
                           <ArrowUp size={14} aria-hidden />
                         </Button>
-                        <Button size="sm" variant="quiet" className="icon" aria-label={t('scale.sizes.down', { code: size.code })} heldReason={orderHeld ? t(orderHeld, { count: scale.styleCount }) : index === sizes.length - 1 ? t('scale.sizes.last') : model.busy ? t('held.busy') : null} onClick={() => { const next = moved(order, size.code, 1); if (next) void actions?.onReorder?.(next) }}>
+                        <Button size="sm" variant="quiet" className="icon" aria-label={t('scale.sizes.down', { code: sized(size.code) })} heldReason={orderHeld ? t(orderHeld, { count: scale.styleCount }) : index === sizes.length - 1 ? t('scale.sizes.last') : model.busy ? t('held.busy') : null} onClick={() => { const next = moved(order, size.code, 1); if (next) void actions?.onReorder?.(next) }}>
                           <ArrowDown size={14} aria-hidden />
                         </Button>
-                        <Button size="sm" aria-label={t('scale.sizes.edit', { code: size.code })} heldReason={manage ? null : scale.status !== 'ACTIVE' ? t('scale.held.archived') : t('held.noManage')} onClick={() => actions?.onDialog?.({ kind: 'size', sizeId: size.id })}>
+                        <Button size="sm" aria-label={t('scale.sizes.edit', { code: sized(size.code) })} heldReason={manage ? null : scale.status !== 'ACTIVE' ? t('scale.held.archived') : t('held.noManage')} onClick={() => actions?.onDialog?.({ kind: 'size', sizeId: size.id })}>
                           <Pencil size={13} aria-hidden /> <span className="fw-lib-hide-phone">{t('scale.sizes.editShort')}</span>
                         </Button>
                       </span>
@@ -464,7 +464,7 @@ function AddSizesDialog({ scale, model, actions }: { scale: ScaleView; model: Sc
             <option value="">{t('scale.add.atEnd')}</option>
             {sizes.map((size) => (
               <option key={size.id} value={size.code}>
-                {t('scale.add.before', { code: size.code })}
+                {t('scale.add.before', { code: sized(size.code) })}
               </option>
             ))}
           </Select>
@@ -502,7 +502,7 @@ function SizeDialog({ scale, size, model, actions }: { scale: ScaleView; size: S
     <Modal
       open
       onClose={close}
-      title={t('scale.size.title', { code: size.code, scale: scale.code })}
+      title={t('scale.size.title', { code: sized(size.code), scale: scale.code })}
       size="lg"
       footer={
         <>

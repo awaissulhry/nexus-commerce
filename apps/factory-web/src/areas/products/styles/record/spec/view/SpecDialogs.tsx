@@ -358,7 +358,7 @@ function FillDialog({ view, row, model, held, actions, onClose }: DialogProps & 
   return (
     <Modal open onClose={onClose} size="md" sheet title={t('spec.fill.title', { code: row.point.code })}>
       <div className="fw-spc-dialog">
-        <p className="fw-spc-sub">{t('spec.fill.intro', { base: base ?? '—' })}</p>
+        <p className="fw-spc-sub">{t('spec.fill.intro', { base: sized(base) ?? '—' })}</p>
         <Refused model={model} />
         <SizeFill
           sizes={sizes}

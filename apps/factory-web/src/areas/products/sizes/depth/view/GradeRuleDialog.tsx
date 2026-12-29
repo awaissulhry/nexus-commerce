@@ -169,7 +169,7 @@ function Ready({ rule, open, nav, can, actions }: { rule: RuleView; open: OpenRu
           {rule.code} <span className="fw-szd-sub">· {rule.name}</span>
         </span>
       }
-      subtitle={t('rules.dialog.subtitle', { scale: `${rule.scale.code} · ${rule.scale.name}`, base: rule.baseSize, format: t(`format.${rule.format}`) })}
+      subtitle={t('rules.dialog.subtitle', { scale: `${rule.scale.code} · ${rule.scale.name}`, base: sized(rule.baseSize), format: t(`format.${rule.format}`) })}
       meta={
         <span className="fw-szd-inline">
           <Pill tone={rule.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`status.${rule.status}`)}</Pill>

@@ -14,6 +14,7 @@ import { useWords } from '../../parts'
 import type { SampleRecordActions, SampleRecordModel } from '../view-model'
 import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
 import { sizeColumns } from '../../../../../lib/size-columns'
+import { sized } from '../../../../../lib/size'
 
 const decimal = (value: string, locale: 'it' | 'en') => (locale === 'it' ? value.replace('.', ',') : value)
 
@@ -131,7 +132,7 @@ export function FitTab({ model, round, actions }: { model: SampleRecordModel; ro
             )}
           </span>
         </div>
-        <p className="fw-smp-hint">{fit.spec ? t('fit.specOf', { revision: round.revision.revision, status: t(`spec.${fit.spec.status}`), base: fit.spec.baseSize }) : t('refusal.NO_SPEC')}</p>
+        <p className="fw-smp-hint">{fit.spec ? t('fit.specOf', { revision: round.revision.revision, status: t(`spec.${fit.spec.status}`), base: sized(fit.spec.baseSize) }) : t('refusal.NO_SPEC')}</p>
         {held && <Banner tone="info" title={t('fit.readOnly', { reason: say(held) ?? '' })} />}
         {model.fit.failed && <Banner tone="danger" title={say(model.fit.failed)} />}
         {fit.outside.length > 0 && (

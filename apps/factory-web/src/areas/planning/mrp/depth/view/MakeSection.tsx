@@ -111,7 +111,7 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
             </Pill>{' '}
             {data.style.code} · {data.style.name}
           </span>
-          <span className="fw-mrd-sub">{[data.colourway.code, data.sizeGroup ? t('sizeGroup', { group: data.sizeGroup }) : null, data.revision ? t('revision', { revision: data.revision.revision }) : null].filter(Boolean).join(' · ')}</span>
+          <span className="fw-mrd-sub">{[data.colourway.code, data.sizeGroup ? t('sizeGroup', { group: sized(data.sizeGroup) }) : null, data.revision ? t('revision', { revision: data.revision.revision }) : null].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null
     const SizesCell = ({ data }: ICellRendererParams<PlannedOrder>) =>
