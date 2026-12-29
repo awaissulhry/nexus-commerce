@@ -19,19 +19,19 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { askedBacks, type BackAnswer } from '../../_shared/askedBack'
 import { confirmed, readNeedsConfirmation } from '../../_shared/sendAnyway'
 import { limitsWords, notBackSaid, plainWords, serverWords, type Told } from '../../_shared/serverWords'
-import { newPress, pressIn, queuedIn, saysStopped, sendPress, stopAll, type KnownPress, type Press, type PressIn } from '../../_parts/press'
+import { newPress, pressIn, queuedIn, saysStopped, sendPress, stopAll, tookBackIn, type KnownPress, type Press, type PressIn } from '../../_parts/press'
 import { HELD } from '../../_parts/stopTime'
 import { backSteps, jobsOf, type Job, type Req, type Step } from './changes'
 import { noteChange } from './read'
 import { wentBack, whyNotBack } from '../../_shared/wentBack'
-import { normalBackWords } from '../../_shared/normalBack'
+import { alreadyWords, normalBackWords, normalNowWords } from '../../_shared/normalBack'
 
 export type Happened = 'on_its_way' | 'saved' | 'waits' | 'refused' | 'not_sent' | 'nothing' | 'failed' | 'stopped' | 'back' | 'tested'
 export interface Outcome { step: Step; state: Happened; why?: string; /** The waiting row of the change, and its press: that is stopped as one. */ queueId?: string; pressId?: string; /** Until when it can be stopped, by this browser's clock; none: it went at once. */ stopAt?: number; /** Its line in the change log: it can be taken back. */ logId?: string; limits?: string[] }
 /** The page's rows changed when one of these happened. */
 export const wrote = (o: Outcome): boolean => o.state === 'on_its_way' || o.state === 'saved' || o.state === 'back'
 
-type Answer = Record<string, unknown> & { ok?: boolean; error?: string | null; outboundQueueId?: unknown; stopUntil?: unknown; results?: Array<{ entityId?: string; key?: string; ok: boolean; error?: string | null; blocked?: string; warning?: string | null; detail?: string; outboundQueueId?: string | null; stopUntil?: string | null; needsConfirmation?: { limits?: Array<{ reason: string }> } }>; outcomes?: Array<{ keptForAfterStop?: unknown; ok: boolean; outboundQueueId?: string | null; stopUntil?: string | null; actionLogId?: string | null; error?: string | null; needsConfirmation?: { limits: Array<{ reason: string }> } }>; needsConfirmation?: Array<{ adTargetId: string; limits: Array<{ reason: string }> }> | { limits: unknown } }
+type Answer = Record<string, unknown> & { ok?: boolean; error?: string | null; outboundQueueId?: unknown; stopUntil?: unknown; results?: Array<{ entityId?: string; key?: string; ok: boolean; error?: string | null; blocked?: string; warning?: string | null; detail?: string; outboundQueueId?: string | null; stopUntil?: string | null; needsConfirmation?: { limits?: Array<{ reason: string }> }; becameNormal?: unknown; alreadyNormal?: unknown; actionLogId?: string | null }>; outcomes?: Array<{ keptForAfterStop?: unknown; becameNormal?: unknown; alreadyNormal?: unknown; ok: boolean; outboundQueueId?: string | null; stopUntil?: string | null; actionLogId?: string | null; error?: string | null; needsConfirmation?: { limits: Array<{ reason: string }> } }>; needsConfirmation?: Array<{ adTargetId: string; limits: Array<{ reason: string }> }> | { limits: unknown } }
 /** `press`: the request is one press of the person. `known`: its answer was lost and Nexus had it already; nothing was done twice. */
 export type Post = (req: { method: string; path: string; body?: Record<string, unknown>; press?: Press }) => Promise<{ status: number; body: Answer; known?: KnownPress | null }>
 
@@ -85,6 +85,9 @@ function readLines(job: Job, status: number, body: Answer, now: number, press: P
       if (limits) return { step, state: 'waits', limits, why: limitsWords(limits, told(step)) }
       const r = body.outcomes![asked.indexOf(step)]
       if (!r) return { step, state: 'failed', why: 'The server did not say what happened to it.' }
+      const normal = r.ok ? normalNowWords(r, step.line.currency) : null, so = r.ok ? alreadyWords(r, step.line.currency) : null
+      if (so) return { step, state: 'nothing', why: so }
+      if (normal) return { step, state: 'saved', why: normal, ...(r.actionLogId ? { logId: r.actionLogId } : {}) }
       if (r.ok && r.keptForAfterStop) return { step, state: 'saved', why: AFTER_STOP, ...(r.actionLogId ? { logId: r.actionLogId } : {}) }
       return r.ok ? { step, state: r.outboundQueueId ? 'on_its_way' : 'saved', ...wayOf(r, press, now), ...(r.actionLogId ? { logId: r.actionLogId } : {}) } : no(step, r.error, () => serverWords(r.error, told(step)))
     })
@@ -100,12 +103,17 @@ function readLines(job: Job, status: number, body: Answer, now: number, press: P
       if (!r) return { step, state: 'failed', why: 'The server did not say what happened to it.' }
       if (r.needsConfirmation) { const limits = (r.needsConfirmation.limits ?? []).map((l) => l.reason); return { step, state: 'waits', limits, why: limitsWords(limits, told(step)) } }
       if (!r.ok) return { step, state: 'refused', why: serverWords(r.blocked ?? r.error, told(step)) }
+      const normal = normalNowWords(r, step.line.currency), so = alreadyWords(r, step.line.currency)
+      if (so) return { step, state: 'nothing', why: so }
+      if (normal) return { step, state: 'saved', why: normal, ...(r.actionLogId ? { logId: r.actionLogId } : {}) }
       if (/^0 /.test(r.detail ?? '')) return { step, state: 'nothing', why: step.many === 'suppress' ? NOTHING_LOW : NOTHING_BACK }
       return r.warning ? { step, state: /already/.test(r.warning) ? 'nothing' : done(step), why: plainWords(r.warning, told(step)) || undefined, ...wayOf(r, press, now) } : { step, state: done(step), ...wayOf(r, press, now) }
     })
   }
   if (!okay || body.ok === false) return job.steps.map((step) => (status >= 500 && !body.reason && !body.error ? { step, state: 'failed', why: reason(step) } : no(step, body.error ?? body.reason, () => reason(step))))
   const logId = typeof body.actionLogId === 'string' ? body.actionLogId : undefined
+  if (body.alreadyNormal) return job.steps.map((step) => ({ step, state: 'nothing', why: alreadyWords(body, step.line.currency)! }))
+  if (body.becameNormal) return job.steps.map((step) => ({ step, state: 'saved', why: normalNowWords(body, step.line.currency)!, ...(logId ? { logId } : {}) }))
   if (body.keptForAfterStop) return job.steps.map((step) => ({ step, state: 'saved', why: AFTER_STOP, ...(logId ? { logId } : {}) }))
   return job.steps.map((step) => ({ step, state: done(step), ...wayOf(body, press, now), ...(logId ? { logId } : {}) }))
 }
@@ -159,12 +167,15 @@ export async function sendSteps(steps: readonly Step[], o: Sending = {}): Promis
   return steps.map((s) => at.get(s.id)).filter((x): x is Outcome => !!x)
 }
 
+/** "Stop" means nothing of the press: a bid that Nexus had only saved went back with it. Pure. */
+export const wentWithIt = (outcomes: readonly Outcome[], tookBack: ReadonlySet<string>): Outcome[] => outcomes.map((o) => (o.logId && tookBack.has(o.logId) && wrote(o) ? { ...o, state: 'stopped', why: undefined } : o))
+
 /** Stop what still waits: one request for a press, however many changes it has. One that was too late says why, in words. */
 export async function stopWaiting(outcomes: readonly Outcome[]): Promise<Outcome[]> {
   const waits = (o: Outcome) => o.state === 'on_its_way' && !!o.queueId && !!o.stopAt
   const said = await stopAll(outcomes.filter(waits).map((o) => ({ queueId: o.queueId!, stopAt: o.stopAt!, ...(o.pressId ? { pressId: o.pressId } : {}) })))
   noteChange()
-  return outcomes.map((o): Outcome => {
+  return wentWithIt(outcomes, tookBackIn(said.values())).map((o): Outcome => {
     const s = waits(o) ? said.get(o.queueId!) : undefined
     if (!s) return o
     return s.ok ? { ...o, state: 'stopped', why: undefined } : { ...o, why: plainWords(s.words) || s.words, ...(s.again ? {} : { stopAt: undefined }) }

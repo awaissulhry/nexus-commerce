@@ -96,9 +96,10 @@ export interface AdsManagerLow {
 
 /**
  * A bid as a person means it: `bidCents` is the NORMAL bid. `lowNowCents` is there only while the bid is held low: "low now,
- * normal €0.35" (`lowNowCents: 2, bidCents: 35`).
+ * normal €0.35" (`lowNowCents: 2, bidCents: 35`). `waits`: a stop is on, and the bid is not held low (it is the person's own, as
+ * low as the stop's): a higher one set now waits for the end of the stop all the same.
  */
-export interface AdsManagerBid { bidCents?: number; lowNowCents?: number }
+export interface AdsManagerBid { bidCents?: number; lowNowCents?: number; waits?: true }
 /** The lowest and the highest bid a person set for the campaign: a bid by hand that goes past them is asked first. */
 export interface AdsManagerBidLimits { minBidCents?: number | null; maxBidCents?: number | null }
 

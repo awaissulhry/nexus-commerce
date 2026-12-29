@@ -118,7 +118,8 @@ export async function stopPress(pressId: string, wait = 300): Promise<PressStop>
 async function stopOnce(pressId: string): Promise<PressStop & { status: number }> {
   try {
     const r = await fetch(`${getBackendUrl()}/api/advertising/mutations/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pressId }) }), b = (await r.json().catch(() => null)) as unknown
-    return r.ok && said(b)?.ok !== false ? { ok: true, sent: false, words: STOPPED_WORDS, lines: {}, status: r.status } : { ...stopRefused(r.status, b), status: r.status }
+    const took = said(b)?.tookBack, tookBack = Array.isArray(took) ? took.filter((x): x is string => typeof x === 'string') : []
+    return r.ok && said(b)?.ok !== false ? { ok: true, sent: false, words: STOPPED_WORDS, lines: {}, status: r.status, ...(tookBack.length ? { tookBack } : {}) } : { ...stopRefused(r.status, b), status: r.status }
   } catch { return { ok: false, sent: false, again: true, words: STOP_LOST, lines: {}, status: 0 } }
 }
 
@@ -129,6 +130,8 @@ export function stopFor(out: PressStop, queueId: string | null): Stopped {
   const mine = lines[queueId]
   return mine ? { ok: false, ...mine } : { ok: false, sent: all.sent, words: 'Not stopped: another one left first' }
 }
+/** Of all these answers: the lines that went back with the stop of their press. Pure. */
+export const tookBackIn = (said: Iterable<Stopped>): ReadonlySet<string> => new Set([...said].flatMap((s) => s.tookBack ?? []))
 /**
  * Stops all of these: one request for a press, however many of its lines stand here, and one for each change that no press
  * holds (`alone`: how that one is stopped). A word for each, by its `queueId` (a page may write its own word and ":" before it). Never throws.

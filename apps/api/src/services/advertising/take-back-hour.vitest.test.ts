@@ -242,6 +242,104 @@ describe('an hourly plan', () => {
     })
     it.each(BOTH)('🔴 %s: the same, and the hours are over', async (id) => { await hour('triple'); await set(id, 45, 'kim', 'two'); await hour('half'); const last = await set(id, 55, 'kim', 'two'); await hour('hold'); expect(await back(last)).toMatchObject({ ok: true, reversed: 2, sent: [NORMAL[id]] }); expect(await inTheEnd(id)).toBe(NORMAL[id]) })
   })
+  describe('a person sets the very number that is in force already: it is their normal bid from now on, and nothing is sent', () => {
+    /** As `set`, with what the save answers. `sent`: what went to Amazon for it. */
+    const same = async (id: Id, cents: number, more: object = {}) => {
+      world.sent = []; const how = { actor: 'user:kim', manual: true, applyImmediately: true, ...more } as const
+      const r = await inside(() => (id === 'g' ? updateAdGroupWithSync({ adGroupId: 'g', patch: { defaultBidCents: cents }, ...how }) : updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: cents }, ...how }))); await drain(); return { r, sent: world.sent.map((s) => s.cents), line: r.actionLogId! }
+    }
+    const lines = () => inside(() => db().advertisingActionLog.count({ where: { userId: { startsWith: 'user:' } } }))
+    it.each(BOTH)('🔴 %s: +20 percent had made it: after the hour that number stands', async (id) => {
+      await hour('plus'); const s = await same(id, PLUS[id]); expect(s.r).toMatchObject({ ok: true, error: null, outboundQueueId: null, becameNormal: { bidCents: PLUS[id], wasCents: NORMAL[id] } }); expect(s.sent).toEqual([]); expect(await row(id)).toMatchObject({ bid: PLUS[id], base: PLUS[id] })
+      // Once more the same: now there is nothing to change.
+      expect((await same(id, PLUS[id])).r).toMatchObject({ error: 'no_changes', actionLogId: null, alreadyNormal: { bidCents: PLUS[id], by: 'you' } }); expect(await inTheEnd(id)).toBe(PLUS[id])
+    })
+    it.each(BOTH.flatMap((id) => (['at once', 'after the next look', 'after the hour', 'under a stop'] as const).map((when) => [id, when] as const)))('🔴 %s: "Take back" %s: the old normal bid is back', async (id, when) => {
+      await hour('plus'); const { line } = await same(id, PLUS[id]); if (when === 'after the next look') await hour('plus'); if (when === 'after the hour') await hour('hold'); if (when === 'under a stop') await stop()
+      expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: when === 'after the hour' ? [NORMAL[id]] : [] }); if (when === 'under a stop') await start(); expect(await inTheEnd(id)).toBe(NORMAL[id]); expect(await back(line)).toMatchObject({ reversed: 0, sent: [] })
+    })
+    it('🔴 a fixed bid of the hour', async () => { await hour('fixed'); const s = await same('g', 90); expect([s.r.becameNormal, s.sent]).toEqual([{ bidCents: 90, wasCents: 40 }, []]); expect(await inTheEnd('g')).toBe(90); expect(await back(s.line)).toMatchObject({ ok: true, reversed: 1, sent: [40] }); expect(await inTheEnd('g')).toBe(40) })
+    it.each(BOTH)('🔴 %s: the 2 cents of a low hour, set by hand', async (id) => {
+      await hour('min'); const s = await same(id, 2); expect([s.r.error, s.r.becameNormal, s.r.keptForAfterStop, s.sent]).toEqual([null, { bidCents: 2, wasCents: NORMAL[id] }, undefined, []]); expect(await back(s.line)).toMatchObject({ ok: true, reversed: 1, sent: [] }); await same(id, 2); expect(await inTheEnd(id)).toBe(2)
+    })
+    it.each(BOTH)('🔴 %s: the 2 cents that a stop left there (Amazon had refused its way back)', async (id) => {
+      await stop(); world.refuses.set(`X-${id}`, (n) => (n === NORMAL[id] ? 'HTTP 400 INVALID_ARGUMENT bid' : null)); await start(); world.refuses.clear(); expect((await row(id)).bid).toBe(2)
+      const s = await same(id, 2); expect([s.r.becameNormal, s.sent]).toEqual([{ bidCents: 2, wasCents: NORMAL[id] }, []]); expect(await back(s.line)).toMatchObject({ ok: true, reversed: 1, sent: [NORMAL[id]] }); expect(await inTheEnd(id)).toBe(NORMAL[id])
+    })
+    it.each(BOTH)('%s: without such an hour "no changes" stays, and there is no line; an engine that comes to that number by chance changes nothing either', async (id) => {
+      const before = await lines(); expect((await same(id, NORMAL[id])).r).toMatchObject({ ok: true, error: 'no_changes', actionLogId: null }); expect(await lines()).toBe(before)
+      await hour('plus'); expect((await same(id, PLUS[id], { actor: 'automation:rule-r1', manual: false })).r).toMatchObject({ ok: true, error: 'no_changes' }); expect((await row(id)).base).toBe(NORMAL[id]); expect(await inTheEnd(id)).toBe(NORMAL[id])
+    })
+    it.each(BOTH)('🔴 %s: one of two bids of a press: both go back, whichever came first', async (id) => {
+      await hour('plus'); await same(id, PLUS[id], { changeSetId: 'one' }); const two = await set(id, 70, 'kim', 'one'); expect(await back(two)).toMatchObject({ ok: true, reversed: 2 }); expect((await row(id)).base).toBe(NORMAL[id]); expect(await inTheEnd(id)).toBe(NORMAL[id])
+      await set(id, 45, 'kim', 'two'); await hour('plus'); const last = await same(id, 54, { changeSetId: 'two' }); expect(last.r.becameNormal).toEqual({ bidCents: 54, wasCents: 45 }); expect(await back(last.line)).toMatchObject({ ok: true, reversed: 2 }); expect(await inTheEnd(id)).toBe(NORMAL[id])
+    })
+    it.each(BOTH)('🔴 %s: somebody set a newer one: it stays, and the answer names it; and one that stands on this one says "you"', async (id) => {
+      await hour('plus'); const older = await set(id, 45); await hour('plus'); const { line } = await same(id, 54); expect((await back(older)).reason).toMatch(/^Changed since: now normal bid €0\.54, set by you\./); await set(id, 70, 'lee'); expect(await back(line)).toMatchObject({ ok: false, reversed: 0, sent: [], reason: expect.stringMatching(/^Changed since: now normal bid €0\.70/) }); expect(await inTheEnd(id)).toBe(70)
+    })
+    it('🔴 the bid and more in one press: the pause goes out, the number is the normal bid, and both go back', async () => {
+      await hour('plus'); const r = await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 42, status: 'PAUSED' }, actor: 'user:kim', manual: true, applyImmediately: true })); await drain(); expect(await row('t1')).toMatchObject({ bid: 42, base: 42 })
+      expect(await back(r.actionLogId!)).toMatchObject({ ok: true, reversed: 1 }); expect(await row('t1')).toMatchObject({ base: 35 }); expect((await inside(() => db().adTarget.findUniqueOrThrow({ where: { id: 't1' } }))).status).toBe('ENABLED'); expect(await inTheEnd('t1')).toBe(35)
+    })
+    it('🔴 many at once, and a file: this one is saved, the other one goes; a yes of the Keyword Tracker the same', async () => {
+      const { bulkUpdateAdTargetBids } = await import('./ads-mutation.service.js'), { applyPlan } = await import('./bulksheet/apply.js'), { linesOf, NORMAL_NOW } = await import('./bulksheet/look.js'), kim = { actor: 'user:kim', manual: true } as const
+      await hour('plus'); const many = await inside(() => bulkUpdateAdTargetBids({ entries: [{ adTargetId: 't1', bidCents: 42 }, { adTargetId: 't2', bidCents: 65 }], ...kim, applyImmediately: true, changeSetId: 'many' })); await drain()
+      expect([many.applied, many.skipped, many.outcomes.map((o) => [!!o.outboundQueueId, o.becameNormal?.bidCents ?? null])]).toEqual([2, 0, [[false, 42], [true, null]]]); expect(await back(many.outcomes[0]!.actionLogId!)).toMatchObject({ ok: true, reversed: 2 }); expect(await row('t1')).toMatchObject({ base: 35 })
+      const file = { rowIndex: 0, entity: 'Keyword', operation: 'Update', targetId: 't1', label: 'one', status: 'UPDATE', diffs: [{ field: 'Bid', current: '0.35', next: '0.42' }] }
+      expect(await inside(() => applyPlan(db() as never, 'job-same', [file] as never, { ...kim, applyImmediately: true, strict: false, conflicts: 'skip' } as never))).toMatchObject({ applied: 1, results: [{ outcome: 'APPLIED', message: NORMAL_NOW }] }); expect((await inside(() => linesOf('job-same'))).lines.get('t1')).toEqual({ state: 'made', why: NORMAL_NOW })
+      const one = await inside(() => db().advertisingActionLog.findFirstOrThrow({ where: { executionId: 'import:job-same' } })); expect(await back(one.id)).toMatchObject({ ok: true, reversed: 1 }); expect((await inside(() => linesOf('job-same'))).lines.get('t1')).toEqual({ state: 'back' })
+      expect((await same('t1', 42, { manual: false, asNormalBid: true })).r.becameNormal).toEqual({ bidCents: 42, wasCents: 35 })
+    })
+    it.each(BOTH)('🔴 %s: two people set it in one moment: one of them does, the other one hears that it is so already, and never "Changed since"', async (id) => {
+      await inside(() => db().userProfile.createMany({ data: [{ id: 'lee', displayName: 'Lee', email: 'lee@example.test' }, { id: 'kim', displayName: 'Kim', email: 'kim@example.test' }], skipDuplicates: true } as never)); await hour('plus')
+      const two = await Promise.all((['kim', 'lee'] as const).map((by) => inside(() => (id === 'g' ? updateAdGroupWithSync({ adGroupId: 'g', patch: { defaultBidCents: PLUS.g }, actor: `user:${by}`, manual: true, applyImmediately: true }) : updateAdTargetWithSync({ adTargetId: id, patch: { bidCents: PLUS.t1 }, actor: `user:${by}`, manual: true, applyImmediately: true })))))
+      const first = two.findIndex((r) => r.becameNormal), second = two[1 - first]!; expect(two[first]).toMatchObject({ ok: true, error: null }); expect(second).toMatchObject({ ok: true, error: 'no_changes', alreadyNormal: { bidCents: PLUS[id], by: ['Kim', 'Lee'][first] } }); expect(second.changedSince).toBeUndefined(); expect(await row(id)).toMatchObject({ base: PLUS[id] })
+    })
+    describe('"Stop" means that nothing of the press stands', () => {
+      const WHO = { id: 'kim', may: () => true }
+      /** One press of Kim that can be stopped: its id, while it is open. */
+      const press = async <T>(work: (id: string) => Promise<T>) => { const { inPress, personsWindow } = await import('./person-window.js'); let id = ''; const answer = await inside(() => inPress({ stopWindow: 'person' }, 'user:kim', () => work(id = personsWindow()!.press.id))); return { id, answer } }
+      const many = async (entries: Array<{ adTargetId: string; bidCents: number }>) => (await import('./ads-mutation.service.js')).bulkUpdateAdTargetBids({ entries, actor: 'user:kim', manual: true, stopWindow: 'person' })
+      it('🔴 one bid goes out, one was in force already: both are the old ones again, and the answer names the second', async () => {
+        const { stopPress } = await import('./stop-writes.js'); await hour('plus'); const t2 = () => inside(() => db().adTarget.findUniqueOrThrow({ where: { id: 't2' } })), was = await t2()
+        const { id, answer } = await press(() => many([{ adTargetId: 't1', bidCents: 42 }, { adTargetId: 't2', bidCents: 65 }])); expect(await row('t1')).toMatchObject({ base: 42 }); world.sent = []
+        expect(await inside(() => stopPress(id, WHO))).toMatchObject({ ok: true, count: 1, tookBack: [answer.outcomes[0]!.actionLogId] }); await drain(); expect(world.sent).toEqual([]); expect(await row('t1')).toMatchObject({ bid: 42, base: 35 })
+        // Nobody has set a bid here: auto-bid and the Brain are free for both keywords. And the check of auto-undo does not take the line that Nexus had only saved for a newer change.
+        const { personBidTargetIds } = await import('./bid-grid.service.js'), { judgedWriteStands } = await import('./rollback.service.js'); expect([...await inside(() => personBidTargetIds({ targetIds: ['t1', 't2'] }))]).toEqual([])
+        expect(await inside(async () => { await db().advertisingActionLog.updateMany({ where: { entityId: 't1', userId: { startsWith: 'automation:' } }, data: { createdAt: new Date(Date.now() - 120_000) } }); return judgedWriteStands({ id: 'x', entityType: 'AD_TARGET', actionType: 'AD_BID_UPDATE', createdAt: new Date(Date.now() - 60_000), entityId: 't1', payloadAfter: { bidCents: 42 } }) })).toBeNull()
+        expect(await t2()).toMatchObject({ bidCents: was.bidCents, baseBidFromCents: was.baseBidFromCents })
+      })
+      it('🔴 stopped while it is being sent: a bid that a stop keeps goes back too, and the next one is not saved', async () => {
+        const { stopPress } = await import('./stop-writes.js'); await stop(); let after: Awaited<ReturnType<typeof many>> | null = null
+        await press(async (id) => { await many([{ adTargetId: 't1', bidCents: 45 }]); expect(await row('t1')).toMatchObject({ low: 45 }); expect(await stopPress(id, WHO)).toMatchObject({ ok: true, count: 0, tookBack: [expect.any(String)] }); after = await many([{ adTargetId: 't2', bidCents: 65 }]) })
+        expect(after!).toMatchObject({ applied: 0, failed: 1 }); expect(await row('t1')).toMatchObject({ low: 35 }); await start(); expect(await inTheEnd('t1')).toBe(35)
+      })
+      it('🔴 the process ended in the middle of the press: Nexus stops what is there, and this one goes back too', async () => {
+        const { stopLeftPresses } = await import('./left-presses.js'); await hour('plus')
+        await press(async (id) => { await many([{ adTargetId: 't1', bidCents: 42 }, { adTargetId: 't2', bidCents: 65 }]); await db().adPress.updateMany({ where: { id }, data: { aliveAt: new Date(Date.now() - 3_600_000) } }); expect(await stopLeftPresses()).toEqual({ stopped: 1 }) })
+        expect(await row('t1')).toMatchObject({ bid: 42, base: 35 }); world.sent = []; await later(1); await drain(); expect(world.sent).toEqual([]); expect(await inTheEnd('t1')).toBe(35)
+      })
+      it('too late to stop: nothing is stopped, and this one stays too', async () => {
+        const { stopPress } = await import('./stop-writes.js'); await hour('plus'); const { id } = await press(() => many([{ adTargetId: 't1', bidCents: 42 }, { adTargetId: 't2', bidCents: 65 }])); await later(1); await drain()
+        const out = await inside(() => stopPress(id, WHO)); expect(out.ok).toBe(false); expect(out.tookBack).toBeUndefined(); expect(await row('t1')).toMatchObject({ base: 42 })
+      })
+      it('🔴 a file: the line is a stopped one, so the same file can send it again', async () => {
+        const { applyPlan } = await import('./bulksheet/apply.js'), { linesOf, waitingOf, waysOf } = await import('./bulksheet/look.js'), { stopFile } = await import('./stop-writes.js'); await hour('plus')
+        const line = (rowIndex: number, targetId: string, current: string, next: string) => ({ rowIndex, entity: 'Keyword', operation: 'Update', targetId, label: targetId, status: 'UPDATE', diffs: [{ field: 'Bid', current, next }] })
+        await press(() => applyPlan(db() as never, 'job-stop', [line(0, 't1', '0.35', '0.42'), line(1, 't2', '0.60', '0.65')] as never, { actor: 'user:kim', manual: true, applyImmediately: false, stopWindow: 'person', strict: false, conflicts: 'skip' } as never))
+        const waiting = await inside(() => waitingOf('job-stop')); expect(waiting).toHaveLength(1); expect(await inside(() => stopFile(waiting, WHO))).toMatchObject({ ok: true, tookBack: [expect.any(String)] })
+        expect([...(await inside(() => linesOf('job-stop'))).lines.values()].map((l) => l.state)).toEqual(['stopped', 'stopped']); expect((await inside(() => waysOf(['job-stop']))).get('job-stop')).toMatchObject({ stopped: 2, back: 0, made: 0 }); expect(await row('t1')).toMatchObject({ base: 35 })
+      })
+    })
+    it('🔴 the Change log has a line of it, from the old normal bid to the new one, with its "Take back"; a bid page counts it as the person\'s own', async () => {
+      const { listChanges } = await import('./ads-changes.service.js'), { personBidTargetIds } = await import('./bid-grid.service.js'), { load } = await import('./today/log.js'), day = { from: new Date(Date.now() - 86_400_000), to: new Date(Date.now() + 60_000), limit: 50 }
+      await hour('plus'); const { line } = await same('t1', 42), of = async (field?: string) => (await inside(() => listChanges({ ...day, entityId: 't1', ...(field ? { field } : {}) } as never))).items.filter((r) => r.actor === 'user:kim')
+      for (const f of ['bid', undefined]) expect(await of(f)).toEqual([expect.objectContaining({ field: 'bid', oldValue: '35', newValue: '42', nexusOnly: true, delivery: null, undoable: true, undoActionLogId: line })]); expect(await of('defaultBid')).toEqual([])
+      expect([...await inside(() => personBidTargetIds({ targetIds: ['t1'] }))]).toEqual(['t1']); expect((await inside(() => load(day.from, day.to, false, false, true))).lines.find((l) => l.id === `amazon:a:${line}:bid`)).toMatchObject({ what: 'bid', before: '35', after: '42', went: 'nexus', why: 'In force already: it is the normal bid now', back: { can: 'back', id: line } })
+      // Who may not see money reads the same reason: it holds no amount.
+      expect((await inside(() => load(day.from, day.to, false, true, true))).lines.find((l) => l.id === `amazon:a:${line}:bid`)).toMatchObject({ before: null, after: null, why: 'In force already: it is the normal bid now' }); await back(line); expect(await of()).toEqual([expect.objectContaining({ undoable: false, undoActionLogId: null, undoBlockedReason: 'Already undone.' })])
+    })
+  })
   /**
    * The rule behind all of the cases above: whatever became of the bids of one press, it goes back to the bid from before it, or it stays whole and the answer
    * says what stands. Every one alone, each 3rd mix of two, each 17th of three and each 97th of four, a keyword and an ad group in turn, with and without a later hour.
@@ -268,6 +366,19 @@ describe('an hourly plan', () => {
         if (end !== NORMAL[id]) await set(id, NORMAL[id])
       }
       expect(wrong).toEqual([])
+    }, 1_500_000)
+    it('in an hour of +20 percent, and one of them is the number that the hour had made', async () => {
+      const wrong: string[] = [], same = async (id: Id) => { await hour('plus'); const now = await row(id); if (now.bid !== now.base) await set(id, now.bid, 'kim', 'mix') }, HERE = { ...BECAME, same }, kinds = Object.keys(HERE) as Array<keyof typeof HERE>
+      const list = [2, 3].flatMap((n) => Array.from({ length: n }).reduce<Array<Array<keyof typeof HERE>>>((all) => all.flatMap((m) => kinds.map((k) => [...m, k])), [[]])).filter((m) => m.includes('same')).filter((_, i) => parts ? i % parts === part : i % 11 === 0)
+      for (const [i, mix] of list.entries()) {
+        const id = BOTH[i % 2]!; await inside(async () => { await db().advertisingActionLog.updateMany({ where: { executionId: 'mix' }, data: { executionId: null } }) }); await hour('plus')
+        for (const [at, kind] of mix.entries()) await HERE[kind](id, CENTS[at]!)
+        await drain(); const now = await row(id), stands = now.base ?? Math.max(now.bid, now.low ?? 0); if (i % 3 === 1) await hour('hold'); if (i % 3 === 2) await hour('half')
+        const last = await inside(() => db().advertisingActionLog.findFirstOrThrow({ where: { executionId: 'mix' }, orderBy: { createdAt: 'desc' } })), r = await back(last.id), end = await inTheEnd(id)
+        if (!(end === NORMAL[id] && (r.reversed > 0 || stands === NORMAL[id])) && !(r.reversed === 0 && end === stands && r.reason)) wrong.push(`${id} ${mix.join(', ')}: it stood at ${stands}, ended at ${end}; ${r.ok ? 'ok' : 'no'}, ${r.reversed} back, ${r.reason ?? 'no reason'}`)
+        if (end !== NORMAL[id]) await set(id, NORMAL[id])
+      }
+      expect(list.length).toBeGreaterThan(5); expect(wrong).toEqual([])
     }, 1_500_000)
   })
   it('🔴 a newer bid is of the person who presses: "you", and another one is not', async () => {
@@ -378,6 +489,9 @@ describe('the classic multiplier of a schedule', () => {
   beforeEach(async () => { await schedule({ windows: windows(null) }) })
   const over = async () => { for (let i = 0; i < 3; i++) { await classic(null); await later(1); await drain() } expect((await row('t1')).base).toBeNull(); return atAmazon().t1 }
   it('🔴 in the same window', async () => { await classic(30); expect(atAmazon().t1).toBe(46); const line = await set('t1', 50); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [46] }); expect(await row('t1')).toMatchObject({ bid: 46, base: 35 }); expect(await over()).toBe(35) })
+  it('🔴 the very number that the multiplier had made, set by hand: it stands after the window, and "Take back" brings the old one', async () => {
+    await classic(30); world.sent = []; const line = await set('t1', 46); expect(world.sent).toEqual([]); expect(await row('t1')).toMatchObject({ bid: 46, base: 46 }); expect(await over()).toBe(46); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [35] }); expect(await over()).toBe(35)
+  })
   it('🔴 after the window', async () => { await classic(30); const line = await set('t1', 50); await classic(null); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [35] }); expect(await over()).toBe(35) })
   it('🔴 a bid set before the window', async () => { const line = await set('t1', 50); await classic(30); expect(atAmazon().t1).toBe(65); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [] }); expect(await over()).toBe(35) })
   it('🔴 in the next window with another multiplier', async () => { await classic(30); const line = await set('t1', 50); await classic(null); await classic(-20); expect(atAmazon().t1).toBe(40); expect(await back(line)).toMatchObject({ ok: true, reversed: 1, sent: [], normalBack: { schedule: 1, plan: 0, stop: 0, normalBidCents: 35 } }); expect(await over()).toBe(35) })

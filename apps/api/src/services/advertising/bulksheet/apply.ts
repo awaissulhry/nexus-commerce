@@ -28,6 +28,7 @@ import {
 import type { PreviewRow } from './preview.js'
 import type { NegativeWriteResult } from '../ads-negative-kw.service.js'
 import { applyFields } from './field-map.js'
+import { NORMAL_NOW } from './look.js'
 import type { OwnLimit } from '../ads-write-gate.js'
 import type { StopWindow } from '../stop-window.js'
 import { pressStoppedWords } from '../yes-answered.js'
@@ -74,7 +75,7 @@ export interface ApplyRowResult {
   stopUntil?: string | null
 }
 
-type Written = Pick<MutationOutcome, 'ok' | 'error' | 'needsConfirmation' | 'outboundQueueId' | 'stopUntil'>
+type Written = Pick<MutationOutcome, 'ok' | 'error' | 'needsConfirmation' | 'outboundQueueId' | 'stopUntil' | 'becameNormal'>
 
 export interface ApplyResult {
   changeSetId: string
@@ -429,7 +430,7 @@ export async function applyPlan(
         return
       }
       if (res?.ok) {
-        await settle('APPLIED', opts.applyImmediately ? 'Applied (live)' : 'Queued through the write gate (pending)', null, undefined, res)
+        await settle('APPLIED', res.becameNormal ? NORMAL_NOW : opts.applyImmediately ? 'Applied (live)' : 'Queued through the write gate (pending)', null, undefined, res)
         return
       }
       await settle('FAILED', res?.error ?? 'Write refused')
