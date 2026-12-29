@@ -78,7 +78,7 @@ export const whereOf = (a: AdsTodayAlert): string => (a.market ? marketName(a.ma
 
 // ── what a button does ──────────────────────────────────────────────────────────────────────────
 
-const goesOnRepair = (one: boolean): string => (one ? 'Nexus cannot stop it. “Open the page” shows which campaign it is. Pause it at Amazon, or raise the budget of the month if it may go on.' : 'Nexus cannot stop them. “Open the page” shows which campaigns these are. Pause them at Amazon, or raise the budget of the month if they may go on.')
+const goesOnRepair = (one: boolean): string => (one ? 'Nexus cannot stop it. “Open the page” shows which campaign it is. Pause it at Amazon to stop it. If it may go on, there is nothing to do.' : 'Nexus cannot stop them. “Open the page” shows which campaigns these are. Pause them at Amazon to stop them. If they may go on, there is nothing to do.')
 export function repairWords(a: AdsTodayAlert, c: AdsTodayChoice): { label: string; says: string } {
   const n = c.lines.length, one = c.lines[0], some = (k: number, x: string) => plural(k, x), low = c.lines.reduce((s, l) => s + (typeof l.next?.v === 'number' && typeof l.now?.v === 'number' ? l.next.v - l.now.v : 0), 0)
   switch (c.repair) {

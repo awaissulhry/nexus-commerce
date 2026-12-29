@@ -25,8 +25,8 @@ describe('an alert is one sentence', () => {
     expect([pageOf(a), moneyOf(a), sinceOf(a, 7), inAll(a)]).toEqual(['/marketing/ads/campaigns?level=campaigns&kind=sb,sd&status=on&chs=amazon&mks=IT', { sum: '€50', under: 'until the month ends' }, 'This month', null])
     // The list has to stand on the campaigns: on the first tab, the products, nobody can filter by the kind of a campaign.
     expect(new URLSearchParams(pageOf(a).split('?')[1]).get('level')).toBe('campaigns')
-    expect(repairWords(a, a.choices[0]!).says).toBe('Nexus cannot stop them. “Open the page” shows which campaigns these are. Pause them at Amazon, or raise the budget of the month if they may go on.')
-    expect(repairWords({ ...a, facts: { ...a.facts, n: 1 } }, a.choices[0]!).says).toBe('Nexus cannot stop it. “Open the page” shows which campaign it is. Pause it at Amazon, or raise the budget of the month if it may go on.')
+    expect(repairWords(a, a.choices[0]!).says).toBe('Nexus cannot stop them. “Open the page” shows which campaigns these are. Pause them at Amazon to stop them. If they may go on, there is nothing to do.')
+    expect(repairWords({ ...a, facts: { ...a.facts, n: 1 } }, a.choices[0]!).says).toBe('Nexus cannot stop it. “Open the page” shows which campaign it is. Pause it at Amazon to stop it. If it may go on, there is nothing to do.')
     // Who may not see money hears what it is about too.
     expect(titleOf({ ...a, choices: [], facts: { n: 0 } })).toBe('Not stopped at the month limit: Italy')
     const month = (goesOn: number) => textOf(alert({ trouble: 'month_budget', facts: { spent: 1, budget: 2, perDay: 1, stops: 1, goesOn } })); expect([month(0), month(2)].map((t) => /very low\. Sponsored Brands and Display do not stop\.$/.test(t))).toEqual([false, true])
