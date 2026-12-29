@@ -326,10 +326,12 @@ describe('the rendered label of a cell, with the source of each value', () => {
     expect(block(label, 'bodyMeasures')).toMatchObject({ value: 'chest 100-104 cm, height 176-182 cm' })
     const said = label.warnings.find((warning) => warning.path === 'heightMm')!.message
     const enough = /at least ([\d.]+) mm high/.exec(said)![1]!
+    expect(label.saysOnce).toEqual({ neededMm: enough })
     // Exactly that height holds it in each language, and the label is not told so again.
     const taller = renderLabel({ ...inUse, heightMm: enough }, garment)
     expect(taller).toMatchObject({ printable: true, problems: [] })
     expect(paths(taller.warnings)).not.toContain('heightMm')
+    expect(taller.saysOnce).toBeNull()
     expect(block(taller, 'composition')!.lines.map((line) => line.text).join(' ')).toContain('imbottitura / padding: 100% poliestere / polyester')
     // The page of a label in use does not call it broken; the same content as a new version waits for its height.
     expect(paths(activationProblems(inUse, STYLE, '2026-12-29'))).not.toContain('heightMm')
@@ -340,11 +342,11 @@ describe('the rendered label of a cell, with the source of each value', () => {
 
   it('the standard label leaves room for all three measures of a body in each language, so that the first garment prints in all of them', () => {
     const two = { ...TEMPLATE, status: 'DRAFT' as const, composition: [{ part: 'outer fabric', fibres: [{ fibre: 'polyamide', percent: '88' }, { fibre: 'elastane', percent: '12' }] }, { part: 'lining', fibres: [{ fibre: 'polyester', percent: '100' }] }] }
-    const size = standardSize((tried) => activationProblems({ ...two, ...tried }, STYLE, '2026-12-29', undefined, EVERY_MEASURE))
+    const size = standardSize((tried) => activationProblems({ ...two, ...tried }, STYLE, '2026-12-29'))
     const label = renderLabel({ ...two, ...size, status: 'ACTIVE' }, { ...VALUES, sample: false, size: { ...VALUES.size!, bodyMeasures: EVERY_MEASURE }, identification: { kind: 'BATCH', value: 'BA-00012', recordType: 'WorkOrder', recordId: 'w1', reference: 'WO-00012' } })
     expect(label).toMatchObject({ printable: true, problems: [] })
     expect(paths(label.warnings)).not.toContain('heightMm')
-    expect(block(label, 'bodyMeasures')).toMatchObject({ value: 'petto / chest 100-104 cm, vita / waist 100-104 cm, altezza / height 176-182 cm' })
+    expect(block(label, 'bodyMeasures')).toMatchObject({ value: 'petto / chest 100-104 cm, altezza / height 176-182 cm, vita / waist 100-104 cm' })
   })
 
   it('wraps, dates and measures as printed', () => {

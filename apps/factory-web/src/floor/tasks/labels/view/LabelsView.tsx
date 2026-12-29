@@ -44,7 +44,7 @@ export interface OrderModel {
 
 export type LabelsNote =
   | { kind: 'notHere'; code: string; why: 'otherLabel' | 'otherFactory' | 'typo' | 'notFound' | 'several' }
-  | { kind: 'printed'; count: number; sizes: string }
+  | { kind: 'printed'; count: number; sizes: string; saysOnce?: boolean }
   | { kind: 'reprinted'; count: number; what: string }
   /** B-W2b-259: labels logged spoiled or returned. */
   | { kind: 'logged'; count: number; what: string; returned: boolean }
@@ -539,9 +539,16 @@ function NoteLine({ note, t }: { note: LabelsNote; t: Translate }) {
     )
   if (note.kind === 'printed')
     return (
-      <TaskLine tone="success" icon={<CircleCheck />}>
-        {t('note.printed', { count: note.count, sizes: note.sizes })}
-      </TaskLine>
+      <>
+        <TaskLine tone="success" icon={<CircleCheck />}>
+          {t('note.printed', { count: note.count, sizes: note.sizes })}
+        </TaskLine>
+        {note.saysOnce ? (
+          <TaskLine tone="warning" icon={<TriangleAlert />}>
+            {t('note.saysOnce')}
+          </TaskLine>
+        ) : null}
+      </>
     )
   if (note.kind === 'logged') return <LoggedLine note={note} />
   return (

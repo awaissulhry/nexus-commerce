@@ -8,7 +8,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { bumpRevision, lockStyleRow } from '../../product/bom/store'
-import { COLOURS_DIFFER, labelInUse, planStandardLabel, standardContent, type LabelQuestion, type StandardLabelSaid } from './plan'
+import { COLOURS_DIFFER, labelInUse, nextVersion, planStandardLabel, standardContent, type LabelQuestion, type StandardLabelSaid } from './plan'
 import { assertMayManage, factsOf, labelCommand, labelStyleOf, markingProblems, officeOf, readVisibleStyle, STYLE_SELECT, TEMPLATE_SELECT, type TemplateRow, labelDay } from './store'
 import { usualNumberOf } from './usual-number'
 
@@ -90,7 +90,7 @@ async function makeOne(caller: CommandCaller, input: { readonly styleId: string;
           companyId: fresh.companyId,
           styleId: fresh.id,
           status: 'DRAFT',
-          ...(fromFacts ? fromFacts.content : contentOf(own!)),
+          ...(fromFacts ? fromFacts.content : { ...contentOf(own!), heightMm: (await nextVersion(tx, fresh, own!, input.companyId ?? null)).heightMm }),
           createdAt: now,
           updatedAt: now,
           createdById: context.actorId,

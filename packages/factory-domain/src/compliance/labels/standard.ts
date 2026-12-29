@@ -16,10 +16,10 @@ import { languageOfCountry } from '../../parties/new-customer'
 export const STANDARD_LABEL_SIZE = Object.freeze({ widthMm: '50.00', heightMm: '80.00' })
 /** Longer ones, for a garment with more to say: each language says its fibres, and the letters never get smaller for it. */
 export const STANDARD_LABEL_HEIGHTS = Object.freeze(['80.00', '100.00', '120.00', '150.00'] as const)
-/** The shortest standard label that holds everything; none does: the usual one, and its problem is said. */
+/** The shortest standard label that holds everything; none does: the tallest, and its problem is said. */
 export function standardSize(problemsOf: (size: { readonly widthMm: string; readonly heightMm: string }) => readonly { readonly path: string }[]): { readonly widthMm: string; readonly heightMm: string } {
   const sizes = STANDARD_LABEL_HEIGHTS.map((heightMm) => ({ widthMm: STANDARD_LABEL_SIZE.widthMm, heightMm }))
-  return sizes.find((size) => !problemsOf(size).some(({ path }) => path === 'heightMm')) ?? { ...STANDARD_LABEL_SIZE }
+  return sizes.find((size) => !problemsOf(size).some(({ path }) => path === 'heightMm')) ?? sizes.at(-1)!
 }
 
 export interface LabelDestination {

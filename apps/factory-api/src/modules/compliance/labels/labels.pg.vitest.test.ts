@@ -18,7 +18,8 @@ import { pdfPageCount } from '../../../platform/documents/testing/pdf-text'
 import { renderLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { personsOnLabels } from './cell'
 import { garmentLabelFor, labelView } from './preview'
-import { useLabelsClock } from './store'
+import { nextVersion } from './plan'
+import { findStyle, TEMPLATE_SELECT, useLabelsClock, type TemplateRow } from './store'
 
 /**
  * The PPE garment label builder (B-W1-19) on the local stack, with the app's real routes: a throwaway PostgreSQL 17
@@ -301,6 +302,24 @@ describe('building, activating and revising a label', () => {
     // Text too long for the layout.
     const tiny = (await ok('manager', 'POST', '/compliance/labels', jacketBody({ widthMm: '30', heightMm: '30' }), 201)).template
     expect(paths((await refused('manager', 'POST', `/compliance/labels/${tiny.id}/activate`, { version: tiny.version }, 409)).issues)).toEqual(['heightMm'])
+    // Three fabrics in two languages: the longer lines of a new label are asked before it is in use, whatever a label in use may leave out.
+    const three = [
+      { part: 'outer fabric', fibres: [{ fibre: 'polyamide', percent: '60' }, { fibre: 'polyester', percent: '28' }, { fibre: 'elastane', percent: '12' }] },
+      { part: 'lining', fibres: [{ fibre: 'polyester', percent: '80' }, { fibre: 'cotton', percent: '20' }] },
+      { part: 'padding', fibres: [{ fibre: 'polyester', percent: '100' }] },
+    ]
+    const short = (await ok('manager', 'POST', '/compliance/labels', jacketBody({ composition: three }), 201)).template
+    expect(paths((await refused('manager', 'POST', `/compliance/labels/${short.id}/activate`, { version: short.version }, 409)).issues)).toEqual(['heightMm'])
+    const taller = (await ok('manager', 'PATCH', `/compliance/labels/${short.id}`, { version: short.version, heightMm: '120' })).template
+    expect((await ok('manager', 'POST', `/compliance/labels/${short.id}/activate`, { version: taller.version })).template.status).toBe('ACTIVE')
+    // The next version of an older label that is too short takes the height it needs, by itself.
+    await callerFor(database, { audience: 'office', tenantId: tenant, actorId: newId(), grants: [], requestId: newId() }).withClient(async (client) => {
+      const own = (await client.labelTemplate.findUniqueOrThrow({ where: { id: short.id }, select: TEMPLATE_SELECT })) as TemplateRow
+      const style = (await findStyle(client, jacket))!
+      const old = { ...own, heightMm: own.widthMm.mul('1.6') }
+      expect(await nextVersion(client, style, old, null)).toEqual({ widthMm: '50.00', heightMm: '100.00', problems: [] })
+      expect((await nextVersion(client, style, own, null)).heightMm).toBe('120.00')
+    })
     // Too narrow for the bars of the number that its garments will get: a batch in the company's own pattern, or a serial number for each garment.
     const [{ company }] = (await admin<{ company: string | null }>('SELECT "companyId"::text AS company FROM "Style" WHERE id = $1', [jacket])) as [{ company: string | null }]
     const narrow = async (widthMm: string) => {

@@ -282,7 +282,7 @@ export function FloorLabels() {
     setProblems(problemsOf(answer.value.printed))
     setPrintedAt((known) => ({ ...known, ...Object.fromEntries(answer.value.printed.map((line) => [line.workOrderSizeId, now])) }))
     if (!answer.value.replayed) setPrintedTotal((total) => total + count)
-    setNote({ kind: 'printed', count, sizes: [...new Set(answer.value.printed.map((line) => `${line.colourwayCode} ${line.size}`))].join(', ') })
+    setNote({ kind: 'printed', count, sizes: [...new Set(answer.value.printed.map((line) => `${line.colourwayCode} ${line.size}`))].join(', '), saysOnce: answer.value.printed.some((line) => line.saysOnce) })
     void reconcileAgain(value.view.workOrder.id)
     feedback(count > 0 ? 'success' : 'warning')
   }

@@ -691,7 +691,7 @@ p.fw-sh-hint[role='status'] {
       page: fw-pack-paper;
     }
     .fw-sh-pack-page {
-      width: 210mm;
+      width: min(210mm, var(--paper-width, 210mm));
       max-width: none;
       max-height: 296.5mm;
     }

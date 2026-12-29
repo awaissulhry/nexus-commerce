@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { identitySummary } from '../final/plan'
 import { certificateFingerprintText, certificateProblems, conformityCertificate, fingerprintText, inspectionReport, type CertificateInput, type ReportInput } from './documents'
 
 const company = { name: 'Example Factory S.r.l.', lines: ['Via Esempio 1, 20100 Milano MI'], legal: 'Example Factory S.r.l. · VAT IT00000000000' }
@@ -51,7 +52,7 @@ describe('inspectionReport', () => {
     expect(document.sections[6]!.lines).toEqual(['Checked under daylight. [A1]'])
     expect(document.sections[7]!.lines[0]).toMatch(/^Result signed by Example Inspector on .* · e-signature cccccccccccccccc…$/)
     // A floor releaser is the bench, never a name.
-    expect(document.sections[7]!.lines[1]).toBe('40 garments released on 2 Nov 2026 at the bench (PIN) · 2 taken back')
+    expect(document.sections[7]!.lines[1]).toBe('40 garments released on 2 Nov 2026 at the bench (PIN)')
     expect(document.sections[8]!.lines).toEqual(['A1 · Measured value: from 58.4 to 58.6', 'Reason: Typed 58.4 for 58.6. · asked by Example Inspector, countersigned by Example Manager on 3 Nov 2026'])
     expect(document.fileName).toBe('Inspection-report-INS-A-2026-0004-en.pdf')
   })
@@ -73,10 +74,36 @@ describe('inspectionReport', () => {
     expect([old.meta.title, old.fileName]).toEqual(['Final inspection report', 'Inspection-report-B-0001-en.pdf'])
   })
 
+  it('what goes back to be looked at again is never told; released again it is not counted twice', () => {
+    const one = (garments: number, reversed: number, releasedOn: '2026-11-02' | '2026-11-03') => ({ garments, reversed, releasedOn, by: null })
+    const said = (...releases: ReturnType<typeof one>[]) => inspectionReport(report({ releases })).sections.find((section) => section.heading === 'Signatures')!.lines.slice(1)
+    // Of a lot of 48.
+    expect(said(one(40, 2, '2026-11-02'), one(10, 0, '2026-11-03'))).toEqual(['40 garments released on 2 Nov 2026 at the bench (PIN)', '8 garments released on 3 Nov 2026 at the bench (PIN)'])
+    expect(said(one(48, 48, '2026-11-02'), one(48, 1, '2026-11-02'), one(1, 0, '2026-11-03'))).toEqual(['48 garments released on 2 Nov 2026 at the bench (PIN)'])
+    expect(said(one(48, 48, '2026-11-02'))).toEqual(['No release.'])
+    expect(JSON.stringify(inspectionReport(report({ language: 'it' })))).not.toMatch(/ritirat|taken back/)
+  })
+
+  it('a number read that is not of this work order is counted, never named', () => {
+    const scans = (codes: readonly (string | null)[]) => codes.map((code) => ({ code, at: '2026-11-02T09:00:00.000Z', by: 'FLOOR' as const }))
+    const paper = (codes: readonly (string | null)[], language: 'en' | 'it') => {
+      const { mode, ok, words } = identitySummary({ mode: 'BATCH', expected: [], batchNumber: 'B-0001', lotSize: 8, scans: scans(codes) })
+      return JSON.stringify(inspectionReport(report({ language, identity: { mode, ok, words } })))
+    }
+    for (const language of ['en', 'it'] as const) {
+      const text = paper(['X-0777 (1) · 2', 'Y-0042', null], language)
+      expect(text).not.toMatch(/X-0777|Y-0042/)
+      expect(text).toContain('B-0001')
+      expect(paper(['B-0001', 'Y-0042'], language)).not.toContain('Y-0042')
+    }
+    expect(paper(['X-0777 (1) · 2', 'Y-0042', null], 'en')).toContain('2 other number(s) read · 1 garment(s) without a readable number.')
+    expect(paper(['Y-0042'], 'it')).toContain('altri numeri letti: 1.')
+  })
+
   it('in Italian the batch check and the numbers are Italian too', () => {
     const paper = (words: string) => inspectionReport(report({ language: 'it', identity: { mode: 'BATCH', ok: true, words } })).sections.find((section) => section.heading === 'Verifica di matricole e lotto')!.lines[0]
     expect(paper('Batch BA-1: checked.')).toBe('Lotto: superata · Lotto BA-1: controllato.')
-    expect(paper('Batch BA-1: not checked yet · 2 other number(s) read (BA-7, BA-8) · 1 garment(s) without a readable number.')).toBe('Lotto: superata · Lotto BA-1: non ancora controllato · altri numeri letti: 2 (BA-7, BA-8) · capi senza un numero leggibile: 1.')
+    expect(paper('Batch BA-1: not checked yet · 2 other number(s) read (BA-7, BA-8) · 1 garment(s) without a readable number.')).toBe('Lotto: superata · Lotto BA-1: non ancora controllato · altri numeri letti: 2 · capi senza un numero leggibile: 1.')
     expect(paper('Expected 48 · scanned 47 · missing 1 (SN-31) · unknown 0 · no number 2.')).toBe('Lotto: superata · Attesi 48 · letti 47 · mancanti 1 (SN-31) · sconosciuti 0 · senza numero 2.')
     expect(paper('Something typed.')).toBe('Lotto: superata · Something typed.')
     const measures = inspectionReport(report({ language: 'it' })).sections.find((section) => section.heading === 'Misure')!.table!.rows
@@ -103,7 +130,7 @@ const certificate = (changes: Partial<CertificateInput> = {}): CertificateInput 
   order: 'PO-77',
   ddt: { number: '144/2026', date: '2026-10-30' },
   lines: [{ style: { code: 'JKT-02', name: 'Touring jacket', revision: 2 }, colourway: 'BLK Black', size: '50', garments: 1, batchNumber: 'B-0001', inspections: ['INS-1'] }],
-  declarations: [{ style: 'JKT-02 v2', number: 'DOC-JKT-02-2', language: 'en' }],
+  declarations: [{ style: 'JKT-02 v2', number: 'DOC-JKT-02-2', onFile: true, language: 'en' }],
   issuer: 'Example Inspector',
   sample: false,
   ...changes,
@@ -119,7 +146,8 @@ describe('conformityCertificate', () => {
     expect(document.sections[0]!.lines[0]).toMatch(/^Example Factory S\.r\.l\. declares that the garment of this shipment was made /)
     expect(document.sections[1]!.table!.rows[0]).toEqual(['JKT-02 Touring jacket · version 2', 'BLK Black 50', '1', 'B-0001', 'INS-1'])
     expect(document.sections[2]!.lines).toEqual(['JKT-02 v2: DOC-JKT-02-2 (en)'])
-    expect(conformityCertificate(certificate({ declarations: [{ style: 'JKT-02 v2', number: null, language: '-' }] })).sections[2]!.lines).toEqual(['JKT-02 v2: EU declaration of conformity not on file'])
+    expect(conformityCertificate(certificate({ declarations: [{ style: 'JKT-02 v2', number: null, onFile: false, language: '-' }] })).sections[2]!.lines).toEqual(['JKT-02 v2: EU declaration of conformity not on file'])
+    expect(conformityCertificate(certificate({ language: 'it', declarations: [{ style: 'JKT-02 v2', number: null, onFile: true, language: 'it' }] })).sections[2]!.lines).toEqual(['JKT-02 v2: in archivio (it)'])
     expect(document.sections[3]!.lines[0]).toBe('Example Inspector, quality · 3 Nov 2026')
     expect(JSON.stringify(document)).not.toMatch(/cost|price|margin|wage|amount/i)
   })

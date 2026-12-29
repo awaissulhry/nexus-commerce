@@ -32,7 +32,7 @@ describe('on paper', () => {
     const paper = onPaper(file)
     expect(paper).toContain('.fw-sh-pack, .fw-sh-pack-document, .fw-sh-pack-pdf, .fw-sh-pack-pages { display: block; }')
     expect(paper).toContain('.fw-sh-pack-document { page: fw-pack-paper; }')
-    expect(paper).toContain('.fw-sh-pack-page { width: 210mm; max-width: none; max-height: 296.5mm; }')
+    expect(paper).toContain('.fw-sh-pack-page { width: min(210mm, var(--paper-width, 210mm)); max-width: none; max-height: 296.5mm; }')
     expect(file.replace(/\s+/g, ' ')).toContain('@page fw-pack-paper { size: A4 portrait; margin: 0; @bottom-right { content: none; } }')
   })
 

@@ -33,6 +33,8 @@ export function PdfPages({ data, title, loading, failed, pageLabel }: { data: Ui
           canvas.width = Math.floor(viewport.width)
           canvas.height = Math.floor(viewport.height)
           canvas.className = 'fw-sh-pack-page'
+          // Its own width on paper: a label of 10 × 15 cm is printed as large as it is, not as wide as the sheet.
+          canvas.style.setProperty('--paper-width', `${page.getViewport({ scale: 1 }).width}pt`)
           canvas.setAttribute('role', 'img')
           canvas.setAttribute('aria-label', pageLabel(number, document.numPages))
           const context = canvas.getContext('2d')

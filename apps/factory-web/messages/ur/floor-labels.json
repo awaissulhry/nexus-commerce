@@ -27,7 +27,8 @@
     "printed_one": "پرنٹر کو بھیج دیا: {count} لیبل ({sizes})۔",
     "printed_other": "پرنٹر کو بھیج دیے: {count} لیبل ({sizes})۔",
     "reprinted_one": "دوبارہ پرنٹ ہوا: {what} کا {count} لیبل۔ وجہ درج ہو گئی۔",
-    "reprinted_other": "دوبارہ پرنٹ ہوئے: {what} کے {count} لیبل۔ وجہ درج ہو گئی۔"
+    "reprinted_other": "دوبارہ پرنٹ ہوئے: {what} کے {count} لیبل۔ وجہ درج ہو گئی۔",
+    "saysOnce": "لیبل پر اس کی سب زبانوں کی جگہ نہیں۔ اسے استعمال کر سکتے ہیں: دفتر کو بتائیں۔"
   },
   "strip": {
     "batch": "بیچ {batch}",

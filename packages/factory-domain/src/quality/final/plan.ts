@@ -519,6 +519,9 @@ export function identitySummary(ask: IdentityAsk): IdentitySummary {
   return { mode: 'SERIAL', target, matched, missing, missingCount, unknown, noNumber, done, ok, later: false, words: `${parts.join(' · ')}.` }
 }
 
+/** The words of `identitySummary` for a paper that leaves the house: a number read that is not of this work order is counted there, never named. */
+export const identityWordsOutside = (words: string): string => words.replace(/(\d+ other number\(s\) read) \(.*\)(?=( · \d+ garment\(s\) without a readable number)?\.$)/su, '$1')
+
 /** The words of `identitySummary` in Italian, for a paper in Italian: they are kept with the signed inspection in English. Others stand as they are. */
 const IDENTITY_IT: readonly (readonly [RegExp, string])[] = Object.freeze([
   [/^The work order has no batch number yet \(it gets one when released\)/, 'L’ordine di lavoro non ha ancora un numero di lotto (lo riceve al rilascio)'],

@@ -1,5 +1,5 @@
 import { pointCodeOf, pointWords } from '../cert-gate/points'
-import { COMPONENTS, partIs, type Component } from '../textile-rules/composition'
+import { partNamed, type Component } from '../textile-rules/composition'
 import { officialName, readFibre } from '../textile-rules/fibres'
 import type { CompositionPart } from './rules'
 
@@ -56,21 +56,31 @@ export interface FibresOnLabel {
   readonly lines: readonly string[]
   /** The label's languages in which a fibre has no name on file, with the fibres (their English names). */
   readonly unnamed: readonly { readonly language: string; readonly fibres: readonly string[] }[]
+  /** The parts that stand as somebody typed them: in which language they say their fibres is not known here. */
+  readonly byHand: readonly string[]
 }
 
 /**
  * The composition as the label says it. A part or a fibre this does not know was typed by hand, maybe in a language that is not on file here
- * ("Futter: 100% Polyester"): it stands as it was typed, and nothing is said missing then. `languages` null: all of it once, as it is on file.
+ * ("Futter: 100% Polyester"), or says which part it is ("Sleeve lining"): it stands as it was typed. A label in two languages may have been
+ * typed as two rows ("fodera", "lining"): each of them says both now, and a line that is there already is not said again. `languages` null: all
+ * of it once, as it is on file.
  */
 export function fibresOnLabel(composition: readonly CompositionPart[], languages: readonly string[] | null, percent: (value: string) => string): FibresOnLabel {
-  const unnamed = new Map<string, Set<string>>()
   const asTyped = (part: CompositionPart) => `${part.part}: ${part.fibres.map((fibre) => `${percent(fibre.percent)}% ${fibre.fibre}`).join(', ')}`
-  if (languages === null) return { lines: composition.map(asTyped), unnamed: [] }
+  if (languages === null) return { lines: composition.map(asTyped), unnamed: [], byHand: [] }
+  const unnamed = new Map<string, Set<string>>()
+  const byHand: string[] = []
   const lines = composition.map((part) => {
-    const read = part.fibres.map((fibre) => ({ percent: percent(fibre.percent), reading: readFibre(fibre.fibre) }))
-    const known = read.flatMap(({ percent: share, reading }) => (reading.kind === 'ANNEX' ? [{ share, fibre: reading.fibre }] : []))
-    const component = COMPONENTS.find((one) => partIs(part.part, one))
-    if (!component || known.length < read.length || known.length === 0) return asTyped(part)
+    const component = partNamed(part.part)
+    const known = part.fibres.flatMap((fibre) => {
+      const reading = readFibre(fibre.fibre)
+      return reading.kind === 'ANNEX' ? [{ share: percent(fibre.percent), fibre: reading.fibre }] : []
+    })
+    if (!component || known.length < part.fibres.length || known.length === 0) {
+      byHand.push(part.part)
+      return asTyped(part)
+    }
     const lacks = (language: string) => known.filter(({ fibre }) => officialName(fibre, language) === null).map(({ fibre }) => fibre.key)
     for (const language of languages) for (const key of lacks(language)) unnamed.set(language, (unnamed.get(language) ?? new Set()).add(key))
     // The languages that have every fibre of the part; none of the label's: the English names, as they are on file.
@@ -79,6 +89,5 @@ export function fibresOnLabel(composition: readonly CompositionPart[], languages
     const name = eachOnce(said.map((language) => PART_WORDS[component][language] ?? PART_WORDS[component].en!))
     return `${name}: ${known.map(({ share, fibre }) => `${share}% ${eachOnce(said.map((language) => officialName(fibre, language)!))}`).join(', ')}`
   })
-  const byHand = composition.some((part) => !COMPONENTS.some((one) => partIs(part.part, one)))
-  return { lines, unnamed: byHand ? [] : [...unnamed].map(([language, fibres]) => ({ language, fibres: [...fibres] })) }
+  return { lines: [...new Set(lines)], unnamed: [...unnamed].map(([language, fibres]) => ({ language, fibres: [...fibres] })), byHand: [...new Set(byHand)] }
 }
