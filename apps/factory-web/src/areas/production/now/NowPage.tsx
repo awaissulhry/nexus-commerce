@@ -33,6 +33,7 @@ import { answerFirst } from '../one-first/api'
 import { refusalSaid } from '../one-first/model'
 import { useOneFirst } from '../one-first/use-one-first'
 import { answerCall, answerLate, askSales, changeRoute, giveMany, holdBaskets, holdWork, liftHolds, markFirst, moveMany, normalRoute, readNow, reopenCall, takeBackTask, undoGive, undoMove, undoRoute, type Now, type NowFirst, type NowBasket, type NowCall, type NowLate, type NowRow, type NowTeam } from './api'
+import { useComes } from './comes'
 import { actFor, basketNames, departmentsOf, editsOf, firstPane, firstTicks, liftable, nextOpen, NO_ROUTE_CHANGE, NOW_NAMESPACES, NOW_NS, nowRights, openRowOf, rowsShown, SHOW_ALL, siteOf, tickedOf, type Pane, type PlaceChoice, type RouteDraft, type Show, workOf } from './model'
 import { PrintPart } from './parts/PrintPart'
 import { NowView, type HoldDraft } from './view/NowView'
@@ -140,6 +141,7 @@ function Container() {
   const shown = useMemo(() => rowsShown(now?.rows ?? [], show), [now, show])
   const row = openRowOf(shown, open ?? (asked ? (shown.find((one) => one.orderId === asked)?.key ?? null) : null))
   const rowKey = row?.key ?? null
+  const { settles, pick, acted, takes } = useComes(rowKey)
   const ticked = row ? tickedOf(row, ticks) : []
   // Another row: its own ticks and its own pane; the same row read again keeps what the person ticked.
   const openedFor = useRef<string | null>(null)
@@ -169,6 +171,7 @@ function Container() {
         setHeld(null)
         input.done(answer)
         await load(rowOfAct.key)
+        acted()
       } catch (error) {
         const lost = handLost(error)
         keys.current.answered(request, lost)
@@ -187,7 +190,7 @@ function Container() {
         setBusy(false)
       }
     },
-    [load, th, locale],
+    [acted, load, th, locale],
   )
   /** `left`: how many baskets the Undo could not take back (worked on, moved or given on since): said, never hidden. */
   const undoable = <T,>(message: string, undo: (key: string) => Promise<T>, left: (answer: T) => number = () => 0) =>
@@ -384,17 +387,20 @@ function Container() {
   return (
     <>
       <NowView
-        model={{ prefix, ordersHref: session.permissions.includes('orders.view') ? `${prefix}/sales/orders` : null, now, departments, problem, show, rows: shown, row, side, ticks, pane, route, hold, askText, busy: busy || oneFirst.busy, said, restStops: oneFirst.stops, rights, siteId: siteId ?? (now ? siteOf(now) : null), canBuy: buy.can.ask, canChat: chat !== null, read: now ? new Date(now.asOf) : new Date(0) }}
+        model={{ prefix, ordersHref: session.permissions.includes('orders.view') ? `${prefix}/sales/orders` : null, now, departments, problem, show, rows: shown, row, side, ticks, pane, route, hold, askText, busy: busy || settles || oneFirst.busy, said, restStops: oneFirst.stops, rights, siteId: siteId ?? (now ? siteOf(now) : null), canBuy: buy.can.ask, canChat: chat !== null, read: now ? new Date(now.asOf) : new Date(0) }}
         print={row?.orderId && pane === 'PRINT' ? <PrintPart orderId={row.orderId} baskets={ticked} onChanged={() => void load(row.key)} /> : null}
         actions={{
           onRetry: () => void load(),
           onShow: setShow,
           onOpen: (key) => {
+            pick(key)
             setOpen(key)
             setSide(true)
           },
           onAct: (target) => {
             const next = actFor(target, rights)
+            if ((next === 'LET_GO' || next === 'REST' || next === 'START_REST') && (busy || !takes())) return
+            pick(target.key)
             setOpen(target.key)
             setSide(true)
             if (next === 'START' && target.orderId) return setStarting(target.orderId)
