@@ -590,15 +590,10 @@ function SeriesModal({ model, actions }: { model: DocumentsViewModel; actions?: 
     onSave: (typed) => void (series && actions?.onSetStart?.(series, Number.parseInt(typed.start, 10))),
   })
   const start = form.draft?.start ?? ''
-  const [past, setPast] = useState('')
-  const [pastDate, setPastDate] = useState('')
-  const [reason, setReason] = useState('')
   // Another series, or this one moved on (its next number): the past number asks anew. Read again as it was: what is typed stays.
-  useEffect(() => {
-    setPast('')
-    setPastDate('')
-    setReason('')
-  }, [series?.id, series?.nextValue])
+  const [past, setPast] = useStateOf([series?.id, series?.nextValue], '')
+  const [pastDate, setPastDate] = useStateOf([series?.id, series?.nextValue], '')
+  const [reason, setReason] = useStateOf([series?.id, series?.nextValue], '')
   if (!dialog) return null
   if (!series) {
     return (

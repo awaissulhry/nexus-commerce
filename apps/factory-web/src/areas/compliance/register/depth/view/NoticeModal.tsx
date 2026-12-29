@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ExternalLink, X } from 'lucide-react'
 import { Banner, Disclosure, Field, KeyValue } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
@@ -10,6 +10,7 @@ import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { useStateOf } from '../../../../../lib/use-state-of'
 import { AUTHORITY_CHANNELS, NOTICE_DECISIONS, type AuthorityChannel, type AuthorityNotice, type NoticeDecision } from '../api'
 import { blankNotice, noticeDraftProblems, noticeEdit, noticeHeld, noticePdfAddress, pickLanguage, readerChain, sentProblems, wordsProblem, type NoticeDraftForm } from '../model'
 import type { DepthActions, DepthModel } from './types'
@@ -155,21 +156,15 @@ function NoticeRecord({ model, actions, notice, onClose }: { model: DepthModel; 
   const set = (patch: Partial<typeof read>) => form.setDraft((now) => ({ ...now, ...patch }))
   const setWords = (next: (words: Record<string, string>) => Record<string, string>) => form.setDraft((now) => ({ ...now, words: next(now.words) }))
   const [newLanguage, setNewLanguage] = useState('')
-  const [day, setDay] = useState('')
-  const [reference, setReference] = useState('')
-  const [copy, setCopy] = useState<File | null>(null)
-  const [cancelReason, setCancelReason] = useState('')
+  // Sent, answered or cancelled: another step, whose own fields start empty. The same step read again keeps what is typed.
+  const [day, setDay] = useStateOf([notice.id, notice.status], '')
+  const [reference, setReference] = useStateOf([notice.id, notice.status], '')
+  const [copy, setCopy] = useStateOf<File | null>([notice.id, notice.status], null)
+  const [cancelReason, setCancelReason] = useStateOf([notice.id, notice.status], '')
   // The languages shown: a draft's as typed (a language added here is saved with the words), a sent notice's as sent.
   const languages = draft ? Object.keys(words) : saved
   const asked = model.noticeModal?.language ?? null
   const language = asked && languages.includes(asked) ? asked : pickLanguage(languages, readerChain(locale))
-  // Sent, answered or cancelled: another step, whose own fields start empty. The same step read again keeps what is typed.
-  useEffect(() => {
-    setDay('')
-    setReference('')
-    setCopy(null)
-    setCancelReason('')
-  }, [notice.id, notice.status])
 
   const edit = noticeEdit(notice, { authorityName, channel, decision, words })
   const changed = Object.keys(edit).length > 0
