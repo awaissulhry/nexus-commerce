@@ -23,7 +23,7 @@ const PAGE: MeasurePage = {
   sender: { companyId: id(1), companyName: 'Officina Demo' },
   rider: { name: 'Marco Esempio' },
   garment: { code: 'SUIT', name: w('Tuta in pelle', 'Leather suit') },
-  order: { number: 'SO-2026-0042' },
+  order: { number: '4500-1234' },
   notice: { id: id(2), label: '2026-10', publishedAt: '2026-10-01T08:00:00.000Z' },
   noticeRead: { noticeId: id(2), at: '2026-11-09T09:12:00.000Z' },
   photos: 'REQUIRED',

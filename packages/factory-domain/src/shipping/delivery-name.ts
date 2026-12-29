@@ -28,4 +28,4 @@ export function deliveryInBrackets(name: DeliveryName, locale: Locale): string {
 export const deliveryNumber = (name: DeliveryName): string | null => name.noteNumber ?? name.orderRef
 
 /** The office's own series in a text (tests of what a customer reads): the first one found, or null. */
-export const ourSeriesIn = (text: string): string | null => /\b(?:SEED-)?(?:SO|SH|QT|RQ|SR|INQ|RMA|CMP|WO)-[A-Z0-9][A-Z0-9-]*/.exec(text)?.[0] ?? null
+export const ourSeriesIn = (text: string): string | null => /\b(?:SEED-)?(?:SO|SH|QT|RQ|SR|INQ|RMA|CMP|REP|SVC|WO)-[A-Z0-9][A-Z0-9-]*/.exec(text)?.[0] ?? null
