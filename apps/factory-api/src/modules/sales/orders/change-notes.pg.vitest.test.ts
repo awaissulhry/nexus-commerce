@@ -167,6 +167,16 @@ describe('B-SA-052: ONE system line per change, whichever event runs first; a re
     expect(await notesOn('WorkOrder', world.workOrder)).toHaveLength(1)
   })
 
+  it('the office changes an order that nobody is on: only who is on it hears it, as before (somebody of the office knows)', async () => {
+    const world = await inWork(3)
+    const correlation = newId()
+    await acceptRequest(caller(SALES, correlation), world.request, { version: 1 }, undefined, h.clock)
+    await tellEveryone(correlation)
+    const [line] = await notesOn('SalesOrder', world.order)
+    expect(await posted(correlation, line!.id)).not.toHaveProperty('alsoTell')
+    expect(line!.bodyText).toContain('0 persone')
+  })
+
   it('a refusal is one short line with its words; the floor is told nothing', async () => {
     const world = await inWork(3)
     const correlation = newId()

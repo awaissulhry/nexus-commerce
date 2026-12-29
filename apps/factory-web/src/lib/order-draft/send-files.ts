@@ -1,4 +1,5 @@
 import { newIdempotencyKey } from '../api/client'
+import { askTwice } from '../api/sure'
 import { contentTypeOf } from '../record-thread/attachments/model'
 import { putToStore, sha256Hex } from '../../record-panels/store'
 import { heldProblem } from '../request-compose/files'
@@ -16,7 +17,7 @@ export async function putDraftFile(port: FilesPort, requestId: string, file: Fil
   const bytes = await file.arrayBuffer()
   const { file: announced, upload } = await port.announceFile(requestId, { part: place.part, ...(place.lineId ? { lineId: place.lineId } : {}), originalName: place.name ?? file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, key)
   await putToStore(upload, new Blob([bytes], { type: contentType }))
-  return port.completeFile(requestId, announced.id, newIdempotencyKey())
+  return askTwice((completeKey) => port.completeFile(requestId, announced.id, completeKey), announced.id)
 }
 
 /**

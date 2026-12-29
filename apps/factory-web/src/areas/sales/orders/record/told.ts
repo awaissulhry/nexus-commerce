@@ -65,7 +65,7 @@ export const toldChangesSchema = z.object({
 })
 export type ToldChanges = z.infer<typeof toldChangesSchema>
 
-export const TOLD_WHY = ['SUPERVISOR', 'TASK', 'FOLLOWS_ORDER', 'FOLLOWS_WORK_ORDER'] as const
+export const TOLD_WHY = ['SUPERVISOR', 'TASK', 'FOLLOWS_ORDER', 'FOLLOWS_WORK_ORDER', 'NOBODY_ELSE'] as const
 
 export const whoWasToldSchema = z.object({
   order: z.object({ id: z.string(), number: z.string() }),

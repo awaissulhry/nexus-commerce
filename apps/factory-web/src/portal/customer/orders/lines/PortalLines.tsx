@@ -83,7 +83,7 @@ export interface PortalLinesHost {
    * A design of its own for a line that has none (../line-waits.ts takesDesign): `put` sends the chosen file; null: it is on the line and the page said
    * so, with its Undo; else why not, in words. null: this person may add no file, or it is too late for one.
    */
-  readonly design: { readonly takes: (lineId: string) => boolean; readonly put: (lineId: string, file: File) => Promise<string | null> } | null
+  readonly design: { readonly takes: (lineId: string) => boolean; /** One is on its way to this line. */ readonly goes: (lineId: string) => boolean; readonly put: (lineId: string, file: File) => Promise<string | null> } | null
   /** A line's own design file, big. */
   readonly onMockup: (file: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => void
 }
@@ -373,6 +373,7 @@ function Lines(host: PortalLinesHost): ReactElement {
   /** One file and nothing to fill in: chosen, it goes to the line. */
   const putDesign = async (lineId: string) => {
     const { design } = now.current
+    if (design?.goes(lineId)) return door.current?.note(page('filesTab.design.going'))
     const file = design ? await chooseDesign() : null
     if (!design || !file) return
     door.current?.note(page('filesTab.design.adding', { name: designNameOf(record.lines.find((one) => one.id === lineId)) }))
