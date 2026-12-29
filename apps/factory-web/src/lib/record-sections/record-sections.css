@@ -10,6 +10,10 @@
 
 /* ── the kit ── */
 .fw-pt { container: pt / inline-size; display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+/* A state in more words than its place has goes on below, inside its own colour: it lies on nothing and is never cut ("Needs the customer's yes" in a
+   narrow column, "Pronto per la spedizione" on a tablet). Beside a text it keeps its one line. */
+.fw-pt :is(.nds-pill, .nds-tag):not(.is-truncated) { flex-shrink: 0; max-width: 100%; white-space: normal; overflow-wrap: break-word; }
+.fw-pt .nds-pill:not(.is-truncated) > .nds-pill-text { overflow: visible; }
 .fw-pt-pairs { display: grid; gap: var(--nds-space-16); grid-template-columns: minmax(0, 1fr); min-width: 0; align-items: stretch; }
 @container pt (min-width: 900px) {
   .fw-pt-pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }

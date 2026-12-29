@@ -181,7 +181,7 @@
   font-size: calc(22px * 0.38);
 }
 .fw-clog-who {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word; /* a name breaks between its words: the column is as wide as the longest one */
 }
 /* owr-b-35 (35.b6; rec.js:575 `<span class="muted">from</span> → <b>to</b>`): Before → after in plain words, the before quiet. */
 .fw-clog-ba {

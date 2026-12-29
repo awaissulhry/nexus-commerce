@@ -168,8 +168,9 @@
   min-height: 26px;
   padding: 2px var(--nds-space-10);
   border: 1px solid var(--nds-border);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  white-space: normal; /* a customer's long name goes on below: it was cut at the chip's edge, with no dots */
+  overflow-wrap: break-word;
   font-weight: var(--nds-font-weight-bold);
 }
 .fw-ostr-chip.info {

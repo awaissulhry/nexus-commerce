@@ -102,6 +102,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* In a card there is room below, and nothing to press that shows the rest: a rider's name goes on there, its size with it. */
+.fw-lg-card :is(.fw-lg-celltext, .fw-lg-cellsub) {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
 .fw-lg-cellsub {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);

@@ -124,7 +124,7 @@
 @keyframes fw-flow-nowpulse { 0%, 100% { box-shadow: 0 0 0 4px var(--nds-primary-soft); } 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--nds-primary-soft) 55%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .fw-flow-lifeline > li.is-now .fw-flow-lifeline-dot { animation: none; } }
 .fw-flow-lifeline-lab { display: block; font-weight: var(--nds-font-weight-bold); font-size: 0.95em; white-space: normal; overflow-wrap: normal; }
-.fw-flow-lifeline-sub { display: block; color: var(--nds-text-2); font-size: 0.85em; overflow-wrap: anywhere; }
+.fw-flow-lifeline-sub { display: block; color: var(--nds-text-2); font-size: 0.85em; overflow-wrap: break-word; }
 @container fw-so-ov-card (max-width: 479px) {
   .fw-flow-lifeline { flex-direction: column; gap: var(--nds-space-10); }
   .fw-flow-lifeline > li { min-height: 38px; padding: var(--nds-space-4) 0 var(--nds-space-4) 46px; }
