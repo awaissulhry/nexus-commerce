@@ -304,10 +304,10 @@
     "who": "Chi l’ha portata?",
     "whoType": "scrivi il fornitore",
     "another": "Un altro",
-    "nobody": "Nessun fornitore ha questo nome. Lo aggiunge chi tiene i fornitori.",
+    "nobody": "Nessun fornitore ha questo nome.",
     "what": "Che cos’è?",
     "whatType": "scrivi un materiale, poi il prossimo",
-    "nothing": "Nessun materiale ha questo nome. Lo aggiunge chi tiene i materiali.",
+    "nothing": "Nessun materiale ha questo nome.",
     "colour": "Colore",
     "unitOf": "Unità di {thing}",
     "remove": "Togli {thing}",
@@ -327,8 +327,8 @@
     "whatMore": "Che altro è arrivato?",
     "makeNew": "Nuovo: {name}",
     "isNew": "nuovo",
-    "newSupplierDesc": "nessuno ha ancora scritto questo fornitore",
-    "newItemDesc": "nessuno ha ancora scritto questo materiale",
+    "newSupplierDesc": "nessuno ha ancora questo nome",
+    "newItemDesc": "nessuno ha ancora questo nome",
     "newSupplierHint": "Viene scritto con questo nome. Il resto si chiede dopo.",
     "kind": "Che cos’è?",
     "choose": "scegli…",
@@ -383,7 +383,15 @@
     "ofOrder": "Sì, dell’ordine {number}",
     "leave": "Quello che hai scritto qui non resta quando apri l’ordine {number}.",
     "leaveYes": "Apri l’ordine {number}",
-    "leaveNo": "Resta qui"
+    "leaveNo": "Resta qui",
+    "hintWords": "Scrivi com’è. Si chiede a chi può aggiungerlo, e lo prende in carico.",
+    "write": "Scrivilo",
+    "wordsBack": "Puoi ritirare la tua nota finché nessuno l’ha usata.",
+    "asItIs": "Viene scritto com’è. Il resto lo fa chi può aggiungerlo.",
+    "written": "Scritto. È stato chiesto a {name}.",
+    "writtenNobody": "Scritto. Resta in Consegne finché qualcuno lo prende in carico.",
+    "fromNote": "L’ha scritto il magazzino alla porta. Guardalo e cambia quello che non va.",
+    "fromNoteBy": "L’ha scritto {name} alla porta. Guardalo e cambia quello che non va."
   },
   "customer": {
     "hint": "Appartiene a {customer} ed è tenuto per questo ordine. Cambia solo ciò che è diverso.",
@@ -815,5 +823,25 @@
     "copied": "Copiato",
     "copyFailed": "Copia non riuscita",
     "tooLong": "Troppo lungo"
+  },
+  "notes": {
+    "group": "Scritto alla porta · {count}",
+    "state": "è alla porta",
+    "byWarehouse": "il magazzino",
+    "open": "Guarda e prendi…",
+    "notOurs": "Non è nostro…",
+    "takeBack": "Ritira la mia nota",
+    "waitsHere": "Quello che è arrivato da {supplier} aspetta qui chi può aggiungerlo.",
+    "failed": "Non è stato possibile. Forse qualcuno ha usato o chiuso questa nota nel frattempo: guarda l’elenco.",
+    "notOursTitle": "Non è nostro: {supplier}",
+    "notOursHint": "La nota resta, con la tua parola e il tuo nome.",
+    "notOursPress": "Non è nostro",
+    "notOursHeld": "Scrivi una parola: dove va la merce?",
+    "notOursWord": "Dove va?",
+    "ended": {
+      "USED": "Quello che è arrivato da {supplier} è già stato preso in carico.",
+      "SENT_BACK": "Annotato: quello che è arrivato da {supplier} non è nostro.",
+      "TAKEN_BACK": "La nota su {supplier} è ritirata."
+    }
   }
 }

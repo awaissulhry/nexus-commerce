@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { LooseChoices, LooseItem } from './api'
-import { amountOf, isNewName, lineOf, looseBody, looseHeld, looseRefusal, keepFor, newLine, usualPlace, withKind, type LooseDraft } from './loose-model'
+import type { DoorNote, LooseChoices, LooseItem } from './api'
+import { amountOf, draftOfNote, isNewName, lineOf, looseBody, looseHeld, looseRefusal, keepFor, newLine, noteBody, onlyWords, usualPlace, withKind, type LooseDraft } from './loose-model'
 import { stockWordsFor } from '../words'
 
 const place = (id: string, name: string) => ({ id, code: id.toUpperCase(), name })
@@ -14,7 +14,7 @@ const choices: LooseChoices = {
   suppliers: [],
   items: [lining],
 }
-const draft = (extra: Partial<LooseDraft> = {}): LooseDraft => ({ siteId: 's-1', choices, supplier: { id: null, name: 'Seed tannery' }, lines: [], paper: '', note: '', keep: true, ...extra })
+const draft = (extra: Partial<LooseDraft> = {}): LooseDraft => ({ siteId: 's-1', choices, supplier: { id: null, name: 'Seed tannery' }, lines: [], paper: '', word: '', note: null, keep: true, ...extra })
 
 describe('goods without an order', () => {
   it('a new thing says what it is by its name; its unit follows, and stays when the other kind has it too', () => {
@@ -86,5 +86,41 @@ describe('goods without an order', () => {
       expect(said.key).toBe(key)
       for (const locale of ['en', 'it'] as const) expect(stockWordsFor(locale)(said.key, said.params)).not.toMatch(/loose\.|\{name\}/)
     }
+  })
+
+  it('who may not add a name writes it down as it is; who may add both never does', () => {
+    const lines = [{ ...newLine('Pelle rossa', 'a'), quantity: '90', hides: '2' }]
+    const mayNot = { ...choices, may: { ...choices.may, newSupplier: false, newMaterial: false } }
+    expect([onlyWords(draft({ lines })), onlyWords(draft({ lines, choices: mayNot })), onlyWords(draft({ choices: mayNot, supplier: { id: 's', name: 'Known' }, lines: [{ ...lineOf(lining, 'a'), colourId: 'c-1', quantity: '1' }] }))]).toEqual([false, true, false])
+    // One of the two is enough: a supplier of ours with a thing nobody knows.
+    expect(onlyWords(draft({ choices: mayNot, supplier: { id: 's', name: 'Known' }, lines }))).toBe(true)
+    expect(noteBody(draft({ lines, paper: ' 12 ', word: 'Two bales' }))).toEqual({ siteId: 's-1', supplierName: 'Seed tannery', supplierId: null, paper: '12', word: 'Two bales', lines: [{ name: 'Pelle rossa', itemId: null, itemColourId: null, kind: 'LEATHER', uom: 'FT2', quantity: '90', hides: 2 }] })
+  })
+
+  it('opens filled in from a note: what is ours by now is found again, the rest are new names, and the press names the note', () => {
+    const note: DoorNote = {
+      id: 'n-1',
+      version: 1,
+      status: 'WAITING',
+      site: place('s-9', 'Other plant'),
+      supplier: { id: null, name: 'seed TANNERY' },
+      lines: [
+        { name: 'Seed lining', itemId: null, itemColourId: null, kind: 'LINING', uom: 'M', quantity: '7.5000', hides: null },
+        { name: 'Something', itemId: null, itemColourId: null, kind: null, uom: 'KG', quantity: '4.0000', hides: null },
+        { name: 'Pelle rossa', itemId: null, itemColourId: null, kind: 'LEATHER', uom: 'M2', quantity: '9.0000', hides: 2 },
+      ],
+      paper: '12',
+      word: null,
+      writtenAt: '2027-01-02T08:00:00.000Z',
+      by: null,
+      mine: false,
+      may: { use: true, close: true },
+    }
+    const known = { id: 's-1', code: 'T', name: 'Seed tannery', openOrders: [] }
+    const filled = draftOfNote(note, { suppliers: [known], items: [lining] }, true)
+    expect(filled).toMatchObject({ siteId: 's-9', supplier: { id: 's-1' }, paper: '12' })
+    expect(filled.lines.map((line) => [line.item?.id ?? null, line.kind, line.uom, line.quantity, line.hides])).toEqual([['i-1', null, 'M', '7,5', ''], [null, null, null, '4', ''], [null, 'LEATHER', 'M2', '9', '2']])
+    const lines = filled.lines.map((line) => (line.name === 'Something' ? withKind(line, 'TRIM') : line.item ? { ...line, colourId: 'c-1' } : line))
+    expect(looseBody(draft({ ...filled, lines }))).toMatchObject({ doorNoteId: 'n-1', supplierId: 's-1', siteId: 's-9', lines: [{ itemId: 'i-1' }, { newItem: { name: 'Something', kind: 'TRIM', uom: 'PCS' } }, { hideCount: 2 }] })
   })
 })

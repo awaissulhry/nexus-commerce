@@ -12,7 +12,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { quantity } from '../../../../_shared/buying/model'
 import type { LooseChoices, LooseItem, Uom } from '../api'
-import { amountOf, areasOf, isLeather, isNewName, looseHeld, LOOSE_LIMITS, usualPlace, withKind, type LooseDraft, type LooseLine, type LooseSupplier } from '../loose-model'
+import { amountOf, areasOf, isLeather, isNewName, looseHeld, onlyWords, LOOSE_LIMITS, usualPlace, withKind, type LooseDraft, type LooseLine, type LooseSupplier } from '../loose-model'
 import type { Phrase } from '../model'
 import { KindTile } from '../../view/KindTile'
 import { useStockWords } from '../../words'
@@ -39,7 +39,7 @@ export interface LooseActions {
   readonly onItem: (item: LooseItem) => void
   readonly onNewItem: (name: string) => void
   readonly onLine: (key: string, next: Partial<LooseLine> | null) => void
-  readonly onDraft: (next: Partial<Pick<LooseDraft, 'paper' | 'note' | 'keep'>>) => void
+  readonly onDraft: (next: Partial<Pick<LooseDraft, 'paper' | 'word' | 'keep'>>) => void
   /** Open the window of an order instead: these goods are its goods. */
   readonly onOrder: (purchaseOrderId: string) => void
   readonly onPhotos: (photos: readonly File[]) => void
@@ -56,6 +56,8 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
   const { selectableCard } = useDsWords()
   const { choices } = state
   const held = choices ? looseHeld(state) : { key: 'reading' }
+  const words = onlyWords(state)
+  const ours = state.keep && !words
   return (
     <WindowShell
       open
@@ -64,10 +66,10 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
       icon={PackagePlus}
       tone="yellow"
       title={t('loose.title')}
-      subtitle={t(state.keep ? 'loose.hintKeep' : 'loose.hint')}
+      subtitle={t(words ? 'loose.hintWords' : ours ? 'loose.hintKeep' : 'loose.hint')}
       closeHeld={state.busy ? t('busy') : null}
-      act={{ words: t(state.keep ? 'came.press' : 'loose.press'), icon: <Check size={14} aria-hidden />, onAct: actions.onPress, held: held ? t(held.key, held.params) : null, busy: state.busy }}
-      more={<span className="fw-bn-foot">{t(!state.keep ? 'loose.back' : choices?.may.takeBack ? 'came.backPossible' : 'came.backOther')}</span>}
+      act={{ words: t(words ? 'loose.write' : ours ? 'came.press' : 'loose.press'), icon: <Check size={14} aria-hidden />, onAct: actions.onPress, held: held ? t(held.key, held.params) : null, busy: state.busy }}
+      more={<span className="fw-bn-foot">{t(words ? 'loose.wordsBack' : !ours ? 'loose.back' : choices?.may.takeBack ? 'came.backPossible' : 'came.backOther')}</span>}
     >
       <div className="fw-bn-stack">
         {state.problem ? <Banner tone="danger" title={t(state.problem.key, state.problem.params)} /> : null}
@@ -82,13 +84,14 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
             </Select>
           </Field>
         ) : null}
+        {state.note ? <Banner tone="info" title={t(state.note.by ? 'loose.fromNoteBy' : 'loose.fromNote', { name: state.note.by ?? '' })}>{state.note.word}</Banner> : null}
         {choices === null && !state.problem ? <Skeleton height={48} /> : null}
         <Who state={state} actions={actions} />
         <TheirOrders state={state} onOrder={actions.onOrder} />
         {state.lines.length > 0 ? (
           <ul className="fw-sn-loose">
             {state.lines.map((line) => (
-              <Line key={line.key} line={line} choices={choices} keep={state.keep} onChange={(next) => actions.onLine(line.key, next)} />
+              <Line key={line.key} line={line} choices={choices} keep={ours} onChange={(next) => actions.onLine(line.key, next)} />
             ))}
           </ul>
         ) : null}
@@ -97,13 +100,13 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
           <Field label={t('came.paper')} hint={t('came.paperHint')}>
             <Input value={state.paper} maxLength={60} placeholder={t('came.paperExample')} onChange={(event) => actions.onDraft({ paper: event.target.value })} />
           </Field>
-          {choices?.may.photos ? (
+          {choices?.may.photos && !words ? (
             <Field label={t('came.paperPhoto')} hint={t('came.paperPhotoHint')}>
               <PhotoPick photos={state.photos} label={t('came.paperPhoto')} onChange={actions.onPhotos} />
             </Field>
           ) : null}
         </div>
-        {choices?.may.keep ? (
+        {choices?.may.keep && !words ? (
           <div className="fw-bn-two" role="radiogroup" aria-label={t('loose.whose')}>
             <SelectableCard labels={selectableCard} role="radio" title={t('loose.ours')} selected={state.keep} onSelect={() => actions.onDraft({ keep: true })}>
               {t('loose.oursHint')}
@@ -113,12 +116,12 @@ export function LooseWindow({ state, actions }: { readonly state: LooseState; re
             </SelectableCard>
           </div>
         ) : null}
-        {state.keep ? null : (
+        {ours ? null : (
           <>
             <Field label={t('loose.note')}>
-              <Input value={state.note} maxLength={500} onChange={(event) => actions.onDraft({ note: event.target.value })} />
+              <Input value={state.word} maxLength={500} onChange={(event) => actions.onDraft({ word: event.target.value })} />
             </Field>
-            {choices ? <p className="fw-bn-hint">{t('loose.waits', { place: choices.waitsAt?.name ?? t('wrong.holdPlace') })}</p> : null}
+            {choices && !words ? <p className="fw-bn-hint">{t('loose.waits', { place: choices.waitsAt?.name ?? t('wrong.holdPlace') })}</p> : null}
           </>
         )}
       </div>
@@ -133,7 +136,7 @@ function Who({ state, actions }: { readonly state: LooseState; readonly actions:
   const { choices, supplier, supplierQ } = state
   if (supplier) {
     return (
-      <Field label={t('loose.who')} hint={supplier.id === null ? t('loose.newSupplierHint') : undefined}>
+      <Field label={t('loose.who')} hint={supplier.id === null ? t(choices?.may.newSupplier ? 'loose.newSupplierHint' : 'loose.asItIs') : undefined}>
         <span className="fw-sn-photo">
           <b>{supplier.name}</b>
           {supplier.id === null ? <Tag tone="info">{t('loose.isNew')}</Tag> : null}
@@ -145,7 +148,7 @@ function Who({ state, actions }: { readonly state: LooseState; readonly actions:
     )
   }
   const known = choices?.suppliers ?? []
-  const offer = Boolean(choices?.may.newSupplier) && isNewName(supplierQ, known)
+  const offer = choices !== null && isNewName(supplierQ, known)
   const items: SuggestItem[] = known.map((entry) => ({ id: entry.id, name: entry.name, desc: entry.code, onSelect: () => actions.onSupplier(entry) }))
   if (offer) items.push({ id: NEW, name: <NewName name={supplierQ} />, desc: t('loose.newSupplierDesc'), onSelect: () => actions.onSupplier({ id: null, name: plain(supplierQ) }) })
   return (
@@ -174,7 +177,7 @@ function What({ state, actions }: { readonly state: LooseState; readonly actions
   if (state.lines.length >= LOOSE_LIMITS.lines) return <p className="fw-bn-hint">{t('loose.full', { count: LOOSE_LIMITS.lines })}</p>
   const known = choices?.items ?? []
   const typedAlready = state.lines.filter((line) => line.item === null)
-  const offer = Boolean(choices?.may.newMaterial) && isNewName(itemQ, [...known, ...typedAlready])
+  const offer = choices !== null && isNewName(itemQ, [...known, ...typedAlready])
   const items: SuggestItem[] = known.map((item) => ({ id: item.id, name: item.name, desc: item.code, onSelect: () => actions.onItem(item) }))
   if (offer) items.push({ id: NEW, name: <NewName name={itemQ} />, desc: t('loose.newItemDesc'), onSelect: () => actions.onNewItem(itemQ) })
   return (
@@ -203,7 +206,7 @@ function TheirOrders({ state, onOrder }: { readonly state: LooseState; readonly 
   /** The order asked for while something is typed already: said once more before the typed things are left. */
   const [leaving, setLeaving] = useState<{ readonly id: string; readonly number: string } | null>(null)
   const orders = state.supplier?.openOrders ?? []
-  const typed = state.lines.length > 0 || state.photos.length > 0 || state.paper.trim() !== ''
+  const typed = state.lines.length > 0 || state.photos.length > 0 || state.paper.trim() !== '' || state.note !== null
   if (orders.length === 0) return null
   if (leaving && typed) {
     return (

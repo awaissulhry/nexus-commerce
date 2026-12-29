@@ -12,16 +12,17 @@ import { ChaseDialog } from '../../../purchasing/orders/depth/view/ChaseDialog'
 import { stockRights } from '../model'
 import { useStockCounts } from '../use-counts'
 import { useStockWords } from '../words'
-import { readDeliveries, type Deliveries } from './api'
+import { readDeliveries, type Deliveries, readNote, readNotes, type DoorNote } from './api'
 import { DELIVERY_SHOWS, type DeliveryShow } from './model'
 import { useCameWindow } from './use-came'
 import { useCustomerWindow } from './use-customer'
 import { useLooseWindow } from './use-loose'
+import { useNotOurs } from './use-not-ours'
 import { useTakeBack } from './use-take-back'
 import { DeliveriesView, type DeliveriesAction, type DeliveriesModel } from './view/DeliveriesView'
 import { PickWindow } from './view/PickWindow'
 
-const EVENTS = ['purchase_order.', 'inventory.receipt', 'inventory.unplanned_changed', 'ship_notice.', 'supplier_claim.', 'customer_material.'] as const
+const EVENTS = ['purchase_order.', 'inventory.receipt', 'inventory.unplanned_changed', 'task.', 'ship_notice.', 'supplier_claim.', 'customer_material.'] as const
 
 /**
  * Stock › Deliveries (`/w/<company>/warehouse/receipts`, `?show=`, `?came=<order>` opens "It came…" of that purchase order at once: Buying and
@@ -36,13 +37,16 @@ export function DeliveriesPage() {
   const t = useStockWords()
   const prefix = companyPrefix(session.company?.code ?? '')
   const rights = useMemo(() => stockRights(session.permissions), [session.permissions])
+  const receives = rights.receive
   const counts = useStockCounts()
+  const noteId = params?.get('note') ?? null
   const asked = params?.get('show') as DeliveryShow | null
   const show: DeliveryShow = asked && DELIVERY_SHOWS.includes(asked) ? asked : 'all'
   const cameId = params?.get('came') ?? null
 
   const [list, setList] = useState<Deliveries | null>(null)
   const [failed, setFailed] = useState(false)
+  const [notes, setNotes] = useState<readonly DoorNote[]>([])
   const [q, setQ] = useState('')
   const [picking, setPicking] = useState(false)
   const [notice, setNotice] = useState<DeliveriesModel['notice']>(null)
@@ -57,10 +61,12 @@ export function DeliveriesPage() {
       if (id !== read.current) return
       setList(value)
       setFailed(false)
+      // What was written at the door stands above the deliveries; without it the page is whole all the same.
+      if (receives) setNotes(await readNotes(api).catch(() => []))
     } catch {
       if (id === read.current) setFailed(true)
     }
-  }, [api])
+  }, [api, receives])
   useEffect(() => {
     const timer = setTimeout(() => void load(), q ? 300 : 0)
     return () => clearTimeout(timer)
@@ -72,6 +78,15 @@ export function DeliveriesPage() {
   const came = useCameWindow({ api, onChanged: again })
   const back = useTakeBack({ api, prefix, onChanged: again })
   const loose = useLooseWindow({ api, companyId: session.company?.id ?? null, onChanged: again, onOrder: came.open })
+  const notOurs = useNotOurs({ api, onChanged: again })
+  const { openNote } = loose
+  useEffect(() => {
+    if (!noteId || !receives) return
+    router.replace(pathname, { scroll: false })
+    readNote(api, noteId)
+      .then((note) => (note.status === 'WAITING' && note.may.use ? openNote(note) : setNotice({ tone: 'info', key: note.status === 'WAITING' ? 'notes.waitsHere' : `notes.ended.${note.status}`, params: { supplier: note.supplier.name } })))
+      .catch(() => setNotice({ tone: 'danger', key: 'readFailed' }))
+  }, [api, noteId, openNote, pathname, receives, router])
   const customer = useCustomerWindow({ api, onChanged: again })
   const person = useAskPerson({ api })
   const chase = useChase({ api, onSent: (to) => setNotice({ tone: 'success', key: 'deliveries.asked', params: { address: to } }) })
@@ -102,6 +117,12 @@ export function DeliveriesPage() {
       }
       case 'loose':
         return void loose.open()
+      case 'openNote':
+        return void loose.openNote(action.note)
+      case 'notOurs':
+        return notOurs.open(action.note)
+      case 'noteBack':
+        return void notOurs.takeBack(action.note)
       case 'askThem':
         return chase.open({ orderId: action.row.purchaseOrderId, number: action.row.number, supplier: action.row.supplier.name })
       case 'tellBuyer':
@@ -117,7 +138,7 @@ export function DeliveriesPage() {
 
   return (
     <>
-      <DeliveriesView model={{ prefix, permissions: session.permissions, rights, counts, list, failed, q, show, notice }} onAction={onAction} />
+      <DeliveriesView model={{ prefix, permissions: session.permissions, rights, counts, list, failed, q, show, notice, notes }} onAction={onAction} />
       {picking ? (
         <PickWindow
           rows={list?.coming.filter((row) => row.mayReceive) ?? []}
@@ -135,6 +156,7 @@ export function DeliveriesPage() {
       {came.element}
       {back.element}
       {loose.element}
+      {notOurs.element}
       {customer.element}
       {person.element}
       {chase.model ? (

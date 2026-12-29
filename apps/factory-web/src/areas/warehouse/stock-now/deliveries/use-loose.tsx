@@ -11,8 +11,9 @@ import { useUndo } from '../../../../lib/undo/use-undo'
 import { listSites } from '../../../_shared/buying/api'
 import { uploadDdtPhoto } from '../../receipts/daily-api'
 import { useStockWords } from '../words'
-import { readLoose, takeBack, takeInLoose, type LooseAnswer } from './api'
-import { keepFor, lineOf, looseBody, looseHeld, looseRefusal, newLine } from './loose-model'
+import { useLocale } from '../../../../lib/i18n/provider'
+import { readLoose, takeBack, takeInLoose, writeNote, type DoorNote, type LooseAnswer } from './api'
+import { draftOfNote, keepFor, lineOf, looseBody, looseHeld, looseRefusal, newLine, noteBody, onlyWords } from './loose-model'
 import { LooseWindow, type LooseState } from './view/LooseWindow'
 
 /** How long the last letter waits before the names are asked: typing asks once, not at every letter. */
@@ -32,6 +33,7 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
   const read = useRef(0)
   const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const lines = useRef(0)
+  const comma = useLocale() === 'it'
 
   const find = useCallback(
     async (siteId: string, q: string, first = false) => {
@@ -51,7 +53,7 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
   }
   const open = useCallback(async () => {
     key.current = newIdempotencyKey()
-    setState({ sites: [], siteId: '', choices: null, supplier: null, supplierQ: '', itemQ: '', asking: null, answered: false, lines: [], paper: '', note: '', keep: false, photos: [], busy: false, problem: null })
+    setState({ sites: [], siteId: '', choices: null, supplier: null, supplierQ: '', itemQ: '', asking: null, answered: false, lines: [], paper: '', word: '', note: null, keep: false, photos: [], busy: false, problem: null })
     try {
       const sites = await listSites(api, companyId)
       const siteId = sites[0]?.id ?? ''
@@ -61,6 +63,25 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
       setState((current) => (current ? { ...current, problem: { key: 'readFailed' } } : current))
     }
   }, [api, companyId, find])
+
+  /** The window filled in from what was written at the door; what is ours by now is looked up by its name. */
+  const openNote = useCallback(
+    async (note: DoorNote) => {
+      await open()
+      const id = ++read.current
+      try {
+        const usual = await readLoose(api, note.site.id, '')
+        const [suppliers, items] = [[...(await readLoose(api, note.site.id, note.supplier.name)).suppliers], [] as (typeof usual.items)[number][]]
+        for (const line of note.lines) items.push(...(await readLoose(api, note.site.id, line.name)).items)
+        if (id !== read.current) return
+        const draft = draftOfNote(note, { suppliers, items }, comma)
+        setState((current) => (current ? { ...current, ...draft, choices: usual, answered: true, keep: keepFor(draft.supplier, usual.may.keep) } : current))
+      } catch {
+        if (id === read.current) setState((current) => (current ? { ...current, problem: { key: 'readFailed' } } : current))
+      }
+    },
+    [api, comma, open],
+  )
 
   const change = (next: Partial<LooseState>) => setState((current) => (current ? { ...current, problem: null, ...next } : current))
   const said = (done: LooseAnswer, mayTakeBack: boolean, things: number) => {
@@ -90,6 +111,12 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
     if (!state || state.busy || !state.choices || looseHeld(state)) return
     setState({ ...state, busy: true, problem: null })
     try {
+      if (onlyWords(state)) {
+        const { asked } = await writeNote(api, noteBody(state), key.current)
+        setState(null)
+        toast(asked ? t('loose.written', { name: asked }) : t('loose.writtenNobody'), 'success')
+        return onChanged()
+      }
       const done = await takeInLoose(api, looseBody(state), key.current)
       setState(null)
       said(done, state.choices.may.takeBack, state.lines.length)
@@ -140,5 +167,5 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
       }}
     />
   ) : null
-  return { open, element }
+  return { open, openNote, element }
 }

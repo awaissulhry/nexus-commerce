@@ -172,6 +172,7 @@ export type LooseChoices = z.infer<typeof looseSchema>
 export type LooseItem = LooseChoices['items'][number]
 export const readLoose = (api: ApiClient, siteId: string, q: string): Promise<LooseChoices> => api.get('/inventory/deliveries/without-order', { query: { siteId, q: q.trim() || undefined }, schema: looseSchema })
 export interface LooseBody {
+  readonly doorNoteId?: string
   readonly siteId: string
   readonly supplierId?: string
   readonly newSupplier?: { readonly name: string }
@@ -202,6 +203,38 @@ const looseAnswer = z.object({
 })
 export type LooseAnswer = z.infer<typeof looseAnswer>
 export const takeInLoose = (api: ApiClient, body: LooseBody, idempotencyKey: string): Promise<LooseAnswer> => api.post('/inventory/deliveries/without-order', { body, schema: looseAnswer, idempotencyKey })
+
+// ---- written at the door ----
+const noteSchema = z.object({
+  id: z.string(),
+  version: z.number(),
+  status: z.enum(['WAITING', 'USED', 'SENT_BACK', 'TAKEN_BACK']),
+  site: place,
+  supplier: z.object({ id: z.string().nullable(), name: z.string() }),
+  lines: z.array(z.object({ name: z.string(), itemId: z.string().nullable(), itemColourId: z.string().nullable(), kind: z.enum(DOOR_KINDS).nullable(), uom: uom.nullable(), quantity: z.string(), hides: z.number().nullable() })),
+  paper: z.string().nullable(),
+  word: z.string().nullable(),
+  writtenAt: z.string(),
+  by: z.string().nullable(),
+  mine: z.boolean(),
+  may: z.object({ use: z.boolean(), close: z.boolean() }),
+})
+export type DoorNote = z.infer<typeof noteSchema>
+const oneNote = z.object({ note: noteSchema })
+const notePath = (id: string) => `/inventory/door-notes/${encodeURIComponent(id)}`
+export const readNotes = (api: ApiClient): Promise<readonly DoorNote[]> => api.get('/inventory/door-notes', { schema: z.object({ notes: z.array(noteSchema) }) }).then((answer) => answer.notes)
+export const readNote = (api: ApiClient, id: string): Promise<DoorNote> => api.get(notePath(id), { schema: oneNote }).then((answer) => answer.note)
+export interface NoteBody {
+  readonly siteId: string
+  readonly supplierName: string
+  readonly supplierId?: string | null
+  readonly lines: readonly { readonly name: string; readonly itemId?: string | null; readonly itemColourId?: string | null; readonly kind?: DoorKind | null; readonly uom?: Uom | null; readonly quantity: string; readonly hides?: number | null }[]
+  readonly paper?: string | null
+  readonly word?: string | null
+}
+export const writeNote = (api: ApiClient, body: NoteBody, idempotencyKey: string): Promise<{ note: DoorNote; asked: string | null }> => api.post('/inventory/door-notes', { body, schema: oneNote.extend({ asked: z.string().nullable() }), idempotencyKey })
+export const closeNote = (api: ApiClient, note: Pick<DoorNote, 'id' | 'version'>, word: string, idempotencyKey: string): Promise<unknown> => api.post(`${notePath(note.id)}/close`, { body: { version: note.version, word }, schema: oneNote, idempotencyKey })
+export const takeNoteBack = (api: ApiClient, note: Pick<DoorNote, 'id' | 'version'>, idempotencyKey: string): Promise<unknown> => api.post(`${notePath(note.id)}/back`, { body: { version: note.version }, schema: oneNote, idempotencyKey })
 
 // ---- a customer's own material ----
 const customerWindow = z.object({
