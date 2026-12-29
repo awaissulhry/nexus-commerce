@@ -10,6 +10,16 @@
   "save": {
     "idle": "Autosave on",
     "saving": "Saving…",
+    "meanwhile": {
+      "written": {
+        "enter": "Somebody else wrote “{now}” here meanwhile. To keep yours, open the cell and press Enter. Esc keeps theirs.",
+        "again": "Somebody else wrote “{now}” here meanwhile. To keep yours, enter it once more."
+      },
+      "emptied": {
+        "enter": "Somebody else emptied this cell meanwhile. To keep yours, open the cell and press Enter. Esc keeps it empty.",
+        "again": "Somebody else emptied this field meanwhile. To keep yours, enter it once more."
+      }
+    },
     "failed": "Not saved: the connection failed. Try again.",
     "again": "Try again",
     "refusedRows_one": "{count} row not saved: point at its cell to see why",
