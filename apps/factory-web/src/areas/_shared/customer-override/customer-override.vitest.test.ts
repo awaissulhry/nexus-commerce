@@ -210,6 +210,19 @@ describe('F-PR-09 — which act a request offers, and why it is held', () => {
     expect(factsOf(ours).map((fact) => fact.kind)).toEqual(['decidedFor', 'reversed', 'pending'])
   })
 
+  it('a reason that is not for this person: what was done stays said, with no empty marks, in both languages', () => {
+    const held = { ...ANSWERED, decidedForParty: { byName: 'Carlo Prova', reason: null }, reversed: { ...REVERSED.reversed!, reason: null }, override: null }
+    expect(factsOf(held)).toMatchObject([{ kind: 'decidedFor', reason: null }, { kind: 'reversed', reason: null }])
+    for (const locale of ['en', 'it'] as const) {
+      const said = words(locale)
+      for (const key of ['decidedFor', 'decidedForUs', 'reversed', 'reversedUs']) {
+        expect(said[`fact.${key}`], key).toMatch(/“\{reason\}”/)
+        expect(said[`fact.${key}NoWhy`], key).toMatch(/\.$/)
+        expect(said[`fact.${key}NoWhy`], key).not.toMatch(/reason|“|:/)
+      }
+    }
+  })
+
   it('what a reversal does, said before: a round back under review (and its gate), a swatch undecided, a new date asked again, a counter no longer standing', () => {
     expect(reverseWhatKey(ANSWERED)).toBe('reverse.what.SampleRound')
     expect(reverseWhatKey({ kind: 'FABRIC', record: { ...ANSWERED.record, type: 'SampleSwatch' } })).toBe('reverse.what.SampleSwatch')

@@ -30,6 +30,10 @@
     "decidedForUs": "Decided by us for {customer}: “{reason}”",
     "reversed": "Reversed by {name} on {when}: “{reason}”",
     "reversedUs": "Reversed by us on {when}: “{reason}”",
+    "decidedForNoWhy": "Decided for {customer} by {name}.",
+    "decidedForUsNoWhy": "Decided by us for {customer}.",
+    "reversedNoWhy": "Reversed by {name} on {when}.",
+    "reversedUsNoWhy": "Reversed by us on {when}.",
     "pending": {
       "DECIDE_FOR": "A decision for {customer} waits for a second person.",
       "REVERSE": "Reversing {customer}’s answer waits for a second person."

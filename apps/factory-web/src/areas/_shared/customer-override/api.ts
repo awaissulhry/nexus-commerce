@@ -35,7 +35,8 @@ export const overrideRequestSchema = z.object({
   kind: z.enum(APPROVAL_KINDS),
   record: z.object({ type: z.string(), id: z.string(), words }),
   party: z.object({ id: z.string(), name: z.string() }),
-  question: z.string(),
+  /** Null: its words can hold an amount, and this person reads no such words (the same for the two reasons below). */
+  question: z.string().nullable(),
   dueAt: z.string(),
   status: z.enum(APPROVAL_STATUSES),
   answer: z
@@ -52,14 +53,14 @@ export const overrideRequestSchema = z.object({
   decidedForParty: z
     .object({
       byName: z.string().nullable(),
-      reason: z.string(),
+      reason: z.string().nullable(),
       /** owr-buildc-ns9f: the customer's mail or PDF the answer was recorded from (office only); absent from an older API: none. `locked`:
        *  it shows prices and the reader sees none (no name; it does not open). */
       evidence: z.object({ fileId: z.string(), name: z.string(), locked: z.boolean().optional() }).nullable().optional(),
     })
     .nullable(),
   /** The customer's answer reversed: when, who of us, why (the customer reads it). */
-  reversed: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string() }).nullable(),
+  reversed: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   /** An override that waits for a second person: its task in Home › Approvals. */
   override: z.object({ taskId: z.string(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),
   askedBy: z.string().nullable(),

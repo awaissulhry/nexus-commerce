@@ -23,7 +23,8 @@ export const officeRequestSchema = z.object({
   record: z.object({ type: z.string(), id: z.string(), words }),
   party: z.object({ id: z.string(), name: z.string() }),
   contactId: z.string().nullable(),
-  question: z.string(),
+  /** Null: its words can hold an amount, and this person reads no such words. */
+  question: z.string().nullable(),
   dueAt: z.string(),
   status: z.enum(APPROVAL_STATUSES),
   answer: z
@@ -38,7 +39,7 @@ export const officeRequestSchema = z.object({
     })
     .nullable(),
   /** The office took the answer back (absent: an older answer of the API). */
-  reversed: z.object({ at: z.string(), byName: z.string().nullable().optional(), reason: z.string().optional() }).nullable().optional(),
+  reversed: z.object({ at: z.string(), byName: z.string().nullable().optional(), reason: z.string().nullable().optional() }).nullable().optional(),
   withdrawn: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   askedBy: z.string().nullable(),
   createdAt: z.string(),

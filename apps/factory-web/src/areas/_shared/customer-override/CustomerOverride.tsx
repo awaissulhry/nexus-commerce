@@ -513,7 +513,7 @@ function FactLine({ fact, customer, prefix, onOpen }: { readonly fact: OverrideF
     )
   }
   if (fact.kind === 'decidedFor') {
-    const said = <p className="fw-cov-text">{t(fact.name ? 'fact.decidedFor' : 'fact.decidedForUs', { customer, name: fact.name ?? '', reason: fact.reason })}</p>
+    const said = <p className="fw-cov-text">{t(`${fact.name ? 'fact.decidedFor' : 'fact.decidedForUs'}${fact.reason === null ? 'NoWhy' : ''}`, { customer, name: fact.name ?? '', reason: fact.reason ?? '' })}</p>
     // owr-buildc-ns9f (no-stops § 3): the customer's own mail or PDF it was recorded from, one click from the yes (a dispute).
     if (!fact.evidence || !onOpen) return said
     const evidence = fact.evidence
@@ -537,7 +537,7 @@ function FactLine({ fact, customer, prefix, onOpen }: { readonly fact: OverrideF
       </>
     )
   }
-  return <p className="fw-cov-text">{t(fact.name ? 'fact.reversed' : 'fact.reversedUs', { name: fact.name ?? '', when: formatDateTime(fact.at, { locale }), reason: fact.reason })}</p>
+  return <p className="fw-cov-text">{t(`${fact.name ? 'fact.reversed' : 'fact.reversedUs'}${fact.reason === null ? 'NoWhy' : ''}`, { name: fact.name ?? '', when: formatDateTime(fact.at, { locale }), reason: fact.reason ?? '' })}</p>
 }
 
 /** What happened: done (and what a reversal did), or asked of a second person (its task); a new date's link once, to pass on. */
@@ -650,7 +650,7 @@ export function DecideDialog({
       <div className="fw-cov-form" onKeyDown={sendKeys(heldText, onSend)}>
         {dialog.problem && <Banner tone="danger" title={t(dialog.problem.key, { customer, ...dialog.problem.params })} />}
         <p className="fw-cov-text">{t('decide.body', { customer })}</p>
-        {request.question.trim() !== '' && <p className="fw-cov-hint">{t('decide.asked', { question: questionIn(request.question, locale), due: formatDateTime(request.dueAt, { locale }) })}</p>}
+        {request.question && request.question.trim() !== '' && <p className="fw-cov-hint">{t('decide.asked', { question: questionIn(request.question, locale), due: formatDateTime(request.dueAt, { locale }) })}</p>}
         <fieldset className="fw-cov-radios">
           <legend className="fw-cov-legend">{t('decide.legend')}</legend>
           {decisionsFor(request.kind).map((decision) => (
