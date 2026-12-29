@@ -49,6 +49,8 @@ export interface QuestionsModel {
   readonly stillOpen?: readonly string[]
   /** false: the customer's number is typed on the order itself, not here (only "Without it"). */
   readonly numberHere?: boolean
+  /** The window makes an offer: it says nothing of an address, which the offer asks itself. */
+  readonly offer?: boolean
 }
 export interface QuestionsActions {
   readonly onPick?: (asked: SizeAsked, pick: Pick) => void
@@ -131,7 +133,7 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
       {look === null && asked === 0 ? <Skeleton height={56} /> : null}
       {look?.unread ? <Banner className="fw-stop" tone="warning" title={f('cf.notChecked.title')}>{f('cf.notChecked.words')}</Banner> : null}
       {priceSaid ? <PriceSaidNote said={priceSaid} customer={model.customer} /> : null}
-      {look !== null && !look.unread && asked === 0 && look.held === null && look.newAddresses.length === 0 ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
+      {look !== null && !look.unread && asked === 0 && look.held === null && look.newAddresses.length === 0 ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(model.offer ? 'cf.clearOffer' : priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
       {waits.map((wait) => {
         const names = whoSaid(wait.who, f)
         return (

@@ -560,6 +560,8 @@ describe('od-s s.4: nothing is required to Send; Still open is information; choi
     expect(open.items.filter((item) => item.state === 'MISSING').map((item) => [item.kind, item.seq])).toEqual([['PIECES', 1], ['SHIP_TO', null]])
     expect(confirmHeldWords(open, lines.length)?.en).toBe("Before it is confirmed, the order still needs: line 1 its pieces by size; a delivery address (on the draft, or the customer's default).")
     expect(confirmHeldWords(open, 0)?.en).toBe('Add at least one product before it is confirmed.')
+    // An offer says what the offer needs.
+    expect(confirmHeldWords(open, lines.length, 'QUOTE')).toEqual({ it: expect.stringMatching(/^Per l’offerta serve ancora: riga 1 i pezzi per taglia/), en: expect.stringMatching(/^The offer still needs: line 1 its pieces by size/) })
     // A by-person row whose every person has a size has its pieces by size.
     expect(stillOpenOf({ lines: [row({ id: 'l3', seq: 1, byPerson: true, peopleSizes: ['50', '52'] })], requestedDate: null, today: '2026-11-25', shipToInUse: true }).items.find((item) => item.kind === 'PIECES')?.state).toBe('DECIDED')
   })

@@ -385,8 +385,6 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // facts' More ▾, owb-of-lm20): "Make style draft…" of a Draft and a Sent order, for who may make one (product.styles.manage); Session 2
   // PR 2: a Draft's Design work card is gone with the other cards of its Lines tab (design 2).
   const bandMore: MenuItemDef[] = [
-    // "Send me an offer first": what stands on the draft becomes the offer, nothing is typed twice.
-    ...(model.mayQuote && record.request.status === 'DRAFT' && !model.writeHeld ? [{ id: 'make-quote', label: f('owr.makeQuote'), onSelect: () => actions?.confirm?.onOpenQuote?.() }] : []),
     ...(model.mayStyles ? [{ id: 'style-draft', label: f('owr.styleDraft.make'), onSelect: () => actions?.style?.onOpen?.() }] : []),
     // N15 (owner round 2026-12-17, Session 3): the reader's own mark.
     ...(model.page?.mark ? [{ id: 'mark', label: m(model.page.unread ? 'mark.read' : 'mark.unread'), onSelect: () => model.page?.mark?.(!model.page.unread) }] : []),
@@ -521,6 +519,12 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         ) : confirmable || model.refuse ? (
           <span className="fw-od-decide">
             {model.refuse}
+            {/* "Send me an offer first": what stands on the draft becomes the offer, nothing is typed twice. Beside Confirm on every tab, where the lines are written too. */}
+            {confirmable && model.mayQuote && record.request.status === 'DRAFT' && !model.writeHeld ? (
+              <Button size="sm" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpenQuote?.()}>
+                {f('owr.makeQuote')}
+              </Button>
+            ) : null}
             {confirmable ? <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter" ref={confirmDoor}>
               {/* owr-s2-16 (look round 2 S2-17; prototype office.js:66): "✓ Confirm the order…" */}
               <Check size={14} aria-hidden /> {f('act.confirm')}

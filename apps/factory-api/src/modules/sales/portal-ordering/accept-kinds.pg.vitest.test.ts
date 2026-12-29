@@ -24,6 +24,7 @@ import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness, t
 import { processFiles } from '../../../platform/files/service'
 import { madeForOf } from '../../shipping/packages/made-for'
 import { carryArtwork } from './accept-artwork'
+import { lookAtConfirm } from '../confirm/look'
 import { acceptRequest, confirmRequest, officeRequestView } from './office'
 import { madeUpPng } from '../../../testing/pictures'
 import { officeRestrictRequest } from './restrict' // owr-s2-fl4: full list row 10
@@ -478,6 +479,25 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
       [confirmed.made.quoteId],
     )
     expect(quoteLines).toEqual([{ colourway: 'BLK', pieces: 2 }])
+  })
+
+  it('a customer without an address: the offer is made all the same, and asks for it on its own page before it is sent', async () => {
+    const party = seedUuid(NS, 'party:P1')
+    const before = await admin<{ id: string }>(`SELECT id FROM "PartyAddress" WHERE "partyId" = $1 AND "isDefaultShipTo"`, [party])
+    await admin(`UPDATE "PartyAddress" SET "isDefaultShipTo" = false WHERE "partyId" = $1`, [party])
+    try {
+      const made = await ok('aBuyer', 'POST', '/portal/order-requests', { subject: 'Made-up: an offer first' }, 201)
+      expect(made.request.shipToAddressId).toBeNull()
+      const row = await ok('aBuyer', 'POST', `${base(made.request.id)}/custom-lines`, { version: made.request.version, line: {} })
+      const map = [{ lineId: row.request.customLines[0].id, into: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 2]]) }] }]
+      const look = await lookAtConfirm(office(), made.request.id, { version: row.request.version, as: 'QUOTE', map })
+      expect(look).toMatchObject({ held: null, heldIt: null })
+      const confirmed = await confirmRequest(office(), made.request.id, { version: row.request.version, as: 'QUOTE', map })
+      expect(confirmed.made).toMatchObject({ as: 'QUOTE', quoteId: expect.any(String) })
+      expect(await admin(`SELECT "shipToAddressId" FROM "QuoteVersion" WHERE "quoteId" = $1`, [confirmed.made.quoteId])).toEqual([{ shipToAddressId: null }])
+    } finally {
+      for (const address of before) await admin(`UPDATE "PartyAddress" SET "isDefaultShipTo" = true WHERE id = $1`, [address.id])
+    }
   })
 
   it('Confirm with no row is held in words (409); a decided request is refused (409)', async () => {

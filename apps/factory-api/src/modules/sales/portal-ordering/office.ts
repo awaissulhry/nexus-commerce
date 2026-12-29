@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DISCARD_WORDS } from '@nexus/factory-domain/sales/portal-ordering/discard'
 import { dropEmptyRowsInCommand, filledByMap, valuedLines } from './empty-rows' // s2-grid (N3)
-import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, wordsOfRefusal } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, NO_ROWS, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -1285,8 +1285,12 @@ async function confirmHold(db: Reader, row: RequestRow, body: AcceptBody): Promi
   // owr-s2-ov2b (BLOCKS A11, A13): nor for the pieces by size of a row with its count (its people, or its total) — "Sizes to follow"
   // is the order's warning (SIZES_TO_FOLLOW, asked in the Confirm's ONE 409); a row with no count at all stays held (a line has a piece).
   const counted = new Set(acceptFactsOf(lines, people).filter((line) => countOfRow(line) !== null).map((line) => line.seq))
-  const open = body.as === 'ORDER' ? { ...draft, items: draft.items.filter((item) => item.kind !== 'SHIP_TO' && !(item.kind === 'PIECES' && item.seq !== null && counted.has(item.seq))) } : draft
-  const words = confirmHeldWords(open, lines.length)
+  // An offer is made without an address too: its own page asks it before it is sent. One that is named and cannot be used holds it.
+  const open =
+    body.as === 'ORDER'
+      ? { ...draft, items: draft.items.filter((item) => item.kind !== 'SHIP_TO' && !(item.kind === 'PIECES' && item.seq !== null && counted.has(item.seq))) }
+      : { ...draft, items: draft.items.filter((item) => item.kind !== 'SHIP_TO' || row.shipToAddressId !== null) }
+  const words = confirmHeldWords(open, lines.length, body.as)
   if (words) throw new DomainError('conflict', words.en, [{ path: 'refusal/CONFIRM_HELD', ...inWords(words.en, words.it) }, ...open.items.filter((item) => item.state === 'MISSING').map((item) => ({ path: item.seq === null ? `stillOpen/${item.kind}` : `stillOpen/lines/${item.seq}/${item.kind}`, ...inWords(words.en, words.it) }))], words)
 }
 
@@ -1329,7 +1333,7 @@ export async function lookAtConfirmIn(tools: CommandTools, requestId: string, ve
     const copy = copies.get(line.id)
     return copy ? [{ seq: line.seq, addressId: line.shipToAddressId, words: addressInFull({ ...NO_WORDS, ...copy }) }] : []
   })
-  return { current, warnings, held, lineAddresses, ...met, ...(held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : { about: null, prices: null }) }
+  return { current, warnings, held: held?.en ?? null, heldIt: held?.it ?? null, lineAddresses, ...met, ...(held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : { about: null, prices: null }) }
 }
 /** What each line of the order this Confirm would make costs and where that comes from, and the deposit it asks: said before the press, never taken silently. */
 export interface ConfirmPrices {
@@ -1360,9 +1364,9 @@ async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: Acce
     prices: { currency: order.currency, lines, depositAmount: order.depositAmount },
   }
 }
-/** A stop in words (anything else is thrown on). */
-function heldWords(error: unknown): string {
-  if (error instanceof DomainError && !(error instanceof ForbiddenError) && !(error instanceof NotFoundError)) return error.message
+/** A stop in words, in both languages where it is known in both (anything else is thrown on). */
+function heldWords(error: unknown): { readonly en: string; readonly it: string | null } {
+  if (error instanceof DomainError && !(error instanceof ForbiddenError) && !(error instanceof NotFoundError)) return { en: error.message, it: wordsOfRefusal(error.message, error.words, error.issues)?.it ?? null }
   throw error
 }
 
