@@ -223,5 +223,10 @@ describe('the address of a question', () => {
     expect(address.asks('countYes')).toBe(false)
     expect(address.asks(null)).toBe(false)
     expect(address.asks('countYes')).toBe(true)
+    // Over the open window of another rule: that one closes first, and says what is not saved.
+    expect(readFileSync(new URL('./RulesListPage.tsx', import.meta.url), 'utf8')).toContain('leaving={next !== null}')
+    expect(readFileSync(new URL('./RuleWindow.tsx', import.meta.url), 'utf8')).toMatch(/if \(!leaving\) return\s+if \(unsaved\(\)\) setWarned\(true\)/)
+    // The bell's "what was changed", with the page open already.
+    expect(readFileSync(new URL('./RulesListPage.tsx', import.meta.url), 'utf8')).toMatch(/address\.asks\(asked\)[\s\S]*setShow\('changed'\)/)
   })
 })

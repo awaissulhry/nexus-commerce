@@ -5,6 +5,7 @@ import { ToastProvider, useToast } from '@nexus/ui/components'
 import { pageLanguage } from '../api/shape-sentence'
 import { onSamePress } from '../api/same-press'
 import { onFileRefused } from '../file-refused/refused'
+import { useSaidAbove } from '../into-sight/said-above'
 import { formatTime } from '../i18n/format'
 import { useLocale } from '../i18n/provider'
 import { doneAtFoot } from './done-at-foot'
@@ -34,6 +35,7 @@ const Place = createContext<ToastPlaceValue | null>(null)
 export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceValue['hrefOf']; readonly children?: ReactNode }) {
   const value = useMemo<ToastPlaceValue>(() => ({ hrefOf }), [hrefOf])
   useEffect(() => keepClear(), [])
+  useSaidAbove()
   useEffect(() => watchReach(), [])
   useEffect(() => doneAtFoot(), [])
   const { toast } = useToast()

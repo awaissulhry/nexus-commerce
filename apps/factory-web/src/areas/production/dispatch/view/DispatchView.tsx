@@ -36,6 +36,7 @@ import {
 import type { DispatchActions, DispatchViewModel } from '../view-model'
 import { DispatchDialogs } from './DispatchDialogs'
 import '../dispatch.css'
+import { useIntoSight } from '../../../../lib/into-sight/use-into-sight'
 
 /**
  * SCR-138 — Production › Dispatch (design production.dispatch: Load against minutes, Board, Not assigned; Assign operator, Move
@@ -92,6 +93,8 @@ function Body({ model, actions }: { model: DispatchViewModel; actions?: Dispatch
 }
 
 function Ready({ model, board, actions }: { model: DispatchViewModel; board: DispatchBoard; actions?: DispatchActions }) {
+  // A line that is chosen says what the board below lists: it comes into sight.
+  const [boardPart, showBoard] = useIntoSight<HTMLElement>()
   const t = useT(DISPATCH_NAMESPACE)
   const locale = useLocale()
   const kit = useBoardWords()
@@ -191,7 +194,7 @@ function Ready({ model, board, actions }: { model: DispatchViewModel; board: Dis
         ) : (
           <div className="fw-dp-lines">
             {board.lines.map((line) => (
-              <LineCard key={line.id} line={line} board={board} model={model} actions={actions} words={words} />
+              <LineCard key={line.id} line={line} board={board} model={model} actions={actions} words={words} onChosen={showBoard} />
             ))}
             {board.otherStations.length > 0 && !model.address.line && (
               <Card padded className="fw-dp-line">
@@ -203,7 +206,7 @@ function Ready({ model, board, actions }: { model: DispatchViewModel; board: Dis
         )}
       </section>
 
-      <section className="fw-dp-section" aria-labelledby="fw-dp-board-title">
+      <section ref={boardPart} className="fw-dp-section" aria-labelledby="fw-dp-board-title">
         <h2 className="fw-dp-h2" id="fw-dp-board-title">
           {t('board.title')}
         </h2>
@@ -249,7 +252,7 @@ function Ready({ model, board, actions }: { model: DispatchViewModel; board: Dis
 }
 
 /** One line: its load against minutes (the design's BenchmarkBar words), its stations; the line sets the board below. */
-function LineCard({ line, board, model, actions, words }: { line: DispatchLine; board: DispatchBoard; model: DispatchViewModel; actions?: DispatchActions | undefined; words: Words }) {
+function LineCard({ line, board, model, actions, words, onChosen }: { line: DispatchLine; board: DispatchBoard; model: DispatchViewModel; actions?: DispatchActions | undefined; words: Words; onChosen: () => void }) {
   const t = useT(DISPATCH_NAMESPACE)
   const locale = useLocale()
   const kit = useBoardWords()
@@ -261,7 +264,10 @@ function LineCard({ line, board, model, actions, words }: { line: DispatchLine; 
     <Card padded className={pressed ? 'fw-dp-line is-chosen' : 'fw-dp-line'}>
       <div className="fw-dp-line-head">
         <h3 className="fw-dp-h3">
-          <Button size="sm" variant="link" inline aria-pressed={pressed} title={pressed ? t('load.allLines') : t('load.onlyLine')} onClick={() => actions?.onAddress?.({ line: pressed ? null : line.id })}>
+          <Button size="sm" variant="link" inline aria-pressed={pressed} title={pressed ? t('load.allLines') : t('load.onlyLine')} onClick={() => {
+            actions?.onAddress?.({ line: pressed ? null : line.id })
+            if (!pressed) onChosen()
+          }}>
             {name}
           </Button>
         </h3>

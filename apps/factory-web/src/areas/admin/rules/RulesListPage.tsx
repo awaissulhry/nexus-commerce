@@ -22,6 +22,8 @@ import { addressAsks, RULE_TERM } from '../../../lib/rule-address/rule-address'
 
 const isTab = (value: string | null | undefined): value is RuleTab => (RULE_TABS as readonly string[]).includes(value ?? '')
 
+const changedWord = (changed: boolean, mine: boolean, month: boolean): string | null => (changed ? `changed${mine ? ' by me' : ''}${month ? ' this month' : ''}` : null)
+
 /**
  * `/w/<company>/admin/rules` — Settings › Rules: every rule this person may read, in one read. `?in=<tab>`, `?show=changed` and
  * `?question=<id>` (its window; lib/rule-address) open it there. The site is the one of the top bar, else `?site=`, else the first. The list is read again when
@@ -37,8 +39,12 @@ export function RulesListPage() {
   const companyId = session.company?.id ?? null
   // A link of before said `?rule=`: it is said anew with this list's own word before the window reads the address.
   const wanted = params?.get(RULE_TERM) ?? params?.get('rule') ?? null
-  const [address] = useState(() => addressAsks(wanted))
+  // What the address asks for: a rule, else the list of what was changed, with "By me" and "This month"; null: only the list.
+  const asked = wanted ?? changedWord(params?.get('show') === 'changed', params?.get('by') === 'me', params?.get('when') === 'month')
+  const [address] = useState(() => addressAsks(asked))
   const [open, setOpen] = useState<RuleId | null>(isRuleId(wanted) ? wanted : null)
+  /** Asked for while the window of another rule is open: it opens when that one is closed. */
+  const [next, setNext] = useState<RuleId | null>(null)
   const [tab, setTab] = useState<RuleTab>(() => (isRuleId(wanted) ? tabOfRule(wanted) : isTab(params?.get('in')) ? (params!.get('in') as RuleTab) : 'selling'))
   const [show, setShow] = useState<Show>(params?.get('show') === 'changed' ? 'changed' : 'all')
   const [only, setOnly] = useState({ mine: params?.get('by') === 'me', month: params?.get('when') === 'month' })
@@ -105,7 +111,7 @@ export function RulesListPage() {
         if (card.tab) terms.set('tab', card.tab)
         if (siteId) terms.set('site', siteId)
       }
-      address.wrote(next.rule)
+      address.wrote(next.rule ?? changedWord(next.show === 'changed', only.mine, only.month))
       router.replace(`${pathname}?${terms.toString()}`, { scroll: false })
     },
     [address, pathname, router, siteId, only],
@@ -120,14 +126,30 @@ export function RulesListPage() {
     if (open) write({ tab, show, rule: open })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page opens on a rule, or its site is known
   }, [siteId])
-  // Asked for while the list stands open already (the search, the bell): its window opens too.
+  const openRule = (rule: RuleId) => {
+    setNext(null)
+    setOpen(rule)
+    setTab(tabOfRule(rule))
+    write({ tab: tabOfRule(rule), show, rule })
+  }
+  // Asked for while the list stands open already (the search, the bell): the rule's window opens, or what was changed is shown.
   useEffect(() => {
-    if (!address.asks(wanted) || !isRuleId(wanted)) return
-    setOpen(wanted)
-    setTab(tabOfRule(wanted))
-    write({ tab: tabOfRule(wanted), show, rule: wanted })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the address names another rule
-  }, [wanted])
+    if (!address.asks(asked)) return
+    if (isRuleId(wanted)) {
+      if (open && open !== wanted) {
+        setNext(wanted)
+        // The page in the open window goes on reading its own terms.
+        return write({ tab, show, rule: open })
+      }
+      openRule(wanted)
+    } else if (params?.get('show') === 'changed') {
+      setOpen(null)
+      setShow('changed')
+      setOnly({ mine: params.get('by') === 'me', month: params.get('when') === 'month' })
+      read()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the address asks for something else
+  }, [asked])
 
   const maySettings = useMemo(() => navPages(officeNavFor(permissionCheck(session.permissions))).some((page) => page.href === '/admin'), [session.permissions])
   const can = useMemo(() => permissionCheck(session.permissions), [session.permissions])
@@ -182,7 +204,12 @@ export function RulesListPage() {
           row={row}
           siteId={siteId}
           currency={rows.map((entry) => entry.cost?.currency ?? entry.price?.currency).find(Boolean) ?? null}
+          leaving={next !== null}
           onClose={() => {
+            if (next) {
+              read()
+              return openRule(next)
+            }
             setOpen(null)
             write({ tab, show, rule: null })
             read()
