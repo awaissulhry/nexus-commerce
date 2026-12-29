@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { fitText } from '@nexus/factory-domain/labels/zpl'
-import { packingListDocument } from '@nexus/factory-domain/shipping/packing-list'
 import { writeExport } from '../exports/writer'
 import { printableText } from './fonts'
 
