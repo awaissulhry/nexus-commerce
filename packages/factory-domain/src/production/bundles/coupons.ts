@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { LabelInput, LabelLanguage } from '../../labels/model'
 import { CUTTABLE_STATUSES } from '../cutting/rules'
 import type { WorkOrderStatus } from '../work-orders/machine'
@@ -59,10 +60,10 @@ const operationWords = (operation: Pick<CouponOperation, 'seq' | 'name' | 'code'
 /** Why coupons are not printed at all now: the site scans one bundle code, or the work order is not open. */
 export function couponsRefusal(facts: { readonly mode: BundleCodeMode; readonly workOrder: { readonly number: string; readonly status: WorkOrderStatus } }): BundleRefusal | null {
   if (facts.mode !== 'COUPON_PER_OPERATION') {
-    return { code: 'COUPONS_OFF', message: 'This site scans one bundle code at every operation: it prints no coupons. Production › Settings › Bundle codes switches to a coupon per operation.' }
+    return { code: 'COUPONS_OFF', ...inWords('This site scans one bundle code at every operation: it prints no coupons. Production › Settings › Bundle codes switches to a coupon per operation.', 'Questo stabilimento scansiona un solo codice del fascio a ogni fase: non stampa coupon. In Produzione › Impostazioni › Codici dei fasci puoi passare a un coupon per fase.') }
   }
   if (!CUTTABLE_STATUSES.includes(facts.workOrder.status)) {
-    return { code: 'WORK_ORDER_NOT_OPEN', message: `Work order ${facts.workOrder.number} is ${facts.workOrder.status}; its bundles get coupons only while it is RELEASED or IN_PROGRESS.` }
+    return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${facts.workOrder.number} is ${facts.workOrder.status}; its bundles get coupons only while it is RELEASED or IN_PROGRESS.`, `L’ordine di lavoro ${facts.workOrder.number} non è in lavorazione adesso: i suoi fasci hanno i coupon solo mentre è avviato.`) }
   }
   return null
 }
@@ -87,7 +88,7 @@ export function couponsToIssue(facts: {
 
 /** Nothing to print for these bundles: every scanned operation has its coupon (or was reported). */
 export function nothingToCoupon(bundles: number): BundleRefusal {
-  return { code: 'NOTHING_TO_COUPON', message: `Every scanned operation of ${bundles === 1 ? 'this bundle' : `these ${plural(bundles, 'bundle')}`} has its coupon already, or was reported: nothing to print. Reprint a lost coupon instead.` }
+  return { code: 'NOTHING_TO_COUPON', ...inWords(`Every scanned operation of ${bundles === 1 ? 'this bundle' : `these ${plural(bundles, 'bundle')}`} has its coupon already, or was reported: nothing to print. Reprint a lost coupon instead.`, 'Ogni fase da scansionare ha già il suo coupon, o è già fatta: non c’è niente da stampare. Se hai perso un coupon, ristampalo.') }
 }
 
 /** Why a coupon may not be reprinted (a new code; the old one VOID) or voided, or null. */
@@ -97,10 +98,10 @@ export function couponChangeRefusal(facts: {
   readonly workOrder: { readonly number: string; readonly status: WorkOrderStatus }
   readonly reprint: boolean
 }): BundleRefusal | null {
-  if (facts.coupon.status === 'VOID') return { code: 'COUPON_VOIDED', message: `Coupon ${facts.coupon.code} is voided already: ${facts.reprint ? 'reprint the coupon that replaced it, if any' : 'nothing to do'}.` }
-  if (facts.reprint && facts.bundle.status !== 'ACTIVE') return { code: 'VOIDED', message: `Bundle ${facts.bundle.code} is voided: its coupons are not printed again.` }
+  if (facts.coupon.status === 'VOID') return { code: 'COUPON_VOIDED', ...inWords(`Coupon ${facts.coupon.code} is voided already: ${facts.reprint ? 'reprint the coupon that replaced it, if any' : 'nothing to do'}.`, facts.reprint ? `Il coupon ${facts.coupon.code} è già annullato: ristampa quello che lo ha sostituito, se c’è.` : `Il coupon ${facts.coupon.code} è già annullato: non c’è niente da fare.`) }
+  if (facts.reprint && facts.bundle.status !== 'ACTIVE') return { code: 'VOIDED', ...inWords(`Bundle ${facts.bundle.code} is voided: its coupons are not printed again.`, `Il fascio ${facts.bundle.code} è annullato: i suoi coupon non si ristampano.`) }
   if (!CUTTABLE_STATUSES.includes(facts.workOrder.status)) {
-    return { code: 'WORK_ORDER_NOT_OPEN', message: `Work order ${facts.workOrder.number} is ${facts.workOrder.status}; its coupons change only while it is RELEASED or IN_PROGRESS.` }
+    return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${facts.workOrder.number} is ${facts.workOrder.status}; its coupons change only while it is RELEASED or IN_PROGRESS.`, `L’ordine di lavoro ${facts.workOrder.number} non è in lavorazione adesso: i suoi coupon cambiano solo mentre è avviato.`) }
   }
   return null
 }
@@ -125,12 +126,12 @@ export function couponScan(facts: {
   const { coupon } = facts
   if (coupon.status === 'VOID') {
     return facts.replacement
-      ? { ok: false, code: 'REPLACED', message: `Coupon ${coupon.code} was replaced by ${facts.replacement.code}: use the new coupon.`, fix: `Discard it and scan the new coupon ${facts.replacement.code}.` }
-      : { ok: false, code: 'VOIDED', message: `Coupon ${coupon.code} is voided: no scan takes it.`, fix: 'Discard it and ask your team leader for a new coupon.' }
+      ? { ok: false, code: 'REPLACED', ...inWords(`Coupon ${coupon.code} was replaced by ${facts.replacement.code}: use the new coupon.`, `Il coupon ${coupon.code} è sostituito da ${facts.replacement.code}: usa il nuovo coupon.`), fix: `Discard it and scan the new coupon ${facts.replacement.code}.` }
+      : { ok: false, code: 'VOIDED', ...inWords(`Coupon ${coupon.code} is voided: no scan takes it.`, `Il coupon ${coupon.code} è annullato: nessuna scansione lo prende.`), fix: 'Discard it and ask your team leader for a new coupon.' }
   }
   if (facts.named && facts.named.id !== coupon.workOrderOperationId) {
     const own = facts.operation ? operationWords(facts.operation) : 'another operation'
-    return { ok: false, code: 'NOT_AN_OPERATION', message: `Coupon ${coupon.code} is for operation ${own}, not ${operationWords(facts.named)}.`, fix: `Scan the coupon of operation ${operationWords(facts.named)}, or report ${own} with this one.` }
+    return { ok: false, code: 'NOT_AN_OPERATION', ...inWords(`Coupon ${coupon.code} is for operation ${own}, not ${operationWords(facts.named)}.`, `Il coupon ${coupon.code} è di un’altra fase: scansiona il coupon di questa.`), fix: `Scan the coupon of operation ${operationWords(facts.named)}, or report ${own} with this one.` }
   }
   return { ok: true, operationId: coupon.workOrderOperationId }
 }

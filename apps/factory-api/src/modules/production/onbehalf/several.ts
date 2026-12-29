@@ -1,4 +1,4 @@
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { severalWords } from '@nexus/factory-domain/production/onbehalf/rules'
 import { unknownBundleRefusal } from '@nexus/factory-domain/production/scans/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -32,7 +32,7 @@ function refusalOf(error: unknown): Refused | null {
 export async function finishSeveral(caller: CommandCaller, body: { readonly items: readonly SeveralItem[]; readonly occurredAt?: string | undefined }) {
   const ids = body.items.map((item) => item.clientScanId)
   const twice = ids.findIndex((id, index) => ids.indexOf(id) !== index)
-  if (twice >= 0) throw new ValidationError('Each bundle of the stack has its own client scan id.', [{ path: `body/items/${twice}/clientScanId`, message: 'Named twice.' }])
+  if (twice >= 0) throw new ValidationError('Each bundle of the stack has its own client scan id.', [{ path: `body/items/${twice}/clientScanId`, ...inWords('Named twice.', 'È scritto due volte.') }], 'Ogni fascio della pila ha la sua registrazione (clientScanId).')
   const items: Answer[] = []
   for (const item of body.items) {
     try {

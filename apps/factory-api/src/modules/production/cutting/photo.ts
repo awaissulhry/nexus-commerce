@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { CutRefusal } from '@nexus/factory-domain/production/cutting/rules'
 import type { CommandTx } from '../../../core/command'
 import { cuttingRulesFor } from '../settings/cutting-rules'
@@ -32,5 +33,5 @@ export async function photoCheck(db: Pick<CommandTx, 'productionSettings' | 'cut
 export async function photoRefusal(db: Pick<CommandTx, 'productionSettings' | 'cutLog'>, facts: { readonly siteId: string; readonly hideId: string; readonly hideCode: string; readonly photoFileId: string | null | undefined }): Promise<CutRefusal | null> {
   if (facts.photoFileId) return null
   if (!(await photoCheck(db, facts.siteId, facts.hideId)).required) return null
-  return { code: 'PHOTO_REQUIRED', message: `This site asks a photo of hide ${facts.hideCode} on the table before it is cut: take the photo, then cut.` }
+  return { code: 'PHOTO_REQUIRED', ...inWords(`This site asks a photo of hide ${facts.hideCode} on the table before it is cut: take the photo, then cut.`, `Questo stabilimento chiede una foto della pelle ${facts.hideCode} sul tavolo prima del taglio: fai la foto, poi taglia.`) }
 }

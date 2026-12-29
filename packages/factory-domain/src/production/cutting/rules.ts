@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { HideState } from '../../inventory/issue/rules'
 import { quantityText } from '../../inventory/ledger/moves'
 import { NOT_COUNTED_WORDS, NOT_COUNTED_WORDS_IT, usabilityOf, type LotQuality, type UnusableReason } from '../../planning/usable'
@@ -91,7 +92,7 @@ export interface CutRefusal {
   readonly it?: string
 }
 
-const refuse = (code: CutRefusalCode, message: string, it?: string): { readonly ok: false; readonly refusal: CutRefusal } => ({ ok: false, refusal: { code, message, ...(it ? { it } : {}) } })
+const refuse = (code: CutRefusalCode, message: string, it?: string): { readonly ok: false; readonly refusal: CutRefusal } => ({ ok: false, refusal: { code, message, ...(it ? { it, words: { en: message, it } } : {}) } })
 const dec = (value: DecimalInput): Decimal => new Dec(value)
 const text = quantityText
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
@@ -301,7 +302,7 @@ export function floorReadyRefusal(readiness: FloorReadiness | null): CutRefusal 
     ? [...(readiness.privacy.ready ? [] : readiness.privacy.notes.filter((note) => note === NO_DPIA_NOTE || note === NO_WORKER_NOTICE_NOTE)), ...(readiness.rules.readyForFloor ? [] : readiness.rules.notes)]
     : []
   const words = missing.length > 0 ? missing : (readiness?.notes ?? ['The floor rules of this site are not set up.'])
-  return { code: 'FLOOR_NOT_READY', message: `Cutting is held at this site until its floor is ready: ${words.join(' ')}` }
+  return { code: 'FLOOR_NOT_READY', ...inWords(`Cutting is held at this site until its floor is ready: ${words.join(' ')}`, 'In questo stabilimento il taglio aspetta: il reparto non è ancora pronto. Chiedi al capo squadra o in ufficio.') }
 }
 
 /**
@@ -311,12 +312,12 @@ export function floorReadyRefusal(readiness: FloorReadiness | null): CutRefusal 
 export function cuttableRefusal(facts: Pick<CutFacts, 'workOrder' | 'hide' | 'lot'>): CutRefusal | null {
   const { workOrder, hide } = facts
   if (!CUTTABLE_STATUSES.includes(workOrder.status)) {
-    return { code: 'WORK_ORDER_NOT_OPEN', message: `Work order ${workOrder.number} is ${workOrder.status}; hides are cut only for a RELEASED or IN_PROGRESS work order.` }
+    return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${workOrder.number} is ${workOrder.status}; hides are cut only for a RELEASED or IN_PROGRESS work order.`, `L’ordine di lavoro ${workOrder.number} non è in lavorazione adesso: le pelli si tagliano solo mentre è avviato.`) }
   }
   const usability = usabilityOf(facts.lot)
   if (!usability.usable) return { code: usability.reason, message: lotWords(facts.lot.code, usability.reason) }
   if (hide.state === 'CONSUMED' || hide.state === 'SCRAPPED' || hide.state === 'RETURNED') {
-    return { code: 'HIDE_USED_UP', message: `Hide ${hide.code} is ${hide.state === 'CONSUMED' ? 'used up' : hide.state === 'RETURNED' ? 'sent back to its supplier' : 'scrapped'}; it is not cut.` }
+    return { code: 'HIDE_USED_UP', ...inWords(`Hide ${hide.code} is ${hide.state === 'CONSUMED' ? 'used up' : hide.state === 'RETURNED' ? 'sent back to its supplier' : 'scrapped'}; it is not cut.`, `La pelle ${hide.code} ${hide.state === 'CONSUMED' ? 'è finita' : hide.state === 'RETURNED' ? 'è tornata al fornitore' : 'è scartata'}: non si taglia.`) }
   }
   return null
 }
@@ -327,7 +328,7 @@ export function cutDecision(facts: CutFacts): CutDecision {
   const first = cuttableRefusal(facts)
   if (first) return { ok: false, refusal: first }
   const at = dec(facts.atWorkOrder)
-  if (at.lte(0)) return refuse('NOT_AT_WORK_ORDER', `Work order ${workOrder.number} holds none of hide ${hide.code}: it was not issued to it, or it all came back.`)
+  if (at.lte(0)) return refuse('NOT_AT_WORK_ORDER', `Work order ${workOrder.number} holds none of hide ${hide.code}: it was not issued to it, or it all came back.`, `L’ordine di lavoro ${workOrder.number} non ha niente della pelle ${hide.code}: non gli è stata data, o è tornata tutta.`)
   const left = Dec.max(ZERO, at.minus(dec(facts.cut)))
 
   // The pieces, per cell and part (sets: every part of the hide's material once per garment).
@@ -343,8 +344,8 @@ export function cutDecision(facts: CutFacts): CutDecision {
     const cell = facts.cells.get(line.cellId)
     const sets = line.sets ?? 0
     const parts = (line.parts ?? []).filter((entry) => entry.pieces > 0 && entry.part.trim() !== '')
-    if (!cell) return refuse('NOT_FOR_CELL', `Work order ${workOrder.number} has no such cell.`)
-    if (cell.parts.length === 0) return refuse('NOT_FOR_CELL', `Work order ${workOrder.number} ${cell.label} does not use this hide's leather.`)
+    if (!cell) return refuse('NOT_FOR_CELL', `Work order ${workOrder.number} has no such cell.`, `L’ordine di lavoro ${workOrder.number} non ha questa taglia.`)
+    if (cell.parts.length === 0) return refuse('NOT_FOR_CELL', `Work order ${workOrder.number} ${cell.label} does not use this hide's leather.`, `Ordine di lavoro ${workOrder.number}, ${cell.label}: non usa il materiale di questa pelle.`)
     if (sets > 0) {
       const done = setsCut(cell.parts, cell.cut) ?? 0
       const toCut = Math.max(0, cell.quantity - done)
@@ -382,20 +383,20 @@ export function cutDecision(facts: CutFacts): CutDecision {
     return { ok: true, entry, remnant: text(remnant), hideState, closes: true, left: text(ZERO) }
   }
 
-  if (pieces.length === 0) return refuse('NO_PIECES', 'Log at least one garment set or one part, or close the hide (Hide done).')
-  if (left.lte(0)) return refuse('NOTHING_LEFT', `Hide ${hide.code} has nothing left for work order ${workOrder.number}: all of it was cut. Close it (Hide done).`)
+  if (pieces.length === 0) return refuse('NO_PIECES', 'Log at least one garment set or one part, or close the hide (Hide done).', 'Registra almeno un set o una parte, o chiudi la pelle (Pelle finita).')
+  if (left.lte(0)) return refuse('NOTHING_LEFT', `Hide ${hide.code} has nothing left for work order ${workOrder.number}: all of it was cut. Close it (Hide done).`, `Della pelle ${hide.code} non resta niente per l’ordine di lavoro ${workOrder.number}: è stata tagliata tutta. Chiudila (Pelle finita).`)
   let area: Decimal
   if (facts.area !== null) {
     area = dec(facts.area)
   } else if (singleParts) {
-    return refuse('AREA_UNKNOWN', 'Single parts have no area in the BOM: give the area they used, or log them with Hide done (the rest of the hide).')
+    return refuse('AREA_UNKNOWN', 'Single parts have no area in the BOM: give the area they used, or log them with Hide done (the rest of the hide).', 'Le parti singole non hanno un’area nella distinta base: scrivi l’area che hanno usato, o registrale con Pelle finita (il resto della pelle).')
   } else {
     area = pattern
   }
   if (area.lte(0) || area.gt(left)) {
     return refuse(
       'AREA_EXCEEDED',
-      `Hide ${hide.code} has ${withUnit(text(left), baseUom, 'en')} left for work order ${workOrder.number}; these pieces need ${text(area)}${facts.area === null ? ' (the BOM)' : ''}. Log fewer pieces, or close the hide with Hide done.`,
+      `Hide ${hide.code} has ${withUnit(text(left), baseUom, 'en')} left for work order ${workOrder.number}; these pieces need ${text(area)}${facts.area === null ? ' (the BOM)' : ''}. Log fewer pieces, or close the hide with Hide done.`, `Della pelle ${hide.code} restano ${withUnit(text(left), baseUom, 'it')} per l’ordine di lavoro ${workOrder.number}; a questi pezzi servono ${text(area)}${facts.area === null ? ' (distinta base)' : ''}. Registra meno pezzi, o chiudi la pelle con Pelle finita.`,
     )
   }
   return { ok: true, entry: { areaUsed: text(area), remnant: text(ZERO), pattern: text(Dec.min(pattern, area)), pieces }, remnant: text(ZERO), hideState: 'PARTLY_CUT', closes: false, left: text(left.minus(area)) }
@@ -427,22 +428,22 @@ export function stateAfterReversal(facts: { readonly state: HideState; readonly 
 
 /** Why the office may not correct (reverse) this entry, or null. */
 export function correctionRefusal(facts: ReversalFacts): CutRefusal | null {
-  if (facts.entry.reversalOfId !== null) return { code: 'NOT_A_CUT', message: 'This entry is itself a correction or an undo; it is not reversed. Log the cut again instead.' }
-  if (facts.entry.reversed) return { code: 'REVERSED_ALREADY', message: 'This cut was reversed already; an entry has at most one reversal.' }
+  if (facts.entry.reversalOfId !== null) return { code: 'NOT_A_CUT', ...inWords('This entry is itself a correction or an undo; it is not reversed. Log the cut again instead.', 'Questa registrazione è già una correzione o un annullamento: non si storna. Registra di nuovo il taglio.') }
+  if (facts.entry.reversed) return { code: 'REVERSED_ALREADY', ...inWords('This cut was reversed already; an entry has at most one reversal.', 'Questo taglio è già stornato: una registrazione si storna una volta sola.') }
   if (!CUTTABLE_STATUSES.includes(facts.workOrder.status)) {
-    return { code: 'WORK_ORDER_NOT_OPEN', message: `Work order ${facts.workOrder.number} is ${facts.workOrder.status}; its cut log changes only while it is RELEASED or IN_PROGRESS.` }
+    return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${facts.workOrder.number} is ${facts.workOrder.status}; its cut log changes only while it is RELEASED or IN_PROGRESS.`, `L’ordine di lavoro ${facts.workOrder.number} non è in lavorazione adesso: il suo registro di taglio cambia solo mentre è avviato.`) }
   }
   if (facts.hide.state === 'SCRAPPED') {
-    return { code: 'HIDE_USED_UP', message: `Hide ${facts.hide.code} is scrapped: its cuts are final. The area a reversal gave back could never be cut or returned.` }
+    return { code: 'HIDE_USED_UP', ...inWords(`Hide ${facts.hide.code} is scrapped: its cuts are final. The area a reversal gave back could never be cut or returned.`, `La pelle ${facts.hide.code} è scartata: i suoi tagli restano così. L’area resa da uno storno non si potrebbe più né tagliare né rendere.`) }
   }
   if (facts.hide.state === 'CONSUMED' && !closesHide(facts)) {
     return {
       code: 'HIDE_USED_UP',
-      message: `Hide ${facts.hide.code} is used up: its cuts are final but its closing cut. Correct the closing cut first (that opens the hide again), then this one.`,
+      ...inWords(`Hide ${facts.hide.code} is used up: its cuts are final but its closing cut. Correct the closing cut first (that opens the hide again), then this one.`, `La pelle ${facts.hide.code} è finita: i suoi tagli restano così, tranne l’ultimo che l’ha chiusa. Prima correggi quello (la pelle si riapre), poi questo.`),
     }
   }
   if (facts.bundles.length > 0) {
-    return { code: 'IN_BUNDLE', message: `The pieces of this cut travel in bundle${facts.bundles.length === 1 ? '' : 's'} ${facts.bundles.join(', ')}: void ${facts.bundles.length === 1 ? 'it' : 'them'} first.` }
+    return { code: 'IN_BUNDLE', ...inWords(`The pieces of this cut travel in bundle${facts.bundles.length === 1 ? '' : 's'} ${facts.bundles.join(', ')}: void ${facts.bundles.length === 1 ? 'it' : 'them'} first.`, facts.bundles.length === 1 ? `I pezzi di questo taglio sono nel fascio ${facts.bundles.join(', ')}: prima annullalo.` : `I pezzi di questo taglio sono nei fasci ${facts.bundles.join(', ')}: prima annullali.`) }
   }
   return null
 }
@@ -455,7 +456,7 @@ export function correctionRefusal(facts: ReversalFacts): CutRefusal | null {
 export function undoRefusal(facts: ReversalFacts & { readonly own: boolean; readonly latest: boolean }): CutRefusal | null {
   const refusal = correctionRefusal(facts)
   if (refusal && refusal.code !== 'IN_BUNDLE') return refusal
-  if (!facts.own || !facts.latest) return { code: 'NOT_LAST_ACTION', message: 'Only your last cut on this tablet is undone, before the next one; ask the office to correct an older one.' }
+  if (!facts.own || !facts.latest) return { code: 'NOT_LAST_ACTION', ...inWords('Only your last cut on this tablet is undone, before the next one; ask the office to correct an older one.', 'Si annulla solo il tuo ultimo taglio su questo tablet, prima del prossimo. Per uno più vecchio chiedi all’ufficio di correggerlo.') }
   return refusal
 }
 

@@ -1,4 +1,4 @@
-import { ValidationError, type Issue } from '../../core/errors'
+import { inWords, ValidationError, type Issue } from '../../core/errors'
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../privacy/readiness'
 import { CUTTABLE_STATUSES } from '../cutting/rules'
 import type { WorkOrderKind, WorkOrderStatus } from '../work-orders/machine'
@@ -164,6 +164,7 @@ export interface PlanCell extends CellBundles {
 
 /** owb- (S3 ss2, guard 2): the words when baskets were made at print and nothing new was cut for them. */
 export const printBasketsWords = (label: string): string => `Baskets were made at print: the cuts go on them. ${label}: nothing new is cut for them yet.`
+const printBasketsInItalian = (label: string): string => `I cesti sono nati con la stampa: i tagli vanno su quelli. ${label}: per loro non c’è ancora niente di nuovo tagliato.`
 
 /** What the floor asks for one cell (and part): how many garments, in bundles of which size or of these quantities. */
 export interface BundleAsk {
@@ -202,13 +203,13 @@ export type BundlePlan =
   | { readonly ok: true; readonly bundles: readonly PlannedBundle[]; readonly singlePiece: boolean; readonly attach?: readonly string[] }
   | { readonly ok: false; readonly refusal: BundleRefusal }
 
-const refuse = (code: BundleRefusalCode, message: string): { readonly ok: false; readonly refusal: BundleRefusal } => ({ ok: false, refusal: { code, message } })
+const refuse = (code: BundleRefusalCode, en: string, it: string): { readonly ok: false; readonly refusal: BundleRefusal } => ({ ok: false, refusal: { code, ...inWords(en, it) } })
 
 /** The bundles a request makes, or why not. A request that does not hold together (an unknown cell, a cell named twice, a quantity that is not the sum of its bundles) is a ValidationError. */
 export function planBundles(facts: PlanFacts): BundlePlan {
   const { workOrder } = facts
   if (!CUTTABLE_STATUSES.includes(workOrder.status)) {
-    return refuse('WORK_ORDER_NOT_OPEN', `Work order ${workOrder.number} is ${workOrder.status}; bundles are made only for a RELEASED or IN_PROGRESS work order.`)
+    return refuse('WORK_ORDER_NOT_OPEN', `Work order ${workOrder.number} is ${workOrder.status}; bundles are made only for a RELEASED or IN_PROGRESS work order.`, `L’ordine di lavoro ${workOrder.number} non è in lavorazione adesso: i fasci si creano solo mentre è avviato.`)
   }
   const singlePiece = workOrder.kind === 'MADE_TO_MEASURE'
   const cellOf = new Map(facts.cells.map((cell) => [cell.cellId, cell]))
@@ -223,37 +224,37 @@ export function planBundles(facts: PlanFacts): BundlePlan {
     for (const cell of facts.cells) if (attaches(cell)) attach.push(cell.cellId)
     if (asks.length === 0 && attach.length === 0) {
       const printed = facts.cells.find((cell) => (cell.printBaskets ?? 0) > 0)
-      if (printed) return refuse('NOTHING_TO_BUNDLE', printBasketsWords(printed.label))
-      return refuse('NOTHING_TO_BUNDLE', `Nothing cut is waiting for bundles on work order ${workOrder.number}.`)
+      if (printed) return refuse('NOTHING_TO_BUNDLE', printBasketsWords(printed.label), printBasketsInItalian(printed.label))
+      return refuse('NOTHING_TO_BUNDLE', `Nothing cut is waiting for bundles on work order ${workOrder.number}.`, `Sull’ordine di lavoro ${workOrder.number} niente di tagliato aspetta un fascio.`)
     }
   } else {
     const seen = new Set<string>()
     for (const [index, ask] of facts.asks.entries()) {
       const path = `body/cells/${index}`
-      if (!cellOf.has(ask.cellId)) problems.push({ path: `${path}/workOrderSizeId`, message: 'Not a cell of this work order.' })
+      if (!cellOf.has(ask.cellId)) problems.push({ path: `${path}/workOrderSizeId`, ...inWords('Not a cell of this work order.', 'Questa taglia non è di questo ordine di lavoro.') })
       const key = `${ask.cellId}|${ask.part ?? ''}`
-      if (seen.has(key)) problems.push({ path, message: 'This cell (and part) is named twice: name it once.' })
+      if (seen.has(key)) problems.push({ path, ...inWords('This cell (and part) is named twice: name it once.', 'Questa taglia (con la sua parte) è scritta due volte: scrivila una volta sola.') })
       seen.add(key)
       if (ask.quantities !== undefined && ask.quantity !== undefined && ask.quantities.reduce((sum, value) => sum + value, 0) !== ask.quantity) {
-        problems.push({ path: `${path}/quantity`, message: 'The quantity is the sum of the bundles: give one or the other.' })
+        problems.push({ path: `${path}/quantity`, ...inWords('The quantity is the sum of the bundles: give one or the other.', 'La quantità è la somma dei fasci: scrivi l’una o gli altri.') })
       }
-      if (ask.quantities !== undefined && ask.bundleSize !== undefined) problems.push({ path: `${path}/bundleSize`, message: 'Give the bundles their quantities or a size, not both.' })
+      if (ask.quantities !== undefined && ask.bundleSize !== undefined) problems.push({ path: `${path}/bundleSize`, ...inWords('Give the bundles their quantities or a size, not both.', 'Scrivi le quantità dei fasci o la loro misura, non tutte e due.') })
       asks.push({ ...ask, path })
     }
-    if (asks.length === 0) problems.push({ path: 'body/cells', message: 'Name at least one cell, or leave the cells out to bundle everything cut.' })
+    if (asks.length === 0) problems.push({ path: 'body/cells', ...inWords('Name at least one cell, or leave the cells out to bundle everything cut.', 'Scegli almeno una taglia, o nessuna per fare i fasci di tutto il tagliato.') })
   }
-  if (problems.length > 0) throw new ValidationError('The bundles asked for do not hold together.', problems)
+  if (problems.length > 0) throw new ValidationError('The bundles asked for do not hold together.', problems, 'I fasci chiesti non tornano tra loro.')
 
   const bundles: PlannedBundle[] = []
   for (const ask of asks) {
     const cell = cellOf.get(ask.cellId)!
     const part = ask.part?.trim() || null
-    if (cell.cut === null) return refuse('NOT_CUT_FROM_HIDES', `${cell.label} has no part cut from hides; its bundles are not counted from the cutting log.`)
+    if (cell.cut === null) return refuse('NOT_CUT_FROM_HIDES', `${cell.label} has no part cut from hides; its bundles are not counted from the cutting log.`, `${cell.label} non ha parti tagliate dalle pelli: i suoi fasci non si contano dal registro di taglio.`)
     let available = cell.toBundle
     let counts = `${cell.cut} cut, ${cell.bundled} in bundles`
     if (part !== null) {
       const known = cell.parts.find((row) => row.part === part)
-      if (!known) return refuse('NOT_A_PART', `${part} is not a part of ${cell.label}: its parts are ${cell.parts.map((row) => row.part).join(', ')}.`)
+      if (!known) return refuse('NOT_A_PART', `${part} is not a part of ${cell.label}: its parts are ${cell.parts.map((row) => row.part).join(', ')}.`, `${part} non è una parte di ${cell.label}: le sue parti sono ${cell.parts.map((row) => row.part).join(', ')}.`)
       available = known.toBundle
       counts = `${piecesOf(known.pieces, part)} cut, ${known.bundled} in bundles`
     }
@@ -262,22 +263,22 @@ export function planBundles(facts: PlanFacts): BundlePlan {
     if (part === null && attaches(cell) && !attach.includes(cell.cellId)) attach.push(cell.cellId)
     if (available <= 0 && (cell.printBaskets ?? 0) > 0) {
       if (attach.includes(cell.cellId)) continue
-      return refuse('NOTHING_TO_BUNDLE', printBasketsWords(cell.label))
+      return refuse('NOTHING_TO_BUNDLE', printBasketsWords(cell.label), printBasketsInItalian(cell.label))
     }
-    if (available <= 0) return refuse('NOTHING_TO_BUNDLE', `${cell.label}: nothing cut is waiting for bundles (${counts}).`)
+    if (available <= 0) return refuse('NOTHING_TO_BUNDLE', `${cell.label}: nothing cut is waiting for bundles (${counts}).`, `${cell.label}: niente di tagliato aspetta un fascio.`)
     const size = ask.bundleSize ?? facts.bundleSize ?? (singlePiece ? 1 : (facts.standardSize ?? DEFAULT_BUNDLE_SIZE))
     if (singlePiece && (size !== 1 || (ask.quantities ?? []).some((value) => value !== 1))) {
-      return refuse('SINGLE_PIECE', `Work order ${workOrder.number} is made to measure: each bundle is the one garment (single-piece mode).`)
+      return refuse('SINGLE_PIECE', `Work order ${workOrder.number} is made to measure: each bundle is the one garment (single-piece mode).`, `L’ordine di lavoro ${workOrder.number} è su misura: ogni fascio è quel solo capo.`)
     }
     const quantities = ask.quantities ? [...ask.quantities] : splitBundles(ask.quantity ?? available, size)
     const total = quantities.reduce((sum, value) => sum + value, 0)
     if (total > available) {
-      return refuse('MORE_THAN_CUT', `${cell.label} has ${part === null ? plural(available, 'cut garment') : piecesOf(available, part)} not in bundles; ${total} asked. A bundle never holds more than was cut.`)
+      return refuse('MORE_THAN_CUT', `${cell.label} has ${part === null ? plural(available, 'cut garment') : piecesOf(available, part)} not in bundles; ${total} asked. A bundle never holds more than was cut.`, `${cell.label}: fuori dai fasci ne restano ${available}, chiesti ${total}. Un fascio non tiene mai più di quanto è stato tagliato.`)
     }
     for (const quantity of quantities) bundles.push({ cellId: cell.cellId, part, quantity })
   }
   if (bundles.length > MAX_BUNDLES_PER_MAKE) {
-    return refuse('TOO_MANY_BUNDLES', `That makes ${bundles.length} bundles; at most ${MAX_BUNDLES_PER_MAKE} are made at once. Take a larger bundle size, or bundle fewer cells at a time.`)
+    return refuse('TOO_MANY_BUNDLES', `That makes ${bundles.length} bundles; at most ${MAX_BUNDLES_PER_MAKE} are made at once. Take a larger bundle size, or bundle fewer cells at a time.`, `Così sono ${bundles.length} fasci: in una volta se ne fanno al massimo ${MAX_BUNDLES_PER_MAKE}. Fai fasci più grandi, o meno taglie alla volta.`)
   }
   return { ok: true, bundles, singlePiece, ...(attach.length > 0 ? { attach } : {}) }
 }
@@ -290,10 +291,10 @@ export interface BundleFacts {
   readonly replacedCodes: readonly string[]
 }
 
-const voided = (code: string): BundleRefusal => ({ code: 'VOIDED', message: `Bundle ${code} is voided: no scan takes it, and its ticket is not printed again.` })
+const voided = (code: string): BundleRefusal => ({ code: 'VOIDED', ...inWords(`Bundle ${code} is voided: no scan takes it, and its ticket is not printed again.`, `Il fascio ${code} è annullato: nessuna scansione lo prende, e il suo cartellino non si ristampa.`) })
 const notOpen = (workOrder: { readonly number: string; readonly status: WorkOrderStatus }): BundleRefusal => ({
   code: 'WORK_ORDER_NOT_OPEN',
-  message: `Work order ${workOrder.number} is ${workOrder.status}; its bundles change only while it is RELEASED or IN_PROGRESS.`,
+  ...inWords(`Work order ${workOrder.number} is ${workOrder.status}; its bundles change only while it is RELEASED or IN_PROGRESS.`, `L’ordine di lavoro ${workOrder.number} non è in lavorazione adesso: i suoi fasci cambiano solo mentre è avviato.`),
 })
 
 /** Why a bundle's ticket may not be reprinted with a new code, or null. */
@@ -310,12 +311,12 @@ export function voidRefusal(facts: {
   /** The scans that name the bundle (an undone report counts: the record keeps it). */
   readonly scans: number
 }): BundleRefusal | null {
-  if (facts.bundle.status === 'VOID') return { code: 'VOIDED', message: `Bundle ${facts.bundle.code} is voided already.` }
+  if (facts.bundle.status === 'VOID') return { code: 'VOIDED', ...inWords(`Bundle ${facts.bundle.code} is voided already.`, `Il fascio ${facts.bundle.code} è già annullato.`) }
   if (!CUTTABLE_STATUSES.includes(facts.workOrder.status)) return notOpen(facts.workOrder)
   if (facts.scans > 0) {
     return {
       code: 'SCANNED',
-      message: `Bundle ${facts.bundle.code} was scanned already (${plural(facts.scans, 'scan')}): a bundle is voided only before any scan names it. Undo or correct its scans instead.`,
+      ...inWords(`Bundle ${facts.bundle.code} was scanned already (${plural(facts.scans, 'scan')}): a bundle is voided only before any scan names it. Undo or correct its scans instead.`, `Il fascio ${facts.bundle.code} è già stato scansionato (scansioni: ${facts.scans}): un fascio si annulla solo prima di ogni scansione. Annulla o correggi le sue scansioni.`),
     }
   }
   return null
@@ -327,7 +328,7 @@ export function voidRefusal(facts: {
  */
 export function scannedBundleRefusal(bundle: BundleFacts, scanned: string): BundleRefusal | null {
   if (scanned !== bundle.code && bundle.replacedCodes.includes(scanned)) {
-    return { code: 'REPLACED', message: `Ticket ${scanned} was replaced by ${bundle.code}: use the new ticket.${bundle.status === 'VOID' ? ' That bundle is voided too.' : ''}` }
+    return { code: 'REPLACED', ...inWords(`Ticket ${scanned} was replaced by ${bundle.code}: use the new ticket.${bundle.status === 'VOID' ? ' That bundle is voided too.' : ''}`, `Il cartellino ${scanned} è sostituito da ${bundle.code}: usa il nuovo cartellino.${bundle.status === 'VOID' ? ' Anche quel fascio è annullato.' : ''}`) }
   }
   if (bundle.status === 'VOID') return voided(bundle.code)
   return null
@@ -340,5 +341,5 @@ export function bundlesReadyRefusal(readiness: FloorReadiness | null): BundleRef
     ? [...(readiness.privacy.ready ? [] : readiness.privacy.notes.filter((note) => note === NO_DPIA_NOTE || note === NO_WORKER_NOTICE_NOTE)), ...(readiness.rules.readyForFloor ? [] : readiness.rules.notes)]
     : []
   const words = missing.length > 0 ? missing : (readiness?.notes ?? ['The floor rules of this site are not set up.'])
-  return { code: 'FLOOR_NOT_READY', message: `Bundles are held at this site until its floor is ready: ${words.join(' ')}` }
+  return { code: 'FLOOR_NOT_READY', ...inWords(`Bundles are held at this site until its floor is ready: ${words.join(' ')}`, 'In questo stabilimento i fasci aspettano: il reparto non è ancora pronto. Chiedi al capo squadra o in ufficio.') }
 }

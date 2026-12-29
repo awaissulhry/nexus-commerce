@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { Language } from '../../inventory/rolls/rolls'
 import { orderStop, type RecutWorkOrder } from '../rework/recut'
 
@@ -101,16 +102,16 @@ export interface AddFacts {
 export function addRefusal(facts: AddFacts): SecondaryRefusal | null {
   const stop = orderStop(facts.workOrder, { held: 'its bundles take no process until the hold is lifted', closed: 'secondary processes are for bundles of released or running work orders' })
   if (stop) return stop
-  if (facts.bundle.status !== 'ACTIVE') return { code: 'BUNDLE_NOT_ACTIVE', message: `Bundle ${facts.bundle.code} is voided: it takes no process.` }
+  if (facts.bundle.status !== 'ACTIVE') return { code: 'BUNDLE_NOT_ACTIVE', ...inWords(`Bundle ${facts.bundle.code} is voided: it takes no process.`, `Il fascio ${facts.bundle.code} è annullato: non prende lavorazioni.`) }
   if (facts.quantity < 1 || facts.quantity > facts.bundle.live) {
-    return { code: 'MORE_THAN_BUNDLE', message: `Bundle ${facts.bundle.code} carries ${plural(facts.bundle.live, 'garment')}: a process is done on 1 to ${facts.bundle.live}; ${facts.quantity} asked.` }
+    return { code: 'MORE_THAN_BUNDLE', ...inWords(`Bundle ${facts.bundle.code} carries ${plural(facts.bundle.live, 'garment')}: a process is done on 1 to ${facts.bundle.live}; ${facts.quantity} asked.`, `Il fascio ${facts.bundle.code} ha ${facts.bundle.live} capi: una lavorazione si fa su 1 fino a ${facts.bundle.live}; ne hai chiesti ${facts.quantity}.`) }
   }
-  if (facts.onTrolley) return { code: 'ON_A_TROLLEY', message: `Bundle ${facts.bundle.code} is on trolley ${facts.onTrolley} to sewing: it takes no process after cutting now.` }
+  if (facts.onTrolley) return { code: 'ON_A_TROLLEY', ...inWords(`Bundle ${facts.bundle.code} is on trolley ${facts.onTrolley} to sewing: it takes no process after cutting now.`, `Il fascio ${facts.bundle.code} è sul carrello ${facts.onTrolley} verso il cucito: adesso non prende lavorazioni dopo il taglio.`) }
   if (facts.processes.some((process) => process.kind === facts.kind && (OPEN_SECONDARY_STATUSES as readonly string[]).includes(process.status))) {
-    return { code: 'KIND_OPEN_ALREADY', message: `Bundle ${facts.bundle.code} already waits for ${kindWords(facts.kind, 'en')}.` }
+    return { code: 'KIND_OPEN_ALREADY', ...inWords(`Bundle ${facts.bundle.code} already waits for ${kindWords(facts.kind, 'en')}.`, `Il fascio ${facts.bundle.code} aspetta già questa lavorazione: ${kindWords(facts.kind, 'it')}.`) }
   }
-  if (facts.place === 'OUTSIDE' && facts.workCentre) return { code: 'WORK_CENTRE_OUTSIDE', message: 'An outside process is done at a workshop, not at a work centre of the site.' }
-  if (facts.workCentre && !facts.workCentre.ok) return { code: 'NOT_A_WORK_CENTRE', message: `Work centre ${facts.workCentre.code} is not an active work centre of this site.` }
+  if (facts.place === 'OUTSIDE' && facts.workCentre) return { code: 'WORK_CENTRE_OUTSIDE', ...inWords('An outside process is done at a workshop, not at a work centre of the site.', 'Una lavorazione esterna si fa dal terzista, non in un centro di lavoro dello stabilimento.') }
+  if (facts.workCentre && !facts.workCentre.ok) return { code: 'NOT_A_WORK_CENTRE', ...inWords(`Work centre ${facts.workCentre.code} is not an active work centre of this site.`, `Il centro di lavoro ${facts.workCentre.code} non è un centro attivo di questo stabilimento.`) }
   return null
 }
 
@@ -132,19 +133,20 @@ export function moveRefusal(move: SecondaryMove, facts: MoveFacts): SecondaryRef
   const allowed = move === 'start' ? process.status === 'WAITING' : move === 'done' ? process.status === 'IN_PROGRESS' : process.status === 'WAITING' || process.status === 'IN_PROGRESS'
   if (!allowed) {
     const why = process.status === 'WAITING' ? 'waits: start it first' : process.status === 'IN_PROGRESS' ? 'is in progress already' : `is ${process.status.toLowerCase()}`
-    return { code: 'WRONG_STATE', message: `The ${what} ${why}.` }
+    const whyIt = process.status === 'WAITING' ? 'aspetta: prima iniziala' : process.status === 'IN_PROGRESS' ? 'è già iniziata' : process.status === 'CANCELLED' ? 'è annullata' : 'è già finita'
+    return { code: 'WRONG_STATE', ...inWords(`The ${what} ${why}.`, `Fascio ${process.bundleCode}, ${kindWords(process.kind, 'it')}: questa lavorazione ${whyIt}.`) }
   }
   if (move === 'cancel') return null
   const stop = orderStop(facts.workOrder, { held: 'its processes move on once the hold is lifted', closed: 'its processes move on while it is released or running' })
   if (stop) return stop
   if (move === 'start' && process.place === 'IN_HOUSE' && facts.workCentre && !facts.workCentre.ok) {
-    return { code: 'NOT_A_WORK_CENTRE', message: `Work centre ${facts.workCentre.code} is not an active work centre of this site.` }
+    return { code: 'NOT_A_WORK_CENTRE', ...inWords(`Work centre ${facts.workCentre.code} is not an active work centre of this site.`, `Il centro di lavoro ${facts.workCentre.code} non è un centro attivo di questo stabilimento.`) }
   }
   if (move === 'start' && process.place === 'OUTSIDE') {
-    if (facts.floor) return { code: 'OUTSIDE_FROM_OFFICE', message: `The ${what} is sent to the workshop from the office, with its subcontract order.` }
-    if (!facts.subcontract) return { code: 'SUBCONTRACT_NEEDED', message: `Name the subcontract order the ${what} is sent under.` }
+    if (facts.floor) return { code: 'OUTSIDE_FROM_OFFICE', ...inWords(`The ${what} is sent to the workshop from the office, with its subcontract order.`, 'Questa lavorazione parte per il terzista dall’ufficio, con il suo ordine di conto lavoro.') }
+    if (!facts.subcontract) return { code: 'SUBCONTRACT_NEEDED', ...inWords(`Name the subcontract order the ${what} is sent under.`, 'Di’ con quale ordine di conto lavoro parte questa lavorazione.') }
     if (!facts.subcontract.sameWorkOrder || !(SENDABLE_SUBCONTRACT_STATUSES as readonly string[]).includes(facts.subcontract.status)) {
-      return { code: 'SUBCONTRACT_NOT_SENDABLE', message: `Subcontract order ${facts.subcontract.number} ${facts.subcontract.sameWorkOrder ? `is ${facts.subcontract.status.toLowerCase().replace('_', ' ')}` : 'is of another work order'}: send it under an issued order of its work order.` }
+      return { code: 'SUBCONTRACT_NOT_SENDABLE', ...inWords(`Subcontract order ${facts.subcontract.number} ${facts.subcontract.sameWorkOrder ? `is ${facts.subcontract.status.toLowerCase().replace('_', ' ')}` : 'is of another work order'}: send it under an issued order of its work order.`, facts.subcontract.sameWorkOrder ? `L’ordine di conto lavoro ${facts.subcontract.number} non è emesso adesso: serve un ordine emesso di questo ordine di lavoro.` : `L’ordine di conto lavoro ${facts.subcontract.number} è di un altro ordine di lavoro: serve un ordine emesso di questo ordine di lavoro.`) }
     }
   }
   return null

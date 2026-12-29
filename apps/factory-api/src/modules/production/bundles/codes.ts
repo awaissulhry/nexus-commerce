@@ -31,7 +31,7 @@ export function asTenantSystem(caller: CommandCaller, context: Exclude<RequestCo
 /** Runs `write` (one command that takes ticket codes with `codes.take`) with the tenant's BUNDLE counter. */
 export async function withTicketCodes<T>(caller: CommandCaller, write: (codes: TicketCodes) => Promise<T>): Promise<T> {
   const context = caller.factoryContext
-  if (!context || context.audience === 'platform') throw new ConflictError('Bundle tickets are made for a tenant.')
+  if (!context || context.audience === 'platform') throw new ConflictError('Bundle tickets are made for a tenant.', 'I cartellini dei fasci si creano dentro un’azienda.')
   return write({
     async take(tx, count) {
       return [...(await allocateScanIds({ tx, context, now: serverClock.now() }, 'BUNDLE', count)).codes]

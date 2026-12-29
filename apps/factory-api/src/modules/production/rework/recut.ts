@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -39,7 +39,7 @@ import { jobKey, labelTarget, queueLabel } from '../cutorders/printing'
 import { lockReplacement, readReplacement } from '../scrap/store'
 // B-W2b-219: a DONE recut ticket closes its request; a VOID one may be replaced.
 import { closeRecutRequest, liveRecutTicketId, takesTicket } from './recut-close'
-import { inWords } from '../settings/cutting-rules'
+import { inWords as ruleInWords } from '../settings/cutting-rules'
 // owr-ov-c6 (BLOCKS C56; the override kit): a recut from another shade lot, passed with a reason (a lead's PIN on the floor).
 import type { FastifyRequest } from 'fastify'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -233,8 +233,8 @@ export async function waitingRecuts(caller: CommandCaller, query: { readonly sit
 async function recutByCode(db: Reader, context: OfficeContext | FloorContext, code: string): Promise<RecutRow> {
   const scan = code.trim().toUpperCase()
   const ticket = scan === '' ? null : await db.cutTicket.findFirst({ where: { scanCode: scan }, select: RECUT_COLUMNS })
-  if (!ticket || !may(context, PRODUCTION_CUT, ticket, await ticketParties(db, ticket.id))) throw new NotFoundError(`No cut ticket ${scan} at this site.`)
-  if (ticket.kind !== 'RECUT') refuse({ code: 'TICKET_IS_CUT', message: `Ticket ${ticket.number} cuts a cut order: scan it on the cut ticket, not as a recut.` })
+  if (!ticket || !may(context, PRODUCTION_CUT, ticket, await ticketParties(db, ticket.id))) throw new NotFoundError(`No cut ticket ${scan} at this site.`, `In questo stabilimento non c’è nessun cartellino di taglio ${scan}.`)
+  if (ticket.kind !== 'RECUT') refuse({ code: 'TICKET_IS_CUT', ...inWords(`Ticket ${ticket.number} cuts a cut order: scan it on the cut ticket, not as a recut.`, `Il cartellino ${ticket.number} taglia un ordine di taglio: scansionalo nella pagina del taglio, non come ritaglio.`) })
   return ticket
 }
 
@@ -275,7 +275,7 @@ async function bundleFacts(db: Reader, bundle: BundleRow) {
  */
 export async function recutOptions(caller: CommandCaller, query: { readonly code?: string | undefined; readonly bundleId?: string | undefined }) {
   const context = workerOf(caller)
-  if (!query.code && !query.bundleId) throw new ValidationError('Scan the bundle, or name it.', [{ path: 'querystring/code', message: 'Scan the bundle’s ticket.' }])
+  if (!query.code && !query.bundleId) throw new ValidationError('Scan the bundle, or name it.', [{ path: 'querystring/code', ...inWords('Scan the bundle’s ticket.', 'Scansiona il cartellino del fascio.') }], 'Scansiona il fascio, o scrivi il suo numero.')
   return caller.withClient(async (db) => {
     const bundle = await findBundle(db, query)
     const order = bundle ? await readOrder(db, bundle.workOrderId) : null
@@ -328,27 +328,27 @@ const withoutLead = ({ lead: _proved, ...rest }: MakeBody): Omit<MakeBody, 'lead
 async function makeInCommand(tools: CommandTools, body: MakeBody, asker: { readonly floor: FloorContext | null; /* owr-ov-c6 (C56): the floor lead's right, proved */ readonly leadMay?: boolean }) {
   const { tx, now } = tools
   const replacement = body.replacementId ? await lockReplacement(tx, body.replacementId) : null
-  if (body.replacementId && !replacement) throw new NotFoundError('Replacement not found.')
+  if (body.replacementId && !replacement) throw new NotFoundError('Replacement not found.', 'Sostituzione non trovata.')
   let bundle = await findBundle(tx, { bundleId: body.bundleId, code: body.code })
-  if ((body.bundleId || body.code) && !bundle) throw new NotFoundError('Bundle not found.')
+  if ((body.bundleId || body.code) && !bundle) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
   if (!bundle && replacement?.sourceScanId) {
     const scan = await tx.operationScan.findUnique({ where: { id: replacement.sourceScanId }, select: { bundleId: true } })
     bundle = scan ? await findBundle(tx, { bundleId: scan.bundleId }) : null
   }
   const workOrderId = bundle?.workOrderId ?? replacement?.workOrderId
-  if (!workOrderId) throw new ValidationError('Scan the bundle the new panels join.', [{ path: 'body/code', message: 'Scan the bundle’s ticket.' }])
-  if (replacement && bundle && replacement.workOrderId !== bundle.workOrderId) refuse({ code: 'REPLACEMENT_OTHER_CELL', message: 'That replacement is of another work order than the bundle.' })
+  if (!workOrderId) throw new ValidationError('Scan the bundle the new panels join.', [{ path: 'body/code', ...inWords('Scan the bundle’s ticket.', 'Scansiona il cartellino del fascio.') }], 'Scansiona il fascio dove vanno i pezzi nuovi.')
+  if (replacement && bundle && replacement.workOrderId !== bundle.workOrderId) refuse({ code: 'REPLACEMENT_OTHER_CELL', ...inWords('That replacement is of another work order than the bundle.', 'Questa sostituzione è di un altro ordine di lavoro, non di quello del fascio.') })
   const order = (await readOrder(tx, workOrderId))!
   // The tablet's ask runs as the system caller: it stays at the tablet's own site.
-  if (asker.floor && order.siteId !== asker.floor.siteId) throw new NotFoundError('Bundle not found.')
+  if (asker.floor && order.siteId !== asker.floor.siteId) throw new NotFoundError('Bundle not found.', 'Fascio non trovato.')
   const cellId = bundle?.workOrderSizeId ?? replacement!.workOrderSizeId
   const cell = (await readCells(tx, [cellId])).get(cellId)!
   const [cut, live, shadeLots] = await Promise.all([cellCutFacts(tx, cell.id, cell.size), bundle ? liveOf(tx, [bundle]) : Promise.resolve(new Map<string, number>()), bundle ? shadeLotsOf(tx, bundle) : Promise.resolve([] as RecutLot[])])
   const lotRow = body.lotId ? await readLot(tx, body.lotId) : null
-  if (body.lotId && (!lotRow || lotRow.siteId !== order.siteId)) throw new ValidationError('Lot not found at this site.', [{ path: 'body/lotId', message: 'Name a lot of the bundle’s site.' }])
+  if (body.lotId && (!lotRow || lotRow.siteId !== order.siteId)) throw new ValidationError('Lot not found at this site.', [{ path: 'body/lotId', ...inWords('Name a lot of the bundle’s site.', 'Scegli un lotto dello stabilimento del fascio.') }], 'In questo stabilimento il lotto non c’è.')
   const part = body.part === undefined ? (replacement?.part ?? null) : body.part?.trim() || null
   const quantity = body.quantity ?? replacement?.quantity ?? 0
-  if (quantity < 1) throw new ValidationError('Say how many sets to recut.', [{ path: 'body/quantity', message: 'From 1.' }])
+  if (quantity < 1) throw new ValidationError('Say how many sets to recut.', [{ path: 'body/quantity', ...inWords('From 1.', 'Da 1 in su.') }], 'Di’ quanti set sono da ritagliare.')
   const lot = lotRow ? { id: lotRow.id, code: lotRow.code, itemId: lotRow.itemId, itemColourId: lotRow.itemColourId, dyeBatch: lotRow.dyeBatch, shade: lotRow.shade } : null
   const ruleFacts = {
     workOrder: order,
@@ -410,9 +410,9 @@ async function makeInCommand(tools: CommandTools, body: MakeBody, asker: { reado
 export async function makeRecut(caller: CommandCaller, body: MakeBody, idempotencyKey?: string) {
   const context = workerOf(caller)
   if (context.audience === 'floor') {
-    if (body.replacementId) throw new ForbiddenError('A recut request of the office is turned into a ticket in the office.')
-    if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }])
-    if (!body.code && !body.bundleId) throw new ValidationError('Scan the bundle the new panels join.', [{ path: 'body/code', message: 'Scan the bundle’s ticket.' }])
+    if (body.replacementId) throw new ForbiddenError('A recut request of the office is turned into a ticket in the office.', 'Un ritaglio chiesto dall’ufficio diventa un cartellino in ufficio.')
+    if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Per scrivere dal reparto serve la chiave dell’invio (Idempotency-Key).')
+    if (!body.code && !body.bundleId) throw new ValidationError('Scan the bundle the new panels join.', [{ path: 'body/code', ...inWords('Scan the bundle’s ticket.', 'Scansiona il cartellino del fascio.') }], 'Scansiona il fascio dove vanno i pezzi nuovi.')
     // The tablet's own checks: the bundle at its site, its right there, the floor ready.
     const order = await caller.withClient(async (db) => {
       const bundle = await findBundle(db, body)
@@ -425,7 +425,7 @@ export async function makeRecut(caller: CommandCaller, body: MakeBody, idempoten
     let leadMay: boolean | undefined
     if (body.lead) {
       if ((body.lead.badgeCode === undefined) === (body.lead.workerId === undefined)) {
-        throw new ValidationError('The lead scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', message: 'Send a badge code or a worker id, not both.' }])
+        throw new ValidationError('The lead scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', ...inWords('Send a badge code or a worker id, not both.', 'Manda il badge o la persona, non tutti e due.') }], 'Il capo scansiona il suo badge o sceglie il suo nome, poi digita il PIN.')
       }
       const proved = await proveLead(caller as unknown as FastifyRequest, context, body.lead, INVENTORY_SHADE_OVERRIDE)
       if (!proved) {
@@ -435,7 +435,7 @@ export async function makeRecut(caller: CommandCaller, body: MakeBody, idempoten
       leadMay = proved!.may
     }
     const system = asTenantSystem(caller, context)
-    const { result, replayed } = await inWords(() => command(system, { name: 'production.makeRecutTicket', idempotencyKey: `${context.deviceId}.${idempotencyKey}`.slice(0, 128), input: { ...withoutLead(body), deviceId: context.deviceId } }, async (tools) => makeInCommand(tools, body, { floor: context, ...(leadMay === undefined ? {} : { leadMay }) })))
+    const { result, replayed } = await ruleInWords(() => command(system, { name: 'production.makeRecutTicket', idempotencyKey: `${context.deviceId}.${idempotencyKey}`.slice(0, 128), input: { ...withoutLead(body), deviceId: context.deviceId } }, async (tools) => makeInCommand(tools, body, { floor: context, ...(leadMay === undefined ? {} : { leadMay }) })))
     // The answer is the tablet's view (no replacement: the floor reads none).
     return { ...result, ticket: { ...result.ticket, replacement: null }, replayed }
   }
@@ -451,10 +451,10 @@ export async function makeRecut(caller: CommandCaller, body: MakeBody, idempoten
       const bundle = await findBundle(db, body)
       return bundle ? readOrder(db, bundle.workOrderId) : null
     })
-    if (!body.code && !body.bundleId) throw new ValidationError('Scan or name the bundle the new panels join.', [{ path: 'body/code', message: 'Scan the bundle’s ticket.' }])
+    if (!body.code && !body.bundleId) throw new ValidationError('Scan or name the bundle the new panels join.', [{ path: 'body/code', ...inWords('Scan the bundle’s ticket.', 'Scansiona il cartellino del fascio.') }], 'Scansiona o scegli il fascio dove vanno i pezzi nuovi.')
     seen(office, PRODUCTION_RECUTS, order, 'Bundle', ofWorkOrder)
   }
-  const { result, replayed } = await inWords(() => command(caller, { name: 'production.makeRecutTicket', idempotencyKey, input: withoutLead(body) }, async (tools) => makeInCommand(tools, body, { floor: null })))
+  const { result, replayed } = await ruleInWords(() => command(caller, { name: 'production.makeRecutTicket', idempotencyKey, input: withoutLead(body) }, async (tools) => makeInCommand(tools, body, { floor: null })))
   return { ...result, replayed }
 }
 
@@ -495,9 +495,9 @@ export interface PrintBody {
 export async function printRecut(caller: CommandCaller, ticketId: string, body: PrintBody, idempotencyKey?: string) {
   const context = workerOf(caller)
   const { ticket, parties } = await recutAndParties(caller, ticketId)
-  if (!ticket || ticket.kind !== 'RECUT') throw new NotFoundError('Recut ticket not found.')
+  if (!ticket || ticket.kind !== 'RECUT') throw new NotFoundError('Recut ticket not found.', 'Buono di ritaglio non trovato.')
   seen(context, PRODUCTION_CUT, ticket, 'Recut ticket', () => parties)
-  if (ticket.status === 'DONE' || ticket.status === 'VOID') refuse({ code: ticket.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', message: `Recut ticket ${ticket.number} is ${ticket.status.toLowerCase()}: it is not printed again.` })
+  if (ticket.status === 'DONE' || ticket.status === 'VOID') refuse({ code: ticket.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', ...inWords(`Recut ticket ${ticket.number} is ${ticket.status.toLowerCase()}: it is not printed again.`, ticket.status === 'VOID' ? `Il buono di ritaglio ${ticket.number} è annullato: non si ristampa.` : `Il buono di ritaglio ${ticket.number} è già finito: non si ristampa.`) })
   const language = body.language ?? 'it'
   const label = await caller.withClient((db) => labelOf(db, ticket, language))
   const target = await labelTarget(caller, context, { siteId: ticket.siteId, stationPrinterId: null }, body.printerId)
@@ -530,7 +530,7 @@ async function lockRecut(tx: CommandTx, ticketId: string): Promise<RecutRow> {
 /** A work order held by quality (an active hold): nothing is recut for it. */
 async function qualityHold(tx: CommandTx, order: OrderRow) {
   const holds = await activeHoldsOf(tx, 'WorkOrder', [order.id])
-  return holds.length > 0 ? { code: 'WORK_ORDER_ON_HOLD' as const, message: `Work order ${order.number} is on hold by quality: no panel is recut for it until the hold is lifted.` } : null
+  return holds.length > 0 ? { code: 'WORK_ORDER_ON_HOLD' as const, ...inWords(`Work order ${order.number} is on hold by quality: no panel is recut for it until the hold is lifted.`, `L’ordine di lavoro ${order.number} è fermo per la qualità: nessun pezzo si ritaglia finché il fermo resta.`) } : null
 }
 
 async function scanned(caller: CommandCaller, code: string) {
@@ -584,13 +584,13 @@ export async function finishRecut(caller: CommandCaller, body: { readonly code: 
 export async function voidRecut(caller: CommandCaller, ticketId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const { ticket, parties } = await recutAndParties(caller, ticketId)
-  if (!ticket || ticket.kind !== 'RECUT') throw new NotFoundError('Recut ticket not found.')
+  if (!ticket || ticket.kind !== 'RECUT') throw new NotFoundError('Recut ticket not found.', 'Buono di ritaglio non trovato.')
   seen(context, PRODUCTION_RECUTS, ticket, 'Recut ticket', () => parties)
-  if (ticket.status === 'DONE' || ticket.status === 'VOID') refuse({ code: ticket.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', message: `Recut ticket ${ticket.number} is ${ticket.status.toLowerCase()}: it is not voided.` })
+  if (ticket.status === 'DONE' || ticket.status === 'VOID') refuse({ code: ticket.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', ...inWords(`Recut ticket ${ticket.number} is ${ticket.status.toLowerCase()}: it is not voided.`, ticket.status === 'VOID' ? `Il buono di ritaglio ${ticket.number} è già annullato.` : `Il buono di ritaglio ${ticket.number} è già iniziato o finito: non si annulla.`) })
   const { result } = await command(caller, { name: 'production.voidRecutTicket', idempotencyKey, input: { ticketId, ...body }, record: { type: 'CutTicket', id: ticketId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const current = (await readRecut(tx, ticketId))!
-    if (current.status === 'DONE' || current.status === 'VOID') refuse({ code: current.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', message: `Recut ticket ${current.number} is ${current.status.toLowerCase()}: it is not voided.` })
+    if (current.status === 'DONE' || current.status === 'VOID') refuse({ code: current.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', ...inWords(`Recut ticket ${current.number} is ${current.status.toLowerCase()}: it is not voided.`, current.status === 'VOID' ? `Il buono di ritaglio ${current.number} è già annullato.` : `Il buono di ritaglio ${current.number} è già iniziato o finito: non si annulla.`) })
     const reason = body.reason.trim()
     await tx.cutTicket.update({ where: { id: ticketId }, data: { status: 'VOID', voidedAt: now, voidReason: reason, updatedAt: now }, select: { id: true } })
     const order = (await readOrder(tx, current.workOrderId!))!

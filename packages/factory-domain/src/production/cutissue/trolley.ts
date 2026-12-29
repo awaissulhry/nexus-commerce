@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { CheckResult } from '../../core/overrides'
 import type { Language } from '../../inventory/rolls/rolls'
 import { orderStop, type RecutWorkOrder } from '../rework/recut'
@@ -90,8 +91,8 @@ export interface OpenIssue {
 
 /** Why the trolley takes no bundle now (null: it does). `issue` is the trolley's open issue (null: a new one is opened). */
 export function trolleyLoadRefusal(issue: OpenIssue | null, code: string): TrolleyRefusal | null {
-  if (issue?.status === 'SENT') return { code: 'TROLLEY_SENT', message: `Trolley ${code} is on its way to a line: it is loaded again once the line received it.` }
-  if (issue && issue.bundles >= TROLLEY_LIMITS.bundles) return { code: 'TROLLEY_FULL', message: `Trolley ${code} carries ${TROLLEY_LIMITS.bundles} bundles: send it, and load another.` }
+  if (issue?.status === 'SENT') return { code: 'TROLLEY_SENT', ...inWords(`Trolley ${code} is on its way to a line: it is loaded again once the line received it.`, `Il carrello ${code} è in viaggio verso una linea: si carica di nuovo quando la linea lo ha ricevuto.`) }
+  if (issue && issue.bundles >= TROLLEY_LIMITS.bundles) return { code: 'TROLLEY_FULL', ...inWords(`Trolley ${code} carries ${TROLLEY_LIMITS.bundles} bundles: send it, and load another.`, `Il carrello ${code} porta già ${TROLLEY_LIMITS.bundles} fasci: mandalo, e caricane un altro.`) }
   return null
 }
 
@@ -107,11 +108,11 @@ export interface LoadFacts {
 
 /** Why the bundle does not go onto the trolley (null: it does). */
 export function bundleLoadRefusal(facts: LoadFacts): TrolleyRefusal | null {
-  if (facts.bundle.status !== 'ACTIVE') return { code: 'BUNDLE_NOT_ACTIVE', message: `Bundle ${facts.bundle.code} is voided: it goes to no line.` }
+  if (facts.bundle.status !== 'ACTIVE') return { code: 'BUNDLE_NOT_ACTIVE', ...inWords(`Bundle ${facts.bundle.code} is voided: it goes to no line.`, `Il fascio ${facts.bundle.code} è annullato: non va a nessuna linea.`) }
   const stop = orderStop(facts.workOrder, { held: 'its bundles go to sewing once the hold is lifted', closed: 'bundles go to sewing for released or running work orders' })
   if (stop) return stop
-  if (facts.onTrolley === facts.trolleyCode) return { code: 'ON_THIS_TROLLEY', message: `Bundle ${facts.bundle.code} is on trolley ${facts.trolleyCode} already.` }
-  if (facts.onTrolley) return { code: 'ON_ANOTHER_TROLLEY', message: `Bundle ${facts.bundle.code} is on trolley ${facts.onTrolley}: take it off there first.` }
+  if (facts.onTrolley === facts.trolleyCode) return { code: 'ON_THIS_TROLLEY', ...inWords(`Bundle ${facts.bundle.code} is on trolley ${facts.trolleyCode} already.`, `Il fascio ${facts.bundle.code} è già sul carrello ${facts.trolleyCode}.`) }
+  if (facts.onTrolley) return { code: 'ON_ANOTHER_TROLLEY', ...inWords(`Bundle ${facts.bundle.code} is on trolley ${facts.onTrolley}: take it off there first.`, `Il fascio ${facts.bundle.code} è sul carrello ${facts.onTrolley}: prima toglilo da lì.`) }
   const pending = pendingWords(facts.bundle.code, facts.pending, 'en')
   if (pending) return { code: 'PROCESS_PENDING', message: pending }
   return null
@@ -124,22 +125,22 @@ export function lineOfLoad(named: string | null | undefined, planned: string | n
 
 /** A line the trolley is sent to: ACTIVE, of the site. */
 export function lineRefusal(line: { readonly code: string; readonly status: string; readonly sameSite: boolean } | null): TrolleyRefusal | null {
-  if (!line) return { code: 'LINE_NEEDED', message: 'Say which line the trolley goes to.' }
-  if (!line.sameSite || line.status !== 'ACTIVE') return { code: 'LINE_NOT_ACTIVE', message: `Line ${line.code} is not an active line of this site: a trolley goes to an active line.` }
+  if (!line) return { code: 'LINE_NEEDED', ...inWords('Say which line the trolley goes to.', 'Di’ a quale linea va il carrello.') }
+  if (!line.sameSite || line.status !== 'ACTIVE') return { code: 'LINE_NOT_ACTIVE', ...inWords(`Line ${line.code} is not an active line of this site: a trolley goes to an active line.`, `La linea ${line.code} non è una linea attiva di questo stabilimento: un carrello va a una linea attiva.`) }
   return null
 }
 
 /** The work order is planned on another line than the trolley's (a warning: the trolley may still go there). */
 export function lineWarnings(trolleyLine: { readonly id: string; readonly code: string }, bundle: { readonly code: string }, plannedLine: { readonly id: string; readonly code: string } | null): TrolleyWarning[] {
   if (!plannedLine || plannedLine.id === trolleyLine.id) return []
-  return [{ code: 'PLANNED_ON_OTHER_LINE', message: `Bundle ${bundle.code}'s work order is planned on line ${plannedLine.code}, not ${trolleyLine.code}.` }]
+  return [{ code: 'PLANNED_ON_OTHER_LINE', ...inWords(`Bundle ${bundle.code}'s work order is planned on line ${plannedLine.code}, not ${trolleyLine.code}.`, `L’ordine di lavoro del fascio ${bundle.code} è pianificato sulla linea ${plannedLine.code}, non sulla ${trolleyLine.code}.`) }]
 }
 
 /** Why the trolley is not sent (null: it is). */
 export function sendRefusal(issue: OpenIssue | null, code: string): TrolleyRefusal | null {
-  if (!issue) return { code: 'NO_OPEN_TROLLEY', message: `Trolley ${code} is not being loaded: scan its bundles first.` }
-  if (issue.status !== 'LOADING') return { code: 'TROLLEY_NOT_LOADING', message: `Trolley ${code} is on its way already.` }
-  if (issue.bundles === 0) return { code: 'TROLLEY_EMPTY', message: `Trolley ${code} carries no bundle: scan its bundles first.` }
+  if (!issue) return { code: 'NO_OPEN_TROLLEY', ...inWords(`Trolley ${code} is not being loaded: scan its bundles first.`, `Il carrello ${code} non è in carico: prima scansiona i suoi fasci.`) }
+  if (issue.status !== 'LOADING') return { code: 'TROLLEY_NOT_LOADING', ...inWords(`Trolley ${code} is on its way already.`, `Il carrello ${code} è già in viaggio.`) }
+  if (issue.bundles === 0) return { code: 'TROLLEY_EMPTY', ...inWords(`Trolley ${code} carries no bundle: scan its bundles first.`, `Il carrello ${code} è vuoto: prima scansiona i suoi fasci.`) }
   return null
 }
 
@@ -149,9 +150,9 @@ export function sendRefusal(issue: OpenIssue | null, code: string): TrolleyRefus
  * (otherLineCheck), passed with a reason, after every other check. Left out: refused OTHER_LINE as before.
  */
 export function receiveRefusal(issue: OpenIssue | null, code: string, trolleyLine: { readonly id: string; readonly code: string } | null, here: { readonly id: string; readonly code: string } | null, options: { readonly lead?: boolean | undefined } = {}): TrolleyRefusal | null {
-  if (!issue) return { code: 'NO_OPEN_TROLLEY', message: `Trolley ${code} is not on its way to a line.` }
-  if (issue.status !== 'SENT') return { code: 'TROLLEY_NOT_SENT', message: `Trolley ${code} is still being loaded: it is received once it was sent.` }
-  if (here && trolleyLine && here.id !== trolleyLine.id && options.lead !== true) return { code: 'OTHER_LINE', message: `Trolley ${code} goes to line ${trolleyLine.code}; this tablet is at line ${here.code}.` }
+  if (!issue) return { code: 'NO_OPEN_TROLLEY', ...inWords(`Trolley ${code} is not on its way to a line.`, `Il carrello ${code} non è in viaggio verso una linea.`) }
+  if (issue.status !== 'SENT') return { code: 'TROLLEY_NOT_SENT', ...inWords(`Trolley ${code} is still being loaded: it is received once it was sent.`, `Il carrello ${code} si sta ancora caricando: si riceve dopo che è partito.`) }
+  if (here && trolleyLine && here.id !== trolleyLine.id && options.lead !== true) return { code: 'OTHER_LINE', ...inWords(`Trolley ${code} goes to line ${trolleyLine.code}; this tablet is at line ${here.code}.`, `Il carrello ${code} va alla linea ${trolleyLine.code}; questo tablet è alla linea ${here.code}.`) }
   return null
 }
 
@@ -170,9 +171,9 @@ export function otherLineCheck(code: string, trolleyLine: { readonly id: string;
 
 /** Why a bundle is not taken off (null: it is). */
 export function unloadRefusal(issue: OpenIssue | null, code: string, bundleCode: string, onIt: boolean): TrolleyRefusal | null {
-  if (!issue) return { code: 'NO_OPEN_TROLLEY', message: `Trolley ${code} is not being loaded.` }
-  if (issue.status !== 'LOADING') return { code: 'TROLLEY_NOT_LOADING', message: `Trolley ${code} was sent: its bundles stay on it.` }
-  if (!onIt) return { code: 'NOT_ON_TROLLEY', message: `Bundle ${bundleCode} is not on trolley ${code}.` }
+  if (!issue) return { code: 'NO_OPEN_TROLLEY', ...inWords(`Trolley ${code} is not being loaded.`, `Il carrello ${code} non è in carico.`) }
+  if (issue.status !== 'LOADING') return { code: 'TROLLEY_NOT_LOADING', ...inWords(`Trolley ${code} was sent: its bundles stay on it.`, `Il carrello ${code} è partito: i suoi fasci restano sopra.`) }
+  if (!onIt) return { code: 'NOT_ON_TROLLEY', ...inWords(`Bundle ${bundleCode} is not on trolley ${code}.`, `Il fascio ${bundleCode} non è sul carrello ${code}.`) }
   return null
 }
 
