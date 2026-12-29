@@ -1522,9 +1522,6 @@ export async function sendProblems(tx: CommandTx, row: RequestRow, lines: readon
   ]
 }
 
-/** A draft with no subject, no message, no reference, no row and no file is no order: a file that did not arrive leaves such a one behind. */
-const NOTHING_IN_IT = { it: 'Scrivete prima un oggetto. Basta una parola.', en: 'Type a subject first. One word is enough.' } as const
-
 /**
  * The send: in the tenant's office scope as the portal person (the numbering grant; the office role may move a DRAFT to
  * SENT with its number and nothing else, the guard holds it), checked again inside the command (the catalogue today, the
@@ -1550,10 +1547,6 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
     const lines = await readLines(tx, [current.id])
     const people = await readPeople(tx, [current.id]) // B-CP-075
     const problems = (await sendProblems(tx, current, lines, day, reader.seesPrices, people)).filter((entry) => holdsSend(entry.code)) // od-s s.4
-    if (lines.length === 0 && !current.subject && !current.note && !current.customerRef && (await readDraftFiles(tx, [current.id], [])).length === 0) {
-      const words = NOTHING_IN_IT[writer.locale === 'it' ? 'it' : 'en']
-      throw new DomainError('invalid_state', words, [{ path: 'refusal/NOTHING_IN_IT', message: words }])
-    }
     if (problems.length > 0) throw new DomainError('invalid_state', `${problems.length === 1 ? '1 problem holds' : `${problems.length} problems hold`} the send: fix ${problems.length === 1 ? 'it' : 'them'} first.`, problems.map((entry) => ({ path: entry.lineId ? `lines/${entry.lineId}` : 'request', message: entry.words.en })))
     // owb- po1.2 (G1 (d)): a draft taken back keeps the number of its first Send — sent again under the same number, never a new one.
     const number = current.number ?? (await allocateNumber(tools, { companyId: current.companyId, kind: 'PORTAL_REQUEST' }, { type: 'PortalOrderRequest', id: current.id })).formatted

@@ -1997,6 +1997,7 @@ function OrderContainer({ id }: { id: string }) {
         save={orderPictureSaver(api, orderPicturePath('portal', 'order', record.order.id))}
         // owr-s2-11 (walk 109): "Choose an image or a PDF…" on a confirmed order too — today's upload of an order file, then used.
         upload={mayUploadPicture ? uploadPicture : null}
+        closed={frame.me.filesOpen === false}
         onSaved={() => void load()}
         changed={pictureChangeOutside(record)}
       />

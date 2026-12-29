@@ -590,6 +590,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           save={orderPictureSaver(api, orderPicturePath('portal', 'request', id))}
           // owr-s2-11 (walks 108 / 113): "Choose an image or a PDF…" — a file of the draft (a reference), as the New order window does.
           upload={shown.may.picture && !held ? uploadPicture : null}
+          closed={frame.me.filesOpen === false}
           onSaved={() => void onRead()}
           changed={pictureChangeOutside(record.request)}
         />
