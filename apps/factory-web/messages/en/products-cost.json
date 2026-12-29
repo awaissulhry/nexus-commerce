@@ -72,7 +72,7 @@
     "gap": {
       "title": "The cost does not know yet",
       "go": "Type it",
-      "NO_MINUTES": "The minutes: no department says how long it takes, and the work counts as 0.",
+      "NO_MINUTES": "The minutes of {of}: their work counts as 0.",
       "LABOUR_RATE": "What a minute costs in {of}. It is typed in “{door}”.",
       "MATERIAL_PRICE": "The price of {of}."
     }

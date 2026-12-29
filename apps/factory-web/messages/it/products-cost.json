@@ -72,7 +72,7 @@
     "gap": {
       "title": "Al costo manca ancora",
       "go": "Scrivilo",
-      "NO_MINUTES": "I minuti: nessun reparto dice quanto ci mette, e il lavoro conta 0.",
+      "NO_MINUTES": "I minuti di {of}: il loro lavoro conta 0.",
       "LABOUR_RATE": "Il costo di un minuto in {of}. Si scrive in “{door}”.",
       "MATERIAL_PRICE": "Il prezzo di {of}."
     }

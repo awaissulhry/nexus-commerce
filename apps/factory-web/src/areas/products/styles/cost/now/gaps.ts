@@ -1,5 +1,5 @@
 import type { ComponentsView } from '@nexus/factory-domain/costing/sheet-components/contracts'
-import { linesOfPart, minutesOf } from './model'
+import { linesOfPart } from './model'
 
 /**
  * What the cost of one piece does not know, by name, each with the page where it is written: "5 inputs missing" helps nobody. The same thing
@@ -7,7 +7,7 @@ import { linesOfPart, minutesOf } from './model'
  */
 export interface CostGap {
   readonly key: string
-  /** `stepMissing.<code>` of the cost sheets' words; NO_MINUTES: the route is there, and no step says how long it takes. */
+  /** `stepMissing.<code>` of the cost sheets' words; NO_MINUTES: departments of the route that do not say how long they take. */
   readonly code: string
   /** The materials, departments or sizes it is about, named. */
   readonly of: readonly string[]
@@ -31,8 +31,16 @@ export interface GapNames {
   readonly department: (kind: string) => string
 }
 
-/** `steps`: how many steps the route has. */
-export function costGaps(view: Pick<ComponentsView, 'missing' | 'lines'>, size: string, steps: number, names: GapNames): CostGap[] {
+/** A step of the route, as the record reads it. */
+export interface GapStep {
+  readonly id: string
+  readonly workCentreKind: string
+  readonly standardMinutes: string
+  /** Done outside, for a fee: no minutes of ours. */
+  readonly subcontract: unknown
+}
+
+export function costGaps(view: Pick<ComponentsView, 'missing' | 'lines'>, size: string, route: readonly GapStep[], names: GapNames): CostGap[] {
   const groups = new Map<string, { code: string; of: string[]; itemId: string | null }>()
   for (const entry of view.missing) {
     if (entry.size !== null && entry.size !== size) continue
@@ -44,8 +52,12 @@ export function costGaps(view: Pick<ComponentsView, 'missing' | 'lines'>, size: 
     if (name && !group.of.includes(name)) group.of.push(name)
     groups.set(key, group)
   }
-  // Nothing says how long it takes, nothing is paid by the piece or done outside: the work counts as nothing, and that is no cost.
-  const free = minutesOf(view, size) === 0 && linesOfPart(view, size, 'work').every((line) => !(Number(line.cost) > 0)) && !view.lines.some((line) => line.category === 'SUBCONTRACT')
-  if (steps > 0 && free && !groups.has('NO_ROUTING')) groups.set('NO_MINUTES', { code: 'NO_MINUTES', of: [], itemId: null })
+  // A step of the house without a minute counts as nothing, and the cost looks complete. The route is asked, not the cost's lines: while an hour has
+  // no price there is no line of work at all, also for minutes that are typed. A size may have its own minutes; who is paid by the piece needs none.
+  const work = linesOfPart(view, size, 'work')
+  const byPiece = new Set(work.filter((line) => line.source === 'PIECE_RATE').map((line) => line.workCentreKind))
+  const timed = new Set(work.filter((line) => Number(line.quantity) > 0).map((line) => line.sourceRecordId))
+  const silent = route.filter((step) => !(Number(step.standardMinutes) > 0) && !step.subcontract && !timed.has(step.id) && !byPiece.has(step.workCentreKind as never))
+  if (silent.length > 0) groups.set('NO_MINUTES', { code: 'NO_MINUTES', of: [...new Set(silent.map((step) => names.department(step.workCentreKind)))], itemId: null })
   return [...groups].map(([key, group]) => ({ key, ...group, at: group.itemId === null && AT[group.code] === 'material' ? 'materials' : (AT[group.code] ?? null) }))
 }
