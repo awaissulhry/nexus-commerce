@@ -60,16 +60,17 @@ export interface FibresOnLabel {
 
 /**
  * The composition as the label says it. A part or a fibre this does not know was typed by hand, maybe in a language that is not on file here
- * ("Futter: 100% Polyester"): it stands as it was typed, and nothing is said missing then.
+ * ("Futter: 100% Polyester"): it stands as it was typed, and nothing is said missing then. `languages` null: all of it once, as it is on file.
  */
-export function fibresOnLabel(composition: readonly CompositionPart[], languages: readonly string[], percent: (value: string) => string): FibresOnLabel {
+export function fibresOnLabel(composition: readonly CompositionPart[], languages: readonly string[] | null, percent: (value: string) => string): FibresOnLabel {
   const unnamed = new Map<string, Set<string>>()
+  const asTyped = (part: CompositionPart) => `${part.part}: ${part.fibres.map((fibre) => `${percent(fibre.percent)}% ${fibre.fibre}`).join(', ')}`
+  if (languages === null) return { lines: composition.map(asTyped), unnamed: [] }
   const lines = composition.map((part) => {
-    const typed = `${part.part}: ${part.fibres.map((fibre) => `${percent(fibre.percent)}% ${fibre.fibre}`).join(', ')}`
     const read = part.fibres.map((fibre) => ({ percent: percent(fibre.percent), reading: readFibre(fibre.fibre) }))
     const known = read.flatMap(({ percent: share, reading }) => (reading.kind === 'ANNEX' ? [{ share, fibre: reading.fibre }] : []))
     const component = COMPONENTS.find((one) => partIs(part.part, one))
-    if (!component || known.length < read.length || known.length === 0) return typed
+    if (!component || known.length < read.length || known.length === 0) return asTyped(part)
     const lacks = (language: string) => known.filter(({ fibre }) => officialName(fibre, language) === null).map(({ fibre }) => fibre.key)
     for (const language of languages) for (const key of lacks(language)) unnamed.set(language, (unnamed.get(language) ?? new Set()).add(key))
     // The languages that have every fibre of the part; none of the label's: the English names, as they are on file.

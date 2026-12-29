@@ -99,9 +99,19 @@ describe('GET /product/styles/:styleId/sheet.pdf (office)', () => {
     const pdf = response.rawPayload
     expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
     const text = pdfFlatText(pdf)
-    expect(text).toContain(`${style!.code} · product sheet`)
-    for (const word of ['TYPE', 'FAMILY', 'SIZES', 'MATERIAL', 'VERSION', 'Front', 'Back', 'no price on this page']) expect(text, word).toContain(word)
+    // The customer whose design it is reads Italian; then English, and their paper is in English for the same person of the office.
+    expect(text).toContain(`${style!.code} · scheda prodotto`)
+    for (const word of ['TIPO', 'FAMIGLIA', 'TAGLIE', 'MATERIALE', 'VERSIONE', 'Davanti', 'Dietro', 'nessun prezzo in questa pagina']) expect(text, word).toContain(word)
     expect(text).not.toContain('€')
+    const speak = (language: string) => admin('UPDATE "Party" SET language = $2, version = version + 1 WHERE id = (SELECT "brandPartyId" FROM "Style" WHERE id = $1)', [jacket, language])
+    await speak('en')
+    try {
+      const english = pdfFlatText((await get('viewer', `/product/styles/${jacket}/sheet.pdf`)).rawPayload)
+      expect(english).toContain(`${style!.code} · product sheet`)
+      for (const word of ['TYPE', 'FAMILY', 'SIZES', 'MATERIAL', 'VERSION', 'Front', 'Back', 'no price on this page']) expect(english, word).toContain(word)
+    } finally {
+      await speak('it')
+    }
   })
 
   it('a revision of another style, an unknown style and brand B\'s product (for brand P1) are not found; no right → 403', async () => {

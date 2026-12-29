@@ -311,6 +311,32 @@ describe('the rendered label of a cell, with the source of each value', () => {
     expect(plain.blocks.map((entry) => entry.field)).not.toContain('bodyMeasures')
   })
 
+  it('a label in use that is too short for its languages keeps printing as it did, and says how high it must be; a new one is not taken into use', () => {
+    const three = [
+      { part: 'outer fabric', fibres: [{ fibre: 'polyamide', percent: '60' }, { fibre: 'polyester', percent: '28' }, { fibre: 'elastane', percent: '12' }] },
+      { part: 'lining', fibres: [{ fibre: 'polyester', percent: '80' }, { fibre: 'cotton', percent: '20' }] },
+      { part: 'padding', fibres: [{ fibre: 'polyester', percent: '100' }] },
+    ]
+    const inUse = { ...TEMPLATE, status: 'ACTIVE' as const, composition: three }
+    const garment = { ...VALUES, sample: false, identification: { kind: 'BATCH' as const, value: 'BA-00012', recordType: 'WorkOrder', recordId: 'w1', reference: 'WO-00012' } }
+    const label = renderLabel(inUse, garment)
+    expect(label).toMatchObject({ printable: true, problems: [], fit: { fits: true } })
+    expect(block(label, 'composition')!.lines.map((line) => line.text).join(' ')).toBe('outer fabric: 60% polyamide, 28% polyester, 12% elastane lining: 80% polyester, 20% cotton padding: 100% polyester')
+    expect(block(label, 'bodyMeasures')).toMatchObject({ value: 'chest 100-104 cm, height 176-182 cm' })
+    const said = label.warnings.find((warning) => warning.path === 'heightMm')!.message
+    const enough = /at least ([\d.]+) mm high/.exec(said)![1]!
+    // Exactly that height holds it in each language, and the label is not told so again.
+    const taller = renderLabel({ ...inUse, heightMm: enough }, garment)
+    expect(taller).toMatchObject({ printable: true, problems: [] })
+    expect(paths(taller.warnings)).not.toContain('heightMm')
+    expect(block(taller, 'composition')!.lines.map((line) => line.text).join(' ')).toContain('imbottitura / padding: 100% poliestere / polyester')
+    // The page of a label in use does not call it broken; the same content as a new version waits for its height.
+    expect(paths(activationProblems(inUse, STYLE, '2026-12-29'))).not.toContain('heightMm')
+    expect(paths(activationProblems({ ...inUse, status: 'DRAFT' }, STYLE, '2026-12-29'))).toContain('heightMm')
+    // Too short also for what it said before: it is refused, as it was.
+    expect(renderLabel({ ...inUse, heightMm: '50.00' }, garment).printable).toBe(false)
+  })
+
   it('wraps, dates and measures as printed', () => {
     expect(wrapText('Contiene parti non tessili di origine animale', 20)).toEqual(['Contiene parti non', 'tessili di origine', 'animale'])
     expect(wrapText('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 10)).toEqual(['ABCDEFGHIJ', 'KLMNOPQRST', 'UVWXYZ'])

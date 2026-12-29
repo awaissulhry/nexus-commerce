@@ -272,11 +272,11 @@ export function manufactureText(date: BusinessDate, format: 'QUARTER' | 'MONTH')
 }
 
 /** The body measures as printed: "chest 100-104 cm, height 176-182 cm" of a size, "chest 102 cm, height 179 cm" of one person. */
-export function bodyMeasuresText(measures: LabelBodyMeasures | null, languages: readonly string[] = ['en']): string | null {
+export function bodyMeasuresText(measures: LabelBodyMeasures | null, languages: readonly string[] | null = null): string | null {
   const entries = Object.entries(measures ?? {}).filter(([, range]) => range.min !== null || range.max !== null)
   const rangeText = (range: LabelBodyMeasures[string]): string =>
-    range.min !== null && range.min === range.max ? range.min : range.min !== null && range.max !== null ? `${range.min}-${range.max}` : range.min !== null ? `${endOnLabel('from', languages)} ${range.min}` : `${endOnLabel('upTo', languages)} ${range.max}`
-  return entries.length === 0 ? null : entries.map(([point, range]) => `${pointOnLabel(point, languages)} ${rangeText(range)} ${range.unit}`).join(', ')
+    range.min !== null && range.min === range.max ? range.min : range.min !== null && range.max !== null ? `${range.min}-${range.max}` : range.min !== null ? `${endOnLabel('from', languages ?? ['en'])} ${range.min}` : `${endOnLabel('upTo', languages ?? ['en'])} ${range.max}`
+  return entries.length === 0 ? null : entries.map(([point, range]) => `${languages === null ? point : pointOnLabel(point, languages)} ${rangeText(range)} ${range.unit}`).join(', ')
 }
 
 /** A label can say which body the size is for: at least one measure says from where to where. */
@@ -308,8 +308,12 @@ interface Built {
   readonly warnings: Issue[]
 }
 
-/** The blocks this template prints for these values, with the problems the values themselves raise. */
-export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): Built {
+/**
+ * The blocks this template prints for these values, with the problems the values themselves raise. `asTyped`: the fibres and the measures of the
+ * body once, as they are on file (`builtFor` says when).
+ */
+export function buildBlocks(template: LabelTemplateFacts, values: LabelValues, asTyped = false): Built {
+  const said = asTyped ? null : template.languages
   const { style } = values
   const classification = classificationOf(style)
   const preset = LAYOUT_PRESETS[template.layout.preset]
@@ -428,12 +432,12 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
                   : 'The garment is made to measure, and the record of measures lacks one that the PPE label shows: the height and the chest or waist, of gloves the hand, of boots the foot (EN ISO 13688 size designation).',
             })
           }
-          const text = person.state === 'READY' ? bodyMeasuresText(person.measures, template.languages) : null
-          const blank = designationOf(classification.standardCode).needs.map((points) => `${pointOnLabel(points[0]!, template.languages)} --- cm`)
+          const text = person.state === 'READY' ? bodyMeasuresText(person.measures, said) : null
+          const blank = designationOf(classification.standardCode).needs.map((points) => `${said === null ? points[0] : pointOnLabel(points[0]!, said)} --- cm`)
           add({ value: text, lines: wrap(text ?? blank.join(', ')), graphic: null, placeholder: text === null, source: { kind: 'MEASUREMENTS', words: 'From the record of measures the garment is made to.', recordType: 'MeasurementProfile', recordId: person.profileId }, height: 0 })
           break
         }
-        const text = size ? bodyMeasuresText(size.bodyMeasures, template.languages) : null
+        const text = size ? bodyMeasuresText(size.bodyMeasures, said) : null
         const open = openMeasures(size?.bodyMeasures ?? null)
         if (size && classification.isPpe && size.waitsForALook) {
           problems.push({ path: 'bodyMeasuresToCheck', message: `The body measures of size ${sizeShown(size.code)} in size scale ${size.scaleCode} are the usual ones for men, and nobody of the maker said yet that they are right: the label waits (EN ISO 13688 size designation).` })
@@ -530,7 +534,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
         })
         break
       case 'composition': {
-        const { lines: parts, unnamed } = fibresOnLabel(template.composition, template.languages, percentText)
+        const { lines: parts, unnamed } = fibresOnLabel(template.composition, said, percentText)
         for (const { language, fibres } of unnamed) {
           warnings.push({
             path: `composition/${language}`,
@@ -702,10 +706,25 @@ export function fitOf(template: Pick<LabelContent, 'widthMm' | 'heightMm' | 'lay
   return { fit: { widthMm: mmText(width), heightMm: mmText(height), neededMm: mmText(needed), availableMm: mmText(available), charsPerLine: chars, fits: problems.length === 0 }, problems }
 }
 
-/** The label of one cell: the blocks, where each value came from, and every problem that stops a garment label. */
-export function renderLabel(template: LabelTemplateFacts, values: LabelValues): RenderedLabel {
+/**
+ * The blocks and how they fit. A label that is in use since before each language said its fibres may be too short for the longer lines: it keeps
+ * printing as it did, so that no work stops, and says what is to be done. A new one, or a new version, is only taken into use when all of it fits.
+ */
+function builtFor(template: LabelTemplateFacts, values: LabelValues): { readonly built: Built; readonly fit: ReturnType<typeof fitOf> } {
   const built = buildBlocks(template, values)
   const fit = fitOf(template, built.blocks)
+  const short = ({ problems }: ReturnType<typeof fitOf>): boolean => problems.some(({ path }) => path === 'heightMm')
+  if (template.status !== 'ACTIVE' || !short(fit)) return { built, fit }
+  const before = buildBlocks(template, values, true)
+  const fits = fitOf(template, before.blocks)
+  if (short(fits)) return { built, fit }
+  const message = `This label is too short to say its fibres and the measures of the body in each language (${template.languages.join(', ')}): it says them once, as before. A country asks for its own language (Reg. (EU) 1007/2011 art. 16(3)): make a new version, at least ${mmText(hundredthsOf(fit.fit!.neededMm)! + 2 * LAYOUT_PRESETS[template.layout.preset].margin)} mm high.`
+  return { built: { ...before, warnings: [...before.warnings, { path: 'heightMm', message }] }, fit: fits }
+}
+
+/** The label of one cell: the blocks, where each value came from, and every problem that stops a garment label. */
+export function renderLabel(template: LabelTemplateFacts, values: LabelValues): RenderedLabel {
+  const { built, fit } = builtFor(template, values)
   const problems: Issue[] = [...template.storedProblems, ...contentProblems(template), ...styleProblems(template, values.style)]
   const warnings: Issue[] = [...styleWarnings(template, values.style), ...built.warnings]
   if (template.styleId !== null && template.styleId !== values.style.id) {
@@ -793,6 +812,6 @@ export function activationProblems(template: LabelTemplateFacts, style: LabelSty
   const values = probeValues(style ?? { ...PROBE_STYLE(template), ...(numberLike === undefined ? {} : { numberLike }) }, date)
   // B-W2b-GF2: an origin claim of typical length ("Made in Italy" and a translation) takes its room in the fit check.
   const probe: LabelValues = template.originClaimKey ? { ...values, originClaim: { key: template.originClaimKey, texts: template.languages.slice(0, 2).map((language, index) => ({ language, text: index === 0 ? 'Xxxx xx Xxxxx' : 'Xxxxxxxxx xx Xxxxxx' })) } } : values
-  const built = buildBlocks(template, probe)
-  return [...template.storedProblems, ...contentProblems(template), ...(style ? styleProblems(template, style) : []), ...fitOf(template, built.blocks).problems]
+  const { fit } = builtFor(template, probe)
+  return [...template.storedProblems, ...contentProblems(template), ...(style ? styleProblems(template, style) : []), ...fit.problems]
 }
