@@ -9,10 +9,11 @@ import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { Qty, QualityPill } from '../../../../_shared/stock/parts'
 import type { QualityStatus } from '../../../../_shared/stock/api'
-import { actionHeld, decimalText, type StockRow, type TransferView } from '../../model'
+import { actionHeld, decimalText, quantityHeld, type StockRow, type TransferView } from '../../model'
 import { NoticeLine, useWords } from '../../parts'
 import type { PickerState, TransferRecordActions, TransferRecordModel } from '../view-model'
 import { Kbd } from '../../../../../lib/keys/keys'
+import { quantityInField } from '../../../../../lib/typed-quantity'
 
 /**
  * Add from stock (design tr-lines "add from a stock picker"; "picked from stock with availability"): what the sending site
@@ -42,7 +43,7 @@ export function pickerHeld(picker: PickerState): { key: string; params?: Record<
     const row = rows.find((entry) => stockKeyOf(entry) === key)
     if (!row || row.hide) continue
     const value = decimalText(picker.picked[key] ?? '')
-    if (value === null) return { key: 'held.pickQuantity', params: { item: row.item.code } }
+    if (value === null) return quantityHeld(picker.picked[key] ?? '', { key: 'held.pickQuantity', params: { item: row.item.code } })
     if (Number(value) > Number(row.available)) return { key: 'refusal.NOT_ENOUGH_STOCK' }
   }
   return null
@@ -66,7 +67,7 @@ function TakeCell({ data }: ICellRendererParams<StockRow>) {
 }
 
 export function PickerDialog({ transfer, model, picker, actions }: { transfer: TransferView; model: TransferRecordModel; picker: PickerState; actions?: TransferRecordActions }) {
-  const { t, say } = useWords()
+  const { t, say, locale } = useWords()
   const [q, setQ] = useState(picker.q)
   useEffect(() => setQ(picker.q), [picker.q])
   const rows = picker.stock?.rows ?? null
@@ -117,7 +118,7 @@ export function PickerDialog({ transfer, model, picker, actions }: { transfer: T
     const next: Record<string, string> = {}
     for (const id of ids) {
       const row = (rows ?? []).find((entry) => stockKeyOf(entry) === id)
-      next[id] = picker.picked[id] ?? row?.available ?? ''
+      next[id] = picker.picked[id] ?? quantityInField(row?.available, locale)
     }
     setPicker({ picked: next })
   }

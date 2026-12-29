@@ -64,7 +64,7 @@ export function orderPaidPerBase(unitPrice: DecimalInput, ordered: DecimalInput,
 }
 
 /** Why a line of a receipt or an invoice took no variance, in words beside the code. */
-export const PPV_SKIPS = ['CUSTOMER_OWNED', 'NOT_GOODS', 'NO_ORDER_LINE', 'NO_PRICE', 'NO_STANDARD', 'NO_RATE', 'NO_QUANTITY', 'TAKEN'] as const
+export const PPV_SKIPS = ['CUSTOMER_OWNED', 'NOT_GOODS', 'NO_ORDER_LINE', 'NO_PRICE', 'NO_INVOICE', 'NO_STANDARD', 'NO_RATE', 'NO_QUANTITY', 'TAKEN'] as const
 export type PpvSkip = (typeof PPV_SKIPS)[number]
 
 export const PPV_SKIP_WORDS: Readonly<Record<PpvSkip, string>> = Object.freeze({
@@ -72,6 +72,7 @@ export const PPV_SKIP_WORDS: Readonly<Record<PpvSkip, string>> = Object.freeze({
   NOT_GOODS: 'Not a goods line (a service, a subcontract fee or a charge): no purchase price variance.',
   NO_ORDER_LINE: 'Not on a purchase order line: there is no material to compare.',
   NO_PRICE: 'The price is not known yet: it is compared when somebody writes it.',
+  NO_INVOICE: 'No invoice comes for it (a present, or new goods for bad ones): nobody bought it, so there is nothing to compare.',
   NO_STANDARD: 'The material has no FROZEN standard on that day: nothing to compare with (freeze one in Costing › Standards).',
   NO_RATE: 'The price is in another currency and no exchange rate of that day is kept.',
   NO_QUANTITY: 'No quantity to compare.',

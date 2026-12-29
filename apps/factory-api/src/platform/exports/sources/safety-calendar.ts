@@ -7,6 +7,7 @@ import { officeOf } from '../../../modules/safety/organisation/access'
 import { calendarUnder, readCalendar } from '../../../modules/safety/calendar/calendar'
 import type { CalendarItemOut } from '../../../modules/safety/calendar/contract'
 import { barTermWith, defineExportSource } from '../source'
+import { safetyClock } from '../../../modules/safety/clock'
 
 /**
  * Plant › Health & safety › Safety calendar (`/plant/calendar`, the List mode of SCR-267; B-W2b-120; design "⋯ Export
@@ -54,7 +55,8 @@ export const safetyCalendar = defineExportSource<Query, CalendarItemOut>({
   },
   async read(caller, query) {
     const answer = await readCalendar(caller, { from: query.from, to: query.to, late: true, ...(query.siteId ? { siteId: query.siteId } : {}) })
-    return { rows: calendarUnder(officeOf(caller), answer.items, query.f, answer.today), next: null }
+    const clock = await caller.withClient((client) => safetyClock(client, new Date()))
+    return { rows: calendarUnder(officeOf(caller), answer.items, query.f, clock), next: null }
   },
   idOf: (row) => row.key,
   columns: {

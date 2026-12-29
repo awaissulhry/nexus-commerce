@@ -1,7 +1,7 @@
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { issueProblems, type IssueProblem } from '@nexus/factory-domain/invoicing/checks'
-import { billToOf, fatturaPaInputOf, isAbroadSeller, NO_TAX_NUMBER, sellerOf, sellerProblems, type BillTo, type CompanySellerFacts, type InvoiceSeller, type ViesProof } from '@nexus/factory-domain/invoicing/document'
+import { billToOf, fatturaPaInputOf, isAbroadSeller, sellerOf, sellerProblems, type BillTo, type CompanySellerFacts, type InvoiceSeller, type ViesProof } from '@nexus/factory-domain/invoicing/document'
 import { checkFatturaPaInput } from '@nexus/factory-domain/invoicing/fatturapa/build'
 import { computeInvoiceTotals, lineProblems, treatmentOf, type CoreLine, type InvoiceTotals } from '@nexus/factory-domain/invoicing/invoices'
 import type { PartyKind, PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules'
@@ -12,7 +12,7 @@ import { wordsOfColumns, wordsOfDesign } from '@nexus/factory-domain/documents/l
 import { partyWarnings, type PartyWarning } from '@nexus/factory-domain/parties/warnings'
 import { saleAbroad } from '@nexus/factory-domain/tax/abroad'
 import type { CustomerTaxProfile } from '@nexus/factory-domain/tax/vat-treatment'
-import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A17)
+import { ISSUE_QUESTIONS, problemSaid } from '@nexus/factory-domain/invoicing/questions'
 import { wordsOfTerms } from '../sales/terms/terms'
 import { poNumberProblemFor } from '../parties/company-terms/in-force'
 import { ADDRESS_COLUMNS, CONTACT_COLUMNS, dateText, TAX_COLUMNS, taxFieldsOf, VIES_COLUMNS, viesFactsOf } from '../parties/store'
@@ -265,7 +265,7 @@ export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readon
 /** A business without a tax number, asked once: an invoice that went to it without one says that it has none. */
 async function noNumberProblems(db: Reader, invoice: InvoiceRow): Promise<IssueProblem[]> {
   const before = await db.invoice.findMany({ where: { companyId: invoice.companyId, buyerPartyId: invoice.buyerPartyId, status: { not: 'DRAFT' }, billTo: { path: ['kind'], equals: 'PLAIN' } }, select: { billTo: true }, orderBy: { issuedAt: 'desc' }, take: 50 })
-  return before.some((row) => (row.billTo as { taxNumber?: string | null }).taxNumber === null) ? [] : [{ code: 'NO_TAX_NUMBER', path: 'party/taxIdentity/vatNumber', message: NO_TAX_NUMBER }]
+  return before.some((row) => (row.billTo as { taxNumber?: string | null }).taxNumber === null) ? [] : [problemSaid('NO_TAX_NUMBER', 'party/taxIdentity/vatNumber', ISSUE_QUESTIONS.noTaxNumber)]
 }
 
 /**
@@ -284,7 +284,7 @@ async function poToFollowProblems(db: Reader, invoice: InvoiceRow, lines: readon
   const problems: IssueProblem[] = []
   for (const order of orders) {
     if ((await poNumberProblemFor(db, { id: order.partyId, code: order.party.code }, order.companyId, null)) === null) continue
-    problems.push({ code: 'PO_NUMBER_REQUIRED', path: 'order/customerRef', message: ORDER_STOP_WORDS.poToFollow(order.number) })
+    problems.push(problemSaid('PO_NUMBER_REQUIRED', 'order/customerRef', ISSUE_QUESTIONS.poToFollow(order.number)))
   }
   return problems
 }

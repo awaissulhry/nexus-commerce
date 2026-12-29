@@ -1,11 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { PLANT_JOBS_WORK, PLANT_REPORT } from '@nexus/factory-domain/plant/permissions'
 import { OPEN_REQUEST_STATUSES } from '@nexus/factory-domain/plant/rules'
 import { floorAcknowledgeRefusal, onTheWayRefusal } from '@nexus/factory-domain/plant/requests/progress'
 import type { CommandCaller } from '../../../core/command'
+import { siteDay } from '../../../core/zones'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { assertMay, floorOf, may, scopeOf } from '../access'
 import { mediaOf } from '../requests/files'
@@ -64,7 +64,7 @@ async function technicianOf(caller: CommandCaller, workerId: string): Promise<{ 
   return asTenantSystem(caller, context).withClient(async (client) => {
     const worker = await client.worker.findUnique({ where: { id: workerId }, select: { employeeId: true } })
     if (!worker?.employeeId) return { employeeId: null, teamIds: [] }
-    const today = new Date(`${businessDate(new Date())}T00:00:00.000Z`)
+    const today = new Date(`${await siteDay(client, context.siteId, new Date())}T00:00:00.000Z`)
     const members = await client.teamMember.findMany({ where: { employeeId: worker.employeeId, since: { lte: today }, OR: [{ until: null }, { until: { gte: today } }] }, select: { teamId: true } })
     return { employeeId: worker.employeeId, teamIds: members.map((member) => member.teamId) }
   })

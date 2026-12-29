@@ -45,6 +45,7 @@ import { designScreen as printScreen } from './print/fixtures'
 import { designScreen as reportScreen } from './report/fixtures'
 import { designScreen as todayScreen } from '../today/fixtures'
 import { ApiError } from '../../../lib/api/errors'
+import { sums } from '../../../lib/testing/sums'
 
 const en = createTranslator('en', messagesFor('en', ['home-reports'])['home-reports']!)
 const it_ = createTranslator('it', messagesFor('it', ['home-reports'])['home-reports']!)
@@ -143,7 +144,7 @@ describe('a report (design home.reports rec:Report)', () => {
   })
 
   it('says each cell in the person’s language', () => {
-    expect(cellText({ kind: 'money' }, 3_917_000, 'EUR', en, 'en')).toBe('€ 39,170')
+    expect(cellText({ kind: 'money' }, 3_917_000, 'EUR', en, 'en')).toBe(sums('€ 39,170'))
     expect(cellText({ kind: 'money' }, 3_917_000, 'EUR', it_, 'it')).toMatch(/^39\.170\s€$/)
     expect(cellText({ kind: 'percent' }, '87.5', null, en, 'en')).toBe('87.5 %')
     expect(cellText({ kind: 'percent' }, '87.5', null, it_, 'it')).toBe('87,5 %')
@@ -182,7 +183,7 @@ describe('My numbers on Today (design home.today key-numbers)', () => {
     expect(numbersOfLens(OWNER_NUMBERS, 'INVOICES')?.lens).toBe('ORDERS')
     expect(numbersOfLens({ ...OWNER_NUMBERS, lenses: [] }, null)).toBeNull()
     const [orders, late, , onTime] = OWNER_NUMBERS.lenses[0]!.numbers
-    expect(valueText(orders!, 'en')).toBe('€ 84,120')
+    expect(valueText(orders!, 'en')).toBe(sums('€ 84,120'))
     expect(valueText(onTime!, 'it')).toBe('91,4 %')
     expect(valueText({ unit: 'COUNT', value: null, currency: null }, 'en')).toBeNull()
     expect(targetText(late!, en, 'en')).toBe('Target 0')

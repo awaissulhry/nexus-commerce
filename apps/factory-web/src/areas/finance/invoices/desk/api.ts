@@ -34,7 +34,7 @@ export const getWork = (api: ApiClient, companyId: string, signal?: AbortSignal)
 
 // ── the presses ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const problem = z.object({ code: z.string(), path: z.string(), message: z.string() })
+const problem = z.object({ code: z.string(), path: z.string(), message: z.string(), said: z.object({ en: z.string(), it: z.string() }).optional() })
 export type PressProblem = z.infer<typeof problem>
 export const pressSchema = z.object({
   id: z.string(),

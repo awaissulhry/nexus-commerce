@@ -11,6 +11,7 @@ import { CLOSE_NS } from '../../../production/work-orders/close/model'
 import { getVariances, VARIANCE_CATEGORIES } from './api'
 import { designScreen as variancesScreen, VARIANCE_ROWS } from './fixtures'
 import { amountTone, totalsOf, varianceUnit, variancesCsv, variancesTouches, type VariancesCsvWords } from './model'
+import { sums } from '../../../../lib/testing/sums'
 
 /**
  * B-W2b-GB02 (G053; B-W2b-424's gap 5) — Finance › Costing › Variances by work order (SCR-462-variances) on B-W2b-411's
@@ -100,8 +101,8 @@ describe('every design case draws in both languages with no key or placeholder l
     const manager = variancesScreen.cases.find((entry) => entry.id === 'manager')!
     for (const locale of LOCALES) expect(render(screen, manager.model, locale).match(AMOUNT)?.[0] ?? null, `manager (${locale})`).toBeNull()
     const full = render(screen, variancesScreen.cases.find((entry) => entry.id === 'finance')!.model, 'en')
-    expect(full).toContain('Total +€ 98.40 (4 lines)')
-    expect(full).toContain('Material usage (yield) +€ 62.40')
+    expect(full).toContain(sums('Total +€ 98.40 (4 lines)'))
+    expect(full).toContain(sums('Material usage (yield) +€ 62.40'))
     expect(render(screen, variancesScreen.cases.find((entry) => entry.id === 'waits')!.model, 'en')).toContain('Waits for the accountant')
   })
 

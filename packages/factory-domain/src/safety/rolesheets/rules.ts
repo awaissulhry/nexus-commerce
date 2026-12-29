@@ -264,14 +264,14 @@ export const holdingKey = (employeeId: string, thingId: string): string => `${em
  * record it corrects, a VOID correction removes it), newest first per person and course; the newest decides, and holds the
  * course while its "valid until" is not past (none: no refresher). B-W2b-133's due lists read the same rule.
  */
-export function coursesMet(standing: readonly { readonly employeeId: string; readonly courseId: string; readonly validUntil: BusinessDate | null }[], today: BusinessDate): Set<string> {
+export function coursesMet(standing: readonly { readonly employeeId: string; readonly courseId: string; readonly validUntil: BusinessDate | null }[], /** The day, or each person's own (their plants may have two). */ today: BusinessDate | ((employeeId: string) => BusinessDate)): Set<string> {
   const seen = new Set<string>()
   const met = new Set<string>()
   for (const record of standing) {
     const key = holdingKey(record.employeeId, record.courseId)
     if (seen.has(key)) continue
     seen.add(key)
-    if (record.validUntil === null || record.validUntil >= today) met.add(key)
+    if (record.validUntil === null || record.validUntil >= (typeof today === 'function' ? today(record.employeeId) : today)) met.add(key)
   }
   return met
 }

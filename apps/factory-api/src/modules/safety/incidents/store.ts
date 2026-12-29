@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { countdownOf, filingStateOf, UNNAMED_COLLEAGUE, type Countdown, type FilingState, type FilingStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import type { CommandTx } from '../../../core/command'
 import { SYSTEM_ACTOR_ID } from '../../../core/context'
+import type { GroupToday } from '../../../core/today'
 import { dayOf } from './access'
 
 /**
@@ -158,14 +159,14 @@ export async function deadlinesOf(tx: Pick<CommandTx, 'inailFiling'>, incidentId
 }
 
 /** Open actions per incident, and how many are past their day. */
-export async function actionCounts(tx: Pick<CommandTx, 'incidentAction'>, incidentIds: readonly string[], today: string): Promise<Map<string, { open: number; overdue: number }>> {
+export async function actionCounts(tx: Pick<CommandTx, 'incidentAction'>, incidentIds: readonly string[], sites: GroupToday): Promise<Map<string, { open: number; overdue: number }>> {
   const map = new Map<string, { open: number; overdue: number }>()
   if (incidentIds.length === 0) return map
-  const rows = await tx.incidentAction.findMany({ where: { incidentId: { in: [...incidentIds] }, status: 'OPEN' }, select: { incidentId: true, dueOn: true } })
+  const rows = await tx.incidentAction.findMany({ where: { incidentId: { in: [...incidentIds] }, status: 'OPEN' }, select: { incidentId: true, siteId: true, dueOn: true } })
   for (const row of rows) {
     const entry = map.get(row.incidentId) ?? { open: 0, overdue: 0 }
     entry.open += 1
-    if (row.dueOn && dayOf(row.dueOn) < today) entry.overdue += 1
+    if (row.dueOn && dayOf(row.dueOn) < sites.of(row.siteId)) entry.overdue += 1
     map.set(row.incidentId, entry)
   }
   return map

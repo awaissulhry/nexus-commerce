@@ -23,10 +23,10 @@ import {
 } from '@nexus/factory-domain/plant/rules'
 import { closeFacts, handBackProblems, minutesSpentOf, workDoneOf, type HandBackAction } from '@nexus/factory-domain/plant/jobs/close'
 import { depthRefusal } from '@nexus/factory-domain/plant/requests/refusals'
-import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { REPAIR_JOB_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { type GroupToday, onItsClock, sitesToday } from '../../../core/today'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { assertMay, assertMayWrite, assertVersion, bodyIssue, byOf, contextOf, may, officeOf, problemsError, refused, scopeOf, type PlantContext } from '../access'
 import { assignedEvent, checkAssignee, makeJobInCommand, type Assignee } from '../making'
@@ -62,14 +62,14 @@ const NEWEST: Prisma.MaintenanceJobOrderByWithRelationInput[] = [{ id: 'desc' }]
  * N33: the filter bar's question of the jobs. Late: due before today and still to do (the Overdue tile's own states). `without`: the
  * Overdue tile speaks about the due day itself, so its count does not ask it (pressing the tile takes the field out of the bar).
  */
-export const jobBar = (context: OfficeContext, term: string | undefined, without?: 'due'): Prisma.MaintenanceJobWhereInput =>
+export const jobBar = (context: OfficeContext, term: string | undefined, clock: GroupToday, without?: 'due'): Prisma.MaintenanceJobWhereInput =>
   filterWhere<typeof REPAIR_JOB_FILTERS, Prisma.MaintenanceJobWhereInput>(REPAIR_JOB_FILTERS, new Map([...asksOf(actorOf(context), REPAIR_JOB_FILTERS, term)].filter(([key]) => key !== without)), {
     machine: (ask) => ({ machineId: { in: [...ask.values] } }),
     machineType: (ask) => ({ machine: { is: { classId: { in: [...ask.values] } } } }),
     status: (ask) => ({ status: { in: ask.values as JobStatus[] } }),
     priority: (ask) => ({ priority: { in: ask.values as MaintenancePriority[] } }),
     kind: (ask) => ({ type: { in: ask.values as MaintenanceJobType[] } }),
-    due: (ask) => dayWhere<Prisma.MaintenanceJobWhereInput>(ask, { today: businessDate(new Date()), zone: BUSINESS_TIME_ZONE, open: { status: { in: [...TO_DO] } }, column: (value) => ({ dueAt: value }) }),
+    due: (ask) => onItsClock<Prisma.MaintenanceJobWhereInput>(clock, (today, zone) => dayWhere<Prisma.MaintenanceJobWhereInput>(ask, { today, zone, open: { status: { in: [...TO_DO] } }, column: (value) => ({ dueAt: value }) })),
     site: (ask) => ({ siteId: { in: [...ask.values] } }),
   })
 
@@ -86,7 +86,7 @@ export interface ListQuery {
   readonly limit: number
 }
 
-async function tileWhere(client: Pick<CommandTools['tx'], 'maintenanceRequest'>, base: Prisma.MaintenanceJobWhereInput, tile: JobTile, now: Date): Promise<Prisma.MaintenanceJobWhereInput> {
+async function tileWhere(client: Pick<CommandTools['tx'], 'maintenanceRequest'>, base: Prisma.MaintenanceJobWhereInput, tile: JobTile, now: Date, clock: GroupToday): Promise<Prisma.MaintenanceJobWhereInput> {
   switch (tile) {
     case 'OPEN':
       return { status: { in: [...OPEN_JOB_STATUSES] } }
@@ -99,7 +99,7 @@ async function tileWhere(client: Pick<CommandTools['tx'], 'maintenanceRequest'>,
     case 'WAITING_PARTS':
       return { status: 'WAITING_PARTS' }
     case 'CLOSED_THIS_WEEK':
-      return { status: 'CLOSED', closedAt: { gte: weekStart(now) } }
+      return { AND: [{ status: 'CLOSED' }, onItsClock<Prisma.MaintenanceJobWhereInput>(clock, (_day, zone) => ({ closedAt: { gte: weekStart(now, zone) } }))] }
   }
 }
 
@@ -108,10 +108,11 @@ export async function listJobs(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
   const now = new Date()
   const base: Prisma.MaintenanceJobWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MaintenanceJobWhereInput, query.siteId ? { siteId: query.siteId } : {}, query.machineId ? { machineId: query.machineId } : {}] }
-  const bar = jobBar(context, query.f)
+  const clock = await caller.withClient((client) => sitesToday(client, now))
+  const bar = jobBar(context, query.f, clock)
   return caller.withClient(async (client) => {
     const filters: Prisma.MaintenanceJobWhereInput[] = [base, bar]
-    if (query.tile) filters.push(await tileWhere(client, base, query.tile, now))
+    if (query.tile) filters.push(await tileWhere(client, base, query.tile, now, clock))
     if (query.open) filters.push({ status: { in: [...OPEN_JOB_STATUSES] } })
     if (query.status && query.status.length > 0) filters.push({ status: { in: [...query.status] } })
     // The caller's own jobs only (never another person's: no filter or group by person, Owner answer W1).
@@ -129,7 +130,8 @@ export async function jobCounts(caller: CommandCaller, query: { readonly siteId?
   const now = new Date()
   const base: Prisma.MaintenanceJobWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MaintenanceJobWhereInput, query.siteId ? { siteId: query.siteId } : {}] }
   return caller.withClient(async (client) => {
-    const count = async (tile: JobTile) => client.maintenanceJob.count({ where: { AND: [base, jobBar(context, query.f, tile === 'OVERDUE' ? 'due' : undefined), await tileWhere(client, base, tile, now)] } })
+    const clock = await sitesToday(client, now)
+    const count = async (tile: JobTile) => client.maintenanceJob.count({ where: { AND: [base, jobBar(context, query.f, clock, tile === 'OVERDUE' ? 'due' : undefined), await tileWhere(client, base, tile, now, clock)] } })
     return { tiles: { OPEN: await count('OPEN'), OVERDUE: await count('OVERDUE'), UNSAFE: await count('UNSAFE'), WAITING_PARTS: await count('WAITING_PARTS'), CLOSED_THIS_WEEK: await count('CLOSED_THIS_WEEK') } }
   })
 }

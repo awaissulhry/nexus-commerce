@@ -195,6 +195,10 @@ describe('gh-b-9 B25 — the sign-in returns to the office page that sent the pe
     expect(signedInDestination(opened, '/w/DEMO/sales/orders/SO-1')).toBe('/w/DEMO/sales/orders/SO-1')
     expect(signedInDestination(opened, null)).toBe('/w/DEMO')
     expect(signedInDestination(opened, 'https://evil.example/w/DEMO')).toBe('/w/DEMO')
+    // The first page is known already: there at once, but never before the page asked for or the set-up.
+    expect(signedInDestination({ ...opened, start: '/w/DEMO/home/today' }, null)).toBe('/w/DEMO/home/today')
+    expect(signedInDestination({ ...opened, start: '/w/DEMO/home/today' }, '/w/DEMO/sales/orders/SO-1')).toBe('/w/DEMO/sales/orders/SO-1')
+    expect(signedInDestination({ entry: '/w/DEMO', to: '/w/DEMO/me?setup=1#authenticator', start: '/w/DEMO/home/today' }, null)).toBe('/w/DEMO/me?setup=1#authenticator')
     expect(signedInDestination({ entry: '/w/DEMO', to: '/w/DEMO/me?setup=1#authenticator' }, '/w/DEMO/sales/orders/SO-1')).toBe('/w/DEMO/me?setup=1#authenticator')
   })
 })

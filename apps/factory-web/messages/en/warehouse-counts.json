@@ -318,11 +318,12 @@
       "differs": "Differs"
     },
     "problem": {
-    "TAKEN_BACK": "It was taken back: its differences are in the stock no more.",
+      "TAKEN_BACK": "It was taken back: its differences are in the stock no more.",
       "number": "Type a number (0 for not found).",
       "decimals": "At most 4 decimals.",
       "hideArea": "A hide is counted by its area: no more than it measured.",
-      "recountBack": "A recount is not taken back: type it again."
+      "recountBack": "A recount is not taken back: type it again.",
+      "twoWays": "This could be two numbers. Write a thousand without a mark (1250), a small one with four digits (1.2500)."
     }
   },
   "diff": {

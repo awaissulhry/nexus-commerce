@@ -16,6 +16,7 @@ import { DOCUMENTS_1043, documentsAsSeenBy } from './demo'
 import { documentHref, isEmpty, methodKey, PAYMENT_METHODS, stateKey, STATES } from './model'
 import { DocumentsSection } from './view/DocumentsSection'
 import { FloorSummary } from '../floor/view/FloorParts'
+import { sums } from '../../../../lib/testing/sums'
 
 /**
  * Margins in depth on SCR-155 (B-W2b-416; FIN-050, FIN-053): the lists equal factory-domain's; the floor flag, its words and
@@ -151,12 +152,12 @@ describe('the design cases of margins in depth', () => {
   it('finance sees every document as a link with its amounts; sales the prices and never a cost; the buyer what it may', () => {
     const parts = (id: string) => renderParts(cases.find((entry) => entry.id === id)!.model as CaseModel, 'en')
     const finance = parts('w2b-documents')
-    for (const text of ['FT-2026-0412', 'FT-2026-0488', 'NC-2026-0031', 'WO-2026-0221', 'SC-2026-0014', 'FOR-118/2026', 'SH-2026-0301', 'BON-DEMO-0057', '€ 5,700', '€ 38.50', 'href="/w/DEMO/finance/invoices/', 'href="/w/DEMO/finance/costing?open=']) expect(finance, text).toContain(text)
+    for (const text of ['FT-2026-0412', 'FT-2026-0488', 'NC-2026-0031', 'WO-2026-0221', 'SC-2026-0014', 'FOR-118/2026', 'SH-2026-0301', 'BON-DEMO-0057', sums('€ 5,700'), sums('€ 38.50'), 'href="/w/DEMO/finance/invoices/', 'href="/w/DEMO/finance/costing?open=']) expect(finance, text).toContain(text)
     expect(finance).toContain('Below the floor')
     expect(finance).toContain('Floor 42.0 % (Sales role)')
     const sales = parts('w2b-documents-sales')
-    expect(sales).toContain('€ 5,700')
-    for (const cost of ['€ 3,160', '€ 38.50', 'What the carrier charged']) expect(sales, cost).not.toContain(cost)
+    expect(sales).toContain(sums('€ 5,700'))
+    for (const cost of [sums('€ 3,160'), sums('€ 38.50'), 'What the carrier charged']) expect(sales, cost).not.toContain(cost)
     const buyer = parts('w2b-documents-held')
     expect(buyer).toContain('Needs the right “See invoices and credit notes” to be shown here.')
     expect(buyer).toContain('WO-2026-0221')

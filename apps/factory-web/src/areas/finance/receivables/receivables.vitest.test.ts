@@ -67,6 +67,7 @@ import { withParams } from '../_shared/model'
 import { designScreen as statementPdfScreen } from './statement/fixtures'
 import { EMAIL_STATUSES } from './view/ReminderDialog'
 import { rightRef } from '../../../lib/i18n/rights'
+import { sums } from '../../../lib/testing/sums'
 
 /**
  * Finance › Receivables & credit (SCR-151) and its statement PDF tab (B-W2a-81 on B-W2a-55's API): the lists equal
@@ -322,7 +323,7 @@ describe('every design case draws in both languages with no key or placeholder l
     const bare = render(screen, screen.cases.find((entry) => entry.id === 'read-only')!.model, 'en')
     expect(bare.slice(bare.indexOf('fw-frv'))).not.toMatch(EURO)
     const full = render(screen, screen.cases.find((entry) => entry.id === 'finance')!.model, 'en')
-    expect(full).toContain('€ 23,180.00')
+    expect(full).toContain(sums('€ 23,180.00'))
   })
 
   it('the dynamic words exist in both languages', () => {

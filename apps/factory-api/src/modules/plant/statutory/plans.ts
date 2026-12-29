@@ -26,10 +26,11 @@ import {
 } from '@nexus/factory-domain/plant/statutory/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { dayToSay, type GroupToday, onItsDay, sitesToday } from '../../../core/today'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { assertMay, assertMayWrite, assertVersion, bodyIssue, may, officeOf, problemsError, scopeOf } from '../access'
 import { lockMachine, readMachine } from '../store'
-import { checkOutsideBody, checkOwner, lockPlan, PLAN_COLUMNS, planViews, readPlan, refuse, RESULT_COLUMNS, resultViews, todayOf, type PlanRow } from './store'
+import { checkOutsideBody, checkOwner, lockPlan, PLAN_COLUMNS, planViews, readPlan, refuse, RESULT_COLUMNS, resultViews, type PlanRow } from './store'
 
 /**
  * The check plans of machines (B-W2b-124; QHS-205; design plant.preventive "Plans", pop-ups "New plan", "Plan", "Move a
@@ -67,11 +68,11 @@ export const dueWhere = (due: 'OVERDUE' | 'DUE_SOON', today: BusinessDate): Pris
   due === 'OVERDUE' ? { status: 'ACTIVE', nextDueOn: { lt: dateOf(today) } } : { status: 'ACTIVE', nextDueOn: { gte: dateOf(today), lte: dateOf(addDays(today, DUE_SOON_DAYS)) } }
 
 /** N33 — the filter bar of the plans. `without`: a tile speaks about the due day itself, so its count does not ask it. */
-export const planBar = (context: OfficeContext, term: string | undefined, without?: 'due'): Prisma.MachineCheckPlanWhereInput =>
+export const planBar = (context: OfficeContext, term: string | undefined, clock: GroupToday, without?: 'due'): Prisma.MachineCheckPlanWhereInput =>
   filterWhere<typeof CHECK_PLAN_FILTERS, Prisma.MachineCheckPlanWhereInput>(CHECK_PLAN_FILTERS, new Map([...asksOf(actorOf(context), CHECK_PLAN_FILTERS, term)].filter(([key]) => key !== without)), {
     machine: (ask) => ({ machineId: { in: [...ask.values] } }),
     check: (ask) => ({ checkTypeId: { in: [...ask.values] } }),
-    due: (ask) => dayWhere<Prisma.MachineCheckPlanWhereInput>(ask, { today: todayOf(new Date()), open: { status: 'ACTIVE' }, column: (value) => (value ? { nextDueOn: value } : { id: { in: [] } }) }),
+    due: (ask) => onItsDay<Prisma.MachineCheckPlanWhereInput>(clock, (today) => dayWhere<Prisma.MachineCheckPlanWhereInput>(ask, { today, open: { status: 'ACTIVE' }, column: (value) => (value ? { nextDueOn: value } : { id: { in: [] } }) })),
     body: (ask) => ({ outsideBodyPartyId: { in: [...ask.values] } }),
     site: (ask) => ({ siteId: { in: [...ask.values] } }),
   })
@@ -80,20 +81,20 @@ export const planBar = (context: OfficeContext, term: string | undefined, withou
 export async function listPlans(caller: CommandCaller, query: PlanListQuery) {
   const context = officeOf(caller)
   const now = new Date()
-  const today = todayOf(now)
-  const filters: Prisma.MachineCheckPlanWhereInput[] = [scopeOf(context, PLANT_VIEW) as Prisma.MachineCheckPlanWhereInput, planBar(context, query.f)]
+  const clock = await caller.withClient((client) => sitesToday(client, now))
+  const filters: Prisma.MachineCheckPlanWhereInput[] = [scopeOf(context, PLANT_VIEW) as Prisma.MachineCheckPlanWhereInput, planBar(context, query.f, clock)]
   if (query.siteId) filters.push({ siteId: query.siteId })
   if (query.machineId) filters.push({ machineId: query.machineId })
   if (query.checkTypeId) filters.push({ checkTypeId: query.checkTypeId })
   filters.push({ status: query.status ?? 'ACTIVE' })
-  if (query.due) filters.push(dueWhere(query.due, today))
+  if (query.due) filters.push(onItsDay<Prisma.MachineCheckPlanWhereInput>(clock, (today) => dueWhere(query.due!, today)))
   const cursor = cursorOf(query.cursor)
   if (cursor) filters.push({ OR: [{ nextDueOn: { gt: dateOf(cursor.day) } }, { nextDueOn: dateOf(cursor.day), id: { gt: cursor.id } }] })
   return caller.withClient(async (client) => {
     const rows = await client.machineCheckPlan.findMany({ where: { AND: filters }, orderBy: SOONEST, take: query.limit + 1, select: PLAN_COLUMNS })
     const page = rows.slice(0, query.limit)
     const last = page.at(-1)
-    return { plans: await planViews(client, page, now), nextCursor: rows.length > query.limit && last ? `${dayOf(last.nextDueOn)}|${last.id}` : null, today }
+    return { plans: await planViews(client, page, now), nextCursor: rows.length > query.limit && last ? `${dayOf(last.nextDueOn)}|${last.id}` : null, today: dayToSay(clock, query.siteId) }
   })
 }
 

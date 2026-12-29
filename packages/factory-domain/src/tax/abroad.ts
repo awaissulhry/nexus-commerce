@@ -149,14 +149,24 @@ export function taxIsCounted(sale: SaleAbroad): boolean {
 export const GOODS_START_PATH = 'shipment/site'
 export const GOODS_START_COUNTRY_PATH = 'shipment/site/country'
 /** A place without a country: whether its goods leave a country cannot be said. */
-export const goodsStartMissing = (place: string): { readonly path: string; readonly message: string } => ({ path: GOODS_START_COUNTRY_PATH, message: `The site ${place} has no country yet: type its address. The country the goods leave from decides the tax.` })
+export const goodsStartMissing = (place: string): { readonly path: string; readonly message: string; readonly words: { readonly en: string; readonly it: string } } => {
+  const words = {
+    en: `The site ${place} has no country yet: type its address. The country the goods leave from decides the tax.`,
+    it: `La sede ${place} non ha ancora un paese: scrivi il suo indirizzo. Il paese da cui parte la merce decide l'imposta.`,
+  }
+  return { path: GOODS_START_COUNTRY_PATH, message: words.en, words }
+}
 /**
  * Two countries decide the tax of a sale: the company's and the one its goods start from. Where they differ no rule here answers: it is
  * said in words, for the adviser. For a company outside Italy it stops the invoice; one in Italy goes on with a written reason. `start`
  * null: nothing to compare.
  */
-export function goodsStartProblem(company: string, start: string | null | undefined): { readonly path: string; readonly message: string } | null {
+export function goodsStartProblem(company: string, start: string | null | undefined): { readonly path: string; readonly message: string; readonly words: { readonly en: string; readonly it: string } } | null {
   const from = code(start)
   if (!from || from === code(company)) return null
-  return { path: GOODS_START_PATH, message: `Ask your adviser: the goods leave from ${countryName(from, 'en')}, the company stands in ${countryName(code(company), 'en')}. The app does not know the tax of such a sale.` }
+  const words = {
+    en: `Ask your adviser: the goods leave from ${countryName(from, 'en')}, the company stands in ${countryName(code(company), 'en')}. The app does not know the tax of such a sale.`,
+    it: `Chiedi al consulente: il paese da cui parte la merce (${countryName(from, 'it')}) non è quello dell'azienda (${countryName(code(company), 'it')}). L'app non sa quale imposta ha questa vendita.`,
+  }
+  return { path: GOODS_START_PATH, message: words.en, words }
 }

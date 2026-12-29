@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answered, arrived, GIVE_UP_MS, goes, HERE, PRESS_MS, SETTLE_MS, WORDS_MS, wordsFor } from './going'
+import { answered, arrived, GIVE_UP_MS, goes, HERE, PRESS_MS, SETTLE_MS, WORDS_MS, wordsFor } from './on-its-way'
 
 const LIST = '/w/SCA/sales/orders'
 const TODAY = '/w/SCA/home/today'

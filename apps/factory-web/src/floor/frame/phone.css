@@ -392,7 +392,6 @@
     padding: 0 var(--nds-space-6);
   }
   .fw-fhead .fw-fhead-dept {
-    flex-shrink: 0;
     padding-inline: var(--nds-space-6);
   }
   .fw-fhead .fw-fhead-btn + .fw-fhead-dept .nds-floor-icon,
@@ -400,6 +399,7 @@
     display: none;
   }
   .fw-fhead .fw-fhead-btn + .fw-fhead-dept {
+    flex-shrink: 0;
     max-width: 9rem;
     font-size: 14px;
   }

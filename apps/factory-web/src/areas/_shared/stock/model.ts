@@ -1,5 +1,5 @@
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import { formatNumber } from '../../../lib/i18n/format'
+import { formatNumber, plainBlanks } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { CrViStatus, HideState, LedgerRow, LocationKind, MoveReason, PerUnit, QualityStatus, Uom } from './api'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
@@ -297,7 +297,8 @@ export function daysSince(iso: string | null | undefined, now: Date = new Date()
 /** CSV with a header (Excel-safe: quotes doubled, a cell that starts like a formula prefixed). */
 export function csvOf(header: readonly string[], rows: readonly (readonly (string | number | null | undefined)[])[]): string {
   const cell = (value: string | number | null | undefined) => {
-    const text = value === null || value === undefined ? '' : String(value)
+    // A file is read by a program: the blank that keeps "€ 1,250" together on a page is a plain one here.
+    const text = value === null || value === undefined ? '' : plainBlanks(String(value))
     const safe = /^[=+\-@]/.test(text) ? `'${text}` : text
     return /[",;\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
   }

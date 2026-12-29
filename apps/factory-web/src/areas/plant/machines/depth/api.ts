@@ -69,6 +69,8 @@ export const changeStatus = (api: ApiClient, id: string, body: { version: number
 const eventSchema = z.object({ id: z.string(), at: z.string(), from: status.nullable(), to: status, reason: z.string().nullable() })
 export type StatusEvent = z.infer<typeof eventSchema>
 const historyAnswer = z.object({
+  /** The clock of the machine's plant: its days are cut on it. */
+  timeZone: z.string(),
   from: z.string(),
   to: z.string(),
   now: z.string(),

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
+import { Ahead } from '../../../../lib/ahead/Ahead'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { ProgramLists } from '../../../../lib/i18n/ProgramLists'
 import { I18nProvider } from '../../../../lib/i18n/provider'
@@ -27,6 +28,7 @@ export default async function PortalSignInLayout({ children }: { children: React
     <I18nProvider locale={locale} messages={messagesFor(locale, ['portal-signin', 'ds-words'])}>
       {children}
       <ProgramLists />
+      <Ahead door="portal" />
     </I18nProvider>
   )
 }
