@@ -505,7 +505,12 @@ describe('leather', () => {
       await bare(`INSERT INTO "SupplierInvoice" (id, "tenantId", "companyId", "partyId", source, number, "issueDate", "receivedOn", status, kind, currency, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 'MANUAL', $5, now(), now(), 'APPROVED', 'INVOICE', 'EUR', now(), now())`, [id, A.tenant, A.companyA, A.supplier, `SEED-${id.slice(-6)}`])
       await bare(`INSERT INTO "SupplierInvoiceLine" (id, "tenantId", "partyId", "invoiceId", seq, kind, description, quantity, "netAmount", "vatRatePct", "purchaseOrderLineId", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 1, 'GOODS', 'Made up', $5, $6, 22, $7, now(), now())`, [newId(), A.tenant, A.supplier, id, hides, cents, order.lines[0]])
       const [draft] = (await system().withClient((client) => planInvoice(client, id)))!.drafts
-      await system().withClient((client) => client.purchasePriceVariance.create({ data: { ...draft!, postedAt: new Date(), createdById: newId() } as never, select: { id: true } }))
+      // (The company's own figures are switched off in the seeds: the row is laid down beside the switch.)
+      const row = draft as unknown as Json
+      await bare(
+        `INSERT INTO "PurchasePriceVariance" (id, "tenantId", "companyId", "partyId", at, "supplierInvoiceLineId", "itemId", quantity, "standardUnitCost", "standardCostId", "paidUnitCost", "differenceAmount", currency, "idempotencyKey", "postedAt") VALUES ($1, $2, $3, $4, 'INVOICE', $5, $6, $7, $8, $9, $10, $11, $12, $13, now())`,
+        [row.id, A.tenant, row.companyId, row.partyId, row.supplierInvoiceLineId, row.itemId, row.quantity, row.standardUnitCost, row.standardCostId, row.paidUnitCost, row.differenceAmount, row.currency, row.idempotencyKey],
+      )
       return [draft!.quantity, draft!.differenceAmount]
     }
     await came('500', 12)
