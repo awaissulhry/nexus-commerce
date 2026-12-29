@@ -5,6 +5,7 @@ import type { WorkOrderKind, WorkOrderStatus } from './machine'
 // B-W2b-374: the options table of the traveller.
 import { travellerOptionsTable, type TravellerOptionRow } from '../../documents/options-block'
 import { sizeShown } from '../../product/sizes/shown'
+import { unitShort } from '../../product/units/words'
 
 /**
  * The work order traveller (B-W2b-51; MES-014 "Printable traveller (paper fallback)"; design production.workorders tab
@@ -134,7 +135,7 @@ const WORDS = {
     },
     banner: {
       DRAFT: 'BOZZA - non ancora rilasciato: il lavoro inizia solo dopo il rilascio dell\'ufficio.',
-      ON_HOLD: (reason: string | null) => `IN SOSPESO${reason ? `: ${reason}` : ''}. Non iniziare il lavoro.`,
+      ON_HOLD: (reason: string | null) => `IN SOSPESO${reason ? `: ${reason.replace(/\.$/, '')}` : ''}. Non iniziare il lavoro.`,
       CANCELLED: 'ANNULLATO: non lavorare questo ordine.',
       COMPLETED: 'COMPLETATO: solo per consultazione.',
       CLOSED: 'CHIUSO: solo per consultazione.',
@@ -187,7 +188,7 @@ const WORDS = {
     },
     banner: {
       DRAFT: 'DRAFT - not released yet: work starts only after the office releases it.',
-      ON_HOLD: (reason: string | null) => `ON HOLD${reason ? `: ${reason}` : ''}. Do not start work.`,
+      ON_HOLD: (reason: string | null) => `ON HOLD${reason ? `: ${reason.replace(/\.$/, '')}` : ''}. Do not start work.`,
       CANCELLED: 'CANCELLED: do not work on this order.',
       COMPLETED: 'COMPLETED: for reference only.',
       CLOSED: 'CLOSED: for reference only.',
@@ -300,7 +301,7 @@ function materialsTable(facts: TravellerFacts, language: DocumentLanguage): Trav
       { label: words.planned, width: 170, align: 'right' },
       { label: words.uom, width: 110, align: 'left' },
     ],
-    rows: facts.materials.map((material) => [material.code, material.name, material.colour ?? '', formatDecimal(material.planned, language, 0, 4), material.uom]),
+    rows: facts.materials.map((material) => [material.code, material.name, material.colour ?? '', formatDecimal(material.planned, language, 0, 4), unitShort(material.uom, language, material.planned)]),
     total: null,
     empty: words.empty,
   }

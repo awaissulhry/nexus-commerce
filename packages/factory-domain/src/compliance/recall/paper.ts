@@ -1,3 +1,4 @@
+import { dayInWords } from '../../documents/format'
 import type { PackPaper, PaperLanguage } from '../techfiles/paper'
 import type { AuthorityChannel, NoticeDecision, NoticeStatus } from './rules'
 import { RECALL_LIMITS, RECALL_LAW } from './rules'
@@ -85,7 +86,7 @@ export function noticePaper(input: NoticePaperInput): PackPaper {
     { label: h.entry, value: input.entryReference },
     { label: h.product, value: input.styleCode },
     { label: h.state, value: h.states[input.status] },
-    ...(input.sentOn ? [{ label: h.sentOn, value: input.sentOn }] : []),
+    ...(input.sentOn ? [{ label: h.sentOn, value: dayInWords(input.sentOn, language) }] : []),
     ...(input.reference ? [{ label: h.reference, value: input.reference }] : []),
     { label: h.law, value: RECALL_LAW.authorityNotice },
   ]

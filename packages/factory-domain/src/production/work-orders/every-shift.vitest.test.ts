@@ -177,7 +177,7 @@ describe('the traveller (MES-014)', () => {
     // Written by hand per operation and station: never a person's column.
     expect(operations!.columns.map((column) => column.label)).toEqual(['Fase', 'Codice', 'Lavorazione', 'Centro', 'Min. std', 'Scans.', 'Capi fatti', 'Scarti', 'Data', 'Postazione'])
     expect(operations!.rows[1]).toEqual(['20', 'SEW', 'Sew', 'SEW', '96,5', 'sì', '', '', '', ''])
-    expect(materials!.rows).toEqual([['LEA', 'Leather', 'BLK', '247,52', 'FT2']])
+    expect(materials!.rows).toEqual([['LEA', 'Leather', 'BLK', '247,52', 'ft²']])
     expect(paper.notes[0]).toBe('Nota: Pack in pairs')
     expect(paper.footer.printed).toBe('Stampato il 03/11/2026 09:15')
     for (const table of paper.tables) for (const column of table.columns) expect(column.label.toLowerCase()).not.toMatch(/operat(or|ore)|worker|addett/)

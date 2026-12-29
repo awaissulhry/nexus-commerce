@@ -322,16 +322,20 @@ describe('the printed list (MES-032)', () => {
   it('says it in the language asked, with an empty column to tick', () => {
     const it_ = dispatchPaper(facts, 'it')
     expect(it_).toMatchObject({ title: 'Lista di lavoro', heading: 'Linea L1 · Line one', empty: null, fileName: 'Lista di lavoro L1 2026-11-17.pdf' })
-    expect(it_.facts).toContainEqual({ label: 'Stampata', value: '2026-11-17 07:00' })
+    expect(it_.facts).toContainEqual({ label: 'Stampata', value: '17/11/2026 07:00' })
     expect(it_.sections).toHaveLength(1)
-    expect(it_.sections[0]).toMatchObject({ title: 'SEW-01 · Machine 1', operators: 'Operatori: Made-up Person', footer: 'Totale: 12 · 60.0 min' })
+    expect(it_.sections[0]).toMatchObject({ title: 'SEW-01 · Machine 1', operators: 'Operatori: Made-up Person', footer: 'Totale: 12 · 60 min' })
     expect(it_.columns).toEqual(['N.', 'Ordine di lavoro', 'Cliente', 'Modello', 'Operazione', 'Cesti', 'Pezzi', 'Min', 'Consegna', 'Materiale', 'Fatto'])
     // B-PR-11 (L13): the customer by its code.
-    expect(it_.sections[0]!.rows[0]!.cells).toEqual(['1', 'WO-1 URGENTE', 'C-DEMO', 'JKT Giacca', 'Op 20 Sewing', 'B-1, B-2', '12', '60.0', '2026-11-20', 'Manca', ''])
+    expect(it_.sections[0]!.rows[0]!.cells).toEqual(['1', 'WO-1 URGENTE', 'C-DEMO', 'JKT Giacca', 'Op 20 Sewing', 'B-1, B-2', '12', '60', '20/11/2026', 'Manca', ''])
     expect(dispatchPaper({ ...facts, sections: [{ ...facts.sections[0], cards: [{ ...card, customer: null }] }] }, 'en').sections[0]!.rows[0]!.cells[2]).toBe('—')
     expect(dispatchPaper(facts, 'en').sections[0]!.rows[0]!.cells.slice(1, 2)).toEqual(['WO-1 RUSH'])
+    // Numbers in the language of the paper: 1.250 pieces are not one and a quarter.
+    const many = { ...facts, sections: [{ ...facts.sections[0], cards: [{ ...card, pieces: 1250, minutes: '1234.5' }] }] }
+    expect(dispatchPaper(many, 'it').sections[0]).toMatchObject({ rows: [{ cells: expect.arrayContaining(['1.250', '1.234,5']) }], footer: 'Totale: 1.250 · 1.234,5 min' })
+    expect(dispatchPaper(many, 'en').sections[0]).toMatchObject({ footer: 'Total: 1,250 · 1,234.5 min' })
     // Printed just after midnight at the plant: the plant's day, not London's.
-    expect(dispatchPaper({ ...facts, printedAt: new Date('2026-11-17T23:30:00.000Z') }, 'en').facts).toContainEqual({ label: 'Printed', value: '2026-11-18 00:30' })
+    expect(dispatchPaper({ ...facts, printedAt: new Date('2026-11-17T23:30:00.000Z') }, 'en').facts).toContainEqual({ label: 'Printed', value: '18 Nov 2026, 00:30' })
   })
 
   it('says so when nothing is queued', () => {
