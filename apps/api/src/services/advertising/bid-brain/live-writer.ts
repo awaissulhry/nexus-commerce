@@ -69,7 +69,7 @@ export function endOfFloor(d: Decision, before: number | null | undefined): Deci
 
 /** What became of one decision the brain owns. */
 export type WriteOutcome =
-  | { sent: 'queued'; outboundQueueId: string | null; actionLogId: string | null; /** Review fix 10-10 (2) — only the give-back to the bid before was written: the goal's raise above it waits, and why. */ heldAt?: { cents: number; why: string } }
+  | { sent: 'queued'; outboundQueueId: string | null; actionLogId: string | null; /** What really went, where it is not the bid decided: the largest change of one step held it nearer to the bid that stood. */ cents?: number; /** Review fix 10-10 (2) — only the give-back to the bid before was written: the goal's raise above it waits, and why. */ heldAt?: { cents: number; why: string } }
   | { sent: 'unchanged' }
   | { sent: 'refused'; reason: string }
   | { sent: 'would-apply'; why: string }
@@ -192,7 +192,7 @@ export async function writeOwnedDecisions(writes: readonly BrainWrite[], ctx: { 
           // Its stop switch lets this one pass, up to the bid from before (normal-bid.ts endsBrainFloor).
           ...(d.bidCents > d.currentCents && own != null ? { backTo: own } : {}),
         })
-        if (r.ok && r.outboundQueueId) { out.queued++; changes++; out.byTarget.set(d.targetId, { sent: 'queued', outboundQueueId: r.outboundQueueId, actionLogId: r.actionLogId, ...(heldAt ? { heldAt } : {}) }) }
+        if (r.ok && r.outboundQueueId) { out.queued++; changes++; out.byTarget.set(d.targetId, { sent: 'queued', outboundQueueId: r.outboundQueueId, actionLogId: r.actionLogId, ...(r.stepped && r.stepped.bidCents !== d.bidCents ? { cents: r.stepped.bidCents } : {}), ...(heldAt ? { heldAt } : {}) }) }
         else if (r.ok) { out.unchanged++; out.byTarget.set(d.targetId, { sent: 'unchanged' }) }
         else {
           const reason = r.error ?? 'refused by the bid write'

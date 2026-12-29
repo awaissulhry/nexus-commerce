@@ -237,7 +237,8 @@ export async function shadowMarket(market: string, ctx: { runId: string; mode: B
     const f = factsOf.get(asked.targetId), before = f && owned.has(campaignOf(asked.targetId)) ? ownBefore(f) : null
     const d = whileStopped(storedDecision(asked, sent?.byTarget.get(asked.targetId), before), stoppedBids(asked.targetId) ? f : undefined)
     const prev = previous.get(d.targetId)
-    const kind = rowKind(d, prev, ctx.now)
+    // Each bid that goes out has a row that says so: the same decision once more, after one that did not arrive, is another write.
+    const kind = rowKind(d, prev, ctx.now) ?? (sent?.byTarget.get(d.targetId)?.sent === 'queued' ? 'change' : null)
     if (!kind) return []
     const adGroupId = groupOf.get(d.targetId) ?? null
     const campaignId = campaignOf(d.targetId)
