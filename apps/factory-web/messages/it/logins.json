@@ -121,7 +121,8 @@
     "nobody": "Nessuno di {brand} può ancora entrare",
     "nobodyHint": "Con un accesso mandano ordini e vedono i loro modelli. Il link va con WhatsApp o si copia.",
     "shut": "{brand} non può accedere.",
-    "blocked": "{brand} è bloccato o archiviato: nessuno può entrare."
+    "blocked": "{brand} è bloccato o archiviato: nessuno può entrare.",
+    "nobodyHintSupplier": "Con un accesso vedono i nostri ordini, li confermano e ci dicono quando parte la merce. Il link va per e-mail, con WhatsApp o si copia."
   },
   "field": {
     "name": "Nome",

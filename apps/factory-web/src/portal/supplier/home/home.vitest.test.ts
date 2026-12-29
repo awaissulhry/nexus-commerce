@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HOME, SHIPPABLE, TODAY } from '../orders/design-data'
-import { freeNoteKey, orderOfTask, replyHref, supplierKindOf, tilesFor, tilesOf, upcomingOf } from './model'
+import { freeNoteKey, orderOfTask, replyHref, supplierKindOf, tilesFor, tilesOf, upcomingOf, waitingOrdersOf } from './model'
 
 /**
  * SCR-189 › Home (B-W2b-179), pure: the five counts and where each opens (a page not built yet is a count without a link; a
@@ -54,5 +54,22 @@ describe('rows of Home', () => {
     expect(supplierKindOf(['SUBCONTRACTOR'])).toBe('SUBCONTRACTOR')
     expect(supplierKindOf(['SUPPLIER', 'SUBCONTRACTOR'])).toBe('SUPPLIER')
     expect(freeNoteKey('u1')).toBe('fw-portal-free-note:u1')
+  })
+})
+
+describe('orders that wait without a request in the list (we wrote them down as ordered by phone)', () => {
+  const id = '01a2c2bf-1df6-769f-a780-b6f6d2d0f4bd'
+  const asks = { kind: 'CONFIRM_PO', href: `/p/CP/open/PurchaseOrder/${id}` }
+  const list = (...rows: { kind: string; href: string; done?: boolean }[]) => ({ state: 'ready', groups: rows.length ? [{ rows }] : [] })
+
+  it('the page never says that nothing waits while an order does', () => {
+    expect(waitingOrdersOf(1, list())).toEqual({ count: 1, alone: true })
+    expect(waitingOrdersOf(2, list(asks))).toEqual({ count: 1, alone: false })
+  })
+
+  it('an order the list asks for already is not said twice; nothing is said before the list is read', () => {
+    expect(waitingOrdersOf(1, list(asks))).toBeNull()
+    expect(waitingOrdersOf(0, list())).toBeNull()
+    expect(waitingOrdersOf(1, { state: 'loading', groups: [] })).toBeNull()
   })
 })

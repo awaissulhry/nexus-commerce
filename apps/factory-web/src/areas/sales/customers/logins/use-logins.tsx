@@ -134,7 +134,7 @@ export function useLogins(partyId: string | null): LoginsState {
         (key.current ??= newIdempotencyKey()),
       )
       const phone = brand.contact?.email.toLowerCase() === typed.email.trim().toLowerCase() ? brand.contact.phone : null
-      setGive(linkToGive(brand, { id: made.invitation.userId, name: typed.name.trim(), email: made.invitation.email, phone, language: typed.language, version: made.invitation.version ?? 1 }, 'INVITATION', { expiresAt: made.invitation.expiresAt, link: made.link, delivery: made.delivery }))
+      setGive({ ...linkToGive(brand, { id: made.invitation.userId, name: typed.name.trim(), email: made.invitation.email, phone, language: typed.language, version: made.invitation.version ?? 1 }, 'INVITATION', { expiresAt: made.invitation.expiresAt, link: made.link, delivery: made.delivery }), ...(already ? {} : { noOther: true }) })
       return
     }
     if (open.kind === 'closeDoor' || open.kind === 'openDoor') {

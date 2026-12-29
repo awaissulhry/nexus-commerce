@@ -88,7 +88,7 @@ export function LinkWindowView({ model, actions }: { readonly model: LinkWindowM
               <Fact icon={<User size={15} />}>
                 {t('done.once', { name })} {t('done.giveOnly', { name })}
               </Fact>
-              {give.first ? null : <Fact icon={<RefreshCw size={15} />}>{t(give.again && !give.signIn ? 'done.oldPassword' : 'done.oldStopped')}</Fact>}
+              {give.first || give.noOther ? null : <Fact icon={<RefreshCw size={15} />}>{t(give.again && !give.signIn ? 'done.oldPassword' : 'done.oldStopped')}</Fact>}
               {!give.again && <Fact icon={<Bell size={15} />}>{t('done.hear', { name })}</Fact>}
               <Fact icon={<Mail size={15} />}>{give.again ? t('done.againMail') : t(`done.${mail}`, { email: give.email })}</Fact>
             </ul>
