@@ -275,7 +275,7 @@
         "MILESTONE": "pagamento {n}"
       },
       "PAID": "{name} pagato",
-      "PART_PAID": "{name} pagato in parte, {open} ancora aperti",
+      "PART_PAID": "{name}: pagato in parte, {open} ancora da pagare",
       "DUE": "{name} {amount} aperto, da pagare ora",
       "LATE": "{name} {amount} aperto, scaduto dal {date}",
       "LATER_DAY": "{name} {amount} da pagare il {date}",
