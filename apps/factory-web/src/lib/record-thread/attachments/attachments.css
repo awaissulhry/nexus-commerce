@@ -51,9 +51,15 @@
 }
 
 /* A picture that cannot be shown stands by its name, and the name is read whole: the place is as wide as a name needs, and as high. */
+.fw-rt-looks:has(> .is-named) {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
 .fw-rt-look.is-named {
   display: flex;
-  width: min(220px, 70vw);
+  flex: 1 1 200px;
+  width: auto;
   height: auto;
   min-height: 76px;
 }
@@ -84,9 +90,10 @@
   opacity: 0.55;
 }
 
-.fw-rt-look-bar {
+.fw-rt-look > .fw-rt-look-bar {
   position: absolute;
   inset: auto 6px 6px;
+  width: calc(100% - 12px);
 }
 
 .fw-rt-look > .fw-rt-look-again {
