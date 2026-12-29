@@ -49,7 +49,7 @@ export interface CountSchedulesActions {
   onDismissDueNotice?: () => void
 }
 
-export function useCountSchedules(api: ApiClient, options: { siteId: string | null; can: CountsCan; locations: boolean; today: string; onStarted: (countId: string) => void; onChanged: () => void }) {
+export function useCountSchedules(api: ApiClient, options: { siteId: string | null; /** The company's one site: a new calendar is for it. */ onlySiteId: string | null; can: CountsCan; locations: boolean; today: string; onStarted: (countId: string) => void; onChanged: () => void }) {
   const { siteId, can } = options
   const [due, setDue] = useState<CountSchedulesModel['due']>({ value: null, problem: null })
   const [blocked, setBlocked] = useState<BlockedPlace[] | null>(null)
@@ -159,7 +159,7 @@ export function useCountSchedules(api: ApiClient, options: { siteId: string | nu
       void loadList('true')
     },
     onSchedulesFilter: (filter) => void loadList(filter),
-    onNewSchedule: () => setDialog((current) => (current ? { ...current, form: blankSchedule(siteId, model.today), problem: null } : current)),
+    onNewSchedule: () => setDialog((current) => (current ? { ...current, form: blankSchedule(siteId ?? options.onlySiteId, model.today), problem: null } : current)),
     onEditSchedule: (schedule) => setDialog((current) => (current ? { ...current, form: draftOfSchedule(schedule), problem: null } : current)),
     onScheduleDraft: (patch) => setDialog((current) => (current?.form ? { ...current, form: { ...current.form, ...patch }, problem: null } : current)),
     onSaveSchedule: () => void save(),

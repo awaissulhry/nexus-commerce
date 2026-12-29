@@ -12,6 +12,11 @@ import { DepthCard, ReadOr, useSay } from './parts'
 // B-W2b-382 (B-W2b-377's document types): what each document is, and its picker.
 import type { DocTypeActions, DocTypeModel } from '../doc-type/use-doc-type'
 import { DocTypeCell, DocTypeDialog } from '../doc-type/view/DocType'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['request.done', 'qual.done.ask', 'review.refused']
 
 export interface DocumentsTabModel {
   readonly vault: Read<Vault>
@@ -61,9 +66,10 @@ export function DocumentsTab({ model, actions }: { model: DocumentsTabModel; act
     <div className="fw-spd-stack">
       {model.notice ? (
         <div role="status">
-          <Banner
+          <ActLine
             tone={model.notice.tone}
             title={say(model.notice.words)}
+            onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
             action={
               <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
                 {t('notice.hide')}

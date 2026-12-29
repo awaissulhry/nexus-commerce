@@ -190,6 +190,12 @@
   overflow-wrap: anywhere;
 }
 
+/* a file's name of one long word: the button keeps the cell's width */
+.fw-spd-who .nds-btn.wrap {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .fw-spd-cell {
   display: inline-flex;
   align-items: center;

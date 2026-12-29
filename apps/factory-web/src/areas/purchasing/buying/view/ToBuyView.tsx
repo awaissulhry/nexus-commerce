@@ -17,6 +17,11 @@ import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { LateLines, type LateModel } from './LateLines'
 import { pageDayOf } from '../../../../lib/i18n/clock'
+import { ActLine } from '../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['late.asked', 'noWindow.doneAsked']
 
 export interface ToBuyModel {
   readonly prefix: string
@@ -71,9 +76,10 @@ export function ToBuyView({ model, onAction }: { readonly model: ToBuyModel; rea
   return (
     <div className="fw-bn">
       {model.notice ? (
-        <Banner
+        <ActLine
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
+          onSaid={staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
           action={
             <Button size="sm" variant="quiet" onClick={() => onAction({ type: 'dismiss' })}>
               {t('close')}

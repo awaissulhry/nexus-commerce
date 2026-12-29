@@ -13,6 +13,11 @@ import type { StockRights } from '../../model'
 import { KindTile } from '../../view/KindTile'
 import { StockTabs } from '../../view/StockTabs'
 import { useStockWords } from '../../words'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['deliveries.asked']
 
 export interface DeliveriesModel {
   readonly prefix: string
@@ -58,9 +63,10 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
   return (
     <div className="fw-bn">
       {model.notice ? (
-        <Banner
+        <ActLine
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
+          onSaid={model.notice.href || staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}
           action={
             <>
               {model.notice.href ? (

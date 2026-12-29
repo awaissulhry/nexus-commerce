@@ -25,7 +25,12 @@ import { NAMESPACE as DEPTH } from '../../reception/model'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
 import '../../../../_shared/buying/buying.css'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['rc.notice.reversed']
 
 export type { ReceiptRecordActions, ReceiptRecordModel } from '../../model'
 
@@ -179,9 +184,10 @@ function ReadyReceipt({ receipt, model, actions, thread, depth }: { receipt: Rec
       {/* B-TH-264: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
       <RecordNotices>
         {model.notice && (
-          <Banner
+          <ActLine
             tone={model.notice.tone}
             title={t(model.notice.words.key, model.notice.words.params)}
+            onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
             action={
               <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
                 {t('common.dismiss')}

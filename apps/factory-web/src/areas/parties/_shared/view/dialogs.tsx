@@ -88,7 +88,7 @@ const submitKeys = (submit: () => void) => (event: React.KeyboardEvent) => {
 function SubmitHint() {
   const t = useT('parties')
   return (
-    <span className="fw-pty-hint" aria-hidden>
+    <span className="fw-pty-hint fw-pty-keys" aria-hidden>
       <Kbd>⌘</Kbd>
       <Kbd>↵</Kbd> {t('form.submitHint')}
     </span>

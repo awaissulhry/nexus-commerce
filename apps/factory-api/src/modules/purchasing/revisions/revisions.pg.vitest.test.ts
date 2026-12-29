@@ -293,7 +293,7 @@ describe('cancel a line or the order (SCM-059: the pegged demand released, the s
     expect(answer).toMatchObject({ supplierTold: true, order: { status: 'SENT', lines: [{ ended: null }, { ended: { kind: 'CANCELLED' } }] } })
     const mail = await lastQueued(order.id)
     expect(mail.subject).toBe(`Ordine ${order.number}: righe annullate`)
-    expect(mail.body).toMatch(/queste righe del nostro ordine di acquisto .+ sono annullate: vi preghiamo di non evaderle\.\n- Line 20 /)
+    expect(mail.body).toMatch(/queste righe del nostro ordine di acquisto .+ sono annullate: vi preghiamo di non evaderle\.\n- Riga 20 /)
     expect(mail.body).not.toContain('Bought elsewhere')
     expect(mail.body).toContain('Sorry for the trouble.')
     expect((await page(token)).lines.map((line: Json) => line.ended)).toEqual([null, 'CANCELLED'])

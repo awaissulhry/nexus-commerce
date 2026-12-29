@@ -31,6 +31,11 @@ import '../../../../_shared/buying/buying.css'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5b: every band chip is the design's flag in its tone
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['notice.changed', 'notice.countered', 'notice.reminded', 'notice.linesCancelled', 'notice.closedShort', 'notice.chased', 'notice.copied', 'notice.overrideAsked', 'notice.overrideApproved', 'notice.overrideRejected', 'po.notice.linkSent', 'po.notice.accepted', 'po.notice.refused', 'po.outside.done', 'po.notice.cancelled']
 
 const JOURNEY = ['drafted', 'sent', 'confirmed', 'receiving', 'received'] as const
 
@@ -271,9 +276,10 @@ function ReadyOrder({ order, model, actions, thread, fields, invoices, mailState
           {order.status === 'CANCELLED' && <Banner tone="danger" title={t('po.record.cancelled', { date: order.cancelledAt ? formatDateTime(order.cancelledAt, place) : '—' })}>{order.cancelReason}</Banner>}
           {order.status === 'DECLINED' && <Banner tone="danger" title={t('po.record.declined', { date: order.declinedAt ? formatDateTime(order.declinedAt, place) : '—' })}>{t('po.record.declinedNext')}</Banner>}
           {model.notice && (
-            <Banner
+            <ActLine
               tone={model.notice.tone}
               title={sayOwn(model.notice.words) ?? ''}
+              onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
               action={
                 <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
                   {t('common.dismiss')}

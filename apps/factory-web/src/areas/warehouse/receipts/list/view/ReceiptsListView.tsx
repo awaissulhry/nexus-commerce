@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Download, PackageCheck, Search, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { Card, EmptyState, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
@@ -20,6 +20,7 @@ import { NAMESPACE as DAILY } from '../../daily-model'
 import { EXPECTED_FILTERS, RECEIPT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { listFilter } from '../../../../../list-frame/filters/model'
 import { HideListImport, HideListTotals } from './HideList'
+import { ActLine } from '../../../../../lib/undo/ActLine'
 import '../../../../_shared/buying/buying.css'
 
 export type { ReceiptsListActions, ReceiptsListModel } from '../../model'
@@ -317,9 +318,10 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
       {model.hideList?.summary && <HideListTotals model={model.hideList} actions={actions?.hideList} prefix={model.prefix} />}
 
       {model.notice && (
-        <Banner
+        <ActLine
           tone={model.notice.tone}
           title={t(model.notice.words.key, model.notice.words.params)}
+          onSaid={actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('common.dismiss')}

@@ -31,7 +31,12 @@ import {
   type BalanceModel,
   type DeclareDraft,
 } from '../model'
+import { ActLine } from '../../../../../lib/undo/ActLine'
+import { staysOpen } from '../../../../../lib/undo/stays'
 import '../depth.css'
+
+/** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
+const STAYS = ['balance.bookedWaiting']
 
 /**
  * Subcontract order › Material balance (design purchasing.subcontracting rec:balance; SCM-143, SCM-144; "NEW Bridge" +
@@ -105,9 +110,10 @@ function Balance({ model, actions }: { model: BalanceModel; actions?: BalanceAct
         </Button>
       </div>
       {model.notice && (
-        <Banner
+        <ActLine
           tone={model.notice.tone}
           title={sayWords(model.notice.words)}
+          onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
           action={
             <Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>
               {t('common.dismiss')}

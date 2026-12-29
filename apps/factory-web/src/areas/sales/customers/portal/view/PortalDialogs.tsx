@@ -229,12 +229,12 @@ export function PersonDialog({ model, actions }: { model: PortalAccessModel; act
       subtitle={person.email}
       size="lg"
       footer={
-        <span className="fw-pa-actions">
+        <>
           <Button onClick={() => actions?.onDialog?.(null)}>{t('common.cancel')}</Button>
           <Button variant="primary" heldReason={held} onClick={go} aria-keyshortcuts="Meta+Enter Control+Enter">
             {t('person.save')}
           </Button>
-        </span>
+        </>
       }
     >
       <div className="fw-pa-form" onKeyDown={sendOnMetaEnter(go)}>
@@ -311,12 +311,12 @@ export function AskDialog({ model, actions }: { model: PortalAccessModel; action
       title={t('ask.title', { name: model.access?.party.name ?? model.partyName })}
       subtitle={t('ask.hint')}
       footer={
-        <span className="fw-pa-actions">
+        <>
           <Button onClick={() => actions?.onDialog?.(null)}>{t('common.cancel')}</Button>
           <Button variant="primary" heldReason={model.busy ? t('common.sending') : null} onClick={go} aria-keyshortcuts="Meta+Enter Control+Enter">
             {t('ask.go')}
           </Button>
-        </span>
+        </>
       }
     >
       <div className="fw-pa-form" onKeyDown={sendOnMetaEnter(go)}>
@@ -349,12 +349,12 @@ export function CancelRequestDialog({ model, actions }: { model: PortalAccessMod
       onClose={() => actions?.onDialog?.(null)}
       title={t('requests.cancelTitle', { count: requests.length })}
       footer={
-        <span className="fw-pa-actions">
+        <>
           <Button onClick={() => actions?.onDialog?.(null)}>{t('requests.keep')}</Button>
           <Button variant="danger" heldReason={model.busy ? t('common.saving') : null} onClick={() => void actions?.onCancelRequests?.(requests)}>
             {t('requests.cancelN', { count: requests.length })}
           </Button>
-        </span>
+        </>
       }
     >
       <div className="fw-pa-form">
