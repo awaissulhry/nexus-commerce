@@ -56,6 +56,7 @@ export const WORKERS = {
   qc: { name: 'Quinto Qc Golden', roles: ['Operator'], pin: '714860' },
   packer: { name: 'Pia Packer Golden', roles: ['Operator'], pin: '825971' },
   bench: { name: 'Ilaria Bench Golden', roles: ['Floor inspector', 'Team leader'], pin: '936182' },
+  leader: { name: 'Lea Leader Golden', roles: ['Team leader'], pin: '147293' },
 } as const satisfies Record<string, WorkerSpec>
 
 const tablets = new Map<string, Tablet>()
