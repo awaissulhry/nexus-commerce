@@ -32,7 +32,7 @@ describe('the windows of Meta', () => {
   })
 
   it('no account, no right, an ended sign-in, an unknown person: nothing goes, and the words name the next step', () => {
-    expect(chat('MESSENGER', ago(2), {}, null)).toMatchObject({ heldCode: 'NOT_CONNECTED', held: expect.stringContaining('Settings › Channels › Meta') })
+    expect(chat('MESSENGER', ago(2), {}, null)).toMatchObject({ heldCode: 'NOT_CONNECTED', held: expect.stringContaining('Channels › Meta') })
     expect(chat('MESSENGER', ago(2), {}, { grantedScopes: ['ads_read', 'instagram_manage_messages'], authStatus: 'connected' })).toMatchObject({ heldCode: 'NOT_CONNECTED', held: expect.stringContaining('“pages_messaging”') })
     expect(chat('INSTAGRAM', ago(2), {}, { grantedScopes: ['pages_messaging'], authStatus: 'connected' }).held).toContain('“instagram_manage_messages”')
     expect(chat('MESSENGER', ago(2), {}, { grantedScopes: RIGHTS, authStatus: 'needs_reauth' }).held).toContain('sign-in at Meta ended')

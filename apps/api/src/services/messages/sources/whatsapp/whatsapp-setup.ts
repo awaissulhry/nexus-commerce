@@ -25,7 +25,7 @@ export const NO_PUBLIC_ADDRESS = 'The server has no public address yet, so Meta 
 /** Makes the door of this business. Pressed twice, it is the same one. Answers the row's id. */
 export async function setUpWhatsApp(input: Record<string, unknown>, actor: string): Promise<string> {
   const account = (await listActiveConnections('META')).filter(isOwnConnection).find((row) => row.id === input.connectionId)
-  if (!account) return refuse('NOT_FOUND', 'Meta is not connected here. Connect it in Settings › Channels › Meta first.')
+  if (!account) return refuse('NOT_FOUND', 'Meta is not connected here. Connect it in Channels › Meta first.')
   if (doorUrl('wa-') === null) return refuse('SWITCH_OFF', NO_PUBLIC_ADDRESS)
   const sourceKey = sourceKeyOf(WHATSAPP_KIND, account.id)
   return prisma.$transaction(async (tx) => {

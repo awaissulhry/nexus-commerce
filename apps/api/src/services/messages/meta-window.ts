@@ -48,7 +48,7 @@ interface MetaRouteInput {
 }
 const ENDED = ['needs_reauth', 'revoked', 'disconnected']
 export const signInEnded = (authStatus: string): boolean => ENDED.includes(authStatus)
-export const META_SETTINGS = 'Settings › Channels › Meta'
+export const META_SETTINGS = 'Channels › Meta'
 
 /** Why nothing can go into this chat now; null = Meta's windows and rights allow it, as far as Nexus can see. */
 export function metaRefusal(route: MessageRoute, input: MetaRouteInput): Held | null {

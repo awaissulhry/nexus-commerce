@@ -1,5 +1,5 @@
 /**
- * Messages › Instagram, Messenger — which Facebook Page and which Instagram account this business chose (Settings › Channels › Meta), and
+ * Messages › Instagram, Messenger — which Facebook Page and which Instagram account this business chose (Channels › Meta), and
  * the row of each in Messages › Settings (MessageSource). Only these are ever read or answered: the choice is one business's own
  * (MetaAccountLink, one business per Page), and the gateway refuses every other Page. Reads our own database only, never Meta.
  *
@@ -58,7 +58,7 @@ export async function metaChatAccounts(): Promise<MetaChatAccount[]> {
 }
 
 export interface MetaSource { id: string; isOn: boolean; cursorAt: Date | null; account: MetaChatAccount }
-/** Every chosen account gets its row by itself: there is nothing to set up here but the choice in Settings › Channels › Meta. */
+/** Every chosen account gets its row by itself: there is nothing to set up here but the choice in Channels › Meta. */
 export async function ensureMetaSources(): Promise<MetaSource[]> {
   const accounts = await metaChatAccounts()
   if (!accounts.length) return []

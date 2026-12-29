@@ -51,8 +51,8 @@ export type MetaReadState = 'read' | 'more' | 'connect_again' | 'off' | 'failed'
 export interface MetaReadResult { state: MetaReadState; chats: number; messages: number; listed: number; words?: string }
 
 const NOT_OURS = {
-  INSTAGRAM: 'Meta shows the chats of another Instagram account than the one you chose. Choose the account that is linked to your Facebook Page in Settings › Channels › Meta.',
-  MESSENGER: 'Meta shows chats in which your Facebook Page does not stand. Choose the Page again in Settings › Channels › Meta.',
+  INSTAGRAM: 'Meta shows the chats of another Instagram account than the one you chose. Choose the account that is linked to your Facebook Page in Channels › Meta.',
+  MESSENGER: 'Meta shows chats in which your Facebook Page does not stand. Choose the Page again in Channels › Meta.',
 } as const
 
 // ── One message ─────────────────────────────────────────────────────

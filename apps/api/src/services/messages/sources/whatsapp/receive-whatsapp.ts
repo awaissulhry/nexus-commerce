@@ -24,7 +24,7 @@ export interface DoorAnswer { status: number; body: Record<string, unknown> }
 export interface Door { workspaceId: string; sourceId: string; door: string }
 /** So many are handled before Meta hears the answer; the retry job takes the rest at once. */
 const INLINE_MOST = 20
-export const WRONG_SIGNATURE = 'Messages came in with a wrong signature, so Nexus read nothing of them. The app secret in Settings › Channels › Meta must be the one of the app where you put the address in.'
+export const WRONG_SIGNATURE = 'Messages came in with a wrong signature, so Nexus read nothing of them. The app secret in Channels › Meta must be the one of the app where you put the address in.'
 
 /** Whose door this is; null = nobody's (or it is switched off). */
 export async function whatsAppDoor(door: string): Promise<Door | null> {

@@ -88,7 +88,7 @@ function NoMeta({ held }: { held: string | null }) {
         <span className={s.two}><span className={s.label}>We read</span><span className={s.main}>Not yet</span></span>
         <span className={s.two}><span className={s.label}>We send</span><span className={s.main}>Not yet</span></span>
         <StateMark words="Not connected" tone="neutral" />
-        <span className={s.act}>{held ? <Button size="sm" heldReason={held}>Connect Meta</Button> : <Button asChild size="sm"><Link href="/settings/channels/meta">Connect Meta</Link></Button>}</span>
+        <span className={s.act}>{held ? <Button size="sm" heldReason={held}>Connect Meta</Button> : <Button asChild size="sm"><Link href="/channels?type=meta&part=connection">Connect Meta</Link></Button>}</span>
       </div>
       <div className={s.steps}><p>Connect Meta and choose your Facebook Page and Instagram account. Then their chats come in here by themselves.</p></div>
     </article>

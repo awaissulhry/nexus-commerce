@@ -208,7 +208,7 @@ describe('when something is wrong', () => {
     expect(await sync()).toMatchObject({ failed: 1, chats: 2, messages: 1 })
     // The third chat is not asked for any more: every call would be refused.
     expect(fakeMeta.calls.some((call) => call.path === 't_3/messages')).toBe(false)
-    expect((await sources())[0]).toMatchObject({ cursorAt: null, lastReadError: 'The sign-in at Meta ended. Put a new key in Settings › Channels › Meta.' })
+    expect((await sources())[0]).toMatchObject({ cursorAt: null, lastReadError: 'The sign-in at Meta ended. Put a new key in Channels › Meta.' })
     fakeMeta.answer = null
     expect(await sync()).toMatchObject({ read: 1, chats: 2, messages: 2 })
     expect((await sources())[0]).toMatchObject({ lastReadError: null, cursorAt: expect.any(Date) })

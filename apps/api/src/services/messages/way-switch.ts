@@ -46,7 +46,7 @@ async function readyOf(): Promise<Record<MessageWay, Ready>> {
   const well = (account: (typeof own)[number]) => !SIGN_IN_ENDED.includes(account.authStatus)
   const ebay = of('EBAY')
   const channels = { words: 'Open Channels', href: '/channels' }
-  const meta = (ready: { there: boolean; held: string | null }): Ready => ({ there: ready.there, held: ready.held, fix: ready.held ? { words: 'Open Meta', href: '/settings/channels/meta' } : null })
+  const meta = (ready: { there: boolean; held: string | null }): Ready => ({ there: ready.there, held: ready.held, fix: ready.held ? { words: 'Open Meta', href: '/channels?type=meta&part=connection' } : null })
   return {
     AMAZON: { there: of('AMAZON').length > 0, held: of('AMAZON').some(well) ? null : 'The sign-in at Amazon ended. Connect it again first.', fix: of('AMAZON').some(well) ? null : channels },
     EBAY: {

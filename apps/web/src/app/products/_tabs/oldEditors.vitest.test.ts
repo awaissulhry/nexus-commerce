@@ -6,7 +6,9 @@ import { parseBulkOpsQuery } from '../../bulk-operations/_page/bulkOpsQuery'
 import { STUDIO_TABS } from '../[id]/edit/_studio/types'
 import { filePageGoesTo, wizardGoesTo } from './oldEditors'
 
-const went = vi.hoisted(() => ({ to: '' }))
+// The address of the business counts only where businesses are switched on; it is read when the module loads.
+const went = vi.hoisted(() => { process.env.NEXT_PUBLIC_WORKSPACES_ENABLED = '1'; return { to: '', business: null as string | null } })
+vi.mock('next/headers', () => ({ headers: async () => ({ get: (name: string) => (name === 'x-nexus-page-workspace' ? went.business : null) }) }))
 vi.mock('next/navigation', () => ({ redirect: (to: string) => { went.to = to } }))
 const APP = join(__dirname, '..', '..'), SRC = join(APP, '..'), WEB = join(SRC, '..')
 const query = (address: string) => new URL(address, 'https://x.test').searchParams
@@ -33,7 +35,13 @@ describe('the old editors', () => {
   it('🔴 the three pages only send on', async () => {
     const pages = [['../[id]/list-wizard/page', { params: Promise.resolve({ id: 'p1' }), searchParams: Promise.resolve({ channel: 'EBAY', marketplace: 'IT' }) }], ['../amazon-flat-file/page', { searchParams: Promise.resolve({ familyId: 'f1' }) }], ['../ebay-flat-file/page', { searchParams: Promise.resolve({}) }]] as const, to: string[] = []
     for (const [path, props] of pages) { await ((await import(/* @vite-ignore */ path)).default as (p: unknown) => Promise<void>)(props); to.push(went.to) }
-    expect(to).toEqual(['/products/p1/edit/studio?scope=EBAY&market=IT', '/products/f1/edit/studio?scope=AMAZON&market=IT', '/bulk-operations?scope=EBAY%3AIT'])
+    const plain = ['/products/p1/edit/studio?scope=EBAY&market=IT', '/products/f1/edit/studio?scope=AMAZON&market=IT', '/bulk-operations?scope=EBAY%3AIT']
+    expect(to).toEqual(plain)
+    // An address that names a business stays in it: without this a bookmark ended at the list of businesses.
+    went.business = 'business-1'; to.length = 0
+    for (const [path, props] of pages) { await ((await import(/* @vite-ignore */ path)).default as (p: unknown) => Promise<void>)(props); to.push(went.to) }
+    went.business = null
+    expect(to).toEqual(plain.map((address) => `/w/business-1${address}`))
     for (const folder of ['[id]/list-wizard', 'amazon-flat-file', 'ebay-flat-file']) expect([folder, readdirSync(join(__dirname, '..', folder))]).toEqual([folder, ['page.tsx']])
     expect(existsSync(join(APP, 'bulk-operations', 'page.tsx')) && existsSync(join(APP, 'products', '[id]', 'edit', 'studio', 'page.tsx'))).toBe(true)
   })
