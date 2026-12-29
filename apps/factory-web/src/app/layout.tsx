@@ -17,7 +17,6 @@ import '../shell/grid-edges.css'
 import '../lib/going/going.css'
 import '../lib/first-picture/first-picture.css'
 import './fonts/fonts.css'
-import interLatinExt from './fonts/inter/inter-latin-ext-wght-normal.woff2'
 import interLatin from './fonts/inter/inter-latin-wght-normal.woff2'
 import monoLatin from './fonts/jetbrains-mono/jetbrains-mono-latin-wght-normal.woff2'
 import { WordLists } from '../lib/i18n/lists'
@@ -46,8 +45,9 @@ export const metadata: Metadata = {
 }
 
 // The DS fonts, as Commerce: Inter for text, JetBrains Mono for figures (fonts/fonts.css). The letters every page needs are asked for with
-// the page itself, so its text does not change face after it is drawn.
-const EVERY_PAGE = [interLatin, interLatinExt, monoLatin]
+// the page itself, so its text does not change face after it is drawn. English and Italian need these two; a name with a Polish or Turkish letter brings
+// the file that has it (85 KB) by itself.
+const EVERY_PAGE = [interLatin, monoLatin]
 
 /**
  * The root of every view (Office, Floor, Portal, Links): the language (`<html lang>`; the office puts the person's own

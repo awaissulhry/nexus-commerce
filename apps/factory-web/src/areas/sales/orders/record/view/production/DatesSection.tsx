@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { CalendarDays, Layers } from 'lucide-react'
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4 (M-46)
-import { type MenuItemDef } from '@nexus/ui/components'
+import type { MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDayTime } from '../../../../../../lib/i18n/format' // owr-s2-27: formatDayTime for "since 26/11"
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
