@@ -293,6 +293,10 @@
         "warehouseTaskTimed": {
           "name": "Attività di conta in scadenza",
           "what": "Ogni ora: i piani di conta arrivati a scadenza ricevono la loro attività."
+        },
+        "releasedReceipts": {
+          "name": "Merce con il suo sì",
+          "what": "Ogni cinque minuti: un ricevimento che ha il suo sì e non si è potuto caricare viene ritentato."
         }
       },
       "invoicing": {

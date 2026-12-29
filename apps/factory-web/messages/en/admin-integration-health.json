@@ -293,6 +293,10 @@
         "warehouseTaskTimed": {
           "name": "Count tasks due",
           "what": "Every hour: count schedules that fell due get their task."
+        },
+        "releasedReceipts": {
+          "name": "Goods with their yes",
+          "what": "Every five minutes: a goods receipt that has its yes and could not be posted is asked again."
         }
       },
       "invoicing": {

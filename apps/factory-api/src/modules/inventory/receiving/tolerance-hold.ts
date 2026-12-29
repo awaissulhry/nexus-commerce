@@ -5,6 +5,7 @@ import { DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
+import { receiptStopOf } from '@nexus/factory-domain/inventory/receipts/released'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { PURCHASING_MANAGE } from '@nexus/factory-domain/purchasing/permissions'
 import { events as followupEvents } from '@nexus/factory-domain/buying-followups/events'
@@ -22,6 +23,7 @@ import { officeContextOf } from '../ledger/access'
 import { receiptDetail } from '../receipts/read'
 import { recordReceiptInCommand, type ReceiptBody } from '../receipts/record'
 import { RECEIPT_COLUMNS } from '../receipts/store'
+import { refusalsOf, RELEASED_HELD_ACTION } from '../receipts/refusals'
 
 /**
  * A receipt line beyond its delivery tolerance waits for a yes (B-W2b-377; follow-up XF5:03; SCM-061; B-W2b-296's "Needs a
@@ -36,7 +38,8 @@ import { RECEIPT_COLUMNS } from '../receipts/store'
  *   yes       the line's hold is cleared (the approver's command); the last one emits inventory.receipt_released and the
  *             worker posts the receipt for the person who recorded it, exactly as sent (records.ts recordReceiptInCommand
  *             with `held`): lots, moves, POSTED, the order moved on. A posting refused then (a closed month, rights) stays
- *             OPEN: the receiver posts it with POST /inventory/receipts/:receiptId/post once it can go.
+ *             OPEN: the reason is said on the receipt and on Today (released.ts), the worker asks again until it goes, and the
+ *             receiver may post it with POST /inventory/receipts/:receiptId/post.
  *   no        the line stays held: the receipt is not posted; the receiver cancels it (POST …/cancel) and receives within the
  *             tolerance (a "correction" is a new receipt: what came is never changed in place after the yes was asked)
  *   post      a held line answers 409 in words before the database's refusal (GoodsReceipt_held_lines: posted only while no
@@ -182,10 +185,14 @@ async function asPerson(system: CommandCaller, userId: string, now: Date): Promi
 
 /**
  * The receipt released by its last yes, posted for the person who recorded it (their rights now) in ONE command keyed by the
- * receipt; a refusal in words leaves it OPEN with an audit row (the receiver posts it with …/post). Also called by tests.
+ * receipt; a refusal in words leaves it OPEN with an audit row (said by released.ts; the receiver posts it with …/post). Also called by tests.
  */
 export async function postReleased(system: CommandCaller, event: { readonly eventId: string; readonly payload: unknown }): Promise<'POSTED' | 'HELD' | 'SETTLED'> {
-  const { receiptId } = releasedPayload.parse(event.payload)
+  return postReleasedReceipt(system, releasedPayload.parse(event.payload).receiptId)
+}
+
+/** The same, for the sweep that asks again (released.ts). Refused by the same thing it writes nothing. */
+export async function postReleasedReceipt(system: CommandCaller, receiptId: string): Promise<'POSTED' | 'HELD' | 'SETTLED'> {
   const receipt = await system.withClient((client) => client.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, status: true, companyId: true, siteId: true, createdById: true } }))
   if (!receipt || receipt.status !== 'OPEN' || !receipt.createdById) return 'SETTLED'
   const person = await asPerson(system, receipt.createdById, serverClock.now())
@@ -198,8 +205,11 @@ export async function postReleased(system: CommandCaller, event: { readonly even
     return 'POSTED'
   } catch (error) {
     if (!(error instanceof DomainError)) throw error
-    await command(system, { name: 'inventory.postReleasedReceiptHeld', idempotencyKey: `receipt-released-held-${event.eventId}`, input: { receiptId } }, async (tools) => {
-      tools.audit({ action: 'inventory.postReleasedReceiptHeld', recordType: 'GoodsReceipt', recordId: receiptId, companyId: receipt.companyId, siteId: receipt.siteId, after: { status: 'OPEN', code: error.code, words: error.message } })
+    const stop = receiptStopOf({ name: error.name, code: error.code, paths: (error.issues ?? []).map((issue) => String(issue.path)) })
+    const before = await system.withClient((client) => refusalsOf(client, receiptId))
+    if (before[0]?.stop === stop && before[0].words === error.message) return 'HELD'
+    await command(system, { name: 'inventory.postReleasedReceiptHeld', idempotencyKey: `receipt-released-held-${receiptId}.${before.length}`, input: { receiptId } }, async (tools) => {
+      tools.audit({ action: RELEASED_HELD_ACTION, recordType: 'GoodsReceipt', recordId: receiptId, companyId: receipt.companyId, siteId: receipt.siteId, after: { status: 'OPEN', code: error.code, words: error.message, stop } })
       return { held: true }
     })
     return 'HELD'

@@ -50,21 +50,32 @@ function Held({ model, actions, numbered }: { model: HeldModel; actions?: HeldAc
   if (model.state === 'none') return done ?? (receipt.status === 'CANCELLED' ? <Banner tone="neutral" title={t('held.cancelledTitle', { number: receipt.number })} /> : null)
 
   if (model.state === 'released') {
+    const stopped = receipt.stopped ?? null
+    const title = stopped ? 'held.stoppedTitle' : 'held.releasedTitle'
     return (
       <div className="fw-rch">
         {done}
         <Banner
-          tone="info"
-          title={numbered ? t('held.releasedTitleOf', { number: receipt.number }) : t('held.releasedTitle')}
+          tone={stopped ? 'warning' : 'info'}
+          title={numbered ? t(`${title}Of`, { number: receipt.number }) : t(title)}
           action={
-            <Button size="sm" variant="primary" heldReason={actionHeld} onClick={() => actions?.onPost?.()}>
-              {model.busy && <Spinner size={12} />} {t('held.post')}
-            </Button>
+            <>
+              {/* What stays closed (its order, its place) is cancelled and received again. */}
+              {stopped && stopped.stop !== 'MONTH' && stopped.stop !== 'RIGHT' && (
+                <Button size="sm" heldReason={actionHeld} onClick={() => actions?.onCancel?.()}>
+                  {t('held.cancel')}
+                </Button>
+              )}
+              <Button size="sm" variant="primary" heldReason={actionHeld} onClick={() => actions?.onPost?.()}>
+                {model.busy && <Spinner size={12} />} {t('held.post')}
+              </Button>
+            </>
           }
         >
-          {t('held.releasedBody')}
+          {stopped ? t(`held.stop.${stopped.stop}`, { words: stopped.words }) : t('held.releasedBody')}
+          {stopped?.byItself && <> {t('held.byItself')}</>}
         </Banner>
-        {model.problem && <Banner tone="danger" title={t(model.problem)} />}
+        {model.problem && <Banner tone="danger" title={t(model.problem, model.problemWords ? { words: model.problemWords } : undefined)} />}
       </div>
     )
   }

@@ -1,4 +1,6 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
+import { receiptAskedAgain } from '@nexus/factory-domain/inventory/receipts/released'
+import { refusalsOf } from './refusals'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -287,6 +289,9 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
       ...(withCost ? { value: asMoney('cost', total(lineMoves.map((move) => values.get(move.id)))) } : {}),
     }
   })
+  // Open with every yes: why the worker could not post it. (An office page: the floor reads no history.)
+  const refusal = context.audience === 'office' && receipt.status === 'OPEN' && lines.every((line) => line.heldForApprovalAt === null) ? ((await refusalsOf(db, receipt.id))[0] ?? null) : null
+  const stopped = refusal ? { ...refusal, byItself: receiptAskedAgain(refusal.stop) } : null
   // A receipt has no device beside its author: a worker made it on a tablet (behind the site's PERFORMANCE gate, B-W2b-F4), or an office user.
   const who = await workerGateFor(db, receipt.siteId)
   const workers = await workersAmong(db, [receipt.postedById, receipt.createdById])
@@ -298,6 +303,7 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
     status: receipt.status,
     // owr-s5-gh-unplanned-read: STANDARD, UNPLANNED (goods without a PO) or CUSTOMER_SUPPLIED (a customer's own goods).
     kind: receipt.kind,
+    stopped,
     companyId: receipt.companyId,
     siteId: receipt.siteId,
     site,

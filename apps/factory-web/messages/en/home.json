@@ -140,6 +140,7 @@
       "RETURN_TURN": "Returns that wait for you",
       "NOTE_MISSING": "Packed goods without their delivery note",
       "REPAIR_TURN": "Repairs that wait for you",
+      "RECEIPT_STOPPED": "Goods that could not be posted",
       "YES_AGAIN": "Your requests that must be asked again"
     },
     "severity": {
@@ -896,6 +897,12 @@
       "REPAIR_TURN.FAILED": "{number} failed its safety check: back into repair, or scrap it ({garment}, {customer}).",
       "REPAIR_TURN.SEND": "{number} is ready: send the garment back ({garment}, {customer}).",
       "REPAIR_TURN.blocks": "The customer waits for this garment.",
+      "RECEIPT_STOPPED.MONTH": "{supplier}: the goods of receipt {number} are here and not in stock: the month is closed.",
+      "RECEIPT_STOPPED.RIGHT": "{supplier}: the goods of receipt {number} are here and not in stock: who recorded them may not receive goods any more.",
+      "RECEIPT_STOPPED.PLACE": "{supplier}: the goods of receipt {number} are here and not in stock: their place takes no goods.",
+      "RECEIPT_STOPPED.ORDER": "{supplier}: the goods of receipt {number} are here and not in stock: their order takes no goods any more.",
+      "RECEIPT_STOPPED.OTHER": "{supplier}: the goods of receipt {number} are here and not in stock.",
+      "RECEIPT_STOPPED.blocks": "Until it is posted nobody can use these goods.",
       "why.RETURN_TO_INSPECT.sales_returns_inspect": "You look at returned goods at this site, for this customer.",
       "why.RETURN_TURN.sales_returns_decide": "You decide what happens with returned goods.",
       "why.RETURN_TURN.shipping_ddt_issue": "You write the transport documents at this site.",
@@ -905,6 +912,7 @@
       "why.REPAIR_TURN.workorders_manage": "You make work orders at this site.",
       "why.REPAIR_TURN.workorders_release": "You release work orders at this site.",
       "why.REPAIR_TURN.sales_repairs_ship": "You send repaired garments back.",
+      "why.RECEIPT_STOPPED.inventory_receive": "You receive goods at this site.",
       "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} piece waits for its final inspection ({style}).",
       "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} pieces wait for their final inspection ({style}).",
       "FINAL_INSPECTION.OPEN_one": "{number}: the final inspection is open for {count} piece ({style}).",

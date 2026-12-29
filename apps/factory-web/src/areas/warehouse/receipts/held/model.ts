@@ -1,3 +1,4 @@
+import { receiptStopOf } from '@nexus/factory-domain/inventory/receipts/released'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { TaskRow } from '../../../home/approvals/api'
 import type { Receipt, ReceiptLine } from '../api'
@@ -13,7 +14,7 @@ import { approvalsOpenHref } from '../../../../lib/approvals/open-kind' // FR-6 
  *             Cancel (POST …/cancel {reason}: the receipt CANCELLED, its requests withdrawn)
  *   refused   a held line's request was refused: the receipt will not be posted — Cancel it and receive within the tolerance
  *   released  no line is held any more: the worker posts it for the person who recorded it; if it stays open (a closed month,
- *             a right that changed), Post (POST …/post) posts it as it was recorded
+ *             a right that changed), the page says why (`stopped`) and Post (POST …/post) posts it as it was recorded
  *   none      not a receipt of this hold (posted, reversed, cancelled, or goods without a purchase order)
  *
  * A screen never says "posted" for a receipt that waits. PURE.
@@ -65,6 +66,16 @@ export function cancelReasonOf(text: string): { reason: string } | { problem: st
   const reason = text.trim()
   if (reason.length === 0 || reason.length > MAX_CANCEL_REASON) return { problem: 'held.problem.reason' }
   return { reason }
+}
+
+/** A refused Post in this page's words: what stops it now, else as every press of the page. */
+export function postProblem(error: unknown): { key: string; reload: boolean; words?: string } {
+  if (isApiError(error) && error.issues.map(issuePath).every((path) => !/^lines\/\d+\/held$/.test(path)) && (error.kind === 'conflict' || error.kind === 'invalid') && error.code !== 'invalid_state') {
+    const stop = receiptStopOf({ name: '', code: error.code, paths: error.issues.map(issuePath) })
+    if (stop === 'MONTH' || stop === 'PLACE') return { key: `held.problem.${stop}`, reload: true }
+    return { key: 'held.problem.OTHER', reload: true, words: error.message }
+  }
+  return heldProblem(error)
 }
 
 /** A refusal of Cancel or Post in this page's words (a key of words-followups-w2b5); `reload`: read the receipt again. */

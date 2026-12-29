@@ -1,3 +1,4 @@
+import { RECEIPT_STOPS } from '@nexus/factory-domain/inventory/receipts/released'
 import { z } from 'zod'
 import { DIFFERENCES, GOODS_RECEIPT_STATUSES, HOLD_REASONS, RECEIPT_NOTE_CODES, REVERSAL_BLOCKERS } from '@nexus/factory-domain/inventory/receipts/rules'
 import { CR_VI_STATUSES } from '@nexus/factory-domain/planning/usable'
@@ -189,6 +190,8 @@ export const receiptSchema = z.object({
   companyId: z.string(),
   siteId: z.string(),
   site: z.object({ code: z.string(), name: z.string() }),
+  /** Every line has its yes and it could not be posted: what stopped it; `byItself`: the worker asks again. */
+  stopped: z.object({ stop: z.enum(RECEIPT_STOPS), words: z.string(), byItself: z.boolean() }).nullable().optional(),
   supplier: z.object({ id: z.string(), name: z.string() }),
   purchaseOrder: z.object({ id: z.string(), number: z.string(), status: z.enum(PURCHASE_ORDER_STATUSES), version: z.number() }).nullable(),
   supplierDdtNumber: z.string().nullable(),

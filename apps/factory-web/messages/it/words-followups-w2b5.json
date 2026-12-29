@@ -42,13 +42,26 @@
       "held": "Una riga aspetta ancora il suo sì: il ricevimento si registra dopo l’ultimo sì.",
       "state": "Ora il ricevimento non può farlo: un sì è stato rifiutato, oppure nel frattempo è stato registrato o annullato. È stato riletto.",
       "gone": "Questo ricevimento non c’è più.",
-      "failed": "Non è riuscito. Riprova."
+      "failed": "Non è riuscito. Riprova.",
+      "MONTH": "Non si è potuto caricare: il mese è chiuso.",
+      "PLACE": "Non si è potuto caricare: il posto dove va la merce non prende merce.",
+      "OTHER": "Non si è potuto caricare. Il programma dice: “{words}”"
     },
     "result": {
       "open": "Apri il ricevimento",
       "again": "Ricevi di nuovo {number}",
       "back": "Torna ai ricevimenti"
-    }
+    },
+    "stoppedTitle": "Questa merce non è ancora a magazzino",
+    "stoppedTitleOf": "Ricevimento {number}: questa merce non è ancora a magazzino",
+    "stop": {
+      "MONTH": "Ogni riga ha il suo sì, ma il mese è chiuso. L’amministrazione lo riapre, poi carica qui il ricevimento.",
+      "RIGHT": "Ogni riga ha il suo sì, ma chi ha registrato il ricevimento qui non può più ricevere merce. Caricalo tu.",
+      "PLACE": "Ogni riga ha il suo sì, ma il posto dove va la merce non prende merce. Riapri il posto, oppure annulla questo ricevimento e ricevi la merce in un altro posto.",
+      "ORDER": "Ogni riga ha il suo sì, ma l’ordine d’acquisto non prende più merce. Guarda l’ordine. Se resta chiuso, annulla questo ricevimento.",
+      "OTHER": "Ogni riga ha il suo sì, ma il ricevimento non si è potuto caricare. Il programma dice: “{words}”"
+    },
+    "byItself": "Quando è a posto, si carica da solo entro qualche minuto. Puoi anche caricarlo adesso."
   },
   "docType": {
     "notSaid": "Tipo non indicato (vale per ogni richiesta del suo genere)",

@@ -17,6 +17,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { useScanner } from '../../../platform/files/scan/service'
 import { systemContext } from '../../../platform/outbox/system'
+import { runReleasedReceipts } from '../../inventory/receiving/released'
 import { postReleased } from '../../inventory/receiving/tolerance-hold'
 import { runChaseReminders } from '../reminders/chase'
 
@@ -312,6 +313,30 @@ describe('XF5:03 — a receipt line beyond its tolerance waits for a RECEIPT_OVE
     expect((await as('receiver', 'GET', `/inventory/receipts/${answer.receipt.id}`)).receipt).toMatchObject({ status: 'POSTED', purchaseOrder: { status: 'RECEIVED' } })
     const posted = await sql<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'inventory.receive' ORDER BY at DESC, id DESC LIMIT 1`, [answer.receipt.id])
     expect(posted[0]!.after.overridden).toEqual({ codes: ['RECEIVE_ORDER_RECEIVED'], reason })
+  })
+
+  it('a yes, and the goods cannot be posted: why is said on the receipt and on Today; asked again it says nothing twice, and it is posted by itself once it can', async () => {
+    const other = await sentAndConfirmed(protector, '10')
+    const answer = await as('receiver', 'POST', '/inventory/receipts', { purchaseOrderId: other.id, lines: [{ purchaseOrderLineId: other.lines[0].id, differenceReason: 'Three spares', lots: [{ quantity: '13' }] }] }, 202)
+    const id = answer.receipt.id as string
+    const read = async () => (await as('receiver', 'GET', `/inventory/receipts/${id}`)).receipt
+    const kept = () => sql<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'inventory.postReleasedReceiptHeld' ORDER BY at, id`, [id])
+    const sweep = () => runReleasedReceipts({ database: h.database, log: { info() {}, error(facts) { throw new Error(String((facts as { err?: unknown }).err)) } } })
+    expect((await read()).stopped).toBeNull()
+    await as('buyer', 'POST', `/approvals/tasks/${answer.held[0].taskId}/approve`, { version: 1, comment: 'Keep them.' })
+    await sql(`UPDATE "User" SET status = 'SUSPENDED' WHERE id = $1`, [people.receiver!.id])
+    const [released] = await sql<{ id: string; payload: Json }>(`SELECT id, payload FROM "OutboxEvent" WHERE type = 'inventory.receipt_released' AND payload->>'receiptId' = $1`, [id])
+    expect(await postReleased(system(), { eventId: released!.id, payload: released!.payload })).toBe('HELD')
+    expect(await sweep()).toMatchObject({ posted: 0, held: 1 })
+    expect((await kept()).map((row) => row.after.stop)).toEqual(['RIGHT'])
+    expect((await as('buyer', 'GET', `/inventory/receipts/${id}`)).receipt).toMatchObject({ status: 'OPEN', stopped: { stop: 'RIGHT', byItself: true } })
+    await sql(`UPDATE "User" SET status = 'ACTIVE' WHERE id = $1`, [people.receiver!.id])
+    const today = (await as('receiver', 'GET', '/home/today?kind=RECEIPT_STOPPED')).items
+    expect(today).toEqual([expect.objectContaining({ record: expect.objectContaining({ type: 'GoodsReceipt', id }), state: 'RIGHT', words: expect.objectContaining({ sentence: expect.objectContaining({ key: 'RECEIPT_STOPPED.RIGHT' }) }) })])
+    expect(await sweep()).toMatchObject({ posted: 1 })
+    expect(await read()).toMatchObject({ status: 'POSTED', stopped: null })
+    expect((await as('receiver', 'GET', '/home/today?kind=RECEIPT_STOPPED')).items).toEqual([])
+    expect(await kept()).toHaveLength(1)
   })
 
   it('a receipt still waiting is cancelled by the receiver: its request is withdrawn', async () => {

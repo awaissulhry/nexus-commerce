@@ -306,6 +306,8 @@ export const ATTENTION_PAGES: Readonly<Record<string, string>> = Object.freeze({
   // The next act on a return or a repair: decided line by line where the pieces stand; a repair's big button is that act.
   RETURN_TURN: '/sales/returns/[id]?tab=inspection',
   REPAIR_TURN: '/sales/returns/repairs/[id]',
+  // Goods with their yes that could not be posted: the receipt, whose first line says why and holds the press.
+  RECEIPT_STOPPED: '/warehouse/receipts/[id]',
   // A supplier's invoice that waits for a yes: beside its order, where the yes and the no are.
   SUPPLIER_INVOICE_YES: '/finance/payables?pick=[id]',
   // A customer late with their money: their oldest invoice in the list of late ones, where the reminder is written, read and sent.
