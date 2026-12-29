@@ -2,6 +2,7 @@
 
 import { forwardRef, useContext, useMemo, type ComponentPropsWithoutRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import { useFocusStays } from './focus-stays'
 import { useBackClosesWindow } from '../window-shell/back-closes'
 import { WindowHelpContext } from '../window-shell/window-help'
 import { windowIconOf } from '../window-shell/window-icons'
@@ -136,6 +137,7 @@ export type ModalProps = ComponentPropsWithoutRef<typeof DsModal> & { readonly i
 export const Modal = ({ icon, tone, title, width, help = true, ...props }: ModalProps) => {
   const Help = useContext(WindowHelpContext)
   // owr-b-60 (FINISH row 3; P nav.js:7): with a window open, the browser's Back (a phone's swipe) closes it first
+  useFocusStays(props.open)
   useBackClosesWindow(props.open, props.onClose)
   const wayBack = useWayBack(props.open)
   // owr-b-63 (FINISH row 5; P ui.js:282-285 round 36): a window that names no icon takes the one its title's words give (the design's
@@ -161,15 +163,18 @@ export const Modal = ({ icon, tone, title, width, help = true, ...props }: Modal
 }
 // owr-b-60 (FINISH row 3): every kind of window closes on the browser's Back first, not only Modal
 export const DetailModal: typeof DsDetailModal = (props) => {
+  useFocusStays(props.open)
   useBackClosesWindow(props.open, props.onClose)
   const wayBack = useWayBack(props.open)
   return <DsDetailModal {...props} returnFocusTo={props.returnFocusTo ?? wayBack} labels={own(useDsWords().detail, props.labels)} />
 }
 export const StepUpModal: typeof DsStepUpModal = (props) => {
+  useFocusStays(props.open)
   useBackClosesWindow(props.open, props.onClose)
   return <DsStepUpModal {...props} labels={own(useDsWords().stepUp, props.labels)} />
 }
 export const ReviewChangesModal: typeof DsReviewChangesModal = (props) => {
+  useFocusStays(props.open)
   useBackClosesWindow(props.open, props.onClose)
   const wayBack = useWayBack(props.open)
   const ds = useDsWords()
@@ -177,6 +182,7 @@ export const ReviewChangesModal: typeof DsReviewChangesModal = (props) => {
 }
 export const ReviewChangesPanel: typeof DsReviewChangesPanel = (props) => <DsReviewChangesPanel {...props} labels={own(useDsWords().review, props.labels)} />
 export const ActionConfirm: typeof DsActionConfirm = (props) => {
+  useFocusStays(props.mode !== 'inline')
   useBackClosesWindow(props.mode !== 'inline', props.onCancel) // a window while it is shown (its modal mode)
   return <DsActionConfirm {...props} labels={own(useDsWords().actionConfirm, props.labels)} />
 }

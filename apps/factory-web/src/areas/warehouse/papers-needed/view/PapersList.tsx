@@ -62,12 +62,15 @@ export function PapersList({ papers, rows, prefix, shipmentId, busy, onAsk }: { 
       ) : null}
       {(rows ?? papers.papers).map((row) => {
         const act = actOf(row)
+        const name = t(row.product ? `paper.${row.paper}_of` : `paper.${row.paper}`, { product: row.product?.name ?? '', number: row.number ?? '' }).trim()
+        // Several papers have the same button: read aloud, it says of which paper.
+        const ofIt = (words: string) => [words, name, row.product?.revision ? t('paper.version', { revision: row.product.revision }) : null].filter(Boolean).join(' · ')
         const href = act === 'make' ? madeAt(row, prefix, shipmentId) : null
         return (
           <div key={`${row.paper}-${row.product?.styleId ?? ''}-${row.product?.revision ?? ''}`} className={`fw-pnd-row${row.stops ? ' is-stop' : ''}`}>
             {row.state === 'THERE' ? <Check size={16} aria-hidden /> : row.stops ? <FileWarning size={16} aria-hidden /> : row.state === 'AGENT' ? <Landmark size={16} aria-hidden /> : row.state === 'AFTER' ? <Clock3 size={16} aria-hidden /> : <FileText size={16} aria-hidden />}
             <span className="fw-pnd-main">
-              <strong>{t(row.product ? `paper.${row.paper}_of` : `paper.${row.paper}`, { product: row.product?.name ?? '', number: row.number ?? '' }).trim()}</strong>
+              <strong>{name}</strong>
               <small>
                 {row.state === 'THERE'
                   ? (row.number ?? t('state.THERE'))
@@ -85,10 +88,12 @@ export function PapersList({ papers, rows, prefix, shipmentId, busy, onAsk }: { 
             </span>
             {act === 'make' && href ? (
               <Button size="sm" asChild>
-                <Link href={href}>{t('act.make')}</Link>
+                <Link href={href} aria-label={ofIt(t('act.make'))}>
+                  {t('act.make')}
+                </Link>
               </Button>
             ) : act === 'ask' ? (
-              <Button size="sm" heldReason={busy ? t('act.busy') : null} onClick={() => onAsk(row)}>
+              <Button size="sm" heldReason={busy ? t('act.busy') : null} aria-label={ofIt(t(row.by === 'QUALITY' ? 'act.askQuality' : 'act.ask'))} onClick={() => onAsk(row)}>
                 <MessageCircleQuestion size={14} aria-hidden /> {t(row.by === 'QUALITY' ? 'act.askQuality' : 'act.ask')}
               </Button>
             ) : act === 'asked' ? (
