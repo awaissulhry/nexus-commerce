@@ -284,7 +284,7 @@ export async function makeTrackingLinks(request: MakeRequest): Promise<MakeResul
               if (!inside.has(locale)) inside.set(locale, await notice.textIn(locale))
               noticed.set(linkId, inside.get(locale)!)
             }
-            const stored = { subject: mail.subject, body: withNotice(mail.body, linkId) }
+            const stored = { subject: mail.subject.slice(0, 200), body: withNotice(mail.body, linkId) }
             const emailMessageId = messageIdFor(outboundId, identity.domain)
             const words = beside.to.includes(recipient.email) ? withPapers(stored.body, locale, beside.expiresAt, null) : stored.body
             const message = thread ? await writeMessage(tools, thread, { direction: 'OUTBOUND', channel: 'EMAIL', author: { kind: 'SYSTEM', id: null, name: identity.displayName }, bodyText: cleanBody(words), emailMessageId }) : null
