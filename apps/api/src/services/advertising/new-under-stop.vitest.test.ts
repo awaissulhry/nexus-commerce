@@ -4,7 +4,7 @@
  * The real makers, stops, hourly job, queue and worker on PGlite; Amazon is a map (test-support/low-bid-world.ts). Made-up names and amounts.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OPEN, amazonMock, closeWorld, db, dbMock, denied, gateMock, inside, later, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { OPEN, amazonMock, closeWorld, db, dbMock, denied, gateMock, hoursPass, inside, later, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 /** What Amazon was asked to make, in order, and what it says to it. */
 const shop = vi.hoisted(() => ({ made: [] as Array<{ id: string; cents: number }>, refuses: null as string | null, meanwhile: null as (() => Promise<unknown>) | null, brain: false }))
@@ -26,7 +26,7 @@ vi.mock('./ads-engine-lock.js', async (original) => ({ ...(await original<object
 vi.mock('./ads-automation-state.service.js', async (original) => ({ ...(await original<object>()), getAutomationState: async () => ({ autonomy: 'AUTO', halted: false, degraded: false, haltReason: null }) }))
 vi.mock('./bid-brain/live.js', async (original) => ({ ...(await original<object>()), brainOwnedCampaignIds: async (ids: string[]) => new Set(shop.brain ? ids : []) }))
 
-const { runRankDefendCron } = await import('../../jobs/ad-rank-defend.job.js'), { drainAdsSyncOnce } = await import('../../workers/ads-sync.worker.js'), stops = await import('./ads-bid-suppression.service.js')
+const { runRankDefendCron } = await import('../../jobs/ad-rank-defend.job.js'), { runLowBidWatchOnce } = await import('../../jobs/ads-low-bid-watch.job.js'), { notifyAutomation } = await import('./ads-automation-notify.service.js'), { drainAdsSyncOnce } = await import('../../workers/ads-sync.worker.js'), stops = await import('./ads-bid-suppression.service.js')
 const { createAdGroupLocal, createKeywordLocal, createTargetLocal, pushExistingKeyword } = await import('./ads-create.service.js'), { applyPlan } = await import('./bulksheet/apply.js'), { buildPreview } = await import('./bulksheet/preview.js'), { writeHarvest } = await import('./harvest/write.js')
 
 const drain = () => inside(() => drainAdsSyncOnce(200)), byHand = { actor: 'user:kim', manual: true, reason: 'test' } as const, KIM = { userId: 'user:kim', manual: true, requireAmazon: true } as const
@@ -60,7 +60,7 @@ const making = Object.entries(MAKERS)
 vi.setConfig({ testTimeout: 90_000 })
 beforeAll(openWorld, 180_000)
 afterAll(closeWorld, 30_000)
-beforeEach(async () => { await resetWorld(); Object.assign(shop, { made: [], refuses: null, meanwhile: null, brain: false }); world.gate = () => OPEN; await inside(async () => { await db().commandReceipt.deleteMany({}); await db().cronRun.deleteMany({}); await db().adSchedule.deleteMany({}) }) })
+beforeEach(async () => { vi.mocked(notifyAutomation).mockClear(); await resetWorld(); Object.assign(shop, { made: [], refuses: null, meanwhile: null, brain: false }); world.gate = () => OPEN; await inside(async () => { await db().commandReceipt.deleteMany({}); await db().cronRun.deleteMany({}); await db().adSchedule.deleteMany({}) }) })
 
 describe.each(Object.keys(KINDS) as Array<keyof typeof KINDS>)('a stop %s', (kind) => {
   it.each(making)('🔴 %s starts at the low bid, and its own bid goes out when the stop ends', async (_name, make) => {
@@ -99,8 +99,11 @@ describe('what a stop holds, and what it does not', () => {
     await campaignStop({ ...byHand, floorCents: 9 }).begin(); const at = (word: string, bidEur: number) => inside(() => createKeywordLocal({ adGroupId: 'g', keywordText: word, matchType: 'EXACT', bidEur, ...KIM }))
     expect(await row((await at('one', 0.45)).id!)).toEqual({ bid: 9, low: 45, amazon: 9 }); expect(await row((await at('two', 0.05)).id!)).toEqual({ bid: 5, low: null, amazon: 5 })
   })
-  it('🔴 never under what the shop takes: Sponsored Brands wants 15 cents', async () => {
-    await inside(() => db().campaign.update({ where: { id: 'c' }, data: { adProduct: 'SPONSORED_BRANDS', type: 'SB', costType: 'cpc' } })); await HAND.begin(); const k = await inside(() => createKeywordLocal({ adGroupId: 'g', keywordText: 'new one', matchType: 'EXACT', bidEur: 0.45, ...KIM })); expect(await row(k.id!)).toEqual({ bid: 15, low: 45, amazon: 15 })
+  it('Sponsored Brands and Display: as before, its own bid (a stop does not lower their bids, and would not bring this one back)', async () => {
+    for (const adProduct of ['SPONSORED_BRANDS', 'SPONSORED_DISPLAY']) {
+      await inside(() => db().campaign.update({ where: { id: 'c' }, data: { adProduct, costType: 'cpc', bidsSuppressedAt: new Date(), bidsSuppressedBy: 'automation:budget-manager', bidsSuppressedFloorCents: 2 } }))
+      const k = await inside(() => createKeywordLocal({ adGroupId: 'g', keywordText: adProduct, matchType: 'EXACT', bidEur: 0.45, ...KIM })); expect(await row(k.id!)).toEqual({ bid: 45, low: null, amazon: 45 })
+    }
   })
   it('🔴 Amazon refuses it: a person\'s leaves nothing behind, a rule\'s row is no high bid; sent again in the stop it starts low too', async () => {
     await HAND.begin(); shop.refuses = 'HTTP 400 INVALID_ARGUMENT keyword'; expect(await MAKERS['a keyword by a person']!()).toMatchObject({ id: null, ok: false }); expect(await inside(() => db().adTarget.count({ where: { expressionValue: 'new one' } }))).toBe(0)
@@ -120,6 +123,16 @@ describe('what a stop holds, and what it does not', () => {
   it('🔴 the stop ends while Amazon makes it: the own bid goes out; the stop begins meanwhile: it comes down', async () => {
     await HAND.begin(); shop.meanwhile = HAND.end; const one = await MAKERS['a keyword by a person']!(); await drain(); expect(await row(one.id!)).toEqual({ bid: 45, low: null, amazon: 45 })
     shop.meanwhile = HAND.begin; const two = await MAKERS['a product target by a person']!(); await drain(); expect(await row(two.id!)).toEqual({ bid: 2, low: 45, amazon: 2 }); await HAND.end(); expect(await row(two.id!)).toEqual({ bid: 45, low: null, amazon: 45 })
+  })
+  it('two stops: the lowest of them; an ad group that is stopped alone inside a stopped campaign goes out when both are over', async () => {
+    await campaignStop({ ...byHand, floorCents: 9 }).begin(); await inside(() => stops.suppressCampaignBids('c', { actor: 'automation:retail-guard', reason: 'test', floorCents: 4 })); await drain(); const one = await MAKERS['a keyword by a person']!(); expect(await row(one.id!)).toEqual({ bid: 4, low: 45, amazon: 4 }); await HAND.end(); await HAND.end(); expect(await row(one.id!)).toEqual({ bid: 45, low: null, amazon: 45 })
+    const alone = KINDS['of the ad group alone']; await alone.begin(); await HAND.begin(); const two = await MAKERS['a product target by a person']!(); expect((await row(two.id!)).amazon).toBe(2); await HAND.end(); expect((await row(two.id!)).amazon).toBe(2); await alone.end(); expect(await row(two.id!)).toEqual({ bid: 45, low: null, amazon: 45 })
+  })
+  it('Amazon refuses its own bid at the end of the stop: it stays low, and a person is told once', async () => {
+    await HAND.begin(); const k = await MAKERS['a keyword by a person']!(), ext = (await inside(() => db().adTarget.findUniqueOrThrow({ where: { id: k.id! } }))).externalTargetId!; world.refuses.set(ext, (n) => (n === 45 ? 'HTTP 400 INVALID_ARGUMENT bid' : null)); await HAND.end()
+    const look = async () => { await inside(() => runLowBidWatchOnce()); await drain() }, told = () => vi.mocked(notifyAutomation).mock.calls.map(([n]) => n as { type: string; body?: string }).filter((n) => n.type === 'ads_low_bids_refused')
+    for (let day = 0; day < 6; day++) { await look(); await look(); await hoursPass(8); await inside(() => db().$executeRawUnsafe(`UPDATE "AdvertisingActionLog" SET "createdAt" = "createdAt" - interval '8 hours'`)) }
+    expect((await row(k.id!)).amazon).toBe(2); expect((await nexus()).stop).toBe('none'); expect(told().map((n) => n.body)).toEqual([expect.stringMatching(/new one: €0\.02 now/)]); expect(world.calls.filter((c) => c === ext).length).toBeLessThan(4)
   })
   it('a campaign that the Brain runs: as before, its own bid; the Brain lowers it at its next run', async () => {
     await HAND.begin(); shop.brain = true; const made = await MAKERS['a keyword by a person']!(); expect(await row(made.id!)).toEqual({ bid: 45, low: null, amazon: 45 }); await later()

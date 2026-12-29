@@ -3,19 +3,22 @@
  * an engine's stop lowered it at its next run, but under a person's stop it stayed there until the stop ended. Now it starts at the stop's low bid, and its own
  * bid is remembered (`suppressedFromBidCents`), so whoever ends the stop gives it out with all the others.
  *
- * Not on a campaign that the Brain runs: the Brain writes every bid there, lowers this one at its next run and gives it back from its own log.
+ * Not on a campaign that the Brain runs: the Brain writes every bid there, lowers this one at its next run and gives it back from its own log. Nor for Sponsored
+ * Brands and Display: a stop marks such a campaign, but does not lower its bids and does not give one back, so a new one would stay low for good.
  */
 import type { PrismaClient } from '@nexus/database'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import type { AdsActor } from './ads-mutation.service.js'
 import { isStopped } from './normal-bid.js'
+import { SPONSORED_PRODUCTS, adProductOf } from '@nexus/shared/ads-ad-product'
 import type { BidEntity } from './low-bid-memory.js'
 
 /** What must be read of the campaign and the ad group above it. */
 export const STOP_ABOVE = { bidsSuppressedAt: true, bidsSuppressedFloorCents: true, bidsSuppressedBy: true } as const
 type Mark = { bidsSuppressedAt?: Date | null; bidsSuppressedFloorCents?: number | null; bidsSuppressedBy?: string | null }
 export type CampaignAbove = Mark & { marketplace: string | null; adProduct?: string | null; type?: string | null; costType?: string | null }
+const isSbSd = (c: CampaignAbove): boolean => (adProductOf(c) ?? SPONSORED_PRODUCTS) !== SPONSORED_PRODUCTS
 /** `cents`: what Amazon gets. `keeps`: its own bid, for the end of the stop; null: that is what it starts with. `stopped`: a stop holds what it goes into. */
 export interface Start { cents: number; keeps: number | null; stopped: boolean }
 
@@ -23,14 +26,13 @@ export async function startUnderStop(campaignId: string, campaign: CampaignAbove
   const all = !!campaign && isStopped(campaign), own = !!group && isStopped(group)
   if (!campaign || (!all && !own)) return { cents: wantCents, keeps: null, stopped: false }
   const itself = { cents: wantCents, keeps: null, stopped: true }
+  if (isSbSd(campaign)) return itself
   const { brainOwnedCampaignIds } = await import('./bid-brain/live.js')
   if ((await brainOwnedCampaignIds([campaignId])).has(campaignId)) return itself
   const { lowestStopFloor, normaliseFloorCents } = await import('./ads-bid-suppression.service.js'), { amazonMinBidCents } = await import('./ads-mutation.service.js')
   const floors = [...(own ? [normaliseFloorCents(group.bidsSuppressedFloorCents)] : []), ...(all ? [await lowestStopFloor(campaignId, normaliseFloorCents(campaign.bidsSuppressedFloorCents))] : [])]
-  // Never under what Amazon takes for this kind of campaign: Sponsored Brands wants 15 cents, not 2. Not known for this one: it starts with its own bid.
-  const least = amazonMinBidCents(campaign.marketplace, campaign)
-  if (least == null && (campaign.adProduct ?? 'SPONSORED_PRODUCTS') !== 'SPONSORED_PRODUCTS') return itself
-  const low = Math.max(Math.min(...floors), least ?? 0)
+  // Never under what Amazon takes in this market.
+  const low = Math.max(Math.min(...floors), amazonMinBidCents(campaign.marketplace, campaign) ?? 0)
   return wantCents <= low ? itself : { cents: low, keeps: wantCents, stopped: true }
 }
 /** For the row. */
