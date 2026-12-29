@@ -28,6 +28,10 @@ import { NumberLine } from '../../calls/view/NumberLine'
 import type { PressesSnapshot } from '../../warehouse/waiting-press'
 import { WaitingLines } from '../../warehouse/view/WaitingLines'
 import { UnsentLines, type UnsentShown } from '../../tasks/incident/view/UnsentLines'
+import type { LostByLeaving } from '../../leave-page'
+import { TASK_ROUTES } from '../../tasks/routes'
+import { PhotosLine } from '../../tasks/returns-in/view/PhotosLine'
+import type { PhotosHere } from '../../tasks/returns-in/waiting-photos'
 import { OpenedLine } from '../../alarm/view/OpenedLine'
 import type { CallForMe, OwnClosed, OwnHurt } from '../../calls/api'
 import { waitingOf, type Cards, type CardWord, type SentAnswers } from '../../calls/model'
@@ -121,7 +125,7 @@ export interface FrameModel {
   /** B-W2b-67: the operator menu's own lines: Clock in & out, Add a person, Everyone signs out. */
   menu?: { clock: boolean; /** B-W2b-68: My day, for every home it has no tile on. */ myday?: boolean; addPerson: boolean; crew: boolean; /** The crew's limit when it is full: Add a person waits, and says why. */ full?: number | null }
   /** `leaves`: what the sign-out leaves behind until this person signs in here again (tasks/incident/unsent.ts). */
-  idle?: { warning: boolean; secondsLeft: number; leaves?: 'report' | 'photo' | null }
+  idle?: { warning: boolean; secondsLeft: number; leaves?: LostByLeaving | null }
   /** owb-fl-lm1: the phone's floor frame (a PHONE of the basket world): its pages, and whose head it is (the worker's id). */
   phone?: { readonly nav: PhoneNav; readonly person: string } | null
   /** Nobody is signed in, and the notice of a call was touched on this phone: the call, before the PIN (floor/alarm). */
@@ -131,6 +135,8 @@ export interface FrameModel {
   presses?: PressesSnapshot | null
   /** The report of an accident that the office has not got whole (tasks/incident/unsent.ts). */
   unsent?: UnsentShown | null
+  /** The photos of a return that the office has not got, on every page but its own (tasks/returns-in/waiting-photos.ts). */
+  returnPhotos?: PhotosHere | null
   /** A page about help. */
   helpFirst?: boolean
   aloneNotice?: { readonly notice: AloneNotice; readonly number: string } | null
@@ -321,6 +327,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const waits = frame.pad ? null : (
     <>
       {frame.presses ? <WaitingLines waiting={frame.presses.waiting} arrived={frame.presses.arrived} onOpen={(path) => send({ type: 'open-press', path })} /> : null}
+      {frame.returnPhotos ? <PhotosLine photos={frame.returnPhotos} onOpen={() => send({ type: 'open-press', path: TASK_ROUTES.returnsin })} /> : null}
       {frame.unsent ? <UnsentLines shown={frame.unsent} onOpen={(id) => send({ type: 'open-unsent', id })} /> : null}
     </>
   )

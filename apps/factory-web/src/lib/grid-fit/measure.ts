@@ -22,6 +22,8 @@ const LEAST = { words: 96, first: 150 }
 /** A chip stands whole. Only one that is longer than this, and ends in dots by itself, gives down to it. */
 const CHIP_MAX = 260
 const CHIP = '.nds-pill, .nds-tag, .nds-btn, .nds-listbox-btn'
+/** A line with a sum of money in it (lib/sum-line): it never ends in dots, so its column gives it all of its width. */
+const SUM = '.fw-sum-line'
 /** Enough rows to know what a column holds. */
 const LOOKED_AT = 16
 const COPIED = 40
@@ -46,6 +48,7 @@ function holds(cell: Element): 'words' | 'stiff' | null {
     const text = node.nodeValue?.trim() ?? ''
     if (!parent || text === '' || parent.closest(`.nds-vh, ${CHIP}`)) continue
     if (!/nowrap|pre$/.test(getComputedStyle(parent).whiteSpace)) return 'stiff'
+    if (parent.closest(SUM)) continue
     if (!mayGive(text)) continue
     if (!dots(parent, cell)) return 'stiff'
     found = 'words'
@@ -122,7 +125,7 @@ function solid(twin: HTMLElement): { readonly all: number; readonly state: numbe
       const own = chip.getBoundingClientRect()
       const longer = own.width > CHIP_MAX && dots(parent, chip) ? own.width - CHIP_MAX : 0
       reach(/nowrap|pre$/.test(getComputedStyle(parent).whiteSpace) ? 'state' : null, chipBox(chip, twin).getBoundingClientRect().right - longer)
-    } else if (!mayGive(words)) {
+    } else if (!mayGive(words) || (parent.closest(SUM) && /nowrap|pre$/.test(getComputedStyle(parent).whiteSpace))) {
       range.selectNodeContents(node)
       reach('number', range.getBoundingClientRect().right + edges(parent, twin))
     }

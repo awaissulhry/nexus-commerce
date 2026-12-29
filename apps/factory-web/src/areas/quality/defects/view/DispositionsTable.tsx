@@ -174,7 +174,7 @@ export function DispositionsTable({
                 <SaveMark mark={mark(data.id, 'approvalAmount')} />
               </span>
             ) : data.approvalAmount !== null ? (
-              <span className="fw-df-sub">{t('disp.amountIs', { amount: amountText(data.approvalAmount, locale) })}</span>
+              <span className="fw-df-sub fw-sum-line">{t('disp.amountIs', { amount: amountText(data.approvalAmount, locale) })}</span>
             ) : null
           ) : (
             <span className="fw-df-sub">{t('disp.amountHidden')}</span>

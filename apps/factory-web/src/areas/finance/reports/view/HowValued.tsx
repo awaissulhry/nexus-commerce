@@ -91,7 +91,7 @@ export function HowValued({ row, state }: { row: ValuationRow; state: HowValuedS
                   </span>,
                   <span key="b" className="fw-frep-cell">
                     <span>{`${decimalText(layer.balanceQuantity, locale)} ${uom}`}</span>
-                    <span className="fw-frep-cell-sub">{moneyText(layer.balanceValue ?? null, currency, locale)}</span>
+                    <span className="fw-frep-cell-sub fw-sum-line">{moneyText(layer.balanceValue ?? null, currency, locale)}</span>
                   </span>,
                 ],
               }

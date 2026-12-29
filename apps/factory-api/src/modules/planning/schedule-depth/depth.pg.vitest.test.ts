@@ -74,8 +74,8 @@ const board = (session = 'planner') => ok(session, 'GET', `/planning/schedule?si
 const workOrderId = async (number: string) => (await admin<{ id: string }>('SELECT id FROM "WorkOrder" WHERE "tenantId" = $1 AND number = $2', [T, number]))[0]!.id
 const slotOf = async (number: string, code: string) =>
   (
-    await admin<{ id: string; version: number; startAt: Date; endAt: Date; pinned: boolean }>(
-      `SELECT s.id, s.version, s."startAt", s."endAt", s.pinned FROM "ScheduleSlot" s JOIN "WorkOrderOperation" o ON o.id = s."workOrderOperationId" JOIN "WorkOrder" w ON w.id = s."workOrderId"
+    await admin<{ id: string; version: number; workOrderId: string; lineId: string | null; startAt: Date; endAt: Date; pinned: boolean }>(
+      `SELECT s.id, s.version, s."workOrderId", s."lineId", s."startAt", s."endAt", s.pinned FROM "ScheduleSlot" s JOIN "WorkOrderOperation" o ON o.id = s."workOrderOperationId" JOIN "WorkOrder" w ON w.id = s."workOrderId"
         WHERE s."tenantId" = $1 AND s."planKind" = 'WORKING' AND w.number = $2 AND o.code = $3`,
       [T, number, code],
     )
@@ -299,6 +299,20 @@ describe('what-if (design planning.board sec:whatif)', () => {
     // An applied what-if never changes.
     expect(codeOf(await refused('planner', 'POST', `/planning/schedule/what-ifs/${made.scenario.id}/apply`, { version: 4 }, 409))).toBe('WHAT_IF_CLOSED')
     expect(codeOf(await refused('planner', 'POST', `/planning/schedule/what-ifs/${made.scenario.id}/discard`, { version: 4 }, 409))).toBe('WHAT_IF_CLOSED')
+  })
+
+  it('opens a what-if with a move kept in an older form: left out and counted, never an error; the next move writes the list again', async () => {
+    const made = await ok('planner', 'POST', '/planning/schedule/what-ifs', { siteId: siteA1 }, 201)
+    const sew = (await slotOf('SEED-WO-0002', 'SEED-SEW-ASM'))!
+    const path = `/planning/schedule/what-ifs/${made.scenario.id}`
+    const older = { slotId: sew.id, workOrderId: sew.workOrderId, to: { lineId: sew.lineId, startAt: '2026-11-20T08:00:00.000Z', endAt: '2026-11-20T10:00:00.000Z' } }
+    await admin('UPDATE "WhatIfScenario" SET moves = $2::jsonb, version = version + 1 WHERE id = $1::uuid', [made.scenario.id, JSON.stringify([older])])
+    expect((await ok('planner', 'GET', path)).scenario).toMatchObject({ version: 2, moves: [], unread: 1, conflicts: 0, effect: { orders: [] } })
+    expect((await ok('planner', 'GET', `/planning/schedule/what-ifs?siteId=${siteA1}`)).scenarios.find((row: Json) => row.id === made.scenario.id)).toMatchObject({ moves: 0 })
+    expect(codeOf(await refused('planner', 'POST', `${path}/apply`, { version: 2 }, 409))).toBe('NOTHING_TO_RESCHEDULE')
+    const again = await ok('planner', 'PUT', `${path}/moves`, { version: 2, moves: [{ kind: 'MOVE', slotId: sew.id, startAt: '2026-11-20T08:00:00.000Z' }] })
+    expect(again.scenario).toMatchObject({ version: 3, unread: 0, moves: [{ kind: 'MOVE', slotId: sew.id }] })
+    await ok('planner', 'POST', `${path}/discard`, { version: 3 })
   })
 
   it('throws a what-if away: discarded, nothing changed, no event', async () => {

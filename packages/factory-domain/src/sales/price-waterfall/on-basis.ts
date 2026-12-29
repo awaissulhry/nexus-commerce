@@ -37,7 +37,7 @@ function stepsOnBasis(steps: readonly WaterfallStep[], convert: (price: string) 
   let running = new Dec(0)
   const added = (change: string): string => decimalText(new Dec(convert(decimalText(stored.plus(new Dec(change))))).minus(running))
   for (const step of steps) {
-    if (step.kind === 'SIZE_SURCHARGE') {
+    if (step.kind === 'SIZE_SURCHARGE' && step.delta === undefined) {
       const sizes = Object.entries(step.sizes ?? {}).map(([size, change]) => [size, added(change)] as const).filter(([, change]) => !new Dec(change).isZero())
       if (sizes.length > 0) out.push({ ...step, sizes: Object.fromEntries(sizes) })
       continue
@@ -51,7 +51,9 @@ function stepsOnBasis(steps: readonly WaterfallStep[], convert: (price: string) 
       continue
     }
     const delta = running.minus(before)
-    if (!delta.isZero()) out.push({ ...step, delta: decimalText(delta), unitPrice: decimalText(running) })
+    // A piece's own size surcharge says its figure twice: as the change, and by the size it is of.
+    const own = step.kind === 'SIZE_SURCHARGE' ? { sizes: Object.fromEntries(Object.keys(step.sizes ?? {}).map((size) => [size, decimalText(delta)])) } : {}
+    if (!delta.isZero()) out.push({ ...step, ...own, delta: decimalText(delta), unitPrice: decimalText(running) })
   }
   return out
 }

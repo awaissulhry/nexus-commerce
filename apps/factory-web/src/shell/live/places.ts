@@ -3,15 +3,19 @@ import type { LiveSource } from './bus'
 /**
  * Over plain HTTP/1.1 a browser has SIX lines to one address, for all its tabs together, and every tab of ours holds one open for the live stream: the
  * seventh tab never opened, and the six others stood still, for no question got a line. So there (only there: over HTTP/2 all tabs share one line) at most
- * FOUR tabs hold a live line: three of the office, one of the portal. Who has none reads every 30 seconds, as the bus does whenever its line is down.
+ * FOUR tabs hold a live line: two of the office, one of the floor, one of the portal. Who has none reads every 30 seconds, as the bus does whenever its line
+ * is down.
  *
- * A place is a lock of the browser (Web Locks): it is free again by itself when its tab closes. The tab in front of the person always gets one: when none is
- * free it takes that of a tab nobody looks at. Such a tab says so with a second lock on its place ("rests"), so nobody has to ask it.
+ * A place is a lock of the browser (Web Locks): it is free again by itself when its tab closes. The tab in front of the person gets one: when none is free it
+ * takes that of a tab nobody looks at. Such a tab says so with a second lock on its place ("rests"), so nobody has to ask it. Only with more windows side by
+ * side than there are places the last one reads every 30 seconds. Locks exist on https and on localhost alone: at a plain http address in the house every tab
+ * opens its line as ever, and the seventh waits.
  *
- * A CALL FOR HELP rings in a tab that holds a line, also when the person works in another program and no tab is in front. So while an office tab is open, one
+ * A CALL FOR HELP is known at once in a tab that holds a line, also when the person works in another program and no tab is in front; its big page and its
+ * siren come after half a minute without an answer, and a tab that hears of it at its next beat would be that much later. So while an office tab is open, one
  * office tab holds a line: a tab gives its place away only to another office tab, never by itself, and who has none stands in the queue for the first place.
  */
-export const LIVE_PLACES = { office: 3, portal: 1 } as const
+export const LIVE_PLACES = { office: 2, floor: 1, portal: 1 } as const
 export type LiveKind = keyof typeof LIVE_PLACES
 
 /** A tab in front that has no place looks again soon (another tab goes to the back at the same moment); one at the back at the pace of the poll. */
@@ -184,6 +188,9 @@ export function placedLine(open: () => LiveSource, door: PlacesDoor, kind: LiveK
     },
   }
 }
+
+/** Office and floor listen to the same stream through the same bus: the address says whose tab this is. */
+export const staffKind = (path: string): LiveKind => (/^\/floor(\/|$)/.test(path) ? 'floor' : 'office')
 
 /** Opens the live stream of this tab: as it is, or with a place where lines are scarce. */
 export function openLine(kind: LiveKind, address: string, init?: EventSourceInit): LiveSource {

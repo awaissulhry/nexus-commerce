@@ -99,13 +99,15 @@ export interface PriceBody {
   startReasonCode?: string
   startNote?: string | null
   discount?: { pct: string; reasonCode?: string | null }
+  /** LIST: the list's surcharge of the size a piece made to measure is graded from (default: in the price). */
+  sizeSurcharge?: boolean
   net?: { unitPrice: string; reasonCode: string; note?: string | null }
 }
 
 const priceAnswerSchema = z.object({ quote: quoteSchema, line: z.object({ lineId: z.string(), unitPrice: z.string().optional(), adjustmentReason: z.string().nullable() }) })
 export type PriceAnswer = z.infer<typeof priceAnswerSchema>
 
-/** One DRAFT size-grid line priced by its waterfall, at the quote's version (a moved quote is a 409, never overwritten). */
+/** One DRAFT line of goods priced by its waterfall, at the quote's version (a moved quote is a 409, never overwritten). */
 export function priceLine(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, lineId: string, body: PriceBody, idempotencyKey: string = newIdempotencyKey()): Promise<PriceAnswer> {
   return api.request('PUT', `/sales/quotes/${enc(quote.id)}/lines/${enc(lineId)}/price`, { body: { version: quote.version, ...body }, schema: priceAnswerSchema, idempotencyKey })
 }

@@ -1,5 +1,6 @@
 import type { IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import type { QueueSnapshot } from '../../queue/queue'
+import { AGAIN_MS, HANGS_MS, KEEPS_VERSION_MS } from '../shared/goes-later'
 import { queuedView } from '../shared/queued'
 import type { TaskOutcome, TaskProblem } from '../shared/task-api'
 import type { TickState } from '../shared/view/TaskParts'
@@ -69,14 +70,9 @@ export interface UnsentDeps {
   readonly signedOut: () => void
 }
 
-export const AGAIN_MS = 15_000
-/** So long without an answer it is said to wait. */
-export const HANGS_MS = 5_000
 export const ARRIVED_MS = 10_000
 /** After its person signed in again, one without a name waits so long: at least, and at most. */
 export const QUIET_MS = { least: 20_000, most: 90_000 } as const
-/** A new version of the app would lose them: it waits, a day at most. */
-export const KEEPS_VERSION_MS = 24 * 60 * 60_000
 
 const later = (): { readonly ok: false; readonly problem: TaskProblem } => ({ ok: false, problem: { kind: 'unavailable' } })
 const quiet = (problem: TaskProblem): boolean => problem.kind === 'offline' || problem.kind === 'unavailable' || problem.kind === 'signedOut'
