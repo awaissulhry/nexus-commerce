@@ -295,6 +295,7 @@ function PriceListRecordContainer({ listId }: { listId: string }) {
     prefix,
     tab,
     today: romeToday(),
+    onlyWith: value?.companyId && session.companies.length > 1 ? (session.companies.find((company) => company.id === value.companyId)?.name ?? null) : null,
     can: here,
     list: can.view ? list : { status: 'forbidden' },
     versionId: shown?.id ?? null,

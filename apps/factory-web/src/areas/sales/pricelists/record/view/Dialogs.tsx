@@ -352,7 +352,10 @@ function AddCustomersDialog({ list, model, actions, onClose }: DialogProps) {
       }
     >
       <div className="fw-plist-dialog">
-        <p className="fw-plist-hint">{t('customers.addBody', { currency: list.currency })}</p>
+        <p className="fw-plist-hint">
+          {t('customers.addBody', { currency: list.currency })}
+          {model.onlyWith && ` ${t('customers.addOnlyWith', { company: model.onlyWith })}`}
+        </p>
         <Field label={t('customers.from')} hint={t('customers.fromHint')} error={fromLater ? t('customers.held.fromLater') : undefined}>
           <DateField value={from} onChange={(day) => actions?.onCustomerFrom?.(day)} max={model.today} locale={INTL_LOCALE[locale]} ariaLabel={t('customers.from')} placeholder={t('customers.fromToday')} clearLabel={t('customers.fromToday')} />
         </Field>
