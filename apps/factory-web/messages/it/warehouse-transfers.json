@@ -37,7 +37,8 @@
     "copied_one": "{count} numero copiato",
     "copied_other": "{count} numeri copiati",
     "foot": "I riquadri contano i trasferimenti che corrispondono alla ricerca e ai filtri.",
-    "footMore": "Ci sono più trasferimenti di quelli mostrati: restringi i filtri."
+    "footMore": "Ci sono più trasferimenti di quelli mostrati: restringi i filtri.",
+    "searchShort": "Numero, DDT, sede, materiale, lotto"
   },
   "tile": {
     "IN_TRANSIT": "In viaggio",

@@ -125,7 +125,8 @@
       "empty": "Nessuna giacenza al {day}"
     },
     "reservedYes": "Riservata",
-    "reservedNo": "Niente di riservato"
+    "reservedNo": "Niente di riservato",
+    "searchShort": "Materiale, lotto, pelle, posto"
   },
   "adj": {
     "title": "Rettifica giacenza",
@@ -343,7 +344,8 @@
     "countOf_one": "{loaded} di {count} movimento caricati · altri scorrendo",
     "countOf_other": "{loaded} di {count} movimenti caricati · altri scorrendo",
     "writeOff": "Perdita · {reason}",
-    "writeOffOpen": "Scarica a perdita…"
+    "writeOffOpen": "Scarica a perdita…",
+    "searchShort": "Materiale, lotto, posto, documento"
   },
   "rev": {
     "title": "Storna questo movimento",

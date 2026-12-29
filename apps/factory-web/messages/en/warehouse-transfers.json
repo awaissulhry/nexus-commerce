@@ -37,7 +37,8 @@
     "copied_one": "{count} number copied",
     "copied_other": "{count} numbers copied",
     "foot": "The tiles count the transfers that match the search and the filters.",
-    "footMore": "More transfers match than are shown: narrow the filters."
+    "footMore": "More transfers match than are shown: narrow the filters.",
+    "searchShort": "Number, note, site, material, lot"
   },
   "tile": {
     "IN_TRANSIT": "In transit",

@@ -124,7 +124,8 @@
       "forbidden": "Il tuo ruolo non può riservare merce qui.",
       "workOrder": "Quell'ordine di lavoro non accetta riserve (non è aperto, o i suoi materiali non comprendono questa pelle).",
       "notOpen": "Quell'ordine di lavoro non è più aperto. Scegline un altro."
-    }
+    },
+    "searchShort": "Numero, lotto o modello"
   },
   "wo": {
     "title": "Scarica a perdita",

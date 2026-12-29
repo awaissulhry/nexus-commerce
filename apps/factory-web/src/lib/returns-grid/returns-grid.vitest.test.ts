@@ -499,7 +499,7 @@ describe('PR-5 E4 — the search field fills the DS search slot', () => {
         expect(html, `${read.door} ${locale}`).not.toContain('fw-prs-find')
       }
     }
-    expect(render(page(OFFICE_READ), 'it').match(SLOT)?.[1]).toBe('Cerca una pratica o un cliente')
+    expect(render(page(OFFICE_READ), 'it').match(SLOT)?.[1]).toBe('Cerca pratica o cliente')
   })
   it('the phone bar gives the slot the rest of its line; the old span\u2019s rules are gone (returns and prices)', () => {
     const css = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')

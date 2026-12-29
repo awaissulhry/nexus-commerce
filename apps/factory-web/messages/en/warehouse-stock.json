@@ -125,7 +125,8 @@
       "empty": "No stock on {day}"
     },
     "reservedYes": "Reserved",
-    "reservedNo": "Nothing reserved"
+    "reservedNo": "Nothing reserved",
+    "searchShort": "Material, lot, hide, place"
   },
   "adj": {
     "title": "Adjust stock",
@@ -343,7 +344,8 @@
     "countOf_one": "{loaded} of {count} move loaded · more as you scroll",
     "countOf_other": "{loaded} of {count} moves loaded · more as you scroll",
     "writeOff": "Write-off · {reason}",
-    "writeOffOpen": "Write off…"
+    "writeOffOpen": "Write off…",
+    "searchShort": "Material, lot, place, document"
   },
   "rev": {
     "title": "Reverse this move",

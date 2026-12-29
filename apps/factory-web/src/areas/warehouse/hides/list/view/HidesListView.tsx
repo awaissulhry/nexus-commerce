@@ -288,7 +288,8 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
       type="search"
       leadingIcon={<Search size={13} aria-hidden />}
       aria-label={t('hd.list.search')}
-      placeholder={t('hd.list.search')}
+      title={t('hd.list.search')}
+      placeholder={t('hd.list.searchShort')}
       value={query}
       onChange={(event) => {
         typed.current = true

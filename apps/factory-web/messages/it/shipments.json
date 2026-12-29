@@ -184,7 +184,8 @@
     "evidence": {
       "AWAITED": "Prova UE attesa",
       "PARTIAL": "Prova UE parziale"
-    }
+    },
+    "searchShort": "Numero, ordine, cliente, tracking"
   },
   "bulk": {
     "export_one": "Esporta {count} (CSV)",

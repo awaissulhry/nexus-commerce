@@ -332,7 +332,7 @@ function SiteForm({ site, sites, model, actions }: { site: SiteSettings; sites: 
               <Field label={t('defaults.service')} hint={t('defaults.serviceHint')} error={problemOf('defaultServiceCode')}>
                 <Input value={draft.defaultServiceCode} maxLength={FIELD_MAX.defaultServiceCode} spellCheck={false} autoCapitalize="none" onChange={(event) => set('defaultServiceCode', event.target.value)} />
               </Field>
-              <Field label={t('defaults.appearance')} hint={t('defaults.appearanceHint')} error={problemOf('defaultGoodsAppearance')}>
+              <Field label={t('defaults.appearance')} hint={t('defaults.appearanceHint')} error={problemOf('defaultGoodsAppearance')} className="fw-shipset-wide">
                 <Input value={draft.defaultGoodsAppearance} maxLength={FIELD_MAX.defaultGoodsAppearance} placeholder={t('defaults.appearancePlaceholder')} onChange={(event) => set('defaultGoodsAppearance', event.target.value)} />
               </Field>
               <Field label={t('defaults.cutOff')} hint={t('defaults.cutOffHint')} error={problemOf('cutOffTime')}>
@@ -447,7 +447,7 @@ function AddressFields({
     )
   }
   const required: readonly AddressField[] = ['name', 'line1', 'postalCode', 'city', 'country']
-  const wide: readonly AddressField[] = ['name', 'line1', 'line2']
+  const wide: readonly AddressField[] = ['name', 'line1', 'line2', 'email']
   return (
     <div className="fw-shipset-fields">
       {ADDRESS_FIELDS.map((field) => (

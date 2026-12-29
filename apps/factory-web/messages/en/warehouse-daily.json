@@ -124,7 +124,8 @@
       "forbidden": "Your role may not reserve stock here.",
       "workOrder": "That work order cannot take reservations (it is not open, or its materials do not include this leather).",
       "notOpen": "That work order is not open any more. Pick another."
-    }
+    },
+    "searchShort": "Number, batch or style"
   },
   "wo": {
     "title": "Write off",
