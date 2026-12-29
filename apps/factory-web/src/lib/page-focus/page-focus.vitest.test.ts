@@ -73,7 +73,8 @@ describe('the focus stays on the page', () => {
     const [old, last, other] = [line('st-1', 'lang-it'), line('st-1', 'actions'), line('st-2', 'lang-it')]
     const { page, draw } = pageOf([old, last, other])
     const pressed = pressedNow(old, page)
-    Object.assign(old, { isConnected: false })
+    // Taken out of its cell, it stands in no row any more.
+    Object.assign(old, { isConnected: false, closest: () => null })
     const anew = line('st-1', 'lang-it')
     draw([line('st-1', 'actions'), other, anew])
     expect(focusBack(pressed, page, false)).toBe(anew)

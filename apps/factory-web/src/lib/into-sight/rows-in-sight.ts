@@ -8,8 +8,10 @@ import { seenAround } from './use-said-in-sight'
  * seen already. One place for every page with tiles (the shells of the office and the portal).
  */
 const TILE = 'button.nds-metric'
-const ROWS = '.fw-list-grid, .fw-list-state, .nds-ag-wrap'
-/** The head of the list and about three rows. */
+const LIST = '.fw-list-grid, .fw-list-state, .nds-ag-wrap, .nds-cardlist'
+/** On a phone the search and the count stand over the cards. */
+const CARDS = '.nds-cardlist-cards'
+/** The head of the list and about three rows, or the first cards. */
 export const FIRST_ROWS = 260
 /** The page has drawn what was chosen. */
 const DRAWN_MS = 350
@@ -38,9 +40,9 @@ export function useRowsInSight(): void {
       later = setTimeout(() => {
         // Taken back, a window that opened, another page: nothing was chosen here.
         if (!tile.isConnected || !tile.classList.contains('active') || where !== window.location.pathname || document.querySelector('[aria-modal="true"]')) return
-        const list = Array.from((tile.closest('main') ?? document).querySelectorAll(ROWS)).find((one) => tile.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING && one.getClientRects().length > 0)
+        const list = Array.from((tile.closest('main') ?? document).querySelectorAll(LIST)).find((one) => tile.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING && one.getClientRects().length > 0)
         if (!list) return
-        const top = wayTo(list.getBoundingClientRect(), seenAround(tile).bottom)
+        const top = wayTo((list.querySelector(CARDS) ?? list).getBoundingClientRect(), seenAround(tile).bottom)
         if (top > 0) void scrollerOf(tile)?.scrollBy({ top, behavior: scrollWay() })
       }, DRAWN_MS)
     }

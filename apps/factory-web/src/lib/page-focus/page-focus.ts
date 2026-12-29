@@ -23,6 +23,8 @@ const FIELD_MS = 1_500
 
 export interface Pressed {
   readonly part: HTMLElement
+  /** What it said, and where in a list, when it was pressed: once it is taken out it stands in no row any more. */
+  readonly name: string
   /** No other part of the page said the same when it was pressed. */
   readonly only: boolean
   /** What stood on the page then: one of these is never the same part drawn anew. */
@@ -43,8 +45,7 @@ const nameOf = (part: Element): string => {
 }
 const takesIt = (part: HTMLElement): boolean =>
   part.tabIndex >= 0 && !part.matches(':disabled') && !part.closest('[inert], [hidden]') && part.getClientRects().length > 0
-const sameIn = (page: HTMLElement, part: HTMLElement): HTMLElement[] => {
-  const name = nameOf(part)
+const sameIn = (page: HTMLElement, part: HTMLElement, name: string): HTMLElement[] => {
   if (name === '') return []
   return Array.from(page.querySelectorAll<HTMLElement>(PARTS)).filter((one) => (one.tagName === part.tagName || one.matches(FIELDS)) && nameOf(one) === name)
 }
@@ -52,17 +53,18 @@ const sameIn = (page: HTMLElement, part: HTMLElement): HTMLElement[] => {
 export function pressedNow(part: HTMLElement, page: HTMLElement): Pressed {
   const around: HTMLElement[] = []
   for (let up = part.parentElement; up && up !== page; up = up.parentElement) around.push(up)
-  return { part, only: sameIn(page, part).length === 1, there: new Set(page.querySelectorAll(PARTS)), around }
+  const name = nameOf(part)
+  return { part, name, only: sameIn(page, part, name).length === 1, there: new Set(page.querySelectorAll(PARTS)), around }
 }
 
 /** The part that was pressed, drawn anew. */
-export const isAnew = ({ part, only, there }: Pressed, now: HTMLElement): boolean =>
-  !part.isConnected && only && !there.has(now) && now.tagName === part.tagName && nameOf(now) !== '' && nameOf(now) === nameOf(part)
+export const isAnew = ({ part, name, only, there }: Pressed, now: HTMLElement): boolean =>
+  !part.isConnected && only && !there.has(now) && now.tagName === part.tagName && nameOf(now) === name
 
 /** Where the focus goes now that it is nowhere; null: it waits, or stays nowhere. `soon`: the press was a moment ago. */
-export function focusBack({ part, only, there, around }: Pressed, page: HTMLElement, soon: boolean): HTMLElement | null {
+export function focusBack({ part, name, only, there, around }: Pressed, page: HTMLElement, soon: boolean): HTMLElement | null {
   if (part.isConnected) return takesIt(part) ? part : null
-  const same = only ? sameIn(page, part) : []
+  const same = only ? sameIn(page, part, name) : []
   if (same.length === 1) return !there.has(same[0]!) && takesIt(same[0]!) ? same[0]! : null
   if (!soon || same.length > 1) return null
   for (const place of [...around.filter((one) => one.isConnected), page]) {
