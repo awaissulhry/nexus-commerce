@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { Children, useEffect, useRef, type ReactNode } from 'react'
 import { Banner } from '@nexus/ui/components'
+import { scrollWay } from '../less-motion/scroll-way'
 import { useSaidAtFoot } from './said-at-foot'
 
 export interface ActLineProps {
@@ -20,13 +21,13 @@ export interface ActLineProps {
  * scrolled reads it. What did not go, and what is to open, stays a line at the top of the page; when that is out of sight, the page goes there.
  */
 export function ActLine({ tone, title, onSaid, action, onDismiss, children }: ActLineProps) {
-  const foot = tone === 'success' && !children && onSaid !== undefined
+  const foot = tone === 'success' && Children.toArray(children).length === 0 && onSaid !== undefined
   useSaidAtFoot(foot ? title : null, onSaid)
   const line = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (foot || !line.current) return
     const { top, bottom } = line.current.getBoundingClientRect()
-    if (top < 0 || bottom > window.innerHeight) line.current.scrollIntoView({ block: 'center' })
+    if (top < 0 || bottom > window.innerHeight) line.current.scrollIntoView({ block: 'center', behavior: scrollWay() })
   }, [foot, title])
   if (foot) return null
   return (

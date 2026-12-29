@@ -57,7 +57,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
-  max-width: 260px;
+  max-width: 340px;
   color: var(--nds-text-2);
 }
 
