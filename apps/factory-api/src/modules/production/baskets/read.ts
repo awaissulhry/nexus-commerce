@@ -39,7 +39,7 @@ import { checkRightsOf, checkStandingOf, readFinalHeader } from './check-state'
 import { myWorkMessages } from '../dispatch/mywork-messages'
 import { floorOrOffice, systemView } from '../scans/access'
 import { readCorrectionRequests } from '../scans/corrections-store'
-import { deviceStationOf, readBundleScans, readOperations, siteTimeZone, workerNames, type OperationRow, type Reader } from '../scans/store'
+import { workStationOf, readBundleScans, readOperations, siteTimeZone, workerNames, type OperationRow, type Reader } from '../scans/store'
 import { bundleCard } from '../scans/views'
 import { scanSubjectFor } from '../settings/subject'
 import { readMembers, readOperationRows } from '../terminal/store'
@@ -276,7 +276,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const late = (await readLate(db, [workOrderId])).find((row) => row.bundleId === bundleId || row.bundleId === null) ?? null
     const first = (await readFirstFlags(db, [bundleId])).has(bundleId)
     // The work state of the step it is at, in the viewer's words (the terminal's: its own clock, mine or another's).
-    const stationId = floor ? await deviceStationOf(db, floor.deviceId) : null
+    const stationId = floor ? await workStationOf(db, floor.deviceId) : null
     const scanSubject = await scanSubjectFor(db, card.workOrder.siteId)
     const subject = floor ? subjectOf({ context: floor, stationId, scanSubject }) : { workerId: null, stationId: null }
     const timingRows = place.operationId ? await readOperationRows(db, bundleId, place.operationId) : []

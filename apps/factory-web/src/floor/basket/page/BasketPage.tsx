@@ -17,7 +17,7 @@ import { TASK_ROUTES } from '../../tasks/routes'
 import { timingOrKeep } from '../../tasks/scans/api'
 import { queuedView } from '../../tasks/shared/queued'
 import type { TaskProblem } from '../../tasks/shared/task-api'
-import { fetchBasket, moveBaskets, passAndRelease, reportDone, tickNoPhoto, tickQuality, ticksOf, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
+import { fetchBasket, moveBaskets, passAndRelease, pickDepartment, reportDone, tickNoPhoto, tickQuality, ticksOf, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
 // owr-a-ns5 (no-stops S5): "No photo possible" — the reason, then the person's own PIN (../no-photo.ts).
 import { noPhotoNext, noPhotoOpened, noPhotoOverride, noPhotoPinProblem, noPhotoStepsOf, noPhotoWarnings, type NoPhotoHeld } from '../no-photo'
 import { floorStepUp } from '../../tasks/shared/step-up'
@@ -54,7 +54,7 @@ import { callIsOpen, useRenew } from './renew'
 import { waitsToGo } from './sent-on'
 import { accessOutcomeOf, lockFootOf } from '../access'
 import { raiseCall, raisePayload } from '../help/api'
-import { raiseOutcome } from '../help/model'
+import { pickOutcome, raiseOutcome } from '../help/model'
 // owr-s5-41: a team leader's take over refused says the floor's words for a leader.
 import { problemWordsOf, refusalWordsOf, stayWordsOf, takeOverProblemOf } from '../refusal'
 // owr-s5-ov-c2a (C35): a refused Done or Start a team leader may override — the tablet's pop-up and its model, the phone's camera.
@@ -329,7 +329,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   const labelReason = view ? (labelSaid ?? labelReasons.get(labelKey) ?? null) : null
   const tiles = view ? withoutItsLabel(steps, view.check, labelReason) : steps
   const quality = view ? qualityOf(view.quality, tiles) : null
-  const dock = view && (waits || sentOn === view.basket.id) ? ({ kind: 'kept', name: basketNameOf(view.basket.code) } as const) : view ? dockOf({ view, scanned, leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality, labelReason }) : ({ kind: 'none' } as const)
+  const dock = view && (waits || sentOn === view.basket.id) ? ({ kind: 'kept', name: basketNameOf(view.basket.code) } as const) : view ? dockOf({ view, scanned, leader, all: head.allDepartments && leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality, labelReason }) : ({ kind: 'none' } as const)
   const nextDept = view ? deptOf(view.next.department, locale) : null
   const hereDept = view && view.here.departmentId ? (departments.find((dept) => dept.id === view.here.departmentId) ?? null) : null
   const back = dock.kind === 'working' ? dock.back : null
@@ -648,6 +648,23 @@ export function BasketPage({ code }: { readonly code: string }) {
     await read(scanned)
   }
 
+  /** All departments: the person goes to the basket's own department (help calls and the record of the work name it), and All stays picked. */
+  const workThere = () =>
+    act(async () => {
+      const there = view ? (stepBarOf(view, locale).now?.dept?.id ?? null) : null
+      if (!there) return { kind: 'unavailable' }
+      if (!online) return { kind: 'offline' }
+      const answer = await pickDepartment(api, there)
+      if (!answer.ok) return answer.problem
+      phoneHead.noteDepartment(me.worker.id, answer.value.department, true)
+      // Several stations, and the team's line cannot tell: the window asks which one.
+      if (pickOutcome(answer.value).kind === 'choose') phoneHead.openPick()
+      else {
+        phoneHead.noteAll(me.worker.id, true)
+        feedback('success')
+      }
+      return null
+    })
   const move = (kind: 'TAKEN_HERE' | 'BACK', toOperationId: string, faultNote?: string, toDept?: Department) =>
     act(async () => {
       if (!view) return { kind: 'unavailable' }
@@ -850,6 +867,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         return setGotIt(markGotIt(pendingNote.id))
       case 'takeHere':
         return dock.kind === 'takeHere' ? void move('TAKEN_HERE', dock.operationId) : undefined
+      case 'workThere':
+        return void workThere()
       case 'changeStep':
         return setStepsOpen(true)
       case 'askLeader':

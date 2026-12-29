@@ -13,7 +13,7 @@ import { actorOf } from '../../../core/context'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { floorOf, scanWorkOrder } from '../scans/access'
 import { readEdits, readMoves } from '../baskets/store'
-import { deviceStationOf, readHeader, readOperations, readStations, workerNames, type Reader } from '../scans/store'
+import { workStationOf, readHeader, readOperations, readStations, workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { bundleState } from '../terminal/views'
 import type { BundleRef } from '../terminal/timing'
@@ -49,7 +49,7 @@ export async function tickNames(db: Reader, ticks: readonly TickRow[], viewer: V
 
 export const floorViewerOf = async (db: Reader, context: { readonly actorId: string; readonly deviceId: string; readonly siteId: string }): Promise<Viewer> => {
   const scanSubject = await scanSubjectFor(db, context.siteId)
-  return { scanSubject, workerId: scanSubject === 'WORKER' ? context.actorId : null, stationId: await deviceStationOf(db, context.deviceId) }
+  return { scanSubject, workerId: scanSubject === 'WORKER' ? context.actorId : null, stationId: await workStationOf(db, context.deviceId) }
 }
 
 /**

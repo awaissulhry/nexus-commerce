@@ -4,7 +4,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import { deviceStationOf, scanWorkOrderLock } from '../../production/scans/store'
+import { workStationOf, scanWorkOrderLock } from '../../production/scans/store'
 import { asTenantSystem, assertFloorReady, labelFacts, labelWorkOrder, mayLabel, workerOf, type LabelFacts, type Worker } from '../../production/serials/facts'
 import { readLabelSpoils, recordLabelSpoil, type LabelSpoilEntry } from '../../production/serials/label-log'
 import { lockLabelCells, readHeader, type LabelHeader } from '../../production/serials/store'
@@ -33,7 +33,7 @@ const at = (value: Date) => toUtcIso(value)
 async function namedBy(tools: CommandTools, siteId: string): Promise<string | null> {
   const context = tools.context as Worker
   if (context.audience === 'office') return context.actorId
-  const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId: await deviceStationOf(tools.tx, context.deviceId) })
+  const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId: await workStationOf(tools.tx, context.deviceId) })
   return subject.workerId ? context.actorId : null
 }
 

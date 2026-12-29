@@ -10,7 +10,7 @@ import { readBundleScans, readOperations, readStations } from '../scans/store'
 import { refuseTiming } from './access'
 import { resolveBundle, openWorkOf, stateView, subjectOf, type BundleRef } from './timing'
 import { bundleCodes, operationsById, readMembers, readOperationRows, readWorkOrderRows, workOrderNumbers } from './store'
-import { deviceStationOf, siteTimeZone } from '../scans/store'
+import { workStationOf, siteTimeZone } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 
 /**
@@ -23,7 +23,7 @@ import { scanSubjectFor } from '../settings/subject'
 
 async function floorFacts(caller: CommandCaller) {
   const context = floorOf(caller)
-  return caller.withClient(async (db) => ({ context, stationId: await deviceStationOf(db, context.deviceId), scanSubject: await scanSubjectFor(db, context.siteId), timeZone: await siteTimeZone(db, context.siteId) }))
+  return caller.withClient(async (db) => ({ context, stationId: await workStationOf(db, context.deviceId), scanSubject: await scanSubjectFor(db, context.siteId), timeZone: await siteTimeZone(db, context.siteId) }))
 }
 
 /** GET /production/terminal/open: the signed-in worker's (or the station's) open work, running first, then paused. */

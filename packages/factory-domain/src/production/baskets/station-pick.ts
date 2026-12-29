@@ -14,6 +14,10 @@
  *   choose                      several and none taken: their names once (the window's second step "Which one?")
  *   none                        the department has no station at the site: none taken (the phone says so in words)
  *
+ *   where work is written       a tablet stands at one station; a person at it who picked another department works there now, so what
+ *                               they do is written at the station that pick took (workStationId). The tablet itself is on the record
+ *                               too (deviceId): both facts stay
+ *
  * Why a station at all: a phone's help call goes to its station's light (calls/station.ts refuses NO_STATION without one), so the rule
  * never guesses — never a station of another site, never one of another line. Nothing here names or measures a person.
  */
@@ -90,4 +94,19 @@ export function pickStation<S extends SiteStation>(department: PickedDepartment,
   if (own.length === 0) return { kind: 'NONE' }
   const onLine = stationFor(department, place, own)
   return onLine ? { kind: 'TAKEN', station: onLine, by: 'TEAM_LINE' } : { kind: 'CHOOSE', stations: own }
+}
+
+/** The tablet's own station, and the one its open session took with a department pick. */
+export interface WorkPlaces {
+  readonly own: { readonly id: string; readonly kind: string | null } | null
+  readonly picked: { readonly id: string; readonly kind: string | null; readonly active: boolean } | null
+}
+
+/**
+ * The station that work done on this device is written at: the picked department's when the tablet's own station does another kind of
+ * work, else the tablet's own. A device that stands at no station stays without one: a person's own phone never records for a station.
+ */
+export function workStationId({ own, picked }: WorkPlaces): string | null {
+  if (!own) return null
+  return picked?.active === true && picked.kind !== null && picked.kind !== own.kind ? picked.id : own.id
 }

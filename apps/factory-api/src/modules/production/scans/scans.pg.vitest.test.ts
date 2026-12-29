@@ -778,6 +778,42 @@ describe('what a scan takes (lockBundleForScan, B-W1-41; the floor rules, B-W1-3
       await admin(`UPDATE "ProductionSettings" SET "scanSubject" = 'WORKER' WHERE id = $1`, [A.siteA1])
     }
   })
+
+  it('one tablet for every department: work is written at the station of the department its person picked, the tablet stays on the record', async () => {
+    const t3 = BN.tickets[2]!
+    const at = (seq: number, extra: Json = {}) => scanBody(t3, 4, { workOrderOperationId: opOf(WO.tickets, seq), ...extra })
+    const written = (scan: Json) => admin(`SELECT "workerId", "stationId", "deviceId" FROM "OperationScan" WHERE id = $1`, [scan.id])
+    const departmentOf = async (kind: string) => (await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "workCentreKind" = $1::"WorkCentreKind" AND status = 'ACTIVE' ORDER BY number LIMIT 1`, [kind]))[0]!.id
+    const stand = async (kind: string, stationId?: string) => ok('cut2', 'POST', '/floor/session/department', { departmentId: await departmentOf(kind), ...(stationId ? { stationId } : {}) }, 200, freshKey())
+    const session = newId()
+    await admin(
+      `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '1 hour', now() + interval '8 hours')`,
+      [session, A.tenant, A.siteA1, A.cut2, A.operatorA1, randomBytes(32).toString('hex')],
+    )
+    await admin('UPDATE "Device" SET "currentSessionId" = $2, "inUseSince" = now() WHERE id = $1', [A.cut2, session])
+    await admin(`UPDATE "ProductionSettings" SET "scanSubject" = 'STATION' WHERE id = $1`, [A.siteA1])
+    try {
+      await reported('cut2', at(10))
+      // Nobody said where they are: the tablet stands at the cutting table, and stitching is not its work.
+      expect(refusalOf(await refusedReport('cut2', at(20)))).toBe('refusal/OTHER_KIND')
+      await stand('SEWING', A.sew1Station)
+      expect(await written(await reported('cut2', at(20)))).toEqual([{ workerId: null, stationId: A.sew1Station, deviceId: A.cut2 }])
+      await stand('INSPECTION')
+      await looked(t3)
+      expect(await written(await reported('cut2', at(30)))).toEqual([{ workerId: null, stationId: A.qcStation, deviceId: A.cut2 }])
+      // A department that does the tablet's own kind of work: the tablet's own station.
+      await stand('CUTTING')
+      const mine = await ok('cut2', 'GET', '/production/scans/mine')
+      expect(new Set(mine.reports.map((row: Json) => row.operation.seq))).toEqual(new Set([10]))
+      // The session ends: the next person starts at the tablet's own place.
+      await stand('INSPECTION')
+      await admin('UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = \'SIGNED_OUT\' WHERE id = $1', [session])
+      expect(refusalOf(await refusedReport('cut2', at(40)))).toBe('refusal/OTHER_KIND')
+    } finally {
+      await admin('UPDATE "Device" SET "currentSessionId" = NULL, "inUseSince" = NULL WHERE id = $1', [A.cut2])
+      await admin(`UPDATE "ProductionSettings" SET "scanSubject" = 'WORKER' WHERE id = $1`, [A.siteA1])
+    }
+  })
 })
 
 // ---- the work order completes --------------------------------------------------------------------------------------------------------
