@@ -5,7 +5,7 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_REVERSE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import { expectedBaseOf, orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules'
+import { orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -17,7 +17,7 @@ import { lockStock, postMoves, type PostedMove } from '../ledger/post-moves'
 import { blockersOf, reachesSupplier, receiptDetail } from './read'
 // B-W2b-182: a reversed receipt's ship notice waits for the goods again.
 import { reopenNoticeAfterReversal } from '../receiving/from-ship-notice'
-import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS, type ReceiptRow } from './store'
+import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS, type ReceiptRow, expectedOf } from './store'
 import { lockOrder, sayAllInCommand } from './customer'
 import { lockGoodsOf, recountInCommand } from '../../sales/customer-materials/store' // owr-s5-gh-server-p2 (S5-21)
 import { noteWaitsAgainInCommand } from '../door-notes/notes'
@@ -131,7 +131,7 @@ export async function reverseReceiptInCommand(
     orderStatus = orderStatusAfter(
       { status: order.status, confirmed: order.confirmed },
       after.lines.map((line) => ({
-        expected: expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null }),
+        expected: expectedOf(line, after.received.get(line.id) ?? ZERO),
         received: after.received.get(line.id) ?? ZERO,
         // B-W2b-296 (SCM-061): received within the line's tolerance under (its own, else the delivery tolerance).
         ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct),

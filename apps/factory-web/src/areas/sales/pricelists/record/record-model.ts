@@ -130,7 +130,7 @@ export interface BreaksDepthModel {
 }
 
 export interface BreaksDepthActions {
-  onBreakCell?: (row: PriceBreak, field: 'unitPrice' | 'discountPct', text: string) => void
+  onBreakCell?: (row: PriceBreak, field: 'unitPrice' | 'discountPct', text: string) => Promise<boolean>
   onSurchargeCell?: (row: SurchargeGridRow, size: string, value: string | null) => void
   onSurchargeRefused?: (size: string, text: string) => void
   onSelectBreaks?: (ids: readonly string[]) => void
@@ -146,7 +146,7 @@ export interface BreaksDepthActions {
   onRetry?: () => void
   onDismissNotice?: () => void
   /** B-W2b-380 (XF6:03): a minimum's cell typed or picked (saved alone), and the minimums' notice dismissed. */
-  onMinimumCell?: (row: Minimum, field: MinimumField, text: string) => void
+  onMinimumCell?: (row: Minimum, field: MinimumField, text: string) => Promise<boolean>
   onMinimumNoticeDismiss?: () => void
 }
 
@@ -162,7 +162,7 @@ export interface PriceListRecordActions {
   onSelectPrices?: (ids: readonly string[]) => void
   onSelectCustomers?: (ids: readonly string[]) => void
   /** A typed price for one row (autosave per cell, on the draft only). */
-  onPrice?: (entry: PriceEntry, text: string) => void
+  onPrice?: (entry: PriceEntry, text: string) => Promise<boolean>
   onRaise?: (pct: string) => void
   onRemovePrices?: () => void
   onStyleQuery?: (query: string) => void

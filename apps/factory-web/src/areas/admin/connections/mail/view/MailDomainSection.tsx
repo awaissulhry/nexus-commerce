@@ -200,10 +200,11 @@ function AddDomainModal({ model, actions }: { model: MailDomainModel; actions?: 
   const fresh = useMemo(() => model.add?.draft ?? emptyDraft(model.companies[0]?.id ?? '', model.sesAccounts.find((account) => account.status === 'ACTIVE')?.id ?? model.sesAccounts[0]?.id ?? ''), [model.add, model.companies, model.sesAccounts])
   const [draft, setDraft] = useState<AddDomainDraft>(fresh)
   const [tried, setTried] = useState(!!model.add?.draft)
+  // Each opening starts anew; the lists read again under it (a company, an account) do not.
   useEffect(() => {
     setDraft(fresh)
     setTried(!!model.add?.draft)
-  }, [fresh, model.add])
+  }, [open, model.add?.draft])
   if (!open) return null
   const problems = draftProblems(draft)
   const count = Object.keys(problems).length

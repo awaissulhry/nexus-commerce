@@ -30,6 +30,17 @@ export async function placeForUsers(db: Pick<Reader, 'department' | 'user'>, pla
   }
 }
 
+/** What a call is about ("Machine problem"), for each person it is told to, in their own language: the words of the factory's list; its code where the list lacks it. */
+export async function kindForUsers(db: Pick<Reader, 'reasonCode' | 'user'>, code: string, company: PlaceLocale, userIds: readonly string[]): Promise<(userId: string) => string> {
+  const words = await db.reasonCode.findFirst({ where: { list: 'HELP_CALL', code }, select: { labelIt: true, labelEn: true, labelI18n: true } })
+  if (!words) return () => code
+  const locales = new Map((userIds.length === 0 ? [] : await db.user.findMany({ where: { id: { in: [...new Set(userIds)] } }, select: { id: true, locale: true } })).map((user) => [user.id, user.locale]))
+  return (userId) => {
+    const locale = readerLocaleOf(locales.get(userId), company)
+    return locale === 'it' ? words.labelIt : locale === 'en' ? words.labelEn : ((words.labelI18n as Record<string, string> | null)?.[locale] ?? words.labelEn)
+  }
+}
+
 export type PlaceReader = (call: { readonly place: string | null; readonly companyId: string }) => { readonly place: string | null; readonly locale: ReaderLocale }
 
 /** How this reader reads the places of these calls (those sent from no station). */

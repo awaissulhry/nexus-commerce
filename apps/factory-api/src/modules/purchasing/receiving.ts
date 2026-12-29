@@ -1,13 +1,13 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { expectedBaseOf, orderStatusAfter, RECEIVING_ORDER_STATUSES, REVISING_ORDER_STATUSES } from '@nexus/factory-domain/inventory/receipts/rules'
+import { orderStatusAfter, RECEIVING_ORDER_STATUSES, REVISING_ORDER_STATUSES } from '@nexus/factory-domain/inventory/receipts/rules'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { ZERO } from '@nexus/factory-domain/tax/decimal'
 import { receiptToleranceOf, toleranceFor, type ReceiptTolerance, type ToleranceRule } from '@nexus/factory-domain/purchasing/po-depth/tolerances'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { closeConfirmTasks } from './portal-orders/tasks'
-import { readOrderLines } from '../inventory/receipts/store'
+import { readOrderLines, expectedOf } from '../inventory/receipts/store'
 
 /**
  * The purchase order's side of receiving goods (B-W1-30 → B-W1-32): the lock a goods receipt and the order's cancel
@@ -126,7 +126,7 @@ export async function refreshReceiptProgress(tools: CommandTools, orderId: strin
   const to = orderStatusAfter(
     { status: order.status, confirmed: order.confirmed },
     lines.map((line) => ({
-      expected: expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null }),
+      expected: expectedOf(line, received.get(line.id) ?? ZERO),
       received: received.get(line.id) ?? ZERO,
       ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct),
       ended: line.cancelledAt !== null || line.closedShortAt !== null,

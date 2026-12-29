@@ -120,7 +120,8 @@ export async function orderLinesOf(system: Reader, orderId: string, exceptNotice
     // In the line's unit: what is expected (the confirmation, else the order) and what our receipts took.
     const expected = line.confirmedQuantity === null ? quantity : new Dec(line.confirmedQuantity.toString())
     const receivedBase = received.get(line.id) ?? ZERO
-    const receivedQty = base.isZero() ? ZERO : receivedBase.times(quantity).dividedBy(base)
+    // Hides that are counted are counted here too, whatever each measured.
+    const receivedQty = line.cameHides !== null ? new Dec(line.cameHides) : base.isZero() ? ZERO : receivedBase.times(quantity).dividedBy(base)
     const facts: OrderLineFacts = {
       id: line.id,
       seq: line.seq,

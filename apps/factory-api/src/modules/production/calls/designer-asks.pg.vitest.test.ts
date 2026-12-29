@@ -112,6 +112,26 @@ describe("a worker's question to the designer", () => {
     expect(await office()).toBe(before)
   })
 
+  it('each reads the question in their own language; answered, it leaves the bell of everybody', async () => {
+    const [words] = await day.admin<{ it: string; en: string }>(`SELECT "labelIt" AS it, "labelEn" AS en FROM "ReasonCode" WHERE "tenantId" = $1 AND list = 'HELP_CALL' AND code = 'ASK_LOGO'`, [day.ids.tenant])
+    await day.replica(`UPDATE "User" SET locale = CASE WHEN id = $2 THEN 'it' ELSE 'en' END WHERE "tenantId" = $1`, [day.ids.tenant, PEOPLE.sales])
+    const call = await ask()
+    await ring('help_call.raised')
+    await day.ok('sales', 'POST', '/sales/orders/designer', { orderIds: [day.ids.orderId], userId: PEOPLE.dina })
+    await ring('thread.followers_changed')
+    const told = await bells()
+    expect(words!.it).not.toBe(words!.en)
+    expect(told.find((row) => row.userId === PEOPLE.sales)!.title).toMatch(new RegExp(`^${words!.it} · B-`))
+    expect(told.find((row) => row.userId === PEOPLE.dina)).toMatchObject({ done: false, title: expect.stringMatching(new RegExp(`^${words!.en} · B-`)) })
+    await day.ok('dina', 'POST', `/production/calls/${call.id}/solve`, { resolutionCode: 'ANSWERED', resolutionNote: 'Test: the logo is on the order' })
+    await ring('help_call.answered')
+    expect((await bells()).every((row) => row.done)).toBe(true)
+    // Answered by mistake: the designer has it in the bell again; the office, which gave it away, has not.
+    await day.ok('dina', 'POST', `/production/now/calls/${call.id}/reopen`, {})
+    await ring('help_call.changed')
+    expect((await bells()).filter((row) => !row.done).map((row) => [row.userId, row.messageKey])).toEqual([[PEOPLE.dina, 'notifications.calls.askedDesigner']])
+  })
+
   it("the customer's own designer is the one offered; a question to the team leader is not the designer's", async () => {
     await day.replica('UPDATE "PortalSettings" SET "factoryDesignerId" = $2 WHERE "partyId" = $1', [day.ids.partyId, PEOPLE.other])
     const settings = await day.admin('SELECT 1 FROM "PortalSettings" WHERE "partyId" = $1', [day.ids.partyId])

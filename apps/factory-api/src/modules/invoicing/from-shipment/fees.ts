@@ -1,3 +1,5 @@
+import { customerOrderCitation } from '@nexus/factory-domain/invoicing/deposit'
+import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { z } from 'zod'
 import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { defineContract, id, input, output, overrideField } from '@nexus/factory-domain/core/contracts'
@@ -78,6 +80,9 @@ interface ChangeFee {
   readonly amendmentId: string
   readonly orderId: string
   readonly orderNumber: string
+  /** The order as its customer names it, bare and in the words of an Italian paper: a customer never reads our number. */
+  readonly theirs: string | null
+  readonly citation: string | null
   readonly companyId: string
   readonly revision: number
   readonly feeAmount: number
@@ -94,7 +99,7 @@ export async function acceptedChangeFees(db: CommandTx, orderIds: readonly strin
   if (orderIds.length === 0) return []
   const rows = await db.salesOrderAmendment.findMany({
     where: { orderId: { in: [...orderIds] }, feeAmount: { gt: 0 } },
-    select: { id: true, orderId: true, companyId: true, revision: true, feeAmount: true, reacceptanceNeeded: true, order: { select: { number: true, currency: true } } },
+    select: { id: true, orderId: true, companyId: true, revision: true, feeAmount: true, reacceptanceNeeded: true, order: { select: { number: true, currency: true, customerRef: true, customerSeq: true } } },
     orderBy: [{ orderId: 'asc' }, { revision: 'asc' }],
   })
   if (rows.length === 0) return []
@@ -106,7 +111,7 @@ export async function acceptedChangeFees(db: CommandTx, orderIds: readonly strin
       const newest = requests.find((request) => request.recordId === row.id)
       return !row.reacceptanceNeeded || newest?.status === 'APPROVED' || newest?.status === 'APPROVED_WITH_CHANGES' || accepted.has(row.id)
     })
-    .map((row) => ({ amendmentId: row.id, orderId: row.orderId, orderNumber: row.order.number, companyId: row.companyId, revision: row.revision, feeAmount: row.feeAmount!, currency: row.order.currency, key: changeFeeKey(row.order.number, row.revision) }))
+    .map((row) => ({ amendmentId: row.id, orderId: row.orderId, orderNumber: row.order.number, theirs: customerOrderRefOf(row.order), citation: customerOrderCitation(row.order), companyId: row.companyId, revision: row.revision, feeAmount: row.feeAmount!, currency: row.order.currency, key: changeFeeKey(row.order.number, row.revision) }))
 }
 
 interface ChargeHolder {
@@ -145,7 +150,7 @@ export async function changeFeeLinesFor(tx: CommandTx, context: RequestContext, 
     }
     if ('path' in vat) return { lines: [], left: [], problems: [vat] }
     lines.push({
-      core: { kind: 'CHARGE', description: vat.kind === 'ABROAD' ? `Charge for the change of order ${fee.orderNumber} (version ${fee.revision})` : `Spese per la modifica dell'ordine ${fee.orderNumber} (versione ${fee.revision})`, itemCode: fee.key, quantity: '1.0000', uom: null, unitPrice: unitOf(fee.feeAmount, fee.currency), discountPct: null, vat },
+      core: { kind: 'CHARGE', description: vat.kind === 'ABROAD' ? `Charge for the change of your order${fee.theirs ? ` ${fee.theirs}` : ''} (version ${fee.revision})` : `Spese per la modifica del ${fee.citation ?? 'vostro ordine'} (versione ${fee.revision})`, itemCode: fee.key, quantity: '1.0000', uom: null, unitPrice: unitOf(fee.feeAmount, fee.currency), discountPct: null, vat },
       salesOrderLineId: null,
       size: null,
       ddtId: null,
@@ -307,7 +312,7 @@ export async function invoiceSampleRound(caller: CommandCaller, body: { sampleRo
       },
       [
         {
-          core: { kind: 'CHARGE', description: vat.kind === 'ABROAD' ? `Samples ${found.number}, round ${found.roundNo}, style ${found.style.code}`.slice(0, 1000) : `Campionatura ${found.number}: ${SAMPLE_KIND_IT[found.kind] ?? found.kind} n. ${found.roundNo}, modello ${found.style.code}`.slice(0, 1000), itemCode: found.number, quantity: '1.0000', uom: null, unitPrice: unitOf(found.chargeAmountMinor!, found.chargeCurrency!), discountPct: null, vat },
+          core: { kind: 'CHARGE', description: vat.kind === 'ABROAD' ? `Samples, round ${found.roundNo}, style ${found.style.code}`.slice(0, 1000) : `Campionatura: ${SAMPLE_KIND_IT[found.kind] ?? found.kind} n. ${found.roundNo}, modello ${found.style.code}`.slice(0, 1000), itemCode: found.number, quantity: '1.0000', uom: null, unitPrice: unitOf(found.chargeAmountMinor!, found.chargeCurrency!), discountPct: null, vat },
           salesOrderLineId: null,
           size: null,
           ddtId: null,

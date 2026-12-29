@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { isApiError } from '../../../lib/api/errors'
+import { useFollow } from '../../../lib/typed-cell/use-follow'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -132,12 +133,14 @@ export function PurchasingSettingsPage() {
     }
   }, [api, can.approvals])
 
-  const loadTolerances = useCallback(async (): Promise<Tolerance[] | null> => {
+  const [{ follow: followDefault, theirs: theirDefault }, { follow: followTiming }] = [useFollow<DefaultDraft>(), useFollow<TimingDraft>()]
+  /** `keep`: read again after a save that was not taken; what is typed stays, the rest follows. */
+  const loadTolerances = useCallback(async (keep = false): Promise<Tolerance[] | null> => {
     if (!can.view) return null
     try {
       const rows = rowsOfScope(await listTolerances(api, scopeCompany), address.scope, companyId)
       setTolerances(ready(rows))
-      setDefaultDraft(defaultDraftOf(ownDefaultOf(rows, address.scope, companyId)))
+      setDefaultDraft(followDefault(defaultDraftOf(ownDefaultOf(rows, address.scope, companyId)), keep))
       setSelected((current) => current.filter((id) => rows.some((row) => row.id === id)))
       setAsOf(new Date().toISOString())
       return rows
@@ -147,13 +150,13 @@ export function PurchasingSettingsPage() {
     }
   }, [address.scope, api, can.view, companyId, scopeCompany])
 
-  const loadReminders = useCallback(async () => {
+  const loadReminders = useCallback(async (keep = false) => {
     if (!can.view) return
     try {
       const answer = await readReminders(api, scopeCompany)
       setReminders(ready(answer))
-      setReminderDraft(answer.on)
-      setTimingDraft(timingDraftOf(answer, address.scope))
+      if (!keep) setReminderDraft(answer.on)
+      setTimingDraft(followTiming(timingDraftOf(answer, address.scope), keep))
     } catch (error) {
       setReminders(failed(readProblemOf(error)))
     }
@@ -291,7 +294,7 @@ export function PurchasingSettingsPage() {
       if (!isApiError(error) || error.kind !== 'unavailable') createKey.current = null
       const problem = refused(error)
       setNotice({ key: problem.key, tone: 'danger' })
-      if (problem.reload) void loadTolerances()
+      if (problem.reload) void loadTolerances(true)
     } finally {
       setBusy(null)
     }
@@ -386,7 +389,7 @@ export function PurchasingSettingsPage() {
       } else {
         const problem = refused(error)
         setNotice({ key: problem.key, tone: 'danger' })
-        if (problem.reload) void loadReminders()
+        if (problem.reload) void loadReminders(true)
       }
     } finally {
       setBusy(null)
@@ -401,14 +404,14 @@ export function PurchasingSettingsPage() {
     try {
       const answer = await setReminderTiming(api, timingBody(settings, timingDraft, address.scope, companyId), newIdempotencyKey())
       setReminders(ready(answer))
-      setTimingDraft(timingDraftOf(answer, address.scope))
+      setTimingDraft(followTiming(timingDraftOf(answer, address.scope), false))
       wrote()
       setNotice({ key: 'done.timing', tone: 'success' })
       void loadAudit()
     } catch (error) {
       const problem = refused(error)
       setNotice({ key: problem.key, tone: 'danger' })
-      if (problem.reload) void loadReminders()
+      if (problem.reload) void loadReminders(true)
     } finally {
       setBusy(null)
     }
@@ -427,6 +430,7 @@ export function PurchasingSettingsPage() {
     kinds,
     tolerances,
     defaultDraft,
+    theirDefault: theirDefault(defaultDraft),
     selected,
     dialog,
     suppliers,

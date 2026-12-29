@@ -5,5 +5,9 @@
   "theirs": "Leave theirs",
   "form": "Not saved yet. Somebody else changed this just now. It is now: {list}.",
   "empty": "empty",
+  "yes": "yes",
+  "no": "no",
+  "other": "{what}: not written yet. Somebody else changed it just now.",
+  "beside": "Somebody else changed this meanwhile: it is {now} now. If you save, yours counts.",
   "left": "What you typed is not written: its row left this list while you typed in it."
 }

@@ -35,6 +35,10 @@ describe('what keeps a company from issuing', () => {
       if (company === HOME) expect([...met].sort()).toEqual(Object.keys(LACKS).map((key) => `company/${key}`).sort())
     }
   })
+  it('a number that is there and wrong stops it too', () => {
+    expect(sellerProblems({ ...HOME, vatNumber: 'IT12345670008', fiscalCode: '123' }).map((issue) => issue.path)).toEqual(['company/vatNumber/WRONG', 'company/fiscalCode/WRONG'])
+    expect(sellerProblems({ ...HOME, vatNumber: 'IT123' }).map((issue) => issue.path)).toEqual(['company/vatNumber'])
+  })
   it('one thing is said once', () => {
     expect(sellerProblems({ ...HOME, address: null, vatNumber: null }).map((issue) => issue.path)).toEqual(['company/vatNumber', 'company/address'])
     expect(sellerProblems({ ...ABROAD, fiscalCode: null }).map((issue) => issue.path)).toEqual(['company/taxNumber'])

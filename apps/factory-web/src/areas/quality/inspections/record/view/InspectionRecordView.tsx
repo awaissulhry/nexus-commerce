@@ -6,8 +6,9 @@ import Link from 'next/link'
 import { ExternalLink, FileText, PenLine, Undo2 } from 'lucide-react'
 import { GateExplainer } from '@nexus/ui/components/GateExplainer/index'
 import { Banner, EmptyState, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
-import { Button, Input, Pill, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Pill, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { StepUpState } from '../../../_shared/hooks'
@@ -86,7 +87,7 @@ export interface InspectionRecordActions {
   onPlanDraft?: (draft: PlanDraft) => void
   onSavePlan?: () => void
   // W2a (B-W2a-67): Defects & photos, Assign inspector, Place hold, Create NCR.
-  onLines?: (lines: readonly DefectBody[]) => void
+  onLines?: (lines: readonly DefectBody[]) => Promise<boolean>
   onPhoto?: (index: number, photo: Blob) => void
   onRetryDefects?: () => void
   onDismissDefects?: () => void
@@ -491,14 +492,14 @@ function ChecksTab({ model, actions, recordHeld, signHeld, planHolds }: { model:
                         <Tag tone={value === 'pass' ? 'success' : value === 'fail' ? 'danger' : 'neutral'}>{t(`checklist.answer.${value}`)}</Tag>
                       )}
                       {editable && row.answered && row.ok === false ? (
-                        <Input
+                        <TypedInput
+                          of={`${row.code}:note`}
                           size="sm"
-                          aria-label={t('checklist.noteFor', { check: t(`checklist.item.${row.code}`) })}
+                          what={t('checklist.noteFor', { check: t(`checklist.item.${row.code}`) })}
                           placeholder={t('checklist.notePlaceholder')}
-                          defaultValue={row.note ?? ''}
-                          onBlur={(event) => {
-                            if ((event.target.value.trim() || null) !== (row.note ?? null)) actions?.onAnswer?.(row.code, { note: event.target.value.trim() || null })
-                          }}
+                          says={row.note ?? ''}
+                          failed={saving === 'failed'}
+                          onWrite={(text) => actions?.onAnswer?.(row.code, { note: text.trim() || null })}
                         />
                       ) : (
                         <span className="fw-q-hint">{row.note ?? ''}</span>

@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { cameInOrderUnit } from '@nexus/factory-domain/inventory/receipts/rules'
 import { matchLine, matchStatusOf, MATCH_SETTINGS, sameFacts, type GoodsFacts, type LineMatch, type MatchSettings, type MatchStatus, type SubcontractFacts } from '@nexus/factory-domain/payables/match'
 import { matchSettingsOf } from '@nexus/factory-domain/payables/settings'
 import type { CommandTools } from '../../core/command'
@@ -65,6 +66,7 @@ export async function goodsFacts(db: Reader, invoiceId: string, purchaseOrderLin
       siteId: true,
       quantity: true,
       uom: true,
+      baseQuantity: true,
       unitPrice: true,
       areaTolerancePct: true,
       cancelledAt: true,
@@ -76,10 +78,20 @@ export async function goodsFacts(db: Reader, invoiceId: string, purchaseOrderLin
   if (!line) return null
   const receipts = await db.goodsReceiptLine.findMany({
     where: { purchaseOrderLineId, receipt: { status: 'POSTED' } },
-    select: { id: true, quantity: true, receipt: { select: { postedAt: true } } },
+    select: { id: true, quantity: true, uom: true, baseQuantity: true, hideCount: true, receipt: { select: { postedAt: true } } },
     orderBy: [{ receipt: { postedAt: 'asc' } }, { id: 'asc' }],
   })
-  const received = receipts.reduce((total, receipt) => total.plus(dec(receipt.quantity)), new Dec(0))
+  // In the order's own unit: a receipt says leather by its area, also where the order and the invoice count hides.
+  const received = receipts.reduce(
+    (total, receipt) =>
+      total.plus(
+        cameInOrderUnit(
+          { quantity: receipt.quantity.toString(), uom: receipt.uom, baseQuantity: receipt.baseQuantity.toString(), hideCount: receipt.hideCount },
+          { quantity: line.quantity.toString(), uom: line.uom, baseQuantity: line.baseQuantity.toString() },
+        ),
+      ),
+    new Dec(0),
+  )
   return {
     siteId: line.siteId,
     currency: line.purchaseOrder.currency,

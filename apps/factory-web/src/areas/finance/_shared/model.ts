@@ -380,7 +380,7 @@ export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAm
 }
 
 /** Where a failed check is fixed (the check list's Fix link). */
-export type CheckFix = 'party' | 'partyTax' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms' | 'late' | 'paper'
+export type CheckFix = 'party' | 'partyAddress' | 'partyTax' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms' | 'late' | 'paper'
 
 /** The check codes this app has words for (factory-domain invoicing/checks, from-shipment/checks, issue.ts). */
 export const CHECK_CODES = [
@@ -443,7 +443,15 @@ export const CHECK_CODES = [
 /** What names one field that is missing: said by its own name, repaired at its own place. */
 const NAMED_CHECKS: Readonly<Record<string, { readonly key: string; readonly fix: CheckFix }>> = {
   'party/taxIdentity/vatNumber': { key: 'check.PARTY_NUMBER', fix: 'party' },
+  // What the customer's record lacks for an invoice (parties/warnings), each by its name and at its own place.
+  'party/NO_TAX_IDENTITY': { key: 'check.PARTY_TAX', fix: 'partyTax' },
+  'party/NO_REGISTERED_ADDRESS': { key: 'check.PARTY_ADDRESS', fix: 'partyAddress' },
+  'party/addresses': { key: 'check.PARTY_ADDRESS', fix: 'partyAddress' },
+  'party/NAME_TOO_LONG': { key: 'check.PARTY_NAME_LONG', fix: 'party' },
+  'party/NOT_LATIN1': { key: 'check.PARTY_LETTERS', fix: 'partyAddress' },
   'company/taxNumber': { key: 'check.COMPANY_NUMBER', fix: 'companyPage' },
+  'company/vatNumber/WRONG': { key: 'check.COMPANY_VAT_WRONG', fix: 'companyPage' },
+  'company/fiscalCode/WRONG': { key: 'check.COMPANY_FISCAL_WRONG', fix: 'companyPage' },
   'company/rea': { key: 'check.COMPANY_REA', fix: 'companyPage' },
   'company/fiscalCode': { key: 'check.COMPANY_FISCAL', fix: 'companyPage' },
   'company/country/REGIME': { key: 'check.COMPANY_REGIME', fix: 'companyPage' },
@@ -494,6 +502,7 @@ export function checkOf(problem: { code: string; path: string; message?: string 
 export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly prefix: string; readonly partyId: string; readonly companyId: string; readonly draft: string | null; readonly can: Pick<FinanceAbilities, 'viewParties' | 'manageCompanies'> }): { readonly href: string; readonly key: string } | null {
   if (fix === 'party') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms`, key: 'fix.party' } : null
   if (fix === 'partyTax') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=terms&new=identity`, key: 'fix.partyTax' } : null
+  if (fix === 'partyAddress') return to.can.viewParties ? { href: `${to.prefix}/sales/customers/${to.partyId}?tab=people#addresses`, key: 'fix.partyAddress' } : null
   // The card of the paper stands on the invoice's own page.
   if (fix === 'paper') return { href: `${to.draft ?? ''}#paper`, key: 'fix.paper' }
   if (fix === 'terms') return { href: `${to.prefix}/finance/settings?topic=terms`, key: 'fix.terms' }

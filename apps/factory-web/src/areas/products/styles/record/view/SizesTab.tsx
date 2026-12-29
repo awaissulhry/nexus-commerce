@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight, CircleHelp, FileText, Ruler } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, FilterChip, Pill, Select } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { StyleView } from '../../api'
@@ -95,22 +96,31 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
   const frozen = sizesFrozenFor(style, model.can)
   const may = mayEditSizes(style, model.can) || frozen
   const base = useMemo<RangeValue>(() => ({ sizeScaleId: style.sizeScale.id, sizes: [...style.sizes], baseSize: style.baseSize }), [style])
-  const [draft, setDraft] = useState<RangeValue>(model.rangeDraft ?? base)
   const [saving, setSaving] = useState(false)
-  // A new read starts the editor again unless it holds unsaved changes (after Apply they equal the new read).
-  const lastBase = useRef(base)
-  useEffect(() => {
-    setDraft((current) => (JSON.stringify(current) === JSON.stringify(lastBase.current) ? base : current))
-    lastBase.current = base
-  }, [base])
+  // Read again under an unsaved change: what is picked here stays, the rest follows, and a range somebody else changed is said before it is written over.
+  const form = useTypedForm<RangeValue>({
+    read: base,
+    seed: model.rangeDraft,
+    of: style.id,
+    named: (field, says) => {
+      if (field === 'sizes') return [t('sizes.title'), says.sizes.map(sizeWord)]
+      return field === 'baseSize' ? [tp('range.base'), says.baseSize && sizeWord(says.baseSize)] : [tp('range.scale'), model.libraries.scales?.find((entry) => entry.id === says.sizeScaleId)?.name]
+    },
+    onSave: async (typed) => {
+      setSaving(true)
+      const done = await actions?.onSaveRange?.(typed)
+      setSaving(false)
+      return done ?? true
+    },
+  })
+  const draft = form.draft ?? base
+  const setDraft = form.setDraft
   const dirty = draft.sizeScaleId !== base.sizeScaleId || draft.baseSize !== base.baseSize || draft.sizes.join(',') !== base.sizes.join(',')
   const effect = rangeEffect(style, draft.sizes)
   const held = draft.sizes.length === 0 ? tp('range.held.empty') : draft.baseSize === null ? tp('range.held.base') : saving ? tp('held.busy') : null
-  const save = async () => {
+  const save = () => {
     if (held || !dirty) return
-    setSaving(true)
-    await actions?.onSaveRange?.(draft)
-    setSaving(false)
+    form.save()
   }
   const scale = model.libraries.scales?.find((entry) => entry.id === draft.sizeScaleId) ?? null
   const codes = scale?.codes ?? draft.sizes
@@ -193,7 +203,7 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
               </ul>
             </Banner>
           )}
-          <EditModeBar message={tp('range.unsaved')} count={1} onDiscard={() => setDraft(base)} onApply={() => void save()} applyLabel={tp('range.apply')} applyHeldReason={held} busy={saving} saveShortcut />
+          <EditModeBar message={tp('range.unsaved')} count={1} onDiscard={form.discard} onApply={save} applyLabel={tp('range.apply')} applyHeldReason={held} busy={saving} saveShortcut />
         </>
       )}
     </Section>

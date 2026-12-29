@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import Link from 'next/link'
 import { Check, FileText, Info, Lock, MoreHorizontal, Plus } from 'lucide-react'
 import type { LooksPage, LookView, LookWithDesign } from '@nexus/factory-domain/documents/look/contracts'
@@ -9,6 +9,7 @@ import { PAPERS } from '@nexus/factory-domain/documents/look/papers'
 import { Banner, Card, Field, Menu, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { FileDropzone } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { OwnToasts } from '../../../../../lib/undo/place'
@@ -297,7 +298,7 @@ function EveryPaper({ model, page, actions }: { model: LooksModel; page: LooksPa
             {ownColour && <p className="fw-adm-hint">{t('every.ownColour')}</p>}
           </div>
           <Bank model={model} actions={actions} />
-          <Foot key={`${basics.companyId}:${basics.companyVersion}`} words={basics.footWords ?? ''} may={may.foot} busy={model.busy !== null} onSave={actions?.onFoot} />
+          <Foot key={basics.companyId} words={basics.footWords ?? ''} may={may.foot} busy={model.busy !== null} onSave={actions?.onFoot} />
           <Note icon={<Lock size={16} aria-hidden />} title={t('law.always')}>
             {t('law.alwaysWhat')}
           </Note>
@@ -387,21 +388,23 @@ function Bank({ model, actions }: { model: LooksModel; actions?: LooksActions })
 /** The foot words: typed here, kept with "Save" (Enter). */
 function Foot({ words, may, busy, onSave }: { words: string; may: boolean; busy: boolean; onSave?: (words: string) => void }) {
   const t = useT('admin-looks')
-  const [typed, setTyped] = useState(words)
+  // The company is read again with every change of the looks beside it: the words half typed stay.
+  const form = useTypedForm<{ readonly foot: string }>({ read: { foot: words }, named: (_, says) => [t('every.foot'), says.foot], onSave: (now) => onSave?.(now.foot.trim()) })
+  const typed = form.draft?.foot ?? words
   const changed = typed.trim() !== words.trim()
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault()
-        if (changed && !busy) onSave?.(typed.trim())
+        if (changed && !busy) form.save()
       }}
     >
       <Field label={t('every.foot')}>
-        <Input value={typed} maxLength={FOOT_WORDS_MAX} readOnly={!may} placeholder={may ? t('every.footHint') : undefined} onChange={(event) => setTyped(event.target.value)} />
+        <Input value={typed} maxLength={FOOT_WORDS_MAX} readOnly={!may} placeholder={may ? t('every.footHint') : undefined} onChange={(event) => form.setDraft({ foot: event.target.value })} />
       </Field>
       {changed && (
         <span className="fw-lk-acts fw-lk-save">
-          <Button size="sm" type="button" onClick={() => setTyped(words)}>
+          <Button size="sm" type="button" onClick={form.discard}>
             {t('cancel')}
           </Button>
           <Button size="sm" variant="primary" type="submit" disabled={busy}>

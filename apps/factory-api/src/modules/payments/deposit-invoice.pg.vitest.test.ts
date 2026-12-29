@@ -139,7 +139,7 @@ beforeAll(async () => {
   h = await startHarness('payments_td02')
   // The file store's presigned requests run on the real clock (this test's dates are today's).
   h.clock.set(new Date())
-  tenant = await addTenant(h, 'f48-td02')
+  tenant = await addTenant(h, 'f48-td02', 2)
   financeSession = { audience: 'office', tenantId: tenant.id, actorId: newId(), grants: [grant(FINANCE)] }
   await admin(
     `UPDATE "Company" SET "vatNumber" = 'IT12345670009', "fiscalCode" = '12345670009', "regimeFiscale" = 'RF01', "reaOffice" = 'MI', "reaNumber" = '0000001', address = $2::jsonb WHERE id = $1`,
@@ -374,6 +374,13 @@ describe('a deposit request paid by an accepted bank line gets its TD02 by the w
     await sweepIn(40 * DAY)
     expect(await td02sOf(requests.held)).toEqual([])
     expect(await heldRows()).toHaveLength(1)
+    // Without an address too: both are said at once.
+    await admin(`UPDATE "PartyAddress" SET kinds = '{BILL_TO,SHIP_TO}' WHERE "partyId" = $1`, [ids.noIdentity])
+    await sweepIn(16 * 60_000)
+    expect((await ok('GET', '/invoicing/work')).deposits.rows[0].problems.map((problem: Json) => problem.path)).toEqual(['party/taxIdentity', 'party/NO_REGISTERED_ADDRESS'])
+    await admin(`UPDATE "PartyAddress" SET kinds = '{REGISTERED,BILL_TO,SHIP_TO}' WHERE "partyId" = $1`, [ids.noIdentity])
+    await sweepIn(16 * 60_000)
+    expect(await heldRows()).toHaveLength(3)
     // The tax details come, but not whole: another stop, said once.
     const identity = newId()
     await admin(`UPDATE "PartyAddress" SET "postalCode" = '' WHERE "partyId" = $1`, [ids.noIdentity])
@@ -381,7 +388,7 @@ describe('a deposit request paid by an accepted bank line gets its TD02 by the w
     await sweepIn(16 * 60_000)
     await sweepIn(17 * 60_000)
     expect(await td02sOf(requests.held)).toEqual([])
-    expect(await heldRows()).toHaveLength(2)
+    expect(await heldRows()).toHaveLength(4)
     expect((await ok('GET', '/invoicing/work')).deposits.rows[0].problems[0].path).not.toBe('party/taxIdentity')
     await admin(`UPDATE "PartyAddress" SET "postalCode" = '00100' WHERE "partyId" = $1`, [ids.noIdentity])
     await Promise.all([sweepIn(40 * DAY), sweepIn(40 * DAY)])
@@ -639,6 +646,20 @@ describe('a company without its register entry (REA)', () => {
     await rea(null)
     await sweepAt(papersAt)
     expect(await pending()).toBe(before)
+    // Fifty-one of this company wait and lack its entry; the one of a whole company is made all the same.
+    const second = tenant.companies[1]!.id
+    const ownOne = (await admin<{ id: string }>(`SELECT id FROM "Invoice" WHERE "docType" = 'TD02' AND status <> 'DRAFT' AND "pdfFileId" IS NULL ORDER BY "issuedAt" DESC LIMIT 1`))[0]!.id
+    await admin(`UPDATE "Company" SET ("vatNumber", "fiscalCode", "regimeFiscale", "reaOffice", "reaNumber", address) = (SELECT 'IT12345670017', '12345670017', "regimeFiscale", 'MI', '0000002', address FROM "Company" WHERE id = $2) WHERE id = $1`, [second, company()])
+    const copy = (id: string, number: string) =>
+      admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "Invoice" SELECT (jsonb_populate_record(null::"Invoice", to_jsonb(i) || jsonb_build_object('id', '${id}', 'number', '${number}', 'depositRequestId', null, 'issuedAt', now() - interval '2 hours'))).* FROM "Invoice" i WHERE i."docType" = 'TD02' AND i.status <> 'DRAFT' AND i."pdfFileId" IS NULL LIMIT 1; COMMIT;`)
+    const extra = Array.from({ length: 51 }, () => newId())
+    for (const [index, id] of extra.entries()) await copy(id, `FT-X-${index}`)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Invoice" SET "companyId" = '${second}' WHERE id = '${ownOne}'; COMMIT;`)
+    await sweepAt(papersAt)
+    const paperOf = async (id: string) => (await admin<{ pdfFileId: string | null }>(`SELECT "pdfFileId" FROM "Invoice" WHERE id = $1`, [id]))[0]!.pdfFileId
+    expect(await paperOf(ownOne)).not.toBeNull()
+    expect(await paperOf(extra[0]!)).toBeNull()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "Invoice" WHERE number LIKE 'FT-X-%'; COMMIT;`)
     await rea('0000001')
     await sweepAt(papersAt)
     expect(await pending()).toBe(0)

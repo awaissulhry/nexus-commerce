@@ -1,3 +1,4 @@
+import { customerRefOf } from '../../sales/customer-numbers'
 import { fromMinorUnits, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import type { VatTreatment } from '../../tax/vat-treatment'
@@ -22,9 +23,9 @@ import { creditCausale, creditStateProblem } from './credit-note'
  *                     coming back, SAL-342, credits its authorised pieces: none of them arrive), at the credit per piece (net, 6 decimals: the pieces ×
  *                     the price give back exactly the decided credit), the billed line's own VAT (never decided again:
  *                     the note reverses what the invoice charged), its item code and unit; the description names the
- *                     RMA and its line ("Reso RMA-2026-0001 riga 10: …"); the line names the return line
+ *                     return as the customer names it and its line ("Reso #3 riga 10: …"); the line names the return line
  *                     (InvoiceLine.returnLineId), so a return line is credited once.
- *   the note          NET basis; causale "Nota di credito: Reso merce - RMA … - rif. fattura n. … del … (art. 26 DPR
+ *   the note          NET basis; causale "Nota di credito: Reso merce - reso #3 - rif. fattura n. … del … (art. 26 DPR
  *                     633/1972)"; never above what is still creditable on the invoice (credit-note.ts `creditProblems`).
  *   not credited      not decided yet, no credit (0), nothing received, on a credit note already (draft or issued),
  *                     never invoiced, an invoice that cannot be credited (a draft, rejected by SDI, a credit note), of
@@ -84,6 +85,8 @@ export interface ReturnedLine {
 export interface ReturnFacts {
   readonly id: string
   readonly number: string
+  /** The customer's own number of it: what the note says (ours stays in the office). */
+  readonly customerSeq: number | null
   readonly companyId: string
 }
 
@@ -118,8 +121,8 @@ export interface ReturnCreditPlan {
   readonly skipped: readonly SkippedLine[]
 }
 
-/** The description of a credit note's line: the RMA, its line, what the invoice billed (FatturaPA Descrizione, ≤ 1000). */
-export const returnLineDescription = (rmaNumber: string, seq: number, billed: string, abroad = false): string => `${abroad ? 'Return' : 'Reso'} ${rmaNumber} ${abroad ? 'line' : 'riga'} ${seq}: ${billed}`.slice(0, MAX_DESCRIPTION)
+/** The description of a credit note's line: the return as the customer names it (their own number, never ours; none when it has none), its line, what the invoice billed (FatturaPA Descrizione, ≤ 1000). */
+export const returnLineDescription = (theirs: string | null, seq: number, billed: string, abroad = false): string => `${abroad ? 'Return' : 'Reso'}${theirs ? ` ${theirs}` : ''} ${abroad ? 'line' : 'riga'} ${seq}: ${billed}`.slice(0, MAX_DESCRIPTION)
 
 /** The credit per piece (major units, 6 decimals) that gives back exactly `credit` for `pieces` (to the cent, < 10,000 pieces). */
 export function pricePerPiece(credit: MinorUnits, pieces: number, currency: string): string {
@@ -183,7 +186,7 @@ export function planReturnCredit(rma: ReturnFacts, lines: readonly ReturnedLine[
       seq: line.seq,
       core: {
         kind: 'GOODS',
-        description: returnLineDescription(rma.number, line.seq, line.billedBy.description, line.billedBy.vat.kind === 'ABROAD'),
+        description: returnLineDescription(customerRefOf('RETURN', rma.customerSeq), line.seq, line.billedBy.description, line.billedBy.vat.kind === 'ABROAD'),
         itemCode: line.billedBy.itemCode,
         quantity: pieces.toFixed(4),
         uom: line.billedBy.uom,
@@ -198,11 +201,12 @@ export function planReturnCredit(rma: ReturnFacts, lines: readonly ReturnedLine[
     })
     groups.set(invoice.id, group)
   }
+  const theirs = customerRefOf('RETURN', rma.customerSeq)
   const notes: PlannedCreditNote[] = [...groups.values()].map(({ invoice, lines: planned }) => ({
     creditOfId: invoice.id,
     invoiceNumber: invoice.number!,
     currency: invoice.currency,
-    causale: creditCausale('RETURN', `RMA ${rma.number}`, { number: invoice.number!, issueDate: invoice.issueDate! }, planned.some((line) => line.core.vat.kind === 'ABROAD')),
+    causale: creditCausale('RETURN', theirs ? `${planned.some((line) => line.core.vat.kind === 'ABROAD') ? 'return' : 'reso'} ${theirs}` : null, { number: invoice.number!, issueDate: invoice.issueDate! }, planned.some((line) => line.core.vat.kind === 'ABROAD')),
     lines: planned,
     netTotal: planned.reduce((sum, line) => sum + line.netAmount, 0),
   }))

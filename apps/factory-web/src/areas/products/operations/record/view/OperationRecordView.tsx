@@ -10,6 +10,7 @@ import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { editText, minutesText } from '../../../styles/model'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-5c: every band chip is the design's flag in its tone
 import { RecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame'
@@ -182,14 +183,14 @@ function Ready({ operation, model, actions }: { operation: OperationView; model:
         </Banner>
       )}
       {model.tab === 'minutes' ? (
-        <MinutesTab key={`${operation.id}-${operation.version}`} operation={operation} model={model} actions={actions} />
+        <MinutesTab key={operation.id} operation={operation} model={model} actions={actions} />
       ) : model.tab === 'machine' && model.settings ? (
         // B-W2b-235: Operation › Machine & settings (design operation.machine).
         <MachineSettingsTab model={model.settings} actions={actions?.settings} />
       ) : model.tab === 'whereused' ? (
         <WhereUsedTab operation={operation} model={model} actions={actions} />
       ) : (
-        <DefinitionTab key={`${operation.id}-${operation.version}`} operation={operation} model={model} actions={actions} />
+        <DefinitionTab key={operation.id} operation={operation} model={model} actions={actions} />
       )}
       {model.dialog === 'archive' && <ArchiveDialog operation={operation} busy={model.busy} actions={actions} />}
     </RecordFrame>
@@ -228,7 +229,17 @@ function DefinitionTab({ operation, model, actions }: { operation: OperationView
   const t = useT('library')
   const locale = useLocale()
   const base = draftOf(operation, locale)
-  const [draft, setDraft] = useState(base)
+  const form = useTypedForm<OperationDraft>({
+    read: base,
+    of: operation.id,
+    named: (field, says) => [
+      t({ companyId: 'operation.code', code: 'operation.code', name: 'operation.name', nameIt: 'material.nameIt', nameEn: 'material.nameEn', workCentreKind: 'operation.department', machineType: 'operation.machine', skill: 'operation.skill', minutes: 'operation.smv', instructions: 'operation.instructions' }[field]),
+      field === 'workCentreKind' ? t(`department.${says.workCentreKind}`) : says[field],
+    ],
+    onSave: (typed) => actions?.onSave?.(patchOf(base, typed)),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? base
   const patch = patchOf(base, draft)
   const count = Object.keys(patch).length
   const editable = model.can.operationsManage && operation.status === 'ACTIVE'
@@ -242,7 +253,7 @@ function DefinitionTab({ operation, model, actions }: { operation: OperationView
         <div className="fw-lib-stack">
           <OperationFields draft={draft} set={(next) => setDraft((current) => ({ ...current, ...next }))} refused={refused} withCode codeHeld={frozen} />
           {floorNames && <p className="fw-lib-hint fw-lib-warn">{t('operation.floorNamesMissing')}</p>}
-          {count > 0 && <SaveBar count={count} onDiscard={() => setDraft(base)} onSave={() => void actions?.onSave?.(patch)} held={held ? t(held) : null} busy={model.busy} saveLabel={t('material.save')} />}
+          {count > 0 && <SaveBar count={count} onDiscard={form.discard} onSave={form.save} held={held ? t(held) : null} busy={model.busy} saveLabel={t('material.save')} />}
         </div>
       ) : (
         <div className="fw-lib-form-grid">
@@ -265,7 +276,17 @@ function DefinitionTab({ operation, model, actions }: { operation: OperationView
 function MinutesTab({ operation, model, actions }: { operation: OperationView; model: OperationRecordViewModel; actions?: OperationRecordActions }) {
   const t = useT('library')
   const locale = useLocale()
-  const [text, setText] = useState(editText(operation.standardMinutes, locale))
+  const read = { minutes: editText(operation.standardMinutes, locale) }
+  const form = useTypedForm<typeof read>({
+    read,
+    of: operation.id,
+    named: (_, says) => [t('operation.smv'), says.minutes],
+    onSave: (now) => {
+      const next = minutesInput(now.minutes)
+      return next.ok ? actions?.onSave?.({ standardMinutes: next.minutes }) : undefined
+    },
+  })
+  const text = form.draft?.minutes ?? read.minutes
   const typed = minutesInput(text)
   const changed = typed.ok && typed.minutes !== operation.standardMinutes
   const editable = model.can.operationsManage && operation.status === 'ACTIVE'
@@ -275,14 +296,14 @@ function MinutesTab({ operation, model, actions }: { operation: OperationView; m
     <div className="fw-lib-stack">
       <div className="fw-lib-form-grid">
         <Field label={t('operation.smv')} required hint={t('operation.smvHint')} error={!typed.ok && text.trim() !== '' ? t('newOperation.held.minutesInvalid') : undefined}>
-          <Input inputMode="decimal" value={text} onChange={(event) => setText(event.target.value)} />
+          <Input inputMode="decimal" value={text} onChange={(event) => form.setDraft({ minutes: event.target.value })} />
         </Field>
       </div>
       {changed && (
         <SaveBar
           count={1}
-          onDiscard={() => setText(editText(operation.standardMinutes, locale))}
-          onSave={() => typed.ok && void actions?.onSave?.({ standardMinutes: typed.minutes })}
+          onDiscard={form.discard}
+          onSave={form.save}
           held={typed.ok ? null : t('newOperation.held.minutesInvalid')}
           busy={model.busy}
           saveLabel={t('operation.minutes.save')}

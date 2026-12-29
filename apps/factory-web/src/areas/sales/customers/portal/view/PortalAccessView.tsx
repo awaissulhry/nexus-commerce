@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { CircleX, ExternalLink, MessageSquarePlus, Radio } from 'lucide-react'
 import { Banner, Card, Disclosure, EmptyState, Field } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, CheckboxCard, Input, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -148,16 +149,27 @@ function SettingsCard({ model, actions }: { model: PortalAccessModel; actions?: 
   const t = usePortalT()
   const access = model.access!
   const saved = access.settings
-  const [draft, setDraft] = useState<SettingsDraft>(model.settingsDraft ?? settingsDraftOf(saved))
-  // A save (or someone else's change) moves the version: the card starts again from what is stored.
-  useEffect(() => setDraft(model.settingsDraft ?? settingsDraftOf(saved)), [saved.version, access.party.id])
+  const stored = useMemo(() => settingsDraftOf(saved), [saved])
+  // A save, or somebody else's change: what is typed here and not saved stays, the rest follows what is stored.
+  const form = useTypedForm<SettingsDraft>({
+    read: stored,
+    seed: model.settingsDraft,
+    of: access.party.id,
+    named: (field, says) => {
+      if (field === 'allowedRoleKeys') return [t('settings.roles'), says.allowedRoleKeys.map((key) => access.roles.find((entry) => entry.key === key)?.name ?? key)]
+      return [t(field === 'mtmDraftsOn' ? 'settings.title' : `settings.${field}`), says[field]]
+    },
+    onSave: (typed) => actions?.onSaveSettings?.(typed),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? stored
   const body = settingsBody(saved, draft)
   const problems = settingsProblems(draft, access.seats)
   const count = body ? Object.keys(body).length - 1 : 0
   const held = model.can.manage ? (access.kinds.length === 0 ? t('held.noKind') : null) : heldWords(t, 'right.manage')
   const save = () => {
     if (!body || Object.keys(problems).length > 0 || model.busy) return
-    void actions?.onSaveSettings?.(draft)
+    form.save()
   }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -231,7 +243,7 @@ function SettingsCard({ model, actions }: { model: PortalAccessModel; actions?: 
           applyLabel={t('settings.save')}
           busy={model.busy}
           applyHeldReason={Object.keys(problems).length > 0 ? t('settings.fixFirst') : null}
-          onDiscard={() => setDraft(settingsDraftOf(saved))}
+          onDiscard={form.discard}
           onApply={save}
           saveShortcut
         />

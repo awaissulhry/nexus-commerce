@@ -148,6 +148,8 @@ async function fanOutSince(types: readonly string[]): Promise<number> {
 
 const floorCaller = (session: string) => callerFor(h.database, { ...(SESSIONS[session] as SessionContext), requestId: `test-${run}-${session}` } as RequestContext)
 
+let SAID: Record<string, string> = {}
+
 beforeAll(async () => {
   h = await startHarness('calls')
   for (const namespace of [ns.a, ns.b]) {
@@ -171,6 +173,8 @@ beforeAll(async () => {
   await admin(phone, [A.phone, A.tenant, A.companyA, A.siteA1, A.operator, 'Operator phone'])
   await admin(phone, [A.otherPhone, A.tenant, A.companyA, A.siteA1, A.lead, 'Leader phone'])
   await admin(device, [A.b1Tablet, A.tenant, A.companyB, A.siteB1, A.b1Sew1, null, 'STATION', 'B1 sewing tablet'])
+  // The office people of the seed read Italian: a notice says the kind of the call in the language of who reads it.
+  SAID = Object.fromEntries((await admin<{ code: string; word: string }>(`SELECT code, "labelIt" AS word FROM "ReasonCode" WHERE "tenantId" = $1 AND list = 'HELP_CALL'`, [A.tenant])).map((row) => [row.code, row.word]))
   mark = new Date()
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
@@ -599,17 +603,17 @@ describe('a call for help is never refused, never waits behind another person\'s
     // The bell, the mail and the push say one text: the place, never the station a call hangs on, and no line with it.
     await fanOutSince(['help_call.raised'])
     const [unknown] = await toldOf(lost.call.id)
-    expect(unknown).toMatchObject({ messageKey: 'notifications.calls.raisedUnknown', title: 'Material · Seed Worker A1-1' })
+    expect(unknown).toMatchObject({ messageKey: 'notifications.calls.raisedUnknown', title: `${SAID.MATERIAL} · Seed Worker A1-1` })
     expect(unknown!.recordLabel).toMatch(NOT_KNOWN)
-    expect(await toldOf(real.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: 'Material · L1' }])
+    expect(await toldOf(real.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: `${SAID.MATERIAL} · L1` }])
 
     // The place said later is what the office hears when nobody came.
     const [cutting] = await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 AND number = 2`, [A.tenant])
     const near = (await ok('phone', 'POST', `/production/calls/station/${lost.call.id}/details`, { departmentId: cutting!.id })).call.saidPlace.name
     await runCallEscalation({ database: h.database, log: { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as never, clock: { now: () => new Date(Date.now() + 11 * 60_000) } })
     await fanOutSince(['help_call.escalated'])
-    expect(await toldOf(lost.call.id)).toEqual(expect.arrayContaining([{ messageKey: 'notifications.calls.escalatedNear', recordLabel: near, title: expect.stringMatching(/^Material · Seed Worker A1-1 · \d+ min$/) }]))
-    expect(await toldOf(real.call.id)).toEqual(expect.arrayContaining([{ messageKey: 'notifications.calls.escalated', recordLabel: 'SEW-01', title: expect.stringMatching(/^Material · L1 · \d+ min$/) }]))
+    expect(await toldOf(lost.call.id)).toEqual(expect.arrayContaining([{ messageKey: 'notifications.calls.escalatedNear', recordLabel: near, title: expect.stringMatching(new RegExp(`^${SAID.MATERIAL} · Seed Worker A1-1 · \\d+ min$`)) }]))
+    expect(await toldOf(real.call.id)).toEqual(expect.arrayContaining([{ messageKey: 'notifications.calls.escalated', recordLabel: 'SEW-01', title: expect.stringMatching(new RegExp(`^${SAID.MATERIAL} · L1 · \\d+ min$`)) }]))
     await cancel('phone', lost.call.id)
     await cancel('operator', real.call.id)
   })
@@ -664,7 +668,7 @@ describe('a call for help is never refused, never waits behind another person\'s
     // Its notice says that it came late and when it was pressed.
     await fanOutSince(['help_call.raised'])
     const [told] = await admin<Json>(`SELECT "messageKey", params FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1`, [theirs])
-    expect(told).toMatchObject({ messageKey: 'notifications.calls.raisedLate', params: { title: 'Safety · L1', hurt: true } })
+    expect(told).toMatchObject({ messageKey: 'notifications.calls.raisedLate', params: { title: `${SAID.SAFETY} · L1`, hurt: true } })
     expect(told!.params.time).toContain(await clockAt(at))
     await cancel('operator', theirs)
     // The device's clock is three hours behind: the same moment, by the server's clock.
@@ -698,12 +702,12 @@ describe('a call for help is never refused, never waits behind another person\'s
     expect(await send('phone', safetyTypeId, 200)).toMatchObject({ existing: true, call: { id: first.call.id } })
     expect(await send('leadAtSew', safetyTypeId, 200)).toMatchObject({ existing: true, call: { id: second.call.id } })
     await fanOutSince(['help_call.raised'])
-    expect(await toldOf(first.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: 'Safety · L1' }])
+    expect(await toldOf(first.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: `${SAID.SAFETY} · L1` }])
     // The bell says who while the call is open; the notice keeps no name, and says none once it is closed.
     const titles = async () => ((await ok('memberHome', 'GET', '/notifications?state=ALL&limit=100')).items as Json[]).filter((item) => item.record.id === first.call.id).map((item) => item.params.title)
-    expect(await titles()).toEqual(['Safety · L1 · Seed Worker A1-1'])
+    expect(await titles()).toEqual([`${SAID.SAFETY} · L1 · Seed Worker A1-1`])
     await cancel('operator', first.call.id)
-    expect(await titles()).toEqual(['Safety · L1'])
+    expect(await titles()).toEqual([`${SAID.SAFETY} · L1`])
     await cancel('leadAtSew', second.call.id)
   })
 
@@ -781,7 +785,7 @@ describe('a call for help is never refused, never waits behind another person\'s
     const [cutting] = await admin<{ id: string }>(`SELECT id FROM "Department" WHERE "tenantId" = $1 AND number = 2`, [A.tenant])
     const near = (await ok('phone', 'POST', `/production/calls/station/${lost.call.id}/details`, { departmentId: cutting!.id })).call.saidPlace.name
     expect(await fanOutSince(['help_call.changed'])).toBe(1)
-    expect(await toldOf(lost.call.id)).toEqual(expect.arrayContaining([{ messageKey: 'notifications.calls.placeTold', recordLabel: near, title: 'Material · Seed Worker A1-1' }]))
+    expect(await toldOf(lost.call.id)).toEqual(expect.arrayContaining([{ messageKey: 'notifications.calls.placeTold', recordLabel: near, title: `${SAID.MATERIAL} · Seed Worker A1-1` }]))
     await ok('phone', 'POST', `/production/calls/station/${lost.call.id}/details`, { note: 'Made-up: the blue thread.' })
     expect(await fanOutSince(['help_call.changed'])).toBe(0)
     await cancel('phone', lost.call.id)
@@ -802,7 +806,7 @@ describe('a call for help is never refused, never waits behind another person\'s
     expect(second.call.id).not.toBe(first)
     expect(await send('leadAtSew', safetyTypeId, 200)).toMatchObject({ existing: true, call: { id: second.call.id } })
     await fanOutSince(['help_call.raised'])
-    expect(await toldOf(second.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: 'Safety · L1' }])
+    expect(await toldOf(second.call.id)).toEqual([{ messageKey: 'notifications.calls.raised', recordLabel: 'SEW-01', title: `${SAID.SAFETY} · L1` }])
     await cancel('leadAtSew', first)
     await cancel('leadAtSew', second.call.id)
   })
@@ -818,7 +822,7 @@ describe('a call for help is never refused, never waits behind another person\'s
     expect(await mineOf('leadAtSew')).not.toContain(refused!.refusal.id)
     expect(await fanOutSince(['floor.action_refused'])).toBeGreaterThanOrEqual(1)
     const told = await admin<Json>(`SELECT "userId", "messageKey", "recordLabel", params->>'title' AS title FROM "Notification" WHERE "recordType" = 'FloorRefusedAction' AND "recordId" = $1`, [refused!.refusal.id])
-    expect(told).toEqual(expect.arrayContaining([{ userId: A.member, messageKey: 'notifications.calls.notSent', recordLabel: 'Sewing tablet 1', title: 'Quality · SEW-01 · Seed Worker A1-1' }]))
+    expect(told).toEqual(expect.arrayContaining([{ userId: A.member, messageKey: 'notifications.calls.notSent', recordLabel: 'Sewing tablet 1', title: `${SAID.QUALITY} · SEW-01 · Seed Worker A1-1` }]))
     // Not signed in there at that moment: nobody's, so whoever is at the tablet reads it.
     const [nobodys] = await sync('leadAtSew', [pressed(qualityTypeId, minutesAgo(20))])
     expect(await mineOf('leadAtSew')).toContain(nobodys!.refusal.id)

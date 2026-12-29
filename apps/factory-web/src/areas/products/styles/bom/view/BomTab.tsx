@@ -5,6 +5,7 @@ import { ChartColumn, Check, CircleAlert, CircleX, Clock, Download, Layers3, Lis
 import { Banner, Card, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
 import { Button, FilterChip, Input, RadioCard, SegmentedControl, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { BomLine, BomLineInput, BomView, FoundMaterial, MaterialView, StyleView } from '../../api'
@@ -447,8 +448,14 @@ function LeatherCard({ bom, model, editable, actions }: { bom: BomView; model: S
   const t = useT('products')
   const locale = useLocale()
   const leather = bom.lines.filter((line) => line.item.kind === 'LEATHER')
-  const [yieldText, setYieldText] = useState(editText(bom.revision.plannedHideYieldPct, locale))
-  useEffect(() => setYieldText(editText(bom.revision.plannedHideYieldPct, locale)), [bom.revision.plannedHideYieldPct, locale])
+  const read = { yield: editText(bom.revision.plannedHideYieldPct, locale) }
+  const form = useTypedForm<typeof read>({
+    read,
+    of: bom.revision.id,
+    named: (_, says) => [t('bom.leather.yield'), says.yield && `${says.yield} %`],
+    onSave: (now) => actions?.onHideYield?.(decimalInput(now.yield, 4) ?? null),
+  })
+  const yieldText = form.draft?.yield ?? read.yield
   const needed = leather.map((line) => line.item.id).join(',')
   const load = useRef(actions?.onLoadMaterial)
   load.current = actions?.onLoadMaterial
@@ -495,8 +502,8 @@ function LeatherCard({ bom, model, editable, actions }: { bom: BomView; model: S
         <Field label={t('bom.leather.yield')} hint={t('bom.leather.yieldHint')}>
           {editable ? (
             <span className="fw-st-inline">
-              <Input id="fw-bmd-yield" inputMode="decimal" value={yieldText} onChange={(event) => setYieldText(event.target.value)} aria-label={t('bom.leather.yield')} suffix="%" />
-              <Button size="sm" heldReason={yieldHeld} onClick={() => void actions?.onHideYield?.(typed ?? null)}>
+              <Input id="fw-bmd-yield" inputMode="decimal" value={yieldText} onChange={(event) => form.setDraft({ yield: event.target.value })} aria-label={t('bom.leather.yield')} suffix="%" />
+              <Button size="sm" heldReason={yieldHeld} onClick={form.save}>
                 {t('bom.leather.saveYield')}
               </Button>
             </span>

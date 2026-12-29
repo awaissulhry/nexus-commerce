@@ -1,9 +1,12 @@
 import { formatDate } from '@nexus/factory-domain/documents/format'
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { amountText, receiptMail, type IntentMethod } from '@nexus/factory-domain/payments/online/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { serverClock } from '../../../core/time'
 import { sendEmail } from '../../../platform/email-out/outbound'
+import { stillToTell, tellByHand, toldAfterAll } from '../../../platform/tasks/by-hand'
 import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { closeTasksInCommand, moveDueInCommand, openTaskInCommand, reopenInCommand, tasksOfRecord } from '../../../platform/portal/tasks/store'
@@ -35,7 +38,9 @@ import { companyZone, lastMomentOf, companyDay } from '../../../core/zones'
  *                               SUCCEEDED                       the receipt mail to whoever paid (the link's address, the
  *                                                               portal person's), from the office person who sent the link or
  *                                                               issued the document, on the record's thread (FAKE locally);
- *                                                               nobody to send it as: audited, no mail
+ *                                                               nobody to write to or to send it as: no mail, a task
+ *                                                               for one person (platform/tasks/by-hand.ts), and once the
+ *                                                               customer has a contact it goes (payments.onlineReceiptAgain)
  */
 
 const PAY_TASK_EVENTS = ['invoice.issued', 'payment.allocated', 'payment.allocation_reversed', 'payment.overpayment_released', 'invoice.sdi_status_changed'] as const
@@ -119,6 +124,31 @@ async function depositInvoiceOf(caller: CommandCaller, intent: IntentRow, causat
   return depositInvoiceAfterPayment(caller, { paymentId: intent.paymentId!, depositRequestId: intent.depositRequestId!, paidOn, through: { kind: 'ONLINE', intentId: intent.id } }, causationId)
 }
 
+const receiptTaskKeyOf = (intentId: string): string => `online-receipt|${intentId}`
+/** How long after the payment the receipt still makes sense by itself: later a person says it, or nobody. */
+const RECEIPT_AGAIN_FOR_MS = 14 * 86_400_000
+
+/**
+ * A customer got a contact, or one of theirs may see prices now: the receipts that found nobody go. Only while the task that asks a person to tell
+ * them is open (platform/tasks/by-hand.ts).
+ */
+export async function receiptsAgain(caller: CommandCaller, partyId: string, causationId: string): Promise<number> {
+  const since = new Date(serverClock.now().getTime() - RECEIPT_AGAIN_FOR_MS)
+  const intentIds = await caller.withClient(async (db) => {
+    const ids = (await db.paymentIntent.findMany({ where: { partyId, status: 'SUCCEEDED', finishedAt: { gt: since } }, select: { id: true }, orderBy: [{ finishedAt: 'asc' }, { id: 'asc' }] })).map((row) => row.id)
+    const open = await stillToTell(db, ids.map(receiptTaskKeyOf))
+    return ids.filter((id) => open.has(receiptTaskKeyOf(id)))
+  })
+  let sent = 0
+  for (const intentId of intentIds) {
+    const intent = await caller.withClient((db) => readIntent(db, intentId))
+    // Taken back or given back meanwhile: nobody is told that their money is here.
+    if (!intent?.paymentId || !(await caller.withClient((db) => db.payment.findFirst({ where: { id: intent.paymentId!, status: 'RECEIVED', refunds: { none: { status: { in: ['DUE', 'PAID'] } } } }, select: { id: true } })))) continue
+    if ((await receiptOf(caller, intent, false, causationId)) === 'queued') sent++
+  }
+  return sent
+}
+
 /** The receipt mail (see the file's comment). */
 async function receiptOf(caller: CommandCaller, intent: IntentRow, depositInvoiceFollows: boolean, causationId: string): Promise<FinishedOutcome['receipt']> {
   const facts = await caller.withClient(async (db) => {
@@ -141,7 +171,7 @@ async function receiptOf(caller: CommandCaller, intent: IntentRow, depositInvoic
     }
     // A receipt names the sum: who paid by the link, else by their login, when they read prices.
     const [reader = null] = await whoMayReadPrices(db, intent, [link?.email, person?.email].flatMap((email) => (email ? [{ email }] : [])))
-    return { to: reader?.email ?? null, locale: (person?.locale ?? party?.language) === 'en' ? ('en' as const) : ('it' as const), target, company, payment, sender, record }
+    return { senderIds, about: target?.label ?? null, to: reader?.email ?? null, locale: (person?.locale ?? party?.language) === 'en' ? ('en' as const) : ('it' as const), target, company, payment, sender, record }
   })
   const why = !facts.to ? 'no address' : !facts.sender ? 'nobody to send it as' : !facts.record || !facts.target ? 'no thread' : null
   try {
@@ -160,6 +190,7 @@ async function receiptOf(caller: CommandCaller, intent: IntentRow, depositInvoic
     await command(caller, { name: 'payments.onlineReceipt', idempotencyKey: `online-receipt.${intent.id}`, input: { intentId: intent.id }, causationId }, async (tools: CommandTools) => {
       const sent = await sendEmail(tools, { record: facts.record!, sender: { userId: facts.sender!.id, name: facts.sender!.displayName, email: facts.sender!.email }, to: [facts.to!], showsPrices: facts.record!.type !== 'SalesOrder', subject: mail.subject, body: mail.body, locale: facts.locale })
       tools.audit({ action: 'payments.onlineReceipt', recordType: 'PaymentIntent', recordId: intent.id, companyId: intent.companyId, after: { paymentId: intent.paymentId, outboundId: sent.outbound.id, to: facts.to } })
+      await toldAfterAll(tools, receiptTaskKeyOf(intent.id))
       return { outboundId: sent.outbound.id }
     })
     return 'queued'
@@ -168,6 +199,7 @@ async function receiptOf(caller: CommandCaller, intent: IntentRow, depositInvoic
     const reason = (error.message === why ? why : `${error.message}${error.issues?.length ? ` ${error.issues.map((issue) => issue.message).join(' ')}` : ''}`).slice(0, 500)
     await command(caller, { name: 'payments.onlineReceiptHeld', idempotencyKey: `online-receipt-held.${intent.id}`, input: { intentId: intent.id }, causationId }, async (tools) => {
       tools.audit({ action: 'payments.onlineReceiptHeld', recordType: 'PaymentIntent', recordId: intent.id, companyId: intent.companyId, after: { paymentId: intent.paymentId, reason } })
+      await tellByHand(tools, { key: receiptTaskKeyOf(intent.id), what: why === 'no address' ? 'RECEIPT_NO_ADDRESS' : 'RECEIPT_NOT_SENT', companyId: intent.companyId, partyId: intent.partyId, about: facts.about ? facts.about.it : '', why: why ? null : reason, first: facts.senderIds, permission: PAYMENTS_VIEW })
       return { held: true }
     })
     return 'held'
@@ -193,6 +225,13 @@ export function onlinePaymentHandlers(runtime?: () => PaymentsRuntime): EventHan
       async handle(event, tools) {
         const { intentId } = event.payload as { intentId: string }
         await afterIntentFinished(tools.caller, intentId, event.eventId, runtime ? runtime() : processPayments())
+      },
+    }),
+    defineHandler({
+      name: 'payments.onlineReceiptAgain',
+      events: ['party.contacts_changed'],
+      async handle(event, tools) {
+        await receiptsAgain(tools.caller, (event.payload as { partyId: string }).partyId, event.eventId)
       },
     }),
   ]

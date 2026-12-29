@@ -83,10 +83,11 @@ export async function listDeliveries(caller: CommandCaller, query: { readonly si
       const first = open.slice(0, FIRST).map((line) => {
         const row = order.lines.find((entry) => entry.id === line.lineId)!
         const base = new Dec(row.baseQuantity.toString())
-        // Hides an order counts are measured once some of them came: what is left is an area.
-        const measured = row.item.tracking === 'HIDE' && !isAreaUnit(row.uom) && base.gt(line.outstandingBase)
-        const left = base.gt(0) && !measured ? new Dec(line.outstandingBase).times(row.quantity.toString()).dividedBy(base) : new Dec(line.outstandingBase)
-        return { name: row.item.name, kind: row.item.kind, colour: row.itemColour?.name ?? null, quantity: quantityText(left), uom: measured ? row.item.baseUom : row.uom, hides: measured ? null : row.estimatedHides }
+        // What is left of hides an order counts is a number of hides; an area only where a delivery said no number of them.
+        const inUnit = base.gt(0) ? new Dec(line.outstandingBase).times(row.quantity.toString()).dividedBy(base).toDecimalPlaces(3) : new Dec(line.outstandingBase)
+        const measured = row.item.tracking === 'HIDE' && !isAreaUnit(row.uom) && !inUnit.isInteger()
+        const left = measured ? new Dec(line.outstandingBase) : inUnit
+        return { name: row.item.name, kind: row.item.kind, colour: row.itemColour?.name ?? null, quantity: quantityText(left), uom: measured ? row.item.baseUom : row.uom, hides: measured ? null : row.uom === 'HIDE' ? left.toNumber() : row.estimatedHides }
       })
       return [
         {

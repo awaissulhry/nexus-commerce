@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { PauseCircle, PlayCircle, UserMinus } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DateField } from '../../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../../lib/typed-cell/use-typed-form'
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../../lib/i18n/locales'
 import { useLocale } from '../../../../../../lib/i18n/provider'
@@ -72,8 +72,8 @@ function Organisation({ model, actions }: { model: PartnerOrganisationModel; act
   const locale = useLocale()
   const person = model.access?.people.find((entry) => entry.id === model.userId) ?? null
   const start = model.until ?? (person?.accessUntil ? dayOf(person.accessUntil) : '')
-  const [until, setUntil] = useState(start)
-  useEffect(() => setUntil(start), [start, person?.version])
+  const form = useTypedForm<{ readonly until: string }>({ read: { until: start }, of: person?.id ?? '', named: (_, says) => [t('invite.until'), says.until], onSave: (typed) => actions?.onUntil?.(typed.until) })
+  const until = form.draft?.until ?? start
   if (model.problem && !model.access)
     return (
       <Card padded>
@@ -158,9 +158,9 @@ function Organisation({ model, actions }: { model: PartnerOrganisationModel; act
         {manageHeld && <Banner tone="info" title={manageHeld} />}
         <div className="fw-pa-row">
           <Field label={t('invite.until')} hint={person.kind === 'GUEST' ? t('invite.untilGuest') : t('person.untilHint')} error={untilProblem ?? undefined}>
-            <DateField value={until} onChange={setUntil} locale={INTL_LOCALE[locale]} min={addDays(model.today, 1)} clearable={person.kind !== 'GUEST'} clearLabel={t('invite.untilClear')} ariaLabel={t('invite.until')} disabled={manageHeld !== null} />
+            <DateField value={until} onChange={(next) => form.setDraft({ until: next })} locale={INTL_LOCALE[locale]} min={addDays(model.today, 1)} clearable={person.kind !== 'GUEST'} clearLabel={t('invite.untilClear')} ariaLabel={t('invite.until')} disabled={manageHeld !== null} />
           </Field>
-          <Button size="sm" variant="primary" heldReason={manageHeld ?? (model.busy ? t('common.saving') : !changed ? t('person.nothing') : untilProblem)} onClick={() => void actions?.onUntil?.(until)}>
+          <Button size="sm" variant="primary" heldReason={manageHeld ?? (model.busy ? t('common.saving') : !changed ? t('person.nothing') : untilProblem)} onClick={form.save}>
             {t('org.saveUntil')}
           </Button>
           <Button size="sm" variant={statusChange === 'suspend' ? 'danger-outline' : 'secondary'} heldReason={statusHeld} onClick={() => actions?.onStatusConfirm?.(statusChange)}>

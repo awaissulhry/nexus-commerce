@@ -1,11 +1,13 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { type ReactNode, useMemo } from 'react'
 import { UserCog } from 'lucide-react'
 import { Eye, Palette, TriangleAlert } from 'lucide-react' // F-CP-155: the factory designer rows' marks
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Combobox, EditModeBar } from '../../../../../lib/i18n/ds-parts'
+import { limitWords } from './LimitsCard'
+import { useTypedForm, type TypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { Modal } from '../../../../../lib/i18n/ds-parts' // F-CP-155: the ONE Change… window
 import { applyHeldOf, changeHeldOf, choicesOf, draftProblems, personTagOf, portalLineOf, type DesignerActions, type DesignerModel, type Phrase } from '../designer/model' // F-CP-155
 import type { DesignerPerson, DesignerSlot } from '../designer/api' // F-CP-155
@@ -38,7 +40,8 @@ export function CustomerSupervisorCard({ model, actions, name, notice, onDismiss
 function SupervisorCard({ model, actions, name, notice, onDismissNotice, designer, designerActions }: { model: SupervisorModel; actions?: SupervisorActions | undefined; name: string; notice: PortalNotice | null; onDismissNotice?: (() => void) | undefined; designer: DesignerModel | null; designerActions?: DesignerActions | undefined }) {
   const t = usePortalT()
   const read = model.read
-  const [draft, setDraft] = useSupervisorDraft(model)
+  const form = useSupervisorDraft(model, actions)
+  const { draft } = form
   // F-CP-155: the designer rows stand on their own read (a supervisor read that failed or still reads never hides them).
   const designerPart = designer ? <DesignerBlock model={designer} actions={designerActions} name={name} /> : null
   if (model.state === 'error' && !read)
@@ -71,7 +74,7 @@ function SupervisorCard({ model, actions, name, notice, onDismissNotice, designe
     <Card padded>
       <div className="fw-pa">
         {/* F-CO-201: the card's inside is the ONE supervisor form — framed: its legend and the unsaved bar (Discard · Apply). */}
-        <SupervisorForm model={model} actions={actions} name={name} draft={draft} onDraft={setDraft} notice={notice} onDismissNotice={onDismissNotice} framed />
+        <SupervisorForm model={model} actions={actions} name={name} draft={draft} form={form} notice={notice} onDismissNotice={onDismissNotice} framed />
         {designerPart /* F-CP-155: under Supervisor / Backup (its own Change…, never the supervisor's Apply) */}
       </div>
     </Card>
@@ -82,13 +85,22 @@ function SupervisorCard({ model, actions, name, notice, onDismissNotice, designe
 // that People's Change… opens ONE window holding the SAME form — the same pick lists, the same command (PUT
 // /production/brands/:id/supervisor), the same right. The card keeps its export and its output.
 
-/** The form's draft: what the reader picked, started from what is stored (a save, or someone else's change, starts it again). */
-function useSupervisorDraft(model: SupervisorModel): [LimitsDraft | null, (draft: LimitsDraft | ((current: LimitsDraft | null) => LimitsDraft | null)) => void] {
+/** The form's draft: what the reader picked over what is stored; a new read of it never throws away what is picked and not saved. */
+function useSupervisorDraft(model: SupervisorModel, actions: SupervisorActions | undefined, onDone?: () => void) {
+  const t = usePortalT()
   const read = model.read
-  const [draft, setDraft] = useState<LimitsDraft | null>(model.draft ?? (read ? limitsDraftOf(read.production) : null))
-  // A save (or someone else's change) moves the version: the form starts again from what is stored.
-  useEffect(() => setDraft(model.draft ?? (read ? limitsDraftOf(read.production) : null)), [read?.production.version, read?.party.id])
-  return [draft, setDraft]
+  const stored = useMemo(() => (read ? limitsDraftOf(read.production) : null), [read])
+  return useTypedForm<LimitsDraft>({
+    read: stored,
+    seed: model.draft,
+    of: read?.party.id ?? '',
+    named: (field, says) => limitWords(t, read!.production, field, says),
+    onSave: async (typed) => {
+      const done = (await actions?.onApply?.(typed)) ?? false
+      if (done) onDone?.()
+      return done
+    },
+  })
 }
 
 /**
@@ -96,7 +108,7 @@ function useSupervisorDraft(model: SupervisorModel): [LimitsDraft | null, (draft
  * hosts: the card (`framed`: its legend names who looks after; the unsaved bar holds Discard · Apply) and People's Change… window
  * (`framed` false: the window's title names it, its foot holds Cancel · Save — ./CustomerSupervisorCard.tsx SupervisorWindow).
  */
-export function SupervisorForm({ model, actions, name, draft, onDraft, notice = null, onDismissNotice, framed }: { model: SupervisorModel; actions?: SupervisorActions | undefined; name: string; draft: LimitsDraft; onDraft: (draft: LimitsDraft | ((current: LimitsDraft | null) => LimitsDraft | null)) => void; notice?: PortalNotice | null; onDismissNotice?: (() => void) | undefined; framed: boolean }) {
+export function SupervisorForm({ model, actions, name, draft, form, notice = null, onDismissNotice, framed }: { model: SupervisorModel; actions?: SupervisorActions | undefined; name: string; draft: LimitsDraft; form: TypedForm<LimitsDraft>; notice?: PortalNotice | null; onDismissNotice?: (() => void) | undefined; framed: boolean }) {
   const t = usePortalT()
   const ts = useT(SUPERVISOR_NS)
   const saved = model.read!.production
@@ -107,9 +119,9 @@ export function SupervisorForm({ model, actions, name, draft, onDraft, notice = 
   const problems = limitsProblems(draft)
   const apply = () => {
     if (count === 0 || Object.keys(problems).length > 0 || model.busy) return
-    void actions?.onApply?.(draft)
+    form.save()
   }
-  const onPatch = (patch: Partial<LimitsDraft>) => onDraft((current) => (current ? { ...current, ...patch } : current))
+  const onPatch = (patch: Partial<LimitsDraft>) => form.setDraft((current) => ({ ...current, ...patch }))
   return (
     <>
       <NoticeLine notice={notice} onDismiss={onDismissNotice} />
@@ -138,7 +150,7 @@ export function SupervisorForm({ model, actions, name, draft, onDraft, notice = 
           applyLabel={t('limits.apply')}
           busy={model.busy}
           applyHeldReason={Object.keys(problems).length > 0 ? t('settings.fixFirst') : null}
-          onDiscard={() => onDraft(limitsDraftOf(saved))}
+          onDiscard={form.discard}
           onApply={apply}
         />
       )}
@@ -164,7 +176,8 @@ function SupervisorWindowBody({ model, actions, name, onClose, inside }: { model
   const t = usePortalT()
   const ts = useT(SUPERVISOR_NS)
   const p = useT('parties')
-  const [draft, setDraft] = useSupervisorDraft(model)
+  const form = useSupervisorDraft(model, actions, onClose)
+  const { draft } = form
   const read = model.read
   const heldReason = supervisorHeld(model.supervise, model.pick)
   const count = read && draft ? changeCount(read.production, draft) : 0
@@ -173,9 +186,7 @@ function SupervisorWindowBody({ model, actions, name, onClose, inside }: { model
   const saveHeld = heldReason ? (heldReason.ns === 'production-supervisor' ? ts(heldReason.key) : t(heldReason.key)) : model.busy ? t('common.saving') : count === 0 ? t('person.nothing') : fix ? t('settings.fixFirst') : null
   const save = () => {
     if (!draft || saveHeld) return
-    void actions?.onApply?.(draft).then((done) => {
-      if (done) onClose()
-    })
+    form.save()
   }
   return (
     <WindowFrame
@@ -201,7 +212,7 @@ function SupervisorWindowBody({ model, actions, name, onClose, inside }: { model
       }
     >
       {read && draft ? (
-        <SupervisorForm model={model} actions={actions} name={name} draft={draft} onDraft={setDraft} framed={false} />
+        <SupervisorForm model={model} actions={actions} name={name} draft={draft} form={form} framed={false} />
       ) : (
         <div role="status" aria-label={ts('dialog.reading')}>
           <Skeleton height={96} />

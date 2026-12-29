@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { ExternalLink, FileText, Printer } from 'lucide-react'
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { DateField } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { Qty } from '../../../../_shared/stock/parts'
 import { actionHeld, quantityWords, type TransferView } from '../../model'
 import { useWords } from '../../parts'
@@ -23,8 +23,15 @@ export function TransitTab({ transfer, model, actions }: { transfer: TransferVie
   const offline = model.live === 'offline'
   const ddt = transfer.ddt
   const trackHeld = say(actionHeld(transfer.actions.track, offline))
-  const [tracking, setTracking] = useState({ ref: transfer.trackingRef ?? '', url: transfer.trackingUrl ?? '' })
-  useEffect(() => setTracking({ ref: transfer.trackingRef ?? '', url: transfer.trackingUrl ?? '' }), [transfer.trackingRef, transfer.trackingUrl])
+  const read = { ref: transfer.trackingRef ?? '', url: transfer.trackingUrl ?? '' }
+  const form = useTypedForm<typeof read>({
+    read,
+    of: transfer.id,
+    named: (field, says) => [t(field === 'ref' ? 'transit.trackingRef' : 'transit.trackingUrl'), says[field]],
+    onSave: (tracking) => actions?.onSaveTracking?.({ trackingRef: tracking.ref.trim() || null, trackingUrl: tracking.url.trim() || null }),
+  })
+  const tracking = form.draft ?? read
+  const setTracking = form.setDraft
   const urlOk = tracking.url.trim() === '' || /^https:\/\/\S+$/.test(tracking.url.trim())
   const changed = tracking.ref.trim() !== (transfer.trackingRef ?? '') || tracking.url.trim() !== (transfer.trackingUrl ?? '')
   const inTransit = transfer.lines.filter((line) => line.inTransit !== '0')
@@ -101,7 +108,7 @@ export function TransitTab({ transfer, model, actions }: { transfer: TransferVie
           {transfer.actions.track.allowed ? (
             <div className="fw-trf-form-grid">
               <Field label={t('transit.expected')}>
-                <DateField value={transfer.expectedOn ?? ''} clearable onChange={(value) => actions?.onSaveTracking?.({ expectedOn: value || null })} />
+                <DateField value={transfer.expectedOn ?? ''} clearable onChange={(value) => void actions?.onSaveTracking?.({ expectedOn: value || null })} />
               </Field>
               <Field label={t('transit.trackingRef')}>
                 <Input size="sm" value={tracking.ref} maxLength={100} disabled={!!trackHeld} onChange={(event) => setTracking((now) => ({ ...now, ref: event.target.value }))} />
@@ -115,7 +122,7 @@ export function TransitTab({ transfer, model, actions }: { transfer: TransferVie
           )}
           <div className="fw-trf-actions">
             {transfer.actions.track.allowed && (
-              <Button size="sm" variant="secondary" heldReason={!changed ? t('held.nothingChanged') : !urlOk ? t('held.trackingUrl') : trackHeld ?? (model.busy ? t('common.working') : null)} onClick={() => actions?.onSaveTracking?.({ trackingRef: tracking.ref.trim() || null, trackingUrl: tracking.url.trim() || null })}>
+              <Button size="sm" variant="secondary" heldReason={!changed ? t('held.nothingChanged') : !urlOk ? t('held.trackingUrl') : trackHeld ?? (model.busy ? t('common.working') : null)} onClick={form.save}>
                 {t('transit.saveTracking')}
               </Button>
             )}

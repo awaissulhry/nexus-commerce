@@ -43,6 +43,29 @@ function page(says: string, half?: Parameters<typeof fieldHand>[1]) {
 }
 
 describe('a field that shows what the server says and saves itself', () => {
+  it('refused: it stays typed; going through it asks nobody again, Enter does, and so does a new key', () => {
+    const one = page('53')
+    one.enters()
+    one.keys('<5x')
+    one.enter()
+    one.refused()
+    one.field.text = '5x'
+    for (let time = 0; time < 3; time++) {
+      one.enters()
+      one.leave()
+    }
+    expect([one.field.written, one.field.text, one.hand.typed()]).toEqual([['5x'], '5x', true])
+    one.enters()
+    one.enter()
+    expect(one.field.written).toEqual(['5x', '5x'])
+    one.refused()
+    one.field.text = '5x'
+    one.enters()
+    one.keys('<55')
+    one.leave()
+    expect(one.field.written).toEqual(['5x', '5x', '55'])
+  })
+
   it('two people: a price that comes while one types never goes under the hand, and nothing is written over it unseen', () => {
     const one = page('500')
     one.enters()

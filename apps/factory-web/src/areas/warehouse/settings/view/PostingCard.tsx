@@ -6,6 +6,7 @@ import { CalendarClock, ExternalLink } from 'lucide-react'
 import { Card, Field } from '@nexus/ui/components'
 import { Pill, SegmentedControl, Skeleton } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../lib/i18n/ds-parts'
+import { Theirs } from '../../../../lib/typed-cell/Theirs'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { NumberStepper } from '../../../../lib/number-field/NumberField'
@@ -59,6 +60,7 @@ export function PostingCard({ model, actions, shortcut }: { model: WarehouseSett
     const disabled = model.busy !== null || !view.mayChange
     const set = (next: Partial<DaysDraft>) => actions?.onDays?.({ ...draft, ...next })
     const pd = view.postingDates
+    const theirs = view.mayChange ? model.theirs?.days : null
     return (
       <div className="fw-whs-stack">
         {view.mayChange ? (
@@ -94,6 +96,7 @@ export function PostingCard({ model, actions, shortcut }: { model: WarehouseSett
         ) : (
           <p className="fw-whs-held">{t(isCompany ? 'held.noRight' : 'held.noRightAll')}</p>
         )}
+        {theirs && <Theirs className="fw-whs-warn" now={theirs.mode === 'OWN' && theirs.days !== '' ? daysWords(theirs.days) : t(isCompany ? 'posting.mode.FOLLOW' : 'posting.mode.NONE')} />}
         <div className="fw-whs-inforce-row">
           <span className="fw-whs-sub">{t(changed ? 'common.appliesOnceSaved' : 'common.appliesNow')}</span>
           {applies(changed ? after : { value: pd.inForce.days, source: pd.inForce.source })}

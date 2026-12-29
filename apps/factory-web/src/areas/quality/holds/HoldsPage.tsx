@@ -47,6 +47,7 @@ import { officeToday, PlaceHold } from './place/PlaceHold'
 import { HoldsMessages } from './view/parts'
 import { HoldsView } from './view/HoldsView'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useFollow } from '../../../lib/typed-cell/use-follow'
 
 /** The most selected holds whose release checks are read for "Release N" (one read each). */
 const DETAILS_MAX = 50
@@ -371,16 +372,18 @@ function HoldsContainer() {
   )
 
   // ---- B-W2b-17: who releases holds (read when the dialog opens; loosening asks a reason, then the fresh code) ----
-  const loadSettings = useCallback(async () => {
+  const { follow: followSettings } = useFollow<HoldSettingsDraft>()
+  /** `keep`: read again after a save that was not taken; what is typed stays. */
+  const loadSettings = useCallback(async (keep = false) => {
     setSettings(reading())
     try {
       const answer = await getHoldSettings(api, companyId)
       setSettings(ready(answer))
-      setSettingsDraft(settingsDraftOf(answer.settings))
+      setSettingsDraft(followSettings(settingsDraftOf(answer.settings), keep))
     } catch (error) {
       setSettings(failedRead(problemKey(error)))
     }
-  }, [api, companyId])
+  }, [api, companyId, followSettings])
 
   const saveSettings = useCallback(async () => {
     const answer = settings?.value
@@ -406,7 +409,7 @@ function HoldsContainer() {
         settingsKey.current = null
         setDialogProblem(isApiError(error) && error.kind === 'conflict' ? 'settings.conflict' : 'settings.refused')
         setDialogLines(isApiError(error) ? [error.issues.map(issueSaid).filter(Boolean).join(' ') || error.message] : [])
-        if (isApiError(error) && error.kind === 'conflict') void loadSettings()
+        if (isApiError(error) && error.kind === 'conflict') void loadSettings(true)
       }
     } finally {
       setBusy(false)

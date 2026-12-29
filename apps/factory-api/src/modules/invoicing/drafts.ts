@@ -425,7 +425,11 @@ export async function depositNotInvoiced(db: CommandTx, depositRequestId: string
 export async function insertDepositDraft(tools: CommandTools, request: { id: string; companyId: string; partyId: string; currency: string; depositPct: string | null; orderId: string | null }, amount: number, paidOn: string): Promise<string> {
   const facts = await partyFacts(tools.tx, request.partyId, await companyDay(tools.tx, request.companyId, tools.now), tools.now, request.companyId)
   const treatment = facts?.profile ? depositTreatment(facts.profile) : { problem: NO_TAX_DETAILS }
-  if ('problem' in treatment) throw new DomainError('conflict', treatment.problem, [{ path: facts?.abroad ? HOME_TAX_RATE_PATH : 'party/taxIdentity', message: treatment.problem }])
+  if ('problem' in treatment) {
+    // What the customer's record lacks beside it is said at once: nobody comes back for the address after the tax details.
+    const beside = (facts?.warnings ?? []).filter((warning) => warning.blocksInvoice && warning.code !== 'NO_TAX_IDENTITY').map((warning) => ({ path: `party/${warning.code}`, message: warning.message }))
+    throw new DomainError('conflict', treatment.problem, [{ path: facts?.abroad ? HOME_TAX_RATE_PATH : 'party/taxIdentity', message: treatment.problem }, ...beside])
+  }
   const order = request.orderId ? await tools.tx.salesOrder.findUnique({ where: { id: request.orderId }, select: { orderDate: true, customerRef: true, customerSeq: true } }) : null
   // owr-s3-11 (lead decision): the TD02 line cites the customer's order reference (its PO, else its own number), never our number.
   const draft = depositInvoiceDraft({ amount, currency: request.currency, treatment: treatment.treatment, paidOn, depositPct: request.depositPct, order: order ? { customerRef: order.customerRef, customerSeq: order.customerSeq, date: order.orderDate.toISOString().slice(0, 10) } : null })
