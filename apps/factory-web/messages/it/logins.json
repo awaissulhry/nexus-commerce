@@ -162,6 +162,13 @@
     "mail": "Riceve subito il link per e-mail. Lo ricevi anche tu.",
     "byHand": "Non riceve nulla prima che tu mandi il link."
   },
+  "already": {
+    "title": "C’è già un invito per {name}",
+    "body": "Il suo link funziona ancora. Uno nuovo lo ferma.",
+    "bodyRole": "Il suo link funziona ancora, come {role}. Uno nuovo lo ferma.",
+    "again": "Nuovo link, stessi permessi",
+    "go": "Invita da capo"
+  },
   "newLink": {
     "title": "Nuovo link per {name}",
     "sub": "{brand}",

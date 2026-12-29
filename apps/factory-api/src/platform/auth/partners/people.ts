@@ -82,6 +82,8 @@ export interface InviteWork {
    * the command; without it nobody ever holds the token. Never called for a held address.
    */
   readonly onToken?: ((token: PortalToken) => void) | undefined
+  /** The person knows that an invitation is open and wants this one in its place (or sends the same one again): the old link stops. */
+  readonly replaces?: boolean | undefined
 }
 
 export interface InvitedResult {
@@ -133,6 +135,12 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
   const own = heldBy ? waiting : (existing ?? waiting)
   const address = heldBy ? { email: heldAddress(), askedEmail: work.email } : { email: work.email, askedEmail: null }
   if (own && (own.status === 'ACTIVE' || own.status === 'SUSPENDED')) refuse(PARTNER_WORDS.alreadyIn)
+  // Somebody invited this address already and the link still opens: a second invitation would stop it, and change the role, without a word. The
+  // same for an address that somebody else holds: a brand's admin hears no difference.
+  if (own?.status === 'INVITED' && work.replaces !== true) {
+    const open = await tx.invitation.findFirst({ where: { userId: own.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } }, select: { id: true } })
+    if (open) throw new DomainError('conflict', PARTNER_WORDS.stillInvited, [{ path: 'refusal/STILL_INVITED', message: PARTNER_WORDS.stillInvited }, { path: 'email', message: PARTNER_WORDS.stillInvited }])
+  }
   const seat = seatProblem(settings, await seatsTaken(tx, party.id, now, own?.id), party.name)
   if (seat) throw new ConflictError(seat)
 

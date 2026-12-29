@@ -162,6 +162,13 @@
     "mail": "They get the link by e-mail now. You get it too.",
     "byHand": "They get nothing before you send the link."
   },
+  "already": {
+    "title": "{name} was invited already",
+    "body": "Their link still works. A new one stops it.",
+    "bodyRole": "Their link still works, as {role}. A new one stops it.",
+    "again": "New link, same rights",
+    "go": "Invite anew"
+  },
   "newLink": {
     "title": "New link for {name}",
     "sub": "{brand}",

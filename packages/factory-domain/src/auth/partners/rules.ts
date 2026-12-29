@@ -148,7 +148,7 @@ export const PARTNER_WORDS = Object.freeze({
   rolesNotReady: 'The portal roles are not set up in this tenant yet: an administrator brings the role templates up to date (Admin › Roles).',
   ownAccess: 'You cannot change your own access; ask another admin of your organisation, or the factory.',
   notInvited: 'This person has no open invitation.',
-  stillInvited: 'This person has not signed in yet: change the invitation instead (send it again).',
+  stillInvited: 'This person was invited already, and their link still works: send it again, or take it back and invite them anew.',
   portalOffPeople: (organisation: string, people: number) =>
     `The portal of ${organisation} is switched off. An invitation switches it on again for everybody there: ${people} ${people === 1 ? 'person comes' : 'people come'} back too.`,
   portalOffNoRight: (organisation: string) => `The portal of ${organisation} is switched off, and you may not switch it on: ask someone who may.`,

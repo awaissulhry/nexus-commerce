@@ -15,7 +15,7 @@
     "withContact": "Questo portale non può ancora inviare e-mail, quindi nessun codice può arrivare per posta. Chiedete a {company} un link di accesso: {contact}."
   },
   "email": {
-    "title": "Accedi a {portal}",
+    "title": "Accesso a {portal}",
     "titleAnonymous": "Accedi al portale",
     "label": "E-mail di lavoro",
     "submit": "Mandatemi un codice per e-mail",

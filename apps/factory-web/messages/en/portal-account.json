@@ -186,7 +186,8 @@
     "failed": {
       "address": "This person is already in your portal (or suspended): change their role instead of inviting them.",
       "seats": "We could not invite them now: every place of your portal may be taken, or the role is not ready. Ask us.",
-      "invalid": "This role is not open to your organisation, or a field was refused. Check and try again."
+      "invalid": "This role is not open to your organisation, or a field was refused. Check and try again.",
+      "stillInvited": "This person was invited already, and their link still works. Send it again from the list, or change their role there."
     }
   },
   "roleDialog": {

@@ -59,6 +59,8 @@ export function useLogins(partyId: string | null): LoginsState {
   const [draft, setDraft] = useState<PersonDraft | null>(null)
   const [tried, setTried] = useState(false)
   const [refused, setRefused] = useState<string | null>(null)
+  /** This address was invited already and the link still works: said in the window, with the two ways on. */
+  const [already, setAlready] = useState(false)
   const [code, setCode] = useState('')
   const [codeProblem, setCodeProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -128,7 +130,7 @@ export function useLogins(partyId: string | null): LoginsState {
       const made = await invitePartner(
         api,
         partyKey,
-        { email: typed.email.trim(), displayName: typed.name.trim(), locale: typed.language, roleKey: typed.roleKey, capabilities: [...typed.capabilities], ...(kind ? { kind } : {}), ...(typed.until ? { accessUntil: endOfDay(typed.until) } : {}), ...(!brand.portalOn && brand.people.length > 0 ? { openPortal: true } : {}) },
+        { email: typed.email.trim(), displayName: typed.name.trim(), locale: typed.language, roleKey: typed.roleKey, capabilities: [...typed.capabilities], ...(kind ? { kind } : {}), ...(already ? { replace: true } : {}), ...(typed.until ? { accessUntil: endOfDay(typed.until) } : {}), ...(!brand.portalOn && brand.people.length > 0 ? { openPortal: true } : {}) },
         (key.current ??= newIdempotencyKey()),
       )
       const phone = brand.contact?.email.toLowerCase() === typed.email.trim().toLowerCase() ? brand.contact.phone : null
@@ -233,7 +235,11 @@ export function useLogins(partyId: string | null): LoginsState {
       }
       setWindow(open)
       setDraft(typed)
-      setRefused(partnerProblem(error))
+      const why = partnerProblem(error)
+      const twice = open.kind === 'invite' && why === 'problem.stillInvited'
+      setAlready(twice)
+      setRefused(twice ? null : why)
+      key.current = null
       if (isApiError(error) && error.kind === 'conflict') void load()
     } finally {
       setBusy(false)
@@ -245,6 +251,7 @@ export function useLogins(partyId: string | null): LoginsState {
     key.current = null
     setTried(false)
     setRefused(null)
+    setAlready(false)
     setCode('')
     setCodeProblem(null)
     if (actsAtOnce(next.kind) && !needsCode(codeUntil.current, Date.now())) return void press(next, typed)
@@ -260,22 +267,26 @@ export function useLogins(partyId: string | null): LoginsState {
   // changed it" sends the version the person now reads.
   const brandNow = window ? (answer?.brands.find((brand) => brand.party.id === window.brand.party.id) ?? window.brand) : null
   const fresh = window && brandNow ? ({ ...window, brand: brandNow, person: window.person && (brandNow.people.find((person) => person.id === window.person?.id) ?? window.person) } as LoginWindow) : null
+  // Who this address belongs to, as the list says it now: their role stands in the window beside the new one.
+  const invitedNow = already && fresh && draft ? (fresh.brand.people.find((person) => person.status === 'INVITED' && person.email.toLowerCase() === draft.email.trim().toLowerCase()) ?? null) : null
   const windowRules = fresh && invites(fresh) ? (rules.find((entry) => entry.companyId === fresh.brand.rulesMissingAt) ?? null) : null
   const windows = (
     <>
       {draft && fresh ? (
         <ActWindowView
           key={`${fresh.kind}:${fresh.person?.id ?? fresh.brand.party.id}`}
-          model={{ window: fresh, draft, problems: tried ? draftProblems(fresh.kind, draft, today) : {}, refused: refused ? access(refused) : null, asksCode: needsCode(codeUntil.current, Date.now()), code, codeProblem, busy, today, mailReady: answer?.mailReady ?? false, rules: windowRules }}
+          model={{ window: fresh, draft, problems: tried ? draftProblems(fresh.kind, draft, today) : {}, refused: refused ? access(refused) : null, already: already ? { name: invitedNow?.displayName ?? draft.email.trim(), role: invitedNow?.roleKey ?? null, again: invitedNow !== null } : null, asksCode: needsCode(codeUntil.current, Date.now()), code, codeProblem, busy, today, mailReady: answer?.mailReady ?? false, rules: windowRules }}
           actions={{
             onDraft: (next) => {
               key.current = null
+              if (next.email !== draft.email) setAlready(false)
               setDraft(next)
               setRefused(null)
             },
             onAskRules: () => (windowRules ? askRules(windowRules.companyId) : undefined),
             onCode: setCode,
             onSubmit: () => void press(fresh, draft),
+            onSendAgain: () => (invitedNow ? void press({ kind: 'newLink', brand: fresh.brand, person: invitedNow }, draft) : undefined),
             onClose: close,
           }}
         />
