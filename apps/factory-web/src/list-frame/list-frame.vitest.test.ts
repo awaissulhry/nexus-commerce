@@ -370,7 +370,7 @@ describe('B-TH-245 (cp-fx13): a cell that never edits keeps its keys in a list w
     // The inline edit needs the tools (they carry the save): without them the grid reads and Enter pressed the ⋯ before.
     expect(edit).toContain('const active = !!edit && edit.inline !== false && !edit.held && !!transport && !!listKey')
     const frame = readFileSync(new URL('./ListFrame.tsx', import.meta.url), 'utf8')
-    expect(frame).toContain('{...(inline.active ? { readOnlyEdit: true, onCellEditRequest: inline.onCellEditRequest, cellSelection: true } : {})}')
+    expect(frame).toContain('{...(inline.active ? { readOnlyEdit: true, onCellEditRequest: (event: EditRequest<T> & Parameters<typeof inline.onCellEditRequest>[0]) => void (asks(event) || inline.onCellEditRequest(event)), cellSelection: true } : {})}')
     expect(readsOnly({ cellSelection: true, columnDefs: [{ colId: 'note', editable: () => true }, { colId: 'more', pinned: 'right' }] })).toBe(false)
     expect(readsOnly({ cellSelection: undefined, columnDefs: [{ colId: 'number' }, { colId: 'more', pinned: 'right' }] })).toBe(true)
     // The fix: while the cells edit, the frame gives the cells that do not edit their keys back (on its grid, not the page's).
