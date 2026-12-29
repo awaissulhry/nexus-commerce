@@ -221,7 +221,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
       size="sm"
       type="search"
       leadingIcon={<Search size={13} aria-hidden />}
-      aria-label={t('scope.search')}
+      aria-label={t('scope.searchAll')} title={t('scope.searchAll')}
       placeholder={t('scope.search')}
       value={typed ?? model.address.q ?? ''}
       onChange={(event) => {

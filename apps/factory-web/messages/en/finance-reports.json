@@ -20,6 +20,7 @@
     "label": "What the report shows",
     "group": "Group by category",
     "search": "Search an item, a lot or a work order",
+    "searchAll": "Search an item, a lot or a work order",
     "privacy": "Per item, lot, site and work order: never per person."
   },
   "category": {

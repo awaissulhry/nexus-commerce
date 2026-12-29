@@ -248,7 +248,8 @@
     "removeFilter": "Togli il filtro {name}",
     "rows": "Righe: {view}",
     "rowsHeading": "Righe",
-    "search": "Cerca un numero, una serie, un lotto o un modello",
+    "search": "Cerca numero, serie, lotto o modello",
+    "searchAll": "Cerca un numero, una serie, un lotto o un modello",
     "showMore": "Mostra altre",
     "table": "Segnalazioni di sicurezza prodotto",
     "tile": {

@@ -127,6 +127,7 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
     if (seenRows.current === rows) return
     seenRows.current = rows
     turns.current = 0
+    if (api.current && !api.current.isDestroyed()) letRowsStand(api.current.getGridId())
     soon(true)
   }, [rows, soon])
   useEffect(() => {

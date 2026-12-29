@@ -281,7 +281,7 @@ function ReportsBody({ model, actions }: { model: ReportsListModel; actions?: Re
             size="sm"
             type="search"
             leadingIcon={<Search size={14} aria-hidden />}
-            aria-label={t('list.search')}
+            aria-label={t('list.searchAll')} title={t('list.searchAll')}
             placeholder={t('list.search')}
             {...search.field}
           />

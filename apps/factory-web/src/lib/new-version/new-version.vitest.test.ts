@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WordsLine } from '../i18n/WordsLine'
+import { footOf, isBar, type Box } from './foot'
 import { hearPresses } from './presses'
 import { partMissing, watchVersion } from './watch'
 
@@ -139,7 +140,29 @@ describe('the one line of the page', () => {
     // The row of the head is as high as its buttons and a little: the line begins under it.
     const head = readFileSync(new URL('../../../../../packages/ui/src/floor/floor.css', import.meta.url), 'utf8')
     expect(head).toContain('min-height: calc(var(--nds-density-control-h) + 2 * var(--nds-space-8));')
-    expect(css).toMatch(/html\[data-words='new'\]:not\(\[data-density='floor'\]\) \.fw-words-line \{\s*bottom: calc\(5rem/)
+    // Over a bar with Save of two lines too: its height is measured, in each state of the line.
+    expect(css).toMatch(/html\[data-words='new'\]:not\(\[data-density='floor'\]\) \.fw-words-line \{\s*bottom: max\(calc\(5rem[^;]*var\(--fw-words-foot, 0px\)/)
+    expect(css).toMatch(/html\[data-words\] \.fw-words-line \{[^}]*inset: auto var\(--nds-space-8\) max\([^;]*var\(--fw-words-foot, 0px\)/)
+  })
+
+  it('a bar is wide and low, never a panel at the side or a window', () => {
+    const view = { width: 1024, height: 768 }
+    expect(isBar({ top: 688, bottom: 768, width: 958, height: 80 }, view)).toBe(true)
+    expect(isBar({ top: 56, bottom: 768, width: 360, height: 712 }, view)).toBe(false)
+    expect(isBar({ top: 200, bottom: 600, width: 720, height: 400 }, view)).toBe(false)
+  })
+
+  it('stands over what is where it would stand: a bar at the edge, one that floats, one over a phone’s menu, one of two lines; never over one far above', () => {
+    const bar = (top: number, bottom: number, width: number): Box => ({ top, bottom, width, height: bottom - top })
+    const foot = (view: { width: number; height: number }, line: number, ...bars: Box[]) => footOf(view, 80, line, (y) => bars.find((one) => one.top <= y && y < one.bottom) ?? null)
+    const pc = { width: 1024, height: 768 }
+    const phone = { width: 390, height: 844 }
+    expect(foot(pc, 46)).toBe(0)
+    expect(foot(pc, 46, bar(701, 756, 898))).toBe(67)
+    // The page ends above the edge, so its bar with Save does too: the line lay on "Undo the changes".
+    expect(foot(pc, 46, bar(659, 713, 898))).toBe(109)
+    expect(foot(phone, 84, bar(787, 844, 390), bar(690, 775, 358))).toBe(154)
+    expect(foot(pc, 46, bar(400, 454, 898))).toBe(0)
   })
 
   it('stands under a window, a message, a call for help and the alarm; it is one for the office, the portal and the floor', () => {

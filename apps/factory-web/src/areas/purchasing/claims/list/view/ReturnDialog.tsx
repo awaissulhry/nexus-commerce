@@ -157,7 +157,7 @@ export function ReturnDialog({ model, can, prefix, actions }: { model: ReturnDia
                 size="sm"
                 type="search"
                 leadingIcon={<Search size={13} aria-hidden />}
-                aria-label={t('ret.search')}
+                aria-label={t('ret.searchAll')} title={t('ret.searchAll')}
                 placeholder={t('ret.search')}
                 value={query}
                 autoFocus

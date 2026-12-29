@@ -79,7 +79,9 @@ body {
 
 html[data-words] .fw-words-line {
   position: fixed;
-  inset: auto var(--nds-space-8) var(--nds-space-16); /* below: never over a page's head, its search or its menu */
+  /* Below: never over a page's head, its search or its menu, and over the bars at the foot: `--fw-words-foot` says how high they are together
+     (lib/new-version/foot.ts measures them, also a bar with Save of two lines). */
+  inset: auto var(--nds-space-8) max(var(--nds-space-16), calc(var(--fw-words-foot, 0px) + var(--nds-space-12)));
   z-index: var(--nds-z-toast);
   display: flex;
   justify-content: center;
@@ -115,7 +117,7 @@ html[data-words='other'][data-asked] .fw-words-line [data-for='asked'] {
 /* A phone has its menu at the bottom; the floor its big buttons, so there the line stands above. */
 @media (max-width: 599px) {
   html[data-words] .fw-words-line {
-    bottom: calc(5rem + env(safe-area-inset-bottom));
+    bottom: max(calc(5rem + env(safe-area-inset-bottom)), calc(var(--fw-words-foot, 0px) + var(--nds-space-12)));
   }
 }
 
@@ -145,7 +147,7 @@ html[data-words='new'] .fw-words-line {
 }
 
 html[data-words='new']:not([data-density='floor']) .fw-words-line {
-  bottom: calc(5rem + env(safe-area-inset-bottom));
+  bottom: max(calc(5rem + env(safe-area-inset-bottom)), calc(var(--fw-words-foot, 0px) + var(--nds-space-12)));
 }
 
 html[data-words='new'][data-later] .fw-words-line {
@@ -699,4 +701,22 @@ body {
 /* A date's button is as high as the list boxes and fields beside it. */
 button.nds-listbox-btn > span {
   line-height: inherit;
+}
+
+/* The box to choose from (a person, a customer, a work order) is as wide as its field and never wider: a long name needs the room that is there. A name
+   that is longer still ends in dots, and the pointer on it says it whole (lib/whole-text). */
+.nds-combo {
+  min-width: min(200px, 100%);
+  max-width: 100%;
+}
+.nds-combo > .nds-combo-in {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+:where(.nds-field-w) .nds-combo {
+  width: 100%;
+}
+/* A table makes its columns by what stands in them: there the box says its least width itself. */
+:where(td) > .nds-combo {
+  min-width: 200px;
 }
