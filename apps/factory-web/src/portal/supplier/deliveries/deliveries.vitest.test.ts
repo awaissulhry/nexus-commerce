@@ -129,6 +129,11 @@ describe('4 · review and send', () => {
     const page = { ...draftPage(), sendHeld: ['…', '…', 'A test report is needed before sent: none is on file.'] }
     expect(sendReasonsOf(page, '')).toEqual([{ key: 'send.noShipDate' }, { key: 'send.noExpected' }, { key: 'send.documents', params: { count: 1 } }])
     expect(sendHeld(page, '', FACTS)).toBe('held.send')
+    // The two days stand on the last step as fields: typed there, only the paper we ask for still holds it; a wrong pair is said at once.
+    const typed = { ...termsDraftOf(page.notice), shipDate: '2026-11-10', expectedDate: '2026-11-12' }
+    expect(sendReasonsOf(page, '', typed)).toEqual([{ key: 'send.documents', params: { count: 1 } }])
+    expect(sendHeld({ ...page, sendHeld: ['…', '…'] }, '', FACTS, typed)).toBeNull()
+    expect(sendHeld({ ...page, sendHeld: ['…', '…'] }, '', FACTS, { ...typed, expectedDate: '2026-11-09' })).toBe('held.fixTerms')
   })
 
   it('something not as ordered goes only with a note', () => {

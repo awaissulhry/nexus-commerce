@@ -1,7 +1,7 @@
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EICAR } from '../../platform/files/scan/fake'
-import { largestInside, MOST_INSIDE } from '../../platform/files/scan/packed'
+import { unreadForm } from '../../platform/files/scan/packed'
 import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError } from '../../platform/files/scan/port'
 import { clamdScanner, engineOf, instreamFrames, listOf, verdictOf } from './clamd'
 
@@ -141,37 +141,43 @@ describe('clamd INSTREAM', () => {
   })
 })
 
-/** A packed file whose list says that it holds parts of these sizes; the parts themselves are left out. */
-function packed(sizes: readonly number[], comment = ''): Buffer {
-  const entries = sizes.map((size, n) => {
-    const name = `part-${n}.xml`
-    const entry = Buffer.alloc(46)
-    entry.writeUInt32LE(0x02014b50, 0)
-    entry.writeUInt32LE(size, 24)
-    entry.writeUInt16LE(name.length, 28)
-    return Buffer.concat([entry, Buffer.from(name)])
-  })
-  const list = Buffer.concat(entries)
-  const end = Buffer.alloc(22)
-  end.writeUInt32LE(0x06054b50, 0)
-  end.writeUInt16LE(sizes.length, 10)
-  end.writeUInt32LE(list.length, 12)
-  end.writeUInt32LE(4, 16)
-  end.writeUInt16LE(comment.length, 20)
-  return Buffer.concat([Buffer.from('PK\u0003\u0004'), list, end, Buffer.from(comment)])
+/** One part of a packed file: its own head, or the line of the list about it. */
+function head(kind: 'part' | 'entry', { method = 8, size = 68, version = 20 } = {}): Buffer {
+  const [length, needs, how, sizes] = kind === 'part' ? [30, 4, 8, 18] : [46, 6, 10, 20]
+  const bytes = Buffer.alloc(length)
+  bytes.write(kind === 'part' ? 'PK\u0003\u0004' : 'PK\u0001\u0002', 'latin1')
+  bytes.writeUInt16LE(version, needs)
+  bytes.writeUInt16LE(method, how)
+  bytes.writeUInt32LE(size, sizes)
+  bytes.writeUInt32LE(size, sizes + 4)
+  return bytes
+}
+function longEnd(): Buffer {
+  const bytes = Buffer.alloc(56)
+  bytes.write('PK\u0006\u0006', 'latin1')
+  bytes.writeUInt32LE(44, 4)
+  return bytes
 }
 
-describe('a packed file with a part that the scanner reads only in part', () => {
-  it('is never clean, though the scanner says so; an ordinary document is', async () => {
+describe('a packed file in a form that the scanner does not read', () => {
+  const LONG = 0xffffffff
+  it('is never clean; an ordinary one is', async () => {
     const clamd = await fakeClamd()
     const scanner = clamdScanner({ host: '127.0.0.1', port: clamd.port })
-    expect(await scanner.scan(packed([900, MOST_INSIDE, 12]))).toEqual({ verdict: 'CLEAN', engine: 'ClamAV 1.4.1/27450' })
-    expect(await scanner.scan(packed([900, MOST_INSIDE + 1, 12]))).toEqual({ verdict: 'FAILED', engine: 'ClamAV 1.4.1/27450', finding: 'The file holds more than the scanner can read to its end.' })
+    expect(await scanner.scan(Buffer.concat([head('part'), head('entry')]))).toEqual({ verdict: 'CLEAN', engine: 'ClamAV 1.4.1/27450' })
+    expect(await scanner.scan(head('part', { size: LONG, version: 45 }))).toMatchObject({ verdict: 'FAILED', finding: expect.stringContaining('cannot read') })
   })
 
-  it('reads the list of any packed file, also behind a comment, and leaves the others to the scanner', () => {
-    expect([largestInside(packed([5, 70, 6])), largestInside(packed([8], 'a comment of its maker')), largestInside(packed([0xffffffff])), largestInside(packed([]))]).toEqual([70, 8, 0xffffffff, 0])
-    expect([Buffer.alloc(0), Buffer.from('%PDF-1.7 plain'), Buffer.alloc(200_000), packed([5]).subarray(8), Buffer.concat([packed([5]).subarray(0, 20), packed([5]).subarray(-22)])].map(largestInside)).toEqual([null, null, null, null, null])
+  it('is known by its long sizes, its long end or its packer, wherever in the file that stands', () => {
+    const before = Buffer.from('letters before it')
+    for (const form of [head('part', { size: LONG }), head('entry', { size: LONG }), head('part', { method: 14, version: 63 }), head('entry', { method: 95, version: 63 }), longEnd()]) expect(unreadForm(Buffer.concat([before, form, before]))).toBe(true)
+    for (const method of [0, 8, 9, 12]) expect(unreadForm(Buffer.concat([head('part', { method }), head('entry', { method })]))).toBe(false)
+  })
+
+  it('leaves every other file to the scanner, also one that ends in the middle', () => {
+    const chance = Buffer.alloc(40, 0x91)
+    chance.write('PK\u0003\u0004', 'latin1')
+    expect([Buffer.alloc(0), Buffer.from('%PDF-1.7 plain'), Buffer.alloc(200_000), chance, head('part', { size: LONG }).subarray(0, 20), longEnd().subarray(0, 30)].map(unreadForm)).toEqual([false, false, false, false, false, false])
   })
 })
 
@@ -193,6 +199,8 @@ describe('the protocol pieces', () => {
     expect(verdictOf('stream: Win.Test.EICAR_HDB-1 FOUND', 'e')).toEqual({ verdict: 'INFECTED', engine: 'e', finding: 'Win.Test.EICAR_HDB-1' })
     // Over a limit of the scanner's own: not read to its end, so neither clean nor a virus.
     expect(verdictOf('stream: Heuristics.Limits.Exceeded.MaxFileSize FOUND', 'e')).toEqual({ verdict: 'FAILED', engine: 'e', finding: 'The file holds more than the scanner can read to its end.' })
+    // A packed file with a password: nobody could look into it.
+    expect(verdictOf('stream: Heuristics.Encrypted.Zip FOUND', 'e')).toMatchObject({ verdict: 'FAILED', finding: expect.stringContaining('has a password') })
     expect(verdictOf('Can\'t allocate memory ERROR', 'e')).toMatchObject({ verdict: 'FAILED', finding: expect.stringContaining('allocate memory') })
   })
 })

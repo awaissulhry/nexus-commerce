@@ -25,8 +25,8 @@ import { processScanner } from './service'
  * A file that the scanner took and did not survive waits behind all others the next time, and after BREAKS such ends it is FAILED: else one bad file would
  * keep the scanner dead for ever.
  *
- * A file gets more time here than while a person waits; what does not finish in it is FAILED, so one bad file never stands before all others. While files
- * from outside wait and the scanner does not answer, the run is no good run (core/cron-runs.ts): after some of them the Owner hears that it is dead.
+ * A file gets more time here than while a person waits; what does not finish in it is FAILED, so one bad file never stands before all others. When files
+ * from outside have waited for more than an hour and the scanner does not answer, the run is no good run (core/cron-runs.ts), and the Owner hears of it.
  */
 
 export interface SweepOptions {
@@ -45,6 +45,7 @@ const WAIT_MS = 60_000
 /** One file's last look: longer than the scanner's own limit for a file and a renewal of its signatures together. */
 const LAST_LOOK_MS = 150_000
 const BREAKS = 3
+const OVERDUE_MS = 60 * 60_000
 const PUT_ASIDE = 'The virus scanner ended each time it read this file.'
 /** How often the scanner ended with each file, as long as this process lives. */
 const broke = new Map<string, number>()
@@ -81,7 +82,8 @@ export async function sweepPendingScans(options: SweepOptions): Promise<SweepRes
           else if (outcome !== 'scanner_unavailable' && outcome !== 'store_unavailable') broke.delete(file.id)
           // The scanner is still down: the rest of the tenant's files wait for the next tick.
           if (outcome === 'scanner_unavailable' || outcome === 'scanner_broke') {
-            if (held.length > 0) options.log.error({ tenantId, problem: 'SCANNER_UNAVAILABLE' }, 'the virus scanner is not answering: uploads stay held')
+            const overdue = held.filter((one) => one.updatedAt.getTime() < now.getTime() - OVERDUE_MS).length
+            if (overdue > 0) options.log.error({ tenantId, problem: 'SCANNER_UNAVAILABLE', files: overdue }, 'files have waited for the virus scan for more than an hour')
             break
           }
         } catch (error) {

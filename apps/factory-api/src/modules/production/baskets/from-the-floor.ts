@@ -439,7 +439,7 @@ export const KEEP_WORDS = Object.freeze({
   notFound: 'Photo not found.',
   // owr-s5-32 step 1: the one right of both acts (mayDecideOnFloorPhoto).
   needsRights: DECIDE_NEEDS_RIGHTS,
-  kept: { code: 'KEPT_INSIDE', ...inWords('This photo is kept inside already.', 'Questa foto resta già in azienda.'), fix: 'Read the order again: it shows it as kept inside.' },
+  kept: { code: 'KEPT_INSIDE', ...inWords('This photo is kept inside already.', 'Questa foto è già solo per l’azienda.'), fix: 'Read the order again: it shows it as kept inside.' },
   shared: { code: 'SHARED', ...inWords('The customer has this photo already: it was shared with them.', 'Il cliente ha già questa foto: è stata condivisa.'), fix: 'Read the order again: it shows it as shared.' },
 })
 

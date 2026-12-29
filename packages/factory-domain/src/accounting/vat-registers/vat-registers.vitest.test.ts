@@ -61,7 +61,8 @@ describe('the VAT registers (B-W2b-408, FIN-106)', () => {
     const row = salesRegisterDocument(late).rows[0]!
     expect(row).toHaveLength(SALES_REGISTER_HEADINGS.it.length)
     expect(row.at(-1)).toBe('2026-12')
-    expect(salesRegisterDocument(january({})).rows[0]!.at(-1)).toBeNull()
+    // Nothing says it: said so, for an empty cell reads as January. A credit note belongs to none.
+    expect([salesRegisterDocument(january({}), 'it'), salesRegisterDocument(january({}), 'en'), salesRegisterDocument(january({ docType: 'TD04' }), 'it')].map((one) => one.rows[0]!.at(-1))).toEqual(['non noto', 'not known', null])
     // A month exported before the column was there has not changed by it.
     expect(salesRegisterDocument(late).document.hash).toBe(salesRegisterDocument(january({ docType: 'TD24' })).document.hash)
     const sales = [late, january({ vatMonths: ['2027-01'] }), january({}), january({ docType: 'TD02', vatMonths: ['2026-12'] }), january({ vatMonths: ['2026-12', '2027-01'] })]

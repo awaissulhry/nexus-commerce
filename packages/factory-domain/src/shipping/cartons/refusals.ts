@@ -57,13 +57,23 @@ const RELEASED = /^packing: serial \S+ is ([A-Z]+); only a RELEASED serial goes 
 const PACKAGING = /^packing: (parcel \S+ (names packaging type \S+, which is switched off|is a CARTON, a BOX or a PALLET|is packed in packaging type \S+ of another company)|packaging default \S+ names packaging type \S+, which is switched off)/
 const ANY = /^packing: /
 
+/**
+ * Why a garment is not packed, by the state of its serial. A cancelled one is never carried back to Quality: it says that it is cancelled.
+ * `subject`: "La matricola …" or "Questa matricola".
+ */
+export function unpackedInItalian(subject: string, status: string): string {
+  if (status === 'VOID') return `${subject} è annullata: non si imballa.`
+  if (status === 'SHIPPED') return `${subject} è già partita.`
+  return `${subject} non è ancora rilasciata dalla qualità: si imballano solo i capi rilasciati.`
+}
+
 /** The words and issue path of a packing refusal of the database, or null when the message is not one. */
 export function databasePackingRefusal(message: string): { readonly path: string; readonly message: string; readonly words?: BothWords } | null {
   const held = HELD.exec(message)
   if (held) return { path: PACKING_REFUSAL_ISSUES.held, ...inWords(`This shipment is on hold (${holdReasonWords(held[1]!)}): ${held[2]!.replace(/\.$/, '')}.`, `Questa spedizione è ferma (${holdReasonInItalian(held[1]!)}): non parte finché il fermo resta.`) }
   const contents = CONTENTS.exec(message)
   if (contents) {
-    return { path: PACKING_REFUSAL_ISSUES.contents, ...inWords(`The carton contents do not add up to the shipment's lines (${contents[1]} line(s)): scan every garment of those lines into its carton, or take the extra ones out.`, `Il contenuto delle scatole non torna con le righe della spedizione (${contents[1]}): scansiona ogni capo nella sua scatola, o togli quelli in più.`) }
+    return { path: PACKING_REFUSAL_ISSUES.contents, ...inWords(`The carton contents do not add up to the shipment's lines (${contents[1]} line(s)): scan every garment of those lines into its carton, or take the extra ones out.`, `Il contenuto delle scatole non torna con le righe della spedizione (righe: ${contents[1]}): scansiona ogni capo nella sua scatola, o togli quelli in più.`) }
   }
   const serials = SERIALS.exec(message)
   if (serials) {
@@ -79,7 +89,7 @@ export function databasePackingRefusal(message: string): { readonly path: string
   const draft = DRAFT.exec(message)
   if (draft) return { path: PACKING_REFUSAL_ISSUES.draft, ...inWords(`The shipment is ${draft[1]}: its cartons change only while it is a DRAFT (unpack it first).`, 'Questa spedizione non è più da imballare: per cambiare le scatole prima disimballala.') }
   const released = RELEASED.exec(message)
-  if (released) return { path: PACKING_REFUSAL_ISSUES.released, ...inWords(`This serial is ${released[1]}: only garments quality released are packed (QHS-073).`, 'Questa matricola non è rilasciata: si imballano solo i capi rilasciati dalla qualità.') }
+  if (released) return { path: PACKING_REFUSAL_ISSUES.released, ...inWords(`This serial is ${released[1]}: only garments quality released are packed (QHS-073).`, unpackedInItalian('Questa matricola', released[1]!)) }
   if (PACKAGING.test(message)) return { path: PACKING_REFUSAL_ISSUES.packaging, ...inWords("A carton is packed in a carton, a box or a pallet in use of the shipment's company.", 'Una scatola usa una scatola, una cassa o un pallet in uso della società della spedizione.') }
   if (ANY.test(message)) return { path: PACKING_REFUSAL_ISSUES.other, ...inWords('The packing rules refuse this change.', 'Le regole di imballo non permettono questa modifica.') }
   return null

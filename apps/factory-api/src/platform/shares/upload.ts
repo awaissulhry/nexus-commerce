@@ -59,14 +59,15 @@ async function uploadingShare(request: FastifyRequest) {
 
 const fileOf = (file: { id: string; originalName: string; contentType: string; sizeBytes: number; status: FileStatus }) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status })
 
-/** Files that were announced through links to this record and never came: their bytes may lie in the store until the nightly sweep. */
-const MAX_ON_THE_WAY = 20
-const onTheWay = (share: { readonly id: string; readonly recordType: string; readonly recordId: string; readonly partyId: string }): Room => ({
-  at: share.id,
-  where: { recordType: share.recordType, recordId: share.recordId, partyId: share.partyId, kind: 'ATTACHMENT', createdById: null, status: 'PENDING_UPLOAD' },
-  most: MAX_ON_THE_WAY,
-  byLink: true,
-  full: () => new InvalidStateError(`${MAX_ON_THE_WAY} files of this link never arrived here: try again tomorrow, or send yours to your contact.`),
+/** What may come through links to one record in a day, taken out or never sent to its end included: whoever has the link may send, and nobody knows who that is. */
+const MAX_A_DAY = 100
+const DAY_MS = 24 * 60 * 60_000
+const ofTheDay = (share: { readonly recordType: string; readonly recordId: string; readonly partyId: string }): Room => ({
+  at: share.recordId,
+  where: { recordType: share.recordType, recordId: share.recordId, partyId: share.partyId, kind: 'ATTACHMENT', visibility: { has: 'LINK' }, createdById: null, createdAt: { gte: new Date(Date.now() - DAY_MS) } },
+  most: MAX_A_DAY,
+  forGood: true,
+  full: () => new InvalidStateError(`${MAX_A_DAY} files came through this link today: send the others tomorrow, or to your contact.`),
 })
 
 /** POST /link/share/files. */
@@ -91,7 +92,7 @@ export async function announceShareUpload(request: FastifyRequest, body: ShareUp
     // B-TH-083: the tick files it as a measurement sheet.
     { companyId: share.companyId, recordType: share.recordType, recordId: share.recordId, kind: 'ATTACHMENT', originalName: body.originalName, contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: ['OFFICE', 'LINK'], partyId: share.partyId, ...(body.measurementSheet ? { measurementSheet: true } : {}) },
     idempotencyKey,
-    { room: onTheWay(share) },
+    { room: ofTheDay(share) },
   )
   return { file: fileOf(answer.file), upload: answer.upload }
 }

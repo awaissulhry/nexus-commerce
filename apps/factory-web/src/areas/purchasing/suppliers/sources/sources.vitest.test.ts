@@ -86,6 +86,11 @@ describe('approved sources: who may do what, the views', () => {
     expect(inUnit({ ...draft, unitPrice: '160', minOrderQty: '2' }, 'FT2')).toMatchObject({ purchaseUom: 'FT2', unitPrice: '3.2', minOrderQty: '100', orderMultiple: '' })
     expect(inUnit({ ...feet, unitPrice: '3,2' }, 'HIDE').unitPrice).toBe('160')
     expect(inUnit({ ...draft, unitPrice: '1.600' }, 'FT2').unitPrice).toBe('1.600')
+    const metres = inUnit({ ...feet, unitPrice: '200' }, 'M2')
+    expect([metres.unitPrice, inUnit(metres, 'FT2').unitPrice]).toEqual(['2152.7821', '200'])
+    // A cone of 5000 m: one metre costs so little that four places would cut it, or say nothing at all.
+    const thread = { ...KANGAROO, purchaseUom: 'CONE', units: { base: { uom: 'M', factor: '1', fixed: true }, purchase: { uom: 'CONE', factor: '5000', fixed: false }, consumption: { uom: 'M', factor: '1', fixed: true } } } as unknown as typeof KANGAROO
+    for (const [cone, metre] of [['1.20', '0.00024'], ['0.20', '0.00004']]) expect(inUnit({ ...draft, material: thread, unitPrice: cone! }, 'M').unitPrice).toBe(metre)
     expect(priceUnit(newAddDraft('EUR'))).toBeNull()
   })
 

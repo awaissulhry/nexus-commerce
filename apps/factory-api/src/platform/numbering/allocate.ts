@@ -5,6 +5,7 @@ import { isBusinessDate, type BusinessDate } from '@nexus/factory-domain/core/ti
 import { formatNumber, MAX_FISCAL_NUMBER_LENGTH, parsePattern, randomWidth, type Pattern } from '@nexus/factory-domain/numbering/format'
 import { isFloorDocumentKind, isNumberKind, isScanIdKind, isSeriesCode, kindLabel, MAX_NUMBER, scopeKeyFor, yearOfScope, type NumberKind } from '@nexus/factory-domain/numbering/kinds'
 import { isOverridableKind } from '@nexus/factory-domain/numbering/override'
+import { makesItself } from '@nexus/factory-domain/numbering/start'
 import type { CommandTools } from '../../core/command'
 import { SYSTEM_ACTOR_ID } from '../../core/context'
 import { ApiError } from '../../core/errors'
@@ -29,7 +30,7 @@ import { companyDay } from '../../core/zones'
  * used counter never moves back (trigger) and a printed number is unique per series period.
  *
  * The period: the calendar year of the record's date (a business date in Europe/Rome; default today's) for a series
- * that resets yearly. The first number of a new year makes that year's row from the series' newest one, starting at 1
+ * that resets yearly. The first number of a new year (or, but for the law's papers, of a year before the series began) makes that year's row from the series' newest one, starting at 1
  * (an admin can make it earlier with another start, for a paper booklet's hand-over). A fiscal series (invoice,
  * deposit invoice, credit note, DDT) also refuses a date before its last number's date and a number longer than
  * FatturaPA's 20 characters.
@@ -128,7 +129,11 @@ export async function allocateNumber(tools: AllocationTools, series: SeriesRef, 
   if (!newest) throw new NotFoundError(`This company has no ${label} series ${code}; an admin sets it up under numbering.`)
   const scopeKey = scopeKeyFor(newest.reset, date)
 
-  if (newest.reset === 'YEARLY' && scopeKey > newest.scopeKey) {
+  // A paper of an EARLIER year than the series' first one (goods that came on 30 December, typed on 4 January in a factory that began this year): that
+  // year's row too, for the kinds that make themselves. Only the year before today's: 2016 typed for 2026 makes nothing. A tablet's papers are of today,
+  // and its database adds no earlier year.
+  const earlier = newest.reset === 'YEARLY' && scopeKey < newest.scopeKey && makesItself(kind) && context.audience !== 'floor' && newest.status === 'ACTIVE' && Number(scopeKey) === Number((await companyDay(tx, companyId, now)).slice(0, 4)) - 1
+  if ((newest.reset === 'YEARLY' && scopeKey > newest.scopeKey) || (earlier && (await tx.numberSeries.count({ where: { companyId, kind, code, scopeKey } })) === 0)) {
     // The first number of a new year: that year's row, from the newest one. Two first numbers at once both insert;
     // the second waits on the unique key and inserts nothing, then both queue on the row lock below.
     if (newest.status !== 'ACTIVE') throw new InvalidStateError(`The ${label} series ${code} is closed; it issues no numbers for ${scopeKey}.`)

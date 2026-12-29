@@ -26,6 +26,10 @@ describe('where a point is solved', () => {
     expect(solverHrefOf({ code: 'CERTIFICATE', product })).toBe('/products/styles/st-1?tab=compliance')
     expect(solverHrefOf({ code: 'BOM', product })).toBe('/products/styles/st-1?tab=bom')
   })
+  it('what a new version changes of its certificate: the certificate’s own page, for who may open it; else the papers', () => {
+    expect(solverHrefOf({ code: 'CERTIFICATE_CHECK', params: { certificateId: 'c-1' } })).toBe('/compliance/certificates/c-1?tab=renewals')
+    expect(solverHrefOf({ code: 'CERTIFICATE_CHECK' })).toBe('/compliance')
+  })
 })
 
 describe('a label too narrow for the number of the garments', () => {

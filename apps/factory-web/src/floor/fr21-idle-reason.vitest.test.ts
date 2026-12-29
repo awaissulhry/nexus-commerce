@@ -89,7 +89,7 @@ describe('FR-8 (F4) — a 401 for idle time says the idle words', () => {
 
   it('the floor app wraps its one client and ends a session with the 401\'s own reason, kept until the next person signs in', () => {
     const app = readFileSync(new URL('./FloorApp.tsx', import.meta.url), 'utf8')
-    expect(app).toMatch(/watchSignedOut\(watchServer\(browserApi\(\), server\), \(why\) => \{\s*lastEnd\.current = why\s*\}\)/)
+    expect(app).toMatch(/watchSignedOut\(watchServer\(browserApi\(\{ handedOn: true \}\), server\), \(why\) => \{\s*lastEnd\.current = why\s*\}\)/)
     // Review N5: a second sessionEnded (a late page's 401, after the screen already left) changes nothing, not even the words;
     // the reason is not used up — the next sign-in clears it.
     expect(app).toMatch(/const sessionEnded = useCallback\(async \(\) => \{[\s\S]*?if \(!signedInNow\.current\) return\s*signedInNow\.current = false\s*setMe\(null, lastEnd\.current \?\? 'ended'\)/)

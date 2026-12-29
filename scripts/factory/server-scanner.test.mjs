@@ -113,6 +113,10 @@ test('compose.yml: the scanner is off by itself, one fixed image, an ordinary us
   assert.match(block('scanner'), /^ {4}networks: \[scan\]$/m)
   assert.match(block('scanner'), /scanner_signatures:\/var\/lib\/clamav:ro$/m)
   assert.match(block('scanner'), /'AlertExceedsMax yes'/)
+  assert.match(block('scanner'), /'AlertEncryptedArchive yes'/)
+  // So one that goes over a limit is always said.
+  const megabytes = (name) => Number(new RegExp(`'${name} (\\d+)M'`).exec(compose)[1])
+  assert.ok(megabytes('MaxFileSize') > megabytes('MaxScanSize'))
   assert.match(block('scanner-signatures'), /^ {4}networks: \[signatures\]$/m)
   assert.match(compose, /^ {2}scan:\n {4}internal: true$/m)
   assert.equal(compose.match(/^ {6}scanner(-signatures)?:$/gm), null)

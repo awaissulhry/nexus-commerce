@@ -293,7 +293,7 @@ export async function changeSourceInCommand(tools: CommandTools, by: { readonly 
   if (row.status !== 'ACTIVE') throw new InvalidStateError('The source is archived: approve it again first.')
   // Another unit: what is not sent with it is counted over, so the same goods cost the same money.
   const kept = factsOf(row)
-  const over = input.purchaseUom !== undefined && input.purchaseUom !== kept.purchaseUom ? countedOver(kept, input.purchaseUom, unitsOf(item)) : null
+  const over = input.purchaseUom !== undefined && input.purchaseUom !== kept.purchaseUom ? countedOver({ ...kept, purchaseFactor: row.purchaseFactor.toString() }, input.purchaseUom, unitsOf(item)) : null
   const current = { ...kept, ...over }
   const names = FIELD_NAMES.filter((name) => input[name] !== undefined || (over !== null && name in over && over[name as keyof typeof over] !== kept[name as keyof typeof over]))
   const fields: SourceFields = {

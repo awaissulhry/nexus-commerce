@@ -15,6 +15,7 @@ import {
   getSettingsContract,
   listQuotesContract,
   recomputeContract,
+  setCostContract,
   rejectContract,
   removeLineContract,
   reopenContract,
@@ -35,7 +36,7 @@ import {
   saveSettingsContract,
   updateQuoteContract,
 } from './contract'
-import { addLine, editLine, recompute, removeLine } from './lines'
+import { addLine, editLine, recompute, removeLine, setCost } from './lines'
 import { manifest } from './manifest'
 import { cancelQuote, createQuote, getQuote, listQuotes, updateQuote } from './quotes'
 import { reviseQuote, sendCheck, sendNewLink, sendQuote } from './send'
@@ -88,6 +89,7 @@ export default defineRoutes('sales.quotes', manifest, async (app) => {
   app.post('/sales/quotes/:quoteId/lines/:lineId/out-of-chart', { schema: outOfChartContract }, async (request, reply) => reply.code(201).send(await outOfChart(request, request.params.quoteId, request.params.lineId, request.body, idempotencyKeyFrom(request))))
   app.get('/sales/quotes/:quoteId/made-to-measure', { schema: quoteUnitsContract }, async (request) => quoteUnits(request, request.params.quoteId))
 
+  app.put('/sales/quotes/:quoteId/costs/:styleId', { schema: setCostContract }, async (request) => setCost(request, request.params.quoteId, request.params.styleId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/quotes/:quoteId/recompute', { schema: recomputeContract }, async (request) => recompute(request, request.params.quoteId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/sales/quotes/:quoteId/approval', { schema: askApprovalContract }, async (request) => askApproval(request, request.params.quoteId, request.body, idempotencyKeyFrom(request)))

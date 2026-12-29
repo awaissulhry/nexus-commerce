@@ -42,6 +42,7 @@ const A = {
   lining: idOf('product:item:lining'),
   protector: idOf('product:item:protector'),
   leatherBLK: idOf('product:item-colour:leather:BLK'),
+  leatherRED: idOf('product:item-colour:leather:RED'),
   liningGRY: idOf('product:item-colour:lining:GRY'),
 }
 /** Two more suppliers, made up here: one of company A, one of every company. */
@@ -293,7 +294,7 @@ describe("the plan's Draft PO with an approved source", () => {
   })
 
   it('another unit counts the price, the minimum and the steps over; what is sent with it stays as sent; the old figures bring it back', async () => {
-    const start = (await ok('buyer', 'POST', '/purchasing/supplier-items', { companyId: A.companyA, partyId: S2, itemId: A.leather, itemColourId: A.leatherRED, purchaseUom: 'HIDE', unitPrice: '210', minOrderQty: '2', orderMultiple: '1' }, 201)).item
+    const start = (await ok('buyer', 'POST', '/purchasing/supplier-items', { companyId: A.companyA, partyId: S2, itemId: A.leather, purchaseUom: 'HIDE', unitPrice: '210', minOrderQty: '2', orderMultiple: '1' }, 201)).item
     const feet = (await ok('buyer', 'PATCH', url(start.id), { version: start.version, purchaseUom: 'FT2' })).item
     expect(feet).toMatchObject({ purchaseUom: 'FT2', purchaseFactor: '1', unitPrice: '4', minOrderQty: '105', orderMultiple: '52.5' })
     const [audit] = await admin(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 ORDER BY at DESC, id DESC LIMIT 1`, [start.id])

@@ -57,7 +57,7 @@ export function SiteRecord({ siteId }: { siteId: string }) {
   // The site was just made with "the registered office is here too", and that one did not arrive: said once, here.
   const [notice, setNotice] = useState<Notice | null>(() => (params?.get('companyWaits') ? { key: 'site.companyWaits', tone: 'warning' } : null))
   const [dialog, setDialog] = useState<SiteDialog | null>(null)
-  const can = { manage: held.has('sites.manage'), viewDevices: held.has('devices.view'), manageDevices: held.has('devices.manage'), viewPrinters: held.has('print.view') }
+  const can = { manage: held.has('sites.manage'), viewDevices: held.has('devices.view'), manageDevices: held.has('devices.manage'), viewPrinters: held.has('print.view'), places: held.has('inventory.locations.manage') }
 
   const load = useCallback(async () => {
     try {

@@ -147,6 +147,7 @@ function Container() {
 
   const model: LocationsListModel = {
     prefix,
+    companyId,
     can,
     sites,
     site,

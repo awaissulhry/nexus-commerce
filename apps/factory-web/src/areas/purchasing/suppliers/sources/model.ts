@@ -262,6 +262,11 @@ export function priceOtherWay(draft: Pick<AddDraft, 'material' | 'purchaseUom' |
   return hide && hide.gt(0) ? { price: ((Number(typed) * hide.toNumber()) / factor.toNumber()).toFixed(2), uom: 'HIDE', size: hide.div(factor).toDecimalPlaces(1).toFixed() } : null
 }
 const AREA_UOMS: readonly Uom[] = ['M2', 'DM2', 'FT2']
+/** Four places where they say the same; a small price (one metre of a cone of thread) keeps all it has. */
+const inFour = (value: string): string => {
+  const four = Number(Number(value).toFixed(4))
+  return Math.abs(four - Number(value)) <= Number(value) * 1e-6 ? four.toFixed(4) : value
+}
 /** The unit picked in the window: what stands typed is counted over with it, as for a line that stands (a number that can be two stays as typed). */
 export function inUnit(draft: AddDraft, purchaseUom: string): AddDraft {
   const from = priceUnit(draft)
@@ -269,11 +274,11 @@ export function inUnit(draft: AddDraft, purchaseUom: string): AddDraft {
   const to = priceUnit(next)
   if (!draft.material || !from || !to || from === to) return next
   const typed = { unitPrice: readQuantity(draft.unitPrice, 6), minOrderQty: readQuantity(draft.minOrderQty), orderMultiple: readQuantity(draft.orderMultiple) }
-  const over = countedOver({ ...typed, purchaseUom: from, currency: draft.currency }, to, unitsOf(draft.material))
+  const over = countedOver({ ...typed, purchaseUom: from }, to, unitsOf(draft.material))
   if (!over) return next
   // As the person writes: with their own decimal mark, no zeros behind.
   const comma = [draft.unitPrice, draft.minOrderQty, draft.orderMultiple].some((text) => text.includes(','))
-  const shown = (key: keyof typeof typed) => (typed[key] === null || over[key] === null ? draft[key] : quantityInField(over[key], comma ? 'it' : 'en'))
+  const shown = (key: keyof typeof typed) => (typed[key] === null || over[key] === null ? draft[key] : quantityInField(inFour(over[key]!), comma ? 'it' : 'en'))
   return { ...next, unitPrice: shown('unitPrice'), minOrderQty: shown('minOrderQty'), orderMultiple: shown('orderMultiple') }
 }
 /** A line that stands got another unit and its figures were counted over: the way back sends the old ones themselves. null: the same unit. */

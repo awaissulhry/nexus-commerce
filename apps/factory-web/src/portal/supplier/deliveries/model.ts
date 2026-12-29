@@ -347,26 +347,29 @@ export function termsHeld(draft: TermsDraft, facts: WriteFacts): string | null {
 /**
  * What still holds the send, in this page's words: no line, no ship day, no arrival day (the API's own three), documents
  * our company requires for a delivery (counted from the API's list: its sentences are English), and a note for our dock
- * when something is not as ordered (design "differences can still be sent with a note").
+ * when something is not as ordered (design "differences can still be sent with a note"). `terms`: the days as they stand in the last step's
+ * fields, saved with the send.
  */
-export function sendReasonsOf(page: Pick<NoticePage, 'notice' | 'sendHeld'>, note: string): Words[] {
+export function sendReasonsOf(page: Pick<NoticePage, 'notice' | 'sendHeld'>, note: string, terms: Pick<TermsDraft, 'shipDate' | 'expectedDate'> = termsDraftOf(page.notice)): Words[] {
   const notice = page.notice
   const own: Words[] = []
   if (notice.lines.length === 0) own.push({ key: 'send.noLines' })
-  if (!notice.shipDate) own.push({ key: 'send.noShipDate' })
-  if (!notice.expectedDate) own.push({ key: 'send.noExpected' })
-  const documents = Math.max(0, page.sendHeld.length - own.length)
+  if (!terms.shipDate) own.push({ key: 'send.noShipDate' })
+  if (!terms.expectedDate) own.push({ key: 'send.noExpected' })
+  const saved = [notice.lines.length > 0, notice.shipDate, notice.expectedDate].filter((there) => !there).length
+  const documents = Math.max(0, page.sendHeld.length - saved)
   if (documents > 0) own.push({ key: 'send.documents', params: { count: documents } })
   if (notice.verdict === 'NOT_AS_ORDERED' && !note.trim()) own.push({ key: 'send.needNote' })
   if (note.trim().length > MAX_NOTE) own.push({ key: 'terms.problem.long2000' })
   return own
 }
 
-export function sendHeld(page: Pick<NoticePage, 'notice' | 'sendHeld'>, note: string, facts: WriteFacts): string | null {
+export function sendHeld(page: Pick<NoticePage, 'notice' | 'sendHeld'>, note: string, facts: WriteFacts, terms: TermsDraft = termsDraftOf(page.notice)): string | null {
   const held = writeHeld(facts)
   if (held) return held
   if (page.notice.status !== 'DRAFT') return 'held.sent'
-  return sendReasonsOf(page, note).length > 0 ? 'held.send' : null
+  if (sendReasonsOf(page, note, terms).length > 0) return 'held.send'
+  return termsHeld(terms, facts)
 }
 
 // ── the checks in words ──────────────────────────────────────────────────────────────────────────────────────────────

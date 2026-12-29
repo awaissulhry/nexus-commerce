@@ -1247,7 +1247,7 @@
       "inline": "Picture inside the text",
       "too_many": "Not kept: too many files",
       "virus": "Not kept: a virus was found in it",
-      "not_checked": "Not kept: it could not be checked for viruses"
+      "not_checked": "Not kept: it could not be checked for viruses. Ask the sender for it in another form, without a password"
     },
     "cancel": "Cancel",
     "recordKind": {

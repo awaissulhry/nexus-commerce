@@ -72,6 +72,8 @@ export interface QuoteRecordViewModel {
   /** The send dialog (null: closed). */
   send: DocumentSendModel | null
   dialog: QuoteDialog | null
+  /** "What does it cost to make?" stands open. */
+  costOpen?: boolean
   busy: boolean
   notice: QuoteNotice | null
   /** Someone else changed the quote while the person had unsaved work. */
@@ -116,6 +118,9 @@ export interface QuoteRecordActions extends DuplicateActions {
   onTermsDirty?: (dirty: boolean) => void
   onDialog?: (dialog: QuoteDialog | null) => void
   onAsk?: (note: string) => Promise<boolean>
+  /** Opens or closes "What does it cost to make?". */
+  onCostWindow?: (open: boolean) => void
+  onCosts?: (costs: readonly { styleId: string; unitCost: string | null }[]) => Promise<boolean>
   onWithdraw?: (reason: string) => Promise<boolean>
   onApprove?: (note: string) => Promise<boolean>
   onReject?: (reason: string) => Promise<boolean>

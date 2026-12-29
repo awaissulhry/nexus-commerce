@@ -92,7 +92,8 @@
     },
     "serverFolder": {
       "name": "File storage (this server’s disk)",
-      "region": "This server’s disk"
+      "region": "This server’s disk",
+      "label": "Files (this server's own folder)"
     },
     "modeBanner": {
       "SANDBOX": "Test mode: this service’s test system answers. Nothing done through it is real.",

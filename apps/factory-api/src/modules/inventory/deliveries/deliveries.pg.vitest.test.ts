@@ -407,11 +407,14 @@ describe('leather', () => {
 
   it('an order that counts hides: their area is measured in the leather’s own unit, in the window, in stock and in what is missing or not good', async () => {
     const order = await makeOrder([{ ...leather('2', 2), uom: 'HIDE', base: '105' }])
+    const due = async () => ((await ok('warehouse', 'GET', '/inventory/deliveries')).coming as Json[]).find((entry) => entry.purchaseOrderId === order.id)!.first
+    expect(await due()).toEqual([expect.objectContaining({ quantity: '2.0000', uom: 'HIDE', hides: 2 })])
     expect((await windowOf(order)).lines).toEqual([expect.objectContaining({ uom: 'FT2', ordered: '105.0000', open: '105.0000', cameBefore: '0.0000', hides: 2 })])
     const done = await press(order, { lines: [{ purchaseOrderLineId: order.lines[0], hides: [{ area: '51.5' }, { area: '40', notGood: { fault: 'BROKEN', word: null } }] }] })
     expect(done).toMatchObject({ hides: 2, onHold: [{ quantity: '40.0000', uom: 'FT2', place: 'A1-QUA' }], missing: [{ quantity: '13.5000', uom: 'FT2' }] })
     expect(await admin(`SELECT h.area::text AS area, h."areaUom"::text AS uom FROM "Hide" h JOIN "Lot" l ON l.id = h."lotId" JOIN "GoodsReceiptLine" g ON g.id = l."receiptLineId" WHERE g."receiptId" = $1 ORDER BY h.area DESC`, [done.receipt.id])).toEqual([{ area: '51.5000', uom: 'FT2' }, { area: '40.0000', uom: 'FT2' }])
     expect((await windowOf(order)).lines).toEqual([expect.objectContaining({ uom: 'FT2', open: '13.5000', cameBefore: '91.5000', hides: 0 })])
+    expect(await due()).toEqual([expect.objectContaining({ quantity: '13.5000', uom: 'FT2', hides: null })])
   })
 
   it('only the sum: as many hides as came, together exactly the sum, each saying it was not measured', async () => {

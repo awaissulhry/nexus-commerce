@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Factory, Plus, Trash2 } from 'lucide-react'
+import { Building2, Factory, Plus, Trash2, Warehouse } from 'lucide-react'
 import { Banner, Card, Field, KeyValue, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Skeleton, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar, Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { companyPrefix } from '../../../../lib/session/session'
 import { countryName } from '../../../../lib/countries'
 import { NumberStepper } from '../../../../lib/number-field/NumberField'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -221,7 +222,23 @@ function StructureTab({ model, structure, manage, open, actions }: { model: Site
         tools={<ShowArchived model={model} actions={actions} />}
         onHelp={() => setHelp(true)}
         state={
-          empty ? (
+          empty && structure.site.kind !== 'PLANT' ? (
+            // A warehouse is made of places, an office of neither: a line may still be added from the page's own menu.
+            <FrameState
+              empty={{
+                icon: structure.site.kind === 'WAREHOUSE' ? <Warehouse size={24} aria-hidden /> : <Building2 size={24} aria-hidden />,
+                title: t(`site.structure.none.${structure.site.kind}`),
+                body: structure.site.kind === 'WAREHOUSE' ? t('site.structure.places') : undefined,
+                action:
+                  // The page of the site's own company: another one shows only its own warehouses.
+                  structure.site.kind === 'WAREHOUSE' && model.can.places ? (
+                    <Button variant="primary" asChild>
+                      <Link href={`${companyPrefix(structure.company.code)}/warehouse/locations?site=${encodeURIComponent(structure.site.id)}`}>{t('site.structure.toPlaces')}</Link>
+                    </Button>
+                  ) : undefined,
+              }}
+            />
+          ) : empty ? (
             <FrameState
               empty={{
                 icon: <Factory size={24} aria-hidden />,
@@ -244,7 +261,7 @@ function StructureTab({ model, structure, manage, open, actions }: { model: Site
           ) : undefined
         }
       />
-      <p className="fw-adm-hint">{t('site.structure.hint')}</p>
+      {(structure.site.kind === 'PLANT' || !empty) && <p className="fw-adm-hint">{t('site.structure.hint')}</p>}
       <ListKeysHelp open={help} onClose={() => setHelp(false)} keys={[]} selection={false} />
     </div>
   )

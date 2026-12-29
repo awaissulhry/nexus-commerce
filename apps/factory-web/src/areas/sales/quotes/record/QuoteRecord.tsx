@@ -40,6 +40,7 @@ import {
   removeLine,
   sendCheck,
   sendQuote,
+  setCost,
   updateQuote,
   type QuoteDetail,
   type StyleDetail,
@@ -122,6 +123,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   const [makeAnyway, setMakeAnyway] = useState<OverrideWarning[] | null>(null)
   const flushRef = useRef<(styleId: string) => Promise<unknown>>(async () => undefined)
   const [dialog, setDialog] = useState<QuoteDialog | null>(null)
+  const [costOpen, setCostOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<QuoteNotice | null>(null)
   const [changed, setChanged] = useState<{ at: string } | null>(null)
@@ -596,6 +598,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     document: doc,
     send,
     dialog,
+    costOpen,
     busy,
     notice,
     changed,
@@ -649,6 +652,24 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         onTermsSave: (patch) => enqueue(() => runWrite((current) => updateQuote(api, current, patch), { key: 'terms.saved', tone: 'success' })) as Promise<boolean>,
         onTermsDirty: setTermsDirty, // gh-s1-quote (D2): stable (a state setter)
         onDialog: setDialog,
+        onCostWindow: (open) => {
+          if (open) setDialog(null)
+          setCostOpen(open)
+        },
+        onCosts: (costs) =>
+          enqueue(() =>
+            runWrite(
+              async (current) => {
+                let next = current
+                for (const { styleId, unitCost } of costs) {
+                  next = await setCost(api, next, styleId, unitCost)
+                  setValue(next) // each stands by itself: the next one, or another try, goes on from it
+                }
+                return next
+              },
+              { key: 'cost.done', tone: 'success' },
+            ),
+          ) as Promise<boolean>,
         // F-CQ-204: the quote's own acts (record/acts.ts QUOTE_ACTS) — the same as a list's row opens.
         onAsk: (note) => decide(() => runWrite((current) => QUOTE_ACTS.ask.run(api, current, note), QUOTE_ACTS.ask.done({ currentRevision: quoteRef.current?.currentRevision ?? 0 }))),
         onWithdraw: (reason) => decide(() => runWrite((current) => QUOTE_ACTS.withdraw.run(api, current, reason), QUOTE_ACTS.withdraw.done({ currentRevision: quoteRef.current?.currentRevision ?? 0 }))),
