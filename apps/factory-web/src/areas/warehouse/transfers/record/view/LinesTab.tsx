@@ -9,6 +9,7 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { Qty, QualityPill } from '../../../../_shared/stock/parts'
 import type { QualityStatus } from '../../../../_shared/stock/api'
+import type { HalfTyped } from '../../../../../lib/typed-cell/field'
 import { useTypedField } from '../../../../../lib/typed-cell/use-typed-field'
 import { actionHeld, decimalText, quantityWords, type LineView, type TransferView } from '../../model'
 import { LineStatePill, useWords } from '../../parts'
@@ -27,10 +28,16 @@ interface CellContext {
   held: string | null
   cells: Readonly<Record<string, CellSave>>
   onQuantity?: (lineId: string, text: string) => void
+  /** What is typed and not written, by line. */
+  halves?: Map<string, HalfTyped>
 }
 const QtyContext = createContext<CellContext>({ editable: false, held: null, cells: {} })
 
-function QuantityCell({ data }: ICellRendererParams<LineView>) {
+function QuantityCell(params: ICellRendererParams<LineView>) {
+  return <QuantityField key={params.data?.id} {...params} />
+}
+
+function QuantityField({ data }: ICellRendererParams<LineView>) {
   const context = useContext(QtyContext)
   const { t, say, locale } = useWords()
   const shown = data ? quantityWords(data.quantity, locale) : ''
@@ -39,6 +46,8 @@ function QuantityCell({ data }: ICellRendererParams<LineView>) {
     what: data ? t('lines.quantityOf', { seq: data.seq, item: data.item.code }) : '',
     says: shown,
     onWrite: (text) => void (data && context.onQuantity?.(data.id, text)),
+    kept: context.halves,
+    id: data?.id ?? '',
     failed: save?.state === 'failed',
     plain: (text) => {
       const quantity = decimalText(text)
@@ -80,7 +89,9 @@ export function LinesTab({ transfer, model, actions }: { transfer: TransferView;
   const [selected, setSelected] = useState<readonly string[]>([])
   const latest = useRef(actions)
   latest.current = actions
-  const context = useMemo<CellContext>(() => ({ editable, held: offline ? t('held.offline') : model.busy ? t('common.working') : null, cells: model.cells, onQuantity: (lineId, text) => latest.current?.onQuantity?.(lineId, text) }), [editable, offline, model.busy, model.cells, t])
+  // Typed and not written: a line scrolled away and back has it still.
+  const [halves] = useState(() => new Map<string, HalfTyped>())
+  const context = useMemo<CellContext>(() => ({ editable, held: offline ? t('held.offline') : model.busy ? t('common.working') : null, cells: model.cells, halves, onQuantity: (lineId, text) => latest.current?.onQuantity?.(lineId, text) }), [editable, offline, model.busy, model.cells, halves, t])
 
   const columns = useMemo<ColDef<LineView>[]>(() => {
     const Material = ({ data }: ICellRendererParams<LineView>) =>

@@ -26,18 +26,20 @@ export interface BookInputProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   readonly clearOnCommit?: boolean
 }
 
-export function BookInput({ value, onCommit, label, plain = (typed) => typed.trim(), size = 'xs', cellKey, prefix, strong, clearOnCommit, className, maxLength = 160, ...rest }: BookInputProps) {
+/** One cell of one record: another record's cell is another field, so what is typed in the one never stands in the other. */
+export function BookInput(props: BookInputProps) {
+  return <BookField key={props.cellKey} {...props} />
+}
+
+function BookField({ value, onCommit, label, plain = (typed) => typed.trim(), size = 'xs', cellKey, prefix, strong, clearOnCommit, className, maxLength = 160, ...rest }: BookInputProps) {
   const field = useTypedField({
     what: label,
     says: value,
     clears: clearOnCommit,
     plain: (text) => (text.trim() === value.trim() ? value : plain(text)),
     // Not taken: the page says why, and the cell shows what is saved.
-    onWrite: async (text) => {
-      const taken = await onCommit(text.trim())
-      if (!taken) field.letGo()
-      return true
-    },
+    back: true,
+    onWrite: async (text) => await onCommit(text.trim()),
   })
 
   return (

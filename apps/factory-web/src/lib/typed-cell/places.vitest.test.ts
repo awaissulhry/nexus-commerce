@@ -38,4 +38,18 @@ describe('a field that saves itself when it is left', () => {
     const uses = files.filter(({ text }) => /\buseTypedField\b/.test(text)).map(({ file }) => file)
     for (const file of ['lib/agreed-grid/view/AgreedCells.tsx', 'areas/warehouse/counts/record/view/LinesTab.tsx', 'areas/warehouse/transfers/record/view/LinesTab.tsx', 'areas/purchasing/subcontracting/record/view/OperationsTab.tsx', 'areas/products/styles/bom/depth/view/DepthDialogs.tsx', 'portal/customer/book/view/BookInput.tsx']) expect(uses).toContain(file)
   })
+
+  it('is one field for one record: where the page stays and walks to the next one, it is drawn with that record\'s key', () => {
+    const drawn = (file: string, tag: string) => [...files.find((one) => one.file === file)!.text.matchAll(new RegExp(`<${tag}\\b([^>]*)`, 'g'))].map(([, props]) => props!)
+    for (const [file, tag, count] of [
+      ['areas/quality/defects/view/DefectDrawer.tsx', 'WordsField', 4],
+      ['areas/warehouse/counts/record/view/LinesTab.tsx', 'CountField', 1],
+      ['areas/warehouse/transfers/record/view/LinesTab.tsx', 'QuantityField', 1],
+      ['portal/customer/book/view/BookInput.tsx', 'BookField', 1],
+      ['portal/customer/book/BookRoute.tsx', 'CustomerPage', 1],
+    ] as const) {
+      const all = drawn(file, tag)
+      expect([file, all.length, all.filter((props) => /\bkey=\{/.test(props)).length]).toEqual([file, count, count])
+    }
+  })
 })

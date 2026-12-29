@@ -14,8 +14,9 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { quantity } from '../../../../_shared/stock/model'
 import { Qty } from '../../../../_shared/stock/parts'
 import { LINE_FILTERS, type CountLine, type CountRecord, type LineFilter } from '../../api'
+import type { HalfTyped } from '../../../../../lib/typed-cell/field'
 import { useTypedField } from '../../../../../lib/typed-cell/use-typed-field'
-import { heldPhrase, LINE_STATE_TONE, lineState, readCount, typedText, typedValue } from '../../model'
+import { heldPhrase, LINE_STATE_TONE, lineState, readCount, typedField, typedText, typedValue } from '../../model'
 import { KeysModal, KindTag, PartState, say, useWords, type Words } from '../../parts'
 import type { CellSave, CountRecordActions, CountRecordModel } from '../../view-model'
 
@@ -33,6 +34,8 @@ interface CellContext {
   held: string | null
   cells: Readonly<Record<string, CellSave>>
   onType?: (line: CountLine, text: string) => void
+  /** What is typed and not written, by line. */
+  halves?: Map<string, HalfTyped>
 }
 const CountCellContext = createContext<CellContext>({ editable: false, held: null, cells: {} })
 
@@ -49,7 +52,12 @@ function focusNext(from: HTMLInputElement, step: 1 | -1) {
   }
 }
 
-function CountCell({ data }: ICellRendererParams<CountLine>) {
+/** One field for one count of one line: a second count asked for meanwhile is another field, and starts empty. */
+function CountCell(params: ICellRendererParams<CountLine>) {
+  return <CountField key={params.data && `${params.data.id}:${typedField(params.data)}`} {...params} />
+}
+
+function CountField({ data }: ICellRendererParams<CountLine>) {
   const context = useContext(CountCellContext)
   const t = useWords()
   const locale = useLocale()
@@ -60,6 +68,8 @@ function CountCell({ data }: ICellRendererParams<CountLine>) {
     what: data ? t(data.recount ? 'line.recountOf' : 'line.countOf', { seq: data.seq, item: data.item.code }) : '',
     says: shown,
     onWrite: (text) => void (data && context.onType?.(data, text)),
+    kept: context.halves,
+    id: data ? `${data.id}:${typedField(data)}` : '',
     failed: save?.state === 'failed',
     plain: (text) => {
       const read = readCount(text)
@@ -163,7 +173,9 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
 
   const editable = value.status === 'COUNTING' && value.actions.record.allowed
   const held = say(t, heldPhrase(value, 'record', model.can))
-  const context = useMemo<CellContext>(() => ({ editable, held, cells: model.cells, onType: actions?.onType }), [editable, held, model.cells, actions?.onType])
+  // Typed and not written: a line scrolled away and back has it still.
+  const [halves] = useState(() => new Map<string, HalfTyped>())
+  const context = useMemo<CellContext>(() => ({ editable, held, cells: model.cells, halves, onType: actions?.onType }), [editable, held, model.cells, halves, actions?.onType])
 
   const columns = useMemo<ColDef<CountLine>[]>(() => {
     const SeqCell = ({ data }: ICellRendererParams<CountLine>) =>

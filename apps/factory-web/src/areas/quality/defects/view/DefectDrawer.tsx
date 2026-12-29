@@ -25,9 +25,9 @@ export interface DefectDrawerActions {
   onRetire?: (code: DefectCode) => void
 }
 
-/** A text field that saves when it is left or on Enter (autosave per field), Esc puts it back. */
+/** A text field that saves when it is left or on Enter (autosave per field), Esc puts it back. Drawn with the code's key: the drawer stays while its keys walk to the next code. */
 function WordsField({ id, label, value, disabled, mark, onSave }: { id: string; label: string; value: string; disabled: boolean; mark: Mark | undefined; onSave: (text: string) => void }) {
-  const typed = useTypedField({ what: label, says: value, onWrite: (text) => onSave(text) })
+  const typed = useTypedField({ what: label, says: value, onWrite: (text) => onSave(text), failed: mark?.state === 'refused' || mark?.state === 'unknown' })
   return (
     <label className="fw-df-field" htmlFor={id}>
       <span className="fw-df-field-label">
@@ -94,6 +94,14 @@ export function DefectDrawer({
   const latest = useRef(actions)
   latest.current = actions
 
+  const codeId = useRef(code?.id)
+  codeId.current = code?.id
+  const sameField = useRef<string | null>(null)
+  useEffect(() => {
+    if (sameField.current && code) document.getElementById(`${code.id}${sameField.current}`)?.focus()
+    sameField.current = null
+  }, [code?.id])
+
   // ⌘↑ / ⌘↓ between the codes (the list's order), while the drawer is open.
   useEffect(() => {
     if (!open) return
@@ -101,6 +109,12 @@ export function DefectDrawer({
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault()
+        // A word half typed is left as Tab leaves it: it is saved. The cursor goes to the same field of the next code.
+        const at = document.activeElement
+        if (at instanceof HTMLInputElement && codeId.current && at.id.startsWith(`${codeId.current}-`)) {
+          sameField.current = at.id.slice(codeId.current.length)
+          at.blur()
+        }
         latest.current?.onStep?.(event.key === 'ArrowDown' ? 1 : -1)
       }
     }
@@ -208,11 +222,11 @@ export function DefectDrawer({
           </DrawerBlock>
 
           <DrawerBlock title={t('drawer.words')} sub={t('drawer.wordsHint')}>
-            <WordsField id={`${code.id}-it`} label={t('col.it')} value={code.labelIt} disabled={!canManage} mark={mark('labelIt')} onSave={(text) => field('labelIt', text)} />
-            <WordsField id={`${code.id}-en`} label={t('col.en')} value={code.labelEn} disabled={!canManage} mark={mark('labelEn')} onSave={(text) => field('labelEn', text)} />
+            <WordsField key={`${code.id}-it`} id={`${code.id}-it`} label={t('col.it')} value={code.labelIt} disabled={!canManage} mark={mark('labelIt')} onSave={(text) => field('labelIt', text)} />
+            <WordsField key={`${code.id}-en`} id={`${code.id}-en`} label={t('col.en')} value={code.labelEn} disabled={!canManage} mark={mark('labelEn')} onSave={(text) => field('labelEn', text)} />
             {otherLanguages(code).map((language) => (
               <WordsField
-                key={language}
+                key={`${code.id}-${language}`}
                 id={`${code.id}-${language}`}
                 label={languageName(language, locale)}
                 value={code.labelI18n[language] ?? ''}
@@ -288,7 +302,7 @@ export function DefectDrawer({
           )}
 
           <DrawerBlock title={t('drawer.order')} sub={t('drawer.orderHint')}>
-            <WordsField id={`${code.id}-order`} label={t('drawer.orderLabel')} value={String(code.sortOrder)} disabled={!canManage} mark={mark('sortOrder')} onSave={(text) => field('sortOrder', text)} />
+            <WordsField key={`${code.id}-order`} id={`${code.id}-order`} label={t('drawer.orderLabel')} value={String(code.sortOrder)} disabled={!canManage} mark={mark('sortOrder')} onSave={(text) => field('sortOrder', text)} />
           </DrawerBlock>
         </div>
       )}
