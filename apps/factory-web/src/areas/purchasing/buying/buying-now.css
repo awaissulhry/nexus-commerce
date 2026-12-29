@@ -176,8 +176,19 @@
   display: inline-flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--nds-space-2);
+  gap: var(--nds-space-4);
   text-align: end;
+}
+
+/* Room for the ring of the field above it, and for a finger. */
+.fw-bn-said .fw-bn-free {
+  padding-block-start: var(--nds-space-2);
+}
+
+@media (pointer: coarse) {
+  .fw-bn-said .fw-bn-free button {
+    padding-block: var(--nds-space-10);
+  }
 }
 
 /* Under a price: that nothing is paid for the thing, and the way back. */
