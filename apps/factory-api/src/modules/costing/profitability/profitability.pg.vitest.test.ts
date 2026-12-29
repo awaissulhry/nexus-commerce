@@ -241,6 +241,28 @@ describe('orders below the margin floor (FIN-050; KA3:01 the Sales settings floo
     expect(await ok('production', `/costing/margins/orders/${await orderOf('SEED-SO-0001')}`)).not.toHaveProperty('floor')
   })
 
+  it('an order that kept no cost counts at what its product costs today, and says so; "as sold" stays without a cost', async () => {
+    const orderId = await orderOf('SEED-SO-0001')
+    const read = (session = 'finance') => ok(session, `/costing/margins/orders/${orderId}`)
+    const before = await read()
+    expect(before).toMatchObject({ fromProduct: false, quotedCost: 360600 })
+    const kept = await admin<{ id: string; costAmount: number; unitCost: string }>(`SELECT id, "costAmount", "unitCost"::text AS "unitCost" FROM "SalesOrderLine" WHERE "orderId" = $1`, [orderId])
+    const lines = (sql: string, values: unknown[]) => admin(`WITH off AS (SELECT set_config('session_replication_role', 'replica', true)) UPDATE "SalesOrderLine" SET ${sql} FROM off WHERE "SalesOrderLine".id = $1`, values)
+    for (const line of kept) await lines(`"costAmount" = NULL, "unitCost" = NULL`, [line.id])
+    try {
+      const now = await read()
+      expect(now).toMatchObject({ fromProduct: true, quotedCost: null, quotedMarginPct: null, marginChange: null })
+      expect(now.estimateCost).toBeGreaterThan(0)
+      expect(now.estimateMargin).toBe(now.value - now.estimateCost)
+      expect(now.words).toContain('at what their product costs today')
+      // Who sees no price and no cost hears neither.
+      expect(Object.keys(await read('sales'))).not.toEqual(expect.arrayContaining(['estimateCost']))
+    } finally {
+      for (const line of kept) await lines(`"costAmount" = $2, "unitCost" = $3::numeric`, [line.id, line.costAmount, line.unitCost])
+    }
+    expect(await read()).toEqual(before)
+  })
+
   it('raises the low-margin alert for finance (no figure in it), hides it without the margin grain, and clears it when the floor comes back', async () => {
     await ensureBuiltInRules(system(), COMMAND_SETTINGS)
     const rule = (await admin<{ recipient: string; enabled: boolean }>(`SELECT r.key AS recipient, a.enabled FROM "AlertRule" a JOIN "Role" r ON r.id = a."recipientRoleId" WHERE a."tenantId" = $1 AND a."ruleKind" = 'MARGIN_BELOW_FLOOR' AND a."builtIn"`, [tenant]))[0]
