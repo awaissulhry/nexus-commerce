@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { type ReactNode, type RefObject } from 'react'
 import { Grid3x3, Plus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
 import { SizeGridView, type SizeGridCopy } from '@nexus/ui/grid'
@@ -8,6 +8,7 @@ import { Button, Input } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedField } from '../../../../../lib/typed-cell/use-typed-field'
 import { dayAt, money, unitPrice } from '../../../../_shared/buying/model'
 import type { Operation, SubcontractOrder } from '../../api'
 import { sizeRun, somethingOut } from '../../model'
@@ -198,41 +199,10 @@ function Cell({ label, mark, hint, wide, children }: { label: string; mark: Para
   )
 }
 
-/** A typed cell: its own text while typing; leaving it (blur, Enter; Esc puts the stored value back) commits it once. */
+/** A typed cell that saves itself: leaving it or Enter writes it once, Esc puts the stored value back (lib/typed-cell: what comes meanwhile never goes under the hand). */
 function TypedCell({ value, onCommit, ariaLabel, inputMode, multiline }: { value: string; onCommit: (value: string) => void; ariaLabel: string; inputMode?: 'numeric' | 'decimal'; multiline?: boolean }) {
-  const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
-  const commit = () => {
-    if (text !== value) onCommit(text)
-  }
-  if (multiline)
-    return (
-      <Textarea
-        rows={2}
-        maxLength={1000}
-        aria-label={ariaLabel}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') setText(value)
-        }}
-      />
-    )
-  return (
-    <Input
-      size="sm"
-      aria-label={ariaLabel}
-      inputMode={inputMode}
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          commit()
-        } else if (event.key === 'Escape') setText(value)
-      }}
-    />
-  )
+  const field = useTypedField<HTMLInputElement | HTMLTextAreaElement>({ what: ariaLabel, says: value, onWrite: (text) => onCommit(text) })
+  const open = { 'aria-invalid': field.open || undefined } as const
+  if (multiline) return <Textarea rows={2} maxLength={1000} aria-label={ariaLabel} {...open} ref={field.ref as RefObject<HTMLTextAreaElement | null>} {...field.props} />
+  return <Input size="sm" aria-label={ariaLabel} inputMode={inputMode} {...open} fieldClassName={field.open ? 'fw-typed-open' : undefined} ref={field.ref as RefObject<HTMLInputElement | null>} {...field.props} />
 }

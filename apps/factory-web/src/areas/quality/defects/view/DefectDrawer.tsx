@@ -1,7 +1,7 @@
 'use client'
 
 import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { ArrowDown, ArrowUp, Camera, ImageOff, Upload } from 'lucide-react'
 import { Drawer } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill, Select, Spinner, TagGlyph, Toggle } from '@nexus/ui/primitives'
@@ -9,6 +9,7 @@ import { ColorSwatchPicker, IconPicker } from '../../../../lib/i18n/ds-parts'
 import { DEFECT_CLASSES, QUALITY_STAGES } from '@nexus/factory-domain/quality/defects/rules'
 import { languageName } from '../../../_shared/reasons/model'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useTypedField } from '../../../../lib/typed-cell/use-typed-field'
 import { GarmentZoneMap } from '../zones/GarmentZoneMap'
 import type { DefectCategory, DefectCode } from '../api'
 import { markKey, otherLanguages, wordsOf, type DefectField, type Mark, type PictureState } from '../model'
@@ -26,8 +27,7 @@ export interface DefectDrawerActions {
 
 /** A text field that saves when it is left or on Enter (autosave per field), Esc puts it back. */
 function WordsField({ id, label, value, disabled, mark, onSave }: { id: string; label: string; value: string; disabled: boolean; mark: Mark | undefined; onSave: (text: string) => void }) {
-  const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
+  const typed = useTypedField({ what: label, says: value, onWrite: (text) => onSave(text) })
   return (
     <label className="fw-df-field" htmlFor={id}>
       <span className="fw-df-field-label">
@@ -36,18 +36,17 @@ function WordsField({ id, label, value, disabled, mark, onSave }: { id: string; 
       <Input
         id={id}
         size="sm"
-        value={text}
         disabled={disabled}
         maxLength={80}
-        onChange={(event) => setText(event.target.value)}
+        aria-invalid={typed.open || undefined}
+        fieldClassName={typed.open ? 'fw-typed-open' : undefined}
+        ref={typed.ref}
+        {...typed.props}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') onSave(text)
-          if (event.key === 'Escape') {
-            event.stopPropagation()
-            setText(value)
-          }
+          // Esc puts the word back and does not close the drawer.
+          if (event.key === 'Escape') event.stopPropagation()
+          typed.props.onKeyDown(event)
         }}
-        onBlur={() => text !== value && onSave(text)}
       />
     </label>
   )

@@ -1,0 +1,41 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+/**
+ * Fields that save themselves when they are left ask the one rule (./field.ts, through ./use-typed-field.tsx). Two ways of doing it by hand write
+ * what nobody meant: the field takes over what the server says under the typing hand, or it keeps the old words while the cursor stands in it and,
+ * left without a key, writes them back over somebody else's. A guard sees the shape both have: an effect that puts a prop of the server into the text of
+ * a field, in a file whose field also writes when it is left.
+ */
+const SRC = fileURLToPath(new URL('../../', import.meta.url))
+const EFFECT = /useEffect\(\s*\(\)\s*=>\s*(?:\{[^}]*?)?\b(set[A-Z]\w*)\(([^;]*?)\)[;\s]*(?:\}[^\[]*)?,\s*\[([^\]]*)\]\s*\)/g
+
+/** By hand, with why. The guard sees the plain shape only; `lib/lines-grid/view/QuickField.tsx` does it with refs and is not seen. */
+const BY_HAND: readonly string[] = [
+  'areas/admin/audit/search/view/SearchFilters.tsx', // the words of a search: they write nothing
+]
+
+describe('a field that saves itself when it is left', () => {
+  const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx')).map((file) => ({ file, text: readFileSync(`${SRC}${file}`, 'utf8') }))
+
+  it('has its words from the one rule, never by an effect of its own', () => {
+    expect(files.length).toBeGreaterThan(1500)
+    const byHand = files
+      .filter(({ text }) => /onBlur=/.test(text))
+      .filter(({ text }) =>
+        [...text.matchAll(EFFECT)].some(([, setter, , deps]) => {
+          const state = setter!.slice(3, 4).toLowerCase() + setter!.slice(4)
+          const field = new RegExp(`value=\\{${state}\\}`).test(text) && new RegExp(`onChange=\\{[^\\n]*\\b${setter}\\(`).test(text)
+          return field && /^(value|shown|saved|stored|current|read|initial)\b/.test(deps!.trim())
+        }),
+      )
+      .map(({ file }) => file)
+    expect(byHand.sort()).toEqual([...BY_HAND].sort())
+  })
+
+  it('is used where money, counts and addresses are typed', () => {
+    const uses = files.filter(({ text }) => /\buseTypedField\b/.test(text)).map(({ file }) => file)
+    for (const file of ['lib/agreed-grid/view/AgreedCells.tsx', 'areas/warehouse/counts/record/view/LinesTab.tsx', 'areas/warehouse/transfers/record/view/LinesTab.tsx', 'areas/purchasing/subcontracting/record/view/OperationsTab.tsx', 'areas/products/styles/bom/depth/view/DepthDialogs.tsx', 'portal/customer/book/view/BookInput.tsx']) expect(uses).toContain(file)
+  })
+})

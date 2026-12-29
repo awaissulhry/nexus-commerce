@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { type InputHTMLAttributes, type ReactNode } from 'react'
+import { useTypedField } from '../../../../lib/typed-cell/use-typed-field'
 import { Input } from '@nexus/ui/primitives'
 
 /**
@@ -14,6 +15,8 @@ export interface BookInputProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   /** Saves a typed value (only when it differs from the saved one): true when it was taken. */
   readonly onCommit: (typed: string) => Promise<boolean> | boolean
   readonly label: string
+  /** The typed words as they will be saved ("12,5" → "12.50"). Default: without the spaces round them. */
+  readonly plain?: (typed: string) => string
   readonly size?: 'xs' | 'sm'
   /** Where the focus can find this cell again (after a new row: its Phone). */
   readonly cellKey?: string
@@ -23,38 +26,24 @@ export interface BookInputProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   readonly clearOnCommit?: boolean
 }
 
-export function BookInput({ value, onCommit, label, size = 'xs', cellKey, prefix, strong, clearOnCommit, className, maxLength = 160, ...rest }: BookInputProps) {
-  const [draft, setDraft] = useState(value)
-  const editing = useRef(false)
-  const busy = useRef(false)
-  // A new saved value (a save answered, someone else changed it) shows unless the person is typing in this cell.
-  useEffect(() => {
-    if (!editing.current) setDraft(value)
-  }, [value])
-
-  const commit = async () => {
-    editing.current = false
-    if (busy.current) return
-    const typed = draft.trim()
-    if (typed === value.trim()) {
-      if (draft !== value) setDraft(value)
-      return
-    }
-    busy.current = true
-    try {
-      const taken = await onCommit(typed)
-      if (!taken) setDraft(value)
-      else if (clearOnCommit) setDraft('')
-    } finally {
-      busy.current = false
-    }
-  }
+export function BookInput({ value, onCommit, label, plain = (typed) => typed.trim(), size = 'xs', cellKey, prefix, strong, clearOnCommit, className, maxLength = 160, ...rest }: BookInputProps) {
+  const field = useTypedField({
+    what: label,
+    says: value,
+    clears: clearOnCommit,
+    plain: (text) => (text.trim() === value.trim() ? value : plain(text)),
+    // Not taken: the page says why, and the cell shows what is saved.
+    onWrite: async (text) => {
+      const taken = await onCommit(text.trim())
+      if (!taken) field.letGo()
+      return true
+    },
+  })
 
   return (
     <Input
       {...rest}
       size={size}
-      value={draft}
       maxLength={maxLength}
       aria-label={label}
       placeholder={rest.placeholder ?? label}
@@ -62,27 +51,20 @@ export function BookInput({ value, onCommit, label, size = 'xs', cellKey, prefix
       affix={prefix ? 'outside' : undefined}
       data-bk-cell={cellKey}
       className={['fw-book-in', strong ? 'is-strong' : '', className ?? ''].filter(Boolean).join(' ')}
-      fieldClassName="fw-book-infield"
+      fieldClassName={field.open ? 'fw-book-infield fw-typed-open' : 'fw-book-infield'}
+      aria-invalid={field.open || undefined}
+      ref={field.ref}
+      {...field.props}
       onFocus={(event) => {
-        editing.current = true
+        field.props.onFocus()
         rest.onFocus?.(event)
       }}
-      onChange={(event) => {
-        editing.current = true
-        setDraft(event.target.value)
-      }}
       onBlur={(event) => {
-        void commit()
+        field.props.onBlur()
         rest.onBlur?.(event)
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          ;(event.target as HTMLInputElement).blur()
-        } else if (event.key === 'Escape') {
-          editing.current = false
-          setDraft(value)
-        }
+        field.props.onKeyDown(event)
         rest.onKeyDown?.(event)
       }}
     />

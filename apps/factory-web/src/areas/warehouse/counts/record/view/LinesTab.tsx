@@ -14,7 +14,8 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { quantity } from '../../../../_shared/stock/model'
 import { Qty } from '../../../../_shared/stock/parts'
 import { LINE_FILTERS, type CountLine, type CountRecord, type LineFilter } from '../../api'
-import { heldPhrase, LINE_STATE_TONE, lineState, typedText, typedValue } from '../../model'
+import { useTypedField } from '../../../../../lib/typed-cell/use-typed-field'
+import { heldPhrase, LINE_STATE_TONE, lineState, readCount, typedText, typedValue } from '../../model'
 import { KeysModal, KindTag, PartState, say, useWords, type Words } from '../../parts'
 import type { CellSave, CountRecordActions, CountRecordModel } from '../../view-model'
 
@@ -54,19 +55,20 @@ function CountCell({ data }: ICellRendererParams<CountLine>) {
   const locale = useLocale()
   const saved = data ? typedValue(data) : null
   const shown = typedText(saved, locale)
-  const [text, setText] = useState(shown)
-  const focused = useRef(false)
-  useEffect(() => {
-    if (!focused.current) setText(shown)
-  }, [shown])
+  const save = data ? context.cells[data.id] : undefined
+  const field = useTypedField({
+    what: data ? t(data.recount ? 'line.recountOf' : 'line.countOf', { seq: data.seq, item: data.item.code }) : '',
+    says: shown,
+    onWrite: (text) => void (data && context.onType?.(data, text)),
+    failed: save?.state === 'failed',
+    plain: (text) => {
+      const read = readCount(text)
+      return read.problem ? text.trim() : typedText(read.value, locale)
+    },
+  })
   if (!data) return null
-  const save = context.cells[data.id]
   if (!context.editable) {
     return <span className="fw-stock-num">{saved === null ? '—' : quantity(saved, locale, 4)}</span>
-  }
-  const commit = () => {
-    if (text.trim() === shown.trim()) return
-    context.onType?.(data, text)
   }
   return (
     <span className="fw-cn-count">
@@ -75,30 +77,26 @@ function CountCell({ data }: ICellRendererParams<CountLine>) {
         inputMode="decimal"
         aria-label={t(data.recount ? 'line.recountOf' : 'line.countOf', { seq: data.seq, item: data.item.code })}
         data-count-cell="true"
-        data-dirty={text.trim() !== shown.trim() ? 'true' : 'false'}
-        value={text}
+        aria-invalid={field.open || undefined}
+        fieldClassName={field.open ? 'fw-typed-open' : undefined}
+        data-dirty={field.text.trim() !== shown.trim() ? 'true' : 'false'}
+        ref={field.ref}
+        {...field.props}
         placeholder={data.recount ? t('line.recountHere') : t('line.countHere')}
         onFocus={(event) => {
-          focused.current = true
+          field.props.onFocus()
           event.currentTarget.select()
         }}
-        onBlur={() => {
-          focused.current = false
-          commit()
-        }}
-        onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.preventDefault()
-            commit()
-            focusNext(event.currentTarget, event.shiftKey ? -1 : 1)
+            if (field.write(event)) focusNext(event.currentTarget, event.shiftKey ? -1 : 1)
           } else if (event.key === 'Escape') {
             event.preventDefault()
-            setText(shown)
+            field.letGo()
           } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
-            commit()
-            focusNext(event.currentTarget, event.key === 'ArrowDown' ? 1 : -1)
+            if (field.write(event)) focusNext(event.currentTarget, event.key === 'ArrowDown' ? 1 : -1)
           }
         }}
       />

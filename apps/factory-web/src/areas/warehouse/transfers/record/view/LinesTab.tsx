@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Check, PackagePlus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
@@ -9,7 +9,8 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { Qty, QualityPill } from '../../../../_shared/stock/parts'
 import type { QualityStatus } from '../../../../_shared/stock/api'
-import { actionHeld, quantityWords, type LineView, type TransferView } from '../../model'
+import { useTypedField } from '../../../../../lib/typed-cell/use-typed-field'
+import { actionHeld, decimalText, quantityWords, type LineView, type TransferView } from '../../model'
 import { LineStatePill, useWords } from '../../parts'
 import type { CellSave, TransferRecordActions, TransferRecordModel } from '../view-model'
 
@@ -33,44 +34,34 @@ function QuantityCell({ data }: ICellRendererParams<LineView>) {
   const context = useContext(QtyContext)
   const { t, say, locale } = useWords()
   const shown = data ? quantityWords(data.quantity, locale) : ''
-  const [text, setText] = useState(shown)
-  const focused = useRef(false)
-  useEffect(() => {
-    if (!focused.current) setText(shown)
-  }, [shown])
+  const save = data ? context.cells[data.id] : undefined
+  const field = useTypedField({
+    what: data ? t('lines.quantityOf', { seq: data.seq, item: data.item.code }) : '',
+    says: shown,
+    onWrite: (text) => void (data && context.onQuantity?.(data.id, text)),
+    failed: save?.state === 'failed',
+    plain: (text) => {
+      const quantity = decimalText(text)
+      return quantity === null ? text.trim() : quantityWords(quantity, locale)
+    },
+  })
   if (!data) return null
   if (!context.editable || data.hide) return <Qty value={data.quantity} uom={data.uom} decimals={4} />
-  const save = context.cells[data.id]
-  const commit = () => {
-    if (text.trim() === shown.trim()) return
-    context.onQuantity?.(data.id, text)
-  }
   return (
     <span className="fw-trf-qty">
       <Input
         size="sm"
         inputMode="decimal"
         aria-label={t('lines.quantityOf', { seq: data.seq, item: data.item.code })}
-        value={text}
+        aria-invalid={field.open || undefined}
+        fieldClassName={field.open ? 'fw-typed-open' : undefined}
         disabled={!!context.held}
         title={context.held ?? undefined}
+        ref={field.ref}
+        {...field.props}
         onFocus={(event) => {
-          focused.current = true
+          field.props.onFocus()
           event.currentTarget.select()
-        }}
-        onBlur={() => {
-          focused.current = false
-          commit()
-        }}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            commit()
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            setText(shown)
-          }
         }}
       />
       <span className={`fw-trf-qty-state ${save?.state ?? ''}`} aria-live="polite">

@@ -207,6 +207,12 @@ export function minorToTyped(minor: number | null | undefined): string {
   return cents === 0 ? `${sign}${whole}` : `${sign}${whole}.${String(cents).padStart(2, '0')}`
 }
 
+/** A typed sale price as it is saved and shown again ("12,5" → "12.50"); what is no amount stays as it was typed. */
+export function salePlain(typed: string): string {
+  const minor = parseAmount(typed)
+  return minor === undefined ? typed.trim() : minorToTyped(minor)
+}
+
 /**
  * A typed amount in minor units — a number ("1450", "1.450,50", "1450.5") or a sum (`=1200+250`, `3*150`, brackets; design calcOf).
  * Exact: the sum is worked out in fractions (BigInt), rounded half up to the cent at the end, never in floats.
