@@ -193,6 +193,8 @@ describe('owb-of-lm25: a marked head keeps its whole title and its ⓘ in the to
         '  .fw-pt-head.is-marked:has(> .fw-pt-head-i) { padding-right: var(--nds-space-48); }',
         '  .fw-pt-head.is-marked .fw-pt-head-r { flex: 1 0 100%; justify-content: flex-start; }',
         '  .fw-pt-head.is-marked:has(> .fw-pt-head-i) > .fw-pt-head-r { margin-right: calc(-1 * var(--nds-space-48)); }',
+        '  /* …only the ⋯: it stands beside the ⓘ, never alone on a line of its own */',
+        '  .fw-pt-head.is-marked .fw-pt-head-r:not(:has(> :not(.nds-menu-wrap))) { flex: none; margin: 0 0 0 auto; }',
       ].join('\n'),
     )
     // …and it comes after the all-width rule it narrows (same weight: the later one wins)

@@ -55,6 +55,15 @@ describe('the orders list after a press', () => {
     expect(text('./use-office-sheet.ts')).not.toContain('setNotice')
   })
 
+  it('a window that opens the next one by itself takes no answer from the press before: the run of Confirm, and one ask after the other', () => {
+    const confirm = text('../../draft/ConfirmOrderWindow.tsx')
+    expect(confirm).toContain('useReadFirst(record?.request.id ?? null)')
+    expect(confirm).toContain("waits ? f('cr.reading') : null")
+    const asks = text('./windows/AsksWindow.tsx')
+    expect(asks).toContain('entries.map((entry) => entry.ask.requestId).join()')
+    expect(asks.match(/disabled=\{busy !== null \|\| waits/g)).toHaveLength(3)
+  })
+
   it('the tiles stand in one row or in even rows, never one alone', () => {
     const css = text('../../../../../lib/orders-sheet/view/office-cards.css')
     expect(css).toContain('minmax(max(11rem, min(var(--fw-tiles-part), (var(--fw-tiles-one-row) - 100%) * 999)), 1fr)')

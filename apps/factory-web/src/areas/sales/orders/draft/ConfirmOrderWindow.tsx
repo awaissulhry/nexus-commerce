@@ -18,6 +18,7 @@ import type { StyleChoice } from '../confirm-row/view/ConfirmLines'
 import { useConfirmOrder } from './use-confirm-order'
 import { useConfirmUndo } from './use-confirm-undo'
 import { ConfirmOrderWindowView } from './view/ConfirmOrderWindowView'
+import { useReadFirst } from '../../../../lib/read-first/read-first'
 import { MadeNotes } from './view/MadeNotes'
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-s2-4 step 5 (O13)
 
@@ -84,6 +85,9 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed, onUndone }: Co
     return () => abort.abort()
   }, [api, port, requestId])
 
+  // In a run of several orders the next one opens in this window by itself: it takes a yes once it is read and has stood here for a moment, and never
+  // from the key or the click that answered the one before.
+  const { waits } = useReadFirst(record?.request.id ?? null)
   const [made, setMade] = useState<ConfirmAnswer['made'] | null>(null)
   const confirmed = useConfirmUndo(onUndone)
   const finish = (answer: ConfirmAnswer['made']) => {
@@ -156,7 +160,7 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed, onUndone }: Co
   }
   return (
     <ConfirmOrderWindowView
-      model={{ record, confirm: confirm.state, lines: confirm.lines, styles, writeHeld: session.permissions.includes('orders.manage') ? null : t('save.readonly'), today, picture: { read: pictures } /* owr-s2-4 step 5 (O13): the ONE batch read */, customer /* owr-s2-30 (M-2) */, mayQuote: session.permissions.includes('quotes.manage'), ahead: confirm.ahead, prefix: companyPrefix(session.company?.code ?? '') }}
+      model={{ record, confirm: confirm.state, lines: confirm.lines, styles, writeHeld: !session.permissions.includes('orders.manage') ? t('save.readonly') : waits ? f('cr.reading') : null, today, picture: { read: pictures } /* owr-s2-4 step 5 (O13): the ONE batch read */, customer /* owr-s2-30 (M-2) */, mayQuote: session.permissions.includes('quotes.manage'), ahead: confirm.ahead, prefix: companyPrefix(session.company?.code ?? '') }}
       actions={{ ...confirm.actions, onClose: leave }}
     />
   )

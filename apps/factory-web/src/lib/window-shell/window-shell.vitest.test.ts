@@ -60,6 +60,7 @@ describe('owb-b5 w5.3: the window — the keys', () => {
   it('⌘ Enter and Ctrl Enter do the act; Enter alone stays the focused control\'s; Alt never', () => {
     expect(windowKeyOf(key({ metaKey: true }), acting)).toBe('act')
     expect(windowKeyOf(key({ ctrlKey: true }), acting)).toBe('act')
+    expect(windowKeyOf(key({ ctrlKey: true, repeat: true }), acting)).toBeNull() // held down: the act was done by its first press
     expect(windowKeyOf(key({}), acting)).toBeNull()
     expect(windowKeyOf(key({ metaKey: true, altKey: true }), acting)).toBeNull()
     expect(windowKeyOf(key({ key: 'a', metaKey: true }), acting)).toBeNull()
