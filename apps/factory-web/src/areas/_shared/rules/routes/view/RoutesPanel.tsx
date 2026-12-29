@@ -3,11 +3,12 @@
 import { MapPin, Plus, Trash2, UserRound, Users } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, SegmentedControl, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
-import { useT } from '../../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { ROUTE_SCOPES, type RuleRoutes } from '../api'
 import { placeOptions, routeHeld, scopesOffered, type RouteDraft } from '../model'
 import '../routes.css'
+import { roleName } from '../../../../../lib/role-name/role-name'
 
 /** A rule's routes (design home.alerts › Rules "goes to (role and place)"). */
 export interface RoutesModel {
@@ -88,6 +89,7 @@ function Panel({ model, actions }: { model: RoutesModel; actions?: RoutesActions
 
 function AddForm({ model, data, actions }: { model: RoutesModel; data: RuleRoutes; actions?: RoutesActions }) {
   const t = useT('home-digest')
+  const locale = useLocale()
   const choices = data.choices!
   const draft = model.draft
   const offered = scopesOffered(choices)
@@ -144,7 +146,7 @@ function AddForm({ model, data, actions }: { model: RoutesModel; data: RuleRoute
           <Select value={draft.roleId} onChange={(event) => actions?.onDraft?.({ roleId: event.target.value })}>
             {choices.roles.map((role) => (
               <option key={role.id} value={role.id}>
-                {role.name}
+                {roleName(role, locale)}
               </option>
             ))}
           </Select>

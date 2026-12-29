@@ -6,10 +6,11 @@ import { Banner, EmptyState, SourceIndicator } from '@nexus/ui/components'
 import { Button, SegmentedControl, Select, Skeleton } from '@nexus/ui/primitives'
 import type { Cadence, EventKind, PreferenceChannel } from '@nexus/factory-domain/notifications/preferences/preferences'
 import { CellSaveMark, Modal } from '../../../../../lib/i18n/ds-parts'
-import { useT } from '../../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { cellKey, cellOf, digestWaits, nextCell, NO_DEFAULT, pushWaits, SOURCE_KIND, type CellSave, type PreferencesModel, type RoleChoice } from '../model'
 import '../preferences.css'
+import { roleName } from '../../../../../lib/role-name/role-name'
 
 export interface PreferencesActions {
   onCell?: (event: EventKind, channel: PreferenceChannel, cadence: Cadence) => void
@@ -193,6 +194,7 @@ function SaveMark({ save }: { save: CellSave | undefined }) {
 /** The office roles' defaults (admins): a role, then the same matrix with "No default" (its holders get the quiet default). */
 function RoleDefaultsMatrix({ model, actions, held }: { model: PreferencesModel; actions: PreferencesActions; held: string | null }) {
   const t = useT('home-mywork')
+  const locale = useLocale()
   const defaults = model.defaults
   if (!defaults || defaults.status === 'loading') return <Skeleton height={28} />
   if (defaults.status === 'error') {
@@ -214,7 +216,7 @@ function RoleDefaultsMatrix({ model, actions, held }: { model: PreferencesModel;
         <Select size="sm" value={roleId} onChange={(change) => actions.onRole?.(change.target.value)}>
           {data.roles.map((role) => (
             <option key={role.id} value={role.id}>
-              {role.name}
+              {roleName(role, locale)}
             </option>
           ))}
         </Select>

@@ -13,6 +13,7 @@ import { dutiesChanged, dutiesInForce, dutiesLoosenings, FOUR_EYES_CONDITIONS, t
 import { benchUndoProblem, resultsChanged, resultsInForce, type ResultsInForce, type ResultsRow } from '@nexus/factory-domain/quality/rules/results'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { AlertRule, AlertRuleBody, AlertRuleEdit, AlertRules, DutiesBody, ResultsBody, Rules } from './api'
+import { roleName } from '../../../lib/role-name/role-name'
 
 /**
  * The rules of Quality › Settings › Quality rules (SCR-260; design quality.settings qs-sod, qs-alerts, qs-results,
@@ -244,7 +245,8 @@ export function ruleEdit(rule: AlertRule, draft: RuleDraft): AlertRuleEdit {
 /** The draft as its sentence in the page's language (the same words the API answers). */
 export function draftSentence(draft: RuleDraft, roles: AlertRules['roles'], locale: string): string {
   const shape = domainDraft(draft)
-  const role = roles.find((entry) => entry.id === shape.roleId)?.name ?? null
+  const picked = roles.find((entry) => entry.id === shape.roleId)
+  const role = picked ? roleName(picked, locale) : null
   return alertRuleSentence({ ...shape, withinMinutes: Math.max(0, shape.withinMinutes), daysBefore: shape.daysBefore.filter((day) => day > 0) }, role, locale)
 }
 

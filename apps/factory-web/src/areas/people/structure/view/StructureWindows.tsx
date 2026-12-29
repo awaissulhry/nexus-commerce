@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowRight, ArrowRightLeft, Check, Flag, Info, Layers, L
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Skeleton } from '@nexus/ui/primitives'
 import { DateField } from '../../../../lib/i18n/ds-parts'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { Note } from '../../../../lib/note/Note'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
@@ -39,6 +39,7 @@ import {
 } from '../model'
 import { PicturePicker } from './PicturePicker'
 import '../structure.css'
+import { roleName } from '../../../../lib/role-name/role-name'
 
 /**
  * owb-ss8 (8.2; design § 5zd "every window has the same build": a picture and a title on top, the body scrolls, Cancel and the main
@@ -688,6 +689,7 @@ export interface PersonWindowActions {
 
 export function PersonWindow({ model, actions }: { model: PersonWindowModel; actions: PersonWindowActions }): ReactElement | null {
   const t = useT(STRUCTURE_NS)
+  const locale = useLocale()
   const draft = model.draft
   if (!draft) return null
   const speaks: readonly string[] = (SPEAKS as readonly string[]).includes(draft.locale) ? SPEAKS : [...SPEAKS, draft.locale]
@@ -718,7 +720,7 @@ export function PersonWindow({ model, actions }: { model: PersonWindowModel; act
                       <option value="">{t('person.noRole')}</option>
                       {[...new Set([...(draft.role && !model.roles.includes(draft.role) ? [draft.role] : []), ...model.roles])].map((name) => (
                         <option key={name} value={name}>
-                          {name}
+                          {roleName({ name }, locale)}
                         </option>
                       ))}
                     </Select>
