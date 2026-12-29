@@ -553,7 +553,7 @@
     display: none;
   }
 
-  .fw-switcher-name {
+  .fw-topbar .fw-switcher-name {
     max-width: 16ch;
   }
 

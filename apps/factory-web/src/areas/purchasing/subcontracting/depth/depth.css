@@ -11,7 +11,8 @@
   min-width: 0;
 }
 
-.fw-by-rung.fw-scd-alarm {
+.fw-by-rung.fw-scd-alarm,
+.fw-by-rung.is-result.fw-scd-alarm {
   border-color: var(--nds-danger);
 }
 

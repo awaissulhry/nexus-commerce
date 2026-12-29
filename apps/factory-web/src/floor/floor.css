@@ -819,3 +819,19 @@
 html[data-density='floor'] .nds-floor-pin-keys:focus-visible {
   outline-offset: var(--nds-space-12);
 }
+/* Two parts of the design system say two sizes for one element, equally strong: which one came last changed from build to build. The part that is
+   meant, with its element’s name (or the button’s): stronger than both, and a page still has the last word. */
+span.nds-floor-reason-icon {
+  width: calc(var(--nds-density-icon) * 2);
+  height: calc(var(--nds-density-icon) * 2);
+}
+span.nds-floor-card-icon {
+  width: calc(var(--nds-density-icon) * 1.6);
+  height: calc(var(--nds-density-icon) * 1.6);
+}
+.nds-floor-btn.nds-floor-reason-minus {
+  min-width: var(--nds-density-control-h-sm);
+}
+div.nds-camscan-view {
+  border-radius: var(--nds-radius-xl);
+}

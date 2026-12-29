@@ -7,7 +7,7 @@
  */
 
 /* owr-s5-16 (look W-84, W-91; P css v2 `.fl-body`): the page runs the frame's whole width on a PC, as every floor page (no cap) */
-.fw-me {
+.fw-floor-stack.fw-me {
   gap: var(--nds-space-16);
 }
 .fw-me-card {

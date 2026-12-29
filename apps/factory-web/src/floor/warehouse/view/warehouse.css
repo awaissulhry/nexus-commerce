@@ -3,7 +3,7 @@
  * box in light and dark, as the label on the shelf. Gloves and one hand: nothing to press is under 56 px. Logical properties (Urdu reads
  * right to left); at 360 px every row may shrink, nothing scrolls sideways.
  */
-.nds-floor-btn.fw-wh-scan {
+.nds-floor-btn.fw-scanbtn.fw-wh-scan {
   min-height: 88px;
   font-size: 24px;
 }
