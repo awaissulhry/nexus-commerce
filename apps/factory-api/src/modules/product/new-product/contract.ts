@@ -36,8 +36,8 @@ const product = output({
 })
 
 export const offerContract = defineContract({
-  /** `designId`: the draft the guess is for; `find`: words of a name or a code. */
-  querystring: input({ designId: id().optional(), find: z.string().trim().max(100).optional() }),
+  /** `designId`: the draft the guess is for; `customerId`: only this customer's drafts; `find`: words of a name or a code. */
+  querystring: input({ designId: id().optional(), customerId: id().optional(), find: z.string().trim().max(100).optional() }),
   response: {
     200: output({
       /** Products that are made already, the ones ordered last first. */

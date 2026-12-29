@@ -8,8 +8,8 @@ import { assertDraft, detailInCommand, onQuote, withdrawPending } from './quotes
 import { decimal, grainsOf, officeContextOf, officeQuote, readLineRecords, type QuoteRow, type VersionRow } from './store'
 // B-W2b-377: nobody decides their own request (the database's QuoteApproval_not_own answered in words).
 import { assertNotOwnQuoteApproval, decidingQuote } from './approval-guard'
-import { handWrittenLines, readFacts, type QuoteDetail } from './views'
-import { askedCostOf, withCostBy } from './asked-cost'
+import { handWrittenLines, readFacts, secondLook, type QuoteDetail } from './views'
+import { askedCostOf, costHeldFor, marginApproversOf, withHandCosts } from './asked-cost'
 
 /**
  * The approval of a quote version (B-W1-21; SAL-184, FIN-023; A1 §2.5 Quote; A2 SCR-035 "Ask for approval", "Approve or
@@ -48,11 +48,15 @@ export async function askApproval(caller: CommandCaller, quoteId: string, body: 
     }
     if (!priced.approvalNeeded) throw new DomainError('conflict', 'No rule needs an approval: the quote can be sent as it is.', [{ path: 'approval', message: 'No rule is broken.' }])
     const after = await versionNow(tools.tx, version.id)
-    const details = withCostBy(approvalDetails(
+    // The costs by hand it asks about, and who wrote each: only those lines that somebody else has not looked at, and somebody else may.
+    const me = actorIdOf(tools)
+    const written = handWrittenLines(lines, me)
+    const asks = me === null || written.length === 0 ? [] : secondLook(written, me, await marginApproversOf(tools.tx, current, tools.now)).asks
+    const details = withHandCosts(approvalDetails(
       priced,
       lines.map((line) => ({ seq: line.seq, description: line.description, quantity: piecesOf(line.sizes), unitPrice: decimal(line.unitPrice)!, listUnitPrice: decimal(line.listUnitPrice) })),
       fingerprintOf(after, lines),
-    ), [...new Set(handWrittenLines(lines, actorIdOf(tools)).flatMap((line) => (line.by ? [line.by] : [])))])
+    ), written.filter((line) => asks.includes(line.seq)))
     const approvalId = newId()
     const reasons = brokenReasons(priced.rules)
     // owr-s4-ec (BLOCKS E28): a line priced 0 (a free piece or a replacement) goes through the approval WITH a reason: the request's note.
@@ -82,21 +86,22 @@ export interface Decision {
  * The waiting request an approver may decide: not their own (403), about the margin floor only with the margin grain
  * (403), and the version still the content that was asked (409).
  */
-async function decidable(tools: CommandTools, version: VersionRow) {
+async function decidable(tools: CommandTools, quote: QuoteRow, version: VersionRow) {
   const context = tools.context
   if (context.audience !== 'office') throw new ForbiddenError()
   if (version.status !== 'PENDING_APPROVAL') throw new InvalidStateError(`The quote is ${STATUS_WORDS[version.status]}: no approval request is waiting.`)
   const pending = await tools.tx.quoteApproval.findFirst({ where: { versionId: version.id, status: 'PENDING' }, select: { id: true, reasons: true, details: true, createdById: true } })
   if (!pending) throw new InvalidStateError('No approval request is waiting.')
   assertNotOwnQuoteApproval(pending, context.actorId)
-  // A cost by hand is looked at by somebody else than who wrote it.
-  if (askedCostOf(pending.details)?.by.includes(context.actorId)) throw new ForbiddenError(...OWN_COST_WORDS)
+  // A cost by hand is looked at by somebody else than who wrote it, while there is somebody else.
+  if ((await costHeldFor(tools.tx, pending, quote, tools.now)).includes(context.actorId)) throw new ForbiddenError(...OWN_COST_WORDS)
   if (pending.reasons.includes('MARGIN_FLOOR') && !grainsOf(context).has('margin')) throw new ForbiddenError('This request is about the margin floor: deciding it needs a role that sees margins.')
   const asked = (pending.details as { fingerprint?: unknown } | null)?.fingerprint
   if (asked !== fingerprintOf(version, await readLineRecords(tools.tx, version.id))) {
     throw new DomainError('conflict', 'The quote changed since the approval was asked: it is decided only as it was asked. Reopen it and ask again.')
   }
-  return pending
+  const mine = (askedCostOf(pending.details) ?? []).filter((line) => line.by === context.actorId).map((line) => line.seq)
+  return { ...pending, /** For the history: who decides wrote these costs, and nobody who wrote less of it may decide. */ said: mine.length > 0 ? { costByHand: { lines: mine, said: 'Written by hand by who decides: nobody else may approve a margin.' } } : {} }
 }
 
 /** quotes.approve: approves the waiting request (another person than the one who asked) → APPROVED. */
@@ -104,10 +109,10 @@ export async function approve(caller: CommandCaller, quoteId: string, body: { ve
   officeContextOf(caller)
   const quote = await officeQuote(caller, quoteId, QUOTES_APPROVE)
   return onQuote(caller, quote, { name: 'quotes.approve', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
-    const pending = await decidable(tools, version)
+    const pending = await decidable(tools, current, version)
     await decidingQuote(() => tools.tx.quoteApproval.update({ where: { id: pending.id }, data: { status: 'APPROVED', decidedAt: tools.now, decidedById: actorIdOf(tools), decisionNote: blankToNull(body.note), version: { increment: 1 } }, select: { id: true } }))
     await moveTo(tools, current, version, 'APPROVED')
-    tools.audit({ action: 'quotes.approve', recordType: 'Quote', recordId: current.id, companyId: current.companyId, before: { status: 'PENDING_APPROVAL', approval: 'PENDING' }, after: { status: 'APPROVED', approvalId: pending.id, approval: 'APPROVED', note: blankToNull(body.note) } })
+    tools.audit({ action: 'quotes.approve', recordType: 'Quote', recordId: current.id, companyId: current.companyId, before: { status: 'PENDING_APPROVAL', approval: 'PENDING' }, after: { ...pending.said, status: 'APPROVED', approvalId: pending.id, approval: 'APPROVED', note: blankToNull(body.note) } })
     tools.emit({ type: 'quote.approval_decided', subject: current.id, companyId: current.companyId, payload: { quoteId: current.id, versionId: version.id, approvalId: pending.id, status: 'APPROVED', partyId: current.partyId /* B-SA-004b */ } })
     const decision: Decision = { approvalId: pending.id, approval: { from: 'PENDING', to: 'APPROVED' }, status: { from: 'PENDING_APPROVAL', to: 'APPROVED' } }
     return { ...(await detailInCommand(tools, current.id)), decision }
@@ -119,11 +124,11 @@ export async function reject(caller: CommandCaller, quoteId: string, body: { ver
   officeContextOf(caller)
   const quote = await officeQuote(caller, quoteId, QUOTES_APPROVE)
   return onQuote(caller, quote, { name: 'quotes.reject', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
-    const pending = await decidable(tools, version)
+    const pending = await decidable(tools, current, version)
     const reason = body.reason.trim()
     await decidingQuote(() => tools.tx.quoteApproval.update({ where: { id: pending.id }, data: { status: 'REJECTED', decidedAt: tools.now, decidedById: actorIdOf(tools), decisionNote: reason, version: { increment: 1 } }, select: { id: true } }))
     await moveTo(tools, current, version, 'DRAFT')
-    tools.audit({ action: 'quotes.reject', recordType: 'Quote', recordId: current.id, companyId: current.companyId, before: { status: 'PENDING_APPROVAL', approval: 'PENDING' }, after: { status: 'DRAFT', approvalId: pending.id, approval: 'REJECTED' }, reason })
+    tools.audit({ action: 'quotes.reject', recordType: 'Quote', recordId: current.id, companyId: current.companyId, before: { status: 'PENDING_APPROVAL', approval: 'PENDING' }, after: { ...pending.said, status: 'DRAFT', approvalId: pending.id, approval: 'REJECTED' }, reason })
     tools.emit({ type: 'quote.approval_decided', subject: current.id, companyId: current.companyId, payload: { quoteId: current.id, versionId: version.id, approvalId: pending.id, status: 'REJECTED', partyId: current.partyId /* B-SA-004b */ } })
     const decision: Decision = { approvalId: pending.id, approval: { from: 'PENDING', to: 'REJECTED' }, status: { from: 'PENDING_APPROVAL', to: 'DRAFT' } }
     return { ...(await detailInCommand(tools, current.id)), decision }

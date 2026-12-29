@@ -315,6 +315,10 @@ describe('from a customer’s design', () => {
     const design = await draftOf(A.p1, 'Winter jacket Bora')
     const offer = await ok('manager', 'GET', `${URL_NEW}?designId=${design}`)
     expect((offer.designs as Json[]).find((row) => row.id === design)).toMatchObject({ name: 'Winter jacket Bora', customer: { id: A.p1 }, order: null })
+    // An order of one customer asks for this customer's designs only, however many of the others wait.
+    const ofCustomer = async (customerId: string) => ((await ok('manager', 'GET', `${URL_NEW}?customerId=${customerId}`)).designs as Json[]).map((row) => row.id)
+    expect(await ofCustomer(A.p1)).toContain(design)
+    expect(await ofCustomer(A.p2)).not.toContain(design)
     expect(offer.guess).not.toBeNull()
     expect((offer.products as Json[]).some((product) => product.id === offer.guess)).toBe(true)
     const waiting = await ok('manager', 'GET', '/product/styles?fromOrders=true&status=ALL&limit=200')

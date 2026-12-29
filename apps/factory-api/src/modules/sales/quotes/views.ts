@@ -18,8 +18,7 @@ import {
 import { taxable, type VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
 import { gateRequestFor } from '../../compliance/certificates/gate'
 import { handCostOf, handWrittenOf, keptStandard, snapshotMissing, snapshotStandard } from './pricing'
-import { holdersOf } from '../../../platform/tasks/ask-holder'
-import { askedCostOf } from './asked-cost'
+import { askedCostOf, costHeldFor, marginApproversOf } from './asked-cost'
 import { quoteRulesFor } from './rules'
 // B-W2b-330 (SAL-189): the floor of the version's maker.
 import { withPersonFloor } from '../price-waterfall/floors'
@@ -30,10 +29,8 @@ import { orderWaitReason, type QuoteOrderWait } from './order-wait'
 // TH-6 part B: the request's own state on "Made from".
 import type { InquiryStatus } from '@nexus/factory-domain/sales/inquiries/rules'
 // B-CQ-031: the portal order a quote came from, named only for a reader with orders.view over it.
-import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
-import { QUOTES_APPROVE } from '@nexus/factory-domain/sales/quotes/permissions'
 import {
   APPROVAL_COLUMNS,
   dateTimeText,
@@ -175,10 +172,6 @@ export async function quoteSourcesOf(db: Reader, quotes: readonly SourceQuote[],
 }
 // ---- end B-TH-078
 
-/** Who may decide this quote's margin question: they approve quotes over its company and customer, and see margins. */
-export const marginApproversOf = async (db: Reader, quote: Pick<QuoteRow, 'companyId' | 'partyId'>, now: Date): Promise<ReadonlySet<string>> =>
-  new Set(await holdersOf(db, { permission: QUOTES_APPROVE, also: [grainPermission('margin')], roleFirst: null, companyId: quote.companyId, partyId: quote.partyId }, now))
-
 /** The lines whose cost a person wrote by hand, and who (not kept: `unknown`, the person who sends). */
 export const handWrittenLines = (lines: readonly Pick<LineRecord, 'seq' | 'kind' | 'costSnapshot'>[], unknown: string | null): { readonly seq: number; readonly by: string | null }[] =>
   lines.flatMap((line) => {
@@ -206,7 +199,7 @@ async function ownCostLines(db: Reader, quote: QuoteRow, version: VersionRow, li
   if (written.length === 0) return []
   if (version.status === 'DRAFT') return me === null ? [] : secondLook(written, me, await marginApproversOf(db, quote, now)).asks
   const asked = await db.quoteApproval.findFirst({ where: { versionId: version.id, status: { in: ['PENDING', 'APPROVED'] }, reasons: { has: 'MARGIN_FLOOR' } }, select: { details: true }, orderBy: { createdAt: 'desc' } })
-  return askedCostOf(asked?.details)?.lines ?? []
+  return askedCostOf(asked?.details)?.map((line) => line.seq) ?? []
 }
 
 /**
@@ -410,7 +403,7 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
       marginFloorPct: asMoney('margin', priced.marginFloorPct),
       discountLimitPct: priced.discountLimitPct,
       rules: priced.rules.map((rule) => ({ ...rule, lines: [...rule.lines] })),
-      requests: approvals.map((row) => ({ ...approvalViewOf(row), yourCost: me !== null && askedCostOf(row.details)?.by.includes(me) === true })),
+      requests: await Promise.all(approvals.map(async (row) => ({ ...approvalViewOf(row), yourCost: row.status === 'PENDING' && me !== null && (await costHeldFor(db, row, quote, now)).includes(me) }))),
     },
     issues,
     canAskApproval: version.status === 'DRAFT' && priced.approvalNeeded && submitBlockers(issues).length === 0,

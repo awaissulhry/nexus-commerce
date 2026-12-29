@@ -79,7 +79,7 @@ export function useNewProduct(host: {
     const controller = new AbortController()
     const wait = setTimeout(
       () =>
-        void readOffer(api, { designId, find }, controller.signal)
+        void readOffer(api, { designId, customerId: forId ?? undefined, find }, controller.signal)
           .then((all) => {
             const next = offeredTo(all, forId)
             setOffer(next)

@@ -46,7 +46,8 @@ import { refreshVersion } from './pricing'
 import { detailInCommand, onQuote } from './quotes'
 import { quoteRulesFor } from './rules'
 import { grainsOf, officeContextOf, officeQuote, readCurrentVersion, readLineRecords, readQuote, saleTaxModeOf, storedVat, treatmentFor, treatmentOfStored, type QuoteParty, type QuoteRow } from './store'
-import { forCaller, handWrittenLines, marginApproversOf, readFacts, secondLook, type QuoteDetail } from './views'
+import { marginApproversOf } from './asked-cost'
+import { forCaller, handWrittenLines, readFacts, secondLook, type QuoteDetail } from './views'
 // B-W2b-165 (SAL-199): the proofs go with the version: a proof not ready blocks the send, the send freezes them.
 import { freezeProofsInCommand, proofSendChecks } from '../quote-proofs/freeze'
 // B-W2b-294 (SAL-151, SAL-162): a new version takes the delivery terms and the schedule of the one it revises.

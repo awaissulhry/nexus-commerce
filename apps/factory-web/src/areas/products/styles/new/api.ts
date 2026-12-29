@@ -84,8 +84,8 @@ export type FillBody = Pick<LikeBody, 'fromStyleId' | 'parts' | 'certificate' | 
 const BASE = '/product/new-product'
 const enc = encodeURIComponent
 
-export const readOffer = (api: ApiClient, query: { readonly designId?: string | undefined; readonly find?: string | undefined }, signal?: AbortSignal): Promise<Offer> =>
-  api.get(BASE, { query: { designId: query.designId, find: query.find?.trim() || undefined }, schema: offerSchema, signal })
+export const readOffer = (api: ApiClient, query: { readonly designId?: string | undefined; readonly customerId?: string | undefined; readonly find?: string | undefined }, signal?: AbortSignal): Promise<Offer> =>
+  api.get(BASE, { query: { designId: query.designId, customerId: query.customerId, find: query.find?.trim() || undefined }, schema: offerSchema, signal })
 export const makeLike = (api: ApiClient, body: LikeBody, idempotencyKey: string): Promise<Made> => api.post(BASE, { body, schema: madeSchema, idempotencyKey })
 export const fillDesign = (api: ApiClient, styleId: string, body: FillBody, idempotencyKey: string): Promise<Made> => api.post(`${BASE}/${enc(styleId)}/fill`, { body, schema: madeSchema, idempotencyKey })
 export const undoMade = (api: ApiClient, styleId: string, idempotencyKey: string) => api.post(`${BASE}/${enc(styleId)}/undo`, { body: {}, schema: z.object({ product: z.object({ id: z.string(), version: z.number() }) }), idempotencyKey })
