@@ -330,14 +330,16 @@ async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<t
 const UNDO_MS = 15 * 60_000
 
 /**
- * Whether this very price stood on the line until this person changed it a moment ago, and the customer had no question about it then. Only that makes
- * an Undo: a price that goes up in any other way asks the customer. Read from the order's newest changes back, as long as they are this person's own.
+ * Whether this very price stood on the line until this person changed it a moment ago, with the customer's yes, and since then nothing moved but prices
+ * and nobody asked the customer anything. Only that makes an Undo: a price that goes up in any other way asks the customer. A yes that came since was given
+ * to the order with the lower price. Read from the order's newest changes back, as long as they are this person's own.
  */
 async function stoodBefore(caller: CommandCaller, orderId: string, lineId: string, price: string): Promise<boolean> {
   const { actorId } = officeContextOf(caller)
   const since = serverClock.now().getTime() - UNDO_MS
   return caller.withClient(async (client) => {
-    const changes = await client.salesOrderAmendment.findMany({ where: { orderId }, orderBy: { revision: 'desc' }, take: 100, select: { revision: true, createdAt: true, createdById: true, before: true, after: true } })
+    const changes = await client.salesOrderAmendment.findMany({ where: { orderId }, orderBy: { revision: 'desc' }, take: 100, select: { id: true, revision: true, createdAt: true, createdById: true, reacceptanceNeeded: true, before: true, after: true } })
+    const piecesIn = (snapshot: unknown): string => JSON.stringify((snapshot as OrderSnapshot).lines.map((line) => [line.id, line.quantity, line.closedShortQuantity]).sort())
     const priceIn = (snapshot: unknown): string | null => (snapshot as OrderSnapshot).lines.find((line) => line.id === lineId)?.unitPrice ?? null
     let first: (typeof changes)[number] | null = null
     for (const change of changes) {
@@ -345,6 +347,11 @@ async function stoodBefore(caller: CommandCaller, orderId: string, lineId: strin
       if (!samePrice(priceIn(change.before), priceIn(change.after))) first = change
     }
     if (first === null || !samePrice(priceIn(first.before), price)) return false
+    const from = first
+    const later = changes.filter((change) => change.revision >= from.revision)
+    if (later.some((change) => change.reacceptanceNeeded) || piecesIn(from.before) !== piecesIn(changes[0]!.after)) return false
+    const questions = [{ recordType: 'SalesOrderAmendment', recordId: { in: later.map((change) => change.id) } }, { recordType: 'SalesOrder', recordId: orderId, createdAt: { gte: from.createdAt } }]
+    if ((await client.approvalRequest.count({ where: { OR: questions } })) > 0) return false
     const asked = await client.salesOrderAmendment.findFirst({ where: { orderId, revision: { lt: first.revision }, reacceptanceNeeded: true }, orderBy: { revision: 'desc' }, select: { id: true } })
     return asked === null || (await client.approvalRequest.count({ where: { recordType: 'SalesOrderAmendment', recordId: asked.id, status: 'APPROVED' } })) > 0
   })

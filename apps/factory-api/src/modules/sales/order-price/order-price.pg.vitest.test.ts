@@ -615,6 +615,30 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await state()).toEqual([['510', '0'], 1, true])
   })
 
+  it('a yes that the customer gave in between was to the lower price: then the Undo is a plain press and asks; the same after more pieces', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, a yes in between', 2))
+    const [one_, two] = (await linesNow(orderId)).map((line) => line.id)
+    await toFollow([one_!, two!])
+    await priced(orderId, ['500', '300'], false)
+    const put = async (lineId: string, price: string, undo?: true) => as(owner, 'PUT', `/pricing/prices/lines/${lineId}`, { orderId, version: (await linesNow(orderId)).find((line) => line.id === lineId)!.version, price, ...(undo ? { undo } : {}) })
+    await put(one_!, '400')
+    await put(two!, '390')
+    const [asked] = await openQuestions(orderId)
+    await answer(asked!.id, 'APPROVED')
+    expect([await openQuestions(orderId), await orderWaits(orderId)]).toEqual([[], false])
+    await put(one_!, '500', true)
+    expect([(await linesNow(orderId)).map((line) => line.price), (await openQuestions(orderId)).length, await orderWaits(orderId)]).toEqual([['500', '390'], 1, true])
+
+    // More pieces at the lower price, without a question: going back to the higher one on all of them asks.
+    await answer((await openQuestions(orderId))[0]!.id, 'APPROVED')
+    await put(one_!, '400')
+    const [size] = await admin<{ size: string; quantity: number }>('SELECT size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1', [one_])
+    await as(owner, 'POST', `/sales/orders/${orderId}/amendments`, { version: await orderVersion(orderId), reason: 'Made-up: more of them', askCustomer: false, lines: [{ id: one_, sizes: [{ size: size!.size, quantity: size!.quantity + 8 }] }, { id: two }] }, 201)
+    expect(await orderWaits(orderId)).toBe(false)
+    await put(one_!, '500', true)
+    expect([(await openQuestions(orderId)).length, await orderWaits(orderId)]).toEqual([1, true])
+  })
+
   it('another price in the sheet while the customer still thinks: one question, about the price of now, and the order goes on', async () => {
     const orderId = await confirmed(await sentOrder('Made-up suits, typed twice in the sheet'))
     const [line] = await linesNow(orderId)
