@@ -531,7 +531,11 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
   }, [lostByLoad])
-  useEffect(() => void (document.documentElement.dataset[HOLDS] = String(leaves !== null)), [leaves])
+  useEffect(() => {
+    document.documentElement.dataset[HOLDS] = String(leaves !== null)
+    // The app itself is gone, and the report with it: a broken page waits for nothing.
+    return () => void delete document.documentElement.dataset[HOLDS]
+  }, [leaves])
 
   // The server is back: what waits goes at once, not with the next beat.
   const wasAway = useRef(false)

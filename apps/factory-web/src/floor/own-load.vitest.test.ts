@@ -18,6 +18,6 @@ describe('the app that loads itself anew', () => {
 
   it('a page whose code is gone lets the report of the person at the screen go first', () => {
     expect(src('./problem/FloorProblem.tsx')).toContain('answers && !holdsNow() && !loadAnew(Date.now())')
-    expect(src('./FloorApp.tsx')).toContain('dataset[HOLDS] = String(leaves !== null)')
+    expect(src('./FloorApp.tsx')).toMatch(/dataset\[HOLDS\] = String\(leaves !== null\)\s+\/\/[^\n]*\s+return \(\) => void delete document\.documentElement\.dataset\[HOLDS\]/)
   })
 })
