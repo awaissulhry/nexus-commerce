@@ -53,7 +53,7 @@
 import { Prisma } from '@nexus/database'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
-import { BID_NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
+import { NOT_SAVED_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { ARCHIVED_ADS_DOMAIN } from './bid-rules/pure.js'
 import { logger } from '../../utils/logger.js'
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
@@ -507,7 +507,7 @@ async function newestWrites(rows: Candidate[], since: Date): Promise<Map<string,
       actionType: { notIn: [...NON_CHANGE_ACTION_TYPES] },
       AND: [
         { OR: [...byType].map(([entityType, ids]) => ({ entityType, entityId: { in: [...new Set(ids)] } })) },
-        { OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { not: 'FAILED' } }] }, BID_NOT_STOPPED, // never made
+        { OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { notIn: ['FAILED', 'CANCELLED'] } }] }, NOT_SAVED_STOPPED, // never made
       ],
     },
     _max: { createdAt: true },
