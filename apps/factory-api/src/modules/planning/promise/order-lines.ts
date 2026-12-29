@@ -5,7 +5,7 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { MADE_WORK_ORDER_STATUSES, OPEN_WORK_ORDER_STATUSES } from '@nexus/factory-domain/planning/explode'
 import { demandOf } from '@nexus/factory-domain/planning/planned-orders/rules'
 import { PLANNING_PROMISE_MANAGE, PLANNING_PROMISE_VIEW } from '@nexus/factory-domain/planning/promise/permissions'
-import {
+import { notCertifiedWords,
   currentPromiseOf,
   dayWords,
   groupsWords,
@@ -313,13 +313,13 @@ export async function recordPromise(caller: CommandCaller, orderLineId: string, 
     // PLN-179: only sizes a valid certificate covers through their date are promised.
     const { where } = await whereOf(db, site, now, countryOf(line.order.shipTo))
     const sizeOf = (size: string | null) => size ?? line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? TO_MEASURE_SIZE
-    const refused: { path: string; message: string }[] = []
+    const refused: { path: string; message: string; words: { readonly en: string; readonly it: string } }[] = []
     for (const day of [...new Set(asks.map((ask) => ask.date))].sort()) {
       const onDay = asks.flatMap((ask, index) => (ask.date === day ? (ask.size === null && line.kind !== 'MADE_TO_MEASURE' ? sizes.filter((entry) => entry.size !== null && max0(entry.ordered - shipped(entry.size)) > 0).map((entry) => ({ index, size: entry.size! })) : [{ index, size: sizeOf(ask.size) }]) : []))
       const answers = await certificatesOn(db, { styleId: line.styleId, styleCode: line.style.code, asks: onDay.map((entry) => ({ key: entry.size, colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size: entry.size, ...unitOfLine(line) })), market: where.market, destination: where.destination, day, now })
       for (const entry of onDay) {
         const answer = answers.get(entry.size)
-        if (answer?.state === 'MISSING') refused.push({ path: `body/sizes/${entry.index}/date`, message: answer.words })
+        if (answer?.state === 'MISSING') refused.push({ path: `body/sizes/${entry.index}/date`, message: answer.words, words: notCertifiedWords(entry.size, day) })
       }
     }
     if (refused.length > 0) throw new DomainError('conflict', `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, refused)
