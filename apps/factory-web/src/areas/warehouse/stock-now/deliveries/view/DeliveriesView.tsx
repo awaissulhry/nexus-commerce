@@ -65,6 +65,7 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
     <div className="fw-bn">
       {model.notice ? (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
           onSaid={model.notice.href || staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}

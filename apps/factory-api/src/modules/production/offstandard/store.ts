@@ -227,11 +227,6 @@ export async function sitesById(db: Reader, ids: readonly string[]) {
   return new Map((await db.site.findMany({ where: { id: { in: unique } }, select: { id: true, companyId: true, code: true, name: true, timezone: true, floorLocales: true } })).map((row) => [row.id, row]))
 }
 
-/** The device's station (null: a tablet placed at none). */
-export async function deviceStationOf(db: Reader, deviceId: string): Promise<string | null> {
-  return (await db.device.findUnique({ where: { id: deviceId }, select: { stationId: true } }))?.stationId ?? null
-}
-
 /** A worker's employee (Worker.employeeId: the floor may read it), its site and state. */
 export async function workerOf(db: Reader, workerId: string) {
   if (!isUuid(workerId)) return null

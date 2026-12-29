@@ -376,6 +376,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
 
       {model.notice && (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.words.key, model.notice.words.params)}
           onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}

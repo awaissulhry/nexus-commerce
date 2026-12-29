@@ -23,7 +23,7 @@ import { serverClock } from '../../../core/time'
 import type { PrintJobView } from '../../../platform/print/contract'
 import { queueModuleLabel } from '../../../platform/print/jobs'
 import { holdOnLabels } from '../../quality/holds/checks'
-import { deviceStationOf, scanWorkOrderLock } from '../scans/store'
+import { workStationOf, scanWorkOrderLock } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import {
   assertFloorReady,
@@ -101,7 +101,7 @@ const deviceOf = (context: Worker): string | null => (context.audience === 'floo
 export async function namedBy(tools: CommandTools, siteId: string): Promise<string | null> {
   const context = tools.context as Worker
   if (context.audience === 'office') return context.actorId
-  const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId: await deviceStationOf(tools.tx, context.deviceId) })
+  const subject = await floorRecordSubjectFor(tools.tx, { siteId, workerId: context.actorId, stationId: await workStationOf(tools.tx, context.deviceId) })
   return subject.workerId ? context.actorId : null
 }
 

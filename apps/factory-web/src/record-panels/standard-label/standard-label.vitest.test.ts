@@ -5,7 +5,7 @@ import { ApiError } from '../../lib/api/errors'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import type { LabelAsk } from './api'
-import { askLines, askRightsOf, chosenLanguages, labelProblems, labelsHref, mayMakeLabel, missingKeys, pressSaid, STANDARD_LABEL_NS } from './model'
+import { askLines, askRightsOf, chosenLanguages, labelProblems, labelsHref, makerDoor, mayMakeLabel, missingKeys, pressSaid, STANDARD_LABEL_NS } from './model'
 import { StandardLabelView, type StandardLabelModel } from './view/StandardLabelView'
 
 /** "Make the standard label": who gets the button, and what is said when a fact of the product is missing. */
@@ -22,7 +22,7 @@ describe('the standard label of a product', () => {
   })
 
   const view = (extra: Partial<StandardLabelModel>, locale: 'en' | 'it' = 'en') =>
-    renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [STANDARD_LABEL_NS]) }, createElement(StandardLabelView, { model: { may: true, busy: false, problems: [], href: labelsHref('/w/SEED', 'style-1'), ...extra }, onMake: () => undefined })))
+    renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [STANDARD_LABEL_NS]) }, createElement(StandardLabelView, { model: { may: true, busy: false, problems: [], door: { key: 'open', href: labelsHref('/w/SEED', 'style-1') }, ...extra }, onMake: () => undefined })))
 
   it('is one button for who keeps the labels; anybody else reads who makes it', () => {
     expect([mayMakeLabel(['compliance.labels.manage']), mayMakeLabel(['quality.garments.release'])]).toEqual([true, false])
@@ -87,6 +87,14 @@ describe('the standard label of a product', () => {
   it('one press for every product of the order that has none', () => {
     expect(view({ products: 3 })).toContain('Make the standard label for 3 products')
     expect(missingKeys(['makerAddress', 'style/ppeClass'])).toEqual(['makerAddress', 'ppeClass'])
+  })
+
+  it('leads to the maker\'s own address: our company\'s, or the customer\'s whose brand it is', () => {
+    const every = ['companies.manage', 'parties.view']
+    expect(makerDoor(['makerName'], { kind: 'COMPANY', id: 'c-1' }, '/w/OS', every)).toEqual({ key: 'maker.company', href: '/w/OS/admin/companies/c-1?tab=legal&field=address' })
+    expect(makerDoor(['makerAddress'], { kind: 'PARTY', id: 'p-1' }, '/w/OS', every)).toEqual({ key: 'maker.party', href: '/w/OS/sales/customers/p-1?tab=people' })
+    expect(makerDoor(['ppeClass'], null, '/w/OS', every)).toBeNull()
+    expect(makerDoor(['makerName'], { kind: 'COMPANY', id: 'c-1' }, '/w/OS', [])).toBeNull()
   })
 
   it('after the press: how many have their label now, and each that has none yet with why', () => {

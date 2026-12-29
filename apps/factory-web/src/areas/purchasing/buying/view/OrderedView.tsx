@@ -62,6 +62,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
     <div className="fw-bn">
       {model.notice ? (
         <ActLine
+          said={model.notice}
           tone={model.notice.tone}
           title={t(model.notice.key, model.notice.params)}
           onSaid={staysOpen(STAYS, model.notice) ? undefined : () => onAction({ type: 'dismiss' })}

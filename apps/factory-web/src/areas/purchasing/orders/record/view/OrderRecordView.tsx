@@ -277,6 +277,7 @@ function ReadyOrder({ order, model, actions, thread, fields, invoices, mailState
           {order.status === 'DECLINED' && <Banner tone="danger" title={t('po.record.declined', { date: order.declinedAt ? formatDateTime(order.declinedAt, place) : '—' })}>{t('po.record.declinedNext')}</Banner>}
           {model.notice && (
             <ActLine
+              said={model.notice}
               tone={model.notice.tone}
               title={sayOwn(model.notice.words) ?? ''}
               onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}

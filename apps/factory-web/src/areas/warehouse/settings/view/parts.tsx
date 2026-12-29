@@ -106,6 +106,7 @@ export function NoticeBanner({ notice, onDismiss }: { notice: Notice; onDismiss?
   const t = useT(NS)
   return (
     <ActLine
+      said={notice}
       tone={notice.tone}
       title={t(notice.key, notice.params as Record<string, string | number> | undefined)}
       onSaid={onDismiss}

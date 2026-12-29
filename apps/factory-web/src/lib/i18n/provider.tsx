@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { DEFAULT_LOCALE, type Locale } from './locales'
-import { useIsMac } from '../keys/keys'
+import { useIsMac } from '../keys/use-is-mac'
 import { keyWords } from '../keys/model'
 import { createScopedTranslator, createTranslator, dictionaryFor, type LocaleMessages, type Reader, type Translate } from './messages'
 

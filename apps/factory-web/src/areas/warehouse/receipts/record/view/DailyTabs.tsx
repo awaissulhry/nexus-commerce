@@ -468,6 +468,7 @@ export function DailyNoticeBanner({ daily, actions }: { daily: ReceiptDailyModel
   if (!notice) return null
   return (
     <ActLine
+      said={notice}
       tone={notice.tone}
       title={words(t, notice.words)!}
       onSaid={notice.link ? undefined : actions?.onDismissNotice}

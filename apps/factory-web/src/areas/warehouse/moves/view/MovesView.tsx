@@ -405,7 +405,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
         </span>
       </div>
 
-      {model.notice && <ActLine tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onSaid={actions?.onNotice ? () => actions.onNotice?.() : undefined} onDismiss={() => actions?.onNotice?.()} />}
+      {model.notice && <ActLine said={model.notice} tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} onSaid={actions?.onNotice ? () => actions.onNotice?.() : undefined} onDismiss={() => actions?.onNotice?.()} />}
       {model.waitingNotice && <WaitingBanner waiting={model.waitingNotice} prefix={model.prefix} timeZone={model.timeZone} onDismiss={() => actions?.onDismissWaitingNotice?.()} />}
 
       {explainsFigure(address) && <WhyPanel model={model} actions={actions} />}

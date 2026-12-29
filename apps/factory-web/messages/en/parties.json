@@ -165,7 +165,6 @@
       },
       "addTask": "Add task for {customer}…",
       "taskAdded": "A new task for {customer}:",
-      "taskFailed": "The task was not made. Try again.",
       "putOnHold": "Put on hold…",
       "importOrders": "Import orders for {customer}…",
       "workOrders": "Work orders of {customer} ›"

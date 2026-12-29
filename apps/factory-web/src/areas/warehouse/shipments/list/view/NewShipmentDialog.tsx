@@ -7,7 +7,7 @@ import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { TRANSPORT_BY, type ReadyCell, type ReadyOrder, type TransportBy } from '../../api'
-import { newShipmentLines, newShipmentProblems, orderWords, ordersOfNew, togetherRows, type ShippingAbilities } from '../../model'
+import { apartOf, newShipmentLines, newShipmentProblems, orderWords, ordersOfNew, togetherRows, type ShippingAbilities } from '../../model'
 // owr-b-68 (BLOCKS D22): garments before their release (each size up to `newShipmentCap`, marked) and "Do it anyway…" over the dialog.
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
 import { newShipmentCap } from '../../model'
@@ -190,6 +190,14 @@ function TogetherStep({ order, model, actions, customer = null }: { order: Ready
 
 function DeliveryFields({ model, actions }: { model: NewShipmentModel; actions?: ShipmentsListActions }) {
   const t = useT('shipments')
+  // A site with a carrier of its own shows its code; else nobody needs one here: the carrier is picked when it is packed.
+  const [asked, setCoded] = useState(false)
+  const coded = asked || model.carrierCode !== '' || model.serviceCode !== ''
+  // Somebody types here: the field stays, also while it is empty between two codes.
+  const typed = (next: { carrierCode?: string; serviceCode?: string }) => {
+    setCoded(true)
+    actions?.onNewDelivery?.(next)
+  }
   return (
     <div className="fw-sh-fields">
       <Field label={t('new.transportBy')}>
@@ -201,13 +209,21 @@ function DeliveryFields({ model, actions }: { model: NewShipmentModel; actions?:
           ))}
         </Select>
       </Field>
-      {model.transportBy === 'CARRIER' && (
+      {model.transportBy === 'CARRIER' && !coded && (
+        <p className="fw-sh-hint">
+          {t('new.carrierLater')}{' '}
+          <Button size="sm" variant="quiet" onClick={() => setCoded(true)}>
+            {t('new.carrierNow')}
+          </Button>
+        </p>
+      )}
+      {model.transportBy === 'CARRIER' && coded && (
         <>
           <Field label={t('new.carrierCode')} hint={t('new.carrierHint')}>
-            <Input size="sm" value={model.carrierCode} onChange={(event) => actions?.onNewDelivery?.({ carrierCode: event.target.value })} />
+            <Input size="sm" value={model.carrierCode} onChange={(event) => typed({ carrierCode: event.target.value })} />
           </Field>
           <Field label={t('new.serviceCode')} hint={t('new.serviceHint')}>
-            <Input size="sm" value={model.serviceCode} onChange={(event) => actions?.onNewDelivery?.({ serviceCode: event.target.value })} />
+            <Input size="sm" value={model.serviceCode} onChange={(event) => typed({ serviceCode: event.target.value })} />
           </Field>
         </>
       )}
@@ -260,6 +276,12 @@ function QuantitiesStep({ orders, model, actions }: { orders: readonly ReadyOrde
       groups.set(key, [...(groups.get(key) ?? []), cell])
     }
   }
+  // What does not go with the rest starts at 0, and says why beside its number.
+  const apart = apartOf(orders.flatMap((order) => order.cells))
+  const apartWords = (cell: ReadyCell): string | null => {
+    const why = apart.get(cell.workOrderSizeId)
+    return why === undefined ? null : why === 'SITE' ? t('new.apart.SITE') : t('new.apart.ADDRESS', { place: [cell.lineShipTo?.name, cell.lineShipTo?.city].filter(Boolean).join(', ') })
+  }
   // owr-b-68 (BLOCKS D22): a size may also take garments not released yet (for who may): the note says so.
   const before = orders.some((order) => order.cells.some((cell) => notReleasedYet(cell) > 0))
   return (
@@ -284,7 +306,7 @@ function QuantitiesStep({ orders, model, actions }: { orders: readonly ReadyOrde
                 <Field
                   key={cell.workOrderSizeId}
                   label={t('new.size', { size: cell.size })}
-                  hint={[t('new.cap', { count: cap, batch: cell.batchNumber ?? cell.workOrderNumber }), unreleased > 0 ? t('new.beforeRelease', { count: unreleased }) : null].filter(Boolean).join(' · ')}
+                  hint={[apartWords(cell), t('new.cap', { count: cap, batch: cell.batchNumber ?? cell.workOrderNumber }), unreleased > 0 ? t('new.beforeRelease', { count: unreleased }) : null].filter(Boolean).join(' · ')}
                   error={problem ? t(problem.key, problem.params) : undefined}
                 >
                   <NumberStepper

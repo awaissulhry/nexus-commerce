@@ -1,6 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { CommandTx } from '../../../core/command'
+import { workStationOf } from '../scans/store'
 
 /**
  * The repair station's and second quality's reads and locks (B-W2b-126; MES-132, MES-133): a rework with its repair
@@ -58,11 +59,10 @@ export async function readOrder(db: Reader, workOrderId: string) {
   return db.workOrder.findUnique({ where: { id: workOrderId }, select: { id: true, companyId: true, siteId: true, number: true, status: true, holdReason: true, styleId: true, dueDate: true, rush: true, partyId: true } })
 }
 
-/** The device's station with its work centre (null: a tablet of no station). */
-export async function deviceStationOf(db: Reader, deviceId: string): Promise<{ readonly id: string; readonly code: string; readonly name: string; readonly workCentreId: string } | null> {
-  const device = await db.device.findUnique({ where: { id: deviceId }, select: { stationId: true } })
-  if (!device?.stationId) return null
-  return db.station.findUnique({ where: { id: device.stationId }, select: { id: true, code: true, name: true, workCentreId: true } })
+/** The station work done on this device is written at (scans/store workStationOf), with its work centre (null: a tablet of no station). */
+export async function workStationAt(db: Reader, deviceId: string): Promise<{ readonly id: string; readonly code: string; readonly name: string; readonly workCentreId: string } | null> {
+  const stationId = await workStationOf(db, deviceId)
+  return stationId ? db.station.findUnique({ where: { id: stationId }, select: { id: true, code: true, name: true, workCentreId: true } }) : null
 }
 
 const unique = (values: readonly (string | null | undefined)[]) => [...new Set(values.filter((value): value is string => typeof value === 'string'))]

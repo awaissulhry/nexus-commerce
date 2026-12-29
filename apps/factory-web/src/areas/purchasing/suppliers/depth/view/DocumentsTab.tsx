@@ -67,6 +67,7 @@ export function DocumentsTab({ model, actions }: { model: DocumentsTabModel; act
       {model.notice ? (
         <div role="status">
           <ActLine
+            said={model.notice}
             tone={model.notice.tone}
             title={say(model.notice.words)}
             onSaid={staysOpen(STAYS, model.notice.words) ? undefined : actions?.onDismissNotice}
