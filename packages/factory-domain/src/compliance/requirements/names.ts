@@ -11,7 +11,7 @@ const ITALIAN: Readonly<Record<string, { readonly en: string; readonly it: strin
   'CRVI-EVIDENCE': { en: 'Cr VI evidence for the leather lots', it: 'Prova del cromo VI per i lotti di pelle' },
   'TEXTILE-SHARE-IT': { en: 'Textile labelling when the garment is 80 % or more textile', it: 'Etichetta di composizione quando il capo è tessile per l’80 % o più' },
   'CARE-LABEL-IT': { en: 'A care label with the ISO 3758 symbols', it: 'Un’etichetta di manutenzione con i simboli ISO 3758' },
-  'MADE-IN-ITALY-IT': { en: 'The "Made in Italy" claim is allowed by where the garment is made', it: 'La scritta «Made in Italy» è permessa da dove si fa il capo' },
+  'MADE-IN-ITALY-IT': { en: 'The "Made in Italy" claim is allowed by where the garment is made', it: 'La scritta «Made in Italy» è permessa dal luogo in cui si fa il capo' },
   'IMPORTER-UK': { en: 'An importer established in the United Kingdom is named', it: 'È indicato un importatore che sta nel Regno Unito' },
   'GPSR-CONTACT': { en: 'The GPSR contact is on the product or its papers', it: 'Il contatto GPSR è sul prodotto o sulle sue carte' },
   'GLOVE-LEVELS': { en: 'The glove certificate gives its EN 13594 levels', it: 'Il certificato del guanto dà i suoi livelli EN 13594' },
