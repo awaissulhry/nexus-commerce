@@ -50,7 +50,7 @@ export interface ProductionZipBody {
 }
 
 /** A zip refusal in words (`problem/<CODE>`), the accountant zip's shape. */
-const zipRefusal = (code: ProductionZipRefusal): DomainError => new DomainError('conflict', PRODUCTION_ZIP_WORDS[code].en, [{ path: `problem/${code}`, message: PRODUCTION_ZIP_WORDS[code].en }])
+const zipRefusal = (code: ProductionZipRefusal): DomainError => new DomainError('conflict', PRODUCTION_ZIP_WORDS[code].en, [{ path: `problem/${code}`, ...inWords(PRODUCTION_ZIP_WORDS[code].en, PRODUCTION_ZIP_WORDS[code].it) }], PRODUCTION_ZIP_WORDS[code])
 
 /** The ids named twice (400: the bulk bar sends each order once). */
 function twiceProblems(orderIds: readonly string[]): Issue[] {
@@ -102,7 +102,7 @@ export async function productionZip(app: FastifyInstance, files: FilesRuntime, r
   const reader = portalReader(app, request)
   if (reader.session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
   const { orders, notFound } = await partnerOrders(request, reader, body.orderIds)
-  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en)
+  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en, ORDER_NOT_FOUND_WORDS.it)
   const now = appClock(app).now()
 
   // What the library lists for these orders by the person's role: each document's current version, every file of it (an invoice's

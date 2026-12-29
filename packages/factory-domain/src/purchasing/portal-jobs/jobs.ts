@@ -33,6 +33,8 @@ export interface Words {
   readonly it: string
   readonly en: string
 }
+/** "1 pezzo", "3 pezzi". */
+const pezziOf = (count: number): string => `${count} ${count === 1 ? 'pezzo' : 'pezzi'}`
 const w = (it: string, en: string): Words => Object.freeze({ it, en })
 
 const OUT: readonly SubcontractOrderStatus[] = ['ISSUED', 'AT_WORKSHOP', 'PARTLY_RECEIVED']
@@ -425,7 +427,7 @@ export function progressPlan(job: { readonly orderDate: BusinessDate; readonly o
       cellId = cellId ?? bundle.workOrderSizeId
       const soFar = sumBy(running, (row) => row.subcontractOperationId === operation.id && row.bundleId === bundle.id, (row) => row.finishedQuantity)
       if (soFar + entry.finished > bundle.quantity) {
-        problems.push({ path: `${at}/finished`, ...inWords(`Bundle ${bundle.code} holds ${bundle.quantity}; ${soFar} reported already.`, `Il pacco ${bundle.code} ha ${bundle.quantity} pezzi; ne avete già scritti ${soFar}.`) })
+        problems.push({ path: `${at}/finished`, ...inWords(`Bundle ${bundle.code} holds ${bundle.quantity}; ${soFar} reported already.`, `Il pacco ${bundle.code} ha ${pezziOf(bundle.quantity)}; ne avete già scritti ${soFar}.`) })
         continue
       }
     }
@@ -437,7 +439,7 @@ export function progressPlan(job: { readonly orderDate: BusinessDate; readonly o
       }
       const soFar = sumBy(running, (row) => row.subcontractOperationId === operation.id && row.workOrderSizeId === cellId, (row) => row.finishedQuantity)
       if (soFar + entry.finished > cell.pieces) {
-        problems.push({ path: `${at}/finished`, ...inWords(`This size has ${cell.pieces} piece(s); ${soFar} reported already.`, `Di questa taglia ci sono ${cell.pieces} pezzi; ne avete già scritti ${soFar}.`) })
+        problems.push({ path: `${at}/finished`, ...inWords(`This size has ${cell.pieces} piece(s); ${soFar} reported already.`, `Questa taglia ha ${pezziOf(cell.pieces)}; ne avete già scritti ${soFar}.`) })
         continue
       }
     } else if (cellId !== null && operation.sizes.length === 0 && bundleId === null) {
@@ -446,7 +448,7 @@ export function progressPlan(job: { readonly orderDate: BusinessDate; readonly o
     }
     const total = sumBy(running, (row) => row.subcontractOperationId === operation.id, (row) => row.finishedQuantity)
     if (total + entry.finished > operation.pieces) {
-      problems.push({ path: `${at}/finished`, ...inWords(`Operation ${operation.seq} has ${operation.pieces} piece(s); ${total} reported already.`, `L’operazione ${operation.seq} ha ${operation.pieces} pezzi; ne avete già scritti ${total}.`) })
+      problems.push({ path: `${at}/finished`, ...inWords(`Operation ${operation.seq} has ${operation.pieces} piece(s); ${total} reported already.`, `L’operazione ${operation.seq} ha ${pezziOf(operation.pieces)}; ne avete già scritti ${total}.`) })
       continue
     }
     const row: ProgressRow = { subcontractOperationId: operation.id, workOrderSizeId: cellId, bundleId, finishedQuantity: entry.finished }
@@ -568,7 +570,7 @@ export function returnPlan(
       const before = sumBy(job.announced, (row) => row.subcontractOperationId === operation.id && row.bundleId === bundle.id, (row) => row.finished + row.scrapped)
       const now = (used.get(`${operation.id}|${bundle.id}`) ?? 0) + entry.finished + scrapped
       if (before + now > bundle.quantity) {
-        problems.push({ path: `${at}/finished`, ...inWords(`Bundle ${bundle.code} holds ${bundle.quantity}; ${before} announced already.`, `Il pacco ${bundle.code} ha ${bundle.quantity} pezzi; ne avete già annunciati ${before}.`) })
+        problems.push({ path: `${at}/finished`, ...inWords(`Bundle ${bundle.code} holds ${bundle.quantity}; ${before} announced already.`, `Il pacco ${bundle.code} ha ${pezziOf(bundle.quantity)}; ne avete già annunciati ${before}.`) })
         continue
       }
       used.set(`${operation.id}|${bundle.id}`, now)
@@ -580,7 +582,7 @@ export function returnPlan(
     const total = (used.get(operation.id) ?? 0) + entry.finished + scrapped
     const left = announceableOf(operation)
     if (total > left) {
-      problems.push({ path: `${at}/finished`, ...inWords(left === 0 ? `Nothing of operation ${operation.seq} is left to announce.` : `Operation ${operation.seq}: ${left} piece(s) are with you and not announced yet.`, left === 0 ? `Dell’operazione ${operation.seq} non resta niente da annunciare.` : `Operazione ${operation.seq}: ${left} pezzi sono da voi e non ancora annunciati.`) })
+      problems.push({ path: `${at}/finished`, ...inWords(left === 0 ? `Nothing of operation ${operation.seq} is left to announce.` : `Operation ${operation.seq}: ${left} piece(s) are with you and not announced yet.`, left === 0 ? `Dell’operazione ${operation.seq} non resta niente da annunciare.` : `Operazione ${operation.seq}: ${left === 1 ? '1 pezzo è da voi e non ancora annunciato' : `${left} pezzi sono da voi e non ancora annunciati`}.`) })
       continue
     }
     used.set(operation.id, total)
@@ -705,7 +707,7 @@ export function kitCheckedWords(lines: readonly KitCheck[], locale: Locale): str
 }
 
 export const progressWords = (finished: number, locale: Locale): string =>
-  locale === 'it' ? `Inviato: ${finished} pezzi finiti. Il nostro ordine di lavoro li vede subito.` : `Sent: ${finished} finished piece(s). Our work order sees them at once.`
+  locale === 'it' ? finished === 1 ? 'Inviato: 1 pezzo finito. Il nostro ordine di lavoro lo vede subito.' : `Inviato: ${finished} pezzi finiti. Il nostro ordine di lavoro li vede subito.` : `Sent: ${finished} finished piece(s). Our work order sees them at once.`
 
 export const returnWords = (pieces: number, day: BusinessDate, locale: Locale): string =>
-  locale === 'it' ? `Aspettiamo ${pieces} pezzi il ${shortDay(day, 'it')}.` : `We expect ${pieces} piece(s) on ${shortDay(day, 'en')}.`
+  locale === 'it' ? `Aspettiamo ${pezziOf(pieces)} il ${shortDay(day, 'it')}.` : `We expect ${pieces} piece(s) on ${shortDay(day, 'en')}.`

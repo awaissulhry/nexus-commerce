@@ -598,7 +598,7 @@ export async function portalApproval(app: FastifyInstance, request: FastifyReque
 export async function answerInPortal(app: FastifyInstance, request: FastifyRequest, requestId: string, body: AnswerBody) {
   const who = portalWho(request)
   const row = await portalRow(request, requestId)
-  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.', 'Questa è solo un’anteprima del portale: non risponde per voi.')
+  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.', 'Questa è solo un’anteprima del portale: non risponde per il cliente o il fornitore.')
   if (!can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError('Your access lets you read this request, not answer it: ask your admin for the right to approve.', 'Il vostro accesso vi permette di leggere questa richiesta, non di rispondere: chiedete al vostro amministratore il permesso di approvare.')
   return answer(app, request, who, requestId, body, (work) => commandOn(app, request, { name: 'approvalsOut.answer', idempotencyKey: idempotencyKeyFrom(request), input: { requestId, ...body } }, work))
 }
@@ -651,7 +651,7 @@ export async function answerManyInPortal(
   idempotencyKey: string | undefined,
 ): Promise<{ readonly rows: readonly AnsweredRow[]; readonly notFound: number; readonly locale: ApprovalLocale }> {
   const who = portalWho(request)
-  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.', 'Questa è solo un’anteprima del portale: non risponde per voi.')
+  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.', 'Questa è solo un’anteprima del portale: non risponde per il cliente o il fornitore.')
   const actor = actorOf(requireContext(request))
   // Every request answered here is of the portal's company and the session's party (checked per row below): one check for all.
   const userId = who.userId

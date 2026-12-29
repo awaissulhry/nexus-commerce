@@ -7,7 +7,7 @@ import { draftData, draftEnvelope, draftPurgeAfter, draftSizeProblem, DRAFT_MAX_
 import { evidenceFor } from './evidence'
 import { fileSetProblems, LINK_FILES_MAX, newerVersionOf, newerVersionWords, type CandidateFile } from './files'
 import { linkFilesMail } from './mail'
-import { LINK_PASSWORD, linkPasswordProblem, passwordStep, passwordWords } from './password'
+import { LINK_PASSWORD, linkPasswordProblem, passwordSaid, passwordStep } from './password'
 import { mintUnlock, unlockOpens } from './unlock'
 import { isPayRecord, PAY_RECORD_TYPES, payByLinkProblem, PAYROLL_HOURS_ONLY_BY_LINK } from './pay'
 import { LINK_SESSION_PERMISSIONS } from './permissions'
@@ -147,11 +147,11 @@ describe('the password (5 tries, then held 15 minutes)', () => {
       expect(step).toMatchObject({ kind: 'wrong', triesLeft: LINK_PASSWORD.tries - i })
       state = (step as { next: typeof state }).next
     }
-    expect(passwordWords({ kind: 'wrong', next: { tries: 4, heldUntil: null }, triesLeft: 1 }, NOW)).toBe('That password does not match. 1 try left.')
+    expect(passwordSaid({ kind: 'wrong', next: { tries: 4, heldUntil: null }, triesLeft: 1 }, NOW)).toEqual({ en: 'That password does not match. 1 try left.', it: 'La password non è giusta. Resta 1 tentativo.' })
     const fifth = passwordStep(state, false, NOW)
     expect(fifth).toEqual({ kind: 'wrong', next: { tries: 5, heldUntil: new Date(NOW.getTime() + 15 * 60_000) }, triesLeft: 0 })
     state = (fifth as { next: typeof state }).next
-    expect(passwordWords(fifth as never, NOW)).toBe('Too many wrong passwords. Try again in 15 minutes, or ask the sender.')
+    expect(passwordSaid(fifth as never, NOW)).toEqual({ en: 'Too many wrong passwords. Try again in 15 minutes, or ask the sender.', it: 'Troppe password sbagliate. Riprovate tra 15 minuti, oppure chiedete a chi vi ha mandato il link.' })
     expect(passwordStep(state, true, new Date(NOW.getTime() + 60_000))).toEqual({ kind: 'held', until: state.heldUntil })
     const later = new Date(NOW.getTime() + 16 * 60_000)
     expect(passwordStep(state, false, later)).toEqual({ kind: 'wrong', next: { tries: 1, heldUntil: null }, triesLeft: 4 })

@@ -69,9 +69,9 @@ describe('document expiry (COL-049)', () => {
   })
 
   it('a typed date is a real date, not too far away; a past one is kept', () => {
-    expect(expiryDateProblem('2026-02-30', TODAY)).toMatch(/not a date/)
-    expect(expiryDateProblem('1999-12-31', TODAY)).toMatch(/past/)
-    expect(expiryDateProblem('2050-01-01', TODAY)).toMatch(/20 years/)
+    expect(expiryDateProblem('2026-02-30', TODAY)?.en).toMatch(/not a date/)
+    expect(expiryDateProblem('1999-12-31', TODAY)?.en).toMatch(/past/)
+    expect(expiryDateProblem('2050-01-01', TODAY)?.en).toMatch(/20 years/)
     expect(expiryDateProblem('2025-01-01', TODAY)).toBeNull()
   })
 })

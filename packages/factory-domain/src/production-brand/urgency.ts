@@ -177,14 +177,14 @@ export function markDecision(wanted: BrandUrgency, facts: MarkFacts): MarkDecisi
  */
 export function urgentOrderProblems(rows: readonly UrgencyRow[], input: { readonly partyId: string; readonly urgencyOn: boolean; readonly orderIds: readonly string[] }, at = 'body/orderIds'): Issue[] {
   const own = new Map(ownRows(rows, input.partyId).filter((row) => row.open).map((row) => [row.orderId, row]))
-  if (!input.urgencyOn) return [{ path: at, message: URGENCY_NOT_OPEN_WORDS.en }]
+  if (!input.urgencyOn) return [{ path: at, ...inWords(URGENCY_NOT_OPEN_WORDS.en, URGENCY_NOT_OPEN_WORDS.it) }]
   const issues: Issue[] = []
   const seen = new Set<string>()
   input.orderIds.forEach((orderId, index) => {
     const row = own.get(orderId)
     if (seen.has(orderId)) issues.push({ path: `${at}/${index}`, ...inWords('This order is named twice.', 'Questo ordine c’è due volte.') })
     else if (!row) issues.push({ path: `${at}/${index}`, ...inWords('Order not found.', 'L’ordine non si trova.') })
-    else if (row.urgency !== 'URGENT') issues.push({ path: `${at}/${index}`, message: MARK_URGENT_FIRST_WORDS.en })
+    else if (row.urgency !== 'URGENT') issues.push({ path: `${at}/${index}`, ...inWords(MARK_URGENT_FIRST_WORDS.en, MARK_URGENT_FIRST_WORDS.it) })
     seen.add(orderId)
   })
   const missing = [...own.values()].filter((row) => row.urgency === 'URGENT' && !seen.has(row.orderId))

@@ -8,7 +8,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { requirementSentence } from '@nexus/factory-domain/files/required/rules'
 import { NUMBER_FORMATS, type NumberFormat } from '@nexus/factory-domain/imports/cells'
 import { mapHeaders } from '@nexus/factory-domain/imports/headers'
-import { SHEET_TYPES, sheetTypeProblem } from '@nexus/factory-domain/imports/job'
+import { SHEET_TYPES, sheetWhyNot } from '@nexus/factory-domain/imports/job'
 import { parseRow } from '@nexus/factory-domain/imports/plan'
 import { importTemplate } from '@nexus/factory-domain/imports/templates'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
@@ -579,8 +579,8 @@ const contentTypeOf = (fileName: string): string => (/\.xlsx$/i.test(fileName) ?
 export async function readPackingSheet(app: FastifyInstance, request: FastifyRequest, noticeId: string, body: SheetBody, idempotencyKey: string | undefined, now: Date) {
   const session = portalSessionOf(request)
   assertMayWrite(request, session)
-  const typeProblem = sheetTypeProblem(contentTypeOf(body.fileName), body.fileName)
-  if (typeProblem) throw new ValidationError(typeProblem, [{ path: 'body/fileName', message: typeProblem }])
+  const typeProblem = sheetWhyNot(contentTypeOf(body.fileName), body.fileName)
+  if (typeProblem) throw new ValidationError(typeProblem.en, [{ path: 'body/fileName', ...inWords(typeProblem.en, typeProblem.it) }], typeProblem.it)
   const bytes = Buffer.from(body.content, 'base64')
   if (bytes.length === 0) throw new ValidationError('The file is empty.', [{ path: 'body/content', ...inWords('The file is empty.', 'Il file è vuoto.') }])
   if (bytes.length > SHEET_MAX_BYTES) throw new ValidationError(`The sheet is larger than ${Math.floor(SHEET_MAX_BYTES / 1024)} KB: split the delivery's list.`, [{ path: 'body/content', ...inWords('Too large.', 'Troppo grande.') }], `Il file è più grande di ${Math.floor(SHEET_MAX_BYTES / 1024)} KB: dividete la distinta della consegna.`)
@@ -683,9 +683,9 @@ export async function sendNotice(app: FastifyInstance, request: FastifyRequest, 
     const issues = sendProblems({ lines: lines.length, shipDate: dayOf(current.shipDate), expectedDate: dayOf(current.expectedDate) })
     const order = await orderLinesOf(tools.tx, current.purchaseOrderId, current.id)
     const orderRow = await tools.tx.purchaseOrder.findUnique({ where: { id: current.purchaseOrderId }, select: { number: true, status: true } })
-    if (!orderRow || !isShippableOrder(orderRow.status)) throw new InvalidStateError(`Purchase order ${orderRow?.number ?? ''} no longer takes goods: ask the buyer.`, `L’ordine ${orderRow?.number ?? ''} non prende più merce: chiedete a chi vi compra.`)
+    if (!orderRow || !isShippableOrder(orderRow.status)) throw new InvalidStateError(`Purchase order ${orderRow?.number ?? ''} no longer takes goods: ask the buyer.`, `L’ordine ${orderRow?.number ?? ''} non prende più merce: chiedete al nostro ufficio acquisti.`)
     const ended = lines.filter((line) => order.find((entry) => entry.id === line.purchaseOrderLineId)?.ended)
-    for (const line of ended) issues.push({ path: `body/lines/${line.seq}`, ...inWords(`Line ${line.seq}: the buyer ended this order line; take it off the notice.`, `Riga ${line.seq}: chi compra ha chiuso questa riga dell’ordine. Toglietela dall’avviso.`) })
+    for (const line of ended) issues.push({ path: `body/lines/${line.seq}`, ...inWords(`Line ${line.seq}: the buyer ended this order line; take it off the notice.`, `Riga ${line.seq}: abbiamo chiuso questa riga dell’ordine. Toglietela dall’avviso.`) })
     const today = await companyDay(tools.tx, current.companyId, tools.now)
     const check = checkOf(order, lines, hides, await crViEvidenceOf(tools.tx, current.id, current.partyId, today))
     const needNote = differencesNeedNote(check, note)

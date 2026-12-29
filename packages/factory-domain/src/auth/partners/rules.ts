@@ -85,7 +85,7 @@ export function choiceProblems(choice: AccessChoice, limits: PortalLimits, now: 
   if (choice.accessUntil === null) {
     if (choice.kind === 'GUEST') issues.push({ path: 'accessUntil', ...inWords("An adviser's access always ends: give the date.", 'L’accesso di un consulente finisce sempre: serve il giorno.') })
   } else if (choice.accessUntil.getTime() <= now.getTime()) {
-    issues.push({ path: 'accessUntil', ...inWords('The end of access must be in the future.', 'La fine dell’accesso è un giorno dopo oggi.') })
+    issues.push({ path: 'accessUntil', ...inWords('The end of access must be in the future.', 'Scegli una fine dell’accesso che deve ancora venire.') })
   }
   return issues
 }

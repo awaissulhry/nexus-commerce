@@ -152,7 +152,7 @@ async function tellBatch(app: FastifyInstance, request: FastifyRequest, reader: 
       select: { id: true, orderId: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     })
-    if (rows.length === 0) throw new NotFoundError(BATCH_NOT_FOUND_WORDS.en)
+    if (rows.length === 0) throw new NotFoundError(BATCH_NOT_FOUND_WORDS.en, BATCH_NOT_FOUND_WORDS.it)
     tools.audit({
       action: 'portal.production.askBatch',
       recordType: 'Party',
@@ -169,9 +169,9 @@ async function tellBatch(app: FastifyInstance, request: FastifyRequest, reader: 
 function noneAsked(orders: readonly { readonly orderId: string; readonly index: number }[], results: ReadonlyMap<string, BatchRowOutcome>): DomainError {
   const issues: Issue[] = orders.flatMap((order) => {
     const result = results.get(order.orderId)
-    return result ? [{ path: `body/orderIds/${order.index}${result.code ? `/${result.code}` : ''}`, message: result.words.en }] : []
+    return result ? [{ path: `body/orderIds/${order.index}${result.code ? `/${result.code}` : ''}`, ...inWords(result.words.en, result.words.it) }] : []
   })
-  return new DomainError('conflict', issues.length === 1 ? issues[0]!.message : NONE_ASKED_WORDS.en, issues)
+  return new DomainError('conflict', issues.length === 1 ? issues[0]!.message : NONE_ASKED_WORDS.en, issues, issues.length === 1 ? issues[0]!.words : NONE_ASKED_WORDS)
 }
 
 // ---- Mark urgent's "Urgent – asked" (../urgency.ts) ---------------------------------------------------------------------------
@@ -208,7 +208,7 @@ export async function askMany(app: FastifyInstance, request: FastifyRequest, bod
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This ask cannot be sent like this.', problems, problems.length === 1 ? undefined : 'Questa richiesta così non si può mandare.')
   const { orders, notFound } = await partnerOrders(request, reader, body.orderIds)
   // A foreign id is neither acted on nor named: only counted; none of its own → the words of an unknown order.
-  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en)
+  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en, ORDER_NOT_FOUND_WORDS.it)
   const batchId = batchIdOf(idempotencyKey, `ask-${body.kind}`, reader)
   const note = blank(body.reason)
   const askBody: AskBody = body.kind === 'CANCEL' ? { kind: 'CANCEL', reasonCode: body.reasonCode!.trim(), note } : { kind: body.kind, note }
@@ -250,7 +250,7 @@ export async function withdrawAskBatch(app: FastifyInstance, request: FastifyReq
     const { tx } = tools
     // The batch's requests in the customer's own scope (row-level security by party), at the portal's company; checked again.
     const found = (await tx.orderChangeRequest.findMany({ where: { batchId, companyId: session.company.id }, select: { id: true, partyId: true }, orderBy: { id: 'asc' } })).filter((row) => row.partyId === session.partyId)
-    if (found.length === 0) throw new NotFoundError(BATCH_NOT_FOUND_WORDS.en)
+    if (found.length === 0) throw new NotFoundError(BATCH_NOT_FOUND_WORDS.en, BATCH_NOT_FOUND_WORDS.it)
     // Each request's row lock in id order (the single withdraw and our answers take the same lock), then each as it is now.
     for (const row of found) await lockRequest(tx, row.id)
     const rows = await tx.orderChangeRequest.findMany({ where: { id: { in: found.map((row) => row.id) } }, select: { id: true, orderId: true, companyId: true, partyId: true, kind: true, status: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
@@ -263,7 +263,7 @@ export async function withdrawAskBatch(app: FastifyInstance, request: FastifyReq
       results.push({ requestId: row.id, orderId: row.orderId, number: null, customerRef: order?.customerRef ?? null, kind: row.kind as string, done: outcome === 'WITHDRAWN', outcome, words: WITHDRAW_WORDS[outcome] })
     }
     // Nothing still waited for our answer: nothing written (409), each request's words at its place.
-    if (!results.some((entry) => entry.done)) throw new DomainError('conflict', NOTHING_WITHDRAWN_WORDS.en, results.map((entry, index) => ({ path: `batch/${index}/${entry.outcome}`, message: entry.words.en })))
+    if (!results.some((entry) => entry.done)) throw new DomainError('conflict', NOTHING_WITHDRAWN_WORDS.en, results.map((entry, index) => ({ path: `batch/${index}/${entry.outcome}`, ...inWords(entry.words.en, entry.words.it) })), NOTHING_WITHDRAWN_WORDS)
     return { results }
   })
   // owr-s3-11: a replay of a batch withdrawn before this change answers no office number either.

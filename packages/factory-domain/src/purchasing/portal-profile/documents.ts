@@ -1,5 +1,6 @@
 import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
+import { formatDate } from '../../documents/format'
 import { addDays, daysUntil, expiryDateProblem, EXPIRY_FIRST_DAY } from '../../files/expiry/rules'
 import { CATEGORY_WORDS } from '../../files/required/rules'
 
@@ -121,8 +122,8 @@ export function checkUploadDetails(input: UploadDetailsInput, today: BusinessDat
   const expiresOn = cleanLine(input.expiresOn)
   if (expiresOn !== null) {
     const problem = expiryDateProblem(expiresOn, today)
-    if (problem) issues.push({ path: 'body/expiresOn', message: problem })
-    else if (expiresOn < today) issues.push({ path: 'body/expiresOn', ...inWords(`This document expired on ${expiresOn}: send the one valid now.`, `Questo documento è scaduto il ${expiresOn}: mandate quello valido adesso.`) })
+    if (problem) issues.push({ path: 'body/expiresOn', ...inWords(problem.en, problem.it) })
+    else if (expiresOn < today) issues.push({ path: 'body/expiresOn', ...inWords(`This document expired on ${expiresOn}: send the one valid now.`, `Questo documento è scaduto il ${formatDate(expiresOn as BusinessDate, 'it')}: mandate quello valido adesso.`) })
     else if (issuedOn !== null && isDay(issuedOn) && expiresOn < issuedOn) issues.push({ path: 'body/expiresOn', ...inWords('It expires after the day it was issued.', 'La scadenza viene dopo il giorno di emissione.') })
   }
   const articles = listOf(input.articles, 'body/articles', issues)
@@ -161,7 +162,7 @@ export function acceptProblems(input: AcceptInput, today: BusinessDate): Issue[]
   if (!isSupplierDocumentCategory(input.category)) issues.push({ path: 'body/category', ...inWords('A certificate, a test report or a declaration.', 'Un certificato, un rapporto di prova o una dichiarazione.') })
   if (input.expiresOn !== null) {
     const problem = expiryDateProblem(input.expiresOn, today)
-    if (problem) issues.push({ path: 'body/expiresOn', message: problem })
+    if (problem) issues.push({ path: 'body/expiresOn', ...inWords(problem.en, problem.it) })
     else if (input.expiresOn < today) issues.push({ path: 'body/expiresOn', ...inWords('This date has passed: refuse the document, saying it has expired.', 'Questa data è passata: rifiuta il documento e scrivi che è scaduto.') })
   }
   return issues

@@ -96,7 +96,7 @@ export function supervisorRefusals(candidate: SupervisorCandidate, scope: { read
 
 /** The refusals in the office's words (paths under `at`; the first is the dialog's message). */
 export function supervisorProblems(candidate: SupervisorCandidate, scope: { readonly companyId: string; readonly partyId: string }, at = 'body/supervisorId'): Issue[] {
-  return supervisorRefusals(candidate, scope).map((refusal) => ({ path: at, message: SUPERVISOR_REFUSAL_WORDS[refusal].en }))
+  return supervisorRefusals(candidate, scope).map((refusal) => ({ path: at, ...inWords(SUPERVISOR_REFUSAL_WORDS[refusal].en, SUPERVISOR_REFUSAL_WORDS[refusal].it) }))
 }
 
 /** The backup beside a supervisor: only with one, never the same person (the database's rule too, B-PR-12). */

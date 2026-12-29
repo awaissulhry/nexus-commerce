@@ -127,7 +127,7 @@ export function requestTaskRefusal(request: { readonly partyId: string | null; r
 /** A due time: in the future, at most 180 days away (null: no date). */
 export function dueProblems(dueAt: Date | null, now: Date): Issue[] {
   if (dueAt === null) return []
-  if (dueAt.getTime() <= now.getTime()) return [{ path: 'body/dueAt', ...inWords('Give a due date in the future.', 'La scadenza è un giorno dopo oggi.') }]
+  if (dueAt.getTime() <= now.getTime()) return [{ path: 'body/dueAt', ...inWords('Give a due date in the future.', 'Scegli un momento che deve ancora venire.') }]
   if (dueAt.getTime() - now.getTime() > ASK_MAX_DAYS * DAY_MS) return [{ path: 'body/dueAt', ...inWords(`Give a due date within ${ASK_MAX_DAYS} days.`, `La scadenza è entro ${ASK_MAX_DAYS} giorni.`) }]
   return []
 }

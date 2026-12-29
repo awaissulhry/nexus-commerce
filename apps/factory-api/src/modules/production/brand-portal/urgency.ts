@@ -99,7 +99,7 @@ export async function markUrgency(app: FastifyInstance, request: FastifyRequest,
   // B-PR-46a: the partner read of many orders (./access.ts partnerOrders).
   const { orders, notFound } = await partnerOrders(request, reader, body.orderIds)
   // A foreign id is neither acted on nor named: only counted; none of its own → the words of an unknown order.
-  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en)
+  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en, ORDER_NOT_FOUND_WORDS.it)
   const scope = scopeOf(reader)
   const system = systemCallerOf(request)(reader.session.tenantId)
   // B-PR-46a: a mark of which nothing changes at once but some orders become "Urgent – asked" writes nothing (OnlyAsked).
@@ -134,9 +134,9 @@ export async function markUrgency(app: FastifyInstance, request: FastifyRequest,
     const issues: Issue[] = results.flatMap((result) => {
       const index = orders.find((order) => order.orderId === result.orderId)?.index ?? 0
       const code = asks?.results.get(result.orderId)?.code ?? result.outcome
-      return result.words ? [{ path: `body/orderIds/${index}/${code}`, message: result.words.en }] : []
+      return result.words ? [{ path: `body/orderIds/${index}/${code}`, ...inWords(result.words.en, result.words.it) }] : []
     })
-    throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : NONE_ASKED_WORDS.en, issues)
+    throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : NONE_ASKED_WORDS.en, issues, issues.length === 1 ? issues[0]!.words : NONE_ASKED_WORDS)
   }
   // ── end B-PR-46a
   // End-check fix: the contract's arrays are mutable; the command's view is readonly (a copy, same rows).
@@ -151,8 +151,8 @@ export async function orderUrgent(app: FastifyInstance, request: FastifyRequest,
   const orders = await ownOrders(request, reader, body.orderIds)
   const own = new Set(orders.map((order) => order.orderId))
   // Another customer's id (or none) at its place: "Order not found.", never named.
-  const foreign: Issue[] = body.orderIds.flatMap((orderId, index) => (own.has(orderId) ? [] : [{ path: `body/orderIds/${index}`, message: ORDER_NOT_FOUND_WORDS.en }]))
-  if (foreign.length > 0) throw new DomainError('conflict', ORDER_NOT_FOUND_WORDS.en, foreign)
+  const foreign: Issue[] = body.orderIds.flatMap((orderId, index) => (own.has(orderId) ? [] : [{ path: `body/orderIds/${index}`, ...inWords(ORDER_NOT_FOUND_WORDS.en, ORDER_NOT_FOUND_WORDS.it) }]))
+  if (foreign.length > 0) throw new DomainError('conflict', ORDER_NOT_FOUND_WORDS.en, foreign, ORDER_NOT_FOUND_WORDS)
   const scope = scopeOf(reader)
   const asOf = body.asOf ? new Date(body.asOf) : null
   const system = systemCallerOf(request)(reader.session.tenantId)

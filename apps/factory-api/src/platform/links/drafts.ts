@@ -1,9 +1,9 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryDatabase } from '@nexus/factory-db'
-import { ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { draftData, draftEnvelope, draftPurgeAfter, draftSizeProblem } from '@nexus/factory-domain/links/drafts'
+import { draftData, draftEnvelope, draftPurgeAfter, draftWhyNot } from '@nexus/factory-domain/links/drafts'
 import { PURPOSE_RULES } from '@nexus/factory-domain/links/purposes'
 import { callerFor, command, type CommandTools } from '../../core/command'
 import { defineCron, type CronJob } from '../../core/cron'
@@ -61,8 +61,8 @@ export async function readLinkDraft(request: FastifyRequest) {
 export async function saveLinkDraft(request: FastifyRequest, body: { readonly data: Record<string, unknown>; readonly version?: number | undefined }, idempotencyKey?: string) {
   const link = draftLinkOf(request)
   const envelope = draftEnvelope(link.id, body.data)
-  const tooBig = draftSizeProblem(envelope)
-  if (tooBig) throw new ValidationError(tooBig, [{ path: 'body/data', message: tooBig }])
+  const tooBig = draftWhyNot(envelope)
+  if (tooBig) throw new ValidationError(tooBig.en, [{ path: 'body/data', ...inWords(tooBig.en, tooBig.it) }], tooBig.it)
   // Sealed outside the command: the sealed text is written, never kept in the command's input or result.
   const sealed = officeAuthOf(request.server).secrets.seal(envelope)
   const purgeAfter = draftPurgeAfter(link.expiresAt)

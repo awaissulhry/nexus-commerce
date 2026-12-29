@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { inWords, ValidationError, type Issue } from '../../core/errors'
+import { inWords, saidOf, ValidationError, type BothWords, type Issue } from '../../core/errors'
 import { isUuid } from '../../core/ids'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
@@ -184,14 +184,14 @@ function linkLine(asked: PortalAskedLine, entry: PortalLineAnswerInput, today: B
     return { ...line, deliveries: line.deliveries.map((part) => ({ ...part })), changes: [...line.changes], substitute: null, needsBuyer: line.kind !== 'AS_ASKED' }
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error
-    for (const issue of error.issues ?? []) issues.push({ path: issue.path.replace(/^body\/lines\/0/, path).replace(/^body$/, path), message: issue.message })
+    for (const issue of error.issues ?? []) issues.push({ path: issue.path.replace(/^body\/lines\/0/, path).replace(/^body$/, path), ...saidOf(issue) })
     return null
   }
 }
 
-function reasonOf(value: string | null | undefined, path: string, issues: Issue[], required: string | null): string | null {
+function reasonOf(value: string | null | undefined, path: string, issues: Issue[], required: BothWords | null): string | null {
   const reason = clean(value)
-  if (reason === null && required !== null) issues.push({ path, message: required })
+  if (reason === null && required !== null) issues.push({ path, ...inWords(required.en, required.it) })
   else if (reason !== null && reason.length > MAX_TEXT.reason) issues.push({ path, ...inWords(`At most ${MAX_TEXT.reason} characters.`, `Al massimo ${MAX_TEXT.reason} caratteri.`) })
   return reason
 }
@@ -233,7 +233,7 @@ function changeLine(asked: PortalAskedLine, entry: PortalLineAnswerInput, path: 
     if (clean(entry[field]) !== null) issues.push({ path: `${path}/${field}`, ...inWords('Not part of an answer CHANGE: say the change in words (another date or quantity is an answer OTHER).', 'Scrivete la modifica con parole vostre: un’altra data o quantità è un’altra risposta.') })
   }
   if (entry.deliveries !== undefined && entry.deliveries !== null && entry.deliveries.length > 0) issues.push({ path: `${path}/deliveries`, ...inWords('Not part of an answer CHANGE.', 'Questo non serve per una modifica.') })
-  const reason = reasonOf(entry.reason, `${path}/reason`, issues, 'Say what you would change (a few words for the buyer).')
+  const reason = reasonOf(entry.reason, `${path}/reason`, issues, { en: 'Say what you would change (a few words for the buyer).', it: 'Scrivete che cosa cambiereste, in poche parole.' })
   if (issues.length > before) return null
   const view = askedView(asked)
   return { lineId: asked.id, seq: asked.seq, kind: 'CHANGE', asked: view, deliveries: [{ quantity: view.quantity, date: asked.needDate }], quantity: view.quantity, date: asked.needDate, reason, changes: [], substitute: null, needsBuyer: true }

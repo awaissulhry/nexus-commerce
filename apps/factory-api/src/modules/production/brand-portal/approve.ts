@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { ApprovalKind, ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import {
   approveManyProblems,
   approveRowCodeOf,
@@ -129,7 +129,7 @@ async function approvalsOfOrders(request: FastifyRequest, reader: PortalReader, 
 export async function approvalsToReview(app: FastifyInstance, request: FastifyRequest, orderIds: readonly string[]) {
   const reader = portalReader(app, request)
   const { orders, notFound } = await partnerOrders(request, reader, orderIds)
-  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en)
+  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en, ORDER_NOT_FOUND_WORDS.it)
   const about = await approvalsOfOrders(request, reader, orders)
   const orderOf = new Map(orders.map((order) => [order.orderId, order]))
   const pages: { readonly page: Awaited<ReturnType<typeof portalApproval>>; readonly orderIds: readonly string[] }[] = []
@@ -212,8 +212,8 @@ export async function approveMany(app: FastifyInstance, request: FastifyRequest,
   if (results.length === 0) throw new NotFoundError('Approval request not found.', 'La richiesta non si trova.')
   if (!results.some((row) => row.done)) {
     const indexOf = new Map(body.items.map((item, index) => [item.requestId, index]))
-    const issues: Issue[] = results.map((row) => ({ path: `body/items/${indexOf.get(row.requestId) ?? 0}/${row.code ?? 'NOT_DONE'}`, message: row.words.en }))
-    throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : NONE_APPROVED_WORDS.en, issues)
+    const issues: Issue[] = results.map((row) => ({ path: `body/items/${indexOf.get(row.requestId) ?? 0}/${row.code ?? 'NOT_DONE'}`, ...inWords(row.words.en, row.words.it) }))
+    throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : NONE_APPROVED_WORDS.en, issues, issues.length === 1 ? issues[0]!.words : NONE_APPROVED_WORDS)
   }
   return {
     results: results.map((row) => ({ requestId: row.requestId, kind: row.kind, done: row.done, status: row.status, code: row.code, words: row.words })),

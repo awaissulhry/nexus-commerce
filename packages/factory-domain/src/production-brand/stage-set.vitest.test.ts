@@ -180,14 +180,14 @@ describe('B-SC-001 every refusal, in words (en + it)', () => {
   })
 
   it('a Confirmed order (or one waiting for a yes): production has not started yet (R4)', () => {
-    expect(problems({ status: 'CONFIRMED' })).toEqual([{ path: 'body/stage', message: 'Production has not started yet: a stage is set by hand only once the order is in production.' }])
-    expect(problems({ status: 'PENDING_APPROVAL' })).toEqual([{ path: 'body/stage', message: words('NOT_STARTED') }])
+    expect(problems({ status: 'CONFIRMED' })).toMatchObject([{ path: 'body/stage', message: 'Production has not started yet: a stage is set by hand only once the order is in production.' }])
+    expect(problems({ status: 'PENDING_APPROVAL' })).toMatchObject([{ path: 'body/stage', message: words('NOT_STARTED') }])
   })
 
   it('a Ready order: quality released every piece; a shipped, delivered, closed or cancelled one: production is over', () => {
-    expect(problems({ status: 'READY', floor: 'READY', shown: 'READY', stage: 'QUALITY' })).toEqual([{ path: 'body/stage', message: 'The order is Ready to ship: quality released every piece, so its stage is no longer set by hand.' }])
+    expect(problems({ status: 'READY', floor: 'READY', shown: 'READY', stage: 'QUALITY' })).toMatchObject([{ path: 'body/stage', message: 'The order is Ready to ship: quality released every piece, so its stage is no longer set by hand.' }])
     for (const status of ['SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'] as const satisfies readonly SalesOrderStatus[]) {
-      expect(problems({ status, floor: null, shown: null })).toEqual([{ path: 'body/stage', message: words('PRODUCTION_OVER') }])
+      expect(problems({ status, floor: null, shown: null })).toMatchObject([{ path: 'body/stage', message: words('PRODUCTION_OVER') }])
     }
     // Only the two states pass the status rule.
     for (const status of SALES_ORDER_STATUSES) {
@@ -197,14 +197,14 @@ describe('B-SC-001 every refusal, in words (en + it)', () => {
   })
 
   it('an unknown stage is refused in words (the ask, 400)', () => {
-    expect(problems({ stage: 'PACKING' })).toEqual([{ path: 'body/stage', message: 'Expected one of PREPARING, CUTTING, SEWING, QUALITY, READY.' }])
+    expect(problems({ stage: 'PACKING' })).toMatchObject([{ path: 'body/stage', message: 'Expected one of PREPARING, CUTTING, SEWING, QUALITY, READY.' }])
   })
 
   it('a Set at the stage the customer reads already: "The customer already reads …" (409)', () => {
-    expect(problems({ stage: 'PREPARING' })).toEqual([{ path: 'body/stage', message: 'The customer already reads Preparing.' }])
-    expect(problems({ floor: 'SEWING', shown: 'SEWING', stage: 'SEWING' })).toEqual([{ path: 'body/stage', message: 'The customer already reads Sewing.' }])
+    expect(problems({ stage: 'PREPARING' })).toMatchObject([{ path: 'body/stage', message: 'The customer already reads Preparing.' }])
+    expect(problems({ floor: 'SEWING', shown: 'SEWING', stage: 'SEWING' })).toMatchObject([{ path: 'body/stage', message: 'The customer already reads Sewing.' }])
     // No row read yet (shown null): the floor's stage is the one it reads.
-    expect(problems({ floor: 'CUTTING', shown: null, stage: 'CUTTING' })).toEqual([{ path: 'body/stage', message: 'The customer already reads Cutting.' }])
+    expect(problems({ floor: 'CUTTING', shown: null, stage: 'CUTTING' })).toMatchObject([{ path: 'body/stage', message: 'The customer already reads Cutting.' }])
   })
 
   it('a Change at the stage set by hand: another reason or note is taken (office fields only); all three unchanged — nothing to change (409)', () => {
@@ -212,18 +212,18 @@ describe('B-SC-001 every refusal, in words (en + it)', () => {
     expect(problems({ ...standing, stage: 'SEWING', reasonCode: 'FEW_PEOPLE', note: 'Made-up: the tablets were down.' })).toEqual([])
     expect(problems({ ...standing, stage: 'SEWING', reasonCode: 'OUTAGE', note: 'Made-up: two people off sick.' })).toEqual([])
     expect(problems({ ...standing, stage: 'SEWING', reasonCode: 'OUTAGE', note: null })).toEqual([])
-    expect(problems({ ...standing, stage: 'SEWING', reasonCode: 'OUTAGE', note: 'Made-up: the tablets were down.' })).toEqual([{ path: 'body/stage', message: 'Nothing to change: the stage set by hand already reads so, with the same reason and note.' }])
+    expect(problems({ ...standing, stage: 'SEWING', reasonCode: 'OUTAGE', note: 'Made-up: the tablets were down.' })).toMatchObject([{ path: 'body/stage', message: 'Nothing to change: the stage set by hand already reads so, with the same reason and note.' }])
     // The note as compared: trimmed, empty = none.
-    expect(problems({ ...standing, stage: 'SEWING', reasonCode: 'OUTAGE', note: '  Made-up: the tablets were down.  ' })).toEqual([{ path: 'body/stage', message: words('NOTHING_TO_CHANGE') }])
-    expect(problems({ ...standing, handNote: null, stage: 'SEWING', reasonCode: 'OUTAGE', note: '   ' })).toEqual([{ path: 'body/stage', message: words('NOTHING_TO_CHANGE') }])
+    expect(problems({ ...standing, stage: 'SEWING', reasonCode: 'OUTAGE', note: '  Made-up: the tablets were down.  ' })).toMatchObject([{ path: 'body/stage', message: words('NOTHING_TO_CHANGE') }])
+    expect(problems({ ...standing, handNote: null, stage: 'SEWING', reasonCode: 'OUTAGE', note: '   ' })).toMatchObject([{ path: 'body/stage', message: words('NOTHING_TO_CHANGE') }])
     // A Set (no hand stage stands) at the stage the customer reads is never a Change of words.
-    expect(problems({ floor: 'SEWING', shown: 'SEWING', hand: null, stage: 'SEWING', reasonCode: 'FEW_PEOPLE', note: 'Made-up: new words.' })).toEqual([{ path: 'body/stage', message: 'The customer already reads Sewing.' }])
+    expect(problems({ floor: 'SEWING', shown: 'SEWING', hand: null, stage: 'SEWING', reasonCode: 'FEW_PEOPLE', note: 'Made-up: new words.' })).toMatchObject([{ path: 'body/stage', message: 'The customer already reads Sewing.' }])
   })
 
   it("the floor's own stage while a hand stage stands: Clear goes back to it (409)", () => {
-    expect(problems({ floor: 'CUTTING', shown: 'QUALITY', hand: 'QUALITY', stage: 'CUTTING' })).toEqual([{ path: 'body/stage', message: "Cutting is the floor's own stage: clear the stage set by hand to go back to it." }])
+    expect(problems({ floor: 'CUTTING', shown: 'QUALITY', hand: 'QUALITY', stage: 'CUTTING' })).toMatchObject([{ path: 'body/stage', message: "Cutting is the floor's own stage: clear the stage set by hand to go back to it." }])
     // Set back below the floor: the floor's own (higher) stage is Clear's too.
-    expect(problems({ floor: 'QUALITY', shown: 'SEWING', hand: 'SEWING', stage: 'QUALITY' })).toEqual([{ path: 'body/stage', message: floorStageWords('QUALITY').en }])
+    expect(problems({ floor: 'QUALITY', shown: 'SEWING', hand: 'SEWING', stage: 'QUALITY' })).toMatchObject([{ path: 'body/stage', message: floorStageWords('QUALITY').en }])
     // Any other stage is a Change, forward or back — also below the floor.
     expect(problems({ floor: 'CUTTING', shown: 'QUALITY', hand: 'QUALITY', stage: 'SEWING' })).toEqual([])
     expect(problems({ floor: 'CUTTING', shown: 'QUALITY', hand: 'QUALITY', stage: 'PREPARING' })).toEqual([])
@@ -231,33 +231,33 @@ describe('B-SC-001 every refusal, in words (en + it)', () => {
   })
 
   it('nothing left to make: no stage to set', () => {
-    expect(problems({ floor: null, shown: null })).toEqual([{ path: 'body/stage', message: words('NOTHING_LEFT') }])
+    expect(problems({ floor: null, shown: null })).toMatchObject([{ path: 'body/stage', message: words('NOTHING_LEFT') }])
   })
 
   it("held while the customer's own pause stands (R19), forward or back", () => {
-    expect(problems({ paused: true })).toEqual([{ path: 'body/stage', message: "Paused at the customer's request: lift the pause first." }])
-    expect(problems({ paused: true, floor: 'SEWING', shown: 'SEWING', stage: 'CUTTING' })).toEqual([{ path: 'body/stage', message: words('PAUSED') }])
+    expect(problems({ paused: true })).toMatchObject([{ path: 'body/stage', message: "Paused at the customer's request: lift the pause first." }])
+    expect(problems({ paused: true, floor: 'SEWING', shown: 'SEWING', stage: 'CUTTING' })).toMatchObject([{ path: 'body/stage', message: words('PAUSED') }])
   })
 
   it('Something else needs a note; the note is one line of at most 200', () => {
-    expect(problems({ reasonCode: 'OTHER' })).toEqual([{ path: 'body/note', message: 'Something else needs a note.' }])
-    expect(problems({ reasonCode: 'OTHER', note: '   ' })).toEqual([{ path: 'body/note', message: words('NOTE_NEEDED') }])
+    expect(problems({ reasonCode: 'OTHER' })).toMatchObject([{ path: 'body/note', message: 'Something else needs a note.' }])
+    expect(problems({ reasonCode: 'OTHER', note: '   ' })).toMatchObject([{ path: 'body/note', message: words('NOTE_NEEDED') }])
     expect(problems({ reasonCode: 'OTHER', note: 'Scanned on paper, keyed in later' })).toEqual([])
-    expect(problems({ note: 'one line\nand another' })).toEqual([{ path: 'body/note', message: 'The note is one line of at most 200 characters.' }])
-    expect(problems({ note: 'x'.repeat(201) })).toEqual([{ path: 'body/note', message: words('NOTE_TOO_LONG') }])
+    expect(problems({ note: 'one line\nand another' })).toMatchObject([{ path: 'body/note', message: 'The note is one line of at most 200 characters.' }])
+    expect(problems({ note: 'x'.repeat(201) })).toMatchObject([{ path: 'body/note', message: words('NOTE_TOO_LONG') }])
     expect(problems({ note: 'x'.repeat(200) })).toEqual([])
     expect(problems({ note: `  ${'x'.repeat(200)}  ` })).toEqual([])
   })
 
   it('an unknown reason code is refused', () => {
-    expect(problems({ reasonCode: 'SHORT_STAFFED' })).toEqual([{ path: 'body/reasonCode', message: 'Expected one of OUTAGE, FEW_PEOPLE, OUTSIDE, OTHER.' }])
+    expect(problems({ reasonCode: 'SHORT_STAFFED' })).toMatchObject([{ path: 'body/reasonCode', message: 'Expected one of OUTAGE, FEW_PEOPLE, OUTSIDE, OTHER.' }])
   })
 
   it('the ask (400) and the order (409) apart; the order first; paths under `at`', () => {
     expect(stageSetAskProblems({ stage: 'CUTTING', reasonCode: 'OUTAGE' })).toEqual([])
     expect(stageSetAskProblems({ stage: 'READY', reasonCode: 'OUTAGE' })).toEqual([])
     expect(stageSetAskProblems({ stage: 'PACKING', reasonCode: 'NOPE', note: 'a\nb' }, 'input').map((issue) => issue.path)).toEqual(['input/stage', 'input/reasonCode', 'input/note'])
-    expect(stageSetStateProblems({ status: 'IN_PRODUCTION', floor: 'SEWING', shown: 'SEWING', hand: null, paused: true, stage: 'SEWING' })).toEqual([
+    expect(stageSetStateProblems({ status: 'IN_PRODUCTION', floor: 'SEWING', shown: 'SEWING', hand: null, paused: true, stage: 'SEWING' })).toMatchObject([
       { path: 'body/stage', message: words('PAUSED') },
       { path: 'body/stage', message: 'The customer already reads Sewing.' },
     ])

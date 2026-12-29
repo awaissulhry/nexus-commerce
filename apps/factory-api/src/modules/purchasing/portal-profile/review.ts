@@ -137,7 +137,7 @@ async function decidable(caller: CommandCaller, fileId: string) {
   return { context, upload, file }
 }
 
-const decidedWords = (status: string): string => (status === 'ACCEPTED' ? 'This document was accepted already.' : 'This document was refused already.')
+const decided = (status: string): InvalidStateError => (status === 'ACCEPTED' ? new InvalidStateError('This document was accepted already.', 'Questo documento è già stato accettato.') : new InvalidStateError('This document was refused already.', 'Questo documento è già stato rifiutato.'))
 
 /**
  * Inside a decision's command (the file's record guard already holds the file): the upload's row WAITING → the decision,
@@ -146,7 +146,7 @@ const decidedWords = (status: string): string => (status === 'ACCEPTED' ? 'This 
 async function decide(tools: CommandTools, upload: UploadRecord, data: Prisma.SupplierDocumentUploadUncheckedUpdateManyInput): Promise<void> {
   const now = await tools.tx.supplierDocumentUpload.findUnique({ where: { id: upload.id }, select: { status: true, version: true, receivedAt: true } })
   if (!now) throw new NotFoundError('File not found.', 'Il file non si trova.')
-  if (now.status !== 'WAITING') throw new InvalidStateError(decidedWords(now.status))
+  if (now.status !== 'WAITING') throw decided(now.status)
   // An accepted file arrived (it is AVAILABLE): a confirm the supplier's page never sent counts as arrived now.
   const arrived = data.status === 'ACCEPTED' && now.receivedAt === null ? { receivedAt: tools.now } : {}
   const moved = await tools.tx.supplierDocumentUpload.updateMany({ where: { id: upload.id, status: 'WAITING', version: now.version }, data: { ...data, ...arrived, decidedAt: tools.now, version: now.version + 1 } })

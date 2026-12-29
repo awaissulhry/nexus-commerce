@@ -53,7 +53,7 @@ const refusedAs = (code: HoldRefusal, locale: ApprovalLocale): Refused => ({ cod
 /** The person may answer for its party here, now; else in words. */
 function answerer(request: FastifyRequest) {
   const who = portalWho(request)
-  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.', 'Questa è solo un’anteprima del portale: non risponde per voi.')
+  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.', 'Questa è solo un’anteprima del portale: non risponde per il cliente o il fornitore.')
   if (!who.userId || !can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: who.companyId, partyId: who.partyId })) throw new ForbiddenError('Your access lets you read these requests, not answer them: ask your admin for the right to approve.', 'Il vostro accesso vi permette di leggere queste richieste, non di rispondere: chiedete al vostro amministratore il permesso di approvare.')
   return { who, userId: who.userId }
 }

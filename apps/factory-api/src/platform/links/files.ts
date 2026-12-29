@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type BothWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -10,7 +10,7 @@ import { hashPassword, verifyPassword } from '@nexus/factory-domain/auth/passwor
 import { dispositionOf, PREVIEW_URL_SECONDS, previewModeOf } from '@nexus/factory-domain/files/preview/rules'
 import { fileSetProblems, newerVersionOf, newerVersionWords, type CandidateFile, type NewerVersion } from '@nexus/factory-domain/links/files'
 import { linkFilesMail } from '@nexus/factory-domain/links/mail'
-import { linkPasswordProblem, passwordHeld, passwordStep, passwordWords } from '@nexus/factory-domain/links/password'
+import { linkPasswordProblem, passwordHeld, passwordSaid, passwordStep } from '@nexus/factory-domain/links/password'
 import { mintUnlock, unlockOpens } from '@nexus/factory-domain/links/unlock'
 import { PAY_BY_LINK_REFUSAL, PAYROLL_EXPORT, payByLinkProblem } from '@nexus/factory-domain/links/pay'
 import { mayOpenPriced, opensMoneyPaper, PRICED_REFUSALS, PRICED_WORDS, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
@@ -426,7 +426,7 @@ export async function checkLinkPassword(request: FastifyRequest, reply: FastifyR
     const [row] = await tx.$queryRaw<{ passwordTries: number; passwordHeldUntil: Date | null }[]>`SELECT "passwordTries", "passwordHeldUntil" FROM "OneOffLink" WHERE id = ${link.id}::uuid FOR UPDATE`
     if (!row) throw linkUnavailable()
     const step = passwordStep({ tries: row.passwordTries, heldUntil: row.passwordHeldUntil }, check.ok, now)
-    if (step.kind === 'held') return { kind: 'held' as const, until: toUtcIso(step.until), words: passwordWords(step, now) }
+    if (step.kind === 'held') return { kind: 'held' as const, until: toUtcIso(step.until), words: passwordSaid(step, now) }
     if (step.kind === 'right') {
       if (step.next) await tx.oneOffLink.updateMany({ where: { id: link.id }, data: { passwordTries: 0, passwordHeldUntil: null } })
       // Every command is audited: when the files were opened with the password (never the password).
@@ -435,19 +435,19 @@ export async function checkLinkPassword(request: FastifyRequest, reply: FastifyR
     }
     await tx.oneOffLink.updateMany({ where: { id: link.id }, data: { passwordTries: step.next.tries, passwordHeldUntil: step.next.heldUntil } })
     audit({ action: 'links.passwordWrong', recordType: 'OneOffLink', recordId: link.id, companyId: link.companyId, after: { tries: step.next.tries, heldUntil: iso(step.next.heldUntil) } })
-    return { kind: step.triesLeft > 0 ? ('wrong' as const) : ('held' as const), until: iso(step.next.heldUntil), words: passwordWords(step, now) }
+    return { kind: step.triesLeft > 0 ? ('wrong' as const) : ('held' as const), until: iso(step.next.heldUntil), words: passwordSaid(step, now) }
   })
   if (result.kind === 'held') return refuseHeld(reply, new Date(result.until!), clock.now(), result.words)
-  if (result.kind === 'wrong') throw new ValidationError(result.words!, [{ path: 'body/password', message: result.words! }])
+  if (result.kind === 'wrong') throw new ValidationError(result.words!.en, [{ path: 'body/password', ...inWords(result.words!.en, result.words!.it) }], result.words!.it)
   const unlock = mintUnlock(unlockKey(request), link.id, clock.now(), link.expiresAt)
   return { unlock: unlock.value, unlockedUntil: toUtcIso(unlock.until) }
 }
 
-function refuseHeld(reply: FastifyReply, until: Date, now: Date, words?: string | null): never {
+function refuseHeld(reply: FastifyReply, until: Date, now: Date, words?: BothWords | null): never {
   const seconds = Math.max(1, Math.ceil((until.getTime() - now.getTime()) / 1000))
   void reply.header('retry-after', String(seconds))
-  const message = words ?? passwordWords({ kind: 'held', until }, now)
-  throw new DomainError('rate_limited', message, [{ path: 'password/HELD', message: toUtcIso(until) }, { path: 'retryAfter', message: String(seconds) }])
+  const said = words ?? passwordSaid({ kind: 'held', until }, now)
+  throw new DomainError('rate_limited', said.en, [{ path: 'password/HELD', message: toUtcIso(until) }, { path: 'retryAfter', message: String(seconds) }], said)
 }
 
 /** One file of the set, available, behind the password. */

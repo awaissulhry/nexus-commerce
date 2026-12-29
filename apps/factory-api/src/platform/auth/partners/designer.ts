@@ -4,7 +4,7 @@ import { designerState, designerWords, DESIGNER_WORDS, personRefusals, portalDes
 import { PARTNERS_VIEW } from '@nexus/factory-domain/auth/partners/permissions'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -94,7 +94,7 @@ async function reachCustomer(request: FastifyRequest, partyId: string): Promise<
 
 const MANAGE_HELD = "Your role does not name this customer's factory designer at every company it works with."
 
-const refusalIssues = (refusals: readonly DesignerRefusal[], path: string, customer: string): Issue[] => refusals.map((refusal) => ({ path, message: designerWords(refusal, customer).en }))
+const refusalIssues = (refusals: readonly DesignerRefusal[], path: string, customer: string): Issue[] => refusals.map((refusal) => ({ path, ...inWords(designerWords(refusal, customer).en, designerWords(refusal, customer).it) }))
 
 /** The slot as the office reads it. */
 async function slotAnswer(db: Reader, tenantId: string, party: PartnerParty, mayManage: boolean, now: Date) {
@@ -166,7 +166,7 @@ export async function setFactoryDesigner(auth: OfficeAuth, request: FastifyReque
     if (body.version !== version) throw new StaleVersionError('PortalSettings', party.id, version, body.version)
     const designerMoved = body.designerId !== (before?.factoryDesignerId ?? null)
     const backupMoved = body.backupId !== (before?.factoryDesignerBackupId ?? null)
-    if (!designerMoved && !backupMoved) throw new InvalidStateError(DESIGNER_WORDS.NOTHING_CHANGES.en)
+    if (!designerMoved && !backupMoved) throw new InvalidStateError(DESIGNER_WORDS.NOTHING_CHANGES.en, DESIGNER_WORDS.NOTHING_CHANGES.it)
     // A person newly named in a slot is checked (one named already stays, even if made inactive or out of reach since).
     const scopes = await scopesOf(tx, party)
     const issues: Issue[] = []

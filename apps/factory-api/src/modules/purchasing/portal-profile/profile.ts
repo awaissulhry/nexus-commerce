@@ -198,16 +198,16 @@ export async function withdrawProfileChange(app: FastifyInstance, request: Fasti
   assertMayChange(request, session)
   if (!isUuid(requestId)) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
   const { p, context } = asPerson(app, request, session)
-  const stateWords = (state: string): string => (state === 'WITHDRAWN' ? 'You withdrew this request already.' : 'We answered this request already.')
+  const over = (state: string): InvalidStateError => (state === 'WITHDRAWN' ? new InvalidStateError('You withdrew this request already.', 'Avete già ritirato questa richiesta.') : new InvalidStateError('We answered this request already.', 'Abbiamo già risposto a questa richiesta.'))
   await p.auth.command(context, { name: 'supplierProfile.withdrawChange', idempotencyKey: keyFor(idempotencyKey, 'withdraw'), input: { requestId } }, async (tools) => {
     const found = await requestById(tools.tx, requestId)
     if (!found || found.partyId !== session.partyId || found.companyId !== session.company.id) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
-    if (found.state !== 'OPEN') throw new InvalidStateError(stateWords(found.state))
+    if (found.state !== 'OPEN') throw over(found.state)
     // OPEN → WITHDRAWN once: the row's compare-and-set (the version read here, + 1); no decider (the audit row names the person).
     const moved = await tools.tx.partyChangeRequest.updateMany({ where: { id: requestId, partyId: session.partyId, status: 'OPEN', version: found.version }, data: { status: 'WITHDRAWN', decidedAt: tools.now, version: found.version + 1 } })
     if (moved.count !== 1) {
       const now = await requestById(tools.tx, requestId)
-      throw now && now.state !== 'OPEN' ? new InvalidStateError(stateWords(now.state)) : new ConflictError('This request changed since you read it: read your profile again.', 'Questa richiesta è cambiata nel frattempo: rileggete il vostro profilo.')
+      throw now && now.state !== 'OPEN' ? over(now.state) : new ConflictError('This request changed since you read it: read your profile again.', 'Questa richiesta è cambiata nel frattempo: rileggete il vostro profilo.')
     }
     tools.audit({ action: ACTIONS.withdraw, recordType: 'Party', recordId: session.partyId, companyId: session.company.id, after: { requestId, byPartner: true, personId: session.userId } })
     tools.emit({ type: 'supplier_profile.change_withdrawn', subject: requestId, companyId: session.company.id, payload: { requestId, partyId: session.partyId } })

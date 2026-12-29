@@ -2,7 +2,7 @@ import { wordsSaidFor } from '../../../platform/portal/product-name'
 import { countedPrices, linesAsCounted, orderAsCounted } from '../order-price/counted'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -96,7 +96,7 @@ const auditView = (row: Omit<BrandPriceFacts, 'enteredById'>) => brandPriceAudit
 /** The person's order (else 404) and the price grain of their role (else 403 in words). */
 async function pricedPortalOrder(request: FastifyRequest, reader: PortalReader, orderId: string): Promise<PortalOrderRow> {
   const order = await partnerOrder(request, reader, orderId)
-  if (!reader.seesPrices) throw new ForbiddenError(PORTAL_PRICE_WORDS.none.en)
+  if (!reader.seesPrices) throw new ForbiddenError(PORTAL_PRICE_WORDS.none.en, PORTAL_PRICE_WORDS.none.it)
   return order
 }
 
@@ -174,7 +174,7 @@ export interface PortalBrandPricesBody {
 /** The body's own problems by place (before the command). */
 function bodyProblems(order: PortalOrderRow, body: PortalBrandPricesBody): Issue[] {
   const issues: Issue[] = []
-  if (CLOSED.has(order.status)) issues.push({ path: 'body', message: PORTAL_PRICE_WORDS.closed.en })
+  if (CLOSED.has(order.status)) issues.push({ path: 'body', ...inWords(PORTAL_PRICE_WORDS.closed.en, PORTAL_PRICE_WORDS.closed.it) })
   if (body.currency !== undefined && body.currency !== order.currency) issues.push({ path: 'body/currency', message: BRAND_PRICE_WORDS.currency(order.currency) })
   const seen = new Set<string>()
   for (const [index, row] of (body.rows ?? []).entries()) {
@@ -203,7 +203,7 @@ async function saveInPortal(tools: CommandTools, order: PortalOrderRow, body: Po
   const { tx, now } = tools
   // The partner holds no UPDATE grant on the order (FOR SHARE needs one): read plainly; the database's guard has the last word.
   const current = await tx.salesOrder.findUnique({ where: { id: order.id }, select: { companyId: true, status: true } })
-  if (!current || current.companyId !== order.companyId || CLOSED.has(current.status)) throw new ValidationError(PORTAL_PRICE_WORDS.closed.en, [{ path: 'body', message: PORTAL_PRICE_WORDS.closed.en }])
+  if (!current || current.companyId !== order.companyId || CLOSED.has(current.status)) throw new ValidationError(PORTAL_PRICE_WORDS.closed.en, [{ path: 'body', ...inWords(PORTAL_PRICE_WORDS.closed.en, PORTAL_PRICE_WORDS.closed.it) }], PORTAL_PRICE_WORDS.closed.it)
   const lineIds = new Set((await tx.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true } })).map((line) => line.id))
   const stored = await rowsOf(tx, order.id)
   const byLine = new Map(stored.flatMap((row) => (row.salesOrderLineId ? [[row.salesOrderLineId, row] as const] : [])))
@@ -228,7 +228,7 @@ async function saveInPortal(tools: CommandTools, order: PortalOrderRow, body: Po
   for (const [index, entry] of remove.entries()) {
     const existing = byId.get(entry.id!)
     if (!existing) stale.push({ path: `body/remove/${index}/id`, message: BRAND_PRICE_WORDS.removedMeanwhile })
-    else if (existing.source !== 'PORTAL') place.push({ path: `body/remove/${index}/id`, message: PORTAL_PRICE_WORDS.factoryRow.en })
+    else if (existing.source !== 'PORTAL') place.push({ path: `body/remove/${index}/id`, ...inWords(PORTAL_PRICE_WORDS.factoryRow.en, PORTAL_PRICE_WORDS.factoryRow.it) })
     else if (existing.version !== entry.version) stale.push({ path: `body/remove/${index}/version`, message: BRAND_PRICE_WORDS.atVersion(existing.version) })
   }
   if (place.length > 0) throw new ValidationError(place.length === 1 ? place[0]!.message : 'Your prices cannot be saved like this.', place)
@@ -286,7 +286,7 @@ export async function savePortalBrandPrices(app: FastifyInstance, request: Fasti
   const reader = portalReader(app, request)
   const order = await pricedPortalOrder(request, reader, orderId)
   // The manifest asked portal.salesOrders.ask over the party; asked again over this order (its company and customer).
-  if (!can(reader.actor, PORTAL_SALES_ORDERS_ASK, scopeOf(order))) throw new ForbiddenError(PORTAL_PRICE_WORDS.readsOnly.en)
+  if (!can(reader.actor, PORTAL_SALES_ORDERS_ASK, scopeOf(order))) throw new ForbiddenError(PORTAL_PRICE_WORDS.readsOnly.en, PORTAL_PRICE_WORDS.readsOnly.it)
   const problems = bodyProblems(order, body)
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Your prices cannot be saved like this.', problems)
   try {

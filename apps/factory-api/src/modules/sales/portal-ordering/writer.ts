@@ -2,7 +2,7 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
@@ -126,7 +126,7 @@ export function refuseOwnPrice(body: unknown, at: string): void {
   const line = typeof body === 'object' && body !== null ? (body as { line?: unknown }).line : undefined
   if (own(body) || own(line)) {
     const path = own(line) ? `${at}/line/brandUnitPrice` : `${at}/brandUnitPrice`
-    throw new ValidationError(OFFICE_DRAFT_WORDS.OWN_PRICE.en, [{ path, message: OFFICE_DRAFT_WORDS.OWN_PRICE.en }])
+    throw new ValidationError(OFFICE_DRAFT_WORDS.OWN_PRICE.en, [{ path, ...inWords(OFFICE_DRAFT_WORDS.OWN_PRICE.en, OFFICE_DRAFT_WORDS.OWN_PRICE.it) }], OFFICE_DRAFT_WORDS.OWN_PRICE.it)
   }
 }
 

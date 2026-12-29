@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { inWords, saidOf, type BothWords, type Issue } from '../../core/errors'
 import { ADDRESS_FIELDS, changeAddress, checkAddress, type AddressField, type AddressFields, type AddressInput, type AddressKind } from '../../parties/addresses'
 import { changeContact, checkContact, CONTACT_FIELDS, duplicateEmails, type ContactField, type ContactFields, type ContactInput, type ContactRole } from '../../parties/contacts'
 import { websiteProblem } from '../../parties/rules'
@@ -100,17 +100,18 @@ export type PlannedChange =
 
 export type PlanOutcome = { readonly ok: true; readonly changes: readonly PlannedChange[]; readonly note: string | null } | { readonly ok: false; readonly issues: readonly Issue[] }
 
-const prefixed = (issues: readonly Issue[], at: string): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
+const prefixed = (issues: readonly Issue[], at: string): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
 const isWholeVersion = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1
 const supplierKinds = (kinds: readonly string[]): boolean => kinds.every((kind) => (SUPPLIER_ADDRESS_KINDS as readonly string[]).includes(kind))
 const supplierRoles = (roles: readonly string[]): boolean => roles.every((role) => (SUPPLIER_CONTACT_ROLES as readonly string[]).includes(role))
 
 /** The row a change names, ACTIVE, at the version the supplier saw; else the problem in words. */
-function namedRow<Row extends { readonly id: string; readonly version: number; readonly status: string }>(rows: readonly Row[], id: string, version: unknown, what: string): { row: Row } | { problem: string } {
+function namedRow<Row extends { readonly id: string; readonly version: number; readonly status: string }>(rows: readonly Row[], id: string, version: unknown, what: 'address' | 'contact'): { row: Row } | { problem: BothWords } {
   const row = rows.find((candidate) => candidate.id === id)
-  if (!row || row.status !== 'ACTIVE') return { problem: `This ${what} is not one of yours any more: read your profile again.` }
-  if (!isWholeVersion(version)) return { problem: `Say which version of the ${what} you changed.` }
-  if (row.version !== version) return { problem: `This ${what} changed since you read it: read your profile again.` }
+  const it = what === 'address' ? 'Questo indirizzo' : 'Questo contatto'
+  if (!row || row.status !== 'ACTIVE') return { problem: { en: `This ${what} is not one of yours any more: read your profile again.`, it: `${it} non c’è più tra i vostri: rileggete il vostro profilo.` } }
+  if (!isWholeVersion(version)) return { problem: { en: `Say which version of the ${what} you changed.`, it: `${it} va letto di nuovo prima di cambiarlo.` } }
+  if (row.version !== version) return { problem: { en: `This ${what} changed since you read it: read your profile again.`, it: `${it} è cambiato mentre lo leggevate: rileggete il vostro profilo.` } }
   return { row }
 }
 
@@ -151,7 +152,7 @@ export function planProfileChange(input: ProfileChangeInput, current: CurrentPro
     if (!once(`address:${change.addressId}`, at)) continue
     const found = namedRow(current.addresses, change.addressId, change.version, 'address')
     if ('problem' in found) {
-      issues.push({ path: `${at}/addressId`, message: found.problem })
+      issues.push({ path: `${at}/addressId`, ...inWords(found.problem.en, found.problem.it) })
       continue
     }
     const { row } = found
@@ -183,7 +184,7 @@ export function planProfileChange(input: ProfileChangeInput, current: CurrentPro
     if (!once(`contact:${change.contactId}`, at)) continue
     const found = namedRow(current.contacts, change.contactId, change.version, 'contact')
     if ('problem' in found) {
-      issues.push({ path: `${at}/contactId`, message: found.problem })
+      issues.push({ path: `${at}/contactId`, ...inWords(found.problem.en, found.problem.it) })
       continue
     }
     const { row } = found
@@ -202,7 +203,7 @@ export function planProfileChange(input: ProfileChangeInput, current: CurrentPro
     const website = cleanLine(input.company.website)
     const problem = websiteProblem(website)
     if (!current.company) issues.push({ path: 'body/company', ...inWords('Your company is not there any more: read your profile again.', 'La vostra azienda non c’è più: rileggete il vostro profilo.') })
-    else if (problem !== null) issues.push({ path: 'body/company/website', message: problem })
+    else if (problem !== null) issues.push({ path: 'body/company/website', ...inWords(problem.en, problem.it) })
     else if (website === current.company.website) issues.push({ path: 'body/company/website', ...inWords('Your website stays as it is.', 'Il vostro sito resta com’è.') })
     else changes.push({ target: 'COMPANY', op: 'CHANGE', id: current.company.id, version: null, before: { website: current.company.website }, after: { website }, changed: ['website'] })
   }
@@ -235,23 +236,23 @@ export const touchedKeysOf = (changes: readonly PlannedChange[]): string[] =>
  * At approval: each change of an existing row against the row now. The same version means the same fields (every change
  * moves the version), so the request applies as the supplier sent it; another version, or a row archived since, stops it.
  */
-export function staleProblems(changes: readonly PlannedChange[], current: CurrentProfile): string[] {
-  const problems: string[] = []
+export function staleProblems(changes: readonly PlannedChange[], current: CurrentProfile): BothWords[] {
+  const problems: BothWords[] = []
   for (const change of changes) {
     if (change.id === null) continue
     if (change.target === 'COMPANY') {
       // The website as the supplier saw it (the party's version moves with every office edit of the record).
-      if (!current.company || current.company.website !== change.before.website) problems.push('the website changed after the supplier sent this')
+      if (!current.company || current.company.website !== change.before.website) problems.push({ en: 'the website changed after the supplier sent this', it: 'il sito web è cambiato' })
       continue
     }
     const rows: readonly { id: string; version: number; status: string }[] = change.target === 'ADDRESS' ? current.addresses : current.contacts
     const row = rows.find((candidate) => candidate.id === change.id)
     const what = change.target === 'ADDRESS' ? `the address ${addressLine(change.before)}` : `the contact ${change.before.name}`
-    if (!row || row.status !== 'ACTIVE' || row.version !== change.version) problems.push(`${what} changed after the supplier sent this`)
+    if (!row || row.status !== 'ACTIVE' || row.version !== change.version) problems.push({ en: `${what} changed after the supplier sent this`, it: `${change.target === 'ADDRESS' ? `l’indirizzo ${addressLine(change.before)}` : `il contatto ${change.before.name}`} è cambiato` })
   }
   if (problems.length === 0) {
     const twice = duplicateEmails(contactsAfter(current, changes))
-    if (twice.length > 0) problems.push(`two contacts would have ${twice.join(', ')}`)
+    if (twice.length > 0) problems.push({ en: `two contacts would have ${twice.join(', ')}`, it: `due contatti avrebbero ${twice.join(', ')}` })
   }
   return problems
 }

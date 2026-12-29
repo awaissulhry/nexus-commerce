@@ -76,10 +76,10 @@ async function decidable(caller: CommandCaller, requestId: string): Promise<Chan
   return found
 }
 
-function refusalOf(state: ChangeRequest['state']): string {
-  if (state === 'APPROVED') return 'This request was approved already.'
-  if (state === 'REFUSED') return 'This request was refused already.'
-  return 'The supplier withdrew this request.'
+function decidedAlready(state: ChangeRequest['state']): InvalidStateError {
+  if (state === 'APPROVED') return new InvalidStateError('This request was approved already.', 'Questa richiesta è già stata approvata.')
+  if (state === 'REFUSED') return new InvalidStateError('This request was refused already.', 'Questa richiesta è già stata rifiutata.')
+  return new InvalidStateError('The supplier withdrew this request.', 'Il fornitore ha ritirato questa richiesta.')
 }
 
 /**
@@ -91,7 +91,7 @@ async function leaveOpen(tools: CommandTools, found: ChangeRequest, data: Prisma
   if (moved.count === 1) return
   const now = await requestById(tools.tx, found.requestId)
   if (!now) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
-  if (now.state !== 'OPEN') throw new InvalidStateError(refusalOf(now.state))
+  if (now.state !== 'OPEN') throw decidedAlready(now.state)
   throw new ConflictError('This request changed since it was read: read it again.', 'Questa richiesta è cambiata nel frattempo: rileggila.')
 }
 
@@ -148,14 +148,14 @@ async function apply(tools: CommandTools, party: { readonly id: string; readonly
 export async function approveSupplierChange(app: FastifyInstance, caller: CommandCaller, requestId: string, idempotencyKey?: string) {
   const { context } = viewer(caller)
   const found = await decidable(caller, requestId)
-  if (found.state !== 'OPEN') throw new InvalidStateError(refusalOf(found.state))
+  if (found.state !== 'OPEN') throw decidedAlready(found.state)
   await commandOn(app, caller, { name: 'supplierProfile.approveChange', idempotencyKey, input: { requestId } }, async (tools) => {
     const party = await tools.tx.party.findUniqueOrThrow({ where: { id: found.partyId }, select: { id: true, companyId: true, code: true, status: true } })
     if (party.status === 'ARCHIVED') throw new InvalidStateError('This supplier is archived: restore it before changing its addresses or contacts.', 'Questo fornitore è archiviato: prima ripristinalo, poi cambia i suoi indirizzi o contatti.')
     const byName = await personName(tools.tx, context.actorId)
     await leaveOpen(tools, found, { status: 'APPROVED', decidedById: context.actorId, decidedByName: byName })
     const stale = staleProblems(found.changes, await currentProfileOf(tools.tx, found.partyId))
-    if (stale.length > 0) throw new ConflictError(`This request cannot apply as sent: ${stale.join('; ')}. Refuse it, and the supplier sends it again.`, 'Questa richiesta così non si può applicare: alcuni dati sono cambiati dopo che il fornitore l’ha mandata. Rifiutala, e il fornitore la manda di nuovo.')
+    if (stale.length > 0) throw new ConflictError(`This request cannot apply as sent: ${stale.map((words) => words.en).join('; ')}. Refuse it, and the supplier sends it again.`, `Questa richiesta così non si può applicare. Dopo che il fornitore l’ha mandata, ${stale.map((words) => words.it).join('; ')}. Rifiutala, e il fornitore la manda di nuovo.`)
     const addressIds: string[] = []
     const contactIds: string[] = []
     let website = false
@@ -181,7 +181,7 @@ export async function refuseSupplierChange(app: FastifyInstance, caller: Command
   const problems = profileRefuseProblems(body.reason)
   if (problems.length > 0) throw new ValidationError('The refusal is not valid.', problems, 'Il rifiuto così non si può salvare.')
   const found = await decidable(caller, requestId)
-  if (found.state !== 'OPEN') throw new InvalidStateError(refusalOf(found.state))
+  if (found.state !== 'OPEN') throw decidedAlready(found.state)
   const reason = body.reason.trim()
   await commandOn(app, caller, { name: 'supplierProfile.refuseChange', idempotencyKey, input: { requestId, reason } }, async (tools) => {
     const byName = await personName(tools.tx, context.actorId)
