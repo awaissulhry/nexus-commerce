@@ -31,6 +31,8 @@ export interface AdsTaxSwitch {
   markets: AdsTaxMarket[]
   says: string[]
 }
+/** The answer for Ads settings. `rates`: a currency whose exchange rate is missing or old, and what counts meanwhile; not there while all is well. */
+export interface AdsTaxSwitches { shops: AdsTaxSwitch[]; rates?: string[] }
 
 /** Something that takes this number by itself. `ask`: it asks a person first. `stopped`: it stands still now. `lifts` (eBay, before "off"): it can raise a rate up to the limit in one look. */
 export interface AdsTaxMover { kind: 'rule' | 'plan' | 'brain' | 'rate_search'; id: string | null; name: string; mode: 'auto' | 'ask' | 'stopped'; /** The Brain: the campaigns it bids for. */ campaigns?: number; lifts?: boolean }

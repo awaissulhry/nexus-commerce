@@ -8,7 +8,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Percent } from 'lucide-react'
 import { adsMarketName } from '@nexus/shared/ads-places'
-import { taxLookHead, taxNeedsSays, type AdsTaxLookAnswer, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
+import { taxLookHead, taxNeedsSays, type AdsTaxLookAnswer, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch, type AdsTaxSwitches } from '@nexus/shared/ads-tax-switch'
 import { Banner, Modal } from '@/design-system/components'
 import { Button, Checkbox, Skeleton, Tag } from '@/design-system/primitives'
 import { IconTile, SetRow } from '../_insight/parts'
@@ -27,19 +27,21 @@ const PATH = '/advertising/automation/tax-out'
 type To = 'on' | 'off'
 
 export function TaxSwitchCard() {
-  const read = useRead<{ shops: AdsTaxSwitch[] }>(PATH), [open, setOpen] = useState<{ shop: AdsTaxShop; to: To; more: boolean } | null>(null), [said, setSaid] = useState<{ title: string; says: string[] } | null>(null)
+  const read = useRead<AdsTaxSwitches>(PATH), [open, setOpen] = useState<{ shop: AdsTaxShop; to: To; more: boolean } | null>(null), [said, setSaid] = useState<{ title: string; says: string[] } | null>(null)
   // The look replaces the window that waited for it: both give the focus back to the button that was pressed.
   const pressed = useRef<HTMLElement | null>(null)
   return (
     <Card title="Take the tax out of what ads may cost" sub="The tax in a price is not your money. With this on, Nexus counts without it, so ads may cost less." right={<IconTile tone="info"><Percent size={16} aria-hidden /></IconTile>}>
       {said && <Banner tone="success" title={said.title} onDismiss={() => setSaid(null)}>{said.says.length > 0 && <Lines list={said.says} />}</Banner>}
       {read.error && !read.data ? <NotRead what="The two switches" onRetry={() => read.again()}>They stand as before. {read.error}</NotRead> : !read.data ? <Skeleton height={130} />
-        : <div>{read.data.shops.map((s) => <SwitchRow key={s.shop} s={s} onPress={(to) => { pressed.current = document.activeElement as HTMLElement | null; setOpen({ shop: s.shop, to, more: s.on && to === 'on' }) }} />)}</div>}
+        : <div><RatesNote rates={read.data.rates} />{read.data.shops.map((s) => <SwitchRow key={s.shop} s={s} onPress={(to) => { pressed.current = document.activeElement as HTMLElement | null; setOpen({ shop: s.shop, to, more: s.on && to === 'on' }) }} />)}</div>}
       {open && <TaxWindow {...open} backTo={() => pressed.current} onClose={() => setOpen(null)} onDone={(p) => { setOpen(null); noteChange(); read.again(true); setSaid({ title: `${shopName(open.shop)}: ${p.switch.on ? 'counts without the tax now' : 'counts with the tax again'}`, says: p.says }) }} onUnsure={() => read.again(true)} />}
     </Card>
   )
 }
 
+/** A currency whose exchange rate is missing or old: what ads may cost there does not count with the right cost. */
+export const RatesNote = ({ rates }: { rates?: readonly string[] }) => (rates?.length ? <Banner tone="warning" title={rates.length === 1 ? 'An exchange rate is missing or too old' : 'Exchange rates are missing or too old'}><Lines list={rates} /></Banner> : null)
 const Lines = ({ list }: { list: readonly string[] }) => <ul className="ads-small ads-sub">{list.map((l) => <li key={l}>{l}</li>)}</ul>
 export function SwitchRow({ s, onPress }: { s: AdsTaxSwitch; onPress: (to: To) => void }) {
   // On, and a market got ready after the press: it is asked for by itself.

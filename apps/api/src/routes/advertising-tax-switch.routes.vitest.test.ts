@@ -6,6 +6,7 @@
  *   press    only for what the person saw: without it, or when something changed since, nothing is switched and the look comes back
  *   says     which market keeps the number of today although it is on, and why
  *   off      lets ads cost more: list, tick and right; in true words: Amazon climbs in steps, eBay rates stay down but for a rule that lifts
+ *   rates    a market whose money has no exchange rate, or an old one, is named with what counts meanwhile; else there is no such field
  *   log      each press once, with who and when; a second press of the same writes nothing
  */
 import Fastify, { type FastifyInstance } from 'fastify'
@@ -91,6 +92,18 @@ beforeEach(async () => {
   await db().adsAutomationState.deleteMany({}); await db().marketingAutomationState.deleteMany({})
   await rebuildEbayListingEconomics()
   flushed.mockClear()
+})
+
+it('🔴 an exchange rate that is missing or old is named, with what counts meanwhile', async () => {
+  const rates = async () => (await read<{ rates?: string[] }>('')).rates
+  expect(await rates()).toBeUndefined()
+  await db().marketplace.create({ data: { channel: 'AMAZON', code: 'SE', name: 'SE', region: 'EU', currency: 'SEK', language: 'sv' } }); await db().amazonAdsConnection.create({ data: { profileId: 'P-SE', marketplace: 'SE', isActive: true, mode: 'sandbox' } })
+  try {
+    expect(await rates()).toEqual(['Nexus has no exchange rate for SEK (Amazon Sweden). Until one comes it takes a cost in EUR off as if it were SEK, as it always did. So what ads may cost is not right there.'])
+    await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'SEK', rate: '11', asOf: day(31) } })
+    expect(await rates()).toEqual([`The last exchange rate for SEK (Amazon Sweden) is of ${day(31).toISOString().slice(0, 10)}: older than 30 days. Until a new one comes, Nexus takes that rate or 1 to 1, the one that leaves less for ads.`])
+    await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'SEK', rate: '11', asOf: day(30) } }); expect(await rates()).toBeUndefined()
+  } finally { await db().fxRate.deleteMany({}); await db().amazonAdsConnection.deleteMany({ where: { profileId: 'P-SE' } }); await db().marketplace.deleteMany({ where: { code: 'SE' } }) }
 })
 
 describe('rights', () => {

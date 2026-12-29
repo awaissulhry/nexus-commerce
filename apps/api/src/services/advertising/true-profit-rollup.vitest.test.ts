@@ -3,7 +3,8 @@
  *
  *   market   the cost of a product is kept in euro and comes off in the money of the sale, at the rate of that day
  *   euro     a market in euro stays as it always was, to the cent
- *   no rate  the cost is not known: no profit and no limit for ads, never 1:1
+ *   no rate  the cost comes off as it always did until the rate comes: the limit for ads stays, never higher; then the right one counts
+ *   old rate older than 30 days: it or 1 to 1, the one that leaves less for ads
  *   at once  a job that read a row before the repair and writes after it brings no old amount back, and the cost is changed once
  *   before   rows from before the repair are put right once, with what came later in them (fees, ads cost)
  * All products, prices and rates are made up.
@@ -56,7 +57,7 @@ beforeAll(async () => {
 afterAll(() => database?.close())
 beforeEach(async () => {
   await db().orderItem.deleteMany({}); await db().order.deleteMany({}); await db().productProfitDaily.deleteMany({}); await db().fxRate.deleteMany({})
-  for (const [, currency, , rate] of MARKETS) if (currency !== 'EUR') await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: currency, rate: String(rate), asOf: dayAt(100) } })
+  for (const [, currency, , rate] of MARKETS) if (currency !== 'EUR') await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: currency, rate: String(rate), asOf: dayAt(25) } })
 })
 
 describe('a day of sales', () => {
@@ -80,10 +81,25 @@ describe('a day of sales', () => {
     await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'SEK', rate: '12', asOf: dayAt(0) } })
     await sell('SE', 1399, { ago: 5, currencyCode: 'SEK' }); await roll(5); expect(await row('SE')).toMatchObject({ cogsCents: 44_500 })
   })
-  it('🔴 a money without any rate: the cost is not known, so there is no profit and no limit for ads; never 1:1, and not the estimate either', async () => {
+  it('🔴 a money without any rate: the row and the limit for ads stay as before the repair, and the right ones count from the run after the rate came', async () => {
     await sell('CZ', 3_000, { currencyCode: 'CZK' }); await sell('CZ', 3_000, { currencyCode: 'CZK', productId: 'costless' }); await roll()
-    for (const id of ['lamp', 'costless']) expect(await row('CZ', id)).toMatchObject({ grossRevenueCents: 300_000, cogsCents: 0, trueProfitCents: null, coverage: { hasCostPrice: false, costEstimated: false } })
-    expect(await earns('CZ')).toBeNull()
+    expect(await row('CZ')).toMatchObject({ grossRevenueCents: 300_000, cogsCents: 4_000, trueProfitCents: 251_000, coverage: { hasCostPrice: true, costEstimated: false } })
+    expect(await row('CZ', 'costless')).toMatchObject({ cogsCents: 5_000, coverage: { hasCostPrice: false, costEstimated: true } })
+    expect(Object.keys((await row('CZ')).coverage)).not.toContain('costInMarketMoney'); expect(await earns('CZ')).toBe(84)
+    expect(await roll(3)).toMatchObject({ costsPutRight: 0, errors: [] }); expect(await earns('CZ')).toBe(84)
+    await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'CZK', rate: '25', asOf: dayAt(0) } })
+    expect(await roll(3)).toMatchObject({ costsPutRight: 2, errors: [] }); expect(await row('CZ')).toMatchObject({ cogsCents: 100_000, trueProfitCents: 155_000, coverage: { costInMarketMoney: true } })
+    expect((await row('CZ', 'costless')).cogsCents).toBe(125_000); expect(await earns('CZ')).toBe(52); expect(await roll(3)).toMatchObject({ costsPutRight: 0 })
+  })
+  it('🔴 orders in two moneys on one day: the cost still comes off, so the sales of that day never stand without a cost', async () => {
+    await sell('SE', 1399, { currencyCode: 'SEK' }); await sell('SE', 100, { currencyCode: 'GBP' }); await roll()
+    expect(await row('SE')).toMatchObject({ unitsSold: 2, cogsCents: 8_000, coverage: { hasCostPrice: true } }); expect(await roll(3)).toMatchObject({ costsPutRight: 1 }); expect((await row('SE')).cogsCents).toBe(89_000)
+  })
+  it('🔴 a rate older than 30 days: ads never get more room from it. It or 1 to 1, whichever takes the higher cost off; the new rate counts from its day', async () => {
+    const at = async (ago: number) => { await db().fxRate.updateMany({ data: { asOf: dayAt(ago) } }); await db().productProfitDaily.deleteMany({}); await roll(); return [(await row('UK')).cogsCents, (await row('SE')).cogsCents] }
+    await sell('UK', 100, { currencyCode: 'GBP' }); await sell('SE', 1399, { currencyCode: 'SEK' })
+    expect(await at(31)).toEqual([3_400, 44_500]); expect(await at(32)).toEqual([4_000, 44_500]); expect(await earns('UK')).toBe(45)
+    await db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: '0.9', asOf: dayAt(1) } }); await roll(); expect((await row('UK')).cogsCents).toBe(3_600)
   })
   it('the estimate for a product without a cost is €50, also where the money is another one', async () => {
     await sell('SE', 1399, { currencyCode: 'SEK', productId: 'costless' }); await sell('SE', 300, { ago: 2, currencyCode: 'SEK', productId: 'costless' }); await roll(); expect(await row('SE', 'costless')).toMatchObject({ cogsCents: 55_625, coverage: { costEstimated: true, hasCostPrice: false } })
@@ -106,9 +122,9 @@ describe('the rows from before', () => {
   })
   it('without any coverage on them, with an estimated cost, and in a money without a rate', async () => {
     await old('SE', { coverage: undefined }); await old('PL', { grossRevenueCents: 52_000, cogsCents: 5_000, coverage: { costEstimated: true } }); await old('CZ')
-    expect(await roll()).toMatchObject({ costsPutRight: 3 })
+    expect(await roll()).toMatchObject({ costsPutRight: 2 })
     expect([(await row('SE')).cogsCents, (await row('PL')).cogsCents]).toEqual([44_500, 21_500])
-    expect(await row('CZ')).toMatchObject({ cogsCents: 0, trueProfitCents: null, coverage: { hasCostPrice: false } }); expect((await row('PL')).coverage).toMatchObject({ costEstimated: true, hasCostPrice: false })
+    expect(await row('CZ')).toMatchObject({ cogsCents: 4_000, trueProfitCents: 106_915, coverage: { hasCostPrice: true } }); expect((await row('PL')).coverage).toMatchObject({ costEstimated: true, hasCostPrice: false })
   })
 })
 
