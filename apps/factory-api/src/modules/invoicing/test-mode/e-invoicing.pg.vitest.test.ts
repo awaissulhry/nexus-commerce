@@ -557,6 +557,7 @@ describe('a bill from abroad without its Italian document is said where people l
     await admin(`INSERT INTO "PeriodLock" (id, "tenantId", "companyId", "periodStart", "periodEnd", level, "lockedAt", "lockedById") SELECT $1, "tenantId", id, '2026-09-01', '2026-09-30', 'HARD', now(), (SELECT id FROM "User" WHERE "tenantId" = "Company"."tenantId" LIMIT 1) FROM "Company" WHERE id = $2`, [lockId, c1()])
     expect((await as('GET', `/invoicing/invoices/${made.invoice.id}/checks`)).problems).toEqual([expect.objectContaining({ code: 'PERIOD_LOCKED', message: expect.stringContaining('L-2026-001') })])
     expect(JSON.stringify(await as('POST', `/invoicing/invoices/${made.invoice.id}/issue`, {}, 409))).toContain('the document about the bill L-2026-001')
+    await admin(`UPDATE "PeriodLock" SET status = 'UNLOCKED', "unlockedAt" = now(), "unlockedById" = "lockedById", "unlockReason" = 'Made-up: the accountant gave it back.', version = version + 1 WHERE id = $1`, [lockId])
     await admin(`UPDATE "SupplierInvoice" SET "receivedOn" = $2::date, "issueDate" = $2::date WHERE id = $1`, [S.bill.id, TODAY()])
     const issued = (await as('POST', `/invoicing/invoices/${made.invoice.id}/issue`, {})).invoice
     expect((await need(S.bill.id)).need).toMatchObject({ stands: 'NOT_SENT' })
@@ -573,7 +574,7 @@ describe('a bill from abroad without its Italian document is said where people l
       return vatRegisterSheets(await readPeriodFacts(db, company, periodOfMonth(month() as never), ['VAT_REGISTERS']), 'en')
     })
     // The purchases journal alone, without the registers, books the VAT owed and taken back too.
-    const entries = await system().withClient(async (db) => journalEntriesOf(await readPeriodFacts(db, company, periodOfMonth(month() as never), ['PURCHASES_JOURNAL']), ['PURCHASES_JOURNAL']))
+    const entries = await system().withClient(async (db) => journalEntriesOf(await readPeriodFacts(db, company, periodOfMonth(month() as never), ['PURCHASES_JOURNAL'], { entries: true }), ['PURCHASES_JOURNAL']))
     expect(entries.filter((entry) => entry.recordId === issued.id).map((entry) => entry.lines.map((line) => [line.side, line.amount]))).toEqual([[['DEBIT', 44000], ['CREDIT', 44000]]])
     const rowsOf = (suffix: string) => sheets.find((sheet) => sheet.suffix === suffix)!.rows
     const vat = { minor: 44000, currency: 'EUR' }
