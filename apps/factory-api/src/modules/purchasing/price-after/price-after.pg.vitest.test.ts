@@ -24,6 +24,7 @@ import { RECORD_RULES } from '../../../platform/portal/notifications/rules/recor
 import { floorMoveValuationHandler } from '../../inventory/ledger/valuation'
 import { payablesHandlers } from '../../payables/sdi'
 import { orderGoes } from '../order-now/going'
+import { unvaluedMovesIn } from '../../accounting/facts'
 import { valueMove } from '../../inventory/ledger/valuation'
 import { goodsWithoutPrice, pricedAfter } from './month'
 import { goodsValueHandler } from './value'
@@ -368,6 +369,22 @@ describe('goods that are taken back', () => {
     expect(await worker(waits.order.id)).toBe('SETTLED')
     const rows = (await waiting()).map((row) => row.receipt.id)
     expect([rows.includes(goods.receipt), rows.includes(other.receipt)]).toEqual([false, false])
+  })
+
+  it('before they had a price: nobody waits for their value any more, not the last close of the month either', async () => {
+    const today = businessDate(h.clock.now())
+    const open = async () => {
+      const month = await system().withClient((db) => unvaluedMovesIn(db as never, company, { start: addDays(today, -1), end: today } as never))
+      const { unvaluedMoves } = await call('GET', `/costing/valuation?companyId=${company}`)
+      return { month, stock: unvaluedMoves as number }
+    }
+    const goods = await came([{ itemId: lining, colourId: grey, quantity: '6', uom: 'M', lot: true }])
+    const lot = goods.lots[0]!
+    const here = await open()
+    await reverse(goods.receipt)
+    expect((await valuesOf({ lot })).map((move) => move.value)).toEqual([null, null])
+    const gone = await open()
+    expect([here.month - gone.month, here.stock - gone.stock]).toEqual([1, 1])
   })
 })
 

@@ -1,3 +1,4 @@
+import type { Prisma } from '@nexus/factory-db'
 import { priceIsKnown } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../../core/command'
@@ -10,6 +11,16 @@ import type { CommandTx } from '../../../core/command'
  *   not by lot   the move of the delivery itself waits. What leaves afterwards takes the usual cost while enough of what lies there has a value; what
  *                leaves beyond that is out of the goods that wait, and waits with them
  */
+
+/**
+ * The moves that still wait for a value. Goods that were taken back before they had one never get it: their move and its way back are nothing together,
+ * so nobody waits for them, and the last close of a month does not either.
+ */
+export const STILL_WITHOUT_VALUE = {
+  valuations: { none: {} },
+  reversals: { none: { valuations: { none: {} } } },
+  OR: [{ reversalOfId: null }, { reversalOf: { is: { valuations: { some: {} } } } }],
+} as const satisfies Prisma.StockMoveWhereInput
 
 export interface WaitingMove {
   readonly id: string
