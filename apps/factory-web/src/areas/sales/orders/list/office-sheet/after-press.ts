@@ -1,3 +1,4 @@
+import type { SheetCommit } from '../../../../../lib/orders-sheet/model'
 import { undoLost } from '../../../../../lib/undo/model'
 import type { SheetRowRead } from './api'
 import { orderKeyOf } from './map'
@@ -21,6 +22,35 @@ export function ownWrites(now: () => number = Date.now): OwnWrites {
       for (const [id, end] of until) if (end <= now()) until.delete(id)
       return Object.values(change.fields ?? {}).filter((value): value is string => typeof value === 'string' && until.has(value))
     },
+  }
+}
+
+/** What this person's own saves left behind, until the page holds it: the next save of the same order starts from it (its version, its other new values). */
+export interface OwnRows {
+  /** The rows as they are now: a row that an own save made newer than the read stands in its place. */
+  over(rows: readonly SheetRowRead[]): readonly SheetRowRead[]
+  /** `says`: what the saved cell says in the saved row. */
+  put(row: SheetRowRead, commit: SheetCommit, says: string | null): void
+  /** The cell says what this person's own last save there made it say. */
+  wrote(commit: SheetCommit, says: string): boolean
+}
+
+const cellKeyOf = (commit: SheetCommit): string => `${commit.lineKey ?? commit.orderKey}|${commit.column}`
+
+export function ownRows(): OwnRows {
+  const made = new Map<string, SheetRowRead>()
+  const words = new Map<string, string | null>()
+  return {
+    over: (rows) =>
+      rows.map((row) => {
+        const own = made.get(orderKeyOf(row))
+        return own && own.version > row.version ? own : row
+      }),
+    put: (row, commit, says) => {
+      made.set(orderKeyOf(row), row)
+      words.set(cellKeyOf(commit), says)
+    },
+    wrote: (commit, says) => words.get(cellKeyOf(commit)) === says,
   }
 }
 
