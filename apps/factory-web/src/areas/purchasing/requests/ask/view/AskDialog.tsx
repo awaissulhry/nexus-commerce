@@ -109,8 +109,6 @@ function Ask({ model, actions }: { model: AskModel; actions?: AskActions }) {
       size="lg"
       footer={
         <>
-          <span className="fw-by-hint">{t('foot')}</span>
-          <span className="grow" />
           <Button onClick={close}>{t('common.cancel')}</Button>
           <Button variant="primary" heldReason={held ? say(t, held) : null} onClick={() => actions?.onSend?.()}>
             {model.busy ? <Spinner size={12} /> : draft.mode === 'SHORTAGE' && draft.then === 'DRAFT' ? <FilePlus2 size={14} aria-hidden /> : <Send size={14} aria-hidden />} {sendLabel}
@@ -255,6 +253,7 @@ function Ask({ model, actions }: { model: AskModel; actions?: AskActions }) {
           </Field>
         )}
         {model.problem && <Banner tone="danger" title={say(t, model.problem)} />}
+        <p className="fw-by-hint">{t('foot')}</p>
       </form>
     </Modal>
   )
