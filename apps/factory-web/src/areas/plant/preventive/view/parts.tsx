@@ -14,6 +14,7 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { CALENDAR_VIEW_NAMESPACES } from '../../_shared/calendar/CalendarView'
 import type { TypeBrief } from '../api'
 import { intervalWords, OUTCOME_TONE, type Problem } from '../model'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * View parts every SCR-266 view shares (B-W2b-142): the catalogues (`plant-preventive`, the list frame's `lists`, `shell`
@@ -145,7 +146,7 @@ export function KeysModal({ onClose }: { onClose: () => void }) {
       <ul className="fw-pv-list">
         {listKeys(PAGE_KEYS(t)).map((entry) => (
           <li key={`${entry.keys.join('+')}-${entry.does}`}>
-            <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

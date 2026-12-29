@@ -25,6 +25,7 @@ import '../../claims.css'
 import { rightRef } from '../../../../../lib/i18n/rights'
 import { ActLine } from '../../../../../lib/undo/ActLine'
 import { counted } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../../../lib/keys/keys'
 
 export type { ClaimsListActions, ClaimsListModel } from '../../model'
 
@@ -388,7 +389,7 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
           <ul className="fw-by-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

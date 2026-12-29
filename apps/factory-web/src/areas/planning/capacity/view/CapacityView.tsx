@@ -27,6 +27,7 @@ import { boardHref, bucketLabel, calendarHref, cellKeyOf, dayWords, howWords, la
 import type { CapacityActions, CapacityModel } from '../view-model'
 import { CellDetail } from './CellDetail'
 import { HeatCellDetail, LoadHeatmap, WorkshopCellDetail } from './LoadHeatmap'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../capacity.css'
 
 export type { CapacityActions, CapacityModel } from '../view-model'
@@ -400,7 +401,7 @@ function KeysList({ ownKeys, t }: { ownKeys: readonly ListKey[]; t: (key: string
     <ul className="fw-pc-list">
       {listKeys(ownKeys, true).map((entry) => (
         <li key={entry.does}>
-          <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+          <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
         </li>
       ))}
       <li>

@@ -34,6 +34,7 @@ import { MOVE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehous
 import { listFilter } from '../../../../list-frame/filters/model'
 import { ActLine } from '../../../../lib/undo/ActLine'
 import { wordFor } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../../stock/depth/depth.css'
 import '../../../_shared/stock/stock.css'
 import '../../stock/stock-pages.css'
@@ -491,7 +492,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
           <ul className="fw-stk-keys">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

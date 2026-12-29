@@ -18,7 +18,7 @@ import { APPROVAL_TONE, linesWithoutPrice, marginTone, money, percent, unitPrice
 import { APPROVAL_VIEWS, heldKey, recheck, type ApprovalsActions, type ApprovalsViewModel } from '../model'
 import { useReadFirst } from '../read-first'
 import { sized } from '../../../../lib/size'
-import { Kbd } from '../../../../lib/keys/keys'
+import { Kbd, KeyText } from '../../../../lib/keys/keys'
 import '../approvals.css'
 
 export type { ApprovalsViewModel, ApprovalsActions } from '../model'
@@ -183,7 +183,7 @@ function Approvals({ model, actions, mailSwitch }: { model: ApprovalsViewModel; 
           <ul className="fw-apv-list">
             {[...listKeys([], selecting), { keys: ['A'], does: t('keyApprove') }, { keys: ['R'], does: t('keyReject') }, { keys: ['J', 'K'], does: t('keyWalk') }].map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

@@ -29,6 +29,7 @@ import { listFilter } from '../../../../list-frame/filters/model'
 import { useProductionWords } from '../../../../lib/production/words'
 import { customersText, type CustomerFilterState } from '../../_shared/customer/model'
 import { useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export interface CuttingModel {
   readonly prefix: string
@@ -206,7 +207,7 @@ function Page({ model, actions }: { model: CuttingModel; actions?: CuttingAction
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
                 <span>
-                  <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                  <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
                 </span>
               </li>
             ))}

@@ -21,6 +21,7 @@ import '../demand.css'
 
 export type { DemandActions, DemandModel } from '../view-model'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * SCR-374 — Planning › Long range › Demand & forecast (design planning.demand, a workspace list; the plan's SCR-201 is Lots &
@@ -208,7 +209,7 @@ function KeysList({ t }: { t: (key: string) => string }) {
     <ul className="fw-dm-list">
       {listKeys(own, true).map((entry) => (
         <li key={entry.does}>
-          <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+          <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
         </li>
       ))}
       <li>

@@ -16,6 +16,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { ExportRow, ExportStatus } from '../api'
 import { cancelHeld, filesHref, monthWords, reExportHeld, rowSelectable, wizardHref } from '../model'
 import type { AccountingActions, AccountingModel } from '../view-model'
+import { KeyText } from '../../../../lib/keys/keys'
 
 const STATUS_TONE: Readonly<Record<ExportStatus, 'neutral' | 'success' | 'warning'>> = { DRAFT: 'warning', EXPORTED: 'success', CANCELLED: 'neutral' }
 
@@ -212,7 +213,7 @@ export function HistoryList({ model, actions }: { model: AccountingModel; action
           <ul className="fw-fac-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>
