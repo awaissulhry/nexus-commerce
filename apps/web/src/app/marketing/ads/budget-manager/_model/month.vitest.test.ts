@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
-import { curveOf, endAt, firstFault, guardWords, lineOf, monthName, oldLimits, placeWords, reviewOf, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
+import { curveOf, endAt, firstFault, goesOnWords, guardWords, lineOf, monthName, oldLimits, placeWords, reviewOf, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
 
 const plan = (x: Partial<AdsMonthPlan> = {}): AdsMonthPlan => ({ id: 'p1', budgetCents: 100_000, pace: false, stop: false, calendar: [], ...x })
 const row = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({
   id: 'amazon-IT', place: 'amazon-IT', channel: 'AMAZON', market: 'IT', name: 'Italy', currency: 'EUR', tag: null, standing: false, plan: plan(), next: plan({ id: null, budgetCents: null }), last: { spendCents: 90_000, budgetCents: 100_000 },
-  settingsLimitCents: null, spendCents: 80_000, dailySpendCents: Array(20).fill(4_000), campaigns: 4, withBudget: 4, withLimit: 1, closed: 0, noWrite: null, stopped: null, ...x,
+  settingsLimitCents: null, spendCents: 80_000, dailySpendCents: Array(20).fill(4_000), campaigns: 4, withBudget: 4, withLimit: 1, closed: 0, noWrite: null, stopped: null, goesOn: null, ...x,
 })
 const ebay = row({ id: 'ebay-UK', place: 'ebay-UK', channel: 'EBAY', market: 'UK', name: 'United Kingdom', currency: 'GBP', standing: true, plan: plan({ id: 'c', budgetCents: 9_000, pace: null, stop: true }), next: plan({ id: 'c', budgetCents: 9_000, pace: null, stop: true }), dailySpendCents: Array(20).fill(100) })
 const AT = { days: 31, done: 20, engine: { state: 'on' as const } }, line = (r = row(), d: MonthDraft = {}, state: 'on' | 'off' | 'ask' = 'on') => lineOf(r, d, { ...AT, engine: { state } })
@@ -21,6 +21,14 @@ describe('a line with its changes', () => {
     for (const state of ['off', 'ask'] as const) expect(line(row({ plan: plan({ stop: true }) }), {}, state)).toMatchObject({ stops: false, look: { endsCents: 124_000 } })
     expect(line(row({ settingsLimitCents: 85_000 }))).toMatchObject({ cap: 85_000, stops: true })
     expect(line(ebay)).toMatchObject({ pace: 'NONE', stops: false })
+  })
+  it('Brands and Display go on at the limit: said with how many and what they cost a day, and counted where the month ends', () => {
+    const on = row({ plan: plan({ stop: true }), goesOn: { campaigns: 3, dayCents: 420 } }), pound = row({ currency: 'GBP', goesOn: { campaigns: 1, dayCents: 150 } })
+    expect([goesOnWords([on]), goesOnWords([on, pound]), goesOnWords([row()]), goesOnWords([])]).toEqual(['Not for Brands and Display, they go on: 3 campaigns, about €4.20 a day.', 'Not for Brands and Display, they go on: 4 campaigns, about €4.20 and £1.50 a day.', '', ''])
+    // Money nobody read, or that this person may not see: how many, and no amount.
+    for (const goesOn of [{ campaigns: 1, dayCents: null }, { campaigns: 1 }]) expect(goesOnWords([row({ goesOn })])).toBe('Not for Brands and Display, they go on: 1 campaign.')
+    expect(line(on)).toMatchObject({ stops: true, look: { emptyDay: 25, endsCents: 100_000 + 6 * 420 } })
+    expect(reviewOf([line(on)], { 'amazon-IT:stop': true }, '2026-12')[0]!.note).toBe('Its ads get very low bids from about 25 December. Brands and Display go on')
   })
   it('a text that is no number is held with whose it is, and does not break the curve', () => {
     const d = { 'amazon-IT:budget': NaN }; expect(firstFault([row()], d)).toBe('Amazon Italy: Type the budget as a number, for example 1500')

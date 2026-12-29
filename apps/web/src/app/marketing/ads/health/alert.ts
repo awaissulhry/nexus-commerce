@@ -10,7 +10,7 @@ import { listOf, plural, valueWords } from '../_today/values'
 import { campaignPage } from '../_shared/campaignPage'
 
 export const TROUBLE: Readonly<Record<AdsTodayTrouble, string>> = {
-  no_sale: 'Clicks, no sale', too_expensive: 'Too expensive', spend_jump: 'Spend jump', sales_drop: 'Sales drop', month_budget: 'Month budget', out_of_budget: 'Out of budget', sold_out: 'Sold out', buy_box: 'Buy box lost', old_stock: 'Old stock', still_low: 'Still low',
+  no_sale: 'Clicks, no sale', too_expensive: 'Too expensive', spend_jump: 'Spend jump', sales_drop: 'Sales drop', month_budget: 'Month budget', month_goes_on: 'Over the month limit', out_of_budget: 'Out of budget', sold_out: 'Sold out', buy_box: 'Buy box lost', old_stock: 'Old stock', still_low: 'Still low',
   ebay_over_limit: 'Over your highest rate', ebay_over_earn: 'Rate over what it earns', ebay_fees_jump: 'Fees jump', ebay_clicks_fell: 'Fewer people click', ebay_ended: 'Ended at the shop', changed_there: 'Changed at the shop', not_compared: 'Not compared',
 }
 const num = (a: AdsTodayAlert, k: string): number | null => (typeof a.facts[k] === 'number' ? (a.facts[k] as number) : null)
@@ -31,6 +31,7 @@ export function titleOf(a: AdsTodayAlert): string {
     case 'spend_jump': { const c = num(a, 'cost') ?? 0, b = num(a, 'beforeCost') ?? 0; return `${p}: the ads cost ${b ? `${(c / b).toFixed(1)} times as much` : 'much more'}` }
     case 'sales_drop': { const s = num(a, 'sales') ?? 0, b = num(a, 'beforeSales') ?? 0; return s ? `${p}: sales from ads fell by ${percent(100 - (s / (b || 1)) * 100, 0)}` : `${p}: no sale from ads any more` }
     case 'month_budget': return `${p} uses up its month budget on ${dayWords(`${a.facts.month}-${String(num(a, 'endDay') ?? 1).padStart(2, '0')}`)}`
+    case 'month_goes_on': return `${p} is at its month limit, but Brands and Display go on`
     case 'out_of_budget': return n === 1 ? `A campaign that sells in ${p} runs out of money` : `${n} campaigns that sell in ${p} run out of money`
     case 'sold_out': return `${p} is sold out, but its ads still cost money`
     case 'still_low': return `${p} is back in stock, but its bids are still low`
@@ -46,14 +47,15 @@ export function titleOf(a: AdsTodayAlert): string {
   }
 }
 export function textOf(a: AdsTodayAlert): string {
-  const days = num(a, 'days') ?? 7, markets = (num(a, 'markets') ?? 1) > 1 ? ` in ${num(a, 'markets')} markets` : ''
+  const days = num(a, 'days') ?? 7, n = num(a, 'n') ?? a.campaigns.length, markets = (num(a, 'markets') ?? 1) > 1 ? ` in ${num(a, 'markets')} markets` : ''
   if (a.choices.length === 0) return 'You may not see the money of the ads, so the numbers stay hidden.'
   switch (a.trouble) {
     case 'no_sale': return `${count(num(a, 'clicks'))} clicks in ${days} days in ${inCampaigns(a)}${markets}, and nobody bought.`
     case 'too_expensive': return `${eur(a, 'cost')} of ads brought ${eur(a, 'sales')} of sales in ${days} days, in ${inCampaigns(a)}${markets}. ${a.facts.goalFrom === 'nexus' ? 'You set no goal, so Nexus takes 50%.' : num(a, 'goal') == null ? 'Each campaign is over its own goal.' : ''}`.trim()
     case 'spend_jump': return `${eur(a, 'cost')} in ${days} days, ${eur(a, 'beforeCost')} in the ${days} days before. It sold ${eur(a, 'sales')}.`
     case 'sales_drop': return `${eur(a, 'sales')} in ${days} days, ${eur(a, 'beforeSales')} in the ${days} days before. The ads cost ${eur(a, 'cost')}. A price, the stock, or a change of the ads can be the reason.`
-    case 'month_budget': return `${eur(a, 'spent')} of ${eur(a, 'budget')} are spent. At ${eur(a, 'perDay')} a day the money does not last until the end of the month.${num(a, 'stops') ? ' “Stop at the limit” is on: then its bids go very low.' : ''}`
+    case 'month_budget': return `${eur(a, 'spent')} of ${eur(a, 'budget')} are spent. At ${eur(a, 'perDay')} a day the money does not last until the end of the month.${num(a, 'stops') ? ` “Stop at the limit” is on: then its bids go very low.${num(a, 'goesOn') ? ' Not those of Brands and Display: they go on.' : ''}` : ''}`
+    case 'month_goes_on': return `${eur(a, 'spent')} are spent, the limit is ${eur(a, 'budget')}. Very low bids do not stop Sponsored Brands and Display: ${plural(n, 'campaign')} ${n === 1 ? 'goes' : 'go'} on, for about ${eur(a, 'perDay', false)} a day. Pause ${n === 1 ? 'it' : 'them'} at Amazon if the money must stop.`
     case 'out_of_budget': return `Their day budget was used up ${num(a, 'most') == null ? 'on more days than one' : `on up to ${num(a, 'most')} of the last ${num(a, 'of') ?? 14} days`}${num(a, 'first') != null ? `, the first one at ${clock(num(a, 'first'))}` : ''}. After that nobody sees them until midnight.`
     case 'sold_out': return `${inCampaigns(a).replace(/^./, (x) => x.toUpperCase())} ${a.campaigns.length === 1 ? 'has' : 'have'} nothing else to sell. ${a.facts.next ? `The next delivery is planned for ${dayWords(String(a.facts.next))}.` : 'Nexus knows of no delivery on its way.'}`
     case 'still_low': return `${count(num(a, 'units'))} pieces are there. ${inCampaigns(a).replace(/^./, (x) => x.toUpperCase())} ${a.campaigns.length === 1 ? 'was' : 'were'} put low${a.facts.by ? ` by “${a.facts.by}”` : ''}, and nobody gave the old bids back.`
@@ -68,9 +70,9 @@ export function textOf(a: AdsTodayAlert): string {
     case 'not_compared': return 'So a change that somebody made at Amazon would not be seen here. Nexus compares again by itself.'
   }
 }
-const MONEY_UNDER: Readonly<Partial<Record<AdsTodayTrouble, string>>> = { no_sale: 'without a sale', too_expensive: 'over the goal', spend_jump: 'more than before', month_budget: 'missing at the end', sold_out: 'for nothing, 7 days', ebay_fees_jump: 'more than a usual day' }
+const MONEY_UNDER: Readonly<Partial<Record<AdsTodayTrouble, string>>> = { no_sale: 'without a sale', too_expensive: 'over the goal', spend_jump: 'more than before', month_budget: 'missing at the end', month_goes_on: 'until the month ends', sold_out: 'for nothing, 7 days', ebay_fees_jump: 'more than a usual day' }
 export const moneyOf = (a: Pick<AdsTodayAlert, 'moneyCents' | 'currency' | 'trouble'>): { sum: string; under: string } => (a.moneyCents == null ? { sum: '–', under: 'cannot be counted' } : { sum: money(a.moneyCents, a.currency, true), under: MONEY_UNDER[a.trouble] ?? '' })
-export const sinceOf = (a: AdsTodayAlert, days: number): string => (a.since ? `Since ${whenWords(a.since).replace(/ \d\d:\d\d$/, '')}` : a.trouble === 'month_budget' ? 'This month' : a.trouble === 'out_of_budget' ? 'In 14 days' : `In ${days} days`)
+export const sinceOf = (a: AdsTodayAlert, days: number): string => (a.since ? `Since ${whenWords(a.since).replace(/ \d\d:\d\d$/, '')}` : a.trouble === 'month_budget' || a.trouble === 'month_goes_on' ? 'This month' : a.trouble === 'out_of_budget' ? 'In 14 days' : `In ${days} days`)
 /** "Italy and Germany", "Amazon Italy". */
 export const whereOf = (a: AdsTodayAlert): string => (a.market ? marketName(a.market) : a.trouble === 'not_compared' ? 'All markets' : 'More markets')
 
@@ -113,6 +115,7 @@ export function pageOf(a: AdsTodayAlert): string {
   if (a.channel === 'ebay') return one ? campaignPage('ebay', one) : '/marketing/ads/campaigns?chs=ebay'
   switch (a.trouble) {
     case 'month_budget': return '/marketing/ads/budget-manager'
+    case 'month_goes_on': return `/marketing/ads/campaigns?kind=sb,sd&status=on&chs=amazon${a.market ? `&mks=${encodeURIComponent(a.market)}` : ''}`
     case 'out_of_budget': return `${RULES}/budget`
     case 'not_compared': return '/marketing/ads/settings?tab=trust'
     default: return one ? campaignPage('amazon', one) : `/marketing/ads/campaigns${a.product ? `?product=${encodeURIComponent(a.product.id)}` : ''}`
@@ -168,6 +171,7 @@ export const LIMITS: readonly LimitWords[] = [
   { trouble: 'spend_jump', group: 'Money', say: ['The ads cost more than', 'n', 'the days before'], unit: { after: '×' }, min: 1.1, max: 20 },
   { trouble: 'sales_drop', group: 'Money', say: ['Sales are under', 'n', 'of the days before'], unit: { after: '%' }, min: 1, max: 99 },
   { trouble: 'month_budget', group: 'Money', say: ['A market will be over its month budget by', 'n', 'or more'], unit: { after: '%' }, min: 0, max: 500 },
+  { trouble: 'month_goes_on', group: 'Money', say: ['A market is at its month limit, and Brands or Display go on'], min: 0, max: 0 },
   { trouble: 'out_of_budget', group: 'Money', say: ['A campaign that sells is empty on', 'n', 'of 14 days'], min: 1, max: 14 },
   { trouble: 'sold_out', group: 'Products', say: ['A product is sold out, and its ads go on'], min: 0, max: 0 }, { trouble: 'still_low', group: 'Products', say: ['A product is back, and its bids are still low'], min: 0, max: 0 },
   { trouble: 'buy_box', group: 'Products', say: ['Another seller has the buy box'], min: 0, max: 0 }, { trouble: 'old_stock', group: 'Products', say: ['Pieces lie at Amazon longer than', 'n', 'days'], min: 90, max: 730 },

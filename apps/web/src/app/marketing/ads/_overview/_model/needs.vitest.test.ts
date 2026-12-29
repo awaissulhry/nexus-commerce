@@ -7,7 +7,7 @@ import { needsOf, planHead } from './needs'
 const plan = (x: Partial<AdsMonthPlan> = {}): AdsMonthPlan => ({ id: 'p1', budgetCents: 100_000, pace: false, stop: false, calendar: [], ...x })
 const row = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({
   id: 'amazon-IT', place: 'amazon-IT', channel: 'AMAZON', market: 'IT', name: 'Italy', currency: 'EUR', tag: null, standing: false, plan: plan(), next: plan({ id: null, budgetCents: null }), last: { spendCents: 90_000, budgetCents: 100_000 },
-  settingsLimitCents: null, spendCents: 80_000, dailySpendCents: Array(20).fill(4_000), campaigns: 4, withBudget: 4, withLimit: 1, closed: 0, noWrite: null, stopped: null, ...x,
+  settingsLimitCents: null, spendCents: 80_000, dailySpendCents: Array(20).fill(4_000), campaigns: 4, withBudget: 4, withLimit: 1, closed: 0, noWrite: null, stopped: null, goesOn: null, ...x,
 })
 const month = (...rows: AdsMonthRow[]) => ({ month: '2026-03', days: 31, done: 20, engine: { state: 'on' }, rows }) as unknown as AdsMonthAnswer
 const gaps = (x: Partial<AdsOverviewGaps> = {}): AdsOverviewGaps => ({ gaps: [{ id: 'no_ad', amazon: 0, ebay: 3, names: ['Lamp'] }, { id: 'cost', amazon: 1, ebay: 1, names: ['Cup'] }, { id: 'match', amazon: 0, ebay: 0, names: [] }, { id: 'rules', amazon: 2, ebay: 0, names: [] }], covered: null, rates: null, ...x }) as AdsOverviewGaps

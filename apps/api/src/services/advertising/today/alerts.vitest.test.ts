@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../../../db.js', () => ({ default: {} }))
 
 import type { DriftRow } from '../../marketing/ebay-ads-automation.service.js'
-import { byWeight, groupsOf, limitsList, lowerBid, monthEnds, tooDear, troublesOf, type CampaignDays, type Limits } from './alerts-pure.js'
+import type { AdsMonthRow } from '@nexus/shared/ads-month'
+import { byWeight, goesOnAlerts, groupsOf, limitsList, lowerBid, monthEnds, tooDear, troublesOf, type CampaignDays, type Limits } from './alerts-pure.js'
 import { capOf, clicksFell, driftAlerts, feesJump } from './alerts-ebay.js'
 import { holding } from './marks.js'
 import { sharedRead } from './shared-read.js'
@@ -102,6 +103,20 @@ describe('eBay', () => {
     expect(id([drift({}), drift({ campaignId: 'e2' })])).toBe(id([drift({ campaignId: 'e2' }), drift({})]))
     expect(id([drift({})])).not.toBe(id([drift({ ebayValue: 600 })]))
     expect(id([drift({})])).not.toBe(id([drift({}), drift({ campaignId: 'e2' })]))
+  })
+})
+
+describe('a market at the limit of its month while Brands and Display go on', () => {
+  const NOW = new Date('2026-03-26T09:00:00Z')
+  const month = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({ id: 'amazon-IT', place: 'amazon-IT', channel: 'AMAZON', market: 'IT', name: 'Italy', currency: 'EUR', tag: null, standing: false, plan: { id: 'm1', budgetCents: 100_000, pace: false, stop: true, calendar: [] }, next: null, last: {}, settingsLimitCents: null, spendCents: 101_000, dailySpendCents: [], campaigns: 9, withBudget: 9, withLimit: 0, closed: 0, noWrite: null, stopped: { since: '2026-03-25T00:00:00Z', campaigns: 6 }, goesOn: { campaigns: 3, dayCents: 420 }, ...x })
+  const of = (x: Partial<AdsMonthRow>) => goesOnAlerts([month(x)], '2026-03', NOW)
+  it('🔴 one alert, with how many go on, what they cost a day, and what that is until the month ends', () => {
+    expect(of({})).toEqual([expect.objectContaining({ id: 'month_goes_on|IT|2026-03', trouble: 'month_goes_on', serious: true, market: 'IT', moneyCents: 420 * 6, facts: { spent: 101_000, budget: 100_000, perDay: 420, n: 3, month: '2026-03' }, choices: [{ repair: 'look', more: null, lines: [], held: null }] })])
+    // The limit in the settings stops the market too, whatever the switch says.
+    expect(of({ plan: { ...month().plan, stop: false }, settingsLimitCents: 90_000 })[0]!.facts.budget).toBe(90_000)
+  })
+  it('none before the limit, without a stop, where Nexus only reads, and where nothing goes on or it costs nothing', () => {
+    for (const x of [{ spendCents: 99_999 }, { spendCents: null }, { plan: { ...month().plan, stop: false } }, { noWrite: 'only read' }, { tag: 'gifts' }, { goesOn: null }, { goesOn: { campaigns: 2, dayCents: 0 } }, { goesOn: { campaigns: 2, dayCents: null } }] as Array<Partial<AdsMonthRow>>) expect(of(x), JSON.stringify(x)).toEqual([])
   })
 })
 

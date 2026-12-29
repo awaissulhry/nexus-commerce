@@ -3,7 +3,8 @@
  * (`alerts-pure.ts`), with the lines a repair would send. It reads only: each repair goes through the route of its own change.
  *
  *   numbers        the campaigns, complete days against as many days before
- *   month budget   what the plan of a market has left at this pace (ads-budget-manager.service.ts)
+ *   month budget   what the plan of a market has left at this pace (ads-budget-manager.service.ts), and the markets that are at their limit while Sponsored
+ *                  Brands or Display still cost money: very low bids do not stop those (money-pages/month.ts)
  *   empty budgets  the campaigns that used up a day's budget (money-pages/budgets.ts runsOut: the page Budgets reads the same)
  *   stock          campaigns with nothing left to sell, or whose bids stayed low although the stock is back (stock.ts)
  *   eBay           alerts-ebay.ts
@@ -15,13 +16,15 @@
 import type { AdsManagerRef } from '@nexus/shared/ads-manager'
 import type { AdsTodayAlert, AdsTodayAlertLine, AdsTodayAlerts, AdsTodayChoice } from '@nexus/shared/ads-today'
 import { budgetDayStart } from '@nexus/shared/ads-budget-day'
+import { adsMonthOf } from '@nexus/shared/ads-month'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { analyzeBudgetManager } from '../ads-budget-manager.service.js'
 import { runsOut } from '../money-pages/budgets.js'
+import { amazonMonth } from '../money-pages/month.js'
 import { read } from '../manager/run.js'
 import { ebayAlerts } from './alerts-ebay.js'
-import { byWeight, groupsOf, isOn, limitOf, lowerBid, monthEnds, tooDear, troublesOf, type CampaignDays, type Group, type KeywordDays, type Limits } from './alerts-pure.js'
+import { byWeight, goesOnAlerts, groupsOf, isOn, limitOf, lowerBid, monthEnds, tooDear, troublesOf, type CampaignDays, type Group, type KeywordDays, type Limits } from './alerts-pure.js'
 import { money, percent, word } from './asks-pure.js'
 import { limitsNow, marksNow } from './marks.js'
 import { placesOf } from './places.js'
@@ -152,8 +155,9 @@ function choicesOf(g: Group, bids: ReadonlyMap<string, Bids>, keywords: readonly
 // ── the month of a market ───────────────────────────────────────────────────────────────────────
 
 async function monthAlerts(limits: Limits, now: Date): Promise<Alert[]> {
-  if (!isOn(limits, 'month_budget')) return []
-  const bm = await analyzeBudgetManager({ now }), out: Alert[] = []
+  const months = isOn(limits, 'month_budget') || isOn(limits, 'month_goes_on') ? await amazonMonth(now) : [], goesOn = isOn(limits, 'month_goes_on') ? goesOnAlerts(months, adsMonthOf(now), now) : []
+  if (!isOn(limits, 'month_budget')) return goesOn
+  const bm = await analyzeBudgetManager({ now }), out: Alert[] = goesOn
   for (const r of bm.rows) {
     if (r.spendCents == null || r.tag || !r.monthlyBudgetCents) continue
     const daily = r.daily.slice(0, bm.elapsedDays), done = daily.reduce((n, v) => n + v, 0), ends = monthEnds({ budgetCents: r.monthlyBudgetCents, daily, daysInMonth: bm.daysInMonth, overPct: limitOf(limits, 'month_budget') })
@@ -162,7 +166,7 @@ async function monthAlerts(limits: Limits, now: Date): Promise<Alert[]> {
     const cents = (c: { dailyBudget: unknown }) => Math.round(Number(c.dailyBudget) * 100), { lines, limit } = inLimits(campaigns, (c) => lowerWithin(cents(c), Math.max(100, Math.round(cents(c) * 0.7)), { min: c.minBudgetCents, max: c.maxBudgetCents })), down = lines.map(({ l: c, next }) => line(c.id, c.name, { id: c.id, name: c.name }, money(cents(c)), money(next))), need = Math.ceil((r.monthlyBudgetCents + ends.missingCents) / 100) * 100
     out.push({
       id: `month_budget|${r.marketplace}|${bm.month}`, trouble: 'month_budget', serious: ends.day <= bm.daysInMonth - 2, channel: 'amazon', market: r.marketplace, currency: campaigns[0]?.dailyBudgetCurrency ?? 'EUR', product: null, campaigns: [], moneyCents: ends.missingCents, since: null,
-      facts: { spent: done, budget: r.monthlyBudgetCents, perDay: ends.perDayCents, endDay: ends.day, month: bm.month, days: bm.daysInMonth, paced: r.autoPacing ? 1 : 0, stops: r.stopOverSpend ? 1 : 0, planId: r.id }, chart: { what: 'cost', days: r.daily.slice(0, bm.elapsedDays).map((_, i) => `${bm.month}-${String(i + 1).padStart(2, '0')}`), values: r.daily.slice(0, bm.elapsedDays).reduce<number[]>((a, v) => [...a, (a.at(-1) ?? 0) + v], []), limit: r.monthlyBudgetCents },
+      facts: { spent: done, budget: r.monthlyBudgetCents, perDay: ends.perDayCents, endDay: ends.day, month: bm.month, days: bm.daysInMonth, paced: r.autoPacing ? 1 : 0, stops: r.stopOverSpend ? 1 : 0, goesOn: months.find((m) => m.market === r.marketplace && !m.tag)?.goesOn?.campaigns ?? 0, planId: r.id }, chart: { what: 'cost', days: r.daily.slice(0, bm.elapsedDays).map((_, i) => `${bm.month}-${String(i + 1).padStart(2, '0')}`), values: r.daily.slice(0, bm.elapsedDays).reduce<number[]>((a, v) => [...a, (a.at(-1) ?? 0) + v], []), limit: r.monthlyBudgetCents },
       choices: [{ repair: 'budget_down', more: null, held: null, lines: down, ...leftOut(0, limit) }, { repair: 'month_more', more: null, held: null, lines: [line(r.marketplace, r.marketplace, null, money(r.monthlyBudgetCents), money(need))] }],
     })
   }

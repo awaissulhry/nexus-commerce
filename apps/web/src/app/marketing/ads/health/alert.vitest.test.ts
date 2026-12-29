@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdsTodayAlert, AdsTodayAlerts, AdsTodayChoice, AdsTodayHealth, AdsTodayRepair } from '@nexus/shared/ads-today'
 import { bundlesOf } from '../campaigns/_manager/send'
 import { jobsOf } from '../campaigns/_manager/changes'
-import { atOnce, healthOf, inAll, limitOf, limitText, LIMITS, ofShops, outWords, pullWords, repairWords, textOf, titleOf, TROUBLE, writes } from './alert'
+import { atOnce, healthOf, inAll, limitOf, limitText, LIMITS, moneyOf, ofShops, pageOf, sinceOf, outWords, pullWords, repairWords, textOf, titleOf, TROUBLE, writes } from './alert'
 import { stepsOf } from './repair'
 import { markOf } from './mark'
 import type { Happened, Outcome } from '../campaigns/_manager/send'
@@ -18,6 +18,12 @@ describe('an alert is one sentence', () => {
     expect(titleOf(alert({ trouble: 'too_expensive', facts: { cost: 5800, sales: 10_000, goal: 28 } }))).toBe('Lamp costs too much: ACoS 58%, the goal is 28%')
     expect(titleOf(alert({ trouble: 'month_budget', product: null, campaigns: [], facts: { month: '2026-03', endDay: 9 } }))).toBe('Italy uses up its month budget on 9 Mar')
     expect(titleOf(alert({ trouble: 'changed_there', channel: 'ebay', facts: { kind: 'budget', n: 3 } }))).toBe('Somebody changed 3 budgets at eBay Italy')
+  })
+  it('a market at its month limit while Brands and Display go on: what is spent, how many, for how much a day, and that only Amazon can pause them', () => {
+    const a = alert({ trouble: 'month_goes_on', product: null, campaigns: [], choices: [choice('look', { lines: [] })], moneyCents: 5_040, facts: { month: '2026-03', spent: 101_000, budget: 100_000, perDay: 420, n: 3 } })
+    expect([titleOf(a), textOf(a)]).toEqual(['Italy is at its month limit, but Brands and Display go on', '€1,010 are spent, the limit is €1,000. Very low bids do not stop Sponsored Brands and Display: 3 campaigns go on, for about €4.20 a day. Pause them at Amazon if the money must stop.'])
+    expect([pageOf(a), moneyOf(a), sinceOf(a, 7), inAll(a)]).toEqual(['/marketing/ads/campaigns?kind=sb,sd&status=on&chs=amazon&mks=IT', { sum: '€50', under: 'until the month ends' }, 'This month', null])
+    const month = (goesOn: number) => textOf(alert({ trouble: 'month_budget', facts: { spent: 1, budget: 2, perDay: 1, stops: 1, goesOn } })); expect([month(0), month(2)].map((t) => /Not those of Brands and Display: they go on\./.test(t))).toEqual([false, true])
   })
   it('every kind of trouble has its words, also with no number at all', () => { for (const trouble of Object.keys(TROUBLE) as Array<keyof typeof TROUBLE>) for (const say of [titleOf, textOf]) { const w = say(alert({ trouble, facts: { month: '2026-03', day: '2026-03-02' } })); expect(w, trouble).toBeTruthy(); expect(w, trouble).not.toMatch(/undefined|NaN|null/) } })
   it('without the right to see money it says only what the trouble is', () => expect(titleOf(alert({ choices: [], facts: { n: 1 } }))).toBe('Clicks, no sale: Lamp'))

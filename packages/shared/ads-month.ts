@@ -64,6 +64,11 @@ export interface AdsMonthRow {
   noWrite: string | null
   /** The helper holds this many campaigns on very low bids now, because the month is at its limit. */
   stopped: { since: string; campaigns: number } | null
+  /**
+   * Campaigns that very low bids do not stop (Sponsored Brands and Display): at the limit they go on. `dayCents`: what they cost a day, over the last 7
+   * finished days that were read; null: none of those was. null as a whole: there is no such campaign here, or the month is not this one.
+   */
+  goesOn: { campaigns: number; dayCents?: number | null } | null
 }
 
 /**
@@ -125,7 +130,7 @@ export interface AdsMonthOutlook {
   perDayCents: number | null
   /** Where the month ends when every day costs what a read day cost: a straight line, no stop counted. */
   lineCents: number | null
-  /** The same with the stop: never over the limit when something stops the market there. */
+  /** The same with the stop: when something stops the market at its limit, only what goes on there comes on top (`goesOnDayCents`). */
   endsCents: number | null
   /** The line against the budget: over (positive) or under (negative); null without a budget. */
   overCents: number | null
@@ -143,6 +148,8 @@ export interface OutlookInput {
   capCents: number | null
   /** Something really stops the ads at the limit. */
   stops: boolean
+  /** What the campaigns that no stop reaches cost a day (AdsMonthRow.goesOn). */
+  goesOnDayCents?: number | null
 }
 export function adsMonthOutlook(x: OutlookInput): AdsMonthOutlook {
   const read = (x.dailySpendCents ?? []).slice(0, x.done).filter((v): v is number => v != null)
@@ -154,9 +161,11 @@ export function adsMonthOutlook(x: OutlookInput): AdsMonthOutlook {
   // The day it is used up: seen on the real days first, then on the line.
   let run = 0, emptyDay: number | null = null
   if (cap != null) for (let d = 1; d <= x.days; d++) { run += d <= x.done ? x.dailySpendCents?.[d - 1] ?? rate : rate; if (run >= cap) { emptyDay = d; break } }
+  // After the day of the limit only those go on that no stop reaches. Never past the line itself.
+  const after = emptyDay == null ? 0 : (x.goesOnDayCents ?? 0) * (x.days - Math.max(emptyDay, x.done))
   return {
     readDays: read.length, perDayCents: Math.round(rate), lineCents: line,
-    endsCents: cap != null && x.stops ? Math.max(spent, Math.min(cap, line)) : line,
+    endsCents: cap != null && x.stops ? Math.max(spent, Math.min(cap + after, line), Math.min(spent + after, line)) : line,
     overCents: cap == null ? null : line - cap, emptyDay, leftPerDayCents,
   }
 }
@@ -177,6 +186,10 @@ export const adsMonthCap = (r: Pick<AdsMonthRow, 'plan' | 'settingsLimitCents'>)
 /** Does something stop the ads of this market at its limit? On eBay only Nexus stops, the ads go on. */
 export const adsMonthStops = (r: Pick<AdsMonthRow, 'plan' | 'settingsLimitCents' | 'standing' | 'noWrite' | 'tag'>): boolean =>
   !r.standing && !r.noWrite && !r.tag && ((r.plan.stop && r.plan.budgetCents !== null) || r.settingsLimitCents != null)
+
+/** Where the ads of this market stop: the budget, when "Stop at the limit" is on, and the limit in the settings, the lower one. null: nothing stops them. */
+export const adsMonthStopAt = (r: Pick<AdsMonthRow, 'plan' | 'settingsLimitCents' | 'standing' | 'noWrite' | 'tag'>): number | null =>
+  (adsMonthStops(r) ? adsMonthCap({ plan: r.plan.stop ? r.plan : { ...r.plan, budgetCents: null }, settingsLimitCents: r.settingsLimitCents }) : null)
 
 /**
  * A market is "too fast" when its line goes past the limit by more than one part in a hundred: a line is a guess, and a

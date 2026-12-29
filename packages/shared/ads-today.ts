@@ -185,7 +185,7 @@ export interface AdsTodayJudge {
 
 /** Every kind of trouble there is a read for. The words and the order are the page's. */
 export const ADS_TODAY_TROUBLES = [
-  'no_sale', 'too_expensive', 'spend_jump', 'sales_drop', 'month_budget', 'out_of_budget',
+  'no_sale', 'too_expensive', 'spend_jump', 'sales_drop', 'month_budget', 'month_goes_on', 'out_of_budget',
   'sold_out', 'buy_box', 'old_stock', 'still_low',
   'ebay_over_limit', 'ebay_over_earn', 'ebay_fees_jump', 'ebay_clicks_fell', 'ebay_ended',
   'changed_there', 'not_compared',

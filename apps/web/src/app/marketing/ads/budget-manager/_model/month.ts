@@ -41,6 +41,14 @@ export function withChange(draft: MonthDraft, r: AdsMonthRow, field: MonthField,
 /** Can the helpers do something now? With the main switch on "ask me" nothing new is stopped. */
 export const stopsNow = (engine: AdsMonthEngineState): boolean => engine === 'on' || engine === 'stopped'
 
+/** "Not for Brands and Display, they go on: 3 campaigns, about €4.20 a day." '' when there is none. The words behind "all bids go very low". */
+export function goesOnWords(rows: ReadonlyArray<Pick<AdsMonthRow, 'goesOn' | 'currency'>>): string {
+  const on = rows.flatMap((r) => (r.goesOn ? [{ ...r.goesOn, currency: r.currency }] : []))
+  if (!on.length) return ''
+  const sums = sumByCurrency(on, (g) => g.dayCents ?? null)
+  return `Not for Brands and Display, they go on: ${many(on.reduce((n, g) => n + g.campaigns, 0), 'campaign')}${sums.length ? `, about ${sums.map((s) => euro(s.cents, s.currency)).join(' and ')} a day` : ''}.`
+}
+
 /** The amounts were taken out: this person may not see money (WithoutMoney.tsx). */
 export const withoutMoney = (rows: readonly AdsMonthRow[]): boolean => rows.length > 0 && rows.every((r) => r.spendCents === undefined)
 
@@ -68,7 +76,7 @@ export function lineOf(r: AdsMonthRow, draft: MonthDraft, at: Pick<AdsMonthAnswe
   const of = <T,>(f: MonthField, stored: T): T => (draftKey(r.id, f) in draft ? (draft[draftKey(r.id, f)] as T) : stored)
   const typed = of('budget', r.plan.budgetCents), budget = typed, stop = of('stop', r.plan.stop), pace = of<boolean | null>('pace', r.plan.pace)
   const good = Number.isNaN(budget) ? r.plan.budgetCents : budget, now: AdsMonthRow = { ...r, plan: { ...r.plan, budgetCents: good === undefined ? undefined : good !== null && good > 0 ? good : null, stop } }
-  const cap = adsMonthCap(now), stops = adsMonthStops(now) && stopsNow(at.engine.state), look = adsMonthOutlook({ days: at.days, done: at.done, dailySpendCents: r.dailySpendCents, capCents: cap, stops })
+  const cap = adsMonthCap(now), stops = adsMonthStops(now) && stopsNow(at.engine.state), look = adsMonthOutlook({ days: at.days, done: at.done, dailySpendCents: r.dailySpendCents, capCents: cap, stops, goesOnDayCents: r.goesOn?.dayCents })
   return { id: r.id, row: r, budget, next: of('next', r.next ? r.next.budgetCents : null), pace: pace === null ? 'NONE' : pace ? 'AUTO' : 'OFF', stop, cap, look, fits: adsMonthFits(look, cap), stops, held: r.noWrite }
 }
 
@@ -149,7 +157,7 @@ export function reviewOf(lines: readonly MonthLine[], draft: MonthDraft, month: 
     const [id, f] = partsOfKey(key), l = lines.find((x) => x.id === id)
     if (!l) return []
     const r = l.row, was = storedOf(r, f), say = (x: number | boolean | null | undefined) => (typeof x === 'boolean' ? (f === 'pace' ? (x ? 'Auto' : 'Off') : x ? 'On' : 'Off') : x == null ? (f === 'next' ? 'Not set' : 'No limit') : euro(x, r.currency))
-    const note = f === 'stop' && v ? (l.look.emptyDay ? `Its ads get very low bids from about ${dayWords(month, l.look.emptyDay)}` : 'It fits now, so nothing stops')
+    const note = f === 'stop' && v ? (l.look.emptyDay ? `Its ads get very low bids from about ${dayWords(month, l.look.emptyDay)}${r.goesOn ? '. Brands and Display go on' : ''}` : 'It fits now, so nothing stops')
       : f === 'stop' && !v && r.settingsLimitCents != null ? `Your limit of ${euro0(r.settingsLimitCents, r.currency)} in Ads settings stops it all the same`
       : f === 'pace' && v ? 'It acts only when the month would go over'
       : f === 'next' ? (r.standing ? 'One limit for every month: it counts now too' : r.next?.id ? `Its helpers: the arrow to ${after}` : `Its two helpers start as in ${monthName(month)}`)
