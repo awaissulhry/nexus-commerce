@@ -119,16 +119,25 @@ const WHY: Readonly<Record<Exclude<AdsTaxMarketState, 'works'>, string>> = {
   no_rate: 'the tax rate is not known. Set it in Insights, on the tab Tax',
 }
 
-/** What the switch says of itself: which markets keep the number of today, and why. */
+/**
+ * What does not move while no market is ready. The limits wait for the proof, the profit does not: on Amazon every page takes the tax
+ * out of it as soon as the switch is on, wherever the tax rate is known. A rate of 0 (the till adds the tax) takes nothing out. For eBay
+ * no page shows a profit.
+ */
+export const taxMovesProfit = (s: Pick<AdsTaxSwitch, 'shop' | 'markets'>): boolean => s.shop === 'AMAZON' && s.markets.some((m) => (m.taxPct ?? 0) > 0)
+export const taxStands = (s: Pick<AdsTaxSwitch, 'shop' | 'markets'>): string => (taxMovesProfit(s) ? 'no bid and no limit changes yet' : 'nothing changes yet')
+/** What the switch says of itself: which markets keep the number of today, and why; and what the press does to the profit on the pages. */
 export function taxSwitchSays(s: Pick<AdsTaxSwitch, 'shop' | 'on' | 'markets'>): string[] {
-  const shop = channelLabel(s.shop), works = s.markets.filter((m) => m.state === 'works')
-  const start = s.on ? (works.length ? 'On, but ' : 'On, but nothing changes yet: ') : works.length ? 'If you switch it on, ' : 'If you switch it on, nothing changes yet: '
-  return (['waits', 'not_proven', 'no_rate'] as const).flatMap((state) => {
+  const shop = channelLabel(s.shop), works = s.markets.some((m) => m.state === 'works'), start = `${s.on ? 'On, but ' : 'If you switch it on, '}${works ? '' : `${taxStands(s)}: `}`
+  // A market without a known tax rate keeps the tax in its profit.
+  const where = s.markets.some((m) => m.taxPct === null) ? ', where the tax rate is known' : '', profit = !taxMovesProfit(s) || (s.on && works) ? []
+    : [s.on ? `The profit on the pages is without the tax already${where}.` : `${works ? 'If you switch it on,' : 'But then'} the profit on the pages goes down at once, by the tax in the prices${where}.`]
+  return [...(['waits', 'not_proven', 'no_rate'] as const).flatMap((state) => {
     const kept = s.markets.filter((m) => m.state === state)
     if (!kept.length) return []
     const names = and(kept.map((m) => `${shop} ${adsMarketName(m.market)}`)), many = kept.length > 1
     return [`${start}${names} ${many ? 'keep' : 'keeps'} the number of today: ${state === 'waits' && many ? 'they were not ready when this was switched on, and wait for your yes' : WHY[state]}.`]
-  })
+  }), ...profit]
 }
 
 const things = (shop: AdsTaxShop, n: number) => (shop === 'EBAY' ? (n === 1 ? 'listing' : 'listings') : n === 1 ? 'product' : 'products')
@@ -138,16 +147,16 @@ export function taxLookHead(l: Pick<AdsTaxLook, 'shop' | 'to' | 'counts' | 'most
   if (l.unread) return 'Ads may cost more again. Nexus could not read how many numbers go up.'
   const n = l.to === 'off' ? l.counts.up : l.counts.down, top = l.most[0], from = l.to === 'off' ? top?.limitTax?.withoutTax : top?.limitTax?.withTax, then = l.to === 'off' ? top?.limitTax?.withTax : top?.limitTax?.withoutTax
   const most = top && from !== undefined && then !== undefined ? `, ${l.to === 'off' ? 'highest rise' : 'biggest fall'}: ${top.name}, ${whole(from)} → ${whole(then)}` : ''
-  if (l.to === 'off') return n ? `Ads may cost more again: ${many(n)} ${n === 1 ? 'number goes' : 'numbers go'} up${most}.` : 'No number goes up now.'
-  return n ? `Ads may cost less: ${many(n)} ${things(l.shop, n)} ${n === 1 ? 'gets' : 'get'} a lower number${most}.` : 'No number goes down now.'
+  if (l.to === 'off') return n ? `Ads may cost more again: ${many(n)} ${n === 1 ? 'number goes' : 'numbers go'} up${most}.` : 'No limit goes up now.'
+  return n ? `Ads may cost less: ${many(n)} ${things(l.shop, n)} ${n === 1 ? 'gets' : 'get'} a lower number${most}.` : 'No limit goes down now.'
 }
 
 /**
  * What "off again" does, in true words: the way down is not the way up. `lifts`: the rules on Auto that set or raise a rate up to the
- * limit; they can do it in one look. `lowered` null: how many could not be read.
+ * limit; they can do it in one look. `lowered` null: how many could not be read. `profit`: on Amazon it moved with the switch (`taxMovesProfit`).
  */
-export function taxOffSays(shop: AdsTaxShop, lowered: number | null = 0, lifts = 0): string[] {
-  if (shop === 'AMAZON') return ['Nexus counts with the tax in it again from its next look.', 'Bids do not jump back. They climb in steps, at most a quarter at a time, and only where the ads sell well enough.', 'A goal or a playbook that was started while this was on keeps its lower target. Change it on its own page.']
+export function taxOffSays(shop: AdsTaxShop, lowered: number | null = 0, lifts = 0, profit = true): string[] {
+  if (shop === 'AMAZON') return ['Nexus counts with the tax in it again from its next look.', ...(profit ? ['The profit on the pages goes up again at once, by the tax in the prices.'] : []), 'Bids do not jump back. They climb in steps, at most a quarter at a time, and only where the ads sell well enough.', 'A goal or a playbook that was started while this was on keeps its lower target. Change it on its own page.']
   const one = lowered === 1, stay = lifts ? 'What no rule raises stays down until you take it back.' : `${one ? 'It stays' : 'They stay'} down until you take ${one ? 'it' : 'them'} back.`
   return [
     'The limits are the ones of today again at once.',

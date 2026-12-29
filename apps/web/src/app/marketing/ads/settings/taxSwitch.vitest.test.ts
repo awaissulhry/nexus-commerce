@@ -58,9 +58,9 @@ describe('the window before the tax goes out', () => {
     expect(t).toContain('Amazon: take the tax out in more markets?'); expect(t).toMatch(/Germany 19% tax goes out of the number 2 0 0/); expect(t).toMatch(/Italy Counts without the tax already 0 0 14/)
   })
   it('it only takes away: no tick, and the button is open', () => { const html = draw(on); expect(html).not.toContain('type="checkbox"'); expect(button(html)).not.toMatch(/disabled/) })
-  it('no market is proven: it says that nothing goes down now, and which would', () => {
+  it('no market is proven: it says that no limit goes down now, and which would', () => {
     const t = text(draw({ ...on, counts: { down: 0, up: 0, toZero: 0, waits: 14 } }))
-    expect(t).toContain('No number goes down now.'); expect(t).toContain('These would change most, once their market is proven'); expect(t).toMatch(/Now Then/)
+    expect(t).toContain('No limit goes down now.'); expect(t).toContain('These would change most, once their market is proven'); expect(t).toMatch(/Now Then/)
   })
 })
 describe('the window before the tax comes back', () => {
@@ -105,7 +105,7 @@ describe('the row', () => {
 })
 it('after a press: switched on with no market ready never reads as "counts without the tax now"', () => {
   const m = (state: 'works' | 'not_proven' | 'no_rate') => ({ market: 'IT', state, taxPct: 22 })
-  expect(doneTitle({ shop: 'AMAZON', on: true, markets: [m('not_proven'), m('no_rate')] })).toBe('Amazon: switched on, but nothing changes yet')
+  expect(doneTitle({ shop: 'AMAZON', on: true, markets: [m('not_proven'), m('no_rate')] })).toBe('Amazon: switched on, but no bid and no limit changes yet'); expect(doneTitle({ shop: 'EBAY', on: true, markets: [{ ...m('no_rate'), taxPct: null }] })).toBe('eBay: switched on, but nothing changes yet')
   expect(doneTitle({ shop: 'EBAY', on: true, markets: [m('works'), m('no_rate')] })).toBe('eBay: counts without the tax now')
   expect(doneTitle({ shop: 'EBAY', on: false, markets: [m('works')] })).toBe('eBay: counts with the tax again')
 })

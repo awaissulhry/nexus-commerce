@@ -157,7 +157,7 @@ describe('the state', () => {
   it('nobody pressed it: off, and which markets would keep the number of today', async () => {
     proven.IT = 'without_tax'
     expect(await state('AMAZON')).toEqual({
-      shop: 'AMAZON', on: false, since: null, by: null, last: null, says: ['If you switch it on, Amazon Germany keeps the number of today: not proven yet that Amazon counts ad sales there without the tax.'],
+      shop: 'AMAZON', on: false, since: null, by: null, last: null, says: ['If you switch it on, Amazon Germany keeps the number of today: not proven yet that Amazon counts ad sales there without the tax.', 'If you switch it on, the profit on the pages goes down at once, by the tax in the prices.'],
       markets: [{ market: 'DE', state: 'not_proven', taxPct: 19 }, { market: 'IT', state: 'works', taxPct: 22 }],
     })
     expect((await state('EBAY')).markets).toEqual([{ market: 'FR', state: 'no_rate', taxPct: null }, { market: 'IT', state: 'works', taxPct: 22 }])
@@ -169,10 +169,10 @@ describe('the state', () => {
 })
 
 describe('what changes', () => {
-  it('Amazon, and no market is proven: the window says that nothing changes, and no word of a bid that goes down', async () => {
+  it('🔴 Amazon, and no market is proven: the window says that no bid and no limit changes, but the profit on the pages does', async () => {
     const l = await look('amazon')
     expect(l.markets.some((m) => m.state === 'works')).toBe(false); expect(l.counts).toMatchObject({ down: 0, up: 0 })
-    expect(l.says).toEqual([expect.stringMatching(/^If you switch it on, nothing changes yet: .+ keep the number of today: not proven yet/), 'A target that you set for a product, a campaign or a word stays as it is.', 'No bid and no page changes because of this now.'])
+    expect(l.says).toEqual([expect.stringMatching(/^If you switch it on, no bid and no limit changes yet: .+ keep the number of today: not proven yet/), 'But then the profit on the pages goes down at once, by the tax in the prices.', 'A target that you set for a product, a campaign or a word stays as it is.'])
   })
   it('Amazon: the ten products that change most, how many, and how many wait for the proof', async () => {
     proven.IT = 'without_tax'
@@ -253,8 +253,8 @@ describe('on', () => {
     expect(await limit('d1', 'DE')).toBe(before[1])
     expect(flushed).toHaveBeenCalledTimes(1)
   })
-  it('nothing proven yet: on, and it says that nothing changes', async () => {
-    expect((await turnOn('amazon')).body.says).toEqual(['On, but nothing changes yet: Amazon Germany and Amazon Italy keep the number of today: not proven yet that Amazon counts ad sales there without the tax.'])
+  it('nothing proven yet: on, and it says that no bid and no limit changes', async () => {
+    expect((await turnOn('amazon')).body.says).toEqual(['On, but no bid and no limit changes yet: Amazon Germany and Amazon Italy keep the number of today: not proven yet that Amazon counts ad sales there without the tax.', 'The profit on the pages is without the tax already.'])
   })
   it('eBay: the stored limits change with the press, and the switch of the other shop stays', async () => {
     const limitNow = async () => Number((await db().ebayListingEconomics.findFirst({ where: { itemId: 'high' } })).breakEvenAdRatePct)
