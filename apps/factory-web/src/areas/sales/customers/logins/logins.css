@@ -30,6 +30,16 @@
   }
 }
 
+/* Where the table stands as cards there is no such room: the brand's buttons take the whole card and as many lines as they need. */
+.nds-summary-table[data-fits='cards'] .fw-cll-acts.is-brand {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.nds-summary-table[data-fits='cards'] td:has(> .fw-cll-acts.is-brand) {
+  grid-column: 1 / -1;
+}
+
 .fw-cll-title {
   flex: 1 1 12rem;
   margin: 0;

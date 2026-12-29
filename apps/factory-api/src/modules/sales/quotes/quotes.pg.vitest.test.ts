@@ -492,8 +492,8 @@ describe('a quote for the brand customer: 2 colours × 3 sizes (SAL-143, SAL-203
     // may be added with a reason — the kit's 409 asks why ("Add this size to the style and go on").
     const error = await refused('boss', 'PATCH', `${quoteUrl(quote.id)}/lines/${quote.lines[1].id}`, { version: quote.version, sizes: grid([['56', 1]]) }, 409)
     expect(error.issues).toEqual([
-      { path: 'override/SIZE_NOT_IN_RANGE', message: 'Size 56 is not in the range of SEED-JKT-01: going on adds it to the range.' },
-      { path: 'override/SIZE_NOT_OFFERED', message: 'Size 56 is not offered in colourway RED (no active SKU): going on makes the SKU.' },
+      { path: 'override/SIZE_NOT_IN_RANGE', message: 'Size 56 is not in the range of SEED-JKT-01: going on adds it to the range.', words: { en: 'Size 56 is not among the sizes of SEED-JKT-01: going on adds it.', it: 'La taglia 56 non è tra le taglie di SEED-JKT-01: andando avanti si aggiunge.' } },
+      { path: 'override/SIZE_NOT_OFFERED', message: 'Size 56 is not offered in colourway RED (no active SKU): going on makes the SKU.', words: { en: expect.any(String), it: 'La taglia 56 non è ancora nel colore RED: andando avanti diventa possibile.' } },
     ])
     await editLine('boss', quote.lines[1].id, { sizes: [{ size: '50', quantity: 1 }, { size: '52', quantity: 3, unitPrice: '450' }, { size: '54', quantity: 0 }] })
     // RED: 1 × 440 + 3 × 450 = 1790.00; cost 281.031 + 3 × 290.439 = 1152.348 → 1152.35.
