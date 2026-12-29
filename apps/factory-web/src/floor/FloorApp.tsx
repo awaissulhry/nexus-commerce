@@ -59,7 +59,7 @@ import { numberHere } from './tasks/help/kept'
 import { useNoNetworkPage } from './no-network/use-no-network-page'
 import { NumberLine } from './calls/view/NumberLine'
 import { keepLanguage, languagesKept, phoneStore } from './languages-kept'
-import { FLOOR_NAMESPACES, FLOOR_SHARED_LISTS, STARTING_LISTS, TASK_ROUTES, TO_THE_OFFICE_LISTS } from './tasks/routes'
+import { FLOOR_NAMESPACES, FLOOR_PACK, FLOOR_SHARED_LISTS, STARTING_LISTS, TASK_ROUTES, TO_THE_OFFICE_LISTS } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
 import { forPersonSaid, runGiveUndo, runKeptShareUndo, runStartForUndo, runToldUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
@@ -679,7 +679,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   // Its words come once, before the floor starts, and stay for the time without a network. Another language (somebody else signs in, the picker): the
   // screen keeps the one it has until the new words are here.
   const lists = starting && !used ? STARTING_LISTS : FLOOR_NAMESPACES // a phone nobody used yet: its language is known in a moment
-  const here = useListsHere(asked, lists)
+  const here = useListsHere(asked, lists === FLOOR_NAMESPACES ? FLOOR_PACK : lists, lists === FLOOR_NAMESPACES ? { pack: 'floor' } : {})
   const said = useRef<{ readonly language: FloorLocale; readonly lists: readonly string[] }>({ language: asked, lists })
   if (here) said.current = { language: asked, lists }
   const { language: spoken, lists: spokenLists } = said.current
