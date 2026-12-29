@@ -27,7 +27,7 @@ export function gridTextFor(locale: Locale, reader: Reader, reach: Reach): Reado
   if (!text) {
     const words = catalogueFor(locale, 'ds-words', reader)
     const t = createTranslator(locale, words)
-    const own = Object.keys(words).filter((key) => key.startsWith('grid.text.')).map((key) => [key.slice('grid.text.'.length), t(key)])
+    const own = Object.keys(words).filter((key) => key.startsWith('grid.text.')).map((key): [string, string] => [key.slice('grid.text.'.length), t(key)])
     text = Object.freeze({ ...Object.fromEntries(own), ariaHeaderSelection: t(`grid.reach.${reach}.name`), ariaRowSelectAll: t(`grid.reach.${reach}.hint`) })
     CACHE.set(id, text)
   }
