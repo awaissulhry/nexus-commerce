@@ -38,9 +38,9 @@ describe('a paid deposit whose invoice waits', () => {
     const both = draw({ ...WAIT, problems: [...WAIT.problems, ...address] })
     expect(both).toContain('new=identity')
     expect(both).toContain('href="/w/PROVA/sales/customers/p1?tab=people#addresses"')
-    expect(both.match(/address is missing/g)).toHaveLength(1)
+    expect(both.match(/registered office is missing/g)).toHaveLength(1)
     expect(draw({ ...WAIT, problems: address })).not.toContain('A check does not pass')
-    expect(draw({ ...WAIT, problems: address }, 'it')).toContain('Manca l’indirizzo')
+    expect(draw({ ...WAIT, problems: address }, 'it')).toContain('Manca la sede legale')
   })
   it('a closed month is no missing thing: a person makes it', () => {
     const html = draw({ ...WAIT, byItself: false, daysLeft: -2, problems: [{ code: 'issueDate', path: 'issueDate', message: '' }] })

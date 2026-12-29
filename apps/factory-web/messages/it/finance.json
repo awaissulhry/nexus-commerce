@@ -76,7 +76,7 @@
     "ACCOUNT_IN_TERMS": "Il nome dei termini di pagamento contiene il conto bancario {account}. Non è il nostro. Toglilo: il cliente pagherebbe lì.",
     "ACCOUNT_IN_ORDER": "Il numero d’ordine del cliente contiene il conto bancario {account}. Non è il nostro. Toglilo: il cliente pagherebbe lì.",
     "OTHER": "Un controllo non è superato.",
-    "PARTY_ADDRESS": "Manca l’indirizzo del cliente: la fattura dice la sua sede legale.",
+    "PARTY_ADDRESS": "Manca la sede legale del cliente: la fattura deve dirla. Scrivila, o segna “Sede legale” su un indirizzo che ha già.",
     "PARTY_NAME_LONG": "Il nome del cliente è troppo lungo per la fattura elettronica: prende 80 caratteri.",
     "PARTY_LETTERS": "Il nome o l’indirizzo del cliente ha lettere che la fattura elettronica non può portare: scrivili in lettere latine.",
     "PARTY_ARCHIVED": "Il cliente è archiviato.",
