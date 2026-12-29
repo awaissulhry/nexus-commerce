@@ -1,3 +1,4 @@
+import { reachesRecord } from '../wall'
 import type { Prisma } from '@nexus/factory-db'
 import { customerSaid } from '@nexus/factory-domain/compliance/recall/register-words'
 import { REGISTER_LIMITS, type RegisterRisk } from '@nexus/factory-domain/compliance/register/rules'
@@ -249,7 +250,7 @@ export async function triageComplaint(caller: CommandCaller, complaintId: string
     const problems: Issue[] = [...triageProblems({ category: body.category, severity: body.severity, answerDueOn: body.answerDueOn, styleId }, await companyDay(tx, row.companyId, row.receivedAt)), ...(await ownerProblems(tools, body.ownerId, row))]
     if (body.styleId && body.styleId !== row.styleId) {
       const style = isUuid(body.styleId) ? await tx.style.findUnique({ where: { id: body.styleId }, select: { id: true } }) : null
-      if (!style) problems.push({ path: 'body/styleId', message: 'Not a style of the tenant.' })
+      if (!style || !(await reachesRecord(tx, actorOf(tools.context), QUALITY_COMPLAINTS_MANAGE, { companyId: row.companyId }, { type: 'Style', id: body.styleId }))) problems.push({ path: 'body/styleId', message: 'Not a style of the tenant.' })
     }
     if (problems.length > 0) refuse(problems, 'The triage cannot be saved like this.')
     const raising = body.category === 'SAFETY' && row.safetyRaisedAt === null
