@@ -26,6 +26,7 @@ import { HELP_READY } from '../help'
 import { faultOfNote, stepInWords } from '@nexus/factory-domain/quality/final/tiles'
 import { followed } from '../../queue/online-first'
 import { checkedOnItsPage, marksOf, notReleasedWords, openTiles, signAfter, signOpened, stillWaits, takenOff, ticked, waitingCheckOf, waitsAheadOf, type SignHeld, withoutItsLabel, passesHere } from '../check/model'
+import { answerLost, asTheLostOne, askUntilAnswered, nobodySignsNow, type LostSign } from '../check/lost-sign'
 import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, garmentsHere, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash, mendersOf } from '../model'
 import { BASKET_NS } from '../parts'
@@ -187,6 +188,13 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [pointsCode, setPointsCode] = useState<string | null>(null)
   const [notGood, setNotGood] = useState<'words' | 'photo' | null>(null)
   const [sign, setSign] = useState<SignHeld | null>(null)
+  /** The press whose answer was lost (../check/lost-sign.ts). */
+  const lostSign = useRef<LostSign | null>(null)
+  const onPage = useRef(true)
+  useEffect(() => {
+    onPage.current = true
+    return () => void (onPage.current = false)
+  }, [])
   const [justPassed, setJustPassed] = useState(false)
   const [labelSaid, setLabelSaid] = useState<string | null>(null)
   const [labelOpen, setLabelOpen] = useState(false)
@@ -790,7 +798,8 @@ export function BasketPage({ code }: { readonly code: string }) {
     setProblem(null)
     // The check is made of this person's ticks: those still on the phone reach the office first (the queue sends them in order).
     const reached = navigator.onLine && (await followed(queue, ticksOf(view.basket.code)).catch(() => false))
-    const answer = reached ? await passAndRelease(api, view.basket.id, held.body) : null
+    const answer = reached ? await askUntilAnswered(() => passAndRelease(api, view.basket.id, held.body), () => onPage.current) : null
+    lostSign.current = answer && answerLost(answer) ? { bundleId: view.basket.id, held } : null
     if (!answer || (!answer.ok && answer.problem.kind === 'offline')) {
       setSign(null)
       feedback('error')
@@ -812,17 +821,28 @@ export function BasketPage({ code }: { readonly code: string }) {
     if (release) {
       const pic = load.state === 'ready' ? { id: view.basket.id, label: view.basket.words.label, picture: load.read.picture, at: load.at } : null
       undoStore.put(me.worker.id, { kind: 'release', releaseId: release.id, bundleId: view.basket.id, code: view.basket.code, ...(labels.problem ? { labelProblem: true } : {}), pic })
-      return goHome()
+      // Who went on to another page meanwhile stays there; the undo is at its foot.
+      return onPage.current ? goHome() : undefined
     }
     // Checked and signed; its release waits: the page says so first, and what for.
     setJustPassed(true)
     await read(scanned)
   }
 
+  // The page reads that nobody signs this basket here any more: what became of the lost press is asked once.
+  const askLost = useRef<() => void>(() => undefined)
+  askLost.current = () => {
+    const lost = lostSign.current
+    if (!view || !lost || sign || !online || !nobodySignsNow(lost, view.basket.id, view.check)) return
+    lostSign.current = null
+    void sendSign(lost.held)
+  }
+  useEffect(() => askLost.current(), [load, online, sign])
+
   const openSign = (act: SignHeld['act'], reason: string | null = labelReason) => {
     if (!view || sign) return
     if (!online) return setProblem(tb('check.needsNetwork'))
-    const held = signOpened({ act, clientEventId: newIdempotencyKey(), operationId: hereOperationOf(view), check: view.check ?? null, labelReason: reason })
+    const held = asTheLostOne(lostSign.current, view.basket.id, signOpened({ act, clientEventId: newIdempotencyKey(), operationId: hereOperationOf(view), check: view.check ?? null, labelReason: reason }))
     setProblem(null)
     if (held.stage === 'statement') return setSign(held)
     void sendSign(held)
