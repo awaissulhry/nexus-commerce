@@ -23,7 +23,7 @@ const LINE = '#e5e7eb'
 // The design's 1123 × 794 page in points.
 const LEFT = 45
 const TILE = { top: 112, width: 248, height: 375, gap: 7.5 } as const
-const ROWS = { left: 592, top: 128, step: 46.5 } as const
+const ROWS = { left: 592, top: 128, step: 46.5, gap: 14, sizes: [12.75, 10, 8] } as const
 
 export interface SheetPictures {
   readonly front: Buffer | null
@@ -96,13 +96,17 @@ export async function renderSheet(paper: SheetPaper, given: SheetPictures, creat
   })
 
   const rowWidth = right - ROWS.left
-  paper.rows.forEach((row, index) => {
-    const y = ROWS.top + index * ROWS.step
+  // A value longer than its line takes as many as it needs, in the letters that leave room for all of them, and the rows under it move down.
+  const heightIn = (value: string, size: number): number => pdf.font(REGULAR).fontSize(size).heightOfString(printableText(value), { width: rowWidth })
+  const stepIn = (value: string, size: number): number => Math.max(ROWS.step, 13 + heightIn(value, size) + ROWS.gap)
+  const size = ROWS.sizes.find((one) => ROWS.top + paper.rows.reduce((sum, row) => sum + stepIn(row.value, one), 0) <= height - 48) ?? ROWS.sizes.at(-1)!
+  let y: number = ROWS.top
+  for (const row of paper.rows) {
     pdf.font(BOLD).fontSize(9).fillColor(LABEL)
     oneLine(pdf, row.label.toUpperCase(), ROWS.left, y, rowWidth)
-    pdf.font(REGULAR).fontSize(12.75).fillColor(INK)
-    oneLine(pdf, row.value, ROWS.left, y + 13, rowWidth)
-  })
+    pdf.font(REGULAR).fontSize(size).fillColor(INK).text(printableText(row.value), ROWS.left, y + 13, { width: rowWidth })
+    y += stepIn(row.value, size)
+  }
 
   pdf.font(REGULAR).fontSize(8.25).fillColor(FAINT)
   oneLine(pdf, paper.foot, LEFT, height - 36, right - LEFT)
