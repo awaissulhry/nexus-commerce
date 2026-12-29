@@ -158,7 +158,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
 
   const say = useCallback((words: Toast) => toast(t(words.key, words.params), words.tone), [t, toast])
   /** A number that can be read two ways ("1.200"): what to write. */
-  const sayUnclear = useCallback((typed: Unclear, whole = false) => toast(unclearIn(numberWords, typed, whole), 'warning'), [numberWords, toast])
+  const sayUnclear = useCallback((typed: Unclear, whole = false) => toast(unclearIn(numberWords, typed, locale, whole), 'warning'), [locale, numberWords, toast])
   const mark = useCallback((key: string, on: boolean) => {
     setBusy((current) => {
       const next = new Set(current)

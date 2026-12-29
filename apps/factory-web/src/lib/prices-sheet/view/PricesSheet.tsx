@@ -376,7 +376,7 @@ function Sheet(props: PricesSheetProps) {
       const refused = typedRefusalOf(typed)
       if (refused || typed.kind === 'unclear') {
         typedRef.current.set(cell, raw)
-        if (typed.kind === 'unclear') toast(unclearIn(numberWords, typed), 'warning')
+        if (typed.kind === 'unclear') toast(unclearIn(numberWords, typed, locale), 'warning')
         else if (refused) say(refusalToastOf(refused, propsRef.current.door))
         reopen(row.key, column)
         return
