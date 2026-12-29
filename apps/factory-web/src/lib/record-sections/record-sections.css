@@ -131,6 +131,7 @@
   .fw-pt-head.is-marked:has(> .fw-pt-head-i) > .fw-pt-head-r { margin-right: calc(-1 * var(--nds-space-48)); }
   /* …only the ⋯: it stands beside the ⓘ, never alone on a line of its own */
   .fw-pt-head.is-marked .fw-pt-head-r:not(:has(> :not(.nds-menu-wrap))) { flex: none; margin: 0 0 0 auto; }
+  .fw-pt-head.is-marked:has(> .fw-pt-head-r > .nds-menu-wrap:only-child) { flex-wrap: nowrap; }
 }
 /* owr-s2-kit: the ⓘ's phone size (prototype q-order.css:77 `.recpage .ibtn{min-width:44px;min-height:44px}`) */
 @container pt (max-width: 619px) {
