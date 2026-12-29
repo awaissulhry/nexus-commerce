@@ -234,6 +234,16 @@ function useWizardParts({ model, importers, companies, can, actions, duplicates,
         <Button onClick={() => actions?.onClose?.()}>{t('imp.wizard.leave')}</Button>
       </>
     )
+  } else if (phase === 'applied' && job.takenBackAt && takeBack) {
+    // Taken back: the right file is what comes next.
+    footer = (
+      <>
+        <Button onClick={() => actions?.onClose?.()}>{ta('common.done')}</Button>
+        <Button variant="primary" onClick={() => actions?.onRestart?.()} heldReason={!can.run ? t('imp.held.noRunRight') : null}>
+          {t('imp.back.right')}
+        </Button>
+      </>
+    )
   } else {
     footer = (
       <Button variant="primary" onClick={() => actions?.onClose?.()}>

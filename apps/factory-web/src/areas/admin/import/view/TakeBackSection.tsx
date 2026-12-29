@@ -87,7 +87,7 @@ export function TakeBackSection({ model, actions }: { model: TakeBackModel; acti
       </div>
       {goes && (
         <div className="fw-adm-actions">
-          <Button variant={taken ? 'primary' : 'danger-outline'} heldReason={held} onClick={() => (taken ? actions?.onBring?.() : actions?.onTake?.())}>
+          <Button {...(taken ? {} : { variant: 'danger-outline' as const })} heldReason={held} onClick={() => (taken ? actions?.onBring?.() : actions?.onTake?.())}>
             {t(taken ? 'imp.back.bring' : 'imp.back.take')}
           </Button>
         </div>

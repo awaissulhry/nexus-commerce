@@ -563,6 +563,7 @@
       "less": "Mostra meno",
       "which_one": "Mostra il prodotto",
       "which_other": "Mostra i {count} prodotti",
+      "right": "Importa il file giusto",
       "why": {
         "IN_USE": "è in uso",
         "ORDER": "è in un ordine, un’offerta o una richiesta",

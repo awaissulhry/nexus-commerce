@@ -56,6 +56,9 @@ describe('"Take this import back"', () => {
       expect(html('taken', locale)).toContain(`>${press}</button>`)
     }
     expect(said('taken')).not.toContain('42 products are in')
+    // The right file is the next thing to do: one press from here, and only from here.
+    expect(html('taken')).toMatch(/<button[^>]*>Bring in the right file<\/button>/)
+    expect(said('ready')).not.toContain('Bring in the right file')
     expect(said('taken-lost')).toContain('30 cannot come back')
     expect(html('taken-no-way')).not.toContain('Bring it back</button>')
   })

@@ -563,6 +563,7 @@
       "less": "Show fewer",
       "which_one": "Show the product",
       "which_other": "Show the {count} products",
+      "right": "Bring in the right file",
       "why": {
         "IN_USE": "it is in use",
         "ORDER": "it is on an order, a quote or a request",
