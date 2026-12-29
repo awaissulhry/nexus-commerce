@@ -20,12 +20,16 @@ export interface MakersTold {
   readonly write: () => Promise<{ readonly messageId: string }>
 }
 
+const NOTHING = { printedAt: null, papers: [], cut: [] } as const
+
 /** Null: nothing was made with it, so there is nobody to stop. */
 export async function makersOf(tools: CommandTools, row: Pick<PartnerRow, 'id' | 'recordType' | 'recordId'>, act: { readonly kind: 'TAKEN_BACK' | 'COUNTS_AGAIN'; readonly byId: string | null }): Promise<MakersTold | null> {
   const { tx, now } = tools
   const { orderId } = await orderOfDesign(tx, row)
-  const made = orderId === null ? null : await madeOf(tx, row)
-  if (orderId === null || made === null || (made.printedAt === null && made.cut.length === 0)) return null
+  if (orderId === null) return null
+  // Who was told to stop hears that it goes on, also when the print was taken back since.
+  const made = act.kind === 'COUNTS_AGAIN' ? NOTHING : ((await madeOf(tx, row)) ?? NOTHING)
+  if (act.kind === 'TAKEN_BACK' && made.printedAt === null && made.cut.length === 0) return null
   const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { companyId: true, partyId: true, tenantId: true, company: { select: { locale: true } } } })
   const { thread } = await ensureThread(tools, { type: 'SalesOrder', id: orderId }, null)
   const context = ruleContext(tx, order.tenantId, now)

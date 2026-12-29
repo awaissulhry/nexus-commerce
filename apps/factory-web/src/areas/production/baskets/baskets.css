@@ -55,6 +55,7 @@
 .fw-bb-col {
   display: flex;
   flex-direction: column;
+  container: fw-bb-col / inline-size;
   min-width: 0;
   border: 1px solid var(--nds-border-subtle);
   border-radius: var(--nds-radius-lg);
@@ -97,8 +98,18 @@
   min-width: 0;
   min-height: 2.4em;
   line-height: 1.2;
-  overflow-wrap: anywhere;
-  hyphens: auto;
+  overflow-wrap: break-word;
+}
+/* In a narrow column the name has a line of its own under the number and the count: it breaks only between two words. */
+@container fw-bb-col (max-width: 10rem) {
+  .fw-bb-colhead {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-4);
+  }
+  .fw-bb-colname {
+    flex: 1 0 100%;
+    order: 1;
+  }
 }
 .fw-bb-n {
   margin-inline-start: auto;
