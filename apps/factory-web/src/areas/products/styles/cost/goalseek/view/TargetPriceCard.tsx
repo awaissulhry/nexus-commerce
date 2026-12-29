@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Banner, Card, EmptyState, Field, MetricStrip, SummaryTable, type Metric } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Spinner } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { SumFigure } from '../../../../../../lib/sum-line/SumFigure'
 import type { Grains } from '../../../model'
 import { decimalText, moneyText } from '../../../model'
 import { lineWords } from '../../components/model'
@@ -134,16 +135,16 @@ function GoalAnswer({ view, grains, money, pct, kind }: { view: GoalSeekView; gr
   const metrics: Metric[] = [
     {
       label: t('goal.m.target'),
-      value: [money(view.target.price, grains.price), grains.margin ? pct(view.target.marginPct) : null].filter(Boolean).join(' · ') || t('goal.noTarget'),
+      value: <SumFigure>{[money(view.target.price, grains.price), grains.margin ? pct(view.target.marginPct) : null].filter(Boolean).join(' · ') || t('goal.noTarget')}</SumFigure>,
       hint: t(`goal.from.${view.target.from}`),
     },
     ...(grains.cost
       ? [
-          { label: t('goal.m.cost'), value: money(view.cost, true) ?? t('ver.notKnown'), hint: basis },
-          { label: t('goal.m.allowed'), value: money(view.allowedCost, true) ?? '—' },
+          { label: t('goal.m.cost'), value: <SumFigure>{money(view.cost, true) ?? t('ver.notKnown')}</SumFigure>, hint: basis },
+          { label: t('goal.m.allowed'), value: <SumFigure>{money(view.allowedCost, true) ?? '—'}</SumFigure> },
           {
             label: t('goal.m.gap'),
-            value: money(view.gap, true) ?? '—',
+            value: <SumFigure>{money(view.gap, true) ?? '—'}</SumFigure>,
             delta: view.state === 'ABOVE' ? { value: t('goal.over'), tone: 'negative' as const } : view.state === 'WITHIN' ? { value: t('goal.within'), tone: 'positive' as const } : undefined,
           },
         ]

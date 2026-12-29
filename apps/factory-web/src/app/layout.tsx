@@ -15,6 +15,7 @@ import '@nexus/ui/styles/a11y.css'
 import '../shell/base.css'
 import '../shell/finger.css' // a phone is used with a finger
 import '../shell/grid-edges.css'
+import '../lib/sum-line/sum-line.css'
 import '../lib/going/going.css'
 import '../lib/first-picture/first-picture.css'
 import './fonts/fonts.css'

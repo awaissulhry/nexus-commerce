@@ -181,7 +181,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
           <span className="fw-by-num">
             {counted(quantity(data.suggestedQuantity, locale), t(`uom.${data.suggestedUom}`))}
           </span>
-          <span className="fw-by-cell-sub">
+          <span className="fw-by-cell-sub fw-sum-line">
             {data.estimatedHides !== null && data.suggestedUom !== 'HIDE' ? t('plan.hides', { count: data.estimatedHides }) : model.can.cost && data.expectedAmount != null ? money(data.expectedAmount, data.currency, locale) : `${counted(quantity(data.suggestedBaseQuantity, locale), t(`uom.${data.uom}`))}`}
           </span>
         </span>
