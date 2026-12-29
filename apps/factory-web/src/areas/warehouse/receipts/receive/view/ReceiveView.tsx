@@ -33,6 +33,7 @@ import {
   type ReceiveDraft,
   type ReceiveLineDraft,
   type ReceiveModel,
+  typedDecimal,
 } from '../../model'
 import '../../../../_shared/buying/buying.css'
 import { HeldResult } from '../../held/view/HeldResult'
@@ -438,8 +439,8 @@ function HideSheet({ line, lot, onChange, lotIndex }: { line: ExpectedLine; lot:
       {...extra}
     />
   )
-  const measured = lot.hides.filter((hide) => Number(hide.area.replace(',', '.')) > 0)
-  const sum = measured.reduce((total, hide) => total + Number(hide.area.replace(',', '.')), 0)
+  const measured = lot.hides.filter((hide) => typedDecimal(hide.area) !== null)
+  const sum = measured.reduce((total, hide) => total + Number(typedDecimal(hide.area)), 0)
   const units = [...new Set(measured.map((hide) => hide.areaUom))]
 
   return (

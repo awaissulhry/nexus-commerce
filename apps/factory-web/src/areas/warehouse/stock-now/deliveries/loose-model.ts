@@ -1,7 +1,7 @@
 import { doorUnits, guessKind, sameName, type DoorKind } from '@nexus/factory-domain/inventory/deliveries/own'
 import { hideAreasOf, totalOf, UNPLANNED_LIMITS } from '@nexus/factory-domain/inventory/unplanned/rules'
 import type { LooseBody, LooseChoices, LooseItem, Uom } from './api'
-import { numberOf, type Phrase } from './model'
+import { numberOf, unread, type Phrase } from './model'
 
 /**
  * GOODS WITHOUT AN ORDER, what the window keeps: who brought it, what it is, how much, where it goes. Who and what may be names nobody wrote
@@ -73,7 +73,7 @@ export function looseHeld({ supplier, lines }: LooseDraft): Phrase | null {
     if (!line.item && (!line.kind || !line.uom)) return { key: 'loose.held.kind', params: thing }
     const { quantity, hides } = amountOf(line)
     if (line.areas !== null && quantity === null) return { key: 'loose.held.areas', params: thing }
-    if (quantity === null) return { key: 'came.held.number', params: thing }
+    if (quantity === null) return unread(line.quantity, { key: 'came.held.number', params: thing }, line.name)
     if (line.item && line.item.colours.length > 0 && !line.colourId) return { key: 'loose.held.colour', params: thing }
     if (isLeather(line) && hides === null) return { key: 'came.held.hides', params: thing }
   }

@@ -2,6 +2,7 @@ import type { BoardCard, BoardLane, BoardTone } from '@nexus/ui/grid/views/board
 import type { ExpectedLine } from '../api'
 import { blankHide, blankLot, draftKey, type HideDraft, type LotDraft, type ReceiveDraft } from '../model'
 import type { InboundBoardData, InboundCard, NoticePrefill } from './api'
+import { quantityInField } from '../../../../lib/typed-quantity'
 import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
@@ -65,7 +66,7 @@ export function dayLabel(day: string, locale: 'it' | 'en'): string {
 }
 
 /** A decimal as the API sends it (4 places) as a person types it: `21.0000` → `21`, `10.5000` → `10.5`. */
-export const trimZeros = (text: string): string => (text.includes('.') ? text.replace(/0+$/, '').replace(/\.$/, '') : text)
+export const trimZeros = (text: string): string => quantityInField(text, 'en')
 
 /** The board's columns: one per day (the first also carries what is late). */
 export function lanesOf(board: Pick<InboundBoardData, 'days'>, cards: readonly InboundCard[], today: string, locale: 'it' | 'en', t: Translate): BoardLane[] {

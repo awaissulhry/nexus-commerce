@@ -811,5 +811,7 @@
     "copied": "Copiato",
     "copyFailed": "Copia non riuscita",
     "tooLong": "Troppo lungo"
-  }
+  },
+  "twoWays": "Potrebbero essere due numeri. Scrivi {small} oppure {large}.",
+  "twoWaysOf": "{thing}: potrebbero essere due numeri. Scrivi {small} oppure {large}."
 }

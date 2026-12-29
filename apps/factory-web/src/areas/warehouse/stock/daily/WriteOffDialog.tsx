@@ -20,6 +20,7 @@ import { writeOffWaits, type WriteOffActions, type WriteOffDialogModel } from '.
 import { DAILY_NAMESPACE, NCR_SEVERITIES, reasonLabel, valueLeaving, writeOffHeld } from './model'
 import { DailyMessages, useSay } from './parts'
 import { KeyHint } from '../../../../lib/keys/keys'
+import { readQuantity } from '../../../../lib/typed-quantity'
 
 /**
  * Write off (design warehouse.moves pop:mv-writeoff) and Scrap N hides (warehouse.hides pop:hd-scrap) — ONE dialog: what
@@ -76,8 +77,8 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
           unitWord,
           locale,
         )
-      : draft.quantity.trim()
-        ? `${quantity(draft.quantity.replace(',', '.'), locale)} ${unit}`
+      : readQuantity(draft.quantity)
+        ? `${quantity(readQuantity(draft.quantity)!, locale)} ${unit}`
         : '—'
   const value = model.withCost ? valueLeaving(target, draft) : null
   const reason = reasons.find((entry) => entry.code === draft.reasonCode)
