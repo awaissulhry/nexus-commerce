@@ -13,7 +13,7 @@ import { ArrowDown, ArrowUp, Equal, ShoppingCart } from 'lucide-react'
 import { Field } from '@/design-system/components'
 import { ReviewChangesModal, type ReviewChange, type ReviewConflict, type ReviewResult, type ReviewState } from '@/design-system/patterns'
 import { Input, SegmentedControl } from '@/design-system/primitives'
-import { stopAll } from '../../../_parts/press'
+import { stopAll, tookBackIn } from '../../../_parts/press'
 import { useStopClock } from '../../../_parts/stopChange'
 import { BRAIN_SECONDS, HELD, type Queued } from '../../../_parts/stopTime'
 import { emitAdsChange } from '../../_shared/adsBus'
@@ -21,8 +21,8 @@ import { currencySymbol, money, moneyText, relWords } from '../_shared/format'
 import { plainText } from '../_shared/plain'
 import { currenciesOf, MIXED_LIMIT, MIXED_MONEY, tableOrder, type AdjustLine } from './adjustModel'
 import { BID_REASON, readCampaignLock, readOneBid, readWhy, saveGoalSetting, sendBids, sendEbayBids, setBidLock, setKeywordModes, undoChanges } from './bidsApi'
-import { normalBid, isLowNow, type BidGridRow } from './bidsModel'
-import { brainSaid, changePlan, goesSaid, nextHow, sentLine, sentSaid, startDraft, type ChangeDraft, type ChangeHow } from './changeModel'
+import { normalBid, isLeftLow, isLowNow, type BidGridRow } from './bidsModel'
+import { brainSaid, changePlan, goesSaid, nextHow, nowOf, sentLine, sentSaid, startDraft, type ChangeDraft, type ChangeHow } from './changeModel'
 import { isEbayRow } from './ebayKeywords'
 import { GOAL_KEYS, GOAL_LABEL, goalBody, goalChanges, goalHeld, goalRaises, goalValueWords, type GoalValues, type InheritedGoal } from './goalModel'
 import type { HistoryLine } from './historyModel'
@@ -32,7 +32,7 @@ import { afterBack, linesStand } from '../../_rules/stands'
 import type { Said } from '../../_rules/useRuleTasks'
 
 export type Task =
-  | { kind: 'change'; rows: BidGridRow[]; how?: ChangeHow; /** A bid that a link brought, in cents. */ to?: number }
+  | { kind: 'change'; rows: BidGridRow[]; how?: ChangeHow; /** A bid that a link brought, in cents. */ to?: number; /** Send it at once: the button said which bid. The window shows what became of it, and "Stop". */ go?: true }
   | { kind: 'back'; row: BidGridRow; line: HistoryLine }
   | { kind: 'lock'; row: BidGridRow; lock: boolean }
   | { kind: 'may'; items: Array<{ row: BidGridRow; next: 'AUTO' | 'MANUAL' }>; fromList: boolean }
@@ -52,7 +52,7 @@ export function useBidTasks({ market, canGoal, ideaOf, after, onSaid, clearMay }
   const ask = useCallback((t: Task) => { onSaid(null); setTask(t) }, [onSaid]), close = useCallback(() => setTask(null), [])
   const changed = useCallback(async () => { emitAdsChange('ads.bid.changed'); await after() }, [after])
   const node: ReactNode = !task ? null : task.kind === 'change'
-    ? <ChangeBids key={task.rows.map((r) => r.targetId).join()} rows={task.rows} how={task.how} to={task.to} ideaOf={ideaOf} onChanged={changed} onClose={close} />
+    ? <ChangeBids key={task.rows.map((r) => r.targetId).join()} rows={task.rows} how={task.how} to={task.to} go={task.go} ideaOf={ideaOf} onChanged={changed} onClose={close} />
     : <Look key={task.kind} task={task} market={market} canGoal={canGoal} onChanged={changed} onClose={close} onSaid={onSaid} clearMay={clearMay} />
   return { ask, node, busy: task !== null }
 }
@@ -64,12 +64,13 @@ const HOWS: Array<{ value: ChangeHow; say: (mark: string) => string }> = [{ valu
 const ICON = { set: Equal, raiseBy: ArrowUp, lowerBy: ArrowDown, raisePct: ArrowUp, lowerPct: ArrowDown, idea: ShoppingCart }
 const isDown = (h: ChangeHow) => h === 'lowerBy' || h === 'lowerPct', isMoney = (h: ChangeHow) => h === 'set' || h === 'raiseBy' || h === 'lowerBy'
 
+const BACK_ALREADY = { tone: 'success' as const, line: 'It came back while you looked at it. Nothing was sent.' }
 /** A bid that went, and what it takes to stop it or to put the old one back. */
-interface Went { id: string; log: string | null; queue?: Queued; kept?: boolean; brain?: boolean; ebay?: AdjustLine }
+interface Went { id: string; log: string | null; queue?: Queued; kept?: boolean; normal?: boolean; brain?: boolean; ebay?: AdjustLine }
 
-function ChangeBids({ rows: r0, how, to, ideaOf, onChanged, onClose }: { rows: BidGridRow[]; how?: ChangeHow; to?: number; ideaOf: (r: BidGridRow) => SuggestedCell; onChanged: () => Promise<void>; onClose: () => void }) {
+function ChangeBids({ rows: r0, how, to, go, ideaOf, onChanged, onClose }: { rows: BidGridRow[]; how?: ChangeHow; to?: number; go?: true; ideaOf: (r: BidGridRow) => SuggestedCell; onChanged: () => Promise<void>; onClose: () => void }) {
   const [rows, setRows] = useState(r0), [d, setD] = useState<ChangeDraft>(() => startDraft(r0, how, to)), [state, setState] = useState<ReviewState>(r0.length === 1 && !isEbayRow(r0[0]!) ? { phase: 'reading' } : { phase: 'ready' })
-  const [went, setWent] = useState<Went[]>([]), [known, setKnown] = useState<number | undefined>(undefined), [undoing, setUndoing] = useState(false), [undone, setUndone] = useState<'stopped' | 'back' | null>(null), [noted, setNoted] = useState(0)
+  const [went, setWent] = useState<Went[]>([]), [known, setKnown] = useState<number | undefined>(undefined), [undoing, setUndoing] = useState(false), [undone, setUndone] = useState<'stopped' | 'back' | null>(null), [noted, setNoted] = useState(0), [so, setSo] = useState(0)
   const plan = useMemo(() => changePlan(rows, d, ideaOf), [rows, d, ideaOf]), one = rows.length === 1 ? rows[0]! : null
   // One keyword: its bid is read again first; somebody may have changed it a moment ago.
   const readAgain = useCallback(async () => {
@@ -80,7 +81,7 @@ function ChangeBids({ rows: r0, how, to, ideaOf, onChanged, onClose }: { rows: B
       const f = await readOneBid(r)
       if (!f) throw new Error('This bid could not be read again.')
       const was = normalBid(r), now = normalBid(f), conflicts: ReviewConflict[] = was !== null && now !== null && was !== now ? [{ label: 'The bid', was: money(was, r.currency), now: money(now, r.currency) }] : []
-      setRows([{ ...r, bidNow: f.bidNow, bidNormal: f.bidNormal, heldLow: f.heldLow, goingBack: f.goingBack, bidWaits: f.bidWaits, owner: f.owner, auto: f.auto ?? r.auto }]); setState({ phase: 'ready', conflicts })
+      setRows([{ ...r, bidNow: f.bidNow, bidNormal: f.bidNormal, heldLow: f.heldLow, goingBack: f.goingBack, lowWhy: f.lowWhy, bidWaits: f.bidWaits, owner: f.owner, auto: f.auto ?? r.auto }]); setState({ phase: 'ready', conflicts })
     } catch (e) { setState({ phase: 'failed', error: (e as Error).message }) }
   }, [r0])
   useEffect(() => { void readAgain() }, [readAgain])
@@ -97,26 +98,36 @@ function ChangeBids({ rows: r0, how, to, ideaOf, onChanged, onClose }: { rows: B
       results[s.targetId] = { ok: s.ok, words: `${sentSaid(s, of.get(s.targetId)!.row.currency)}${no}`, verb: 'sent' }
     }
     if (ebay.length) for (const [id, r] of Object.entries(await sendEbayBids(ebay.map((l) => ({ row: l.row, bidCents: l.next! }))))) results[id] = { ...r, verb: 'sent' }
-    setKnown(sent.find((s) => s.known !== undefined)?.known)
+    setKnown(sent.find((s) => s.known !== undefined)?.known); setSo(sent.filter((s) => s.already).length)
     setWent([
-      ...sent.filter((s) => s.ok && (s.known === undefined || s.queue)).map((s): Went => ({ id: s.targetId, log: s.actionLogId, queue: s.queue, kept: s.kept, brain: stopped.includes(s.targetId) && held[s.targetId]?.ok })),
+      ...sent.filter((s) => s.ok && !s.already && (s.known === undefined || s.queue)).map((s): Went => ({ id: s.targetId, log: s.actionLogId, queue: s.queue, kept: s.kept, normal: !!s.normal, brain: stopped.includes(s.targetId) && held[s.targetId]?.ok })),
       ...ebay.filter((l) => results[l.row.targetId]?.ok).map((l): Went => ({ id: l.row.targetId, log: null, ebay: l })),
     ])
     setState({ phase: 'done', results }); await onChanged()
   }
+  // One press: the bid was read again and is still the one that the button named. Anything else is shown first.
+  const [gone, setGone] = useState(false), [isBack, setIsBack] = useState(false)
+  useEffect(() => {
+    if (!go || gone || state.phase !== 'ready') return
+    setGone(true)
+    // It came back while the person looked at it: there is nothing to send, and nothing to repair in the form either.
+    if (one && !isLowNow(one) && normalBid(one) === to) { setIsBack(true); setState({ phase: 'done', results: { [one.targetId]: { ok: true, words: 'It is back', verb: 'sent' } } }); void onChanged(); return }
+    if (!('conflicts' in state && state.conflicts?.length) && !plan.held && plan.send.length === rows.length && rows.every(isLeftLow)) void send()
+  }, [go, gone, state, plan]) // eslint-disable-line react-hooks/exhaustive-deps
   /** Stop what still waits, or take back what went; a bid the Brain may set again goes back to the Brain with it. */
   const undo = async (how: 'stopped' | 'back') => {
     if (undoing) return
     setUndoing(true)
     const said: Results = {}, over: string[] = [], late: string[] = [], stops = how === 'stopped' ? await stopAll(went.flatMap((w) => w.queue ?? [])) : null
-    const goes = (w: Went) => !(how === 'stopped' && w.queue) && !!w.log && (how === 'back' || w.kept), backs = await undoChanges(went.flatMap((w) => (goes(w) ? [w.log!] : [])))
+    // What Nexus had only saved went back with the stop of its press; what did not is asked for by itself.
+    const gone = tookBackIn(stops?.values() ?? []), goes = (w: Went) => !(how === 'stopped' && w.queue) && !!w.log && !gone.has(w.log) && (how === 'back' || w.kept || w.normal), backs = await undoChanges(went.flatMap((w) => (goes(w) ? [w.log!] : [])))
     for (const w of went) {
       if (how === 'stopped' && w.queue) {
         const x = stops!.get(w.queue.queueId)!
         said[w.id] = x.ok ? { ok: true, words: x.words, verb: 'stopped' } : { ok: true, words: `On its way. ${x.words}`, verb: 'sent' }
         // Nexus could not decide it: "Stop" stays, it can be pressed again.
         if (!x.again) (x.ok ? over : late).push(w.id)
-      } else if (goes(w)) {
+      } else if (w.log && gone.has(w.log)) { said[w.id] = { ok: true, words: 'Stopped. Nothing was sent', verb: 'stopped' }; over.push(w.id) } else if (goes(w)) {
         const u = backs.get(w.log!)!
         said[w.id] = { ok: u.ok, words: u.ok ? ['Taken back', u.note].filter(Boolean).join('. ') : u.reason ?? 'Not taken back', verb: 'taken back' }
         if (u.ok) over.push(w.id)
@@ -134,7 +145,7 @@ function ChangeBids({ rows: r0, how, to, ideaOf, onChanged, onClose }: { rows: B
   const done = state.phase === 'done' ? state.results : null, currencies = currenciesOf(rows), mixed = currencies.length > 1, mark = currencies.map(currencySymbol).join('/') || '€', locked = state.phase === 'saving' || !!done, set = (n: Partial<ChangeDraft>) => { if (!locked) setD({ ...d, ...n }) }
   const Icon = ICON[d.how], value = one ? normalBid(one) : null, sameCamp = new Set(rows.map((r) => r.campaign.id)).size === 1, noMoney = mixed && isMoney(d.how), brain = brainSaid(plan.send), hows = rows.every(isEbayRow) ? HOWS.filter((h) => h.value !== 'idea') : HOWS
   const queued = useMemo(() => went.flatMap((w) => w.queue ?? []), [went]), clock = useStopClock(queued), canStop = queued.some((q) => q.stopAt > clock), canBack = went.some((w) => w.log || (w.ebay && w.ebay.now !== null))
-  const doneLine = done ? sentLine(Object.values(done), { kept: went.filter((w) => w.kept).length, undone, left: went.length, queued, now: clock, known, noted }) : undefined
+  const doneLine = isBack ? BACK_ALREADY : done ? sentLine(Object.values(done), { kept: went.filter((w) => w.kept).length, normal: went.filter((w) => w.normal).length, already: so, undone, left: went.length, queued, now: clock, known, noted }) : undefined
   return (
     <ReviewChangesModal open onClose={onClose} onDone={onClose} size="xl" state={state} title={one ? `Change the bid of “${one.text}”` : `Change ${rows.length} bids`} doneVerb="sent" labels={{ undo: canStop ? 'Stop' : 'Take back', undoing: canStop ? 'Stopping…' : 'Taking back…', note: 'Good to know', what: 'What' }}
       doneLine={doneLine}
@@ -150,7 +161,7 @@ function ChangeBids({ rows: r0, how, to, ideaOf, onChanged, onClose }: { rows: B
           </div>)}
       </form>}
       leadHeld={noMoney ? MIXED_MONEY : plan.held} problems={!done && plan.nothing ? [plan.nothing] : []}
-      changes={(done ? plan.lines.filter((l) => l.row.targetId in done) : tableOrder(plan.lines)).map((l): ReviewChange => ({ id: l.row.targetId, where: sameCamp ? l.row.adGroup.name : l.row.campaign.name, what: l.row.text, now: moneyText(l.now, l.row.currency), next: l.next !== null ? money(l.next, l.row.currency) : l.skip ? 'Stays' : '–', note: l.note ?? undefined }))}
+      changes={(done ? plan.lines.filter((l) => l.row.targetId in done) : tableOrder(plan.lines)).map((l): ReviewChange => ({ id: l.row.targetId, where: sameCamp ? l.row.adGroup.name : l.row.campaign.name, what: l.row.text, now: moneyText(nowOf(l), l.row.currency), next: l.next !== null ? money(l.next, l.row.currency) : l.skip ? 'Stays' : '–', note: l.note ?? undefined }))}
       saveLabel={plan.send.length === 1 ? 'Send 1 bid' : `Send ${plan.send.length || ''} bids`.replace('  ', ' ')} onSave={() => void send()} />
   )
 }

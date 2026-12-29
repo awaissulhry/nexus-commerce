@@ -8,6 +8,10 @@ const idea = (over: Partial<IdeasAnswer['recommendations'][number]> = {}): Ideas
 
 describe('what a sale leaves before ads', () => {
   it('both numbers of the server, at the money with the highest ads cost; a goal is counted from the lower one', () => { const l = leavesOf(summary(52.3, { withTax: 52.3, withoutTax: 41.8, held: 'off' })); expect(l).toMatchObject({ first: 52.3, second: 41.8, safe: 41.8 }); expect(GOALS.map((g) => goalTarget(l, g.id))).toEqual([20, 29, 41]) })
+  it('the goals stay on the lower number when that one is in force; without the tax of the market there is one number, and no goal is counted from it', () => {
+    const l = leavesOf(summary(41.8, { withTax: 52.3, withoutTax: 41.8, held: null })); expect(l).toMatchObject({ first: 41.8, second: 52.3, safe: 41.8 }); expect(GOALS.map((g) => goalTarget(l, g.id))).toEqual([20, 29, 41])
+    const none = leavesOf(summary(52.3)); expect(none).toMatchObject({ first: 52.3, second: null, safe: null }); expect(goalTarget(none, 'earn')).toBeNull()
+  })
   it('is not known with too few costs, and a loss is no goal', () => { expect(leavesOf(summary(null))).toBeNull(); expect(goalTarget(leavesOf(summary(0, { withTax: 0, withoutTax: 0, held: 'off' })), 'grow')).toBeNull(); expect(goalTarget(null, 'earn')).toBeNull(); expect(goalTarget(leavesOf(summary(9, { withTax: 9, withoutTax: 0, held: 'off' })), 'grow')).toBeNull() })
   it('the goals are parts of it, never more than all of it', () => expect(GOALS.map((g) => g.part)).toEqual([0.5, 0.7, 1]))
 })

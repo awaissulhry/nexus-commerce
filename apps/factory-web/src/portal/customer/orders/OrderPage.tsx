@@ -1,5 +1,6 @@
 'use client'
 
+import { todayIn } from '../../../lib/order-draft/model'
 import { hrefOf as packagesHrefOf, readsPackages } from '../packages/model'
 import { createElement, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchRequestsOpen } from '../requests/api' // gh-s1-words (E11): the outside uploads' gate
@@ -1552,6 +1553,7 @@ function OrderContainer({ id }: { id: string }) {
             // pp-w1 (w1.2): the Late chip from the order's production read — only for a person who sees production (PW-O02).
             // owb-po-lm3: no "Made from" (the prototype draws it nowhere — lead decision).
             production: bandProductionOf(production.read, seesProduction),
+            today: todayIn(),
           },
           ...(mayAsk || mayTell || preview ? { onAsk: openAskWindow } : {}),
           ...(mayTell ? { onWrong: tellWrong } : {}),
@@ -1660,6 +1662,7 @@ function OrderContainer({ id }: { id: string }) {
         packagesHref: readsPackages(frame) && can('portal.salesOrders.ask') && record?.seesPrices === true && !frame.me.preview ? packagesHrefOf(frame.prefix, { order: id }) : null,
         // B-W2b-194: a line's ⋯ "Reorder this line" opens New order's reorder of this order.
         offlineSince: offline ? loadedAt : null,
+        today: todayIn(),
         notice,
         revision,
         reconfirmHeld: reconfirmHeldKey ? t(reconfirmHeldKey) : null,

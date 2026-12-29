@@ -359,7 +359,7 @@ export async function expectedLinesOf(client: Prisma.TransactionClient, filters:
   const hides = await cameHidesOf(client, found)
   const page = found.map((row) => withoutAreaTolerance({ ...row, cameHides: hides.get(row.id) ?? null }, received.get(row.id) ?? new Decimal(0)))
   // B-W2b-GF5 (G140): a line received within its delivery tolerance under is no longer expected (as the receipt decides).
-  const tolerances = await lineTolerancesOf(client, page.map((row) => ({ id: row.id, itemId: row.itemId, areaTolerancePct: row.areaTolerancePct, order: row.purchaseOrder })))
+  const tolerances = await lineTolerancesOf(client, page.map((row) => ({ id: row.id, itemId: row.itemId, uom: row.uom, areaTolerancePct: row.areaTolerancePct, order: row.purchaseOrder })))
   const lines = page.flatMap((row): ExpectedLine[] => {
     const came = received.get(row.id) ?? new Decimal(0)
     const expected = expectedOf(row, came)

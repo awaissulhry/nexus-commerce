@@ -14,6 +14,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import type { BudgetMode } from '../../../_shared/budgetInput'
 import { GOAL_WORDS, TYPE_WORDS, goesToShop, isEbay, isTest, kindsOf, notForYouWhy, nowWords, planOf, type Asked, type BidGoal, type BiddingType, type Kind, type Lane, type Line, type OnOff, type Step } from '../changes'
+import { mayNeedWhy } from '../ebayListings'
 import { count, money, percent, readNumber, whenWords } from '../format'
 import { isGoingBack } from '../levels'
 import { Go, GoesTo, NotRead, Reading } from '../parts'
@@ -118,7 +119,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged, onKeep }: Chan
   const askedNow: Asked = {
     budget: badOf('budget') ? undefined : { mode: how, value: readNumber(amount)! }, onoff, acos: badOf('acos') ? undefined : acos == null ? null : readNumber(acos)!, bids: pair(bids), limits: pair(limits), places, type, may: { on: may, lowFirst }, portfolio, self, algo, rule,
   }
-  const costless = (listings.rows ?? []).filter((r) => r.listing?.ratePct != null && r.losesOverPct === null).length
+  const unsure = (listings.rows ?? []).filter((r) => r.listing?.ratePct != null && r.losesOverPct === null), rateless = unsure.filter((r) => r.noRate).length, costless = unsure.length - rateless
   const plans = lines.map((l) => ({ l, by: new Map(now.map((k) => [k, k === 'rate' ? ratePlan(l, listings.rows, rateHow, readNumber(rate) ?? 0, reason) : k === 'rates' ? ratesPlan(l, pair(rates)) : badOf(k) ? null : planOf(l, k, askedNow, { budgetRules: budgetRules.of(l.id) })])) }))
   const steps = plans.flatMap(({ by }) => [...by.values()].flatMap((x): Step[] => (x?.state === 'change' ? [...(x.first ? [x.first] : []), x.step] : [])))
   const out = plans.flatMap(({ l, by }) => { const all = [...by.values()], held = all.find((x) => x?.state === 'out'); return held?.state === 'out' && all.every((x) => x?.state === 'out') ? [{ name: l.name, why: held.why }] : [] })
@@ -153,7 +154,8 @@ function Change({ lines, what: asked0, start, onClose, onChanged, onKeep }: Chan
               {what === 'rate' && !blind && <>
                 <div className="set"><Field label="Change it"><SegmentedControl size="sm" ariaLabel="How" value={rateHow} onChange={(v) => { if ((v === 'set') !== (rateHow === 'set')) setRate(v === 'set' ? '' : '10'); put(setRateHow, 'rate')(v as BudgetMode) }} options={HOW.map((h) => (h.value === 'set' ? { ...h, label: 'Set to %' } : h))} /></Field><Field label="How much"><span className="am-w136"><Input size="sm" value={rate} onChange={(e) => put(setRate, 'rate')(e.target.value)} suffix="%" inputMode="decimal" aria-label="How much" /></span></Field><span className="am-sub">{rateHow === 'set' ? 'One rate for all listings.' : 'Each listing is counted from its own rate.'} {listings.rows ? `${listings.rows.length} listings.` : listings.error ?? 'Reading the listings…'}</span></div>
                 {costless > 0 && <p className="am-check warn"><Info size={14} aria-hidden /><span>Nexus does not know what a sale of {costless === 1 ? '1 of these listings' : `${costless} of these listings`} earns. Add {costless === 1 ? 'its' : 'their'} cost first. You can still save.</span></p>}
-                {steps.some((x) => (x.req.body.override as unknown) !== undefined) || overEarn(listings.rows, rateHow, readNumber(rate) ?? 0) || listings.rows?.some((r) => r.listing?.ratePct != null && r.losesOverPct === undefined) ? <Field label="Over what some listings earn: why do you want this?" hint="Without a reason these listings are refused, the others go"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: a push of two weeks" /></Field> : null}
+                {rateless > 0 && <p className="am-check warn"><Info size={14} aria-hidden /><span>Nexus does not know what a sale of {rateless === 1 ? '1 of these listings' : `${rateless} of these listings`} earns: it has no exchange rate for {rateless === 1 ? 'its' : 'their'} money.</span></p>}
+                {steps.some((x) => (x.req.body.override as unknown) !== undefined) || overEarn(listings.rows, rateHow, readNumber(rate) ?? 0) || listings.rows?.some((r) => r.listing?.ratePct != null && mayNeedWhy({ losesOver: r.losesOverPct, noRate: r.noRate })) ? <Field label="Over what some listings earn: why do you want this?" hint="Without a reason these listings are refused, the others go"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: a push of two weeks" /></Field> : null}
               </>}
               {what === 'rates' && <><LimitPair value={rates} onChange={put(setRates, 'rates')} suffix="%" /><p className="am-sub">Rules of eBay never go outside. Empty = the limits of the whole account.</p></>}
 
@@ -244,7 +246,8 @@ function useListings(lines: readonly Line[], wanted: boolean): { rows: Listing[]
   return got
 }
 const newRate = (was: number, how: BudgetMode, value: number) => Math.min(100, Math.max(2, Math.round((how === 'set' ? value : was * (1 + (how === 'incPct' ? value : -value) / 100)) * 10) / 10))
-const overEarn = (rows: Listing[] | null, how: BudgetMode, value: number) => !!rows?.some((r) => r.listing?.ratePct != null && r.losesOverPct != null && newRate(r.listing.ratePct, how, value) > r.losesOverPct)
+/** A new rate over what the listing leaves for ads needs a reason; one that goes down does not, also when it is still over (rateGuardrail). */
+const overEarn = (rows: Listing[] | null, how: BudgetMode, value: number) => !!rows?.some((r) => r.listing?.ratePct != null && r.losesOverPct != null && newRate(r.listing.ratePct, how, value) > r.losesOverPct && !(newRate(r.listing.ratePct, how, value) < r.listing.ratePct))
 function ratePlan(l: Line, rows: Listing[] | null, how: BudgetMode, value: number, reason: string): ReturnType<typeof planOf> | null {
   const now = nowWords(l, 'rate')
   if (l.kind !== 'ebay_general') return { state: 'out', now, why: 'only eBay General has a rate' }

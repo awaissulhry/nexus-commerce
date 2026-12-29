@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { buttonsOf, standOf, type Seen } from './foot'
+import { buttonsOf, seenOn, standOf, type Seen } from './foot'
 
 const page = (over: Partial<Seen> = {}): Seen => ({ width: 1470, height: 900, window: null, chat: null, dockLeft: null, barsBegin: () => 900, ...over })
 const phone = (over: Partial<Seen> = {}): Seen => page({ width: 390, height: 844, barsBegin: () => 844, ...over })
@@ -16,6 +16,27 @@ describe('where a message stands', () => {
     expect(standOf(page({ chat: { left: 1070, whole: false, headEnds: 130 } }))).toEqual({ at: 'foot', off: 0, side: 400 })
     expect(standOf(page({ chat: { left: 710, whole: false, headEnds: 130 } }))).toEqual({ at: 'foot', off: 0, side: 760 })
     expect(standOf(page({ dockLeft: 890 }))).toEqual({ at: 'foot', off: 0, side: 580 })
+  })
+
+  it('over the foot of a drawer that lies on a phone\'s page: the drawer is as high as the page, its foot has the buttons', () => {
+    const part = (names: string, position: string, top: number, bottom: number) => ({
+      style: { position, bottom: position === 'static' ? 'auto' : '0px' },
+      closest: () => null,
+      matches: (name: string) => names === name,
+      getBoundingClientRect: () => ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top }),
+    })
+    const seenWith = (parts: readonly ReturnType<typeof part>[]) =>
+      seenOn({
+        documentElement: { clientWidth: 390 },
+        defaultView: { innerHeight: 844, getComputedStyle: (one: ReturnType<typeof part>) => one.style },
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        elementsFromPoint: (_: number, y: number) => parts.filter((one) => y >= one.getBoundingClientRect().top && y < one.getBoundingClientRect().bottom),
+      } as unknown as Document)
+    const drawer = part('.nds-drawer-dock', 'fixed', 56, 844)
+    expect(standOf(seenWith([drawer]))).toEqual({ at: 'foot', off: 0, side: 0 })
+    expect(standOf(seenWith([part('.nds-drawer-f', 'static', 791, 844), drawer]))).toEqual({ at: 'foot', off: 53, side: 0 })
+    expect(standOf(seenWith([part('.fw-list', 'static', 791, 844)]))).toEqual({ at: 'foot', off: 0, side: 0 })
   })
 
   it('looks for bars only in the room it has: the box of the chat is no bar of the page', () => {

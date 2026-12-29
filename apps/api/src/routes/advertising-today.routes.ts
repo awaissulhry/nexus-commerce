@@ -42,6 +42,7 @@ import { changedWithoutAmounts } from '../services/advertising/yes-shown.js'
 import { romeMidnight } from '../services/advertising/top-bar/top-bar.service.js'
 import { stopWindowOf } from '../services/advertising/stop-window.js'
 import { pressHooks } from '../services/advertising/person-window.js'
+import { answerWithoutLimit } from '../lib/auth/limit-words.js'
 import { DAY, answer, rightsOf } from './advertising-manager.routes.js'
 import { hasPermission } from '../lib/auth/rbac.js'
 import { seesRight } from '../lib/auth/sees-money.js'
@@ -84,6 +85,9 @@ function withoutMoney(a: AdsTodayAsks): AdsTodayAsks {
   return { ...a, items: [...a.items].sort((x, y) => (a.view === 'waiting' ? x.askedAt.localeCompare(y.askedAt) || x.id.localeCompare(y.id) : 0)).map((i) => ({ ...i, stampMoney: undefined, says: undefined, now: hide(i, i.now), next: hide(i, i.next), goal: i.does === 'rate' ? null : i.goal, why: null, checks: null, money: null, numbers: i.numbers && { ...i.numbers, spendCents: null, salesCents: null }, lands: i.lands.map((l) => ({ ...l, bidCents: null })), apply: undefined, noYes: i.noYes ?? 'no_money', done: i.done && { ...i.done, from: hide(i, i.done.from), to: hide(i, i.done.to), note: null, error: null } })) }
 }
 
+/** What a sale of a listing leaves is a margin: the number itself, and the reasons of the rule that name it. */
+const withoutMargins = (a: AdsTodayAsks): AdsTodayAsks => ({ ...a, items: a.items.map((i) => (i.from !== 'ebay' ? i : { ...i, goal: null, leavesPct: undefined, leavesTax: undefined, why: i.why && /break-?even/i.test(i.why) ? null : i.why, checks: i.checks && /break_?even/i.test(i.checks) ? null : i.checks })) })
+
 /** A yes that was refused says why, often with an amount: "converted 2 orders (€…)". */
 const ideaWithoutMoney = (r: IdeaAnswer): IdeaAnswer => { const out = changedWithoutAmounts(r, false); return out.error ? { ...out, error: withoutAmounts(out.error) } : out }
 /** The same for the alerts: that there is trouble may be seen, not what it costs (nor by their order), nor the bids a repair would write. */
@@ -103,8 +107,8 @@ const seesCosts = (request: FastifyRequest): boolean => rightsOf(request).adSpen
 const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
   noteUnknownFields(app) // known-fields.ts
   pressHooks(app)
-  app.addHook('preSerialization', async (request, _reply, body) => (rightsOf(request).adSpend ? body : emptied(body)))
-  app.get('/advertising/today/questions', (request, reply) => answer(reply, QUESTIONS, request.query, async (q) => { const a = await asksOf(q, q.from === 'asked' ? await inboxViewer(request) : null); return rightsOf(request).adSpend ? a : withoutMoney(a) }))
+  app.addHook('preSerialization', async (request, _reply, body) => { const may = rightsOf(request), said = may.margins ? body : answerWithoutLimit(body); return may.adSpend ? said : emptied(said) })
+  app.get('/advertising/today/questions', (request, reply) => answer(reply, QUESTIONS, request.query, async (q) => { const a = await asksOf(q, q.from === 'asked' ? await inboxViewer(request) : null); const may = rightsOf(request), b = may.margins ? a : withoutMargins(a); return may.adSpend ? b : withoutMoney(b) }))
   app.get('/advertising/today/kinds', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return kindsNow() })
   app.get('/advertising/today/judge', async (_request, reply) => { reply.header('Cache-Control', 'no-store'); return judgeNow() })
   app.get('/advertising/today/alerts', (request, reply) => answer(reply, DAYS, request.query, async (q) => { const a = await alertsNow(q.days); return rightsOf(request).adSpend ? a : alertsWithoutMoney(a) }))
@@ -117,7 +121,7 @@ const advertisingTodayRoutes: FastifyPluginAsync = async (app) => {
   app.get('/advertising/today/log.csv', async (request, reply) => {
     const q = LOG.safeParse(request.query)
     if (!q.success) return reply.code(400).send({ error: 'the query is not one this file takes' })
-    const { lines, older, unread } = await logLines(q.data, !rightsOf(request).adSpend, seesCosts(request)), day = (d: Date) => d.toISOString().slice(0, 10)
+    const may = rightsOf(request), { lines: all, older, unread } = await logLines(q.data, !may.adSpend, seesCosts(request)), lines = may.margins ? all : answerWithoutLimit(all), day = (d: Date) => d.toISOString().slice(0, 10)
     // A file goes on without its page: what is missing has to stand in it, and with a whole part missing there is none.
     if (unread.some((part) => part !== 'hourly')) return reply.code(503).send({ error: `The file was not made: ${unread.join(', ')} could not be read. Try again.` })
     const cut = older ? [[older, '', '', '', '', 'not in this file', 'Every change before this time: there are more in these days than one file holds. Choose fewer days.', '', '', '', '', '', '', '', '', '']] : []

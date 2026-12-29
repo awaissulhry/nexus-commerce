@@ -27,6 +27,7 @@ import { Held, LowTag } from '../_parts'
 import { campKey, loses, startStep, stepsOf, type Camp, type CampDraft } from '../_model/camps'
 import { StepsReview } from './steps'
 import { WINDOW_REST } from './AllBids'
+import { limitsFrom, losesWords } from '../../_shared/leaves'
 import { Swap } from '../../_parts/Swap'
 
 const later = <P extends object>(load: () => Promise<React.ComponentType<P>>) => dynamic(load, { ssr: false })
@@ -87,7 +88,7 @@ export function CampaignWindow({ camp: c, ids, tab: t0, held, onTab, onGo, onCha
 
   const why = tab === 'groups' ? badBid ?? (changes ? null : 'Nothing is changed') : faults[0] ?? (n ? null : 'Nothing is changed')
   const foot = tab === 'moves' || shut ? undefined : <>{tab === 'groups' && changes > 0 && <span className="ads-sub">{many(changes, 'change')}, not sent</span>}<span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button heldReason={why} onClick={() => { onKeep(tab === 'groups' ? smallSteps() : make()); setTyped({}); setBids({}); setRuns({}); setLock(c.locked) }}>Keep, send later</Button><Button variant="primary" heldReason={why} onClick={() => { const made = tab === 'groups' ? smallSteps() : make(); if (made.length) setSteps(made) }}>Look and save…</Button></>
-  return <DetailModal open onClose={onClose} title={l.name} subtitle={<>{euro(c.budget, cur)} a day{c.used ? `, ${pct(c.used.pct)} used ${c.used.day}` : ''}{c.empty ? ', empty now' : ''}. {l.numbers.acos === undefined ? `${NEEDS_MONEY}.` : l.numbers.acos === null ? 'No sale from its ads in 30 days.' : `ACoS ${pct(l.numbers.acos)}${c.earnsTo == null ? ', the cost of its product is not known.' : `, it earns up to ${pct(c.earnsTo)}.`}`}</>}
+  return <DetailModal open onClose={onClose} title={l.name} subtitle={<>{euro(c.budget, cur)} a day{c.used ? `, ${pct(c.used.pct)} used ${c.used.day}` : ''}{c.empty ? ', empty now' : ''}. {l.numbers.acos === undefined ? `${NEEDS_MONEY}.` : l.numbers.acos === null ? 'No sale from its ads in 30 days.' : `ACoS ${pct(l.numbers.acos)}${c.earnsTo == null ? ', the cost of its product is not known.' : `. ${losesWords(limitsFrom(c.earnsTo, c.earnsToTax)!, 'It loses money over')}`}`}</>}
     meta={<><WhoTag who={c.who.word} title={c.who.name ?? undefined} />{low && <LowTag says={`Very low bids since ${whenSaid(low.since)}`} title={`By ${low.by}`} />}{lost && <Tag tone="danger">Loses money</Tag>}{l.market && <Tag>{marketName(l.market)}</Tag>}<Tag>{l.portfolio?.name ?? 'No portfolio'}</Tag></>} nav={{ ids: [...ids], current: c.id, onGo, noun: 'campaign' }} activeTab={tab} onTabChange={(t) => onTab(t === 'who' ? null : t)}
     tabs={[{ id: 'who', label: 'Who may move it' }, { id: 'groups', label: 'Ad groups and bids', count: groups.data?.page.lines }, { id: 'moves', label: 'Who moved it' }]} footer={foot}>
     <div className="ads-col ads-gap">

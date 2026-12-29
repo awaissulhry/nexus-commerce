@@ -18,6 +18,7 @@ import { designScreen as recordScreen } from '../record/fixtures'
 import { EXPEDITE_REASONS, getDepth, MAX_CHASE_MESSAGE, OVERRIDE_REASON, REQUIREMENT_KINDS, REQUIREMENT_STATES, SOURCES, type Compliance } from './api'
 import { approvalOf, chaseModel, complianceOf, depthOf, depthOrder, kindsOf, liningLine, REQUEST, TODAY, WORKLIST_ROWS } from './demo/fixtures'
 import {
+  countedSince,
   allChecks,
   approvalPhrase,
   blocksByOrder,
@@ -58,6 +59,12 @@ import {
 
 const BUYER = depthCanOf(ROLES.buyer)
 const PLANNER = depthCanOf(ROLES.planner)
+
+it('the plan counted before an order was made says nothing of it, and never that nobody waits', () => {
+  expect(countedSince('2026-12-29T10:00:00.000Z', '2026-12-29T09:00:00.000Z')).toBe(true)
+  expect(countedSince('2026-12-29T08:00:00.000Z', '2026-12-29T09:00:00.000Z')).toBe(false)
+  expect(countedSince(null, '2026-12-29T09:00:00.000Z')).toBe(false)
+})
 
 describe('the lists this screen mirrors (B-W2b-315, B-W2b-305)', () => {
   it('equal the domain’s', () => {
@@ -305,7 +312,7 @@ describe('the words', () => {
       for (const source of SOURCES) has(`date.sourceOf.${source}`)
       for (const state of ['HOLDS', 'NOT_VALID', 'OTHER_SUPPLIER', 'NOT_COVERING']) has(`kind.certificateState.${state}`)
       for (const kind of ['EXACT', 'WITHIN_TOLERANCE', 'OVER', 'SHORT']) has(`tolerance.kind.${kind}`)
-      for (const source of ['LINE', 'RULE', 'NONE']) has(`tolerance.source.${source}`)
+      for (const source of ['LINE', 'RULE', 'LEATHER', 'NONE']) has(`tolerance.source.${source}`)
       for (const key of ['failed', 'wrong', 'locked', 'noAuthenticator', 'tooMany']) has(`stepUp.problem.${key}`)
       has('later.days', 2)
     }

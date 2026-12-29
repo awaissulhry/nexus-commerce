@@ -5,15 +5,13 @@
  *
  * A number nobody read is null, never 0.
  */
-import type { AdsPiece } from './ads-left.js'
+import type { AdsPiece, AdsPieceHow, AdsPieceLimit } from './ads-left.js'
 
 /** The goal of the ads strategy at the product: the stage of its playbook. In the order of a product's life. */
 export const ADS_STAGES = ['LAUNCH', 'GROW', 'PROFIT', 'DEFEND', 'CLEAR_STOCK'] as const
 export type AdsStage = (typeof ADS_STAGES)[number]
 export const isAdsStage = (v: unknown): v is AdsStage => (ADS_STAGES as readonly unknown[]).includes(v)
 
-/** `today`: the tax is left in the price, as it always was. `without_tax`: it is taken off. */
-export type AdsLimitInForce = 'today' | 'without_tax'
 export interface AdsProductStageAt { market: string; stage: AdsStage | null; /** Percent; the target ACoS a person set for this product. */ targetAcosPct: number | null }
 export interface AdsProductSize { name: string; units: number; /** Its part of the pieces sold in 12 months, 0 to 100; null: nothing sold. */ sharePct: number | null }
 export interface AdsProductColour { name: string; sizes: AdsProductSize[] }
@@ -28,7 +26,7 @@ export interface AdsProductFacts {
   category: string | null
   stages: AdsProductStageAt[]
   /** Of the market it sells most in, from its own orders of 90 days; without an order from its price and its cost. */
-  piece: AdsPiece & { market: string | null; currency: string; /** Percent of a sale that is left for ads when the tax stays in the price. */ todayPct: number | null; /** Which of the two numbers the engines use. */ inForce: AdsLimitInForce; from: 'orders' | 'price' }
+  piece: AdsPiece & { market: string | null; currency: string; from: 'orders' | 'price' } & AdsPieceLimit
   /** Sizes and colours without a cost. */
   costMissing: number
   stock: { units: number; days: number | null; atAmazon: number | null; next: { day: string; units: number } | null; /** Over 180 days at Amazon. */ old: number | null } | null
@@ -83,7 +81,7 @@ export type AdsLightState = 'ok' | 'look' | 'no' | 'unknown'
 export interface AdsProductLight { id: 'stock' | 'buybox' | 'cost' | 'stars' | 'photos' | 'page'; state: AdsLightState; n: number | null; of: number | null }
 export interface AdsProductPlan { id: string; name: string; markets: AdsProductPlanAt[]; lights: AdsProductLight[]; /** Campaigns that Nexus may change by itself. */ allowed: { n: number; of: number } | null; unread: string[] }
 
-export interface AdsProductPieceAt { channel: 'AMAZON' | 'EBAY'; market: string; currency: string; pieces: number; from: 'orders' | 'listing'; piece: AdsPiece; todayPct: number | null; inForce: AdsLimitInForce }
+export interface AdsProductPieceAt extends AdsPieceLimit { channel: 'AMAZON' | 'EBAY'; market: string; currency: string; pieces: number; from: 'orders' | 'listing'; piece: AdsPiece; /** How the shop counts: another price gives its two numbers with it (`pieceLimit`). */ how: AdsPieceHow }
 export interface AdsProductMoney { id: string; places: AdsProductPieceAt[]; costMissing: number }
 
 export interface AdsProductStock {

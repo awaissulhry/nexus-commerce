@@ -121,10 +121,20 @@ describe('"It came…"', () => {
     expect(cameHeld(facts, { ...draft, lines: draft.lines.map((line) => ({ ...line, came: '0' })) })?.key).toBe('came.held.nothing')
   })
 
-  it('a person who may not write to the supplier tells nobody; without an address the way is "I told them"', () => {
+  it('a person who may not write to the supplier tells nobody; without an address nobody told them, until a person says so', () => {
     expect(draftOf(deliveryFacts({ may: { tell: false, takeBack: false, photos: false, letter: false } }), false).tell).toBe('LATER')
-    expect(draftOf(deliveryFacts({ mail: { ready: false, why: 'NO_CONTACT' }, contact: null }), false).tell).toBe('OUTSIDE')
+    expect(draftOf(deliveryFacts({ mail: { ready: false, why: 'NO_CONTACT' }, contact: null }), false).tell).toBe('LATER')
   })
+})
+
+it('leather ordered by its area is complete within what the company lets differ, and the window says why', () => {
+  const line = leatherLine({ uom: 'FT2', ordered: '150.0000', open: '150.0000', hides: 3, overPct: '2', underPct: '2', toleranceFrom: 'LEATHER' })
+  const facts = deliveryFacts({ lines: [line] })
+  const state = (area: string) => stateOf(line, { ...draftOf(facts, false).lines[0]!, way: 'SUM', sum: { area, hides: '3' } })
+  expect(state('149.25')).toMatchObject({ within: '0.75', missing: null, more: null })
+  expect(state('145')).toMatchObject({ within: null, missing: '5' })
+  expect(state('150')).toMatchObject({ within: null, missing: null })
+  expect(state('155')).toMatchObject({ within: null, more: '5' })
 })
 
 describe('leather an order counts by the hide', () => {

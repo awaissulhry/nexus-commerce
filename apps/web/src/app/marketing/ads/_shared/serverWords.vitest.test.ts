@@ -64,7 +64,14 @@ describe('a refusal', () => {
     expect(serverWords('Changed since. Undo would overwrite that newer change, so nothing was put back.')).toBe('It was changed meanwhile, and that stays')
     expect(serverWords('1 of 3 changes not undone. Changed since: now bid €0.45. Undo would overwrite that newer change, so nothing was put back.')).toBe('It was changed meanwhile. The bid is €0.45 now, and that stays')
     expect(serverWords('rate 62% exceeds break-even 38% (pass an explicit override with a reason to force)')).toBe('62% is over what a sale earns, 38%. Say why you want it')
+    expect(serverWords('dynamic cap: rate 62% exceeds break-even 38% (pass an explicit override with a reason to force)')).toBe('62% is over what a sale earns, 38%. Say why you want it')
     expect(serverWords('not_found')).toBe('It is not in Nexus any more. Read the page again')
+  })
+  it('🔴 the same for a person who may not see what a sale earns: the server leaves the number out, and the words stay', () => {
+    expect(serverWords('rate 62% exceeds break-even (pass an explicit override with a reason to force)')).toBe('62% is over what a sale earns. Say why you want it')
+    expect(serverWords('rate (hidden) exceeds break-even (pass an explicit override with a reason to force)')).toBe('It is over what a sale earns. Say why you want it')
+    expect(plainWords('rate 20% is still over break-even 15.5%, but lower than the 30% it has now')).toBe('20% is still over what a sale earns, 15.5%, but lower than the 30% of now')
+    expect(plainWords('rate 20% is still over break-even, but lower than the 30% it has now')).toBe('20% is still over what a sale earns, but lower than the 30% of now')
   })
   it('a bid of an hour that does not go back: one "not", and what to do', () => {
     const old = (stays: string) => `Not put back: this change is older than Nexus' note of the normal bid from before it, and it stands in an hour with bids of its own. Only the bid of this hour would go back; the normal bid would stay ${stays}. Set the bid you want, then both change.`

@@ -404,6 +404,24 @@ describe('auto-undo — a whole run', { timeout: TIMEOUT }, () => {
     expect(sent.holdUntil!.getTime()).toBeLessThanOrEqual(Date.now())
   })
 
+  it('AUTO in a stop: a higher bid is held back, and the case stays open until the stop has ended', async () => {
+    await reset()
+    await inside(() => setEngineSwitch('auto-undo', 'AUTO', `user:${people.approver}`))
+    // The lowering of another one goes in a stop too: not looked at here.
+    await inside(() => db().advertisingActionLog.update({ where: { id: 'log-byrule' }, data: { rolledBackAt: new Date() } }))
+    const stop = (at: Date | null) => inside(() => db().campaign.updateMany({ data: { bidsSuppressedAt: at, bidsSuppressedBy: at && 'automation:budget-manager', bidsSuppressedFloorCents: at && 90 } }))
+    try {
+      await stop(new Date())
+      expect((await run()).counts).toMatchObject({ worse: 1, undone: 0, held: 1 })
+      expect(await bidOf('au-cut')).toBe(85)
+      // Seven settled days: without a stop a case that is held this late is closed.
+      expect(await judgementOf('au-cut')).toMatchObject({ action: 'held', final: false, actionReason: expect.stringMatching(/a stop is on/) })
+    } finally {
+      await stop(null)
+      await inside(() => db().advertisingActionLog.update({ where: { id: 'log-byrule' }, data: { rolledBackAt: null } }))
+    }
+  })
+
   it('AUTO: it puts the clearly worse ones back itself, through the Undo, held 5 minutes for a person to cancel; a second run does nothing new', async () => {
     await reset()
     await inside(() => setEngineSwitch('auto-undo', 'AUTO', `user:${people.approver}`))

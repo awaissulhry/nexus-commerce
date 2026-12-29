@@ -1702,3 +1702,15 @@ describe('owr-s4-25 — the order cell keeps its act whole; the C badge has no f
     expect(ruleOf('.fw-prs-badge')).toContain('background: var(--nds-surface-sunken);')
   })
 })
+
+describe('the mark of a price that is typed', () => {
+  const sheet = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+
+  it('a cell opens with the reader\'s own mark ("540,5" in Italian), and what is compared stays the server\'s', () => {
+    expect(sheet).toContain('return typedShown(saysOf(row, id), locale)')
+    // Whether somebody else changed it, and whether it is the same price, is asked of the plain amounts: a comma is never taken for a change.
+    expect(sheet).toContain('const says = saysOf(row, column)')
+    expect(sheet).toContain('begun.began(cell, saysOf(event.data, id))')
+    expect(sheet.match(/typedShown\(/g)).toHaveLength(1)
+  })
+})

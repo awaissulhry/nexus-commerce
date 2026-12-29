@@ -156,7 +156,7 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
           <Tag tone="info">{t('po.line.fromPlan')}</Tag>
         ) : null
       ) : null
-    const BlocksCell = ({ data }: ICellRendererParams<PoLine>) => (data && depth ? <BlocksWords model={depth} line={data} prefix={model.prefix} /> : null)
+    const BlocksCell = ({ data }: ICellRendererParams<PoLine>) => (data && depth ? <BlocksWords model={depth} line={data} prefix={model.prefix} since={order.createdAt} /> : null)
     const lineItems = (data: PoLine) => {
       if (!editable && !ending && !reorder) return []
       // A draft of revision 2+ cancels the lines an earlier revision sent; a sent order cancels or closes its open lines short.
