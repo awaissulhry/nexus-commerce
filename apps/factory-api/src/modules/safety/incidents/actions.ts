@@ -142,7 +142,7 @@ async function placeOf(caller: CommandCaller, incidentId: string) {
 async function checkOwner(tx: CommandTx, ownerId: string | undefined): Promise<void> {
   if (ownerId === undefined) return
   const user = isUuid(ownerId) ? await tx.user.findFirst({ where: { id: ownerId, status: 'ACTIVE' }, select: { id: true } }) : null
-  if (!user) throw new ValidationError('The owner is an active office user.', [{ path: 'body/ownerId', ...inWords('An active office user.', 'Un utente d’ufficio attivo.') }], 'Il responsabile è un utente d’ufficio attivo.')
+  if (!user) throw new ValidationError('The owner is an active office user.', [{ path: 'body/ownerId', ...inWords('An active office user.', 'Deve essere un utente d’ufficio attivo.') }], 'Il responsabile deve essere un utente d’ufficio attivo.')
 }
 
 /** Makes the linked record in the caller's command; answers its kind and id. */

@@ -113,7 +113,7 @@ export async function placeOfDeviceCall(auth: OfficeAuth, request: FastifyReques
   if (place === null) throw new NotFoundError('Not a department of the factory.', 'Non è un reparto della fabbrica.')
   // The helper runs to what the call says: a place that could not be written is never told as told.
   const now = (await tellPlace(system, call, place)) ?? (await system.withClient((db) => readCall(db, call.id)))
-  if (now?.place !== place) throw new ConflictError('The place did not go. Tap it again.', 'Il posto non è partito. Toccalo di nuovo.')
+  if (now?.place !== place) throw new ConflictError('The place did not go. Tap it again.', 'Non siamo riusciti a mandare il posto. Toccalo di nuovo.')
   return { call: { id: call.id }, place }
 }
 

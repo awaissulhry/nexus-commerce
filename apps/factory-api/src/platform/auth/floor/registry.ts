@@ -88,7 +88,7 @@ interface ModeChoice {
 async function checkMode(client: FactoryClient, siteId: string, choice: ModeChoice): Promise<void> {
   const stationLineId = choice.stationId ? (await client.station.findFirst({ where: { id: choice.stationId, siteId }, select: { lineId: true } }))?.lineId ?? null : null
   const issues = deviceModeProblems({ ...choice, stationLineId })
-  if (issues.length > 0) throw new ValidationError("The device's mode does not fit its line, station or person.", issues, 'L’uso del dispositivo non va d’accordo con la sua linea, postazione o persona.')
+  if (issues.length > 0) throw new ValidationError("The device's mode does not fit its line, station or person.", issues, 'L’uso del dispositivo non è adatto alla sua linea, postazione o persona.')
   if (choice.lineId) {
     const line = await client.line.findFirst({ where: { id: choice.lineId, siteId, status: 'ACTIVE' }, select: { id: true } })
     if (!line) throw new ValidationError('The line must be an active line of the device\'s site.', [{ path: 'lineId', ...inWords('Expected a line of the site.', 'Serve una linea dello stabilimento.') }], 'La linea deve essere attiva e dello stesso stabilimento del dispositivo.')

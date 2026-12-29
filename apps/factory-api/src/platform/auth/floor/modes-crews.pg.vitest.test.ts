@@ -561,7 +561,7 @@ describe('owr-s5-ov-c3b (BLOCKS.md C23): the crew size is a site setting; a team
     for (const wrong of [0, 13]) {
       const refused = await putSize(wrong)
       expect(refused.status, JSON.stringify(refused.body)).toBe(400)
-      expect(refused.body.error.issues).toEqual([{ path: 'crewMaxMembers', message: 'Expected a whole number of people from 1 to 12.' }])
+      expect(refused.body.error.issues).toEqual([{ path: 'crewMaxMembers', message: 'Expected a whole number of people from 1 to 12.', words: { en: 'Expected a whole number of people from 1 to 12.', it: 'Serve un numero intero di persone da 1 a 12.' } }])
     }
     expect((await putSize(4.5)).status).toBe(400)
     try {
