@@ -47,6 +47,7 @@ import { readSteps, type StepRecord } from '../../product/routing/read'
 // B-W2b-225 (PRD-128): a step only for some cells is copied when a cell needs it.
 import type { StepVariants } from '@nexus/factory-domain/product/routing-depth/rules'
 import { readStepVariants, stepsForWorkOrder, workCentresCheck } from './routing-copy'
+import { companyDay } from '../../../core/zones'
 import {
   cellLabel,
   dec,
@@ -334,8 +335,10 @@ export async function readReleaseFacts(db: Reader, basics: Basics, now: Date, pl
     return { ...roomed, current, parts, spec, gates: [], material: [], batchSeries, blockers: await readReleaseBlockers(db, workOrder, date, { cache: plans, readiness: 'whenShort', short: false }), scope: null }
   }
   const spec = planSpec(parts, cells)
-  const gates = (await certificateBlocksRelease(db, style.id, date))
-    ? await readGates(db, style.id, cells, date)
+  // A certificate is a paper: every door that asks it (this one, the print of the order) asks it on the company's day; the work itself on the plant's.
+  const papers = await companyDay(db, workOrder.companyId, now)
+  const gates = (await certificateBlocksRelease(db, style.id, papers))
+    ? await readGates(db, style.id, cells, papers)
     : cells.map((cell): CellGate => ({ cellId: cell.id, label: cellLabel(cell), outcome: 'not_required', certificateNumber: null, validTo: null, reasons: [], message: RELEASE_NOT_GATED }))
   const material = materialLines(await readMaterialNeeds(db, workOrder, spec.materials, parts))
   const batchSeries = await hasSeries(db, workOrder.companyId, 'BATCH')

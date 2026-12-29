@@ -13,7 +13,6 @@ import type { Place } from '../facts/reads'
 import { inForce, versionsOf } from '../kpis/store'
 import { kpiReading, markedValue, type KpiReading } from '../kpis/value'
 import { boardFor, checkScope, dashboardActor, scopeCompanies } from './picker'
-import { dayToSay, groupToday } from '../../../core/today'
 import { placeToday } from '../viewer'
 
 /**
@@ -116,8 +115,7 @@ export async function byCompanyAnswer(caller: CommandCaller, boardKey: string, q
   if (!entry.group) throw new NotFoundError('This dashboard has no view by company and site.')
   const actor = dashboardActor(caller)
   const kind = query.period ?? DEFAULT_DASHBOARD_PERIOD
-  const days = await caller.withClient((db) => groupToday(db, serverClock.now()))
-  const shownPeriod = periodsBack(kind, dayToSay(days), 1)
+  const period = periodsBack(kind, await placeToday(caller, {}), 1) // one period for all of them: the one the head says
   const shown = shownOf(actor, entry)
   const words = await wordsOf(caller, shown.files.map((item) => item.kpiKey))
   const { companies, siteCounts } = await caller.withClient(async (db) => {
@@ -129,7 +127,6 @@ export async function byCompanyAnswer(caller: CommandCaller, boardKey: string, q
   const anyPerSite = shown.files.some(({ file }) => perSite(file))
   const rows = []
   for (const company of companies) {
-    const period = periodsBack(kind, days.of(company.id), 1) // this month, this week: its own
     const cells = []
     for (const { kpiKey, file } of shown.files) {
       const reading = await kpiReading(caller, actor, file, period, { companyId: company.id })
@@ -157,7 +154,7 @@ export async function byCompanyAnswer(caller: CommandCaller, boardKey: string, q
   return {
     board: entry.key,
     asOf: toUtcIso(serverClock.now()),
-    period: periodView(shownPeriod[0]!),
+    period: periodView(period[0]!),
     columns: shown.files.map(({ kpiKey, file }) => ({ kpiKey, unit: file.unit, grain: file.grain, name: words(kpiKey).name, perSite: perSite(file) })),
     rows,
   }

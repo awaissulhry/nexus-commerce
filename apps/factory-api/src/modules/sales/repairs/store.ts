@@ -169,7 +169,7 @@ export async function garmentOf(db: Reader, serial: string | null): Promise<Garm
   })
   if (!row) return null
   const cell = row.workOrderSize
-  const zone = await companyZone(db, cell.workOrder.companyId) // the day of its label at the company that made it
+  const zone = await companyZone(db, cell.workOrder.companyId) // the day it was made, at the company that made it
   return { serial: row.serial, styleId: cell.styleId, colourwayId: cell.colourwayId, size: cell.size, partyId: cell.partyId, madeOn: businessDate(row.createdAt, zone), workOrderNumber: cell.workOrder.number, batchNumber: cell.workOrder.batchNumber, status: row.status, owners: ownersOf(row) }
 }
 

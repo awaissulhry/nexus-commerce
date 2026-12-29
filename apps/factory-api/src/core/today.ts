@@ -52,8 +52,15 @@ export const groupToday = async (db: Pick<FactoryClient | CommandTx, 'company'>,
 export const ownDay = async (db: Pick<FactoryClient | CommandTx, 'company'>, companyId: string | null | undefined, now: Date): Promise<BusinessDate> =>
   dayToSay(await groupToday(db, now), companyId)
 
-/** The clock of such a record: its company's, else the one all of them share, else Italy's. */
-export const zoneToSay = (today: GroupToday, id?: string | null): string => (id ? today.zone(id) : today.clocks.length === 1 ? today.clocks[0]!.zone : today.zone(null))
+/**
+ * The clock the day of `dayToSay` is read on, never another one: its company's; else, where all have the same day, one that shows it (Italy's, if it is
+ * among them); else Italy's.
+ */
+export function zoneToSay(today: GroupToday, id?: string | null): string {
+  if (id) return today.zone(id)
+  if (today.groups.length !== 1) return today.zone(null)
+  return (today.clocks.find((clock) => clock.zone === BUSINESS_TIME_ZONE) ?? today.clocks[0]!).zone
+}
 
 /** The same by plant: for work, which is late on the clock of the plant it is made at. */
 export const sitesToday = async (db: Pick<FactoryClient | CommandTx, 'site'>, now: Date): Promise<GroupToday> =>
@@ -63,15 +70,17 @@ export const sitesToday = async (db: Pick<FactoryClient | CommandTx, 'site'>, no
 export const oneDay = (day: BusinessDate): GroupToday => ({ of: () => day, zone: () => BUSINESS_TIME_ZONE, groups: [{ day, ids: [] }], clocks: [{ zone: BUSINESS_TIME_ZONE, day, ids: [] }], by: 'companyId' })
 
 /** A filter of rows that name their company (or plant) and asks for a day: for each its own. */
-export function onItsDay<Where extends object>(today: GroupToday, where: (day: BusinessDate) => Where): Where {
+export function onItsDay<Where extends object>(today: GroupToday, where: (day: BusinessDate) => Where, /** Rows of no company too (the column may be empty). */ orNone = false): Where {
   if (today.groups.length <= 1) return where(today.groups[0]?.day ?? today.of(null))
-  return { OR: today.groups.map(({ day, ids }) => ({ AND: [{ [today.by]: { in: [...ids] } }, where(day)] })) } as unknown as Where
+  const own = today.groups.map(({ day, ids }) => ({ AND: [{ [today.by]: { in: [...ids] } }, where(day)] }))
+  return { OR: [...own, ...(orNone ? [{ AND: [{ [today.by]: null }, where(today.of(null))] }] : [])] } as unknown as Where
 }
 
 /** The same for rows that name their company through another one (a line through its order): `of` says how. */
-export function onTheirDay<Where extends object>(today: GroupToday, of: (ids: string[]) => Where, where: (day: BusinessDate) => Where): Where {
+export function onTheirDay<Where extends object>(today: GroupToday, of: (ids: string[]) => Where, where: (day: BusinessDate) => Where, /** How a row says that it is of no company (it may be). */ ofNone?: Where): Where {
   if (today.groups.length <= 1) return where(today.groups[0]?.day ?? today.of(null))
-  return { OR: today.groups.map(({ day, ids }) => ({ AND: [of([...ids]), where(day)] })) } as unknown as Where
+  const own = today.groups.map(({ day, ids }) => ({ AND: [of([...ids]), where(day)] }))
+  return { OR: [...own, ...(ofNone ? [{ AND: [ofNone, where(today.of(null))] }] : [])] } as unknown as Where
 }
 
 /** The same for a filter on a MOMENT that asks for a day (sent on, opened on, closed this month): the day begins and ends on that company's clock. */

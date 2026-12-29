@@ -339,6 +339,7 @@ export async function readWorld(db: Reader, world: WorldContext, filter: WorldFi
       id: order.id,
       number: order.number,
       companyId: order.companyId,
+      today: clock.today,
       customer: { id: order.partyId, code: party?.code ?? '', name: party ? (party.tradeName ?? party.legalName) : '' },
       status: order.status,
       promiseDate: day(order.promiseDate),

@@ -49,6 +49,12 @@ describe('rows and filters', () => {
     const planner = rows.find((row) => row.owner)!.owner!.id
     expect(under(`owner:${planner}`).every((row) => row.owner?.id === planner)).toBe(true)
   })
+  it('asks a day on the day it is at the order’s own company: what the API kept is not dropped here', () => {
+    const waits = rows.find((row) => row.state === 'WAITING' && row.target !== null)!
+    const at = (today: string) => [{ ...waits, order: { ...waits.order, today } }]
+    expect(visibleRows(at('2027-12-31'), { tile: null, f: 'target:late' }, waits.target!)).toHaveLength(1)
+    expect(visibleRows(at(waits.target!), { tile: null, f: 'target:late' }, '2027-12-31')).toHaveLength(0)
+  })
   it('N33: a dialog knows every order once: the one the answer says, and those the filters left out', () => {
     const [first, second] = FIXTURES.ORDERS
     expect(everyOrder([{ ...first!, late: 9 }], [first!, second!]).map((order) => [order.id, order.late])).toEqual([[first!.id, 9], [second!.id, second!.late]])

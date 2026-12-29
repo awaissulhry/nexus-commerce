@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dayToSay, lastDayOf, onItsClock, onItsDay, testOnItsDay, todayOfCompanies, zoneToSay } from './today'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { dayToSay, lastDayOf, onItsClock, onItsDay, onTheirDay, testOnItsDay, todayOfCompanies, zoneToSay } from './today'
 
 const ROME = { id: 'rome', timezone: 'Europe/Rome' }
 const NAPLES = { id: 'naples', timezone: 'Europe/Rome' }
@@ -57,6 +58,20 @@ describe('today of a group', () => {
     expect([dayToSay(both), dayToSay(both, 'lahore'), lastDayOf(both), zoneToSay(both), zoneToSay(both, 'lahore')]).toEqual(['2026-12-23', '2026-12-24', '2026-12-24', 'Europe/Rome', 'Asia/Karachi'])
     const alone = todayOfCompanies([LAHORE], NIGHT)
     expect([dayToSay(alone), zoneToSay(alone)]).toEqual(['2026-12-24', 'Asia/Karachi'])
+  })
+
+  it('never says a day on a clock that does not show it: two companies, none of them on Italy’s clock', () => {
+    const two = todayOfCompanies([LAHORE, { id: 'dubai', timezone: 'Asia/Dubai' }], new Date('2026-12-31T21:30:00.000Z'))
+    expect([dayToSay(two), zoneToSay(two)]).toEqual(['2027-01-01', 'Asia/Karachi'])
+    expect(businessDate(new Date('2026-12-31T21:30:00.000Z'), zoneToSay(two))).toBe(dayToSay(two))
+  })
+
+  it('keeps a row of no company in a filter where the column may be empty', () => {
+    const both = todayOfCompanies([ROME, LAHORE], NIGHT)
+    const due = (day: string) => ({ due: { lt: day } })
+    expect(onItsDay<object>(both, due)).toEqual({ OR: [expect.anything(), expect.anything()] })
+    expect(onItsDay<object>(both, due, true)).toEqual({ OR: [expect.anything(), expect.anything(), { AND: [{ companyId: null }, due('2026-12-23')] }] })
+    expect(onTheirDay<object>(both, (ids) => ({ list: { companyId: { in: ids } } }), due, { list: { companyId: null } })).toEqual({ OR: [expect.anything(), expect.anything(), { AND: [{ list: { companyId: null } }, due('2026-12-23')] }] })
   })
 
   it('tests a row on the day of its company, and one of the whole group on the day all share', () => {

@@ -205,12 +205,7 @@ export async function previewOf(db: Reader, actor: Actor, changes: readonly Mass
             styleId: { in: styleIds },
             listVersion: { status: 'ACTIVE', list: { status: 'ACTIVE' } },
             AND: [
-              {
-                OR: [
-                  onTheirDay<Prisma.PriceListEntryWhereInput>(days, (ids) => ({ listVersion: { list: { companyId: { in: ids } } } }), valid),
-                  { AND: [{ listVersion: { list: { companyId: null } } }, valid(dayToSay(days))] },
-                ],
-              },
+              onTheirDay<Prisma.PriceListEntryWhereInput>(days, (ids) => ({ listVersion: { list: { companyId: { in: ids } } } }), valid, { listVersion: { list: { companyId: null } } }),
             ],
           },
           select: { id: true, styleId: true, colourwayId: true, unitPrice: true, version: true, listVersion: { select: { id: true, revision: true, list: { select: { id: true, code: true, name: true, companyId: true, currency: true } } } }, style: { select: { code: true } } },

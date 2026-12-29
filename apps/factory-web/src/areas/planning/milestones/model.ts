@@ -94,7 +94,14 @@ const inTile = (gate: Gate, tile: WaitingTile): boolean => gate.state === 'WAITI
  * "Per order" shows the answer's orders as they are.
  */
 export function visibleRows(rows: readonly MilestoneRow[], controls: Pick<Controls, 'tile' | 'f'>, today: string): MilestoneRow[] {
-  const passes = rowTest<typeof MILESTONE_FILTERS, MilestoneRow>(MILESTONE_FILTERS, readTerm(MILESTONE_FILTERS, controls.f, () => true).asks, MILESTONE_VALUES, today)
+  // A day is asked on the day it is at the order's company, as the API asked it: several companies have not always the same one.
+  const { asks } = readTerm(MILESTONE_FILTERS, controls.f, () => true)
+  const tests = new Map<string, (row: MilestoneRow) => boolean>()
+  const passes = (row: MilestoneRow): boolean => {
+    const day = row.order.today ?? today
+    if (!tests.has(day)) tests.set(day, rowTest<typeof MILESTONE_FILTERS, MilestoneRow>(MILESTONE_FILTERS, asks, MILESTONE_VALUES, day))
+    return tests.get(day)!(row)
+  }
   return rows.filter((row) => passes(row) && (controls.tile === null || (row.gate !== null && inTile(row.gate, controls.tile))))
 }
 

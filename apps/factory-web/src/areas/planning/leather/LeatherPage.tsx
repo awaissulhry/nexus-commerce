@@ -282,7 +282,7 @@ function LeatherContainer() {
         },
         onExport: (ids) => {
           const rows = need.status === 'ready' ? visibleNeed(need.value.rows, controlsRef.current).filter((row) => ids.length === 0 || ids.includes(row.id)) : []
-          downloadText(`leather-need-${todayIn(pageTimeZone())}.csv`, csvOfNeed(rows, words)) // gh-s4 (PL-13): Rome's day
+          downloadText(`leather-need-${todayIn(pageTimeZone())}.csv`, csvOfNeed(rows, words)) // the page's own day
         },
         onKeys: () => setDialog({ kind: 'keys' }),
         onCloseDialog: () => setDialog(null),

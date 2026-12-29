@@ -1,6 +1,6 @@
 import { serverClock } from '../../../core/time'
 import { ConflictError, DomainError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
-import { type BusinessDate, businessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { workOrderMachine } from '@nexus/factory-domain/production/work-orders/machine'
@@ -44,6 +44,7 @@ import { customerAsksProblems, goodsLinesOf, priceYesProblems } from '../print-s
 import { untoldOf } from '../print-start/untold'
 import { lookAtDesignsOf } from '../print-start/page-counts'
 import type { PieceRow } from '../one-first/store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-W2b-51: the release refused by its check (409 invalid_state with every blocker, as before), carrying the codes of the
@@ -296,7 +297,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     // owr-ov-b1: without the reason (or a code not named) 409 `override/<CODE>`; with it the release goes on and every audit row of the
     // act carries `after.overridden = { codes, reason }` (core/command).
     const office = tools.context.audience === 'office' ? tools.context : null // a release by hand is a person's of the office
-    const asked = options.byHand && office && current.kind !== 'REPAIR' ? await orderQuestions(tx, office, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.cells.map((cell) => cell.id), businessDate(now, facts.site.timezone), (orderIds) => holdFirstPieces(tx, orderIds)) : { pieces: [], checks: [] }
+    const asked = options.byHand && office && current.kind !== 'REPAIR' ? await orderQuestions(tx, office, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.cells.map((cell) => cell.id), await companyDay(tx, current.companyId, now), (orderIds) => holdFirstPieces(tx, orderIds)) : { pieces: [], checks: [] }
     const passed = new Set((await passChecks(tools, [...sorted.warnings, ...asked.checks], body.override)).map((check) => check.code))
     if (passed.has(REST_WITHOUT_YES)) keepWithoutYes(tools, asked.pieces)
     assertTransition(workOrderMachine, current.status, 'RELEASED', { releaseBlockers: [] })

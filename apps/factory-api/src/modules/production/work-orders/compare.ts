@@ -1,5 +1,4 @@
 import { serverClock } from '../../../core/time'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { compareSpec, type SpecSnapshot } from '@nexus/factory-domain/production/work-orders/compare'
 import { certificateCheck } from '@nexus/factory-domain/production/work-orders/release'
@@ -12,6 +11,7 @@ import { readSteps } from '../../product/routing/read'
 import { readBasics, readGates } from './facts'
 import { readLabel, readReleasedRevision, type Reader, type RevisionRow } from './store'
 import { officeWorkOrder } from './work-orders'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The frozen specification against today's master (B-W1-38; MES-005; design 02 "Frozen spec" › "Compare with the
@@ -46,7 +46,7 @@ export async function compareWithMaster(caller: CommandCaller, workOrderId: stri
     const { materials } = await readMaterials(client, [...frozen.bom.lines, ...(master?.bom.lines ?? [])].map((line) => line.itemId))
     const lineRef = (line: BomLineData) => ({ lineId: line.id, seq: line.seq, itemId: line.itemId, code: materials.get(line.itemId)?.code ?? '', placement: line.placement, colourwayId: line.colourwayId })
     const stepRef = (step: StepData) => ({ stepId: step.id, seq: step.seq, code: step.code, name: step.name, standardMinutes: step.standardMinutes })
-    const gates = await readGates(client, workOrder.styleId, basics.cells, businessDate(serverClock.now(), basics.site.timezone))
+    const gates = await readGates(client, workOrder.styleId, basics.cells, await companyDay(client, workOrder.companyId, serverClock.now()))
     return {
       workOrderId: workOrder.id,
       number: workOrder.number,

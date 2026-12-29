@@ -1,5 +1,4 @@
 import { serverClock } from '../../../core/time'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { OverrideNeededError, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { beforeRelease, blockingCodes } from '@nexus/factory-domain/production/work-orders/bulk'
@@ -16,6 +15,7 @@ import { newPlanCache } from './release/blockers'
 import { workOrderWhere } from './scope'
 import { HEADER } from './store'
 import { lookAtDesignsOf } from '../print-start/page-counts'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The bulk release's rows (B-W2b-51; MES-017; design wo-grid selection row "'Release 4 work orders' (W2b,
@@ -74,7 +74,7 @@ export async function releaseRowsFor(caller: CommandCaller, ids: readonly string
       if (beforeRelease(row) && mayOn(context, WORKORDERS_RELEASE, row)) {
         const facts = await readReleaseFacts(client, await readBasics(client, row), now, plans)
         const checklist = checklistOf(facts, null)
-        if (row.kind !== 'REPAIR') asks = (await orderQuestions(client, context, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.cells.map((cell) => cell.id), businessDate(now, facts.site.timezone))).checks
+        if (row.kind !== 'REPAIR') asks = (await orderQuestions(client, context, facts.cells.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])), facts.cells.map((cell) => cell.id), await companyDay(client, row.companyId, now))).checks
         blocking = blockingCodes(checklist.checks)
         // owr-ov-b2 (BLOCKS B19): held only by stops this person passes with a reason (a short material has its own: not passable here).
         const sorted = releaseOverrides(checklist, releaseRightsOf(context, row.companyId))

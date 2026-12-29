@@ -331,7 +331,7 @@ function ExceptionsContainer() {
         onResolveConfirm: () => void resolve(),
         onExport: (ids) => {
           const picked = rowsRef.current.filter((row) => ids.includes(row.id))
-          downloadText(`planning-exceptions-${todayIn(pageTimeZone())}.csv`, /* gh-s4 (PL-13): Rome's day */ csvOfRows(picked, { t, unit: (uom) => units(`uom.${uom}`), locale, timeZone }))
+          downloadText(`planning-exceptions-${todayIn(pageTimeZone())}.csv`, /* the page's own day */ csvOfRows(picked, { t, unit: (uom) => units(`uom.${uom}`), locale, timeZone }))
         },
         onKeys: () => setDialog({ kind: 'keys' }),
         onCloseDialog: () => setDialog(null),

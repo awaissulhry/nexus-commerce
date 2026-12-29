@@ -469,7 +469,7 @@ function PlanContainer() {
         line.orders.map((order) => order.number).join(' '),
         line.decision,
       ])
-      downloadText(`what-to-buy-${todayIn(pageTimeZone())}.csv`, csvOf(header, rows)) // gh-s4 (PL-13): Rome's day, never the UTC one
+      downloadText(`what-to-buy-${todayIn(pageTimeZone())}.csv`, csvOf(header, rows)) // the page's own day, never the UTC one
     },
     [can.cost, t],
   )
