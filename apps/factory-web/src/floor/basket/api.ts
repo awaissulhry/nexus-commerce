@@ -11,6 +11,7 @@ import { presignedSchema } from '../../record-panels/api'
 import type { SentNote } from '../me/sent-log'
 import type { QueueItem } from '../queue/model'
 import { onlineFirst, type KeepsActions } from '../queue/online-first'
+import { ANSWER_MS } from '../tasks/shared/goes-later'
 import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome } from '../tasks/shared/task-api'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isApiError, issuePath } from '../../lib/api/errors'
@@ -742,7 +743,7 @@ export interface PassBody {
  * PIN (403 `stepUp`), then the same body goes again.
  */
 export async function passAndRelease(api: ApiClient, bundleId: string, body: PassBody): Promise<TaskOutcome<PassAnswer>> {
-  const answer = await floorWrite(api, 'POST', `/production/baskets/${seg(bundleId)}/pass-and-release`, { body, schema: passAnswer, idempotencyKey: body.clientEventId })
+  const answer = await floorWrite(api, 'POST', `/production/baskets/${seg(bundleId)}/pass-and-release`, { body, schema: passAnswer, idempotencyKey: body.clientEventId, limitMs: ANSWER_MS })
   if (!answer.ok) return answer
   // The release stands, whatever becomes of the file: a label that did not come is said, and is printed again from the garment's card.
   const { labels } = answer.value
