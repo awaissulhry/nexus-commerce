@@ -6,6 +6,7 @@ import { FloorButton } from '@nexus/ui/floor'
 import { useDataLanguage } from '../../../lib/floor-words/data-words'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
+import { afterLook } from '../../frame/press-look'
 import { callWords } from '../../tasks/help/model'
 import { Ticks, type TickState } from '../../tasks/shared/view/TaskParts'
 import type { CallForMe } from '../api'
@@ -159,7 +160,7 @@ function CallCard({ call, others, now, sent, card, onPress, onDrawn, onBasket, n
         {buttons.map(({ word }) => {
           const ButtonIcon = ICONS[word]
           return (
-            <FloorButton key={word} size="lg" variant={word === 'coming' || word === 'here' ? (call.hurt ? 'danger' : 'primary') : 'secondary'} block icon={<ButtonIcon />} onClick={() => onPress(call.id, word)}>
+            <FloorButton key={word} size="lg" variant={word === 'coming' || word === 'here' ? (call.hurt ? 'danger' : 'primary') : 'secondary'} block icon={<ButtonIcon />} onClick={() => afterLook(() => onPress(call.id, word))}>
               {fw(`act.${word}`)}
             </FloorButton>
           )
