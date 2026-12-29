@@ -231,5 +231,5 @@
 .fw-qr :is(.nds-summary-table, .nds-kv, dl) :is(.nds-tag, .nds-pill):not(.is-truncated) {
   max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }

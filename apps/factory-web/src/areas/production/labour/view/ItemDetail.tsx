@@ -7,6 +7,7 @@ import { Button, Kbd, Pill, Tag } from '@nexus/ui/primitives'
 import { DetailModal, Timeline } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { useReadFirst } from '../../../home/approvals/read-first'
 import type { AroundScan, BlockRecord, Change, CorrectionRequest, DayRecord, Dispute, LabourRecord } from '../api'
 import { approveHeld, blockDecision, blockerPhrase, closeDayHeld, codedPhrase, codeWords, dayOpenHeld, dayTarget, minutesText, reopenDayHeld, rejectHeld, type ItemRecord, type OpenItem } from '../model'
 import type { LabourActions, LabourModel } from './LabourView'
@@ -36,13 +37,15 @@ export function ItemDetail({ model, actions, open, ids }: { model: LabourModel; 
   const loaded = detail.loaded
   const record = loaded.status === 'ready' ? loaded.value : null
   const state = { can: model.can, busy: model.busy }
-  const approve = approveHeld(record, state)
-  const reject = rejectHeld(record, state)
+  // After a decision the next item opens here, its buttons and its keys in the same place: the end of the last press never answers it.
+  const { waits, counts } = useReadFirst(record ? detail.key : null)
+  const approve = approveHeld(record, state) ?? (waits ? 'held.loading' : null)
+  const reject = rejectHeld(record, state) ?? (waits ? 'held.loading' : null)
   const navIds = ids.includes(detail.key) ? ids : [detail.key]
   const dayWords = (value: string | null) => dayText(value, locale, model.timeZone)
 
-  const latest = useRef({ actions, approve, reject })
-  latest.current = { actions, approve, reject }
+  const latest = useRef({ actions, approve, reject, counts })
+  latest.current = { actions, approve, reject, counts }
   const quiet = model.dialog !== null
   useEffect(() => {
     if (quiet) return
@@ -52,6 +55,7 @@ export function ItemDetail({ model, actions, open, ids }: { model: LabourModel; 
       if (target && (target.closest('input, textarea, select, [contenteditable="true"], [role="menu"]') || target.isContentEditable)) return
       const now = latest.current
       const key = event.key.toLowerCase()
+      if ((key === 'a' || key === 'r') && !now.counts(event)) return event.preventDefault()
       if (key === 'a' && !now.approve) {
         event.preventDefault()
         now.actions?.onApproveOpen?.()
@@ -88,7 +92,7 @@ export function ItemDetail({ model, actions, open, ids }: { model: LabourModel; 
               </Button>
             )}
             {isDay ? (
-              <DayActions day={record.day} model={model} actions={actions} />
+              <DayActions day={record.day} model={model} waits={waits} actions={actions} />
             ) : (
               <>
                 <Button size="sm" variant="danger-outline" heldReason={reject ? t(reject) : null} onClick={() => actions?.onRejectOpen?.()} aria-keyshortcuts="r">
@@ -109,20 +113,20 @@ export function ItemDetail({ model, actions, open, ids }: { model: LabourModel; 
   )
 }
 
-function DayActions({ day, model, actions }: { day: DayRecord; model: LabourModel; actions?: LabourActions }) {
+function DayActions({ day, model, waits, actions }: { day: DayRecord; model: LabourModel; /** It just came into the open window. */ waits: boolean; actions?: LabourActions }) {
   const t = useLabourT()
   const closed = day.state === 'CLOSED'
   if (closed) {
     const held = reopenDayHeld(day, model.can, model.busy)
     return (
-      <Button size="sm" heldReason={held ? say(t, held) : !day.canReopen ? t('held.noReopen') : null} onClick={() => actions?.onDialog?.({ kind: 'reopen', day: dayTarget(day), reason: '', problem: null })}>
+      <Button size="sm" heldReason={held ? say(t, held) : !day.canReopen ? t('held.noReopen') : waits ? t('held.loading') : null} onClick={() => actions?.onDialog?.({ kind: 'reopen', day: dayTarget(day), reason: '', problem: null })}>
         <LockOpen size={14} aria-hidden /> {t('days.reopen')}
       </Button>
     )
   }
   const held = closeDayHeld(day, model.can, model.busy)
   return (
-    <Button size="sm" variant="primary" heldReason={held ? say(t, held) : null} onClick={() => actions?.onApproveOpen?.()} aria-keyshortcuts="a">
+    <Button size="sm" variant="primary" heldReason={held ? say(t, held) : waits ? t('held.loading') : null} onClick={() => actions?.onApproveOpen?.()} aria-keyshortcuts="a">
       <Lock size={14} aria-hidden /> {t('days.close')} <Kbd>A</Kbd>
     </Button>
   )

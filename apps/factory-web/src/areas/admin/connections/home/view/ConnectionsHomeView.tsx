@@ -192,7 +192,7 @@ export function ConnectionsHomeView({ model, actions, children, below }: { reado
               density="roomy"
               stackOnPhone
               columns={[t('col.service'), t('col.state'), t('col.what'), t('col.until'), t('col.act')]}
-              widths={['22%', '14%', '29%', '19%', '16%']}
+              widths={['21%', '17%', '28%', '18%', '16%']}
               rows={lines.map((line) => {
                 const said = words(line)
                 return {

@@ -59,7 +59,7 @@ export interface DesignerWall {
   readonly windows: ReactNode
 }
 
-const WALL_EVENTS: readonly string[] = ['thread.designer_waits', 'thread.designer_answered', 'thread.designer_contact', 'approval_request.answered', 'approval_request.withdrawn', 'approval_request.decided_for_party', 'approval_request.reversed']
+const WALL_EVENTS: readonly string[] = ['thread.designer_waits', 'thread.designer_answered', 'thread.designer_contact', 'approval_request.answered', 'approval_request.withdrawn', 'approval_request.decided_for_party', 'approval_request.reversed', 'approval_request.reversal_undone']
 const MAY_OPEN: readonly string[] = ['threads.groups.manageOwn', 'threads.groups.manage']
 
 export function useDesignerWall(host: WallHost): DesignerWall {

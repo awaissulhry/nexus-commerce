@@ -3,7 +3,7 @@
  * stands ("Take back…", "Take the no back"): the message is not true any more then, so whoever takes the act back ends it here. Plain module
  * state, no React: the message outlives the page that said it.
  */
-export type StandingAct = 'CONFIRM' | 'PRINT' | 'CANCEL' | 'CLOSE' | 'REFUSE'
+export type StandingAct = 'CONFIRM' | 'PRINT' | 'CANCEL' | 'CLOSE' | 'REFUSE' | 'DESIGN_BACK'
 
 const standing = new Map<string, { readonly end: () => void }>()
 const keyOf = (act: StandingAct, orderId: string) => `${act}:${orderId}`
