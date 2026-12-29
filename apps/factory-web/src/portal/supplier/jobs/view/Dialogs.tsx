@@ -59,7 +59,7 @@ function OverDialog({ number, over, onClose }: { number: string; over: Words; on
 export function AcceptDialog({ model, onDraft, onSend, onDecline, onClose }: { model: AcceptModel; onDraft?: (draft: AcceptDraft) => void; onSend?: () => void; onDecline?: () => void; onClose?: () => void }) {
   const { t, say, day, locale } = useJobWords()
   const { draft, job } = model
-  const over = overOf(job)
+  const over = model.busy ? null : overOf(job)
   if (over) return <OverDialog number={model.number} over={over} onClose={onClose} />
   const held = say(model.heldReason)
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {

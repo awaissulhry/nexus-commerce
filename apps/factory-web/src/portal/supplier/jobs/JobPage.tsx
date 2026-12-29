@@ -282,7 +282,7 @@ function JobContainer({ id }: { id: string }) {
     refusal,
     end,
     accept: accept && job ? { ...accept, job, busy: busy === 'accept', heldReason: busy === 'accept' ? { key: 'held.busy' } : (actHeld(job, facts, 'accept') ?? acceptHeld(accept.draft, job, today)) } : null,
-    decline: decline && job ? { ...decline, over: overOf(job), busy: busy === 'decline', heldReason: busy === 'decline' ? { key: 'held.busy' } : (actHeld(job, facts, 'decline') ?? declineHeld(decline.draft)) } : null,
+    decline: decline && job ? { ...decline, over: busy === null ? overOf(job) : null, busy: busy === 'decline', heldReason: busy === 'decline' ? { key: 'held.busy' } : (actHeld(job, facts, 'decline') ?? declineHeld(decline.draft)) } : null,
     photo: photo && job ? { line: photo.line, busy: photo.busy, problem: photo.problem, heldReason: photo.busy ? { key: 'held.busy' } : actHeld(job, { ...facts, busy: false }, 'photo') } : null,
     review: reviewing && job ? { job, draft: returns, busy: busy === 'sendBack', problem: refusal?.act === 'sendBack' ? refusal.words : null, heldReason: busy === 'sendBack' ? { key: 'held.busy' } : (actHeld(job, facts, 'sendBack') ?? returnHeld(returns, job, today)) } : null,
     offlineSince: offline && page ? readAt : null,
