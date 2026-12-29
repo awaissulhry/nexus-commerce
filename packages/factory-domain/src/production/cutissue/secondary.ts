@@ -143,10 +143,10 @@ export function moveRefusal(move: SecondaryMove, facts: MoveFacts): SecondaryRef
     return { code: 'NOT_A_WORK_CENTRE', ...inWords(`Work centre ${facts.workCentre.code} is not an active work centre of this site.`, `Il centro di lavoro ${facts.workCentre.code} non è un centro attivo di questo stabilimento.`) }
   }
   if (move === 'start' && process.place === 'OUTSIDE') {
-    if (facts.floor) return { code: 'OUTSIDE_FROM_OFFICE', ...inWords(`The ${what} is sent to the workshop from the office, with its subcontract order.`, 'Questa lavorazione parte per il terzista dall’ufficio, con il suo ordine di conto lavoro.') }
-    if (!facts.subcontract) return { code: 'SUBCONTRACT_NEEDED', ...inWords(`Name the subcontract order the ${what} is sent under.`, 'Di’ con quale ordine di conto lavoro parte questa lavorazione.') }
+    if (facts.floor) return { code: 'OUTSIDE_FROM_OFFICE', ...inWords(`The ${what} is sent to the workshop from the office, with its subcontract order.`, 'Questa lavorazione parte per il terzista dall’ufficio, con il suo ordine al terzista.') }
+    if (!facts.subcontract) return { code: 'SUBCONTRACT_NEEDED', ...inWords(`Name the subcontract order the ${what} is sent under.`, 'Di’ con quale ordine al terzista parte questa lavorazione.') }
     if (!facts.subcontract.sameWorkOrder || !(SENDABLE_SUBCONTRACT_STATUSES as readonly string[]).includes(facts.subcontract.status)) {
-      return { code: 'SUBCONTRACT_NOT_SENDABLE', ...inWords(`Subcontract order ${facts.subcontract.number} ${facts.subcontract.sameWorkOrder ? `is ${facts.subcontract.status.toLowerCase().replace('_', ' ')}` : 'is of another work order'}: send it under an issued order of its work order.`, facts.subcontract.sameWorkOrder ? `L’ordine di conto lavoro ${facts.subcontract.number} non è emesso adesso: serve un ordine emesso di questo ordine di lavoro.` : `L’ordine di conto lavoro ${facts.subcontract.number} è di un altro ordine di lavoro: serve un ordine emesso di questo ordine di lavoro.`) }
+      return { code: 'SUBCONTRACT_NOT_SENDABLE', ...inWords(`Subcontract order ${facts.subcontract.number} ${facts.subcontract.sameWorkOrder ? `is ${facts.subcontract.status.toLowerCase().replace('_', ' ')}` : 'is of another work order'}: send it under an issued order of its work order.`, facts.subcontract.sameWorkOrder ? `L’ordine al terzista ${facts.subcontract.number} non è emesso adesso: serve un ordine emesso di questo ordine di lavoro.` : `L’ordine al terzista ${facts.subcontract.number} è di un altro ordine di lavoro: serve un ordine emesso di questo ordine di lavoro.`) }
     }
   }
   return null

@@ -288,7 +288,7 @@ export async function moveProcess(caller: CommandCaller, processId: string, move
       move === 'start' && current.place === 'OUTSIDE' && context.audience === 'office' && body.subcontractOrderId
         ? await tx.subcontractOrder.findUnique({ where: { id: body.subcontractOrderId }, select: { id: true, number: true, status: true, workOrderId: true } })
         : null
-    if (move === 'start' && body.subcontractOrderId && context.audience === 'office' && !subcontract) throw new ValidationError('Subcontract order not found.', [{ path: 'body/subcontractOrderId', ...inWords('Name a subcontract order of the work order.', 'Scegli un ordine di conto lavoro di questo ordine di lavoro.') }], 'Ordine di conto lavoro non trovato.')
+    if (move === 'start' && body.subcontractOrderId && context.audience === 'office' && !subcontract) throw new ValidationError('Subcontract order not found.', [{ path: 'body/subcontractOrderId', ...inWords('Name a subcontract order of the work order.', 'Scegli un ordine al terzista di questo ordine di lavoro.') }], 'Ordine al terzista non trovato.')
     const refusal = moveRefusal(move, {
       workOrder: work,
       process: { kind: current.kind as SecondaryKind, place: current.place as SecondaryPlace, status: current.status as SecondaryStatus, bundleCode: bundle.code },
