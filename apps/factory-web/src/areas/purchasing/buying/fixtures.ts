@@ -168,7 +168,6 @@ export const priceWaits = (extra: Partial<PriceWaits> = {}): PriceWaits => ({
   cameOn: '2026-12-22',
   things: 2,
   first: [{ name: 'Zip black, 60 cm', kind: 'TRIM', colour: null, quantity: '200.0000', uom: 'PCS', hides: null }, { name: 'Lining, grey', kind: 'FABRIC', colour: 'Grey', quantity: '40.0000', uom: 'M', hides: null }],
-  value: 'NONE',
   typed: null,
   ...extra,
 })

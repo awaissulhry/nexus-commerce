@@ -25,6 +25,7 @@ import { serverClock } from '../../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { groupToday, onItsClock, type GroupToday } from '../../../core/today'
 import { companyZones } from '../../../core/zones'
+import { STILL_WITHOUT_VALUE } from '../ledger/waits'
 
 /**
  * Warehouse › Movements (A2 SCR-064; design warehouse.moves, Owner answer W2 B: one long fast grid): the append-only
@@ -373,7 +374,7 @@ export async function ledgerCounts(caller: CommandCaller, query: Pick<LedgerQuer
       client.stockMove.count({ where: { AND: [scope, { reason: 'COUNT', reversalOfId: null, createdAt: { gte: since(30) } }] } }),
       client.stockMove.count({ where: { AND: [scope, { reversalOfId: { not: null }, createdAt: { gte: since(30) } }] } }),
       withCost
-        ? client.stockMove.count({ where: { AND: [scope, { valuations: { none: {} } }, { OR: [{ fromLocationId: null, toLocationId: { not: null } }, { toLocationId: null, fromLocationId: { not: null } }] }] } })
+        ? client.stockMove.count({ where: { AND: [scope, STILL_WITHOUT_VALUE, { OR: [{ fromLocationId: null, toLocationId: { not: null } }, { toLocationId: null, fromLocationId: { not: null } }] }] } })
         : Promise.resolve(null),
     ])
     return { adjustments7d, scraps30d, writeOffs30d, counts30d, reversals30d, ...(withCost ? { unvalued: asMoney('cost', changing ?? 0) } : {}) }

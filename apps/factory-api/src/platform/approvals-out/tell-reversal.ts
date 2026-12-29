@@ -25,13 +25,14 @@ const TOLD_ACTION = 'approvalsOut.toldReversal'
 const reversed = events.find((event) => event.type === 'approval_request.reversed')!.payload
 
 /** Whether the party was told of this taking back: with it (one from before it could be undone), or when its time came. */
-export async function wasTold(tx: FactoryClient | CommandTx, requestId: string, reversedAt: Date): Promise<boolean> {
+export const wasTold = async (tx: FactoryClient | CommandTx, requestId: string, reversedAt: Date): Promise<boolean> => (await tellingsOf(tx, requestId, reversedAt)).length > 0
+/** Whether the office was told to stop with the goods that were made with it (./tell-makers.ts). */
+export const makersWereTold = async (tx: FactoryClient | CommandTx, requestId: string, reversedAt: Date): Promise<boolean> => (await tellingsOf(tx, requestId, reversedAt)).some((after) => typeof after.makersMessageId === 'string')
+
+async function tellingsOf(tx: FactoryClient | CommandTx, requestId: string, reversedAt: Date): Promise<{ readonly makersMessageId?: unknown }[]> {
   const at = toUtcIso(reversedAt)
   const acts = await tx.auditLog.findMany({ where: { action: { in: [TOLD_ACTION, 'approvalsOut.reverse'] }, recordType: RECORD, recordId: requestId }, select: { after: true } })
-  return acts.some(({ after }) => {
-    const { reversedAt: of, messageId } = (after ?? {}) as { readonly reversedAt?: unknown; readonly messageId?: unknown }
-    return of === at && typeof messageId === 'string'
-  })
+  return acts.map(({ after }) => (after ?? {}) as { readonly reversedAt?: unknown; readonly messageId?: unknown; readonly makersMessageId?: unknown }).filter((after) => after.reversedAt === at && typeof after.messageId === 'string')
 }
 
 type Row = Awaited<ReturnType<typeof lockRequest>>

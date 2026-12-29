@@ -1062,6 +1062,11 @@ describe('goods that the app holds for the customer’s credit', () => {
     expect((await requests(at.id)).map((row) => row.status)).toEqual(['APPROVED'])
     const by = asked!.decided === financeId ? 'Seed Fiona' : 'Seed Otto'
     expect(answers.map((answer) => answer.body.said)).toEqual([{ by, mine: by === 'Seed Fiona' }, { by, mine: by === 'Seed Otto' }])
+
+    // The narrow moment itself: the yes is written, its hold is not lifted yet. The second press reads whose yes it is, never a no.
+    await w.force(`UPDATE "ShipmentHold" SET "releasedAt" = NULL, "releasedById" = NULL, "releaseWords" = NULL WHERE id = $1`, [at.hold])
+    const late = await letGo(by === 'Seed Fiona' ? w.sit(other, FINANCE) : finance, at)
+    expect([late.status, late.body.holds?.held, late.body.said], late.text).toEqual([200, false, { by, mine: false }])
   })
 
   it('goods that nobody known planned: who may say yes reads that somebody asks first, and is named to the others', async () => {

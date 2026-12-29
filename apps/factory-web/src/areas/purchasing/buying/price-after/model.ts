@@ -3,7 +3,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { parsePrice } from '../../../../lib/typed-price'
 import { z } from 'zod'
 import { lineAmount } from '@nexus/factory-domain/purchasing/orders'
-import { PRICE_AFTER_VALUES, PRICE_AFTER_WHY } from '@nexus/factory-domain/purchasing/price-after/price-after'
+import { PRICE_AFTER_WHY } from '@nexus/factory-domain/purchasing/price-after/price-after'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { priceAsTyped } from '../model'
 
@@ -19,7 +19,6 @@ const row = z.object({
   cameOn: z.string(),
   things: z.number(),
   first: z.array(z.object({ name: z.string(), kind: z.string(), colour: z.string().nullable(), quantity: z.string(), uom: z.enum(UOMS), hides: z.number().nullable() })),
-  value: z.enum(PRICE_AFTER_VALUES),
   /** Its prices are typed and wait: for the end of the Undo, or (forYes) for the yes of whom a rule names. */
   typed: z.object({ pressId: z.string(), forYes: z.boolean(), approver: z.string().nullable() }).nullable(),
 })

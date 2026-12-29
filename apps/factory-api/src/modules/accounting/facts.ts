@@ -54,6 +54,7 @@ import { bookZone, dateOf, dayOf, type CompanyRow, type Reader } from './store'
 import { readBridgeFacts, type BridgeFacts } from './journals/facts'
 import { entryDocumentsOf, journalEntriesOf, unbalancedOf, unmappedKeysOf } from './journals/entries'
 import { companyZone } from '../../core/zones'
+import { STILL_WITHOUT_VALUE } from '../inventory/ledger/waits'
 
 /**
  * What a company's month holds for its accounting export (B-W2a-39), read in one place so the preview, the export and
@@ -493,7 +494,7 @@ export async function unvaluedMovesIn(db: Reader, companyId: string, period: Per
     where: {
       companyId,
       occurredAt: { gte: from, lte: to },
-      valuations: { none: {} },
+      AND: [STILL_WITHOUT_VALUE],
       // W2b-5 (B-W2b-281): customer-owned stock (Lot.ownerPartyId) is never valued (the database refuses it): its moves wait
       // for no value.
       NOT: { lot: { ownerPartyId: { not: null } } },

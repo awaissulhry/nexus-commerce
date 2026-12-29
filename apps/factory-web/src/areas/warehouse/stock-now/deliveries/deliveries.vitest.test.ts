@@ -10,6 +10,7 @@ import { bodyOf, cameHeld, comesOver, comesShort, draftOf, groupsOf, hidesFromLi
 import { compareDecimals, multiplyDecimals, subtractDecimals, sumDecimals } from './numbers'
 import { CameWindow } from './view/CameWindow'
 import { DeliveriesView, type DeliveriesModel } from './view/DeliveriesView'
+import { TakeBackWindow } from './view/TakeBackWindow'
 
 // The window's own place in the page is not drawn on a server: what it holds is.
 vi.mock('../../../../lib/window-shell/view/WindowShell', () => ({
@@ -209,5 +210,21 @@ describe('photos that do not open here', () => {
     const photos = [photo('a.jpg', 'image/jpeg'), photo('IMG_1.HEIC', ''), photo('b', 'image/heif')]
     expect(cannotGo(photos)).toBe(2)
     expect(await asJpegs(photos)).toEqual(photos)
+  })
+})
+
+describe('"Take back…" of a delivery', () => {
+  const window = (takenBack: 'WAITS' | 'GOES' | 'STAYS' | null, locale: 'en' | 'it' = 'en') =>
+    render(createElement(TakeBackWindow, { state: { row: cameRow({ order: takenBack && { id: 'po-27', number: 'SEED-PO-0027', takenBack } }), used: { possible: true, blockers: [] }, readFailed: false, reason: '', busy: false, problem: null }, prefix: '/w/SCA', onReason: nothing, onPress: nothing, onClose: nothing }), locale)
+
+  it('says what becomes of its order: one that came first waits again, one written for these goods goes too, or stays for the office', () => {
+    expect(window('WAITS')).toContain('order SEED-PO-0027 waits for them again')
+    expect(window('GOES')).toContain('Order SEED-PO-0027 was written for them, so it goes too.')
+    expect(window('GOES', 'it')).toContain('si annulla anche quello')
+    expect(window('STAYS')).toContain('the office decides about it')
+    for (const own of [window('GOES'), window('STAYS'), window(null)]) {
+      expect(own).toContain('Goods without an order…')
+      expect(own).not.toContain('waits for them')
+    }
   })
 })

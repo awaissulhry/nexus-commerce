@@ -208,7 +208,7 @@ function PriceWaiting({ rows, until, more, prefix, onAction }: { readonly rows: 
             <span className="fw-bn-hint">{row.order ? t('price.agreed', { number: row.order.number }) : t('price.without')}</span>
           </td>
           <td data-label={t('ordered.col.state')}>
-            {row.typed ? <Tag tone="neutral">{row.typed.forYes ? t(row.typed.approver ? 'price.waitsOf' : 'price.waits', { person: row.typed.approver ?? '' }) : t('price.goes')}</Tag> : <Tag tone={row.value === 'NONE' ? 'warning' : 'neutral'}>{t(`price.${row.value}`)}</Tag>}
+            {row.typed ? <Tag tone="neutral">{row.typed.forYes ? t(row.typed.approver ? 'price.waitsOf' : 'price.waits', { person: row.typed.approver ?? '' }) : t('price.goes')}</Tag> : <Tag tone="warning">{t('price.noValue')}</Tag>}
           </td>
           <td className="fw-bn-end">
             {row.typed ? (

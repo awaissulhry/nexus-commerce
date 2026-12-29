@@ -454,7 +454,6 @@
     "someone": "the system",
     "notFound": "This work order change is not there any more.",
     "why": "Why: {reason}",
-    "whyHeld": "Why: this change is about money. Who reads prices can read it.",
     "readAgain": "Read again",
     "lastError": "The last try was refused: {words}",
     "decided": "Decided: {status} by {who}, {at}",

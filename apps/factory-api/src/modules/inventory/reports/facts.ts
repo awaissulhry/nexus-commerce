@@ -116,7 +116,10 @@ export async function leatherFlowsOf(db: Reader, siteIds: readonly string[], sta
            CASE WHEN m."toLocationId" IS NULL THEN 'OUT' ELSE 'IN' END AS direction,
            SUM(m."baseQuantity")::text AS quantity,
            COALESCE(SUM(v."valueAmount"), 0)::text AS value,
-           (COUNT(*) FILTER (WHERE v.id IS NULL))::int AS unvalued,
+           -- But not what was taken back before it had a value, nor its way back.
+           (COUNT(*) FILTER (WHERE v.id IS NULL AND NOT EXISTS (
+             SELECT 1 FROM "StockMove" o WHERE o."tenantId" = m."tenantId" AND (o."reversalOfId" = m.id OR o.id = m."reversalOfId")
+                AND NOT EXISTS (SELECT 1 FROM "StockValuation" ov WHERE ov."tenantId" = o."tenantId" AND ov."moveId" = o.id))))::int AS unvalued,
            MIN(v.currency) AS "currencyMin", MAX(v.currency) AS "currencyMax"
       FROM "StockMove" m
       JOIN "Item" i ON i."tenantId" = m."tenantId" AND i.id = m."itemId"

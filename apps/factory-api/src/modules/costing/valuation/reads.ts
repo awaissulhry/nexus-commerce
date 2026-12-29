@@ -121,7 +121,10 @@ export async function valuationLayers(caller: CommandCaller, query: LayersQuery)
     const lotValuations = lot ? await db.stockValuation.findMany({ where: { siteId: site.id, lotId: lot.id, ...(at ? { move: { occurredAt: { lte: at } } } : {}) }, select: { quantity: true, unitCost: true } }) : []
     const lotCost = lot ? lotUnitCost(lotValuations.map((row) => ({ quantity: row.quantity.toString(), unitCost: row.unitCost.toString() }))) : null
     const method = (await methodsOf(db, [site.companyId])).get(site.companyId)!
-    const unvalued = shown.filter((move) => !valuations.has(move.id)).length
+    // Goods taken back before they had a value wait for none any more: neither their move nor its way back.
+    const open = new Set(shown.filter((move) => !valuations.has(move.id)).map((move) => move.id))
+    const gone = new Set(shown.flatMap((move) => (open.has(move.id) && move.reversalOfId && open.has(move.reversalOfId) ? [move.id, move.reversalOfId] : [])))
+    const unvalued = open.size - gone.size
     const valued: ValuedState = unvalued === 0 ? 'FULL' : allMethods.length === 0 ? 'NONE' : 'PART'
     const depends = dependsOnMethod(method.method, allMethods)
     return {
