@@ -309,7 +309,7 @@ describe('cancel a line or the order (SCM-059: the pegged demand released, the s
     expect(await as('GET', `${orderUrl(confirmed.id)}/reach?action=CANCEL_ORDER`)).toMatchObject({ allowed: true, confirmed: true, supplierTold: true, lines: [{ seq: 10 }, { seq: 20 }] })
     const cancelled = await as('POST', `${orderUrl(confirmed.id)}/cancel`, { version: confirmed.version, reason: 'Customer order cancelled' })
     expect(cancelled).toMatchObject({ supplierTold: true, order: { status: 'CANCELLED' }, reach: { lines: [{ seq: 10 }, { seq: 20 }] } })
-    expect((await lastQueued(order.id)).subject).toBe(`Annullamento ordine di acquisto ${order.number}`)
+    expect((await lastQueued(order.id)).subject).toBe(`Annullato: ordine ${order.number}`)
   })
 })
 

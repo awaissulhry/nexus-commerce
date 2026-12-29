@@ -22,7 +22,7 @@ export const mailLanguageOf = (...candidates: readonly (string | null | undefine
 }
 
 const STATUS: Readonly<Record<MailLanguage, Readonly<Record<CaseStatus, string>>>> = Object.freeze({
-  it: { NEW: 'ricevuta', OPEN: 'in lavorazione', WAITING_CUSTOMER: 'in attesa di voi', WAITING_PART: 'aspetta un ricambio', RESOLVED: 'risolta', CLOSED: 'chiusa' },
+  it: { NEW: 'ricevuta', OPEN: 'in lavorazione', WAITING_CUSTOMER: 'in attesa di voi', WAITING_PART: 'in attesa di un ricambio', RESOLVED: 'risolta', CLOSED: 'chiusa' },
   en: { NEW: 'received', OPEN: 'in progress', WAITING_CUSTOMER: 'waiting for you', WAITING_PART: 'waiting for a part', RESOLVED: 'resolved', CLOSED: 'closed' },
 })
 

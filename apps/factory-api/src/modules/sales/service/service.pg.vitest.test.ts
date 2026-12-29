@@ -178,7 +178,9 @@ describe('a warranty case for a consumer: the legal guarantee against the factor
     expect(sent.to).toEqual(['rider.p4@example.com'])
     const text = textOf(sent.raw)
     expect(text).toContain('Gentile Seed Private Rider,')
-    expect(text).toContain(`la vostra pratica di assistenza ${consumerCase.number} è in lavorazione.`)
+    expect(text).toMatch(/la vostra pratica di assistenza del \d{2}\/\d{2}\/\d{4} è in lavorazione\./)
+    // The customer has no number of its own for a case, and never reads the office's.
+    expect(sent.raw + text).not.toContain(consumerCase.number)
     expect(text).toContain('We will call you tomorrow about the zip.')
     expect(text).not.toContain('collar zip came off')
     const record = (await ok(browsers.desk, `/sales/service/cases/${consumerCase.id}`)).case

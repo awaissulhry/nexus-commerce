@@ -344,7 +344,7 @@ describe('how every mail looks', () => {
   it('a row of a list is a way only when the sender made its address; a stranger’s address in a row stays words', () => {
     const ours = 'https://factory.example/l/approve#key=a'
     const html = mailWords(`Two wait:\n- PO-1: ${ours}\n- PO-2: https://evil.example/x`, null, [ours])
-    expect(html).toContain(`<a href="${ours}"`)
+    expect(html).toContain(`<a class="m-way" href="${ours}"`)
     expect(html).toContain('>PO-1</a>')
     expect(html).not.toContain('href="https://evil.example')
   })

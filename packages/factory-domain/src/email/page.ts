@@ -10,7 +10,7 @@ import { escapeHtml } from './footer'
  */
 const DARK =
   '@media (prefers-color-scheme:dark){body,.m-page{background:#1b1d21!important;color:#e8eaed!important}.m-small,.m-small a{color:#b3b8bf!important}' +
-  '.m-line{border-color:#44484d!important}.m-page a{color:#9cc2ff}.m-page a.m-button{background:#9cc2ff!important;color:#10233f!important}}'
+  '.m-line{border-color:#44484d!important}.m-page a{color:#9cc2ff}.m-page a.m-way{color:#9cc2ff!important}.m-page a.m-button{background:#9cc2ff!important;color:#10233f!important}}'
 
 export const mailPage = (inner: string): string =>
   '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">' +
@@ -40,7 +40,7 @@ const listRow = (row: string, ways: readonly string[]): string => {
   const named = /^(.+): (https?:\/\/\S+)$/.exec(row)
   const url = named && ways.includes(named[2]!) ? readAs(named[2]!) : null
   return url
-    ? `<li style="margin:0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 0;color:#1f4e79">${together(escapeHtml(named![1]!))}</a></li>`
+    ? `<li style="margin:0"><a class="m-way" href="${escapeHtml(url)}" style="display:inline-block;padding:10px 0;color:#1f4e79">${together(escapeHtml(named![1]!))}</a></li>`
     : `<li style="margin:0 0 4px">${together(escapeHtml(row))}</li>`
 }
 
@@ -51,7 +51,9 @@ export function mailText(text: string, ways: readonly string[] = []): string {
   let rows: string[] = []
   const flush = (before: boolean): void => {
     if (words.length > 0) out.push(`<p style="margin:0 0 ${before ? 4 : 12}px">${together(escapeHtml(words.join('\n'))).replace(/\n/g, '<br>')}</p>`)
-    if (rows.length > 0) out.push(`<ul style="margin:0 0 12px;padding-left:20px">${rows.map((row) => listRow(row, ways)).join('')}</ul>`)
+    // Rows that are links have no dot: it would stand beside the last line of a long one.
+    const links = ways.length > 0 && rows.some((row) => ways.some((way) => row.endsWith(`: ${way}`)))
+    if (rows.length > 0) out.push(`<ul style="margin:0 0 12px;${links ? 'padding:0;list-style:none' : 'padding-left:20px'}">${rows.map((row) => listRow(row, ways)).join('')}</ul>`)
     words = []
     rows = []
   }

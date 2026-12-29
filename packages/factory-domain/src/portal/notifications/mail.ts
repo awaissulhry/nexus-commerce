@@ -141,8 +141,8 @@ export function composeDigestMail(input: {
   const lines = input.items.map((item) => `• ${item.sentence}${item.quote ? `\n  “${item.quote}”` : ''}\n  ${linkOrThrow(item.link)}`)
   const text = [words.hello(input.recipientName), words.digestIntro(input.company), '', ...lines, ...(input.more > 0 ? ['', words.more(input.more)] : []), ...(input.links.home ? ['', `${words.home}: ${linkOrThrow(input.links.home)}`] : []), ...end.text].join('\n')
   const html =
-    `${mailText(words.hello(input.recipientName))}${mailText(words.digestIntro(input.company))}<ul style="margin:0 0 12px;padding-left:20px">` +
-    input.items.map((item) => `<li style="margin:0 0 4px"><a href="${escapeHtml(linkOrThrow(item.link))}" style="display:inline-block;padding:10px 0;color:#1f4e79">${escapeHtml(item.sentence)}</a>${item.quote ? `<br><em>“${escapeHtml(item.quote)}”</em>` : ''}</li>`).join('') +
+    `${mailText(words.hello(input.recipientName))}${mailText(words.digestIntro(input.company))}<ul style="margin:0 0 12px;padding:0;list-style:none">` +
+    input.items.map((item) => `<li style="margin:0 0 4px"><a class="m-way" href="${escapeHtml(linkOrThrow(item.link))}" style="display:inline-block;padding:10px 0;color:#1f4e79">${escapeHtml(item.sentence)}</a>${item.quote ? `<br><em>“${escapeHtml(item.quote)}”</em>` : ''}</li>`).join('') +
     '</ul>' +
     (input.more > 0 ? mailText(words.more(input.more)) : '') +
     (input.links.home ? mailLink(linkOrThrow(input.links.home), words.home) : '') +

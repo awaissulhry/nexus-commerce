@@ -118,7 +118,7 @@ export function officeApprovalsMail(locale: ApprovalLocale, items: readonly Offi
   const count = items.length + more
   if (locale === 'it') {
     return {
-      subject: count === 1 ? `Un'approvazione attende il tuo sì: ${items[0]?.label ?? ''}` : `${count} approvazioni attendono il tuo sì`,
+      subject: count === 1 ? `Attende il tuo sì: ${items[0]?.label ?? ''}` : `${count} approvazioni attendono il tuo sì`,
       body: [
         'Buongiorno,',
         '',
@@ -131,7 +131,7 @@ export function officeApprovalsMail(locale: ApprovalLocale, items: readonly Offi
     }
   }
   return {
-    subject: count === 1 ? `An approval waits for your yes: ${items[0]?.label ?? ''}` : `${count} approvals wait for your yes`,
+    subject: count === 1 ? `Waits for your yes: ${items[0]?.label ?? ''}` : `${count} approvals wait for your yes`,
     body: [
       'Hello,',
       '',
