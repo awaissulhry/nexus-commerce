@@ -324,7 +324,7 @@ export function adjustAfter(draft: AdjustDraft, line: BalanceLine): { used: stri
 
 export function adjustHeldDraft(draft: AdjustDraft, line: BalanceLine): Words | null {
   const after = adjustAfter(draft, line)
-  if (!after) return [draft.used, draft.returned, draft.scrapped].map((text) => twoWaysPhrase(text.replace(/^\s*[-+]/, ''))).find((doubt) => doubt !== null) ?? words('balance.adjust.held.number')
+  if (!after) return [draft.used, draft.returned, draft.scrapped].map(twoWaysPhrase).find((doubt) => doubt !== null) ?? words('balance.adjust.held.number')
   if ([draft.used, draft.returned, draft.scrapped].every((text) => decimal(typedQuantity(text.trim() || '0', true)).isZero())) return words('balance.adjust.held.nothing')
   for (const field of ['used', 'returned', 'scrapped'] as const) {
     if (decimal(after[field]).lessThan(0)) return words('balance.adjust.held.belowZero', { what: `@balance.rung.${field}`, now: plain(line[field]), uom: `@uom.${line.uom}` })

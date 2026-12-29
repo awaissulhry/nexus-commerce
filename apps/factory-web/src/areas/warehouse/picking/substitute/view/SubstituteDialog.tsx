@@ -14,6 +14,7 @@ import { quantity, type Phrase } from '../../../../_shared/stock/model'
 import type { SubstituteChoice, SubstituteOptions } from '../api'
 import { approvalWords, askHeld, certificateWords, choiceHeld, lotHeld, ruleWords, STATUS_TONE, SUB_NAMESPACE, withdrawHeld, type SubCan } from '../model'
 import type { SubstituteActions, SubstituteDialogModel } from '../use-substitute'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import '../../../../_shared/stock/stock.css'
 import '../substitute.css'
 
@@ -215,6 +216,7 @@ function choiceTitle(choice: SubstituteChoice, t: (key: string, params?: Record<
 
 function Choices({ options, model, actions }: { options: SubstituteOptions; model: SubstituteDialogModel; actions?: SubstituteActions }) {
   const { t, say, unit } = useSubWords()
+  const doubt = useDoubt()
   const locale = useLocale()
   const draft = model.draft!
   const choice = draft.choice !== null ? (options.choices[draft.choice] ?? null) : null
@@ -266,7 +268,7 @@ function Choices({ options, model, actions }: { options: SubstituteOptions; mode
               ))}
             </Select>
           </Field>
-          <Field label={t('sb.quantity', { uom: unit(choice.item.baseUom) })} required hint={choice.max !== null ? t('sb.max', { max: quantity(choice.max, locale), uom: unit(choice.item.baseUom) }) : t('sb.noMax')}>
+          <Field label={t('sb.quantity', { uom: unit(choice.item.baseUom) })} required hint={choice.max !== null ? t('sb.max', { max: quantity(choice.max, locale), uom: unit(choice.item.baseUom) }) : t('sb.noMax')} error={doubt(draft.quantity)}>
             <Input value={draft.quantity} inputMode="decimal" maxLength={14} onChange={(event) => actions?.onDraft?.({ quantity: event.target.value })} />
           </Field>
           {warned.length > 0 && (

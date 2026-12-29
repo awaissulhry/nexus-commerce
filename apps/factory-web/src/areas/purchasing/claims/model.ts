@@ -31,7 +31,7 @@ import type {
 } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
-import { readQuantity, twoWaysPhrase } from '../../../lib/typed-quantity'
+import { quantityInField, readQuantity, twoWaysPhrase } from '../../../lib/typed-quantity'
 
 /**
  * Purchasing › Returns & claims (SCR-131; design purchasing.claims), the pure rules every part of the page shares: what
@@ -388,7 +388,7 @@ export function pickedLot(draft: ReturnDraft, lot: LotRow | null): ReturnDraft {
 }
 
 export function withStock(draft: ReturnDraft, stock: Part<LotRecord['stock']>): ReturnDraft {
-  const quantities = stock.value ? Object.fromEntries(stock.value.filter((row) => Number(row.onHand) > 0).map((row) => [row.location.id, plain(row.onHand)])) : {}
+  const quantities = stock.value ? Object.fromEntries(stock.value.filter((row) => Number(row.onHand) > 0).map((row) => [row.location.id, quantityInField(row.onHand, 'en')])) : {}
   return { ...draft, stock, quantities }
 }
 
