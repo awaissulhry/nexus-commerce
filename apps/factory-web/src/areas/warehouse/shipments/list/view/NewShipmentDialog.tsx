@@ -2,9 +2,10 @@
 
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Banner, EmptyState, Field, Stepper } from '@nexus/ui/components'
-import { Button, CheckboxCard, Input, NumberStepper, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, CheckboxCard, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { TRANSPORT_BY, type ReadyCell, type ReadyOrder, type TransportBy } from '../../api'
 import { newShipmentLines, newShipmentProblems, orderWords, ordersOfNew, togetherRows, type ShippingAbilities } from '../../model'
 // owr-b-68 (BLOCKS D22): garments before their release (each size up to `newShipmentCap`, marked) and "Do it anyway…" over the dialog.
@@ -287,6 +288,7 @@ function QuantitiesStep({ orders, model, actions }: { orders: readonly ReadyOrde
                   error={problem ? t(problem.key, problem.params) : undefined}
                 >
                   <NumberStepper
+                      emptied="zero"
                       size="sm"
                       min={0}
                       max={cap}

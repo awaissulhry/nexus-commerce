@@ -5,10 +5,11 @@ import { CheckCircle2, CircleAlert, Lock } from 'lucide-react'
 import { Banner, Field, KeyValue, phraseMatches } from '@nexus/ui/components'
 import { LinkOnce } from '../../../../../lib/link-once/LinkOnce'
 import { useMailNow } from '../../../../../lib/mail-now/context'
-import { Button, Checkbox, Input, NumberStepper, Select, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { ConfirmPhraseField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { DDT_FREIGHT, DDT_REASONS, LINK_EXPIRY_DAYS, TRANSPORT_BY, type Shipment, type TransportBy } from '../../api'
 import { annulPhrase, carrierWords, ddtProblemGroups, kilos, newShipmentLines, newShipmentProblems, type DdtForm } from '../../model'
 import type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model'
@@ -423,7 +424,7 @@ function CellSteppers({ cells, quantities, problems, onChange }: { cells: readon
     <div className="fw-sh-size-grid">
       {cells.map((cell) => (
         <Field key={cell.workOrderSizeId} label={`${cell.styleCode} · ${cell.colourwayName} · ${cell.size}`} hint={t('new.cap', { count: cell.shippable, batch: cell.batchNumber ?? cell.workOrderNumber })} error={problems.find((entry) => entry.cellId === cell.workOrderSizeId) ? t('new.problem.range', { max: cell.shippable }) : undefined}>
-          <NumberStepper size="sm" min={0} max={cell.shippable} value={quantities[cell.workOrderSizeId] ?? 0} onChange={(next) => onChange(cell.workOrderSizeId, next)} decrementLabel={t('new.minus', { size: cell.size })} incrementLabel={t('new.plus', { size: cell.size })} />
+          <NumberStepper emptied="zero" size="sm" min={0} max={cell.shippable} value={quantities[cell.workOrderSizeId] ?? 0} onChange={(next) => onChange(cell.workOrderSizeId, next)} decrementLabel={t('new.minus', { size: cell.size })} incrementLabel={t('new.plus', { size: cell.size })} />
         </Field>
       ))}
     </div>

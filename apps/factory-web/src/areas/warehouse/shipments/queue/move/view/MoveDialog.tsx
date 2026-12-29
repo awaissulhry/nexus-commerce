@@ -1,8 +1,9 @@
 'use client'
 
 import { Field } from '@nexus/ui/components'
-import { NumberStepper, RadioCard } from '@nexus/ui/primitives'
+import { RadioCard } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
+import { NumberStepper } from '../../../../../../lib/number-field/NumberField'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { DepthDialog, PartRead } from '../../shared/DepthDialog'
 import { DOOR_NAMESPACES, useDoorWords } from '../../shared/door-words'
@@ -76,7 +77,7 @@ function Body({ number, model, actions }: { number: string; model: MoveModel; ac
             {preview.lines.map((line) => (
               <Field key={line.id} label={`${line.label} · ${line.size}`} hint={t('split.lineFacts', { quantity: line.quantity, packed: line.packed, serials: line.serials })}>
                 {line.movable > 0 ? (
-                  <NumberStepper size="sm" min={0} max={line.movable} value={Math.min(model.quantities[line.id] ?? 0, line.movable)} onChange={(next) => actions?.onQuantity?.(line.id, next)} aria-label={t('split.movesOf', { line: line.label, size: line.size })} decrementLabel={t('split.fewer')} incrementLabel={t('split.more')} />
+                  <NumberStepper emptied="zero" size="sm" min={0} max={line.movable} value={Math.min(model.quantities[line.id] ?? 0, line.movable)} onChange={(next) => actions?.onQuantity?.(line.id, next)} aria-label={t('split.movesOf', { line: line.label, size: line.size })} decrementLabel={t('split.fewer')} incrementLabel={t('split.more')} />
                 ) : (
                   <span className="fw-sh-muted">{t('split.cannotMove')}</span>
                 )}

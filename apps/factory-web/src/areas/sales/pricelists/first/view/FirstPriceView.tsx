@@ -93,7 +93,7 @@ export function FirstPriceView({ model, actions = {} }: { readonly model: FirstP
             {model.whose === 'one' ? (
               <div onInput={(event) => actions.onFindCustomer?.((event.target as HTMLInputElement).value)}>
                 <Labelled id="fp-customer" label={p('one.pick')}>
-                  <Combobox labelledBy="fp-customer" options={model.customers.map((row) => ({ value: row.id, label: row.name }))} value={model.customer?.id ?? ''} placeholder={p('one.find')} onChange={(id) => actions.onCustomer?.(id)} />
+                  <Combobox className="fw-fp-pick" labelledBy="fp-customer" options={model.customers.map((row) => ({ value: row.id, label: row.name }))} value={model.customer?.id ?? ''} placeholder={p('one.find')} onChange={(id) => actions.onCustomer?.(id)} />
                 </Labelled>
               </div>
             ) : null}
@@ -103,7 +103,7 @@ export function FirstPriceView({ model, actions = {} }: { readonly model: FirstP
               <>
                 {model.picks && (model.whose === 'everyone' || model.customer !== null) ? (
                   <Labelled id="fp-product" label={p('product')}>
-                    <Combobox labelledBy="fp-product" options={options.map((row) => ({ value: row.id, label: `${row.name} · ${row.code}` }))} value={product?.id ?? ''} placeholder={p('productPick')} onChange={(id) => actions.onProduct?.(id)} />
+                    <Combobox className="fw-fp-pick" labelledBy="fp-product" options={options.map((row) => ({ value: row.id, label: `${row.name} · ${row.code}` }))} value={product?.id ?? ''} placeholder={p('productPick')} onChange={(id) => actions.onProduct?.(id)} />
                   </Labelled>
                 ) : null}
                 <Field label={p('price', { currency })} error={typedWrong ? p('held.unclear') : undefined}>
@@ -111,11 +111,13 @@ export function FirstPriceView({ model, actions = {} }: { readonly model: FirstP
                 </Field>
               </>
             )}
-            {no && elsewhere ? (
+            {no ? (
               <Banner tone="info" title={p(words, { customer, price: place?.price == null ? '' : formatMoney(Number(place.price), currency, locale) })}>
-                <Link className="nds-btn sm" href={elsewhere.href}>
-                  {p(elsewhere.words)}
-                </Link>
+                {elsewhere ? (
+                  <Link className="nds-btn sm" href={elsewhere.href}>
+                    {p(elsewhere.words)}
+                  </Link>
+                ) : null}
               </Banner>
             ) : product !== null && place !== null ? (
               <>

@@ -64,6 +64,7 @@ import type { ConfirmActions, ConfirmOrderLines, ConfirmState } from '../use-con
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
 import { MadeNotes } from './MadeNotes'
 import { useFlowWords } from '../../record/flow-words'
+import { MissingProducts } from './MissingProducts'
 // ---- end owb-of5
 import { useSearchParams } from 'next/navigation' // owb-of-lm14
 import { TabLink } from '../../../../../lib/tab-link/TabLink' // owb-of-lm14
@@ -167,6 +168,8 @@ export interface OfficeDraftActions {
   files?: FilesBoxActions
   /** Session 2 PR 2 / PR 4: the draft's and the sent order's lines on THE grid (lib/lines-grid) — the page's write door; absent: the lines only show (a design case). */
   grid?: DraftGridHost
+  /** "Type the price…" of a product on the lines that has none for this customer; absent: this reader types none. */
+  onPriceOf?: (styleId: string) => void
   /** Session 2 PR 2: the grid's ⋯ and windows (Copy row, Take out, Put it back, a line by person's window, Add a column…). */
   lines?: DraftLinesActions
   pieces?: PiecesWindowActions
@@ -303,6 +306,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       onSendKey={() => (model.mayConfirm && record ? actions?.confirm?.onOpen?.() : undefined)}
       slots={{
         // owb-of5 step 2 (design § 5g; prototype rec.js notice): ONE notice — an order that came as text: read it, pick each line's product, then confirm.
+        aboveLines: record?.request.missing?.length ? <MissingProducts missing={record.request.missing} customer={customerName ?? ''} prefix={model.prefix} onPrice={actions?.onPriceOf} /> : null,
         above: textOrder ? <Banner tone="info" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} /> : null,
         // The start picks the customer first (one customer: the brand wall); a reader (no orders.manage) starts nothing, said in words (W-08).
         ...(start

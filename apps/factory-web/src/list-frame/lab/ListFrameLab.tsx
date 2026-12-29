@@ -42,6 +42,8 @@ export interface ListFrameLabModel {
   blockedLocked?: boolean
   /** Buttons pinned at the right end of each row; `wide`: more columns than the card has room for, under a row of group names. */
   acts?: 'fit' | 'wide'
+  /** A column whose rows grow with their words comes after the first rows were drawn, as when somebody switches it on. */
+  late?: boolean
   focusRow?: number
   keysOpen?: boolean
   helpOpen?: boolean
@@ -90,6 +92,12 @@ function Lab({ model }: { model: ListFrameLabModel }) {
       </Pill>
     ) : null
   const wide = model.acts === 'wide'
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    if (!model.late) return
+    const timer = setTimeout(() => setLate(true), 600)
+    return () => clearTimeout(timer)
+  }, [model.late])
   const columns = useMemo<ColDef<LabRow>[]>(
     () => [
       { colId: 'name', headerName: t('lab.col.name'), field: 'name', flex: 2, minWidth: 220, cellRenderer: NameCell },
@@ -103,6 +111,26 @@ function Lab({ model }: { model: ListFrameLabModel }) {
         minWidth: 120,
         valueFormatter: (params) => (params.value ? formatDate(params.value as string, { locale }) : '—'),
       },
+      ...(late
+        ? [
+            {
+              colId: 'late',
+              headerName: t('lab.col.status'),
+              minWidth: 150,
+              maxWidth: 170,
+              autoHeight: true,
+              cellRenderer: ({ data }: ICellRendererParams<LabRow>) => (
+                <span className="fw-list-lab-tags">
+                  {(['ACTIVE', 'PROSPECT', 'BLOCKED'] as const).slice(0, data?.status === 'ACTIVE' ? 3 : 1).map((status) => (
+                    <Pill key={status} tone={TONE[status]}>
+                      {t(`lab.status.${status}`)}
+                    </Pill>
+                  ))}
+                </span>
+              ),
+            },
+          ]
+        : []),
       // Three tags in one cell: too many for lines of their own, so the column stays as wide as it asks and no tag is lost.
       ...(wide
         ? [
@@ -126,7 +154,7 @@ function Lab({ model }: { model: ListFrameLabModel }) {
       ...(model.acts ? [actionsColumn<LabRow>({ primary: { label: t('lab.newRecord') }, items: () => [{ id: 'more', label: t('lab.clearFilters') }] })] : []),
     ],
     // The cells read `t` and `locale` through the closure: a language change rebuilds them.
-    [t, locale, wide, model.acts],
+    [t, locale, wide, late, model.acts],
   )
   const own: ListKey[] = [{ keys: ['c'], does: t('lab.newKey') }]
   const state =

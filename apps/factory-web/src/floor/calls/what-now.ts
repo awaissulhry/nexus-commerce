@@ -4,13 +4,15 @@ import { heardLineOf, phonesLineOf, type HeardCallLine } from './heard'
 /**
  * What whoever waits beside a person hurt must do now, in one red sentence that stands above everything else about the call; null: nothing but wait.
  *
- *   unanswered   nobody said "I am coming" for half a minute, also when somebody marked the call seen (./use-unanswered.ts)
+ *   nobodyCame   somebody said "I am coming", and two minutes later nobody is there: "is coming" is no comfort any more (./use-unanswered.ts)
+ *   unanswered   nobody said "I am coming" for half a minute, also when somebody marked the call seen
  *   nobodyHere   nobody at work has it, and only phones of people whose shift is over rang
  *   shout        no phone of the floor was reached (a computer of the office may stand in an empty room): nobody waits half a minute to be told
  */
-export type WhatNow = 'unanswered' | 'nobodyHere' | 'shout'
+export type WhatNow = 'nobodyCame' | 'unanswered' | 'nobodyHere' | 'shout'
 
-export function whatNowOf(call: HeardCallLine, unanswered: boolean): WhatNow | null {
+export function whatNowOf(call: HeardCallLine, unanswered: boolean, nobodyCame = false): WhatNow | null {
+  if (nobodyCame) return 'nobodyCame'
   if (unanswered) return 'unanswered'
   const phones = phonesLineOf(call)
   if (phones === null) return null

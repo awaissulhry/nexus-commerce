@@ -7,6 +7,7 @@ const place = {
   no: z.enum(FIRST_PRICE_NO).nullable(),
   /** Left out for a person without the price right (their window never asks). */
   price: z.string().nullable().optional(),
+  others: z.boolean(),
   list: z.object({ id: z.string(), name: z.string() }).nullable(),
   until: z.string().nullable(),
 }
@@ -19,7 +20,7 @@ const answerSchema = z.object({
   closes: z.number().int().nullable(),
   everyone: z.object(place).nullable(),
   notReached: z.number().int(),
-  own: z.array(z.object({ id: z.string(), name: z.string(), price: z.string().nullable().optional() })),
+  own: z.array(z.object({ id: z.string(), name: z.string(), price: z.string().nullable().optional(), others: z.boolean() })),
   ownMore: z.number().int(),
   customer: z.object({ id: z.string(), name: z.string(), ...place, may: z.boolean() }).nullable(),
   may: z.object({ everyone: z.boolean(), customer: z.boolean() }),
@@ -44,4 +45,4 @@ export interface FirstPriceBody {
 }
 const madeSchema = z.object({ entryId: z.string(), list: z.object({ id: z.string(), name: z.string() }), until: z.string().nullable() })
 export const setFirstPrice = (api: ApiClient, body: FirstPriceBody, idempotencyKey: string): Promise<z.infer<typeof madeSchema>> => api.post('/sales/first-price', { body, schema: madeSchema, idempotencyKey })
-export const takeFirstPriceBack = (api: ApiClient, entryId: string, idempotencyKey: string): Promise<unknown> => api.post(`/sales/first-price/${encodeURIComponent(entryId)}/take-back`, { body: {}, schema: z.object({ undone: z.literal(true) }), idempotencyKey })
+export const takeFirstPriceBack = (api: ApiClient, entryId: string, idempotencyKey: string): Promise<{ readonly took: number }> => api.post(`/sales/first-price/${encodeURIComponent(entryId)}/take-back`, { body: {}, schema: z.object({ undone: z.literal(true), took: z.number().int() }), idempotencyKey })

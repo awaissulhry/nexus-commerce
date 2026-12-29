@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { Banner, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
-import { Button, NumberStepper, RadioCard, SegmentedControl, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, RadioCard, SegmentedControl, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { ExportJobDialog } from '../../../../../list-frame/tools/dialogs'
 import { DateField, Modal, ReviewChangesModal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'

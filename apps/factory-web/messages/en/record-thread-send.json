@@ -5,7 +5,7 @@
   "subjectLabel": "Subject:",
   "subjectChange": "Change the subject: {subject}",
   "lineLabel": "{line}: add a person or an address",
-  "placeholder": "A contact of {party} or an address",
+  "placeholder": "A contact or an address",
   "suggestions": "Contacts of {party}",
   "useAddress": "Use “{address}”",
   "remove": "Take {name} off",

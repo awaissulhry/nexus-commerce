@@ -12,7 +12,7 @@ import { isOwnConnection, listActiveConnections, type ConnectionRow } from '../c
 import { EBAY_MESSAGE_SCOPE } from '../cx/connectors/ebay/scopes.js'
 import { EBAY_MESSAGE_TOPIC } from '../cx/ingress/ebay-message-notice.js'
 import { ebayMessageNoticesEnabled } from '../cx/ingress/ebay-processing-policy.js'
-import { defaultFrom } from '../email/transport.js'
+import { sendsAs } from '../email/transport.js'
 import { routeIsLive } from './message-route.js'
 import { bandHealth, isMailSource, sourceView, type SourceFacts } from './source-health.js'
 import { ebayReadOn } from './sources/ebay-read.js'
@@ -52,7 +52,7 @@ async function pushedAccounts(now: Date): Promise<Set<string>> {
 export async function senderOfTheBusiness(): Promise<string | null> {
   try {
     const found = await resolveBusinessIdentity()
-    return found.ok === false ? null : bare(found.identity.emailFrom ?? defaultFrom())
+    return found.ok === false ? null : bare(sendsAs(found.identity.emailFrom).from) || null
   } catch (error) {
     logger.warn('messages: the shop address could not be read', { kind: error instanceof Error ? error.name : 'unknown' })
     return null

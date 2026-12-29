@@ -343,7 +343,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           />
         ) : (
           // The words stay on the button at every width (no DS SelectionLabel): the frame's own Edit N, Export N and Clear give way first.
-          <Button key={act.id} size="sm" variant={act.id === 'ship' ? 'primary' : undefined /* F-CW-301: the leading act */} heldReason={sayBar(act.held)} onClick={barRun[act.id]}>
+          <Button key={act.id} size="sm" wrap variant={act.id === 'ship' ? 'primary' : undefined /* F-CW-301: the leading act */} heldReason={sayBar(act.held)} onClick={barRun[act.id]}>
             <BarIcon id={act.id} /> {barLabel[act.id]}
           </Button>
         ),

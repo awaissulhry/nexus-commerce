@@ -288,10 +288,18 @@ export const linkRefuseContract = defineContract({
 })
 
 export const portalListContract = defineContract({
-  querystring: input({ state: z.enum(['OPEN', 'DONE']).optional() }),
+  querystring: input({
+    state: z.enum(['OPEN', 'DONE']).optional(),
+    /** Only what is asked about this order (or this Draft / Sent order), and all of it: never a part of the soonest hundred. */
+    order: id().optional(),
+    /** What comes after this question (`next` of the answer before). */
+    after: id().optional(),
+  }),
   response: {
     200: output({
       state: z.enum(['OPEN', 'DONE']),
+      /** There is more than this answer holds: read on with `after`; null: this is all. */
+      next: id().nullable(),
       items: z.array(
         output({
           id: id(),

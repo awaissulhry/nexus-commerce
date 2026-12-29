@@ -57,6 +57,8 @@
     "everyone": "{product} costs {price} for every customer.",
     "but": "{product} costs {price} for every customer without a price list of their own.",
     "one": "{product} costs {price} for {customer}.",
+    "took_one": "Undone. The price is gone from the list. {count} order or quotation took it meanwhile and keeps it: look at it.",
+    "took_other": "Undone. The price is gone from the list. {count} orders or quotations took it meanwhile and keep it: look at them.",
     "undone": "Undone. The price is gone."
   },
   "problem": {

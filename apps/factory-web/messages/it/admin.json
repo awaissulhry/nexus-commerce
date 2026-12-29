@@ -1384,7 +1384,9 @@
       "PHONE": "Il reparto di questo stabilimento scrive solo la postazione, nessun nome: dal telefono personale nessuno può registrare il lavoro.",
       "LINE": "Il reparto di questo stabilimento scrive solo la postazione, nessun nome: questo tablet non registra lavoro finché non ha una postazione. Assegnala nella sua pagina, dopo averlo collegato."
     },
-    "atWarehouse": "Nessuna: sta in magazzino e non registra lavoro",
+    "atWarehouse": "Nessuna: sta in magazzino. Riceve e sposta la merce, non registra lavoro",
+    "atWarehouseAny": "Nessuna: sta in magazzino",
+    "standsAtWarehouse": "In magazzino",
     "pickStation": "Scegli la postazione…",
     "scanBody": "Su {name} apri la fotocamera o la pagina iniziale di Nexus Factory e inquadra questo codice. Funziona una volta, per 15 minuti.",
     "qrLabel": "Codice di registrazione per {name}",

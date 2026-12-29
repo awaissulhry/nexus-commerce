@@ -72,6 +72,11 @@ describe('what stands in the way', () => {
     expect(elsewhereOf('CURRENCY', { list: null }, '/w/A').href).toBe('/w/A/sales/price-lists?new=1')
   })
 
+  it('the undo says how many took the price meanwhile', () => {
+    expect(firstPriceWordsFor('en')('done.took', { count: 1 })).toContain('1 order or quotation took it meanwhile')
+    expect(firstPriceWordsFor('it')('done.took', { count: 3 })).toContain('3 ordini o offerte')
+  })
+
   it('reads the reason from the answer, and nothing else as one', () => {
     const error = (path: string) => new ApiError('conflict', 409, 'conflict', 'no', null, [{ path, message: 'no' }])
     expect(noOf(error('refusal/PRICED'))).toBe('PRICED')
@@ -149,10 +154,17 @@ describe('on the product’s page', () => {
     expect(card(model)).toContain('€ 480 for every customer.')
     expect(card({ ...model, everyone: { ...model.everyone!, notAll: true } })).toContain('€ 480 for every customer without a price list of their own.')
     expect(card({ ...model, everyone: { ...model.everyone!, price: null } })).toContain('It has a price in some colours or on some days.')
+    expect(card({ ...model, everyone: { ...model.everyone!, others: true } })).toContain('€ 480 for every customer. Some colours or some days have another price.')
     // A price of one customer stands there too, never "No price yet" beside it.
     const own = card({ ...model, agreed: { status: 'ready', value: null }, everyone: { ...model.everyone!, priced: false, price: null, own: [{ id: 'c1', name: 'Demo Racing', price: '24.5' }, { id: 'c2', name: 'Demo Moto', price: null }], ownMore: 2 } })
     for (const words of ['€ 24.50 for Demo Racing.', 'Demo Moto has a price of their own in some colours', '2 more customers have a price of their own.']) expect(own).toContain(words)
-    expect(own).not.toContain('No price yet')
+    expect(own).not.toMatch(/No (agreed )?price yet/)
+    // The first price is the answer, once: nothing stands there twice.
+    expect(own.match(/24\.50/g)).toHaveLength(1)
+    const none = { ...model, agreed: { status: 'ready' as const, value: null } }
+    expect(card({ ...none, everyone: { ...model.everyone!, priced: false, price: null, own: [] } })).toContain('No price yet.')
+    // Who does not read the price lists hears of the agreed prices alone: nobody told them that there is no price.
+    expect(card({ ...none, everyone: undefined })).toContain('No agreed price yet.')
     const blind = card({ ...model, grains: { ...model.grains, price: false } })
     expect(blind).toContain('Prices are not in your role.')
     expect(blind).not.toMatch(/€|for every customer/)

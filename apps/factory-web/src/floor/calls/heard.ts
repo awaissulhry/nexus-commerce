@@ -12,6 +12,8 @@ export interface HeardCallLine {
   readonly hurt?: boolean
   /** Who marked it seen, where a name may be said. */
   readonly seenBy?: string | null
+  /** A person is hurt: who said that they come, since when, and since when they are there. */
+  readonly comers?: readonly { readonly at: string; readonly here: string | null }[]
 }
 
 export interface HeardSentence {

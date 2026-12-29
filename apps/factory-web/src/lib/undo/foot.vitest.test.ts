@@ -26,7 +26,9 @@ describe('where a message stands', () => {
 
   it('under the head of a chat that takes the page, or leaves too little of it', () => {
     expect(standOf(phone({ chat: { left: 0, whole: true, headEnds: 134 } }))).toEqual({ at: 'top', off: 134, side: 0 })
-    expect(standOf(page({ width: 768, chat: { left: 8, whole: false, headEnds: 134 } }))).toEqual({ at: 'top', off: 134, side: 0 })
+    // Pulled so wide that no message fits beside it: inside the chat, never across its edge.
+    expect(standOf(page({ width: 768, chat: { left: 8, whole: false, headEnds: 134 } }))).toEqual({ at: 'top', off: 134, side: 0, start: 8 })
+    expect(standOf(page({ width: 860, chat: { left: 239, whole: false, headEnds: 134 } }))).toEqual({ at: 'top', off: 134, side: 0, start: 239 })
   })
 
   it('over the buttons of an open window, whatever is under it; a small window in the middle of the page is not in the way', () => {
@@ -57,7 +59,8 @@ describe('where a message stands', () => {
   it('the stylesheet reads what was measured, and asks nothing of the page itself', () => {
     const css = readFileSync(new URL('../../shell/base.css', import.meta.url), 'utf8')
     for (const at of ['foot', 'top']) expect(css).toContain(`.nds-toasts.nds-toasts[data-stands='${at}'] {`)
-    expect(css).toContain('left: calc((100% - var(--fw-msg-side, 0px)) / 2);')
+    expect(css).toContain('inset-inline-start: calc(var(--nds-space-12) + var(--fw-msg-start, 0px));')
+    expect(css).toContain('inset-inline-end: calc(var(--nds-space-12) + var(--fw-msg-side, 0px));')
     expect(css).not.toMatch(/body:has\(/)
   })
 })

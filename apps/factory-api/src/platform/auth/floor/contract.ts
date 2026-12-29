@@ -89,7 +89,7 @@ const sessionTimes = output({
 // ---- the floor (an enrolled device) ----
 
 export const deviceInfo = output({
-  device: output({ id: id(), name: z.string(), kind: z.enum(DEVICE_KINDS), station: stationRef.nullable(), mode: z.enum(DEVICE_MODES) }),
+  device: output({ id: id(), name: z.string(), kind: z.enum(DEVICE_KINDS), station: stationRef.nullable(), atWarehouse: z.boolean(), mode: z.enum(DEVICE_MODES) }),
   /** B-W2b-52: what the mode means for this tablet, and the line it shows (null: none). */
   rules: modeRules,
   line: lineRef.nullable(),
@@ -248,6 +248,8 @@ export const deviceView = output({
   id: id(),
   siteId: id(),
   stationId: id().nullable(),
+  /** The office said that it stands at the warehouse: it receives and moves goods, and needs no station. */
+  atWarehouse: z.boolean(),
   name: z.string(),
   kind: z.enum(DEVICE_KINDS),
   status: z.enum(DEVICE_STATUSES),
@@ -294,6 +296,8 @@ export const createDeviceContract = defineContract({
   body: input({
     siteId: id(),
     stationId: id().optional(),
+    /** A tablet without a station that stands at the warehouse. */
+    atWarehouse: z.boolean().optional(),
     name: z.string().trim().min(1).max(100),
     kind: z.enum(DEVICE_KINDS).optional(),
     /** B-W2b-52: what it is for (default STATION), the line a LINE or DISPLAY device shows, the worker a PHONE is for. */
@@ -315,6 +319,8 @@ export const editDeviceContract = defineContract({
     version,
     name: z.string().trim().min(1).max(100).optional(),
     stationId: id().nullable().optional(),
+    /** Said of a tablet without a station; a station, or another mode, takes it back by itself. */
+    atWarehouse: z.boolean().optional(),
     /** B-W2b-52: a new mode, line or person (while nobody is signed in on the device). */
     mode: z.enum(DEVICE_MODES).optional(),
     lineId: id().nullable().optional(),

@@ -3,7 +3,7 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { closerOf, type CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { hearersOf, type FloorEar, type Heard, type HeardAt, type HeardCall } from '@nexus/factory-domain/production/calls/hearers'
 import { isPerPersonCode, maybeShown, placeOfStation, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
-import { hereSince, isOldCall } from '@nexus/factory-domain/production/calls/ring'
+import { comingSince, hereSince, isOldCall } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallKind, type CallMove, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import { floorGroupOf, minutesOpen, type FloorCallGroup } from '@nexus/factory-domain/production/baskets/signals'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
@@ -320,7 +320,7 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
           before: before.get(row.id) ?? null,
           comers: row.comers
             .filter((comer) => comer.personId !== context.actorId)
-            .map((comer) => ({ name: names.get(comer.personId) ?? null, office: !floorIds.has(comer.personId), minutes: minutesOpen(comer.comingAt, now), here: hereSince(row, comer) !== null })),
+            .map((comer) => ({ name: names.get(comer.personId) ?? null, office: !floorIds.has(comer.personId), minutes: minutesOpen(comingSince(row, comer), now), here: hereSince(row, comer) !== null })),
           rung: row.rungCount,
           pressedAt: row.perPerson ? toUtcIso(row.pressedAgainAt ?? row.sentAt) : null,
           closed: closers.get(row.id) ?? null,

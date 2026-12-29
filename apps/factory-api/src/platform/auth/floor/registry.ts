@@ -29,7 +29,7 @@ import { floorHash, mintSiteToken, type SiteToken } from './tokens'
  *              that scans it trades the code for its token (floor/device.ts). A new code retires the older ones. The
  *              code is minted before the command and never in its result: a repeat with the same Idempotency-Key
  *              answers from the receipt, with the first device and no code.
- *   edit       rename, move to another station of its site (version).
+ *   edit       rename, move to another station of its site, or say that a tablet stands at the warehouse (version).
  *   revoke     PENDING or ACTIVE → REVOKED: the token is cleared, open sign-ins end at once (DEVICE_REVOKED), unused
  *              codes are retired. A revoked device stays listed; enrol a new one.
  *   times      a site's idle minutes (1 to 120, default 10) and shift ends (HH:MM in the site's time zone), and whether a
@@ -78,6 +78,7 @@ interface ModeChoice {
   readonly stationId: string | null
   readonly lineId: string | null
   readonly personalWorkerId: string | null
+  readonly atWarehouse: boolean
 }
 
 /**
@@ -103,6 +104,7 @@ const DEVICE_VIEW_SELECT = {
   companyId: true,
   siteId: true,
   stationId: true,
+  atWarehouse: true,
   name: true,
   kind: true,
   status: true,
@@ -133,6 +135,7 @@ function deviceViewOf(row: DeviceRow, now: Date, kiosk: KioskSeen | null = null)
     id: row.id,
     siteId: row.siteId,
     stationId: row.stationId,
+    atWarehouse: row.atWarehouse,
     name: row.name,
     kind: row.kind,
     status: row.status,
@@ -236,12 +239,13 @@ export async function createDevice(auth: OfficeAuth, request: FastifyRequest, bo
   const kind = body.kind ?? 'TABLET'
   // B-W2b-52: the mode chosen at enrolment (MES-181, MES-186).
   const mode = { mode: body.mode ?? ('STATION' as const), lineId: body.lineId ?? null, personalWorkerId: body.personalWorkerId ?? null }
-  await request.withClient((client) => checkMode(client, site.id, { ...mode, kind, stationId: body.stationId ?? null }))
+  const atWarehouse = body.atWarehouse ?? false
+  await request.withClient((client) => checkMode(client, site.id, { ...mode, kind, stationId: body.stationId ?? null, atWarehouse }))
   const code = mintEnrolment(context, site.id)
-  const spec = { name: 'devices.enrol' as const, idempotencyKey: idempotencyKeyFrom(request), input: { siteId: site.id, stationId: body.stationId ?? null, name: body.name, kind, ...mode } }
+  const spec = { name: 'devices.enrol' as const, idempotencyKey: idempotencyKeyFrom(request), input: { siteId: site.id, stationId: body.stationId ?? null, name: body.name, kind, ...mode, ...(atWarehouse ? { atWarehouse } : {}) } }
   const { result, replayed } = await auth.command(context, spec, async ({ tx, now, audit }) => {
     await tx.device.create({
-      data: { id: deviceId, companyId: site.companyId, siteId: site.id, stationId: body.stationId ?? null, name: body.name, kind, ...mode, createdAt: now, createdById: context.actorId },
+      data: { id: deviceId, companyId: site.companyId, siteId: site.id, stationId: body.stationId ?? null, atWarehouse, name: body.name, kind, ...mode, createdAt: now, createdById: context.actorId },
       select: { id: true },
     })
     const enrolment = await storeEnrolment(tx, context, { id: deviceId, siteId: site.id }, code, now)
@@ -250,7 +254,7 @@ export async function createDevice(auth: OfficeAuth, request: FastifyRequest, bo
       recordId: deviceId,
       companyId: site.companyId,
       siteId: site.id,
-      after: { name: body.name, kind, stationId: body.stationId ?? null, ...mode, status: 'PENDING', enrolmentId: enrolment.enrolmentId, enrolmentExpiresAt: toUtcIso(enrolment.expiresAt) },
+      after: { name: body.name, kind, stationId: body.stationId ?? null, ...(atWarehouse ? { atWarehouse } : {}), ...mode, status: 'PENDING', enrolmentId: enrolment.enrolmentId, enrolmentExpiresAt: toUtcIso(enrolment.expiresAt) },
     })
     return { deviceId, expiresAt: toUtcIso(enrolment.expiresAt) }
   })
@@ -291,7 +295,9 @@ export async function editDevice(auth: OfficeAuth, request: FastifyRequest, devi
   }
   const modeChanged = next.mode !== before.mode || next.lineId !== before.lineId || next.personalWorkerId !== before.personalWorkerId
   const stationAfter = body.stationId !== undefined ? body.stationId : before.stationId
-  if (modeChanged || body.stationId !== undefined) await request.withClient((client) => checkMode(client, before.siteId, { ...next, kind: before.kind, stationId: stationAfter }))
+  // Said now, or kept as long as it can be true: a station, or another mode, takes it back.
+  const atWarehouse = body.atWarehouse ?? (before.atWarehouse && next.mode === 'STATION' && stationAfter === null)
+  if (modeChanged || body.stationId !== undefined || body.atWarehouse !== undefined) await request.withClient((client) => checkMode(client, before.siteId, { ...next, kind: before.kind, stationId: stationAfter, atWarehouse }))
   const { result } = await auth.command(context, { name: 'devices.edit', input: body, record: { type: 'Device', id: deviceId, expectedVersion: body.version } }, async ({ tx, now, audit }) => {
     if (modeChanged && (next.mode !== before.mode || next.personalWorkerId !== before.personalWorkerId)) {
       // Fix round 21 Dec (FR-8): the stored idle end (`idleEndAt`: idle + one idle step) — the same end the tablet's requests get.
@@ -304,6 +310,7 @@ export async function editDevice(auth: OfficeAuth, request: FastifyRequest, devi
     const data = {
       ...(body.name !== undefined ? { name: body.name } : {}),
       ...(body.stationId !== undefined ? { stationId: body.stationId } : {}),
+      ...(atWarehouse !== before.atWarehouse ? { atWarehouse } : {}),
       // The switch of an own phone is its person's: another person, or another kind of device, starts from the usual.
       ...(modeChanged ? { ...next, ...(next.mode !== 'PHONE' || next.personalWorkerId !== before.personalWorkerId ? { staySignedIn: true } : {}) } : {}),
     }
@@ -313,7 +320,7 @@ export async function editDevice(auth: OfficeAuth, request: FastifyRequest, devi
       recordId: deviceId,
       companyId: before.companyId,
       siteId: before.siteId,
-      before: { name: before.name, stationId: before.stationId, ...(modeChanged ? { mode: before.mode, lineId: before.lineId, personalWorkerId: before.personalWorkerId } : {}) },
+      before: { name: before.name, stationId: before.stationId, ...(atWarehouse !== before.atWarehouse ? { atWarehouse: before.atWarehouse } : {}), ...(modeChanged ? { mode: before.mode, lineId: before.lineId, personalWorkerId: before.personalWorkerId } : {}) },
       after: data,
     })
     return deviceViewOf(await deviceRow(tx, deviceId), now, (await kioskChecks(tx, [deviceId])).get(deviceId) ?? null)

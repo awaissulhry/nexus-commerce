@@ -50,6 +50,11 @@ export const designScreen = defineDesignScreen<HomeViewModel>({
   view: onFloor(HomeView),
   cases: [
     { id: 'cutting', label: 'Cutting table (operator)', model: home('cutting'), note: 'Mode from the station\'s work centre (CUTTING): Operation (the cutting operation), Cut a hide, Bundles and Scan anything open. A hide scanned here opens Cut a hide with it, a bundle opens Bundles.' },
+    {
+      id: 'own-nobody-came',
+      label: 'My call for a person hurt, on every page: they said that they come, and nobody came',
+      model: home('cutting', { frame: signedInFrame('home.title', { showHome: false, calls: { list: [], sent: {}, cards: {}, number: '112', unsent: null, own: [{ id: 'call-own', status: 'ON_THE_WAY', sentAt: '2026-10-29T09:10:00.000Z', place: 'Cutting', heard: null, seenBy: null, comers: [{ by: { kind: 'WORKER', name: 'Paolo Demo' }, at: '2026-10-29T09:12:00.000Z', here: null }] }] } }) }),
+    },
     { id: 'boxes-wait', label: 'A tablet with no station, boxes wait', model: home(null, { boxes: { read: BOXES_WAIT, now: 0, rtl: false } }, ['floor.work', 'shipping.pack', 'print.view', 'print.labels']), note: 'Who may pack reads on the first page how many boxes wait; one tap opens a box.' },
     { id: 'sewing', label: 'Sewing station', model: home('sewing', { frame: signedInFrame('home.title', { showHome: false, station: { name: 'SEW-04 · Linea 2 St 4', site: 'Stabilimento Demo Nord' } }) }) },
     {

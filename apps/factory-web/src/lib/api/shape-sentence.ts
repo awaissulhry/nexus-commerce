@@ -34,8 +34,8 @@ function amountBound(side: 'big' | 'small', sign: string, value: number): PlainW
   return { en: 'This amount is too small.', it: 'Questo importo è troppo piccolo.' }
 }
 
-/** Whether the field at this place holds an amount in cents, by its name (`body/lines/0/netAmount`, `transportPrice`). */
-export const holdsAmount = (path: string): boolean => /(?:amount|price)$/i.test(path)
+/** Whether the field at this place holds an amount in cents, by its name (`body/lines/0/netAmount`, `transportPrice`, `unitCost`). */
+export const holdsAmount = (path: string): boolean => /(?:amount|price|cost|charge|fee|freeFrom)$/i.test(path)
 
 /** The checker's sentence in small words; null: the sentence is no checker's, and is shown as it is. `amount`: the field holds an amount in cents. */
 export function plainShape(message: string, amount = false): PlainWords | null {

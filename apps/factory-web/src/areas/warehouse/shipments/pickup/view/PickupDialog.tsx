@@ -1,11 +1,12 @@
 'use client'
 
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
-import { Button, Checkbox, Input, NumberStepper, Pill, RadioCard, Tag, Textarea } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Pill, RadioCard, Tag, Textarea } from '@nexus/ui/primitives'
 import { DateTimeField } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayInstant, type Words } from '../../queue/shared/depth'
 import { DepthDialog, PartRead } from '../../queue/shared/DepthDialog'
@@ -71,10 +72,10 @@ function Dialog({ model, actions }: { model: PickupDialogModel; actions?: Pickup
         </Field>
         <ReadyField draft={draft} form={form} error={shown('readyAt')} actions={actions} />
         <Field label={t('pickup.parcels')} error={shown('parcels')}>
-          <NumberStepper size="sm" min={0} max={PICKUP_MAX.count} value={form.parcels} onChange={(next) => actions?.onForm?.({ parcels: next })} aria-label={t('pickup.parcels')} decrementLabel={t('pickup.fewer')} incrementLabel={t('pickup.more')} />
+          <NumberStepper emptied="zero" size="sm" min={0} max={PICKUP_MAX.count} value={form.parcels} onChange={(next) => actions?.onForm?.({ parcels: next })} aria-label={t('pickup.parcels')} decrementLabel={t('pickup.fewer')} incrementLabel={t('pickup.more')} />
         </Field>
         <Field label={t('pickup.pallets')}>
-          <NumberStepper size="sm" min={0} max={PICKUP_MAX.count} value={form.pallets} onChange={(next) => actions?.onForm?.({ pallets: next })} aria-label={t('pickup.pallets')} decrementLabel={t('pickup.fewer')} incrementLabel={t('pickup.more')} />
+          <NumberStepper emptied="zero" size="sm" min={0} max={PICKUP_MAX.count} value={form.pallets} onChange={(next) => actions?.onForm?.({ pallets: next })} aria-label={t('pickup.pallets')} decrementLabel={t('pickup.fewer')} incrementLabel={t('pickup.more')} />
         </Field>
         {form.via === 'SENDCLOUD' ? (
           <Field label={t('pickup.weight')} hint={draft.weightKg === null && draft.shipments.length > 0 ? t('pickup.weightUnknown') : t('pickup.weightHint')} error={shown('weightKg')}>

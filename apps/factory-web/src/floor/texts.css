@@ -38,7 +38,13 @@
 }
 
 /* ── the bar at the foot: a button is never narrower than its longest word; what has no room takes the next line ───────── */
-[data-density='floor'] .nds-floor-actionbar-actions > .nds-floor-btn {
+@container nds-floor-frame (max-width: 759.98px) {
+  [data-density='floor'] .nds-floor-actionbar .nds-floor-actionbar-actions > .nds-floor-btn {
+    min-width: min-content;
+  }
+}
+/* the same in a window, which stands outside the frame (a wide frame has its own least width: floor.css) */
+.fw-floor-dialog .nds-floor-actionbar-actions > .nds-floor-btn {
   min-width: min-content;
 }
 
@@ -107,7 +113,7 @@
     padding-inline-end: var(--nds-space-8);
   }
   /* a picture and its count stand beside each other in half a phone */
-  [data-density='floor'] .nds-floor-reason {
+  [data-density='floor'] .nds-floor-reasons-grid .nds-floor-reason {
     column-gap: var(--nds-space-4);
     padding-inline: var(--nds-space-10);
   }
@@ -125,7 +131,7 @@
     width: 34px;
     height: 34px;
   }
-  [data-density='floor'] .nds-floor-scan-field {
+  [data-density='floor'] .nds-floor-scan .nds-floor-scan-field {
     gap: var(--nds-space-6);
     padding-inline-start: var(--nds-space-10);
   }

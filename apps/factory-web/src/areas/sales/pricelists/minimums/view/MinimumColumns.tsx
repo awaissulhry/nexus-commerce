@@ -67,7 +67,7 @@ export function useMinimumColumns(input: MinimumColumnsInput): ColDef<Minimum>[]
             <Input
               key={`${data.id}-${field}-${data.version}`}
               size="sm"
-              fieldClassName="fw-pld-edit-input"
+              fieldClassName={field === 'minQuantity' ? 'fw-pld-edit-input' : `fw-pld-edit-input is-words${field === 'note' ? ' is-start' : ''}`}
               inputMode={field === 'note' ? 'text' : field === 'minQuantity' ? 'numeric' : 'decimal'}
               aria-label={t(`minimums.edit.${field}`, { subject: subjectOf(data) })}
               placeholder={field === 'surcharge' ? t('minimums.surchargeHint', { currency }) : undefined}

@@ -23,7 +23,7 @@ const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const ENV_KEYS = [
   'NEXUS_ENABLE_AMAZON_ADS_CRON', 'NEXUS_ADS_AUTOMATION_KILL', 'NEXUS_AMAZON_ADS_MODE', 'NEXUS_BUDGET_ENFORCE_APPLY', 'NEXUS_ENABLE_RANK_DEFEND',
   'NEXUS_ENABLE_EBAY_ADS_SYNC', 'NEXUS_MARKETING_WRITES_EBAY', 'NEXUS_ENABLE_REPRICING_EVALUATOR', 'NEXUS_REPRICER_LIVE', 'NEXUS_ENABLE_REVIEW_INGEST',
-  'NEXUS_ENABLE_OUTBOUND_EMAILS', 'NEXUS_ENABLE_FLEET_SWEEP_CRON', 'NEXUS_AI_KILL_SWITCH', 'NEXUS_ENABLE_AUTOMATION_RULE_CRON', 'NODE_ENV',
+  'NEXUS_ENABLE_OUTBOUND_EMAILS', 'RESEND_API_KEY', 'NEXUS_ENABLE_FLEET_SWEEP_CRON', 'NEXUS_AI_KILL_SWITCH', 'NEXUS_ENABLE_AUTOMATION_RULE_CRON', 'NODE_ENV',
   'NEXUS_STOCK_PUSH_HEAL', 'NEXUS_ENABLE_SYNC_DRIFT_DETECTION_CRON', 'NEXUS_ENABLE_FBA_AUTOMATION_CRON',
 ]
 const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]))
@@ -229,7 +229,10 @@ describe('R5 — the automation catalog', () => {
   })
 
   it("N6 and N8 — a rule's level under its cron's flag; the mailer's pause wins", async () => {
-    env({ NEXUS_ENABLE_AUTOMATION_RULE_CRON: '1', NEXUS_ENABLE_REVIEW_INGEST: '1', NEXUS_ENABLE_OUTBOUND_EMAILS: 'true' })
+    env({ NEXUS_ENABLE_AUTOMATION_RULE_CRON: '1', NEXUS_ENABLE_REVIEW_INGEST: '1', NEXUS_ENABLE_OUTBOUND_EMAILS: 'true', RESEND_API_KEY: undefined })
+    // The switch without a key: nothing can leave, and the page says so.
+    expect((await catalog()).N8.level).toBe('OBSERVE')
+    env({ RESEND_API_KEY: 're_test_key_0000' })
     let all = await catalog()
     expect(all.N6.level).toBe('PROPOSE')
     expect(all.N8.level).toBe('AUTO')

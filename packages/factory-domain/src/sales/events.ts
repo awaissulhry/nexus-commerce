@@ -521,8 +521,8 @@ export const events = [
   defineEvent({
     type: 'sales_order.customer_file_changed',
     context: 'sales',
-    description: 'The customer replaced, removed or put back one of its own files on an order after the order was printed.',
-    payload: z.strictObject({ orderId: z.uuid(), fileId: z.uuid(), act: z.enum(['REPLACED', 'REMOVED', 'PUT_BACK']), lineId: z.uuid().nullable(), partyId: livePartyId() }),
+    description: 'The customer replaced, removed or put back one of its own files on an order, or put a new design on a line, after the order was printed.',
+    payload: z.strictObject({ orderId: z.uuid(), fileId: z.uuid(), act: z.enum(['REPLACED', 'REMOVED', 'PUT_BACK', 'ADDED']), lineId: z.uuid().nullable(), partyId: livePartyId() }),
     live: { ...orderLive, fields: ['orderId', 'fileId', 'act', 'lineId'] },
   }),
   // ---- end s3-files

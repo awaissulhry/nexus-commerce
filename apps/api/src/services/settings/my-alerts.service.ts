@@ -5,6 +5,7 @@
  * page shows them as "Not in use yet". Browser messages are kept by the browser itself (`lib/notifications/browser-notifications.ts`).
  */
 import prisma from '../../db.js'
+import { mailsLeave } from '../email/transport.js'
 
 /** The mail when a shop's sign-in ended (`cx/sign-in-ended.service.ts`). On for everybody who may sign in again, until they switch it off. */
 export const SIGN_IN_ENDED_ALERT = 'SIGN_IN_ENDED'
@@ -23,7 +24,7 @@ export async function readMyAlerts(userId: string, may: { connect: boolean; repl
   return {
     signInEnded: { mail: mail(SIGN_IN_ENDED_ALERT, true), forMe: may.connect },
     ruleNotice: { mail: mail(RULE_NOTICE_ALERT, false), forMe: may.replenish },
-    mailsLeave: process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true',
+    mailsLeave: mailsLeave(),
   }
 }
 export async function saveMyAlerts(userId: string, input: { signInEndedMail?: boolean; ruleNoticeMail?: boolean }): Promise<void> {

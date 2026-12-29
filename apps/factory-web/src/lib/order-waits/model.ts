@@ -52,7 +52,8 @@ export const waitFaceOf = (kind: string): WaitFace => (known(kind) ? FACE[kind] 
 export const waitDoorKeyOf = (side: WaitsSide, kind: string): string => (known(kind) ? `door.${side}.${kind}` : 'door.other')
 
 /** What a row opens: an act of the page (a window, a tab) or an address. `null`: this reader has no door to it here (words only). */
-export type WaitAct = { readonly run: () => void } | { readonly href: string } | null
+/** `reads`: the act may first read what it opens; the window it is pressed in stays until then (the page closes it), and its button says "Reading…". */
+export type WaitAct = { readonly run: () => void; readonly reads?: boolean } | { readonly href: string } | null
 /** A page's doors: ONE per thing a row can point at (contract § 9.1), so a new one cannot be forgotten. */
 export type WaitDoors = Readonly<Record<WaitDoorTo, (row: OrderWait) => WaitAct>>
 export function waitActOf(doors: WaitDoors, row: OrderWait): WaitAct {

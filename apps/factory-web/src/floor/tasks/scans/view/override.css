@@ -20,14 +20,14 @@
   font-weight: var(--nds-font-weight-bold);
 }
 /* The PIN beside what it signs: a tablet shows all of it without scrolling; a phone stacks them. */
-.fw-scans-override-sign {
+.fw-floor-dialog-body.fw-scans-override-sign {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--nds-density-gap);
   align-items: start;
 }
 @media (max-width: 640px) {
-  .fw-scans-override-sign {
+  .fw-floor-dialog-body.fw-scans-override-sign {
     grid-template-columns: minmax(0, 1fr);
   }
 }

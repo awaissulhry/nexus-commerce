@@ -89,10 +89,14 @@ const THREADS_STAGES: readonly (readonly [string, string, () => Promise<ThreadsS
   // conversation, the office's order and quote with the docked thread and R-ACT, customer B and a supplier behind the brand wall
   ['th6-records', 'TH-6', () => import('./golden-flow/th6-records') as Promise<ThreadsStage>],
   // ---- end B-TH-281
+  // A product without a price on a new order: said in words, typed in one window over the order, taken back with Undo.
+  ['first-price', 'the first price', () => import('./golden-flow/first-price') as Promise<ThreadsStage>],
   // The customer's portal on a phone, measured: every button of its bars is on the screen and free.
   ['phone-frame', 'the portal on a phone', () => import('./golden-flow/phone-frame') as Promise<ThreadsStage>],
   // The head of the floor with the red Help, measured: no jump moves it off the screen.
   ['floor-head', 'the floor on a phone', () => import('./golden-flow/floor-head') as Promise<ThreadsStage>],
+  // Somebody is hurt and who said "I am coming" does not arrive: the last of the floor, for a call stands on every page of it.
+  ['floor-hurt', 'nobody arrives', () => import('./golden-flow/floor-hurt') as Promise<ThreadsStage>],
 ]
 for (const [name, slice, load] of THREADS_STAGES) {
   test(name, async () => {

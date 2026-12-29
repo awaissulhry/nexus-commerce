@@ -91,7 +91,7 @@
     "allHeld": "Un blocco legale tiene tutti i file scelti.",
     "chosen_one": "file scelto",
     "chosen_other": "file scelti",
-    "clear": "Togli",
+    "clear": "Deseleziona",
     "noun_one": "file",
     "noun_other": "file"
   },
@@ -436,6 +436,8 @@
       "removedSome": "{who} ha rimosso un file dopo la stampa.",
       "putBack": "{who} ha rimesso {file} dopo la stampa.",
       "putBackSome": "{who} ha rimesso un file dopo la stampa.",
+      "added": "{who} ha aggiunto {file} dopo la stampa.",
+      "addedSome": "{who} ha aggiunto un file dopo la stampa.",
       "changed": "{who} ha cambiato {file} dopo la stampa.",
       "changedSome": "{who} ha cambiato un file dopo la stampa.",
       "check": "Controlla i fogli.",

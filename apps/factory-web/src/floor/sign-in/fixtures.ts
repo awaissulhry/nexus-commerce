@@ -45,11 +45,33 @@ function SignInDesign({ model, ...rest }: { model: SignInCase; children?: unknow
   return 'welcome' in model ? createElement(WelcomeView, { model: model.welcome }) : createElement(SignInView, { model })
 }
 
+// The device's own call: who comes is counted, nobody is named.
+const HURT_WAITS: NonNullable<SignInViewModel['frame']['deviceHurt']> = {
+  number: '112',
+  hurt: {
+    state: { emergency: '112', calls: [{ id: 'call-device', status: 'ON_THE_WAY', minutes: 5, heard: true, comers: [{ minutes: 4, here: false }], place: 'Cutting', asksPlace: false, changesPlace: false, mistake: false }], departments: [], closed: null },
+    unsent: null,
+    failed: false,
+    press: () => undefined,
+    another: () => undefined,
+    place: async () => true,
+    mistake: async () => true,
+    telling: null,
+    rests: false,
+  },
+}
+
 export const designScreen = defineDesignScreen<SignInCase>({
   screen: 'SCR-021',
   title: 'Floor sign-in (badge, name + PIN; crew; welcome cards)',
   view: onFloor(SignInDesign),
   cases: [
+    {
+      id: 'hurt-nobody-came',
+      label: 'Nobody signed in, a person hurt was called for: somebody said that they come, and nobody came',
+      model: signIn({ frame: deviceFrame('signIn.title', { deviceHurt: HURT_WAITS }) }),
+    },
+    { id: 'hurt-nobody-came-pin', label: 'The same over the keys of a PIN', model: pin({ frame: deviceFrame('signIn.title', { deviceHurt: HURT_WAITS, pad: true }) }, 'Luca Demo') },
     { id: 'badge', label: 'Scan your badge (badge + PIN site)', model: signIn(), note: 'Default site setting: the PIN pad follows the badge. A badge typed by hand is refused (scan only).' },
     { id: 'badge-only', label: 'Scan your badge (badge alone, Owner answer F1)', model: signIn({ badgeOnly: true }), note: 'The site\'s FloorSettings.badgeOnlySignIn: the scan is all (0 taps). The PIN is asked later to sign and to open My day.' },
     { id: 'signed-out-idle', label: 'After an idle sign-out', model: signIn({ signedOut: 'idle' }) },

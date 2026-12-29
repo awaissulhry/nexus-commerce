@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import NextLink from 'next/link'
 import { ArrowLeftRight, Banknote, BarChart3, ChevronRight, Download, FileText, ImageIcon, MessageSquare, Plus, RotateCcw, Tag as TagIcon, Truck, XCircle } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
+import { AskDoorButton } from '../../../../lib/order-waits/view/AskDoorButton'
 import type { MockupSheets } from '../../../../lib/mockup-view/MockupView'
 import { openWaitsOf, waitsOf } from '../asks-count' // N14
 import type { PortalOrderPageModel } from '../use-order-page' // owner round 2026-12-17 (Session 3 PR 2)
@@ -15,7 +16,7 @@ import { todayIn } from '../../../../lib/order-draft/model'
 import type { OrderLine, PortalFileAsk } from '../api'
 import type { OrderBookModel } from '../book-doors'
 import { filesAnswerOf, type FilesActs, type FilesActsModel } from '../files-tab'
-import type { WaitingLine } from '../line-waits' // owr-s1-p4
+import { takesDesign, type WaitingLine } from '../line-waits' // owr-s1-p4
 import type { ProductionShareLevel } from '@nexus/factory-domain/production-brand/levels' // owr-s1-p4
 import type { LifeStepModel } from '../overview/look'
 import { usePageWords } from '../page-words'
@@ -24,7 +25,7 @@ import type { RequestFrame } from '../request-record'
 import { useOrderWords } from '../words'
 import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { BookFact } from './BookFact'
-import { AddFileWindow, AskAgainWindow, AskFileWindow, FilesSaid, Waiting } from './DocumentsTab'
+import { AddFileWindow, AskAgainWindow, AskFileWindow, designDoor, FilesSaid, Waiting } from './DocumentsTab'
 import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, type WaitRow } from './overview/LookCards'
 import { WhereLook, type OpenBig, type WhereLookModel } from './overview/LookWhere'
 import { AnswerLine, Flow, rich, Section } from './sections'
@@ -166,9 +167,9 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
           icon={<ImageIcon size={16} aria-hidden />}
           tone="yellow"
           doors={
-            <Button size="sm" variant="secondary" onClick={() => actions.onDesign?.()}>
-              <ImageIcon size={14} aria-hidden /> {t('look.notice.lookDesign')}
-            </Button>
+            <AskDoorButton what="design" icon={<ImageIcon size={14} aria-hidden />} onClick={() => actions.onDesign?.()}>
+              {t('look.notice.lookDesign')}
+            </AskDoorButton>
           }
         >
           <strong>{t('look.notice.design')}</strong> {t('look.notice.designLine')}
@@ -316,6 +317,7 @@ export function RequestFiles({ title, lines, files, waiting = [], actions }: { t
   const page = usePageWords()
   const total = files.read.total
   const acts = files.acts
+  const designLines = lines.filter(takesDesign)
   const answer = filesAnswerOf(total, files.asks, waiting.length) // owr-s1-p4: a line that waits waits too (P/files.js:41)
   const sentence =
     total === 0 && answer.open === 0 ? (
@@ -337,6 +339,7 @@ export function RequestFiles({ title, lines, files, waiting = [], actions }: { t
         <Download size={14} aria-hidden /> {page('filesTab.files.downloadAll')}
       </Button>
     ) : null,
+    designDoor(page, designLines, acts, actions),
     acts?.may.add && actions?.onAddFile ? (
       <Button key="add" size="sm" variant="secondary" heldReason={acts.held} onClick={() => actions.onAddFile?.()}>
         <Plus size={14} aria-hidden /> {page('filesTab.files.add')}
@@ -353,7 +356,7 @@ export function RequestFiles({ title, lines, files, waiting = [], actions }: { t
         {total > 0 || (files.tiles?.removed?.files?.length ?? 0) > 0 ? <OrderFilesBody model={{ selected: [], ...files.tiles, read: files.read, problem: null, canShare: false, face: 'customer', viewer: files.viewer }} party={null} actions={actions?.files} /> : null}
         <FilesSaid said={acts?.said ?? null} added={acts?.addOutcome} onSaid={actions?.onFilesSaid} />
       </Section>
-      {acts?.window ? <AddFileWindow window={acts.window} order={title} lines={[...lines]} actions={actions} /> : null}
+      {acts?.window ? <AddFileWindow window={acts.window} order={title} lines={acts.window.mockup ? designLines : [...lines]} actions={actions} /> : null}
       {acts?.askWindow ? <AskFileWindow window={acts.askWindow} order={title} actions={actions} /> : null}
       {acts?.againWindow ? <AskAgainWindow window={acts.againWindow} actions={actions} /> : null}
     </div>

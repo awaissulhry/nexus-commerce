@@ -1,4 +1,23 @@
 {
+  "missing": {
+    "title_one": "{customer} does not find {count} product of this order yet.",
+    "title_other": "{customer} does not find {count} products of this order yet.",
+    "NOT_IN_USE": "{product} is not in use yet.",
+    "NO_SIZES": "No colour of {product} has a size in use.",
+    "NO_PRICE": "{product} has no price for {customer}.",
+    "goOn": "At Confirm you can go on anyway.",
+    "nobody": "Nobody has the right for it: ask who gives the rights.",
+    "who": {
+      "NOT_IN_USE": "{name} puts it in use.",
+      "NO_SIZES": "{name} adds the sizes.",
+      "NO_PRICE": "{name} types the price."
+    },
+    "open": {
+      "NOT_IN_USE": "Put it in use…",
+      "NO_SIZES": "Add the sizes…",
+      "NO_PRICE": "Type the price…"
+    }
+  },
   "flowProblem": {
     "changed": "The order changed meanwhile: it was read again. Check it and try once more.",
     "state": "The order's state does not allow this now (cancelled or closed, for example): it was read again.",

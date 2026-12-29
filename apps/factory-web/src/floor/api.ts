@@ -47,7 +47,7 @@ export type CrewView = z.infer<typeof crewView>
 export type ModeRules = z.infer<typeof modeRules>
 
 export const deviceInfoSchema = z.object({
-  device: z.object({ id: z.string(), name: z.string(), kind: z.string(), station: station.nullable(), mode: z.enum(DEVICE_MODES).optional() }),
+  device: z.object({ id: z.string(), name: z.string(), kind: z.string(), station: station.nullable(), atWarehouse: z.boolean().optional(), mode: z.enum(DEVICE_MODES).optional() }),
   site: siteRef,
   defaultLocale: z.string(),
   signIn: z.object({ badgeOnly: z.boolean() }),

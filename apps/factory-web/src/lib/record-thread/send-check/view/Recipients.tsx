@@ -184,7 +184,7 @@ function Line({
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={showList ? `${listId}-${active}` : undefined}
-        placeholder={list.length === 0 ? t('placeholder', { party: partyName }) : ''}
+        placeholder={list.length === 0 ? t('placeholder') : ''}
         autoComplete="off"
         inputMode="email"
         onChange={(event) => {
