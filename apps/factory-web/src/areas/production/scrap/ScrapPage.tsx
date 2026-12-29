@@ -23,7 +23,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { overrideWarningsOf } from '../../../lib/window-shell/override'
 import { getRecutOptions, makeRecutTicket } from './api'
 import { recutAnywayWords, recutBody, recutChoices, recutFirstSource, recutHeld, recutOpenHeld, recutRefusalWords, recutRequestOf, type RecutDraft } from './model'
-import { pageTimeZone } from '../../../lib/i18n/clock'
+import { pageDayOf, pageTimeZone } from '../../../lib/i18n/clock'
 
 const PAGE = 50
 
@@ -364,7 +364,7 @@ function Container() {
     (ids: string[]) => {
       const picked = (rows.items ?? []).filter((row) => ids.includes(row.id))
       const header = ['date', 'workOrder', 'bundle', 'operation', 'size', 'part', 'pieces', 'kind', 'reason', 'lot', 'replacement', 'station', ...(can.cost ? ['value', 'currency'] : [])].map((column) => t(`csv.${column}`))
-      downloadText(`scrap-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(picked, header, locale, can.cost))
+      downloadText(`scrap-${pageDayOf(new Date())}.csv`, csvOf(picked, header, locale, can.cost))
     },
     [rows.items, can.cost, t, locale],
   )

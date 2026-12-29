@@ -25,7 +25,7 @@ describe('owr-s2-14 — S2’s windows open through the factory Modal with the d
       const text = source(entry.file)
       // the DS Modal is no longer imported directly; the factory Modal is
       expect(text).not.toMatch(/import \{[^}]*\bModal\b[^}]*\} from '@nexus\/ui\/components'/)
-      expect(text).toMatch(/import \{ Modal \} from '(\.\.\/)+lib\/i18n\/ds-parts'/)
+      expect(text).toMatch(/import \{ Modal(?:, \w+)* \} from '(\.\.\/)+lib\/i18n\/ds-parts'/)
       // the design's icon (lucide) and tone on every <Modal of the file
       expect(text).toMatch(new RegExp(`import \\{[^}]*\\b${entry.icon}\\b[^}]*\\} from 'lucide-react'`))
       expect(text.split('<Modal').length - 1).toBe(entry.modals)
@@ -40,7 +40,7 @@ describe('owr-s2-14 — S2’s windows open through the factory Modal with the d
     expect(host.split('<Modal').length - 1).toBe(0)
     expect(host).toContain('<ReviewSave ')
     const review = source('../../record/view/lines/ReviewSave.tsx')
-    expect(review).toMatch(/import \{ Modal \} from '(\.\.\/)+lib\/i18n\/ds-parts'/)
+    expect(review).toMatch(/import \{ Modal(?:, \w+)* \} from '(\.\.\/)+lib\/i18n\/ds-parts'/)
     expect(review).toContain('icon={List}')
     expect(review).toContain('tone="orange"')
   })

@@ -9,7 +9,7 @@ import { todayIn, zonedInstant } from '../../people/_shared/model'
 import { getTeamsBoard, type TeamsBoard } from './api'
 import { lendBodyOf, lendDraftOf, lendHeldOf, lendMaxDayOf, lendProblemOf, lendTeamsOf, peopleByTeamOf, type LendDraft, type LendUntil, type Words } from './model'
 import type { LendWindowActions, LendWindowModel } from './view/LendWindow'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * owb-ss-lm3e — "Lend {name}" as ONE hook for its two doors: a person chip of the Teams page and the person profile's band (People ›
@@ -56,7 +56,7 @@ export function useLendWindow(api: ApiClient | null, options: LendOptions): { re
   const [state, setState] = useState<LendState>(CLOSED)
   const latest = useRef(options)
   latest.current = options
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn(pageTimeZone())
   const board = options.board ?? state.board
   const teams = options.teams ?? state.teams
   const people = useMemo(() => peopleByTeamOf(teams ? [...teams] : null), [teams])

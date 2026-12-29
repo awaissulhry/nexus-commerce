@@ -12,6 +12,7 @@ import { orderLatesOf } from '../../production/order-teams/late'
 import { asDay, capped, dayOrNull, partyNames, SOURCE_LIMIT, type Source } from './common'
 // B-OP-045 (order page N6, lines-derived): pieces by the order of each line.
 import { piecesByOrderOf, shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
+import { onItsDay } from '../../../core/today'
 
 /**
  * Sales (B-W1-25 orders, B-W1-21 quotes): orders late or at risk against their promise (factory-domain production/late),
@@ -24,7 +25,7 @@ export const orderPromise: Source = async ({ caller, viewer }) => {
   const scope = scopeWhere(viewer.actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput
   return caller.withClient(async (db) => {
     const found = await db.salesOrder.findMany({
-      where: { AND: [scope, { status: { in: [...OPEN_STATUSES] } }, { OR: [{ promiseDate: { lte: asDay(addDays(viewer.today, AT_RISK_DAYS)) } }, { lines: { some: { takenOut: false, workOrderSizes: { some: { workOrder: { floorLateWarnings: { some: { state: 'OPEN' } } } } } } } }] }] },
+      where: { AND: [scope, { status: { in: [...OPEN_STATUSES] } }, { OR: [onItsDay<Prisma.SalesOrderWhereInput>(viewer.days, (day) => ({ promiseDate: { lte: asDay(addDays(day, AT_RISK_DAYS)) } })), { lines: { some: { takenOut: false, workOrderSizes: { some: { workOrder: { floorLateWarnings: { some: { state: 'OPEN' } } } } } } } }] }] },
       orderBy: [{ promiseDate: 'asc' }, { id: 'asc' }],
       take: SOURCE_LIMIT + 1,
       select: { id: true, number: true, companyId: true, partyId: true, status: true, promiseDate: true, createdAt: true, currency: true, netAmount: true },
@@ -37,12 +38,12 @@ export const orderPromise: Source = async ({ caller, viewer }) => {
     const shipments = ids.length > 0 ? await db.shipment.findMany({ where: { ...shipmentsOfOrdersWhere(ids), status: { in: [...LEFT] } }, select: { id: true } }) : []
     const shippedOf = await piecesByOrderOf(db, shipments.map((row) => row.id), ids)
     const names = await partyNames(db, rows.map((row) => row.partyId))
-    const lateBy = await orderLatesOf(db, rows, viewer.today)
+    const lateBy = await orderLatesOf(db, rows, (orderId) => viewer.days.of(rows.find((row) => row.id === orderId)?.companyId))
     const candidates: AttentionCandidate[] = []
     for (const row of rows) {
       const promiseDate = dayOrNull(row.promiseDate)
       const late = lateBy(row.id)
-      const state = orderPromiseState(row.status, promiseDate, viewer.today, late?.why === 'FLOOR_SAYS' ? late.days : null)
+      const state = orderPromiseState(row.status, promiseDate, viewer.days.of(row.companyId), late?.why === 'FLOOR_SAYS' ? late.days : null)
       if (!state) continue
       const units = ordered.find((entry) => entry.orderId === row.id)?._sum.quantity ?? 0
       const left = shippedOf.get(row.id) ?? 0 // B-OP-045

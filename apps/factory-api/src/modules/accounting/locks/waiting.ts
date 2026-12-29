@@ -9,7 +9,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { payableWall } from '../../payables/store'
 import { TO_MATCH } from '../../payments/bank/to-match'
-import { companyFor, dateOf, dayOf, latestExported, officeOf, periodExports } from '../store'
+import { bookZone, companyFor, dateOf, dayOf, latestExported, officeOf, periodExports } from '../store'
 
 /**
  * GET /accounting/locks/waiting (accounting.view on the company): what a person should know before a month is locked, softly or for good.
@@ -40,7 +40,7 @@ export async function locksWaiting(caller: CommandCaller, query: LocksWaitingQue
       handedOver: latestExported(await periodExports(db, company.id, period)) !== null,
       supplierInvoices: invoices ? await undecided('INVOICE') : null,
       creditNotes: invoices ? await undecided('CREDIT_NOTE') : null,
-      taxOfficePapers: papers ? await db.sdiInboxItem.count({ where: { companyId: company.id, status: 'OPEN', receivedAt: { lt: businessDayRange(period.end).end } } }) : null,
+      taxOfficePapers: papers ? await db.sdiInboxItem.count({ where: { companyId: company.id, status: 'OPEN', receivedAt: { lt: businessDayRange(period.end, bookZone(company)).end } } }) : null,
       bankLines: reachesEveryParty(actor, PAYMENTS_BANK_VIEW, { companyId: company.id }) ? await db.bankLine.count({ where: { ...TO_MATCH, companyId: company.id, bookedOn: { lte: end } } }) : null,
     }
   })

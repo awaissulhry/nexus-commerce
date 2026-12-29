@@ -9,8 +9,9 @@ import { asksOf } from '../../../platform/list-filters/where'
 import { legalGateFor, type GateReader } from '../../people/privacy/gate'
 import { officeOf } from './access'
 import type { EditsQuery } from './contract'
-import { askedRange, defaultRange, linesInScope, reportsOf, sitesInScope } from './days'
+import { askedRangeOf, defaultRange, linesInScope, reportsOf, sitesInScope } from './days'
 import { dayRange, isoDay, jsonObject, lineOf, lineSources, linesById, peopleNames, type Reader, type SiteRow } from './store'
+import { lastDayOf, testOnItsDay, todayOfCompanies } from '../../../core/today'
 
 /**
  * Changes to labour and attendance records (B-W2b-45; MES-204 "every edit keeps before / after, who, when and why"; design
@@ -54,14 +55,14 @@ async function openAttendanceSites(db: Reader, sites: readonly SiteRow[]): Promi
 
 export async function listEdits(caller: CommandCaller, query: EditsQuery) {
   const asks = asksOf(actorOf(officeOf(caller)), LABOUR_CHANGE_FILTERS, query.f)
-  const today = businessDate(serverClock.now())
   const changed = asks.get('changed') as DayAsk | undefined
-  const { from, to } = defaultRange({ ...query, ...askedRange(changed, today) }, serverClock.now(), 13)
   const kinds = (asks.get('kind') as ChoiceAsk | undefined)?.values
   const wants = (kind: EditKind) => (!query.kind || query.kind === kind) && (!kinds || kinds.includes(kind))
   const lineIds = (asks.get('line') as ChoiceAsk | undefined)?.values
   return caller.withClient(async (db) => {
     const sites = await sitesInScope(db, caller, query)
+    const today = todayOfCompanies(sites, serverClock.now(), 'siteId')
+    const { from, to } = defaultRange({ ...query, ...askedRangeOf(changed, today) }, lastDayOf(today), 13)
     const zoneOf = new Map(sites.map((site) => [site.id, site.timezone]))
     const inRange = (siteId: string, at: Date) => {
       const day = businessDate(at, zoneOf.get(siteId))
@@ -73,7 +74,7 @@ export async function listEdits(caller: CommandCaller, query: EditsQuery) {
     // read with every other one of the dates, never from a page cut before the test: a line's changes were missing while "more" said no.
     const tested = query.lineId !== undefined || lineIds !== undefined || (changed !== undefined && changed.words.length > 0) || new Set(sites.map((site) => site.timezone)).size > 1
     const limited: { readonly take?: number } = tested ? {} : { take: Math.min(query.limit, LABOUR_LIMITS.rows) + 1 }
-    const passes = rowTest<typeof LABOUR_CHANGE_FILTERS, Row>(LABOUR_CHANGE_FILTERS, asks, { kind: (row) => row.kind, line: (row) => row.lineId, changed: (row) => businessDate(row.at, zoneOf.get(row.siteId)) }, today)
+    const passes = testOnItsDay(today, (day) => rowTest<typeof LABOUR_CHANGE_FILTERS, Row>(LABOUR_CHANGE_FILTERS, asks, { kind: (row) => row.kind, line: (row) => row.lineId, changed: (row) => businessDate(row.at, zoneOf.get(row.siteId)) }, day), (row: Row) => row.siteId)
     const rows: Row[] = []
     if (window && sites.length > 0) {
       const siteIds = sites.map((site) => site.id)

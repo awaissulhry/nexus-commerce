@@ -1,3 +1,4 @@
+import { portalTimeZone } from '../../platform/portal/clock'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { BOOK_AMOUNT_MAX, BOOK_WORDS, CHANGE_KEYS, paymentDayProblem, textOrNull, type BrandPaymentMethod } from '@nexus/factory-domain/brand-book/rules'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -30,9 +31,9 @@ async function paymentAnswer(reader: BookReader, book: BookTx, customerId: strin
   return { customer, paidTooMuch: asMoney('price', row ? moneyOfCustomer(row).over : 0) }
 }
 
-/** The day a payment came in, checked against today (Europe/Rome) in words. */
-function checkDay(reader: BookReader, day: BusinessDate, now: Date): void {
-  const problem = paymentDayProblem(day, businessDate(now))
+/** The day a payment came in, checked against today at the company whose portal it is, in words. */
+function checkDay(reader: BookReader, day: BusinessDate, now: Date, zone: string): void {
+  const problem = paymentDayProblem(day, businessDate(now, zone))
   if (problem === 'FUTURE') throw refusal(reader, 'DAY_IN_FUTURE', BOOK_WORDS.dayFuture)
   if (problem === 'TOO_EARLY') throw refusal(reader, 'DAY_TOO_EARLY', BOOK_WORDS.dayTooEarly)
 }
@@ -58,6 +59,7 @@ export interface AddPaymentBody {
 export async function addPayment(app: FastifyInstance, request: FastifyRequest, customerId: string, body: AddPaymentBody) {
   const reader = await openBook(app, request)
   assertSeesPrices(reader)
+  const zone = await portalTimeZone(request)
   return bookWrite(reader, async (book) => {
     const head = await customerOf(reader, book.tx, customerId)
     assertChangeable(reader, head)
@@ -68,7 +70,7 @@ export async function addPayment(app: FastifyInstance, request: FastifyRequest, 
     const amount = body.full ? before.open : body.amount
     if (amount === undefined || amount <= 0) throw refusal(reader, 'AMOUNT_NEEDED', BOOK_WORDS.amountNeeded)
     if (amount > BOOK_AMOUNT_MAX) throw refusal(reader, 'AMOUNT_TOO_BIG', BOOK_WORDS.amountRange)
-    checkDay(reader, body.paidOn, book.now)
+    checkDay(reader, body.paidOn, book.now, zone)
     const customerOrderId = await orderOfCustomer(reader, book, head.id, body.customerOrderId)
     await book.tx.brandCustomerPayment.create({
       data: { id: newId(), partyId: reader.partyId, customerId: head.id, customerOrderId, amount, currency: row.orders[0]?.currency ?? 'EUR', paidOn: new Date(`${body.paidOn}T00:00:00.000Z`), method: body.method, note: textOrNull(body.note), byId: reader.userId },
@@ -103,6 +105,7 @@ async function livePayment(reader: BookReader, book: BookTx, paymentId: string) 
 export async function changePayment(app: FastifyInstance, request: FastifyRequest, paymentId: string, body: PatchPaymentBody) {
   const reader = await openBook(app, request)
   assertSeesPrices(reader)
+  const zone = await portalTimeZone(request)
   return bookWrite(reader, async (book) => {
     const payment = await livePayment(reader, book, paymentId)
     const head = await customerOf(reader, book.tx, payment.customerId)
@@ -110,7 +113,7 @@ export async function changePayment(app: FastifyInstance, request: FastifyReques
     const data: Record<string, unknown> = {}
     if (body.amount !== undefined && body.amount !== payment.amount) data.amount = body.amount
     if (body.paidOn !== undefined && body.paidOn !== payment.paidOn.toISOString().slice(0, 10)) {
-      checkDay(reader, body.paidOn, book.now)
+      checkDay(reader, body.paidOn, book.now, zone)
       data.paidOn = new Date(`${body.paidOn}T00:00:00.000Z`)
     }
     if (body.method !== undefined && body.method !== payment.method) data.method = body.method

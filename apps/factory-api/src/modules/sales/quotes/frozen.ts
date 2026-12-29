@@ -1,5 +1,4 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import type { PrintedOption } from '@nexus/factory-domain/documents/options-block'
 import { priceBasisOf, priceText, discountOf, type DepositKind, type QuoteStatus, type QuoteVersionStatus } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -214,8 +213,5 @@ export function customerQuoteOf(input: CustomerQuoteInput): CustomerQuote {
     }),
   }
 }
-
-/** The day a sent version's document is dated: the day it was sent (Europe/Rome). */
-export const sentDayOf = (version: Pick<CustomerVersionRow, 'sentAt'>, fallback: Date): string => businessDate(version.sentAt ?? fallback)
 
 export type { QuoteStatus, QuoteVersionStatus }

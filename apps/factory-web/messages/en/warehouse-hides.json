@@ -178,7 +178,8 @@
     "leather": "Leather (the work order cuts several)",
     "problem": {
       "whichLeather": "This work order cuts more than one leather by the hide: pick the leather, then press Find."
-    }
+    },
+    "searchShort": "Number or style"
   },
   "move": {
     "title_one": "Move {count} hide",

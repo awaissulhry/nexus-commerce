@@ -6,7 +6,7 @@ import { mayGive } from './fit'
  */
 export interface Measured {
   readonly need: number
-  /** With `stiff`: as narrow as the page asks, no narrower. */
+  /** With `stiff` (its words would be cut, or go on in one more line): as narrow as the page asks, no narrower. */
   readonly least: number
   readonly stiff: boolean
   /** The least width of its head: its words whole, on two lines where the head has room for two. */
@@ -28,11 +28,12 @@ function dots(from: Element, cell: Element): boolean {
   while (box !== cell && box.parentElement && /^(inline|contents)$/.test(getComputedStyle(box).display)) box = box.parentElement
   const style = getComputedStyle(box)
   if (style.textOverflow !== 'ellipsis' || style.overflowX === 'visible' || /flex|grid/.test(style.display)) return false
-  // A box that stands out of the cell already does not give, whatever its dots say.
+  // A box that stands out of the narrow cell does not give, whatever its dots say.
   return box.getBoundingClientRect().right <= cell.getBoundingClientRect().right + 1
 }
 
-/** What a cell holds: `words` that end in dots when it gets narrower; `stiff` words that would be cut or go on in one more line; null: neither. */
+/** What a copied cell holds, set to the least width of words: `words` that end in dots; `stiff` words that would be cut or go on in one more line;
+ * null: neither. Never asked of the cell itself: its answer would depend on how wide it is at this moment, and the list would rest in more than one way. */
 function holds(cell: Element): 'words' | 'stiff' | null {
   const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
   let found: 'words' | null = null
@@ -125,9 +126,8 @@ function headWidth(twin: HTMLElement | null, one: boolean): number {
   return Math.ceil(whole - all + Math.min(all, ...halves)) + 1
 }
 
-/** `stiff`: the columns whose words were once seen to stand out of their cell. They are never narrower than their
- * page asks from then on, or a list would never come to rest. */
-export function measureColumns(grid: HTMLElement, ids: readonly string[], stiff: Set<string>): Map<string, Measured> {
+/** All it says comes from what the cells hold, nothing from how wide they are now. */
+export function measureColumns(grid: HTMLElement, ids: readonly string[]): Map<string, Measured> {
   const root = grid.querySelector<HTMLElement>('.ag-root') ?? grid
   const bench = document.createElement('div')
   bench.className = 'ag-row fw-fit-bench'
@@ -161,21 +161,22 @@ export function measureColumns(grid: HTMLElement, ids: readonly string[], stiff:
     const high = new Set(parts.filter(({ id, cells, twins }) => wraps.has(id) && twins.some((twin, at) => !cells[at]!.classList.contains('ag-cell-auto-height') && (twin.querySelector('.ag-cell-value') ?? twin).getBoundingClientRect().height > heightFor(cells[at]!) + 1)).map(({ id }) => id))
     for (const id of high) for (const unstack of back.get(id) ?? []) unstack()
     const wide = (element: Element | null): number => (element ? Math.ceil(element.getBoundingClientRect().width) : 0)
+    const whole = parts.map(({ head: headTwin, twins }) => ({ head: headWidth(headTwin, one), longest: Math.max(0, ...twins.map(wide)), solid: Math.max(0, ...twins.map(solid)) }))
+    // Then all copies are set to the least width of words at once, and each says what becomes of its words there.
+    const narrow = parts.map(({ twins }) => twins.slice(0, LOOKED_AT))
+    for (const twin of narrow.flat()) twin.style.width = `${LEAST.words}px`
     let first = true
     return new Map<string, Measured>(
-      parts.map(({ id, head: headTwin, cells, twins }) => {
-        const head = headWidth(headTwin, one)
-        const longest = Math.max(0, ...twins.map(wide))
+      parts.map(({ id, twins }, at) => {
+        const { head, longest, solid: hard } = whole[at]!
         const need = Math.max(head, longest)
-        const kinds = new Set(cells.slice(0, LOOKED_AT).map(holds))
-        if (kinds.has('stiff')) stiff.add(id)
-        const whole = Math.max(head, ...twins.map(solid))
-        const words = kinds.has('words') && !stiff.has(id) ? (first ? LEAST.first : LEAST.words) : 0
-        if (kinds.has('words') || stiff.has(id)) first = false
+        const kinds = new Set(narrow[at]!.map(holds))
+        const stiff = kinds.has('stiff')
+        const words = kinds.has('words') && !stiff ? (first ? LEAST.first : LEAST.words) : 0
+        if (kinds.has('words') || stiff) first = false
         // No words that give: the pictures, boxes and bars of the cell stand whole too.
-        const rest = words > 0 || stiff.has(id) || (longest > CHIP_MAX && twins.some((twin) => twin.querySelector(CHIP) !== null)) ? 0 : longest
-        const asAsked = stiff.has(id) || high.has(id)
-        return [id, { need, least: Math.min(need, Math.max(words, whole, rest)), stiff: asAsked, head }] as const
+        const rest = words > 0 || stiff || (longest > CHIP_MAX && twins.some((twin) => twin.querySelector(CHIP) !== null)) ? 0 : longest
+        return [id, { need, least: Math.min(need, Math.max(words, head, hard, rest)), stiff: stiff || high.has(id), head }] as const
       }),
     )
   } finally {

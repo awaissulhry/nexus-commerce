@@ -72,7 +72,7 @@ describe('PR-20 · "Upload for this ask…" on the factory’s open ask (on main
 
   it('the order page hands the frame’s ONE task list to the Files tab’s doors', () => {
     const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain('reload: orderFiles.reload, asked: frameTasks, onDesign })')
+    expect(page).toContain('reload: orderFiles.reload, asked: frameTasks, onDesign, designOn })')
     expect(page.indexOf('const frameTasks = usePortalTasks()')).toBeLessThan(page.indexOf('const filesActs = useFilesTabActs('))
   })
 })

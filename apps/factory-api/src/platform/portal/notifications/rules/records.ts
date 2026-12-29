@@ -108,9 +108,9 @@ async function toldConfirmed(tx: CommandTx, orderId: string): Promise<boolean> {
 // ── end B-TH-006 ──
 
 // ── th2-backend step 7 (threads plan §0.5): what a customer's notice names — its own number ("#12" on the chip, "your order 12" in
-// the sentence through params.yourKind / yourSeq), never SO-…, QT-… or INQ-… — nor RMA-… or CMP-… (the brand wall). A supplier's or another
-// record keeps its label.
-const CUSTOMER_KINDS: Readonly<Record<string, CustomerNumberKind>> = Object.freeze({ SalesOrder: 'ORDER', Quote: 'QUOTE', Inquiry: 'REQUEST', ReturnAuthorisation: 'RETURN', Complaint: 'COMPLAINT' })
+// the sentence through params.yourKind / yourSeq), never SO-…, QT-… or INQ-… — nor RMA-… or CMP-… (the brand wall). A shipment and a request
+// to change an order are named by the order they are of. A supplier's or another record keeps its label.
+const CUSTOMER_KINDS: Readonly<Record<string, CustomerNumberKind>> = Object.freeze({ SalesOrder: 'ORDER', Quote: 'QUOTE', Inquiry: 'REQUEST', ReturnAuthorisation: 'RETURN', Complaint: 'COMPLAINT', Shipment: 'ORDER', OrderChangeRequest: 'ORDER' })
 
 /** The confirmed news with what it says about the price (never an amount): the customer who read none hears that it is there now, or still comes. */
 async function confirmedNamed(tx: CommandTx, order: Parameters<typeof orderNamed>[0]) {
@@ -140,7 +140,11 @@ async function customerNamed(tx: CommandTx, recordType: string, recordId: string
           ? await tx.returnAuthorisation.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
           : recordType === 'Complaint'
             ? await tx.complaint.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
-            : await tx.inquiry.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
+            : recordType === 'Shipment'
+              ? (await tx.shipment.findUnique({ where: { id: recordId }, select: { salesOrder: { select: { customerSeq: true } } } }))?.salesOrder
+              : recordType === 'OrderChangeRequest'
+                ? (await tx.orderChangeRequest.findUnique({ where: { id: recordId }, select: { order: { select: { customerSeq: true } } } }))?.order
+                : await tx.inquiry.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
   return { label: customerRefOf(kind, row?.customerSeq ?? null) ?? '—', params: { yourKind: kind, yourSeq: row?.customerSeq ?? null } }
 }
 // ── end th2-backend step 7 ──
@@ -429,7 +433,9 @@ async function chatDrafts(
   // ---- end B-CP-071
   // A sample round by the order it is for and its own words ("#2 · Pre-production · round 1"), never the factory's number of it.
   const sample = thread.recordType === SAMPLE_ROUND_RECORD ? partnerRecordWords(await partnerRefsOf(context.tx, partyId, [{ type: SAMPLE_ROUND_RECORD, id: thread.recordId }], []), { type: SAMPLE_ROUND_RECORD, id: thread.recordId }, { it: 'Campione', en: 'Sample' }) : null
-  const label = named?.label ?? sample?.en ?? draftLabel ?? (await recordLabelOf(context.tx, thread.recordType, thread.recordId)) ?? thread.recordType
+  // A project by the name they gave it with us, as its page does: never by our number of it.
+  const project = thread.recordType === 'Project' ? (await context.tx.project.findUnique({ where: { id: thread.recordId }, select: { name: true } }))?.name : null
+  const label = named?.label ?? sample?.en ?? draftLabel ?? project ?? (await recordLabelOf(context.tx, thread.recordType, thread.recordId)) ?? thread.recordType
   // ── B-TH-045 (threads plan TH-3, thread-G04): a thread with no company — the account conversation of a customer every company
   // serves (its Party record is tenant-wide) — tells the party's people too: one draft per company whose portal they may use (the
   // fan-out tells each person once, under the first). The party is the thread's, never the event's (W06).

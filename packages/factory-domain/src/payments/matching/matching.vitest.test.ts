@@ -115,6 +115,12 @@ describe('suggestions with how sure and why', () => {
     expect(suggest(line(-68913, text), apart).every((entry) => entry.moreSupplierInvoiceIds.length === 0)).toBe(true)
   })
 
+  it('money out for another sum, with the number in the words: it stays first, however many invoices ask that sum by chance', () => {
+    const same = ['A', 'B', 'C', 'D'].map((id) => ({ id: `SI-${id}`, partyId: 'S1', number: `2026/050${id.charCodeAt(0)}`, currency: 'EUR', due: 50_000 }))
+    const found = suggest(line(-50_000, { referenceText: 'Pagamento fattura 2026/0412', counterpartyName: 'Test Leather Supplier' }), facts({ supplierInvoices: [...same, { id: 'SI1', partyId: 'S1', number: '2026/0412', currency: 'EUR', due: 56_913 }] }))
+    expect([found.length, found[0]!.supplierInvoiceId, found[0]!.confidence]).toEqual([3, 'SI1', 'LOW'])
+  })
+
   it('confidence from the reasons, and a person’s choice says what the matcher sees in it', () => {
     expect(confidenceOf(['AMOUNT_EQUAL'])).toBe('MEDIUM')
     expect(confidenceOf(['NAME_MATCHES'])).toBe('LOW')

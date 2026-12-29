@@ -128,6 +128,8 @@ export interface FloorStore {
   setDevice: (device: DeviceInfo) => void
   /** The set-up traded its code: its last steps stay in the language they began in, then the screens speak the one of this device's site. */
   speakFor: (device: DeviceInfo) => void
+  /** The language of the screens while nobody is signed in: the one pressed here, the one this browser was used in, else the site's. */
+  signedOutIn: FloorLocale
   setMe: (me: FloorMe | null, why?: SignedOutWhy) => void
   signOut: (why: Exclude<SignedOutWhy, null>) => Promise<void>
   /** The person's switch on their own phone: stay signed in until the shift ends. False: not changed (the screen says so). */
@@ -608,7 +610,9 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const siteLocales = me?.site.floorLocales ?? known?.site.floorLocales ?? null
   const starting = load.status === 'loading' && !me
   const settingUp = !me && pathname === ENROL ? (chosen ?? setUpIn) : null
-  const asked = settingUp ?? (starting && used ? used : me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: known?.defaultLocale, site: siteLocales })) : signedOutLocale({ chosen, own: load.status === 'ready' ? ownPersonOf(device)?.locale : used, used, phone: phoneSpeaks, tenant: known?.defaultLocale, site: known ? (siteLocales ?? []) : null }))
+  // What it speaks to whoever comes next: said in the set-up before it changes.
+  const signedOutIn = signedOutLocale({ chosen, own: load.status === 'ready' ? ownPersonOf(device)?.locale : justSetUp ? ownPersonOf(justSetUp)?.locale : used, used, phone: phoneSpeaks, tenant: known?.defaultLocale, site: known ? (siteLocales ?? []) : null })
+  const asked = settingUp ?? (starting && used ? used : me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: known?.defaultLocale, site: siteLocales })) : signedOutIn)
   // Its words come once, before the floor starts, and stay for the time without a network. Another language (somebody else signs in, the picker): the
   // screen keeps the one it has until the new words are here.
   const lists = starting && !used ? STARTING_LISTS : FLOOR_NAMESPACES // a phone nobody used yet: its language is known in a moment
@@ -932,6 +936,7 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
     online,
     reload,
     setDevice,
+    signedOutIn,
     speakFor: (device) => {
       setSetUpIn(said.current.language)
       setJustSetUp(device)

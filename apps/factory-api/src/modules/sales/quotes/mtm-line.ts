@@ -8,7 +8,6 @@ import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov6
 import { addToStyleAnyway, targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov6a (A20 on the unit)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { OutOfChartBody } from '@nexus/factory-domain/sales/mtm/contracts'
@@ -100,7 +99,7 @@ async function profileFor(caller: CommandCaller, quote: QuoteRow, profileId: str
 }
 
 /** The unit's facts checked in the command: made-to-measure started, the newest revision, the base size (typed or suggested). */
-async function unitFacts(tx: CommandTx, input: { readonly styleId: string; readonly colourwayId: string; readonly profile: ProfileRow; readonly baseSize: string | null | undefined; readonly seq: number }, at: string, anyway?: UnitAnyway) {
+async function unitFacts(tx: CommandTx, input: { readonly companyId: string; readonly styleId: string; readonly colourwayId: string; readonly profile: ProfileRow; readonly baseSize: string | null | undefined; readonly seq: number }, at: string, anyway?: UnitAnyway) {
   const style = await tx.style.findUnique({ where: { id: input.styleId }, select: { id: true, code: true, companyId: true, mtmAllowed: true, measurementTemplateId: true, sizes: true } })
   if (!style) throw new NotFoundError('Style not found.')
   const template = style.measurementTemplateId ? await tx.measurementTemplate.findUnique({ where: { id: style.measurementTemplateId }, select: { code: true, rulesOn: true } }) : null
@@ -129,7 +128,7 @@ async function unitFacts(tx: CommandTx, input: { readonly styleId: string; reado
   if (input.baseSize && !style.sizes.includes(input.baseSize)) throw invalid([{ path: `${at}/baseSize`, message: `${input.baseSize} is not a size of ${style.code}'s range (${style.sizes.join(', ') || 'none'}).` }])
   let baseSize = input.baseSize ?? null
   if (!baseSize) {
-    const answer = await checkUnit(tx, { kind: 'QUOTE', seq: input.seq, styleId: style.id, colourwayId: input.colourwayId, profileId: input.profile.id, baseSize: null, now: serverClock.now() })
+    const answer = await checkUnit(tx, { kind: 'QUOTE', companyId: input.companyId, seq: input.seq, styleId: style.id, colourwayId: input.colourwayId, profileId: input.profile.id, baseSize: null, now: serverClock.now() })
     baseSize = answer?.check.baseSize.size ?? null
   }
   return { style, baseSize }
@@ -176,7 +175,7 @@ interface NewUnit {
 export async function addUnitInCommand(tools: CommandTools, current: QuoteRow, version: VersionRow, unit: NewUnit): Promise<string> {
   const { tx, now } = tools
   assertDraft(version)
-  const party = await quotePartyOf(tx, current.partyId, businessDate(now), now, current.companyId)
+  const party = await quotePartyOf(tx, current.partyId, now, current.companyId)
   if (!party) throw new NotFoundError('Customer not found.')
   assertQuotable(party, 'party')
   const lines = await tx.quoteLine.findMany({ where: { versionId: version.id }, select: { seq: true } })
@@ -192,7 +191,7 @@ export async function addUnitInCommand(tools: CommandTools, current: QuoteRow, v
     if (stops.length > 0) throw overrideNeededOf(stops)
   }
   const target = await lineTarget(tx, current.companyId, { styleId: unit.styleId, colourwayId: unit.colourwayId, styleRevisionId: unit.styleRevisionId }, null, unit.at, version.language)
-  const facts = await unitFacts(tx, { styleId: target.style.id, colourwayId: target.colourway.id, profile: unit.profile, baseSize: unit.baseSize, seq }, unit.at, unit.override === undefined ? undefined : { tools, override: unit.override })
+  const facts = await unitFacts(tx, { companyId: current.companyId, styleId: target.style.id, colourwayId: target.colourway.id, profile: unit.profile, baseSize: unit.baseSize, seq }, unit.at, unit.override === undefined ? undefined : { tools, override: unit.override })
   const chain = await chainForQuote(tx, current, version, party, now, [target.style.id])
   const listed = listPriceOf(chain, version.taxMode, party, target.style.id, target.colourway.id)
   const fromList = unit.listUnitPrice === undefined && listed !== null
@@ -280,7 +279,7 @@ export async function editMadeToMeasureLine(caller: CommandCaller, quoteId: stri
     if (stops.length > 0) throw overrideNeededOf(stops)
     const target = await lineTarget(tx, current.companyId, { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, styleRevisionId: body.styleRevisionId }, line.styleRevisionId, 'body', version.language)
     const baseWanted = body.baseSize === undefined ? (profile && profile.id !== was.id ? undefined : line.baseSize) : body.baseSize
-    const facts = await unitFacts(tx, { styleId: line.styleId, colourwayId: target.colourway.id, profile: next, baseSize: baseWanted, seq: line.seq }, 'body', { tools, override: body.override })
+    const facts = await unitFacts(tx, { companyId: current.companyId, styleId: line.styleId, colourwayId: target.colourway.id, profile: next, baseSize: baseWanted, seq: line.seq }, 'body', { tools, override: body.override })
     const before = { unitPrice: decimal(line.unitPrice)!, listUnitPrice: decimal(line.listUnitPrice) }
     const price = resolvePrice(body, before, 'body')
     if (isIssueList(price)) throw invalid(price)
@@ -349,16 +348,16 @@ export async function quoteUnits(caller: CommandCaller, quoteId: string) {
   return caller.withClient(async (db) => {
     const version = await readCurrentVersion(db, quote)
     const lines = await db.quoteLine.findMany({ where: { versionId: version.id, kind: 'MADE_TO_MEASURE' }, select: { id: true, seq: true, styleId: true, colourwayId: true, measurementProfileId: true, baseSize: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
-    return { made: { kind: 'QUOTE' as const, id: quote.id, number: version.revision > 1 ? `${quote.number} v${version.revision}` : quote.number, status: version.status as string, waitsForReview: false, units: await unitViews(db, 'QUOTE', lines) } }
+    return { made: { kind: 'QUOTE' as const, id: quote.id, number: version.revision > 1 ? `${quote.number} v${version.revision}` : quote.number, status: version.status as string, waitsForReview: false, units: await unitViews(db, 'QUOTE', quote.companyId, lines) } }
   })
 }
 
 /** The units of a quote version or an order, each checked (the documents' made-to-measure read). */
-export async function unitViews(db: Reader, kind: 'QUOTE' | 'ORDER', lines: readonly { id: string; seq: number; styleId: string; colourwayId: string; measurementProfileId: string | null; baseSize: string | null }[]) {
+export async function unitViews(db: Reader, kind: 'QUOTE' | 'ORDER', companyId: string, lines: readonly { id: string; seq: number; styleId: string; colourwayId: string; measurementProfileId: string | null; baseSize: string | null }[]) {
   const out = []
   for (const line of lines) {
     if (!line.measurementProfileId) continue
-    const answer = await checkUnit(db, { kind, seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, profileId: line.measurementProfileId, baseSize: line.baseSize, now: serverClock.now() })
+    const answer = await checkUnit(db, { kind, companyId, seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, profileId: line.measurementProfileId, baseSize: line.baseSize, now: serverClock.now() })
     if (!answer) continue
     out.push({
       lineId: line.id,

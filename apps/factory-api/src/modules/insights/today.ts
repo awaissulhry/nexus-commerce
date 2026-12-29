@@ -105,7 +105,7 @@ export function amountsView(amounts: ItemAmounts | null) {
 }
 
 export async function today(caller: CommandCaller, query: TodayQuery) {
-  const viewer = viewerOf(caller)
+  const viewer = await viewerOf(caller)
   const cursor = query.cursor === undefined ? null : parseCursor(query.cursor)
   if (query.cursor !== undefined && cursor === null) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'cursor', message: 'Not a cursor of this list.' }])
   const filter = await scopeFilterOf(caller, query)

@@ -1,7 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { ownDesignPlan, reorderPlan, type ReorderPlan } from '@nexus/factory-domain/sales/portal-ordering/reorder'
 import { priceShown } from '@nexus/factory-domain/sales/portal-ordering/rules'
@@ -19,6 +18,7 @@ import { markEdited } from './store'
 import { dayText, readRequest } from './store'
 // B-TH-304: the customer's own order numbers in the catalogue door (pick A).
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Reorder a past order (B-W2b-190, SAL-072; design portal.customer.neworder "Reorder a past order": "Past orders (your
@@ -120,7 +120,7 @@ function planOf(line: OrderLines['order']['lines'][number], revisions: OrderLine
 export async function pastOrder(app: FastifyInstance, request: FastifyRequest, orderId: string) {
   const reader = portalReader(app, request)
   const { order, revisions } = await orderLinesOf(request, reader, orderId)
-  const catalogue = await reader.inTenant((db) => readCatalogue(db, { companyId: order.companyId, partyId: reader.session.partyId, day: businessDate(appClock(app).now()), styleIds: order.lines.map((line) => line.styleId), locale: reader.locale }))
+  const catalogue = await reader.inTenant(async (db) => readCatalogue(db, { companyId: order.companyId, partyId: reader.session.partyId, day: await companyDay(db, order.companyId, appClock(app).now()), styleIds: order.lines.map((line) => line.styleId), locale: reader.locale }))
   return {
     // owr-s2-9 (the portal series wall): `number` is the customer's own number words, never the office's series.
     order: { id: order.id, number: ownNumberWords(order.customerSeq, order.customerRef), yourNumber: customerNumberOf('ORDER', order.customerSeq) /* B-TH-304 */, customerRef: order.customerRef, orderDate: dayText(order.orderDate) },
@@ -175,7 +175,7 @@ export async function reorderInto(app: FastifyInstance, request: FastifyRequest,
   const row = await ownRequest(writer, requestId)
   if (row.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.')
   const { order, revisions } = await orderLinesOf(request, reader, body.orderId)
-  const catalogue = await reader.inTenant((db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: businessDate(appClock(app).now()), styleIds: order.lines.map((line) => line.styleId), locale: reader.locale }))
+  const catalogue = await reader.inTenant(async (db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: await companyDay(db, row.companyId, appClock(app).now()), styleIds: order.lines.map((line) => line.styleId), locale: reader.locale }))
   const issues: Issue[] = []
   const chosen = body.lines ?? order.lines.map((line) => ({ orderLineId: line.id, colourwayId: undefined }))
   const lines: NewLine[] = []

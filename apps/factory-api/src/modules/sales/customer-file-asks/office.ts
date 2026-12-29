@@ -3,7 +3,7 @@ import { gainsCustomer, passKnownContent } from '../../../platform/files/known-c
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { FILE_ASK_ANSWER_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -21,6 +21,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { assertSees, officeContextOf, type OrderScope } from '../orders/access'
 import type { FileAskRecord, OfficeFileAskView } from './contract'
 import { ASK_NOT_FOUND, LISTED_WHERE, OFFICE_ASK_COLUMNS, officeViewsOf, stateOf, type OfficeAskRow } from './views'
+import { companyDay } from '../../../core/zones'
 
 /**
  * owr-s2-2 P10 (R5 P10; prototype files.js:28-29 "Upload for this ask…", 80-85): the office's side of the customer's asks for a file.
@@ -65,7 +66,7 @@ export async function officeAsksOfRecord(db: Reader, context: OfficeContext, rec
   const at = await recordScopeOf(db, record)
   if (at && !readsCustomerWords(actorOf(context), record.recordType, await wallScopeOf(db, { recordType: record.recordType, recordId: record.recordId, companyId: at.companyId, siteId: null, partyId: at.partyId }))) return []
   const rows: OfficeAskRow[] = await db.customerFileAsk.findMany({ where: LISTED_WHERE(record), select: OFFICE_ASK_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  return officeViewsOf(db, actorOf(context), context.tenantId, rows, businessDate(now))
+  return officeViewsOf(db, actorOf(context), context.tenantId, rows, await companyDay(db, at?.companyId, now))
 }
 
 /** GET /sales/customer-file-asks?recordType&recordId */
@@ -144,7 +145,7 @@ export async function answerCustomerAsk(caller: CommandCaller, askId: string, bo
   })
   const views = await caller.withClient(async (db) => {
     const row = await db.customerFileAsk.findUnique({ where: { id: ask.id }, select: OFFICE_ASK_COLUMNS })
-    return row ? officeViewsOf(db, actor, context.tenantId, [row], businessDate(serverClock.now())) : []
+    return row ? officeViewsOf(db, actor, context.tenantId, [row], await companyDay(db, ask.companyId, serverClock.now())) : []
   })
   if (views.length === 0) throw new NotFoundError(ASK_NOT_FOUND)
   return { ask: views[0]! }

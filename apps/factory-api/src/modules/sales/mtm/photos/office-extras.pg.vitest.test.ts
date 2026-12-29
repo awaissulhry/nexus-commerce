@@ -251,7 +251,7 @@ describe('XF2:03 — the list filters: outside the certified range, fittings thi
     const week = await ok('sales', 'GET', '/sales/mtm/profiles?fittings=week&limit=200')
     expect(all.tiles.fittingsThisWeek).toBe(week.matching)
     const fitting = await one<{ startsAt: Date }>(`SELECT "startsAt" FROM "Appointment" WHERE "tenantId" = $1 AND "measurementProfileId" = $2 ORDER BY "startsAt" LIMIT 1`, [T, rev1])
-    const range = weekOf(today())
+    const range = weekOf(today(), 'Europe/Rome')
     const inWeek = fitting.startsAt.getTime() >= range.from.getTime() && fitting.startsAt.getTime() < range.to.getTime()
     expect(week.rows.some((row: Json) => row.id === rev2)).toBe(inWeek)
   })

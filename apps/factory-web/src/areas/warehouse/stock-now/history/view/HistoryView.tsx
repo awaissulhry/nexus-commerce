@@ -65,22 +65,24 @@ export function HistoryView({ model, say, onAction }: { readonly model: HistoryM
         ) : acts.length === 0 ? (
           <EmptyState icon={<History size={24} aria-hidden />} title={t(model.q === '' && model.show === 'all' ? 'history.nothing' : 'noMatch')} />
         ) : (
-          <table className="fw-bn-table fw-bn-rows">
-            <thead>
-              <tr>
-                <th scope="col">{t('history.what')}</th>
-                <th scope="col" className="fw-bn-num">
-                  {t('howMany')}
-                </th>
-                <th scope="col" aria-label={t('acts')} />
-              </tr>
-            </thead>
-            <tbody>
-              {acts.map((act) => (
-                <ActRow key={act.id} act={act} model={model} say={say} onAction={onAction} />
-              ))}
-            </tbody>
-          </table>
+          <div className="fw-bn-list">
+            <table className="fw-bn-table fw-bn-rows">
+              <thead>
+                <tr>
+                  <th scope="col">{t('history.what')}</th>
+                  <th scope="col" className="fw-bn-num">
+                    {t('howMany')}
+                  </th>
+                  <th scope="col" aria-label={t('acts')} />
+                </tr>
+              </thead>
+              <tbody>
+                {acts.map((act) => (
+                  <ActRow key={act.id} act={act} model={model} say={say} onAction={onAction} />
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         {model.more ? (
           <div className="fw-bn-after">

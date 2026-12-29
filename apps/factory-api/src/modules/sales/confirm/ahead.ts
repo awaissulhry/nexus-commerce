@@ -1,7 +1,6 @@
 import type { GateTarget } from '@nexus/factory-domain/compliance/gates/gate'
 import { isCertificateCoverage } from '@nexus/factory-domain/compliance/requirements/rules'
 import type { Issue } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
 import { decideGate } from '../../compliance/gates/gate'
 import { countryOf, marketOfCountry, readMarkets } from '../../compliance/gates/facts'
@@ -9,6 +8,7 @@ import type { PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/of
 import { leathersNotListed, type PickedLeather } from '../../product/leathers/not-listed'
 import { pickedLeatherWord, requestLineLeathersOf } from '../portal-ordering/choice-leather'
 import { readLines } from '../portal-ordering/store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * What stands in the way of an order, ALL of it at once: the look at a Confirm (./look) names every stop it has, and what would stop its Print
@@ -119,7 +119,7 @@ export async function certificatesMissing(
       siteId: null,
       styleId: style.id,
       targets: [...targets.values()].slice(0, 40),
-      day: businessDate(now),
+      day: await companyDay(db, subject.companyId, now),
       now,
     })
     // Its label and its papers are asked when the work orders are there; the certificate takes days: it is said now.

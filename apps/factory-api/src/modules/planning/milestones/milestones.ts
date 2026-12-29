@@ -2,13 +2,14 @@ import type { Prisma } from '@nexus/factory-db'
 import type { WaitingTile } from '@nexus/factory-domain/planning/milestones/rules'
 import { MILESTONE_FILTERS, MILESTONE_VALUES, type MilestoneFacts } from '@nexus/factory-domain/views/filters/lists/planning'
 import { rowTest } from '@nexus/factory-domain/views/filters/spec'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { actorOf } from '../../../core/context'
 import type { CommandCaller } from '../../../core/command'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { serverClock } from '../../../core/time'
 import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { officeContextOf } from '../access'
 import { readWorld } from './world'
+import { groupToday, testOnItsDay } from '../../../core/today'
 
 /**
  * GET /planning/milestones (B-W2b-263; design planning.milestones sec:gates "Waiting on a gate", sec:calendar "Milestones by
@@ -30,6 +31,11 @@ export async function readMilestones(caller: CommandCaller, query: { readonly co
     state: null,
     target: null,
   })
-  const passes = asks.size === 0 ? undefined : rowTest<typeof MILESTONE_FILTERS, MilestoneFacts>(MILESTONE_FILTERS, asks, MILESTONE_VALUES, businessDate(world.now))
-  return caller.withClient((db) => readWorld(db, world, { companyId: query.companyId ?? context.companyId, orderIds: query.orderId ? [query.orderId] : undefined, q: query.q, where, passes, tile: query.tile }))
+  const testOf = (day: BusinessDate) => rowTest<typeof MILESTONE_FILTERS, MilestoneFacts>(MILESTONE_FILTERS, asks, MILESTONE_VALUES, day)
+  return caller.withClient(async (db) => {
+    // Late, this week: on the clock of the company of each order.
+    const days = await groupToday(db, world.now)
+    const passes = asks.size === 0 ? undefined : testOnItsDay<MilestoneFacts>(days, testOf, (row) => row.order.companyId)
+    return readWorld(db, world, { companyId: query.companyId ?? context.companyId, orderIds: query.orderId ? [query.orderId] : undefined, q: query.q, where, passes, tile: query.tile })
+  })
 }

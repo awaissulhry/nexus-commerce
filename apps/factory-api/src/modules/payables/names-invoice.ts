@@ -13,7 +13,7 @@ import type { DetailView } from './views'
  */
 export async function nameInvoice(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly creditOfId: string | null }, idempotencyKey?: string): Promise<{ invoice: DetailView }> {
   await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
-  const { result } = await command(caller, { name: 'payables.nameInvoice', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.nameInvoice', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version, { creditOfId: input.creditOfId }) }, async (tools) => {
     const { tx } = tools
     const before = await invoiceInCommand(tx, invoiceId)
     if (before.kind !== 'CREDIT_NOTE') throw new ValidationError('Only a credit note names the invoice it credits.', [{ path: 'body/creditOfId', message: 'Only a credit note names the invoice it credits.' }])

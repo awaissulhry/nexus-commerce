@@ -248,10 +248,10 @@ export function handStageChoicesOf(input: { readonly floor: BrandStage | null; r
 // ---- the office's reminder and its export -----------------------------------------------------------------------------------
 
 /** Set by hand STAGE_SET_CHECK_DAYS days ago or more (calendar days, company time): the office's tag turns amber. */
-export function handSetOld(setAt: Date | string, today: BusinessDate): boolean {
+export function handSetOld(setAt: Date | string, today: BusinessDate, /** The clock `today` is of. */ zone: string): boolean {
   const at = typeof setAt === 'string' ? new Date(setAt) : setAt
   if (!Number.isFinite(at.getTime())) return false
-  return daysFrom(businessDate(at), today) >= STAGE_SET_CHECK_DAYS
+  return daysFrom(businessDate(at, zone), today) >= STAGE_SET_CHECK_DAYS
 }
 
 /** Beside a stage set by hand in the office's export: "Sewing (by hand)". Never a customer's word. */

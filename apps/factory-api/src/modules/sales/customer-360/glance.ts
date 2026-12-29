@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions' // F-CM-S6: + holds
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { HoldReason } from '@nexus/factory-domain/parties/holds/holds'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
@@ -21,6 +21,7 @@ import { serverClock } from '../../../core/time'
 import { holdsInForce } from '../../parties/holds/holds'
 import { contextOf, PARTY_SCOPE, readParty } from '../../parties/store'
 import { readCredit, type Reader } from '../credit/reading'
+import { companyDay } from '../../../core/zones'
 
 /**
  * GET /sales/customer-360/:partyId?companyId= (B-W2b-324; SAL-019 "Customer 360 page"; design sales.customers record ›
@@ -56,9 +57,9 @@ export async function readGlance(caller: CommandCaller, partyId: string, query: 
   const may = (permission: Permission) => can(actor, permission, at)
   const allowed = (part: GlancePart) => PART_PERMISSIONS[part].every(may)
   const now = serverClock.now()
-  const today = businessDate(now)
 
   return caller.withClient(async (db) => {
+    const today = await companyDay(db, companyId, now)
     const company = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { id: true, code: true, legalName: true, tradeName: true } })
     const team = party.kind === 'PERSON' ? await teamOf(db, context, party.id) : null
     return {

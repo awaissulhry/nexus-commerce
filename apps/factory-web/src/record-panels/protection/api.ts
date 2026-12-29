@@ -7,7 +7,7 @@ import type { ApiClient } from '../../lib/api/client'
 const named = { id: z.string(), code: z.string(), name: z.string() }
 const saidSchema = z.object({ said: z.array(z.object({ ...named, version: z.number() })), left: z.array(z.object({ ...named, because: z.enum(SAY_LEFT) })) })
 export type Said = z.infer<typeof saidSchema>
-const backSchema = z.object({ open: z.array(z.object(named)), kept: z.array(z.object(named)) })
+const backSchema = z.object({ open: z.array(z.object(named)), stands: z.array(z.object(named)), kept: z.array(z.object(named)) })
 export type SaidBack = z.infer<typeof backSchema>
 
 export const sayProtection = (api: ApiClient, body: { readonly styleIds: readonly string[]; readonly protects: boolean; readonly override?: OverrideInput }, idempotencyKey: string): Promise<Said> =>

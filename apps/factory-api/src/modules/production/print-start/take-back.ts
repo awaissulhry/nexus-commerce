@@ -11,6 +11,7 @@ import type { OfficeContext } from '../../../core/context'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { bumpVersion, moveInCommand } from '../work-orders/moves'
 import { linesOfPages, STANDING_PRINT, printOrder } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * TAKE BACK "PRINT AND START" (production.print.start: who prints takes back), until the first scan of a basket — by "Undo" right after the press,
@@ -51,7 +52,7 @@ export async function printStandsOf(db: Reader, orderId: string, which: WhichPri
   const standing = await db.orderPrint.findMany({ where: { salesOrderId: orderId, ...STANDING_PRINT }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, createdAt: true, createdById: true, pages: true } })
   const row = typeof which === 'object' ? standing.find((one) => one.id === which.id) : standing[0]
   if (!row) return { print: null, printIds: [], lineIds: null, stands: [], workOrders: [] }
-  const print = { id: row.id, createdAt: row.createdAt, createdById: row.createdById, day: row.createdAt.toISOString().slice(0, 10) }
+  const print = { id: row.id, createdAt: row.createdAt, createdById: row.createdById, day: await companyDay(db, (await db.salesOrder.findUnique({ where: { id: orderId }, select: { companyId: true } }))?.companyId, row.createdAt) }
   const part = which === 'ALL' ? null : await linesStartedBy(db, row, standing.length)
   const printIds = which === 'ALL' ? standing.map((one) => one.id) : [row.id]
   const workOrders = await workOrdersOfPrint(db, orderId, part)

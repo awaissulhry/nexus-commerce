@@ -7,7 +7,7 @@ import { readProblem } from '../../../_shared/stock/model'
 import { getBacklog, getHeadline, getIntake, getReturns, type Backlog, type Headline, type Intake, type Returns } from '../api'
 // B-TH-235: the request figure on paper.
 import { getRequests, type Requests } from '../api'
-import { rangeShown, reportsAddressOf, reportsCan, romeToday } from '../model'
+import { rangeShown, reportsAddressOf, reportsCan, companyToday } from '../model'
 import { ReportsPrintView } from './view/ReportsPrintView'
 
 interface PrintRead {
@@ -33,7 +33,7 @@ export function ReportsPrint() {
   const pathname = usePathname()
   const can = useMemo(() => reportsCan(session.permissions), [session.permissions])
   const address = useMemo(() => reportsAddressOf(params), [params])
-  const [today] = useState(() => romeToday())
+  const [today] = useState(() => companyToday())
   const [at] = useState(() => new Date().toISOString())
   const [read, setRead] = useState<PrintRead>(EMPTY)
 

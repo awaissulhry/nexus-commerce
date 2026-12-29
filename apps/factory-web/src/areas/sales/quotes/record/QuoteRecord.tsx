@@ -43,7 +43,7 @@ import {
 } from '../api'
 import { listPaymentTerms, type PaymentTermsRow } from '../../customers/terms/api'
 import { useDuplicate } from '../duplicate/use-duplicate'
-import { abilitiesOf, grainsOf, lineWrites, parsePrice, romeToday, tabOf, type QuoteTab } from '../model'
+import { abilitiesOf, grainsOf, lineWrites, parsePrice, companyToday, tabOf, type QuoteTab } from '../model'
 import { readProblem, writeProblem } from '../problems'
 import type { ComposerState, Loaded, QuoteDialog, QuoteNotice, QuoteRecordViewModel, SaveState } from './record-model'
 import { useNoOrder } from './NoOrder'
@@ -557,7 +557,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   }
 
   // B-W2b-316: the W2b parts' container (its own reads and writes; the quote it answers comes back through setValue).
-  const depth = useQuoteDepth({ api, quote: value, prefix, tab, me: session.user.id, permissions: session.permissions, grains, can, styles, versions, today: romeToday(), onQuote: setValue, onVersions: () => void loadVersions() })
+  const depth = useQuoteDepth({ api, quote: value, prefix, tab, me: session.user.id, permissions: session.permissions, grains, can, styles, versions, today: companyToday(), onQuote: setValue, onVersions: () => void loadVersions() })
   // B-W2b-343: the price parts' container (its own reads and writes; the quote it answers comes back through setValue).
   const priceDepth = usePriceDepth({ api, quote: value, tab, grains, can, onQuote: setValue })
 
@@ -584,7 +584,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     busy,
     notice,
     changed,
-    today: romeToday(),
+    today: companyToday(),
     // ---- B-TH-257
     personId: session.user.id,
     readsRequests: session.permissions.includes('sales.inquiries.view'),

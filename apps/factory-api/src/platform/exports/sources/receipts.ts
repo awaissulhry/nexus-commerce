@@ -1,11 +1,12 @@
-import { businessDate, businessDayStart } from '@nexus/factory-domain/core/time'
+import { businessDayStart } from '@nexus/factory-domain/core/time'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { decimalText, type ExportLocale } from '@nexus/factory-domain/views/exports'
 import { actorOf } from '../../../core/context'
 import { expectedLines, listReceipts } from '../../../modules/inventory/receipts/read'
 import { EXPECTED_FILTERS, RECEIPT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
-import { barTerm, defineExportSource } from '../source'
+import { barTerm, defineExportSource, screenCompany } from '../source'
+import { dayToSay, groupToday, zoneToSay } from '../../../core/today'
 
 /**
  * Warehouse › Receipts (SCR-062, `/warehouse/receipts`): the export of the list as the screen shows it. The address is
@@ -60,7 +61,7 @@ export const receipts = defineExportSource<Query, Row>({
       ...(view === 'posted' || view === 'today' ? { status: 'POSTED' as const } : view === 'reversed' ? { status: 'REVERSED' as const } : {}),
       ...(view === 'waiting' ? { waiting: true } : {}),
       ...(view === 'discrepancies' ? { discrepancies: 'open' as const } : {}),
-      ...(view === 'today' ? { postedFrom: businessDayStart(businessDate(new Date())).toISOString() } : {}),
+      ...(view === 'today' ? { postedFrom: (await caller.withClient(async (db) => { const days = await groupToday(db, new Date()); return businessDayStart(dayToSay(days, screenCompany(caller)), zoneToSay(days, screenCompany(caller))) })).toISOString() } : {}),
       q: query.q || undefined,
       f: query.f,
       cursor: cursor ?? undefined,

@@ -6,7 +6,7 @@ import { holdRefusal } from '@nexus/factory-domain/inventory/locations-depth/kin
 import { databaseWarehouseRefusal, WAREHOUSE_REFUSAL_ISSUES } from '@nexus/factory-domain/inventory/warehouse/refusals'
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { GOOD_GARMENTS, goodGarmentsAloneWords, goodGarmentsWords, HOLD_PLACE, holdPlaceAloneWords, holdPlaceWords, LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
-import { blockToday, dayOf } from './places'
+import { blockToday, dayOf, type PlaceClock } from './places'
 
 /**
  * The places of a batch of stock moves, checked in words before the database's guard (B-W2b-289; SCM-177, SCM-181), for
@@ -44,7 +44,7 @@ interface MovePlaces {
 interface PlaceFacts {
   readonly items: ReadonlyMap<string, { readonly code: string; readonly kind: ItemKind; /** A finished garment of a protective product. */ readonly protective?: boolean }>
   /** `hold` / `finished`: by where the place stands (./areas). */
-  readonly locations: ReadonlyMap<string, { readonly code: string; readonly kind: LocationKind; readonly hold: boolean; readonly finished: boolean; readonly blockedAt: Date | null; readonly blockReason: LocationBlockReason | null; readonly blockedUntil: Date | null }>
+  readonly locations: ReadonlyMap<string, { readonly code: string; readonly kind: LocationKind; readonly hold: boolean; readonly finished: boolean; readonly blockedAt: Date | null; readonly blockReason: LocationBlockReason | null; readonly blockedUntil: Date | null } & PlaceClock>
 }
 
 /**
@@ -80,7 +80,6 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
   })
   if (holds.length > 0) throw new ValidationError(holds.length === 1 ? holds[0]!.message : 'These moves put goods where they do not belong.', holds)
 
-  const today = blockToday()
   const warnings: CheckResult[] = []
   for (const [index, move] of moves.entries()) {
     if ((move.lotId ?? null) !== null) continue
@@ -120,7 +119,7 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
     for (const id of [move.fromLocationId, move.toLocationId]) {
       const place = id ? facts.locations.get(id) : undefined
       if (!place || place.blockedAt === null || place.blockReason === null) continue
-      if (!blockHolds({ blockedAt: place.blockedAt, blockReason: place.blockReason, blockNote: null, blockedUntil: dayOf(place.blockedUntil) }, today)) continue
+      if (!blockHolds({ blockedAt: place.blockedAt, blockReason: place.blockReason, blockNote: null, blockedUntil: dayOf(place.blockedUntil) }, blockToday(place))) continue
       // The database's words, so the screens show one sentence whichever said it first.
       const words = databaseWarehouseRefusal(`inventory: location ${place.code} is blocked (${place.blockReason})`)!
       if (place.blockReason !== 'COUNT' && passable(index)) {

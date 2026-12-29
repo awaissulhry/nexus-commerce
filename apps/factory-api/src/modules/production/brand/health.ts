@@ -1,7 +1,7 @@
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { assertOneParty, brandHealthChanged } from '@nexus/factory-domain/production-brand/events'
 import { effectiveHealth, raiseProblems, raiseUntil, type BrandHealth, type HealthRaise, type HealthReasonCode } from '@nexus/factory-domain/production-brand/health'
@@ -15,6 +15,7 @@ import { serverClock } from '../../../core/time'
 import { officeContextOf } from '../work-orders/access'
 import { asDay, dayOf, type Reader } from '../work-orders/store'
 import { isKeptState } from './facts'
+import { companyDay } from '../../../core/zones'
 
 /**
  * B-PR-35 — the factory raises an order's health by hand (production plan §4 "Health": "a person may raise it to 'At risk' with a
@@ -155,7 +156,7 @@ async function viewOf(db: Reader, order: OrderRow, row: StateRow | null, today: 
 /** GET /production/brand-orders/:orderId/health (workorders.view). */
 export async function getBrandHealth(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId)
-  return caller.withClient(async (client) => ({ health: await viewOf(client, order, await readState(client, orderId), businessDate(serverClock.now())) }))
+  return caller.withClient(async (client) => ({ health: await viewOf(client, order, await readState(client, orderId), await companyDay(client, order.companyId, serverClock.now())) }))
 }
 
 /** The keeper's own lock of the order (./keeper keepOrder): a raise and a keeper pass never cross. B-MS-005: exported (./stage). */
@@ -197,7 +198,7 @@ export async function raiseBrandHealth(caller: CommandCaller, orderId: string, b
   if (asked.length > 0) throw new ValidationError(asked.length === 1 ? asked[0]!.message : 'This raise is not valid.', asked)
   const { result } = await command(caller, { name: 'production.raiseBrandHealth', idempotencyKey, input: { orderId, reasonCode: body.reasonCode, note, version: body.version ?? null } }, async (tools) => {
     const { order, row } = await lockedState(tools, orderId, body.version)
-    const today = businessDate(tools.now)
+    const today = await companyDay(tools.tx, order.companyId, tools.now)
     const refused = raiseProblems({ computed: row.health, reasonCode: body.reasonCode, note: null })
     if (refused.length > 0) throw new InvalidStateError(refused[0]!.message)
     const before = effectiveHealth(row.health, standingRaise(row, today)).health
@@ -227,7 +228,7 @@ export async function clearBrandHealth(caller: CommandCaller, orderId: string, v
   const { result } = await command(caller, { name: 'production.clearBrandHealth', idempotencyKey, input: { orderId, version: version ?? null } }, async (tools) => {
     const { order, row } = await lockedState(tools, orderId, version)
     if (row.healthSet === null) throw new InvalidStateError('No raise stands on this order: the customer reads its computed health.')
-    const today = businessDate(tools.now)
+    const today = await companyDay(tools.tx, order.companyId, tools.now)
     const before = effectiveHealth(row.health, standingRaise(row, today)).health
     await tools.tx.brandOrderProduction.update({
       where: { id: row.id },

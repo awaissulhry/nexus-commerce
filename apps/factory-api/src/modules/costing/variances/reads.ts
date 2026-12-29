@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { CLOSE_WAITS } from '@nexus/factory-domain/costing/close/rules'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import type { VariancesQuery } from '@nexus/factory-domain/costing/variances/contracts'
@@ -16,6 +16,7 @@ import { textOrNull, unique } from '../actual/store'
 import { itemsOf, VARIANCE_COLUMNS } from '../close/views'
 import { actualSettingsOf } from '../ppv/settings'
 import { workOrderWhere } from '../../production/work-orders/scope' // B-PR-10
+import { groupToday, onItsClock } from '../../../core/today'
 
 /** N33: the variance lines a person may read, through their work orders (the choices of the bar). */
 export const varianceWall = (actor: Actor): Prisma.WorkOrderVarianceWhereInput => ({
@@ -33,6 +34,7 @@ export const varianceWall = (actor: Actor): Prisma.WorkOrderVarianceWhereInput =
  */
 export async function listVariances(caller: CommandCaller, query: VariancesQuery) {
   const actor = actorOf(contextOf(caller))
+  const today = await caller.withClient((db) => groupToday(db, serverClock.now()))
   const where: Prisma.WorkOrderVarianceWhereInput = {
     AND: [
       varianceWall(actor),
@@ -41,15 +43,15 @@ export async function listVariances(caller: CommandCaller, query: VariancesQuery
       query.workOrderId ? { workOrderId: query.workOrderId } : {},
       query.category && query.category.length > 0 ? { category: { in: [...query.category] } } : {},
       query.live ? { close: { undoneAt: null } } : {},
-      query.from ? { close: { closedAt: { gte: businessDayStart(query.from) } } } : {},
-      query.to ? { close: { closedAt: { lt: businessDayRange(query.to).end } } } : {},
+      query.from ? onItsClock<Prisma.WorkOrderVarianceWhereInput>(today, (_day, zone) => ({ close: { closedAt: { gte: businessDayStart(query.from!, zone) } } })) : {},
+      query.to ? onItsClock<Prisma.WorkOrderVarianceWhereInput>(today, (_day, zone) => ({ close: { closedAt: { lt: businessDayRange(query.to!, zone).end } } })) : {},
       // N33: the filter bar.
       filterWhere<typeof WORK_ORDER_VARIANCE_FILTERS, Prisma.WorkOrderVarianceWhereInput>(WORK_ORDER_VARIANCE_FILTERS, asksOf(actor, WORK_ORDER_VARIANCE_FILTERS, query.f), {
         category: ({ values }) => ({ category: { in: values as VarianceCategory[] } }),
         workOrder: ({ values }) => ({ workOrderId: { in: [...values] } }),
         site: ({ values }) => ({ siteId: { in: [...values] } }),
         material: ({ values }) => ({ itemId: { in: [...values] } }),
-        closed: (ask) => dayWhere<Prisma.WorkOrderVarianceWhereInput>(ask, { today: businessDate(serverClock.now()), zone: BUSINESS_TIME_ZONE, column: (closedAt) => (closedAt ? { close: { is: { closedAt } } } : { id: { in: [] } }) }),
+        closed: (ask) => onItsClock(today, (day, zone) => dayWhere<Prisma.WorkOrderVarianceWhereInput>(ask, { today: day, zone, column: (closedAt) => (closedAt ? { close: { is: { closedAt } } } : { id: { in: [] } }) })),
       }),
     ],
   }

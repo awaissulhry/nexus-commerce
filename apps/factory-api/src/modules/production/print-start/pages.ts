@@ -1,8 +1,11 @@
 import type { FastifyRequest } from 'fastify'
+import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ConflictError, DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { DRAWING_PAGES_ACTION, pageFileName, pagesSaid } from '@nexus/factory-domain/production/print-start/pages'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { prepareFileCopy, putGeneratedFile, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { placingOrder } from '../prints/placements'
@@ -20,7 +23,7 @@ import { namesFor } from './whose'
  *   GET /production/orders/:orderId/drawing-pages   the approved files, and each product with the page it has (`own`: a design that was put on it by hand; `has`: the
  *                                                   page it shows now, also one of a drawing before)
  *   PUT /production/orders/:orderId/drawing-pages   says it, product by product: a page, which is taken out of the file as it is and filed as that product's own design
- *                                                   (it prints with its scan code, its baskets show it, the customer sees it); `keep`: it keeps the page it has; `none`:
+ *                                                   (it prints with its scan code, its baskets show it, the customer sees it where they see the drawing); `keep`: it keeps the page it has; `none`:
  *                                                   it has no page, and the one it had goes away
  *
  * Who: the people who place the scan code (../prints/placements placingOrder).
@@ -99,8 +102,10 @@ async function drawingPages(caller: CommandCaller, orderId: string): Promise<Dra
     const lines = read.lines.filter((line) => wanted.has(line.id))
     const whose = await namesFor(db, context, order, lines)
     const nones = await noneSaidOf(db, order.id)
+    // Who may not open the order's files reads the number of each, not its name (as in the window before it, ./preview.ts).
+    const opensFiles = can(actorOf(context), FILES_READ, { companyId: order.companyId, partyId: order.partyId })
     return {
-      files: read.offered.map((one) => ({ fileId: one.file.id, name: one.file.originalName, contentType: one.file.contentType, locked: false, yesAt: one.yesAt === null ? null : toUtcIso(new Date(one.yesAt)), for: [...one.for], olderFor: [...one.olderFor], fillFor: [...one.fillFor] })),
+      files: read.offered.map((one, at) => ({ fileId: one.file.id, name: opensFiles ? one.file.originalName : `${at + 1}`, contentType: one.file.contentType, locked: false, yesAt: one.yesAt === null ? null : toUtcIso(new Date(one.yesAt)), for: [...one.for], olderFor: [...one.olderFor], fillFor: [...one.fillFor] })),
       seen: seenState(read),
       lines: lines.map((line) => {
         const shown = read.shows.get(line.id)
@@ -179,7 +184,11 @@ async function cutAll(system: CommandCaller, order: { readonly companyId: string
   // One drawing for many products is read once.
   const read = new Map<string, Uint8Array>()
   for (const one of wanted) {
-    const target = { companyId: order.companyId, recordType: 'SalesOrderLine', recordId: one.lineId, visibility: ['OFFICE', 'PARTNER'] as const, partyId: order.partyId }
+    const { priced, visibility } = await system.withClient((db) => db.storedFile.findUniqueOrThrow({ where: { id: one.file.id }, select: { priced: true, visibility: true } }))
+    // A page is seen by whom its drawing is seen: a design that the office keeps for itself stays there, whoever chooses its page. To show a file to the customer is a
+    // right of its own, and a press of its own.
+    const theirs = visibility.includes('PARTNER') || visibility.includes('LINK')
+    const target = { companyId: order.companyId, recordType: 'SalesOrderLine', recordId: one.lineId, visibility: theirs ? (['OFFICE', 'PARTNER'] as const) : (['OFFICE'] as const), partyId: theirs ? order.partyId : null }
     const whole = async (): Promise<void> => void out.push({ one, of: 1, prepared: await prepareFileCopy(runtime, system, one.file.id, target) })
     if (one.file.contentType !== 'application/pdf') {
       if (one.page !== 1) refusePage(1)
@@ -188,7 +197,6 @@ async function cutAll(system: CommandCaller, order: { readonly companyId: string
     }
     const bytes = read.get(one.file.id) ?? (await bytesOf(system, one.file.id))
     read.set(one.file.id, bytes)
-    const { priced } = await system.withClient((db) => db.storedFile.findUniqueOrThrow({ where: { id: one.file.id }, select: { priced: true } }))
     const { body, of } = await cutPage(bytes, one.page).catch((error: unknown) => {
       throw error instanceof PageNotCut ? refusal('DRAWING_LOCKED', LOCKED) : error
     })

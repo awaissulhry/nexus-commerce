@@ -1,5 +1,5 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { RollupQuery, RollupView } from '@nexus/factory-domain/costing/rollup/contracts'
 import { batchesOf } from '@nexus/factory-domain/costing/rollup/rules'
 import { componentsOf, type ComponentFacts, type ComponentLine } from '@nexus/factory-domain/costing/sheet-components/components'
@@ -13,6 +13,7 @@ import { findRevision } from '../../product/bom/store'
 import { loadComponentFacts, type ComponentCompany } from '../sheet-components/store'
 import { companyFor, readStyleFor } from '../store'
 import { rolledUpFor, type CostedSubAssembly } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * GET /costing/styles/:styleId/revisions/:revisionId/rollup (B-W2b-423; FIN-019, KS4:02; design products.styles › Materials
@@ -57,9 +58,9 @@ export async function revisionRollup(caller: CommandCaller, styleId: string, rev
   const company = await companyFor(caller, style, query.companyId, 'querystring/companyId')
   if (company.id === null) throw new ValidationError(COMPONENT_REFUSAL_WORDS.NO_COMPANY, [{ path: 'querystring/companyId', message: COMPONENT_REFUSAL_WORDS.NO_COMPANY }])
   const now = serverClock.now()
-  const on = businessDate(now)
   const costedFor: ComponentCompany = { id: company.id, currency: company.currency }
   return caller.withClient(async (db) => {
+    const on = await companyDay(db, costedFor.id, now)
     const revision = await findRevision(db, styleId, revisionId)
     const loaded = await loadComponentFacts(db, style, revision, costedFor, on, query)
     const { lines, missing } = componentsOf(loaded.facts)

@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -23,6 +24,7 @@ import { deliverLinkMail } from '../../../platform/links/mail'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { assertNoPayByLink, LinkRefusedError } from '../../../platform/links/pay'
 import { LINK_MADE_ACTION, latestOf, linkTermsOf, measureNotice, photosOf, pointsOf, PROFILE_COLUMNS, PROFILE_RECORD, type Reader } from './store'
+import { readableZone } from '../../../core/zones'
 
 /**
  * The office's side of measurements by link (B-W2b-171; design links.measure "Office: sales.mtm › Measurements (lands as a
@@ -189,12 +191,12 @@ async function targetOf(db: Reader, body: MeasureLinkBody) {
     throw new ValidationError('Name the measurement profile or the made-to-measure order line.', [{ path: 'body/profileId', message: 'Exactly one of profileId and salesOrderLineId.' }])
   }
   if (body.salesOrderLineId !== undefined) {
-    const line = await db.salesOrderLine.findUnique({ where: { id: body.salesOrderLineId }, select: { id: true, measurementProfileId: true, order: { select: { companyId: true, partyId: true, number: true } } } })
+    const line = await db.salesOrderLine.findUnique({ where: { id: body.salesOrderLineId }, select: { id: true, measurementProfileId: true, order: { select: { companyId: true, partyId: true, customerRef: true, customerSeq: true } } } })
     if (!line) throw new NotFoundError('Order line not found.')
     if (!line.measurementProfileId) throw new InvalidStateError('This order line is not made to measure: it has no measurement profile.')
     const profile = await db.measurementProfile.findUnique({ where: { id: line.measurementProfileId }, select: PROFILE_COLUMNS })
     if (!profile) throw notFound()
-    return { profile, companyId: line.order.companyId, orderNumber: line.order.number, salesOrderLineId: line.id }
+    return { profile, companyId: line.order.companyId, orderNumber: customerOrderRefOf(line.order), salesOrderLineId: line.id }
   }
   if (!body.companyId) throw new ValidationError('Name the company that asks for the measurements.', [{ path: 'body/companyId', message: 'Required with a measurement profile.' }])
   const [profile, company] = await Promise.all([
@@ -214,7 +216,7 @@ export async function sendMeasureLink(request: FastifyRequest, body: MeasureLink
     const target = await targetOf(client, body)
     const latest = (await latestOf(client, target.profile)) ?? target.profile
     const party = await client.party.findUnique({ where: { id: latest.partyId }, select: { language: true } })
-    const company = await client.company.findUnique({ where: { id: target.companyId }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: target.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const contactId = body.contactId ?? latest.contactId ?? null
     const contact = contactId && isUuid(contactId) ? await client.partyContact.findFirst({ where: { id: contactId, partyId: latest.partyId, status: 'ACTIVE' }, select: { id: true, email: true, language: true } }) : null
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
@@ -232,7 +234,7 @@ export async function sendMeasureLink(request: FastifyRequest, body: MeasureLink
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: facts.latest.partyId, linkId })
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
   const sender = facts.user ? { name: facts.user.displayName, email: facts.user.email } : null
-  const mailOf = (expiresAt: Date, url: string) => measureMail(locale, { companyName, riderName: facts.latest.riderName, garment: garmentName(facts.template, locale), expiresAt, photos: photos === 'REQUIRED' }, url)
+  const mailOf = (expiresAt: Date, url: string) => measureMail(locale, { companyName, timeZone: readableZone(facts.company?.timezone), riderName: facts.latest.riderName, garment: garmentName(facts.template, locale), expiresAt, photos: photos === 'REQUIRED' }, url)
   // The app's clock (the sign-in's): the link's expiry and its sends are judged by the same clock.
   const { result, replayed } = await commandOn(request.server, request, { name: 'measureLink.make', idempotencyKey: idempotencyKeyFrom(request), input: body }, (tools) =>
     makeMeasureLinkInCommand(tools, {

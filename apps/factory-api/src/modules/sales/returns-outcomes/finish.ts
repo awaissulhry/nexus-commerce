@@ -8,6 +8,7 @@ import { officeReturn } from '../returns/access'
 import { lockReturn, touchReturn } from '../returns/rma'
 import { closeWarningsFor, liveRepairsByLine, readLines } from '../returns/store'
 import { finishFactsOf, outcomesOf, type OutcomesView } from './outcomes'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Close with a finish reason (B-W2b-346; SAL-360; design returns.close "Finish reason (required)"). Office only
@@ -35,7 +36,7 @@ export async function finishReturn(caller: CommandCaller, returnId: string, body
     const { tx, now } = tools
     const rma = await lockReturn(tools, seen.id, body.version, OPEN_RETURN_STATUSES, 'it is closed')
     const lines = await readLines(tx, rma.id)
-    const facts = finishFactsOf(rma, lines, now)
+    const facts = finishFactsOf(rma, lines, await companyDay(tx, rma.companyId, now))
     const held = finishStateHeld(facts)
     if (held) throw new InvalidStateError(`Return ${rma.number} cannot be closed now: ${held}`)
     const problems = finishProblems(body.finishReason, body.reason, facts)

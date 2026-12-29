@@ -69,6 +69,12 @@
   min-width: 0;
 }
 
+/* A test and what came out of it: read to the end, on more lines when it must. */
+.fw-tf-pills > .nds-pill {
+  border-radius: var(--nds-radius-lg);
+  white-space: normal;
+}
+
 .fw-tf-h,
 .fw-tf-window-title {
   margin: 0;

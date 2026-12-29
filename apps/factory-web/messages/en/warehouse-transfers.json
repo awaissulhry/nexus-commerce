@@ -30,7 +30,7 @@
     "count_other": "{count} transfers",
     "countMore": "The first {count} transfers",
     "countReading": "Reading…",
-    "search": "Search number, delivery note or material",
+    "search": "Number, note, site, material, lot",
     "searchAll": "Search number, delivery note, site, material, lot or hide",
     "copyMany_one": "Copy {count} number",
     "copyMany_other": "Copy {count} numbers",

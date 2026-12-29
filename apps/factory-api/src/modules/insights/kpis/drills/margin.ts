@@ -12,6 +12,7 @@ import { loadRateBook } from '../../../../platform/currency/service'
 import { asksOf, filterWhere } from '../../../../platform/list-filters/where' // N33
 import { readMarginRows, type MarginRow } from '../../facts/sources/margin'
 import { asOf, companiesFor, drillActor, groupBy, holdsGrain, limited, namesOf, refOf, spanOf } from './access'
+import { placeToday } from '../../viewer'
 
 /**
  * GET /insights/kpis/drills/margin (B-W2b-429; ANA-021 "quoted against actual margin per order, rolled up by customer and style,
@@ -38,7 +39,7 @@ type Counted = MarginRow & MarginFigures
 export async function marginDrill(caller: CommandCaller, query: MarginDrillQuery) {
   const kpiKey = 'sales.margin_actual'
   const actor = drillActor(caller, [kpiKey, 'sales.margin_quoted'])
-  const span = spanOf(kpiKey, query)
+  const span = spanOf(kpiKey, query, await placeToday(caller, query))
   const withCost = holdsGrain(actor, 'cost')
   return caller.withClient(async (db) => {
     const companies = await companiesFor(db, actor, COSTING_VIEW, query.companyId)

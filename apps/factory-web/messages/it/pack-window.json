@@ -110,6 +110,8 @@
     "moved": "Nel frattempo qualcuno l'ha cambiata. Viene letta di nuovo.",
     "gone": "Non è più qui.",
     "forbidden": "Il tuo ruolo non lo fa. Chiedi al magazzino.",
+    "TAKEN": "Questi capi non sono più liberi.",
+    "takenHow": "Qualcun altro li ha messi in una spedizione, oppure la Qualità li ha ripresi. Chiudi questa finestra: l'elenco è aggiornato.",
     "said": "Non è ancora imballata.",
     "PACKED_BY_OTHER": "Ora la prepara qualcun altro.",
     "WEIGHT_NEEDED": "Scrivi il peso di ogni scatola.",

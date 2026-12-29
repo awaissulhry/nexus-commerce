@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_INSTRUCTIONS_APPROVE, PRODUCTION_INSTRUCTIONS_MANAGE, PRODUCTION_INSTRUCTIONS_PEOPLE } from '@nexus/factory-domain/production/instructions/permissions'
 import { asWords, FALLBACK_LANGUAGES, languagesOf, missingLanguages, publishRefusal } from '@nexus/factory-domain/production/instructions/rules'
 // N33: the filter bar above the list.
@@ -41,6 +41,7 @@ import {
   type StepRow,
   type VersionRow,
 } from './store'
+import { groupToday, onItsClock } from '../../../core/today'
 
 /**
  * The work instructions as the office reads them (B-W2b-214; PRD-117; design production.instructions SCR-141):
@@ -125,7 +126,7 @@ const STATE_WHERE: Readonly<Record<InstructionState, Prisma.WorkInstructionWhere
   IN_FORCE: { AND: [{ status: 'ACTIVE' }, { NOT: DRAFTED }, PUBLISHED] },
 }
 
-function barWhere(asks: ReadonlyMap<string, Ask>): Prisma.WorkInstructionWhereInput {
+function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate, zone: string): Prisma.WorkInstructionWhereInput {
   const style = (where: Prisma.StyleWhereInput): Prisma.WorkInstructionWhereInput => ({ styleRevision: { is: { style: { is: where } } } })
   return filterWhere<typeof INSTRUCTION_FILTERS, Prisma.WorkInstructionWhereInput>(INSTRUCTION_FILTERS, asks, {
     customer: ({ values }) => style({ brandPartyId: { in: [...values] } }),
@@ -133,7 +134,7 @@ function barWhere(asks: ReadonlyMap<string, Ask>): Prisma.WorkInstructionWhereIn
     // An instruction for every style names no product.
     product: ({ values }) => style({ id: { in: [...values] } }),
     operation: ({ values }) => ({ operationId: { in: [...values] } }),
-    changed: (ask) => dayWhere<Prisma.WorkInstructionWhereInput>(ask, { today: businessDate(serverClock.now()), zone: BUSINESS_TIME_ZONE, column: (updatedAt) => (updatedAt ? { updatedAt } : { id: { in: [] } }) }),
+    changed: (ask) => dayWhere<Prisma.WorkInstructionWhereInput>(ask, { today, zone, column: (updatedAt) => (updatedAt ? { updatedAt } : { id: { in: [] } }) }),
   })
 }
 
@@ -156,6 +157,7 @@ export async function listInstructions(caller: CommandCaller, query: ListQuery) 
     const db = client as Db
     const q = query.q?.trim()
     const matchedOperations = q ? (await db.operation.findMany({ where: { OR: [{ code: { contains: q, mode: 'insensitive' } }, { name: { contains: q, mode: 'insensitive' } }] }, select: { id: true }, take: 200 })).map((row) => row.id) : []
+    const days = await groupToday(client, serverClock.now())
     // N33: what the tiles count: the wall, the place, the search and the bar, all but its status (each tile is a state of its own).
     const within: Prisma.WorkInstructionWhereInput = {
       AND: [
@@ -165,7 +167,7 @@ export async function listInstructions(caller: CommandCaller, query: ListQuery) 
         ...(query.styleRevisionId ? [{ styleRevisionId: query.styleRevisionId }] : []),
         // F-PR-02: the customer filter (B-PR-37's wall above keeps another customer's out either way).
         ...(query.partyId ? [{ styleRevision: { is: { style: { is: { brandPartyId: query.partyId } } } } }] : []),
-        barWhere(new Map([...asks].filter(([key]) => key !== 'status'))),
+        onItsClock(days, (day, zone) => barWhere(new Map([...asks].filter(([key]) => key !== 'status')), day, zone)),
         ...(q ? [{ OR: [{ number: { contains: q, mode: 'insensitive' as const } }, { operationId: { in: matchedOperations } }] }] : []),
       ],
     }
@@ -173,7 +175,7 @@ export async function listInstructions(caller: CommandCaller, query: ListQuery) 
     const where: Prisma.WorkInstructionWhereInput = {
       AND: [
         within,
-        barWhere(asks),
+        onItsClock(days, (day, zone) => barWhere(asks, day, zone)),
         ...(query.status ? [{ status: query.status }] : []),
         ...(query.view === 'missing' ? [{ id: { in: missing } }] : query.view === 'unpublished' ? [{ status: 'ACTIVE' as const, NOT: PUBLISHED }] : []),
       ],

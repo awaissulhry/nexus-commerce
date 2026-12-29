@@ -5,7 +5,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { csvOf, money } from '../../_shared/stock/model'
 import { monthText } from '../../purchasing/reports/model'
 import { pctText, weekLabel, weekShort } from '../../planning/reports/model'
-import { dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, romeToday, thisMonth, type QuickPeriod } from '../../warehouse/reports/model'
+import { dateOfDay, dayOfDate, lastMonth, QUICK_PERIODS, quickRange, companyToday, thisMonth, type QuickPeriod } from '../../warehouse/reports/model'
 import {
   BACKLOG_GROUPS,
   BACKLOG_HORIZONS,
@@ -41,7 +41,7 @@ import { listHref as incomingHref } from '../inquiries/model'
  * price grain; no person anywhere.
  */
 
-export { csvOf, dateOfDay, dayOfDate, lastMonth, monthText, pctText, QUICK_PERIODS, quickRange, romeToday, thisMonth, weekLabel, weekShort, type QuickPeriod }
+export { csvOf, dateOfDay, dayOfDate, lastMonth, monthText, pctText, QUICK_PERIODS, quickRange, companyToday, thisMonth, weekLabel, weekShort, type QuickPeriod }
 
 // ---- rights ------------------------------------------------------------------------------------------------------------------
 

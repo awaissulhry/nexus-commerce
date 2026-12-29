@@ -27,7 +27,7 @@ describe('N33 — the rounds bar of Samples', () => {
     // Waiting for the brand, sent this month, no due day.
     round('c', { status: 'WAITING', stage: 'UNDER_REVIEW', shipment: { sentAt: '2026-12-14T09:00:00.000Z', receivedAt: null } }),
   ]
-  const keeps = (term: string) => rows.filter(roundKeeps(sampleRoundsAsks(partner, term), today)).map((row) => row.id)
+  const keeps = (term: string) => rows.filter(roundKeeps(sampleRoundsAsks(partner, term), today, 'Europe/Rome')).map((row) => row.id)
 
   it('keeps what every ask keeps', () => {
     expect(keeps('')).toEqual(['a', 'b', 'c'])

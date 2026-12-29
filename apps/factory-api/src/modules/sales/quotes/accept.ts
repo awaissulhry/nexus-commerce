@@ -29,6 +29,8 @@ import { quoteLinesPrinted } from '../configurator/printed'
 import { acceptProofsInCommand, linkProofsOf } from '../quote-proofs/link'
 // B-W2b-325 (SAL-170): the discount shown on the document.
 import { discountShownFor } from '../pricing-depth/store'
+import { readableZone } from '../../../core/zones'
+import { senderTimeZone } from '../../../platform/links/clock'
 
 /**
  * The customer's side of a sent quote, through its one-off QUOTE_ACCEPT link (B-W1-24; A1 §2.5, §3.10 "Links"; SAL-093,
@@ -102,7 +104,7 @@ async function linkView(request: FastifyRequest, facts: LinkFacts) {
     : null
   const status = linkQuoteState(facts.facts)
   const extra = await system.withClient(async (client) => {
-    const company = await client.company.findUnique({ where: { id: quote.companyId }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: quote.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const labels = await lineLabels(client, lines)
     const deposit = version.status === 'ACCEPTED' ? await depositOfVersion(client, version.id) : null
     // The order made of it: most are confirmed with the yes, some wait for a check of ours. The page says which, never a promise of a day.
@@ -129,7 +131,7 @@ async function linkView(request: FastifyRequest, facts: LinkFacts) {
     billTo: version.billTo as unknown as BillToSnapshot,
     shipTo: version.shipTo as unknown as ShipToSnapshot,
     contact: null,
-    date: businessDate(version.sentAt ?? version.createdAt),
+    date: businessDate(version.sentAt ?? version.createdAt, readableZone(extra.company?.timezone)),
     depositDueDays: extra.depositDueDays,
     showDiscount: extra.showDiscount,
     options: extra.options,
@@ -210,12 +212,14 @@ async function linkView(request: FastifyRequest, facts: LinkFacts) {
   }
 }
 
-const todayOf = (request: FastifyRequest): string => businessDate(officeAuthOf(request.server).clock.now())
+/** Today at the company that sent the link: an offer ends when its last day ends there. */
+const todayOf = async (request: FastifyRequest): Promise<string> => businessDate(officeAuthOf(request.server).clock.now(), await senderTimeZone(request))
 
 /** GET /link/quote: the link's quote (see the module comment). Reads only. */
 export async function openQuote(request: FastifyRequest) {
   const link = linkOf(request)
-  const facts = await request.withClient((client) => readLinkFacts(client, link.id, link.record.id, todayOf(request)))
+  const today = await todayOf(request)
+  const facts = await request.withClient((client) => readLinkFacts(client, link.id, link.record.id, today))
   return linkView(request, facts)
 }
 
@@ -228,7 +232,8 @@ export async function openQuote(request: FastifyRequest) {
 export async function linkQuoteDocument(request: FastifyRequest): Promise<{ pdf: Buffer; fileName: string }> {
   const link = linkOf(request)
   const context = requireContext(request) as LinkContext
-  const facts = await request.withClient((client) => readLinkFacts(client, link.id, link.record.id, todayOf(request)))
+  const today = await todayOf(request)
+  const facts = await request.withClient((client) => readLinkFacts(client, link.id, link.record.id, today))
   const sha256 = facts.version.documentSha256
   if (!sha256) throw new NotFoundError('This quote has no PDF yet.')
   const system = systemCallerOf(request)(context.tenantId)
@@ -257,13 +262,14 @@ const refuse = (problem: { readonly path: string; readonly message: string; read
 /** POST /link/quote/accept and /decline: the customer's answer (see the module comment). */
 export async function answerQuote(request: FastifyRequest, action: 'accept' | 'decline', body: AnswerBody) {
   const link = linkOf(request)
+  const zone = await senderTimeZone(request) // read before the command: the link's own scope reads no company
   const { result } = await linkCommand(
     request,
     { name: action === 'accept' ? 'quotes.accept' : 'quotes.decline', idempotencyKey: idempotencyKeyFrom(request), input: body, record: { type: 'Quote', id: link.record.id } },
     async (tools) => {
       const use = await useLink(tools, request, { action, typedName: body.typedName, email: body.email })
       const { tx, now } = tools
-      const facts = await readLinkFacts(tx, link.id, link.record.id, businessDate(now))
+      const facts = await readLinkFacts(tx, link.id, link.record.id, businessDate(now, zone))
       const problem = answerProblem({ ...facts.facts, action, askedVersionId: body.versionId, noWithdrawalAccepted: body.noWithdrawalAccepted === true })
       if (problem) throw refuse(problem)
       const { quote, version } = facts
@@ -339,15 +345,17 @@ export async function answerQuote(request: FastifyRequest, action: 'accept' | 'd
       request.log.error({ err: error }, 'the step after an acceptance failed; the worker finishes it')
     }
   }
-  const facts = await request.withClient((client) => readLinkFacts(client, link.id, link.record.id, todayOf(request)))
+  const today = await todayOf(request)
+  const facts = await request.withClient((client) => readLinkFacts(client, link.id, link.record.id, today))
   return linkView(request, facts)
 }
 
 /** POST /link/quote/new-link: the customer asks the office for a new link (it uses nothing up). */
 export async function askNewLink(request: FastifyRequest, body: { readonly note?: string | null | undefined }) {
   const link = linkOf(request)
+  const zone = await senderTimeZone(request) // read before the command: the link's own scope reads no company
   const { result } = await linkCommand(request, { name: 'quotes.askNewLink', idempotencyKey: idempotencyKeyFrom(request), input: body }, async (tools) => {
-    const facts = await readLinkFacts(tools.tx, link.id, link.record.id, businessDate(tools.now))
+    const facts = await readLinkFacts(tools.tx, link.id, link.record.id, businessDate(tools.now, zone))
     const status = linkQuoteState(facts.facts)
     const note = body.note?.trim() ? body.note.trim() : null
     tools.audit({ action: 'quotes.askNewLink', recordType: 'Quote', recordId: facts.quote.id, companyId: facts.quote.companyId, after: { linkId: link.id, versionId: facts.version.id, state: status.state, note } })

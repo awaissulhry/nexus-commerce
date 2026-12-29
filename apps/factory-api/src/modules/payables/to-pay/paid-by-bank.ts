@@ -12,7 +12,7 @@ import { honourPeriodLocks, periodLockPreview } from '../../accounting/period-gu
 import type { LineRow } from '../../payments/bank/store'
 import { paidInCommand } from '../approval'
 import { lockCredits, putCreditsBack } from '../pay-with'
-import { dayOf, invoiceInCommand, RECORD, type InvoiceRow } from '../store'
+import { dayOf, holdInvoices, invoiceInCommand, RECORD, type InvoiceRow } from '../store'
 import { bankSaysOf, namesSupplierInvoice } from './bank-says'
 import { askedOf, putClaimsBack } from './claims'
 import { groupToday } from '../../../core/today'
@@ -35,7 +35,7 @@ export interface PaidWithLine {
 
 /** The invoices these matches name, their rows taken before the lines' (as "it is this one" on the invoice takes them), always in one order. */
 export async function lockSupplierInvoices(tools: Pick<CommandTools, 'tx'>, ids: readonly (string | null)[]): Promise<void> {
-  for (const id of [...new Set(ids.filter((entry): entry is string => entry !== null))].sort()) await tools.tx.$queryRaw`SELECT id FROM "SupplierInvoice" WHERE id = ${id}::uuid FOR UPDATE`
+  await holdInvoices(tools.tx, ids.filter((entry): entry is string => entry !== null))
 }
 
 /** The match at the version read, taken for this change (after its invoice's row). */
@@ -71,8 +71,8 @@ const OTHER_AMOUNT = {
     it: several ? `La banca ha pagato più di quanto chiedono insieme le fatture ${numbers}: ne manca una?` : `La banca ha pagato più di quanto chiede la fattura ${numbers}: forse ha pagato due fatture insieme. Guarda le parole della banca.`,
   }),
   LESS: (numbers: string, several: boolean) => ({
-    en: several ? `The bank paid less than invoices ${numbers} ask together: a part of them, or a credit note is missing here.` : `The bank paid less than invoice ${numbers} asks: a part of it, or a credit note is missing here.`,
-    it: several ? `La banca ha pagato meno di quanto chiedono insieme le fatture ${numbers}: una parte, o qui manca una nota di credito.` : `La banca ha pagato meno di quanto chiede la fattura ${numbers}: una parte, o qui manca una nota di credito.`,
+    en: several ? `The bank paid less than invoices ${numbers} ask together: a part of them, or a credit note is missing here.` : `The bank paid less than invoice ${numbers} asks: a part of it, less a claim, or a credit note is missing here.`,
+    it: several ? `La banca ha pagato meno di quanto chiedono insieme le fatture ${numbers}: una parte, o qui manca una nota di credito.` : `La banca ha pagato meno di quanto chiede la fattura ${numbers}: una parte, meno un reclamo, o qui manca una nota di credito.`,
   }),
 }
 /** Another amount than the invoices ask is never matched without a word. */
@@ -109,7 +109,7 @@ async function payWithLine(tools: CommandTools, context: OfficeContext, invoiceI
   if (!says?.accepted || says.fits === null) return answer('AMOUNT')
   await bump(tools, invoice)
   const paid = paidWithLine(invoice, says)
-  await paidInCommand(tools, invoice, { ...paid, whole: says.whole, periodLockOverride: override }, says.lineId)
+  await paidInCommand(tools, invoice, { ...paid, whole: says.whole, bankMoved: says.together.length === 0 ? says.amount : null, periodLockOverride: override }, says.lineId)
   return { number: invoice.number, paidOn: paid.paidOn, did: 'PAID' }
 }
 

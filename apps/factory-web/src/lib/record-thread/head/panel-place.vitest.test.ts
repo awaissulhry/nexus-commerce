@@ -190,6 +190,15 @@ describe('the head of a chat is ONE row of two lines, whatever the name (P0-B1)'
       }
     }
   })
+  it('in a narrow head the picture goes and the number stands whole; "2 new · Show" never takes its room', () => {
+    // "All of" has two buttons more, so there the picture goes earlier (a wider head than the others').
+    const sheet = readFileSync(new URL('../../chat-panel/chat-panel.css', import.meta.url), 'utf8')
+    const gone = (selector: string) => Number(sheet.match(new RegExp(`@container \\(max-width: (\\d+)px\\) \\{\\s*${selector.replaceAll('.', '\\.')} \\{ display: none; \\}`))?.[1] ?? 0)
+    expect(gone('.fw-cp-head.is-chat .fw-cp-hpic')).toBeGreaterThanOrEqual(379)
+    expect(gone('.fw-aoc-head .fw-cp-head .fw-cp-hpic')).toBeGreaterThan(gone('.fw-cp-head.is-chat .fw-cp-hpic'))
+    const feed = readFileSync(new URL('../../../areas/_shared/record-thread/all-of-customer/all-of-customer.css', import.meta.url), 'utf8')
+    expect(feed).toMatch(/@container \(max-width: 619px\) \{\s*\.fw-cp-head\.is-chat > \.fw-aoc-news \{\s*position: absolute;/)
+  })
   it('the thread’s own head and the head of the chat’s info: the same; only on a phone, where they stand alone, a name goes on below', () => {
     for (const [name, file] of [['fw-rth-title-words', 'record-thread/head/head.css'], ['fw-rth-line', 'record-thread/head/head.css'], ['fw-cpp-head-title', 'chat-panel/profile/profile.css']] as const) {
       const rules = rulesOf(name, [file])
@@ -208,6 +217,8 @@ describe('the message tools (card.css): beside the bubble in the panel, in its c
     expect(css).toMatch(/\.fw-cp \.fw-rt-bub\.is-mine \.fw-rt-tools \{\s*inset-inline-start: auto;\s*inset-inline-end: 100%;\s*padding-inline-start: 0;\s*padding-inline-end: 6px;\s*\}/)
     expect(css).toContain('.fw-cp .fw-rt-msg.is-others .fw-rt-bub {\n  max-width: min(var(--L, 100%) - 106px, max(var(--L, 100%) * 0.65, 340px));')
     expect(css).toContain('.fw-cp .fw-rt-msg.is-mine .fw-rt-bub {\n  max-width: min(var(--L, 100%) - 70px, max(var(--L, 100%) * 0.65, 340px));')
+    // A tablet with a keyboard: with the focus on them they come into the bubble's corner, never outside the chat.
+    expect(css).toMatch(/@media \(hover: none\) \{\s*\.fw-cp \.fw-rt-msg \.fw-rt-bub \.fw-rt-tools:has\(:focus-visible, \[aria-expanded='true'\]\) \{\s*top: 2px;/)
     // On a touch screen they are gone from there: the bubble takes their room and still ends before the edge.
     expect(css).toMatch(/@media \(hover: none\) \{\s*\.fw-cp \.fw-rt-msg\.is-others \.fw-rt-bub \{\s*max-width: min\(100%, max\(var\(--L, 100%\) \* 0\.65, 340px\)\);/)
   })
@@ -217,7 +228,7 @@ describe('the message tools (card.css): beside the bubble in the panel, in its c
     expect(corner).toMatch(/> \.fw-rt-quick\)\) \{\s*--fw-rt-corner: 45px;/)
     expect(corner).toMatch(/> \.fw-rt-quick ~ \.fw-rt-quick\)\) \{\s*--fw-rt-corner: 69px;/)
     // Whatever stands first: a name, a correction, a line, a quote's name, a file's name, a voice's length, or the words.
-    for (const first of ['name', 'corr', 'bline', 'erased', 'quote-name', 'file-name', 'voice-sec', 'body']) expect(corner, first).toContain(`.fw-rt-${first}`)
+    for (const first of ['name', 'corr', 'about', 'bline', 'erased', 'deleted', 'waud', 'quote-name', 'file-name', 'held-file', 'voice-sec', 'body']) expect(corner, first).toContain(`.fw-rt-${first}`)
     expect(css).toMatch(/\.fw-cp \.fw-rt-bub \{\s*--fw-rt-corner: 0px;\s*\}/)
     expect(corner).not.toContain(':hover')
   })

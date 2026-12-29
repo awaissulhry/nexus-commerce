@@ -2,7 +2,7 @@ import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import type { FastifyRequest } from 'fastify'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { localeOf } from '@nexus/factory-domain/email/rules'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -21,6 +21,7 @@ import { mayOn, officeReturn } from '../../sales/returns/access'
 import type { CarrierRuntime } from '../labels/carrier'
 import { recipientsOf } from '../tracking-link/office'
 import { bookCarrier, insertBookedInCommand, labelChanged, labelFactsOf, lockReturn, readReturn, refused, type ReturnRow } from './book'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Return labels for the office (B-W2b-398; LOG-112; design sales.returns RMA › Shipments "Return label or link", "Make
@@ -161,6 +162,7 @@ async function offerByLink(request: FastifyRequest, actorId: string, tenantId: s
     await tx.returnLabel.create({ data: { id: labelId, companyId: rma.companyId, siteId: rma.siteId, partyId: rma.partyId, returnId: rma.id, carrierCode, status: 'OFFERED', linkId, createdAt: now, updatedAt: now, createdById: actorId }, select: { id: true } })
     tools.audit({ action: 'shipping.returnLabel', recordType: 'ReturnAuthorisation', recordId: rma.id, companyId: rma.companyId, siteId: rma.siteId, after: { labelId, status: 'OFFERED', carrierCode, linkId, mailed: going.length } })
     tools.emit(eventFor(labelChanged, { subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, labelId, status: 'OFFERED', via: 'OFFICE', partyId: rma.partyId /* B-SA-004b */ } }))
+    const openUntil = await companyDay(tx, rma.companyId, expiresAt)
     const mails: Array<{ outboundId: string; locale: 'it' | 'en' }> = []
     if (going.length > 0) {
       const identity = await sendingIdentity(tx, rma.companyId, null, 'CONVERSATION')
@@ -168,7 +170,7 @@ async function offerByLink(request: FastifyRequest, actorId: string, tenantId: s
       for (const recipient of going) {
         const locale = localeOf(recipient.language ?? words.partyLanguage) === 'en' ? 'en' : 'it'
         const outboundId = newId()
-        const mail = returnLabelMail({ locale, companyName: words.companyName, returnNumber: customerRefOrDash('RETURN', rma.customerSeq), customerRef: rma.customerRef, openUntil: businessDate(expiresAt) }, null)
+        const mail = returnLabelMail({ locale, companyName: words.companyName, returnNumber: customerRefOrDash('RETURN', rma.customerSeq), customerRef: rma.customerRef, openUntil }, null)
         await tx.emailOutbound.create({
           data: { id: outboundId, companyId: identity.companyId, identityId: identity.id, recordType: 'OneOffLink', recordId: linkId, templateKey: RETURN_LABEL_MAIL_TEMPLATE, locale, fromAddress: from.address, fromName: from.name, to: [recipient.email], subject: mail.subject, emailMessageId: messageIdFor(outboundId, identity.domain), status: 'QUEUED', queuedAt: now, createdAt: now, updatedAt: now, createdById: actorId },
           select: { id: true },
@@ -177,7 +179,7 @@ async function offerByLink(request: FastifyRequest, actorId: string, tenantId: s
         mails.push({ outboundId, locale })
       }
     }
-    return { mails, openUntil: businessDate(expiresAt) }
+    return { mails, openUntil }
   })
   // A repeat: its mails went the first time; the token of that first answer is gone.
   if (replayed) return null

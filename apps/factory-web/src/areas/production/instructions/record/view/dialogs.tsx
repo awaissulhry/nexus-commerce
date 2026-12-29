@@ -1,5 +1,6 @@
 'use client'
 
+import { pageDayOf } from '../../../../../lib/i18n/clock'
 import { Banner, Field } from '@nexus/ui/components'
 import { SignOffPanel, type SignOffStep } from '@nexus/ui/components/SignOffPanel/index'
 import { Button, Select, Spinner, Tag } from '@nexus/ui/primitives'
@@ -263,7 +264,7 @@ export function PaperDialog({ model, actions }: { model: RecordModel; actions?: 
             </Select>
           </Field>
           <Field label={t('paper.date')} required hint={t('paper.dateHint')}>
-            <DateField value={dialog.date} max={new Date().toISOString().slice(0, 10)} locale={INTL_LOCALE[locale as Locale]} ariaLabel={t('paper.date')} onChange={(date) => actions?.onDialog?.({ ...dialog, date, problem: null })} />
+            <DateField value={dialog.date} max={pageDayOf(new Date())} locale={INTL_LOCALE[locale as Locale]} ariaLabel={t('paper.date')} onChange={(date) => actions?.onDialog?.({ ...dialog, date, problem: null })} />
           </Field>
         </div>
       </div>

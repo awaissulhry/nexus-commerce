@@ -18,6 +18,7 @@ import { DOWNLOAD_ACTION, readLibrary, visibleEntries, type FileRef, type Librar
 import { STORE_SELECT, type StoreRow } from '../../sales/portal-documents/store'
 import { portalReader } from '../../sales/portal-orders/access'
 import { partnerOrders, type OwnOrder } from './access'
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * B-PR-46b — "Download files" of N orders on My production (production plan §5 bulk bar "More ▾ … Download files (confirmations
@@ -136,12 +137,13 @@ export async function productionZip(app: FastifyInstance, files: FilesRuntime, r
   const folders = productionZipFolders(orders, locale)
   const folderOf = new Map(orders.map((order, at) => [order.orderId, folders[at]!]))
   const paths = productionZipPaths(picked.map((pick) => ({ folder: folderOf.get(pick.order.orderId)!, name: pick.file.name })))
+  const zone = await portalTimeZone(request)
   const index = indexCsv(
     picked.map((pick, at) => ({
       path: paths[at]!,
       what: `${DOCUMENT_KIND_RULES[pick.entry.kind].words[locale]} · ${pick.entry.title[locale]}`,
       number: folderOf.get(pick.order.orderId)!,
-      date: businessDate(pick.entry.date),
+      date: businessDate(pick.entry.date, zone),
       // The bytes zipped (a picture's copy without location data is not the original's bytes).
       sha256: bytes[at] ? createHash('sha256').update(bytes[at]!).digest('hex') : pick.entry.sha256,
       sizeBytes: bytes[at]?.length ?? pick.file.sizeBytes,
@@ -150,7 +152,7 @@ export async function productionZip(app: FastifyInstance, files: FilesRuntime, r
   )
   const entries: ZipEntry[] = [{ path: 'index.csv', bytes: index }, ...picked.flatMap((_, at) => (bytes[at] ? [{ path: paths[at]!, bytes: bytes[at]! }] : []))]
   const zip = writeZip(entries, now)
-  const name = productionZipName(folders, businessDate(now))
+  const name = productionZipName(folders, businessDate(now, zone))
   const companyId = reader.session.company.id
   const zipped = picked.filter((_, at) => included[at])
   // No Idempotency-Key (as the accountant's zip): a read; a second download is logged again.

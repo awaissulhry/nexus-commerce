@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CogsWaitingView } from '@nexus/factory-domain/costing/cost-of-sales/contracts'
 import { amountOf, cogsKeys, COGS_WAIT_WORDS, splitByStandard, type CogsAmounts, type CogsWait } from '@nexus/factory-domain/costing/cost-of-sales/rules'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
@@ -9,6 +9,7 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools } from '../../../core/command'
 import { frozenStandards, standardFor, unique, type Reader } from '../actual/store'
 import { ownedLots } from '../valuation/customer-owned'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Cost of goods sold at shipment (B-W2b-407; FIN-043): ONE planner per shipment, read only (planShipment), and ONE writer
@@ -63,7 +64,7 @@ async function finishedItems(db: Reader, cells: readonly { readonly styleId: str
 export async function planShipment(db: Reader, shipmentId: string, ids: () => string = newId, now: Date = new Date()): Promise<CogsPlan | null> {
   const shipment = await db.shipment.findUnique({ where: { id: shipmentId }, select: { id: true, companyId: true, siteId: true, partyId: true, number: true, status: true, shippedAt: true } })
   if (!shipment) return null
-  const day = businessDate(shipment.shippedAt ?? now)
+  const day = await companyDay(db, shipment.companyId, shipment.shippedAt ?? now)
   const ready = shipment.status === 'SHIPPED' || shipment.status === 'DELIVERED'
   const lines = await db.shipmentLine.findMany({ where: { shipmentId }, select: { id: true, siteId: true, partyId: true, quantity: true, size: true, salesOrderLineId: true }, orderBy: { id: 'asc' } })
   const plan = { shipmentId, number: shipment.number, companyId: shipment.companyId, partyId: shipment.partyId, ready, status: shipment.status, day }

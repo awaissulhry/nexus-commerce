@@ -15,6 +15,8 @@ import { currencyOf, dayOrNull, lineKeyOf, lineValue, readLines, readRma, soldFa
 import { hiddenLinksOf, wallLinks, type Sight } from '../service/store'
 import { checkPolicy } from './policy-check'
 import { FEE_RULE_COLUMNS, feeRuleLike, livePolicyOf, POLICY_COLUMNS, policyUse, policyView, type FeeRuleRow } from './store'
+import { companyZone } from '../../../core/zones'
+import { groupToday } from '../../../core/today'
 
 /**
  * A return in depth (B-W2b-341), the reads the W2b screens of Sales › Returns build on (B-W2b-352): the policy it was
@@ -38,7 +40,8 @@ export async function returnDepth(caller: CommandCaller, returnId: string) {
 /** `sight`: FR-1h (the brand wall): the lines' links to our garments are shown only as the person may see them (service/store wallLinks). */
 export async function depthOf(db: Reader, rma: RmaRow, sight: Sight) {
   const now = serverClock.now()
-  const today = businessDate(now)
+  const zone = await companyZone(db, rma.companyId)
+  const today = businessDate(now, zone)
   const party = await db.party.findUnique({ where: { id: rma.partyId }, select: { kind: true } })
   const named = rma.policyId ? await db.returnPolicy.findUnique({ where: { id: rma.policyId }, select: POLICY_COLUMNS }) : null
   const channel: PolicyChannel = (named?.channel as PolicyChannel | undefined) ?? channelOfParty(party?.kind ?? 'ORGANISATION')
@@ -47,14 +50,14 @@ export async function depthOf(db: Reader, rma: RmaRow, sight: Sight) {
   const lines = await readLines(db, rma.id)
   const hidden = await hiddenLinksOf(db, sight, lines)
   const sold = await soldFactsOf(db, lines)
-  const check = await checkPolicy(db, { companyId: rma.companyId, partyId: rma.partyId, channel, withdrawal: false, lines: lines.map((line) => ({ invoiceLineId: line.invoiceLineId, salesOrderLineId: line.salesOrderLineId, size: line.size, seq: line.seq })), from: rma.authorisedAt ? businessDate(rma.authorisedAt) : today, now })
+  const check = await checkPolicy(db, { companyId: rma.companyId, partyId: rma.partyId, channel, withdrawal: false, lines: lines.map((line) => ({ invoiceLineId: line.invoiceLineId, salesOrderLineId: line.salesOrderLineId, size: line.size, seq: line.seq })), from: rma.authorisedAt ? businessDate(rma.authorisedAt, zone) : today, now })
   const waiting = lines.length
     ? await db.approvalTask.findMany({ where: { kind: 'CREDIT_WITHOUT_RETURN', recordType: CREDIT_WITHOUT_RETURN_RECORD, recordId: { in: lines.map((line) => line.id) }, status: 'PENDING' }, select: { id: true, recordId: true, requestedAt: true, approverRoleId: true, approverUserId: true, dueAt: true } })
     : []
   const waitingOf = new Map(waiting.map((task) => [task.recordId, task]))
   const ruleIds = [...new Set(lines.flatMap((line) => (line.feeRuleId ? [line.feeRuleId] : [])))]
   const rules = ruleIds.length ? new Map((await db.returnFeeRule.findMany({ where: { id: { in: ruleIds } }, select: FEE_RULE_COLUMNS })).map((row) => [row.id, row])) : new Map<string, FeeRuleRow>()
-  const receivedOn = rma.receivedAt ? businessDate(rma.receivedAt) : null
+  const receivedOn = rma.receivedAt ? businessDate(rma.receivedAt, zone) : null
   const goodsDueBy = dayOrNull(rma.goodsDueBy)
   const open = CREDIT_WITHOUT_RETURN_STATUSES.includes(rma.status as ReturnStatus)
   return {
@@ -137,14 +140,14 @@ export async function depthOfId(caller: CommandCaller, returnId: string): Promis
 /** GET /sales/returns/arrived-late */
 export async function arrivedLate(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly view?: 'open' | 'all' | undefined; /** N33: the filter bar of Sales › Returns. */ readonly f?: string | undefined }) {
   const context = officeOf(caller)
-  const bar = returnsBarWhere(actorOf(context), query.f)
   const now = serverClock.now()
-  const today = businessDate(now)
   if (query.companyId !== undefined && !isUuid(query.companyId)) throw new NotFoundError('Company not found.')
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, now)
+    const bar = returnsBarWhere(actorOf(context), query.f, today)
     const scope = returnWall(actorOf(context))
     const statuses = query.view === 'all' ? ['RECEIVED', 'INSPECTED', 'CLOSED'] : ['RECEIVED', 'INSPECTED']
-    // The candidates (a deadline, goods received), newest receipt first; the Rome day of the receipt decides.
+    // The candidates (a deadline, goods received), newest receipt first; the day of the receipt at the company decides.
     const candidates = await client.returnAuthorisation.findMany({
       where: { AND: [scope, bar, query.companyId ? { companyId: query.companyId } : {}, { status: { in: statuses as ReturnStatus[] } }, { goodsDueBy: { not: null } }, { receivedAt: { not: null } }] },
       select: { id: true, number: true, companyId: true, siteId: true, partyId: true, status: true, goodsDueBy: true, receivedAt: true },
@@ -152,7 +155,7 @@ export async function arrivedLate(caller: CommandCaller, query: { readonly compa
       take: 2000,
     })
     const late = candidates.flatMap((row) => {
-      const arrival = arrivalOf(dayOrNull(row.goodsDueBy), row.receivedAt ? businessDate(row.receivedAt) : null, today)
+      const arrival = arrivalOf(dayOrNull(row.goodsDueBy), row.receivedAt ? businessDate(row.receivedAt, today.zone(row.companyId)) : null, today.of(row.companyId))
       return arrival.state === 'LATE' ? [{ row, arrival }] : []
     })
     const shown = late.slice(0, DEPTH_LIMITS.list)
@@ -167,7 +170,7 @@ export async function arrivedLate(caller: CommandCaller, query: { readonly compa
         party: partyOf.get(row.partyId) ?? null,
         status: row.status,
         goodsDueBy: dayOrNull(row.goodsDueBy),
-        receivedOn: row.receivedAt ? businessDate(row.receivedAt) : null,
+        receivedOn: row.receivedAt ? businessDate(row.receivedAt, today.zone(row.companyId)) : null,
         daysLate: arrival.daysLate,
         words: arrival.words,
       })),

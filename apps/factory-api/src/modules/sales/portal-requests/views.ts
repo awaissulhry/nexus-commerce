@@ -19,6 +19,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 import { WITHDRAW_WORDS, withdrawRefusal } from '@nexus/factory-domain/sales/portal-requests/state'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
+import { portalTimeZone } from '../../../platform/portal/clock'
 // ---- end B-TH-095
 
 /**
@@ -144,14 +145,14 @@ function rowOf(row: InquiryRow, lines: readonly LineRow[], made: Made | undefine
 }
 
 /** N33: a request as the Orders page's filter bar reads it (portal-orders/bar.ts): no promise, no window, no news of its own. */
-export const inquiryBarRow = (row: Pick<InquiryRow, 'id' | 'wantedDate' | 'receivedAt'>, state: PortalRequestState, needsYou: boolean, lines: readonly LineRow[]): OrderBarRow => ({
+export const inquiryBarRow = (row: Pick<InquiryRow, 'id' | 'wantedDate' | 'receivedAt'>, state: PortalRequestState, needsYou: boolean, lines: readonly LineRow[], timeZone: string): OrderBarRow => ({
   id: row.id,
   kind: 'INQUIRY',
   status: state,
   needsYou,
   promised: { day: null, open: false },
   wanted: dayOrNull(row.wantedDate),
-  ordered: businessDate(row.receivedAt),
+  ordered: businessDate(row.receivedAt, timeZone),
   product: [...new Set(lines.filter((line) => line.inquiryId === row.id).flatMap((line) => (line.styleId ? [line.styleId] : [])))],
 })
 
@@ -171,6 +172,7 @@ export async function listRequests(app: FastifyInstance, request: FastifyRequest
   // N33: the Orders page's term (portal.orders) first: a field it does not know is a 400 before any read.
   const asks = portalOrdersAsks(reader.actor, query.f)
   const companyId = reader.session.company.id
+  const zone = await portalTimeZone(request)
   const { rows, lines } = await request.withClient(async (client) => {
     const rows = await partnerInquiries(client, companyId)
     const lines = rows.length === 0 ? [] : await client.inquiryLine.findMany({ where: { inquiryId: { in: rows.slice(0, REQUESTS_MAX).map((row) => row.id) } }, select: PARTNER_LINE, orderBy: [{ inquiryId: 'asc' }, { seq: 'asc' }] })
@@ -179,9 +181,9 @@ export async function listRequests(app: FastifyInstance, request: FastifyRequest
   const all = rows.slice(0, REQUESTS_MAX)
   const made = await madeOf(reader, all)
   // N33: the requests the term keeps; the state, the counts and `complete` stand under it.
-  const kept = await keptByBar(reader, asks, businessDate(now), all, (row) => {
+  const kept = await keptByBar(reader, asks, businessDate(now, zone), all, (row) => {
     const state = stateOfRow(row, made.get(row.id))
-    return inquiryBarRow(row, state.code, state.needsYou, lines)
+    return inquiryBarRow(row, state.code, state.needsYou, lines, zone)
   })
   const viewed = kept.map((row) => rowOf(row, lines, made.get(row.id)))
   const chosen = viewed.filter((row) => query.state === 'ALL' || (query.state === 'OPEN') === row.state.open)
@@ -207,8 +209,9 @@ export async function requestStatesOf(app: FastifyInstance, request: FastifyRequ
     return { rows, lines: asks.has('product') ? await linesOf(client, rows) : [] }
   })
   const made = await madeOf(reader, rows)
+  const zone = await portalTimeZone(request)
   const states = rows.map((row) => ({ row, state: stateOfRow(row, made.get(row.id)) }))
-  const kept = await keptByBar(reader, asks, bar.today, states, (entry) => inquiryBarRow(entry.row, entry.state.code, entry.state.needsYou, lines))
+  const kept = await keptByBar(reader, asks, bar.today, states, (entry) => inquiryBarRow(entry.row, entry.state.code, entry.state.needsYou, lines, zone))
   return kept.map((entry) => entry.state.code)
 }
 // ---- end pg-s1 S1.2

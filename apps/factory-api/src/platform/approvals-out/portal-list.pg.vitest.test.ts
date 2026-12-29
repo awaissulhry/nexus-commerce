@@ -138,4 +138,21 @@ describe('what the factory asks a customer, when there is much of it', { timeout
     expect(await list(viewer, { after: asked.draft })).toEqual({ state: 'OPEN', next: null, items: [] })
     expect(idsOf(await list(buyer, { after: asked.draft }))).toEqual([asked.price])
   })
+
+  it('an order’s questions among very many others: an answer stops after some hundreds, says where, and the next one goes on', async () => {
+    // Questions that are on no order's own record are looked into one by one: three hundred and ten of them are due before this order's.
+    for (let n = 0; n < 310; n++) await plant('COLOUR', 'LabDip', newId(), 0.1 + n / 10_000)
+    const first = await list(buyer, { order: quiet })
+    expect(first.items).toEqual([])
+    expect(first.next).not.toBeNull()
+    const found: string[] = []
+    let reads = 0
+    for (let after: string | null = first.next; after !== null; reads++) {
+      const page = await list(buyer, { order: quiet, after })
+      found.push(...idsOf(page))
+      after = page.next
+    }
+    expect(found).toEqual([asked.order, asked.line, asked.draft, asked.price])
+    expect(reads).toBe(1)
+  })
 })

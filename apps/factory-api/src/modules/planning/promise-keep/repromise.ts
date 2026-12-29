@@ -61,6 +61,7 @@ import {
   type KeepLine,
   type ProposalRecord,
 } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The re-promise workflow (B-W2b-317; PLN-175; design planning.promise › repromise; factory-domain planning/promise-keep/
@@ -621,10 +622,11 @@ export async function acceptRepromise(caller: CommandCaller, proposalId: string,
       return date !== null && (best === null || date > best) ? date : best
     }, null)
     const status = (await tx.salesOrder.findUniqueOrThrow({ where: { id: line.orderId }, select: { status: true } })).status as SalesOrderStatus
+    const zone = await companyZone(tx, line.companyId)
     let followed: BusinessDate | null = null
     // owr-s4-f7b (the lead's pick A): "past" is the promise command's OWN rule on its clock (lineDateFollows), not the site's day — a
-    // site west of Rome in its evening no longer passes here and then meets the command's 409 PROMISE_DAY_PAST.
-    if (lineDate !== null && lineDateFollows({ lineDate, typed, status, now: tools.now })) {
+    // site west of the company in its evening no longer passes here and then meets the command's 409 PROMISE_DAY_PAST.
+    if (lineDate !== null && lineDateFollows({ lineDate, typed, status, now: tools.now, zone })) {
       await changePromiseInCommand(tools, { id: line.orderId, number: line.order.number, companyId: line.companyId }, { promiseDate: lineDate, reason: `${fresh.reasonCode}: re-promise accepted`, lineIds: [line.id] }, { history: false })
       followed = lineDate
     }

@@ -7,7 +7,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import type { BridgeReason, CostingMethod, LedgerEntry, MethodView, WorkOrderCost, WorkOrderCostRow, WorkOrderCostsQuery } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * Finance › Costing › Standard vs actual (SCR-154) and the work order's Labour & cost tab: the pure rules — who may see
@@ -81,7 +81,7 @@ export interface CostingAddress {
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function addressOf(params: { get(name: string): string | null } | null, today: string = romeToday()): CostingAddress {
+export function addressOf(params: { get(name: string): string | null } | null, today: string = companyToday()): CostingAddress {
   const site = params?.get('site') ?? null
   const q = params?.get('q')?.trim() ?? ''
   const month = params?.get('month') ?? null
@@ -131,9 +131,9 @@ export function movesHref(prefix: string, siteId: string, itemId: string, lotId?
   return `${prefix}/warehouse/moves?${query.toString()}`
 }
 
-/** Today in Rome (the sites' default zone), YYYY-MM-DD. */
-export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company of the page, YYYY-MM-DD. */
+export function companyToday(now: Date = new Date()): string {
+  return pageDayOf(now)
 }
 
 /** The month a day is in (YYYY-MM). */

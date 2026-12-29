@@ -299,14 +299,16 @@ describe("B-SC-001 the dialog's rows: now, the floor's (while a hand stage stand
 
 describe('B-MS-001 the office’s 7-day reminder, and the export’s words', () => {
   it('amber at 7 days, not at 6 (calendar days, company time)', () => {
-    expect(handSetOld('2026-11-13T09:00:00Z', '2026-11-20')).toBe(true)
-    expect(handSetOld(new Date('2026-11-13T09:00:00Z'), '2026-11-20')).toBe(true)
-    expect(handSetOld('2026-11-14T09:00:00Z', '2026-11-20')).toBe(false)
-    expect(handSetOld('2026-11-01T09:00:00Z', '2026-11-20')).toBe(true)
+    expect(handSetOld('2026-11-13T09:00:00Z', '2026-11-20', 'Europe/Rome')).toBe(true)
+    expect(handSetOld(new Date('2026-11-13T09:00:00Z'), '2026-11-20', 'Europe/Rome')).toBe(true)
+    expect(handSetOld('2026-11-14T09:00:00Z', '2026-11-20', 'Europe/Rome')).toBe(false)
+    expect(handSetOld('2026-11-01T09:00:00Z', '2026-11-20', 'Europe/Rome')).toBe(true)
     // 23:30 UTC on 13 Nov is already 14 Nov in Rome: 6 days.
-    expect(handSetOld('2026-11-13T23:30:00Z', '2026-11-20')).toBe(false)
-    expect(handSetOld('2026-11-20T08:00:00Z', '2026-11-20')).toBe(false)
-    expect(handSetOld('not a time', '2026-11-20')).toBe(false)
+    expect(handSetOld('2026-11-13T23:30:00Z', '2026-11-20', 'Europe/Rome')).toBe(false)
+    // The same moment is still the 13th in New York: 7 days there.
+    expect(handSetOld('2026-11-13T23:30:00Z', '2026-11-20', 'America/New_York')).toBe(true)
+    expect(handSetOld('2026-11-20T08:00:00Z', '2026-11-20', 'Europe/Rome')).toBe(false)
+    expect(handSetOld('not a time', '2026-11-20', 'Europe/Rome')).toBe(false)
   })
 
   it('"Sewing (by hand)" in the office export', () => {

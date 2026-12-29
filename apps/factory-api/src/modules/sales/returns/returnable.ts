@@ -12,6 +12,7 @@ import { hiddenFor, OWNER_WORK_ORDER, workOrderOwners, type Sight } from '../ser
 import { mayOn, officeOf, returnSight } from './access'
 import { policyOf } from './policy'
 import { dayOrNull, soldName, type Reader } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * What may come back (B-W2a-43; SAL-335 "Return lines from the invoiced order"; design returns.new "Lines and quantities
@@ -108,7 +109,9 @@ export interface ReturnableQuery {
  * for (SYSTEM_SIGHT where no batch leaves: the pieces alone are counted).
  */
 export async function returnableRows(db: Reader, query: ReturnableQuery, policy: ReturnPolicy, now: Date, sight: Sight): Promise<ReturnableRow[]> {
-  const today = businessDate(now)
+  // A piece came to the customer, and its days to return it end, on the clock of the company that sold it.
+  const zone = await companyZone(db, query.companyId)
+  const today = businessDate(now, zone)
   const except = new Set(query.exceptLineIds ?? [])
   const invoiceLines = await db.invoiceLine.findMany({
     where: {
@@ -155,7 +158,8 @@ export async function returnableRows(db: Reader, query: ReturnableQuery, policy:
   for (const line of shipmentLines) {
     const entry = shipped.get(cell(line.salesOrderLineId, line.size)) ?? { quantity: 0, deliveredOn: null, batches: new Set<string>(), batchHidden: false, siteId: null }
     const shipment = shipmentOf.get(line.shipmentId)
-    const day = dayOrNull(shipment?.deliveredAt ?? shipment?.shippedAt ?? null)
+    const arrived = shipment?.deliveredAt ?? shipment?.shippedAt ?? null
+    const day = arrived ? businessDate(arrived, zone) : null
     entry.quantity += line.quantity
     if (day && (!entry.deliveredOn || day > entry.deliveredOn)) entry.deliveredOn = day
     const batch = batchOf.get(line.workOrderId)

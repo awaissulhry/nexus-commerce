@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions' // B-SA-042
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { customerAsked, stillToAccept, type AmendLineInput } from '@nexus/factory-domain/sales/amendments/amendments'
 import { cancelFeeFor, type CancelFee } from '@nexus/factory-domain/sales/change-requests/fee'
 import { amendmentLinesOf, answerProblems, ORDER_REQUEST_KIND_WORDS, rulesOf, type AskedCell, type OrderRequestKind, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
@@ -87,6 +87,7 @@ import { detailsOfAsk, writeLineDetails } from '../orders/line-details'
 import { readLineFields } from './store'
 // B-OP-043 (order page N6, lines-derived): an order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The office's side (B-W2b-183; SAL-077, SAL-078; design home.approvals "one inbox for every request that needs my yes",
@@ -257,9 +258,9 @@ export async function officeRequest(db: Reader, context: ReturnType<typeof offic
  * The amendment's reason (kept with the order): the office's own, else the request said in a sentence. B-OC-012: the sentence is the
  * domain's template (requestReasonWords), which its recognizer serverReasonOf reads back as REQUEST — one source.
  */
-function reasonOf(row: OfficeRequestRow, given: string | undefined): string {
+async function reasonOf(db: Reader, row: OfficeRequestRow, given: string | undefined): Promise<string> {
   if (given !== undefined && given.trim() !== '') return given.trim()
-  return requestReasonWords({ kind: row.kind, reasonCode: row.reasonCode, askedOn: businessDate(row.createdAt), reason: row.reason }).slice(0, MAX_REASON)
+  return requestReasonWords({ kind: row.kind, reasonCode: row.reasonCode, askedOn: await companyDay(db, row.companyId, row.createdAt), reason: row.reason }).slice(0, MAX_REASON)
 }
 
 /**
@@ -381,7 +382,7 @@ export async function officeRecord(caller: CommandCaller, requestId: string, now
     const lines = await readLines(client, order.id)
     const cuts = await readCuts(client, lines.map((line) => line.id))
     const { cutoffs } = await readCutoffs(client, context.tenantId, order.companyId)
-    const today = businessDate(now)
+    const today = await companyDay(client, order.companyId, now)
     // The request itself is not "another one waiting": the rules are read as if none waited.
     const rules = rulesOf({ status: order.status, promiseDate: dayOrNull(order.promiseDate), lines: ruleLinesOf(lines, cuts), openRequestDay: null }, cutoffs, today)
     let preview = null
@@ -518,7 +519,7 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
     // B-PR-27a, B-SA-042: a line asked in another colourway changes while nothing of it is cut. owr-ov-b4 (BLOCKS B49): with pieces cut
     // it no longer holds Accept — the press asks why ("Accept anyway", the override kit), and the cut pieces are the extra pieces whose
     // outcome Accept asks for (`changes` below).
-    const body = amendmentOf(row, cells, order, lines, reasonOf(row, undefined))
+    const body = amendmentOf(row, cells, order, lines, await reasonOf(db, row, undefined))
     if (body) {
       const facts = await readOrderFacts(db, order)
       const plan = await planAmendment(db, order, order.status, facts, body, now)
@@ -659,7 +660,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
     const { tx } = tools
     const row = await openRequestIn(tools, requestId, body.version, 'ACCEPTED')
     const cells = (await readCells(tx, [requestId])).get(requestId) ?? []
-    const reason = reasonOf(row, body.reason)
+    const reason = await reasonOf(tx, row, body.reason)
     let amendmentId: string | null = null
     let orderCancelled = false
     // B-PR-27b: what ship what is ready did.

@@ -95,9 +95,9 @@ export function periodProblems(period: Period, today: BusinessDate): Issue[] {
   return []
 }
 
-/** The instants of a period in Rome: from the start of its first day to the end of its last (exclusive). */
-export function spanOf(period: Period): { readonly start: Date; readonly end: Date } {
-  return { start: businessDayRange(period.from).start, end: businessDayRange(period.to).end }
+/** The instants of a period on the clock of the company asked for: from the start of its first day to the end of its last (exclusive). */
+export function spanOf(period: Period, zone: string): { readonly start: Date; readonly end: Date } {
+  return { start: businessDayRange(period.from, zone).start, end: businessDayRange(period.to, zone).end }
 }
 
 /** The previous calendar month of a day (the band's "Last month"). */
@@ -176,8 +176,8 @@ export function fifoSlices(onHand: DecimalInput, ins: readonly InLayer[]): AgeSl
   return out
 }
 
-/** Whole days from the day a part came in (in Rome) to the day of the report; never below 0. */
-export const ageDays = (at: Date, asOf: BusinessDate): number => Math.max(0, daysFrom(businessDate(at), asOf))
+/** Whole days from the day a part came in (on the report's clock) to the day of the report; never below 0. */
+export const ageDays = (at: Date, asOf: BusinessDate, zone: string): number => Math.max(0, daysFrom(businessDate(at, zone), asOf))
 
 /** One stock key on hand at the end of the period: an article (and colour), a lot or a hide, at a site. */
 export interface AgeingPosition {
@@ -206,7 +206,7 @@ export interface PositionSlice {
 }
 
 /** A key's parts by age: a lot whole at its age, an untracked article first in, first out; the value shared by quantity. */
-export function slicesOf(position: AgeingPosition, asOf: BusinessDate): PositionSlice[] {
+export function slicesOf(position: AgeingPosition, asOf: BusinessDate, zone: string): PositionSlice[] {
   const onHand = new Dec(position.onHand)
   if (!onHand.greaterThan(0)) return []
   const parts: AgeSlice[] = position.tracked
@@ -214,7 +214,7 @@ export function slicesOf(position: AgeingPosition, asOf: BusinessDate): Position
     : fifoSlices(onHand, position.ins)
   let valueLeft = position.value
   return parts.map((part, index) => {
-    const days = part.at === null ? null : ageDays(part.at, asOf)
+    const days = part.at === null ? null : ageDays(part.at, asOf, zone)
     let value: number | null = null
     if (position.value !== null && valueLeft !== null) {
       value = index === parts.length - 1 ? valueLeft : Number.parseInt(part.quantity.div(onHand).times(position.value).toDecimalPlaces(0, Dec.ROUND_HALF_UP).toFixed(0), 10)

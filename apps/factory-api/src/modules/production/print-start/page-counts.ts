@@ -1,8 +1,8 @@
-import { PDFDocument } from 'pdf-lib'
 import type { CommandCaller } from '../../../core/command'
 import { processFiles } from '../../../platform/files/service'
 import { lineDesigns } from '../../sales/configurator/line-designs'
 import type { Reader } from '../scans/store'
+import { openPdf, PdfTooBig } from './open-pdf'
 import { goodsLinesOf } from './store'
 
 /**
@@ -14,19 +14,19 @@ const KNOWN = new Map<string, number | null>()
 const KEPT = 5_000
 
 /**
- * null: it opens for somebody, and nobody can count its pages here: a lock over the list of its pages, or a list that is not whole. A locked one with an open list
+ * null: it opens for somebody, and nobody can count its pages here: a lock over the list of its pages, a list that is not whole, or a file that unpacks to too much. A locked one with an open list
  * says how many it has. A file that does not open at all is one page: there is no other to choose, and it is not drawn on the paper either. Never an error: one such
  * file would shut every door of the print.
  */
 export async function countOf(bytes: Uint8Array): Promise<number | null> {
   let opened = Buffer.from(bytes).includes('/Encrypt')
   try {
-    const pdf = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true })
+    const pdf = await openPdf(bytes, { ignoreEncryption: true })
     // Without one thing in it, it is a PDF by its first word only.
     opened ||= pdf.context.enumerateIndirectObjects().length > 0
     return pdf.getPageCount()
-  } catch {
-    return opened ? null : 1
+  } catch (error) {
+    return opened || error instanceof PdfTooBig ? null : 1
   }
 }
 

@@ -37,8 +37,8 @@ export const dataAsked: Source = async ({ caller, viewer }) => {
       severity: late > 0 ? 'HIGH' : 'MEDIUM',
       record: { type: 'Company', id: companyId, label: company.code },
       scope: { companyId, siteId: null, partyId: null },
-      ...dataAskedWords({ company: company.tradeName ?? company.legalName, late, soon: asked.length - late, dueDate: businessDate(next.dueAt) }),
-      due: businessDate(asked[0]!.dueAt),
+      ...dataAskedWords({ company: company.tradeName ?? company.legalName, late, soon: asked.length - late, dueDate: businessDate(next.dueAt, viewer.days.zone(companyId)) }),
+      due: businessDate(asked[0]!.dueAt, viewer.days.zone(companyId)),
       since: new Date(Math.min(...asked.map((entry) => entry.row.receivedAt.getTime()))),
       // One more whose time is over is another row than the one somebody looked at.
       condition: [`late:${late}`, ...asked.map((entry) => entry.row.id).sort()],

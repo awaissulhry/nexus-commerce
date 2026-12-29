@@ -1,6 +1,6 @@
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { CONFIRM_AGAIN_ACTION, CONFIRM_ASKED_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { ORDER_STOP_WORDS, orderStopCheck } from '@nexus/factory-domain/sales/orders/order-stops'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -21,6 +21,7 @@ import { usualDayFor } from '../orders/usual-day'
 import { portalHears } from '../portal-ordering/office'
 import { questionsOf } from './look'
 import { willWaitFor } from './will-wait'
+import { companyDay } from '../../../core/zones'
 
 /**
  * THE SECOND YES — an order that waits for our yes again (its confirm was taken back), or that no rule holds any more, is confirmed by the
@@ -88,7 +89,7 @@ export async function confirmWaiting(caller: CommandCaller, orderId: string, bod
     // The day, said with the yes: the customer reads one message, not two.
     const promise = body.promiseDate ?? null
     if (promise !== null && promise !== dayOrNull(order.promiseDate)) {
-      if (promise < businessDate(now)) throw new InvalidStateError('Promise today or a later day.')
+      if (promise < await companyDay(tx, order.companyId, now)) throw new InvalidStateError('Promise today or a later day.')
       await changePromiseInCommand(tools, order, { promiseDate: promise, reason: 'Promised with the yes.' }, { quiet: true })
     }
     // The customer's credit and the rules for a second person, as for a new order.

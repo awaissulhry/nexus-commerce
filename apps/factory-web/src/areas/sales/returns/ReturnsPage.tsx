@@ -13,7 +13,7 @@ import { problemKey } from '../../quality/_shared/model'
 import { createRepair, getReturn, listCustomers, listPeople, listRepairs, listReturns, previewRepair, repairCounts, returnCounts, type Person, type RepairRow } from './api'
 import { finishReturn, getOutcomes, listArrivedLate } from './depth/api'
 import { finishOptionsOf } from './depth/model'
-import { BLANK_REPAIR, LIVE_TYPES, newRepairBody, newRepairProblems, refusalOf, repairHref, returnsCan, romeToday, type ReturnsCan } from './model'
+import { BLANK_REPAIR, LIVE_TYPES, newRepairBody, newRepairProblems, refusalOf, repairHref, returnsCan, companyToday, type ReturnsCan } from './model'
 import { addressOf, barMoved, casesCsv, countedUnder, hiddenAfter, hiddenFromStore, hiddenKeyOf, lateOf, movedTo, NO_REPAIRS, queryOf, returnsBar, repairCaseOf, repairsIn, shownRead, type ListAddress, type NamedReturns, type SheetRepairs, type TileCounts } from './sheet'
 import type { CloseModel, NewRepairModel, Notice, ReturnsListModel } from './view-model'
 import { ReturnsMessages, useWords } from './view/parts'
@@ -65,7 +65,7 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
   const term = returnsBar.term(address)
   const counted = countedUnder(address)
   const offline = useBrowserNetwork() === 'offline'
-  const today = romeToday()
+  const today = companyToday()
   const asked = params?.get('new') ?? null
 
   const go = useCallback((patch: Partial<ListAddress>, extra: Record<string, string | null> = {}) => router.replace(`${pathname}${queryOf(movedTo(address, patch), extra)}`, { scroll: false }), [router, pathname, address])

@@ -104,7 +104,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-/* What to look at first is a sentence: it wraps inside the card, a pill is one line by itself. */
+/* What to look at first is a sentence, and whom it waits for can have a long name: it wraps inside the card, a pill is one line by itself. */
+.fw-opk-card .nds-pill,
 .fw-opk-facts .nds-pill {
   height: auto;
   white-space: normal;

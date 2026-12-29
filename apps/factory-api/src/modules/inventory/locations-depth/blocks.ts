@@ -62,7 +62,7 @@ export interface BlockBody {
 export async function blockLocation(caller: CommandCaller, locationId: string, body: BlockBody, idempotencyKey?: string): Promise<PlaceView> {
   const context = officeContextOf(caller)
   const before = await visiblePlace(caller, locationId, INVENTORY_LOCATIONS_MANAGE)
-  const today = blockToday()
+  const today = blockToday(before)
   const first = blockProblems({ ...before, ...storedBlock(before) }, body, today)
   if (first.length > 0) refuse(first)
   const { result } = await command(
@@ -89,7 +89,7 @@ export async function blockLocation(caller: CommandCaller, locationId: string, b
       })
       audit({ recordType: 'Location', recordId: locationId, companyId: row.companyId, siteId: row.siteId, before: audited(current), after: audited(row) })
       blocked(emit, row, wasBlocked ? 'CHANGED' : 'BLOCKED', null)
-      return placeViewOf(row, today)
+      return placeViewOf(row)
     },
   )
   return result
@@ -130,8 +130,7 @@ export async function blockedLocations(caller: CommandCaller, query: { readonly 
     ],
   }
   const rows = await caller.withClient((client) => client.location.findMany({ where, select: PLACE_SELECT, orderBy: [{ siteId: 'asc' }, { code: 'asc' }, { id: 'asc' }], take: 1000 }))
-  const today = blockToday()
-  return { locations: rows.map((row) => placeViewOf(row, today)) }
+  return { locations: rows.map((row) => placeViewOf(row)) }
 }
 
 // ---- a count blocks its locations while it runs ------------------------------------------------------------------------------
@@ -158,8 +157,8 @@ export async function blockForCount(tools: CommandTools, count: CountForBlock): 
   const site = await tx.location.findMany({ where: { siteId: count.siteId }, select: { id: true, parentId: true, code: true } })
   const ids = subtreeIds(site, count.locationId!)
   const places = await tx.location.findMany({ where: { id: { in: ids } }, select: PLACE_SELECT, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
-  const today = blockToday()
-  const chosen = placesToBlock(places.map((row) => ({ ...row, ...storedBlock(row) })), today)
+  if (places.length === 0) return []
+  const chosen = placesToBlock(places.map((row) => ({ ...row, ...storedBlock(row) })), blockToday(places[0]!)) // one plant, one day
   const at = blockInstant(now)
   const by = context.audience === 'office' ? context.actorId : null
   const note = countBlockNote(count.number)

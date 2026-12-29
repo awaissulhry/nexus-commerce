@@ -66,6 +66,8 @@ const PEOPLE: Record<string, Person> = {
   product: { permissions: [...STYLES, ...IMPORTS, 'audit.read'], companies: 'all' },
   companyOne: { permissions: [...STYLES, ...IMPORTS], companies: [companyA] },
   oneCustomer: { permissions: [...STYLES, ...IMPORTS], companies: 'all', parties: [newId()] },
+  otherCompany: { permissions: [...STYLES, ...IMPORTS], companies: [seedId('company:B')] },
+  applier: { permissions: ['imports.view', 'imports.apply'], companies: 'all' },
   viewer: { permissions: ['product.styles.view'], companies: 'all' },
   planner: { permissions: ['workorders.view'], companies: 'all' },
 }
@@ -487,7 +489,14 @@ describe('"Take this import back"', () => {
     expect(await look(first)).toEqual({ state: 'READY', may: true, at: null, products: 2, lists: 1, skus: 0, options: 0, names: [{ id: one, code: 'TB-ONE', name: 'Calze Uno Demo' }, { id: two, code: 'TB-TWO', name: 'Calze Due Demo' }], changed: [], changedCount: 0, stays: [], staysCount: 0, lost: [], rest: null })
     expect((await call('viewer', 'GET', `/imports/${first.id}/take-back`)).statusCode).toBe(403)
     expect((await press('take-back', first, 'viewer')).statusCode).toBe(403)
-    expect((await press('take-back', first, 'oneCustomer')).statusCode).toBe(404)
+    // An import they may not see is one nobody knows, at each of the three doors as at the import itself: who is kept to some customers, who is of
+    // another company, and who may apply imports but sees no products.
+    for (const who of ['oneCustomer', 'otherCompany', 'applier']) {
+      const answers = [await call(who, 'GET', `/imports/${first.id}`), await call(who, 'GET', `/imports/${first.id}/take-back`), await press('take-back', first, who), await press('bring-back', first, who)]
+      expect(answers.map((answer) => [answer.statusCode, answer.json().error.code]), who).toEqual(answers.map(() => [404, 'not_found']))
+    }
+    // One that nobody has at all answers the same.
+    for (const way of ['take-back', 'bring-back']) expect((await call('product', 'POST', `/imports/${newId()}/${way}`, { version: 1 })).statusCode).toBe(404)
     // The look writes nothing; an import that was only checked has nothing to take back.
     expect((await styles()).map((style) => style.status)).toEqual(['DRAFT', 'DRAFT'])
     const checked = await upload('product', sheet(family('TB-NOT', 'Calze Mai Demo', [['Nero', '27-30']])), { companyId: companyA })
@@ -659,7 +668,8 @@ describe('"Take this import back"', () => {
       for (const name of ['B', 'C', 'A']) await done('take-back', jobs[name]!)
       // Only a part: nothing can come.
       expect(await look(jobs['C']!)).toMatchObject({ state: 'TAKEN', products: 0, skus: 0, lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] })
-      expect((await press('bring-back', jobs['C']!)).statusCode).toBe(409)
+      const waits = await press('bring-back', jobs['C']!)
+      expect([waits.statusCode, waits.json().error.message]).toEqual([409, expect.stringContaining('Bring that one back first')])
       // A product of its own beside it: that one comes at once.
       expect(await look(jobs['B']!)).toMatchObject({ state: 'TAKEN', products: 1, names: [{ code: 'TC-SIX' }], lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] })
       expect(await done('bring-back', jobs['B']!)).toMatchObject({ job: { takenBackAt: null }, takeBack: { state: 'READY', products: 1, rest: null, lost: [{ code: 'TC-ONE', why: 'PRODUCT_AWAY' }] } })

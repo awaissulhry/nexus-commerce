@@ -25,7 +25,7 @@ import { FILES_CELL_NS } from '../../../lib/files-cell/model'
 import { useToast } from '@nexus/ui/components'
 import { designAskBodyOf, flowProblemOf, maySendDesign } from '../../sales/orders/record/band/model'
 import { bringDesignWords, designQuestion, useFlowWords } from '../../sales/orders/record/flow-words'
-import { romeToday } from '../../sales/orders/model'
+import { companyToday } from '../../sales/orders/model'
 import { useDesignSend } from '../../_shared/design-look/use-design-send' // the look, then the send
 import { designerContactApiOf } from '../../../lib/designer-contact/api'
 
@@ -71,7 +71,7 @@ function DeskContainer() {
   // The designer's wall: a designer's own press gives the design to the office at once; the office looks first, then sends (one way to the customer).
   const designSend = useDesignSend({
     api,
-    today: romeToday,
+    today: companyToday,
     onSent: ({ url, withOffice }) => {
       toast(t(withOffice ? 'design.withOffice' : 'design.sent'), 'success') // P app.js:224 designAsk
       // gh-s1-ask-links (E1): no recipient here — the portal task, and the link once for the office to pass on.
@@ -89,7 +89,7 @@ function DeskContainer() {
       await bringDesignWords()
       const record = recordOf(card)
       const language = card.language
-      return designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: fileId, language, today: romeToday(), question: designQuestion })
+      return designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: fileId, language, today: companyToday(), question: designQuestion })
     },
     noDesign: office('design.noPicture'),
     onLook: (card, { fileIds, saidNoAt }) => designSend.look({ record: recordOf(card), number: card.number, fileId: fileIds[0]!, others: fileIds.slice(1), saidNoAt: saidNoAt ?? null, language: card.language, customer: card.party, partyId: null, order: card.number ?? nameOf(card) }),

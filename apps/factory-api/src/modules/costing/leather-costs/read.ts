@@ -1,6 +1,5 @@
 import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { optionCosts, type OptionCost } from '@nexus/factory-domain/costing/option-cost/rules'
 import { COMPONENT_REFUSAL_WORDS } from '@nexus/factory-domain/costing/sheet-components/rules'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -14,6 +13,7 @@ import { leathersOf } from '../../product/leathers/leathers'
 import { loadGarment, readValueCosts } from '../option-cost/store'
 import { costNowOf, standardOf } from '../price-against-cost/store'
 import { companyFor, readStyleFor } from '../store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * owr-s4-5a (S4 step 1.3 = C9; brief owr-s4-server-B.md § 1 1.3 + § 6; S4 lead answer 2; design cost.js:45-49 "the cost in
@@ -49,8 +49,8 @@ export async function leatherCosts(caller: CommandCaller, styleId: string, query
   const company = await companyFor(caller, style, asked ?? undefined, 'querystring/companyId')
   if (company.id === null) throw new ValidationError(COMPONENT_REFUSAL_WORDS.NO_COMPANY, [{ path: 'querystring/companyId', message: COMPONENT_REFUSAL_WORDS.NO_COMPANY }])
   const costing = { id: company.id, currency: company.currency }
-  const on = businessDate(serverClock.now())
   return caller.withClient(async (db) => {
+    const on = await companyDay(db, costing.id, serverClock.now())
     const revision = await findRevision(db, styleId, query.revisionId)
     const { leathers } = await leathersOf(db, styleId, revision.id)
     const now = await costNowOf(db, style, revision, costing, on)

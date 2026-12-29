@@ -13,7 +13,7 @@ import { liveMatches } from '../../quality/_shared/hooks'
 import { getBacklog, getHeadline, getIntake, getReturns, type Backlog, type Headline, type Intake, type Returns } from './api'
 // B-TH-235: the intake panel's request figure.
 import { getRequests, type Requests } from './api'
-import { csvName, csvOf, LAYOUT_KEY, LIVE_EVERY_MS, LIVE_TYPES, rangeShown, reportsAddressOf, reportsAddressText, reportsCan, romeToday, sectionSpecs, type DrillTarget, type ReportsAddress, type ReportSection } from './model'
+import { csvName, csvOf, LAYOUT_KEY, LIVE_EVERY_MS, LIVE_TYPES, rangeShown, reportsAddressOf, reportsAddressText, reportsCan, companyToday, sectionSpecs, type DrillTarget, type ReportsAddress, type ReportSection } from './model'
 import { ReportsView, type Read } from './view/ReportsView'
 
 const saveCsv = (name: string, text: string) => {
@@ -179,7 +179,7 @@ export function ReportsPage() {
 
   const go = (change: Partial<ReportsAddress>) => router.replace(`${pathname}${reportsAddressText({ ...address, ...change })}`, { scroll: false })
   const answered = headline.status === 'ready' ? headline.value : intake.status === 'ready' ? intake.value : null
-  const today = answered?.today ?? (backlog.status === 'ready' ? backlog.value.today : romeToday())
+  const today = answered?.today ?? (backlog.status === 'ready' ? backlog.value.today : companyToday())
   const range = rangeShown(address, answered, today)
   useEffect(() => setDrill(null), [period, address.by, address.split, address.backlog])
 

@@ -7,7 +7,7 @@ import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-foll
 import { noteWithoutSizeAsked, noteWithSizeAsked, sizeAskedIn, sizeWordsStay, type CustomSizeRow } from '@nexus/factory-domain/sales/other-products/custom-size' // s2-lines-tabs
 import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-CP-024: + ConflictError; B-OL-033: NotFoundError moved to ./pricing.ts
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { isToMeasureOnly, TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
 import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChange, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
@@ -65,6 +65,7 @@ import { passChecks, passPlanOverrides, planRefusal } from '../../../platform/ov
 import { PRICE_TO_FOLLOW } from './pricing' // owr-s4-ov4c (A19)
 import { eachToMeasureApart } from './amendments/to-measure'
 import { keptCount, keptPieces } from './amendments/sizes-to-follow' // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow keeps its count
+import { companyDay } from '../../../core/zones'
 
 /**
  * Order amendments (B-W2a-30; SAL-209, SAL-217; the design's "Amend order" → "Review amendment" → Changes tab). A
@@ -355,7 +356,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   }
   if (body.customerRef !== undefined && body.customerRef !== null && body.customerRef.trim().length > MAX_TEXT.customerRef) issues.push({ path: 'body/customerRef', message: `At most ${MAX_TEXT.customerRef} characters.` })
   // B-OL-015 (order lines plan §2): checked only when it changes — the order's own requested date, passed since, never blocks a change.
-  if (body.requestedDate !== undefined && body.requestedDate !== null && body.requestedDate !== dayOrNull(order.requestedDate) && body.requestedDate < businessDate(now)) issues.push({ path: 'body/requestedDate', message: 'A requested date is today or later.' })
+  if (body.requestedDate !== undefined && body.requestedDate !== null && body.requestedDate !== dayOrNull(order.requestedDate) && body.requestedDate < await companyDay(db, order.companyId, now)) issues.push({ path: 'body/requestedDate', message: 'A requested date is today or later.' })
   if (issues.length > 0) return once(issues)
 
   // B-OP-014, R6: every line left out is closed, work orders make it or not; only a split's moved lines leave this order.
@@ -410,7 +411,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       : await agreedOrListPrices(db, {
           companyId: order.companyId,
           partyId: order.partyId,
-          day: businessDate(now),
+          day: await companyDay(db, order.companyId, now),
           chain: chain.levels,
           lines: [
             ...fresh.map(({ input, index }, place) => ({ id: `new:${index}`, styleId: input.styleId!, colourwayId: input.colourwayId!, materialValueId: freshLeathers[place] ?? null, pieces: piecesOf(input.sizes ?? []) })),

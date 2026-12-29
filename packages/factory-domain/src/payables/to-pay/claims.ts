@@ -15,6 +15,18 @@ export function claimWithVat(net: number, rates: readonly string[]): number | nu
 const ROUNDING = 2
 export const creditSettles = (credit: number, asked: number): boolean => Math.abs(credit - asked) <= ROUNDING
 
+/**
+ * The bank paid an invoice less than it asks (`missing`): the claims whose sum is exactly that, and that can be kept back from it. One claim, or all of
+ * them together; none when two claims ask the same sum, for nobody knows then which one it was.
+ */
+export function claimsLeftOff(missing: number, claims: readonly { readonly id: string; readonly gross: number | null; readonly keep: boolean }[]): string[] {
+  if (missing <= 0) return []
+  const open = claims.flatMap((claim) => (claim.keep && claim.gross !== null && claim.gross > 0 ? [{ id: claim.id, gross: claim.gross }] : []))
+  const alone = open.filter((claim) => claim.gross === missing)
+  if (alone.length > 0) return alone.length === 1 ? [alone[0]!.id] : []
+  return open.length > 1 && open.reduce((sum, claim) => sum + claim.gross, 0) === missing ? open.map((claim) => claim.id) : []
+}
+
 /** What was kept back for a claim when its invoice was paid, and what became of it. In minor units. */
 export interface KeptFacts {
   readonly amount: number

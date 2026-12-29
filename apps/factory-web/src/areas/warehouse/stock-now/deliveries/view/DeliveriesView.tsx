@@ -112,24 +112,26 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
             </div>
             {shown === 0 ? <EmptyState title={t('noMatch')} /> : null}
             {shown > 0 ? (
-              <table className="fw-bn-table fw-bn-rows">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('deliveries.col.from')}</th>
-                    <th scope="col">
-                      {t('deliveries.col.when')} <InfoTip tip={t('deliveries.waitTip')} />
-                    </th>
-                    <th scope="col">{t('deliveries.col.state')}</th>
-                    <th scope="col" aria-label={t('acts')} />
-                  </tr>
-                </thead>
-                <ComingRows title={t('deliveries.group.late', { count: groups.late.length })} rows={groups.late} model={model} onAction={onAction} />
-                <ComingRows title={t('deliveries.group.today', { count: groups.today.length })} rows={groups.today} model={model} onAction={onAction} />
-                <CustomerRows rows={groups.customers} onAction={onAction} />
-                <CameRows title={t('deliveries.group.waits', { count: groups.waits.length })} rows={groups.waits} model={model} onAction={onAction} />
-                <ComingRows title={t('deliveries.group.next', { count: groups.next.length })} rows={groups.next} model={model} onAction={onAction} />
-                <CameRows title={t('deliveries.group.came')} rows={groups.came} model={model} onAction={onAction} />
-              </table>
+              <div className="fw-bn-list">
+                <table className="fw-bn-table fw-bn-rows">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('deliveries.col.from')}</th>
+                      <th scope="col">
+                        {t('deliveries.col.when')} <InfoTip tip={t('deliveries.waitTip')} />
+                      </th>
+                      <th scope="col">{t('deliveries.col.state')}</th>
+                      <th scope="col" aria-label={t('acts')} />
+                    </tr>
+                  </thead>
+                  <ComingRows title={t('deliveries.group.late', { count: groups.late.length })} rows={groups.late} model={model} onAction={onAction} />
+                  <ComingRows title={t('deliveries.group.today', { count: groups.today.length })} rows={groups.today} model={model} onAction={onAction} />
+                  <CustomerRows rows={groups.customers} onAction={onAction} />
+                  <CameRows title={t('deliveries.group.waits', { count: groups.waits.length })} rows={groups.waits} model={model} onAction={onAction} />
+                  <ComingRows title={t('deliveries.group.next', { count: groups.next.length })} rows={groups.next} model={model} onAction={onAction} />
+                  <CameRows title={t('deliveries.group.came')} rows={groups.came} model={model} onAction={onAction} />
+                </table>
+              </div>
             ) : null}
             {model.show === 'all' && nothingComes(list) && model.q === '' ? <p className="fw-bn-note">{t('deliveries.nothing')}</p> : null}
             {list.moreComing ? <p className="fw-bn-note">{t('deliveries.moreRows')}</p> : null}

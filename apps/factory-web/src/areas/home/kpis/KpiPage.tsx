@@ -1,5 +1,6 @@
 'use client'
 
+import { pageDayOf } from '../../../lib/i18n/clock'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { RULE_KINDS } from '@nexus/factory-domain/alerts/kinds'
@@ -149,7 +150,7 @@ export function KpiPage() {
     const value = record.value
     if (!value) return
     const t = createTranslator(locale, messagesFor(locale, ['home-kpis'])['home-kpis'] ?? {})
-    download(definitionsCsv([value], t, locale), csvName(value.key, new Date().toISOString().slice(0, 10)))
+    download(definitionsCsv([value], t, locale), csvName(value.key, pageDayOf(new Date())))
   }
 
   return (

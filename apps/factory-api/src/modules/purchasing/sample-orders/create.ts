@@ -13,7 +13,7 @@ import { assertBuyable, insertDraft } from '../orders'
 import { assertMay, ITEM_COLUMNS, officeContextOf, PARTY_COLUMNS, readOrder, SITE_COLUMNS, type ItemRow } from '../store'
 import { sampleRowOf } from './list'
 import { refuseSample } from './store'
-import { companyDay } from '../../../core/zones'
+import { companyDay, companyZone } from '../../../core/zones'
 
 /**
  * POST /purchasing/sample-orders (purchasing.manage over the company, delivery site and supplier; design pop "New sample order",
@@ -80,7 +80,7 @@ export async function createSampleOrder(caller: CommandCaller, body: CreateSampl
       if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.')
       const party = await tx.party.findUnique({ where: { id: body.partyId }, select: PARTY_COLUMNS })
       if (!party || (party.companyId !== null && party.companyId !== body.companyId)) throw new NotFoundError('Supplier not found.')
-      assertBuyable(party)
+      assertBuyable(party, await companyZone(tx, body.companyId))
 
       // The development project: a style the company may develop, and one of its open rounds of the company.
       const style = await tx.style.findUnique({ where: { id: body.developmentStyleId }, select: { id: true, companyId: true, code: true, name: true, status: true, lifecycle: true, brandPartyId: true } })

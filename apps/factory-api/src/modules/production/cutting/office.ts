@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
-import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 // N33: the filter bar above the list.
 import { CUTTING_FILTERS, type CuttingState } from '@nexus/factory-domain/views/filters/lists/production'
 import { dayPasses, type Ask, type DayAsk } from '@nexus/factory-domain/views/filters/spec'
@@ -19,6 +19,7 @@ import type { CUT_STATES, CUT_VIEWS } from './contract'
 import { liveOf, readCellsOf, readEntriesOf, readPieces, readPlannedPartsOf, readStations, type CellRow, type EntryRow, type Reader } from './store'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-04b
 import { customerOfRow, workOrderCustomers } from '../work-orders/customers' // F-PR-02
+import { onItsClock, sitesToday, type GroupToday } from '../../../core/today'
 
 /**
  * The cutting office (B-W2a-60; design production.cutting, SCR-238; MES-056, MES-057): one cut per work order whose parts
@@ -75,7 +76,7 @@ const lastCutIn = (days: { gte?: Date; lte?: Date; lt?: Date } | null): Prisma.W
  * The filter bar's where for the work orders' cuts (the cut orders beside them in the list have their own: ../cutorders/read barWhere),
  * beside the list's wall. The state is computed (cutStateOf): it, and whether a late one is still to cut, is asked of the weighed rows.
  */
-function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.WorkOrderWhereInput {
+function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate, zone: string): Prisma.WorkOrderWhereInput {
   return filterWhere<typeof CUTTING_FILTERS, Prisma.WorkOrderWhereInput>(CUTTING_FILTERS, asks, {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     state: null,
@@ -84,7 +85,7 @@ function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.W
     material: ({ values }) => ({ materials: { some: { itemId: { in: [...values] }, bomLine: { is: { item: { is: { tracking: 'HIDE' } } } } } } }),
     lot: ({ values }) => ({ cutLogs: { some: { lotId: { in: [...values] }, reversalOfId: null, reversals: { none: {} } } } }),
     due: (ask) => dayWhere<Prisma.WorkOrderWhereInput>(ask, { today, column: (dueDate) => ({ dueDate }), open: { status: { in: [...STATUSES.open] } } }),
-    date: (ask) => dayWhere<Prisma.WorkOrderWhereInput>(ask, { today, column: lastCutIn, zone: BUSINESS_TIME_ZONE }),
+    date: (ask) => dayWhere<Prisma.WorkOrderWhereInput>(ask, { today, column: lastCutIn, zone }),
   })
 }
 // ── end N33 ──
@@ -156,9 +157,9 @@ export async function cutsList(caller: CommandCaller, query: CutsQuery, skip = 0
   const site: Prisma.WorkOrderWhereInput = query.siteId ? { siteId: query.siteId } : {}
   const now = serverClock.now()
   // N33: the filter bar, beside the wall; the state and "late" are asked of the weighed rows below.
-  const onDay = businessDate(now)
+  const days = await caller.withClient((db) => sitesToday(db, now)) // cutting is late, and done today, on the clock of its plant
   const asks = asksOf(actorOf(context), CUTTING_FILTERS, query.f)
-  const bar = barWhere(asks, onDay)
+  const bar = onItsClock(days, (day, zone) => barWhere(asks, day, zone))
   const states = choiceOf(asks, 'state') as readonly CuttingState[] | undefined
   const due = asks.get('due') as DayAsk | undefined
   const asked = (state: CutState) => IN_VIEW[query.view].includes(state) && (!states || states.includes(state))
@@ -171,7 +172,7 @@ export async function cutsList(caller: CommandCaller, query: CutsQuery, skip = 0
     const open: Weighed[] = []
     for (let at = 0; at < openOrders.length; at += CHUNK) open.push(...(await weigh(db, openOrders.slice(at, at + CHUNK))))
     // A late one is still to cut: where every garment is cut, the work order may be late, its cut is not.
-    const rows = due ? open.filter((row) => dayPasses(due, day(row.workOrder.dueDate), onDay, row.state !== 'CUT')) : open
+    const rows = due ? open.filter((row) => dayPasses(due, day(row.workOrder.dueDate), days.of(row.workOrder.siteId), row.state !== 'CUT')) : open
     const wanted = skip + query.limit + 1
     const done =
       STATUSES[query.view].includes('COMPLETED') && asked('CUT')
@@ -186,7 +187,7 @@ export async function cutsList(caller: CommandCaller, query: CutsQuery, skip = 0
         waiting: rows.filter((row) => row.state === 'WAITING').length,
         cutting: rows.filter((row) => row.state === 'CUTTING').length,
         held: rows.filter((row) => row.state === 'HELD').length,
-        ...(await today(db, { AND: [scope, bar] }, site, now)),
+        ...(await today(db, { AND: [scope, bar] }, site, days)),
       },
       asOf: toUtcIso(now),
     }
@@ -272,11 +273,10 @@ async function rowsOf(db: Reader, page: readonly Weighed[]) {
   return rows
 }
 
-/** Today's live entries of the scope (Europe/Rome day): pieces, hides, and the area in square metres. */
-async function today(db: Reader, scope: Prisma.WorkOrderWhereInput, site: Prisma.WorkOrderWhereInput, now: Date) {
-  const day = businessDayRange(businessDate(now))
+/** Today's live entries of the scope (each plant's own day): pieces, hides, and the area in square metres. */
+async function today(db: Reader, scope: Prisma.WorkOrderWhereInput, site: Prisma.WorkOrderWhereInput, days: GroupToday) {
   const entries = await db.cutLog.findMany({
-    where: { AND: [{ workOrder: { is: { AND: [scope, site] } } }, { serverTime: { gte: day.start, lt: day.end }, reversalOfId: null }] },
+    where: { AND: [{ workOrder: { is: { AND: [scope, site] } } }, { reversalOfId: null }, onItsClock<Prisma.CutLogWhereInput>(days, (day, zone) => { const { start, end } = businessDayRange(day, zone); return { serverTime: { gte: start, lt: end } } })] },
     select: { id: true, hideId: true, baseAreaUsed: true },
   })
   const reversed = new Set((await db.cutLog.findMany({ where: { reversalOfId: { in: entries.map((entry) => entry.id) } }, select: { reversalOfId: true } })).map((row) => row.reversalOfId!))

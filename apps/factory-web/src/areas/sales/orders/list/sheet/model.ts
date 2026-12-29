@@ -1,5 +1,6 @@
+import { pageDayOf, pageTimeZone } from '../../../../../lib/i18n/clock'
 import type { ExportFormat } from '@nexus/factory-domain/views/exports'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time' // F-MS-104
+import type { BusinessDate } from '@nexus/factory-domain/core/time' // F-MS-104
 import { handSetOld } from '@nexus/factory-domain/production-brand/stage-set' // F-MS-104
 import type { OrderRow } from '../../api'
 import type { BrandHealth, BrandStage, SupervisorMark, WaitingOn } from '../../api' // F-SA-275
@@ -205,12 +206,12 @@ export type WhereLine =
   | { readonly kind: 'status' }
   | { readonly kind: 'stage'; readonly stage: BrandStage; readonly health: BrandHealth | null; readonly held: boolean; readonly byHand?: { readonly old: boolean } }
 
-export function whereLineOf(row: Pick<OrderRow, 'production'>, today: BusinessDate = businessDate(new Date())): WhereLine {
+export function whereLineOf(row: Pick<OrderRow, 'production'>, today: BusinessDate = pageDayOf(new Date())): WhereLine {
   const production = row.production
   if (!production) return { kind: 'unread' }
   if (production.stage === null) return { kind: 'status' }
   const hand = production.stageByHand // F-MS-104
-  return { kind: 'stage', stage: production.stage, health: production.health, held: production.held, ...(hand ? { byHand: { old: handSetOld(hand.since, today) } } : {}) }
+  return { kind: 'stage', stage: production.stage, health: production.health, held: production.held, ...(hand ? { byHand: { old: handSetOld(hand.since, today, pageTimeZone()) } } : {}) }
 }
 
 // ── F-MS-104 ──
@@ -310,7 +311,7 @@ export type StageChip =
   | { readonly kind: 'stage'; readonly stage: BrandStage; readonly phase: OrderPhase; readonly byHand?: { readonly old: boolean } }
   | { readonly kind: 'status'; readonly status: OrderStatus; readonly phase: OrderPhase; readonly shipped?: { readonly shipped: number; readonly units: number } }
 
-export function stageChipOf(row: Pick<OrderRow, 'status' | 'production' | 'units' | 'shippedUnits'> & Partial<Pick<OrderRow, 'stepByHand'>>, today: BusinessDate = businessDate(new Date())): StageChip | null {
+export function stageChipOf(row: Pick<OrderRow, 'status' | 'production' | 'units' | 'shippedUnits'> & Partial<Pick<OrderRow, 'stepByHand'>>, today: BusinessDate = pageDayOf(new Date())): StageChip | null {
   const production = row.production
   if (!production) return null
   // N16 (Session 3 PR 2; contract § 9.8): the step shown — set by hand while it stands, else the facts; the phases count the same.
@@ -318,7 +319,7 @@ export function stageChipOf(row: Pick<OrderRow, 'status' | 'production' | 'units
   const phase = orderPhaseOf(status, production.stage)
   if (status === 'IN_PRODUCTION') {
     const hand = production.stage !== null ? production.stageByHand : null
-    return { kind: 'stage', stage: production.stage ?? 'PREPARING', phase, ...(hand ? { byHand: { old: handSetOld(hand.since, today) } } : {}) }
+    return { kind: 'stage', stage: production.stage ?? 'PREPARING', phase, ...(hand ? { byHand: { old: handSetOld(hand.since, today, pageTimeZone()) } } : {}) }
   }
   if (status === 'READY') return { kind: 'stage', stage: 'READY', phase }
   if (status === 'PARTLY_SHIPPED') return { kind: 'status', status, phase, shipped: { shipped: row.shippedUnits, units: row.units } }
@@ -379,7 +380,7 @@ export type PiecesPart =
   | { readonly kind: 'stage'; readonly stage: BrandStage; readonly byHand?: { readonly old: boolean } }
   | { readonly kind: 'words'; readonly words: Phrase & { readonly production?: true; readonly orders?: true }; readonly strong?: boolean }
 
-export function piecesPartsOf(row: Pick<OrderRow, 'status' | 'progress' | 'production' | 'units' | 'shippedUnits'>, today: BusinessDate = businessDate(new Date())): PiecesPart[] {
+export function piecesPartsOf(row: Pick<OrderRow, 'status' | 'progress' | 'production' | 'units' | 'shippedUnits'>, today: BusinessDate = pageDayOf(new Date())): PiecesPart[] {
   if (isAfterProduction(officeStripStateOf(row.status))) {
     if (row.status === 'CANCELLED' && row.shippedUnits <= 0) return [{ kind: 'words', words: { key: 'where.nothingShipped' } }]
     return [{ kind: 'words', words: { key: 'list.shipped', params: { shipped: row.shippedUnits, units: row.units }, orders: true } }]
@@ -388,7 +389,7 @@ export function piecesPartsOf(row: Pick<OrderRow, 'status' | 'progress' | 'produ
   const production = row.production
   if (row.status === 'PARTLY_SHIPPED' && production?.stage) {
     const hand = production.stageByHand
-    parts.push({ kind: 'stage', stage: production.stage, ...(hand ? { byHand: { old: handSetOld(hand.since, today) } } : {}) })
+    parts.push({ kind: 'stage', stage: production.stage, ...(hand ? { byHand: { old: handSetOld(hand.since, today, pageTimeZone()) } } : {}) })
   }
   const made = piecesLineOf(row)
   if (made) parts.push({ kind: 'words', words: made })

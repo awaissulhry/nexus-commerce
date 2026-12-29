@@ -209,5 +209,5 @@ export async function lockedPeriods(db: Reader, companyId: string): Promise<Lock
   return rows.map((row) => ({ periodStart: dayOf(row.periodStart), periodEnd: dayOf(row.periodEnd) }))
 }
 
-/** The Europe/Rome day of an instant. */
-export const romeDay = (at: Date): string => businessDate(at)
+/** The day of an instant in the books: at the company of the work order. */
+export const bookDay = (at: Date, zone: string): string => businessDate(at, zone)

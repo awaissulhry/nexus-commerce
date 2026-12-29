@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { majorOf } from '@nexus/factory-domain/costing/landed/rules'
 import type { KeyBalance } from '@nexus/factory-domain/costing/valuation/rules'
 import { unique, type Reader } from '../actual/store'
+import { type StockAsOf, upTo } from '../valuation/as-of'
 
 /**
  * The lots' cost moves with their landed cost (B-W2b-407; FIN-044): a POSTED share is part of its lot's cost from its
@@ -14,10 +15,10 @@ import { unique, type Reader } from '../actual/store'
  * A share in another currency than the lot's valuation is never added (an allocation is refused in another currency).
  */
 
-/** The shares standing at `at` (null: now): POSTED by then and not reversed by then. */
-function standingWhere(at: Date | null): Prisma.LandedCostShareWhereInput {
-  if (at === null) return { allocation: { status: 'POSTED' } }
-  return { allocation: { status: { in: ['POSTED', 'REVERSED'] }, postedAt: { lte: at }, OR: [{ reversedAt: null }, { reversedAt: { gt: at } }] } }
+/** The shares standing at the end of a day at their company (null: now): POSTED by then and not reversed by then. */
+function standingWhere(asOf: StockAsOf | null): Prisma.LandedCostShareWhereInput {
+  if (asOf === null) return { allocation: { status: 'POSTED' } }
+  return { allocation: { status: { in: ['POSTED', 'REVERSED'] }, ...upTo<Prisma.LandedCostAllocationWhereInput>(asOf, (at) => ({ postedAt: { lte: at }, OR: [{ reversedAt: null }, { reversedAt: { gt: at } }] })) } }
 }
 
 interface Standing {
@@ -26,10 +27,10 @@ interface Standing {
 }
 
 /** Σ the standing shares per `<siteId>|<lotId>`, in minor units of their allocation's currency. */
-async function standing(db: Reader, lotIds: readonly string[], at: Date | null): Promise<Map<string, Standing>> {
+async function standing(db: Reader, lotIds: readonly string[], asOf: StockAsOf | null): Promise<Map<string, Standing>> {
   const out = new Map<string, Standing>()
   if (lotIds.length === 0) return out
-  const shares = await db.landedCostShare.findMany({ where: { AND: [{ lotId: { in: [...lotIds] } }, standingWhere(at)] }, select: { siteId: true, lotId: true, amount: true, allocationId: true } })
+  const shares = await db.landedCostShare.findMany({ where: { AND: [{ lotId: { in: [...lotIds] } }, standingWhere(asOf)] }, select: { siteId: true, lotId: true, amount: true, allocationId: true } })
   if (shares.length === 0) return out
   const currencies = new Map((await db.landedCostAllocation.findMany({ where: { id: { in: unique(shares.map((row) => row.allocationId)) } }, select: { id: true, currency: true } })).map((row) => [row.id, row.currency]))
   for (const share of shares) {
@@ -55,8 +56,8 @@ export async function landedForLotCost(db: Reader, lotIds: readonly string[]): P
 }
 
 /** The balances with each lot's standing landed value added to its first key, and how many lots took one. */
-export async function withLanded(db: Reader, balances: readonly KeyBalance[], at: Date | null): Promise<{ balances: KeyBalance[]; lots: number }> {
-  const found = await standing(db, unique(balances.map((row) => row.lotId)), at)
+export async function withLanded(db: Reader, balances: readonly KeyBalance[], asOf: StockAsOf | null): Promise<{ balances: KeyBalance[]; lots: number }> {
+  const found = await standing(db, unique(balances.map((row) => row.lotId)), asOf)
   if (found.size === 0) return { balances: [...balances], lots: 0 }
   const done = new Set<string>()
   const out = balances.map((row) => {

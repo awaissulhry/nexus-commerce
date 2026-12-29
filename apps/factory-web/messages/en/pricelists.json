@@ -365,6 +365,7 @@
     "fallbackOf": "Lists that fall back to this one: {lists}.",
     "addTitle": "Give {code} to customers",
     "addBody": "Each customer picked gets this list as its default (in {currency}); new quotes take their prices from it.",
+    "addOnlyWith": "It holds with {company} only: a list they have for every company stays for the others.",
     "search": "Customer",
     "searchPlaceholder": "Name, code or VAT number",
     "none": "No customer found",

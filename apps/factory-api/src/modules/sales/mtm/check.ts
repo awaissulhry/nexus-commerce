@@ -6,6 +6,7 @@ import { bodyMeasuresOf, measurementsOf } from '../../compliance/certificates/ga
 import { certificateOfCell } from '../../compliance/certificates/of-cell'
 import { checkTemplateOf, readTemplate } from '../../product/mtm-rules/store'
 import type { Reader } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * One made-to-measure unit checked (B-W2b-358 calls B-W2b-248's check; PRD-017, PRD-201 … PRD-203, PRD-288): the style (flagged,
@@ -18,6 +19,8 @@ import type { Reader } from './store'
 
 export interface UnitQuestion {
   readonly kind: 'QUOTE' | 'ORDER'
+  /** The company of the offer or the order: its day asks the certificate. */
+  readonly companyId: string
   readonly seq: number
   readonly styleId: string
   readonly colourwayId: string
@@ -45,7 +48,8 @@ export async function checkUnit(db: Reader, question: UnitQuestion): Promise<Uni
   const record = style.measurementTemplateId ? await readTemplate(db, { id: style.measurementTemplateId }) : null
   const sizeRows = await db.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: style.sizes } }, select: { code: true, seq: true, bodyMeasures: true } })
   const sizes: SizeFacts[] = sizeRows.map((row) => ({ code: row.code, seq: row.seq, bodyMeasures: bodyMeasuresOf(row.bodyMeasures) }))
-  const today: BusinessDate = businessDate(question.now)
+  const zone = await companyZone(db, question.companyId)
+  const today: BusinessDate = businessDate(question.now, zone)
 
   let certificate: Parameters<typeof mtmCheck>[0]['certificate'] = null
   try {
@@ -67,7 +71,7 @@ export async function checkUnit(db: Reader, question: UnitQuestion): Promise<Uni
     label: `Line ${question.seq} (${style.code} ${colourway.code})`,
     style: { code: style.code, mtmAllowed: style.mtmAllowed },
     template: template ? { code: template.code, rulesOn: template.rulesOn } : null,
-    profile: { riderName: profile.riderName, garmentType: profile.garmentType, revision: profile.revision, latestRevision: latest?.revision ?? profile.revision, reviewStatus: profile.reviewStatus as ReviewStatus, takenOn: businessDate(profile.takenAt) },
+    profile: { riderName: profile.riderName, garmentType: profile.garmentType, revision: profile.revision, latestRevision: latest?.revision ?? profile.revision, reviewStatus: profile.reviewStatus as ReviewStatus, takenOn: businessDate(profile.takenAt, zone) },
     blocks,
     notCompared: notComparedWords(certificate?.compared),
     today,

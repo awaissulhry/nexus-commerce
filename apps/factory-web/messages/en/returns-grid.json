@@ -77,8 +77,10 @@
     "differ_one": "Amounts: {count} differs",
     "differ_other": "Amounts: {count} differ",
     "find": {
-      "office": "Find a case or customer",
-      "portal": "Find a case or item"
+      "office": "Find a case",
+      "officeAll": "Find a case or customer",
+      "portal": "Find a case",
+      "portalAll": "Find a case or item"
     },
     "customise": "Customise",
     "export": "Export",

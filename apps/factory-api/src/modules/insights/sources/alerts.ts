@@ -33,7 +33,7 @@ export const ruleAlerts: Source = async ({ caller, viewer }) =>
         severity: TODAY_SEVERITY[row.severity],
         record: { type: 'Alert', id: row.id, label: row.recordLabel },
         scope: { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId },
-        sentence: alertRowPhrase(row.ruleKind, row.recordLabel, row.facts, viewer.today),
+        sentence: alertRowPhrase(row.ruleKind, row.recordLabel, row.facts, row.companyId ? viewer.days.of(row.companyId) : viewer.today),
         blocks: null,
         due,
         since: row.raisedAt,

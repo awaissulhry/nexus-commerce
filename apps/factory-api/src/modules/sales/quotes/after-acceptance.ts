@@ -1,5 +1,5 @@
 import { depositDueDaysFor } from '../terms/store'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { acceptanceMail, customerPaperNumber } from '@nexus/factory-domain/sales/quotes/document'
 import { command, type CommandCaller } from '../../../core/command'
@@ -8,7 +8,7 @@ import { sendEmail } from '../../../platform/email-out/outbound'
 import { depositOfVersion, depositViewOf, instructionsFor, requestDepositInCommand, type DepositView } from '../deposits/deposits'
 import { makeOrderInCommand, type OrderWait } from '../orders/make'
 import { quotePartyOf } from './store'
-import { companyZone } from '../../../core/zones'
+import { companyZone, companyDay } from '../../../core/zones'
 
 /**
  * What follows an acceptance (B-W1-24; SAL-093, SAL-195, FIN-066; PLAN §4.7 06a-accept → 06b-deposit → 07-order). The
@@ -55,7 +55,7 @@ export async function afterAccept(caller: CommandCaller, ids: AcceptedIds, causa
     if (version.status !== 'ACCEPTED') throw new InvalidStateError(`The quote version is ${version.status}, not accepted.`)
     const quote = await tx.quote.findUniqueOrThrow({ where: { id: ids.quoteId }, select: { companyId: true } })
     const acceptance = await tx.quoteAcceptance.findFirstOrThrow({ where: { versionId: version.id }, select: { acceptedAt: true } })
-    const party = await quotePartyOf(tx, version.partyId, businessDate(acceptance.acceptedAt), acceptance.acceptedAt, quote.companyId)
+    const party = await quotePartyOf(tx, version.partyId, acceptance.acceptedAt, quote.companyId)
     const deposit = await requestDepositInCommand(
       tools,
       {
@@ -67,7 +67,7 @@ export async function afterAccept(caller: CommandCaller, ids: AcceptedIds, causa
         depositPct: version.depositPct === null ? null : version.depositPct.toString(),
         depositKind: version.depositKind,
         depositAmount: version.depositAmount,
-        acceptedOn: businessDate(acceptance.acceptedAt),
+        acceptedOn: await companyDay(tx, quote.companyId, acceptance.acceptedAt),
         // B-W2a-19: due after the days its payment terms' order instalment says (the PDF printed the same), else 7.
         depositDueDays: await depositDueDaysFor(tx, version.paymentTermsId),
       },

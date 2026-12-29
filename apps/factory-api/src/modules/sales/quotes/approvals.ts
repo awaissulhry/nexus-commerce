@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { previewNumber } from '@nexus/factory-domain/numbering/format'
 import { isNumberValue, scopeKeyFor, yearOfScope } from '@nexus/factory-domain/numbering/kinds'
@@ -11,6 +11,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { day, decimal, grainsOf, mayOn, officeContextOf } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The quote approvals queue (B-W1-21 part 2; A2 SCR-030 Home › Approvals, W1: quote approvals only; SAL-184): every
@@ -162,8 +163,8 @@ export async function listQuoteApprovals(caller: CommandCaller, query: Approvals
 export async function nextQuoteNumber(caller: CommandCaller, companyId: string): Promise<{ number: string | null }> {
   const context = officeContextOf(caller)
   if (!can(actorOf(context), QUOTES_MANAGE, { companyId })) throw new NotFoundError('Company not found.')
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await companyDay(client, companyId, serverClock.now())
     const codes = await client.numberSeries.findMany({ where: { companyId, kind: 'QUOTE', status: 'ACTIVE' }, select: { code: true }, distinct: ['code'] })
     if (codes.length !== 1) return { number: null }
     const newest = await client.numberSeries.findFirst({ where: { companyId, kind: 'QUOTE', code: codes[0]!.code }, orderBy: { scopeKey: 'desc' }, select: { reset: true, scopeKey: true, pattern: true, nextValue: true, status: true } })

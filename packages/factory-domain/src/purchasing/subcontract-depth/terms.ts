@@ -38,6 +38,8 @@ export interface AgreementFacts {
   readonly signedAt: Date | null
   readonly endedAt: Date | null
   readonly termsFileId: string | null
+  /** The clock of the company that signed: the day they ended is its day. */
+  readonly zone: string
 }
 
 const isSigned = (agreement: AgreementFacts): boolean => agreement.status !== 'DRAFT' && agreement.signedAt !== null
@@ -56,10 +58,10 @@ const earliest = (a: BusinessDate | null, b: BusinessDate | null): BusinessDate 
 export function coversUntil(agreement: AgreementFacts, agreements: readonly AgreementFacts[]): BusinessDate | null {
   if (agreement.status === 'SUPERSEDED') {
     const successor = agreements.filter((other) => isSigned(other) && other.revision > agreement.revision).sort((a, b) => a.revision - b.revision)[0]
-    const end = successor ? dayBefore(successor.validFrom) : agreement.endedAt ? dayBefore(businessDate(agreement.endedAt)) : null
+    const end = successor ? dayBefore(successor.validFrom) : agreement.endedAt ? dayBefore(businessDate(agreement.endedAt, agreement.zone)) : null
     return earliest(agreement.validUntil, end)
   }
-  if (agreement.status === 'TERMINATED' && agreement.endedAt) return earliest(agreement.validUntil, dayBefore(businessDate(agreement.endedAt)))
+  if (agreement.status === 'TERMINATED' && agreement.endedAt) return earliest(agreement.validUntil, dayBefore(businessDate(agreement.endedAt, agreement.zone)))
   return agreement.validUntil
 }
 

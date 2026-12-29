@@ -1,8 +1,8 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import type { CommandTx } from '../../../core/command'
-import { lastMomentOf } from '../../../core/zones'
+import { lastMomentOf, readableZone } from '../../../core/zones'
 
 /**
  * A sent order that the factory answered with an offer ("Send as quote"): how the offer stands, for its customer. ONE rule for the page of the
@@ -50,7 +50,7 @@ export async function offersOf(db: FactoryClient | CommandTx, input: { readonly 
   return new Map(
     quotes.map((quote) => {
       const until = dayOf(quote.versions[0]?.validUntil)
-      const zone = zones.get(quote.companyId) || BUSINESS_TIME_ZONE
+      const zone = readableZone(zones.get(quote.companyId))
       const today = businessDate(now, zone)
       const state: OfferState = quote.status === 'SENT' && until !== null && until < today ? 'EXPIRED' : STATES[quote.status]
       const said = state !== 'PREPARED'
