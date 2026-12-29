@@ -16,7 +16,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { EBAY_MANAGED_STATUSES } from '../ads-core/campaign-status.js'
 import { EBAY_MARKETPLACE_SHORT } from '../ads-core/ebay-marketplace.js'
-import { MAKER_SOURCE } from '../advertising/makers/starts.js'
+import { EBAY_SILENT_MS, MAKER_SOURCE } from '../advertising/makers/starts.js'
 import * as writes from './ebay-ads-write.service.js'
 import type { EbayCampaignDTO } from './ebay-ads-api.service.js'
 import type { ItemOutcome, OpContext, WriteMode } from './ebay-ads-write.service.js'
@@ -84,8 +84,6 @@ export class EbayLaunchRefused extends Error {
 // ── the record ───────────────────────────────────────────────────────────────
 
 const RUNNING = 'STARTING'
-/** A start whose last step is older than this runs no more: one call to eBay takes seconds. */
-export const EBAY_SILENT_MS = 3 * 60_000
 const stepsOf = (options: unknown): EbaySteps | null => (options as { ebay?: EbaySteps } | null)?.ebay ?? null
 const heardAt = (progress: unknown, or: Date): number => { const at = (progress as { at?: unknown } | null)?.at; return typeof at === 'string' ? Date.parse(at) : or.getTime() }
 const nameKey = (name: string) => name.trim().toLowerCase()
