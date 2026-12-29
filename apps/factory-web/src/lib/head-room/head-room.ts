@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import { LINE_PX } from '../head-line/head-line'
 
 /** Air between the head and what has the focus. */
 const AIR = 8
@@ -16,19 +17,26 @@ export function useHeadRoom(frame: RefObject<HTMLElement | null>, scrolls: strin
     const top = box?.querySelector<HTMLElement>(head)
     if (!box || !top || typeof ResizeObserver === 'undefined') return
     const look = () => {
-      const room = headRoom({ sticks: getComputedStyle(top).position === 'sticky', height: top.getBoundingClientRect().height })
+      // On a phone the head of a record becomes one line on the way down: a jump from the top of the page stops below that line too.
+      const room = top.dataset.line ? headRoom({ sticks: true, height: LINE_PX }) : headRoom({ sticks: getComputedStyle(top).position === 'sticky', height: top.getBoundingClientRect().height })
       box.style.scrollPaddingTop = room > 0 ? `${room}px` : ''
       // What stands in the head itself is never covered by it (shell/base.css): the browser would bring the page up to show it.
       box.style.setProperty('--fw-head-room', `${room}px`)
+      // A panel that stays beside a list is no higher than what is left under the head: its foot is seen too.
+      box.style.setProperty('--fw-page-room', `${box.clientHeight - room}px`)
     }
     const watch = new ResizeObserver(look)
     watch.observe(top)
     // Under 720 px the head moves along with the page.
     watch.observe(box)
+    const line = new MutationObserver(look)
+    line.observe(top, { attributes: true, attributeFilter: ['data-line'] })
     return () => {
       watch.disconnect()
+      line.disconnect()
       box.style.scrollPaddingTop = ''
       box.style.removeProperty('--fw-head-room')
+      box.style.removeProperty('--fw-page-room')
     }
     // Another page may bring another head.
   }, [frame, scrolls, head, page])

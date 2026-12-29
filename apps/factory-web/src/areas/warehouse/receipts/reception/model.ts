@@ -180,6 +180,10 @@ export function mayBeUnplanned(receipt: { readonly id: string; readonly kind?: s
 export const uncounted = (unplanned: Unplanned) => unplanned.lines.filter((line) => line.item.tracking === 'HIDE' && line.hideCount === null)
 /** What "it is ours" sends, or null while a count is missing (1 to 500 hides in a line). */
 export function keepBody(unplanned: Unplanned, counts: Readonly<Record<string, string>>): { version: number; hides: { receiptLineId: string; count: number }[] } | null {
-  const hides = uncounted(unplanned).map((line) => ({ receiptLineId: line.id, count: /^[1-9]\d{0,2}$/.test((counts[line.id] ?? '').trim()) ? Number(counts[line.id]) : 0 }))
-  return hides.some((line) => line.count === 0 || line.count > UNPLANNED_LIMITS.hides) ? null : { version: unplanned.receipt.version, hides }
+  const lines = uncounted(unplanned)
+  const hides = lines.flatMap((line) => {
+    const typed = (counts[line.id] ?? '').trim()
+    return /^[1-9]\d{0,2}$/.test(typed) && Number(typed) <= UNPLANNED_LIMITS.hides ? [{ receiptLineId: line.id, count: Number(typed) }] : []
+  })
+  return hides.length < lines.length ? null : { version: unplanned.receipt.version, hides }
 }

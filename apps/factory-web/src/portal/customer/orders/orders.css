@@ -300,6 +300,12 @@
   align-items: center;
   gap: var(--nds-space-4);
 }
+/* what the check says is read whole: on two lines where a phone has no room for one */
+.fw-pord-match.nds-tag {
+  height: auto;
+  overflow: visible;
+  white-space: normal;
+}
 
 .fw-pord-pricedialog {
   display: flex;

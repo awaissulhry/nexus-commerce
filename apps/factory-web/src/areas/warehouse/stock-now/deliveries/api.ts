@@ -45,7 +45,7 @@ const cameSchema = z.object({
   site: place,
   from: named,
   fromCustomer: z.boolean(),
-  order: z.object({ id: z.string(), number: z.string() }).nullable(),
+  order: z.object({ id: z.string(), number: z.string(), takenBack: z.enum(['WAITS', 'GOES', 'STAYS']) }).nullable(),
   things: z.number(),
   first: z.array(thing),
   at: z.string(),

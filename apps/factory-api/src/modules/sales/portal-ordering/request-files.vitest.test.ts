@@ -15,7 +15,8 @@ import { officeDraftReader, portalWriter, type DraftWriter } from './writer'
  * s2-request-files (owner round 2026-12-17, session 2 PR 4): what a reader is told of a Draft / Sent order's files, and their small
  * pictures in one call at both doors — on stand-in readers and a stand-in store (no database). Every name is made up.
  */
-vi.mock('../../../platform/files/content-wall', async (original) => ({ ...(await original<typeof import('../../../platform/files/content-wall')>()), contentWalledFor: vi.fn(async () => new Set<string>()) }))
+// Not "the real one, but for this function": the real file and the ones below import each other in a circle, and then they keep the real function.
+vi.mock('../../../platform/files/content-wall', () => ({ contentWalledFor: vi.fn(async () => new Set<string>()), MAX_COPY_HOPS: 5 }))
 vi.mock('../../../platform/files/preview/preview', () => ({ previewFile: vi.fn(async (_files: unknown, _callers: unknown, fileId: string) => ({ mode: 'inline', url: `https://store.example.com/inline/${fileId}`, expiresAt: '2026-12-17T10:01:00.000Z', headers: {}, method: 'GET' })) }))
 vi.mock('./writer', async (original) => ({ ...(await original<typeof import('./writer')>()), officeDraftReader: vi.fn(), portalWriter: vi.fn() }))
 const presigned = vi.hoisted(() => [] as { by: string; key: string }[])

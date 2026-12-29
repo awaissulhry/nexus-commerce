@@ -15,8 +15,13 @@
 #   push to main       a file the images are built from changed: build, check, push
 #   workflow_dispatch  build and check; push only when asked, and only from main
 #
-# Only GITHUB_TOKEN (packages: write); no other secret is read. Nothing deploys from here: the server takes a new tag
-# when a person updates it (infra/factory/server/README.md).
+# Two jobs, so that the one that runs the repository's code can write nothing:
+#   build  reads the repository, builds, checks, and hands each finished image over as an archive
+#   push   only on main, when all three are finished: checks nothing out, loads those archives, pushes them, and writes each
+#          image's fingerprint down (scripts/factory/live-file.mjs compares it with what ghcr.io holds)
+#
+# Only GITHUB_TOKEN; no other secret is read. Nothing deploys from here: the server takes a build when a person updates it,
+# or when infra/factory/server/LIVE names it (infra/factory/server/README.md).
 
 name: Factory images
 
@@ -58,13 +63,12 @@ permissions:
   contents: read
 
 jobs:
-  image:
+  build:
     name: factory-${{ matrix.image }} image
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
-      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -80,26 +84,20 @@ jobs:
             target: runtime
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Names
         id: names
         env:
           IMAGE_NAME: ${{ matrix.image }}
-          PUSH_ASKED: ${{ inputs.push == true }}
         run: |
           set -euo pipefail
           # Image names are lower case; an owner's name may not be.
           owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
-          repo="ghcr.io/$owner/factory-$IMAGE_NAME"
-          image="$repo:sha-${GITHUB_SHA:0:10}"
-          push=false
-          if [ "$GITHUB_REF" = refs/heads/main ] && { [ "$GITHUB_EVENT_NAME" = push ] || [ "$PUSH_ASKED" = true ]; }; then push=true; fi
-          {
-            echo "repo=$repo"
-            echo "image=$image"
-            echo "push=$push"
-          } >> "$GITHUB_OUTPUT"
-          echo "$image (push: $push)"
+          image="ghcr.io/$owner/factory-$IMAGE_NAME:sha-${GITHUB_SHA:0:10}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "$image"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -153,21 +151,83 @@ jobs:
           bytes=$(docker image inspect "$IMAGE" --format '{{.Size}}')
           echo "$IMAGE: $((bytes / 1048576)) MB unpacked"
 
+      # Handed over only when the push job below takes it (the same condition).
+      - name: Archive
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.push == true)
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+        run: |
+          set -euo pipefail
+          docker save "$IMAGE" | zstd -3 -T0 -q -o "$RUNNER_TEMP/image.tar.zst"
+          ls -l "$RUNNER_TEMP/image.tar.zst"
+
+      - name: Hand the image over
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.push == true)
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-image-${{ matrix.image }}
+          path: ${{ runner.temp }}/image.tar.zst
+          # Packed already.
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  push:
+    name: factory-${{ matrix.image }} push
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.push == true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Nothing of the repository runs here: no checkout, only the archives of this very run.
+    permissions:
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, migrate, web]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: factory-image-${{ matrix.image }}
+          path: ${{ runner.temp }}/image
+
+      - name: Load
+        id: load
+        env:
+          NAME: factory-${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          repo="ghcr.io/$owner/$NAME"
+          image="$repo:sha-${GITHUB_SHA:0:10}"
+          # Exactly the one image of this commit, under its own name: anything else in the archive is not pushed.
+          said=$(zstd -dc "$RUNNER_TEMP/image/image.tar.zst" | docker load)
+          [ "$said" = "Loaded image: $image" ] || { echo "the archive holds something else: $said"; exit 1; }
+          revision=$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+          [ "$revision" = "$GITHUB_SHA" ] || { echo "the image was built from ${revision:-an unknown commit}"; exit 1; }
+          { echo "repo=$repo"; echo "image=$image"; } >> "$GITHUB_OUTPUT"
+
       - name: Log in to GHCR
-        if: steps.names.outputs.push == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The fingerprint is what the server is told to run: in the run's summary for a person, and as a notice, which a program
+      # can read afterwards (GitHub gives no way to read a summary).
       - name: Push
-        if: steps.names.outputs.push == 'true'
         env:
-          IMAGE: ${{ steps.names.outputs.image }}
-          REPO: ${{ steps.names.outputs.repo }}
+          NAME: factory-${{ matrix.image }}
+          IMAGE: ${{ steps.load.outputs.image }}
+          REPO: ${{ steps.load.outputs.repo }}
         run: |
           set -euo pipefail
-          docker push "$IMAGE"
+          docker push "$IMAGE" | tee "$RUNNER_TEMP/push.log"
+          digest=$(grep -oE 'digest: sha256:[0-9a-f]{64}' "$RUNNER_TEMP/push.log" | tail -1 | cut -d' ' -f2)
+          [ -n "$digest" ] || { echo "the push gave no fingerprint"; exit 1; }
           docker tag "$IMAGE" "$REPO:main"
           docker push "$REPO:main"
+          printf '`%s %s`\n\n' "$NAME" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=fingerprint::$NAME $digest"

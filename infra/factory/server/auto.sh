@@ -56,7 +56,25 @@ github=${FACTORY_AUTO_API:-https://api.github.com}/repos/$project
 place="$home/auto" # its own folder: the tools, the state (on or off), the log, what failed
 running() { setting FACTORY_IMAGE_TAG "$settings"; }
 # An update needs minutes. A lock that stands for more than half an hour belongs to one that was cut.
-CUT="ASK FOR HELP: an update was cut in the middle. The way back stands in the newest folder update-…, in update.log"
+cut_words() { # what to do depends on how far it came: only a build that was changed goes back
+  local folder old start
+  folder=$(ls -1d "$home"/update-2* 2>/dev/null | tail -1)
+  # A folder from before the cut update is another update's: this one had not begun yet.
+  [ -n "$(find "${folder:-/nothing}" -maxdepth 0 -newer "$home/.update.lock" 2>/dev/null)" ] || folder=''
+  old=$(setting FACTORY_IMAGE_TAG "$folder/settings.before" 2>/dev/null)
+  start="docker compose --env-file $settings -f $home/compose.running.yml up -d"
+  echo "ASK FOR HELP: an update was cut in the middle. If the factory runs: rmdir '$home/.update.lock'."
+  if [ -n "$(find "$home"/update-2*/back.log -newer "$home/.update.lock" 2>/dev/null)" ]; then
+    echo "      It was the way back itself that was cut: the data is safe in PostgreSQL, perhaps under the name factory_until_…. Start nothing before somebody has looked"
+  elif [ -z "$old" ] || [ "$(running)" = "$old" ]; then
+    [ ! -f "$folder/compose.before.yml" ] || start="docker compose --env-file $settings -f $folder/compose.before.yml up -d"
+    echo "      If it stands still: nothing of your data was changed, so nothing goes back. This starts it: $start"
+  elif [ -f "$folder/open" ]; then
+    echo "      If it stands still: the new build was open already, and somebody can have typed something. Do not go back. This starts it: $start"
+  else
+    echo "      If it stands still, this brings back the build and the data from before it: rmdir '$home/.update.lock'; bash $folder/update.sh back $folder"
+  fi
+}
 was_cut() { [ -n "$(find "$home/.update.lock" -maxdepth 0 -mmin +30 2>/dev/null)" ]; }
 api_runs() { [ "$(docker inspect -f '{{ .State.Running }}' "$(service factory-api)" 2>/dev/null)" = true ]; }
 is_on() { [ "$(head -c 2 "$place/state" 2>/dev/null)" = on ]; }
@@ -64,19 +82,25 @@ is_on() { [ "$(head -c 2 "$place/state" 2>/dev/null)" = on ]; }
 ask() { get -H 'Accept: application/vnd.github+json' "$github/$1" 2>/dev/null | tr -d ' \n'; }
 # "ahead", "behind", "identical", "diverged": how the second commit stands to the first, in GitHub's words.
 stands() { ask "compare/$1...$2" | grep -oE '"status":"(ahead|behind|identical|diverged)"' | head -1 | cut -d'"' -f4; }
-# The whole name of the commit that a build of this machine was made from.
-whole_name() { ask "commits/$1" | grep -oE '^\{"sha":"[0-9a-f]{40}"' | cut -d'"' -f4; }
+# The commit that the BRANCH main stands at. Only its whole name is asked for: "main" alone could also be a tag.
+main_now() { ask 'git/ref/heads/main' | grep -oE '"object":\{"sha":"[0-9a-f]{40}"' | cut -d'"' -f6; }
+# The whole commit of the build that runs: written down when it went in, else GitHub is asked once.
+whole_name() {
+  if grep -qxE "$1[0-9a-f]{30}" "$place/runs" 2>/dev/null; then cat "$place/runs"; return; fi
+  ask "commits/$1" | grep -oE '^\{"sha":"[0-9a-f]{40}"' | cut -d'"' -f4
+}
 
 # The file LIVE, read word by word: nothing of it is run, and one line that is not as it must be makes all of it no build.
-commit=''; when=''; images=''
+head=''; commit=''; when=''; images=''
 read_live() { # 0: a build; 1: a file that is not right; 2: no answer
   local text line name
   commit=''; when=''; images=''
-  text=$(get "$files/main/infra/factory/server/LIVE" 2>/dev/null) && [ -n "$text" ] || return 2
+  head=$(main_now); [ -n "$head" ] || return 2
+  text=$(get "$files/$head/infra/factory/server/LIVE" 2>/dev/null) && [ -n "$text" ] || return 2
   while IFS= read -r line; do
     if [[ $line =~ ^(#.*)?$ ]]; then continue
-    elif [[ $line =~ ^commit\ ([0-9a-f]{40})$ ]]; then commit=${BASH_REMATCH[1]}
-    elif [[ $line =~ ^when\ (now|quiet)$ ]]; then when=${BASH_REMATCH[1]}
+    elif [[ -z $commit && $line =~ ^commit\ ([0-9a-f]{40})$ ]]; then commit=${BASH_REMATCH[1]}
+    elif [[ -z $when && $line =~ ^when\ (now|quiet)$ ]]; then when=${BASH_REMATCH[1]}
     elif [[ $line =~ ^(factory-(api|migrate|web))\ (sha256:[0-9a-f]{64})$ ]]; then images="$images ${BASH_REMATCH[1]}@${BASH_REMATCH[3]}"
     else return 1; fi
   done <<<"$text"
@@ -113,7 +137,16 @@ old_images_go() { # old_images_go NEW OLD
 look() {
   local tag old before hour folder
   is_on || { say "it is off. To start it: bash $self on"; return 0; }
-  read_live; case $? in 0) ;; 2) return 0 ;; *) say "$(date -u '+%Y-%m-%d %H:%M UTC'): the file LIVE on GitHub is not as it must be: nothing goes in"; return 1 ;; esac
+  # First of all: after a cut the settings can name the new build already, and then nothing seems to wait.
+  if was_cut; then say "$(date -u '+%Y-%m-%d %H:%M UTC'): $(cut_words)"; return 1; fi
+  read_live
+  case $? in
+    0) ;;
+    2) return 0 ;;
+    *) # said once for each state of main, not at every look
+      grep -qx "$head" "$place/said" 2>/dev/null || say "$(date -u '+%Y-%m-%d %H:%M UTC'): the file LIVE on GitHub is not as it must be: nothing goes in"
+      echo "$head" >"$place/said"; return 1 ;;
+  esac
   tag="sha-${commit:0:10}"
   old=$(running)
   [ "$tag" != "$old" ] || return 0
@@ -121,12 +154,9 @@ look() {
   if [ "$when" = quiet ]; then hour=$((10#$(date -u +%H))); [ "$hour" -ge 20 ] || [ "$hour" -lt 3 ] || return 0; fi
   # The nightly backup reads the data now ("activating" is systemd's word for a unit of this kind that works).
   case "$(systemctl show -p ActiveState --value factory-backup.service 2>/dev/null)" in active|activating|reloading) return 0 ;; esac
-  if [ -d "$home/.update.lock" ]; then # an update by hand runs; or one was cut in the middle, by the power for example
-    if was_cut; then say "$(date -u '+%Y-%m-%d %H:%M UTC'): $CUT"; return 1; fi
-    return 0
-  fi
+  if [ -d "$home/.update.lock" ]; then return 0; fi # an update by hand runs
   # These two can change (GitHub is slow, a merge is on its way): they are asked again at the next look, not written down.
-  case "$(stands main "$commit")" in identical|behind) ;; '') return 0 ;; *) say "$tag is not on the main branch: it does not go in"; return 1 ;; esac
+  case "$(stands "$head" "$commit")" in identical|behind) ;; '') return 0 ;; *) say "$tag is not on the main branch: it does not go in"; return 1 ;; esac
   before=$(whole_name "${old#sha-}"); [ -n "$before" ] || return 0
   case "$(stands "$before" "$commit")" in ahead) ;; '') return 0 ;; *) say "$tag is not newer than $old: it does not go in"; return 1 ;; esac
   tools_of "$commit" || { say "there is no update.sh here that works alone"; return 1; }
@@ -137,6 +167,7 @@ look() {
     say "the new build runs. What the check says:"
     bash "$place/check.sh" || true
     old_images_go "$tag" "$old"
+    echo "$commit" >"$place/runs"
     say "LIVE: $tag since $(date -u '+%Y-%m-%d %H:%M UTC')"
     return 0
   fi
@@ -144,7 +175,7 @@ look() {
   if [ "$(running)" = "$old" ]; then
     echo "$tag" >>"$place/tried"
     if [ "$(grep -cx "$tag" "$place/tried")" -ge 3 ]; then echo "$tag" >>"$place/failed"; say "$tag did not go in, three times. Nothing live was changed. It is not tried again"; fi
-    api_runs || say "ASK FOR HELP: the build $old is there, but its API does not run. To start it: docker compose --env-file $settings -f $home/compose.running.yml up -d"
+    api_runs || say "ASK FOR HELP: the build $old is there, but its API does not run. To start it: docker compose --env-file $settings -f $(ls -1d "$home"/update-*-"${commit:0:10}" 2>/dev/null | tail -1)/compose.before.yml up -d"
     return 1
   fi
   echo "$tag" >>"$place/failed"
@@ -186,6 +217,7 @@ on() {
   # Who may write beside the settings could say yes in your place: from now on only this user may.
   for name in "$home" "$settings"; do [ -O "$name" ] && chmod go-w "$name" || die "$name does not belong to this user: nothing was changed"; done
   mkdir -p "$place" || die "this user may not write in $home"
+  [ -O "$place" ] && chmod go-w "$place" || die "$place does not belong to this user: nothing was changed"
   for name in update.sh check.sh; do
     if [ "$beside" = "$place" ]; then [ -f "$place/$name" ] || die "$name is not in $place"
     elif [ -f "$beside/$name" ] && [ -z "${FACTORY_AUTO_TOOLS:-}" ]; then cp "$beside/$name" "$place/$name"
@@ -194,7 +226,7 @@ on() {
   done
   grep -q FACTORY_UPDATE_IMAGES "$place/update.sh" || die "this update.sh does not work alone: take auto.sh and update.sh of one build"
   [ "$self" = "$place/auto.sh" ] || cp "$self" "$place/auto.sh"
-  : >"$place/failed"; : >"$place/tried"
+  : >"$place/failed"; : >"$place/tried"; : >"$place/said"
   echo "on since $(date -u '+%Y-%m-%d %H:%M UTC')" >"$place/state"
 
   if [ -z "${FACTORY_AUTO_NO_TIMER:-}" ]; then
@@ -233,7 +265,7 @@ status() {
   echo "auto: $(cat "$place/state" 2>/dev/null || echo 'never switched on')"
   echo "      runs:  $(running)"
   if ! api_runs; then echo "      LOOK:  the API does not run now"; fi
-  if was_cut; then echo "      $CUT"; fi
+  if was_cut; then echo "      $(cut_words)"; fi
   read_live; case $? in 0) echo "      waits: sha-${commit:0:10} ($when)" ;; 2) echo "      waits: GitHub does not answer, or names no build yet" ;; *) echo "      waits: the file LIVE on GitHub is not as it must be" ;; esac
   [ ! -s "$place/failed" ] || echo "      did not go in: $(sort -u "$place/failed" | tr '\n' ' ')"
   copies=$(ls -1d "$home"/update-2* 2>/dev/null)

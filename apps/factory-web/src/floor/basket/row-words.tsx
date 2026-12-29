@@ -35,7 +35,12 @@ export function BasketSub({ sub, className }: { readonly sub: SubLine; readonly 
   return (
     <span className={['fw-rw-sub', className ?? ''].filter(Boolean).join(' ')} dir="ltr">
       {sub.name ? <bdi className="fw-rw-a">{sub.name}</bdi> : null}
-      {sub.end ? <bdi className="fw-rw-z">{sub.name ? `· ${sub.end}` : sub.end}</bdi> : null}
+      {sub.end ? (
+        <bdi className="fw-rw-z">
+          {sub.name ? <span className="fw-rw-dot">· </span> : null}
+          {sub.end}
+        </bdi>
+      ) : null}
     </span>
   )
 }

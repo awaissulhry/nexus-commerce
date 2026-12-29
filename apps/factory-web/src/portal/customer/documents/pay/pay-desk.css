@@ -132,7 +132,7 @@
 }
 .fw-pdesk-side {
   position: sticky;
-  top: var(--nds-space-16);
+  top: calc(var(--fw-head-room, 0px) + var(--nds-space-8));
   padding: var(--nds-space-16);
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-xl);

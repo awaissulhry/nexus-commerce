@@ -169,6 +169,10 @@
     border: 0;
     border-radius: 0;
   }
+  /* A finger needs 44 px: the buttons of a window's foot too (the rule above says 38 for a mouse, and is as strong as the design system's). */
+  :where([data-fw-door='office'], [data-fw-door='portal']) .nds-modal[role='dialog']:where(:not(.full, .fw-floor-dialog, .nds-moresheet), .fw-wsh-full) > .nds-modal-f .nds-btn {
+    min-height: 44px;
+  }
 }
 
 /* ── owr-b-35 (35.2, look S2 round 7: M-2, S2-8, M-53, M-59; shared-asks 2026-12-01 08:55): ONE HEIGHT FOR A FIELD IN A WINDOW, 38 px,

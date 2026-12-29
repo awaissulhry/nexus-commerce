@@ -1,6 +1,8 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { writeOffGroupOf } from '@nexus/factory-domain/inventory/ledger/write-off'
+import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import type { CommandTx } from '../../core/command'
 import { customersOf, partyOfCustomers } from '../../modules/quality/wall'
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall' // B-SA-002
@@ -151,6 +153,12 @@ export const partyColumnOf = (recordType: string): string => (Object.hasOwn(PART
  */
 export const EVERY_PARTY_RECORDS: readonly string[] = Object.freeze(['SdiInboxItem'])
 
+/**
+ * Records whose files stand behind the wall of their own module, asked right after this one (./files.ts officeReachesRecord): the PDF of a
+ * price list is for who sees that list. Their history stays for who reaches every customer.
+ */
+export const OWN_WALL_RECORDS: ReadonlySet<string> = new Set([PRICE_LIST_PDF_RECORD])
+
 /** Of a record that may hold several customers': whose it is, read from the record itself (none: it names nobody). */
 type Owners = { readonly found: boolean; readonly partyIds: readonly string[]; /** Read as a record of no customer when it names nobody. */ readonly nobodyIsOpen?: true }
 const OWNERS_OF_MIXED: Readonly<Record<string, (client: Reader, id: string) => Promise<Owners>>> = Object.freeze({
@@ -158,6 +166,18 @@ const OWNERS_OF_MIXED: Readonly<Record<string, (client: Reader, id: string) => P
   RibaBatch: async (client, id) => {
     const items = await client.ribaItem.findMany({ where: { batchId: id }, select: { partyId: true }, distinct: ['partyId'] })
     return { found: items.length > 0, partyIds: items.map((item) => item.partyId) }
+  },
+  /** The photos of a write-off (its id: its first stock move's): whose goods ALL its moves are, a lot a customer owns or a customer's own product. */
+  StockWriteOff: async (client, id) => {
+    const first = await client.stockMove.findUnique({ where: { id }, select: { siteId: true, idempotencyKey: true } })
+    const group = first ? writeOffGroupOf(first.idempotencyKey) : null
+    if (!first || !group) return { found: false, partyIds: [] }
+    const moves = await client.stockMove.findMany({
+      where: { siteId: first.siteId, reason: 'SCRAP', idempotencyKey: { startsWith: `${group}:` } },
+      select: { idempotencyKey: true, lot: { select: { ownerPartyId: true } }, item: { select: { variant: { select: { colourway: { select: { style: { select: { brandPartyId: true } } } } } } } } },
+    })
+    const owners = moves.filter((move) => writeOffGroupOf(move.idempotencyKey) === group).flatMap((move) => [move.lot?.ownerPartyId, move.item.variant?.colourway.style.brandPartyId])
+    return { found: true, partyIds: [...new Set(owners.filter((owner): owner is string => typeof owner === 'string'))], nobodyIsOpen: true }
   },
   /** A mail: whose its text is too (platform/email-in/whose.ts). A stranger's: nobody's. */
   InboundEmail: async (client, id) => {

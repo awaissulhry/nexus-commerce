@@ -52,7 +52,7 @@ export function TakeBackWindow({ state, prefix, onReason, onPress, onClose }: { 
           </Banner>
         ) : (
           <>
-            <p>{t(row.order ? 'back.what' : 'back.whatNoOrder', { number: row.order?.number ?? '' })}</p>
+            <p>{t(row.order ? `back.order.${row.order.takenBack}` : 'back.whatNoOrder', { number: row.order?.number ?? '' })}</p>
             {row.fromCustomer ? <p>{t('back.others')}</p> : null}
             {told ? (
               <Banner tone="info" title={t('back.told', { from: row.from.name, number: told.number })}>
@@ -66,7 +66,7 @@ export function TakeBackWindow({ state, prefix, onReason, onPress, onClose }: { 
             <Field label={t('back.why')}>
               <Input value={state.reason} maxLength={300} placeholder={t('back.whyExample')} onChange={(event) => onReason(event.target.value)} />
             </Field>
-            <p className="fw-bn-hint">{t('back.after')}</p>
+            <p className="fw-bn-hint">{t(row.fromCustomer || row.order?.takenBack === 'WAITS' ? 'back.after' : 'back.afterNoOrder')}</p>
           </>
         )}
       </div>

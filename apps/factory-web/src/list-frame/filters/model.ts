@@ -283,6 +283,7 @@ const SAID = ': '
 /** The name of two date boxes with the days the list asks ("Due from – to: 5 Dec 2026 – 9 Dec 2026"), and the name alone again. */
 export const withDays = (name: string, days: string | null): string => (days === null ? name : `${name}${SAID}${days}`)
 export const withoutDays = (label: string): string => label.split(SAID)[0]!
-/** "5 dic 2026": the month is a word, so nobody reads it as the 12th of May beside a box that writes 12/05. */
+/** "5 dic 2026": the month is a word, so nobody reads it as the 12th of May beside a box that writes 12/05. A day that is none yet (the browser's box takes a year of
+ * six digits) stands as it was typed. */
 export const dayInWords = (iso: string, locale: Locale): string =>
-  new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${iso}T12:00:00Z`))
+  Number.isNaN(Date.parse(`${iso}T12:00:00Z`)) ? iso : new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${iso}T12:00:00Z`))

@@ -66,6 +66,8 @@ describe('ceilingNoticeBody — the monthly spend-ceiling notice', () => {
   it('prints each market in its own currency (it printed "€" for every market, eBay GB included)', () => {
     expect(ceilingNoticeBody({ mtdCents: 4120, capCents: 5000, currency: 'GBP' })).toBe('£41.20 of £50.00')
     expect(ceilingNoticeBody({ mtdCents: 4120, capCents: 5000, currency: 'EUR' })).toBe('€41.20 of €50.00')
+    expect(ceilingNoticeBody({ mtdCents: 4120, newCents: 0, capCents: 5000, currency: 'EUR' })).toBe('€41.20 of €50.00')
+    expect(ceilingNoticeBody({ mtdCents: 4120, newCents: 1200, capCents: 5000, currency: 'GBP' })).toBe('£41.20 of £50.00. Nexus now counts all fees of Priority: £12.00 of it were not in the sum before')
     // The anomaly guard hands each ceiling's own currency to the notice, never a fixed "€".
     const src = readFileSync(fileURLToPath(new URL('./ebay-ads-automation.service.ts', import.meta.url)), 'utf8')
     expect(src).toContain("body: ceilingNoticeBody(c), href: '/marketing/ads/ebay/automation'")

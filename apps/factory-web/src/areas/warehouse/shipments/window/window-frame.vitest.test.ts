@@ -453,3 +453,16 @@ describe('owr-s3-fin2 — "Put more on this shipment": the order\'s picture and 
     expect(view).toContain('<RecordPicture source="order" recordId={order.salesOrderId} number={order.number} size="log" read={model.pictures ?? null} />')
   })
 })
+
+describe('goods that wait for a yes to the credit: nothing goes into a parcel', () => {
+  it('no button that is always refused; a piece may still come off, or go to another shipment', () => {
+    const base = caseOf('draft-two-orders')
+    const words = (model: ShipmentWindowModel) => {
+      const html = draw(model).body
+      return { add: html.includes('Add a parcel'), into: (html.match(/aria-label="Parcel \d"/g) ?? []).length > 0, off: html.includes('Take this piece out of the shipment'), pick: html.includes('type="checkbox"') }
+    }
+    expect(words(base)).toEqual({ add: true, into: true, off: true, pick: true })
+    expect(words({ ...base, may: { ...base.may, boxes: false } })).toEqual({ add: false, into: false, off: true, pick: true })
+    expect(readFileSync(new URL('./ShipmentWindow.tsx', import.meta.url), 'utf8')).toContain('may: { ...may, boxes: may.edit && !held },')
+  })
+})

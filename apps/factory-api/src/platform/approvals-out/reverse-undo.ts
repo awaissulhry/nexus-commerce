@@ -13,7 +13,7 @@ import { actSettings, reach } from './override'
 import { adapterFor, refuse, reverseCheckOf, tellParty } from './override-acts'
 import { lockRequest, RECORD } from './store'
 import { makersOf } from './tell-makers'
-import { wasTold } from './tell-reversal'
+import { makersWereTold, wasTold } from './tell-reversal'
 
 /**
  * The customer's yes to the design of an order, taken back by the office, and that undone:
@@ -65,7 +65,7 @@ async function undoInCommand(tools: CommandTools, requestId: string, version: nu
 
   // They are told that it was taken back when the time for this Undo is over (./tell-reversal.ts): before that there is nothing to say.
   const heard = await wasTold(tx, current.id, reversedAt)
-  const makers = heard ? await makersOf(tools, current, { kind: 'COUNTS_AGAIN', byId }) : null
+  const makers = (await makersWereTold(tx, current.id, reversedAt)) ? await makersOf(tools, current, { kind: 'COUNTS_AGAIN', byId }) : null
   const told = heard ? await tellParty(tools, current, adapterFor(current), (locale) => [COUNTS_AGAIN_WORDS[locale]], makers?.people) : null
   await makers?.write()
   tools.audit({

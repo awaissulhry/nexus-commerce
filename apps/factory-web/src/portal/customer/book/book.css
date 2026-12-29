@@ -611,8 +611,9 @@ a.fw-book-tk:focus-visible {
   border-radius: var(--nds-radius-xl);
   background: var(--nds-surface-raised);
 }
+/* a fifth at least: three parts share the row, and so do the four of a customer's own page (its last is the flag with its bar) */
 .fw-book-money > div {
-  flex: 1 0 28%;
+  flex: 1 0 20%;
 }
 .fw-book-money-k {
   color: var(--nds-text-2);

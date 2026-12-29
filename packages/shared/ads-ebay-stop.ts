@@ -6,10 +6,15 @@ import { adsMarketName } from './ads-places.js'
 
 const nameOf = (market: string): string => adsMarketName(market.toUpperCase().replace(/^EBAY_/, '').replace(/^GB$/, 'UK'))
 const SPENT = /spend ceiling breached(?: for (?:EBAY_)?([A-Z]{2})\b)?/i
+/** The server writes this behind the reason when the limit is reached only because it counts more fees than before. */
+export const ALL_PRIORITY_FEES = 'all fees of Priority count now'
+const ROSE = 'Nexus now counts all fees of Priority, so the sum rose', rose = (reason: string | null | undefined): boolean => !!reason?.includes(ALL_PRIORITY_FEES)
+/** Behind words of its own about such a stop: one more sentence, or nothing. */
+export const roseWords = (reason: string | null | undefined): string => (rose(reason) ? ` ${ROSE}.` : '')
 /** "the money of the month for eBay Germany is used up", when that is the reason the server wrote; null: it is another reason. */
 export function monthSpent(reason: string | null | undefined): string | null {
   const m = SPENT.exec(reason ?? '')
-  return m ? `the money of the month${m[1] ? ` for eBay ${nameOf(m[1])}` : ''} is used up` : null
+  return m ? `the money of the month${m[1] ? ` for eBay ${nameOf(m[1])}` : ''} is used up${rose(reason) ? `. ${ROSE}` : ''}` : null
 }
 /** Where eBay starts again after that: over the limit the server stops it at once. */
 export const RAISE_FIRST = 'Raise its limit in the eBay rules, then start it there'

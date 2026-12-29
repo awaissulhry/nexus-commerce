@@ -66,7 +66,7 @@ import { opensSheetOf } from '../imports/jobs'
 import { PRICE_LIST_PDF_RECORD } from '@nexus/factory-domain/prices-followups/price-list-pdf'
 import { opensPriceListVersion, shutListPdfs } from '../../modules/sales/pricelists/store'
 import { shutTechPackCopies, TECH_PACK_RECORD } from '../../modules/product/techpack/copies'
-import { fileRecordScope, reachesFileRecord, type FileRecordScope } from './record-scope'
+import { fileRecordScope, OWN_WALL_RECORDS, reachesFileRecord, type FileRecordScope } from './record-scope'
 import { opensPackageFiles, PACKAGE_RECORD } from './package-files'
 import { fileLivePartyId } from './record-scope' // B-SA-002
 import { fileRecordParty } from './record-scope' // B-OF-014 (c): a line's file is shared through its order's customer
@@ -327,7 +327,7 @@ export async function officeReachesRecord(caller: CommandCaller, record: { reado
   const context = contextOf(caller)
   if (context.audience !== 'office') return true
   // The PDF of a price list: its company here, and its own wall below (who sees that list).
-  const found: FileRecordScope = record.recordType === PRICE_LIST_PDF_RECORD ? { kind: 'none' } : await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
+  const found: FileRecordScope = OWN_WALL_RECORDS.has(record.recordType) ? { kind: 'none' } : await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
   if (OWN_SHEETS.has(record.recordType) ? !(await opensOwnSheet(caller, context, record, found)) : !reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
   // The files of a received mail: for who reads the mail, or the request made from it.
   if (record.recordType === 'InboundEmail' && !(await caller.withClient((client) => opensMailFiles(client, actorOf(context), record)))) return false
