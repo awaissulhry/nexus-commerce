@@ -40,7 +40,7 @@ export const feedContract = defineContract({
           colourway: z.string().nullable(),
           size: z.string().nullable(),
           marketCode: z.string().nullable(),
-          requirement: output({ id: id(), code: z.string(), name: z.string(), legalReference: z.string(), locked: z.boolean(), overrideRoleKeys: z.array(z.string()), overrideMaxDays: z.number().int() }),
+          requirement: output({ id: id(), code: z.string(), name: z.string(), nameI18n: z.record(z.string(), z.string()), legalReference: z.string(), locked: z.boolean(), overrideRoleKeys: z.array(z.string()), overrideMaxDays: z.number().int() }),
           reason: z.string(),
           /** A refusal's sentence for both readers, out of its facts; null: a person wrote the reason (an override). */
           said: output({ en: z.string(), it: z.string() }).nullable(),
