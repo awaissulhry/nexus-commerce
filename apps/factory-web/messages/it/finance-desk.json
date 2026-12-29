@@ -21,11 +21,13 @@
     "yesterday": "ieri"
   },
   "done": {
+    "invoicesBoth": "{count} fatture partono ai clienti e al fisco.",
+    "invoicesCustomers": "{count} fatture partono solo ai clienti.",
+    "invoicesSome": "{count} fatture partono: {there} anche al fisco, le altre solo ai clienti.",
     "invoiceBoth": "{number} va a {customer} e al fisco.",
     "invoiceMail": "{number} va a {customer}.",
     "invoiceOnly": "{number} per {customer} prende il suo numero.",
     "invoiceTax": "{number} va al fisco.",
-    "invoices": "{count} fatture stanno partendo.",
     "reminder": "Il sollecito va a {customer}.",
     "reminders": "{count} solleciti stanno partendo."
   },
@@ -251,8 +253,7 @@
   },
   "notice": {
     "some_one": "1 non è potuta partire",
-    "some_other": "{count} non sono potute partire",
-    "unasked": "Non è stato possibile chiedere se questa azienda è collegata al fisco. Non è stato inviato niente. Riprova."
+    "some_other": "{count} non sono potute partire"
   },
   "numbers": {
     "cameIn": "entrati questo mese",
@@ -352,6 +353,10 @@
     "unpaid": "Non pagate"
   },
   "tax": {
+    "customerOnly": "Invia queste solo al cliente",
+    "customerOnlyTick": "Solo al cliente. Il fisco per ora non la riceve",
+    "several": "L’azienda ha più di un collegamento con il fisco. Lasciane uno, oppure invia solo al cliente.",
+    "paused": "Il collegamento con il fisco è in pausa. Riattivalo, oppure invia solo al cliente.",
     "accountant": "La manda al fisco il tuo commercialista. Trova il file della fattura elettronica sulla fattura.",
     "deposits": "Prima ci va la fattura d’acconto {numbers}: nessuno l’ha ancora inviata.",
     "depositsRefused": "Il fisco ha rifiutato la fattura dell’acconto {numbers}. Prima ripara quella: fino ad allora questa resta qui.",
@@ -391,6 +396,8 @@
     "over": "scaduta il {day}"
   },
   "why": {
+    "LINK_SEVERAL": "Non inviata: l’azienda ha più di un collegamento con il fisco. Lasciane uno, oppure invia solo al cliente.",
+    "LINK_PAUSED": "Non inviata: il collegamento con il fisco è in pausa. Riattivalo, oppure invia solo al cliente.",
     "ALREADY": "Qualcuno l’ha già fatto.",
     "CHANGED": "È cambiata dopo il tuo clic. Guardala di nuovo.",
     "DATABASE_RULE": "Una regola della fabbrica lo ferma. Guardala di nuovo.",
