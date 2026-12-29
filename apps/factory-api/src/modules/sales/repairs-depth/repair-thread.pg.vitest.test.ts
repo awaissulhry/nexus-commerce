@@ -125,8 +125,11 @@ describe('B-TH-081: the portal repair page has its thread', { timeout: SLOW_TEST
     expect(listed.body.conversations.map((conversation: Json) => conversation.record.id)).toContain(repairA)
   })
 
-  it('brand A finds its repair by number in the Returns group; its summary row reads through the same view', async () => {
-    expect(all(await search(alpha, mine)).find((result) => result.recordId === repairA)).toMatchObject({ recordType: 'RepairOrder', group: 'returns', ourRef: mine, match: 'ours' })
+  it('brand A finds its repair by its own transport paper, with its own number of it, in the Returns group; its summary row reads through the same view', async () => {
+    // Its number of one digit is too short to be typed alone: the search asks for two letters.
+    const paper = 'SEED-C1-R-7'
+    expect(all(await search(alpha, paper)).find((result) => result.recordId === repairA)).toMatchObject({ recordType: 'RepairOrder', group: 'returns', ourRef: mine })
+    expect(all(await search(alpha, 'SEED-REP-0001')).find((result) => result.recordId === repairA)).toBeUndefined()
     const summary = await alpha.get(`/records/RepairOrder/${repairA}/summary`)
     expect(summary.status, JSON.stringify(summary.body)).toBe(200)
     expect(summary.body.summary).toMatchObject({ recordType: 'RepairOrder', label: mine, state: { code: 'RECEIVED' } })
