@@ -307,6 +307,24 @@
   .fw-fhead .fw-fhead-word {
     display: none;
   }
+  /* … and the longest name ("Assemblaggio") stands whole in its pill beside ‹: no gap is kept for a word that is not drawn, none for the empty
+     middle, and the number takes 4 px less. */
+  .fw-fhead .fw-fhead-btn {
+    gap: 0;
+  }
+  .fw-fhead .fw-fhead-grow {
+    margin-inline-start: calc(-1 * var(--nds-space-8));
+  }
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept {
+    padding-inline-end: var(--nds-space-6);
+  }
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept .nds-floor-btn-label {
+    gap: var(--nds-space-6);
+  }
+  .fw-fhead .fw-fhead-btn + .fw-fhead-dept .fw-fhead-dn {
+    width: 32px;
+    height: 32px;
+  }
   /* The department and the person are whole names on every phone: two lines when they must. */
   .fw-fhead-dname,
   .fw-fhead-name {
@@ -342,9 +360,9 @@
     padding: 0 var(--nds-space-6);
   }
 }
-/* a 320 px phone: the arrow and the gaps give their room to the department's name, and beside the arrow Help keeps its word without the triangle:
+/* a 320 px phone, up to 344: the arrow and the gaps give their room to the department's name, and beside the arrow Help keeps its word without the triangle:
    the longest name ("Assemblaggio") stays whole, two words take two lines, and none runs under Help */
-@container nds-floor-frame (max-width: 339.98px) {
+@container nds-floor-frame (max-width: 351.98px) {
   .fw-fhead {
     gap: var(--nds-space-4);
     padding-inline: var(--nds-space-6);
