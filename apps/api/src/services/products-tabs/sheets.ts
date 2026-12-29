@@ -7,7 +7,7 @@ import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { envEnabled } from '../../utils/env-flag.js'
 import { logger } from '../../utils/logger.js'
 import { resolveBusinessIdentity } from '../business-identity.service.js'
-import { mailRefusedWords, sendEmail } from '../email/transport.js'
+import { mailRefusedWords, mailsHeldWords, mailsLeave, sendEmail } from '../email/transport.js'
 import type { Actor } from '../pim/family-moves.service.js'
 import { SHEET_LANGS, sheetProducts, type SheetLang } from './sheet-data.js'
 import { measure, qrOf, sheetPdf } from './sheet-pdf.js'
@@ -45,12 +45,13 @@ async function make(ids: readonly string[], ask: SheetAsk) {
   return { products, house: from, pages: sheetPages(products, ask, from, measure, qrOf, new Date()).map((p) => ({ ...p, marks: p.marks.map(rounded) })) }
 }
 /** Off by default: a mail to a shop is a message to a person outside. */
-const lands = () => envEnabled('NEXUS_ENABLE_SHEET_MAIL') && process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
+const lands = () => envEnabled('NEXUS_ENABLE_SHEET_MAIL') && mailsLeave()
+const heldMail = () => `${mailsHeldWords() ?? 'Sending is switched off on this server.'} Download the PDF and send it yourself.`
 export async function sheetsView(ids: readonly string[], ask: SheetAsk): Promise<SheetsView> {
   const { products, pages } = await make(ids, ask), langs = ask.lang === 'both' ? (['it', 'en'] as const) : [ask.lang]
   return {
     pages, products: products.map((p) => ({ id: p.id, name: p.name[firstLang(ask.lang)] })), lacks: langs.map((lang) => ({ lang, ids: products.filter((p) => p.lacks.includes(lang)).map((p) => p.id) })).filter((l) => l.ids.length),
-    noCode: ask.codes ? products.reduce((n, p) => n + p.colours.reduce((k, c) => k + c.sizes.filter((z) => !z.code).length, 0), 0) : 0, title: titleFor(ask.who, firstLang(ask.lang)), mail: { on: lands(), words: lands() ? null : 'Sending is switched off on this server. Download the PDF and send it yourself.' },
+    noCode: ask.codes ? products.reduce((n, p) => n + p.colours.reduce((k, c) => k + c.sizes.filter((z) => !z.code).length, 0), 0) : 0, title: titleFor(ask.who, firstLang(ask.lang)), mail: { on: lands(), words: lands() ? null : heldMail() },
   }
 }
 const WHO = { SHOPS: 'shops', INSIDE: 'ONLY-FOR-US', PUBLIC: 'everybody' } as const
@@ -66,7 +67,7 @@ export async function mailSheets(ids: readonly string[], ask: SheetAsk, mail: { 
   const to = mail.to.trim().toLowerCase()
   if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/.test(to)) throw new SheetError('This is not an e-mail address.', 400)
   if (ask.who === 'INSIDE') { const inTeam = await prisma.workspaceMembership.count({ where: { workspaceId: workspaceIdForQuery(), status: 'active', user: { status: 'active', email: { equals: to, mode: 'insensitive' } } } }); if (!inTeam) throw new SheetError('“Inside” sheets show your cost. They go only to people of your team.', 403) }
-  if (!lands()) throw new SheetError('Sending is switched off on this server. Download the PDF and send it yourself.')
+  if (!lands()) throw new SheetError(heldMail())
   const found = await resolveBusinessIdentity()
   if (!found.ok) throw new SheetError('Settings › Company needs a name and an e-mail first: the shop must see who writes.')
   const pdf = await sheetsPdf(ids, ask)

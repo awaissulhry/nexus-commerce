@@ -19,7 +19,7 @@ vi.mock('../../lib/queue.js', () => {
 })
 interface Mail { to: string; from?: string; replyTo?: string; subject: string; html: string; text: string; idempotencyKey?: string; attachments?: Array<{ filename: string }> }
 const post = vi.hoisted(() => ({ out: [] as unknown[], answer: (() => ({ ok: true, provider: 'resend', dryRun: false, messageId: 'm-1' })) as () => unknown, pdf: (async () => ({ buffer: Buffer.from('%PDF-test'), filename: 'order.pdf' })) as () => Promise<unknown> }))
-vi.mock('../email/transport.js', () => ({ sendEmail: vi.fn(async (m: { tag?: string }) => { if (m.tag?.startsWith('po-send')) { post.out.push(m); return post.answer() } return { ok: true, provider: 'mock', dryRun: true } }), defaultFrom: () => 'Test <test@example.test>' }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn(async (m: { tag?: string }) => { if (m.tag?.startsWith('po-send')) { post.out.push(m); return post.answer() } return { ok: true, provider: 'mock', dryRun: true } }), defaultFrom: () => 'Test <test@example.test>' }))
 vi.mock('../supply/factory-po-document.service.js', () => ({ buildFactoryPoPdf: vi.fn(() => post.pdf()) }))
 
 const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
@@ -47,7 +47,7 @@ const order = async (data: Record<string, unknown> = {}, who: Record<string, unk
 const read = (id: string) => inside(() => db().purchaseOrder.findUniqueOrThrow({ where: { id }, include: { items: true, mails: { orderBy: { createdAt: 'asc' } }, inboundShipments: { include: { items: true } }, revisions: true } }))
 const press = (id: string, mayApprove = false) => inside(() => send.sendOne(id, { actor: 'u-test', mayApprove }))
 const tokenOf = (link: string) => link.split('/').pop()!
-const switches = (on: boolean) => { vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', on ? '1' : ''); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', on ? 'true' : ''); vi.stubEnv('NEXUS_PUBLIC_WEB_URL', 'https://shop.test') }
+const switches = (on: boolean) => { vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', on ? '1' : ''); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', on ? 'true' : ''); vi.stubEnv('RESEND_API_KEY', on ? 're_test_key_0000' : ''); vi.stubEnv('NEXUS_PUBLIC_WEB_URL', 'https://shop.test') }
 
 beforeAll(async () => {
   database = await formulaDatabase()
@@ -121,7 +121,7 @@ describe('nothing went out, and the page says so', () => {
     vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1')
     expect((await press(id)).code).toBe('OFF')
     // The own switch at 0 stops these mails alone.
-    vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '0')
+    vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000'); vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '0')
     expect((await press(id)).code).toBe('OFF')
     expect(mails()).toHaveLength(0)
   })

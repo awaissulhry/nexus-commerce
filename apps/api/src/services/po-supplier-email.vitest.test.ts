@@ -10,7 +10,7 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }) }))
 const m = vi.hoisted(() => ({ sendEmail: vi.fn(), render: vi.fn() }))
-vi.mock('./email/transport.js', () => ({ sendEmail: m.sendEmail, defaultFrom: () => 'Test <test@example.test>' }))
+vi.mock('./email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: m.sendEmail, defaultFrom: () => 'Test <test@example.test>' }))
 vi.mock('./factory-po-pdf.service.js', async (original) => ({ ...(await original<object>()), renderFactoryPoPdf: m.render }))
 
 const { renderFactoryPoPdf } = await vi.importActual<typeof import('./factory-po-pdf.service.js')>('./factory-po-pdf.service.js')
@@ -28,9 +28,9 @@ const send = (who: Record<string, unknown> = {}) => inside(async () => {
 })
 
 beforeAll(async () => {
-  vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true')
+  vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000')
   database = await formulaDatabase()
-  await inside(() => database.client.brandSettings.create({ data: { companyName: 'Test Racing' } as never }))
+  await inside(() => database.client.brandSettings.create({ data: { companyName: 'Test Racing', contactEmail: 'office@racing.test' } as never }))
   ;({ sendPoToSupplier } = await import('./po-supplier-email.service.js'))
 }, 180_000)
 afterAll(async () => { await database?.close(); vi.unstubAllEnvs() }, 60_000)

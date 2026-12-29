@@ -36,7 +36,7 @@ const wire = vi.hoisted(() => ({
   sent: 0, ebay: [] as { url: string; kind?: string; operation?: string; body: Record<string, unknown> }[], ebayAnswer: null as null | (() => Response),
   amazon: [] as { method?: string; path: string; body?: unknown }[],
 }))
-vi.mock('../email/transport.js', () => ({
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()),
   sendEmail: vi.fn(async (mail: Record<string, unknown>) => { wire.mails.push(mail); return wire.mailAnswer ? wire.mailAnswer() : { ok: true, provider: 'resend', dryRun: false, messageId: `mail-${wire.mails.length}` } }),
   defaultFrom: () => 'Test shop <ship@example.test>', __test: { isReal: () => true },
 }))
@@ -92,6 +92,7 @@ const open = (...routes: string[]) => {
   vi.stubEnv('NEXUS_ENABLE_MESSAGES', '1')
   vi.stubEnv('NEXUS_MESSAGES_LIVE_ROUTES', routes.join(','))
   for (const name of ['NEXUS_ENABLE_AMAZON_MESSAGING', 'NEXUS_ENABLE_EBAY_MESSAGING', 'NEXUS_ENABLE_OUTBOUND_EMAILS']) vi.stubEnv(name, 'true')
+  vi.stubEnv('RESEND_API_KEY', 're_test_key_0000')
 }
 const calls = () => wire.mails.length + wire.ebay.length + wire.amazon.length
 

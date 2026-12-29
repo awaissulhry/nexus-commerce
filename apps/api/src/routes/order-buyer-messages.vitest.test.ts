@@ -28,7 +28,7 @@ vi.mock('../lib/queue.js', () => ({
   addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
 const sends = vi.hoisted(() => ({ email: vi.fn(), amazon: vi.fn(), ebay: vi.fn() }))
-vi.mock('../services/email/transport.js', () => ({
+vi.mock('../services/email/transport.js', async (original) => ({ ...(await original<object>()),
   sendEmail: sends.email,
   defaultFrom: () => 'Test shop <ship@example.test>',
   __test: { isReal: () => false },
@@ -70,6 +70,7 @@ const auditsOf = (entityId: string) => inside(() => database.client.auditLog.fin
 
 beforeAll(async () => {
   database = await formulaDatabase()
+  await inside(() => database.client.brandSettings.create({ data: { contactEmail: 'shop@example.test' } }))
   ids.shopify = await order({})
   ids.amazon = await order({ channel: 'AMAZON' })
   ids.listed = await order({})

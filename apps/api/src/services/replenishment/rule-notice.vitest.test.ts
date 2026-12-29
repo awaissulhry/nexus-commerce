@@ -8,7 +8,7 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.
 
 const state = vi.hoisted(() => ({ db: null as any, mails: [] as Array<{ to: string; subject: string; text: string }>, answer: { ok: true, dryRun: false } as { ok: boolean; dryRun: boolean; error?: string } }))
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, k) => Reflect.get(state.db.client, k) }) }))
-vi.mock('../email/transport.js', () => ({ sendEmail: vi.fn(async (m: { to: string; subject: string; text: string }) => { state.mails.push({ to: m.to, subject: m.subject, text: m.text }); return { provider: 'mock', ...state.answer } }) }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn(async (m: { to: string; subject: string; text: string }) => { state.mails.push({ to: m.to, subject: m.subject, text: m.text }); return { provider: 'mock', ...state.answer } }) }))
 
 import { hitsOf, sendRuleNotices, skuWords } from './rule-notice.service.js'
 import { saveMyAlerts } from '../settings/my-alerts.service.js'

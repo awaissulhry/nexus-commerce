@@ -30,7 +30,13 @@ import { workspaceContext } from '../lib/workspace-context.js'
 import { logger } from '../utils/logger.js'
 import { CRON_COMPLETED_STATUSES } from '../utils/cron-observability.js'
 import { cronQuietRule, dueTicks, silenceExcused } from '../utils/cron-quiet.js'
-import { sendEmail } from './email/transport.js'
+import { answerInbox } from './business-identity.service.js'
+import { isStandInAddress, sendEmail } from './email/transport.js'
+
+const NO_INBOX = 'nobody to write to: this business has no contact e-mail in Settings › Company'
+const ownAlertInbox = async (): Promise<string | null> => process.env.NEXUS_ALERT_EMAIL?.trim() || process.env.NEXUS_SUPPORT_INBOX?.trim() || (await answerInbox())
+/** The rules made before 28 December 2026 hold an example address that belongs to nobody here: they write to the business's own inbox. */
+const alertAddress = async (to: string): Promise<string | null> => (isStandInAddress(to) ? ownAlertInbox() : to)
 
 type Operator = (typeof ALERT_OPERATORS)[number]
 
@@ -321,7 +327,8 @@ async function dispatch(
   // dryRun mode (default when NEXUS_ENABLE_OUTBOUND_EMAILS≠'true' or
   // RESEND_API_KEY is unset) logs to stdout and returns ok=true.
   if (channel.startsWith('email:') && detail) {
-    const to = channel.slice('email:'.length)
+    const to = await alertAddress(channel.slice('email:'.length))
+    if (!to) return { channel, ok: false, error: NO_INBOX }
     const lines = detailLines(detail)
     try {
       const r = await sendEmail({
@@ -341,7 +348,8 @@ ${alertsPlace().html}`,
   }
 
   if (channel.startsWith('email:')) {
-    const to = channel.slice('email:'.length)
+    const to = await alertAddress(channel.slice('email:'.length))
+    if (!to) return { channel, ok: false, error: NO_INBOX }
     const valueStr =
       rule.metric === 'errorRate'
         ? `${(value * 100).toFixed(2)}%`
@@ -622,17 +630,17 @@ export async function runAlertEvaluator(): Promise<EvalResult> {
  * Idempotent: matched by name, only created if absent — so the operator can
  * freely retune thresholds, change channels, or disable them in the UI without
  * this re-creating them. Email routes to NEXUS_ALERT_EMAIL → NEXUS_SUPPORT_INBOX
- * → support@xavia.it; the 'log' channel always works even with email off. Add a
+ * → the contact e-mail of the business (Settings › Company); without one only the 'log' channel. Add a
  * 'slack:#alerts' channel in the UI once NEXUS_SLACK_WEBHOOK_URL is set.
  */
-/** Where a seeded reliability rule notifies: the log, and the operator's alert inbox (NEXUS_ALERT_EMAIL → NEXUS_SUPPORT_INBOX → the support inbox). */
-export function defaultAlertChannels(): { email: string; channels: string[] } {
-  const email = process.env.NEXUS_ALERT_EMAIL ?? process.env.NEXUS_SUPPORT_INBOX ?? 'support@xavia.it'
-  return { email, channels: ['log', `email:${email}`] }
+/** Where a seeded reliability rule notifies: the log, and the operator's alert inbox (NEXUS_ALERT_EMAIL → NEXUS_SUPPORT_INBOX → the business's own). */
+export async function defaultAlertChannels(): Promise<{ email: string | null; channels: string[] }> {
+  const email = await ownAlertInbox()
+  return { email, channels: ['log', ...(email ? [`email:${email}`] : [])] }
 }
 
 export async function seedDefaultAlertRules(): Promise<{ created: string[] }> {
-  const { email, channels } = defaultAlertChannels()
+  const { email, channels } = await defaultAlertChannels()
   const defaults = [
     {
       name: 'Review pipeline starved',

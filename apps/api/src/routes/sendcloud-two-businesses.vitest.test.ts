@@ -11,6 +11,8 @@ import { formulaDatabase } from '../test-support/formula-database.js'
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 const lines: string[] = []
 vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => (database.client as any)[p] }) }))
+const mails = vi.hoisted(() => [] as Array<[string, { to: string }]>)
+vi.mock('../services/email/index.js', async (original) => ({ ...(await original<object>()), sendShipmentEmail: async (kind: string, mail: { to: string }) => { mails.push([kind, mail]); return { ok: true, provider: 'mock', dryRun: true } } }))
 vi.mock('../lib/queue.js', async () => (await import('../test-support/returns-app.js')).noQueue(() => vi.fn(async () => undefined)))
 vi.mock('../utils/logger.js', () => { const at = (level: string) => (message: string, context?: unknown) => { lines.push(`${level} ${message} ${JSON.stringify(context ?? {})}`) }; return { logger: { info: at('info'), warn: at('warn'), error: at('error'), debug: at('debug') } } })
 
@@ -120,6 +122,27 @@ describe('🔴 a message goes to the business whose Sendcloud signed it', () => 
     expect((await send('second-secret')).json()).toMatchObject({ kind: 'return', advanced: true })
     const status = (id: string) => inside(id, async () => (await db().return.findFirstOrThrow({ select: { status: true } })).status)
     expect([await status(A), await status(B)]).toEqual(['AUTHORIZED', 'IN_TRANSIT'])
+  })
+})
+
+describe('the mail to the buyer that nobody pressed for', () => {
+  it('🔴 "it arrived" goes to the buyer of our own shop only with the switch for it; the parcel moves all the same', async () => {
+    await carrier(B, { webhookSecret: encryptSecret('second-secret') })
+    const order = await inside(B, () => db().order.create({ data: { channel: 'SHOPIFY', channelOrderId: 'TEST-PARCEL-MAIL', marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR', totalPrice: '10.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: { city: 'Testville', countryCode: 'IT' } } }))
+    try {
+      for (const [on, timestamp] of [['', 1_798_000_000], ['1', 1_798_000_100]] as const) {
+        vi.stubEnv('NEXUS_ENABLE_AUTO_BUYER_MAILS', on); mails.length = 0
+        await inside(B, async () => { await db().shipmentItem.deleteMany(); await db().trackingEvent.deleteMany(); await db().shipment.deleteMany() })
+        await parcel(B); await inside(B, () => db().shipment.updateMany({ data: { orderId: order.id } }))
+        expect((await send('second-secret', message({ timestamp, parcel: { id: 555, status: { id: 11 } } }))).statusCode).toBe(200)
+        expect((await found(B)).parcels).toEqual(['DELIVERED'])
+        if (on) await vi.waitFor(() => expect(mails).toEqual([['delivered', expect.objectContaining({ to: 'buyer@example.test' })]]))
+        else { await new Promise((done) => setTimeout(done, 300)); expect(mails).toEqual([]) }
+      }
+    } finally {
+      vi.unstubAllEnvs()
+      await inside(B, async () => { await db().shipmentItem.deleteMany(); await db().trackingEvent.deleteMany(); await db().shipment.deleteMany(); await db().order.deleteMany() })
+    }
   })
 })
 

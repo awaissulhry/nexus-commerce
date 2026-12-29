@@ -28,7 +28,7 @@ vi.mock('../../lib/queue.js', () => {
 })
 interface Mail { to: string; subject: string; text: string; tag?: string }
 const post = vi.hoisted(() => ({ out: [] as unknown[], answer: (() => ({ ok: true, provider: 'resend', dryRun: false, messageId: 'm-1' })) as () => unknown }))
-vi.mock('../email/transport.js', () => ({ sendEmail: vi.fn(async (m: Mail) => { post.out.push(m); return post.answer() }), defaultFrom: () => 'Test <test@example.test>' }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: vi.fn(async (m: Mail) => { post.out.push(m); return post.answer() }), defaultFrom: () => 'Test <test@example.test>' }))
 const drawn = vi.hoisted(() => ({ last: null as null | Record<string, unknown> }))
 vi.mock('../factory-po-pdf.service.js', () => ({ renderFactoryPoPdf: vi.fn(async (input: Record<string, unknown>) => { drawn.last = input; return Buffer.from('%PDF-test') }) }))
 
@@ -87,7 +87,7 @@ beforeAll(async () => {
   await app.ready()
 }, 180_000)
 afterAll(async () => { await app?.close(); await database?.close(); vi.unstubAllEnvs() }, 60_000)
-beforeEach(() => { vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); post.out.length = 0; post.answer = () => ({ ok: true, provider: 'resend', dryRun: false, messageId: 'm-1' }) })
+beforeEach(() => { vi.stubEnv('NEXUS_ENABLE_SUPPLIER_ORDER_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000'); post.out.length = 0; post.answer = () => ({ ok: true, provider: 'resend', dryRun: false, messageId: 'm-1' }) })
 afterEach(() => { permissions = new Set(ALL_PERMISSIONS) })
 
 describe('🔴 the supplier\'s link', () => {

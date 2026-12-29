@@ -21,7 +21,7 @@ const hours = (count: number) => new Date(Date.now() - count * 3_600_000)
 const ASKED = { status: 'REQUESTED', receivedAt: null, authorizedAt: null, arrivalFrom: null }
 
 beforeAll(async () => {
-  vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('NEXUS_MESSAGES_LIVE_ROUTES', 'EMAIL'); vi.stubEnv('NEXUS_ENABLE_MESSAGES', '1')
+  vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('RESEND_API_KEY', 're_test_key_0000'); vi.stubEnv('NEXUS_MESSAGES_LIVE_ROUTES', 'EMAIL'); vi.stubEnv('NEXUS_ENABLE_MESSAGES', '1')
   database = await formulaDatabase()
   shop = await returnsShop(database)
   await sizedJacket(database, { M: 5, L: 9 })

@@ -10,7 +10,7 @@ vi.mock('../../db.js', async () => {
   return { default: (held.database as Database).client }
 })
 const post = vi.hoisted(() => ({ on: true, answer: { ok: true, dryRun: false } as { ok: boolean; dryRun: boolean; noAnswer?: boolean }, sent: [] as Array<{ to: string; subject: string; text: string }> }))
-vi.mock('../email/transport.js', () => ({ mailsLeave: () => post.on, sendEmail: async (mail: { to: string; subject: string; text: string }) => { post.sent.push(mail); return post.answer } }))
+vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), mailsLeave: () => post.on, sendEmail: async (mail: { to: string; subject: string; text: string }) => { post.sent.push(mail); return post.answer } }))
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import { inQuietHours, readMyMails, saveMyMail, sendMyMails } from './my-mails.service.js'
 

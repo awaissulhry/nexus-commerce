@@ -21,7 +21,7 @@
  */
 
 import prisma from '../../db.js'
-import { sendEmail, defaultFrom } from '../email/transport.js'
+import { mailsHeldWords, sendEmail, sendsAs } from '../email/transport.js'
 import { isEmailSuppressed } from '../reviews/email-suppression.service.js'
 import { resolveBusinessIdentity, type BusinessIdentity } from '../business-identity.service.js'
 import { maskBuyer } from '../orders/buyer-mask.js'
@@ -96,7 +96,8 @@ export function languageFor(marketplace: string | null | undefined, country?: st
 }
 
 export function emailMode(): string {
-  return process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true' ? 'live: the e-mail is sent' : 'dry run: no e-mail is sent (NEXUS_ENABLE_OUTBOUND_EMAILS off)'
+  const held = mailsHeldWords()
+  return held ? `dry run: no e-mail is sent. ${held}` : 'live: the e-mail is sent'
 }
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -205,7 +206,7 @@ export async function prepareBuyerMessage(request: MessageRequest): Promise<Prep
       mode: route === 'AMAZON' ? amazonMessagingMode() : route === 'EBAY' ? ebayMessagingMode() : emailMode(),
       sendsAs: {
         name: identity.brandName,
-        from: route === 'AMAZON' ? `Amazon Buyer-Seller Messaging (as "${amazon!.kind}")` : route === 'EBAY' ? 'eBay Messages' : identity.emailFrom ?? defaultFrom(),
+        from: route === 'AMAZON' ? `Amazon Buyer-Seller Messaging (as "${amazon!.kind}")` : route === 'EBAY' ? 'eBay Messages' : sendsAs(identity.emailFrom).from,
       },
       internal: { email: order.customerEmail, customerName: order.customerName, identity, ...(amazon ? { amazon } : {}), ...(ebay ? { ebay } : {}) },
     },

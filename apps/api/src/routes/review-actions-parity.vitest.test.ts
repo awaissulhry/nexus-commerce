@@ -82,6 +82,7 @@ describe('07 O13 — review request (the one sender) and reply', () => {
   beforeAll(async () => {
     database = await formulaDatabase()
     await inside(async () => {
+      await database.client.brandSettings.create({ data: { contactEmail: 'shop@example.test' } })
       const order = (key: string, data: Record<string, unknown>) => database.client.order.create({
         data: {
           id: `test-order-${key}`, channel: 'AMAZON', channelOrderId: `TEST-AMZ-${key}`, marketplace: 'IT', status: 'DELIVERED', currencyCode: 'EUR', totalPrice: '20.00',
