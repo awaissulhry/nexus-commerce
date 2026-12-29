@@ -21,7 +21,7 @@ import { labelMeasuresOf } from '../certificates/gate'
 import { countryOf } from '../gates/facts'
 import { fibresLacking, revisionLines } from '../textile-rules/facts'
 import { ownLabelOf } from './own-label'
-import { assertMayManage, labelStyleOf, officeOf, readVisibleStyle, TEMPLATE_SELECT, todayOf, type Reader, type StyleRow } from './store'
+import { assertMayManage, labelStyleOf, officeOf, readVisibleStyle, TEMPLATE_SELECT, type Reader, type StyleRow, labelDay } from './store'
 import { usualNumberOf } from './usual-number'
 
 /**
@@ -215,7 +215,7 @@ export async function planStandardLabel(caller: CommandCaller, question: LabelQu
     if (!own) {
       const { content, coloursDiffer } = await standardContent(client, style, question.companyId ?? null, languages)
       const facts = { id: style.id, code: style.code, revision: 1, status: 'DRAFT' as const, styleId: style.id, companyId: style.companyId, storedProblems: [], importerName: null, importerAddress: null, ...content, layout: DEFAULT_LAYOUT }
-      missing = [...(coloursDiffer ? [COLOURS_DIFFER] : []), ...activationProblems(facts, labelStyleOf(style, await usualNumberOf(client, style, companyId)), todayOf()).map((problem) => problem.path)]
+      missing = [...(coloursDiffer ? [COLOURS_DIFFER] : []), ...activationProblems(facts, labelStyleOf(style, await usualNumberOf(client, style, companyId)), await labelDay(client, companyId)).map((problem) => problem.path)]
     }
     if (missing.some((path) => path === 'makerName' || path === 'makerAddress')) maker = style.brandPartyId ? { kind: 'PARTY', id: style.brandPartyId } : companyId ? { kind: 'COMPANY', id: companyId } : null
     return { style, inUse, plan, languages, asks, missing, maker, others: await othersOf(client, context, question) }

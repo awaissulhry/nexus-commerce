@@ -298,10 +298,10 @@ describe('the phrase library (PRD-343)', () => {
 describe('the public DoC page\'s sender (Owner question 3)', () => {
   it('is the brand for its style sold under its name, from its manufacturer row; the company once sold under our name', async () => {
     const asSystem = { audience: 'office', tenantId: tenant, actorId: SYSTEM_ACTOR_ID } as const
-    const sender = await database.withScope(asSystem, (client) => readDocSender(client, { tenantId: tenant, kind: 'STYLE', id: jacket }, companyA, '2026-11-10'))
+    const sender = await database.withScope(asSystem, (client) => readDocSender(client, { tenantId: tenant, kind: 'STYLE', id: jacket }, companyA, new Date('2026-11-10T12:00:00.000Z')))
     expect(sender).toMatchObject({ makerRole: 'BRAND', sender: { companyId: companyA, name: 'Seed Customer One S.r.l.', logoPath: null }, contact: { email: 'compliance.p1@example.com' } })
     await admin(`UPDATE "Style" SET "soldUnderOurName" = true WHERE id = $1`, [jacket])
-    const ours = await database.withScope(asSystem, (client) => readDocSender(client, { tenantId: tenant, kind: 'STYLE', id: jacket }, companyA, '2026-11-10'))
+    const ours = await database.withScope(asSystem, (client) => readDocSender(client, { tenantId: tenant, kind: 'STYLE', id: jacket }, companyA, new Date('2026-11-10T12:00:00.000Z')))
     expect(ours).toMatchObject({ makerRole: 'COMPANY', sender: { companyId: companyA } })
     expect(ours!.sender.name).not.toBe('Seed Customer One S.r.l.')
   })

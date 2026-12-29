@@ -12,7 +12,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { processEmail } from '../../../platform/email-out/service'
-import { dateDay, declarationsClock, DOCUMENT_SELECT, mayRead, mayWriteDocument, namesFor, officeOf, readVisibleDocument, refused, STYLE_SELECT, todayOf, type DocumentRow, type Reader } from './common'
+import { dateDay, declarationsClock, DOCUMENT_SELECT, mayRead, mayWriteDocument, namesFor, officeOf, readVisibleDocument, refused, STYLE_SELECT, type DocumentRow, type Reader, declarationDay } from './common'
 import { readComposition, readPhraseBook, readRevision } from './facts'
 import { renderDeclaration } from './pdf'
 // B-W2b-288 (FU2:01): a generated DoC reads GATE-PPE-TEXTS from the PPE consultant's yes per template.
@@ -245,7 +245,7 @@ export async function detailOf(db: Reader, context: OfficeContext, row: Document
       const revision = await readRevision(db, row.styleId, row.revision)
       const signatoryRow = original ? await db.complianceDocument.findUnique({ where: { id: original.id }, select: DOCUMENT_SELECT }) : row
       const signatory = { name: signatoryRow?.signedByName ?? null, function: signatoryRow?.signedByFunction ?? null, place: signatoryRow?.signedPlace ?? null, on: signatoryRow?.signedOn ? dateDay(signatoryRow.signedOn) : null }
-      const { facts, book } = await readComposition(db, { style, revision, companyId: row.companyId, marketCode: row.marketCode, day: todayOf(), citedCertificateId: row.certificateId, signatory }, [row.language])
+      const { facts, book } = await readComposition(db, { style, revision, companyId: row.companyId, marketCode: row.marketCode, day: await declarationDay(db, row.companyId), citedCertificateId: row.certificateId, signatory }, [row.language])
       const originalPoints = original ? contentOf((await db.complianceDocument.findUnique({ where: { id: original.id }, select: { content: true } }))?.content).points : null
       const fresh = composeDeclaration(facts, row.language, book, originalPoints)
       problems = [...fresh.blocking, ...fresh.warnings]

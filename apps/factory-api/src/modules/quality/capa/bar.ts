@@ -1,10 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CapaPriority, CapaStatus, CapaType } from '@nexus/factory-domain/quality/capa/rules'
 import { CAPA_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
-import { serverClock } from '../../../core/time'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { type GroupToday, onItsDay } from '../../../core/today'
 
 type Where = Prisma.CapaWhereInput
 
@@ -12,7 +11,7 @@ type Where = Prisma.CapaWhereInput
 export const OPEN_CAPA: Where = { status: { notIn: ['CLOSED', 'CANCELLED'] } }
 
 /** N33 — the filter bar of Corrective actions: the where its list, its tiles and its file share. */
-export const capaBar = (actor: Actor, term: string | undefined): Where =>
+export const capaBar = (actor: Actor, term: string | undefined, /** Each on the clock of its company. */ clock: GroupToday): Where =>
   filterWhere<typeof CAPA_FILTERS, Where>(CAPA_FILTERS, asksOf(actor, CAPA_FILTERS, term), {
     status: ({ values }) => ({ status: { in: values as CapaStatus[] } }),
     type: ({ values }) => ({ type: { in: values as CapaType[] } }),
@@ -21,5 +20,5 @@ export const capaBar = (actor: Actor, term: string | undefined): Where =>
     owner: ({ values }) => ({ ownerId: { in: [...values] } }),
     source: ({ values }) => ({ sources: { some: { recordType: { in: [...values] } } } }),
     // Every CAPA has its day: "no date" finds none.
-    due: (ask) => dayWhere<Where>(ask, { today: businessDate(serverClock.now()), column: (dueOn) => (dueOn ? { dueOn } : { id: { in: [] } }), open: OPEN_CAPA }),
+    due: (ask) => onItsDay<Where>(clock, (today) => dayWhere<Where>(ask, { today, column: (dueOn) => (dueOn ? { dueOn } : { id: { in: [] } }), open: OPEN_CAPA })),
   })

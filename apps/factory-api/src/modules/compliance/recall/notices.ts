@@ -8,9 +8,11 @@ import { defaultDecision, metOnProblems, noticeSendProblems, RECALL_LAW, RECALL_
 import { paperLanguageOf } from '@nexus/factory-domain/compliance/techfiles/paper'
 import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, businessDayStart } from '@nexus/factory-domain/core/time'
 import { runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { groupToday, onItsClock } from '../../../core/today'
+import { companyDay, companyZone } from '../../../core/zones'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { renderPackPdf } from '../techfiles/pdf'
 import { changed as entryChanged, registerWall } from '../register/register'
@@ -153,8 +155,8 @@ export interface NoticeQuery {
 export async function listNotices(caller: CommandCaller, query: NoticeQuery) {
   const context = officeOf(caller)
   const reach = noticeReach(context)
-  const yearStart = businessDayStart(`${businessDate(recallClock().now()).slice(0, 4)}-01-01`)
   return caller.withClient(async (db) => {
+    const days = await groupToday(db, recallClock().now())
     const rows = await db.authorityNotice.findMany({
       where: {
         AND: [
@@ -172,7 +174,7 @@ export async function listNotices(caller: CommandCaller, query: NoticeQuery) {
     const entryScopeWhere = registerWall(actorOf(context))
     const tiles = {
       drafts: await db.authorityNotice.count({ where: { AND: [reach, { status: 'DRAFT' }] } }),
-      sentThisYear: await db.authorityNotice.count({ where: { AND: [reach, { status: 'SENT', sentAt: { gte: yearStart } }] } }),
+      sentThisYear: await db.authorityNotice.count({ where: { AND: [reach, { status: 'SENT' }, onItsClock<Prisma.AuthorityNoticeWhereInput>(days, (today, zone) => ({ sentAt: { gte: businessDayStart(`${today.slice(0, 4)}-01-01`, zone) } }))] } }),
       risksWithoutNotice: await db.ppeRegisterEntry.count({ where: { AND: [entryScopeWhere, { status: 'OPEN', risk: 'YES', authorityNotifiedAt: null, authorityNotices: { none: { status: 'SENT' } } }] } }),
     }
     return { notices: await noticeViews(db, context, rows), tiles }
@@ -199,7 +201,7 @@ export async function draftFactsOf(db: Reader, entry: EntryRecord, scope?: { rea
   return {
     ...names,
     entryReference: entry.reference,
-    reportedOn: businessDate(entry.reportedAt),
+    reportedOn: await companyDay(db, entry.companyId, entry.reportedAt),
     wholeStyle: scope?.wholeStyle ?? false,
     batchNumbers: scope?.batchNumbers ?? entry.batchNumbers,
     serialCount: scope?.serialCount ?? entry.serials.length,
@@ -370,7 +372,7 @@ export async function markNoticeSent(caller: CommandCaller, noticeId: string, bo
         const refused = noticeSendProblems({ status: before.status as NoticeStatus, decision: before.decision as NoticeDecision }, entry)
         if (refused.length > 0) throw new DomainError('conflict', refused[0]!.message, refused)
         const sentAt = body.sentAt ? new Date(body.sentAt) : now
-        const problems = metOnProblems(sentAt, entry.reportedAt, now, 'body/sentAt')
+        const problems = metOnProblems(sentAt, entry.reportedAt, now, 'body/sentAt', await companyZone(tx, entry.companyId))
         if (problems.length > 0) throw new ValidationError('The date is not valid.', problems)
         const reference = body.reference?.trim() || null
         const row = await tx.authorityNotice.update({
@@ -463,6 +465,7 @@ export async function noticePdf(caller: CommandCaller, noticeId: string, languag
   const paperLanguage = paperLanguageOf(chosen.slice(0, 2))
   const style = await caller.withClient((db) => db.style.findUnique({ where: { id: row.registerEntry.styleId }, select: { code: true } }))
   const markets = await caller.withClient((db) => marketNames(db, [row.marketCode]))
+  const zone = await caller.withClient((db) => companyZone(db, row.companyId))
   const paper = noticePaper({
     language: chosen,
     company: { name: legalName(company, paperLanguage), lines: legalLines(company, paperLanguage), legal: legalFooter(company, paperLanguage) },
@@ -473,7 +476,7 @@ export async function noticePdf(caller: CommandCaller, noticeId: string, languag
     status: row.status,
     entryReference: row.registerEntry.reference,
     styleCode: style?.code ?? '',
-    sentOn: row.sentAt ? businessDate(row.sentAt) : null,
+    sentOn: row.sentAt ? businessDate(row.sentAt, zone) : null,
     reference: row.reference,
     words: words[chosen]!,
     madeAt: toUtcIso(row.sentAt ?? row.createdAt),

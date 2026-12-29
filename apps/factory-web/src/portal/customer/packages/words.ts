@@ -6,7 +6,7 @@ import { INTL_LOCALE, type Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import type { Transport } from './api'
 import { NS, type Translate } from './model'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
 
 /** The words of the customer's Packages, and how it writes a day, a time and the price of the transport. */
 export interface PackageWords {
@@ -35,7 +35,7 @@ export function packageWordsOf(t: Translate, locale: Locale, now: () => Date = (
       const thisYear = part({ year: 'numeric' }) === new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: pageTimeZone(), year: 'numeric' }).format(now())
       return `${part({ day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) }).replace(/ /g, '\u00a0')}, ${part({ hour: '2-digit', minute: '2-digit', hour12: false })}`
     },
-    isToday: (day) => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE }).format(now()) === day,
+    isToday: (day) => pageDayOf(now()) === day,
     price: (transport) => (transport.price === undefined || transport.price === null ? null : formatMoney(transport.price / 100, transport.currency, locale)),
   }
 }

@@ -1,4 +1,4 @@
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -9,6 +9,7 @@ import { hasTestLabel } from '@nexus/factory-domain/shipping/exceptions/rules'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
 import { companyMailReady } from '../../../platform/email-out/outbound'
 import type { EmailRuntime } from '../../../platform/email-out/service'
 import { mayBeAssigned } from '../../../platform/tasks/tasks'
@@ -118,7 +119,7 @@ export async function tellByHand(caller: CommandCaller, tenantId: string, shipme
     const where = { companyId: scope.companyId ?? null, siteId: scope.siteId ?? null }
     const taskId = newId()
     await tx.task.create({
-      data: { id: taskId, ...where, partyId: scope.partyId ?? null, title: words.title, description: words.description, recordType: 'Shipment', recordId: shipment.id, recordLabel: shipment.number, assigneeId, assignedById: assigneeId, assignedAt: assigneeId ? now : null, dueDate: new Date(`${businessDate(now)}T00:00:00.000Z`), checklist: [], createdAt: now, updatedAt: now, createdById: null },
+      data: { id: taskId, ...where, partyId: scope.partyId ?? null, title: words.title, description: words.description, recordType: 'Shipment', recordId: shipment.id, recordLabel: shipment.number, assigneeId, assignedById: assigneeId, assignedAt: assigneeId ? now : null, dueDate: new Date(`${await siteDay(tx, scope.siteId ?? shipment.siteId, now)}T00:00:00.000Z`), checklist: [], createdAt: now, updatedAt: now, createdById: null },
       select: { id: true },
     })
     tools.audit({ action: SOURCE_NOTE, recordType: 'Shipment', recordId: shipment.id, ...where, after: { taskId, why, assigneeId, notSent: ['DOCUMENTS', ...also] } })

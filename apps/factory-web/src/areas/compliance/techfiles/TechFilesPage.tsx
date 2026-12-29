@@ -11,7 +11,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { csvLine, downloadText, liveMatches, useLive } from '../../quality/_shared/hooks'
 import { archiveFile, createFile, listFiles, readStyles, type ListAnswer, type StyleOption } from './api'
-import { CSV_COLUMNS, csvRows, failed, LOADING, listAddressOf, listSearch, NAMESPACE, problemOf, ready, recordAddress, refusalDetail, romeToday, techfilesCan, valueOf, type ListAddress, type Read, TECHFILES_BAR } from './model'
+import { CSV_COLUMNS, csvRows, failed, LOADING, listAddressOf, listSearch, NAMESPACE, problemOf, ready, recordAddress, refusalDetail, todayHere, techfilesCan, valueOf, type ListAddress, type Read, TECHFILES_BAR } from './model'
 import { useOnline } from './use-online'
 import { usePackDialog } from './use-pack-dialog'
 import type { Notice } from './view/parts'
@@ -178,7 +178,7 @@ export function TechFilesPage() {
     const day = (value: string | null) => (value ? formatDate(value.length === 10 ? `${value}T12:00:00Z` : value, { locale }) : '')
     const chosen = ids ? answer.files.filter((row) => ids.includes(row.id)) : answer.files
     const header = CSV_COLUMNS.map((column) => t(`csv.${column}`))
-    downloadText(`${t('csv.file')}-${romeToday()}.csv`, [csvLine(header), ...csvRows(chosen, t, day).map(csvLine)].join('\n'))
+    downloadText(`${t('csv.file')}-${todayHere()}.csv`, [csvLine(header), ...csvRows(chosen, t, day).map(csvLine)].join('\n'))
   }
 
   return (

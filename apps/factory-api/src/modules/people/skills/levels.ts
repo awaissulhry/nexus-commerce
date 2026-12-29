@@ -1,12 +1,13 @@
 import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_SKILLS_MANAGE, PEOPLE_SKILLS_VIEW } from '@nexus/factory-domain/people/skills/permissions'
 import { isTrainee, levelPlan, signOffRefusal, trainerRefusal, type LevelFacts, type SkillLevel } from '@nexus/factory-domain/people/skills/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { assertMay, assertMayWrite, assertVersion, dateOf, dayOf, dayOrNull, officeOf, refuse } from '../employees/access'
 import { assertPersonDecides } from '../privacy/decide'
 import { levelViews, lockPerson, readLevel, type LevelRow } from './store'
@@ -60,7 +61,6 @@ export interface SetLevelBody {
 /** POST /people/skills/levels. */
 export async function setLevel(caller: CommandCaller, body: SetLevelBody, idempotencyKey?: string) {
   const context = officeOf(caller)
-  const today = businessDate(serverClock.now())
   const read = await caller.withClient(async (client) => {
     const employee = isUuid(body.employeeId) ? await client.employee.findUnique({ where: { id: body.employeeId }, select: { id: true, companyId: true, siteId: true } }) : null
     const skill = isUuid(body.skillId) ? await client.skill.findUnique({ where: { id: body.skillId }, select: { id: true, companyId: true } }) : null
@@ -71,6 +71,7 @@ export async function setLevel(caller: CommandCaller, body: SetLevelBody, idempo
   assertMay(context, PEOPLE_SKILLS_VIEW, placedOf(read.employee), 'Employee')
   if (!read.skill || (read.skill.companyId !== null && !can(actorOf(context), PEOPLE_SKILLS_VIEW, { companyId: read.skill.companyId }))) throw new NotFoundError('Skill not found.')
   assertMayWrite(context, PEOPLE_SKILLS_MANAGE, placedOf(read.employee), MANAGE_WORDS)
+  const today = await caller.withClient((client) => siteDay(client, read.employee!.siteId, serverClock.now()))
   // Nothing to change: nothing is written (the cell as it is).
   if (read.current && body.version === read.current.version && levelPlan(factsOf(read.current), body, today).kind === 'NONE') {
     const [view] = await caller.withClient((client) => levelViews(client, [read.current!], today))
@@ -90,7 +91,8 @@ export async function setLevel(caller: CommandCaller, body: SetLevelBody, idempo
     if (current) assertVersion('level', current.version, body.version!)
     if (!current && body.version !== undefined) throw new ConflictError('This level was removed since you read it: read the matrix again.')
     if (!current && skill.status !== 'ACTIVE') refuse('SKILL_ARCHIVED', `Skill ${skill.code} is archived: it takes no new level.`, 'skillId')
-    const plan = levelPlan(current ? factsOf(current) : null, body, businessDate(now))
+    const day = await siteDay(tx, person.siteId, now)
+    const plan = levelPlan(current ? factsOf(current) : null, body, day)
     if (plan.kind === 'REFUSED') refuse(plan.refusal, plan.message, plan.field)
     if (plan.kind === 'NONE') throw new ConflictError('The level is as you sent it already: read the matrix again.')
     let id: string
@@ -121,7 +123,7 @@ export async function setLevel(caller: CommandCaller, body: SetLevelBody, idempo
     const row = (await readLevel(tx, id))!
     tools.audit({ action: 'people.setSkillLevel', recordType: 'EmployeeSkill', recordId: id, companyId: person.companyId, siteId: person.siteId, before: audited(current), after: { ...audited(row), skillId: skill.id, employeeId: person.id } })
     emitLevel(tools, row, plan.kind === 'INSERT' ? 'SET' : plan.assessed ? 'CHANGED' : 'TRAINEE_SET')
-    const [view] = await levelViews(tx, [row], businessDate(now))
+    const [view] = await levelViews(tx, [row], day)
     return { level: view!, changed: true }
   })
   return { ...result, replayed }
@@ -166,7 +168,7 @@ export async function signOffTrainee(caller: CommandCaller, levelId: string, bod
     const { row, person } = await lockLevel(tools, levelId, body.version)
     refuseSelf(person, actorId)
     if (person.status !== 'ACTIVE') refuse('EMPLOYEE_LEFT', 'This person has left: a trainee who left is not signed off.')
-    const today = businessDate(now)
+    const today = await siteDay(tx, person.siteId, now)
     const signedOffOn = body.signedOffOn ?? today
     const refusal = signOffRefusal(factsOf(row), signedOffOn, today)
     if (refusal) refuse(refusal.refusal, refusal.message, refusal.field === 'levelId' ? undefined : refusal.field)
@@ -209,7 +211,7 @@ export async function removeLevel(caller: CommandCaller, levelId: string, body: 
     const after = (await readLevel(tx, row.id))!
     tools.audit({ action: 'people.removeSkillLevel', recordType: 'EmployeeSkill', recordId: row.id, companyId: person.companyId, siteId: person.siteId, before: audited(row), after: audited(after), reason })
     emitLevel(tools, after, 'REMOVED')
-    const [view] = await levelViews(tx, [after], businessDate(now))
+    const [view] = await levelViews(tx, [after], await siteDay(tx, person.siteId, now))
     return { level: view! }
   })
   return result

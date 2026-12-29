@@ -8,6 +8,7 @@ import { contentsKey, currentPackingList, nextPackingList, packingListNumber, pa
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { companyZone } from '../../../core/zones'
 import { storeDocumentPdf, type StoredDocument } from '../../../platform/documents/documents'
 import { getFile } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -148,7 +149,7 @@ export async function packingList(
         companyId: shipment.companyId,
         recordType: 'Shipment',
         recordId: shipment.id,
-        document: packingDocumentOf(shipment, contents, { number, language, currency: company?.currency ?? 'EUR', partyName: party?.legalName ?? '', orders }),
+        document: packingDocumentOf(shipment, contents, { number, language, currency: company?.currency ?? 'EUR', partyName: party?.legalName ?? '', orders, zone: await caller.withClient((client) => companyZone(client, shipment.companyId)) }),
         visibility: ['FLOOR'],
         floorSiteId: shipment.siteId,
         lookOf: { partyId: shipment.partyId },
@@ -199,12 +200,12 @@ export async function packingList(
 function packingDocumentOf(
   shipment: Awaited<ReturnType<typeof officeShipment>>,
   contents: Contents,
-  facts: { number: string; language: DocumentLanguage; currency: string; partyName: string; /* B-OP-042 */ orders: readonly ShipmentOrderRef[] },
+  facts: { number: string; language: DocumentLanguage; currency: string; partyName: string; /* B-OP-042 */ orders: readonly ShipmentOrderRef[]; /** The company's. */ zone: string },
 ) {
   const shipTo = shipment.shipTo as (PostalAddress & { name?: string | null }) | null
   return packingListDocument({
     number: facts.number,
-    date: businessDate(serverClock.now()),
+    date: businessDate(serverClock.now(), facts.zone),
     language: facts.language,
     currency: facts.currency,
     party: { name: facts.partyName, address: null },

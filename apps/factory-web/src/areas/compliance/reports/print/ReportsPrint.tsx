@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { problemKey } from '../../../quality/_shared/model'
 import { getCr6, getExpiries, getGaps, getKpis, getRegister, type Cr6, type Expiries, type Gaps, type Kpis, type Register } from '../api'
-import { reportsCan, reviewAddressOf, romeToday, yearRange } from '../model'
+import { reportsCan, reviewAddressOf, todayHere, yearRange } from '../model'
 import { ReportsPrintView } from './view/ReportsPrintView'
 
 interface PrintRead {
@@ -31,7 +31,7 @@ export function ReportsPrint() {
   const router = useRouter()
   const pathname = usePathname()
   const can = useMemo(() => reportsCan(session.permissions), [session.permissions])
-  const [today] = useState(() => romeToday())
+  const [today] = useState(() => todayHere())
   const address = useMemo(() => reviewAddressOf(params, today), [params, today])
   const range = useMemo(() => yearRange(address.year, today), [address.year, today])
   const [at] = useState(() => new Date().toISOString())

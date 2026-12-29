@@ -5,13 +5,15 @@ import { RULES_LIBRARY_VIEW, RULES_MANAGE } from '@nexus/factory-domain/complian
 import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { ownDay } from '../../../core/today'
 import { mayWrite } from '../../product/materials/store'
 import { assertMayKeep, companyReach, mayReadCompany, officeOf, rulesClock, rulesGuarded, type Reader } from '../register-of-rules/common'
 import { optionalStyleWall, reachesBrand } from '../wall'
 import type { OperatorView } from './contract'
+import { ruleDay } from '../register-of-rules/store'
 
 /**
  * Economic operators per style and market (B-W2b-249; PRD-298; PPE Reg. (EU) 2016/425 arts. 8(6), 10(3); GPSR art. 9):
@@ -92,7 +94,6 @@ export const viewOf = (row: Row, on: BusinessDate): OperatorView => {
   }
 }
 
-const today = (): BusinessDate => businessDate(rulesClock().now())
 
 // fix-pr-8 (the brand wall): an operator row for a customer's brand or its private-label style, or that names a customer as the
 // operator, is that customer's: a person limited to other customers neither lists nor finds it. The production unit: `{}`.
@@ -111,7 +112,7 @@ export async function listOperators(
 ) {
   const context = officeOf(request)
   const actor = actorOf(context)
-  const on = query.on ?? today()
+  const on = query.on ?? (await request.withClient((db) => ruleDay(db, rulesClock().now())))
   const filters: Prisma.EconomicOperatorRoleWhereInput[] = [companyReach(actor) as Prisma.EconomicOperatorRoleWhereInput, operatorWall(actor)]
   if (query.styleId) filters.push({ styleId: query.styleId })
   if (query.brandPartyId) filters.push({ brandPartyId: query.brandPartyId })
@@ -131,7 +132,10 @@ async function readOperator(db: Reader, context: OfficeContext, operatorId: stri
 /** GET /compliance/rules/operators/:operatorId */
 export async function getOperator(request: FastifyRequest, operatorId: string) {
   const context = officeOf(request)
-  return { operator: viewOf(await request.withClient((db) => readOperator(db, context, operatorId)), today()) }
+  return request.withClient(async (db) => {
+    const row = await readOperator(db, context, operatorId)
+    return { operator: viewOf(row, await ownDay(db, row.companyId, rulesClock().now())) }
+  })
 }
 
 export interface StyleTarget {
@@ -166,8 +170,8 @@ export async function operatorsFor(db: Reader, style: StyleTarget, input: { read
 export async function resolveForStyle(request: FastifyRequest, query: { readonly styleId: string; readonly marketCode?: string | undefined; readonly on?: BusinessDate | undefined; readonly companyId?: string | undefined }) {
   const context = officeOf(request)
   const actor = actorOf(context)
-  const on = query.on ?? today()
   return request.withClient(async (db) => {
+    const on = query.on ?? (await ownDay(db, query.companyId ?? null, rulesClock().now()))
     const style = await db.style.findUnique({ where: { id: query.styleId }, select: { id: true, code: true, name: true, companyId: true, brandPartyId: true, soldUnderOurName: true } })
     if (!style || !mayReadCompany(actor, style.companyId) || !reachesBrand(actor, RULES_LIBRARY_VIEW, style.brandPartyId)) throw new NotFoundError('There is no such style.') // fix-pr-8
     const market = query.marketCode ? await db.marketProfile.findFirst({ where: { code: query.marketCode }, select: { code: true, importerNeeded: true, gpsrContactNeeded: true, companyId: true } }) : null
@@ -280,7 +284,7 @@ export async function createOperator(caller: CommandCaller, body: CreateBody, ke
         })
         audit({ recordType: 'EconomicOperatorRole', recordId: id, companyId: row.companyId, after: auditOf(candidate) })
         changed(tools, candidate, 'CREATED')
-        return { operator: viewOf(row, businessDate(now)) }
+        return { operator: viewOf(row, await ownDay(tx, row.companyId, now)) }
       },
       settings(),
     ),
@@ -342,7 +346,7 @@ export async function editOperator(caller: CommandCaller, operatorId: string, bo
         })
         audit({ recordType: 'EconomicOperatorRole', recordId: operatorId, companyId: row.companyId, before: auditOf(before), after: auditOf(next) })
         changed(tools, next, 'EDITED')
-        return { operator: viewOf(row, businessDate(now)) }
+        return { operator: viewOf(row, await ownDay(tx, row.companyId, now)) }
       },
       settings(),
     ),

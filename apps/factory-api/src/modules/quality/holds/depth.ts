@@ -2,7 +2,6 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_TRANSFER } from '@nexus/factory-domain/inventory/permissions'
 import type { HoldChangedField } from '@nexus/factory-domain/quality/holds/changes'
 import {
@@ -23,6 +22,7 @@ import { STOCK_SUBJECTS, type HoldStatus, type HoldSubjectType } from '@nexus/fa
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { actorOf } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
 import { reasonFor } from '../../../platform/reasons/service'
 import { readSiteStock } from '../../inventory/issue/store'
 import { postMoves, type MoveDraft } from '../../inventory/ledger/post-moves'
@@ -304,9 +304,9 @@ export async function holdByGenealogy(caller: CommandCaller, body: GenealogyBody
   const { result } = await command(caller, { name: 'quality.holdByGenealogy', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     tenantOf(tools)
-    const problems: Issue[] = genealogyProblems(body, businessDate(now))
-    if (problems.length > 0) refuse(problems, 'The hold by genealogy is not valid.')
     const start = await genealogyStart(tx, actor, body.type, body.id)
+    const problems: Issue[] = genealogyProblems(body, await siteDay(tx, start.siteId, now))
+    if (problems.length > 0) refuse(problems, 'The hold by genealogy is not valid.')
     if (!can(actor, QUALITY_HOLDS_PLACE, start)) throw new ForbiddenError("A hold by genealogy needs the right to put goods on hold at the suspect record's site.")
     // B-PR-06 (the brand wall): a hold by genealogy holds what the trace finds across every customer: it needs every customer.
     assertEveryParty(actor, QUALITY_HOLDS_PLACE, start)

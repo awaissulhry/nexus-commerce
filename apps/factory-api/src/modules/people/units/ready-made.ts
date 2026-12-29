@@ -8,7 +8,8 @@ import { UNIT_ACTIONS } from '@nexus/factory-domain/people/units/history'
 import { OPEN_ORDER_STATES, readyMadePreview, readyMadeRows, UNIT_REFUSALS, type ReadyMadeChange, type ReadyMadeKind } from '@nexus/factory-domain/people/units/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { actorIdOf, assertMayWrite, dateOf, dayOf, officeOf, refuse, todayOf } from '../employees/access'
+import { siteDay } from '../../../core/zones'
+import { actorIdOf, assertMayWrite, dateOf, dayOf, officeOf, refuse } from '../employees/access'
 import { nameOf } from '../employees/store'
 import { lockStructure } from './read'
 import { MANAGE_WORDS, refuseAll, tenantOf } from './units'
@@ -99,7 +100,7 @@ export async function applyReadyMade(caller: CommandCaller, body: ReadyMadeBody,
   const site = await siteOf(caller, context, body.siteId)
   const { result } = await command(caller, { name: UNIT_ACTIONS.readyMade, idempotencyKey, input: { ...body, siteId: site.id } }, async (tools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
+    const today = await siteDay(tx, site.id, now)
     await lockStructure(tx, tenantOf(tools))
     if (site.status !== 'ACTIVE') refuse('SITE_ARCHIVED', UNIT_REFUSALS.SITE_ARCHIVED, 'siteId')
     const { site: facts, plannable, members } = await factsOf(tx, site.id)

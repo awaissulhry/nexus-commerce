@@ -6,14 +6,14 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, StepUpModal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { latestUntil, marketName, OVERRIDE_REASON_MAX, overrideProblems, overrideSendHeld, reasonOf, romeDay, untilOf } from '../model'
+import { latestUntil, marketName, OVERRIDE_REASON_MAX, overrideProblems, overrideSendHeld, reasonOf, dayHere, untilOf } from '../model'
 import type { StatusActions, StatusModel } from './types'
 import { sized } from '../../../../lib/size'
 
 /**
  * pop:cs-override — "Override a gate" (design compliance.status; PRD-272), from a Gate refusals row, for the roles the requirement
  * names only: what the gate refused and why (the DS GateExplainer), a written reason (required, 10 to 2000 characters), the last
- * day it holds (at most the requirement's days, never more than 7; the end of that day in Rome, or the latest moment allowed),
+ * day it holds (at most the requirement's days, never more than 7; the end of that day at the company, or the latest moment allowed),
  * the scope (this work order / shipment only) and where the override is listed. The primary says what it does ("Override for
  * WO-0142 until 21/11/2026, 23:59"); a fresh authenticator code (the DS StepUpModal) is asked when the API asks for it; ⌘Enter
  * sends. A refusal of the API is said in our words; the feed reads again.
@@ -100,8 +100,8 @@ export function OverrideModal({ model, actions }: { model: StatusModel; actions?
           <Field label={t('override.until')} required hint={t('override.untilHint', { latest: formatDateTime(latest.toISOString(), { locale }), count: Math.min(maxDays, 7) })} error={shown('day')}>
             <DateField
               value={draft.day}
-              min={romeDay(now)}
-              max={romeDay(latest)}
+              min={dayHere(now)}
+              max={dayHere(latest)}
               ariaLabel={t('override.until')}
               onChange={(day) => {
                 actions?.onOverrideDraft?.({ day })

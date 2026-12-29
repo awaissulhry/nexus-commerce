@@ -1,7 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { convertMinor } from '@nexus/factory-domain/money/currency/convert'
 import type { CarrierLabelRequest } from '@nexus/factory-domain/ports/carrier'
 import { contractFor } from '@nexus/factory-domain/shipping/carrier-accounts/rules'
@@ -13,6 +12,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
 import { dayRate } from '../../../platform/currency/service'
 import { carrierAccountIdOf } from '../labels/store'
 import type { ShipmentHeader } from '../store'
@@ -57,9 +57,9 @@ const countryOf = (value: unknown): string | null => {
  * A declared value (the order's currency) in the company's currency at today's rate: the same value when they agree; null
  * without a value, or without a rate kept for today.
  */
-async function converterOf(db: CommandTx, orderCurrency: string, companyCurrency: string): Promise<(value: number | null) => number | null> {
+async function converterOf(db: CommandTx, companyId: string, orderCurrency: string, companyCurrency: string): Promise<(value: number | null) => number | null> {
   if (orderCurrency === companyCurrency) return (value) => value
-  const rate = await dayRate(db, companyCurrency, orderCurrency, businessDate(serverClock.now()))
+  const rate = await dayRate(db, companyCurrency, orderCurrency, await companyDay(db, companyId, serverClock.now()))
   return (value) => (value === null || rate === null ? null : convertMinor(value, orderCurrency, companyCurrency, rate))
 }
 
@@ -84,7 +84,7 @@ export async function readBooking(db: CommandTx, shipment: ShipmentHeader, optio
   const orderCurrency = own.salesOrder.currency
   const companyCurrency = company?.currency ?? orderCurrency
   const insureAbove = settings?.insureAbove ?? null
-  const inCompany = await converterOf(db, orderCurrency, companyCurrency)
+  const inCompany = await converterOf(db, shipment.companyId, orderCurrency, companyCurrency)
   const rule = (declared: number | null) => ruleFor({ inCompany, insureAbove, companyCurrency, facts: { currency: orderCurrency } }, declared, options.amounts)
   const contract = contractFor(contracts, { companyId: shipment.companyId, siteId: shipment.siteId, carrierCode: shipment.carrierCode })
   const senderCountry = countryOf(settings?.senderAddress)

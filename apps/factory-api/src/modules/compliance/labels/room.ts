@@ -1,7 +1,7 @@
 import { activationProblems } from '@nexus/factory-domain/compliance/labels/render'
 import type { LabelStyle } from '@nexus/factory-domain/compliance/labels/rules'
 import type { Issue } from '@nexus/factory-domain/core/errors'
-import { factsOf, findStyle, labelStyleOf, TEMPLATE_SELECT, todayOf, type Reader } from './store'
+import { factsOf, findStyle, labelStyleOf, TEMPLATE_SELECT, type Reader, labelDay } from './store'
 import { usualNumberOf } from './usual-number'
 
 const WAYS = Object.freeze({
@@ -23,7 +23,7 @@ export async function labelRoomOf(db: Reader, styleId: string, labelTemplateId: 
   const found = await findStyle(db, styleId)
   if (!row || !found) return null
   const style = of.tracking === undefined ? found : { ...found, garmentTracking: of.tracking }
-  const narrow = activationProblems(factsOf(row), labelStyleOf(style, await usualNumberOf(db, style, row.companyId, of.companyId ?? null)), todayOf()).some((problem) => problem.path === 'widthMm')
+  const narrow = activationProblems(factsOf(row), labelStyleOf(style, await usualNumberOf(db, style, row.companyId, of.companyId ?? null)), await labelDay(db, row.companyId ?? of.companyId)).some((problem) => problem.path === 'widthMm')
   if (!narrow) return null
   const label = `${row.code} v${row.revision}`
   const way = WAYS[of.frozen ?? 'none']

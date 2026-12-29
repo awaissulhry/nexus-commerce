@@ -7,6 +7,7 @@ import { certificateFingerprintText, certificateProblems, conformityCertificate,
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { companyZone } from '../../../core/zones'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { readDocuments } from '../../shipping/documents/read'
@@ -111,11 +112,12 @@ async function composeCertificate(caller: CommandCaller, shipmentId: string, opt
       .filter((document) => document.kind === 'DECLARATION_OF_CONFORMITY' && document.state !== 'NOT_REQUIRED' && document.style !== null)
       .map((document) => ({ style: `${document.style!.code}${document.style!.revision === null ? '' : ` v${document.style!.revision}`}`, number: document.source ? (document.number ?? document.source.originalName) : null, language: document.language ?? '-' }))
     const issuer = options.issuerId ? ((await namesOf(db, [options.issuerId])).get(options.issuerId) ?? null) : null
+    const zone = await companyZone(db, shipment.companyId)
     const input: CertificateInput = {
       language,
-      date: businessDate(serverClock.now()),
+      date: businessDate(serverClock.now(), zone),
       company: { name: legalName(legal, language), lines: legalLines(legal, language), legal: legalFooter(legal, language) },
-      shipment: { number: shipment.number, shippedOn: shipment.shippedAt ? businessDate(shipment.shippedAt) : null },
+      shipment: { number: shipment.number, shippedOn: shipment.shippedAt ? businessDate(shipment.shippedAt, zone) : null },
       customer: { name: party?.legalName ?? '-', vatNumber: null },
       order,
       ddt: ddt ? { number: ddt.number, date: ddt.documentDate.toISOString().slice(0, 10) } : null,

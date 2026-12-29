@@ -8,12 +8,14 @@ import { TOO_FEW_WORDS, groupShown } from '@nexus/factory-domain/people/privacy/
 import { monthPeriod } from '@nexus/factory-domain/people/overtime/timesheets'
 import { paysByPiece } from '@nexus/factory-domain/people/schemes/rules'
 import { eachDay } from '@nexus/factory-domain/calendars/dates'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companyZone, readableZone } from '../../../core/zones'
 import { lockPerson } from '../attendance/compute'
 import { personOf, type Client } from '../attendance/store'
-import { actorIdOf, assertVersion, dayOf, todayOf } from '../employees/access'
+import { actorIdOf, assertVersion, dayOf } from '../employees/access'
 import { assertPersonDecides } from '../privacy/decide'
 import { minimumGroupSizeFor } from '../privacy/groups'
 import { lineRows } from '../reports/earnings/report'
@@ -173,13 +175,20 @@ export async function listPeriods(caller: CommandCaller, query: PeriodsQuery) {
   })
 }
 
+/** The day a month of pay is over by: at the company and at every plant of it, the one that is behind the others. */
+async function payDay(db: Client, companyId: string, now: Date): Promise<BusinessDate> {
+  const zones = [await companyZone(db, companyId), ...(await db.site.findMany({ where: { companyId }, select: { timezone: true } })).map((site) => readableZone(site.timezone))]
+  return zones.map((zone) => businessDate(now, zone)).sort()[0]!
+}
+
 async function detail(db: Client, context: OfficeContext, period: PeriodRecord, now: Date) {
   const minimum = await minimumGroupSizeFor(db, period.companyId)
   const status = periodStatus(period)
   const month = monthOfPeriod(period)
   const checks = await checksOf(db, period, now)
   const blocking = checks.filter((check) => check.blocking)
-  const over = dayOf(period.periodEnd) < todayOf(now)
+  const today = await payDay(db, period.companyId, now)
+  const over = dayOf(period.periodEnd) < today
   const canManage = await mayChange(db, context, PEOPLE_EARNINGS_MANAGE, period.companyId)
   const statements = await statementCounts(db, period.id)
   return {
@@ -189,7 +198,7 @@ async function detail(db: Client, context: OfficeContext, period: PeriodRecord, 
     actions: {
       run: refusalView(moveRefusal(status, 'RUN')),
       reopen: refusalView(moveRefusal(status, 'REOPEN')),
-      startReview: refusalView(moveRefusal(status, 'START_REVIEW') ?? (!over ? notOver(month, todayOf(now)) : blocking.length > 0 ? checksOpen(blocking.map((check) => check.words)) : null)),
+      startReview: refusalView(moveRefusal(status, 'START_REVIEW') ?? (!over ? notOver(month, today) : blocking.length > 0 ? checksOpen(blocking.map((check) => check.words)) : null)),
       back: refusalView(moveRefusal(status, 'BACK')),
       lock: refusalView(moveRefusal(status, 'LOCK') ?? (statements.draft > 0 ? statementsOpen(statements.draft) : null)),
     },
@@ -280,7 +289,7 @@ export async function startReview(caller: CommandCaller, periodId: string, body:
   const { context, period: row } = await periodOf(caller, periodId, PEOPLE_EARNINGS_MANAGE)
   assertVersion('pay period', row.version, body.version)
   refuseEarnings(moveRefusal(periodStatus(row), 'START_REVIEW'))
-  const today = todayOf(serverClock.now())
+  const today = await caller.withClient((db) => payDay(db, row.companyId, serverClock.now()))
   if (dayOf(row.periodEnd) >= today) refuseEarnings(notOver(monthOfPeriod(row), today))
   const refuseChecks = async (): Promise<void> => {
     const blocking = (await caller.withClient((db) => checksOf(db, row, serverClock.now()))).filter((check) => check.blocking)

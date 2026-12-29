@@ -3,10 +3,11 @@ import { CLAIMS_APPROVE, CLAIMS_MANAGE, CLAIMS_VIEW } from '@nexus/factory-domai
 import { blockReasons, claimStateOf, validityOf, type BlockReason, type ClaimKind, type ClaimScope, type ClaimState, type ClaimStatus, type EvidenceFact, type UseKind } from '@nexus/factory-domain/compliance/claims/rules'
 import { DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate, type Clock } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate, type Clock } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { dayToSay, groupToday, ownDay } from '../../../core/today'
 import { peopleNames } from '../../../platform/alerts/store'
 import { officeOf as labelsOfficeOf } from '../labels/store'
 
@@ -27,8 +28,8 @@ export function useClaimsClock(next: Clock | undefined): void {
   clock = next ?? serverClock
 }
 export const claimsClock = (): Clock => clock
-/** Today in Rome (the guards' "today"). */
-export const todayOf = (now: Date = clock.now()): BusinessDate => businessDate(now)
+/** Today for a claim: at its company; one of every company, the day they share. */
+export const claimDay = (db: Pick<Reader, 'company'>, companyId: string | null | undefined, now: Date = clock.now()): Promise<BusinessDate> => ownDay(db, companyId, now)
 export const dayOf = (value: Date | null): BusinessDate | null => (value === null ? null : value.toISOString().slice(0, 10))
 export const dateOf = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
 const iso = (value: Date | null): string | null => (value === null ? null : toUtcIso(value))
@@ -199,8 +200,9 @@ export type ClaimView = Awaited<ReturnType<typeof claimViews>>[number]
  * The claims as the screens show them: their evidence with each file's state and expiry, the style or material named, the
  * claim each replaces and the one replacing it, where each is used now, and who drafted, approved or withdrew it.
  */
-export async function claimViews(db: Reader, context: OfficeContext | null, rows: readonly ClaimRow[], today: BusinessDate) {
+export async function claimViews(db: Reader, context: OfficeContext | null, rows: readonly ClaimRow[], now: Date = clock.now()) {
   if (rows.length === 0) return []
+  const days = await groupToday(db, now)
   const files = await evidenceFiles(db, rows.flatMap((row) => row.evidenceFileIds))
   const styleIds = [...new Set(rows.map((row) => row.styleId).filter((value): value is string => value !== null))]
   const itemIds = [...new Set(rows.map((row) => row.itemId).filter((value): value is string => value !== null))]
@@ -218,6 +220,7 @@ export async function claimViews(db: Reader, context: OfficeContext | null, rows
   const names = await peopleNames(db, rows.flatMap((row) => [row.createdById, row.approvedById, row.withdrawnById]))
   const person = (id: string | null) => (id ? { id, name: names.get(id) ?? '?' } : null)
   return rows.map((row) => {
+    const today = dayToSay(days, row.companyId)
     const { state, reasons } = stateOf(row, files, today)
     const mine = uses.filter((use) => use.claimId === row.id)
     const live = mine.filter((use) => use.endedAt === null)

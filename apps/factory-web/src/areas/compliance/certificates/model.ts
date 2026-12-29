@@ -10,7 +10,7 @@ import type { BrandOption, Certificate, CertificateDetail, CertificateFile, Cert
 import type { RenewalsModel } from './renewals/model'
 import type { NotifiedBody } from './depth/api'
 import type { BodiesModel, DepthModel } from './depth/model'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
 /**
  * The certificate register's rules without a screen (SCR-050, SCR-051; Reg. (EU) 2016/425 Annex V, EN 17092): who may do
@@ -41,8 +41,8 @@ export function certCan(permissions: readonly string[]): CertCan {
   return Object.fromEntries(Object.entries(CERT_PERMISSIONS).map(([name, permission]) => [name, held.has(permission)])) as unknown as CertCan
 }
 
-/** Today in Europe/Rome (the register's business date), YYYY-MM-DD. */
-export const todayInRome = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+/** Today at the company of the page (the register's day), YYYY-MM-DD. */
+export const todayHere = (now: Date = new Date()): string => pageDayOf(now)
 
 // ---- kinds and states -----------------------------------------------------------------------------------------------------
 
@@ -184,7 +184,7 @@ export function matchesQuery(certificate: Certificate, q: string): boolean {
 }
 
 /** The rows of a view, the filter bar and the search (`today`: the register's business date). */
-export function filterRows(certificates: readonly Certificate[], filters: CertFilters, waiting: Readonly<Record<string, number>> = {}, today: string = todayInRome()): Certificate[] {
+export function filterRows(certificates: readonly Certificate[], filters: CertFilters, waiting: Readonly<Record<string, number>> = {}, today: string = todayHere()): Certificate[] {
   const passes = certificateTest(readTerm(CERTIFICATE_FILTERS, CERT_BAR.term(filters), () => true).asks, today)
   return certificates.filter((certificate) => inView(certificate, filters.view, waiting) && passes(certificate) && matchesQuery(certificate, filters.q))
 }
@@ -238,7 +238,7 @@ export interface TileCounts {
 }
 
 /** The tiles' numbers, under the bar and the search: what each tile shows when it is pressed. */
-export function tileCounts(certificates: readonly Certificate[], filters: CertFilters = NO_FILTERS, today: string = todayInRome()): TileCounts {
+export function tileCounts(certificates: readonly Certificate[], filters: CertFilters = NO_FILTERS, today: string = todayHere()): TileCounts {
   const of = (view: CertTile) => filterRows(certificates, { ...filters, ...CERT_BAR.view(filters, view) }, {}, today)
   const expiring = of('expiring')
   return {

@@ -25,9 +25,10 @@ import { processFiles } from '../../../platform/files/service'
 import { deliverLinkMail, LINK_MAIL_TEMPLATES, queueLinkMail } from '../../../platform/links/mail'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { inSerialRange, scopeOf, scopeOrders } from './build'
-import { assertMay, AUTHORITY_PACK_REFUSAL, dayOf, guarded, makesAuthorityPack, namesFor, officeOf, readsAuthorityPack, settings, techfilesClock, todayOf, type Reader } from './common'
+import { assertMay, AUTHORITY_PACK_REFUSAL, dayOf, guarded, makesAuthorityPack, namesFor, officeOf, readsAuthorityPack, settings, techfilesClock, type Reader, fileDay } from './common'
 import { readFile, readStyle } from './store'
 import { companyZone, lastMomentOf } from '../../../core/zones'
+import { groupToday } from '../../../core/today'
 
 /**
  * Evidence packs of a technical file (B-W2b-251; PRD-299; design compliance.techfiles › Evidence pack, tf-pack "Build evidence
@@ -130,12 +131,13 @@ function linkView(link: { id: string; partyId: string; email: string | null; exp
 
 async function packViews(db: Reader, rows: readonly PackRow[], actor: Actor) {
   const now = techfilesClock().now()
-  const today = todayOf(now)
+  const days = await groupToday(db, now)
   const links = await linksOf(db, rows, now)
   const names = await namesFor(db, rows.map((row) => row.createdById))
   return rows.map((row) => {
     const scope = scopeOf(row.scope)
     const contents = row.status === 'BUILT' ? contentsOf(row.contents) : null
+    const today = days.of(row.companyId)
     const retainUntil = dayOf(row.retainUntil)
     return {
       id: row.id,
@@ -373,7 +375,7 @@ export async function sharePack(request: FastifyRequest, packId: string, body: S
   const problem = linkPasswordProblem(body.password)
   if (problem) throw new ValidationError(problem, [{ path: 'body/password', message: problem }])
   const now = auth.clock.now()
-  const today = todayOf(now)
+  const today = await request.withClient((db) => fileDay(db, pack.companyId, now))
   const expiresAt = lastMomentOf(body.expiresOn, await request.withClient((db) => companyZone(db, pack.companyId)))
   const latest = new Date(now.getTime() + PACK_LINK_DAYS_MAX * 24 * 60 * 60 * 1000)
   if (body.expiresOn < today || expiresAt.getTime() > latest.getTime()) throw new ValidationError('The end date is not valid.', [{ path: 'body/expiresOn', message: `Give a day from today (${today}) to a year ahead.` }])

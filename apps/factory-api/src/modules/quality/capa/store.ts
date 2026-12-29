@@ -9,6 +9,7 @@ import { QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permission
 import { isOverdue, type ActionKind, type ActionStatus, type CapaPriority, type CapaStatus, type CapaType, type TeamMember } from '@nexus/factory-domain/quality/capa/rules'
 import { TASKS_MANAGE } from '@nexus/factory-domain/tasks/permissions'
 import type { CommandTx } from '../../../core/command'
+import type { GroupToday } from '../../../core/today'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { ncrListWhere, seesEveryCustomer } from '../wall' // B-PR-10
 
@@ -128,8 +129,8 @@ export async function sourceFactsOf(db: Reader, sources: readonly SourceRow[]) {
 export type SourceFacts = Awaited<ReturnType<typeof sourceFactsOf>>
 
 /** One CAPA as the list and the board show it. */
-export function capaSummary(row: CapaRow, facts: { readonly sources: readonly SourceRow[]; readonly actions: readonly ActionRow[]; readonly customer: { id: string; code: string; name: string } | null; readonly labels: ReadonlyMap<string, string> }, now: Date) {
-  const today = businessDate(now)
+export function capaSummary(row: CapaRow, facts: { readonly sources: readonly SourceRow[]; readonly actions: readonly ActionRow[]; readonly customer: { id: string; code: string; name: string } | null; readonly labels: ReadonlyMap<string, string> }, clock: GroupToday) {
+  const today = clock.of(row.companyId)
   const open = facts.actions.filter((action) => action.status === 'OPEN')
   const overdue = open.filter((action) => isOverdue({ status: 'OPEN', dueOn: dayOf(action.dueOn) }, today))
   const nextDue = open.map((action) => dayOf(action.dueOn)).sort()[0] ?? null
@@ -153,7 +154,7 @@ export function capaSummary(row: CapaRow, facts: { readonly sources: readonly So
       items: facts.sources.slice(0, 5).map((source) => ({ id: source.id, recordType: source.recordType, recordId: source.recordId, label: facts.labels.get(source.recordId) ?? null })),
     },
     actions: { count: facts.actions.length, open: open.length, overdue: overdue.length, done: facts.actions.filter((action) => action.status === 'DONE').length },
-    ageDays: Math.max(0, Math.floor((asDay(today).getTime() - asDay(businessDate(row.createdAt)).getTime()) / 86_400_000)),
+    ageDays: Math.max(0, Math.floor((asDay(today).getTime() - asDay(businessDate(row.createdAt, clock.zone(row.companyId))).getTime()) / 86_400_000)),
     closedAt: iso(row.closedAt),
     cancelledAt: iso(row.cancelledAt),
     version: row.version,
@@ -172,8 +173,7 @@ export function sourceLabels(facts: SourceFacts, mayNcr: (row: { companyId: stri
 }
 
 /** One action as the Actions tab shows it (its evidence files counted). */
-export async function actionViews(db: Reader, actions: readonly ActionRow[], now: Date) {
-  const today = businessDate(now)
+export async function actionViews(db: Reader, actions: readonly ActionRow[], /** The day of the company of their CAPA. */ today: BusinessDate) {
   const files = actions.length === 0 ? [] : await db.storedFile.groupBy({ by: ['recordId'], where: { recordType: 'CapaAction', recordId: { in: actions.map((action) => action.id) }, status: { not: 'DELETED' } }, _count: { _all: true } })
   const fileCount = new Map(files.map((row) => [row.recordId, row._count._all]))
   return actions.map((action) => ({

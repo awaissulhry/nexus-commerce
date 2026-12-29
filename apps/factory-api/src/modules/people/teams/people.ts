@@ -6,7 +6,8 @@ import { teamProblems } from '@nexus/factory-domain/people/teams/rules'
 import { codeFromName } from '@nexus/factory-domain/people/units/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { actorIdOf, assertMayWrite, bodyIssue, may, officeOf, problemsError, refuse, todayOf } from '../employees/access'
+import { sitesToday } from '../../../core/today'
+import { actorIdOf, assertMayWrite, bodyIssue, may, officeOf, problemsError, refuse } from '../employees/access'
 import { nameOf } from '../employees/store'
 import { recordOfWorkerInCommand } from '../employees/writes'
 import { lockTeam, MANAGE_WORDS, movesInCommand, readTeam, teamView, writableTeam, type TeamRow } from './teams'
@@ -100,5 +101,5 @@ async function bring(tools: CommandTools, context: OfficeContext, team: TeamRow,
     }
   }
   const named = await tx.employee.findMany({ where: { id: { in: people.map((person) => person.employeeId) } }, orderBy: [{ lastName: 'asc' }, { id: 'asc' }], select: { firstName: true, lastName: true } })
-  return { team: await teamView(tx, (await readTeam(tx, team.id))!, todayOf(now)), came: named.map(nameOf), recordsMade }
+  return { team: await teamView(tx, (await readTeam(tx, team.id))!, await sitesToday(tx, now)), came: named.map(nameOf), recordsMade }
 }

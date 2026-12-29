@@ -9,7 +9,7 @@ import { actorOf } from '../../../core/context'
 import { mayWrite } from '../../product/materials/store'
 import { assertMayKeep, officeOf } from '../register-of-rules/common'
 import { substancesClock, substancesGuarded, substancesSettings } from './common'
-import { todayOf, VERSION_SELECT, type Reader, type VersionRow } from './store'
+import { VERSION_SELECT, type Reader, type VersionRow, substanceDay } from './store'
 
 /**
  * The versions of the ECHA Candidate List of SVHCs (B-W2b-250; PRD-326): the day ECHA published it, how many entries it
@@ -83,7 +83,7 @@ export async function createVersion(caller: CommandCaller, body: CreateBody, key
         caller,
         { name: 'compliance.substances.addSvhcVersion', idempotencyKey: key, input: body },
         async ({ tx, now, audit, emit }) => {
-          const issues = problemsOf(body, todayOf(now))
+          const issues = problemsOf(body, await substanceDay(tx, now))
           if (issues.length > 0) throw new ValidationError('The Candidate List version is not valid.', issues)
           const publishedOn = new Date(`${body.publishedOn}T00:00:00.000Z`)
           if (await tx.svhcListVersion.findFirst({ where: { publishedOn }, select: { id: true } })) throw new ConflictError(taken)

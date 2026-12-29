@@ -30,6 +30,8 @@ import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { dayToSay, type GroupToday, sitesToday } from '../../../core/today'
+import { siteZone } from '../../../core/zones'
 import { asksOf } from '../../../platform/list-filters/where'
 import { officeOf, seesPay } from './access'
 import type { VersionDetail } from './contract'
@@ -48,7 +50,6 @@ export type Db = CommandTx
 
 export const day = (value: Date | null): BusinessDate | null => (value ? value.toISOString().slice(0, 10) : null)
 export const dateOf = (value: BusinessDate): Date => new Date(`${value}T00:00:00.000Z`)
-export const todayOf = (now: Date): BusinessDate => businessDate(now)
 
 export const SITE_SELECT = { id: true, companyId: true, code: true, name: true } as const satisfies Prisma.SiteSelect
 export type SiteRow = Prisma.SiteGetPayload<{ select: typeof SITE_SELECT }>
@@ -247,7 +248,7 @@ async function receiptsOf(db: Db, publicationIds: readonly string[]) {
 }
 
 /** Each version's summary: rate count, first publication day, "read by n of m". */
-export async function versionSummaries(db: Db, versions: readonly VersionRecord[], today: BusinessDate): Promise<Map<string, VersionSummary>> {
+export async function versionSummaries(db: Db, versions: readonly VersionRecord[], /** Each version pays on the day of its plant. */ clock: GroupToday): Promise<Map<string, VersionSummary>> {
   if (versions.length === 0) return new Map()
   const ids = versions.map((row) => row.id)
   const counts = await db.pieceRateEntry.groupBy({ by: ['versionId'], where: { versionId: { in: ids } }, _count: { _all: true } })
@@ -260,7 +261,7 @@ export async function versionSummaries(db: Db, versions: readonly VersionRecord[
   const answer = new Map<string, VersionSummary>()
   for (const row of versions) {
     const own = publications.filter((publication) => publication.versionId === row.id)
-    const live = own.filter((publication) => publication.status === 'PUBLISHED').map((publication) => businessDate(publication.publishedAt))
+    const live = own.filter((publication) => publication.status === 'PUBLISHED').map((publication) => businessDate(publication.publishedAt, clock.zone(row.siteId)))
     const ownIds = new Set(own.map((publication) => publication.id))
     answer.set(
       row.id,
@@ -274,7 +275,7 @@ export async function versionSummaries(db: Db, versions: readonly VersionRecord[
             receipts.filter((receipt) => ownIds.has(receipt.publicationId)),
           ),
         },
-        today,
+        clock.of(row.siteId),
       ),
     )
   }
@@ -305,27 +306,29 @@ const names = async (db: Db, userIds: readonly (string | null)[]) => {
 
 const action = (refusal: VersionRefusal | null) => ({ allowed: refusal === null, refusal })
 
-/** The publication days of a version's PUBLISHED publications (Europe/Rome), for putting it in force. */
-export async function publishedDaysOf(db: Db, versionId: string): Promise<BusinessDate[]> {
+/** The publication days of a version's PUBLISHED publications, on the clock of its plant, for putting it in force. */
+export async function publishedDaysOf(db: Db, versionId: string, zone: string): Promise<BusinessDate[]> {
   const rows = await db.ratePublication.findMany({ where: { versionId, status: 'PUBLISHED' }, select: { publishedAt: true } })
-  return rows.map((row) => businessDate(row.publishedAt))
+  return rows.map((row) => businessDate(row.publishedAt, zone))
 }
 
 /** What putting a DRAFT in force needs now (the domain's plan, with the facts read here). */
-export async function inForcePlanFor(db: Db, version: VersionRecord, table: Pick<TableRow, 'status'>, today: BusinessDate) {
+export async function inForcePlanFor(db: Db, version: VersionRecord, table: Pick<TableRow, 'status'>, now: Date) {
+  const zone = await siteZone(db, version.siteId)
   const rateCount = await db.pieceRateEntry.count({ where: { versionId: version.id } })
   const others = await db.pieceRateVersion.findMany({ where: { tableId: version.tableId, id: { not: version.id } }, select: VERSION_SELECT })
-  return inForcePlan({ version: versionRowOf(version), today, rateCount, tableActive: table.status === 'ACTIVE', publishedOn: await publishedDaysOf(db, version.id), others: others.map(versionRowOf) })
+  return inForcePlan({ version: versionRowOf(version), today: businessDate(now, zone), rateCount, tableActive: table.status === 'ACTIVE', publishedOn: await publishedDaysOf(db, version.id, zone), others: others.map(versionRowOf) })
 }
 
 /** One version's record: its rates, its publications with who has read them (AckTracker), and what may be done now. */
 export async function versionDetailOf(db: Db, context: OfficeContext, versionId: string, now: Date): Promise<VersionDetail> {
-  const today = todayOf(now)
   const version = (await db.pieceRateVersion.findUnique({ where: { id: versionId }, select: VERSION_SELECT }))!
   const table = (await db.pieceRateTable.findUnique({ where: { id: version.tableId }, select: TABLE_SELECT }))!
   const site = (await db.site.findUnique({ where: { id: table.siteId }, select: SITE_SELECT }))!
   const tableView = (await tableViews(db, [table])).get(table.id)!
-  const summary = (await versionSummaries(db, [version], today)).get(version.id)!
+  const clock = await sitesToday(db, now)
+  const today = clock.of(version.siteId)
+  const summary = (await versionSummaries(db, [version], clock)).get(version.id)!
   const rates = await db.pieceRateEntry.findMany({ where: { versionId }, select: RATE_SELECT, orderBy: [{ sizeBand: 'asc' }, { id: 'asc' }] })
   const operations = await operationsOf(
     db,
@@ -342,7 +345,7 @@ export async function versionDetailOf(db: Db, context: OfficeContext, versionId:
   const lineIds = publications.map((row) => row.lineId)
   const { lines } = await refsOf(db, [], lineIds)
   const userNames = await names(db, [version.confirmedById, version.createdById, ...publications.map((row) => row.publishedById)])
-  const plan = version.status === 'DRAFT' ? await inForcePlanFor(db, version, table, today) : null
+  const plan = version.status === 'DRAFT' ? await inForcePlanFor(db, version, table, now) : null
   const rules = versionRowOf(version)
   const actor = actorOf(context)
   return {
@@ -400,7 +403,7 @@ export async function tableDetailOf(db: Db, context: OfficeContext, tableId: str
   const table = (await db.pieceRateTable.findUnique({ where: { id: tableId }, select: TABLE_SELECT }))!
   const site = (await db.site.findUnique({ where: { id: table.siteId }, select: SITE_SELECT }))!
   const versions = await db.pieceRateVersion.findMany({ where: { tableId }, select: VERSION_SELECT, orderBy: { versionNo: 'desc' } })
-  const summaries = await versionSummaries(db, versions, todayOf(now))
+  const summaries = await versionSummaries(db, versions, await sitesToday(db, now))
   return {
     table: (await tableViews(db, [table])).get(table.id)!,
     site,
@@ -420,8 +423,8 @@ export const tableWall = (actor: Actor) => ({ AND: [scopeWhere(actor, PEOPLE_PIE
 export async function overview(caller: CommandCaller, query: { companyId?: string | undefined; siteId?: string | undefined }) {
   const context = officeOf(caller)
   const actor = actorOf(context)
-  const today = todayOf(serverClock.now())
   return caller.withClient(async (client) => {
+    const clock = await sitesToday(client, serverClock.now())
     const sites = await client.site.findMany({
       where: { AND: [scopeWhere(actor, PEOPLE_PIECERATES_VIEW, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput, query.companyId ? { companyId: query.companyId } : {}, query.siteId ? { id: query.siteId } : {}] },
       select: SITE_SELECT,
@@ -433,18 +436,18 @@ export async function overview(caller: CommandCaller, query: { companyId?: strin
     const versions = siteIds.length === 0 ? [] : await client.pieceRateVersion.findMany({ where: { siteId: { in: siteIds }, status: { in: ['DRAFT', 'PROVISIONAL', 'PUBLISHED', 'SUPERSEDED'] } }, select: VERSION_SELECT })
     const summaries = await versionSummaries(
       client,
-      versions.filter((row) => row.status !== 'SUPERSEDED' || (row.effectiveTo !== null && day(row.effectiveTo)! >= today)),
-      today,
+      versions.filter((row) => row.status !== 'SUPERSEDED' || (row.effectiveTo !== null && day(row.effectiveTo)! >= clock.of(row.siteId))),
+      clock,
     )
-    const missing = await missingBySite(client, sites, today)
+    const missing = await missingBySite(client, sites, clock)
     return {
-      today,
+      today: dayToSay(clock, query.siteId),
       payShown: seesPay(context),
       sites: sites.map((site) => {
         const own = versions.filter((row) => row.siteId === site.id)
         const live = own.filter((row) => row.status !== 'DRAFT' && summaries.has(row.id))
         const toggle = switchOf.get(site.id)
-        const trials = trialTiles(own.map(versionRowOf), today)
+        const trials = trialTiles(own.map(versionRowOf), clock.of(site.id))
         return {
           site,
           switch: { state: (toggle?.state ?? 'OFF') as 'OFF' | 'ON', onFrom: day(toggle?.onFrom ?? null), offFrom: day(toggle?.offFrom ?? null), missing: missing.get(site.id) ?? 0 },
@@ -469,9 +472,10 @@ export async function rates(
   query: { siteId: string; tableId?: string | undefined; styleId?: string | undefined; view?: 'CURRENT' | 'ALL' | undefined; state?: string | undefined; tile?: RateTile | undefined; f?: string | undefined; q?: string | undefined; limit?: number | undefined },
 ) {
   const { context, site } = await siteOf(caller, query.siteId, PEOPLE_PIECERATES_VIEW)
-  const today = todayOf(serverClock.now())
   const limit = query.limit ?? 1000
   return caller.withClient(async (client) => {
+    const clock = await sitesToday(client, serverClock.now())
+    const today = clock.of(site.id)
     const tables = await client.pieceRateTable.findMany({
       where: { AND: [tableScope(context), { siteId: site.id }, query.tableId ? { id: query.tableId } : {}, query.styleId ? { styleId: query.styleId } : {}] },
       select: TABLE_SELECT,
@@ -486,7 +490,7 @@ export async function rates(
         return row.status === 'DRAFT' || inForceOn(rules, today) || (row.status !== 'CANCELLED' && rules.effectiveFrom > today)
       })
     }
-    const summaries = await versionSummaries(client, versions, today)
+    const summaries = await versionSummaries(client, versions, clock)
     if (query.state) versions = versions.filter((row) => summaries.get(row.id)!.state === query.state)
     const entries = versions.length === 0 ? [] : await client.pieceRateEntry.findMany({ where: { versionId: { in: versions.map((row) => row.id) } }, select: RATE_SELECT, orderBy: [{ versionId: 'asc' }, { sizeBand: 'asc' }, { id: 'asc' }] })
     const operations = await operationsOf(
@@ -513,8 +517,8 @@ export async function rates(
 /** people.piecerates.view: the tables in reach, each with the version in force today, the next one and its drafts. */
 export async function tables(caller: CommandCaller, query: { siteId?: string | undefined; companyId?: string | undefined; includeArchived?: 'true' | 'false' | undefined }) {
   const context = officeOf(caller)
-  const today = todayOf(serverClock.now())
   return caller.withClient(async (client) => {
+    const clock = await sitesToday(client, serverClock.now())
     const rows = await client.pieceRateTable.findMany({
       where: { AND: [tableScope(context), query.siteId ? { siteId: query.siteId } : {}, query.companyId ? { companyId: query.companyId } : {}, query.includeArchived === 'true' ? {} : { status: 'ACTIVE' }] },
       select: TABLE_SELECT,
@@ -522,10 +526,11 @@ export async function tables(caller: CommandCaller, query: { siteId?: string | u
     })
     const views = await tableViews(client, rows)
     const versions = rows.length === 0 ? [] : await client.pieceRateVersion.findMany({ where: { tableId: { in: rows.map((row) => row.id) }, status: { not: 'CANCELLED' } }, select: VERSION_SELECT })
-    const summaries = await versionSummaries(client, versions, today)
+    const summaries = await versionSummaries(client, versions, clock)
     return {
       tables: rows.map((table) => {
         const own = versions.filter((row) => row.tableId === table.id)
+        const today = clock.of(table.siteId)
         const current = own.find((row) => inForceOn(versionRowOf(row), today)) ?? null
         const next = own.filter((row) => row.status !== 'DRAFT' && row.status !== 'SUPERSEDED' && day(row.effectiveFrom)! > today).sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime())[0] ?? null
         return { table: views.get(table.id)!, current: current ? summaries.get(current.id)! : null, next: next ? summaries.get(next.id)! : null, drafts: own.filter((row) => row.status === 'DRAFT').length }

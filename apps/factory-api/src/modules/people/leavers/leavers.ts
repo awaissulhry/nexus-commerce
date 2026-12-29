@@ -9,7 +9,9 @@ import { PEOPLE_LEAVERS_MANAGE } from '@nexus/factory-domain/people/leavers/perm
 import { cancelRefusal, leaverStepsFor, startRefusal, stepRefusal, type LeaverCaseStatus, type LeaverRefusal, type LeaverStepKind, type LeaverStepStatus, type LeaverView, type StepAction } from '@nexus/factory-domain/people/leavers/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { actorIdOf, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, dayOf, may, officeOf, refuse, scopeOf, todayOf } from '../employees/access'
+import { dayToSay, sitesToday } from '../../../core/today'
+import { siteDay } from '../../../core/zones'
+import { actorIdOf, assertMay, assertMayWrite, assertVersion, bodyIssue, dateOf, dayOf, may, officeOf, refuse, scopeOf } from '../employees/access'
 import { caseViewOf, CASE_SELECT, type CaseRow } from '../employees/cases'
 import { userNames } from '../employees/employees'
 import { lockEmployee, nameOf, readEmployee } from '../employees/store'
@@ -73,7 +75,7 @@ export async function listLeavers(caller: CommandCaller, query: { readonly view:
       take: query.limit,
       select: LEAVER_SELECT,
     })) as LeaverRow[]
-    return { leavers: await leaverViews(client, rows), today: todayOf(now) }
+    return { leavers: await leaverViews(client, rows), today: dayToSay(await sitesToday(client, now), query.siteId) }
   })
 }
 
@@ -90,7 +92,7 @@ export async function leaverRecord(caller: CommandCaller, caseId: string, now: D
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
     const row = await visibleLeaver(client, context, caseId)
-    return { leaver: (await leaverViews(client, [row]))[0]!, canManage: may(context, PEOPLE_LEAVERS_MANAGE, row.employee), today: todayOf(now) }
+    return { leaver: (await leaverViews(client, [row]))[0]!, canManage: may(context, PEOPLE_LEAVERS_MANAGE, row.employee), today: await siteDay(client, row.employee.siteId, now) }
   })
 }
 
@@ -141,7 +143,7 @@ export async function leavingPreview(caller: CommandCaller, employeeId: string, 
     return {
       steps: leaverStepsFor(consequences, { exitVisit: query.exitVisit ?? false, ppeReturn: query.ppeReturn ?? false, onlyNeeded: query.onlyNeeded ? onlyNeeded(consequences) : undefined }, query.lastWorkingDay),
       consequences,
-      refusal: startRefusal({ status: employee.status, leaving, startDate: dayOf(employee.startDate), lastWorkingDay: query.lastWorkingDay, today: todayOf(now) }),
+      refusal: startRefusal({ status: employee.status, leaving, startDate: dayOf(employee.startDate), lastWorkingDay: query.lastWorkingDay, today: await siteDay(client, employee.siteId, now) }),
     }
   })
 }
@@ -161,10 +163,11 @@ export async function startLeaving(caller: CommandCaller, employeeId: string, bo
   const id = newId()
   const { result, replayed } = await command(caller, { name: 'people.startLeaving', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const lastWorkingDay: BusinessDate = body.lastWorkingDay ?? todayOf(now) // owr-s3-4 (B7)
     const employee = (await lockEmployee(tx, employeeId))!
+    const today = await siteDay(tx, employee.siteId, now)
+    const lastWorkingDay: BusinessDate = body.lastWorkingDay ?? today // owr-s3-4 (B7)
     const leaving = (await tx.leaverCase.count({ where: { employeeId, status: 'OPEN' } })) > 0
-    refusalOf(startRefusal({ status: employee.status, leaving, startDate: dayOf(employee.startDate), lastWorkingDay: lastWorkingDay, today: todayOf(now) }))
+    refusalOf(startRefusal({ status: employee.status, leaving, startDate: dayOf(employee.startDate), lastWorkingDay: lastWorkingDay, today }))
     const facts = await factsOf(tx, employee, lastWorkingDay, now)
     const steps = leaverStepsFor(facts, { exitVisit: body.exitVisit ?? false, ppeReturn: body.ppeReturn ?? false, onlyNeeded: body.onlyNeeded ? onlyNeeded(facts) : undefined }, lastWorkingDay)
     const startedById = actorIdOf(tools.context)!
@@ -225,7 +228,7 @@ export async function cancelLeaving(caller: CommandCaller, caseId: string, body:
     await tx.$queryRaw`SELECT "id" FROM "LeaverCase" WHERE "id" = ${caseId}::uuid FOR UPDATE`
     const leaver = (await readLeaver(tx, caseId))!
     assertVersion('leaver case', leaver.version, body.version)
-    const refusal = cancelRefusal({ status: leaver.status as LeaverCaseStatus, lastWorkingDay: dayOf(leaver.lastWorkingDay), today: todayOf(now) })
+    const refusal = cancelRefusal({ status: leaver.status as LeaverCaseStatus, lastWorkingDay: dayOf(leaver.lastWorkingDay), today: await siteDay(tx, leaver.employee.siteId, now) })
     if (refusal) refuse(refusal.code, refusal.message)
     await tx.leaverCase.update({ where: { id: caseId }, data: { status: 'CANCELLED', cancelledAt: now, cancelledById: actorIdOf(tools.context), cancelReason: body.reason.trim(), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'people.cancelLeaving', recordType: 'Employee', recordId: leaver.employeeId, companyId: leaver.employee.companyId, siteId: leaver.employee.siteId, before: { caseId, status: 'OPEN' }, after: { caseId, status: 'CANCELLED' }, reason: body.reason })

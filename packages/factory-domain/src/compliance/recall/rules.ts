@@ -365,10 +365,10 @@ export function requestDue(request: { readonly status: RequestStatus; readonly d
 }
 
 /** The facts of a request as logged or corrected: the due day on or after the day it came, the time it came not in the future. */
-export function requestProblems(request: { readonly receivedAt: Date; readonly dueOn: BusinessDate; readonly batchNumbers: readonly string[]; readonly styleId: string | null }, now: Date): Issue[] {
+export function requestProblems(request: { readonly receivedAt: Date; readonly dueOn: BusinessDate; readonly batchNumbers: readonly string[]; readonly styleId: string | null }, now: Date, /** The clock of its company. */ zone?: string): Issue[] {
   const problems: Issue[] = []
   if (request.receivedAt.getTime() > now.getTime() + 5 * 60_000) problems.push({ path: 'body/receivedAt', message: 'The request came at a time in the future.' })
-  if (request.dueOn < businessDate(request.receivedAt)) problems.push({ path: 'body/dueOn', message: `The due day is on or after the day the request came (${businessDate(request.receivedAt)}).` })
+  if (request.dueOn < businessDate(request.receivedAt, zone)) problems.push({ path: 'body/dueOn', message: `The due day is on or after the day the request came (${businessDate(request.receivedAt, zone)}).` })
   if (request.batchNumbers.length > 0 && request.styleId === null) problems.push({ path: 'body/batchNumbers', message: 'Name the style the batches are of.' })
   request.batchNumbers.forEach((code, index) => {
     if (code.length > RECALL_LIMITS.code) problems.push({ path: `body/batchNumbers/${index}`, message: `One line of 1 to ${RECALL_LIMITS.code} characters.` })
@@ -377,9 +377,9 @@ export function requestProblems(request: { readonly receivedAt: Date; readonly d
 }
 
 /** A date a duty was met on (sent, answered, told): not in the future (five minutes of clock allowed), not before a day. */
-export function metOnProblems(at: Date, notBefore: Date, now: Date, path: string): Issue[] {
+export function metOnProblems(at: Date, notBefore: Date, now: Date, path: string, /** The clock of its company. */ zone?: string): Issue[] {
   if (at.getTime() > now.getTime() + 5 * 60_000) return [{ path, message: 'This time is in the future.' }]
-  if (businessDate(at) < businessDate(notBefore)) return [{ path, message: `This is before ${businessDate(notBefore)}.` }]
+  if (businessDate(at, zone) < businessDate(notBefore, zone)) return [{ path, message: `This is before ${businessDate(notBefore, zone)}.` }]
   return []
 }
 

@@ -1,9 +1,9 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { batchEvidence, retentionState, testPlan, type BatchEvidence, type Frequency, type TestFacts, type TestKind, type TestResult } from '@nexus/factory-domain/compliance/techfiles/rules'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { actorOf } from '../../../core/context'
-import { dayOf, officeOf, techfilesClock, todayOf, type Reader } from './common'
+import { dayOf, officeOf, techfilesClock, type Reader, fileDay } from './common'
 import { readFile } from './store'
 
 /**
@@ -44,7 +44,7 @@ export const TEST_SELECT = {
 } as const satisfies Prisma.ProductionControlTestSelect
 export type TestRow = Prisma.ProductionControlTestGetPayload<{ select: typeof TEST_SELECT }>
 
-export function testView(row: TestRow, today = todayOf()) {
+export function testView(row: TestRow, /** Today at its company. */ today: BusinessDate) {
   const retainUntil = dayOf(row.retainUntil)
   return {
     id: row.id,
@@ -163,9 +163,9 @@ export function productionSummary(rows: readonly BatchRow[]) {
 export async function productionOf(request: FastifyRequest, fileId: string, query: { readonly limit?: number | undefined }) {
   const actor = actorOf(officeOf(request))
   const now = techfilesClock().now()
-  const today = todayOf(now)
   return request.withClient(async (db) => {
     const file = await readFile(db, actor, fileId)
+    const today = await fileDay(db, file.companyId, now)
     const { batches, tests } = await batchesOf(db, [file.styleId], query.limit ?? 50)
     const rows = batches.get(file.styleId) ?? []
     const styleTests = tests.get(file.styleId) ?? []

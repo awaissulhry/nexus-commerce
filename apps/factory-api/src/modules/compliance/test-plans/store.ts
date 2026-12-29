@@ -4,6 +4,7 @@ import { limitWords, SUBSTANCE_TESTS, type LimitBound, type SubstanceTest, type 
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { namesFor } from '../register-of-rules/common'
 import { marketsFor, type Reader } from '../substances/store'
+import { sitesToday } from '../../../core/today'
 
 /**
  * Test plan rules (B-W2b-256; PRD-309): the columns each part names, the views the routes answer, and the facts the due
@@ -133,17 +134,18 @@ async function historyOf(db: Reader, itemIds: readonly string[]): Promise<{ read
 }
 
 /** The tests due on each of these lots (PRD-309), with what covers each. */
-export async function dueOfLots(db: Reader, rows: readonly LotFactsRow[], today: BusinessDate, plans?: readonly PlanFacts[]): Promise<Map<string, DueTest[]>> {
+export async function dueOfLots(db: Reader, rows: readonly LotFactsRow[], now: Date, plans?: readonly PlanFacts[]): Promise<Map<string, DueTest[]>> {
   const out = new Map<string, DueTest[]>()
   if (rows.length === 0) return out
   const all = plans ?? (await activePlans(db))
   const history = await historyOf(db, [...new Set(rows.map((row) => row.itemId))])
   const markets = new Map<string, string[]>()
+  const clock = await sitesToday(db, now)
   for (const row of rows) {
     if (!markets.has(row.companyId)) markets.set(row.companyId, await marketsFor(db, [row.companyId]))
     out.set(
       row.id,
-      dueTests({ lot: lotFacts(row), plans: all, markets: markets.get(row.companyId)!, lots: history.lots.get(row.itemId) ?? [], results: history.results.get(row.itemId) ?? [], today }),
+      dueTests({ lot: lotFacts(row), plans: all, markets: markets.get(row.companyId)!, lots: history.lots.get(row.itemId) ?? [], results: history.results.get(row.itemId) ?? [], today: clock.of(row.siteId) }),
     )
   }
   return out

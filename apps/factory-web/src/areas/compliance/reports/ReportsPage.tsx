@@ -13,7 +13,7 @@ import {
   cr6CsvRows,
   csvName,
   csvText,
-  romeToday,
+  todayHere,
   expiryCsvRows,
   gapCsvRows,
   kpiCsvRows,
@@ -163,7 +163,7 @@ export function ReportsPage() {
   const go = (change: Partial<ReportsAddress>) => router.replace(`${pathname}${reportsAddressText({ ...address, ...change })}`, { scroll: false })
   const answered = kpis.status === 'ready' ? kpis.value : register.status === 'ready' ? register.value : null
   const range = rangeShown(address, answered)
-  const today = kpis.status === 'ready' ? kpis.value.today : romeToday()
+  const today = kpis.status === 'ready' ? kpis.value.today : todayHere()
 
   const exportPanel = (panel: ReportSection, words: CsvWords) => {
     const labels = words.labels ?? {}

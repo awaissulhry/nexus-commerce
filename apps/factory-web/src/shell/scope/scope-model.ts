@@ -50,6 +50,13 @@ export function scopeOf(input: ScopeInput): OfficeScope {
   }
 }
 
+/** The clock of the plant that is chosen; with none chosen, the one all of the person's plants share, if they do. */
+export function plantClockOf(scope: Pick<OfficeScope, 'site' | 'sites'>): string | undefined {
+  if (scope.site) return scope.site.timeZone
+  const zones = new Set(scope.sites.map((site) => site.timeZone))
+  return zones.size === 1 ? [...zones][0] : undefined
+}
+
 /** Outside the Office shell (a test, a design case of a page): one company or none, no site. */
 export const NO_SCOPE: OfficeScope = Object.freeze({ company: null, sites: [], site: null, siteId: null, allSites: false, limited: false, fixed: false })
 

@@ -3,7 +3,8 @@ import type { MovePlan } from '@nexus/factory-domain/people/teams/rules'
 import { UNIT_ACTIONS } from '@nexus/factory-domain/people/units/history'
 import { mergeIdProblems, mergePlan, OPEN_ORDER_STATES, UNIT_REFUSALS, unitFieldProblems, type UnitRefusal } from '@nexus/factory-domain/people/units/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import { actorIdOf, dateOf, dayOf, officeOf, todayOf } from '../employees/access'
+import { siteDay } from '../../../core/zones'
+import { actorIdOf, dateOf, dayOf, officeOf } from '../employees/access'
 import { lockStructure, lockUnit, readUnit, unitRecordView, type UnitRow } from './read'
 import { refuseAll, tenantOf, writableUnit } from './units'
 // S5 N26: who had which basket (the office's history): a merge gives the merged units' orders to the kept one.
@@ -60,11 +61,11 @@ export async function mergeUnits(caller: CommandCaller, body: MergeBody, idempot
   const actorId = context.actorId
   const { result } = await command(caller, { name: UNIT_ACTIONS.merge, idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const today = todayOf(now)
     await lockStructure(tx, tenantOf(tools))
     const locked = new Map<string, UnitRow>()
     for (const unitId of [body.keepId, ...body.mergeIds].sort()) locked.set(unitId, await lockUnit(tx, unitId))
     const kept = locked.get(body.keepId)!
+    const today = await siteDay(tx, kept.siteId, now)
     const merged = body.mergeIds.map((unitId) => locked.get(unitId)!)
     if (kept.status !== 'ACTIVE') refuseAll([refusalOf('MERGE_CLOSED', 'keepId')])
     if (merged.some((unit) => unit.status !== 'ACTIVE')) refuseAll([refusalOf('MERGE_CLOSED', 'mergeIds')])

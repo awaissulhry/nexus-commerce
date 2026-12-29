@@ -5,7 +5,7 @@ import { readTerm, rowTest, type ListFilterSpec } from '@nexus/factory-domain/vi
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { addressBar, barAt, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import type { DataProblem, Employee, EmployeeKind, EmployeeRows, EmployeeTile, Lifecycle, LeaverStep, StepPlace } from './api'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 import { momentAt } from '../../../lib/i18n/moment'
 
 /**
@@ -306,7 +306,7 @@ export function daysUntil(today: string, day: string): number {
 }
 
 /** Today in the site's zone (YYYY-MM-DD). */
-export const todayIn = (timeZone: string = SERVER_DAY_ZONE, now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+export const todayIn = (timeZone: string = pageTimeZone(), now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 /**
  * A wall-clock time on a calendar day in the site's zone as a UTC instant (the loan's "until 18:00").

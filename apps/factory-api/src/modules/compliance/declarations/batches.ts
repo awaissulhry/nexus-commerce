@@ -5,9 +5,10 @@ import { NOTE_MAX } from '@nexus/factory-domain/compliance/declarations/rules'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { dayToSay, groupToday } from '../../../core/today'
 import { documentsInForce } from '../../product/compliance/read'
 import { readDocuments } from '../../shipping/documents/read'
 import { readShipment, type ShipmentHeader } from '../../shipping/store'
@@ -136,11 +137,12 @@ interface NewRecord {
 export async function insertRecords(tools: CommandTools, records: readonly NewRecord[], shipmentId: string | null): Promise<string[]> {
   if (records.length === 0) return []
   const { tx, audit, emit, context, now } = tools
-  // Kept from the Rome day it is recorded (the command's time, which is also its createdAt: the database counts from it).
-  const today: BusinessDate = businessDate(now)
+  // Kept from the day it is recorded at the company of its paper (the command's time, which is also its createdAt: the database counts from it).
+  const days = await groupToday(tx, now)
   const ids: string[] = []
   for (const record of records) {
     const id = newId()
+    const today = dayToSay(days, record.companyId)
     await tx.complianceDocumentBatch.create({ data: { id, ...record, retainUntil: dateOf(keptUntil(today)), createdAt: now, createdById: context.audience === 'office' ? context.actorId : null }, select: { id: true } })
     audit({ action: 'compliance.declarations.recordBatch', recordType: 'ComplianceDocumentBatch', recordId: id, companyId: record.companyId, after: { ...record, retainUntil: keptUntil(today) } })
     ids.push(id)

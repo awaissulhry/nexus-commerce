@@ -8,10 +8,12 @@ import { signsOnFloor } from '@nexus/factory-domain/auth/floor/first-pin'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
+import { sitesToday } from '../../../core/today'
 import { endSessions } from '../../../platform/auth/floor/store'
 import { languageOnForWorker } from '../../../platform/admin/org/floor-languages'
 import { addWorkerInCommand, floorRoles, type TellPin } from '../../../platform/auth/floor/workers'
-import { assertMay, dateOf, officeOf, problemsError, refuse, scopeOf, todayOf } from '../employees/access'
+import { assertMay, dateOf, officeOf, problemsError, refuse, scopeOf } from '../employees/access'
 import { lockEmployee, nameOf, readEmployee, type EmployeeRow } from '../employees/store'
 import { endMembership, insertEmployee } from '../employees/writes'
 import { mayGiveFloor, mayKeepRecords, mayMoveTeams, WORKERS_MANAGE, type StepUp } from './access'
@@ -73,7 +75,7 @@ export async function addPeople(caller: CommandCaller, body: AddBody, stepUp: St
   if (!place || (!records && !signIns)) throw new ForbiddenError('People of this site are added by who keeps them.')
   if (body.teamId && !(records && mayMoveTeams(context, place))) throw new ForbiddenError('The teams of this site are kept by a role that keeps them.')
   if (signIns) stepUp()
-  const today = todayOf(now)
+  const today = await caller.withClient((client) => siteDay(client, place.siteId, now))
   const drafts: EmployeeDraft[] = body.people.map((person) => {
     const firstName = cleanName(person.firstName)
     const lastName = cleanName(person.lastName)
@@ -229,9 +231,9 @@ export async function takeBackAdded(caller: CommandCaller, body: { readonly empl
       await tx.worker.update({ where: { id: worker.id }, data: { status: 'INACTIVE', pinHash: null, pinMustChange: false, pinChangedAt: now, version: { increment: 1 } }, select: { id: true } })
       tools.audit({ action: 'people.takeBackAdded', recordType: 'Worker', recordId: worker.id, companyId: worker.companyId, siteId: worker.siteId, before: { status: worker.status }, after: { status: 'INACTIVE', badgesStopped: badges.count } })
     }
-    const today = todayOf(now)
+    const clock = await sitesToday(tx, now)
     for (const record of records) {
-      await endMembership(tools, record.id, today)
+      await endMembership(tools, record.id, clock.of(record.siteId))
       await tx.employeeDepartment.updateMany({ where: { employeeId: record.id, until: null }, data: { until: now, endedById: context.actorId } })
       await tx.employee.update({ where: { id: record.id }, data: { status: 'LEFT', endDate: record.startDate, addedByMistakeAt: now, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
       tools.audit({ action: 'people.takeBackAdded', recordType: 'Employee', recordId: record.id, companyId: record.companyId, siteId: record.siteId, before: { status: record.status }, after: { status: 'LEFT', addedByMistake: true } })

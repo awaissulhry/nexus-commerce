@@ -1,8 +1,8 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { lifecycleOf, type EmployeeContract, type EmployeeKind, type EmployeeStatus, type Lifecycle } from '@nexus/factory-domain/people/employees/rules'
 import type { CommandTx } from '../../../core/command'
+import { sitesToday } from '../../../core/today'
 import { countingAcks, workerNoticeRule } from '../../../platform/privacy/read'
 import { dayOf, dayOrNull } from './access'
 
@@ -148,7 +148,9 @@ export async function noticesOf(client: Client, workers: readonly { readonly id:
 }
 
 /** The views of many rows, with one read per related table (no Promise.all: safe on a transaction client). */
-export async function employeeViews(client: Client, rows: readonly EmployeeRow[], today: BusinessDate, options: { readonly phone?: boolean } = {}): Promise<EmployeeView[]> {
+export async function employeeViews(client: Client, rows: readonly EmployeeRow[], now: Date, options: { readonly phone?: boolean } = {}): Promise<EmployeeView[]> {
+  // Who starts, works or leaves: on the day of their own plant.
+  const clock = await sitesToday(client, now)
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
   const uniq = (values: readonly (string | null)[]) => [...new Set(values.filter((value): value is string => value !== null))]
@@ -208,7 +210,7 @@ export async function employeeViews(client: Client, rows: readonly EmployeeRow[]
       },
       officeAccount: row.userId !== null,
       status: row.status as EmployeeStatus,
-      lifecycle: lifecycleOf({ status: row.status as EmployeeStatus, startDate: dayOf(row.startDate), leaving: open !== undefined }, today),
+      lifecycle: lifecycleOf({ status: row.status as EmployeeStatus, startDate: dayOf(row.startDate), leaving: open !== undefined }, clock.of(row.siteId)),
       leaving: open ? { caseId: open.id, lastWorkingDay: dayOf(open.lastWorkingDay), openSteps: open.steps.length } : null,
       version: row.version,
       updatedAt: toUtcIso(row.updatedAt),
@@ -217,8 +219,8 @@ export async function employeeViews(client: Client, rows: readonly EmployeeRow[]
 }
 
 /** One view. */
-export async function employeeView(client: Client, row: EmployeeRow, today: BusinessDate, options: { readonly phone?: boolean } = {}): Promise<EmployeeView> {
-  return (await employeeViews(client, [row], today, options))[0]!
+export async function employeeView(client: Client, row: EmployeeRow, now: Date, options: { readonly phone?: boolean } = {}): Promise<EmployeeView> {
+  return (await employeeViews(client, [row], now, options))[0]!
 }
 
 /** The person's current team membership (the row without an end), or null. */

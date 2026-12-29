@@ -50,15 +50,20 @@ describe("owr-ov-f1 (BLOCKS F15): Record the supplier's confirmation", () => {
 
   it('starts with every open line as asked, and sends ALL_AS_ASKED while nothing changed', () => {
     const value = sent()
-    const draft = confirmationDraftOf(value)
+    const draft = confirmationDraftOf(value, true)
     expect(Object.keys(draft.lines)).toEqual(value.lines.filter((line) => !line.ended).map((line) => line.id))
+    // As a person writes it: no zeros behind, the language's mark.
+    const half = { ...value, lines: [{ ...value.lines[0]!, quantity: '16.5000' }] }
+    expect(Object.values(confirmationDraftOf(half, true).lines)[0]!.quantity).toBe('16,5')
+    expect(Object.values(confirmationDraftOf(half, false).lines)[0]!.quantity).toBe('16.5')
+    expect(confirmationBodyOf(half, confirmationDraftOf(half, true)).mode).toBe('ALL_AS_ASKED')
     expect(confirmationBodyOf(value, { ...draft, byName: ' Mario Rossi ', supplierRef: 'OC-7', note: '' })).toEqual({ version: value.version, mode: 'ALL_AS_ASKED', byName: 'Mario Rossi', supplierRef: 'OC-7', note: null })
   })
 
   it('line by line where the supplier said otherwise: its date, its quantity (a comma as the decimal point)', () => {
     const value = sent()
     const [first, second] = value.lines
-    const draft = confirmationDraftOf(value)
+    const draft = confirmationDraftOf(value, true)
     const changed = { ...draft, lines: { ...draft.lines, [first!.id]: { quantity: first!.quantity, date: '2027-01-15' }, [second!.id]: { quantity: '10,5', date: second!.needDate } } }
     const body = confirmationBodyOf(value, changed)
     expect(body.mode).toBe('BY_LINE')
