@@ -516,8 +516,11 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         onSplit: (lineIds) => {
           let made: { readonly id: string; readonly number: string } | undefined
           let count = 0
+          let boxed = false
           void run(async (row) => {
-            const lines = row.lines.filter((line) => lineIds.includes(line.id)).map((line) => ({ lineId: line.id, quantity: line.quantity }))
+            const gone = row.lines.filter((line) => lineIds.includes(line.id))
+            const lines = gone.map((line) => ({ lineId: line.id, quantity: line.quantity }))
+            boxed = gone.some((line) => line.parcelId !== null)
             count = lines.reduce((sum, line) => sum + line.quantity, 0)
             made = (await splitByHand(api, row.id, { version: row.version, reason: 'OTHER', lines }, key()))[0]
           }).then((ok) => {
@@ -525,7 +528,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
             if (!ok || !part) return
             doneWithUndo({
               message: t('done.split', { count, number: part.number }),
-              undone: t('done.splitBack'),
+              // They come back beside the boxes, not into them.
+              undone: t(boxed ? 'done.splitBackBox' : 'done.splitBack'),
               undo: async (undoKey) => {
                 const [now, whole] = await Promise.all([getShipment(api, part.id), getShipment(api, shipmentId)])
                 await mergeShipment(api, part.id, { version: now.version, intoShipmentId: whole.id, intoVersion: whole.version, words: null }, undoKey)

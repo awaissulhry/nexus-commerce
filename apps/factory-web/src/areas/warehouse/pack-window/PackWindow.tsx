@@ -103,7 +103,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   /** The version it has since a label was printed in the door's question. Null: the one that was read. */
   const moved = useRef<number | null>(null)
   const read = useCallback(
-    async (way: PackDraft['way'], warehouseId: string | null, keep: PackDraft | null) => {
+    async (way: PackDraft['way'], warehouseId: string | null, keep: PackDraft | null, /** Nobody pressed for it: when it fails, what stands here stays. */ quiet = false) => {
       const mine = ++turn.current
       setReadFailed(false)
       try {
@@ -117,7 +117,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         seen.current = next
         setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null)
       } catch (error) {
-        if (mine !== turn.current) return
+        if (mine !== turn.current || quiet) return
         // Orders that can not travel together still go one by one.
         if (target.kind === 'orders' && target.orders.length > 1 && way === 'TOGETHER') return void read('EACH', warehouseId, keep)
         setProblem(packProblem(error, locale))
@@ -135,8 +135,8 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const whoPacks = () => {
     if (shipmentId) readPack(api, shipmentId).then((next) => setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null), () => undefined)
   }
-  /** Read again, with what is typed. */
-  const again = () => void (draft && read(draft.way, draft.warehouseId, draft))
+  /** Read again by itself, with what is typed: goods on a shipment may be held, or free, since then. */
+  const again = () => void (shipmentId && draft && read(draft.way, draft.warehouseId, draft, true))
   useLive((change) => {
     if (!shipmentId || !Object.values(change.fields).includes(shipmentId)) return
     if (change.type === 'shipment.packer_changed') whoPacks()
