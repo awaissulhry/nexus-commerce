@@ -34,7 +34,11 @@
       "seconds_one": "{count} secondo",
       "seconds_other": "{count} secondi",
       "stay": "Sono qui",
-      "signOut": "Esci ora"
+      "signOut": "Esci ora",
+      "leaves": {
+        "report": "La tua segnalazione non è ancora partita: parte quando accedi di nuovo qui.",
+        "photo": "Una foto della tua segnalazione non è ancora partita: parte quando accedi di nuovo qui."
+      }
     },
     "refused_one": "{count} rifiutata",
     "refused_other": "{count} rifiutate",
@@ -49,14 +53,14 @@
     },
     "lost": {
       "report": {
-        "title": "Non ancora mandata",
-        "body": "Questa segnalazione è senza nome, quindi non resta salvata da nessuna parte. Se lasci adesso questa pagina, si perde.",
-        "leave": "Esci, non mandarla"
+        "title": "La tua segnalazione non è ancora partita",
+        "body": "Se esci adesso, aspetta qui e parte quando accedi di nuovo su questo tablet. Non è scritta da nessuna parte: se prima l’app viene chiusa, si perde.",
+        "leave": "Esci"
       },
       "photo": {
         "title": "Una foto non è ancora partita",
-        "body": "Se lasci adesso questa pagina, la foto si perde. La segnalazione parte lo stesso.",
-        "leave": "Esci senza la foto"
+        "body": "La segnalazione è al sicuro. Se esci adesso, la foto aspetta qui finché accedi di nuovo su questo tablet. Se prima l’app viene chiusa, la foto si perde.",
+        "leave": "Esci"
       },
       "returnPhoto": {
         "title": "Non tutte le foto sono partite",

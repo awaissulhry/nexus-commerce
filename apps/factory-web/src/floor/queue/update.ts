@@ -1,3 +1,4 @@
+import { loadSelf } from '../own-load'
 import type { QueueItem } from './model'
 
 /**
@@ -106,7 +107,7 @@ export class AppUpdater {
     this.fetchLatest = options.fetchLatest ?? fetchVersion
     this.now = options.now ?? (() => new Date())
     this.memory = options.memory ?? sessionMemory()!
-    this.doReload = options.reload ?? (() => globalThis.location?.reload())
+    this.doReload = options.reload ?? (() => loadSelf(() => globalThis.location?.reload()))
     this.snapshot = { running, latest: null, checkedAt: null, triedFor: this.memory.get() }
   }
 
