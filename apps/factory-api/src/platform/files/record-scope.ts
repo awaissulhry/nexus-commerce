@@ -239,6 +239,11 @@ export async function fileRecordScope(client: Reader, tenantId: string, record: 
     const parent = await parentOf(client, record.recordId)
     const scope = parent ? await resolveRecord(client, parent.type, parent.id, through) : null
     if (!scope || !parent) return { kind: 'unknown' }
+    // A yes asked of a customer for goods of nobody: that customer's own word.
+    if (record.recordType === 'NcrConcession' && wallPartyOf(scope) === null) {
+      const asked = await client.ncrConcession.findUnique({ where: { id: record.recordId }, select: { partyId: true } })
+      return asked ? { kind: 'record', recordType: parent.type, scope: { ...scope, wallPartyId: asked.partyId } } : { kind: 'unknown' }
+    }
     const taken = Object.hasOwn(TAKEN_BY_ORDER, record.recordType) && (await TAKEN_BY_ORDER[record.recordType]!(client, record.recordId)) // session 6 (N22)
     return { kind: 'record', recordType: taken ? 'SalesOrder' : parent.type, scope }
   }

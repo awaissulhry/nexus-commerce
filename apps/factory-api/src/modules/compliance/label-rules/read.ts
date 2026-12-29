@@ -6,8 +6,10 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { actorOf } from '../../../core/context'
+import { reachesWorkOrder } from '../../production/work-orders/scope'
 import { officeOf, readTemplate, todayOf } from '../labels/store'
 import { companyReach } from '../register-of-rules/common'
+import { reachesBrand } from '../wall'
 import { MARKET_SELECT, RULE_STYLE_SELECT, type RuleWorkOrder } from './facts'
 import { evaluateLabel } from './gate'
 
@@ -45,9 +47,9 @@ export async function templateChecks(request: FastifyRequest, templateId: string
     let workOrder: (RuleWorkOrder & { styleId: string; styleRevisionId: string | null; batchNumber: string | null }) | null = null
     if (query.workOrderId !== undefined) {
       const row = isUuid(query.workOrderId)
-        ? await db.workOrder.findUnique({ where: { id: query.workOrderId }, select: { id: true, number: true, companyId: true, siteId: true, styleId: true, styleRevisionId: true, batchNumber: true, releasedAt: true } })
+        ? await db.workOrder.findUnique({ where: { id: query.workOrderId }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true, styleId: true, styleRevisionId: true, batchNumber: true, releasedAt: true } })
         : null
-      if (!row || !can(actor, WORKORDERS_VIEW, { companyId: row.companyId, siteId: row.siteId })) throw new NotFoundError('Work order not found.')
+      if (!row || !reachesWorkOrder(actor, WORKORDERS_VIEW, row)) throw new NotFoundError('Work order not found.')
       workOrder = { id: row.id, reference: row.number, released: row.batchNumber !== null && row.releasedAt !== null, companyId: row.companyId, styleId: row.styleId, styleRevisionId: row.styleRevisionId, batchNumber: row.batchNumber }
     }
 
@@ -68,7 +70,7 @@ export async function templateChecks(request: FastifyRequest, templateId: string
     styleId ??= template.styleId
     if (styleId === null) throw invalid('querystring/styleId', 'A shared label is checked on a style: name the style, one of its versions or a work order.')
     const style = isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: RULE_STYLE_SELECT }) : null
-    if (!style || !can(actor, LABEL_RULES_VIEW, { companyId: style.companyId })) throw new NotFoundError('Style not found.')
+    if (!style || !can(actor, LABEL_RULES_VIEW, { companyId: style.companyId }) || !reachesBrand(actor, LABEL_RULES_VIEW, style.brandPartyId)) throw new NotFoundError('Style not found.')
     if (template.styleId !== null && template.styleId !== style.id) throw invalid('querystring/styleId', `Label ${template.code} r${template.revision} is another style's label, not style ${style.code}'s.`)
     if (revisionId === null) {
       const revisions = await db.styleRevision.findMany({ where: { styleId: style.id }, select: { id: true, status: true, labelTemplateId: true }, orderBy: { revision: 'desc' } })

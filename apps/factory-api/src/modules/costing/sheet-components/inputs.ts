@@ -106,10 +106,17 @@ async function basisViews(db: Reader, rows: readonly BasisRow[], on: string): Pr
   })
 }
 
+/** Of these rows, those the person may read: the basis of one product is that of the customer the product is made for. */
+async function reachedBases(db: Reader, context: RequestContext, rows: readonly BasisRow[]): Promise<BasisRow[]> {
+  const styleIds = [...new Set(rows.flatMap((row) => (row.styleId ? [row.styleId] : [])))]
+  const brandOf = new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, brandPartyId: true } })).map((style) => [style.id, style.brandPartyId]))
+  return rows.filter((row) => can(actorOf(context), COSTING_VIEW, { companyId: row.companyId, partyId: row.styleId ? (brandOf.get(row.styleId) ?? null) : null }))
+}
+
 async function readBasis(caller: CommandCaller, basisId: string): Promise<BasisRow> {
   const context = contextOf(caller)
   const row = isUuid(basisId) ? await caller.withClient((db) => db.leatherCostBasis.findUnique({ where: { id: basisId }, select: BASIS_COLUMNS })) : null
-  if (!row || !can(actorOf(context), COSTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Leather cost basis not found.')
+  if (!row || (await caller.withClient((db) => reachedBases(db, context, [row]))).length === 0) throw new NotFoundError('Leather cost basis not found.')
   return row
 }
 
@@ -125,7 +132,7 @@ export async function listLeatherBases(caller: CommandCaller, query: LeatherBase
       orderBy: [{ validFrom: 'desc' }, { id: 'asc' }],
       take: 500,
     })
-    return { bases: await basisViews(db, rows, today()) }
+    return { bases: await basisViews(db, await reachedBases(db, context, rows), today()) }
   })
 }
 
@@ -160,8 +167,8 @@ export async function createLeatherBasis(caller: CommandCaller, body: CreateLeat
     if (item.kind !== 'LEATHER') issues.push({ path: 'body/itemId', message: 'A cost basis is for a leather article.' })
     if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/itemId', message: "This leather is one company's: its basis is that company's." })
     if (styleId !== null) {
-      const style = await tx.style.findUnique({ where: { id: styleId }, select: { companyId: true } })
-      if (!style) throw new NotFoundError('Style not found.')
+      const style = await tx.style.findUnique({ where: { id: styleId }, select: { companyId: true, brandPartyId: true } })
+      if (!style || !can(actorOf(context), COSTING_VIEW, { companyId, partyId: style.brandPartyId })) throw new NotFoundError('Style not found.')
       if (style.companyId !== null && style.companyId !== companyId) issues.push({ path: 'body/styleId', message: "This style is one company's: its basis is that company's." })
     }
     issues.push(...(await gradeProblems(tx, mix, 'body')))

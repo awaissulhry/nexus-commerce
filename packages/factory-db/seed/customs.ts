@@ -144,6 +144,7 @@ export async function seed(context: SeedContext): Promise<CustomsSeed> {
           id: result.taskId,
           companyId: companyA,
           siteId: siteA,
+          partyId: partyP1,
           title: 'Parcel delayed: ask the carrier for a new delivery day (test)',
           recordType: 'Shipment',
           recordId: result.shippedShipmentId,

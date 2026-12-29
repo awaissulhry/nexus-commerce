@@ -6,8 +6,9 @@ import type { DefectClass } from '@nexus/factory-domain/quality/defects/rules'
 import { answerHeld, answerProblems, askHeld, askProblems, CONCESSION_LIMITS, CONCESSION_RECORD, type ConcessionAnswer } from '@nexus/factory-domain/quality/ncr/concession'
 import { QUALITY_NCR_MANAGE } from '@nexus/factory-domain/quality/ncr/permissions'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
+import type { OfficeContext } from '../../../core/context'
 import { answerOf, emitChanged, refuse, visibleNcr } from './ncr'
-import { CONCESSION_COLUMNS, lockNcr, NCR_RECORD, readConcessions, readNcr, type ConcessionRow, type NcrRow } from './store'
+import { CONCESSION_COLUMNS, lockNcr, NCR_RECORD, readConcessions, readNcr, seesConcession, type ConcessionRow, type NcrRow } from './store'
 
 /**
  * Concessions asked of the customer (B-W2b-113; QHS-085; plan §12: the link page is links.approve, W2b-3 — until then the
@@ -38,10 +39,10 @@ async function lockForConcession(tools: CommandTools, ncrId: string, open: boole
 }
 
 /** The customer and the person asked: a CUSTOMER or BRAND of the NCR's company, an active contact of theirs. */
-async function partyProblems(tools: CommandTools, ncr: NcrRow, partyId: string, contactId: string | null | undefined): Promise<Issue[]> {
+async function partyProblems(tools: CommandTools, context: OfficeContext, ncr: NcrRow, partyId: string, contactId: string | null | undefined): Promise<Issue[]> {
   const problems: Issue[] = []
   const party = isUuid(partyId) ? await tools.tx.party.findUnique({ where: { id: partyId }, select: { companyId: true, roles: true, status: true } }) : null
-  if (!party || (party.companyId !== null && party.companyId !== ncr.companyId)) problems.push({ path: 'partyId', message: "Not a customer of the NCR's company." })
+  if (!party || (party.companyId !== null && party.companyId !== ncr.companyId) || !seesConcession(context, ncr, partyId)) problems.push({ path: 'partyId', message: "Not a customer of the NCR's company." })
   else if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) problems.push({ path: 'partyId', message: 'A concession is asked of a customer or a brand.' })
   if (contactId) {
     const contact = isUuid(contactId) ? await tools.tx.partyContact.findUnique({ where: { id: contactId }, select: { partyId: true, status: true } }) : null
@@ -50,9 +51,9 @@ async function partyProblems(tools: CommandTools, ncr: NcrRow, partyId: string, 
   return problems
 }
 
-async function concessionAt(tools: CommandTools, ncrId: string, concessionId: string, expectedVersion: number): Promise<ConcessionRow> {
+async function concessionAt(tools: CommandTools, context: OfficeContext, ncr: NcrRow, concessionId: string, expectedVersion: number): Promise<ConcessionRow> {
   const row = isUuid(concessionId) ? await tools.tx.ncrConcession.findUnique({ where: { id: concessionId }, select: CONCESSION_COLUMNS }) : null
-  if (!row || row.ncrId !== ncrId) throw new NotFoundError('Concession not found.')
+  if (!row || row.ncrId !== ncr.id || !seesConcession(context, ncr, row.partyId)) throw new NotFoundError('Concession not found.')
   if (row.version !== expectedVersion) throw new StaleVersionError(CONCESSION_RECORD, concessionId, row.version, expectedVersion)
   return row
 }
@@ -74,7 +75,7 @@ export async function askConcession(caller: CommandCaller, ncrId: string, body: 
     const ncr = await lockForConcession(tools, ncrId, true)
     const held = askHeld({ stage: ncr.stage, severity: ncr.severity as DefectClass })
     if (held) throw new ConflictError(held)
-    const problems = [...askProblems(body, true), ...(await partyProblems(tools, ncr, body.partyId, body.contactId))]
+    const problems = [...askProblems(body, true), ...(await partyProblems(tools, context, ncr, body.partyId, body.contactId))]
     if (problems.length > 0) refuse(problems, 'The concession is not complete.')
     const existing = await readConcessions(tx, ncrId)
     if (existing.length >= CONCESSION_LIMITS.perNcr) throw new ConflictError(`An NCR asks at most ${CONCESSION_LIMITS.perNcr} concessions.`)
@@ -94,14 +95,14 @@ export async function askConcession(caller: CommandCaller, ncrId: string, body: 
 
 /** PATCH /quality/ncr/:ncrId/concessions/:concessionId: its words or contact while ASKED. */
 export async function editConcession(caller: CommandCaller, ncrId: string, concessionId: string, body: { readonly version: number; readonly contactId?: string | null | undefined; readonly ask?: string | undefined; readonly proposal?: string | undefined }, idempotencyKey?: string) {
-  await visibleNcr(caller, ncrId, QUALITY_NCR_MANAGE)
+  const { context } = await visibleNcr(caller, ncrId, QUALITY_NCR_MANAGE)
   const { result } = await command(caller, { name: 'quality.editNcrConcession', idempotencyKey, input: { ncrId, concessionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const ncr = await lockForConcession(tools, ncrId, true)
-    const concession = await concessionAt(tools, ncrId, concessionId, body.version)
+    const concession = await concessionAt(tools, context, ncr, concessionId, body.version)
     const held = answerHeld(concession.status as 'ASKED' | 'ACCEPTED' | 'REFUSED')
     if (held) throw new InvalidStateError(held.replace('an answer is recorded once', 'it changes no more'))
-    const problems = [...askProblems(body, false), ...(body.contactId !== undefined ? await partyProblems(tools, ncr, concession.partyId, body.contactId) : [])]
+    const problems = [...askProblems(body, false), ...(body.contactId !== undefined ? await partyProblems(tools, context, ncr, concession.partyId, body.contactId) : [])]
     if (problems.length > 0) refuse(problems, 'The change is not valid.')
     const data = {
       ...(body.ask !== undefined && body.ask.trim() !== concession.ask ? { ask: body.ask.trim() } : {}),
@@ -136,7 +137,7 @@ export async function answerConcession(caller: CommandCaller, ncrId: string, con
     const { tx, now } = tools
     // The answer may come after the NCR closed: no stage check here.
     const ncr = await lockForConcession(tools, ncrId, false)
-    const concession = await concessionAt(tools, ncrId, concessionId, body.version)
+    const concession = await concessionAt(tools, context, ncr, concessionId, body.version)
     const held = answerHeld(concession.status as 'ASKED' | 'ACCEPTED' | 'REFUSED')
     if (held) throw new ConflictError(held)
     const answeredAt = parseInstant(body.answeredAt)
