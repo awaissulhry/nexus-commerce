@@ -334,9 +334,10 @@ export function MoneyField({ typed, id = '', value, placeholder, label, busy, on
   useEffect(() => {
     if (shown.current === value) return
     shown.current = value
+    typed?.delete(id)
     setText(plainAmount(value))
     setRefused(false)
-  }, [value])
+  }, [value, typed, id])
   const commit = async () => {
     typed?.delete(id)
     if (text.trim() === plainAmount(value)) {
@@ -344,6 +345,8 @@ export function MoneyField({ typed, id = '', value, placeholder, label, busy, on
       return
     }
     const ok = await onCommit(text)
+    // Refused, it stays typed: also for a field that is drawn anew.
+    if (!ok) typed?.set(id, text)
     setRefused(!ok)
   }
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
