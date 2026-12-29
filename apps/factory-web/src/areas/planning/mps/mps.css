@@ -103,6 +103,12 @@
   min-width: 0;
 }
 
+/* The word beside the choice stays in one piece, in a card on a phone too: the choice gives it the room. */
+.fw-mps-strategy > .fw-mps-nowrap {
+  flex: none;
+  overflow-wrap: normal;
+}
+
 .fw-mps-saved {
   display: inline-flex;
   color: var(--nds-success-text);

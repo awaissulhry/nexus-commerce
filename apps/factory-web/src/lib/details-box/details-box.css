@@ -3,3 +3,11 @@
 body > .nds-detailpop.nds-detailpop-scroll {
   overflow-y: auto;
 }
+
+/* A row of it: what it is, and its button. Where both are long the button goes under the words; it squeezed them into five lines. */
+.nds-detailpop-item {
+  flex-wrap: wrap;
+}
+.nds-detailpop-item > :first-child {
+  flex: 1 1 9rem;
+}
