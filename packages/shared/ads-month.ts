@@ -58,7 +58,7 @@ export interface AdsMonthRow {
   withBudget: number
   /** Campaigns with a lowest or a highest budget of their own. */
   withLimit: number
-  /** Campaigns that Nexus may not change although it may write in this market. */
+  /** Sponsored Products campaigns that are on and that Nexus may not change, although it may write in this market. */
   closed: number
   /** Why Nexus changes nothing here; null when it may. */
   noWrite: string | null

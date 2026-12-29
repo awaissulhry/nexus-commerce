@@ -134,7 +134,8 @@ async function amazonRows(month: string, done: number, kind: AdsMonthAnswer['kin
     loadMarketRows(['monthlySpendCapCents']),
     prisma.campaign.groupBy({ by: ['marketplace'], where: { status: { not: 'ARCHIVED' } }, _count: { _all: true } }),
     prisma.campaign.groupBy({ by: ['marketplace'], where: { status: { not: 'ARCHIVED' }, OR: [{ minBudgetCents: { not: null } }, { maxBudgetCents: { not: null } }] }, _count: { _all: true } }),
-    prisma.campaign.groupBy({ by: ['marketplace'], where: { status: { not: 'ARCHIVED' }, liveBidWritesEnabled: false }, _count: { _all: true } }),
+    // Of these the page says "they go on": so only those that are on, and not Brands and Display, which `goesOn` counts.
+    prisma.campaign.groupBy({ by: ['marketplace'], where: { status: 'ENABLED', liveBidWritesEnabled: false, OR: [{ adProduct: SPONSORED_PRODUCTS }, { adProduct: null, type: 'SP' }] }, _count: { _all: true } }),
     writeRule(), kind === 'now' ? stoppedNow() : Promise.resolve(new Map<string, { since: Date; campaigns: Set<string> }>()),
   ])
   // A market with a plan and no campaign any more keeps its line: its plan would else be hidden and still count.

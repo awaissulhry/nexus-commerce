@@ -134,12 +134,15 @@ describe.skipIf(!concurrentDatabaseUrl())('the money of a month, on PostgreSQL',
     await inside(ONE, async () => {
       const c = database.client as any
       const make = (name: string, more: object) => c.campaign.create({ data: { name, marketplace: 'IT', externalCampaignId: `EXT-${name}`, dailyBudget: '10', startDate: at('2026-01-01'), liveBidWritesEnabled: true, ...more } })
-      const [brand, views] = [await make('brand', { type: 'SB', adProduct: 'SPONSORED_BRANDS', costType: 'cpc' }), await make('views', { type: 'SD', adProduct: 'SPONSORED_DISPLAY', costType: 'vcpm' })]; await make('off', { type: 'SB', adProduct: 'SPONSORED_BRANDS', status: 'PAUSED' })
+      const [brand, views] = [await make('brand', { type: 'SB', adProduct: 'SPONSORED_BRANDS', costType: 'cpc', liveBidWritesEnabled: false }), await make('views', { type: 'SD', adProduct: 'SPONSORED_DISPLAY', costType: 'vcpm' })]; await make('off', { type: 'SB', adProduct: 'SPONSORED_BRANDS', status: 'PAUSED' })
+      await make('rests', { type: 'SP', adProduct: 'SPONSORED_PRODUCTS', status: 'PAUSED', liveBidWritesEnabled: false })
       const cost = (id: string, ext: string, day: string, euros: number, run = 'run-1') => c.amazonAdsDailyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_BRANDS', date: at(day), entityType: 'CAMPAIGN', entityId: ext, localEntityId: id, impressions: 1, clicks: 1, costMicros: BigInt(euros * 1_000_000), sales7dCents: 0, orders7d: 0, currencyCode: 'EUR', reportedAt: NOW, reportRunId: run } })
       // Six of the seven days were read: 12 + 6 euros. The day before them, today, and the numbers of the live stream do not count.
       await cost(brand.id, 'EXT-brand', '2026-03-05', 12); await cost(views.id, 'EXT-views', '2026-03-09', 6); await cost(brand.id, 'EXT-brand', '2026-03-02', 500); await cost(brand.id, 'EXT-brand', '2026-03-10', 500); await cost(brand.id, 'EXT-brand', '2026-03-08', 500, 'ams-stream')
     })
     const m = await inside(ONE, () => monthBoard({}, NOW)); expect(Object.fromEntries(m.rows.map((r) => [r.id, r.goesOn]))).toEqual({ 'amazon-IT': { campaigns: 2, dayCents: 300 }, 'amazon-IT#gifts': null, 'amazon-UK': null, 'ebay-IT': null })
+    // "N campaigns are closed for Nexus: they go on" counts neither one that is paused nor one that is said here already.
+    expect(m.rows.find((r) => r.id === 'amazon-IT')!.closed).toBe(1)
     expect((await inside(ONE, () => monthBoard({ month: '2026-02' }, NOW))).rows.every((r) => r.goesOn === null)).toBe(true); expect((await inside(TWO, () => monthBoard({}, NOW))).rows.every((r) => r.goesOn === null)).toBe(true)
   })
 })
