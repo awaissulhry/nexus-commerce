@@ -60,7 +60,7 @@ describe('N33 — the compliance lists', () => {
   it('the certificates: a person of some customers gets the names of the covered products of those only, never another brand’s', async () => {
     const brand = '0190f0e2-7777-7000-8000-000000000001'
     const seen: string[] = []
-    const spy = { certificate: { findMany: async (args: { select: { coverage: { where: unknown } } }) => (seen.push(JSON.stringify(args.select.coverage.where)), client.certificate.findMany(args as never)) } }
+    const spy = { company: client.company, certificate: { findMany: async (args: { select: { coverage: { where: unknown } } }) => (seen.push(JSON.stringify(args.select.coverage.where)), client.certificate.findMany(args as never)) } }
     const read = (parties: 'all' | string[]) => {
       const caller = askOnlyCaller(spy as never, ['compliance.certificates.view']) as unknown as { factoryContext: { grants: { parties: unknown }[] } }
       caller.factoryContext.grants[0]!.parties = parties
