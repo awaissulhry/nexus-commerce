@@ -13,6 +13,7 @@ import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { Button, Input, Skeleton } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
+import { WINDOW_DOOR } from '../../../../../lib/i18n/window-opener'
 import { draftTitleOf, draftViewOf, productRowsOf, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
 import { requestHeadOf, requestTitleOf } from '../request-title' // owr-s2-39a step 1: the band's ONE title · owr-s2-42 item 3: its number + subject
 import { sheetLineHrefOf } from '../../list/office-sheet/sheet-link' // owr-s1-f4b (F4): "Open the sheet" names the line; owr-s1-fx18: a draft with no number → the sheet's Drafts
@@ -514,7 +515,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         ) : confirmable || model.refuse ? (
           <span className="fw-od-decide">
             {model.refuse}
-            {confirmable ? <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
+            {confirmable ? <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter" {...WINDOW_DOOR}>
               {/* owr-s2-16 (look round 2 S2-17; prototype office.js:66): "✓ Confirm the order…" */}
               <Check size={14} aria-hidden /> {f('act.confirm')}
             </Button> : null}
