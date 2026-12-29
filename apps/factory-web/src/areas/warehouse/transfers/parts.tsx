@@ -71,7 +71,7 @@ export function NoticeLine({ notice, lines, onDismiss }: { notice: Notice | null
   return (
     <ActLine
       tone={notice.tone}
-      title={say(notice)}
+      title={say(notice) ?? ''}
       onSaid={staysOpen(STAYS, notice) ? undefined : onDismiss}
       action={
         onDismiss ? (
