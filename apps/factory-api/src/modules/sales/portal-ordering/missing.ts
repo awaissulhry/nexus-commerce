@@ -1,4 +1,4 @@
-import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_BOM_RELEASE } from '@nexus/factory-domain/product/bom/permissions'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import type { MissingThing } from '@nexus/factory-domain/sales/portal-ordering/missing'
@@ -8,10 +8,18 @@ import { holderNamed } from '../../../platform/tasks/ask-holder'
 import { foundBy } from '../pricelists/first-price'
 import type { CustomerCatalogue } from './catalogue'
 
-const SOLVERS: Readonly<Record<MissingThing, { readonly permission: Permission; readonly roleFirst: string; /** What the press on the page asks beside it. */ readonly also: readonly Permission[] }>> = {
-  NOT_IN_USE: { permission: PRODUCT_BOM_RELEASE, roleFirst: 'production_manager', also: [PRODUCT_STYLES_VIEW] },
-  NO_SIZES: { permission: PRODUCT_STYLES_MANAGE, roleFirst: 'production_manager', also: [PRODUCT_STYLES_VIEW] },
-  NO_PRICE: { permission: PRICE_LISTS_MANAGE, roleFirst: 'finance', also: [PRICE_LISTS_VIEW] },
+interface Solver {
+  readonly permission: Permission
+  readonly roleFirst: string
+  /** What the press asks beside it. */
+  readonly also: readonly Permission[]
+  /** Done for this customer alone (their price); else on a product of our whole range, which nobody changes who is held to some customers. */
+  readonly ofCustomer: boolean
+}
+const SOLVERS: Readonly<Record<MissingThing, Solver>> = {
+  NOT_IN_USE: { permission: PRODUCT_BOM_RELEASE, roleFirst: 'production_manager', also: [PRODUCT_STYLES_VIEW], ofCustomer: false },
+  NO_SIZES: { permission: PRODUCT_STYLES_MANAGE, roleFirst: 'production_manager', also: [PRODUCT_STYLES_VIEW], ofCustomer: false },
+  NO_PRICE: { permission: PRICE_LISTS_MANAGE, roleFirst: 'finance', also: [PRICE_LISTS_VIEW, 'money.price'], ofCustomer: true },
 }
 
 export interface MissingOnLine {
@@ -51,9 +59,11 @@ export async function missingOf(
   })
   const who = new Map<MissingThing, { readonly may: boolean; readonly who: string | null }>()
   for (const what of new Set(found.map((entry) => entry.what))) {
-    const { permission, roleFirst, also } = SOLVERS[what]
-    const may = [permission, ...also].every((right) => can(actor, right, { companyId: row.companyId, partyId: row.partyId })) && (what !== 'NO_PRICE' || holdsPrices)
-    who.set(what, { may, who: may ? null : await holderNamed(caller, { permission, roleFirst, companyId: row.companyId, partyId: null }) })
+    const { permission, roleFirst, also, ofCustomer } = SOLVERS[what]
+    const { companyId, partyId } = row
+    // The price right is held over money, not over a customer.
+    const may = [permission, ...also].every((right) => (right === 'money.price' ? holdsPrices : ofCustomer ? can(actor, right, { companyId, partyId }) : reachesEveryParty(actor, right, { companyId })))
+    who.set(what, { may, who: may ? null : await holderNamed(caller, { permission, also, roleFirst, companyId, partyId: ofCustomer ? partyId : null }) })
   }
   return found.map(({ style, what }) => ({ style, lineIds: lines.flatMap((line) => (line.styleId === style.id ? [line.id] : [])), what, ...who.get(what)! }))
 }
