@@ -10,7 +10,7 @@ import type { BackBody, OfficeLinePriceBody, OwnPriceBody, PriceLineView, TakeFa
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
-import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { isGoodsLine, priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { NothingChanged } from '../../core/nothing-changed'
@@ -21,6 +21,7 @@ import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { savePortalBrandPrices } from '../sales/brand-prices/portal'
 import { assertSees, officeContextOf } from '../sales/orders/access'
 import { setsPrices } from '../sales/order-price/read'
+import { typedPricesOf } from '../sales/order-price/with-vat'
 import { giveLinePrice, priceIsAsked } from '../sales/order-price/write'
 import { applyAmendment } from '../sales/orders/amend'
 import { askAgainStep } from '../sales/orders/ask-again' // s2-lines-tabs
@@ -365,10 +366,10 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
   officePriceHolder(caller)
   const typed = body.price === undefined ? '' : body.price.trim()
   if (!/^\d+(\.\d{1,6})?$/.test(typed) || new Dec(typed).greaterThan('999999')) throw new ValidationError(AGREED_WORDS.price.en, [{ path: 'body/price', ...inWords(AGREED_WORDS.price.en, AGREED_WORDS.price.it) }], AGREED_WORDS.price.it)
-  const price = priceText(typed)
+  const typedPrice = priceText(typed)
   /** Free of charge wants its words, unless the line is free already. */
   const wantsWords = (before: string | null): void => {
-    if (samePrice(price, '0') && !samePrice(before, '0') && !body.freeReason) throw new ValidationError(PRICES_WRITE_WORDS.free.en, [{ path: 'body/freeReason', ...inWords(PRICES_WRITE_WORDS.free.en, PRICES_WRITE_WORDS.free.it) }], PRICES_WRITE_WORDS.free.it)
+    if (samePrice(typedPrice, '0') && !samePrice(before, '0') && !body.freeReason) throw new ValidationError(PRICES_WRITE_WORDS.free.en, [{ path: 'body/freeReason', ...inWords(PRICES_WRITE_WORDS.free.en, PRICES_WRITE_WORDS.free.it) }], PRICES_WRITE_WORDS.free.it)
   }
   // owb-of-wf4: a DRAFT or SENT request line takes our price as its own column (typed again the same: nothing changes).
   const onRequest = await requestLineFor(caller, body.orderId, lineId)
@@ -376,11 +377,13 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
     if (onRequest.line.version !== body.version) throw new ConflictError(AGREED_WORDS.stale.en, AGREED_WORDS.stale.it)
     const before = onRequest.line.handUnitPrice?.toString() ?? null
     wantsWords(before)
-    if (!samePrice(before, price)) await writeRequestLinePrice(caller, onRequest, { version: body.version, price, ...(body.freeReason ? { freeReason: body.freeReason } : {}) }, idempotencyKey)
+    if (!samePrice(before, typedPrice)) await writeRequestLinePrice(caller, onRequest, { version: body.version, price: typedPrice, ...(body.freeReason ? { freeReason: body.freeReason } : {}) }, idempotencyKey)
     return { line: await officeLineView(caller, body.orderId, lineId) }
   }
   const found = await orderLineFor(caller, body.orderId, lineId)
   assertLineVersion(found, body.version)
+  // Typed without VAT, as the sheet shows it; a private customer's order writes it with theirs.
+  const price = (await caller.withClient((client) => typedPricesOf(client, { id: found.order.id, withVat: priceBasisOf(found.order.taxMode) === 'GROSS' }))).onOrder(typedPrice, found.line.priceToFollow ? null : found.line.unitPrice.toString())
   // owr-s4-ov4c (A19): a line with its price to follow takes the typed price through the amendment, even 0 (the mark goes).
   const same = !found.line.priceToFollow && samePrice(found.line.unitPrice.toString(), price)
   wantsWords(found.line.priceToFollow ? null : found.line.unitPrice.toString())

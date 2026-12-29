@@ -880,6 +880,37 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     }
   })
 
+  it('a private customer: a price typed on the made order, in the window or in the sheet, is without VAT as on the draft; what nobody typed stays to the last digit', async () => {
+    const mode = await one<{ mode: string }>('SELECT "taxMode"::text AS mode FROM "PartyTaxIdentity" WHERE "partyId" = $1 LIMIT 1', [world.p1])
+    await force(`UPDATE "PartyTaxIdentity" SET "taxMode" = 'IT_B2C' WHERE "partyId" = $1`, [world.p1])
+    try {
+      const order = await sentOrder('Made-up suits for a private rider, the price later', 2)
+      const orderId = await confirmed(order)
+      await toFollow((await linesNow(orderId)).map((line) => line.id))
+      const read = async () => as(owner, 'GET', priceUrl('ORDER', orderId))
+      expect((await read()).vatOnTop).toBe('22.00')
+      // Its first price: 620 for us, 756.40 for them.
+      await priced(orderId, ['620', '333.33'], false)
+      expect((await linesNow(orderId)).map((line) => Number(line.price))).toEqual([756.4, 406.6626])
+      expect((await read()).lines.map((line: Json) => Number(line.price))).toEqual([620, 333.33])
+      // Another price for the first line: the second is sent as it was read, and stays.
+      await priced(orderId, ['500', (await read()).lines[1].price], false)
+      expect((await linesNow(orderId)).map((line) => Number(line.price))).toEqual([610, 406.6626])
+      // The Prices sheet reads and types the same.
+      const [first] = await linesNow(orderId)
+      const answer = await as(owner, 'PUT', `/pricing/prices/lines/${first!.id}`, { orderId, version: first!.version, price: '450' })
+      expect(Number(answer.line.factory.price)).toBe(450)
+      expect((await linesNow(orderId)).map((line) => Number(line.price))).toEqual([549, 406.6626])
+      // A charge too: 40 for us, 48.80 for them.
+      const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])
+      const charged = await as(owner, 'POST', `/sales/orders/${orderId}/charges`, { version, label: 'Made-up rush fee', amount: '40' })
+      expect(charged.charge.amount).toBe(4000)
+      expect((await one<{ price: string }>('SELECT "unitPrice"::text AS price FROM "SalesOrderLine" WHERE id = $1', [charged.charge.lineId])).price).toMatch(/^48\.80*$/)
+    } finally {
+      await force(`UPDATE "PartyTaxIdentity" SET "taxMode" = $2::"PartyTaxMode" WHERE "partyId" = $1`, [world.p1, mode.mode])
+    }
+  })
+
   it('a price of the list is one answer everywhere: the card, who sets prices, the Confirm window before the press, the order, the customer’s news', async () => {
     const order = await sentOrder('Made-up jackets, a product with no colour picked')
     // The product stands on the line, its colour does not; the product is not in the customer's catalogue (its papers are not released).

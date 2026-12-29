@@ -23,6 +23,7 @@ import { firstPriceInCommand } from '../orders/first-price'
 import { lockOrder, readOrder } from '../orders/store'
 import { givenOf, lineOpen, priceFactsOf, priceRecordOf, pricesOpen, type GivenLine, type PriceFacts, type PriceLine, type PriceRecord } from './facts'
 import { pricedRecord, readPrice } from './read'
+import { typedPricesOf } from './with-vat'
 
 /**
  * SET THE PRICE of one order (orders.manage with the price right), all its lines in one press, and with it the question to the customer when the
@@ -143,7 +144,12 @@ async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: Rea
 }
 
 /** PUT /sales/order-price/:kind/:recordId */
-export const setOrderPrice = (caller: CommandCaller, kind: OrderPriceKind, id: string, body: SetOrderPriceBody, idempotencyKey?: string): Promise<SetOrderPriceAnswer> => givePrices(caller, kind, id, body, idempotencyKey)
+export async function setOrderPrice(caller: CommandCaller, kind: OrderPriceKind, id: string, body: SetOrderPriceBody, idempotencyKey?: string): Promise<SetOrderPriceAnswer> {
+  // A price is typed without VAT; a private customer's order writes it with theirs.
+  const { record } = await pricedRecord(caller, kind, id)
+  const { typed, now } = await caller.withClient(async (client) => ({ typed: await typedPricesOf(client, record), now: record.withVat ? new Map((await client.salesOrderLine.findMany({ where: { orderId: record.id }, select: { id: true, unitPrice: true, priceToFollow: true } })).map((line) => [line.id, line.priceToFollow ? null : line.unitPrice.toString()])) : new Map<string, string | null>() }))
+  return givePrices(caller, kind, id, { ...body, lines: body.lines.map((line) => (line.price === undefined ? line : { ...line, price: typed.onOrder(line.price, now.get(line.lineId)) })) }, idempotencyKey)
+}
 
 /** Whether the customer still thinks about the prices of this order: a question of ours about them is open. */
 export async function priceIsAsked(caller: CommandCaller, orderId: string): Promise<boolean> {

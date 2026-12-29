@@ -534,6 +534,7 @@
       "promise": "Date changed on the order page"
     },
     "design": {
+      "paid": "without VAT, the customer pays {price}",
       "pieces": "Pieces",
       "lines": "Lines",
       "charges": "Charges",

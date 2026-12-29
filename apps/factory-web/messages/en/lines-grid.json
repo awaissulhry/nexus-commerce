@@ -105,6 +105,7 @@
     "historyOf": "History · {line}"
   },
   "bar": {
+    "noVat": "{amount} without VAT",
     "columns": "Columns",
     "columnsHidden_one": "Columns · {count} hidden",
     "columnsHidden_other": "Columns · {count} hidden",

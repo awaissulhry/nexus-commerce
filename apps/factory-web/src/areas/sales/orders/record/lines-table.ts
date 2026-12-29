@@ -69,12 +69,13 @@ export function serverFiguresOf(preview: Pick<AmendPreview, 'ok' | 'diff'> | nul
 
 /**
  * owr-s2-16 (look round 2 S2-13; prototype rec.js:381-382 linesTab › Totals): the design's facts — the lines' sum, the charges' sum and the
- * total before VAT (a consumer's order its gross; the VAT is on Money). `figures`: of what is typed; null: the order's saved ones. The
+ * total before VAT, a private customer's too (`paid`: what they pay, with it; null: a business, its VAT is on Money). `figures`: of what is typed; null: the order's saved ones. The
  * lines' sum is the total less the charges. null: not known (no price grain, or not read).
  */
-export function designTotalsOf(order: Pick<Order, 'lines' | 'priceBasis' | 'netAmount' | 'grossAmount'>, figures: ServerFigures | null = null): { readonly lines: number | null; readonly charges: number | null; readonly total: number | null } {
-  const total = (order.priceBasis === 'GROSS' ? (figures?.gross ?? order.grossAmount) : (figures?.net ?? order.netAmount)) ?? null
+export function designTotalsOf(order: Pick<Order, 'lines' | 'priceBasis' | 'netAmount' | 'grossAmount'>, figures: ServerFigures | null = null): { readonly lines: number | null; readonly charges: number | null; readonly total: number | null; readonly paid: number | null } {
+  const total = figures?.net ?? order.netAmount ?? null
+  const paid = order.priceBasis === 'GROSS' ? (figures?.gross ?? order.grossAmount ?? null) : null
   const amounts = chargesOf(order).map((charge) => charge.amount)
   const charges = amounts.some((amount) => amount === null) ? null : amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0)
-  return { lines: total !== null && charges !== null ? total - charges : null, charges, total }
+  return { lines: total !== null && charges !== null ? total - charges : null, charges, total, paid }
 }

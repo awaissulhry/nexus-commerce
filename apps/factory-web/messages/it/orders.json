@@ -534,6 +534,7 @@
       "promise": "Data cambiata dalla pagina dell'ordine"
     },
     "design": {
+      "paid": "senza IVA, il cliente paga {price}",
       "pieces": "Pezzi",
       "lines": "Righe",
       "charges": "Costi aggiuntivi",

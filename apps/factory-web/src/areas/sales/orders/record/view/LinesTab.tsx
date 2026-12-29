@@ -20,6 +20,7 @@ import { OrderLinesGrid } from '../../../../../lib/lines-grid/order/OrderLinesGr
 import { askCellFilesOf, askInOf, knownOf, typedDescriptionOf } from '../../../../../lib/lines-grid/order/schema'
 import { isNewKey, isTypedOut, type TypedLine } from '../../../../../lib/lines-grid/order/typed'
 import { useTypedLines } from '../../../../../lib/lines-grid/order/use-typed-lines'
+import { paidWithVat } from '../../../../../lib/lines-grid/vat-on-top'
 import { gridMoney, priceCheckCounts } from '../../../../../lib/lines-grid/prices'
 import { ChangesBar } from '../../../../../lib/lines-grid/view/ChangesBar'
 import type { LinesGridDoor } from '../../../../../lib/lines-grid/view/LinesGrid'
@@ -39,7 +40,7 @@ import { MAKE_STATUSES } from '../line-moves'
 import { autoReasonOf, goodsLines } from '../lines-draft'
 import { NO_LINES_READS } from '../lines-tab-model'
 import { ownDayOf } from '../promise-days'
-import { cellFactsOf, checksOf, closesShort, coloursOf, heldOfOffice, isLineText, leatherOfNew, LINE_TEXTS, keptPricesOf, lineOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, sayOf, sizesOfStyle, stylesWithColours, takeOutWayOf, toMakeOf } from '../lines/office-model'
+import { cellFactsOf, checksOf, closesShort, coloursOf, heldOfOffice, isLineText, leatherOfNew, LINE_TEXTS, keptPricesOf, lineOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, sayOf, sizesOfStyle, stylesWithColours, takeOutWayOf, toMakeOf, typedOn } from '../lines/office-model'
 import { priceCheckOf } from '../money/price'
 import { readOf } from '../overview/model'
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
@@ -250,7 +251,10 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
       ...of,
       source: (row: TypedLine) => {
         const source = priceSourceOf(lineOf(order, row))
-        return source ? g(`price.${source}`) : null
+        // A private customer: what they pay for the price as it stands here, typed or read.
+        const typed = row.typed['price:factory']
+        const paid = paidWithVat(typed === undefined ? (row.lineId ? (of.byLine[row.id] ?? of.byLine[row.lineId])?.factory : null) : typed.kind === 'number' && typed.value !== null ? String(typed.value) : null, typedOn(order).vatOnTop, order.currency, locale)
+        return [source ? g(`price.${source}`) : null, paid ? g('price.withVat', { price: paid }) : null].filter((words) => words !== null).join(' · ') || null
       },
       keepOf: (row: TypedLine): KeepPrice | null => {
         const line = lineOf(order, row)
@@ -348,7 +352,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
   const counts = orderCountsOf(lines.rows)
   const pieces = piecesNowOf(order, lines.rows)
   const total = moneyNowOf(lines.rows, prices)
-  const count = [g('bar.confirmed', { count: counts.confirmed }), g('bar.pieces', { count: pieces }), ...(total !== null ? [gridMoney(total, order.currency, locale)] : []), ...(counts.waiting > 0 ? [g('bar.waits', { count: counts.waiting })] : [])].join(' · ')
+  const count = [g('bar.confirmed', { count: counts.confirmed }), g('bar.pieces', { count: pieces }), ...(total !== null ? [typedOn(order).vatOnTop ? g('bar.noVat', { amount: gridMoney(total, order.currency, locale) }) : gridMoney(total, order.currency, locale)] : []), ...(counts.waiting > 0 ? [g('bar.waits', { count: counts.waiting })] : [])].join(' · ')
   const barAside = checks.differ > 0 ? <Tag tone="warning">{customer ? g('bar.differ', { count: checks.differ, brand: customer }) : g('bar.differNone', { count: checks.differ })}</Tag> : null
   const barActs =
     answers && waiting.length > 0 ? (
@@ -425,7 +429,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
   // ---- "Review and save" -----------------------------------------------------------------------------------------------------------------------------------
   const sayOwn = sayOf(order, g)
   const moneyWords = (amount: number | string) => gridMoney(amount, order.currency, locale)
-  const before = (row: TypedLine, cell: string) => (cell === 'price:factory' ? (lineOf(order, row)?.unitPrice ? moneyWords(lineOf(order, row)!.unitPrice!) : g('price.toSet')) : sayOwn(row, cell))
+  const before = (row: TypedLine, cell: string) => (cell === 'price:factory' ? (lineOf(order, row)?.unitPrice ? moneyWords(sayOwn(row, cell)) : g('price.toSet')) : sayOwn(row, cell))
   const typedIn = (row: TypedLine, cell: string) => {
     const input = row.typed[cell]!
     return cell === 'price:factory' ? (input.kind === 'number' && input.value !== null ? moneyWords(input.value) : '') : cell === 'pieces' && input.kind === 'number' && input.value === 0 ? t(closesShort(order, lines.rows, row) ? 'review.closesShort' : 'review.removed') : typedWordsOf(input, g)
