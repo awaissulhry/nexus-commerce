@@ -138,7 +138,7 @@ const rowIssues = (issues: readonly { path: string; message: string }[]): RowIss
 export function planPomRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
     const missing = (['name', 'kind', 'bodyZone'] as const).filter((name) => values[name] === undefined)
-    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${pointsOfMeasureImporter.columns[name].label} is needed for a new point.`, `Per un punto nuovo serve «${pointsOfMeasureImporter.columns[name].label}».`) })))
+    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${pointsOfMeasureImporter.columns[name].label} is needed for a new point.`, 'Per un punto nuovo questa cella serve.') })))
     const fields = fieldsFromRow(values, null)
     // The body point's id is found by the adapter: here only its place (a garment point) is checked.
     const problems = rowIssues(pomProblems(fields))

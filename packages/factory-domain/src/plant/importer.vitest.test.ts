@@ -27,8 +27,8 @@ describe('the machines import (B-W2b-25)', () => {
     expect(plan({ assetNumber: 'CUT-02', make: 'X' })).toEqual({
       action: 'ERROR',
       errors: [
-        { column: 'site', message: 'Site is needed for a new machine.', words: { en: 'Site is needed for a new machine.', it: 'Per una macchina nuova serve «Site».' } },
-        { column: 'machineClass', message: 'Class is needed for a new machine.', words: { en: 'Class is needed for a new machine.', it: 'Per una macchina nuova serve «Class».' } },
+        { column: 'site', message: 'Site is needed for a new machine.', words: { en: 'Site is needed for a new machine.', it: 'Per una macchina nuova questa cella serve.' } },
+        { column: 'machineClass', message: 'Class is needed for a new machine.', words: { en: 'Class is needed for a new machine.', it: 'Per una macchina nuova questa cella serve.' } },
       ],
     })
   })

@@ -529,7 +529,7 @@ describe("the tannery's hide list, imported as one receipt (SCM-248)", () => {
     )
     expect(job).toMatchObject({ status: 'PLANNED', rowCount: 5, createCount: 3, errorCount: 2 })
     const rows = await rowsOf(job.id)
-    expect(rows.find((row) => row.rowNumber === 5)!.errors).toEqual([{ column: 'tanneryNumber', message: 'Hide T-02 is on the list twice (row 3 too).' }])
+    expect(rows.find((row) => row.rowNumber === 5)!.errors).toEqual([{ column: 'tanneryNumber', message: 'Hide T-02 is on the list twice (row 3 too).', words: { en: 'Hide T-02 is on the list twice (row 3 too).', it: 'La pelle T-02 è nella lista due volte (anche nella riga 3).' } }])
     expect(rows.find((row) => row.rowNumber === 6)!.errors).toEqual([expect.objectContaining({ column: 'unit' })])
     const summary = await ok('warehouse', 'GET', `/inventory/receipts/hide-lists/${job.id}`)
     // 52.3 + 48.9 + 4.8 m² (= 51.6668 ft²) = 152.8668 ft² of 200: short, no reason needed.
@@ -591,7 +591,7 @@ describe("the tannery's hide list, imported as one receipt (SCM-248)", () => {
     const late = await dryRun(csv([HEADER, `${big.number};O-03;10;ft2;DB-9;A;;;;`]))
     expect((await rowsOf(late.id))[0]!.errors).toEqual([expect.objectContaining({ column: 'order', message: expect.stringContaining('received in full') })])
     const unknown = await dryRun(csv([HEADER, `NO-SUCH-PO;X-01;10;ft2;;;;;;`]))
-    expect((await rowsOf(unknown.id))[0]!.errors).toEqual([{ column: 'order', message: 'No purchase order NO-SUCH-PO in this company.' }])
+    expect((await rowsOf(unknown.id))[0]!.errors).toEqual([{ column: 'order', message: 'No purchase order NO-SUCH-PO in this company.', words: { en: 'No purchase order NO-SUCH-PO in this company.', it: 'In questa società non c’è l’ordine d’acquisto NO-SUCH-PO.' } }])
   })
 })
 

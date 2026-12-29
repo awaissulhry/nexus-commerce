@@ -206,9 +206,9 @@ describe('a supplier’s price list from a sheet (SCM-289)', () => {
     const job = await upload('buyer', 'purchasing.supplierPrices', sheet, { companyId: companyA })
     expect(job).toMatchObject({ status: 'PLANNED', createCount: 2, errorCount: 4 })
     const rows = await rowsOf('buyer', job.id)
-    expect(errorsOf(rows, 4)).toEqual([{ column: 'colour', message: expect.stringContaining('has no colour PNK') }])
-    expect(errorsOf(rows, 5)).toEqual([{ column: 'supplier', message: expect.stringContaining('is not a supplier') }])
-    expect(errorsOf(rows, 6)).toEqual([{ column: 'supplier', message: 'No supplier has the code NOPE.' }])
+    expect(errorsOf(rows, 4)).toEqual([{ column: 'colour', message: expect.stringContaining('has no colour PNK'), words: { en: 'SEED-LEA-100 has no colour PNK (write * for every colour).', it: 'SEED-LEA-100 non ha il colore PNK (scrivi * per tutti i colori).' } }])
+    expect(errorsOf(rows, 5)).toEqual([{ column: 'supplier', message: expect.stringContaining('is not a supplier'), words: { en: 'Seed Racing is not a supplier: give it the supplier role first.', it: 'Seed Racing non è un fornitore: prima dagli il ruolo di fornitore.' } }])
+    expect(errorsOf(rows, 6)).toEqual([{ column: 'supplier', message: 'No supplier has the code NOPE.', words: { en: 'No supplier has the code NOPE.', it: 'Nessun fornitore ha il codice NOPE.' } }])
     expect(errorsOf(rows, 7)[0]).toMatchObject({ column: 'purchaseUom' })
 
     expect(await apply('buyer', job)).toMatchObject({ status: 'APPLIED', appliedCount: 2 })
@@ -231,7 +231,7 @@ describe('a supplier’s price list from a sheet (SCM-289)', () => {
   it('asks whose supplier it is: beyond the customers and suppliers of the person a code is one nobody has, and no name is said', async () => {
     const sheet = csv(['Fornitore;Articolo;Colore;Lead time', 'SEED-S1;SEED-LIN-200;*;9', 'SEED-C1;SEED-LIN-200;*;9', 'NOPE;SEED-LIN-200;*;9'])
     const rows = await rowsOf('oneParty', (await upload('oneParty', 'purchasing.supplierPrices', sheet, { companyId: companyA })).id)
-    expect(rows.map((row) => [row.action, row.before, row.errors])).toEqual(['SEED-S1', 'SEED-C1', 'NOPE'].map((code) => ['ERROR', null, [{ column: 'supplier', message: `No supplier has the code ${code}.` }]]))
+    expect(rows.map((row) => [row.action, row.before, row.errors])).toEqual(['SEED-S1', 'SEED-C1', 'NOPE'].map((code) => ['ERROR', null, [{ column: 'supplier', message: `No supplier has the code ${code}.`, words: { en: `No supplier has the code ${code}.`, it: `Nessun fornitore ha il codice ${code}.` } }]]))
   })
 
   it('refuses a price column without the cost grain, and a list for every company without a role over every company', async () => {

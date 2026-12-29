@@ -58,8 +58,8 @@ describe('the material import (PLT-176, PRD-028)', () => {
       ['TR-1', 'Zip', 'accessorio', 'pz', null, null, null, null, null, null, null, null, null, null, 'NER=Nero; ner=Black', null, null],
     ])
     expect(rows[0]!.errors).toEqual([
-      { column: 'kind', message: 'Kind is needed for a new material.', words: { en: 'Kind is needed for a new material.', it: 'Per un materiale nuovo serve «Kind».' } },
-      { column: 'baseUom', message: 'Stock unit is needed for a new material.', words: { en: 'Stock unit is needed for a new material.', it: 'Per un materiale nuovo serve «Stock unit».' } },
+      { column: 'kind', message: 'Kind is needed for a new material.', words: { en: 'Kind is needed for a new material.', it: 'Per un materiale nuovo questa cella serve.' } },
+      { column: 'baseUom', message: 'Stock unit is needed for a new material.', words: { en: 'Stock unit is needed for a new material.', it: 'Per un materiale nuovo questa cella serve.' } },
     ])
     expect(rows[1]!.errors).toEqual([{ column: 'crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.' }])
     expect(rows[2]!.errors).toEqual([{ column: 'purchaseFactor', message: 'Say how many ft² one hide holds (its average area).' }])

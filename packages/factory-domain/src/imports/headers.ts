@@ -113,11 +113,11 @@ export function mapHeaders(
     if (feeding.length > 1) {
       issues.push({
         path: `column/${name}`,
-        ...inWords(`The headers ${feeding.map((entry) => `"${entry.header}"`).join(' and ')} both mean ${columns[name]!.label}; map one of them to another column or ignore it.`, `I titoli ${feeding.map((entry) => `"${entry.header}"`).join(' e ')} vogliono dire tutti e due ${columns[name]!.label}: collega uno a un’altra colonna, o ignoralo.`),
+        ...inWords(`The headers ${feeding.map((entry) => `"${entry.header}"`).join(' and ')} both mean ${columns[name]!.label}; map one of them to another column or ignore it.`, `I titoli ${feeding.map((entry) => `"${entry.header}"`).join(' e ')} vogliono dire tutti e due «${columns[name]!.aliases?.[0] ?? columns[name]!.label}»: collega uno a un’altra colonna, o ignoralo.`),
       })
     }
     if (columns[name]!.required && feeding.length === 0) {
-      issues.push({ path: `column/${name}`, ...inWords(`The sheet has no column for ${columns[name]!.label}, which is required.`, `Il foglio non ha la colonna ${columns[name]!.label}, che serve.`) })
+      issues.push({ path: `column/${name}`, ...inWords(`The sheet has no column for ${columns[name]!.label}, which is required.`, `Il foglio non ha la colonna «${columns[name]!.aliases?.[0] ?? columns[name]!.label}», che serve.`) })
     }
   }
   return { columns: mapped, ignored, issues }

@@ -1,12 +1,12 @@
 import { IMPORTS_APPLY } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { TakeBackView } from '@nexus/factory-domain/imports/take-back'
 import type { FactoryClient } from '@nexus/factory-db'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTx } from '../../core/command'
 import type { JobView } from './contract'
-import { JOB_SELECT, layoutOf, mappedColumns, NEEDS_MORE, officeActor, readVisible, viewOf, type JobRow } from './jobs'
+import { JOB_SELECT, layoutOf, mappedColumns, needsMore, officeActor, readVisible, viewOf, type JobRow } from './jobs'
 import type { ImportAdapter, TakeBack, TakeBackLook, WrittenImport } from './registry'
 import { actRecord, BRING_BACK_ACTION, TAKE_BACK_ACTION, takenAt, takenBack, type TakenBack } from './taken-back'
 import { adapterRefusals } from './who'
@@ -56,7 +56,7 @@ async function opened(caller: CommandCaller, jobId: string): Promise<{ readonly 
 function assertMay(caller: CommandCaller, row: JobRow, adapter: ImportAdapter): void {
   const { right, refusals } = mayTake(caller, row, adapter)
   if (!right) throw new ForbiddenError()
-  if (refusals.length > 0) throw new DomainError('forbidden', NEEDS_MORE, refusals)
+  if (refusals.length > 0) throw needsMore(refusals)
 }
 
 /** GET: what a press takes away or brings back now. */

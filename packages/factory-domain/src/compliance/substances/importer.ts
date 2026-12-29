@@ -487,7 +487,7 @@ const ruleIssues = (rule: ImportedRule): RowIssue[] =>
 export function planRuleRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
     const missing = (['code', 'name', 'evidence', 'legalReference'] as const).filter((name) => values[name] === undefined)
-    const issues: RowIssue[] = missing.map((name) => ({ column: name, ...inWords(`${substanceRulesImporter.columns[name].label} is needed for a new rule.`, `Per una regola nuova serve «${substanceRulesImporter.columns[name].label}».`) }))
+    const issues: RowIssue[] = missing.map((name) => ({ column: name, ...inWords(`${substanceRulesImporter.columns[name].label} is needed for a new rule.`, 'Per una regola nuova questa cella serve.') }))
     if (values.substance === undefined && values.group === undefined) issues.push({ column: 'substance', ...inWords('Name the substance (CAS number) or the group the new rule restricts.', 'Scrivi la sostanza (numero CAS) o il gruppo che la regola nuova limita.') })
     if (issues.length > 0) return refused(issues)
     const problems = ruleIssues(ruleFromRow(values, null))

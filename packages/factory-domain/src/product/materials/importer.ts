@@ -175,7 +175,7 @@ export function planMaterialRow(values: RowValues, existing: ExistingRecord | nu
   const costIssues = cost === null ? [] : standardCostProblems(cost, 'EUR')
   if (existing === null) {
     const missing = (['name', 'kind', 'baseUom'] as const).filter((name) => values[name] === undefined)
-    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${materialImporter.columns[name].label} is needed for a new material.`, `Per un materiale nuovo serve «${materialImporter.columns[name].label}».`) })))
+    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${materialImporter.columns[name].label} is needed for a new material.`, 'Per un materiale nuovo questa cella serve.') })))
     const outcome = newMaterial(materialInputOf(values))
     const issues = [...(outcome.ok ? [] : outcome.issues), ...costIssues]
     return issues.length > 0 ? refused(rowIssues(issues)) : { action: 'CREATE', after: values }

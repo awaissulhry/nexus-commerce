@@ -362,7 +362,7 @@ const refused = (errors: readonly RowIssue[]): RowPlan => ({ action: 'ERROR', er
 export function planPartyRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
     const missing = (['legalName', 'roles'] as const).filter((name) => values[name] === undefined)
-    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${partiesImporter.columns[name].label} is needed for a new party.`, `Per un cliente o fornitore nuovo serve «${partiesImporter.columns[name].label}».`) })))
+    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${partiesImporter.columns[name].label} is needed for a new party.`, 'Per un cliente o fornitore nuovo questa cella serve.') })))
     const patch = partyPatchOf(values)
     const outcome = newParty({ ...patch, code: String(values.code), legalName: String(values.legalName), roles: patch.roles ?? [] })
     if (!outcome.ok) return refused(rowIssues(outcome.issues))

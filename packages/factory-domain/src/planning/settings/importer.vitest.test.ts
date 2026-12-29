@@ -52,7 +52,7 @@ describe('the item parameters import (B-W2b-20)', () => {
     expect(rows[3]!.errors).toEqual([{ column: 'maxStock', message: 'The maximum stock (50) is above the minimum (300).' }])
     // The first PL-01 row was an error, so the key is still free; the colour "NERO SCURO" has a space.
     expect(rows[5]!.errors).toEqual([{ column: 'colour', message: 'A colour code has no spaces (write * for every colour).', words: { en: 'A colour code has no spaces (write * for every colour).', it: 'Il codice di un colore non ha spazi (scrivi * per tutti i colori).' } }])
-    expect(rows[6]!.errors).toEqual([{ message: 'The same Site and Item and Colour as row 4; only the first one is imported.' }])
+    expect(rows[6]!.errors).toEqual([{ message: 'The same Site and Item and Colour as row 4; only the first one is imported.', words: { en: 'The same Site and Item and Colour as row 4; only the first one is imported.', it: 'È la stessa cosa della riga 4: si importa solo la prima.' } }])
   })
 
   it('changes only the cells that differ (quantities by value), clears what a method change clears, and says UNCHANGED', () => {

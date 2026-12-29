@@ -1,4 +1,4 @@
-import { inWords, DomainError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, saidOf } from '@nexus/factory-domain/core/errors'
 import { ownTransportRefusalPath, trackingRefusal } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { courierNumberOf } from '@nexus/factory-domain/shipping/packing/phone'
 import { command } from '../../../core/command'
@@ -25,7 +25,7 @@ export async function scanCourierNumber(callers: PackCallers, shipmentId: string
     const facts = await factsOf(tools.tx, current)
     // Once the goods left the number is the office's: the customer may have read it.
     const refusal = trackingRefusal(facts)
-    if (refusal) throw new DomainError('conflict', refusal.message, [{ path: ownTransportRefusalPath(refusal.code), message: refusal.message }])
+    if (refusal) throw new DomainError('conflict', refusal.message, [{ path: ownTransportRefusalPath(refusal.code), ...saidOf(refusal) }])
     if (current.status !== 'DRAFT' && current.status !== 'PACKED') throw new DomainError('conflict', 'This box left already: the office changes its number.', [{ path: 'refusal/LEFT', ...inWords('This box left already: the office changes its number.', 'Questo collo è già partito: il suo numero lo cambia l’ufficio.') }])
     const after = { manualTrackingNumber: read.number, scannedByWorkerId: context.actorId, deviceId: context.deviceId }
     if (facts.manualTrackingNumber !== read.number) await tools.tx.shipment.update({ where: { id: current.id }, data: { manualTrackingNumber: read.number }, select: { id: true } })

@@ -62,9 +62,9 @@ describe('header mapping', () => {
   })
 
   it('says what is missing or ambiguous, and takes a person\'s overrides', () => {
-    expect(mapHeaders(widgets.columns, ['Nome', 'Prezzo']).issues).toEqual([{ path: 'column/code', message: 'The sheet has no column for Code, which is required.', words: { en: 'The sheet has no column for Code, which is required.', it: 'Il foglio non ha la colonna Code, che serve.' } }])
+    expect(mapHeaders(widgets.columns, ['Nome', 'Prezzo']).issues).toEqual([{ path: 'column/code', message: 'The sheet has no column for Code, which is required.', words: { en: 'The sheet has no column for Code, which is required.', it: 'Il foglio non ha la colonna «codice», che serve.' } }])
     const twice = mapHeaders(widgets.columns, ['Codice', 'SKU', 'Nome'])
-    expect(twice.issues).toEqual([{ path: 'column/code', message: 'The headers "Codice" and "SKU" both mean Code; map one of them to another column or ignore it.', words: { en: expect.any(String), it: expect.stringContaining('vogliono dire tutti e due Code: collega uno a un’altra colonna, o ignoralo') } }])
+    expect(twice.issues).toEqual([{ path: 'column/code', message: 'The headers "Codice" and "SKU" both mean Code; map one of them to another column or ignore it.', words: { en: expect.any(String), it: expect.stringContaining('vogliono dire tutti e due «codice»: collega uno a un’altra colonna, o ignoralo') } }])
     const fixed = mapHeaders(widgets.columns, ['Codice', 'SKU', 'Articolo'], { SKU: null, articolo: 'name' })
     expect(fixed.issues).toEqual([])
     expect(fixed.columns.map((entry) => entry.column)).toEqual(['code', 'name'])
@@ -134,7 +134,7 @@ describe('the dry run', () => {
     expect(rows[2]).toMatchObject({ recordId: 'rec-c', before: null, after: null })
     // Every problem of a row at once, each naming its column.
     expect(rows[3]!.errors).toEqual([
-      { column: 'name', message: 'Name is required.', words: { en: 'Name is required.', it: 'Name: serve.' } },
+      { column: 'name', message: 'Name is required.', words: { en: 'Name is required.', it: 'Questa cella non può restare vuota.' } },
       { column: 'stock', message: 'Expected a whole number from 0 to 2147483647.', words: { en: 'Expected a whole number from 0 to 2147483647.', it: 'Qui va un numero intero da 0 a 2147483647.' } },
       { column: 'unitPrice', message: 'Expected a number like 1.234,56 or 1234,56.', words: { en: 'Expected a number like 1.234,56 or 1234,56.', it: 'Qui va un numero come 1.234,56 o 1234,56.' } },
     ])

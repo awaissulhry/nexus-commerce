@@ -80,7 +80,7 @@ const refused = (errors: readonly RowIssue[]): RowPlan => ({ action: 'ERROR', er
 export function planMachineRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
     const missing = (['site', 'machineClass'] as const).filter((name) => values[name] === undefined)
-    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${machinesImporter.columns[name].label} is needed for a new machine.`, `Per una macchina nuova serve «${machinesImporter.columns[name].label}».`) })))
+    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${machinesImporter.columns[name].label} is needed for a new machine.`, 'Per una macchina nuova questa cella serve.') })))
     return diffPlan(machinesImporter, values, null)
   }
   if (existing.values[FOREIGN] === true) return refused([{ column: 'assetNumber', ...inWords("This asset number is another company's machine: import it with that company.", 'Questo numero è di una macchina di un’altra società: importala con quella.') }])

@@ -151,7 +151,7 @@ describe('it is on that customer’s records only', () => {
     const context: RequestContext = { ...(SESSIONS.keeper as Extract<SessionContext, { audience: 'office' }>), requestId: newId() }
     const check: CheckRow[] = [{ rowNumber: 2, key: { record: orderA.number, field: 'beta_lining_code' }, values: { value: 'X' } }]
     const issues = await callerFor(database, context).withClient((client) => adapter.check!(client, check, { companyId: A.companyA }, { audience: 'office', tenantId: A.tenant, grants: SESSIONS.keeper!.grants }))
-    expect(issues[0]).toEqual([{ column: 'field', message: 'No custom field beta_lining_code on this order.' }])
+    expect(issues[0]).toEqual([{ column: 'field', message: 'No custom field beta_lining_code on this order.', words: { en: 'No custom field beta_lining_code on this order.', it: 'Qui non c’è il campo beta_lining_code.' } }])
   })
 
   it('a sales rep limited to customer A never sees customer B’s field, not even its name', async () => {

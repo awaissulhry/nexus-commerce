@@ -219,7 +219,7 @@ describe('the BOM import (PRD-090)', () => {
     const rows = await rowsOf('developer', job.id)
     expect(rows.map((row) => [row.rowNumber, row.action])).toEqual([[2, 'UPDATE'], [3, 'CREATE'], [4, 'ERROR'], [5, 'ERROR'], [6, 'ERROR'], [7, 'ERROR']])
     expect(rows[0]).toMatchObject({ before: { wastagePct: '12', sizes: '50=43;52=45;54=47.5' }, after: { wastagePct: '15', sizes: '50=44;52=45;54=47.5' } })
-    expect(rows[2]!.errors).toEqual([{ column: 'colour', message: 'SEED-LIN-200 has no colour ZZZ.' }])
+    expect(rows[2]!.errors).toEqual([{ column: 'colour', message: 'SEED-LIN-200 has no colour ZZZ.', words: { en: 'SEED-LIN-200 has no colour ZZZ.', it: 'SEED-LIN-200 non ha il colore ZZZ.' } }])
     expect(rows[3]!.errors).toEqual([{ column: 'style', message: 'No style SEED-XXX.' }])
     expect(rows[4]!.errors).toEqual([{ column: 'qty', message: 'A size-dependent line takes its quantity per size: send sizes.' }])
     expect(rows[5]!.errors).toEqual([{ column: 'supplier', message: 'This party is not a supplier.' }])
@@ -291,7 +291,7 @@ describe('the operation library import (PRD-109)', () => {
     expect(job).toMatchObject({ status: 'PLANNED', updateCount: 1, createCount: 1, errorCount: 1 })
     const rows = await rowsOf('developer', job.id)
     expect(rows[0]).toMatchObject({ action: 'UPDATE', before: { machineType: 'post-bed', standardMinutes: '96.5' }, after: { machineType: 'Colonna 2 aghi', standardMinutes: '97.5' } })
-    expect(rows[2]!.errors).toEqual([{ column: 'workCentreKind', message: 'Expected one of CUTTING, SEWING, ASSEMBLY, FINISHING, INSPECTION, PACKING, SUBCONTRACT.' }])
+    expect(rows[2]!.errors).toEqual([{ column: 'workCentreKind', message: 'Expected one of CUTTING, SEWING, ASSEMBLY, FINISHING, INSPECTION, PACKING, SUBCONTRACT.', words: { en: 'Expected one of CUTTING, SEWING, ASSEMBLY, FINISHING, INSPECTION, PACKING, SUBCONTRACT.', it: 'Qui va uno di questi: CUTTING, SEWING, ASSEMBLY, FINISHING, INSPECTION, PACKING, SUBCONTRACT.' } }])
     expect(await apply('developer', job)).toMatchObject({ status: 'APPLIED', appliedCount: 2 })
 
     const sew = (await (await call('developer', 'GET', `/product/operations/${SEW_OPERATION}`)).json()).operation

@@ -180,6 +180,9 @@ export async function opensSheetOf(caller: CommandCaller, jobId: string): Promis
 export const mappedColumns = (layout: Layout | null): string[] => (layout?.columns ?? []).map((entry) => entry.column)
 
 export const NEEDS_MORE = 'This import needs more than your roles give here: see the issues.'
+const NEEDS_MORE_IT = 'Per questa importazione ti serve di più di ciò che il tuo ruolo permette qui: leggi i punti sotto.'
+/** The refusal of an import that needs more than the person's roles give, with each point. */
+export const needsMore = (refusals: readonly Issue[]): DomainError => new DomainError('forbidden', NEEDS_MORE, refusals, { en: NEEDS_MORE, it: NEEDS_MORE_IT })
 
 /** The grains a person lacks for the money columns a job maps, as issues (empty: they may). */
 export function unheldGrainIssues(adapter: ImportAdapter, layout: Layout | null, held: ReadonlySet<Grain> | readonly string[]): Issue[] {
@@ -387,7 +390,7 @@ export async function startImport(runtime: FilesRuntime, caller: CommandCaller, 
   const { right, refusals } = startHeld(adapter, actor, companyId, named)
   if (!right) throw new ForbiddenError()
   if (mode === 'APPLY' && !can(actor, IMPORTS_APPLY, { companyId })) throw new ForbiddenError('Applying an import at once needs the right to apply imports.', 'Per importare subito ti serve il diritto di confermare le importazioni.')
-  if (refusals.length > 0) throw new DomainError('forbidden', NEEDS_MORE, refusals)
+  if (refusals.length > 0) throw needsMore(refusals)
   const problems: Issue[] = []
   const typeProblem = sheetTypeProblem(input.file.contentType, input.file.originalName, adapter.importer.file?.zip)
   if (typeProblem) problems.push({ path: 'body/file/contentType', message: typeProblem })
@@ -470,7 +473,7 @@ export async function applyImport(
   const refused = unheldGrainIssues(adapter, layoutOf(before), heldGrains(actor))
   if (refused.length > 0) throw new DomainError('forbidden', 'This import writes money values you may not see; someone who holds their grain must apply it.', refused, { en: 'This import writes money values you may not see; someone who holds their grain must apply it.', it: 'Questa importazione scrive importi che non puoi vedere: la conferma chi li vede.' })
   const refusals = adapterRefusals(adapter, actor, before.companyId, mappedColumns(layoutOf(before)))
-  if (refusals.length > 0) throw new DomainError('forbidden', NEEDS_MORE, refusals)
+  if (refusals.length > 0) throw needsMore(refusals)
   const { result } = await command(
     caller,
     {

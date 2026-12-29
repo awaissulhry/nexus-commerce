@@ -155,7 +155,7 @@ export function changesNothing(current: OperationFields, patch: OperationPatch):
 export function planOperationRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
     const missing = (['name', 'workCentreKind', 'standardMinutes'] as const).filter((name) => values[name] === undefined)
-    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${operationsImporter.columns[name].label} is needed for a new operation.`, `Per un’operazione nuova serve «${operationsImporter.columns[name].label}».`) })))
+    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${operationsImporter.columns[name].label} is needed for a new operation.`, 'Per un’operazione nuova questa cella serve.') })))
     const outcome = newOperation(operationInputOf(values))
     return outcome.ok ? { action: 'CREATE', after: values } : refused(rowIssues(outcome.issues))
   }

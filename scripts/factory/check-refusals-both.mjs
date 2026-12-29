@@ -9,6 +9,8 @@
  *   { path: 'refusal/OTHER_TEAM', ...inWords(en, it) }        an issue; one that says the error's own sentence is enough for both
  * An error class of a module takes `it?: string` and gives it to `super` and to its issue.
  *
+ *   { path, ...saidOf(refusal) }                              hands on what another refusal says, in both languages; `message: refusal.message` loses one
+ *
  * Asked, in the folders of DONE below (a ratchet: a folder is added when its last sentence has its Italian, and never leaves): every `new …Error('…')`,
  * every `refuse(…, '…')` and every `{ path | code | fix | column, message: '…' }` that is written out in the file. Not seen: a sentence that comes out of a
  * function or a constant.
@@ -105,8 +107,8 @@ const FOR_US = new Set(['Error', 'RangeError', 'TypeError', 'ProviderError', 'Ap
 const HELPER = /^(refuse|refused|refusal|fail|deny|reject|conflict|invalid|stop|block)$/
 
 const literal = (node) => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)
-/** Words a person reads: two of them at least. */
-const sentence = (node) => node !== undefined && literal(node) && / /.test(node.getText()) && /[A-Za-z]{2,}[ '’]/.test(node.getText())
+/** Words a person reads: two of them at least, with a beginning (`'option effect'` is a piece that a helper puts into its own sentence). */
+const sentence = (node) => node !== undefined && literal(node) && / /.test(node.getText()) && /[A-Za-z]{2,}[ '’]/.test(node.getText()) && !/^[`'"][a-z]/.test(node.getText())
 const both = (text) => /\bwords\b|\binWords\(|\binBoth\(|\bit:|\? undefined :/.test(text)
 
 /** The refusals of a file that have no Italian: `kind` says how the Italian goes in; `en` is the English as it is written. */
@@ -132,7 +134,9 @@ export function englishOnly(file, text) {
     if (known === null) return args.filter(sentence).length > 1 ? undefined : add('own', said, more)
     if (!ts.isConditionalExpression(said) || (sentence(said.whenTrue) && sentence(said.whenFalse))) return add('error', said, more)
     // "one problem: its own words; more: this sentence".
-    if (sentence(said.whenFalse)) add('error', said.whenFalse, { ...more, unless: said.condition.getText() })
+    // Said only sometimes, else the error's own: the Italian is written as code with the same question.
+    if (said.whenFalse.getText() === 'undefined') add('error', said, more)
+    else if (sentence(said.whenFalse)) add('error', said.whenFalse, { ...more, unless: said.condition.getText() })
     else add('own', said, more)
   }
   const helper = (node) => {
@@ -145,6 +149,9 @@ export function englishOnly(file, text) {
     const message = names.get('message')
     if (!message || !ts.isPropertyAssignment(message) || !['path', 'code', 'fix', 'column'].some((name) => names.has(name)) || ['words', 'it', 'messageIt', 'said'].some((name) => names.has(name))) return
     const said = message.initializer
+    if (node.properties.some((property) => ts.isSpreadAssignment(property) && /\bwords\b|saidOf\(/.test(property.getText()))) return
+    // The sentence of another refusal, handed on without its second language: `...saidOf(refusal)` hands on both.
+    if (names.has('path') && ts.isPropertyAccessExpression(said) && said.name.text === 'message' && /refusal|problem|refused|stop/i.test(said.expression.getText())) return add('handed on', said)
     if (sentence(said) || (ts.isConditionalExpression(said) && sentence(said.whenTrue) && sentence(said.whenFalse))) add('issue', said, { from: message.getStart(), to: message.getEnd() })
   }
   const visit = (node) => {
@@ -176,7 +183,7 @@ export function withItalian(file, text, italian) {
     } else if (one.kind === 'helper') {
       edits.push([one.at, one.at, `, ${code}`])
       look.push(`${file}:${one.line} ${one.name}() takes the Italian now: give it the parameter`)
-    } else if (one.kind === 'own') look.push(`${file}:${one.line} ${one.name}: not put in, do it by hand`)
+    } else if (one.kind === 'own' || one.kind === 'handed on') look.push(`${file}:${one.line} ${one.name}: not put in, do it by hand`)
     else if (one.name === 'ValidationError') edits.push([one.end, one.end, `${one.args === 1 ? ', []' : ''}, ${last}`])
     else if (one.name === 'DomainError') edits.push([one.end, one.end, `${one.args === 2 ? ', undefined' : ''}, ${one.unless ? `${one.unless} ? undefined : ` : ''}{ en: ${one.en}, it: ${code} }`])
     else edits.push([one.end, one.end, `, ${last}`])

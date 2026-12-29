@@ -53,7 +53,7 @@ export function parseRow(importer: Importer, mapping: readonly MappedColumn[], r
     if (!definition) continue
     const raw = row.cells[index]
     if (isBlank(raw)) {
-      if (definition.required) errors.push({ column, ...inWords(`${definition.label} is required.`, `${definition.label}: serve.`) })
+      if (definition.required) errors.push({ column, ...inWords(`${definition.label} is required.`, 'Questa cella non può restare vuota.') })
       continue
     }
     const result = definition.type.safeParse({ raw, context })
@@ -111,15 +111,15 @@ export function planner(importer: Importer): Planner {
     plan(rows, existing) {
       return rows.map((row) => {
         if (row.errors.length > 0) return error(row, row.errors)
-        if (row.key === null) return error(row, [{ message: 'The row has no key.' }])
+        if (row.key === null) return error(row, [inWords('The row has no key.', 'In questa riga manca il codice: senza non si sa che cos’è.')])
         const first = seen.get(row.key)
-        if (first !== undefined) return error(row, [{ message: `The same ${importer.keyColumns.map((name) => importer.columns[name]!.label).join(' and ')} as row ${first}; only the first one is imported.` }])
+        if (first !== undefined) return error(row, [inWords(`The same ${importer.keyColumns.map((name) => importer.columns[name]!.label).join(' and ')} as row ${first}; only the first one is imported.`, `È la stessa cosa della riga ${first}: si importa solo la prima.`)])
         seen.set(row.key, row.rowNumber)
         const record = existing.get(row.key) ?? null
         const plan = importer.plan(row.values, record)
         switch (plan.action) {
           case 'ERROR':
-            return error(row, plan.errors.length > 0 ? plan.errors : [{ message: 'The row cannot be imported.' }])
+            return error(row, plan.errors.length > 0 ? plan.errors : [inWords('The row cannot be imported.', 'Questa riga non si può importare.')])
           case 'CREATE':
             return count({ rowNumber: row.rowNumber, action: 'CREATE', key: row.key, recordId: null, before: null, after: plan.after, errors: [] })
           case 'UPDATE':

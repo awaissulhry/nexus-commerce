@@ -611,13 +611,13 @@ describe('the material import (PLT-176, PRD-040)', () => {
     expect(forCost.after.standardCost).toBe('3.1')
   })
 
-  const COST_REFUSED = { path: 'column/standardCost', message: 'Importing the standard cost needs the right to set standard costs over every company.' }
+  const COST_REFUSED = { path: 'column/standardCost', message: 'Importing the standard cost needs the right to set standard costs over every company.', words: { en: expect.any(String), it: expect.stringMatching(/^Per importare il costo standard ti serve il diritto di scrivere i costi standard/) } }
 
   it('refuses a sheet with the cost column to a person without the cost grain or the cost permission, in the dry run', async () => {
     const job = await upload('maker', csv(SHEET.slice(0, 2)))
     expect(job.status).toBe('FAILED')
     expect(job.issues).toEqual([
-      { path: 'column/standardCost', message: 'The column "Costo standard" holds cost values (the cost money grain), which may not be imported without that grain.' },
+      { path: 'column/standardCost', message: 'The column "Costo standard" holds cost values (the cost money grain), which may not be imported without that grain.', words: { en: expect.any(String), it: expect.stringContaining('contiene importi che non puoi vedere: non puoi importarli. Toglila, o chiedi a chi li vede') } },
       COST_REFUSED,
     ])
     const without = await upload('maker', csv([SHEET[0]!.replace(';Costo standard', ''), 'TR-IMP-1;Zip;accessorio;pz;scatola;100;;;;;;;;;;']))
@@ -648,7 +648,7 @@ describe('the material import (PLT-176, PRD-040)', () => {
 
   it('lets a manager of one company import for that company only, never for every company', async () => {
     const sheet = (code: string) => csv([SHEET[0]!.replace(';Costo standard', ''), `${code};Fibbia;minuteria;pz;;;;;;;;;;;`])
-    const COMPANY_REFUSED = { path: 'companyId', message: 'A materials import for every company needs the right to keep materials over every company; import for one company instead.' }
+    const COMPANY_REFUSED = { path: 'companyId', message: 'A materials import for every company needs the right to keep materials over every company; import for one company instead.', words: { en: expect.any(String), it: expect.stringMatching(/^Per importare materiali per tutte le società ti serve il diritto su tutte/) } }
     // Every company: refused at the start.
     const everyCompany = await start('companyOne', sheet('HW-1'))
     expect(everyCompany.statusCode).toBe(403)
