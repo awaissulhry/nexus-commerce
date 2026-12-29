@@ -194,7 +194,7 @@ export async function depositInvoiceAfterPayment(caller: CommandCaller, paid: De
 
 const firstHeld = (code: DepositFirstHeld, facts?: { readonly minutes?: number; readonly why?: string }): DomainError => {
   const words = depositFirstWords(code, facts)
-  return new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }])
+  return new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }], { en: words.en, it: words.it })
 }
 
 /**

@@ -434,7 +434,7 @@ export async function askAgain(caller: CommandCaller, orderId: string, body: { r
     if (fresh && fresh.status !== 'PENDING_APPROVAL' && (await priceYesOpen(tools.tx, order.id)) === 'WAITS') return askWhileItGoesOn(tools, { id: order.id, companyId: fresh.companyId, requesterId: context.actorId, note })
     if (!fresh || fresh.status !== 'PENDING_APPROVAL') throw new InvalidStateError(`${order.number} does not wait for a yes.`)
     // Taken back: the Confirm asks everything again (the customer blocked or on hold, their number, the credit), and asks the second person itself.
-    if (await takenBackNoYesSince(tools.tx, order.id)) throw new InvalidStateError(TAKEN_BACK_WORDS.en)
+    if (await takenBackNoYesSince(tools.tx, order.id)) throw new InvalidStateError(TAKEN_BACK_WORDS.en, TAKEN_BACK_WORDS.it)
     const { pending } = await waitOf(tools.tx, order.id)
     if (pending) throw new DomainError('conflict', 'A yes is asked on this order already.', [{ path: 'approval', message: 'Asked already.' }])
     const plan = await planOrderApproval(tools, { companyId: fresh.companyId, shape: await orderShapeOf(tools.tx, { id: order.id, ...fresh }), requesterId: context.actorId })

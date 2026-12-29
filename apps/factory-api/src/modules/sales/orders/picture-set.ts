@@ -192,7 +192,7 @@ export async function setOrderPicture(caller: CommandCaller, orderId: string, bo
   const actor = actorOf(context)
   const order = isUuid(orderId) ? await caller.withClient((client) => client.salesOrder.findUnique({ where: { id: orderId }, select: { companyId: true, partyId: true, status: true } })) : null
   assertMay(context, ORDERS_MANAGE, order, 'Sales order')
-  if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(PICTURE_WORDS.CLOSED.en)
+  if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(PICTURE_WORDS.CLOSED.en, PICTURE_WORDS.CLOSED.it)
   if (body.fileId !== null) {
     const fileId = body.fileId
     const problem = await caller.withClient(async (client) => officeFileProblem(client, actor, fileId, { companyId: order.companyId, recordIds: await orderOwnRecords(client, orderId) }))
@@ -209,7 +209,7 @@ export async function setOrderPicture(caller: CommandCaller, orderId: string, bo
 /** The order's three columns written in a command (the office's, or the portal person's in the tenant's office scope). */
 async function writeOrderPicture(tools: Pick<CommandTools, 'tx' | 'now' | 'audit' | 'record' | 'emit'>, orderId: string, fileId: string | null, userId: string): Promise<PictureAnswer> {
   const before = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { companyId: true, partyId: true, number: true, status: true, pictureFileId: true } })
-  if (before.status === 'CLOSED' || before.status === 'CANCELLED') throw new InvalidStateError(PICTURE_WORDS.CLOSED.en)
+  if (before.status === 'CLOSED' || before.status === 'CANCELLED') throw new InvalidStateError(PICTURE_WORDS.CLOSED.en, PICTURE_WORDS.CLOSED.it)
   const columns = columnsOf(fileId, tools.now, userId)
   const after = await tools.tx.salesOrder.update({ where: { id: orderId }, data: columns, select: { pictureFileId: true, pictureSetAt: true, version: true } })
   tools.audit({ action: PICTURE_SET_ACTION, recordType: 'SalesOrder', recordId: orderId, companyId: before.companyId, before: { pictureFileId: before.pictureFileId }, after: { pictureFileId: fileId } })

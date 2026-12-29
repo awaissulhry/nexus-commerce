@@ -39,7 +39,7 @@ import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
  */
 
 const messageDeleted = threadEvents.find((event) => event.type === 'thread.message_deleted')!
-const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
 
 // The read side (deletionsOf, notHiddenFor, maskedMessage) lives in ./deleted.ts — free of the write side's imports, so every read
 // (threads.ts, the portal, pins, the timeline, the lists) imports it without a loop; exported here too under the brief's name.

@@ -174,7 +174,7 @@ export function planVariants(input: StepVariants, style: { readonly sizes: reado
     if (!style.colourwayIds.includes(colourwayId)) issues.push({ path: `colourwayIds/${index}`, ...inWords('Not a colourway of this style.', 'Questo modello non ha questo colore.') })
   })
   const offered = style.optionValueIds ?? []
-  if (input.optionValueIds.length > 0 && offered.length === 0) issues.push({ path: 'optionValueIds', message: NO_OPTIONS_YET.en })
+  if (input.optionValueIds.length > 0 && offered.length === 0) issues.push({ path: 'optionValueIds', ...inWords(NO_OPTIONS_YET.en, NO_OPTIONS_YET.it) })
   else {
     once(input.optionValueIds, 'optionValueIds', 'Option')
     input.optionValueIds.forEach((valueId, index) => {

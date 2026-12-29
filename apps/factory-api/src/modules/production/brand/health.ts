@@ -166,7 +166,7 @@ export const lockOrder = (tools: CommandTools, orderId: string) => tools.tx.$exe
 async function lockedState(tools: CommandTools, orderId: string, version: number | undefined): Promise<{ order: OrderRow; row: StateRow }> {
   await lockOrder(tools, orderId)
   const order = (await readOrder(tools.tx, orderId))!
-  if (!isKeptState(order.status)) throw new InvalidStateError(NOT_IN_PRODUCTION_WORDS.en)
+  if (!isKeptState(order.status)) throw new InvalidStateError(NOT_IN_PRODUCTION_WORDS.en, NOT_IN_PRODUCTION_WORDS.it)
   const row = await readState(tools.tx, orderId)
   if (!row) throw new InvalidStateError('This order has no production state yet: it is made when the order is confirmed. Try again in a moment.')
   if (version !== undefined && version !== row.version) throw new StaleVersionError('BrandOrderProduction', row.id, row.version, version)

@@ -44,7 +44,7 @@ export async function fillFrom(caller: CommandCaller, styleId: string, body: { r
       sameProduct: source.id === styleId,
       sameCompany: source.companyId === null || target.companyId === null || source.companyId === target.companyId,
     })
-    if (refusal) throw new DomainError('conflict', FILL_REFUSALS[refusal].en, [{ path: `refusal/${refusal}`, message: FILL_REFUSALS[refusal].en, words: FILL_REFUSALS[refusal] }])
+    if (refusal) throw new DomainError('conflict', FILL_REFUSALS[refusal].en, [{ path: `refusal/${refusal}`, message: FILL_REFUSALS[refusal].en, words: FILL_REFUSALS[refusal] }], { en: FILL_REFUSALS[refusal].en, it: FILL_REFUSALS[refusal].it })
     const revisionId = revisions[0]?.id ?? (await createRevisionInCommand(tools, styleId, { changeNote: otherCustomers(source, target.brandPartyId) ? 'Filled from another product.' : `Filled from ${source.code}.` })).id
     const from = await findStyleRow(tx, source.id)
     const own = await findStyleRow(tx, styleId)

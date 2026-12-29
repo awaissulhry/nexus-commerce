@@ -1,4 +1,4 @@
-import { said, ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, said, ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { StyleRouteBody, StyleRouteView, UpdateStyleRouteBody } from '@nexus/factory-domain/product/routing/contracts'
@@ -69,7 +69,7 @@ const ROUTE_IN_USE = { en: 'An order line uses this route.', it: 'Una riga d’o
 /** A revision's routes have different names (the wave's unique key): 409 in words. */
 const ROUTE_NAME_TAKEN = { en: 'Another route of this version has this name.', it: 'Un altro percorso di questa versione ha questo nome.' }
 const nameTaken = (error: unknown): never => {
-  if ((error as { code?: unknown } | null)?.code === 'P2002') throw new DomainError('conflict', ROUTE_NAME_TAKEN.en, [{ path: 'refusal/NAME_TAKEN', message: ROUTE_NAME_TAKEN.en }])
+  if ((error as { code?: unknown } | null)?.code === 'P2002') throw new DomainError('conflict', ROUTE_NAME_TAKEN.en, [{ path: 'refusal/NAME_TAKEN', ...inWords(ROUTE_NAME_TAKEN.en, ROUTE_NAME_TAKEN.it) }], { en: ROUTE_NAME_TAKEN.en, it: ROUTE_NAME_TAKEN.it })
   throw error
 }
 
@@ -163,7 +163,7 @@ export async function deleteStyleRoute(caller: CommandCaller, styleId: string, r
     const route = await routeAt(tx, revisionId, routeId, version)
     // owb-pd-f1b (DONE-S4 § 6): a route an order line picked stays — 409 ROUTE_IN_USE in words.
     const picked = await tx.salesOrderLineRoute.count({ where: { styleRouteId: routeId } })
-    if (picked > 0) throw new DomainError('conflict', ROUTE_IN_USE.en, [{ path: 'refusal/ROUTE_IN_USE', message: ROUTE_IN_USE.en }])
+    if (picked > 0) throw new DomainError('conflict', ROUTE_IN_USE.en, [{ path: 'refusal/ROUTE_IN_USE', ...inWords(ROUTE_IN_USE.en, ROUTE_IN_USE.it) }], { en: ROUTE_IN_USE.en, it: ROUTE_IN_USE.it })
     const steps = await tx.styleRouteStep.deleteMany({ where: { routeId } })
     const removed = await tx.styleRoute.deleteMany({ where: { id: routeId } })
     if (removed.count !== 1) throw new ConflictError('The route could not be taken out: load the routes again.', 'Il percorso non si è potuto togliere: rileggi i percorsi.')

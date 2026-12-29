@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { pickTakesProblem, takesChangeProblem, type OptionGroupTakes, type TakesBody, type TakesView } from '@nexus/factory-domain/product/options/takes'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -80,7 +80,7 @@ export async function setTakes(caller: CommandCaller, groupId: string, body: Tak
       // The chosen options that pick the other kind (quotes and orders) are read under the group's lock (command()'s record guard).
       const picking = await pickingOf(tx, groupId)
       const problem = takesChangeProblem(row.code, body.takes, picking)
-      if (problem) throw new DomainError('conflict', problem.en, [{ path: 'body/takes', message: problem.en }])
+      if (problem) throw new DomainError('conflict', problem.en, [{ path: 'body/takes', ...inWords(problem.en, problem.it) }], { en: problem.en, it: problem.it })
       await tx.optionGroup.update({ where: { id: groupId }, data: { takes: body.takes, updatedAt: tools.now }, select: { id: true } })
       tools.audit({ recordType: 'OptionGroup', recordId: groupId, companyId: row.companyId, before: { takes: row.takes }, after: { takes: body.takes } })
       tools.emit({ type: 'option_group.changed', subject: groupId, companyId: row.companyId, payload: { optionGroupId: groupId, code: row.code, change: 'UPDATED', valueIds: [] } })
@@ -110,7 +110,7 @@ export async function picksTakesProblems(db: Db, picks: readonly TakesPick[], at
     const group = groups.get(groupOf.get(pick.valueId) ?? '')
     if (!group) return
     const problem = pickTakesProblem({ code: group.code, takes: group.takes as OptionGroupTakes | null }, pick)
-    if (problem) issues.push({ path: `${at}/${index}/${group.takes === 'COLOUR' ? 'itemId' : 'colourId'}`, message: problem.en })
+    if (problem) issues.push({ path: `${at}/${index}/${group.takes === 'COLOUR' ? 'itemId' : 'colourId'}`, ...inWords(problem.en, problem.it) })
   })
   return issues
 }

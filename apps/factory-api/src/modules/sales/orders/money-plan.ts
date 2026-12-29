@@ -1,5 +1,5 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -85,7 +85,7 @@ export type MoneyPlanBody = Common &
 const PRICED_ACTS: readonly MoneyPlanBody['act'][] = ['REPLACE_DEPOSIT', 'ASK_AGAIN', 'ADD_STEP', 'CHANGE_STEP', 'REMOVE_STEP', 'CHANGE_TERMS', 'ACCEPT_SHORT']
 export const NO_PRICE_WORDS = 'Shown to people who see prices: someone who sees prices changes the money plan.'
 
-export const refused = (code: MoneyPlanRefusal): DomainError => new DomainError('conflict', MONEY_PLAN_REFUSAL_WORDS[code].en, [{ path: `moneyPlan/${code}`, message: MONEY_PLAN_REFUSAL_WORDS[code].en }])
+export const refused = (code: MoneyPlanRefusal): DomainError => new DomainError('conflict', MONEY_PLAN_REFUSAL_WORDS[code].en, [{ path: `moneyPlan/${code}`, ...inWords(MONEY_PLAN_REFUSAL_WORDS[code].en, MONEY_PLAN_REFUSAL_WORDS[code].it) }], { en: MONEY_PLAN_REFUSAL_WORDS[code].en, it: MONEY_PLAN_REFUSAL_WORDS[code].it })
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
 const REQUEST_SELECT = { id: true, kind: true, status: true, amount: true, dueDate: true, version: true } as const

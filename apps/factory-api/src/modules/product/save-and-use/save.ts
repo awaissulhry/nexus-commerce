@@ -125,7 +125,7 @@ export function editRulePart(override: SaveBody['override']): SaveBody['override
 
 export const versionStarted = (revision: number): DomainError => {
   const words = { en: `Version ${revision} is started already: change that one, or take it out first.`, it: `La versione ${revision} è già iniziata: modifica quella, o toglila prima.` }
-  return new DomainError('conflict', words.en, [{ path: 'refusal/VERSION_STARTED', message: words.en, words }])
+  return new DomainError('conflict', words.en, [{ path: 'refusal/VERSION_STARTED', message: words.en, words }], { en: words.en, it: words.it })
 }
 
 /** The steps and materials the page named, as the new version has them. */

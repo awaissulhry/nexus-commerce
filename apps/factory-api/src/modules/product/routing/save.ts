@@ -66,7 +66,7 @@ const typedMinutes = (value: string): string => {
 }
 
 function ruleRefusal(codes: readonly string[]): ValidationError {
-  const issues = codes.map((code) => ({ path: `refusal/${code}`, message: ROUTE_RULE_WORDS[code as keyof typeof ROUTE_RULE_WORDS].en }))
+  const issues = codes.map((code) => ({ path: `refusal/${code}`, ...inWords(ROUTE_RULE_WORDS[code as keyof typeof ROUTE_RULE_WORDS].en, ROUTE_RULE_WORDS[code as keyof typeof ROUTE_RULE_WORDS].it) }))
   return new ValidationError(issues.map((issue) => issue.message).join(' '), issues)
 }
 

@@ -2,7 +2,7 @@ import { productNamesIn, type ReaderLocale, wordsSaidFor } from '../portal/produ
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ, THREADS_MANAGE, THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -1307,14 +1307,14 @@ export interface NoteInput {
 // thread is not warned (factory-domain threads/price-check pricesInWordsRefusal). Shared with ./replies.ts.
 export function pricesInWordsHeld(bodyText: string, kind: PricesInWordsKind, recordType: string, pricesInWordsOk: boolean | undefined): DomainError | null {
   const refusal = pricesInWordsRefusal(bodyText, { kind, recordType, pricesInWordsOk: pricesInWordsOk === true })
-  return refusal ? new DomainError('conflict', refusal.words.en, [{ path: `refusal/${refusal.code}`, message: refusal.words.en }]) : null
+  return refusal ? new DomainError('conflict', refusal.words.en, [{ path: `refusal/${refusal.code}`, ...inWords(refusal.words.en, refusal.words.it) }], { en: refusal.words.en, it: refusal.words.it }) : null
 }
 // ---- end B-CP-020
 
 // ---- B-TH-049: a note for the floor whose words look like a price is held (409 refusal/FLOOR_PRICE, the reason named).
 export function floorPriceHeld(bodyText: string): DomainError | null {
   const refusal = floorPriceRefusal(bodyText)
-  return refusal ? new DomainError('conflict', refusal.words.en, [{ path: `refusal/${refusal.code}`, message: refusal.words.en }]) : null
+  return refusal ? new DomainError('conflict', refusal.words.en, [{ path: `refusal/${refusal.code}`, ...inWords(refusal.words.en, refusal.words.it) }], { en: refusal.words.en, it: refusal.words.it }) : null
 }
 // ---- end B-TH-049
 
@@ -1327,7 +1327,7 @@ async function floorRoomFileProblems(tx: CommandTx, fileIds: readonly string[]):
   if (fileIds.length === 0) return []
   const shared = new Set((await tx.storedFile.findMany({ where: { id: { in: [...fileIds] }, status: LIVE_FILE_STATUS, visibility: { has: 'FLOOR' }, priced: false }, select: { id: true } })).map((row) => row.id))
   const known = new Set((await tx.storedFile.findMany({ where: { id: { in: [...fileIds] } }, select: { id: true } })).map((row) => row.id))
-  return fileIds.flatMap((fileId, index) => (known.has(fileId) && !shared.has(fileId) ? [{ path: `body/attachments/${index}`, message: OFFICE_FLOOR_WORDS.ROOM_FILE_NOT_FLOOR.en }] : []))
+  return fileIds.flatMap((fileId, index) => (known.has(fileId) && !shared.has(fileId) ? [{ path: `body/attachments/${index}`, ...inWords(OFFICE_FLOOR_WORDS.ROOM_FILE_NOT_FLOOR.en, OFFICE_FLOOR_WORDS.ROOM_FILE_NOT_FLOOR.it) }] : []))
 }
 
 /** What was written about a sent order goes into the order's conversation: there it answers or corrects no message of the talk before. */
@@ -1353,7 +1353,7 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
   const problems = [
     ...noteProblems(draft),
     ...(input.amount ? amountProblems(input.amount, { forFloor: draft.forFloor }) : []),
-    ...(input.amount && floorRoom ? [{ path: 'body/amount', message: OFFICE_FLOOR_WORDS.ROOM_AMOUNT.en }] : []), // session 5 N24
+    ...(input.amount && floorRoom ? [{ path: 'body/amount', ...inWords(OFFICE_FLOOR_WORDS.ROOM_AMOUNT.en, OFFICE_FLOOR_WORDS.ROOM_AMOUNT.it) }] : []), // session 5 N24
     ...aboutShapeProblems(record.type, input.about, 'OFFICE'),
   ]
   if (problems.length > 0) throw new ValidationError('The note is not valid.', problems)

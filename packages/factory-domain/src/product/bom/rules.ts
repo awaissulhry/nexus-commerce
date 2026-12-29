@@ -398,7 +398,7 @@ export function bomIssues(lines: readonly BomLineData[], style: BomStyle, materi
     const lineId = line.id
     if (material.status !== 'ACTIVE') block('MATERIAL_ARCHIVED', `${name}: the material is archived; choose another one.`, `${name.replace('Line', 'Riga')}: il materiale è archiviato; scegline un altro.`, { lineId })
     const badUnit = unitProblem(line.uom, material)
-    if (badUnit) block('UNIT_NOT_CONVERTIBLE', `${name}: ${badUnit}`, `${name.replace('Line', 'Riga')}: ${bothOf(badUnit)?.it ?? badUnit}`, { lineId })
+    if (badUnit) block('UNIT_NOT_CONVERTIBLE', said(`${name}: ${badUnit}`, `${name.replace('Line', 'Riga')}: ${bothOf(badUnit)?.it ?? badUnit}`), undefined, { lineId })
     if (wastageProblem(line.wastagePct)) block('WASTAGE_OUT_OF_RANGE', `${name}: wastage is 0 to ${MAX_WASTAGE_PCT} %.`, `${name.replace('Line', 'Riga')}: lo scarto va da 0 a ${MAX_WASTAGE_PCT} %.`, { lineId })
 
     if (line.sizeDependent) {

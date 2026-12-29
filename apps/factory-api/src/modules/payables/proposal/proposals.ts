@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -97,7 +97,7 @@ export const FIRST_PROPOSAL_APPROVAL_ACTION = 'payables.proposals.approveFirst'
 
 const dayOf = (value: Date | null): string | null => (value === null ? null : value.toISOString().slice(0, 10))
 const dayDate = (day: string): Date => new Date(`${day}T00:00:00.000Z`)
-const refuse = (codes: readonly ProposalRefusal[]) => new RefusedError(codes.map((code) => ({ code, message: PROPOSAL_WORDS[code].en })))
+const refuse = (codes: readonly ProposalRefusal[]) => new RefusedError(codes.map((code) => ({ code, ...inWords(PROPOSAL_WORDS[code].en, PROPOSAL_WORDS[code].it) })))
 
 const mayAt = (context: OfficeContext, permission: Parameters<typeof can>[1], companyId: string, partyId?: string): boolean => can(actorOf(context), permission, partyId ? { companyId, partyId } : { companyId })
 
@@ -580,7 +580,7 @@ async function holdListed(tx: CommandTx, proposalId: string): Promise<void> {
 export async function recordProposalPaid(caller: CommandCaller, proposalId: string, input: PaidInput, idempotencyKey?: string): Promise<{ proposal: ProposalView; remittances: RemittanceOutcome[] }> {
   const { context, proposal: seen } = await officeProposal(caller, proposalId, PAYABLES_PROPOSALS_MANAGE)
   if (seen.status !== 'APPROVED') throw refuse(['NOT_APPROVED'])
-  if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError(PROPOSAL_WORDS.NOT_PAID_YET.en, [{ path: 'body/paidOn', message: 'The transfers are recorded once they left the bank.' }])
+  if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError(PROPOSAL_WORDS.NOT_PAID_YET.en, [{ path: 'body/paidOn', message: 'The transfers are recorded once they left the bank.' }], PROPOSAL_WORDS.NOT_PAID_YET.it)
   const { result } = await command(caller, { name: 'payables.proposals.paid', idempotencyKey, input: { proposalId, ...input }, record: { type: 'PaymentProposal', id: proposalId, expectedVersion: input.version, holdFirst: (tx) => holdListed(tx, proposalId) } }, async (tools) => {
     const proposal = (await readProposal(tools.tx, proposalId))!
     if (proposal.status !== 'APPROVED') throw refuse(['NOT_APPROVED'])

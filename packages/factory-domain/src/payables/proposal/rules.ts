@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -71,7 +71,7 @@ export const PROPOSAL_WORDS: Readonly<Record<ProposalRefusal, { readonly en: str
   NOT_PAID_YET: { en: 'Record the payment once the transfers left the bank.', it: 'Registra il pagamento quando i bonifici sono partiti dalla banca.' },
 })
 
-export const refusalIssue = (code: ProposalRefusal, path = `refusal/${code}`): Issue => ({ path, message: PROPOSAL_WORDS[code].en })
+export const refusalIssue = (code: ProposalRefusal, path = `refusal/${code}`): Issue => ({ path, ...inWords(PROPOSAL_WORDS[code].en, PROPOSAL_WORDS[code].it) })
 
 const MS_DAY = 86_400_000
 const dayMs = (day: BusinessDate): number => Date.parse(`${day}T00:00:00.000Z`)

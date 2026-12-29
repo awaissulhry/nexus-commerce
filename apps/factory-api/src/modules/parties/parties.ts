@@ -130,7 +130,7 @@ export async function listParties(caller: CommandCaller, query: ListPartiesQuery
   // ── B-CL-002 ──
   const sort: PartySort = query.sort ?? 'code'
   const band = query.band === 'true'
-  if ((query.work !== undefined || sort === 'needs' || band) && grantsFor(actorOf(context), ORDERS_VIEW).length === 0) throw new ForbiddenError(PARTY_WORK_REFUSAL.en)
+  if ((query.work !== undefined || sort === 'needs' || band) && grantsFor(actorOf(context), ORDERS_VIEW).length === 0) throw new ForbiddenError(PARTY_WORK_REFUSAL.en, PARTY_WORK_REFUSAL.it)
   // ── end B-CL-002 ──
   // N33: one read, two lists: the roles asked say whose filter bar it is.
   const ofSuppliers = query.role !== undefined && query.role.length > 0 && query.role.every((role) => hasSupplierRole([role]))

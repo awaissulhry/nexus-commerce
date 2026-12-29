@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { customerStatusOf, type CustomerOrderStatus, type LeftShipments, type Words } from '../portal-orders/status'
 import type { SheetLifeKeeps } from '../orders-sheet/rules'
 import type { SalesOrderStatus } from './orders'
@@ -105,7 +106,7 @@ export interface StepSetProblem {
   readonly message: string
 }
 
-const problem = (code: StepSetRefusal, path: string): StepSetProblem => ({ code, path, message: STEP_SET_REFUSAL_WORDS[code].en })
+const problem = (code: StepSetRefusal, path: string): StepSetProblem => ({ code, path, ...inWords(STEP_SET_REFUSAL_WORDS[code].en, STEP_SET_REFUSAL_WORDS[code].it) })
 
 /** What is asked, before any order is read (400). */
 export function stepSetAskProblems(input: { readonly step: unknown; readonly reason: string }): StepSetProblem[] {

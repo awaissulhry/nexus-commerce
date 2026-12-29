@@ -210,7 +210,7 @@ export async function orderRules(caller: CommandCaller, body: { readonly ids: re
   const seen = await writableRule(caller, context, body.ids[0]!)
   const companyId = seen.companyId
   // The whole list is moved: the caller reaches every customer of it.
-  if (!reachesEveryParty(actorOf(context), PRODUCTION_STRUCTURES_RULES, { companyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!reachesEveryParty(actorOf(context), PRODUCTION_STRUCTURES_RULES, { companyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   const { result } = await command(caller, { name: 'production.orderStructureRules', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     await lockList(tx, companyId)

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isUuid } from '../../core/ids'
 import { CHIP_KIND_WORDS, chipsMatch, chipsProblems, FREQUENCIES, PLAN_LIMITS, type Chip, type ChipFacts, type ChipKind, type Frequency, type PlanStage } from '../plans/rules'
 import { unitShort } from '../../product/units/words'
@@ -206,7 +206,7 @@ export function ruleProblems(draft: RuleDraft): Issue[] {
   const problems: Issue[] = []
   if (!(TRIGGER_EVENTS as readonly string[]).includes(draft.event)) return [{ path: 'event', message: 'Pick when the rule acts: goods received, operation finished, bundle scanned or packing.' }]
   const rule = EVENT_RULES[draft.event]
-  if (rule.held) return [{ path: 'event', message: rule.held.en }]
+  if (rule.held) return [{ path: 'event', ...inWords(rule.held.en, rule.held.it) }]
   if (draft.stage !== null && !rule.stages.includes(draft.stage)) {
     problems.push({
       path: 'planId',

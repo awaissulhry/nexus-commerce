@@ -146,7 +146,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // the others were printed); when nothing else is left, the press asks. Read before the print's own row stands there.
         await holdFirstPieces(tx, [current.id])
         const at = await linesAtStart(tx, current, await goodsLinesOf(tx, current.id, true), earlier !== undefined, options.withoutYes === true)
-        if (earlier && at.over && at.noSize) throw new DomainError('conflict', NO_SIZE_YET_WORDS.en, [{ path: 'refusal/NO_SIZE', message: NO_SIZE_YET_WORDS.en, words: NO_SIZE_YET_WORDS }])
+        if (earlier && at.over && at.noSize) throw new DomainError('conflict', NO_SIZE_YET_WORDS.en, [{ path: 'refusal/NO_SIZE', message: NO_SIZE_YET_WORDS.en, words: NO_SIZE_YET_WORDS }], { en: NO_SIZE_YET_WORDS.en, it: NO_SIZE_YET_WORDS.it })
         if (earlier && at.over) refusedPrint('PRINTED', printedAlreadyWords(await companyDay(tx, current.companyId, earlier.createdAt)))
         const yes = startProblems(at)
 
@@ -172,23 +172,23 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         const refusals = [...found.refusals, ...yes, ...(options.kit ? [...(await untoldOf(tx, context, current, lines)), ...(await sheetsKeptBack(tx, context, current, lines, true))] : await drawingProblems(tx, current.id, lines))]
         // A tick is about the products it named: another one that must be asked about since is read first.
         if (body.drawingSeen !== undefined && refusals.some((problem) => isAboutDrawing(problem.code)) && body.drawingSeen !== drawingSeen(refusals)) {
-          throw new DomainError('conflict', DRAWING_ASKS_NOW.en, [{ path: 'refusal/DRAWING_ASKS_NOW', message: DRAWING_ASKS_NOW.en, words: DRAWING_ASKS_NOW }])
+          throw new DomainError('conflict', DRAWING_ASKS_NOW.en, [{ path: 'refusal/DRAWING_ASKS_NOW', message: DRAWING_ASKS_NOW.en, words: DRAWING_ASKS_NOW }], { en: DRAWING_ASKS_NOW.en, it: DRAWING_ASKS_NOW.it })
         }
         // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest a warning, kept in the
         // print's audit (`warnings`). vid PR-17: a work order the print cannot make — its cause, a stop (STRUCTURE).
         const answer = printProblems(checks, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await sizesToFollowProblems(tx, lines)), ...(await waysAtPrint(tx, current.id, lines, drafts)).problems, ...(await priceYesProblems(tx, current.id))], releaseRightsOf(context, current.companyId))
         const issuesOf = (problems: typeof answer.problems): Issue[] => problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.workOrderNumber ? `${problem.workOrderNumber}: ${problem.words}` : problem.words, ...(problem.said ? { words: problem.said } : {}) }))
-        if (answer.refused) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, issuesOf(answer.problems))
+        if (answer.refused) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, issuesOf(answer.problems), { en: PRINT_REFUSED_WORDS.en, it: PRINT_REFUSED_WORDS.it })
         if (options.kit) {
           const codes = [...(answer.needsMaterialReason && reason === null ? ['MATERIAL'] : []), ...answer.overrideCodes]
           const missing = overrideOutcome(codes.map((code) => ({ code, words: code, overridable: true })), body.override).refused.map((check) => check.code)
           const names = missing.length > 0 ? await stopNames(tx, checks, lines.map((line) => line.styleId)) : {}
           if (missing.length > 0) throw new OverrideNeededError(answer.problems.filter((problem) => missing.includes(problem.code)).map((problem) => ({ code: problem.code, words: problem.words, said: stopSaid(problem, names) ?? undefined, overridable: true })))
         }
-        if (answer.needsMaterialReason && reason === null && !materialTicked) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems))
+        if (answer.needsMaterialReason && reason === null && !materialTicked) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems), { en: MATERIAL_REASON_WORDS.en, it: MATERIAL_REASON_WORDS.it })
         // owr-ov-b1: every passable stop named in the kit's override, with a reason (each release passes its own with it).
         if (overrideOutcome(answer.overrideCodes.map((code) => ({ code, words: code, overridable: true })), body.override).refused.length > 0) {
-          throw new DomainError('conflict', RELEASE_OVERRIDE_WORDS.en, issuesOf(answer.problems))
+          throw new DomainError('conflict', RELEASE_OVERRIDE_WORDS.en, issuesOf(answer.problems), { en: RELEASE_OVERRIDE_WORDS.en, it: RELEASE_OVERRIDE_WORDS.it })
         }
         // What the whole order asks (the yes to its first piece, its certificate): passed here, once; each release passes its own below.
         const asked = await passChecks(tools, refusals.flatMap((problem) => (problem.override ? [{ code: problem.override, words: problem.words, ...(problem.said ? { said: problem.said } : {}), overridable: true }] : [])), body.override)

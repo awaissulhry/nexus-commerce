@@ -58,7 +58,7 @@ import { chatRefusal, OFFICE_DOOR } from './refusals'
 
 type Reader = FactoryClient | CommandTx
 
-const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
 const TEAM_LEADER_ROLE = 'team_leader'
 
 function officeOf(caller: CommandCaller): OfficeContext {

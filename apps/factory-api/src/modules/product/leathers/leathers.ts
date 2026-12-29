@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { LeatherRow, LeathersBody, LeathersView } from '@nexus/factory-domain/product/leathers/contracts'
 import {
@@ -271,7 +271,7 @@ export async function readLeathers(caller: CommandCaller, styleId: string): Prom
 /** A refusal in words: 409 with the issue path `refusal/<CODE>` (the web shows its own words for the code), and the leather's place. */
 function leatherRefused(refusal: LeatherRefused, itemIds: readonly string[]): DomainError {
   const at = refusal.itemId === null ? -1 : refusal.code === 'TWICE' ? itemIds.lastIndexOf(refusal.itemId) : itemIds.indexOf(refusal.itemId)
-  return new DomainError('conflict', refusal.words.en, [{ path: `refusal/${refusal.code}`, message: refusal.words.en }, ...(at >= 0 ? [{ path: `body/itemIds/${at}`, message: refusal.words.en }] : [])])
+  return new DomainError('conflict', refusal.words.en, [{ path: `refusal/${refusal.code}`, ...inWords(refusal.words.en, refusal.words.it) }, ...(at >= 0 ? [{ path: `body/itemIds/${at}`, ...inWords(refusal.words.en, refusal.words.it) }] : [])], { en: refusal.words.en, it: refusal.words.it })
 }
 
 /**
@@ -297,7 +297,7 @@ export async function setLeathers(caller: CommandCaller, styleId: string, body: 
     command(caller, { name: 'product.leathers.set', idempotencyKey, input: { styleId, ...body }, record: { type: 'Style', id: styleId, expectedVersion: body.version } }, async (tools) => {
       const { tx } = tools
       const state = await leatherStateOf(tx, styleId)
-      if (state.style.status === 'ARCHIVED') throw new InvalidStateError(LEATHER_HELD_WORDS.ARCHIVED.en)
+      if (state.style.status === 'ARCHIVED') throw new InvalidStateError(LEATHER_HELD_WORDS.ARCHIVED.en, LEATHER_HELD_WORDS.ARCHIVED.it)
       await lockMaterials(tx, body.itemIds)
       const items = new Map<string, WantedItem>((await tx.item.findMany({ where: { id: { in: [...body.itemIds] } }, select: ITEM_HEAD })).map((item) => [item.id, item]))
       // Another brand's own leather is as unknown as a wrong id, for who does not read the library. One the product is made in already stays.

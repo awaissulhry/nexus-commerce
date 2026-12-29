@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { COMPANY_PLACEHOLDERS } from './mail'
 import { placeholderProblems } from './placeholders'
 // ---- B-TH-098: saved replies in the five message languages (./message-languages.ts).
@@ -82,7 +82,7 @@ export function replyProblems(words: ReplyWords): Issue[] {
   const problems: Issue[] = []
   const name = words.name.trim()
   if (name === '' || name.length > REPLY_LIMITS.name || /[\r\n]/.test(name)) problems.push({ path: 'body/name', message: `One line of 1 to ${REPLY_LIMITS.name} characters.` })
-  if (!isMessageLanguage(words.language)) problems.push({ path: 'body/language', message: MESSAGE_LANGUAGE_WORDS.en }) // B-TH-098
+  if (!isMessageLanguage(words.language)) problems.push({ path: 'body/language', ...inWords(MESSAGE_LANGUAGE_WORDS.en, MESSAGE_LANGUAGE_WORDS.it) }) // B-TH-098
   if (words.recordType !== null && !isReplyRecordType(words.recordType)) problems.push({ path: 'body/recordType', message: 'Saved replies are for an order, a quote, a purchase order, a service case, a shipment, a customer or supplier, a request, or any record.' })
   const body = words.body.trim()
   if (body === '' || body.length > REPLY_LIMITS.body) problems.push({ path: 'body/body', message: `1 to ${REPLY_LIMITS.body} characters.` })

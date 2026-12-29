@@ -106,7 +106,7 @@ export function reachesWorkOrder(actor: Actor, permission: Permission, row: Work
  * customer unless `permission` reaches every customer (at the record's company and site, when given).
  */
 export function assertEveryParty(actor: Actor, permission: Permission, record: { readonly companyId?: string; readonly siteId?: string } = {}): void {
-  if (!reachesEveryParty(actor, permission, record)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!reachesEveryParty(actor, permission, record)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
 }
 
 // ── B-PR-07 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -118,7 +118,7 @@ export function assertEveryParty(actor: Actor, permission: Permission, record: {
  */
 export function everyPartySites<T extends { readonly companyId: string; readonly id: string }>(actor: Actor, permission: Permission, sites: readonly T[]): T[] {
   const kept = sites.filter((site) => reachesEveryParty(actor, permission, { companyId: site.companyId, siteId: site.id }))
-  if (sites.length > 0 && kept.length === 0) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (sites.length > 0 && kept.length === 0) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   return kept
 }
 

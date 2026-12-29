@@ -36,7 +36,7 @@ export interface RoutePlan {
 
 /** A save refused by the route rules: 400, each error's code at `refusal/<code>`, in words. */
 export function ruleRefusal(codes: readonly (keyof typeof ROUTE_RULE_WORDS)[]): ValidationError {
-  const issues = codes.map((code) => ({ path: `refusal/${code}`, message: ROUTE_RULE_WORDS[code].en }))
+  const issues = codes.map((code) => ({ path: `refusal/${code}`, ...inWords(ROUTE_RULE_WORDS[code].en, ROUTE_RULE_WORDS[code].it) }))
   return new ValidationError(issues.map((issue) => issue.message).join(' '), issues)
 }
 

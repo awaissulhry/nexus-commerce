@@ -34,7 +34,7 @@ const everyPartyOf = (actor: Actor): Actor => ({ ...actor, grants: actor.grants.
 
 /** 403 in the every-party words unless the actor reaches every party (at the company, when one is named). */
 export function assertEveryPartyInbox(actor: Actor, companyId?: string): void {
-  if (!reachesEveryParty(actor, PAYABLES_VIEW, companyId ? { companyId } : {})) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!reachesEveryParty(actor, PAYABLES_VIEW, companyId ? { companyId } : {})) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
 }
 
 const COLUMNS = {

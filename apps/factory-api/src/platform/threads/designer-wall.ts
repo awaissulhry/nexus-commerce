@@ -84,7 +84,7 @@ export async function heldThreadIds(client: Client, actor: Actor, threadIds: rea
 /** 403 in the designer's words (`refusal/DESIGNER_<word>`): the office sends it. */
 export function onlyOffice(word: ContactWord): DomainError {
   const words = CONTACT_WORDS[word]
-  return new DomainError('forbidden', words.en, [{ path: `refusal/DESIGNER_${word}`, message: words.en, words }])
+  return new DomainError('forbidden', words.en, [{ path: `refusal/DESIGNER_${word}`, message: words.en, words }], { en: words.en, it: words.it })
 }
 
 /** Before something reaches the customer of this record: a designer without the office's yes is refused; anybody else passes. */

@@ -1,5 +1,5 @@
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { askLocaleOf, askShapeProblem, FILE_ASK_LIMITS, floorAskProblem, refusalWords, type AskLocale, type FileAskAddressee, type FileAskRefusal, type FileAskTarget } from '@nexus/factory-domain/files/asks'
 import type { WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine' // of-fx5s (W-04)
@@ -66,13 +66,13 @@ export interface Resolved {
 /** A refusal in words (409), its code in the issue's path (`fileAsk/<CODE>`): the web reads it. */
 export function refused(code: FileAskRefusal, values: { readonly name?: string; readonly n?: number } = {}): DomainError {
   const words = refusalWords(code, values)
-  return new DomainError('conflict', words.en, [{ path: `fileAsk/${code}`, message: words.en }])
+  return new DomainError('conflict', words.en, [{ path: `fileAsk/${code}`, ...inWords(words.en, words.it) }], { en: words.en, it: words.it })
 }
 
 /** A shape problem in words (400), its code in the issue's path. */
 export function badShape(code: FileAskRefusal): ValidationError {
   const words = refusalWords(code)
-  return new ValidationError(words.en, [{ path: `fileAsk/${code}`, message: words.en }])
+  return new ValidationError(words.en, [{ path: `fileAsk/${code}`, ...inWords(words.en, words.it) }], words.it)
 }
 
 /** A field of the body that does not fit (400 by place). */

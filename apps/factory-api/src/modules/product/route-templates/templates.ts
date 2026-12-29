@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import type { RouteTemplateBody, RouteTemplateView, UpdateRouteTemplateBody } from '@nexus/factory-domain/product/routing/contracts'
@@ -45,7 +45,7 @@ function assertMayKeep(context: RequestContext, companyId: string | null): void 
   if (!mayWrite(actorOf(context), PRODUCT_ROUTING_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'A ready-made route of the whole factory is kept only by a role over every company.' : undefined, companyId === null ? 'Un percorso già pronto di tutta la fabbrica lo tiene solo chi lavora per tutte le società.' : undefined)
 }
 
-const nameTaken = (): DomainError => new DomainError('conflict', TEMPLATE_WORDS.NAME_TAKEN.en, [{ path: 'refusal/NAME_TAKEN', message: TEMPLATE_WORDS.NAME_TAKEN.en }])
+const nameTaken = (): DomainError => new DomainError('conflict', TEMPLATE_WORDS.NAME_TAKEN.en, [{ path: 'refusal/NAME_TAKEN', ...inWords(TEMPLATE_WORDS.NAME_TAKEN.en, TEMPLATE_WORDS.NAME_TAKEN.it) }], { en: TEMPLATE_WORDS.NAME_TAKEN.en, it: TEMPLATE_WORDS.NAME_TAKEN.it })
 
 async function viewsOf(client: FactoryClient | CommandTx, rows: readonly TemplateRow[], departments: readonly RoutingDepartment[]): Promise<RouteTemplateView[]> {
   const steps = rows.length === 0 ? [] : await client.routeTemplateStep.findMany({ where: { templateId: { in: rows.map((row) => row.id) } }, select: TEMPLATE_STEP_COLUMNS, orderBy: [{ templateId: 'asc' }, { seq: 'asc' }] })

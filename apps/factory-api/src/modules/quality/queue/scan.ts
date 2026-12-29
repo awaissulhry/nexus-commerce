@@ -1,7 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
 import { atQuality, freeBaskets } from '../final/waits-inspection'
-import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { parseScanId, tenantTag, type ScanType } from '@nexus/factory-domain/numbering/scan-id'
 import {
@@ -464,7 +464,7 @@ export class ScanRefusedError extends ConflictError {
   override readonly issues: readonly Issue[]
   constructor(code: string, words: Words, choices: readonly Issue[] = []) {
     super(words.en)
-    this.issues = [{ path: `refusal/${code}`, message: words.en }, ...choices]
+    this.issues = [{ path: `refusal/${code}`, ...inWords(words.en, words.it) }, ...choices]
   }
 }
 
@@ -484,8 +484,8 @@ export async function startFromScan(caller: CommandCaller, body: StartBody, idem
     return { outcome: 'OPEN' as const, started: false as const, open, model: await modelOf(caller, open), words: resolved.words }
   }
   if (resolved.outcome !== 'START') {
-    if (resolved.refusal === 'UNKNOWN_CODE') throw new NotFoundError(resolved.words.en)
-    const choices = resolved.choices.map((choice, index) => ({ path: `choices/${index}/${choice.kind ?? choice.target}`, message: choice.words.en }))
+    if (resolved.refusal === 'UNKNOWN_CODE') throw new NotFoundError(resolved.words.en, resolved.words.it)
+    const choices = resolved.choices.map((choice, index) => ({ path: `choices/${index}/${choice.kind ?? choice.target}`, ...inWords(choice.words.en, choice.words.it) }))
     throw new ScanRefusedError(resolved.refusal ?? 'NOTHING_TO_INSPECT', resolved.words, choices)
   }
   const start = resolved.start!
