@@ -111,7 +111,9 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
         if (mine !== turn.current) return
         moved.current = null
         setFacts(next)
-        setDraft(keep ? { ...draftKept(keep, seen.current, next, locale), way, warehouseId } : { ...draftOf(next, locale), way })
+        // What is typed NOW stays, not what was there when the reading began: somebody may type while it is on its way.
+        const before = seen.current
+        setDraft((now) => (keep ? { ...draftKept(now ?? keep, before, next, locale), way, warehouseId } : { ...draftOf(next, locale), way }))
         seen.current = next
         setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null)
       } catch (error) {
