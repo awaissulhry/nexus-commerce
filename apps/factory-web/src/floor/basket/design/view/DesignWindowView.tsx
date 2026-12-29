@@ -30,8 +30,8 @@ export interface DesignWindowModel {
   readonly load: DesignLoad
   /** The floor's language (a point of measure's own words). */
   readonly locale: string
-  /** The design's pages; undefined while the first is drawn, null when it does not open (or there is none). */
-  readonly pages?: DesignPages | null | undefined
+  /** The design's pages; undefined while the first is drawn, 'gone' when the file is not there, null when it does not open (or there is none). */
+  readonly pages?: DesignPages | 'gone' | null | undefined
   /** Every page is shown, one below the other. */
   readonly whole?: boolean
   /** Since when the floor has this design, in words ("10:20"); null: the one the basket was printed with. */
@@ -176,7 +176,15 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
 function Design({ model, from, onAction }: { readonly model: DesignWindowModel; readonly from: 'LINE' | 'ORDER' | 'PRODUCT'; readonly onAction: (action: DesignWindowAction) => void }) {
   const tb = useT(BASKET_NS)
   const { pages, whole } = model
-  if (pages === null) return <p className="fw-bdesign-note">{tb('design.notHere')}</p>
+  if (pages === null || pages === 'gone')
+    return (
+      <div className="fw-bdesign-state" role="alert">
+        <span>{tb(pages === 'gone' ? 'design.gone' : 'design.notHere')}</span>
+        <FloorButton size="md" variant="secondary" onClick={() => onAction({ type: 'retry' })}>
+          {tb('page.retry')}
+        </FloorButton>
+      </div>
+    )
   if (pages === undefined)
     return (
       <p className="fw-bdesign-state" role="status">
