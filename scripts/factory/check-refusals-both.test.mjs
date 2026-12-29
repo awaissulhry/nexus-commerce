@@ -30,6 +30,7 @@ test('a hidden thing is answered as one that is not there', () => {
   const one = "throw new NotFoundError('Order not found.', 'L’ordine non si trova.')"
   assert.equal(apart(one, one, "const issue = { path: 'x', ...inWords('Order not found.', 'L’ordine non si trova.') }"), 0)
   assert.equal(apart(one, "throw new NotFoundError('Order not found.')"), 1)
+  assert.equal(apart(`${one}; ${one}; throw new NotFoundError('Order not found.')`), 1)
   assert.equal(apart(one, "throw new NotFoundError('Order not found.', 'Questo ordine non c’è.')"), 1)
   assert.equal(apart(one, "const issue = { path: 'x', message: 'Order not found.' }"), 1)
   assert.equal(apart(one, "throw new NotFoundError('Line not found.')", "throw new DomainError('not_found', 'Order not found.', undefined, { en: 'Order not found.', it: 'L’ordine non si trova.' })"), 0)

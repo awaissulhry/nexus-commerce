@@ -108,7 +108,7 @@ export async function linkInCommand(tools: CommandTools, actor: Actor, project: 
   }
   const type = ask.recordType as ProjectLinkType
   const facts = await factsOf(tools.tx, type, ask.recordId)
-  if (!facts || !mayOpenRecord(actor, type, facts)) throw new NotFoundError('Record not found.')
+  if (!facts || !mayOpenRecord(actor, type, facts)) throw new NotFoundError('Record not found.', 'La scheda non si trova.')
   const refusal = linkRefusal(project, facts)
   if (refusal) {
     if (options.soft) return { linked: false, code: refusal }
@@ -170,7 +170,7 @@ export async function linkMany(caller: CommandCaller, projectId: string, body: {
       } catch (error) {
         // A record the person may not open is skipped as missing (named by its id only: never what it is).
         if (error instanceof NotFoundError) {
-          skipped.push({ recordId, code: 'MISSING', words: { it: 'Record non trovato.', en: 'Record not found.' } })
+          skipped.push({ recordId, code: 'MISSING', words: { it: 'La scheda non si trova.', en: 'Record not found.' } })
           continue
         }
         throw error
@@ -294,7 +294,7 @@ export async function projectsOfRecord(caller: CommandCaller, recordType: string
   if (!isProjectLinkType(recordType)) return { projects: [], count: 0 }
   return caller.withClient(async (db) => {
     const facts = await factsOf(db, recordType, recordId)
-    if (!facts || !mayOpenRecord(actor, recordType, facts)) throw new NotFoundError('Record not found.')
+    if (!facts || !mayOpenRecord(actor, recordType, facts)) throw new NotFoundError('Record not found.', 'La scheda non si trova.')
     const links = await db.projectLink.findMany({ where: { recordType, recordId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: PROJECT_LIMITS.links, select: { projectId: true } })
     const rows = links.length === 0 ? [] : await db.project.findMany({ where: { AND: [readableWhere(actor), { id: { in: links.map((link) => link.projectId) } }] }, select: PROJECT_COLUMNS })
     const order = links.map((link) => link.projectId)
