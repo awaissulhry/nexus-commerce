@@ -1380,7 +1380,9 @@ export interface ConfirmPrices {
 }
 /** The order this Confirm would make, as the credit and the rules for a second person read it, every question of it answered, and its prices; null: it cannot be made yet. */
 async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: AcceptBody, checks: readonly CheckResult[]): Promise<{ readonly about: AboutOrder | null; readonly prices: ConfirmPrices | null }> {
-  const { read, plan } = await acceptPlanIn(tools.tx, current, body, true, tools.now)
+  const { read, plan, basis } = await acceptPlanIn(tools.tx, current, body, true, tools.now)
+  // What the customer read before is without VAT, as every price of a request: compared as this order would write it.
+  const known = (price: string | null | undefined): string | null => (price === null || price === undefined ? null : basis.of(price))
   const codes = [...new Set(checks.filter((check) => check.overridable).map((check) => check.code))]
   const order = await planManualOrder(tools.tx, { ...(await orderBodyOf(tools.tx, current, plan, read, body, tools.now)), override: { reason: 'A look before the press.', codes } }, tools.now, null, tools.context)
   if (isIssueList(order)) return { about: null, prices: null }
@@ -1392,7 +1394,7 @@ async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: Acce
     if (seq === undefined) return []
     const from: PriceFrom = line.priceToFollow === true ? 'NONE' : line.yearPrice === 'OFFER' ? 'OFFER' : (line.priceSource ?? 'LIST')
     const own = asked.get(seq)
-    const read = (own !== undefined && samePrice(shown.get(own.id) ?? null, priceText(line.unitPrice))) || readThisPrice(priceText(line.unitPrice), { unitPriceShown: priceOrNull(own?.unitPriceShown ?? null), brandUnitPrice: priceOrNull(own?.brandUnitPrice ?? null) })
+    const read = (own !== undefined && samePrice(known(shown.get(own.id)), priceText(line.unitPrice))) || readThisPrice(priceText(line.unitPrice), { unitPriceShown: known(priceOrNull(own?.unitPriceShown ?? null)), brandUnitPrice: known(priceOrNull(own?.brandUnitPrice ?? null)) })
     return [{ seq, from, price: from === 'NONE' ? null : priceText(line.unitPrice), pieces: line.quantity, seen: from === 'NONE' || from === 'AGREED' || read }]
   })
   return {
