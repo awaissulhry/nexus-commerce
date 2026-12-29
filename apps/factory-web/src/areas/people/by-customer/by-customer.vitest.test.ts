@@ -126,7 +126,7 @@ describe('owr-s2-10 M-20: ONE extra right per role', () => {
 
 // ---- owr-s2-10b step 4 (M-20 leftover; prototype chat.js peoplePage; look rows M-20): the black role chips and the customers' round
 // letters. Written, not run (Owner rule: checks only at the end).
-import { customerLetterOf, roleChipOf } from './model'
+import { customerLetterOf, customerWidthOf, headHeightOf, headLinesOf, roleChipOf } from './model'
 
 describe('owr-s2-10b (M-20 leftover): the role as the design’s black chip, the customers’ heads with a round letter', () => {
   const t = (key: string) => `[${key}]`
@@ -152,5 +152,29 @@ describe('owr-s2-10b (M-20 leftover): the role as the design’s black chip, the
     const css = readFileSync(new URL('./people-by-customer.css', import.meta.url), 'utf8')
     expect(css).toContain('background: var(--nds-text-strong);')
     expect(css).toContain('border-radius: var(--nds-radius-full);')
+  })
+})
+
+describe('the heads of the customers', () => {
+  it('no name is broken in the middle of a word: the column is as wide as its longest word asks', () => {
+    expect(customerWidthOf('Volta Riders')).toBe(140)
+    expect(customerWidthOf('Officina Corse Motociclistiche Internazionali')).toBe(147)
+    expect(customerWidthOf('Motorradsportgemeinschaft Oberschwaben')).toBe(213)
+    expect(customerWidthOf('')).toBe(140)
+    expect(customerWidthOf('M'.repeat(60))).toBe(230)
+  })
+
+  it('a long name takes three lines, and the heads are as high as the longest asks', () => {
+    expect(headLinesOf('Volta Riders')).toBe(1)
+    expect(headLinesOf('Officina Corse Motociclistiche Internazionali')).toBe(3)
+    expect(headHeightOf(['Volta Riders', 'Apex Moto Club'], false)).toBe(40)
+    expect(headHeightOf(['Volta Riders', 'Officina Corse Motociclistiche Internazionali'], false)).toBe(54)
+    expect(headHeightOf(['Volta Riders'], true)).toBe(54)
+  })
+
+  it('a person’s name takes a second line, and the role is never cut', () => {
+    const css = readFileSync(new URL('./people-by-customer.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-pbc-person > \.fw-pbc-ell \{[^}]*-webkit-line-clamp: 2;/)
+    expect(css).toMatch(/\.fw-pbc-person > \.fw-pbc-role \{\s*flex: none;/)
   })
 })

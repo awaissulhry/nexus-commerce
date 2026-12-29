@@ -234,14 +234,26 @@
   font-weight: var(--nds-font-weight-normal);
 }
 
-/* A customer's name has two lines in its head before it ends in dots: a finger cannot ask for the whole of it. */
+/* A customer's name has three lines in its head before it ends in dots: a finger cannot ask for the whole of it. */
 .fw-pbc-head > .fw-pbc-ell {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   line-height: 1.2;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* A person's name takes a second line before it ends in dots, and what they are is always read whole. */
+.fw-pbc-person > .fw-pbc-ell {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+  white-space: normal;
+}
+.fw-pbc-person > .fw-pbc-role {
+  flex: none;
 }
 
 /* On a phone the column of the person is narrow, so it can stay in sight: the name on two lines, the role under it, no picture. */
@@ -252,13 +264,6 @@
 }
 .fw-pbc-narrow .fw-pbc-person > :first-child {
   display: none;
-}
-.fw-pbc-narrow .fw-pbc-person > .fw-pbc-ell {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-height: 1.25;
-  white-space: normal;
 }
 .fw-pbc-narrow .fw-pbc-role {
   justify-self: start;

@@ -43,7 +43,7 @@
 
   .fw-lb-side {
     position: sticky;
-    top: var(--nds-space-12);
+    top: calc(var(--fw-head-room, 0px) + var(--nds-space-4));
   }
 }
 
@@ -184,7 +184,7 @@
 /* ---- the save row (the DS EditModeBar has English words: composed here) ---- */
 .fw-lb-savebar {
   position: sticky;
-  top: var(--nds-space-8);
+  top: calc(var(--fw-head-room, 0px) + var(--nds-space-4));
   z-index: 2;
 }
 
