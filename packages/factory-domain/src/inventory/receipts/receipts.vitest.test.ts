@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   differenceWords,
   dyeBatchNote,
+  cameInOrderUnit,
   expectedBaseOf,
   hideAreaUnit,
   hideCountNote,
@@ -73,6 +74,14 @@ describe('the order a receipt is against', () => {
     // 1 of 3 boxes = 100 pieces: 33.3333… rounded down.
     expect(expectedBaseOf({ quantity: '3', baseQuantity: '100', confirmedQuantity: '1' }).toFixed(4)).toBe('33.3333')
     expect(expectedBaseOf({ quantity: '24', baseQuantity: '24', confirmedQuantity: '0' }).toFixed(4)).toBe('0.0000')
+  })
+
+  it('says what came in the unit of the order: hides, never their square feet', () => {
+    const order = { quantity: '20', uom: 'HIDE', baseQuantity: '1000' } as const
+    expect(cameInOrderUnit({ quantity: '930', uom: 'FT2', baseQuantity: '930', hideCount: 20 }, order).toString()).toBe('20')
+    expect(cameInOrderUnit({ quantity: '500', uom: 'FT2', baseQuantity: '500', hideCount: null }, order).toString()).toBe('10')
+    expect(cameInOrderUnit({ quantity: '8.64', uom: 'M2', baseQuantity: '93', hideCount: 2 }, { quantity: '93', uom: 'FT2', baseQuantity: '93' }).toString()).toBe('93')
+    expect(cameInOrderUnit({ quantity: '7', uom: 'PCS', baseQuantity: '7', hideCount: null }, { quantity: '10', uom: 'PCS', baseQuantity: '10' }).toString()).toBe('7')
   })
 
   it('counts hides where the order does: complete with the last one whatever they measure, beyond only with one more', () => {

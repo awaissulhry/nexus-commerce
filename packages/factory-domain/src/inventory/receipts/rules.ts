@@ -98,6 +98,20 @@ export function expectedBaseOf(line: { readonly quantity: DecimalInput; readonly
   return new Dec(line.confirmedQuantity).times(base).dividedBy(quantity).toDecimalPlaces(QUANTITY_SCALE, Dec.ROUND_DOWN)
 }
 
+/**
+ * What a receipt's line brought in the unit of its order line. Leather is measured when it comes: where the order counts hides, a receipt of
+ * 930 ft² in 20 hides brought 20, never 930. Another unit goes by the order's own ratio.
+ */
+export function cameInOrderUnit(
+  receipt: { readonly quantity: DecimalInput; readonly uom: Uom; readonly baseQuantity: DecimalInput; readonly hideCount: number | null },
+  order: { readonly quantity: DecimalInput; readonly uom: Uom; readonly baseQuantity: DecimalInput },
+): Decimal {
+  if (receipt.uom === order.uom) return new Dec(receipt.quantity)
+  if (order.uom === 'HIDE' && receipt.hideCount !== null && receipt.hideCount > 0) return new Dec(receipt.hideCount)
+  const base = new Dec(order.baseQuantity)
+  return base.isZero() ? new Dec(receipt.quantity) : new Dec(receipt.baseQuantity).times(order.quantity).dividedBy(base).toDecimalPlaces(QUANTITY_SCALE, Dec.ROUND_HALF_UP)
+}
+
 /** The line's tolerance in percent (leather's area tolerance; none: 0). */
 const toleranceOf = (pct: DecimalInput | null | undefined): Decimal => {
   const parsed = pct === null || pct === undefined ? null : parseDecimal(pct)
