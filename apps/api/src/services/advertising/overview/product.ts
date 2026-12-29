@@ -6,6 +6,7 @@
 import type { AdsManagerAnswer, AdsManagerProductLine } from '@nexus/shared/ads-manager'
 import type { AdsOverviewProduct } from '@nexus/shared/ads-overview'
 import prisma from '../../../db.js'
+import { openTax } from '../../ads-core/market-tax.js'
 import { managerLines } from '../manager/lines.service.js'
 import { FAMILIES } from '../manager/products.js'
 import type { ManagerRights } from '../manager/query.js'
@@ -13,7 +14,7 @@ import { read } from '../manager/run.js'
 import { managerScope } from '../manager/scope.js'
 import type { ChoiceQuery, WindowQuery } from '../places/places.service.js'
 import { hundredthsToMinor } from '../places/sums.js'
-import { FEES, LEFT } from './profit.js'
+import { FEES, LEFT, taxShares } from './profit.js'
 
 interface DayRow { day: string; market: string; units: number; sales: number; cost: number; fees: number; ads: number; profit: number | null; known: number }
 
@@ -33,8 +34,10 @@ export async function overviewProduct(q: WindowQuery & ChoiceQuery & { id: strin
            CASE WHEN BOOL_AND(d."trueProfitCents" IS NOT NULL) THEN SUM(${LEFT})::float8 END AS profit, COALESCE(SUM(d."grossRevenueCents") FILTER (WHERE d."trueProfitCents" IS NOT NULL), 0)::float8 AS known
       FROM "ProductProfitDaily" d JOIN fam f ON f.id = d."productId" WHERE f.family = $4 AND d.marketplace = ANY($1::text[]) AND d.date BETWEEN $2::date AND $3::date GROUP BY 1, 2`,
   [[...currencyOf.keys()], scope.window.from, scope.window.to, family.family]) : []
-  const days = new Map<string, DayRow & { currency: string }>()
-  for (const r of rows) {
+  const markets = [...currencyOf.keys()], shares = taxShares(await openTax('AMAZON'), markets), days = new Map<string, DayRow & { currency: string }>()
+  for (const x of rows) {
+    // With the switch on the tax is no profit: it goes off the days as it does off the sum.
+    const share = shares[markets.indexOf(x.market)] ?? 0, r = { ...x, profit: x.profit == null ? null : x.profit - x.known * share, known: x.known * (1 - share) }
     const currency = currencyOf.get(r.market)!, k = `${r.day}|${currency}`, at = days.get(k)
     days.set(k, at ? { ...at, units: at.units + r.units, sales: at.sales + r.sales, cost: at.cost + r.cost, fees: at.fees + r.fees, ads: at.ads + r.ads, known: at.known + r.known, profit: at.profit == null || r.profit == null ? null : at.profit + r.profit } : { ...r, currency })
   }
@@ -47,7 +50,7 @@ export async function overviewProduct(q: WindowQuery & ChoiceQuery & { id: strin
       return {
         currency, grossRevenueCents: shop?.grossRevenueCents ?? 0, productCostCents: known ? sum((d) => d.cost) : null, feesCents: known ? sum((d) => d.fees) : null,
         ads: (line?.sales ?? []).filter((s) => s.currency === currency).map((s) => ({ channel: s.channel, spendCents: s.spendCents, salesCents: s.salesCents, acos: s.acos })),
-        profitAfterAdsCents: profit?.profitAfterAdsCents ?? null, knownPct: profit?.knownPct ?? 0, losesOverPct: profit?.losesOverPct ?? null, tacos: shop?.tacos ?? null,
+        profitAfterAdsCents: profit?.profitAfterAdsCents ?? null, ...(profit?.profitAfterAdsTax ? { profitAfterAdsTax: profit.profitAfterAdsTax } : {}), knownPct: profit?.knownPct ?? 0, losesOverPct: profit?.losesOverPct ?? null, ...(profit?.losesOverTax ? { losesOverTax: profit.losesOverTax } : {}), tacos: shop?.tacos ?? null,
       }
     }),
     adsThrough: places.flatMap((p) => [...p.readDays]).sort().at(-1) ?? null,

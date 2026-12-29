@@ -30,6 +30,11 @@ describe('one bid for all lines of a search', () => {
     expect(out).toMatchObject({ said: { ok: true }, sent: 2, undo: 'log1', proposalId: 'k1', stop: { pressId: calls[1]!.body!.pressId, queueId: `press:${calls[1]!.body!.pressId as string}` } })
     expect(out.lines).toEqual({ a: { ok: true, words: 'On its way' }, b: { ok: true, words: 'On its way' }, c: { ok: false, words: 'This campaign is held low now. When that ends, its old bid comes back, over yours' } })
   })
+  it('an hour had this number in force already: it is the normal bid now, and nothing of it is on its way', async () => {
+    const normal = row('a', { outboundQueueId: undefined, stopUntil: undefined, becameNormal: true }), answer = (rows: object[]) => () => ({ body: { ok: true, proposalId: 'k1', applied: rows.length, refused: 0, skipped: 0, undoHandleActionLogId: 'log1', rows } })
+    server({ '/keyword-actions/apply': answer([normal]) }); expect(await applyAsk('k1')).toMatchObject({ said: { ok: true, words: 'It is your normal bid now' }, normal: ['a'], stop: null, undo: 'log1', lines: { a: { ok: true, words: 'It is your normal bid now' } } })
+    server({ '/keyword-actions/apply': answer([normal, row('b')]) }); expect(await applyAsk('k1')).toMatchObject({ said: { words: 'On its way' }, normal: ['a'], lines: { a: { words: 'It is your normal bid now' }, b: { words: 'On its way' } } })
+  })
   it('refused: the reason of the server, and nothing is left waiting that nobody asked for', async () => {
     const calls = server({
       '/keyword-actions/propose': () => ({ status: 201, body: { id: 'k1' } }), '/keyword-actions/apply': () => ({ status: 409, body: { error: 'Over the money of today', code: 'ceiling_refused', rows: [] } }), '/keyword-actions/dismiss': () => ({ body: { ok: true } }),

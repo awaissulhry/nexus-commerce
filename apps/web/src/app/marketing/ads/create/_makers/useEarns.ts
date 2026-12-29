@@ -23,7 +23,7 @@ export interface Earns {
   /** Nexus knows it, and this person may not see it. */
   hidden: boolean
 }
-export const limitsOne = (x: One): Limits | null => limitsFrom(x.earns * 100, x.earnsTax && { withTax: (x.earnsTax.withTax ?? 0) * 100, withoutTax: (x.earnsTax.withoutTax ?? 0) * 100, held: x.earnsTax.held })
+export const limitsOne = (x: One): Limits | null => limitsFrom(x.earns * 100, x.earnsTax && { ...x.earnsTax, withTax: (x.earnsTax.withTax ?? 0) * 100, withoutTax: (x.earnsTax.withoutTax ?? 0) * 100 })
 export interface EarnsAnswer { items: Record<string, Partial<One>>; /** Not there: nobody knows it for one of them. */ all?: Partial<One> & { losing?: AdsLosing[] } }
 /** What all the picked products leave together. */
 export const together = (a: Pick<EarnsAnswer, 'all'>): Limits | null => (a.all?.earns === undefined ? null : limitsOne(a.all as One))

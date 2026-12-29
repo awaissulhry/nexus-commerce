@@ -133,6 +133,11 @@ export type GateDecision =
   | { allowed: false; reason: string; deniedAt: GateDeniedAt; /** 3A — with `needs_confirmation`: every own limit it passes. */ ownLimits?: OwnLimit[] }
 
 export interface GateContext {
+  /**
+   * The bid brain gives back what it had lowered itself, and no more than what stood there before (low-bid-memory.ts endsBrainFloor; a stop's saved places:
+   * bid-brain/live-writer.ts). Its stop switch lets that pass; every other check judges it as the raise that it is.
+   */
+  endsFloor?: boolean
   marketplace: string | null
   payloadValueCents: number
   // Apex A.2a — when provided, the gate enforces the per-campaign live-write
@@ -564,12 +569,14 @@ export async function automationHaltRefusal(): Promise<Extract<GateDecision, { a
  * (BRAIN_ACTOR) on the levers it writes (keyword bids, ad group bids, placements, bidding strategy), every writer of the
  * product brain's family (PRODUCT_BRAIN_ACTOR, exactly or `-<what>`: money, state, negatives, harvest) on every lever it
  * names. A person (`manual`) and every other actor — the safety owners, auto-undo, the repairs, the other engines — write
- * none here. Pure.
+ * none here. Nor does the bid brain where it only ends a floor of its own (`endsFloor`): stopped in the middle of its work, it left the
+ * bids it had lowered at 2 cents until somebody started it again. Pure.
  */
-export function brainKillLevers(levers: readonly BrainLever[], ctx: Pick<GateContext, 'actor' | 'manual'>): BrainLever[] {
+const GIVEN_BACK: ReadonlySet<BrainLever> = new Set(['bids', 'placements'])
+export function brainKillLevers(levers: readonly BrainLever[], ctx: Pick<GateContext, 'actor' | 'manual' | 'endsFloor'>): BrainLever[] {
   const actor = ctx.actor ?? ''
   if (!actor || ctx.manual === true) return []
-  if (actor === BRAIN_ACTOR) return levers.filter((l) => BID_BRAIN_LEVERS.has(l))
+  if (actor === BRAIN_ACTOR) return levers.filter((l) => BID_BRAIN_LEVERS.has(l) && !(ctx.endsFloor === true && GIVEN_BACK.has(l)))
   return actorMatches(actor, [PRODUCT_BRAIN_ACTOR]) ? [...levers] : []
 }
 

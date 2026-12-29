@@ -10,8 +10,8 @@ import { Banner, Modal, SummaryTable } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { isTest, type Step } from '../changes'
 import { Go, GoesTo as GoesWhere, KeepFocus } from '../parts'
-import { canStop, canTakeBack, sendSteps, stopWaiting, takeBack, wrote, type Happened, type Outcome } from '../send'
-import { stopPress } from '../../../_parts/press'
+import { canStop, canTakeBack, sendSteps, stopWaiting, takeBack, wentWithIt, wrote, type Happened, type Outcome } from '../send'
+import { stopPress, tookBackIn } from '../../../_parts/press'
 import { useStopClock } from '../../../_parts/stopChange'
 import { partSays, STOPPING, Underway } from '../../../_parts/Underway'
 import { secondsLeft, stopSays } from '../../../_parts/stopTime'
@@ -58,12 +58,12 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
   const [done, setDone] = useState(0)
   const [busy, setBusy] = useState(false)
   const [no, setNo] = useState<string | null>(null)
-  const [open, setOpen] = useState(false), presses = useRef<string[]>([])
+  const [open, setOpen] = useState(false), presses = useRef<string[]>([]), /** Stopped while it was being sent: what went back with it, before or after its own answer. */ went = useRef<ReadonlySet<string>>(new Set())
   const run = async (steps: Step[], over: boolean, before: Outcome[]) => {
-    setPhase('sending'); setDone(0); setNo(null); presses.current = []
+    setPhase('sending'); setDone(0); setNo(null); presses.current = []; went.current = new Set()
     // In test mode nothing is on its way to a shop: it is saved here, and can be taken back.
     const got = (await sendSteps(steps, { over, told: (o) => setDone((n) => n + o.length), began: (ids) => { presses.current.push(...ids); if (!test) setOpen(presses.current.length > 0) } })).map((o): Outcome => (o.state === 'on_its_way' && (test || isTest(o.step.line)) ? { ...o, state: 'saved' } : o))
-    const all = [...before, ...got]
+    const all = [...before, ...wentWithIt(got, went.current)]
     // A limit that only the server knew: the same question, now, before the person looks at what happened.
     setOpen(false); setOutcomes(all); setPhase(!over && all.some((o) => o.state === 'waits') ? 'ask' : 'done'); onChanged(all)
   }
@@ -95,7 +95,7 @@ export function useFlow(onChanged: (o: readonly Outcome[]) => void, /** The wind
     stop: () => {
       setBusy(true); setNo(null)
       // Still being sent: the answer of the press itself says that it was stopped, so there is nothing to show here.
-      if (phase === 'sending') { void Promise.all(presses.current.map((id) => stopPress(id))).then((all) => { setBusy(false); setNo(notDone('Not stopped', all.find((x) => !x.ok)?.words)) }); return }
+      if (phase === 'sending') { void Promise.all(presses.current.map((id) => stopPress(id))).then((all) => { went.current = tookBackIn(all); setOutcomes((o) => wentWithIt(o, went.current)); setBusy(false); setNo(notDone('Not stopped', all.find((x) => !x.ok)?.words)) }); return }
       void stopWaiting(outcomes).then((o) => { setOutcomes(o); setBusy(false); setNo(notDone('Not stopped', o.find((x) => x.state === 'on_its_way' && x.why)?.why)); onChanged(o) })
     },
     back: () => { setBusy(true); setNo(null); void takeBack(outcomes).then((o) => { setOutcomes(o); setBusy(false); setNo(notDone('Not taken back', o.find((x, i) => canTakeBack(outcomes[i]!) && x.state !== 'back' && x.why)?.why)); onChanged(o) }) },

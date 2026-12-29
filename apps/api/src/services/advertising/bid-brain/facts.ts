@@ -107,6 +107,8 @@ export interface StrategyRead {
   stopBidCents?: number | null
   /** BB-8 — LAUNCH only: days since the goal became LAUNCH on the row that sets it (null: not known). */
   launchDay?: number | null
+  /** The target stands on a row of the product itself, not on its category's or the market's. */
+  ownTarget?: true
 }
 
 /** BB-8 — an ad group's stock, as the brain reads it (ads-stock-risk.service.ts judges it). */
@@ -161,10 +163,14 @@ export interface RunRows {
   playbook?: ReadonlyMap<string, PlaybookFact>
   /** BB-8 — per keyword: the brain's last decision lowered it by an override; the bid of its last decision before. */
   lowered?: ReadonlyMap<string, { layer: DecisionLayer; heldCents: number; beforeCents: number | null; wrote?: boolean; retryDataDay?: string | null; foundCents?: number | null; /** Bid-page fix 10-10 */ giveBack?: GiveBack | null }>
+  /** The keywords of owned campaigns whose newest bid is the brain's own write: a bid remembered there is the brain's record, not somebody's stop. */
+  brainWroteLast?: ReadonlySet<string>
   /** BB-7 review — the campaigns the brain owns this run: a plan's floor mark on one is the brain's record. */
   owned?: ReadonlySet<string>
   /** BB-8 — per ad group: the revenue-weighted break-even ACoS of its products with usable profit data (a fraction). */
   breakEven?: ReadonlyMap<string, number>
+  /** The same with the tax counted in, only where it is another number: the cap of a target a person set there (goal.ts). */
+  breakEvenToday?: ReadonlyMap<string, number>
   /** BB-9 — per campaign: the rules' active inputs (BidDirective rows, rule-directives.ts). */
   directives?: ReadonlyMap<string, readonly DirectiveRow[]>
   /**
@@ -421,6 +427,9 @@ export function buildFacts(m: MarketRows, run: RunRows): TargetFacts[] {
       goal.acosFallbackPct = null
       goal.band = null
     }
+    // A target of this keyword, campaign or product is a person's: its cap stays what it was before the tax was taken out.
+    const capOfOwn = own?.acos || inputs.goal || goalTarget(campaign, undefined, null).target || s?.ownTarget ? run.breakEvenToday?.get(group.id) : undefined
+    if (capOfOwn != null) goal.ownTargetCapAcos = capOfOwn
     // BB-5 — a TACoS target: the family's total sales against its ad sales over 30 days (goal.ts converts the aim).
     if (goal.target?.kind === 'TACOS' && fam) {
       const totalCents = group.families.reduce((n, f) => n + (run.familySales?.get(f) ?? 0), 0)
@@ -440,7 +449,9 @@ export function buildFacts(m: MarketRows, run: RunRows): TargetFacts[] {
     // stop, stock, phase) or a give-back on it (a refused one included). Pre-go-live — a give-back that only held does
     // not count: a floor someone else wrote, which the brain only ever held, keeps its stop.
     const low = run.lowered?.get(t.id)
-    const brainMemory = low?.wrote === true
+    // Neither is one where the brain wrote the bid last, whatever became of that write: read as somebody's stop, a way back that Amazon refused after the next
+    // look had counted on it left the bid low for good.
+    const brainMemory = low?.wrote === true || run.brainWroteLast?.has(t.id) === true
     if (!brainMemory && !overrides.stop && !overrides.stock && !overrides.minBidHour && t.suppressedFromBidCents != null) {
       overrides.stop = { bidCents: t.bidCents, by: `a stop (its ${t.suppressedFromBidCents}¢ bid remembered)` }
     }

@@ -3,12 +3,13 @@
  * go, and what became of them. The server decides what is sent (`bulk/import/:id/apply`); this file only says it. Pure.
  */
 import { normalBackWords } from '../../_shared/normalBack'
+import { startsLowWords } from '../../_shared/startsLow'
 import { plural } from '../../_today/values'
 import { count, money } from '../../campaigns/_manager/format'
 
 // ── what the server says ─────────────────────────────────────────────────────
 
-export interface WireRow { rowIndex: number; entity: string; operation: string; label: string; status: string; diffs: Array<{ field: string; current: string; next: string }>; note?: string }
+export interface WireRow { rowIndex: number; entity: string; operation: string; label: string; status: string; diffs: Array<{ field: string; current: string; next: string }>; note?: string; /** New, where a stop is on: it starts low. */ keptForAfterStop?: { bidCents: number; nowCents: number } }
 export interface WireLook {
   /** Lines that change something and have no hidden column of Nexus: what changed at Amazon since cannot be seen. */
   noBaseline?: number
@@ -75,7 +76,7 @@ export function lineOf(r: WireRow, leaving: ReadonlySet<number>, currency?: stri
   if (r.operation === 'Create') {
     const bid = oneOf(r, 'Bid') || oneOf(r, 'Ad Group Default Bid'), state = oneOf(r, 'State')
     const next = [oneOf(r, 'Match type').replace(/^negative /i, '').replace(/^./, (x) => x.toUpperCase()), bid && valueWords('Bid', bid, currency), state && state.toLowerCase() !== 'enabled' && valueWords('State', state)].filter(Boolean).join(', ') || 'New'
-    return { row: r.rowIndex, name, kind: kindWords(r.entity), changes: [{ field: 'new', words: NEW[r.entity] ?? `New ${r.entity.toLowerCase()}`, now: '–', next, big: false }], goes: skip ? 'skip' : 'goes', flags: skip ? ['skip'] : [], says: skip ? whySkipped(r) : 'New. It goes to Amazon at once' }
+    return { row: r.rowIndex, name, kind: kindWords(r.entity), changes: [{ field: 'new', words: NEW[r.entity] ?? `New ${r.entity.toLowerCase()}`, now: '–', next, big: false }], goes: skip ? 'skip' : 'goes', flags: skip ? ['skip'] : [], says: skip ? whySkipped(r) : r.keptForAfterStop ? `New. ${startsLowWords(r.keptForAfterStop.nowCents, r.keptForAfterStop.bidCents, currency)}` : 'New. It goes to Amazon at once' }
   }
   const changes = r.diffs.map((d): Change => {
     const ratio = BID.has(d.field) ? jump(d.current, d.next) : null, big = isBig(ratio)
@@ -199,7 +200,8 @@ export function sentLine(r: SentRow, currency?: string): SentLine {
   const name = nameIn(r), fields = Object.keys(r.after ?? {}), create = r.operation === 'Create'
   const line = lineOf({ rowIndex: r.rowIndex, entity: r.entity, operation: r.operation, label: name, status: create ? 'CREATE' : 'UPDATE', diffs: fields.map((f) => ({ field: f, current: r.before?.[f] ?? '', next: r.after![f] ?? '' })) }, new Set(), currency)
   if (r.status === 'FAILED') return { row: r.rowIndex, name, kind: kindWords(r.entity), changes: line.changes, words: 'Not sent', tone: 'danger', says: r.errorMessage ?? 'The server did not say why' }
-  const [words, tone, says] = r.went ? WENT[r.went.state] : ['Sent', 'neutral' as const, 'Nexus does not know any more if it arrived']
+  // A bid that Nexus only had to write down: a new thing is "Made", this one is saved.
+  const [words, tone, says] = r.went?.state === 'made' && !create ? ['Saved', 'positive' as const, 'Nothing had to be sent'] : r.went ? WENT[r.went.state] : ['Sent', 'neutral' as const, 'Nexus does not know any more if it arrived']
   const kept = line.flags.includes('arch') && r.went?.state !== 'stopped'
   return { row: r.rowIndex, name, kind: kindWords(r.entity), changes: line.changes, words, tone, says: r.went?.why ?? (says || (kept ? 'For ever' : '')) }
 }
@@ -228,6 +230,16 @@ export function backSaid(b: { reversed?: number; failed?: number; changedSince?:
   if (!n && !since && !bad) return b.reason ?? 'Nothing went back'
   return [`${n ? plural(n, 'change') : 'Nothing'} went back`, ...some(since, 'stays: somebody changed it since', 'stay: somebody changed them since'), ...some(bad, 'could not go back', 'could not go back'), ...[normalBackWords(b) ?? []].flat()].join('. ')
 }
+/** Lines that Nexus only had to write down: an hour had their bid in force already, so nothing of them was sent. A new thing is no such line. */
+export const savedOnly = (rows: readonly SentRow[]): number => rows.filter((r) => r.status === 'SUCCESS' && r.operation !== 'Create' && r.went?.state === 'made').length
+/** Over a file that is done. `saved`: savedOnly. "Sent" only for what was sent. */
+export function doneTitle(j: Pick<WireJob, 'successRows' | 'way'>, saved: number): string {
+  const w = j.way, sent = j.successRows - (w?.stopped ?? 0) - (w?.back ?? 0) - saved
+  if (!j.successRows) return 'Nothing was sent'
+  if (w && !w.waits && !w.arrived && !w.made && !w.refused) return w.back ? 'Taken back' : 'Stopped. Nothing was sent'
+  if (w?.waits) return `${plural(w.waits, 'change')} wait${w.waits === 1 ? 's' : ''}`
+  return sent > 0 ? `Sent: ${plural(sent, 'change')}${saved ? `, ${count(saved)} only saved` : ''}` : `Saved: ${plural(saved, 'change')}`
+}
 /** One word for a file of before, and its colour. */
 export function resultOf(j: WireJob): { words: string; tone: 'positive' | 'warning' | 'danger' | 'neutral' | 'info' } {
   if (j.status === 'PROCESSING') return { words: 'Being read', tone: 'info' }
@@ -243,6 +255,6 @@ export function resultOf(j: WireJob): { words: string; tone: 'positive' | 'warni
   if (!there && !w.refused) return w.back ? { words: 'Taken back', tone: 'neutral' } : { words: 'Stopped', tone: 'neutral' }
   if (w.back) return { words: 'Partly taken back', tone: 'warning' }
   if (w.stopped) return { words: 'Partly stopped', tone: 'warning' }
-  return !w.refused && !j.failedRows && !open ? { words: 'All arrived', tone: 'positive' } : { words: `${count(Math.max(0, j.successRows - w.refused))} of ${count(all)} arrived`, tone: 'warning' }
+  return !w.refused && !j.failedRows && !open ? { words: w.arrived ? 'All arrived' : 'All done', tone: 'positive' } : { words: `${count(Math.max(0, j.successRows - w.refused))} of ${count(all)} arrived`, tone: 'warning' }
 }
 export const byName = (j: FileJob): string => (j.by?.you ? 'You' : j.by?.name ?? 'Not known')

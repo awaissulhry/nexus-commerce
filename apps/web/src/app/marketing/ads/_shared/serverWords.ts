@@ -9,6 +9,7 @@
  */
 import { ebayMarketStoppedWords, ebayStoppedWords, START_IN_ROOM } from '@nexus/shared/ads-ebay-stop'
 import { formatMoney } from '../_shell/adsMarkets'
+import { startsLowWords } from './startsLow'
 
 export interface Told { /** The money of the line. None: a number without a sign. */ currency?: string | null; /** The shop this went to. */ shop?: 'Amazon' | 'eBay' }
 type Say = (m: RegExpExecArray, o: Told) => string
@@ -138,7 +139,9 @@ const TABLE: ReadonlyArray<readonly [RegExp, string | Say]> = [
   [/has no Amazon ids?|nowhere to push it|missing externalCampaignId/, 'Amazon does not know this campaign yet. Try again after the next reading'],
   [/returned no id/, 'Amazon took the request but gave no number for it. Nothing was made. You can send it again'],
   [/invalid keyword \(/, 'eBay takes at most 100 letters and 10 words'],
-  [/^rate ([\d.]+)% exceeds break-even ([\d.]+)%|exceeds break-even ([\d.]+)%/, (m) => `${m[1] ? `${m[1]}% is over what a sale earns, ${m[2]}%` : `It is over what a sale earns, ${m[3]}%`}. Say why you want it`],
+  // For a person who may not see what a sale earns, the server leaves the number out.
+  [/(?:^rate ([\d.]+)% )?exceeds break-even(?: ([\d.]+)%)?/, (m) => `${m[1] ? `${m[1]}%` : 'It'} is over what a sale earns${m[2] ? `, ${m[2]}%` : ''}. Say why you want it`],
+  [/^rate ([\d.]+)% is still over break-even(?: ([\d.]+)%)?, but lower than the ([\d.]+)% it has now/, (m) => `${m[1]}% is still over what a sale earns${m[2] ? `, ${m[2]}%` : ''}, but lower than the ${m[3]}% of now`],
   [/rate floor cannot exceed rate cap|min \d+¢ > max|is above max\w+Cents|lowest .* above .* highest/, 'The lowest must be under the highest'],
   [/Amazon's own floor is €1/, 'Amazon’s lowest budget is €1.00'],
   [/^budget requires amount/, 'Type how much first'],
@@ -225,7 +228,7 @@ export function serverWords(said: unknown, o: Told & { status?: number } = {}): 
 /** The reason behind "Not taken back": a sentence of the server that begins with "Not put back" says it only once. */
 export const notBackSaid = (words: string): string => `Not taken back: ${words.replace(/^Not put back: /, '')}`
 /** The answer to something new: added, kept in Nexus only (and why), or refused (and why). */
-export const addedWords = (r: { added: boolean; savedOnly?: boolean; reason?: string | null }, o: Told = {}): string => (r.added ? '–' : r.savedOnly ? plainWords(r.reason, o) || `${shopOf(o)} does not have it yet` : serverWords(r.reason, o))
+export const addedWords = (r: { added: boolean; savedOnly?: boolean; reason?: string | null; kept?: { bidCents: number; nowCents: number } }, o: Told = {}): string => (r.added ? (r.kept ? startsLowWords(r.kept.nowCents, r.kept.bidCents, o.currency) : '–') : r.savedOnly ? plainWords(r.reason, o) || `${shopOf(o)} does not have it yet` : serverWords(r.reason, o))
 /** Why the shop shows an ad or not: Amazon gives a list of codes. */
 const CODES: Record<string, string> = {
   CAMPAIGN_STATUS_ENABLED: 'the campaign is on', AD_GROUP_STATUS_ENABLED: 'the ad group is on', AD_STATUS_LIVE: 'the ad runs', TARGET_STATUS_LIVE: 'the keyword runs', CAMPAIGN_PAUSED: 'the campaign is paused', CAMPAIGN_ARCHIVED: 'the campaign is archived', CAMPAIGN_ENDED: 'the campaign has ended', ENDED: 'the campaign has ended',
