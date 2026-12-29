@@ -758,7 +758,7 @@ async function checkMapped(tx: CommandTx, row: Pick<RequestRow, 'companyId' | 'p
       const stops = as === 'ORDER' ? await targetStopIssues(tx, row.companyId, { styleId: line.styleId, colourwayId: line.colourwayId, sizes: madeToMeasure ? [] : line.sizes.map((size) => size.size) }, null) : []
       const target = stops.length > 0 ? null : await lineTarget(tx, row.companyId, { styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: undefined }, null, line.at)
       const style = await tx.style.findUnique({ where: { id: line.styleId }, select: { code: true, brandPartyId: true } })
-      if (style && style.brandPartyId !== null && style.brandPartyId !== row.partyId) issues.push({ path: `${line.at}/styleId`, ...inWords(`${style.code} is another customer's own label: it is not made for this customer.`, `${style.code} è il marchio di un altro cliente: per questo cliente non si fa.`) })
+      if (style && style.brandPartyId !== null && style.brandPartyId !== row.partyId) issues.push({ path: `${line.at}/styleId`, ...inWords(`${style.code} is another customer's own label: it is not made for this customer.`, `${style.code} è di un altro cliente: per questo cliente non si fa.`) })
       if (target && !madeToMeasure) for (const ask of line.sizes) if (!target.grid.range.includes(ask.size) || !target.grid.offered.has(ask.size)) issues.push({ path: `${line.at}/sizes`, ...inWords(`Size ${sizeShown(ask.size)} is not offered for ${target.style.code} in this colourway.`, `La taglia ${sizeShown(ask.size)} non c’è per ${target.style.code} in questo colore.`) })
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error

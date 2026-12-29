@@ -46,8 +46,8 @@ export const counterOf = (draft: CounterDraft): Counter => ({ date: draft.date ?
 
 /** The problems of a counter-offer, in words, by path (the office's dialog). */
 export function counterProblems(request: { readonly kind: OrderRequestKind; readonly status: RequestStatus }, draft: CounterDraft, today: BusinessDate): Issue[] {
-  if (request.status === 'COUNTERED') return [{ path: 'body', ...inWords('We countered this request already: the customer answers it.', 'A questa richiesta abbiamo già fatto una controproposta: ora risponde il cliente.') }]
-  if (request.status !== 'OPEN') return [{ path: 'body', ...inWords(`This request is ${request.status.toLowerCase()}: only a request that waits for our answer is countered.`, 'Questa richiesta non aspetta più la nostra risposta: una controproposta si fa solo mentre aspetta.') }]
+  if (request.status === 'COUNTERED') return [{ path: 'body', ...inWords('We countered this request already: the customer answers it.', 'A questa richiesta abbiamo già mandato la nostra proposta: ora risponde il cliente.') }]
+  if (request.status !== 'OPEN') return [{ path: 'body', ...inWords(`This request is ${request.status.toLowerCase()}: only a request that waits for our answer is countered.`, 'Questa richiesta non aspetta più la nostra risposta: una nostra proposta si manda solo mentre aspetta.') }]
   if (!isCounterable(request.kind)) return [{ path: 'body', ...inWords('A resume is accepted or refused: the pause is the customer’s to end.', 'A chi chiede di riprendere si dice sì o no: la pausa la toglie il cliente.') }]
   const counter = counterOf(draft)
   const issues: Issue[] = []

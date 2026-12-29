@@ -477,7 +477,7 @@ export function returnRequestProblems(draft: ReturnRequestDraft): Issue[] {
       if (line.size) problems.push({ path: at('size'), ...inWords('A free row has no size of its own: write it in its words.', 'Una riga libera non ha una taglia: scrivetela nel testo.') })
     } else if (!line.invoiceLineId && !line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), ...inWords('Pick the item from what you received.', 'Scegliete l’articolo tra ciò che avete ricevuto.') })
     if (line.wish !== null && line.wish !== undefined && !isRowWish(line.wish)) problems.push({ path: at('wish'), ...inWords('Pick what you would like, or let us decide.', 'Scegliete che cosa vorreste, oppure lasciate decidere noi.') })
-    if (!Number.isInteger(line.quantity) || line.quantity < 1) problems.push({ path: at('quantity'), ...inWords('One piece or more.', 'Un pezzo o più.') })
+    if (!Number.isInteger(line.quantity) || line.quantity < 1) problems.push({ path: at('quantity'), ...inWords('One piece or more.', 'Scrivete almeno un pezzo.') })
     if (!line.reasonCode || line.reasonCode.trim() === '') problems.push({ path: at('reasonCode'), ...inWords('Say why it comes back.', 'Scrivete perché torna.') })
     if (tooLong(line.reasonNote, CASE_LIMITS.reasonNote)) problems.push({ path: at('reasonNote'), ...inWords(`At most ${CASE_LIMITS.reasonNote} characters.`, `Al massimo ${CASE_LIMITS.reasonNote} caratteri.`) })
     if (tooLong(line.serial, CASE_LIMITS.serial)) problems.push({ path: at('serial'), ...inWords(`At most ${CASE_LIMITS.serial} characters.`, `Al massimo ${CASE_LIMITS.serial} caratteri.`) })

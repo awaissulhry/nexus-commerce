@@ -144,7 +144,7 @@ export async function addressIdsOfRequest(db: Pick<CommandTx, 'portalOrderReques
 
 /** The refusal of a press that did not name an address that waits, as it is now: each with its words, so the window shows it and the next press is its yes. */
 export const addressUnreadError = (unread: readonly AddressShown[], others: readonly Issue[] = []): DomainError =>
-  new DomainError('conflict', 'A new delivery address goes with this: read it first, then say yes again.', [...others, ...unread.map(addressIssue)], { en: 'A new delivery address goes with this: read it first, then say yes again.', it: 'C’è anche un nuovo indirizzo di consegna: prima leggilo, poi di’ di sì di nuovo.' })
+  new DomainError('conflict', 'A new delivery address goes with this: read it first, then say yes again.', [...others, ...unread.map(addressIssue)], { en: 'A new delivery address goes with this: read it first, then say yes again.', it: 'C’è anche un nuovo indirizzo di consegna: prima leggilo, poi conferma di nuovo.' })
 
 /**
  * The delivery addresses the customer added that these ids name, each approved in the caller's command: who says yes to the order (or to its new

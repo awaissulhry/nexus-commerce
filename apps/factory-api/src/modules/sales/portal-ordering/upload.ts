@@ -76,7 +76,7 @@ export async function uploadSheet(app: FastifyInstance, request: FastifyRequest,
   const writer = portalWriter(app, request)
   const row = await ownRequest(writer, requestId)
   if (row.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.', 'Questa richiesta non è più una bozza.')
-  if (body.apply && body.version === undefined) throw new ValidationError('Adding the rows needs the draft\'s version.', [{ path: 'body/version', ...inWords('Required to add the rows.', 'Serve per aggiungere le righe.') }], 'La bozza va riletta prima di aggiungere le righe.')
+  if (body.apply && body.version === undefined) throw new ValidationError('Adding the rows needs the draft\'s version.', [{ path: 'body/version', ...inWords('Required to add the rows.', 'Serve per aggiungere le righe.') }], 'Rileggete la bozza, poi aggiungete le righe.')
   const bytes = Buffer.from(body.content, 'base64')
   if (bytes.length === 0) throw unreadable('the file is empty.')
   if (bytes.length > UPLOAD_MAX_BYTES) throw unreadable(`it is larger than ${Math.round(UPLOAD_MAX_BYTES / 1024)} KB; split it into smaller sheets.`)

@@ -501,7 +501,7 @@ export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
     else if (date === facts.requestedDate && !waiting?.requestedDate /* s2-lines-tabs: asked back */) issues.push({ path: 'body/requestedDate', ...inWords('The order already asks for this date.', 'L’ordine chiede già questa data.') })
   }
   if ((ask.shipToTyped ?? null) !== null && (ask.shipToAddressId ?? null) !== null) issues.push({ path: 'body/shipTo', ...inWords('Pick an address or type one, not both.', 'Scegliete un indirizzo oppure scrivetene uno: non tutti e due.') })
-  if (facts.addressOk === false) issues.push({ path: 'body/shipToAddressId', ...inWords('One of your delivery addresses, still in use.', 'Uno dei vostri indirizzi di consegna, ancora in uso.') })
+  if (facts.addressOk === false) issues.push({ path: 'body/shipToAddressId', ...inWords('One of your delivery addresses, still in use.', 'Scegliete uno dei vostri indirizzi di consegna in uso.') })
   const note = noteProblem(ask.note) ?? joinedNoteProblem(all.note)
   if (note) issues.push(note)
   if (isEmptyChange(ask)) issues.push({ path: 'body', ...inWords('Say what should change: sizes, a colour, a note, the material, the date or the delivery address.', 'Scrivete che cosa cambia: le taglie, un colore, una nota, il materiale, la data o l’indirizzo di consegna.') })

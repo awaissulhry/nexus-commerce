@@ -586,7 +586,7 @@ export async function listDocuments(app: FastifyInstance, request: FastifyReques
   const keeps = entryKeeps(asks, businessDate(now, zone), zone)
   const library = await readLibrary(app, request, now)
   const groups = groupsFor(library.access)
-  if (query.group !== 'ALL' && !groups.includes(query.group)) throw new ValidationError('That kind of documents is not part of your access.', [{ path: 'querystring/group', ...inWords('Not one of the groups your role sees.', 'Il vostro ruolo non vede questo gruppo.') }], 'Il vostro accesso non comprende questo tipo di documenti.')
+  if (query.group !== 'ALL' && !groups.includes(query.group)) throw new ValidationError('That kind of documents is not part of your access.', [{ path: 'querystring/group', ...inWords('Not one of the groups your role sees.', 'Il vostro accesso non comprende questi documenti: chiedete al vostro amministratore.') }], 'Il vostro accesso non comprende questo tipo di documenti.')
   const byId = new Map(library.entries.map((entry) => [entry.id, entry]))
   const searched = markedEntries(library).filter(
     (entry) =>

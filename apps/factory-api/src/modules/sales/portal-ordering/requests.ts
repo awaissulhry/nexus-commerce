@@ -831,11 +831,11 @@ async function headerIssues(writer: DraftWriter, body: HeaderBody, day: Business
     const address = isUuid(body.shipToAddressId) ? await writer.scoped((client) => client.partyAddress.findFirst({ where: { id: body.shipToAddressId!, partyId: writer.partyId }, select: { status: true, kinds: true } })) : null
     if (!address || address.status !== 'ACTIVE' || !address.kinds.includes('SHIP_TO')) issues.push({ path: 'body/shipToAddressId', ...inWords('Choose one of your active delivery addresses.', 'Scegliete uno dei vostri indirizzi di consegna in uso.') })
   }
-  if (body.requestedDate && body.requestedDate < day) issues.push({ path: 'body/requestedDate', ...inWords('The requested delivery date is today or later.', 'La data di consegna chiesta è oggi o dopo.') })
+  if (body.requestedDate && body.requestedDate < day) issues.push({ path: 'body/requestedDate', ...inWords('The requested delivery date is today or later.', 'Scegliete un giorno da oggi in poi.') })
   if (body.subject && body.subject.trim().length > SUBJECT_MAX) issues.push({ path: 'body/subject', ...inWords(`A subject is at most ${SUBJECT_MAX} characters.`, `Il titolo ha al massimo ${SUBJECT_MAX} caratteri.`) }) // od-s s.3
   if (body.customerRef && body.customerRef.trim().length > ORDERING_LIMITS.customerRef) issues.push({ path: 'body/customerRef', ...inWords(`At most ${ORDERING_LIMITS.customerRef} characters.`, `Al massimo ${ORDERING_LIMITS.customerRef} caratteri.`) })
   if (body.note && body.note.trim().length > ORDERING_LIMITS.note) issues.push({ path: 'body/note', ...inWords(`At most ${ORDERING_LIMITS.note} characters.`, `Al massimo ${ORDERING_LIMITS.note} caratteri.`) })
-  if (body.laterParts && new Set(body.laterParts).size !== body.laterParts.length) issues.push({ path: 'body/laterParts', ...inWords('Name each part sent later once.', 'Ogni parte che mandate dopo si dice una volta sola.') }) // B-CP-075
+  if (body.laterParts && new Set(body.laterParts).size !== body.laterParts.length) issues.push({ path: 'body/laterParts', ...inWords('Name each part sent later once.', 'Avete detto due volte che mandate dopo la stessa cosa: lasciatela una volta.') }) // B-CP-075
   return issues
 }
 
@@ -994,7 +994,7 @@ export async function staleDraftError(writer: DraftWriter, requestId: string): P
   const self = saved.who === 'YOU'
   const name = self ? null : saved.name
   const words = writer.door === 'portal' ? draftStaleWords({ name, self, factory: saved.who === 'FACTORY', version: current.version })[writer.locale] : officeDraftStaleWords({ name, self, version: current.version }).en
-  return new DomainError('conflict', words, [{ path: 'version', ...inWords(`The current version is ${current.version}.`, 'Nel frattempo è cambiata: rileggetela.') }, ...(name ? [{ path: 'lastEditedBy', message: name }] : [])])
+  return new DomainError('conflict', words, [{ path: 'version', ...inWords(`The current version is ${current.version}.`, 'Questa richiesta è cambiata nel frattempo: rileggetela.') }, ...(name ? [{ path: 'lastEditedBy', message: name }] : [])])
 }
 // ---- end B-CP-075
 

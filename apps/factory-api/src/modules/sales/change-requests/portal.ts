@@ -431,7 +431,7 @@ function shapeProblems(body: AskBody): Issue[] {
   if ((body.sampleKind ?? null) !== null) issues.push({ path: 'body/sampleKind', ...inWords('Only a sample round names the kind of sample.', 'Il tipo di campione si sceglie solo quando chiedete un campione.') })
   if (body.kind === 'CHANGE') {
     if (body.lineIds !== undefined) issues.push({ path: 'body/lineIds', ...inWords('A change names sizes (cells), not lines.', 'Per una modifica scegliete le taglie, non le righe intere.') })
-    if (body.reasonCode !== undefined) issues.push({ path: 'body/reasonCode', ...inWords('A change has no cancel reason.', 'Una modifica non ha un motivo di annullamento.') })
+    if (body.reasonCode !== undefined) issues.push({ path: 'body/reasonCode', ...inWords('A change has no cancel reason.', 'Il motivo dell’annullamento serve solo quando annullate.') })
   } else {
     if ((body.cells ?? []).length > 0) issues.push({ path: 'body/cells', ...inWords('A cancel names lines, not sizes.', 'Per annullare scegliete le righe, non le taglie.') })
     if ((body.requestedDate ?? null) !== null || (body.shipToAddressId ?? null) !== null || body.shipTo) issues.push({ path: 'body', ...inWords('A cancel asks no date and no address.', 'Quando annullate non serve una data né un indirizzo.') })
@@ -1010,7 +1010,7 @@ export async function withdrawRequest(app: FastifyInstance, request: FastifyRequ
     if (!row || row.orderId !== order.id) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
     // B-PR-25: a production ask is withdrawn here too while it waits (B-PR-23 sent it to the order's thread until then).
     // B-PR-26: a countered request is answered through our counter-offer (Waiting for you): yes carries it out, no withdraws it.
-    if (row.status === 'COUNTERED') throw new InvalidStateError('We sent you a counter-offer on this request: answer it in Waiting for you (no withdraws the request).', 'Vi abbiamo mandato una controproposta: rispondete in «Aspetta voi». Se dite no, la richiesta si ritira.')
+    if (row.status === 'COUNTERED') throw new InvalidStateError('We sent you a counter-offer on this request: answer it in Waiting for you (no withdraws the request).', 'Vi abbiamo mandato la nostra proposta: rispondete in «Cosa vi aspetta». Se dite no, la richiesta è ritirata.')
     if (row.status !== 'OPEN') throw new InvalidStateError(row.status === 'WITHDRAWN' ? 'This request was already withdrawn.' : 'We already answered this request: it can no longer be withdrawn.', row.status === 'WITHDRAWN' ? 'Questa richiesta è già ritirata.' : 'Abbiamo già risposto a questa richiesta: non si può più ritirare.')
     if (row.version !== version) throw new ConflictError(`This request changed since you read it (now version ${row.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: rileggetela.')
     await withdrawOpenInCommand(tools, { id: requestId, orderId: order.id, companyId: order.companyId, partyId: order.partyId, kind: row.kind as OrderRequestKind })

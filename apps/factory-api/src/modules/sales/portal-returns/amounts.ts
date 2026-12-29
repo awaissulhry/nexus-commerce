@@ -68,7 +68,7 @@ export async function portalAcceptAmount(app: FastifyInstance, request: FastifyR
   const reader = pricedReader(app, request)
   assertMayRequest(reader)
   const rma = await heldReturn(reader, returnId)
-  if (body.factoryAmount === undefined) throw new ValidationError("Send the factory's amount as you read it.", [{ path: 'body/factoryAmount', ...inWords("The factory's amount as read, in cents.", 'L’importo della fabbrica, come lo avete letto.') }], 'L’importo della fabbrica va riletto prima di rispondere.')
+  if (body.factoryAmount === undefined) throw new ValidationError("Send the factory's amount as you read it.", [{ path: 'body/factoryAmount', ...inWords("The factory's amount as read, in cents.", 'Manca l’importo della fabbrica che avete visto: rileggete la pagina.') }], 'L’importo della fabbrica va riletto prima di rispondere.')
   const note = body.note?.trim() || null
   if (note && note.length > AMOUNT_LIMITS.note) throw new ValidationError(`At most ${AMOUNT_LIMITS.note} characters.`, [{ path: 'body/note', ...inWords(`At most ${AMOUNT_LIMITS.note} characters.`, `Al massimo ${AMOUNT_LIMITS.note} caratteri.`) }])
   const seen = body.factoryAmount

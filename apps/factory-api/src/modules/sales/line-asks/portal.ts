@@ -374,7 +374,7 @@ export async function withdrawAsk(app: FastifyInstance, request: FastifyRequest,
   await commandOn(app, request, { name: 'portal.withdrawOrderLineAsk', idempotencyKey, input: { orderId, askId, version } }, async (tools) => {
     const row = await lockedAsk(tools, order.id, askId)
     moveRefused(place, row, 'WITHDRAW')
-    if (row.version !== version) throw new DomainError('conflict', askRowWords('CHANGED_MEANWHILE')[place.locale], [{ path: 'body/version', ...inWords(`The current version is ${row.version}.`, 'Nel frattempo è cambiata: rileggetela.') }])
+    if (row.version !== version) throw new DomainError('conflict', askRowWords('CHANGED_MEANWHILE')[place.locale], [{ path: 'body/version', ...inWords(`The current version is ${row.version}.`, 'Questa riga è cambiata nel frattempo: rileggetela.') }])
     await tools.tx.orderLineAsk.update({ where: { id: row.id }, data: { status: 'WITHDRAWN', withdrawnAt: tools.now, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: LINE_ASK_WITHDRAWN_ACTION, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { askId: row.id, status: row.status }, after: { askId: row.id, status: 'WITHDRAWN', ...cellsOfAsk(row), byPartner: true } })
     tools.emit({ type: 'order_line_ask.withdrawn', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, partyId: order.partyId, askIds: [row.id] } })

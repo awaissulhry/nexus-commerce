@@ -55,7 +55,7 @@ export async function authoriseReturn(caller: CommandCaller, returnId: string, b
     await command(caller, { name: 'portalReturns.authorise', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
       const rma = await lockReturn(tools, seen.id, body.version, ['REQUESTED'], 'it is authorised')
       const today = await companyDay(tools.tx, rma.companyId, tools.now)
-      if (body.goodsDueBy && body.goodsDueBy < today) throw new ValidationError('The deadline for the goods is today or later.', [{ path: 'body/goodsDueBy', ...inWords('The deadline for the goods is today or later.', 'Il termine per rimandare la merce è oggi o dopo.') }])
+      if (body.goodsDueBy && body.goodsDueBy < today) throw new ValidationError('The deadline for the goods is today or later.', [{ path: 'body/goodsDueBy', ...inWords('The deadline for the goods is today or later.', 'Scegli un giorno da oggi in poi.') }])
       // s4 (review #3): the LIVE rows only (a taken-out row is not authorised, nor its PPE entry opened).
       const lines = await tools.tx.returnLine.findMany({ where: { returnId: rma.id, removedAt: null }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
       // s4 (review #10): no deadline for the goods when no live row expects goods back (every row "Only tell us").

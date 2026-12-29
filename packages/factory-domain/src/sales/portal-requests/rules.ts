@@ -49,7 +49,7 @@ export function requestProblems(input: { readonly subject?: string | null; reado
   const problems: Issue[] = []
   if (input.message.trim() === '') problems.push({ path: 'body/message', ...inWords('Write what you need.', 'Scrivete che cosa vi serve.') })
   else if (requestTextOf(input.subject, input.message).length > PORTAL_REQUEST_LIMITS.request) problems.push({ path: 'body/message', ...inWords('The subject and the message are 20 000 characters at most together.', 'Titolo e messaggio insieme hanno al massimo 20 000 caratteri.') })
-  if (input.wantedDate && input.wantedDate < today) problems.push({ path: 'body/wantedDate', ...inWords('The day you want the goods is today or later.', 'Il giorno in cui volete la merce è oggi o dopo.') })
+  if (input.wantedDate && input.wantedDate < today) problems.push({ path: 'body/wantedDate', ...inWords('The day you want the goods is today or later.', 'Scegliete un giorno da oggi in poi.') })
   return problems
 }
 

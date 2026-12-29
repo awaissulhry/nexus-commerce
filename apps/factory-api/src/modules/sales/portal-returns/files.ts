@@ -171,7 +171,7 @@ export async function instructionsPdf(request: FastifyRequest, tenantId: string,
     lines: await linesWordedFor(client, await readLines(client, [rma.id]), language),
     policy: await policyOf(client, rma.companyId),
   }))
-  if (!facts.lines.some((line) => expectsGoods(line))) throw new InvalidStateError('No goods come back on this return (you only told us): no instructions to print.', 'Con questo reso non torna niente (ce l’avete solo detto): non ci sono istruzioni da stampare.')
+  if (!facts.lines.some((line) => expectsGoods(line))) throw new InvalidStateError('No goods come back on this return (you only told us): no instructions to print.', 'Con questo reso non rimandate niente: non ci sono istruzioni da stampare.')
   const address = asAddress(facts.site?.address)
   const report = returnInstructions({
     language,
