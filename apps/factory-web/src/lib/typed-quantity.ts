@@ -12,6 +12,12 @@ export function readTwoWays(text: string): { readonly small: string; readonly la
   return ONE_MARK.test(typed) ? { small: `${typed}0`, large: typed.replace(/[.,]/, '') } : null
 }
 
+/** What a window says of it (the words are the shell's, which every office page has); null: it can only be one number. */
+export const twoWaysPhrase = (text: string): { readonly key: string; readonly params: { readonly small: string; readonly large: string } } | null => {
+  const two = readTwoWays(text)
+  return two && { key: 'shell:typed.twoWays', params: two }
+}
+
 /** The quantity as the server takes it (at most four decimals, or as many as said: a cost has six); null: it is none, or it could be two. */
 export function readQuantity(text: string, places = 4): string | null {
   const typed = text.trim().replace(/\s+/g, '')

@@ -8,6 +8,7 @@ import type { MaterialDetail, MaterialOption } from '../../../_shared/buying/api
 import type { AskedRequest } from '../../requests/ask/api'
 import { typedQuantity } from '../model'
 import { useBuyingWords } from '../words'
+import { twoWaysPhrase } from '../../../../lib/typed-quantity'
 import '../buying-now.css'
 
 export interface NameMaterialState {
@@ -28,7 +29,8 @@ export function NameMaterialWindow({ model, prefix, onFind, onPick, onChange, on
   const { picked } = model
   const colours = picked?.colours.filter((colour) => colour.status === 'ACTIVE') ?? []
   const units = picked ? [...new Set([picked.units.purchase.uom, picked.units.base.uom, picked.units.consumption.uom])] : []
-  const held = !picked ? t('words.pick') : colours.length > 1 && model.colourId === '' ? t('words.pickColour') : typedQuantity(model.quantity) === null ? t('window.held.quantity', { thing: picked.name }) : null
+  const doubt = twoWaysPhrase(model.quantity)
+  const held = !picked ? t('words.pick') : colours.length > 1 && model.colourId === '' ? t('words.pickColour') : typedQuantity(model.quantity) === null ? (doubt ? t(doubt.key, doubt.params) : t('window.held.quantity', { thing: picked.name })) : null
   return (
     <WindowShell open onClose={onClose} width={520} icon={PackageSearch} tone="violet" title={t('words.windowTitle')} subtitle={model.row.description ?? ''} act={{ words: t('words.save'), onAct: onSend, held, busy: model.busy }}>
       <div className="fw-bn-stack">
