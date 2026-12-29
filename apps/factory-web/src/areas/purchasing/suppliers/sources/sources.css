@@ -133,3 +133,11 @@
   padding-left: var(--nds-space-16);
   font-size: var(--nds-font-size-sm);
 }
+
+/* On a phone and a tablet there is no hover: the whole of it stands there. */
+@media (max-width: 1279px) {
+  .fw-sources-sub {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
