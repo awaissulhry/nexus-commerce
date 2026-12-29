@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsMonthAnswer, AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
 import type { AdsOverviewGaps } from '@nexus/shared/ads-overview'
-import { needsOf, planHead } from './needs'
+import type { AdsTodayAlert } from '@nexus/shared/ads-today'
+import { needsOf, planHead, saysIt } from './needs'
 
 const plan = (x: Partial<AdsMonthPlan> = {}): AdsMonthPlan => ({ id: 'p1', budgetCents: 100_000, pace: false, stop: false, calendar: [], ...x })
 const row = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({
@@ -21,6 +22,15 @@ describe('the things to do', () => {
     expect(n[3]).toMatchObject({ title: '7 searches and keywords brought clicks and no sale', text: 'Like “free lamp”: 31 clicks, nobody bought.', money: '€99', yes: { win: 'block' } })
     expect(needsOf({ waste: { n: 1, money: null, ready: 0, days: 60, first: null } }, all)[0]).toMatchObject({ title: '1 search or keyword brought clicks and no sale', under: null, yes: { label: 'Look at them', href: '/marketing/ads/rules-automation/negative-targeting?show=wasting' } })
     expect(n[2]!.title).toBe('1 campaign has no money left today'); expect(n.at(-1)!.yes).toEqual({ label: 'Start their ads…', win: 'gap-no_ad' })
+  })
+  it('a market that is stopped or will be: Brands and Display do not stop, with what they cost and what a person can do', () => {
+    const goesOn = { campaigns: 3, dayCents: 420 }, stop = plan({ stop: true }), of = (x: Partial<AdsMonthRow>) => needsOf({ month: month(row({ plan: stop, ...x })) }, all)[0]!.text
+    expect(of({ stopped: { since: '2026-03-20T09:00:00Z', campaigns: 9 }, goesOn })).toBe('9 campaigns have very low bids until 1 April. Nothing is paused. Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day. To stop them too, pause them at Amazon.')
+    expect([of({ goesOn }), of({})]).toEqual(['Then Nexus puts its bids very low until 1 April. Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day.', 'Then Nexus puts its bids very low until 1 April.'])
+  })
+  it('the alert about the same campaigns is left out while the market itself says it', () => {
+    const a = (trouble: string, market: string) => ({ trouble, market, channel: 'amazon' }) as AdsTodayAlert, said = needsOf({ month: month(row({ stopped: { since: '2026-03-20T09:00:00Z', campaigns: 9 }, goesOn: { campaigns: 3, dayCents: 420 } })) }, all)
+    expect([a('month_goes_on', 'IT'), a('month_goes_on', 'DE'), a('no_sale', 'IT')].map((x) => saysIt(said, x))).toEqual([true, false, false]); expect(saysIt([], a('month_goes_on', 'IT'))).toBe(false)
   })
   it('what the alerts say themselves is not said twice; a limit of eBay is not in them', () => {
     const p = { month: month(row(), row({ id: 'ebay-IT', channel: 'EBAY', standing: true, plan: plan({ pace: null, stop: true }) })), gaps: gaps({ rates: { over: 2, worst: null, highest: null } as never }), empty: 1 }

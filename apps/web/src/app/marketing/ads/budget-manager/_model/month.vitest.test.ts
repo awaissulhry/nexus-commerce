@@ -24,11 +24,16 @@ describe('a line with its changes', () => {
   })
   it('Brands and Display go on at the limit: said with how many and what they cost a day, and counted where the month ends', () => {
     const on = row({ plan: plan({ stop: true }), goesOn: { campaigns: 3, dayCents: 420 } }), pound = row({ currency: 'GBP', goesOn: { campaigns: 1, dayCents: 150 } })
-    expect([goesOnWords([on]), goesOnWords([on, pound]), goesOnWords([row()]), goesOnWords([])]).toEqual(['Not for Brands and Display, they go on: 3 campaigns, about €4.20 a day.', 'Not for Brands and Display, they go on: 4 campaigns, about €4.20 and £1.50 a day.', '', ''])
+    expect([goesOnWords([on]), goesOnWords([on, pound]), goesOnWords([row()]), goesOnWords([])]).toEqual(['Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day.', 'Sponsored Brands and Display do not stop: 4 campaigns go on, about €4.20 and £1.50 a day.', '', ''])
+    // Once the market is stopped, also what a person can do. The sentence stands behind "all bids come back on the 1st" too, so it says by itself what goes on.
+    expect([goesOnWords([on], true), goesOnWords([pound], true), goesOnWords([row()], true)]).toEqual(['Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day. To stop them too, pause them at Amazon.', 'Sponsored Brands and Display do not stop: 1 campaign goes on, about £1.50 a day. To stop it too, pause it at Amazon.', ''])
+    // They are on and nobody clicked: no "about €0 a day".
+    expect([goesOnWords([row({ goesOn: { campaigns: 2, dayCents: 0 } })]), goesOnWords([on, row({ currency: 'GBP', goesOn: { campaigns: 1, dayCents: 0 } })])]).toEqual(['Sponsored Brands and Display do not stop: 2 campaigns go on. They cost nothing in the last 7 days.', 'Sponsored Brands and Display do not stop: 4 campaigns go on, about €4.20 a day.'])
     // Money nobody read, or that this person may not see: how many, and no amount.
-    for (const goesOn of [{ campaigns: 1, dayCents: null }, { campaigns: 1 }]) expect(goesOnWords([row({ goesOn })])).toBe('Not for Brands and Display, they go on: 1 campaign.')
+    for (const goesOn of [{ campaigns: 1, dayCents: null }, { campaigns: 1 }]) expect(goesOnWords([row({ goesOn })])).toBe('Sponsored Brands and Display do not stop: 1 campaign goes on.')
     expect(line(on)).toMatchObject({ stops: true, look: { emptyDay: 25, endsCents: 100_000 + 6 * 420 } })
-    expect(reviewOf([line(on)], { 'amazon-IT:stop': true }, '2026-12')[0]!.note).toBe('Its ads get very low bids from about 25 December. Brands and Display go on')
+    expect(reviewOf([line(on)], { 'amazon-IT:stop': true }, '2026-12')[0]!.note).toBe('Its ads get very low bids from about 25 December. Sponsored Brands and Display do not stop')
+    expect([troubleWords(line(on), '2026-12'), troubleWords(line(row({ plan: plan({ stop: true }) })), '2026-12')]).toEqual(['Amazon Italy: no money left from about 25 December, then very low bids until 1 January. Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day', 'Amazon Italy: no money left from about 25 December, then very low bids until 1 January'])
   })
   it('a text that is no number is held with whose it is, and does not break the curve', () => {
     const d = { 'amazon-IT:budget': NaN }; expect(firstFault([row()], d)).toBe('Amazon Italy: Type the budget as a number, for example 1500')
