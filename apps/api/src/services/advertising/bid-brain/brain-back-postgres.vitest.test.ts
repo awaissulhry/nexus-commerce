@@ -168,6 +168,22 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop of the Brain leaves no bid low
     await soldOut(); await brain(NIGHT); await send(); stock.out.clear(); await brain(NIGHT); await send(); expect(await lowNow()).toEqual([3, 3]); await brain(NOON); await send(); await home()
   })
 
+  describe('on the day this goes live', () => {
+    /** The rows the release before had queued: they do not say how far the way back may go. */
+    const queuedBefore = async () => expect((await rows<{ id: string }>('UPDATE "OutboundSyncQueue" SET payload = payload::jsonb - \'backTo\' WHERE "syncStatus" = \'PENDING\' AND "workspaceId" = $1 AND payload ->> \'lowBid\' = \'brain-back\' RETURNING id', [W])).length).toBe(ids.length)
+    it('🔴 its way back waits in the queue, and a person stops the Brain: refused once, and the next look asks again', async () => {
+      await soldOut(); stock.out.clear(); await brain(); await queuedBefore(); await kill(); await send()
+      expect(atAmazon()).toEqual({ 't-it': 2, 't-low': 2 }); expect(await row('t-it')).toEqual({ bid: 2, memory: 45 })
+      await brain(); await send(); await home()
+    })
+    it('nobody stops the Brain: its way back arrives as it was sent', async () => { await soldOut(); stock.out.clear(); await brain(); await queuedBefore(); await send(); await home() })
+    it('🔴 refused before, and the Brain does not run the campaign any more: the watch asks again', async () => {
+      await soldOut(); stock.out.clear(); await brain(); await queuedBefore(); await rows('UPDATE "BidBrainEnrollment" SET mode = \'SHADOW\' WHERE "campaignId" = \'c-it\'')
+      await rows('UPDATE "Campaign" SET "liveBidWritesEnabled" = false WHERE id = \'c-it\''); await send(); expect(await row('t-it')).toEqual({ bid: 2, memory: 45 })
+      await rows('UPDATE "Campaign" SET "liveBidWritesEnabled" = true WHERE id = \'c-it\''); await hoursPass(1); await watch(); await home()
+    })
+  })
+
   describe('its other levers', () => {
     const TOP = [{ placement: 'PLACEMENT_TOP', percentage: 40 }]
     const top = () => amazon.places.find((p) => p.placement === 'PLACEMENT_TOP')?.percentage ?? 0
