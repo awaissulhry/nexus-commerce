@@ -10,7 +10,7 @@ import { afterLook } from '../../frame/press-look'
 import { callWords } from '../../tasks/help/model'
 import { Ticks, type TickState } from '../../tasks/shared/view/TaskParts'
 import type { CallForMe } from '../api'
-import { agoOf, buttonsOf, mineOf, minutesSince, placeKey, placeName, shownCalls, toneOf, type Cards, type CardState, type CardWord, type SentAnswers } from '../model'
+import { agoOf, buttonsOf, cardToShow, mineOf, minutesSince, placeKey, placeName, shownCalls, toneOf, type Cards, type CardState, type CardWord, type SentAnswers } from '../model'
 import { NotSentYet } from './NotSentYet'
 import { NumberLine } from './NumberLine'
 import '../calls.css'
@@ -47,12 +47,18 @@ export function CallsStrip({ calls, among = calls, sent, cards, onPress, onDrawn
   const shown = shownCalls(calls, sent, cards)
   const hurt = shownCalls(among, sent, cards).filter((call) => call.hurt && !call.closed)
   const any = shown.length > 0
+  // Every person hurt is always on the screen, never behind the press.
+  const first = Math.max(1, shown.filter((call) => call.hurt).length)
   const strip = useRef<HTMLElement>(null)
-  const firstBehind = useRef(1)
-  // "1 more call" was pressed: the words of the first card that came stand in the box at once, not under its edge.
+  const last = useRef<{ readonly all: boolean; readonly ids: readonly string[] }>({ all: false, ids: [] })
+  // A card that came stands in the box at once, not above or under its edge: a person hurt whatever is open or read there (their card stands first in the
+  // list), and the first one of "1 more call" when that was pressed. Every card moved under the finger then: none takes a press for a moment.
   useLayoutEffect(() => {
-    if (all) showCard(strip.current, firstBehind.current)
-  }, [all])
+    const before = last.current
+    last.current = { all, ids: shown.map((call) => call.id) }
+    const came = cardToShow(before, shown, all, first)
+    if (came !== null && showCard(strip.current, came)) shown.forEach((call) => onDrawn(call.id))
+  })
   useEffect(() => {
     if (!any) return
     setNow(Date.now())
@@ -60,9 +66,6 @@ export function CallsStrip({ calls, among = calls, sent, cards, onPress, onDrawn
     return () => window.clearInterval(timer)
   }, [any, calls])
   if (!any && unsent === null) return null
-  // Every person hurt is always on the screen, never behind the press.
-  const first = Math.max(1, shown.filter((call) => call.hurt).length)
-  firstBehind.current = first
   const open = all ? shown : shown.slice(0, first)
   const more = shown.length - first
   return (
@@ -80,14 +83,17 @@ export function CallsStrip({ calls, among = calls, sent, cards, onPress, onDrawn
   )
 }
 
-/** The box of the cards scrolls by itself (../../frame/calls-over.css): a card that does not end inside of it is brought to its top. */
-function showCard(strip: HTMLElement | null, index: number): void {
+/** The box of the cards scrolls by itself (../../frame/calls-over.css): a card that does not stand whole inside of it is brought to its top. True: it moved. */
+function showCard(strip: HTMLElement | null, index: number): boolean {
   const box = strip?.parentElement
   const card = strip?.querySelectorAll('.fw-call')[index]
-  if (!box || !card) return
+  if (!box || !card) return false
   const at = card.getBoundingClientRect()
   const edge = box.getBoundingClientRect()
-  if (at.bottom > edge.bottom) box.scrollTop += at.top - edge.top
+  if (at.top >= edge.top - 1 && at.bottom <= edge.bottom + 1) return false
+  const before = box.scrollTop
+  box.scrollTop += at.top - edge.top
+  return box.scrollTop !== before
 }
 
 const NO_OTHERS: readonly CallForMe[] = []
@@ -109,7 +115,9 @@ function CallCard({ call, others, now, sent, card, onPress, onDrawn, onBasket, n
   const offered = buttons.map(({ word }) => word).join(' ')
   const tellDrawn = useRef(onDrawn)
   tellDrawn.current = onDrawn
-  useEffect(() => tellDrawn.current(call.id), [call.id, offered])
+  useEffect(() => {
+    tellDrawn.current(call.id)
+  }, [call.id, offered])
   return (
     <article className="fw-call" data-tone={tone} data-hurt={call.hurt ? 'true' : undefined}>
       <Icon className="fw-call-icon" aria-hidden />

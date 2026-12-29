@@ -58,9 +58,9 @@
 .fw-calls-page[data-waits='true'] .fw-calls-whole {
   max-block-size: max(45dvh, min(20rem, 100dvh - 15rem));
 }
-/* More than one call: the box is higher, so that "1 more call" is seen as well. */
+/* More than one call: the box is higher, so that "1 more call", or the edge of the next card, is seen as well. */
 .fw-calls-page[data-waits='true'] .fw-calls-whole:has(.fw-call ~ :is(.fw-call, [aria-expanded])) {
-  max-block-size: max(45dvh, min(70dvh, 100dvh - 15rem));
+  max-block-size: max(45dvh, min(70dvh, 100dvh - 13.5rem));
 }
 .fw-calls-whole:empty {
   display: none;

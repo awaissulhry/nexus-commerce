@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { designScreen } from './fixtures'
+import { cardToShow } from './model'
 import { CallsStrip } from './view/CallsStrip'
 
 /** Two calls at once: who goes to one of them has read who, what and where, and sees that there is another. */
@@ -33,7 +34,18 @@ describe('two calls at once', () => {
   })
   it('the box is higher when there is more than one call, and never takes the whole page of a low phone', () => {
     const rule = /\.fw-calls-whole:has\(\.fw-call ~ :is\(\.fw-call, \[aria-expanded\]\)\) \{\s*max-block-size: ([^;]+);/.exec(over)?.[1]
-    expect(rule).toBe('max(45dvh, min(70dvh, 100dvh - 15rem))')
+    expect(rule).toBe('max(45dvh, min(70dvh, 100dvh - 13.5rem))')
+  })
+  it('a person hurt who calls comes into sight whatever is open; an ordinary call moves nothing; "1 more call" shows the card behind it', () => {
+    const one = (id: string, hurt = false, closed: 'CALLER' | null = null) => ({ id, hurt, closed }) as never
+    const open = { all: true, ids: ['a', 'b'] }
+    expect(cardToShow(open, [one('h', true), one('a'), one('b')], true, 1)).toBe(0)
+    expect(cardToShow({ all: false, ids: ['a', 'b'] }, [one('h', true), one('a'), one('b')], false, 1)).toBe(0)
+    expect(cardToShow({ all: true, ids: ['h', 'a'] }, [one('h', true), one('h2', true), one('a')], true, 2)).toBe(1)
+    expect(cardToShow(open, [one('a'), one('b'), one('c')], true, 1)).toBeNull()
+    expect(cardToShow({ all: true, ids: ['h', 'a'] }, [one('h', true), one('a')], true, 1)).toBeNull()
+    expect(cardToShow(open, [one('h', true, 'CALLER'), one('a'), one('b')], true, 1)).toBeNull()
+    expect(cardToShow({ all: false, ids: ['a', 'b'] }, [one('a'), one('b')], true, 1)).toBe(1)
   })
   it("a basket's number is one word on its button", () => {
     expect(draw('one')).toMatch(/<button[^>]*class="[^"]*fw-call-basket[^"]*"/)
