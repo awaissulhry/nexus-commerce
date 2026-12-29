@@ -91,7 +91,10 @@ describe('the focus stays on the page', () => {
     draw([search, ...card])
     expect(focusBack(pressed, page, true)).toBe(name)
     expect(focusBack(pressed, page, false)).toBeNull()
+    // The fields came in another card of the page.
     card = [search]
+    expect(focusBack(pressed, page, true)).toBe(name)
+    draw([search])
     expect(focusBack(pressed, page, true)).toBeNull()
   })
   it('the office has it on every page, and the heads of a grid show the ring', () => {

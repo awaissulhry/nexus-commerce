@@ -7,8 +7,8 @@ import { usePathname } from 'next/navigation'
  * drawn anew behind it. (In a window: lib/i18n/focus-stays.)
  *
  * It goes back to the same part where that is sure: itself, once it can be pressed again; or the only one of the page that says the same, before and now,
- * and newly drawn ("Add a customer" that became the field "Add a customer" too). When it is gone and a new field stands where it was ("Edit"), to that
- * field. In every other case nowhere, never to another button: the next Enter must not act on something else. Tab goes on from the same place (the
+ * and newly drawn ("Add a customer" that became the field "Add a customer" too). When it is gone and new fields came with the press ("Edit"), to the
+ * nearest of them. In every other case nowhere, never to another button: the next Enter must not act on something else. Tab goes on from the same place (the
  * browser remembers it). Only after a key: who works with the mouse or a finger sees no difference. Where the person or the page put the focus, it stays.
  */
 const PARTS = 'button, a[href], input, select, textarea, summary, [tabindex]'
@@ -56,8 +56,11 @@ export function focusBack({ part, only, there, around }: Pressed, page: HTMLElem
   const same = only ? sameIn(page, part) : []
   if (same.length === 1) return !there.has(same[0]!) && takesIt(same[0]!) ? same[0]! : null
   if (!soon || same.length > 1) return null
-  const place = around.find((one) => one.isConnected)
-  return Array.from(place?.querySelectorAll<HTMLElement>(FIELDS) ?? []).find((field) => !there.has(field) && takesIt(field)) ?? null
+  for (const place of [...around.filter((one) => one.isConnected), page]) {
+    const field = Array.from(place.querySelectorAll<HTMLElement>(FIELDS)).find((one) => !there.has(one) && takesIt(one))
+    if (field) return field
+  }
+  return null
 }
 
 export function usePageFocusStays(): void {
