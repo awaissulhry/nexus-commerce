@@ -80,6 +80,13 @@
   gap: var(--nds-space-6) var(--nds-space-10);
 }
 
+/* A chip with a whole sentence in it says it whole on a phone, in two lines. */
+.fw-mtm-row > .nds-tag {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+
 .fw-mtm-chips {
   gap: var(--nds-space-6);
 }

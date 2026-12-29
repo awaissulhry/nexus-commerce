@@ -11,7 +11,7 @@ const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? (entry.name === 'generated' ? [] : files(join(dir, entry.name))) : /\.ts$/.test(entry.name) && !/\.test\.ts$|fixtures/.test(entry.name) ? [join(dir, entry.name)] : []))
 
 /** "size ${line.size}", "sizes ${range.join(', ')}", "taglia ${size}": the word and, close behind it, the bare code. */
-const RAW = /\b(?:[Ss]izes?|[Tt]agli[ae])(?:\(s\))? (?:[\w ,'’:(]{0,48})\$\{(?![A-Z_]+\.)(?:[\w$.?!]*\.)?(?:size|sizes|baseSize|sizeCode|range|outside|offered)(?:\[0\])?!?(?:\.join\([^)]*\))?\}/g
+const RAW = /\b(?:[Ss]izes?|[Tt]agli[ae])(?:\(s\))? (?:[\w ,'’:(]{0,48})\$\{(?![A-Z_]+\.)(?:[\w$.?!]*\.)?(?:size|sizes|baseSize|sizeCode|range|outside|offered|below)(?:\[0\])?!?(?:\.join\([^)]*\))?\}/g
 export const rawSizes = (source: string): string[] => [...source.matchAll(RAW)].map((found) => found[0])
 
 it('sees a raw size in a sentence, and lets a said one pass', () => {
