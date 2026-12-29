@@ -556,12 +556,19 @@ canvas.nds-pdf-canvas {
   white-space: normal;
 }
 
-/* A state said in more words than one line of a card (or of a window's list of what was done) holds goes on inside its own colour: it never leaves the card. */
+/* What a row says needs as much room as its name at least: the names of a card take half of it at most ("Needed by · order by" left "Made / in-hou /
+   se" 73 px). */
+.nds-cardlist-card .nds-cardlist-fields {
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+}
+
+/* A state said in more words than one line of a card (or of a window's list of what was done) holds goes on inside its own colour: it never leaves the
+   card. A word stays whole ("Deliver / ed"): only one that is wider than the card goes on below. */
 :is(.nds-cardlist-card, .nds-review-card) :is(.nds-pill, .nds-tag),
 .nds-modal .nds-review .nds-tag {
   max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* The same in a window on a phone: a state in more words than its line goes on below ("The customer did not accept the new date: it stands …"), and the
@@ -589,6 +596,28 @@ canvas.nds-pdf-canvas {
 body {
   overflow-wrap: break-word;
 }
+/* The buttons in the head of a window leave its name at least ten letters: where that is too little room they go on the line below. Close keeps its
+   corner. (On a phone "Photo 1 of 2" stood letter under letter beside "Full size".) */
+@media (max-width: 719px) {
+  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions):has(.nds-modal-x) {
+    position: relative;
+    flex-wrap: wrap;
+    padding-inline-end: 64px;
+  }
+  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions) > .nds-modal-hl {
+    flex: 1 1 10em;
+  }
+  /* While something is saved Close is held, and stands inside its hint: the same corner. */
+  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions) > :is(.nds-modal-x, .nds-tooltip:has(> .nds-modal-x)) {
+    position: absolute;
+    inset: 12px 14px auto auto;
+  }
+  /* Beside an icon tile it stands at the middle of the tile. */
+  .nds-modal:not(.detail, .fw-floor-dialog) > .nds-modal-h:has(> .nds-modal-h-actions):has(.fw-wtile) > :is(.nds-modal-x, .nds-tooltip:has(> .nds-modal-x)) {
+    inset: 22px 20px auto auto;
+  }
+}
+
 /* The title of a window beside its Close only: beside more buttons a word would break to make room for them. */
 .nds-modal-h:not(:has(.nds-modal-h-actions)) .t {
   overflow-wrap: anywhere;
