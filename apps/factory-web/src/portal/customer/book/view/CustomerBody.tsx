@@ -14,7 +14,7 @@ import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { BookChange, BookCustomer, CustomerOrder, OrderRef, Payment } from '../api'
 import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
-import { PAY_TONE, addressLine, cellPatch, deliveryAddress, isWebLink, mainContact, minorToTyped, orderHref, payStateOf, type CellField } from '../model'
+import { PAY_TONE, addressLine, cellPatch, deliveryAddress, isWebLink, mainContact, minorToTyped, salePlain, orderHref, payStateOf, type CellField } from '../model'
 import type { TalkKind } from '../words'
 import { BookInput } from './BookInput'
 import { PayBar, PayFlag, TalkButtons } from './parts'
@@ -299,7 +299,7 @@ function WorkTab({ model, actions }: { model: CustomerBodyModel; actions: Custom
               {money ? (
                 model.mayManage ? (
                   <span className="fw-book-sale">
-                    <BookInput value={minorToTyped(link.saleAmount)} label={t('pay.sellForLabel', { order: number })} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-book-num fw-money-input" cellKey={`${link.id}|sale`} onCommit={(typed) => actions.onSale(link, typed)} />
+                    <BookInput value={minorToTyped(link.saleAmount)} plain={salePlain} label={t('pay.sellForLabel', { order: number })} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-book-num fw-money-input" cellKey={`${link.id}|sale`} onCommit={(typed) => actions.onSale(link, typed)} />
                   </span>
                 ) : link.saleAmount != null ? (
                   <span>{words.money(link.saleAmount)}</span>

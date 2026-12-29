@@ -312,6 +312,10 @@ export const draftAbroad = (draft: Pick<CompanyDraft, 'addressCountry'>): boolea
 /** The VAT number as it is kept: an Italian one stands on every paper without its "IT", and is taken so. */
 const vatOf = (draft: Pick<CompanyDraft, 'addressCountry' | 'vatNumber'>): string => (draftAbroad(draft) ? draft.vatNumber : (canonicalVatNumber(draft.vatNumber, 'IT', 'IT_B2B') ?? ''))
 
+/** The same value of a field, also where the server keeps it another way than it is typed (a VAT number without its "IT"). */
+export const sameCompanyField = (field: keyof CompanyDraft, one: CompanyDraft, other: CompanyDraft): boolean =>
+  field === 'vatNumber' ? vatOf(one) === vatOf(other) : String(one[field]).trim() === String(other[field]).trim()
+
 /** What is wrong with the draft, per field (a message key); the API checks again. */
 export function companyProblems(draft: CompanyDraft): Partial<Record<keyof CompanyDraft, string>> {
   const out: Partial<Record<keyof CompanyDraft, string>> = {}
