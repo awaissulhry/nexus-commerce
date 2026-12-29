@@ -125,7 +125,7 @@ function ConfirmLine({ line, model, actions }: { readonly line: ConfirmLineView;
         <Select value={entry.size.trim() || (onlySize ?? '')} onChange={(event) => actions?.onEntry(ask, { size: event.target.value })}>
           {entry.size.trim() === '' && onlySize === null ? <option value="">{f('cr.pickSize')}</option> : null}
           {/* The customer's own words for a size stay, beside the sizes it is made in. */}
-          {entry.size.trim() !== '' && !offered.includes(entry.size.trim()) ? <option value={entry.size.trim()}>{entry.size.trim()}</option> : null}
+          {entry.size.trim() !== '' && !offered.includes(entry.size.trim()) ? <option value={entry.size.trim()}>{sized(entry.size.trim())}</option> : null}
           {offered.map((name) => (
             <option key={name} value={name}>
               {name === 'ONE' ? f('cr.oneSize') : name}
@@ -133,7 +133,7 @@ function ConfirmLine({ line, model, actions }: { readonly line: ConfirmLineView;
           ))}
         </Select>
       ) : (
-        <Input value={entry.size} maxLength={40} placeholder={onlySize !== null ? f('cr.oneSize') : undefined} onChange={(event) => actions?.onEntry(ask, { size: event.target.value })} />
+        <Input value={sized(entry.size)} maxLength={40} placeholder={onlySize !== null ? f('cr.oneSize') : undefined} onChange={(event) => actions?.onEntry(ask, { size: event.target.value })} />
       )}
     </Field>
   )
