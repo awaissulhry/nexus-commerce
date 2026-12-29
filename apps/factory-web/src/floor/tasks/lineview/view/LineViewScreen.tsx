@@ -12,6 +12,7 @@ import { FloorListUpdates } from '@nexus/ui/floor/FloorListUpdates/index'
 import { FloorNamePicker } from '@nexus/ui/floor/FloorNamePicker/index'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import { REASON_KIT_NAMESPACE, useReasonWords } from '../../../../lib/ds-words/reason-grid'
+import { useReadFirst } from '../../../../lib/read-first/read-first'
 import { Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
@@ -280,6 +281,10 @@ function Screen({ model, onAction, onFrame, camera }: LineViewProps) {
   const time = (value: string) => formatTime(value, { locale, timeZone: model.timeZone })
   const back = { label: t('action.back'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }), variant: 'quiet' as const }
   const offline = online ? null : t('held.offline')
+  // After a decision the next one opens by itself, its Approve where the last one's stood: what is left of that press (a key that is held, a second tap)
+  // decides nothing. The one who came by a tap from the list was chosen, and waits for nothing.
+  const { waits } = useReadFirst(step.kind === 'decide' && (step.item.kind !== 'correction' || step.record) ? waitingKey(step.item) : null)
+  const rests = step.kind === 'decide' && Boolean(step.done) && waits
   let actions: FloorActions | null = null
   let body: ReactNode = null
 
@@ -314,7 +319,7 @@ function Screen({ model, onAction, onFrame, camera }: LineViewProps) {
     case 'decide': {
       const held = decisionHeld(step.item)
       const unread = step.item.kind === 'correction' && !step.record
-      const heldWords = offline ?? (held ? t(`held.${held}`) : unread ? t('held.record') : null)
+      const heldWords = offline ?? (held ? t(`held.${held}`) : unread ? t('held.record') : rests ? t('held.next') : null)
       body = <Decide model={model} step={step} send={send} t={t} locale={locale} time={time} />
       if (step.stage === 'look') {
         actions =
