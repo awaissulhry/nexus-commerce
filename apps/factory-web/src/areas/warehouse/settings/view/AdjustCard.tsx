@@ -36,6 +36,7 @@ import type { WarehouseSettingsActions, WarehouseSettingsModel } from '../view-m
 // B-W2b-382 (XF7:06): a new adjustment rule opens with its kind chosen.
 import { newRuleHref } from '../../../admin/automation/approval-rules/new-kind/new-kind'
 import { CardDescription, CardFailed, ChangedLine, Locked, NS, ReasonField, SourceWords, SwitchInForce, ViewOnly } from './parts'
+import { approverName, saysApprover } from '../../../../lib/role-name/role-name'
 
 /**
  * sec:ws-adjust — Adjustment approval (SCM-192; B-W2b-314's API): adjustments worth more than a value wait for a yes. The value
@@ -266,7 +267,7 @@ function Approvers({ model, actions, newButton }: { model: WarehouseSettingsMode
           <Link className="fw-whs-rowlink" href={adminRuleHref(latest.current.model.prefix, data.id)} onClick={(event) => open(event, data.id)}>
             <strong>{data.name}</strong>
           </Link>
-          <span className="fw-whs-sub">{data.sentence[locale]}</span>
+          <span className="fw-whs-sub">{saysApprover(data.sentence[locale], data.approver, locale)}</span>
         </span>
       )
     }
@@ -274,7 +275,7 @@ function Approvers({ model, actions, newButton }: { model: WarehouseSettingsMode
       if (!data) return null
       return (
         <span className="fw-whs-cell">
-          <span>{data.approver.name}</span>
+          <span>{approverName(data.approver, locale)}</span>
           <span className="fw-whs-sub">{t(data.approver.kind === 'ROLE' ? 'adjust.byRole' : 'adjust.byPerson')}</span>
         </span>
       )
@@ -286,7 +287,7 @@ function Approvers({ model, actions, newButton }: { model: WarehouseSettingsMode
     return [
       { colId: 'rule', headerName: t('adjust.col.rule'), minWidth: 220, flex: 2.4, valueGetter: (params) => params.data?.name ?? '', cellRenderer: RuleCell, autoHeight: true, wrapText: true },
       { colId: 'company', headerName: t('adjust.col.company'), minWidth: 120, flex: 1, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? (params.data.companyName ?? t('common.everyCompany')) : '') },
-      { colId: 'approver', headerName: t('adjust.col.approver'), minWidth: 140, flex: 1.1, valueGetter: (params) => params.data?.approver.name ?? '', cellRenderer: ApproverCell, autoHeight: true, wrapText: true },
+      { colId: 'approver', headerName: t('adjust.col.approver'), minWidth: 140, flex: 1.1, valueGetter: (params) => params.data ? approverName(params.data.approver, locale) : '', cellRenderer: ApproverCell, autoHeight: true, wrapText: true },
       { colId: 'state', headerName: t('adjust.col.state'), minWidth: 90, flex: 0.6, valueGetter: (params) => (params.data ? (params.data.active ? 1 : 0) : null), cellRenderer: StateCell },
     ]
   }, [t, locale])

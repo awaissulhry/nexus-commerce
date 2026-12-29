@@ -354,3 +354,12 @@
   align-items: end;
   gap: var(--nds-space-10);
 }
+
+/* On paper all of it. */
+@media print {
+  .fw-sn-pane > * {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}

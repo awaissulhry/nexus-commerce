@@ -13,6 +13,7 @@ import { timingDraftOf } from '../timing/model'
 import { TimingSection } from '../timing/view/TimingSection'
 import type { PurchasingSettingsActions, PurchasingSettingsModel } from '../view-model'
 import { CardDescription, CardFailed, NS, ViewOnly } from './parts'
+import { roleName, saysRole } from '../../../../lib/role-name/role-name'
 
 /**
  * sec:confirm — Confirmation (SCM-087; design purchasing.settings "Confirm-by hours and reminders"; follow-up PU2:01): the
@@ -127,9 +128,9 @@ function BuyerAlert({ model }: { model: PurchasingSettingsModel }) {
               <Pill tone={rule.enabled ? 'success' : 'neutral'}>{t(rule.enabled ? 'alert.on' : 'alert.off')}</Pill>
               <strong>{rule.name}</strong>
             </span>
-            <span className="fw-pus-sub">{rule.sentence[locale]}</span>
+            <span className="fw-pus-sub">{saysRole(rule.sentence[locale], rule.recipient, locale)}</span>
             <span className="fw-pus-sub">
-              {rule.recipient ? t('alert.tells', { role: rule.recipient.name }) : t('alert.tellsNobody')}
+              {rule.recipient ? t('alert.tells', { role: roleName({ name: rule.recipient.name }, locale) }) : t('alert.tellsNobody')}
               {' · '}
               {rule.place.label ?? t('alert.everywhere')}
             </span>

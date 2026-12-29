@@ -94,6 +94,7 @@
   }
 }
 @media print {
+  .fw-ev-side { position: static; max-height: none; overflow: visible; }
   body.fw-evp-open > *:not(.fw-evp-root) { display: none; }
   .fw-evp-root { position: static; overflow: visible; background: none; }
   .fw-evp-bar, .fw-evp > .nds-banner { display: none; }

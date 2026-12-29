@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../i18n/messages'
-import { roleName, roleNames, saysRole } from './role-name'
+import { approverName, roleName, roleNames, saysApprover, saysRole } from './role-name'
 
 const keysOf = (locale: 'it' | 'en') => Object.keys(CATALOGUE[locale]!.admin!).flatMap((id) => /^roles\.system\.([^.]+)\.name$/.exec(id)?.[1] ?? [])
 
@@ -21,5 +21,16 @@ describe("a role's name", () => {
     const role = { key: 'quality_inspector', name: 'Quality inspector' }
     expect(saysRole('avvisa chi ha il ruolo Quality inspector subito', role, 'it')).toBe('avvisa chi ha il ruolo Ispettore qualità subito')
     expect(saysRole('avvisa il responsabile', null, 'it')).toBe('avvisa il responsabile')
+  })
+
+  it('who decides: a role in the reader’s language, at the end of the sentence; a person has their name', () => {
+    const role = { kind: 'ROLE', name: 'Finance' } as const
+    expect(saysApprover('Finance invoice over 500 € → Finance', role, 'it')).toBe('Finance invoice over 500 € → Amministrazione contabile')
+    expect(saysApprover('Fattura oltre 500 € → Finance', role, 'en')).toBe('Fattura oltre 500 € → Finance')
+    expect(approverName(role, 'it')).toBe('Amministrazione contabile')
+    // A person can be called like a role.
+    expect(approverName({ kind: 'PERSON', name: 'Sales' }, 'it')).toBe('Sales')
+    expect(saysApprover('Offerta oltre il 15 % → Sales', { kind: 'PERSON', name: 'Sales' }, 'it')).toBe('Offerta oltre il 15 % → Sales')
+    expect(saysRole('nothing of it here', { name: 'Sales' }, 'it')).toBe('nothing of it here')
   })
 })
