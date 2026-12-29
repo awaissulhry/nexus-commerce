@@ -42,10 +42,12 @@ async function startOf(program: 'api' | 'background'): Promise<number> {
 
 describe('a process with its engine and every client it may keep fits under its heap limit', () => {
   it.each([
-    ['api', ['factory-api']],
-    ['background', ['factory-worker', 'factory-scheduler']],
-  ] as const)('%s', async (program, services) => {
+    ['api', ['factory-api'], 1_200],
+    ['background', ['factory-worker', 'factory-scheduler'], 500],
+  ] as const)('%s', async (program, services, light) => {
     const start = await startOf(program)
+    // 885 and 303 on 2026-12-29; 1,851 and 432 without core/light-schemas, which would fit too, and nobody would see that it is off.
+    expect(start, 'core/light-schemas is off, or no longer the first import?').toBeLessThan(light)
     // A program that measured next to nothing did not load: the sum below would pass for the wrong reason.
     expect(start).toBeGreaterThan(100)
     const most = start + ENGINE_HEAP_BOUND_MB + PLAN_CACHE_HEAP_BOUND_MB + DEFAULT_CLIENT_CAPACITY * CLIENT_HEAP_BOUND_MB
