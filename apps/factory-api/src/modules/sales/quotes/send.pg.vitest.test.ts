@@ -561,6 +561,21 @@ describe('an offer and who sees prices', () => {
   })
 })
 
+describe('the mail after a yes, and who sees prices', () => {
+  it('accepted by a link whose reader sees no prices now: no mail with the paper and the deposit, the audit says why', async () => {
+    const sent = await send(await newQuote({ customerRef: 'RFQ-NP-2' }))
+    tokens.push(sent.token)
+    const quote = sent.answer.quote
+    await withLoginWithoutPrices(h.database, { tenantId: tenant, partyId: P1, email: BUYER }, async () => {
+      const accepted = await link(sent.token, 'POST', '/link/quote/accept', { versionId: quote.current.id, typedName: 'Anna Finta', email: BUYER })
+      expect(accepted.status, JSON.stringify(accepted.body)).toBe(200)
+      // The mail of the yes follows the acceptance; asked again it stays as it was.
+      expect(await confirmAccept(callerFor(h.database, systemContext(tenant, newId())), { quoteId: quote.id, versionId: quote.current.id })).toEqual({ outboundId: null })
+    })
+    expect((await one(`SELECT after FROM "AuditLog" WHERE action = 'quotes.confirmAccept' AND "recordId" = $1`, [quote.id])).after).toMatchObject({ mailed: false, why: 'no address' })
+  })
+})
+
 // ── F-CA-S3 (ca-s S.3; R-B11): after an acceptance, an archived contact is never mailed by default ──
 describe('the acceptance confirmation and an archived contact (R-B11)', () => {
   it('accepted in the office (no link address), its contact archived since: no mail to it, the audit says why', async () => {

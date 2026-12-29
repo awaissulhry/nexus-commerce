@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -199,6 +200,19 @@ describe('validity: EXPIRED after the last day, a reminder before it, a new vers
     expect((await events('quote.expired', ended.id)).length).toBe(1)
     const revived = (await ok('sales', 'POST', `/sales/quotes/${ended.id}/revise`, { version: (await ok('sales', 'GET', `/sales/quotes/${ended.id}`)).quote.version })).quote
     expect(revived).toMatchObject({ status: 'DRAFT', currentRevision: 2 })
+  })
+
+  it('the last days of an offer: nobody who sees no prices is reminded', async () => {
+    const quiet = await draftQuote()
+    await markSent(quiet, new Date(Date.now() - 10 * 86_400_000), addDays(today, 2))
+    await switchReminders({ quote: true, fitting: false })
+    try {
+      await withLoginWithoutPrices(h.database, { tenantId: T, partyId: P1, email: quiet.contact.email }, () => runQuoteValidity({ database: h.database, log, clock: fixedClock(new Date()) }))
+      expect(await events('quote.reminder_sent', quiet.id)).toEqual([])
+      expect((await one(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "recordType" = 'Quote' AND "recordId" = $1`, [quiet.id])).n).toBe(0)
+    } finally {
+      await switchReminders({ quote: false, fitting: false })
+    }
   })
 
   it('the job reminds the customer three days before the last day, once, on the quote thread, without an amount — once the switch is on; the mail carries a new accept link the thread never keeps (B-W2b-385, NT1:05)', async () => {

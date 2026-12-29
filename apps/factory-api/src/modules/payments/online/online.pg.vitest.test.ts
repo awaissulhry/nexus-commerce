@@ -380,6 +380,11 @@ describe('paying an invoice by link, on the FAKE provider (FIN-123)', { timeout:
   })
 
   it('the receipt goes to the link’s address on the invoice’s thread; the page says Paid', async () => {
+    // A receipt names the sum: held while who paid sees no prices (and it is written down why), sent once they do.
+    const [paidBy] = await admin<{ email: string }>(`SELECT l.email FROM "PaymentIntent" i JOIN "OneOffLink" l ON l.id = i."linkId" WHERE i.id = $1`, [paidIntent])
+    await withLoginWithoutPrices(h.database, { tenantId: A.tenant, partyId: A.P1, email: paidBy!.email }, async () => {
+      expect(await afterIntentFinished(system(), paidIntent, newId(), runtime)).toMatchObject({ receipt: 'held' })
+    })
     const after = await afterIntentFinished(system(), paidIntent, newId(), runtime)
     expect(after).toEqual({ cancelledAtProvider: false, depositInvoice: null, receipt: 'queued' })
     const outbound = await admin<Json>(`SELECT "recordType", "recordId", "to", subject FROM "EmailOutbound" WHERE "recordType" = 'Invoice' AND "recordId" = $1 AND subject LIKE $2`, [A.FT1, '%FT-2026-00001%'])

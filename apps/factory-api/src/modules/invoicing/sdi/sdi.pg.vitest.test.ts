@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { withLoginWithoutPrices } from '../../../testing/login-without-prices'
 import { validateXML } from 'xmllint-wasm'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -352,6 +353,16 @@ describe('NS → REJECTED → corrected and sent again under the same number and
 })
 
 describe('MC → NOT_DELIVERABLE: the customer gets a copy and is told (FIN-088; Provv. AdE 89757/2018)', () => {
+  it('the copy shows the sums: it goes to nobody who sees no prices, and the page says that nobody got it', async () => {
+    const invoice = await issued()
+    fake.scriptNext({ kind: 'MC' })
+    await send(invoice.id)
+    sdiAnswers()
+    await withLoginWithoutPrices(h.database, { tenantId: tenant.id, partyId: ids.customer, email: 'fatture@cliente-fittizio.example.com' }, () => webhooks())
+    expect((await sdiOf(invoice.id)).courtesyCopies).toMatchObject({ queued: [], missing: expect.any(String) })
+    expect(await admin(`SELECT id FROM "EmailOutbound" WHERE "recordType" = 'Invoice' AND "recordId" = $1`, [invoice.id])).toEqual([])
+  })
+
   it('records the MC, shares the PDF with the customer and e-mails the copy once', async () => {
     const invoice = await issued()
     fake.scriptNext({ kind: 'MC' })
@@ -381,7 +392,7 @@ describe('MC → NOT_DELIVERABLE: the customer gets a copy and is told (FIN-088;
     sdiAnswers()
     await webhooks()
     const status = await sdiOf(invoice.id)
-    expect(status).toMatchObject({ invoiceStatus: 'NOT_DELIVERABLE', state: { next: { action: 'CHECK_COPY' } }, courtesyCopies: { queued: [], missing: expect.stringContaining('no active contact') } })
+    expect(status).toMatchObject({ invoiceStatus: 'NOT_DELIVERABLE', state: { next: { action: 'CHECK_COPY' } }, courtesyCopies: { queued: [], missing: expect.stringContaining('Nobody of the customer who sees prices') } })
     expect(await admin(`SELECT type FROM "OutboxEvent" WHERE type = 'invoice.courtesy_copy_missing' AND subject = $1`, [invoice.id])).toHaveLength(1)
   })
 })

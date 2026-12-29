@@ -96,7 +96,7 @@ export async function sendCourtesyCopy(caller: CommandCaller, invoiceId: string,
     isTestRef(facts.send?.providerRef)
       ? 'Test mode: the send was simulated and never reached SDI, so no courtesy copy is e-mailed to the customer.'
       : facts.contacts.length === 0
-      ? 'The customer has no active contact for invoices with an e-mail address.'
+      ? 'Nobody of the customer who sees prices gets invoices by e-mail.'
       : facts.sender === null
         ? 'Nobody to send it as: the person who sent the invoice to SDI is not an active user.'
         : invoice.pdfFileId === null
