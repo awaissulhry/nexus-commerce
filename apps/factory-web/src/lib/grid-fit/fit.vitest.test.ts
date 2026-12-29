@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { fitWidths, mayGive, pageIsRight, type FitColumn } from './fit'
+import { fitBeside, fitWidths, mayGive, pageIsRight, type FitColumn } from './fit'
 
 /** The columns of a list share the room of its card (Owner 2026-12-24: no text leaves its place). Every name is made up. */
 const column = (id: string, asked: number, need: number, least = need, extra: Partial<FitColumn> = {}): FitColumn => ({ id, asked, need, least, fixed: false, ...extra })
@@ -104,5 +104,18 @@ describe('the widths of a list', () => {
     for (const path of ['list-frame/ListFrame.tsx', 'areas/sales/orders/list/office-sheet/OfficeListView.tsx', 'portal/customer/orders/view/PortalListView.tsx', 'portal/customer/book/view/CustomersGrid.tsx', 'portal/customer/book/view/PaymentsGrid.tsx', 'lib/returns-grid/view/ReturnsGridView.tsx'])
       expect(file(path), path).toContain('<FitGrid<')
     for (const path of ['lib/orders-sheet/view/OrdersSheet.tsx', 'lib/prices-sheet/view/PricesSheet.tsx']) expect(file(path), path).toContain('<NexusGrid<')
+  })
+})
+
+describe('a pinned column leaves next to nothing on a phone', () => {
+  const column = (id: string, need: number) => ({ id, asked: 80, fixed: false, need, least: need })
+  const three = [column('52', 58), column('54', 74), column('56', 86)]
+  it('no column is wider than its words, so the first number stays in sight; the list slides', () => {
+    const { widths, fits } = fitBeside(three, 256, 200)
+    expect([widths.get('52'), fits]).toEqual([58, false])
+    for (const { id, need } of three) expect(widths.get(id)).toBeGreaterThanOrEqual(need)
+  })
+  it('with room enough it is the usual fit', () => {
+    expect(fitBeside(three, 500, 180, 20)).toEqual(fitWidths(three, 300))
   })
 })
