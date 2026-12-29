@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { gridGeometry, NexusGrid, type ColDef, type ColGroupDef, type GridApi, type NexusGridProps } from '@nexus/ui/grid'
-import { fitBeside, LEAST_ROOM, pageIsRight } from './fit'
+import { cutsAState, evened, fitBeside, LEAST_ROOM, pageIsRight } from './fit'
 import { measureColumns } from './measure'
 import { letRowsStand } from './rows-stand'
 import './grid-fit.css'
@@ -20,7 +20,7 @@ const SELECTION_COLUMN = 'ag-Grid-SelectionColumn'
 /** The least a column may be set to while a list is tight; how narrow it really gets is `fitWidths`. */
 const LOOSE = 40
 const loosened = <T,>(defs: readonly Def<T>[]): Def<T>[] =>
-  defs.map((def) => (isGroup(def) ? { ...def, children: loosened(def.children) } : isFixed(def) ? { ...def, resizable: false, maxWidth: undefined } : !def.minWidth || def.minWidth <= LOOSE ? def : { ...def, minWidth: LOOSE }))
+  defs.map((def) => (isGroup(def) ? { ...def, children: loosened(def.children) } : isFixed(def) ? { ...def, resizable: false, maxWidth: undefined } : { ...def, maxWidth: undefined, ...(def.minWidth && def.minWidth > LOOSE ? { minWidth: LOOSE } : {}) }))
 
 /** Beside a list stand at least the menu and the margins of its page. */
 const AROUND = 130
@@ -97,15 +97,18 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       const fixed = isFixed(def)
       const most = fixed ? Number.POSITIVE_INFINITY : (def?.maxWidth ?? Number.POSITIVE_INFINITY)
       if (!began.current.has(id)) began.current.set(id, column.getActualWidth())
-      const first = began.current.get(id)!
+      // A shared list lets a column be wider than its page says; what the page gives it is still no more than that.
+      const first = Math.min(began.current.get(id)!, def?.maxWidth ?? Number.POSITIVE_INFINITY)
       // A column that nobody can size keeps the page's width, unless its own head does not fit in it ("Picture").
       const width = id === SELECTION_COLUMN ? column.getActualWidth() : fixed ? (def?.width ?? def?.initialWidth ?? def?.maxWidth ?? def?.minWidth ?? first) : askedOf(def!, first)
       const asked = id === SELECTION_COLUMN ? width : Math.max(width, Math.min(head, most))
-      return { id, asked, width, flex: fixed ? 0 : (def?.flex ?? 0), head: id === SELECTION_COLUMN ? 0 : Math.min(head, most), fixed, need: seen?.need || asked, most, least: seen ? Math.max(seen.least, seen.stiff ? Math.min(asked, seen.need) : 0) : asked }
+      return { id, asked, width, state: seen?.state ?? 0, number: seen?.number ?? 0, says: (def?.context as { readonly says?: boolean } | undefined)?.says === true, flex: fixed ? 0 : (def?.flex ?? 0), head: id === SELECTION_COLUMN ? 0 : Math.min(head, most), fixed, need: seen?.need || asked, most, least: seen ? Math.max(seen.least, seen.stiff ? Math.min(asked, seen.need) : 0) : asked }
     })
     const frameOf = wrap.closest('.fw-fit')
     // Asked of the page's words and the room alone, in both directions: a card that was narrow for a moment leaves nothing behind.
-    const right = pageIsRight(columns, room)
+    // Where only a state is cut, the page's widths stay but for what stands empty in them.
+    const heads = pageIsRight(columns, room)
+    const right = heads && !cutsAState(columns, room)
     if (!now.current.tight) {
       if (!right) setTight(true)
       else if (goesBack.current) {
@@ -115,14 +118,17 @@ export function FitGrid<T>(props: NexusGridProps<T>) {
       goesBack.current = false
       return
     }
-    if (right && pageIsRight(columns, room + bar - barOnce.current) && frameOf && !frameOf.hasAttribute('data-close')) {
+    const later = room + bar - barOnce.current
+    if (right && pageIsRight(columns, later) && !cutsAState(columns, later) && frameOf && !frameOf.hasAttribute('data-close')) {
       goesBack.current = true
       setTight(false)
       return
     }
     const inRoom = middle.reduce((total, column) => total + column.getActualWidth(), 0) <= room
     if (onlyCut && middle.every((column, at) => column.getActualWidth() >= columns[at]!.least - 1) && (inRoom || !stood.current)) return
-    const { widths, fits } = fitBeside(columns, box.clientWidth, pinned, bar)
+    // A state is cut in the page's widths: it gets what stands empty in them. A list that slides (its cells stand closer) keeps its shared widths.
+    const empty = heads && !right && !frameOf?.hasAttribute('data-close')
+    const { widths, fits } = empty ? { widths: evened(columns, room), fits: true } : fitBeside(columns, box.clientWidth, pinned, bar)
     stood.current = fits
     if (!fits && frameOf && !frameOf.hasAttribute('data-close')) {
       // Before a column goes beyond the edge the cells stand a little closer, and all is measured once more.
