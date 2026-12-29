@@ -52,7 +52,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
     const PriceOf = ({ data }: ICellRendererParams<PriceBreak>) =>
       data ? (
         data.entry ? (
-          <span className="fw-pld-cell">
+          <span className="fw-pld-cell is-whole">
             <strong>
               {data.entry.style.code} · {data.entry.colourway ? data.entry.colourway.code : t('breaks.everyColour')}
             </strong>
@@ -97,7 +97,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
         )
       }
     return [
-      { colId: 'price', headerName: t('breaks.col.price'), minWidth: 220, flex: 1.6, cellRenderer: PriceOf, valueGetter: (params) => params.data?.entry?.style.code ?? '' },
+      { colId: 'price', headerName: t('breaks.col.price'), minWidth: 220, flex: 1.6, autoHeight: true, cellRenderer: PriceOf, valueGetter: (params) => params.data?.entry?.style.code ?? '' },
       { colId: 'from', headerName: t('breaks.col.from'), minWidth: 120, flex: 0.7, type: 'rightAligned', valueGetter: (params) => (params.data ? t('breaks.pieces', { count: params.data.minQuantity }) : '') },
       ...(model.can.price
         ? [
