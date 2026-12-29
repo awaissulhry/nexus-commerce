@@ -111,7 +111,7 @@ function CostingPrint({ model }: { model: CostingPrintModel }) {
                 id: row.workOrder.id,
                 cells: [
                   <>
-                    <span className="fw-fco-print-whole">{row.workOrder.number}</span> · <span className="fw-fco-print-whole">{row.workOrder.style.code}</span>
+                    <span className="fw-fco-print-whole">{row.workOrder.number} ·</span> <span className="fw-fco-print-whole">{row.workOrder.style.code}</span>
                   </>,
                   String(row.workOrder.pieces),
                   t(basisPhrase(row).key),
