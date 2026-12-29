@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { ToastProvider, useToast } from '@nexus/ui/components'
 import { pageLanguage } from '../api/shape-sentence'
+import { onArrived } from '../api/ask-done'
 import { onSamePress } from '../api/same-press'
 import { onFileRefused } from '../file-refused/refused'
 import { formatTime } from '../i18n/format'
@@ -18,7 +19,7 @@ import { useUndoWords } from './words'
  *
  *   ToastPlace   in a shell, inside its own ToastProvider: says that a place stands above, and how a record is opened from here. It keeps the
  *                messages clear of the bars, the open chat and a window's buttons (./foot.ts), and says when a file that was sent cannot be opened, and
- *                when a press counted as the one before it, whose answer was lost (lib/api/same-press.ts)
+ *                when a press counted as the one before it, whose answer was lost (lib/api/same-press.ts), or arrived though its answer was lost (lib/api/ask-done.ts)
  *   OwnToasts    around a page or part that is also drawn with no shell (the design pages, a test): mounts a place only when none stands above
  */
 export interface ToastPlaceValue {
@@ -38,6 +39,7 @@ export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceVa
   useEffect(() => doneAtFoot(), [])
   const { toast } = useToast()
   useEffect(() => onFileRefused((words) => toast(words[pageLanguage()], 'danger', { duration: READ_MS })), [toast])
+  useEffect(() => onArrived((words) => toast(words[pageLanguage()], 'info', { duration: READ_MS })), [toast])
   const locale = useLocale()
   const t = useUndoWords()
   useEffect(() => onSamePress((since) => toast(t('samePress', { time: formatTime(since, { locale }) }), 'info', { duration: READ_MS })), [toast, t, locale])

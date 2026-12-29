@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hashPin } from '@nexus/factory-domain/auth/floor/pin'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { requestOf } from '../../../core/only-tell'
 import { ASKED_AGAIN_HEADER } from '../../../core/only-tell-hook'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 import { DEVICE_COOKIE, FLOOR_COOKIE } from './cookies'
@@ -745,8 +746,8 @@ describe('revocation ends sessions', () => {
     expect((await signIn(device, uma)).status).toBe(200)
     const key = newId()
     await admin(
-      `INSERT INTO "IdempotencyReceipt" (id, "tenantId", "siteId", scope, key, "requestHash", response, "actorId", "requestId", "expiresAt") VALUES (gen_random_uuid(), $1, $5, 'test.any', $2, $3, '{"result":null}', $4, 'test', now() + interval '40 days')`,
-      [alpha.id, key, 'a'.repeat(64), uma.id, p1.id],
+      `INSERT INTO "IdempotencyReceipt" (id, "tenantId", "siteId", scope, key, "requestHash", response, "actorId", "requestId", "expiresAt") VALUES (gen_random_uuid(), $1, $5, 'test.any', $2, $3, $6::jsonb, $4, 'test', now() + interval '40 days')`,
+      [alpha.id, key, 'a'.repeat(64), uma.id, p1.id, JSON.stringify({ result: null, of: requestOf('POST', '/floor/pin') })],
     )
     for (const pin of ['100001', uma.pin]) {
       const answer = await device.browser.post('/floor/pin', { currentPin: pin, newPin: pin }, { headers: { 'idempotency-key': key, [ASKED_AGAIN_HEADER]: '1' } })

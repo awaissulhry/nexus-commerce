@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { checkSecondFactor } from '../platform/auth/office/second-factor'
-import { behindClosedDoors, type Asking } from './only-tell'
+import { duringWrite, type Asking } from './only-tell'
 import { matchesPortalCode, verifyPassword, verifyPin } from './prove'
 
 const SRC = fileURLToPath(new URL('..', import.meta.url))
@@ -15,8 +15,8 @@ const TRIES: Record<string, () => unknown> = {
 
 describe('a PIN, a password and a code are tried by an act only', () => {
   it.each(Object.entries(TRIES))('a request that only asks what was done tries no %s', async (_, attempt) => {
-    const now: Asking = { refused: false }
-    const tried = new Promise<PromiseSettledResult<unknown>>((done) => behindClosedDoors(now, () => void Promise.allSettled([(async () => attempt())()]).then(([one]) => done(one!))))
+    const now: Asking = { refused: false, toldAgain: false }
+    const tried = new Promise<PromiseSettledResult<unknown>>((done) => duringWrite({ of: 'made-up', actorId: 'a-1', asking: now }, () => void Promise.allSettled([(async () => attempt())()]).then(([one]) => done(one!))))
     expect((await tried).status).toBe('rejected')
     expect(now.refused).toBe(true)
   })
