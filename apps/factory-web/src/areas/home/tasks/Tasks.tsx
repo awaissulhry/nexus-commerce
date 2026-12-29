@@ -376,8 +376,8 @@ export function Tasks() {
           try {
             await createTask(api, createBody(draft, null), key)
           } catch (error) {
-            // It may be made all the same: the list behind the window shows it.
-            void load()
+            // It may be made all the same: then the list says so. Without an answer it keeps what it shows.
+            void refresh()
             return taskMakeProblem(error)
           } finally {
             setBusy(false)

@@ -68,7 +68,8 @@ export function ProjectRecord({ projectId }: { projectId: string }) {
     try {
       setTasks({ status: 'ready', data: (await listTasks(api, { scope: 'RECORD', record, status: 'OPEN', limit: 50 })).items })
     } catch (error) {
-      setTasks({ status: 'error', problem: taskReadProblem(error) })
+      // A list that stands is not taken away by a read that failed.
+      setTasks((now) => (now.status === 'ready' ? now : { status: 'error', problem: taskReadProblem(error) }))
     }
   }, [api, record, seesTasks])
   const loadFiles = useCallback(async () => {
