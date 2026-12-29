@@ -65,7 +65,6 @@ export function inviteHeld(answer: { readonly firms: readonly Firm[]; readonly m
   // F-CP-159: only the Owner gives the accountant access (it sees prices): the API's `may.give` (follow-up 13).
   if (!answer.may.give) return OWNER_GIVES
   if (!answer.may.manage) return 'office.held.noManage'
-  if (answer.firms.length === 0) return 'office.held.noFirm'
   return null
 }
 
@@ -73,8 +72,14 @@ export const changeHeld = (row: AccountantRow, may: boolean): string | null => (
 export const endHeld = (row: AccountantRow, may: boolean): string | null => (!may ? 'office.held.noManage' : row.status === 'DEACTIVATED' ? 'office.held.left' : row.status === 'INVITED' && !row.invitationExpiresAt ? 'office.held.expired' : null)
 
 // ── the invite ───────────────────────────────────────────────────────────────────────────────────────────────────────
+/** The choice "another firm": it is named below. */
+export const OTHER_FIRM = 'other'
+
 export interface InviteDraft {
+  /** A firm that is here, or OTHER_FIRM. */
   partyId: string
+  /** Its name, when it is not in the list. */
+  firmName: string
   displayName: string
   email: string
   locale: 'it' | 'en'
@@ -84,7 +89,7 @@ export interface InviteDraft {
 
 /** A fresh draft: the only firm chosen, three months of access. */
 export function blankInvite(firms: readonly Firm[], today: string): InviteDraft {
-  return { partyId: firms.length === 1 ? firms[0]!.party.id : '', displayName: '', email: '', locale: 'it', until: addDays(today, 92) }
+  return { partyId: firms.length === 0 ? OTHER_FIRM : firms.length === 1 ? firms[0]!.party.id : '', firmName: '', displayName: '', email: '', locale: 'it', until: addDays(today, 92) }
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -93,6 +98,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function inviteProblems(draft: InviteDraft, today: string): Record<string, string> {
   const problems: Record<string, string> = {}
   if (!draft.partyId) problems.partyId = 'office.invite.problem.firm'
+  else if (draft.partyId === OTHER_FIRM && draft.firmName.trim().length < 2) problems.firmName = 'office.invite.problem.firmName'
   if (draft.displayName.trim() === '') problems.displayName = 'office.invite.problem.name'
   if (!EMAIL.test(draft.email.trim())) problems.email = 'office.invite.problem.email'
   if (!draft.until) problems.until = 'office.invite.problem.until'
@@ -102,7 +108,7 @@ export function inviteProblems(draft: InviteDraft, today: string): Record<string
 
 export const inviteBody = (companyId: string, draft: InviteDraft) => ({
   companyId,
-  partyId: draft.partyId,
+  ...(draft.partyId === OTHER_FIRM ? { firmName: draft.firmName.trim() } : { partyId: draft.partyId }),
   email: draft.email.trim(),
   displayName: draft.displayName.trim(),
   locale: draft.locale,
@@ -121,6 +127,7 @@ export function writeProblemKey(error: unknown): string {
   if (paths.includes('roleKey/onlyOwnerGivesPrices')) return OWNER_GIVES
   if (paths.includes('accessUntil/onlyOwnerGivesPrices')) return OWNER_LATER
   if (paths.includes('partyId')) return 'office.problem.firm'
+  if (paths.includes('body/firmName')) return 'office.invite.problem.firmName'
   if (paths.includes('email')) return 'office.problem.email'
   if (paths.includes('accessUntil')) return 'office.problem.until'
   const kind = (error as { kind?: string } | null)?.kind
