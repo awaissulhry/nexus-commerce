@@ -6,8 +6,8 @@ import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useT } from '../../../../lib/i18n/provider'
 import { useUndo } from '../../../../lib/undo/use-undo'
-import { lookAtFiles, takeBackFiles, takeFiles, type FileRow, type FileSent } from './api'
-import { answered, cameNow, comesIn, isOurs, joined, LARGEST, newOnes, oursSaid, partsOfFiles, TAKES } from './model'
+import { lookAtFiles, takeBackFiles, takeFiles, type FileRow, type FileSent, type Given } from './api'
+import { answered, cameNow, comesIn, joined, LARGEST, newOnes, oursSaid, oursWaits, partsOfFiles, TAKES } from './model'
 import { FilesWindow, type FilesState } from './view/FilesWindow'
 
 const base64Of = (file: File): Promise<string> =>
@@ -38,7 +38,7 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
   const line = useRef<Promise<void>>(Promise.resolve())
   const waits = useRef(0)
 
-  const fresh = (noLink: boolean): FilesState => ({ phase: 'pick', noLink, rows: [], removed: [], notOurs: [], reading: null, day: today, lock: null, who: [], problem: null })
+  const fresh = (noLink: boolean): FilesState => ({ phase: 'pick', noLink, rows: [], removed: [], ours: {}, reading: null, day: today, lock: null, who: [], problem: null })
   const open = (noLink = false) => {
     turn.current += 1
     sent.current = []
@@ -99,34 +99,38 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
   }
 
   const take = async () => {
-    if (!state || !companyId || state.phase !== 'seen' || comesIn(state.rows).length === 0) return
+    if (!state || !companyId || state.phase !== 'seen' || comesIn(state.rows).length === 0 || oursWaits(state.rows, state.ours)) return
     const asked = state
     setState({ ...asked, phase: 'taking', problem: null })
     let rows: readonly FileRow[] = asked.rows
     let failed: FilesState['problem'] = null
-    const ours = oursSaid(asked.rows, asked.notOurs)
+    const ours = oursSaid(asked.rows, asked.ours)
+    const given: Given[] = []
     try {
-      for (const files of sent.current) rows = answered(rows, (await takeFiles(api, companyId, files, { receivedOn: asked.day, without: asked.removed, lockReason: asked.lock?.reason.trim() ?? '', ours }, newIdempotencyKey())).rows)
+      for (const files of sent.current) {
+        const said = (await takeFiles(api, companyId, files, { receivedOn: asked.day, without: asked.removed, lockReason: asked.lock?.reason.trim() ?? '', ours }, newIdempotencyKey())).rows
+        given.push(...said.flatMap((row) => (row.given ? [row.given] : [])))
+        rows = answered(rows, said)
+      }
     } catch (error) {
       failed = problemOf(error)
     }
     const came = cameNow(asked.rows, rows)
     if (came.length > 0) {
       const inNow = asked.rows.filter((row) => rows.some((now) => now.key === row.key && now.state === 'IN'))
-      const suppliers = newOnes(inNow, asked.notOurs).length
-      const numbers = inNow.some((row) => isOurs(row, asked.notOurs))
+      const suppliers = newOnes(inNow, asked.ours).length
       onTaken()
       doneWithUndo({
         message: [t('file.done', { count: came.length }), ...(suppliers > 0 ? [t('file.doneNew', { count: suppliers })] : [])].join(' '),
         undo: async (undoKey) => {
-          const { back, stay } = await takeBackFiles(api, came, t('back.undone'), undoKey)
+          const { back, stay, numbersStay } = await takeBackFiles(api, came, given, t('back.undone'), undoKey)
           if (back === 0) throw new Error('refused')
-          if (stay.length > 0) {
-            toast(t('file.partBack', { numbers: stay.join(', ') }), 'danger')
+          if (stay.length > 0 || numbersStay.length > 0) {
+            toast([...(stay.length > 0 ? [t('file.partBack', { numbers: stay.join(', ') })] : [t('file.undone')]), ...(numbersStay.length > 0 ? [t('file.numbersStay', { names: numbersStay.join(', ') })] : [])].join(' '), 'danger')
             return 'said'
           }
         },
-        undone: [t(suppliers > 0 ? 'file.undoneNew' : 'file.undone'), ...(numbers ? [t('file.undoneOurs')] : [])].join(' '),
+        undone: [t(suppliers > 0 ? 'file.undoneNew' : 'file.undone'), ...(given.length > 0 ? [t('file.undoneOurs')] : [])].join(' '),
         refusal: () => t('file.noBack'),
         onAnswer: onTaken,
       })
@@ -177,7 +181,7 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
           onFiles={read}
           onMore={() => input.current?.click()}
           onOut={(key) => setState((current) => (current ? { ...current, rows: current.rows.filter((row) => row.key !== key), removed: [...current.removed, key] } : current))}
-          onOurs={(sender, yes) => setState((current) => (current ? { ...current, notOurs: yes ? current.notOurs.filter((one) => one !== sender) : [...current.notOurs, sender] } : current))}
+          onOurs={(sender, answer) => setState((current) => (current ? { ...current, ours: { ...current.ours, [sender]: answer } } : current))}
           onDay={(day) => setState((current) => (current ? { ...current, day, lock: null } : current))}
           onReason={(reason) => setState((current) => (current ? { ...current, lock: { reason } } : current))}
           onTake={() => void take()}

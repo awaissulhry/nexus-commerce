@@ -14,6 +14,8 @@ const files = { companyId: id(), files: z.array(file).min(1).max(100) }
 /** A supplier of ours without a tax number who may be the sender, and why we think so (the order the file names, the same name): the page asks. */
 export const maybeOurs = output({ id: id(), code: z.string(), name: z.string(), by: z.enum(OURS_BY), order: z.string().nullable() }).nullable()
 
+const given = { partyId: id(), taxIdentityId: id(), version: z.number().int().min(1), addressId: id().nullable() }
+
 const row = output({
   /** Its content: the same file twice is one. */
   key: z.string(),
@@ -27,6 +29,8 @@ const row = output({
   /** The sender is known already, though not as a supplier: they become one too. */
   known: output({ id: id(), name: z.string() }).nullable(),
   maybe: maybeOurs,
+  /** What a yes wrote on the supplier of ours with this file; sent back to undo it. */
+  given: output(given).nullable(),
   invoices: z.array(
     output({
       /** Once it is here. */
@@ -54,6 +58,6 @@ export const takeFilesContract = defineContract({
   response: { 200: answer },
 })
 export const takeBackFilesContract = defineContract({
-  body: input({ invoiceIds: z.array(id()).min(1).max(300), /** Kept with each one, as the page says it. */ reason: z.string().trim().min(1).max(PAYABLES_LIMITS.reason) }),
-  response: { 200: output({ back: z.number().int(), /** Not taken back: somebody went on with them meanwhile. */ stay: z.array(z.string()) }) },
+  body: input({ invoiceIds: z.array(id()).min(1).max(300), given: z.array(input(given)).max(100).optional(), /** Kept with each one, as the page says it. */ reason: z.string().trim().min(1).max(PAYABLES_LIMITS.reason) }),
+  response: { 200: output({ back: z.number().int(), /** Not taken back: somebody went on with them meanwhile. */ stay: z.array(z.string()), /** Who keeps the tax number that came with them. */ numbersStay: z.array(z.string()) }) },
 })

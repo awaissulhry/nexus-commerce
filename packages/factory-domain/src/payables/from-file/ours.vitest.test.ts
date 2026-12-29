@@ -19,7 +19,12 @@ describe('is the sender a supplier we have already, without a tax number', () =>
     expect(mayBeOurs({ name: 'Demo Zips' }, ['PO-2026-18010', 'PO-2026-00002'], OURS)?.id).toBe('b')
   })
 
-  it('a name that only looks like it is another one, and no name is nobody', () => {
-    for (const name of ['Demo Fabric', 'Demo Fabrics Nord', 'S.r.l.', '', null]) expect(mayBeOurs({ name }, ['', '-'], OURS), String(name)).toBeNull()
+  it('a name that is nearly the same is asked for too, the nearest one; it says that it is only nearly', () => {
+    expect(mayBeOurs({ name: 'Demo Fabrcs' }, [], OURS)).toEqual({ id: 'a', by: 'LIKE', order: null })
+    expect(mayBeOurs({ name: 'Demo Zip' }, [], OURS)).toEqual({ id: 'b', by: 'LIKE', order: null })
+  })
+
+  it('another name is somebody else, and no name is nobody', () => {
+    for (const name of ['Demo', 'Yarns of the North', 'S.r.l.', '', null]) expect(mayBeOurs({ name }, ['', '-'], OURS), String(name)).toBeNull()
   })
 })

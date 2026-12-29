@@ -20,7 +20,7 @@ import { honourPeriodLocks, PeriodLockedError, periodLockPreview, SoftLockedErro
 import { voidInvoice } from '../invoices'
 import { candidatesOf, preparePdf, prepareSigned, prepareXml, supplierOfXml, writeBody } from '../sdi'
 import { asSystem, officeInvoice, officeOf, RECORD, type Reader } from '../store'
-import type { MaybeOurs } from '../to-pay/is-it-yours'
+import { takeNumbersBack, type Given, type MaybeOurs } from '../to-pay/is-it-yours'
 import { senderAsSupplier, senderKnown } from '../to-pay/new-suppliers'
 import { liveOf } from './beside'
 import { filesRead, type FileRead, type FileSent } from './files'
@@ -50,6 +50,8 @@ interface Look {
   readonly known: { readonly id: string; readonly name: string } | null
   /** A supplier of ours without a tax number who may be the sender: the window asks. */
   readonly maybe: MaybeOurs | null
+  /** What a yes wrote on them with this file: for the way back. */
+  readonly given?: Given | null
   readonly documents: readonly { readonly document: ReceivedDocument; readonly id: string | null }[]
 }
 interface Asked {
@@ -174,6 +176,7 @@ async function answerOf(caller: CommandCaller, companyId: string, looks: readonl
       sender: look.file.read ? { name: look.file.read.supplier.name, taxNumber: look.file.read.supplier.vatNumber ?? look.file.read.supplier.fiscalCode } : null,
       known: look.known,
       maybe: look.maybe,
+      given: look.given ?? null,
       // Whose it is not, its sums are nobody's here.
       invoices: look.why === 'OTHER_ADDRESSEE' || look.why === 'NOT_YOURS' ? [] : look.documents.map(({ document, id }) => ({ id, number: document.number, day: document.issueDate, kind: document.kind, amount: asMoney('cost', document.grossTotal), currency: document.currency, dueDate: document.dueDate })),
     })),
@@ -217,6 +220,7 @@ export async function takeFiles(caller: CommandCaller, input: TakeInput, idempot
       out.push({ ...look, state: 'NO', why: closed, who: sender.name })
       continue
     }
+    let given: Given | null = null
     try {
       let party = look.party ?? added.get(taxOf(sender)) ?? null
       if (!party) {
@@ -224,23 +228,24 @@ export async function takeFiles(caller: CommandCaller, input: TakeInput, idempot
         const { result } = await command(caller, { name: 'payables.addNewSupplier', idempotencyKey: `${idempotencyKey}:s:${look.file.key.slice(0, 24)}`, input: { companyId: input.companyId, tax: taxOf(sender), file: look.file.key, ours: said.get(taxOf(sender)) } }, (tools) =>
           senderAsSupplier(tools, { companyId: input.companyId, sender, currency, today, from: look.file.name, documents: documentsOf(looks.map((one) => one.file), sender), ours: said.get(taxOf(sender)) }),
         )
+        given = result.given
         party = { id: result.id, currency }
         added.set(taxOf(sender), party)
       }
       const came = await takeOne(caller, { companyId: input.companyId, party, look, day, lock: input.periodLockOverride }, `${idempotencyKey}:f:${look.file.key.slice(0, 24)}`)
-      out.push({ ...look, party, state: came.length > 0 ? 'IN' : 'HERE', documents: look.documents.map((entry) => ({ ...entry, id: came.find((one) => one.number === entry.document.number && one.day === entry.document.issueDate)?.id ?? entry.id })) })
+      out.push({ ...look, party, given, state: came.length > 0 ? 'IN' : 'HERE', documents: look.documents.map((entry) => ({ ...entry, id: came.find((one) => one.number === entry.document.number && one.day === entry.document.issueDate)?.id ?? entry.id })) })
     } catch (error) {
       // Another door brought the same number in this very moment (somebody typed it, the tax office handed it over): it is here.
       if ((error as { code?: unknown } | null)?.code === 'P2002') {
         const party = look.party ?? added.get(taxOf(sender))
         let other: SaysOther | null = null
         for (const { document } of look.documents) if (party) other ??= (await caller.withClient((db) => standing(db, input.companyId, party.id, document)))?.other ?? null
-        out.push(other ? { ...look, state: 'NO', why: other, who: sender.name } : { ...look, state: 'HERE' })
+        out.push(other ? { ...look, given, state: 'NO', why: other, who: sender.name } : { ...look, given, state: 'HERE' })
         continue
       }
       if (!isDomainError(error)) throw error
       const refusal = error.issues?.map((issue) => /^refusal\/(.+)$/.exec(issue.path)?.[1]).find(Boolean)
-      out.push({ ...look, state: 'NO', why: error instanceof SoftLockedError ? 'SOFT_LOCKED' : error instanceof PeriodLockedError ? 'PERIOD_LOCKED' : (refusal ?? 'OTHER'), who: sender.name })
+      out.push({ ...look, given, state: 'NO', why: error instanceof SoftLockedError ? 'SOFT_LOCKED' : error instanceof PeriodLockedError ? 'PERIOD_LOCKED' : (refusal ?? 'OTHER'), who: sender.name })
     }
   }
   return answerOf(caller, input.companyId, out, rights)
@@ -306,7 +311,7 @@ async function takeOne(caller: CommandCaller, input: { readonly companyId: strin
 }
 
 /** POST /payables/invoice-files/back (payables.manage): what one press brought in is cancelled again; what somebody went on with stays. */
-export async function takeBackFiles(caller: CommandCaller, input: { readonly invoiceIds: readonly string[]; readonly reason: string }, idempotencyKey: string): Promise<{ back: number; stay: string[] }> {
+export async function takeBackFiles(caller: CommandCaller, input: { readonly invoiceIds: readonly string[]; readonly given?: readonly Given[] | undefined; readonly reason: string }, idempotencyKey: string): Promise<{ back: number; stay: string[]; /** Who keeps the tax number that came with them. */ numbersStay: string[] }> {
   let back = 0
   const stay: string[] = []
   for (const id of input.invoiceIds) {
@@ -319,5 +324,15 @@ export async function takeBackFiles(caller: CommandCaller, input: { readonly inv
       stay.push(invoice.number)
     }
   }
-  return { back, stay }
+  // The numbers that a yes wrote on a supplier of ours go with them; that asks for the right to change a supplier, as the yes did.
+  const numbersStay: string[] = []
+  if (input.given?.length) {
+    const { invoice } = await officeInvoice(caller, input.invoiceIds[0]!, PAYABLES_MANAGE)
+    if (!rightsAt(caller, invoice.companyId).addsSuppliers) throw new ForbiddenError()
+    for (const given of input.given) {
+      const { back: gone, name } = await takeNumbersBack(caller, given, `${idempotencyKey}:n:${given.partyId}`)
+      if (!gone) numbersStay.push(name)
+    }
+  }
+  return { back, stay, numbersStay }
 }

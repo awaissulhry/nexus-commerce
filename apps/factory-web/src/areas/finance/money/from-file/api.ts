@@ -8,6 +8,9 @@ import type { ApiClient } from '../../../../lib/api/client'
 /** A supplier of ours without a tax number who may be the sender, and why we think so: the page asks. */
 export const maybeSchema = z.object({ id: z.string(), code: z.string(), name: z.string(), by: z.enum(OURS_BY), order: z.string().nullable() }).nullable().optional()
 
+const givenSchema = z.object({ partyId: z.string(), taxIdentityId: z.string(), version: z.number().int(), addressId: z.string().nullable() })
+export type Given = z.infer<typeof givenSchema>
+
 const rowSchema = z.object({
   key: z.string(),
   name: z.string(),
@@ -18,6 +21,8 @@ const rowSchema = z.object({
   sender: z.object({ name: z.string().nullable(), taxNumber: z.string().nullable() }).nullable(),
   known: z.object({ id: z.string(), name: z.string() }).nullable(),
   maybe: maybeSchema,
+  /** What a yes wrote on the supplier of ours: sent back to undo it. */
+  given: givenSchema.nullable().optional(),
   invoices: z.array(
     z.object({
       id: z.string().nullable(),
@@ -57,6 +62,6 @@ export const takeFiles = (api: ApiClient, companyId: string, files: readonly Fil
     idempotencyKey: key,
   })
 
-/** `stay`: the numbers of those somebody went on with meanwhile. */
-export const takeBackFiles = (api: ApiClient, invoiceIds: readonly string[], reason: string, key: string): Promise<{ back: number; stay: string[] }> =>
-  api.post('/payables/invoice-files/back', { body: { invoiceIds, reason }, schema: z.object({ back: z.number().int(), stay: z.array(z.string()) }), idempotencyKey: key })
+/** `stay`: the numbers of those somebody went on with meanwhile; `numbersStay`: who keeps the tax number that came with them. */
+export const takeBackFiles = (api: ApiClient, invoiceIds: readonly string[], given: readonly Given[], reason: string, key: string): Promise<{ back: number; stay: string[]; numbersStay: string[] }> =>
+  api.post('/payables/invoice-files/back', { body: { invoiceIds, reason, ...(given.length > 0 ? { given } : {}) }, schema: z.object({ back: z.number().int(), stay: z.array(z.string()), numbersStay: z.array(z.string()).default([]) }), idempotencyKey: key })

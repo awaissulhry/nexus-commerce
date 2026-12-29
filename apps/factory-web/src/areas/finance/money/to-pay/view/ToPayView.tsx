@@ -221,7 +221,7 @@ function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly
               {row.known && <span className="fw-fin-hint">{t('new.known', { name: row.known.name })}</span>}
               {row.maybe && (
                 <span className="fw-fin-hint">
-                  <b>{t('ours.ask', { name: row.maybe.name })}</b> {row.maybe.by === 'ORDER' ? t('ours.ORDER', { order: row.maybe.order ?? '' }) : t('ours.NAME')} {t('ours.then', { number: row.sender?.taxNumber ?? '' })}
+                  <b>{t('ours.ask', { name: row.maybe.name })}</b> {t(`ours.${row.maybe.by}`, { order: row.maybe.order ?? '' })} {t('ours.thenForGood', { number: row.sender?.taxNumber ?? '' })}
                 </span>
               )}
               {row.sender && !of.may && <span className="fw-fin-hint">{of.who.length > 0 ? t('new.ask', { names: new Intl.ListFormat(locale, { type: 'disjunction' }).format(of.who.slice(0, 3)) }) : t('new.askNobody')}</span>}
@@ -236,7 +236,7 @@ function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly
                 of.may && (
                   <>
                     {row.maybe && (
-                      <Button size="sm" variant="primary" heldReason={model.busy ? t('pay.busy') : null} aria-busy={model.busy === `new:${row.itemId}` || undefined} onClick={() => actions?.onAddSupplier?.(row, row.maybe!.id)}>
+                      <Button size="sm" variant={row.maybe.by === 'ORDER' ? 'primary' : undefined} heldReason={model.busy ? t('pay.busy') : null} aria-busy={model.busy === `new:${row.itemId}` || undefined} onClick={() => actions?.onAddSupplier?.(row, row.maybe!.id)}>
                         {t('ours.yes')}
                       </Button>
                     )}
