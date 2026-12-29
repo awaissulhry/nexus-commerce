@@ -11,7 +11,7 @@
     "state": {
       "PENDING": "Waits for a yes from {who}",
       "REJECTED": "Refused: this receipt will not be posted",
-      "unread": "Waits for a yes (see it in Home › Approvals)"
+      "unread": "Waits for a yes (see it in Today › Approvals)"
     },
     "openRequest": "Open the request",
     "since": "Waiting since {time}",

@@ -1392,7 +1392,7 @@
       "atRisk": "A rischio",
       "blocked": "Bloccati",
       "customerRequests": "Richieste dei clienti",
-      "requestsHint": "Da rispondere in Home › Approvazioni"
+      "requestsHint": "Da rispondere in Oggi › Approvazioni"
     },
     "failed": "Non è stato possibile leggere la panoramica.",
     "empty": {
@@ -1403,7 +1403,7 @@
     },
     "total": "Totale",
     "door": "{what} · {who}: {count} — apri in Ordini di lavoro",
-    "doorApprovals": "{what} · {who}: {count} — apri in Home › Approvazioni",
+    "doorApprovals": "{what} · {who}: {count} — apri in Oggi › Approvazioni",
     "col": {
       "customer": "Cliente",
       "inProduction": "In produzione",

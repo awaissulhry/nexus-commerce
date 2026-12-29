@@ -634,7 +634,7 @@
     "callBackLabel": "Call-back",
     "calledBy": "{name} called {who} on {number}, {date}",
     "notCalled": "Not yet",
-    "waitingYes": "A second approval waits in Home › Approvals (due {date}).",
+    "waitingYes": "A second approval waits in Today › Approvals (due {date}).",
     "nextCall": "Next: someone other than who proposed it calls the supplier on a number we had before the change.",
     "nextCheck": "Next: a second person checks it; payments use it only then.",
     "pill": {
@@ -654,7 +654,7 @@
       "noNumber": "No number on file from before the change: add one on the supplier's contacts.",
       "notYou": "Not for you on this change.",
       "callBackFirst": "Record the call-back first.",
-      "waitingYes": "A second approval waits in Home › Approvals."
+      "waitingYes": "A second approval waits in Today › Approvals."
     },
     "propose": {
       "title": "New IBAN",
@@ -737,7 +737,7 @@
       "proposed": "Proposed: it waits for the call-back.",
       "calledBack": "Call-back recorded: it waits for the second check.",
       "verified": "Checked: payments use the new account now.",
-      "waitsYes": "Checked: it waits for the approval in Home › Approvals.",
+      "waitsYes": "Checked: it waits for the approval in Today › Approvals.",
       "refused": "Refused: payments keep using the account in use.",
       "retired": "Retired: payments in that currency are held."
     },

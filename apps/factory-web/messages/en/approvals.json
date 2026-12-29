@@ -340,8 +340,8 @@
       "NOT_OPEN": "The order is not in production any more.",
       "URGENCY_OFF": "The customer’s urgent orders are switched off: switch them on in their limits card, or refuse.",
       "LOCKED": "We locked this order at Regular: unlock it on the work order first, or refuse.",
-      "SECOND_PERSON": "This customer’s answers are only changed by a second person: ask a colleague in Home › Approvals first.",
-      "PENDING": "A colleague already decides about this answer of the customer: wait for that in Home › Approvals.",
+      "SECOND_PERSON": "This customer’s answers are only changed by a second person: ask a colleague in Today › Approvals first.",
+      "PENDING": "A colleague already decides about this answer of the customer: wait for that in Today › Approvals.",
       "other": "It was refused as it stands: open the order to see why.",
       "moved": "It changed since you read it: it was read again.",
       "gone": "This request is not there any more."

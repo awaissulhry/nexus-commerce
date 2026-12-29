@@ -85,7 +85,7 @@
     "facts": "Una regola può guardare: {facts}.",
     "firstDecides": "Per un ordine possono valere più regole: decide la prima il cui approvatore non è chi chiede.",
     "inbox": "Gli ordini che aspettano un sì sono in",
-    "inboxLink": "Home › Approvazioni",
+    "inboxLink": "Oggi › Approvazioni",
     "failed": "Impossibile caricare l’approvazione degli ordini"
   },
   "meaning": {
@@ -287,13 +287,13 @@
   },
   "alert": {
     "title": "Avviso a chi acquista",
-    "hint": "Chi acquista viene avvisato quando un ordine non è ancora confermato dopo la sua scadenza (Home › Avvisi).",
+    "hint": "Chi acquista viene avvisato quando un ordine non è ancora confermato dopo la sua scadenza (Oggi › Avvisi).",
     "none": "Nessuna regola di avviso per gli ordini non confermati: chi acquista non viene avvisato.",
     "add": "Nuova regola di avviso",
     "tells": "Avvisa: {role}",
     "tellsNobody": "Non avvisa ancora nessuno",
     "everywhere": "Ogni azienda e sede",
-    "open": "Apri in Home › Avvisi",
+    "open": "Apri in Oggi › Avvisi",
     "on": "Attiva",
     "off": "Spenta"
   },
