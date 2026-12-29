@@ -620,11 +620,14 @@ export default defineStage({
       await press(decide.first())
       const review = dialog(planner.page)
       await seen(review, 60_000)
-      await answerOf(planner.page, 'POST', /^\/production\/work-order-changes\/[^/]+\/apply$/, async () => {
-        await press(review.getByRole('button', { name: APPROVALS('workOrderChange.apply.LOWER_TO_ORDER'), exact: true }))
-        await flow.stepUp(planner.page, planner.person)
-      })
-      await seen(planner.page.getByText(OD('wo.changeApplied', { number: workOrder.number })).first(), 60_000)
+      // What is done is said at the foot of the page and goes after some seconds: the look for it begins before the press.
+      await Promise.all([
+        seen(planner.page.getByText(OD('wo.changeApplied', { number: workOrder.number })).first(), 90_000),
+        answerOf(planner.page, 'POST', /^\/production\/work-order-changes\/[^/]+\/apply$/, async () => {
+          await press(review.getByRole('button', { name: APPROVALS('workOrderChange.apply.LOWER_TO_ORDER'), exact: true }))
+          await flow.stepUp(planner.page, planner.person)
+        }),
+      ])
       await flow.settle()
       // Decided: no Decide… is left (nothing waits on this order any more).
       await expect(planner.page.getByRole('button', { name: OD('productionTab.wo.decide'), exact: true })).toHaveCount(0, { timeout: 60_000 })
