@@ -213,7 +213,7 @@
     "create_one": "Create shipment ({count} garment)",
     "create_other": "Create shipment ({count} garments)",
     "step": {
-      "order": "Order and who carries it",
+      "order": "Order and carrier",
       "quantities": "Garments per size"
     },
     "loading": "Reading what quality released…",

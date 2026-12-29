@@ -614,6 +614,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       const plan = restrictPlanOf(rowsRef.current ?? [], keys)
       const done: Restricted[] = []
       let refused = 0
+      let why: string | null = null
       const set = async (row: Pick<SheetRowRead, 'kind' | 'id'>, version: number, restricted: boolean, key?: string): Promise<number> => {
         mine.current.add(row.id)
         // owr-s2-fl4 (full list row 10): an order by its own route, a Draft / Sent order by the request's
@@ -624,15 +625,17 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       for (const row of plan.go) {
         try {
           done.push({ row, version: await set(row, row.version, true) })
-        } catch {
+        } catch (error) {
           refused++
+          why = refusalWordsOf(error, t)
         }
       }
       const parts = [t('office.bulk.restricted', { count: done.length })]
       if (plan.other > 0) parts.push(t('office.bulk.skippedNotOrder', { count: plan.other }))
       if (refused > 0) parts.push(t('office.bulk.refused', { count: refused }))
       rereadMine() // each row where it stands: the ticked ones never jump to the top of the list
-      if (done.length === 0) return say(parts.join(' · '), 'warning')
+      // One order alone: why it was refused, not that none was.
+      if (done.length === 0) return say(refused === 1 && plan.other === 0 && why ? why : parts.join(' · '), 'warning')
       // The way back opens each again, by the version this press made: what somebody changed since stays as it is, and is counted.
       doneWithUndo({
         message: parts.join(' · '),

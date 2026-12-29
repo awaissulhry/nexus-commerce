@@ -64,6 +64,14 @@ describe('the orders list after a press', () => {
     expect(asks.match(/disabled=\{busy !== null \|\| waits/g)).toHaveLength(3)
   })
 
+  it('on the order\'s page an act that is done is said at the foot too; what is still to be read or opened stays at the top and comes into sight', () => {
+    const page = text('../../record/view/OrderRecordView.tsx')
+    expect(page).toContain("model.notice?.tone === 'success' && !model.notice.door && !model.notice.told && !model.notice.linkOnce ? noticeSay(model.notice.words) : null")
+    expect(page).toContain('useSaidAtFoot(done, actions?.onDismissNotice)')
+    expect(page).toContain("scrollIntoView({ block: 'nearest' })")
+    expect(text('../../depth/view/DepthBand.tsx')).toContain('useSaidAtFoot(model.notice?.tone ===')
+  })
+
   it('the tiles stand in one row or in even rows, never one alone', () => {
     const css = text('../../../../../lib/orders-sheet/view/office-cards.css')
     expect(css).toContain('minmax(max(11rem, min(var(--fw-tiles-part), (var(--fw-tiles-one-row) - 100%) * 999)), 1fr)')

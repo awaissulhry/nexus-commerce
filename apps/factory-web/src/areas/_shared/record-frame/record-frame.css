@@ -292,6 +292,12 @@
   .fw-rcf-dband:not(.is-thread) .fw-rcf-primary > span:not(.nds-tooltip):has(> :is(.nds-btn, .nds-tooltip)) { display: contents; }
   .fw-rcf-dband .fw-rcf-dacts :is(.nds-btn, .nds-tooltip) { flex: 0 1 auto; }
 }
+/* an upright tablet: four buttons and the ⋯ stand in one row with a little less air, instead of the ⋯ alone on a row of its own */
+@container fw-band (min-width: 560px) and (max-width: 653px) {
+  .fw-rcf-dband .fw-rcf-dacts { gap: var(--nds-space-6); }
+  .fw-rcf-dband .fw-rcf-dacts .nds-btn { padding-inline: 9px; }
+  .fw-rcf-dband .fw-rcf-dacts .nds-btn.primary { padding-inline: var(--nds-space-12); }
+}
 
 /* A file of the body is on its way to the thread's viewer (RecordFrame openFiles). */
 .fw-rcf-opening {
