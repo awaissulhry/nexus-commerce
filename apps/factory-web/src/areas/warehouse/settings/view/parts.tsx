@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { History, Lock } from 'lucide-react'
 import { Card, EmptyState, Field } from '@nexus/ui/components'
@@ -11,7 +10,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { LiveState } from '../../../_shared/buying/hooks'
 import type { StepUpState } from '../../../quality/_shared/hooks'
 import { MAX_REASON, reasonProblem, type ChangedBy, type InForce, type Notice, type Scope, type Source } from '../model'
-import { scrollWay } from '../../../../lib/less-motion/scroll-way'
+import { IntoView } from '../../../../lib/less-motion/IntoView'
 import { ActLine } from '../../../../lib/undo/ActLine'
 import { Kbd } from '../../../../lib/keys/keys'
 
@@ -156,14 +155,12 @@ export function SwitchInForce({ inForce, scope }: { inForce: InForce<boolean> | 
 export function ReasonField({ id, value, label, hint, shown, disabled, onChange }: { id: string; value: string; label: string; hint: string; shown: boolean; disabled: boolean; onChange?: (reason: string) => void }) {
   const t = useT(NS)
   const problem = reasonProblem(value)
-  const place = useRef<HTMLDivElement>(null)
-  useEffect(() => place.current?.scrollIntoView({ block: 'nearest', behavior: scrollWay() }), [])
   return (
-    <div ref={place} className="fw-whs-reason">
+    <IntoView>
       <Field label={label} hint={hint} required error={shown && problem ? t(problem) : undefined} htmlFor={id}>
         <Textarea id={id} value={value} rows={2} honourRows limit={MAX_REASON} disabled={disabled} onChange={(event) => onChange?.(event.target.value)} />
       </Field>
-    </div>
+    </IntoView>
   )
 }
 
