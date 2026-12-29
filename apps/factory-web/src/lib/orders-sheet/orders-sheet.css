@@ -33,7 +33,9 @@
 .fw-osh-tabrow .nds-tabs.scrollable {
   overflow-x: auto;
   scrollbar-width: thin;
-  padding: 0;
+  /* the line under the open tab hangs 1 px below: with no room for it a computer whose scroll bars stand drew one down this row */
+  padding: 0 0 1px;
+  margin-bottom: -1px;
   border-bottom: 0;
 }
 /* a tab's count in a chip tinted with its tone; the open tab's chip filled (prototype .tabrow .cnt) */

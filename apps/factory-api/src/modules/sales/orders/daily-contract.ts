@@ -423,6 +423,8 @@ export const cancelCheckContract = defineContract({
       leatherCut: z.array(output({ workOrderId: id(), number: z.string(), hides: z.number().int(), area: z.string().nullable() })),
       /** B-OP-013: the pieces already cut (their outcome is the cancel's `extraOutcome`) and what each work order will do. */
       workOrders: workOrderPreviewView,
+      /** This person's cancel takes pieces off a work order that is out, in the same press: then nothing takes the cancel back (../confirm/end-back). */
+      forGood: z.boolean(),
     }),
   },
 })

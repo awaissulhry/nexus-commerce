@@ -20,7 +20,7 @@ import { prepareFileCopy, recordGeneratedFile, type PreparedGeneratedFile } from
 import { processFiles } from '../../platform/files/service'
 import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where' // N33
 import { rematchInCommand } from './matching'
-import { actorIdOf, dayDate, dayOf, INVOICE_COLUMNS, invoiceInCommand, mayOn, officeInvoice, officeOf, readLines, RECORD, scopeOf, seesCost, type InvoiceRow, type LineRow, type Reader } from './store'
+import { actorIdOf, dayDate, dayOf, INVOICE_COLUMNS, invoiceInCommand, invoiceRecord, mayOn, officeInvoice, officeOf, readLines, RECORD, scopeOf, seesCost, type InvoiceRow, type LineRow, type Reader } from './store'
 import { detailOf, namesOf, summaryOf, unacceptedOf, type DetailView, type SummaryView } from './views'
 import { companyDay } from '../../core/zones'
 import { dayToSay, groupToday, onItsDay, type GroupToday } from '../../core/today'
@@ -471,7 +471,7 @@ export async function patchInvoice(caller: CommandCaller, invoiceId: string, inp
   const pdf = input.fileId ? await preparePdf(caller, input.fileId, { companyId: seen.companyId, invoiceId }) : null
   const { result } = await command(
     caller,
-    { name: 'payables.change', idempotencyKey, input: { invoiceId, ...input, pdf: pdf ? { sha256: pdf.sha256 } : null }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } },
+    { name: 'payables.change', idempotencyKey, input: { invoiceId, ...input, pdf: pdf ? { sha256: pdf.sha256 } : null }, record: invoiceRecord(invoiceId, input.version) },
     async (tools) => {
       const { tx } = tools
       const before = await invoiceInCommand(tx, invoiceId)
@@ -575,7 +575,7 @@ async function lineCommand(
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).map
   if (held) throw new RefusedError([{ code: 'NOT_OPEN', message: held }])
-  const { result } = await command(caller, { name, idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name, idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     if (!OPEN_STATUSES.includes(invoice.status as InvoiceStatus)) throw new RefusedError([{ code: 'NOT_OPEN', message: actionProblems({ number: invoice.number, status: invoice.status as InvoiceStatus, source: invoice.source as InvoiceSource }).map! }])
     const { fields, journal } = await work(tools, invoice)
@@ -675,7 +675,7 @@ export async function matchAgain(caller: CommandCaller, invoiceId: string, input
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).map
   if (held) throw new RefusedError([{ code: 'NOT_OPEN', message: held }])
-  const { result } = await command(caller, { name: 'payables.match', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name: 'payables.match', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     await rematchInCommand(tools, invoiceId, { announce: true })
     return { invoice: await detailInCommand(tools, invoiceId) }
   })
@@ -696,7 +696,7 @@ async function stateCommand(
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
   const refused = move(seen).refusal
   if (refused) throw new RefusedError([{ code: 'NOT_ALLOWED_NOW', message: refused }])
-  const { result } = await command(caller, { name, idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {
+  const { result } = await command(caller, { name, idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
     const planned = move(invoice)
     if (planned.refusal) throw new RefusedError([{ code: 'NOT_ALLOWED_NOW', message: planned.refusal }])

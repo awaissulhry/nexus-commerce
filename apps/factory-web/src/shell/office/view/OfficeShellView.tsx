@@ -497,7 +497,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
           <div className="fw-topbar-scope">
             <CompanySwitcherView model={model.switcher} onSiteChange={onSiteChange} onNavigate={follow} />
           </div>
-          <div className="fw-topbar-search">
+          <div className="fw-topbar-search" title={t('topbar.searchAll')}>
             <SearchTrigger
               className="fw-topbar-field"
               placeholder={t('topbar.searchPlaceholder')}

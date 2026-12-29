@@ -5,7 +5,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { Banner, Field, KeyValue, MetricStrip, Stepper, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Pill, RadioCard, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { FileDropzone, JobProgress, Modal } from '../../../../lib/i18n/ds-parts'
-import { formatNumber } from '../../../../lib/i18n/format'
+import { formatDateTime, formatNumber } from '../../../../lib/i18n/format'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { IMPORT_MAX_BYTES, NUMBER_FORMATS, type ImportJob, type Importer, type ImportRow } from '../api'
@@ -83,6 +83,8 @@ export interface WizardProps {
   duplicates?: ReactNode
   /** B-TH-293: one line above the check's columns (Import orders: a customer's remembered columns). */
   memory?: ReactNode
+  /** On the result: "Take this import back", and the way back (take-back/TakeBack reads it). */
+  takeBack?: ReactNode
 }
 
 interface WizardParts {
@@ -146,7 +148,7 @@ export function ImportWizardInline(props: WizardProps) {
   )
 }
 
-function useWizardParts({ model, importers, companies, can, actions, duplicates, memory /* B-TH-293 */ }: WizardProps): WizardParts | null {
+function useWizardParts({ model, importers, companies, can, actions, duplicates, memory /* B-TH-293 */, takeBack }: WizardProps): WizardParts | null {
   const t = useT('admin-import')
   const ta = useT('admin')
   const words = useImporterWords()
@@ -232,6 +234,16 @@ function useWizardParts({ model, importers, companies, can, actions, duplicates,
         <Button onClick={() => actions?.onClose?.()}>{t('imp.wizard.leave')}</Button>
       </>
     )
+  } else if (phase === 'applied' && job.takenBackAt && takeBack) {
+    // Taken back: the right file is what comes next.
+    footer = (
+      <>
+        <Button onClick={() => actions?.onClose?.()}>{ta('common.done')}</Button>
+        <Button variant="primary" onClick={() => actions?.onRestart?.()} heldReason={!can.run ? t('imp.held.noRunRight') : null}>
+          {t('imp.back.right')}
+        </Button>
+      </>
+    )
   } else {
     footer = (
       <Button variant="primary" onClick={() => actions?.onClose?.()}>
@@ -285,7 +297,7 @@ function useWizardParts({ model, importers, companies, can, actions, duplicates,
             <p className="fw-adm-imp-p">{job.appliedCount > 0 ? t('imp.cancelled.someWritten', { count: job.appliedCount }) : t('imp.cancelled.nothing')}</p>
           </Banner>
         ) : (
-          <Result job={job} model={model} duplicates={duplicates} />
+          <Result job={job} model={model} duplicates={duplicates} takeBack={takeBack} />
         )}
       </div>
     ),
@@ -670,50 +682,61 @@ function PlanFailed({ job }: { job: ImportJob }) {
   )
 }
 
-function Result({ job, model, duplicates }: { job: ImportJob; model: WizardModel; duplicates?: ReactNode }) {
+function Result({ job, model, duplicates, takeBack }: { job: ImportJob; model: WizardModel; duplicates?: ReactNode; takeBack?: ReactNode }) {
   const t = useT('admin-import')
+  const locale = useLocale()
   const skipped = model.skipped.items ?? []
   // The shop's file counts products: rows say nothing to who brought them.
   const noted = (code: string) => layoutOf(job)?.notes?.find((note) => note.code === code)
   const [all, out, partly] = [noted('PRODUCTS'), noted('REFUSED'), noted('PARTLY')]
   return (
     <div className="fw-adm-modal-body">
-      <Banner tone={job.skippedCount > 0 || job.errorCount > 0 ? 'warning' : 'success'} title={all && job.skippedCount === 0 ? t('imp.result.products', { count: all.count - (out?.count ?? 0) }) : t('imp.result.title', { count: job.appliedCount })}>
-        {[out, partly].map((note) => note && <p key={note.code}>{t(`imp.notes.${note.code}`, { count: note.count, names: namesOf(note) })}</p>)}
-      </Banner>
-      <KeyValue
-        columns={3}
-        phoneColumns={2}
-        labelCase="sentence"
-        items={[
-          { label: t('imp.result.applied'), value: String(job.appliedCount) },
-          { label: t('imp.result.skipped'), value: String(job.skippedCount), hint: t('imp.result.skippedHint') },
-          { label: t('imp.result.refused'), value: String(job.errorCount) },
-        ]}
-      />
-      {job.errorCount > 0 && (
-        <p className="fw-adm-hint fw-adm-imp-links">
-          <span>{t('imp.result.refusedHint')}</span>
-          <a className="fw-adm-link" href={refusedRowsHref(job.id)} download>
-            {t('imp.download.refused')}
-          </a>
-        </p>
+      {/* Taken back: what was written counts no more. The way back stands in the same place, so the focus stays on it. */}
+      {job.takenBackAt ? (
+        <Banner tone="neutral" title={t('imp.back.takenTitle')}>
+          <p className="fw-adm-imp-p">{t('imp.back.takenWhen', { when: formatDateTime(job.takenBackAt, { locale }) })}</p>
+        </Banner>
+      ) : (
+        <>
+          <Banner tone={job.skippedCount > 0 || job.errorCount > 0 ? 'warning' : 'success'} title={all && job.skippedCount === 0 ? t('imp.result.products', { count: all.count - (out?.count ?? 0) }) : t('imp.result.title', { count: job.appliedCount })}>
+            {[out, partly].map((note) => note && <p key={note.code}>{t(`imp.notes.${note.code}`, { count: note.count, names: namesOf(note) })}</p>)}
+          </Banner>
+          <KeyValue
+            columns={3}
+            phoneColumns={2}
+            labelCase="sentence"
+            items={[
+              { label: t('imp.result.applied'), value: String(job.appliedCount) },
+              { label: t('imp.result.skipped'), value: String(job.skippedCount), hint: t('imp.result.skippedHint') },
+              { label: t('imp.result.refused'), value: String(job.errorCount) },
+            ]}
+          />
+          {job.errorCount > 0 && (
+            <p className="fw-adm-hint fw-adm-imp-links">
+              <span>{t('imp.result.refusedHint')}</span>
+              <a className="fw-adm-link" href={refusedRowsHref(job.id)} download>
+                {t('imp.download.refused')}
+              </a>
+            </p>
+          )}
+          {job.skippedCount > 0 && (
+            <section className="fw-adm-imp-section" aria-label={t('imp.result.skippedRows')}>
+              <h3 className="fw-adm-imp-h3">{t('imp.result.skippedRows')}</h3>
+              <RowsState rows={model.skipped}>
+                <ul className="fw-adm-list">
+                  {skipped.map((row: ImportRow) => (
+                    <li key={row.rowNumber} className="fw-adm-imp-p">
+                      <Tag>{t('imp.result.rowN', { row: row.rowNumber })}</Tag> <span className="fw-adm-code">{keyText(row.key)}</span> {row.note === 'needs_override' ? t('imp.result.needsOverride') : row.note ? <Said>{row.note}</Said> : t('imp.result.changedSince')}
+                    </li>
+                  ))}
+                </ul>
+              </RowsState>
+            </section>
+          )}
+          {duplicates}
+        </>
       )}
-      {job.skippedCount > 0 && (
-        <section className="fw-adm-imp-section" aria-label={t('imp.result.skippedRows')}>
-          <h3 className="fw-adm-imp-h3">{t('imp.result.skippedRows')}</h3>
-          <RowsState rows={model.skipped}>
-            <ul className="fw-adm-list">
-              {skipped.map((row: ImportRow) => (
-                <li key={row.rowNumber} className="fw-adm-imp-p">
-                  <Tag>{t('imp.result.rowN', { row: row.rowNumber })}</Tag> <span className="fw-adm-code">{keyText(row.key)}</span> {row.note === 'needs_override' ? t('imp.result.needsOverride') : row.note ? <Said>{row.note}</Said> : t('imp.result.changedSince')}
-                </li>
-              ))}
-            </ul>
-          </RowsState>
-        </section>
-      )}
-      {duplicates}
+      {takeBack}
     </div>
   )
 }

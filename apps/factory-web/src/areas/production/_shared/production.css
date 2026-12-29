@@ -532,15 +532,6 @@ fieldset.fw-pr-list > legend {
     table-layout: auto;
   }
 
-  .fw-pr-words-table .nds-summary-table :is(th, td) {
-    overflow-wrap: break-word;
-  }
-
-  /* A number and its unit stay together. */
-  .fw-pr-words-table .nds-summary-table td[data-align='right'] {
-    white-space: nowrap;
-  }
-
   .fw-pr-words-table .fw-pr-cell > .nds-tag {
     white-space: nowrap;
   }

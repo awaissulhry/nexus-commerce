@@ -35,7 +35,7 @@ export function OperationsTab({ workOrder, model, actions }: { workOrder: WorkOr
 function PlannedOperations({ workOrder }: { workOrder: WorkOrder }) {
   const t = useT('production')
   return (
-    <Card padded className="fw-pr-card fw-pr-words-table">
+    <Card padded className="fw-pr-card">
       <div className="fw-pr-card-head">
         <h2 className="fw-pr-h2">{t('ops.planned')}</h2>
         <span className="fw-pr-hint">{t('ops.perGarment', { minutes: workOrder.spec.standardMinutes.perGarment })}</span>

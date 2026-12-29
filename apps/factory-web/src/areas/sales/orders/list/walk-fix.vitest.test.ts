@@ -410,7 +410,7 @@ describe('walk W-3, W-20, W-22, W-23: the menus and the windows of the bar', () 
     expect(SEARCH_SHORT_BELOW).toBe(480)
     expect([words('en', 'orders-sheet')('searchShort'), words('it', 'orders-sheet')('searchShort')]).toEqual(['Search orders', 'Cerca ordini'])
     const view = read('./view/OrdersListView.tsx')
-    expect(view).toContain("aria-label={model.searchLabel ?? t('list.search')")
+    expect(view).toContain("aria-label={model.searchLabel ?? t('list.searchAll')")
   })
 })
 

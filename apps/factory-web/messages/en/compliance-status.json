@@ -190,6 +190,7 @@
     "ownName": "Sold under our name",
     "cellLabel": "{style} for {market}: {state}. Open the checklist",
     "search": "Search a style, work order or shipment",
+    "searchAll": "Search a style, work order or shipment",
     "statusAll": "Every row",
     "status": {
       "ready": "Ready in every market",

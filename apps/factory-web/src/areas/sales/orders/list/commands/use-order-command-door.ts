@@ -51,6 +51,7 @@ export function useOrderCommandDoor(
   const ended = useEndUndo(useCallback(() => again.current(), []))
   // owr-s2-a40a44 (BLOCKS A44): what the cancel sent (the window's act sends the same again, with the reason).
   const answering = useRef<CancelAnswer | null>(null)
+  const forGood = useRef(false) // the last cancel took pieces off work orders: nothing takes it back
   const askedCancel = useRef<{ readonly reason: string; readonly typed: string; readonly extraOutcome: ExtraOutcome | null } | null>(null)
 
   const update = (mine: number, change: (now: OrderCommandModel) => OrderCommandModel) => {
@@ -113,7 +114,7 @@ export function useOrderCommandDoor(
       // A cancel and a close say it themselves, with Undo; after it the host reads the row again.
       if (over) {
         again.current = () => onDone.current({ id: order.id, number: order.number, command: over, order: null, quiet: true })
-        ended({ kind: over === 'cancel' ? 'CANCEL' : 'CLOSE', id: order.id, number: order.number })
+        ended({ kind: over === 'cancel' ? 'CANCEL' : 'CLOSE', id: order.id, number: order.number, forGood: over === 'cancel' && forGood.current })
       }
     } catch (error) {
       if (isStepUpCancelled(error)) return update(mine, (m) => ({ ...m, busy: false }))
@@ -127,6 +128,10 @@ export function useOrderCommandDoor(
     }
   }
 
+  const cancelled = (answer: Awaited<ReturnType<typeof cancelOrder>>): Order => {
+    forGood.current = answer.workOrders.applied.length > 0
+    return answer.order
+  }
   const taskOf = (taskId: string) => (current.current?.order?.openApprovals ?? []).find((task) => task.taskId === taskId) ?? null
 
   const actions: OrderCommandActions = {
@@ -146,7 +151,7 @@ export function useOrderCommandDoor(
       askedCancel.current = { reason, typed, extraOutcome: extraOutcome ?? null } // owr-s2-a40a44 (BLOCKS A44)
       const answer = answering.current
       if (answer) return void write(async () => (await answer.run({ reason, extraOutcome: extraOutcome ?? null }), null), 'cancel', true)
-      void write(async (order) => (await cancelOrder(api, order.id, { version: order.version, reason, confirmNumber: typed, ...(extraOutcome ? { extraOutcome } : {}) })).order, 'cancel', true)
+      void write(async (order) => cancelled(await cancelOrder(api, order.id, { version: order.version, reason, confirmNumber: typed, ...(extraOutcome ? { extraOutcome } : {}) })), 'cancel', true)
     },
     // owr-s2-a40a44 (BLOCKS A44; the override kit): the window's act — the SAME cancel sent again with `override` (cancelOrder: a new
     // Idempotency-Key per send); a hard stop (`check/DRAFT_WORK_ORDER_SHARED`) or any other refusal: said in the dialog (writeProblem).
@@ -155,7 +160,7 @@ export function useOrderCommandDoor(
       if (!asked || !current.current?.cancelAnyway) return
       const answer = answering.current
       if (answer) return void write(async () => (await answer.run({ reason: asked.reason, extraOutcome: asked.extraOutcome, override }), null), 'cancel', true)
-      void write(async (order) => (await cancelOrder(api, order.id, { version: order.version, reason: asked.reason, confirmNumber: asked.typed, ...(asked.extraOutcome ? { extraOutcome: asked.extraOutcome } : {}), override })).order, 'cancel')
+      void write(async (order) => cancelled(await cancelOrder(api, order.id, { version: order.version, reason: asked.reason, confirmNumber: asked.typed, ...(asked.extraOutcome ? { extraOutcome: asked.extraOutcome } : {}), override })), 'cancel')
     },
     onCancelAnywayClose: () => update(turn.current, (m) => (m.busy ? m : { ...m, cancelAnyway: null })), // owr-s2-a40a44: back to the dialog
     yes: {

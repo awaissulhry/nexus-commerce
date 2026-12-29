@@ -98,7 +98,7 @@ export function useLinesActs(
           // said, as Close remaining lines says them (before: only "The order was cancelled.").
           if (answer.workOrders.applied.length + answer.workOrders.waiting.length > 0) setNotice({ tone: 'success', words: cancelledNoticeOf(answer.workOrders) })
           // After the window is gone: an open window makes the message under it dead.
-          input.onEnded?.({ kind: 'CANCEL', id: orderId, number: answer.order.number })
+          input.onEnded?.({ kind: 'CANCEL', id: orderId, number: answer.order.number, forGood: answer.workOrders.applied.length > 0 })
           return answer.order
         } catch (error) {
           const warnings = override ? null : overrideWarningsOf(error)

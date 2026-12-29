@@ -1,29 +1,43 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
+import { isResolved } from '@nexus/factory-domain/insights/actions'
 import { rowKeyOf, type AttentionCandidate } from '@nexus/factory-domain/insights/attention'
 import { quoteOrderWaitsWords } from '@nexus/factory-domain/insights/words'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { ACCEPTED_WITHOUT_ORDER, orderWaitReason, type QuoteOrderWait } from '../../sales/quotes/order-wait'
+import type { Reader } from '../../sales/quotes/store'
+import { readActions, storedOf } from '../actions-store'
 import { capped, partyNames, SOURCE_LIMIT, type Source } from './common'
 
 /**
  * A customer said yes to our quote and no order was made (sales/quotes/order-wait.ts): a row for everybody who may make that order and reads the
  * quote, with what the order waits for; the quote opens, where the order is made. It goes when the order is there, or when somebody says with a note
- * that no order comes of it (../actions.ts: a yes is never taken out of the quote). Never an amount. The customer believes that we have begun, so
- * one from before today is urgent.
+ * that no order comes of it (../actions.ts: a yes is never taken out of the quote). Those stay "accepted without an order" for ever, so they are passed
+ * over while reading: however many there are, they never push a new yes off Today. Never an amount. The customer believes that we have begun, so one from
+ * before today is urgent.
  */
-export const quoteOrderWaits: Source = async ({ caller, viewer }) => {
+export const quoteOrderWaits: Source = async ({ caller, viewer, record }) => {
   const scope = { company: 'companyId', party: 'partyId' }
   const mine = [scopeWhere(viewer.actor, QUOTES_VIEW, scope), scopeWhere(viewer.actor, ORDERS_MANAGE, scope)] as Prisma.QuoteWhereInput[]
   return caller.withClient(async (db) => {
-    const found = await db.quote.findMany({
-      where: { AND: [...mine, ACCEPTED_WITHOUT_ORDER] },
-      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-      take: SOURCE_LIMIT + 1,
-      select: { id: true, number: true, companyId: true, partyId: true, customerRef: true, updatedAt: true },
-    })
+    const page = (after: string | undefined) =>
+      db.quote.findMany({
+        where: { AND: [...mine, ACCEPTED_WITHOUT_ORDER, ...(record ? [{ id: record }] : [])] },
+        orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+        take: SOURCE_LIMIT + 1,
+        ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+        select: { id: true, number: true, companyId: true, partyId: true, customerRef: true, updatedAt: true },
+      })
+    const found: Awaited<ReturnType<typeof page>> = []
+    for (let after: string | undefined, more = true; more && found.length <= SOURCE_LIMIT; ) {
+      const read = await page(after)
+      const away = record ? new Set<string>() : await putAway(db, read.map((row) => row.id))
+      found.push(...read.filter((row) => !away.has(row.id)))
+      more = read.length > SOURCE_LIMIT
+      after = read.at(-1)?.id
+    }
     const { rows, complete } = capped(found, SOURCE_LIMIT)
     if (rows.length === 0) return { kind: 'QUOTE_ORDER_WAITS', candidates: [], complete }
     const said = new Map<string, Date>()
@@ -53,6 +67,13 @@ export const quoteOrderWaits: Source = async ({ caller, viewer }) => {
     }
     return { kind: 'QUOTE_ORDER_WAITS', candidates, complete }
   })
+}
+
+/** Those of these quotes of which somebody said that no order comes: the same rule as Today's own (isResolved). */
+async function putAway(db: Reader, quoteIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const keys = new Map(quoteIds.map((id) => [rowKeyOf({ kind: 'QUOTE_ORDER_WAITS', record: { type: 'Quote', id, label: '' } }), id]))
+  const stored = await readActions(db, [...keys.keys()])
+  return new Set([...stored].filter(([, row]) => isResolved({ kind: 'QUOTE_ORDER_WAITS', condition: '' }, storedOf(row))).map(([key]) => keys.get(key)!))
 }
 
 /**

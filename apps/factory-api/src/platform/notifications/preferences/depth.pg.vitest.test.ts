@@ -19,6 +19,7 @@ import { fanOut } from '../fan-out'
 import { createPushRuntime, FakePushService, usePush } from '../push/service'
 import { testBrowser, testVapid, type TestBrowser } from '../push/testing'
 import { deliverInstant } from './deliver'
+import { readableText } from '../../../testing/readable'
 
 /**
  * Notifications in depth (B-W2b-385; PLT-140 push to phones, PLT-141 the preferences matrix, PLT-152 text built per reader) on
@@ -284,7 +285,7 @@ describe('push to phones (PLT-140)', () => {
       if (template.grains.includes('price')) expect(message.body, template.key).toBe('Person admin asks you to approve quote Q-2026-0042 (EUR 1234.56)')
       else {
         expect(message.body, template.key).toBe('Person admin asks you to approve quote Q-2026-0042')
-        expect(JSON.stringify(message), template.key).not.toMatch(/1234|EUR/)
+        expect(readableText(message), template.key).not.toMatch(/1234|EUR/)
       }
     }
   })

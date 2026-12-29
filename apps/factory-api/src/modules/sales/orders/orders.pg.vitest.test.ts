@@ -23,6 +23,7 @@ import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenan
 import { systemContext } from '../../../platform/outbox/system'
 import { fanOut } from '../../../platform/notifications/fan-out'
 import { SOURCES } from '../../insights/sources'
+import { SOURCE_LIMIT } from '../../insights/sources/common'
 import { whyMine } from '@nexus/factory-domain/insights/attention'
 import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { afterAccept, afterAcceptanceHandler } from '../quotes/after-acceptance'
@@ -359,7 +360,7 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     await tell('attention.resolved', (await one('SELECT id FROM "AttentionAction" WHERE "recordId" = $1', [waiting.quoteId])).id)
     expect(await bells()).toEqual(bell(true))
     await past(`UPDATE "PartyCompanyTerms" SET "poNumberRequired" = false WHERE id = '${terms}'`)
-    expect((await yesRows()).rows.map((entry) => entry.state)).toEqual(['NOT_MADE'])
+    expect((await yesRows()).rows).toEqual([])
     expect(await onToday()).toEqual([])
     expect(await as(owner, 'GET', row)).toMatchObject({ verbs: [], resolved: { note: 'Made-up: they rang, they want it no more' } })
     // Two more of the same customer: one row, with how many (the one put away is not counted); it opens the customer's list of them. Each can be put
@@ -370,7 +371,7 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
       return id
     }
     const [second, third] = [await acceptedToo(), await acceptedToo()]
-    expect((await yesRows()).rows.map((entry) => entry.record.id).sort()).toEqual([waiting.quoteId, second, third].sort())
+    expect((await yesRows()).rows.map((entry) => entry.record.id).sort()).toEqual([second, third].sort())
     const [several, ...more] = await onToday()
     expect(more).toEqual([])
     expect(several).toMatchObject({ state: 'SEVERAL', record: { type: 'Party', id: P1, label: customer }, words: { sentence: { key: 'QUOTE_ORDER_WAITS.SEVERAL', params: { customer, count: 2 } } }, actions: { verbs: [] } })
@@ -378,8 +379,19 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     const its = await as(owner, 'GET', other)
     await as(owner, 'POST', `${other}/resolve`, { condition: its.condition, version: its.version, note: 'Made-up: one of the two' }, 200, { 'idempotency-key': key('away') })
     expect((await onToday()).map((item) => item.record.id)).toEqual([third])
+    // More old ones than one read takes. A yes behind them has its row on its own page; put away, they push nothing off Today, and the count is whole.
+    const old = `"number" LIKE 'SEED-OLD-%'`
+    await past(`INSERT INTO "Quote" SELECT (jsonb_populate_record(NULL::"Quote", to_jsonb(q) || jsonb_build_object('id', gen_random_uuid(), 'number', 'SEED-OLD-' || n, 'customerSeq', 100000 + n, 'updatedAt', now() - interval '90 days' + n * interval '1 minute'))).* FROM "Quote" q, generate_series(1, ${2 * SOURCE_LIMIT + 5}) n WHERE q.id = '${third}'`)
+    expect((await yesRows()).rows).toHaveLength(SOURCE_LIMIT)
+    expect(await as(owner, 'GET', `/home/today/rows/${encodeURIComponent(`QUOTE_ORDER_WAITS:${third}`)}`)).toMatchObject({ verbs: ['RESOLVE'], resolved: null })
+    await past(`INSERT INTO "AttentionAction" SELECT (jsonb_populate_record(NULL::"AttentionAction", to_jsonb(a) || jsonb_build_object('id', gen_random_uuid(), 'rowKey', 'QUOTE_ORDER_WAITS:' || q.id, 'recordId', q.id))).* FROM "AttentionAction" a, "Quote" q WHERE a."recordId" = '${second}' AND ${old}`)
+    expect((await onToday()).map((item) => item.record.id)).toEqual([third])
+    expect(((await as(sales, 'GET', '/home/today?limit=1')).counts.byKind as Json[]).find((entry) => entry.kind === 'QUOTE_ORDER_WAITS')).toMatchObject({ count: 1, complete: true })
+    const [first] = await admin<{ id: string }>(`SELECT id FROM "Quote" WHERE ${old} ORDER BY "updatedAt" LIMIT 1`)
+    expect(await as(owner, 'GET', `/home/today/rows/${encodeURIComponent(`QUOTE_ORDER_WAITS:${first!.id}`)}`)).toMatchObject({ verbs: [], resolved: { note: 'Made-up: one of the two' } })
+    await past(`DELETE FROM "AttentionAction" WHERE "recordId" IN (SELECT id FROM "Quote" WHERE ${old}); DELETE FROM "Quote" WHERE ${old}`)
     await past(`UPDATE "Quote" SET status = 'CANCELLED' WHERE id IN ('${second}', '${third}'); DELETE FROM "PartyCompanyTerms" WHERE id = '${terms}'; UPDATE "Quote" SET "customerRef" = 'RFQ-0077' WHERE id = '${waiting.quoteId}'`)
-    expect((await yesRows()).rows.map((entry) => entry.state)).toEqual(['NOT_MADE'])
+    expect(await yesRows()).toEqual({ roles: [], rows: [] })
 
     const made = await ok('a.sales', 'POST', '/sales/orders', { quoteVersionId: waiting.versionId }, 201)
     expect(made).toMatchObject({ created: true, order: { number: `SO-${YEAR}-0001`, status: 'CONFIRMED', chain: { quote: { id: waiting.quoteId, versionId: waiting.versionId } } } })

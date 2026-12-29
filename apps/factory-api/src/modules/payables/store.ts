@@ -8,6 +8,7 @@ import { PREPARING_ACTIONS, preparersOf } from '@nexus/factory-domain/payables/r
 import type { CommandCaller, CommandTools, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { systemContext } from '../../platform/outbox/system'
+import { keptOf } from './to-pay/kept-state'
 
 /**
  * The supplier invoices' reads (factory-db payables.prisma SupplierInvoice, SupplierInvoiceLine, SupplierInvoiceMatch):
@@ -195,6 +196,28 @@ export async function lockOrders(tx: CommandTx, tenantId: string, keys: readonly
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.payables-match', ${tenantId}::text, ${key}::text), 0))`
   }
 }
+
+/**
+ * An invoice of a supplier (or a credit note) as the record of a press. Every press takes the rows in one order: the invoices by their id, then the
+ * credit notes. So a press on a credit note holds its invoice first (and the one that kept back the claim it is for, or `claimId` said now), and a press
+ * on one invoice of a bank's transfer holds all of them first.
+ */
+export const invoiceRecord = (id: string, expectedVersion: number, claimId?: string | undefined) => ({
+  type: 'SupplierInvoice' as const,
+  id,
+  expectedVersion,
+  holdFirst: async (tx: CommandTx) => {
+    const row = await tx.supplierInvoice.findUnique({ where: { id }, select: { kind: true, creditOfId: true, claimId: true } })
+    if (!row) return
+    const hold = (ids: readonly string[]) => tx.$queryRaw`SELECT id FROM "SupplierInvoice" WHERE id = ANY(${[...new Set(ids)]}::uuid[]) ORDER BY id FOR UPDATE`
+    if (row.kind === 'CREDIT_NOTE') {
+      const claims = [row.claimId, claimId].flatMap((claim) => (claim ? [claim] : []))
+      return hold([...(row.creditOfId ? [row.creditOfId] : []), ...[...(await keptOf(tx, claims)).values()].map((kept) => kept.invoiceId)])
+    }
+    const matches = await tx.bankMatch.findMany({ where: { reversedAt: null, OR: [{ supplierInvoiceId: id }, { moreSupplierInvoiceIds: { has: id } }] }, select: { supplierInvoiceId: true, moreSupplierInvoiceIds: true } })
+    return hold([id, ...matches.flatMap((match) => [...(match.supplierInvoiceId ? [match.supplierInvoiceId] : []), ...match.moreSupplierInvoiceIds])])
+  },
+})
 
 /** The invoice row FOR UPDATE (a system command that changes no version: the match after a receipt). */
 export async function lockInvoiceRow(tx: CommandTx, invoiceId: string): Promise<void> {

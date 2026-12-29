@@ -146,11 +146,11 @@ describe('A4 — the theme left the top bar: a "Theme" row in the person menu', 
 })
 
 describe('A5 — the design\'s search words', () => {
-  it('"Find an order, a basket, a customer…" (it: "Cerca un ordine, un cesto, un cliente…"), drawn in the field', () => {
-    expect(CATALOGUE.en.shell!['topbar.searchPlaceholder']).toBe('Find an order, a basket, a customer…')
-    expect(CATALOGUE.it.shell!['topbar.searchPlaceholder']).toBe('Cerca un ordine, un cesto, un cliente…')
-    expect(topBar(draw('owner'))).toContain('Find an order, a basket, a customer…')
-    expect(topBar(draw('owner', { locale: 'it' }))).toContain('Cerca un ordine, un cesto, un cliente…')
+  it('"Find orders, customers…" (it: "Cerca ordini, clienti…"), drawn in the field', () => {
+    expect(CATALOGUE.en.shell!['topbar.searchPlaceholder']).toBe('Find orders, customers…')
+    expect(CATALOGUE.it.shell!['topbar.searchPlaceholder']).toBe('Cerca ordini, clienti…')
+    expect(topBar(draw('owner'))).toContain('Find orders, customers…')
+    expect(topBar(draw('owner', { locale: 'it' }))).toContain('Cerca ordini, clienti…')
   })
 })
 
@@ -315,16 +315,19 @@ describe('owr-b-9: the rail lights the area of the page (the navigation\'s place
 describe('owr-b-12 B-1 — the office top bar and head as the design draws them', () => {
   const head = (html: string) => html.slice(html.indexOf('<div class="nds-workspace-subheader">'), html.indexOf('<main id="main-content"'))
 
-  it('the search sits in the middle: both sides grow alike, the field keeps the design\'s 520 px; under 900 px the design stops centring', () => {
+  it('the search sits in the middle: both sides grow alike, the field keeps the design\'s 520 px; a tablet\'s bar never runs out of the screen', () => {
     expect(css).toMatch(/\.fw-topbar:not\(\.fw-window-bar\) \.fw-topbar-scope \{\s*flex: 1 1 0;\s*min-width: max-content;/)
-    expect(css).toMatch(/\.fw-topbar:not\(\.fw-window-bar\) \.fw-topbar-search \{\s*flex: 0 1 calc\(520px \+ 2 \* var\(--nds-space-12\)\);/)
+    expect(css).toMatch(/\.fw-topbar:not\(\.fw-window-bar\) \.fw-topbar-search \{\s*flex: 0 1 calc\(520px \+ 2 \* var\(--nds-space-12\)\);[^}]*min-width: 226px;/)
     // owr-b-32 (32.9, pin moved): the right's basis is the brand's width + the scope's two 12 px gutters (the scope's padding stays in its box
     // at basis 0), so the two sides start equal and the search sits in the middle (design 460–980 at 1440; it was 472–992)
     expect(css).toMatch(/\.fw-topbar:not\(\.fw-window-bar\) \.fw-topbar-utility \{\s*flex: 1 1 calc\(var\(--nds-topbar-brand-w\) \+ 2 \* var\(--nds-space-12\)\);\s*min-width: max-content;\s*justify-content: flex-end;\s*margin-left: 0;/)
     expect(css).toMatch(/\.fw-topbar-scope,\s*\.fw-topbar-utility \{[^}]*padding: 0 var\(--nds-space-12\);/)
-    const narrow = css.slice(css.indexOf('@media (max-width: 899px)'))
-    expect(narrow).toMatch(/\.fw-topbar-scope \{\s*flex: 0 1 auto;/)
-    expect(narrow).toMatch(/\.fw-topbar-utility \{\s*flex: 1 1 auto;/)
+    // Under 1280 px the names of the company and the site give, never the buttons: the last one signs out (it stood beyond the edge at 768 px).
+    const tablet = css.slice(css.indexOf('@media (max-width: 1279px)'))
+    expect(tablet).toMatch(/\.fw-topbar-scope \{\s*flex: 0 1 auto;\s*min-width: 0;/)
+    expect(tablet).toMatch(/\.fw-topbar-search \{\s*flex: 1 1 226px;/)
+    expect(tablet).toMatch(/\.fw-topbar-utility \{\s*flex: 0 0 auto;\s*margin-left: auto;/)
+    expect(tablet).toMatch(/@media \(max-width: 1023px\) \{\s*\.fw-topbar \.fw-usermenu-name,\s*\.fw-topbar \.fw-topbar-chat-words \{\s*display: none;/)
     // The bar's order stays: F · the company chip · the search · the utility row.
     const bar = topBar(draw('owner'))
     const at = ['fw-topbar-brand', 'fw-topbar-scope', 'fw-topbar-search', 'fw-topbar-utility'].map((part) => bar.indexOf(part))

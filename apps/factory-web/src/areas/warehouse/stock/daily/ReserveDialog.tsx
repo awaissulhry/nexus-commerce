@@ -109,7 +109,7 @@ function Dialog({ model, actions }: { model: ReserveDialogModel; actions?: Reser
         <Field label={t('reserve.workOrder')} required>
           {model.canSeeWorkOrders ? (
             <div className="fw-sdaily-form">
-              <Input type="search" size="sm" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('reserve.search')} placeholder={t('reserve.search')} value={query} onChange={(event) => setQuery(event.target.value)} />
+              <Input type="search" size="sm" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('reserve.searchAll')} title={t('reserve.searchAll')} placeholder={t('reserve.search')} value={query} onChange={(event) => setQuery(event.target.value)} />
               {model.workOrders.problem ? (
                 <Banner
                   tone="danger"

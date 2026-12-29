@@ -19,6 +19,7 @@ import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { passChecks } from '../overrides/overrides'
 import type { JobView, RowView } from './contract'
 import { processImporters, type ImportAdapter } from './registry'
+import { takenAt, takenBack } from './taken-back'
 import { adapterRefusals, importsWall as wallOfImports, maySeeImport, startHeld } from './who'
 
 /**
@@ -41,7 +42,7 @@ import { adapterRefusals, importsWall as wallOfImports, maySeeImport, startHeld 
  *            the job keeps what it had; the warned rows the override does not pass are skipped (worker.ts, needs_override).
  */
 
-const JOB_SELECT = {
+export const JOB_SELECT = {
   id: true,
   companyId: true,
   importerKey: true,
@@ -97,7 +98,8 @@ export interface Layout {
 
 export const layoutOf = (row: { readonly layout: unknown }): Layout | null => (row.layout ?? null) as Layout | null
 
-export function viewOf(row: JobRow): JobView {
+/** `takenBackAt`: when it was taken back (./taken-back.ts); the reads ask it, a job that just moved was not. */
+export function viewOf(row: JobRow, takenBackAt: Date | null = null): JobView {
   return {
     id: row.id,
     companyId: row.companyId,
@@ -133,6 +135,8 @@ export function viewOf(row: JobRow): JobView {
     createdAt: toUtcIso(row.createdAt),
     updatedAt: toUtcIso(row.updatedAt),
     createdById: row.createdById,
+    canTakeBack: row.status === 'APPLIED' && row.appliedCount > 0 && processImporters().get(row.importerKey)?.takeBack !== undefined,
+    takenBackAt: iso(takenBackAt),
   }
 }
 
@@ -141,7 +145,7 @@ function contextOf(caller: CommandCaller): RequestContext {
   return caller.factoryContext
 }
 
-const officeActor = (caller: CommandCaller): Actor => actorOf(contextOf(caller))
+export const officeActor = (caller: CommandCaller): Actor => actorOf(contextOf(caller))
 
 /** The importer, for the caller; an unknown key is a 400 at start and "not found" for a job. */
 function adapterOf(key: string): ImportAdapter | undefined {
@@ -153,7 +157,7 @@ const maySee = (actor: Actor, adapter: ImportAdapter | undefined, row: Pick<JobR
   maySeeImport(actor, adapter, { companyId: row.companyId, createdById: row.createdById, columns: mappedColumns(layoutOf(row)) })
 
 /** The job as the caller may see it; anything else is not found. */
-async function readVisible(caller: CommandCaller, jobId: string): Promise<{ row: JobRow; adapter: ImportAdapter }> {
+export async function readVisible(caller: CommandCaller, jobId: string): Promise<{ row: JobRow; adapter: ImportAdapter }> {
   if (!isUuid(jobId)) throw new NotFoundError('Import not found.')
   const row = await caller.withClient((client) => client.importJob.findUnique({ where: { id: jobId }, select: JOB_SELECT }))
   const adapter = row ? adapterOf(row.importerKey) : undefined
@@ -175,7 +179,7 @@ export async function opensSheetOf(caller: CommandCaller, jobId: string): Promis
 /** The columns a job's layout maps (the dry run's reading of the sheet). */
 export const mappedColumns = (layout: Layout | null): string[] => (layout?.columns ?? []).map((entry) => entry.column)
 
-const NEEDS_MORE = 'This import needs more than your roles give here: see the issues.'
+export const NEEDS_MORE = 'This import needs more than your roles give here: see the issues.'
 
 /** The grains a person lacks for the money columns a job maps, as issues (empty: they may). */
 export function unheldGrainIssues(adapter: ImportAdapter, layout: Layout | null, held: ReadonlySet<Grain> | readonly string[]): Issue[] {
@@ -219,7 +223,8 @@ export function listImporters(caller: CommandCaller) {
 }
 
 export async function getImport(caller: CommandCaller, jobId: string): Promise<JobView> {
-  return viewOf((await readVisible(caller, jobId)).row)
+  const { row } = await readVisible(caller, jobId)
+  return viewOf(row, takenAt((await caller.withClient((client) => takenBack(client, [jobId]))).get(jobId)))
 }
 
 // ── N33: the filter bar of Recent imports ──
@@ -271,7 +276,9 @@ export async function listImports(
   }
   const rows = await caller.withClient((client) => client.importJob.findMany({ where, select: JOB_SELECT, orderBy: { id: 'desc' }, take: limit + 1 }))
   const page = rows.slice(0, limit)
-  return { jobs: page.filter((row) => maySee(actor, adapterOf(row.importerKey), row)).map(viewOf), nextBefore: rows.length > limit ? page[page.length - 1]!.id : null }
+  const seen = page.filter((row) => maySee(actor, adapterOf(row.importerKey), row))
+  const back = await caller.withClient((client) => takenBack(client, seen.filter((row) => adapterOf(row.importerKey)?.takeBack !== undefined && row.status === 'APPLIED').map((row) => row.id)))
+  return { jobs: seen.map((row) => viewOf(row, takenAt(back.get(row.id)))), nextBefore: rows.length > limit ? page[page.length - 1]!.id : null }
 }
 
 const ROW_SELECT = {

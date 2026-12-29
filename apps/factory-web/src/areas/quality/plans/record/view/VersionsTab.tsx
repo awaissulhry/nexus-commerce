@@ -31,7 +31,7 @@ export function VersionsTab({ model, record, actions }: { model: PlanRecordModel
   const chosenId = model.address.version ?? record.current.id
   const base = `${model.prefix}/quality/plans/${encodeURIComponent(record.plan.id)}`
   return (
-    <section className="fw-qp-tab fw-q-words-table" aria-labelledby="fw-qp-versions">
+    <section className="fw-qp-tab" aria-labelledby="fw-qp-versions">
       <Card padded>
         <SectionHead id="fw-qp-versions" title={t('versions.title')} sub={t('versions.sub')} />
         <SummaryTable

@@ -149,13 +149,16 @@ export function measureColumns(grid: HTMLElement, ids: readonly string[], stiff:
     }
     return { id, head: head && copy(head), cells, twins: cells.slice(0, COPIED).map(copy) }
   })
+  /** What the page gives a row that does not grow. In a list where another column grows, the height of this moment is that column's doing. */
+  const rowHeight = Number.parseFloat(getComputedStyle(root).getPropertyValue('--ag-row-height')) || Number.POSITIVE_INFINITY
+  const heightFor = (cell: HTMLElement): number => (cell.parentElement?.querySelector('.ag-cell-auto-height') ? Math.min(rowHeight, cell.clientHeight) : cell.clientHeight)
   const wraps = new Set(parts.filter(({ cells }) => cells.slice(0, LOOKED_AT).some((cell) => wrapping(cell).length > 0)).map(({ id }) => id))
   root.append(bench)
   try {
     const back = new Map(parts.filter(({ id }) => wraps.has(id)).map(({ id, twins }) => [id, twins.map(stack)]))
     // Too many lines for the row (three tags): they are measured side by side, and the column goes no narrower than its page asks. A row that grows
     // with its words has room for all of them; its height of this moment says nothing (the list came to rest in two ways, by chance).
-    const high = new Set(parts.filter(({ id, cells, twins }) => wraps.has(id) && twins.some((twin, at) => !cells[at]!.classList.contains('ag-cell-auto-height') && (twin.querySelector('.ag-cell-value') ?? twin).getBoundingClientRect().height > cells[at]!.clientHeight + 1)).map(({ id }) => id))
+    const high = new Set(parts.filter(({ id, cells, twins }) => wraps.has(id) && twins.some((twin, at) => !cells[at]!.classList.contains('ag-cell-auto-height') && (twin.querySelector('.ag-cell-value') ?? twin).getBoundingClientRect().height > heightFor(cells[at]!) + 1)).map(({ id }) => id))
     for (const id of high) for (const unstack of back.get(id) ?? []) unstack()
     const wide = (element: Element | null): number => (element ? Math.ceil(element.getBoundingClientRect().width) : 0)
     let first = true
