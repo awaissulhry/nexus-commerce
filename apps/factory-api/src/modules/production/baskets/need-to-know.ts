@@ -25,8 +25,11 @@ export async function leadsOf(caller: CommandCaller, floor: FloorContext): Promi
   return (teams) => teams.length === 0 || (team !== null && teams.some((one) => one.teamId === team.id))
 }
 
-/** A basket of a restricted order opens for the leader of its team and for the person given it by name today; refused in `words` to anyone else. */
-export async function assertNeedsToKnow(caller: CommandCaller, floor: FloorContext, basket: { readonly bundleId: string; readonly workOrderId: string }, words: string): Promise<void> {
+/**
+ * A basket of a restricted order opens for the leader of its team and for the person given it by name today; refused in `words` to anyone else.
+ * `alsoAt`: steps that count besides the one it stands at (who cut it is asked about it when it stands at the next one already).
+ */
+export async function assertNeedsToKnow(caller: CommandCaller, floor: FloorContext, basket: { readonly bundleId: string; readonly workOrderId: string }, words: string, alsoAt?: (db: Reader) => Promise<readonly string[]>): Promise<void> {
   if (holds(actorOf(floor), FLOOR_LEAD)) {
     const leads = await leadsOf(caller, floor)
     const teams = await systemView(caller).withClient(async (db: Reader) => {
@@ -39,7 +42,8 @@ export async function assertNeedsToKnow(caller: CommandCaller, floor: FloorConte
   const given = await caller.withClient(async (db: Reader) => {
     // S5 N25: given TODAY (dispatch/gives.ts), naming it or as the whole step it stands at: a give of another day opens nothing.
     const operationId = (await basketPlacesOf(db, [basket.bundleId])).get(basket.bundleId)?.operationId ?? null
-    return givenToday(db, { siteId: floor.siteId, workerId: floor.actorId, ...basket, operationId, days })
+    for (const at of [operationId, ...((await alsoAt?.(db)) ?? [])]) if (await givenToday(db, { siteId: floor.siteId, workerId: floor.actorId, ...basket, operationId: at, days })) return true
+    return false
   })
   if (!given) throw new ForbiddenError(words)
 }
