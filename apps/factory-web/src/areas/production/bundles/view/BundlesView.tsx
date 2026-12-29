@@ -30,6 +30,7 @@ import { useProductionWords } from '../../../../lib/production/words'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
 import { sized } from '../../../../lib/size'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export type { BundlesActions, BundlesModel } from '../list-model'
 
@@ -313,7 +314,7 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
           <ul className="fw-pr-list">
             {listKeys([], true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

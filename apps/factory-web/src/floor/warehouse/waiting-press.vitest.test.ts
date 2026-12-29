@@ -7,7 +7,7 @@ import type { FloorLocale } from '../../lib/i18n/locales'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { WaitingLines } from './view/WaitingLines'
-import { ARRIVED_SHOWN_MS, WaitingPresses, type PressStorage, type WaitingPress } from './waiting-press'
+import { ARRIVED_SHOWN_MS, HUNG_MS, WaitingPresses, type PressStorage, type WaitingPress } from './waiting-press'
 
 /** A press of the warehouse that nobody answered: never lost, sent once, and only by its person. Every name is made up. */
 
@@ -71,6 +71,64 @@ describe('a press that nobody answered', () => {
     expect(presses.getSnapshot().waiting).toEqual([])
   })
 
+  it('is in the book from the press on: loaded anew while the first request hangs, nothing is lost; no page says that it waits before it hangs', () => {
+    const { storage } = store()
+    const presses = new WaitingPresses(storage)
+    const again = vi.fn()
+    presses.keep(press({ onItsWay: true }), again)
+    expect(new WaitingPresses(storage).of('w1', 'delivery', 'o1')).toEqual(press({ needsPage: true }))
+    const at = Date.parse(press().at)
+    presses.beat('w1', at + HUNG_MS - 1)
+    expect([presses.getSnapshot().waiting[0]!.onItsWay, again.mock.calls.length]).toEqual([true, 0])
+    presses.beat('w2', at + HUNG_MS)
+    expect(presses.getSnapshot().waiting[0]!.onItsWay).toBe(true)
+    presses.beat('w1', at + HUNG_MS)
+    expect([presses.getSnapshot().waiting[0]!.onItsWay, again.mock.calls.length]).toEqual([undefined, 1])
+    // It goes again: it stays one that waits, on every page.
+    presses.keep(press({ onItsWay: true }), again)
+    expect(presses.getSnapshot().waiting).toEqual([press({ onItsWay: undefined })])
+    // Nobody answered the first one, before it was said to hang: from now on it waits.
+    const other = new WaitingPresses(null)
+    other.keep(press({ onItsWay: true }), again)
+    other.keep(press(), again)
+    expect(other.getSnapshot().waiting).toEqual([press()])
+  })
+
+  it('its page was left and opened again while it hung, and both sent it: only the first one that hears of it tells the office', () => {
+    const presses = new WaitingPresses(null)
+    presses.keep(press(), () => undefined)
+    expect([presses.done('k1', false), presses.done('k1', true)]).toEqual([true, false])
+  })
+
+  it('the old request dies after the new one was answered: nothing waits again, nothing is sent again, and nobody is told twice', () => {
+    const presses = new WaitingPresses(null)
+    const [old, anew] = [vi.fn(), vi.fn()]
+    expect([presses.keep(press({ onItsWay: true }), old), presses.keep(press({ onItsWay: true }), anew), presses.done('k1', true)]).toEqual([true, true, true])
+    expect(presses.keep(press(), old)).toBe(false)
+    expect(presses.getSnapshot().waiting).toEqual([])
+    presses.beat('w1')
+    expect([old.mock.calls.length, anew.mock.calls.length, presses.done('k1', false)]).toEqual([0, 0, false])
+    expect(presses.getSnapshot()).toEqual({ waiting: [], arrived: null })
+    // What the office said no to may be pressed again, body and key.
+    presses.keep(press({ key: 'k2' }), old)
+    presses.refused('k2', true, 'no')
+    expect(presses.keep(press({ key: 'k2' }), old)).toBe(true)
+  })
+
+  it('its photos go with it while the app is open: the page that is opened again has them; answered, or loaded anew, nobody has', () => {
+    const { storage } = store()
+    const presses = new WaitingPresses(storage)
+    const photo = new Blob(['x'])
+    presses.keep(press({ onItsWay: true }), () => undefined, [photo])
+    expect(presses.photosOf('k1')).toEqual([photo])
+    expect(new WaitingPresses(storage).photosOf('k1')).toEqual([])
+    presses.refused('k1', false, 'no')
+    expect(presses.photosOf('k1')).toEqual([photo])
+    presses.keep(press(), () => undefined, [photo])
+    presses.done('k1', true)
+    expect(presses.photosOf('k1')).toEqual([])
+  })
+
   it('answered at once it is in no book; a store that is full, broken or not there stops nothing', () => {
     const { kept, storage } = store()
     const presses = new WaitingPresses(storage)
@@ -109,6 +167,8 @@ describe('what the pages say', () => {
       const text = source(file)
       expect(text, file).toMatch(/unanswered\(answer\.problem\) \|\| (?:answer\.problem\.kind === 'signedOut'|ended)/)
       for (const word of ['presses.keep(', 'presses.done(', 'presses.refused(', 'presses.of(']) expect(text, `${file} ${word}`).toContain(word)
+      expect(text, `${file}: another page heard the yes`).toMatch(/if \(!(?:mine|presses\.keep\([^\n]*)\)? ?\{[^]*?press\.current = null\s+setWaits\(false\)/)
+      expect(text, `${file}: before the first answer`).toMatch(/presses\.keep\(\{ \.\.\.kept, onItsWay: true \}[^]*?await/)
       expect(text, file).not.toMatch(/setInterval\(\(\) => void (?:again\.current|go)\(\)/)
     }
     expect(source('../FloorApp.tsx')).toMatch(/presses\.beat\(pressesOf\)/)

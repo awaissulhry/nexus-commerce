@@ -21,10 +21,10 @@ export const readOfficeNotEqual = (api: ApiClient, partyId: string | null = null
   api.get('/pricing/prices/not-equal', { query: { partyId: partyId ?? undefined }, schema: notEqualSchema, signal }).then((answer) => answer.notEqual)
 
 /** Our price on an ORDER line, at the line's own version (`factory.version`; 409 when stale). */
-export const setOurPrice = (api: ApiClient, lineId: string, body: { orderId: string; price: string; version: number; freeReason?: string }) =>
+export const setOurPrice = (api: ApiClient, lineId: string, body: { orderId: string; price: string; version: number; freeReason?: string; /** The Undo of this person's own change: the customer is not asked about what stood there before. */ undo?: true }) =>
   api.request('PUT', `/pricing/prices/lines/${encodeURIComponent(lineId)}`, { body, schema: priceLineAnswerSchema, idempotencyKey: newIdempotencyKey() })
 
-export const backToAgreed = (api: ApiClient, lineId: string, body: { orderId: string; version: number }) =>
+export const backToAgreed = (api: ApiClient, lineId: string, body: { orderId: string; version: number; undo?: true }) =>
   api.post(`/pricing/prices/lines/${encodeURIComponent(lineId)}/back`, { body, schema: priceLineAnswerSchema, idempotencyKey: newIdempotencyKey() })
 
 /** One act of the Prices sheet through its office route: how many lines it changed. */

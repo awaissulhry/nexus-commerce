@@ -15,6 +15,7 @@ import { DialogFrame } from '../../../_shared/parts'
 import { DEPTH, DEPTH_NAMESPACES, type DepthProblem } from '../../../invoices/test-mode/depth'
 import { CANCELLATION_DEPOSIT_KINDS, CANCELLATION_DOCUMENTS, CANCELLED_BY, REFUND_RULES, type DepositRule, type DepositRules } from '../api'
 import { archiveHeld, manageHeld, ORDER_KINDS, orderKindOf, RULE_ROWS, ruleDraftProblems, ruleWords, type RuleAbilities, type RuleDraft, type RuleRows } from '../model'
+import { KeyText } from '../../../../../lib/keys/keys'
 import '../../../_shared/finance.css'
 
 export type RuleDialog = { kind: 'add' } | { kind: 'edit'; rule: DepositRule } | { kind: 'archive'; rules: DepositRule[] }
@@ -205,7 +206,7 @@ function RulesCard({ model, actions }: { model: DepositRulesModel; actions?: Dep
           <ul className="fw-fin-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

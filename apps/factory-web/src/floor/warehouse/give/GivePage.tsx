@@ -9,7 +9,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { useLiveChanges } from '../../../record-panels/live'
 import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
-import { useWhenGone } from '../../queue/when-gone'
+import { useEachGone } from '../../queue/when-gone'
 import { undoStore } from '../../basket/undo/store'
 import { PHONE_PATHS } from '../../frame/phone-nav'
 import { readScan } from '../../scan/scan-model'
@@ -70,12 +70,10 @@ export function GivePage() {
   const [told, setTold] = useState<Readonly<Record<string, 'sending' | 'told' | 'saved' | 'failed'>>>({})
   /** What was told to the office and waits on this phone, by its line. */
   const [toldIds, setToldIds] = useState<Readonly<Record<string, string>>>({})
-  const settled = (how: 'told' | 'failed') => () => {
-    const gone = Object.keys(toldIds)
-    setToldIds({})
-    setTold((before) => ({ ...before, ...Object.fromEntries(gone.map((key) => [key, how])) }))
-  }
-  useWhenGone(queueSnapshot.items, Object.values(toldIds), settled('told'), settled('failed'))
+  useEachGone(queueSnapshot.items, toldIds, (key, how) => {
+    setToldIds(({ [key]: _gone, ...rest }) => rest)
+    setTold((before) => ({ ...before, [key]: how === 'refused' ? 'failed' : 'told' }))
+  })
   const [now, setNow] = useState(() => Date.now())
   /** The things on their way: a second scan of the same one before the answer is no second give. */
   const going = useRef(new Set<string>())

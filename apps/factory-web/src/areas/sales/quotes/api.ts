@@ -58,6 +58,8 @@ export const lineSchema = z.object({
   vatNature: z.string().nullable(),
   vatAmount: z.number().optional(),
   unitCost: z.string().nullable().optional(),
+  /** A line made to measure: the size it is graded from. */
+  baseSize: z.string().nullable().optional(),
   costAmount: z.number().nullable().optional(),
   costComplete: z.boolean(),
   costMissing: z.array(z.object({ code: z.string(), message: z.string() })),

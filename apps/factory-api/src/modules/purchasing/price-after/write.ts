@@ -95,7 +95,7 @@ async function writeOrder(caller: CommandCaller, receiptId: string, body: PriceA
     }
     await tieGoods(tools, receipt, order, made.map((entry) => ({ receiptLineId: entry.key, orderLineId: entry.purchaseOrderLineId })))
     const gone = await letItGo(tools, context, order.id, GOODS_ARE_HERE, undefined)
-    return { why: 'NO_ORDER' as const, order: gone.order, going: { how: GOODS_ARE_HERE, goesAt: gone.going.goesAt }, pressId: null, waitsForYes: gone.waitsForYes }
+    return { why: 'NO_ORDER' as const, order: gone.order, going: { how: GOODS_ARE_HERE as typeof GOODS_ARE_HERE, goesAt: gone.going.goesAt }, pressId: null, waitsForYes: gone.waitsForYes }
   })
   return result
 }
@@ -123,7 +123,7 @@ async function writePrices(caller: CommandCaller, orderId: string, body: PriceAf
     }
     tools.audit({ action: PRICE_GOING_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, typed: [...prices].map(([lineId, unitPrice]) => ({ lineId, unitPrice: markMoney('cost', unitPrice) })) } })
     tools.emit({ type: 'purchase_order.price_going', subject: order.id, companyId: order.companyId, siteId: order.siteId, payload: { purchaseOrderId: order.id, number: order.number, pressId, askedById: context.actorId } })
-    return { why: 'NO_PRICE' as const, order: headOf(order), going: { how: GOODS_ARE_HERE, goesAt: toUtcIso(orderGoesAt(tools.now)) }, pressId, waitsForYes: asks ? { approver: asks.approver?.name ?? null } : null }
+    return { why: 'NO_PRICE' as const, order: headOf(order), going: { how: GOODS_ARE_HERE as typeof GOODS_ARE_HERE, goesAt: toUtcIso(orderGoesAt(tools.now)) }, pressId, waitsForYes: asks ? { approver: asks.approver?.name ?? null } : null }
   })
   return result
 }

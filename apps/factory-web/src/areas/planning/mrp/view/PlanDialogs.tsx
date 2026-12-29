@@ -17,6 +17,7 @@ import '../mrp.css'
 import { DEPTH_NAMESPACE } from '../depth/model'
 import { RunLogPanel } from '../depth/view/RunLogPanel'
 import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * The plan's dialogs: Draft purchase orders (one card per supplier: its lines, its open draft or a new one, the lines
@@ -51,7 +52,7 @@ export function PlanDialogs({ model, actions, ownKeys }: { model: PlanModel; act
       <ul className="fw-by-list">
         {listKeys(ownKeys, true).map((entry) => (
           <li key={entry.does}>
-            <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
         <li>

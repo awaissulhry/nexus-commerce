@@ -35,6 +35,7 @@ import {
   type RatePeriod,
   type Read,
 } from '../model'
+import { KeyText } from '../../../../../lib/keys/keys'
 
 export interface CurrenciesSectionModel {
   readonly can: CurrencyAbilities
@@ -410,7 +411,7 @@ function RatesTable({ model, value, actions }: { model: CurrenciesSectionModel; 
           <ul className="fw-fin-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={entry.does}>
-                <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

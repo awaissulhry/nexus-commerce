@@ -7,6 +7,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import type { CaseType, ComplaintRecord, ComplaintRow, ReturnableItem, ReturnMilestone, ReturnRecord, Words } from './api'
 // B-TH-275: the portal record frame's tab rule.
 import { tabOrFirst } from '../../shell/record/model'
+import { sizedCsv } from '../../../lib/size'
 
 /**
  * SCR-187 — the customer's Returns & claims (B-W2b-197; design portal.customer.returns), pure: the addresses, the tabs,
@@ -251,7 +252,7 @@ export function sheetCsv(cases: readonly SheetCase[], options: { readonly seesPr
   const lineOf = (item: SheetCase, line: SheetLine | null): string[] => [
     nameOf(item),
     item.yourRef ?? '',
-    ...(line ? [line.item.description, line.item.size ?? '', line.pieces > 0 ? String(line.pieces) : '', [say(line.reason.words, locale), line.reasonNote].filter(Boolean).join(': '), say(line.wish.words, locale)] : ['', '', '', '', '']),
+    ...(line ? [line.item.description, sizedCsv(line.item.size) ?? '', line.pieces > 0 ? String(line.pieces) : '', [say(line.reason.words, locale), line.reasonNote].filter(Boolean).join(': '), say(line.wish.words, locale)] : ['', '', '', '', '']),
     say(item.status.words, locale),
     item.next ? say(item.next.words, locale) : '',
     at(item.opened),

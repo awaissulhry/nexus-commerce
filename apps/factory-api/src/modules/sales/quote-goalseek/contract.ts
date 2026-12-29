@@ -23,7 +23,7 @@ export const goalSeekContract = defineContract({
   body: input({
     /** The quote's version (the edit-conflict guard; checked by the preview too). */
     version: z.number().int().min(1),
-    /** The lines to price (default: every size-grid line of the current version). */
+    /** The lines to price (default: every line of goods of the current version, made to measure too). */
     lineIds: z.array(id()).min(1).max(200).optional(),
     target: input({
       kind: z.enum(GOAL_KINDS),

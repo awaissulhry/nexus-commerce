@@ -17,4 +17,8 @@ describe('the keys of this machine', () => {
     const raw = files(SRC).filter((file) => !file.endsWith('lib/keys/keys.tsx') && /import \{[^}]*\bKbd\b[^}]*\} from '@nexus\/ui/.test(readFileSync(file, 'utf8')))
     expect(raw.map((file) => relative(SRC, file))).toEqual([])
   })
+  it('a list of keys goes through it too', () => {
+    const raw = files(SRC).filter((file) => !file.endsWith('lib/keys/keys.tsx') && /<kbd[^>]*>\{|<(?:b|dt)>\{entry\.keys/.test(readFileSync(file, 'utf8')))
+    expect(raw.map((file) => relative(SRC, file))).toEqual([])
+  })
 })

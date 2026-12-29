@@ -20,6 +20,7 @@ import { daysLate, invoiceHref, MATCH_TONE, PAYABLES_NAMESPACE, rowHeld, STATUS_
 import { ForeignDialog } from './ForeignDialog'
 import '../payables.css'
 import { scrollWay } from '../../../../lib/less-motion/scroll-way'
+import { KeyText } from '../../../../lib/keys/keys'
 
 export type LiveState = 'connecting' | 'live' | 'offline'
 
@@ -439,7 +440,7 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
           <ul className="fw-fpy-list">
             {listKeys(ownKeys, true).map((entry) => (
               <li key={`${entry.keys.join('+')}-${entry.does}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

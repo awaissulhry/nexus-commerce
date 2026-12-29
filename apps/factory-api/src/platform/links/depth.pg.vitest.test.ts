@@ -60,7 +60,7 @@ import { registerLinkRenewer } from './renew'
 const WEB_ORIGIN = 'http://localhost:3200'
 const NS = 'links-depth-api'
 const id = (key: string) => seedUuid(NS, key)
-const T = { tenant: id('tenant'), companyA: id('company:A'), companyB: id('company:B'), P1: id('party:P1'), P2: id('party:P2'), buyer: id('party-contact:P1:buyer'), store: id('files:account:r2'), actor: id('actor') }
+const T = { tenant: id('tenant'), companyA: id('company:A'), companyB: id('company:B'), P1: id('party:P1'), P2: id('party:P2'), P3: id('party:P3'), buyer: id('party-contact:P1:buyer'), store: id('files:account:r2'), actor: id('actor') }
 const BUYER = 'buyer.p1@example.com'
 const PASSWORD = 'made-up pass 7'
 
@@ -109,8 +109,9 @@ const pdf = (text: string) => Buffer.from(`%PDF-1.4\n% made-up document: ${text}
 /** A fresh abuse guard (its own memory): each test of "Ask for a new link" starts with no traffic counted. */
 const freshGuard = () => useAbuseGuard(createAbuseGuard({ store: memoryAbuseStore(), key: Buffer.alloc(32, 7), prefix: 'test', clock }))
 
-async function storeFile(name: string, recordType = 'Style', companyId: string | null = T.companyA): Promise<string> {
-  const made = await storeGeneratedFile(files, system(), { companyId, recordType, recordId: newId(), kind: 'DOCUMENT', originalName: name, contentType: 'application/pdf', body: pdf(name) })
+/** A file of the customer the links go to. */
+async function storeFile(name: string, recordType = 'Party', companyId: string | null = T.companyA, recordId: string = T.P1): Promise<string> {
+  const made = await storeGeneratedFile(files, system(), { companyId, recordType, recordId, kind: 'DOCUMENT', originalName: name, contentType: 'application/pdf', body: pdf(name) })
   return made.id
 }
 
@@ -252,9 +253,14 @@ describe('a secure file (SECURE_FILE; MES-274, links.file)', () => {
   })
 
   it('refuses what may not go: another company\'s file, a file the person cannot read, no address, a short password, a purpose of no files', async () => {
-    const otherCompany = await storeFile('Made-up file of company B.pdf', 'Style', T.companyB)
+    const otherCompany = await storeFile('Made-up file of company B.pdf', 'Party', T.companyB)
     const base = { purpose: 'SECURE_FILE', companyId: T.companyA, partyId: T.P1, contactId: T.buyer }
     expect(pathsOf(await share({ ...base, fileIds: [fileIds[0], otherCompany] }, 'sender', 400))).toEqual(['body/fileIds/1'])
+    // A paper of another customer goes to that customer alone.
+    const theirs = await storeFile('Made-up size chart of the third.pdf', 'Party', T.companyA, T.P3)
+    expect(pathsOf(await share({ ...base, fileIds: [fileIds[0], theirs] }, 'sender', 400))).toEqual(['body/fileIds/1'])
+    // A supplier's may go to a customer.
+    await share({ ...base, fileIds: [await storeFile('Made-up test report of the tannery.pdf', 'Party', T.companyA, T.P2)] })
     expect((await share({ ...base, fileIds: [fileIds[0]] }, 'noFiles', 400)).error.message).toBe('File not found.')
     expect(pathsOf(await share({ ...base, contactId: undefined, fileIds: [fileIds[0]] }, 'sender', 400))).toEqual(['body/contactId'])
     expect(pathsOf(await share({ ...base, fileIds: [fileIds[0]], password: 'short' }, 'sender', 400))).toEqual(['body/password'])

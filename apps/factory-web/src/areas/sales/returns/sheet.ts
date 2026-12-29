@@ -12,6 +12,7 @@ import { addressBar, valuesIn, withoutField } from '../../../list-frame/filters/
 import type { RepairCounts, RepairRow, ReturnCounts } from './api'
 import { lateRowsOf } from './depth/model'
 import { repairHref, STAGE_TONE, type ReturnsCan } from './model'
+import { sizedCsv } from '../../../lib/size'
 
 /**
  * s4 (N28) — Sales › Returns on THE RETURNS SHEET (lib/returns-grid): the list's own rules without a screen. Its address (a tab, one
@@ -337,7 +338,7 @@ export function casesCsv(cases: readonly SheetCase[], price: boolean, t: Transla
       item.yourRef,
       line?.item.order ? inLanguage(line.item.order.label, locale) : null,
       line?.item.description,
-      line?.item.size,
+      sizedCsv(line?.item.size),
       line?.pieces,
       line?.received,
       line ? [inLanguage(line.reason.words, locale), line.reasonNote].filter(Boolean).join(': ') : null,

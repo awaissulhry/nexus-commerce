@@ -2,7 +2,7 @@
 
 import type { DraftGridHost } from '../../../../../lib/lines-grid/draft/DraftLinesGrid'
 import { shownGridOf } from '../../../../../lib/lines-grid/draft/model'
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode, type RefObject } from 'react'
 import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
 import { BandDoorsContext } from '../../record/band/view/BandDoors' // owb-of-lm20
 import Link from 'next/link'
@@ -13,7 +13,6 @@ import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { Button, Input, Skeleton } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
-import { WINDOW_DOOR } from '../../../../../lib/i18n/window-opener'
 import { draftTitleOf, draftViewOf, productRowsOf, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
 import { requestHeadOf, requestTitleOf } from '../request-title' // owr-s2-39a step 1: the band's ONE title · owr-s2-42 item 3: its number + subject
 import { sheetLineHrefOf } from '../../list/office-sheet/sheet-link' // owr-s1-f4b (F4): "Open the sheet" names the line; owr-s1-fx18: a draft with no number → the sheet's Drafts
@@ -186,6 +185,8 @@ export const BEFORE_CONFIRM_TABS: readonly RecordTab[] = ['overview', 'lines', '
 /** `thread`: the draft's office thread (the container's live OfficeRecordThread; a design case passes its own or none). */
 export function OfficeDraftView({ model, actions, thread = null }: { model: OfficeDraftModel; actions?: OfficeDraftActions; thread?: ReactNode }) {
   const words = useDraftWords()
+  /** The one button that confirms: its window may open by itself, and gives the place back to it. */
+  const confirmDoor = useRef<HTMLButtonElement>(null)
   const { t } = words
   const to = useT('orders')
   const ds = useDsWords()
@@ -337,7 +338,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             }
           />
         ) : null,
-        dialogs: <Windows model={model} actions={actions} record={record} />,
+        dialogs: <Windows model={model} actions={actions} record={record} confirmDoor={confirmDoor} />,
       }}
     />
   )
@@ -420,7 +421,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             own={isDraft ? { count: ownFiles.length, box: <OwnFiles model={model} record={record} files={ownFiles} actions={actions?.files} /> } : null}
           />
           {/* The band's Confirm opens here too. */}
-          <Windows model={model} actions={actions} record={record} />
+          <Windows model={model} actions={actions} record={record} confirmDoor={confirmDoor} />
         </>
       ) : (
         <>
@@ -455,7 +456,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             styles={model.office?.request.styles ?? [] /* owr-s2-27b: the style drafts made from this order, in Linked records */}
             agreedPrices={model.agreedPrices === true /* owr-buildc-f6 (row 20): Agreed prices <year> › */}
           />
-          <Windows model={model} actions={actions} record={record} />
+          <Windows model={model} actions={actions} record={record} confirmDoor={confirmDoor} />
         </>
       )}
     </BandDoorsContext.Provider>
@@ -515,7 +516,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         ) : confirmable || model.refuse ? (
           <span className="fw-od-decide">
             {model.refuse}
-            {confirmable ? <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter" {...WINDOW_DOOR}>
+            {confirmable ? <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter" ref={confirmDoor}>
               {/* owr-s2-16 (look round 2 S2-17; prototype office.js:66): "✓ Confirm the order…" */}
               <Check size={14} aria-hidden /> {f('act.confirm')}
             </Button> : null}
@@ -559,7 +560,7 @@ function OwnFiles({ model, record, files, actions }: { model: OfficeDraftModel; 
 }
 
 /** The centred windows: a row's Pieces, Options, Files; a person; the Confirm window; Make style draft. */
-function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?: OfficeDraftActions; record: DraftRecord | null }) {
+function Windows({ model, actions, record, confirmDoor }: { model: OfficeDraftModel; actions?: OfficeDraftActions; record: DraftRecord | null; confirmDoor: RefObject<HTMLButtonElement | null> }) {
   const { t, locale } = useDraftWords()
   if (!record) return null
   const view = draftViewOf(record)
@@ -585,7 +586,7 @@ function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?
         />
       ) : null}
       {/* owb-of5 step 4: THE Confirm window (the same one the sheet and Incoming open through ConfirmOrderWindow). */}
-      {model.confirm && model.confirmLines ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, lines: model.confirmLines, ahead: model.confirmAhead ?? [], prefix: model.prefix, styles: model.styles?.map((style) => ({ id: style.id, code: style.code, name: style.name, own: style.ownLabel })) ?? null, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */ }} actions={actions?.confirm} /> : null}
+      {model.confirm && model.confirmLines ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, lines: model.confirmLines, ahead: model.confirmAhead ?? [], prefix: model.prefix, styles: model.styles?.map((style) => ({ id: style.id, code: style.code, name: style.name, own: style.ownLabel })) ?? null, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */ }} actions={actions?.confirm} door={() => confirmDoor.current} /> : null}
       {model.styleWin ? (
         <StyleDraftDialog
           model={{

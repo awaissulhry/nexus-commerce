@@ -9,6 +9,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { SnoozeDialog } from '../../../home/today/view/SnoozeDialog'
 import { noteProblem, sentenceOf, whatOf, type Words } from '../model'
 import type { ExceptionsActions, ExceptionsModel } from '../view-model'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /** The longest snooze offered (the API sets none; three months, as Today's). */
 export const SNOOZE_MAX_DAYS = 90
@@ -78,7 +79,7 @@ export function ExceptionDialogs({ model, actions, ownKeys, words }: { model: Ex
       <ul className="fw-exc-list">
         {listKeys(ownKeys, true).map((entry) => (
           <li key={entry.does}>
-            <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
         <li>

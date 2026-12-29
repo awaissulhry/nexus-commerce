@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { keyWords } from '../../../src/lib/keys/model'
 
 /**
  * The screens' own words, read from the app's catalogues (apps/factory-web/messages/en/<namespace>.json), so a stage
@@ -36,7 +37,8 @@ export function words(namespace: string) {
     let text = (count === 1 ? dict[`${key}_one`] : undefined) ?? dict[key] ?? dict[`${key}_other`]
     if (text === undefined) throw new Error(`no message ${namespace}:${key}`)
     for (const [name, value] of Object.entries(params)) text = text.replaceAll(`{${name}}`, String(value))
-    return text
+    // A key is called as the machine that the browser runs on calls it, as on the page: "⌘D" is "Ctrl+D" where it is no Mac.
+    return keyWords(text, process.platform === 'darwin')
   }
 }
 

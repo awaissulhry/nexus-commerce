@@ -26,7 +26,7 @@ import type {
 } from './api'
 import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, COMPLAINT_VIEWS } from './api'
 import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
-import { sized } from '../../../lib/size'
+import { sized, sizedCsv } from '../../../lib/size'
 import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
@@ -534,7 +534,7 @@ export function complaintsCsv(rows: readonly ComplaintRow[], people: readonly { 
       row.order?.number,
       row.shipment?.number,
       row.style?.code,
-      row.size,
+      sizedCsv(row.size),
       row.serial,
       row.batchNumber,
       row.category ? t(`category.${row.category}`) : '',

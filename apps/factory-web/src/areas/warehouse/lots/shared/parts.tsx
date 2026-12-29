@@ -18,6 +18,7 @@ import { areaParts, LOTS_NAMESPACES, runningBalances, share, type Part } from '.
 import '../../../_shared/stock/stock.css'
 import './warehouse-lots.css'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { KeyText } from '../../../../lib/keys/keys'
 
 /**
  * View parts Hides (SCR-200) and Lots & traceability (SCR-201) share: the catalogue wrapper (the lot (B-TH-264) and the hide
@@ -234,7 +235,7 @@ export function KeysModal({ own, onClose }: { own: readonly ListKey[]; onClose: 
       <ul className="fw-wl-list">
         {listKeys(own, true).map((entry) => (
           <li key={entry.does}>
-            <b>{entry.keys.join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+            <b><KeyText>{entry.keys.join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
           </li>
         ))}
       </ul>

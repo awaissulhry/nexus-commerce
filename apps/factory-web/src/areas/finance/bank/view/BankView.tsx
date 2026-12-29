@@ -27,6 +27,7 @@ import { FiguresSection, type FiguresActions, type FiguresModel } from './Figure
 import { ImportDialog, type ImportActions, type ImportModel } from './ImportDialog'
 import { MatchPanel, type MatchActions, type MatchState } from './MatchPanel'
 import { ReverseDialog, type ReverseActions, type ReverseModel } from './ReverseDialog'
+import { KeyText } from '../../../../lib/keys/keys'
 import '../bank.css'
 
 export type LiveState = 'connecting' | 'live' | 'offline'
@@ -435,7 +436,7 @@ function BankPage({ model, actions, top }: { model: BankModel; actions?: BankAct
           <ul className="fw-bank-list">
             {listKeys(ownKeys, true).map((entry, index) => (
               <li key={`${entry.keys.join('+')}-${index}`}>
-                <b>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
+                <b><KeyText>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</KeyText></b> — {entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}
               </li>
             ))}
           </ul>

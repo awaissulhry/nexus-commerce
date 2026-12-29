@@ -210,7 +210,7 @@ describe('goods that nobody ordered', () => {
 
   it('priced: the order is there, received, nobody is told; the goods and what left of them are worth it', async () => {
     // The page that closes a month: how many wait up to a day, with the door to them for who writes prices; the list of that door says the same.
-    const as = (session: string) => callerFor(h.database, SESSIONS[session]!())
+    const as = (session: string) => callerFor(h.database, { ...SESSIONS[session]!(), requestId: 'test-price-after' } as Parameters<typeof callerFor>[1])
     const today = businessDate(h.clock.now())
     const [yesterday, month] = [addDays(today, -1), { companyId: company, from: `${today.slice(0, 7)}-01`, to: today }]
     expect(await goodsWithoutPrice(as('owner'), { companyId: company, until: today })).toEqual({ deliveries: 1, path: `/purchasing/orders?until=${today}` })

@@ -107,7 +107,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
         />
         {list === null ? (
           <Reading failed={model.failed} onRetry={() => onAction({ type: 'retry' })} />
-        ) : list.orders.length === 0 && list.came.length === 0 && priced.length === 0 && model.q === '' ? (
+        ) : list.orders.length === 0 && list.came.length === 0 && priced.length === 0 && model.price.until === null && model.q === '' ? (
           <EmptyState
             icon={<Truck size={24} aria-hidden />}
             title={t('ordered.nothing')}
@@ -133,7 +133,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
               </div>
               <Input size="sm" type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label={t('find')} placeholder={t('find')} value={model.q} onChange={(event) => onAction({ type: 'find', q: event.target.value })} />
             </div>
-            {rows.length === 0 && !lately && priced.length === 0 ? (
+            {rows.length === 0 && !lately && priced.length === 0 && model.price.until === null ? (
               <EmptyState title={t('noMatch')} />
             ) : (
               <div className="fw-bn-list">
@@ -153,7 +153,7 @@ export function OrderedView({ model, onAction }: { readonly model: OrderedModel;
                     {rows.map((row) => (
                       <OrderedLine key={row.id} model={model} row={row} today={list.today} onAction={onAction} />
                     ))}
-                    {rows.length === 0 && (priced.length === 0 || model.q === '') ? (
+                    {rows.length === 0 && (priced.length === 0 && model.price.until === null || model.q === '') ? (
                       <tr>
                         <td colSpan={4}>{t(model.q === '' ? 'ordered.nothing' : 'noMatch')}</td>
                       </tr>

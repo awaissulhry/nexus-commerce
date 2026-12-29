@@ -47,6 +47,10 @@ describe('the page "Ordered"', () => {
     const found = (q: string) => render(createElement(OrderedView, { model: page({ q, price: { until: null, waiting: [priceWaits()], more: false } }), onAction: nothing }))
     expect(found('lining')).toContain('SEED-GR-0007')
     expect(found('buttons')).not.toContain('SEED-GR-0007')
+    // From the page that closes a month: only what came up to its last day, said so, with the way to all of them; also when none is left.
+    const upTo = (waiting: OrderedModel['price']['waiting']) => render(createElement(OrderedView, { model: page({ price: { until: '2026-11-30', waiting, more: false } }), onAction: nothing }))
+    for (const text of ['Came until 30/11/2026, price not known yet · 1', 'Show all goods without a price', '/w/SCA/purchasing/orders"']) expect(upTo([priceWaits()]), text).toContain(text)
+    expect(upTo([])).toContain('price not known yet · 0')
   })
   it('prices that wait for a yes say whose, with one press to take them back; nobody types them twice', () => {
     const waits = (approver: string | null) => priceWaits({ why: 'NO_PRICE', order: { id: 'po-3', number: 'SEED-PO-0003', status: 'RECEIVED', version: 4 }, typed: { pressId: 'press-1', forYes: true, approver } })
