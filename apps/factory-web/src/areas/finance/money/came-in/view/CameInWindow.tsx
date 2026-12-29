@@ -8,10 +8,10 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import type { OpenItem } from '../../../_shared/api'
+import type { AheadOrder, OpenItem } from '../../../_shared/api'
 import { amountText, dayInstant, itemLabel, money, type Phrase } from '../../../_shared/model'
 import { Placement } from '../../../_shared/placement'
-import { cameInHeld, depositGoes, bankKept, placedOf, placesOf, WAYS, whichOf, withoutPlace, type CameInCustomer, type CameInDraft, type Way } from '../model'
+import { asDeposit, cameInHeld, depositGoes, bankKept, placedOf, placesOf, splitOf, takesAhead, WAYS, whichOf, withoutPlace, type CameInCustomer, type CameInDraft, type Way } from '../model'
 import { parseAmount } from '../../../_shared/model'
 import '../../../_shared/finance.css'
 import '../came-in.css'
@@ -23,9 +23,9 @@ export interface CameInModel {
   readonly first: string | null
   /** The customer says it paid: nobody has seen the money yet. */
   readonly said?: boolean
-  readonly customers: { readonly q: string; readonly found: readonly (CameInCustomer & { readonly sub: string })[] | null; readonly problem: string | null }
+  readonly customers: { readonly q: string; readonly found: readonly (CameInCustomer & { readonly sub: string; /** Found by the number of this order. */ readonly order?: { readonly id: string; readonly number: string; readonly reference: string | null } })[] | null; readonly problem: string | null }
   /** The open papers; `within`: the little this person may write off when the bank kept it. */
-  readonly items: { readonly value: readonly OpenItem[] | null; readonly problem: string | null; readonly within?: number | null }
+  readonly items: { readonly value: readonly OpenItem[] | null; readonly problem: string | null; readonly within?: number | null; /** Orders that asked for no deposit and can take money paid ahead. */ readonly orders?: readonly AheadOrder[] }
   readonly price: boolean
   readonly busy: boolean
   readonly problem: Phrase | null
@@ -37,7 +37,7 @@ export interface CameInModel {
 export interface CameInActions {
   onChange?: (next: Partial<CameInDraft>) => void
   onSearch?: (q: string) => void
-  onPick?: (customer: CameInCustomer | null) => void
+  onPick?: (customer: CameInCustomer | null, orderId?: string) => void
   onRetry?: () => void
   onLockReason?: (text: string) => void
   onBook?: () => void
@@ -45,12 +45,16 @@ export interface CameInActions {
   onClose?: () => void
 }
 
+/** So many orders are offered; another one is found by its number. */
+const AHEAD_SHOWN = 5
+
 /** "Money came in": who paid, how much, when, how; where the app places it; the bank's words if there are any; one press. Fetches nothing. */
 export function CameInWindow({ model, actions }: { readonly model: CameInModel; readonly actions?: CameInActions }) {
   const t = useT('finance-money')
   const f = useT('finance')
   const locale = useLocale()
   const { draft, items } = model
+  const orderWords = (order: { readonly number: string; readonly reference: string | null }) => t(order.reference ? 'in.orderRef' : 'in.order', { number: order.number, reference: order.reference ?? '' })
   const [q, setQ] = useState(model.customers.q)
   const typing = useRef(false)
   const latest = useRef(actions)
@@ -61,15 +65,19 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
     return () => clearTimeout(timer)
   }, [q])
 
-  const need = cameInHeld(draft, items.value, model.today, model.first, items.within ?? 0)
+  const orders = items.orders ?? []
+  const need = cameInHeld(draft, items.value, model.today, model.first, items.within ?? 0, orders)
   const held = model.busy ? f('held.busy') : need ? t(need) : model.asks.lock && model.lockReason.trim().length < 3 ? t('in.lock.need') : null
-  const plan = items.value ? placedOf(draft, items.value, model.first, items.within ?? 0) : {}
-  const places = items.value ? placesOf(items.value, plan, draft, model.first, items.within ?? 0) : []
+  const { papers, ahead } = splitOf(draft, items.value ?? [], orders, model.first, items.within ?? 0)
+  const plan = items.value ? placedOf(papers, items.value, model.first, items.within ?? 0) : {}
+  const places = items.value ? placesOf(items.value, plan, papers, model.first, items.within ?? 0) : []
   const kept = bankKept(places, items.within ?? null)
-  const which = items.value ? whichOf(draft, items.value, model.first) : []
-  const rest = withoutPlace(draft, plan)
-  const deposit = depositGoes(places.map((place) => place.item), draft.day)
-  const currency = items.value?.[0]?.currency ?? 'EUR'
+  const which = items.value ? whichOf(papers, items.value, model.first) : []
+  const rest = withoutPlace(draft, plan) - (ahead?.amount ?? 0)
+  // Money no paper asks for: it may be paid ahead for one of these orders.
+  const takes = ahead || which.length > 0 || draft.order === null ? [] : takesAhead(orders, rest)
+  const deposit = depositGoes([...places.map((place) => place.item), ...(ahead ? [asDeposit(ahead)] : [])], draft.day)
+  const currency = items.value?.[0]?.currency ?? orders[0]?.currency ?? 'EUR'
   const amount = parseAmount(draft.amount)
   return (
     <Modal
@@ -143,9 +151,9 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
               <li className="fw-fin-hint">{t('in.nobody')}</li>
             ) : (
               model.customers.found.map((row) => (
-                <li key={row.id}>
-                  <Button variant="quiet" className="fw-mci-pick" onClick={() => actions?.onPick?.({ id: row.id, name: row.name, companyId: row.companyId })}>
-                    <b className="fw-mci-name">{row.name}</b> <span className="fw-fin-hint">{row.sub}</span>
+                <li key={row.order ? `order:${row.order.id}` : row.id}>
+                  <Button variant="quiet" className="fw-mci-pick" onClick={() => actions?.onPick?.({ id: row.id, name: row.name, companyId: row.companyId }, row.order?.id)}>
+                    <b className="fw-mci-name">{row.name}</b> <span className="fw-fin-hint">{row.order ? orderWords(row.order) : row.sub}</span>
                   </Button>
                 </li>
               ))
@@ -188,7 +196,7 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
             {draft.typed || items.problem || !items.value ? (
               <Placement items={items.value} problem={items.problem} amount={amount ?? 0} currency={currency} typed={draft.typed ?? {}} setTyped={(typed) => actions?.onChange?.({ typed })} onRetry={() => actions?.onRetry?.()} price={model.price} />
             ) : items.value.length === 0 ? (
-              <p className="fw-fin-hint">{t('in.nothingOpen')}</p>
+              !ahead && <p className="fw-fin-hint">{t('in.nothingOpen')}</p>
             ) : which.length > 0 ? (
               <fieldset className="fw-mci-which">
                 <legend>{t('in.which', { count: which.length, amount: money(which[0]!.openAmount, which[0]!.currency, locale) })}</legend>
@@ -222,7 +230,33 @@ export function CameInWindow({ model, actions }: { readonly model: CameInModel; 
                 })}
               </ul>
             )}
-            {rest > 0 && amount !== null && items.value && which.length === 0 && <p className="fw-fin-hint">{t('in.rest', { amount: money(rest, currency, locale) })}</p>}
+            {ahead && (
+              <ul className="fw-mci-list">
+                <li>
+                  <Check size={16} className="fw-fin-ico is-ok" aria-hidden />
+                  <span className="fw-mci-what">
+                    <b>{t('in.ahead', { order: orderWords(ahead.order) })}</b>
+                    <span className="fw-fin-hint">{t('in.aheadWhy')}</span>
+                    <Button size="sm" variant="link" className="fw-mci-not" onClick={() => actions?.onChange?.({ order: null })}>
+                      {t('in.aheadNot')}
+                    </Button>
+                  </span>
+                  <b className="fw-fin-num">{money(ahead.amount, ahead.order.currency, locale)}</b>
+                </li>
+              </ul>
+            )}
+            {rest > 0 && amount !== null && items.value && (items.value.length > 0 || ahead) && which.length === 0 && <p className="fw-fin-hint">{t('in.rest', { amount: money(rest, currency, locale) })}</p>}
+            {takes.length > 0 && items.value && (
+              <fieldset className="fw-mci-which">
+                <legend>{t('in.aheadAsk')}</legend>
+                {takes.slice(0, AHEAD_SHOWN).map((order) => (
+                  <Button key={order.id} variant="quiet" className="fw-mci-pick" onClick={() => actions?.onChange?.({ order: { id: order.id, first: false } })}>
+                    <b>{orderWords(order)}</b>
+                  </Button>
+                ))}
+                {takes.length > AHEAD_SHOWN && <p className="fw-fin-hint">{t('in.aheadMore')}</p>}
+              </fieldset>
+            )}
             {kept !== null && which.length === 0 && (
               <Checkbox checked={draft.kept === true} onChange={(event) => actions?.onChange?.({ kept: event.target.checked })} label={t('in.kept', { amount: money(kept, currency, locale) })} />
             )}

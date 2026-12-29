@@ -10,6 +10,7 @@ import { actorOf } from '../../core/context'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../invoicing/from-shipment/settlement'
 import { reopenDepositInCommand } from '../sales/deposits/deposits'
+import { askedByPayment, unaskPaidAheadInCommand } from '../sales/orders/paid-ahead'
 import { lockAll, lockMoney } from './locks'
 import { reverseMatch } from './matching/accept'
 import { refundedOf } from './refunds'
@@ -97,8 +98,11 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
   const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id))
   const requestIds = live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))
   const invoiceIds = live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : []))
-  // (Also those its money lay on once: one that is empty now is asked for again.)
-  await lockAll(tx, tools.context, 'deposit', allocations.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])))
+  // (Also those its money lay on once: one that is empty now is asked for again. And those an order asks beside the one this money had asked by itself.)
+  const onRequests = allocations.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))
+  const asked = await askedByPayment(tx, paymentId, onRequests)
+  const beside = asked ? await tx.depositRequest.findMany({ where: { orderId: asked.orderId, status: 'OPEN' }, select: { id: true } }) : []
+  await lockAll(tx, tools.context, 'deposit', [...onRequests, ...beside.map((row) => row.id)])
   await lockAll(tx, tools.context, 'invoice', invoiceIds)
   if (await tx.bankMatch.findFirst({ where: { paymentId, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })) throw refusal('BANK_LINE', 'A line of the bank names this payment: take that line back first, in Bank.')
   if ((await refundedOf(tx, paymentId)) > 0) throw refusal('REFUNDED', 'Part of this money was given back, or is to be: cancel that first.')
@@ -122,6 +126,8 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
     reversed.push(allocation.id)
   }
   await reopenEmptyDeposits(tools, paymentId, reason)
+  // Nobody had asked for this money before it came: nobody asks for it now.
+  if (asked) await unaskPaidAheadInCommand(tools, asked, reason)
   await tx.payment.update({ where: { id: paymentId }, data: { status: 'VOIDED', voidedAt: now, voidReason: reason }, select: { id: true } })
   tools.audit({ action: 'payments.void', recordType: 'Payment', recordId: paymentId, companyId: current.companyId, before: { status: 'RECEIVED' }, after: { status: 'VOIDED', reversed }, reason })
   tools.emit({ type: 'payment.voided', subject: paymentId, companyId: current.companyId, payload: { paymentId, partyId: current.partyId } })
