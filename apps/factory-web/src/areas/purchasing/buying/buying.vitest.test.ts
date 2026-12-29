@@ -326,14 +326,14 @@ describe('the window on the screen', () => {
   })
   it('a potential supplier can be approved where the order is made, by who may; the day says what it is counted from', () => {
     const at = (over: Partial<typeof FACTS>) => render(createElement(OrderWindow, { model: model({ facts: { status: 'ready', value: { ...FACTS, ...over } } }), actions }))
-    const may = at({ potential: { mayApprove: true, version: 3 } })
+    const may = at({ potential: { of: 'PARTY', mayApprove: true, version: 3 } })
     expect(may).toContain('is still a potential supplier')
     expect(may).toContain('Approve as supplier')
-    const mayNot = at({ potential: { mayApprove: false, version: 3 } })
+    const mayNot = at({ potential: { of: 'PARTY', mayApprove: false, version: 3 } })
     expect(mayNot).toContain('The order will ask why.')
     expect(mayNot).not.toContain('Approve as supplier')
     expect(at({})).not.toContain('potential supplier')
-    expect(at({ making: { promised: '2027-01-28', days: 6 } })).toMatch(/promised for .*28.*; making them takes 6 working days/)
+    expect(at({ making: { promised: '2027-01-28', days: 6 } })).toMatch(/due on .*28.*; making them takes 6 working days/)
   })
   it('a company without a plant is led to its first one; it never reads "Reading…" for ever', () => {
     const pick = { read: true, sites: [], siteId: '', q: '', found: [{ id: 's-1', legalName: 'Seed Zips', tradeName: null }], thing: null }

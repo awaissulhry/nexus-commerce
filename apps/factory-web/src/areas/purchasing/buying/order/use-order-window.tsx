@@ -5,6 +5,7 @@ import { useToast } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { whatsappHref, type OrderHow } from '@nexus/factory-domain/purchasing/order-now/order-now'
 import { UNDO_NOTICE_WAIT_MS } from '@nexus/factory-domain/portal/notifications/undo-wait'
+import { isApiError } from '../../../../lib/api/errors'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeSession } from '../../../../lib/session/context'
@@ -21,6 +22,7 @@ import { useBuyingWords } from '../words'
 import { useBackHere } from './use-back-here'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
+import { moveParty } from '../../../parties/_shared/api'
 import { setStatus } from '../../suppliers/depth/api'
 
 /**
@@ -330,11 +332,13 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
     if (!facts?.potential || approving) return
     setApproving(true)
     try {
-      await setStatus(api, facts.supplier.id, { version: facts.potential.version, status: 'APPROVED', reason: null }, newIdempotencyKey())
+      if (facts.potential.of === 'PARTY') await moveParty(api, facts.supplier.id, 'activate', { version: facts.potential.version })
+      else await setStatus(api, facts.supplier.id, { version: facts.potential.version, status: 'APPROVED', reason: null }, newIdempotencyKey())
       change((current) => (current.facts.status === 'ready' && current.facts.value.supplier.id === facts.supplier.id ? { ...current, facts: { status: 'ready', value: { ...current.facts.value, potential: null } }, problem: null } : current))
       toast(t('window.potential.done', { supplier: facts.supplier.name }), 'success')
-    } catch {
-      toast(t('window.potential.failed'), 'danger')
+    } catch (error) {
+      // A paper that must be there first is named by the server.
+      toast(isApiError(error) && error.kind === 'conflict' ? error.message : t('window.potential.failed'), 'danger')
     } finally {
       setApproving(false)
     }

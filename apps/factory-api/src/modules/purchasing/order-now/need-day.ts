@@ -28,11 +28,14 @@ export async function needDaysOf(db: Reader, siteId: string, needs: readonly { r
   const pegs = ids.length === 0 ? [] : await db.requirementPegging.findMany({
     // Only the garments that miss it: what the shelf, a reservation or an order on its way gives to others pulls no day.
     where: { requirementId: { in: ids }, supplyKind: 'PLANNED', OR: [{ workOrderId: { not: null } }, { salesOrderLineId: { not: null } }] },
-    select: { requirementId: true, demandDate: true, workOrder: { select: { styleId: true, styleRevisionId: true } }, salesOrderLine: { select: { styleId: true, styleRevisionId: true } } },
+    select: { requirementId: true, demandDate: true, workOrder: { select: { styleId: true, styleRevisionId: true, dueDate: true } }, salesOrderLine: { select: { styleId: true, styleRevisionId: true, promiseDate: true, requestedDate: true, order: { select: { promiseDate: true, requestedDate: true } } } } },
     orderBy: [{ demandDate: 'asc' }, { seq: 'asc' }],
   })
   if (pegs.length === 0) return found
   const madeOf = (peg: (typeof pegs)[number]) => peg.workOrder ?? peg.salesOrderLine!
+  /** An order without any day is planned for today: nothing is promised, so nothing is counted back from it. */
+  const dated = ({ workOrder, salesOrderLine: line }: (typeof pegs)[number]): boolean =>
+    workOrder ? workOrder.dueDate !== null : (line!.promiseDate ?? line!.requestedDate ?? line!.order.promiseDate ?? line!.order.requestedDate) !== null
   const ways = await waysOf(db, pegs.map(madeOf))
   const known = new Map<string, BusinessDate>()
   /** The days outside by the calendar, those here in the plant's working days. */
@@ -47,7 +50,7 @@ export async function needDaysOf(db: Reader, siteId: string, needs: readonly { r
   for (const need of needs) {
     // One line of the plan is for all garments that miss it: each one's own day less its own way, and the earliest of those. A garment that leaves later
     // and is long outside may need it first.
-    for (const peg of pegs.filter((row) => row.requirementId === need.requirementId && dayOf(row.demandDate)! >= need.day)) {
+    for (const peg of pegs.filter((row) => row.requirementId === need.requirementId && dated(row) && dayOf(row.demandDate)! >= need.day)) {
       const way = ways.get(keyOf(madeOf(peg)))
       if (!way || way.work + way.outside === 0) continue
       const promised = dayOf(peg.demandDate)!
