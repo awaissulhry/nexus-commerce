@@ -131,6 +131,8 @@ export const checkBasketSchema = z.object({
   place: z.object({ operationId: z.string().nullable() }),
   quality: z
     .object({
+      /** The points of the final check that this garment has not: they are not asked. */
+      notOnIt: z.array(z.string()).optional(),
       steps: z.array(z.object({ code: z.string(), words: z.string(), required: z.boolean(), photo: z.boolean(), done: z.boolean(), points: z.array(z.object({ code: z.string() })).optional() })),
     })
     .nullable()

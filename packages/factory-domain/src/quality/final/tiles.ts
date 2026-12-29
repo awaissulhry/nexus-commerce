@@ -210,8 +210,8 @@ export function checkAnswers(answered: PointAnswers, faults: readonly PointFault
  * What of the garment nobody looked at when somebody says that the quality step is done, whoever ticked (the release asks for a signature of its own).
  * A label is asked when it is on the garment (production/serials/owed), so it stops nobody here. Null: every point is answered.
  */
-export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTick[]): { readonly message: string; readonly fix: string } | null {
-  const answers = checkAnswers(labelStillToCome(pointsTicked(tiles, ticks, null)), [])
+export function firstLookOpen(tiles: readonly TileStep[], ticks: readonly TileTick[], notOnIt: readonly string[] = []): { readonly message: string; readonly fix: string } | null {
+  const answers = checkAnswers(new Map([...labelStillToCome(pointsTicked(tiles, ticks, null)), ...notOnIt.map((code) => [code, null] as const)]), [])
   return answers.ok ? null : { message: answers.message, fix: answers.fix }
 }
 
