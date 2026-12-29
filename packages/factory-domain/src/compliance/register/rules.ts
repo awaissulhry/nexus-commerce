@@ -193,9 +193,9 @@ export function editProblems(before: Pick<RegisterEntryState, 'status' | 'action
  * A date a duty was met on (the corrective action done, distributors informed, the authority told): not in the future,
  * and not before the business day the entry was reported.
  */
-export function dutyDateProblems(at: Date, reportedAt: Date, now: Date, path: string): Issue[] {
+export function dutyDateProblems(at: Date, reportedAt: Date, now: Date, path: string, /** The clock of its company. */ zone?: string): Issue[] {
   if (at.getTime() > now.getTime()) return [{ path, message: 'This date is in the future.' }]
-  if (businessDate(at) < businessDate(reportedAt)) return [{ path, message: `This is before the entry was reported (${businessDate(reportedAt)}).` }]
+  if (businessDate(at, zone) < businessDate(reportedAt, zone)) return [{ path, message: `This is before the entry was reported (${businessDate(reportedAt, zone)}).` }]
   return []
 }
 

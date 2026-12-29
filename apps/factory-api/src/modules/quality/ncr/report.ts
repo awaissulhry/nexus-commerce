@@ -10,6 +10,7 @@ import { ncrReport, ncrReportFingerprintText, type NcrReportInput } from '@nexus
 import { decisionState, type NcrStage } from '@nexus/factory-domain/quality/ncr/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { siteZone } from '../../../core/zones'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -79,16 +80,18 @@ async function reportInputOf(db: Reader, row: NcrRow, company: CompanyLegal, opt
   for (const rework of await db.reworkOrder.findMany({ where: { id: { in: of('ReworkOrder') } }, select: { id: true, workOrder: { select: { number: true } } } })) followUps.set(rework.id, `${it ? 'Rilavorazione' : 'Rework'} ${rework.workOrder.number}`)
   for (const repair of await db.repairOrder.findMany({ where: { id: { in: of('RepairOrder') } }, select: { id: true, number: true } })) followUps.set(repair.id, repair.number)
   for (const claim of await db.supplierClaim.findMany({ where: { id: { in: of('SupplierClaim') } }, select: { id: true, number: true } })) followUps.set(claim.id, claim.number)
+  // The plant's days: what the people who found it and closed it read on their clock.
+  const zone = await siteZone(db, row.siteId)
   return {
     language,
-    date: businessDate(serverClock.now()),
+    date: businessDate(serverClock.now(), zone),
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
     number: row.number,
     title: row.title,
     stage: row.stage as NcrStage,
     severity: row.severity as DefectClass,
     foundAt: row.foundAt as QualityStage,
-    foundOn: businessDate(row.foundOn),
+    foundOn: businessDate(row.foundOn, zone),
     source: row.sourceType ? `${SOURCE_WORDS[language][row.source] ?? row.source}${code && /\d/.test(code) ? ` ${code}` : ''}` : null,
     style: style ? `${style.code} ${style.name}` : null,
     colourway: colourway ? colourway.code : null,
@@ -106,7 +109,7 @@ async function reportInputOf(db: Reader, row: NcrRow, company: CompanyLegal, opt
     capa: capa?.number ?? null,
     owner: owner?.displayName ?? null,
     description: row.description,
-    containment: actions.map((action) => ({ kind: action.kind, description: action.description, status: action.status, doneOn: action.doneAt ? businessDate(action.doneAt) : null })),
+    containment: actions.map((action) => ({ kind: action.kind, description: action.description, status: action.status, doneOn: action.doneAt ? businessDate(action.doneAt, zone) : null })),
     decisions: decisions.map((decision) => {
       const entry = codes.get(decision.dispositionCodeId)
       return {
@@ -117,7 +120,7 @@ async function reportInputOf(db: Reader, row: NcrRow, company: CompanyLegal, opt
         followUp: decision.followUpId ? (followUps.get(decision.followUpId) ?? null) : null,
       }
     }),
-    closedOn: row.closedAt ? businessDate(row.closedAt) : null,
+    closedOn: row.closedAt ? businessDate(row.closedAt, zone) : null,
     closeNote: row.closeNote,
     cancelReason: row.cancelReason,
     sample: options.sample,

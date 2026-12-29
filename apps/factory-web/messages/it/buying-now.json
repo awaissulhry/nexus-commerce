@@ -110,7 +110,7 @@
     "needed_other": "Agli ordini {orders} serve il {day}.",
     "askThem": "Chiedi di nuovo…",
     "ourDay": "Cambia il nostro giorno…",
-    "more_one": "Altra {count} cosa arriva troppo tardi",
+    "more_one": "Un’altra cosa arriva troppo tardi",
     "more_other": "Altre {count} cose arrivano troppo tardi",
     "asked": "L’e-mail è partita per {address}.",
     "wordsBuyer": "Per favore chiedi a {supplier} dell’ordine {order}: {thing} arriva troppo tardi. Ci serve il {day}.",

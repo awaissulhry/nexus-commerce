@@ -5,11 +5,12 @@ import { periodOf, periodProblems, spanOf, type Period, type Sight } from '@nexu
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { groupToday, ownDay, zoneToSay } from '../../../core/today'
 import { officeOf, rulesClock, type Reader } from '../register-of-rules/common'
 import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
 import { reachesRegisterAt, registerCompanies } from '../register/register' // FR-1k (review N-I1)
@@ -96,11 +97,11 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
     brand = partyRef(row)
   }
   const now = rulesClock().now()
-  const today = businessDate(now)
+  const today = await ownDay(db, companyId ?? null, now)
   const period = periodOf(query, today)
   const problems = periodProblems(period, today)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
-  return { context, actor, company, brand, period, span: spanOf(period), today, now, sight: sightOf(actor, companyId) }
+  return { context, actor, company, brand, period, span: spanOf(period, zoneToSay(await groupToday(db, now), companyId ?? null)), today, now, sight: sightOf(actor, companyId) }
 }
 
 /** The answer's head: the company, the brand, the period, today, as of. */

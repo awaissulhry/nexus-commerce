@@ -1,9 +1,10 @@
 import type { Prisma } from '@nexus/factory-db'
 import { KIND_SHORT, KIND_WORDS, overdueDays, reminderDue, shownStatus, type DeclarationChannel, type DeclarationStatus } from '@nexus/factory-domain/compliance/declarations-asked/rules'
 import type { DeclarationKind, SubstanceUnit } from '@nexus/factory-domain/compliance/substances/rules'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { namesFor } from '../register-of-rules/common'
 import type { Reader } from '../substances/store'
+import { groupToday } from '../../../core/today'
 
 /**
  * Declarations asked of suppliers (B-W2b-256): the columns each part names and the views the routes answer. Office reads
@@ -83,7 +84,7 @@ export async function linesOf(db: Reader, requestIds: readonly string[]): Promis
 
 /** The list's rows (design ts-decl): request, supplier, materials, type with its Candidate List version, requested, due, reminders, status, valid to, file. */
 export async function requestViews(db: Reader, rows: readonly RequestRow[], now: Date) {
-  const today = businessDate(now)
+  const days = await groupToday(db, now)
   const lines = await linesOf(db, rows.map((row) => row.id))
   const partyIds = [...new Set(rows.map((row) => row.partyId))]
   const parties = new Map((partyIds.length === 0 ? [] : await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true } })).map((row) => [row.id, row]))
@@ -98,6 +99,7 @@ export async function requestViews(db: Reader, rows: readonly RequestRow[], now:
   )
   const newest = await newestListVersion(db)
   return rows.map((row) => {
+    const today = days.of(row.companyId)
     const mine = lines.get(row.id) ?? []
     const party = parties.get(row.partyId)
     const upload = row.uploadId ? uploads.get(row.uploadId) : undefined

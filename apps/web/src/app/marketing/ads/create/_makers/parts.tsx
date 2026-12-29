@@ -2,7 +2,7 @@
 
 /** The fields and cards that every maker of campaigns is built of. One look, one word for one thing. */
 import { useId, useState, type ReactNode } from 'react'
-import { CalendarDays, Check, CircleX, Moon, Pause, ShieldCheck, TriangleAlert, Wallet, Zap } from 'lucide-react'
+import { CalendarDays, Check, CircleX, Info, Moon, Pause, ShieldCheck, TriangleAlert, Wallet, Zap } from 'lucide-react'
 import { DateField, Field, Listbox } from '@/design-system/components'
 import { builderSectionId } from '@/design-system/patterns'
 import { Button, Checkbox, Input, RadioCard, SegmentedControl, Tag } from '@/design-system/primitives'
@@ -160,7 +160,7 @@ export function StartCard({ step, way, onWay, ways = ADS_START_AT, dayCents, cur
 
 // ── the side ─────────────────────────────────────────────────────────────────
 
-export interface CheckLine { id: string; ok: boolean; words: ReactNode }
+export interface CheckLine { id: string; ok: boolean; /** It stops nothing and asks for no tick, but it is not simply right: no green mark. */ note?: true; words: ReactNode }
 export interface LiveProps {
   title?: string
   lines: ReactNode[]
@@ -180,7 +180,7 @@ const KEPT: Readonly<Record<Kept, ReactNode>> = {
   none: 'Your work is kept as you go. You find it again under “New campaign”.', keeping: 'Keeping it…', kept: 'Kept. You find it again under “New campaign”.', not: <><b>This draft could not be kept.</b> Your page still has it: Nexus tries again with your next change.</>,
   off: 'Nothing of this is kept, because you cannot build here.',
 }
-const Line = ({ tone, children }: { tone: 'ok' | 'warn' | 'bad'; children: ReactNode }) => <span className={`ads-check ${tone === 'bad' ? 'mk-bad' : tone}`}>{tone === 'ok' ? <Check size={14} aria-hidden /> : tone === 'bad' ? <CircleX size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}<span>{children}</span></span>
+const Line = ({ tone, children }: { tone: 'ok' | 'note' | 'warn' | 'bad'; children: ReactNode }) => <span className={`ads-check ${tone === 'bad' ? 'mk-bad' : tone}`}>{tone === 'ok' ? <Check size={14} aria-hidden /> : tone === 'note' ? <Info size={14} aria-hidden /> : tone === 'bad' ? <CircleX size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}<span>{children}</span></span>
 /** From what has to be repaired to the step where it stands: into its sight, and the keyboard goes on from there. */
 const toStep = (step: string) => {
   const at = document.getElementById(builderSectionId(step))
@@ -196,7 +196,7 @@ export function BuildLive({ title = 'What you will get', lines, dayCents, curren
       <section><h4>What it can cost</h4>{dayCents == null ? <><span className="big">{money(0, currency, true)} a day</span><Sub>{dayWords ?? 'You pay only when it sells.'}</Sub></> : <><span><span className="big">About {money(dayCents, currency)}</span> <span className="ads-sub">a day</span></span><Sub>{dayWords ?? 'On one day Amazon may spend up to 25% more.'}</Sub></>}</section>
       {children}
       {stops.length > 0 && <section className="mk-stop"><h4>Repair this first</h4>{stops.map((s) => <Line key={s.id} tone="bad">{s.step ? <Button variant="link" inline wrap onClick={() => toStep(s.step!)}>{s.words}</Button> : s.words}</Line>)}<Sub>The start waits until this is right.</Sub></section>}
-      <section><h4>Checked for you</h4>{checks.map((c) => <Line key={c.id} tone={c.ok ? 'ok' : 'warn'}>{c.words}</Line>)}{checking ? <Sub>Asking what the shop would refuse…</Sub> : !checks.length && <Sub>{stops.length ? 'Nexus asks the shop when the red lines are repaired.' : 'Nothing to say.'}</Sub>}{warn && <Checkbox checked={seen} onChange={(e) => onSeen(e.target.checked)} label="I have seen this" />}</section>
+      <section><h4>Checked for you</h4>{checks.map((c) => <Line key={c.id} tone={c.note ? 'note' : c.ok ? 'ok' : 'warn'}>{c.words}</Line>)}{checking ? <Sub>Asking what the shop would refuse…</Sub> : !checks.length && <Sub>{stops.length ? 'Nexus asks the shop when the red lines are repaired.' : 'Nothing to say.'}</Sub>}{warn && <Checkbox checked={seen} onChange={(e) => onSeen(e.target.checked)} label="I have seen this" />}</section>
       <section>{kept === 'not' ? <Line tone="warn">{KEPT.not}</Line> : <span className="ads-check ok"><ShieldCheck size={14} aria-hidden /><span>{KEPT[kept]}</span></span>}</section>
     </div>
   )

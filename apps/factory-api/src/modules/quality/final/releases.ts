@@ -1,11 +1,11 @@
 import { papersInItalian } from '@nexus/factory-domain/quality/release/checks-it'
-import type { Prisma } from '@nexus/factory-db'
+import type { Prisma, FactoryClient } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 // owr-ov-d (BLOCKS D9, D11): release from an inspection that did not pass, and overs above a cell's pieces, with a reason.
 import { QUALITY_GARMENTS_OVERS_OVERRIDE, QUALITY_GARMENTS_RELEASE_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
@@ -26,11 +26,12 @@ import {
 } from '@nexus/factory-domain/quality/release/rules'
 import { labelMayWait } from '@nexus/factory-domain/quality/release/basket'
 import { labelsOwed, saysItIsOnIt } from '@nexus/factory-domain/production/serials/owed'
-import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 // owr-ov-d1 (BLOCKS D15): the override kit — PPE papers not on file are a warning, "The papers travel", with a reason.
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
 import { noteOfRelease, recordLabelNote } from '../../production/serials/owed'
 import { labelStopOf } from '../../production/serials/stop'
@@ -84,7 +85,8 @@ import {
  * release with its gate at the release (the certificates it names) and its reversals.
  */
 
-const today = () => businessDate(serverClock.now())
+/** The day a certificate must be good on: the company's, as the database counts it. */
+const gateDay = (db: Pick<FactoryClient | CommandTx, 'company'>, header: Pick<LabelHeader, 'companyId'>, now = serverClock.now()) => companyDay(db, header.companyId, now)
 
 /** The floor's system-view reads (the office reads them in the transaction): the documents and the people. */
 export interface PreRead {
@@ -99,7 +101,7 @@ export async function preRead(caller: CommandCaller, header: LabelHeader, inspec
   const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
   return reader.withClient(async (client) => ({
     documents: context.audience === 'office' ? null : await documentBlockers(client, header),
-    certificates: context.audience === 'office' ? null : await certificatesAhead(client, header, today()),
+    certificates: context.audience === 'office' ? null : await certificatesAhead(client, header, await gateDay(client, header)),
     releaser: await identityOf(client, signerOf(context)),
     inspector: inspectorRow ? await identityOf(client, inspectorSigner(inspectorRow)) : null,
   }))
@@ -137,7 +139,7 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
       inspector: pre.inspector,
       documents: pre.documents ?? (await documentBlockers(db, header)),
       certificates: pre.certificates,
-      today: today(),
+      today: await gateDay(db, header),
     }),
   ).catch((error: unknown) => {
     if (error instanceof Error && error.message === 'Not a cell of this work order.') throw new ValidationError('Not a cell of this work order.', [{ path: 'body/workOrderSizeId', message: 'Not a cell of this work order.' }])
@@ -227,7 +229,7 @@ export async function releaseInCommand(tools: CommandTools, work: ReleaseWork, b
     inspector: pre.inspector,
     documents: pre.documents ?? (await documentBlockers(tx, header)),
     certificates: pre.certificates,
-    today: businessDate(now),
+    today: await gateDay(tx, header, now),
     makers: work.makers,
   })
   const inside = releaseStops(gate.checks, may(gate.facts.tracking))
@@ -460,7 +462,7 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
   const header = await finalWorkOrder(caller, workOrderId, QUALITY_INSPECTIONS_VIEW)
   const viewer = await callerIdentity(caller)
   const documents = context.audience === 'office' ? null : await asTenantSystem(caller).withClient((client) => documentBlockers(client, header))
-  const certificates = context.audience === 'office' ? null : await asTenantSystem(caller).withClient((client) => certificatesAhead(client, header, today()))
+  const certificates = context.audience === 'office' ? null : await asTenantSystem(caller).withClient(async (client) => certificatesAhead(client, header, await gateDay(client, header)))
   const inspectorsOf = async (rows: readonly { inspectorWorkerId: string | null; inspectorUserId: string | null }[]) => {
     const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
     return reader.withClient(async (client) => {
@@ -491,7 +493,8 @@ export async function workOrderFinal(caller: CommandCaller, workOrderId: string,
     const docs = documents ?? (await documentBlockers(db, header))
     const rule = await ruleInForce(db, context.tenantId, header.companyId)
     const makers = await makersOf(db, header.id)
-    const gateOf = (cellId: string) => ({ tenantId: context.tenantId, header, cellId, numbersOf: asked && asked.status !== 'PASSED' ? asked : null, quantity: null, serialIds: [], releaser: viewer, documents: docs, certificates, today: today(), makers })
+    const today = await gateDay(db, header)
+    const gateOf = (cellId: string) => ({ tenantId: context.tenantId, header, cellId, numbersOf: asked && asked.status !== 'PASSED' ? asked : null, quantity: null, serialIds: [], releaser: viewer, documents: docs, certificates, today, makers })
     const cellViews = []
     for (const cell of cells) {
       if (askedCell !== undefined && cell.id !== askedCell) continue

@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayStart } from '@nexus/factory-domain/core/time'
+import { businessDayStart } from '@nexus/factory-domain/core/time'
 import type { DefectClass } from '@nexus/factory-domain/quality/defects/rules'
 import { QUALITY_NCR_RAISE, QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
 import { allMet, BOARD_LANES, firstUnmet, NCR_LIMITS, NCR_STAGES, nextStage, OPEN_NCR_STAGES, stageChecks, type NcrFromType, type NcrSource, type NcrStage } from '@nexus/factory-domain/quality/ncr/rules'
@@ -9,6 +9,7 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { type GroupToday, onItsClock, sitesToday } from '../../../core/today'
 import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import { ncrBar } from './bar' // N33
 import { may, officeOf, recordOf, visibleNcr } from './ncr'
@@ -108,7 +109,7 @@ function recordWhere(recordType: string, recordId: string): Prisma.Nonconformanc
   return { OR: [{ sourceType: recordType, sourceId: recordId }, { links: { some: { recordType, recordId } } }, ...named] }
 }
 
-function whereOf(caller: CommandCaller, query: ListQuery, now: Date): Prisma.NonconformanceWhereInput {
+function whereOf(caller: CommandCaller, query: ListQuery, now: Date, clock: GroupToday): Prisma.NonconformanceWhereInput {
   const context = officeOf(caller)
   if (query.ownerId && query.ownerId !== 'me' && !/^[0-9a-f-]{36}$/i.test(query.ownerId)) throw new ValidationError('Not an owner.', [{ path: 'querystring/ownerId', message: "A person's id, or me." }])
   if ((query.recordType === undefined) !== (query.recordId === undefined)) throw new ValidationError('Name the record as a type and an id.', [{ path: 'querystring/recordType', message: 'Both or neither.' }])
@@ -130,7 +131,7 @@ function whereOf(caller: CommandCaller, query: ListQuery, now: Date): Prisma.Non
       q ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { title: { contains: q, mode: 'insensitive' } }] } : {},
       query.overdue ? { stage: 'OPEN', OR: [{ containmentDueAt: { lt: now } }, { containment: { some: { status: 'OPEN', dueAt: { lt: now } } } }] } : {},
       query.waiting ? { stage: { in: ['OPEN', 'CONTAINED'] } } : {},
-      ncrBar(actorOf(context), query.f).where,
+      ncrBar(actorOf(context), query.f, clock).where,
     ],
   }
 }
@@ -157,11 +158,12 @@ export async function listNcrs(caller: CommandCaller, query: ListQuery, file?: {
   const now = serverClock.now()
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
+    const clock = await sitesToday(client, now)
     // B-SA-033: one order's NCRs — the order checked first, then its NCRs behind the same wall.
     const order = await orderOf(client, caller, query)
-    const own: Prisma.NonconformanceWhereInput = order ? { AND: [whereOf(caller, query, now), ncrsOfOrderWhere(order)] } : whereOf(caller, query, now)
+    const own: Prisma.NonconformanceWhereInput = order ? { AND: [whereOf(caller, query, now, clock), ncrsOfOrderWhere(order)] } : whereOf(caller, query, now, clock)
     // B-PR-06: less the NCRs about a customer the caller does not reach (several customers: every customer only).
-    const walled = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, own, customersAsked(query.partyId, ncrBar(actorOf(context), query.f).customers))
+    const walled = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, own, customersAsked(query.partyId, ncrBar(actorOf(context), query.f, clock).customers))
     const where = query.waiting ? await waitingOnly(client, walled) : walled
     const rows = await client.nonconformance.findMany({ where, select: NCR_COLUMNS, orderBy: ORDER, take: limit + 1 })
     const shown = rows.slice(0, limit)
@@ -175,12 +177,13 @@ export async function listNcrs(caller: CommandCaller, query: ListQuery, file?: {
 export async function ncrCounts(caller: CommandCaller, query: Pick<ListQuery, 'siteId' | 'q' | 'f'>) {
   const context = officeOf(caller)
   const now = serverClock.now()
-  const monthStart = businessDayStart(`${businessDate(now).slice(0, 7)}-01`)
   const { f, ...rest } = query
-  const plain = (extra: ListQuery) => whereOf(caller, { ...rest, ...extra }, now)
   return caller.withClient(async (client) => {
+    const clock = await sitesToday(client, now)
+    const plain = (extra: ListQuery) => whereOf(caller, { ...rest, ...extra }, now, clock)
+    const closedThisMonth = onItsClock<Prisma.NonconformanceWhereInput>(clock, (today, zone) => ({ closedAt: { gte: businessDayStart(`${today.slice(0, 7)}-01`, zone) } }))
     // B-PR-06: every tile counts only the NCRs the caller reaches (the wall once over every stage, then each tile).
-    const walled = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, plain({ open: false }), ncrBar(actorOf(context), f).customers)
+    const walled = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, plain({ open: false }), ncrBar(actorOf(context), f, clock).customers)
     const base = (extra: ListQuery) => ({ AND: [walled, plain({ f, ...extra })] })
     return {
       counts: {
@@ -189,7 +192,7 @@ export async function ncrCounts(caller: CommandCaller, query: Pick<ListQuery, 's
         waitingDisposition: await client.nonconformance.count({ where: await waitingOnly(client, base({ waiting: true })) }),
         // N33: pressed, this tile takes the bar's severity out.
         criticalOpen: await client.nonconformance.count({ where: base({ severity: 'CRITICAL', ...(f ? { f: withAsk(f, 'severity', null) } : {}) }) }),
-        closedThisMonth: await client.nonconformance.count({ where: { AND: [base({ stage: 'CLOSED' }), { closedAt: { gte: monthStart } }] } }),
+        closedThisMonth: await client.nonconformance.count({ where: { AND: [base({ stage: 'CLOSED' }), closedThisMonth] } }),
         mine: await client.nonconformance.count({ where: base({ ownerId: context.actorId }) }),
       },
     }
@@ -201,12 +204,13 @@ export async function ncrBoard(caller: CommandCaller, query: Omit<ListQuery, 'st
   const closedSince = new Date(now.getTime() - NCR_LIMITS.closedLaneDays * 86_400_000)
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
+    const clock = await sitesToday(client, now)
     // B-SA-033: the board narrowed to one order takes the list's rule (the order checked first).
     const order = await orderOf(client, caller, query)
     const lanes = []
     for (const stage of BOARD_LANES) {
       // B-PR-06: each lane less the NCRs about a customer the caller does not reach.
-      const walled: Prisma.NonconformanceWhereInput = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, { AND: [whereOf(caller, { ...query, stage }, now), stage === 'CLOSED' ? { closedAt: { gte: closedSince } } : {}, order ? ncrsOfOrderWhere(order) : {}] } as Prisma.NonconformanceWhereInput, customersAsked(query.partyId, ncrBar(actorOf(context), query.f).customers))
+      const walled: Prisma.NonconformanceWhereInput = await ncrListWhere(client, actorOf(context), QUALITY_NCR_VIEW, { AND: [whereOf(caller, { ...query, stage }, now, clock), stage === 'CLOSED' ? { closedAt: { gte: closedSince } } : {}, order ? ncrsOfOrderWhere(order) : {}] } as Prisma.NonconformanceWhereInput, customersAsked(query.partyId, ncrBar(actorOf(context), query.f, clock).customers))
       const where = query.waiting ? await waitingOnly(client, walled) : walled
       const rows = await client.nonconformance.findMany({ where, select: NCR_COLUMNS, orderBy: stage === 'CLOSED' ? [{ closedAt: 'desc' }, { id: 'desc' }] : ORDER, take: NCR_LIMITS.list + 1 })
       const count = await client.nonconformance.count({ where })

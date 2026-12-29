@@ -31,10 +31,12 @@ export async function locksWaiting(caller: CommandCaller, query: LocksWaitingQue
   const goods = await goodsWithoutPrice(caller, { companyId: company.id, until: period.end })
   // A month that is locked, or whose files are made, says what got its price since: its stock value stays true, so it is no longer the one of that day.
   // A soft lock made final has a new moment: the files made before it keep the older one.
-  const { lock, files } = await caller.withClient(async (db) => ({
+  const { lock, exports } = await caller.withClient(async (db) => ({
     lock: await db.periodLock.findFirst({ where: { companyId: company.id, periodStart: dateOf(period.start), status: 'LOCKED' }, select: { lockedAt: true } }),
-    files: latestExported(await periodExports(db, company.id, period)),
+    exports: await periodExports(db, company.id, period),
   }))
+  // Only files that hold what stock is worth: a sales journal made later gives the accountant no new figure of it.
+  const files = latestExported(exports.filter((row) => row.packages.some((name) => name === 'COST_OF_SALES' || name === 'YEAR_END_STOCK')))
   const since = files?.exportedAt && (!lock || files.exportedAt < lock.lockedAt) ? 'FILES' : 'LOCK'
   const after = since === 'FILES' ? files?.exportedAt : lock?.lockedAt
   const later = after ? await pricedAfter(caller, { companyId: company.id, to: period.end, after }) : []
@@ -50,7 +52,7 @@ export async function locksWaiting(caller: CommandCaller, query: LocksWaitingQue
         locks.map((row) => ({ start: dayOf(row.periodStart), end: dayOf(row.periodEnd), locked: row.status === 'LOCKED' })),
         handed.map((row) => dayOf(row.periodStart)),
       ).map((month) => ({ month, handedOver: handed.some((row) => dayOf(row.periodStart) === periodOfMonth(month).start) })),
-      handedOver: files !== null,
+      handedOver: latestExported(exports) !== null,
       supplierInvoices: invoices ? await undecided('INVOICE') : null,
       creditNotes: invoices ? await undecided('CREDIT_NOTE') : null,
       taxOfficePapers: papers ? await db.sdiInboxItem.count({ where: { companyId: company.id, status: 'OPEN', receivedAt: { lt: businessDayRange(period.end, bookZone(company)).end } } }) : null,

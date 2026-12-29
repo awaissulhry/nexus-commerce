@@ -3,7 +3,7 @@ import type { QuoteDetail } from '../../api'
 import { CAN, GRAINS, model as recordModel, quote, STYLE, withoutCost } from '../fixtures'
 import { TERMS } from '../lines-depth/fixtures'
 import type { QuoteDepthModel } from '../lines-depth/view/DepthSlots'
-import type { ListPriceLine, PriceReason, PricingLine, QuotePricing, QuoteListPrices } from './api'
+import type { ListPriceLine, PriceReason, PriceStep, PricingLine, QuotePricing, QuoteListPrices } from './api'
 import { costBreakdown, type Words } from './model'
 import { PriceDepthDesign, type PriceDepthDesignModel } from './view/PriceDepthDesign'
 import type { LineWaterfallModel } from './view/LineWaterfallView'
@@ -84,6 +84,14 @@ export const PRICING: QuotePricing = {
     pricingLine({ lineId: L2, seq: 20, colourwayId: STYLE.colourways[1]!.id, quantity: 6, unitPrice: '440', listUnitPrice: '455', adjustmentReason: null, steps: STEPS_RED, fromList: STEPS_RED, suggested: { unitPrice: '389', marginPct: '25', basedOn, problem: null }, marginPct: '22.1', belowFloor: true }),
   ],
 }
+
+/** One piece made to measure, graded from size 60: the list asks 30 more for it. */
+const OWN_SIZE_STEPS: PriceStep[] = [
+  { kind: 'LIST', unitPrice: '470', source: { type: 'PriceListEntry', id: ENTRY_BLK } },
+  { kind: 'SIZE_SURCHARGE', delta: '30', unitPrice: '500', sizes: { '60': '30' }, source: { type: 'SizeSurcharge', id: SIZE54 } },
+  { kind: 'NET', unitPrice: '500' },
+]
+const OWN_SIZE_LINE: PricingLine = { ...PRICING.lines[0]!, kind: 'MADE_TO_MEASURE', quantity: 1, unitPrice: '500', adjustmentReason: null, steps: OWN_SIZE_STEPS, fromList: OWN_SIZE_STEPS }
 
 const LIST_LINE = (lineId: string, entryId: string, breakId: string, sizes: ListPriceLine['sizeSurcharges']): ListPriceLine => ({
   lineId,
@@ -221,6 +229,8 @@ export const designScreen = defineDesignScreen<PriceDepthDesignModel>({
     c('drawer', 'Owner · The line drawer: cost breakdown and waterfall', { pricing: pricing(), drawer: drawer(waterfall()), waterfall: waterfall() }, 'Docked on Price & margin (?line=): the steps from the list to the net, size 54 + 20, the cost sheet today against the cost the quote keeps, the margin against the floor.'),
     c('drawer-sales', 'Sales · the drawer without the cost grain', { pricing: pricing({ quote: SALES_QUOTE, grains: GRAINS.sales }, SALES_QUOTE), drawer: drawer(waterfall({ grains: GRAINS.sales, cost: { status: 'held', why: { key: 'drawer.noCostGrain' } } }, SALES_QUOTE), SALES_QUOTE), waterfall: waterfall({ grains: GRAINS.sales, cost: { status: 'held', why: { key: 'drawer.noCostGrain' } } }, SALES_QUOTE), record: { grains: GRAINS.sales, can: CAN.sales, quote: { status: 'ready', value: SALES_QUOTE } } }),
     c('drawer-measured', 'A line made to measure: priced as a sized one, and what the price list does not know', { pricing: pricing(), drawer: drawer(waterfall()), waterfall: waterfall({ pricing: { status: 'ready', value: { line: { ...PRICING.lines[0]!, kind: 'MADE_TO_MEASURE', quantity: 1 }, floorPct: '25' } } }) }),
+    c('drawer-own-size', 'A line made to measure from a size the list asks more for: the step, and the press that takes it off', { pricing: pricing(), drawer: drawer(waterfall()), waterfall: waterfall({ pricing: { status: 'ready', value: { line: OWN_SIZE_LINE, floorPct: '25' } } }) }),
+    c('drawer-own-size-off', 'The same, taken off: the press that puts it in', { pricing: pricing(), drawer: drawer(waterfall()), waterfall: waterfall({ pricing: { status: 'ready', value: { line: { ...OWN_SIZE_LINE, unitPrice: '470', steps: [OWN_SIZE_STEPS[0]!, { kind: 'NET', unitPrice: '470' }] }, floorPct: '25' } } }) }),
     c('drawer-no-steps', 'A line priced by hand without a waterfall', { pricing: pricing(), drawer: drawer(waterfall()), waterfall: waterfall({ pricing: { status: 'ready', value: { line: { ...PRICING.lines[0]!, steps: null, adjustmentReason: null }, floorPct: '25' } } }) }),
     c('drawer-net', 'Change the net…: the form with its reason', { pricing: pricing(), drawer: drawer(waterfall()), waterfall: waterfall({ net: { lineId: L1, text: '445', reasonCode: 'COMPETITION', note: '' } }) }),
     c('drawer-done', 'Re-priced from the list (receipt in the drawer)', { pricing: pricing(), drawer: drawer(waterfall()), waterfall: waterfall({ notice: { tone: 'success', words: { key: 'done.LIST', params: { line: 10 } } } }) }),

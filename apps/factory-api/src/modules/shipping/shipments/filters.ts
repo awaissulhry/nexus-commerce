@@ -1,6 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { earliestDay } from '@nexus/factory-domain/shipping/queue/risk'
 import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
@@ -9,6 +8,7 @@ import { dayPasses, rowTest, type Ask, type DayAsk } from '@nexus/factory-domain
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { type GroupToday, onItsClock, sitesToday, testOnItsDay } from '../../../core/today'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import type { ChoicesRead } from '../../../platform/list-filters/source'
 import { officeContextOf } from '../access'
@@ -29,14 +29,14 @@ const NOT_LEFT = { status: { in: ['DRAFT', 'PACKED'] } } satisfies Prisma.Shipme
 const carriedBy = (key: string): Prisma.ShipmentWhereInput => (key === 'SENDER' || key === 'RECIPIENT' ? { transportBy: key } : { transportBy: 'CARRIER', carrierCode: key === 'none' ? null : key })
 
 /** The shipments that have not left whose ship-by day (the earliest promise of their garments) is one the bar asks for. */
-async function dueIds(db: FactoryClient, actor: Actor, ask: DayAsk, today: BusinessDate): Promise<string[]> {
-  const rows = await db.shipment.findMany({ where: { AND: [shipmentsOf(actor), NOT_LEFT] }, select: { id: true, lines: { select: { salesOrderLineId: true, size: true } } } })
+async function dueIds(db: FactoryClient, actor: Actor, ask: DayAsk, clock: GroupToday): Promise<string[]> {
+  const rows = await db.shipment.findMany({ where: { AND: [shipmentsOf(actor), NOT_LEFT] }, select: { id: true, siteId: true, lines: { select: { salesOrderLineId: true, size: true } } } })
   const shipBy = await shipByLookup(db, rows.flatMap((row) => row.lines))
-  return rows.filter((row) => dayPasses(ask, earliestDay(row.lines.map((line) => shipBy(line.salesOrderLineId, line.size))), today)).map((row) => row.id)
+  return rows.filter((row) => dayPasses(ask, earliestDay(row.lines.map((line) => shipBy(line.salesOrderLineId, line.size))), clock.of(row.siteId))).map((row) => row.id)
 }
 
 /** The bar's fields that are columns, as one where. The ship-by day is worked out, so each read asks it its own way (`dueIds`, `queueTest`). */
-export const shipmentColumnsWhere = (asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.ShipmentWhereInput =>
+export const shipmentColumnsWhere = (asks: ReadonlyMap<string, Ask>, /** Each shipment on the clock of its plant. */ clock: GroupToday): Prisma.ShipmentWhereInput =>
   filterWhere<typeof SHIPMENT_FILTERS, Prisma.ShipmentWhereInput>(SHIPMENT_FILTERS, asks, {
     customer: (ask) => ({ partyId: { in: [...ask.values] } }),
     status: (ask) => ({ status: { in: [...ask.values] as ShipmentStatus[] } }),
@@ -45,17 +45,17 @@ export const shipmentColumnsWhere = (asks: ReadonlyMap<string, Ask>, today: Busi
     order: (ask) => shipmentsOfOrdersWhere(ask.values),
     site: (ask) => ({ siteId: { in: [...ask.values] } }),
     shipBy: null,
-    shipped: (ask) => dayWhere<Prisma.ShipmentWhereInput>(ask, { today, column: (range) => ({ shippedAt: range }), zone: BUSINESS_TIME_ZONE }),
+    shipped: (ask) => onItsClock<Prisma.ShipmentWhereInput>(clock, (today, zone) => dayWhere<Prisma.ShipmentWhereInput>(ask, { today, column: (range) => ({ shippedAt: range }), zone })),
   })
 
 /** What the bar asks, as one where beside the list's wall. */
 export async function shipmentBarWhere(caller: CommandCaller, term: string | undefined): Promise<Prisma.ShipmentWhereInput> {
   const actor = actorOf(officeContextOf(caller))
   const asks = asksOf(actor, SHIPMENT_FILTERS, term)
-  const today = businessDate(serverClock.now())
+  const clock = await caller.withClient((client) => sitesToday(client, serverClock.now()))
   const due = asks.get('shipBy') as DayAsk | undefined
-  const ids = due ? await caller.withClient((client) => dueIds(client, actor, due, today)) : null
-  return { AND: [shipmentColumnsWhere(asks, today), ids ? { id: { in: ids } } : {}] }
+  const ids = due ? await caller.withClient((client) => dueIds(client, actor, due, clock)) : null
+  return { AND: [shipmentColumnsWhere(asks, clock), ids ? { id: { in: ids } } : {}] }
 }
 
 interface QueueShipment {
@@ -68,13 +68,13 @@ interface QueueShipment {
 }
 
 /** The bar's test of a row of Ship today or At risk (nothing of it has left, so `shipped` finds none). */
-export const queueTest = (asks: ReadonlyMap<string, Ask>, today: BusinessDate): ((row: QueueShipment) => boolean) =>
-  rowTest<typeof SHIPMENT_FILTERS, QueueShipment>(
+export const queueTest = (asks: ReadonlyMap<string, Ask>, clock: GroupToday): ((row: QueueShipment) => boolean) =>
+  testOnItsDay(clock, (today) => rowTest<typeof SHIPMENT_FILTERS, QueueShipment>(
     SHIPMENT_FILTERS,
     asks,
     { customer: (row) => row.partyId, status: (row) => row.status, carrier: (row) => row.carrierKey, order: (row) => row.salesOrders.map((order) => order.id), site: (row) => row.siteId, shipBy: (row) => row.shipBy, shipped: () => null },
     today,
-  )
+  ), (row) => row.siteId)
 
 interface PlannableOrder {
   readonly partyId: string
@@ -82,13 +82,13 @@ interface PlannableOrder {
   readonly shipBy: { readonly day: string; readonly siteId: string } | null
 }
 /** The same bar over the orders on no shipment yet: they have no status, no carrier and no day they left, so those fields find none. */
-export const notPlannedTest = (asks: ReadonlyMap<string, Ask>, today: BusinessDate): ((order: PlannableOrder) => boolean) =>
-  rowTest<typeof SHIPMENT_FILTERS, PlannableOrder>(
+export const notPlannedTest = (asks: ReadonlyMap<string, Ask>, clock: GroupToday): ((order: PlannableOrder) => boolean) =>
+  testOnItsDay(clock, (today) => rowTest<typeof SHIPMENT_FILTERS, PlannableOrder>(
     SHIPMENT_FILTERS,
     asks,
     { customer: (order) => order.partyId, status: () => null, carrier: () => null, order: (order) => order.salesOrderId, site: (order) => order.shipBy?.siteId, shipBy: (order) => order.shipBy?.day, shipped: () => null },
     today,
-  )
+  ), (order) => order.shipBy?.siteId ?? null)
 
 const KEY_WORDS: Readonly<Record<(typeof CARRIER_KEYS)[number], { readonly en: string; readonly it: string }>> = {
   SENDER: { en: 'Own van', it: 'Nostro furgone' },

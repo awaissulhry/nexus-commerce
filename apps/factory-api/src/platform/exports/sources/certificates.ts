@@ -2,7 +2,8 @@ import { CERTIFICATE_KINDS, certificateKindOf } from '@nexus/factory-domain/comp
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { CERTIFICATE_FILTERS, certificateTest } from '@nexus/factory-domain/views/filters/lists/compliance'
 import { actorOf } from '../../../core/context'
-import { listCertificates, officeOf, todayOf } from '../../../modules/compliance/certificates/certificates'
+import { groupToday, testOnItsDay } from '../../../core/today'
+import { listCertificates, officeOf, certificatesClock } from '../../../modules/compliance/certificates/certificates'
 import { listReviews } from '../../../modules/compliance/type-changes/reviews'
 import { asksOf } from '../../list-filters/where'
 import { barTermWith, defineExportSource } from '../source'
@@ -86,7 +87,10 @@ export const certificates = defineExportSource<Query, Row>({
     }
   },
   async read(caller, query) {
-    const passes = certificateTest(asksOf(actorOf(officeOf(caller)), CERTIFICATE_FILTERS, query.f), todayOf())
+    const asks = asksOf(actorOf(officeOf(caller)), CERTIFICATE_FILTERS, query.f)
+    // Each certificate on the day of its company, as the list counts its days.
+    const days = await caller.withClient((client) => groupToday(client, certificatesClock().now()))
+    const passes = testOnItsDay(days, (today) => certificateTest(asks, today), (row: Parameters<ReturnType<typeof certificateTest>>[0] & { readonly companyId: string | null }) => row.companyId)
     const register = await listCertificates(caller, {})
     // The changes waiting for the notified body: an unreadable answer leaves the column empty, as the screen's "—".
     let waiting: Map<string, number> | null = null

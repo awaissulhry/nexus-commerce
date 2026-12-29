@@ -326,7 +326,7 @@ function CarryOut({ model, record, words, actions, dialog }: Props<'carryOut'>) 
                 <li key={line.key} className="fw-ncr-r-line">
                   <span className="fw-ncr-r-cell">
                     <span className="fw-q-name">{line.place}</span>
-                    <span className="fw-ncr-r-sub">{`${line.what} · ${r('carry.onHand', { quantity: amount(line.onHand, line.uom) })}`}</span>
+                    <span className="fw-ncr-r-sub fw-sum-line">{`${line.what} · ${r('carry.onHand', { quantity: amount(line.onHand, line.uom) })}`}</span>
                   </span>
                   <span className="fw-ncr-r-row">
                     <Input

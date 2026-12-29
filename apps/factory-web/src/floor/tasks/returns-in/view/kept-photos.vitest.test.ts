@@ -22,7 +22,7 @@ describe('a photo that did not reach the office', () => {
       expect(drawn(id, { photosFailed: 1 }), id).toContain('Send the photo again')
       expect(drawn(id), id).not.toContain('Send the photo')
     }
-    expect(drawn('scan-photos')).toContain('2 photos have not reached the office. They wait on this page: send them before you go.')
+    expect(drawn('scan-photos')).toContain('2 photos have not reached the office. They go by themselves, whatever page is open. Do not close the app before.')
     expect(drawn('scan-photos', {}, 'it')).toContain('Manda di nuovo le foto')
   })
 

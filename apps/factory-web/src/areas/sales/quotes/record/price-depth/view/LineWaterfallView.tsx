@@ -11,8 +11,9 @@ import { INTL_LOCALE } from '../../../../../../lib/i18n/locales'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import type { QuoteLine } from '../../../api'
 import { percent, unitPrice, type Grains } from '../../../model'
+import { sized } from '../../../../../../lib/size'
 import type { ListPriceLine, PriceReason, PricingLine } from '../api'
-import { lineFlag, lineHeld, marginOf, netProblems, reasonLabel, sizeOrder, sizeSurchargesOf, startOf, stepWords, type CostBreakdown, type NetDraft, type Tone, type Words } from '../model'
+import { lineFlag, lineHeld, marginOf, netProblems, reasonLabel, sizeChoice, sizeOrder, sizeSurchargesOf, startOf, stepWords, type CostBreakdown, type NetDraft, type Tone, type Words } from '../model'
 import { PriceDepthMessages, usePriceWords } from '../words'
 import { signedPrice } from './signed'
 import '../price-depth.css'
@@ -34,12 +35,14 @@ export interface LineWaterfallModel {
   cost: Part<CostBreakdown | null> | { status: 'held'; why: Words }
   /** The net form ("Change the net…") while open. */
   net: NetDraft | null
-  saving: 'LIST' | 'SUGGESTED' | 'NET' | null
+  saving: 'LIST' | 'SUGGESTED' | 'NET' | 'SIZE_ON' | 'SIZE_OFF' | null
   notice: { words: Words; tone: Tone } | null
 }
 
 export interface LineWaterfallActions {
   onReprice?: (how: 'LIST' | 'SUGGESTED') => void
+  /** A piece made to measure: the list's extra for the size it is graded from, into its price or off it. */
+  onSize?: (on: boolean) => void
   onNetOpen?: (open: boolean) => void
   onNetDraft?: (next: NetDraft) => void
   onNetSave?: () => void
@@ -105,6 +108,7 @@ function Body({ model, actions }: { model: LineWaterfallModel; actions?: LineWat
     .map(({ entry, index }) => ({ id: `${entry.kind}-${index}`, kind: entry.bar!, label: say(entry.name), amount: entry.amount, note: entry.note ? say(entry.note) : undefined }))
   const surcharges = sizeSurchargesOf(steps)
   const sizes = sizeOrder(Object.keys(surcharges))
+  const size = sizeChoice(pricing)
   const flag = lineFlag(pricing)
   const editable = model.readOnly === null
   const busy = model.saving !== null
@@ -133,7 +137,16 @@ function Body({ model, actions }: { model: LineWaterfallModel; actions?: LineWat
       )}
       {pricing.stepsProblem && <Banner tone="warning" title={t('drawer.stepsProblem')} />}
       {/* Who sells it must not read the list's price as whole: the list knows sizes, no measures. */}
-      {pricing.kind === 'MADE_TO_MEASURE' && (startOf(pricing.steps)?.kind === 'LIST' || pricing.fromList) ? <p className="fw-quo-hint">{t('drawer.measured')}</p> : null}
+      {size ? (
+        <div className="fw-qpd-inline">
+          <span className="fw-quo-hint">{t(size.on ? 'drawer.sizeOn' : 'drawer.sizeOff', { size: sized(size.size), amount: size.amount.startsWith('-') ? signedPrice(size.amount, currency, locale) : unitPrice(size.amount, currency, locale) })}</span>
+          <Button size="sm" heldReason={held('LIST')} onClick={() => actions?.onSize?.(!size.on)}>
+            {model.saving === 'SIZE_ON' || model.saving === 'SIZE_OFF' ? <Spinner size={12} /> : null} {t(size.on ? 'drawer.sizeTakeOff' : 'drawer.sizePutIn')}
+          </Button>
+        </div>
+      ) : pricing.kind === 'MADE_TO_MEASURE' && (startOf(pricing.steps)?.kind === 'LIST' || pricing.fromList) ? (
+        <p className="fw-quo-hint">{t('drawer.measured')}</p>
+      ) : null}
       {sizes.length > 0 && (
         <div className="fw-qpd-sizes">
           <span className="fw-quo-hint">{t('drawer.bySize')}</span>

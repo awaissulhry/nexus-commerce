@@ -38,6 +38,7 @@ import '../../department/department.css'
 import { LINES_GRID_NS } from '../../lines-grid/model'
 import { unclearIn } from '../../lines-grid/numbers'
 import { euroWords, plainAmount, sameAmount } from '../decimal-sum'
+import { flashRows } from '../../typed-cell/flash-rows'
 import { begunCells } from '../../typed-cell/model'
 import { useHand } from '../../typed-cell/use-hand'
 import {
@@ -531,11 +532,7 @@ function Sheet(props: PricesSheetProps) {
     flashRef.current = new Set(props.flashKeys)
     const api = apiRef.current
     if (!api || api.isDestroyed() || props.flashKeys.length === 0) return
-    const nodes = props.flashKeys.flatMap((key) => {
-      const node = api.getRowNode(key)
-      return node ? [node] : []
-    })
-    if (nodes.length > 0) api.redrawRows({ rowNodes: nodes })
+    flashRows(api, props.flashKeys)
   }, [props.flashKeys])
   const rowClassRules = useMemo(() => ({ 'fw-prs-flash': (params: { data?: GridRow }) => !!params.data && flashRef.current.has(params.data.key) }), [])
   const getRowClass = useCallback((params: { data?: GridRow }) => (params.data ? `fw-prs-row is-${params.data.kind.toLowerCase()}` : undefined), [])

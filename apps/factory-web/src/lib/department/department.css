@@ -178,6 +178,12 @@
     grid-template-columns: repeat(var(--fw-dept-cols, 3), minmax(0, 1fr));
   }
 }
+/* Seven and more stand four or five in a row: here a row has room for three names. */
+@container fw-dept-strip (min-width: 480px) and (max-width: 559.98px) {
+  .fw-dept-strip:has(> :nth-child(7)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @container fw-dept-strip (min-width: 1040px) {
   .fw-dept-strip {
     grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
@@ -187,6 +193,13 @@
     grid-template-columns: none;
     grid-auto-columns: minmax(min-content, 1fr);
     grid-auto-flow: column;
+  }
+}
+/* Nine names, typed long ones too, are wider than this room in one row: five and four. */
+@container fw-dept-strip (min-width: 1040px) and (max-width: 1119.98px) {
+  .fw-dept-strip:has(> :nth-child(9)):not(:has(> :nth-child(10))) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-flow: row;
   }
 }
 .fw-dept-tile {

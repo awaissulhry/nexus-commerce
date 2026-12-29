@@ -10,6 +10,16 @@
   "save": {
     "idle": "Salvataggio automatico",
     "saving": "Salvataggio…",
+    "meanwhile": {
+      "written": {
+        "enter": "Nel frattempo un’altra persona ha scritto qui “{now}”. Per tenere il tuo valore apri la cella e premi Invio. Esc tiene il loro.",
+        "again": "Nel frattempo un’altra persona ha scritto qui “{now}”. Per tenere il tuo valore scrivilo ancora una volta."
+      },
+      "emptied": {
+        "enter": "Nel frattempo un’altra persona ha svuotato questa cella. Per tenere il tuo valore apri la cella e premi Invio. Esc la lascia vuota.",
+        "again": "Nel frattempo un’altra persona ha svuotato questo campo. Per tenere il tuo valore scrivilo ancora una volta."
+      }
+    },
     "failed": "Non salvato: la connessione non ha risposto. Riprova.",
     "again": "Riprova",
     "refusedRows_one": "{count} riga non salvata: punta la sua cella per sapere perché",

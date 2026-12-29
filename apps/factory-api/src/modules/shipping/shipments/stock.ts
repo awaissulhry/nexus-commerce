@@ -1,9 +1,9 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { locatedKeyOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { cellInStock, splitTakeByLines, stockMoveNote, takeFromStock, type CellLine, type StockCell, type StockTake } from '@nexus/factory-domain/shipping/shipments/stock'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { CommandTools } from '../../../core/command'
+import { companyDay } from '../../../core/zones'
 import { finishedPlaces, PRODUCTION_RECEIPT, standardCostFor, type Reader } from '../../inventory/finished/post'
 import { postMoves, readBalances, type MoveDraft } from '../../inventory/ledger/post-moves'
 import { lockReservations } from '../../inventory/reservations/store'
@@ -267,7 +267,7 @@ export async function takeFromFinishedGoodsInCommand(
   }
 
   // B-W2a-F7: each garment leaves at its frozen standard, as a production receipt and a restocked return come in.
-  const day = businessDate(tools.now)
+  const day = await companyDay(tx, shipment.companyId, tools.now)
   const costOf = new Map<string, MoveDraft['cost']>()
   for (const itemId of itemIds) costOf.set(itemId, await standardCostFor(tx, shipment.companyId, itemId, day))
 

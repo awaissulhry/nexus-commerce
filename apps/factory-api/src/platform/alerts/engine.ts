@@ -8,6 +8,7 @@ import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller, type Comma
 import { defineCron, type CronJob } from '../../core/cron'
 import type { Log } from '../../core/queue'
 import { serverClock, type Clock } from '../../core/time'
+import { groupToday } from '../../core/today'
 import { addWorkingDaysFor } from '../calendars/service'
 import { defineHandler, type EventHandler } from '../outbox/dispatch'
 import { activeTenants, systemContext } from '../outbox/system'
@@ -135,6 +136,7 @@ async function planDate(db: CommandTx, kind: RuleKind, now: Date, only?: readonl
   const timerKind = KINDS[kind].timer!
   const rules = await enabledRules(db, kind)
   const cache = new Map<string, BusinessDate>()
+  const clock = await groupToday(db, now)
   const plans: RuleTimers[] = []
   const inWindow = new Map<string, Finding[]>()
   for (const rule of rules) {
@@ -144,8 +146,8 @@ async function planDate(db: CommandTx, kind: RuleKind, now: Date, only?: readonl
     const wanted: WantedTimer[] = []
     const window: Finding[] = []
     for (const record of dated) {
-      const fireAt = dueAtOf(await fireDateOf(db, record, threshold.daysBefore, threshold.workingDays, cache))
-      const timer = { recordType: record.recordType, recordId: record.recordId, timerKey, dueAt: dueAtOf(record.date), fireAt }
+      const fireAt = dueAtOf(await fireDateOf(db, record, threshold.daysBefore, threshold.workingDays, cache), clock.zone(record.scope.companyId))
+      const timer = { recordType: record.recordType, recordId: record.recordId, timerKey, dueAt: dueAtOf(record.date, clock.zone(record.scope.companyId)), fireAt }
       // Only what comes within the horizon gets a timer now; the window is what fired (or should have).
       wanted.push(timer)
       if (fireAt.getTime() <= now.getTime()) window.push({ recordType: record.recordType, recordId: record.recordId, label: record.label, scope: record.scope, facts: {} })

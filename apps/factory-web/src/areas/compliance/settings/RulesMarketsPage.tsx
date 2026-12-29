@@ -16,10 +16,10 @@ import type { TabContext } from './use-settings'
 import type { Notice } from './view-model'
 import { RulesMarketsView } from './view/RulesMarketsView'
 import { companyPrefix } from '../../../lib/session/session'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf } from '../../../lib/i18n/clock'
 
-/** Today in the factory's zone (Europe/Rome), the API's "today". */
-const todayInRome = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+/** Today at the company of the page, the API's "today". */
+const todayHere = (): string => pageDayOf(new Date())
 
 /**
  * `/w/<company>/compliance/settings` (SCR-262; B-W2b-265; design compliance.settings): the container. The address holds the tab
@@ -40,7 +40,7 @@ export function RulesMarketsPage() {
   const can = useMemo(() => rulesCan(session.permissions), [session.permissions])
   const address = useMemo(() => addressOf(params), [params])
   const tab = tabOf(address, can)
-  const [today] = useState(todayInRome)
+  const [today] = useState(todayHere)
   const [readAt, setReadAt] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [ticks, setTicks] = useState<Record<SettingsTab, number>>({ cr6: 0, gates: 0, regulations: 0, markets: 0, phrases: 0, operators: 0, /* B-W2b-288 */ templates: 0 })

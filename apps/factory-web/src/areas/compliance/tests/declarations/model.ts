@@ -4,7 +4,8 @@ import { ASKED_DECLARATION_FILTERS } from '@nexus/factory-domain/views/filters/l
 import { termOfAddress, withOlder } from '../../../../list-frame/filters/model'
 import { isApiError } from '../../../../lib/api/errors'
 import type { AskAnswer, AskBody, DeclarationDetail, DeclarationKind, DeclarationRequest, ShownStatus } from './api'
-import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
+import { businessDayRange } from '@nexus/factory-domain/core/time'
 
 /**
  * Supplier declarations (B-W2b-267; design compliance.tests sec:ts-decl, the Supplier declaration record, pop:ts-request,
@@ -97,10 +98,10 @@ export function materialsLine(request: Pick<DeclarationRequest, 'materials'>, mo
 }
 
 /** Today's business day in the site's zone (YYYY-MM-DD). */
-export const todayInRome = (now: Date = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+export const todayHere = (now: Date = new Date()): string => pageDayOf(now)
 
 /** The end of the due day, as an instant (the Countdown's target; the API's own overdue job runs on the site's day). */
-export const dueInstant = (dueOn: string): string => `${dueOn}T22:59:59Z`
+export const dueInstant = (dueOn: string): string => new Date(businessDayRange(dueOn, pageTimeZone()).end.getTime() - 1000).toISOString()
 
 /** How the Due column speaks: waiting and not late (a countdown), late by N days, or just the day (decided, cancelled). */
 export type DueWord = { readonly kind: 'countdown'; readonly to: string } | { readonly kind: 'late'; readonly days: number } | { readonly kind: 'day' }

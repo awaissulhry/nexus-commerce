@@ -110,7 +110,7 @@
     "needed_other": "Orders {orders} need it on {day}.",
     "askThem": "Ask them again…",
     "ourDay": "Change our day…",
-    "more_one": "{count} more thing comes too late",
+    "more_one": "One more thing comes too late",
     "more_other": "{count} more things come too late",
     "asked": "The mail went to {address}.",
     "wordsBuyer": "Please ask {supplier} about order {order}: {thing} comes too late. We need it on {day}.",

@@ -96,7 +96,7 @@ function Answer({ answer, order, model, actions }: { answer: SupplierAnswer; ord
             )}
             {/* owr-ov-f1 (BLOCKS F15): the supplier confirmed by e-mail, on its own PDF or by phone: the office records it. */}
             {waiting && (
-              <Button size="sm" heldReason={model.can.poSend ? null : t('held.noSend')} onClick={() => actions?.onDialog?.({ kind: 'confirmation', draft: confirmationDraftOf(order) })}>
+              <Button size="sm" heldReason={model.can.poSend ? null : t('held.noSend')} onClick={() => actions?.onDialog?.({ kind: 'confirmation', draft: confirmationDraftOf(order, locale === 'it') })}>
                 {t('po.confirmOffice.open')}
               </Button>
             )}

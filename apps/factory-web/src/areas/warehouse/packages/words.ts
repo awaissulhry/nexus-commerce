@@ -6,7 +6,7 @@ import { INTL_LOCALE, type Locale } from '../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import type { OfficeAddress, OfficePackage, Proposal } from './api'
 import { NS, pieceName, type Translate } from './model'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
 
 /** The words of the office's cards of packages, and how they write a day, a time, a place and who pays. */
 export interface OfficeWords {
@@ -24,7 +24,7 @@ export function officeWordsOf(t: Translate, locale: Locale, now: () => Date = ()
     // A calendar day is written at noon UTC, so no zone moves it to the day before.
     day: (iso) => new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${iso.slice(0, 10)}T12:00:00.000Z`)),
     at: (iso) => formatDateTime(iso, { locale, timeZone: pageTimeZone() }),
-    isToday: (day) => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE }).format(now()) === day,
+    isToday: (day) => pageDayOf(now()) === day,
   }
 }
 export function useOfficeWords(): OfficeWords {

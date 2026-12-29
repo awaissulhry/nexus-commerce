@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { storedMoves } from '@nexus/factory-domain/planning/schedule-depth/whatif'
 import { seed as seedCore, type CoreSeed } from '../seed/_core'
 import { seed as seedPlanningDepth, type PlanningDepthSeed } from '../seed/planning-depth'
 import { seed as seedSchedule, type ScheduleSeed } from '../seed/schedule'
@@ -314,6 +315,14 @@ describe('the board: changes, pins, what-ifs', () => {
     // A published slot never changes (W2a), the pin included.
     const published = (await one(`SELECT id::text AS id FROM "ScheduleSlot" WHERE "planVersionId" = $1 LIMIT 1`, [sch.publishedPlanId])).id as string
     await expect(update(office(), 'ScheduleSlot', published, `pinned = true, "pinnedAt" = now()`)).rejects.toThrow(/published version; it never changes/)
+  })
+
+  it('seeds each what-if with a move the board can draw: the bar as it stands, on a lane of its kind', async () => {
+    const rows = (await admin('SELECT moves FROM "WhatIfScenario" WHERE id = ANY($1::uuid[])', [[d.whatIfIds.draft, d.whatIfIds.discarded]])) as { moves: unknown }[]
+    expect(rows.map((row) => storedMoves(row.moves)).map(({ moves, unread }) => [moves.map((move) => [move.kind, move.from?.lane.kind, move.to?.lane.kind]), unread])).toEqual([
+      [[['MOVE', 'LINE', 'LINE']], 0],
+      [[['MOVE', 'LINE', 'LINE']], 0],
+    ])
   })
 
   it('keeps a what-if DRAFT while its moves change, then applies or discards it once', async () => {

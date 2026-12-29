@@ -37,7 +37,8 @@
       "signOut": "Esci ora",
       "leaves": {
         "report": "La tua segnalazione non è ancora partita: parte quando accedi di nuovo qui.",
-        "photo": "Una foto della tua segnalazione non è ancora partita: parte quando accedi di nuovo qui."
+        "photo": "Una foto della tua segnalazione non è ancora partita: parte quando accedi di nuovo qui.",
+        "returnPhoto": "Non tutte le foto del reso sono partite: partono quando accedi di nuovo qui."
       }
     },
     "refused_one": "{count} rifiutata",
@@ -63,9 +64,9 @@
         "leave": "Esci"
       },
       "returnPhoto": {
-        "title": "Non tutte le foto sono partite",
-        "body": "Se lasci adesso questa pagina, quelle non partite si perdono. Il reso è già registrato.",
-        "leave": "Esci lo stesso"
+        "title": "Non tutte le foto del reso sono partite",
+        "body": "Il reso è già registrato. Se esci adesso, le foto aspettano qui finché accedi di nuovo su questo tablet. Se prima l’app viene chiusa, si perdono.",
+        "leave": "Esci"
       }
     },
     "leftHere": {

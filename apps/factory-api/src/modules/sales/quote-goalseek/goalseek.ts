@@ -2,7 +2,7 @@ import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue
 import { fromMinorUnits, toMinorUnits, type MinorUnits } from '@nexus/factory-domain/core/money'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
-import { suggestedPriceOf, type WaterfallStep } from '@nexus/factory-domain/sales/price-waterfall/rules'
+import { ownSizeOf, suggestedPriceOf, type WaterfallStep } from '@nexus/factory-domain/sales/price-waterfall/rules'
 import { discountNeeded, GOAL_KIND_WORDS, goalProblems, restartOf, scaledPrice, TARGET_PRICE_REASON, totalFactor, type GoalTarget } from '@nexus/factory-domain/sales/quote-goalseek/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { isGoodsLine, priceBasisOf, priceVersion, type MoneyLine, type PricedVersion } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -111,11 +111,14 @@ async function planGoal(db: Reader, quote: QuoteRow, version: VersionRow, body: 
 
   const bodyFor = (line: LineRecord, net: string | null): { body: PriceLineInput; startUnitPrice: string | null } => {
     const listPrice = ctx.listed.lines.find((row) => row.line.id === line.id)?.priced.listPrice ?? null
-    const restart = restartOf(storedSteps(ctx.extras.get(line.id)?.priceSteps ?? null), listPrice, decimal(line.unitPrice)!)
+    const stored = storedSteps(ctx.extras.get(line.id)?.priceSteps ?? null)
+    const restart = restartOf(stored, listPrice, decimal(line.unitPrice)!)
     const { startUnitPrice, discount, ...start } = restart
     const priceBody: PriceLineInput = {
       version: body.version,
       ...start,
+      // A target adds nothing the price did not hold: the surcharge of a piece's own size stays in it, or stays out.
+      ...(line.kind === 'MADE_TO_MEASURE' && start.start === 'LIST' ? { sizeSurcharge: ownSizeOf(stored) !== null } : {}),
       ...(target.kind === 'DISCOUNT' ? { discount: { pct: target.pct!, reasonCode, note } } : discount ? { discount } : {}),
       ...(net === null ? {} : { net: { unitPrice: net, reasonCode, note } }),
     }

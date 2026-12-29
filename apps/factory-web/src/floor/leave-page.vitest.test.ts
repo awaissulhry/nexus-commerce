@@ -60,5 +60,6 @@ it('the question: what stays behind, "Stay here" first, in the language of the f
   expect(draw('photo')).toMatch(/A photo is not sent yet.*The report itself is safe\..*Stay here.*Sign out/)
   expect(draw('report', 'it')).toMatch(/non è ancora partita.*parte quando accedi di nuovo su questo tablet\..*Resta qui.*Esci/)
   expect(draw('photo', 'ur')).toContain('تصویر')
+  expect(draw('returnPhoto')).toMatch(/Not all photos of the return.*itself is recorded\..*wait here until you sign in on this tablet again\..*Stay here.*Sign out/)
   expect(draw(null)).toBe('')
 })

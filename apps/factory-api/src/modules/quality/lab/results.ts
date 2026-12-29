@@ -5,15 +5,17 @@ import { QUALITY_LOTS_TEST } from '@nexus/factory-domain/quality/lab/permissions
 import { CR_VI_UNIT, LAB_LAW, resultEffect, resultProblems, type CrViMethod, type CrViResultInput, type LabTest } from '@nexus/factory-domain/quality/lab/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { siteZone } from '../../../core/zones'
 import { openRegisterEntryFor } from '../../compliance/register/hook'
 import { addYears } from '../../../platform/files/rules'
 import { completeUpload, requestUpload, retainFilesInCommand } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
-import { checklistOf, lotView, ruleFor, today } from './read'
+import { checklistOf, lotView, ruleFor } from './read'
 import { processLabResults, type LabCost, type LabResultRow } from './results-store'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { factsOf, lockLotStock, lotFor, officeOf, readLot, type LotRow } from './store'
 import { traceShownTo, workOrdersOf } from './trace'
+import { serverClock } from '../../../core/time'
 
 /**
  * A lot's chromium VI result with its report (B-W1-34; QHS-029, SCM-117; REACH Annex XVII entry 47; design lt-crvi,
@@ -120,7 +122,8 @@ export async function recordResult(caller: CommandCaller, lotId: string, body: R
   const facts = factsOf(lot)
   if (!lot.requiresCrViTest || facts.crViLimitMgKg === null) throw new InvalidStateError(`Lot ${lot.code} needs no chromium VI test: its material does not ask for one.`)
   const { rule } = await caller.withClient((client) => ruleFor(client, context.tenantId, lot.companyId))
-  const checked = resultProblems(body, { limitMgKg: facts.crViLimitMgKg, rule, lotCode: lot.code, receivedDay: facts.receivedDay, today: today() })
+  const zone = await caller.withClient((client) => siteZone(client, lot.siteId))
+  const checked = resultProblems(body, { limitMgKg: facts.crViLimitMgKg, rule, lotCode: lot.code, receivedDay: lot.receivedAt ? businessDate(lot.receivedAt, zone) : null, today: businessDate(serverClock.now(), zone) })
   // B-W2b-288 (FU2:03): the lab's price, checked with the rest.
   const costProblems = labCostProblems(body.cost)
   if (checked.problems.length > 0 || costProblems.length > 0) throw new ValidationError('The result is not valid.', [...checked.problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })), ...costProblems])
@@ -135,7 +138,7 @@ export async function recordResult(caller: CommandCaller, lotId: string, body: R
       const inside = factsOf(current)
       // The rule and the lot again, in the transaction: what the result is judged against.
       const { rule: ruleNow } = await ruleFor(tx, context.tenantId, current.companyId)
-      const again = resultProblems(body, { limitMgKg: inside.crViLimitMgKg!, rule: ruleNow, lotCode: current.code, receivedDay: inside.receivedDay, today: businessDate(now) })
+      const again = resultProblems(body, { limitMgKg: inside.crViLimitMgKg!, rule: ruleNow, lotCode: current.code, receivedDay: current.receivedAt ? businessDate(current.receivedAt, zone) : null, today: businessDate(now, zone) })
       if (again.problems.length > 0) throw new ValidationError('The result is not valid.', again.problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })))
       const verdict = again.verdict!
       const change = resultEffect(inside, verdict.verdict)
@@ -227,7 +230,7 @@ export async function recordResult(caller: CommandCaller, lotId: string, body: R
         result: { ...row, cost: asMoney('cost', row.cost ?? null), words: verdict.words },
         effect: change.words,
         lot: await lotView(tx, updated),
-        checklist: await checklistOf(tx, context.tenantId, updated, businessDate(now), context.actorId),
+        checklist: await checklistOf(tx, context.tenantId, updated, businessDate(now, zone), context.actorId),
         trace: shownTrace && { law: LAB_LAW, workOrders: shownTrace.shown, register: shownTrace.otherCustomers ? registerOfOthers(register) : register, otherCustomers: shownTrace.otherCustomers },
       }
     },

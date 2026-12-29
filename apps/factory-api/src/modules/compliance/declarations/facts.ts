@@ -3,10 +3,11 @@ import type { DeclarationFacts, LibraryWords, PhraseBook, PpeCategoryCode, Sourc
 import { TEMPLATE_KEYS } from '@nexus/factory-domain/compliance/declarations/template'
 import { namesEntry, standardLabel } from '@nexus/factory-domain/compliance/register-of-rules/rules'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate, businessDate } from '@nexus/factory-domain/core/time'
 import { certificateFor, certificateValidOn, type CertificateFacts } from '@nexus/factory-domain/sales/portal-documents/conformity'
 import { operatorsFor } from '../operators/operators'
-import { dateDay, dayOf, type Reader, type StyleRow } from './common'
+import { dateDay, type Reader, type StyleRow } from './common'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The facts a generated DoC is composed from (B-W2b-257; PRD-292; Annex IX), read one query after another (one connection
@@ -110,7 +111,8 @@ const CERTIFICATE_SELECT = {
 } as const satisfies Prisma.CertificateSelect
 type CertificateRow = Prisma.CertificateGetPayload<{ select: typeof CERTIFICATE_SELECT }>
 
-export const certificateFactsOf = (row: CertificateRow): CertificateFacts => ({
+/** `zone`: the clock of the company whose paper cites it (the day it was suspended is compared with that paper's day). */
+export const certificateFactsOf = (row: CertificateRow, zone: string): CertificateFacts => ({
   id: row.id,
   number: row.number,
   standard: row.standard,
@@ -120,7 +122,7 @@ export const certificateFactsOf = (row: CertificateRow): CertificateFacts => ({
   validFrom: dateDay(row.validFrom),
   validTo: dateDay(row.validTo),
   status: row.status,
-  statusChangedOn: row.statusChangedAt ? dayOf(row.statusChangedAt) : null,
+  statusChangedOn: row.statusChangedAt ? businessDate(row.statusChangedAt, zone) : null,
 })
 
 /** The certificates covering a style (ACTIVE coverage rows), each once. */
@@ -131,11 +133,11 @@ export async function coveringCertificates(db: Reader, styleId: string): Promise
 }
 
 /** The certificate a new DoC cites (valid on the day, covering the style), or why there is none. */
-async function readCertificate(db: Reader, styleId: string, day: BusinessDate, cited: string | null): Promise<{ certificate: DeclarationFacts['certificate']; problem: string | null; row: CertificateRow | null }> {
+async function readCertificate(db: Reader, styleId: string, day: BusinessDate, zone: string, cited: string | null): Promise<{ certificate: DeclarationFacts['certificate']; problem: string | null; row: CertificateRow | null }> {
   const covering = await coveringCertificates(db, styleId)
   const citedRow = cited ? (covering.find((row) => row.id === cited) ?? (await db.certificate.findUnique({ where: { id: cited }, select: CERTIFICATE_SELECT }))) : null
-  const facts = covering.map(certificateFactsOf)
-  const chosen = certificateFor(citedRow ? certificateFactsOf(citedRow) : null, facts, day)
+  const facts = covering.map((row) => certificateFactsOf(row, zone))
+  const chosen = certificateFor(citedRow ? certificateFactsOf(citedRow, zone) : null, facts, day)
   if (!chosen || !certificateValidOn(chosen, day)) {
     const problem =
       covering.length === 0
@@ -200,7 +202,7 @@ export async function readDeclarationFacts(db: Reader, input: FactsInput): Promi
   const sizes = revision && revision.releasedSizes.length > 0 ? revision.releasedSizes : style.sizes
   const { maker, representative } = await readOperators(db, style, { companyId: input.companyId, marketCode: input.marketCode, day: input.day, labelTemplateId: revision?.labelTemplateId ?? null })
   const certified = style.ppeCategory === 'CATEGORY_II' || style.ppeCategory === 'CATEGORY_III'
-  const { certificate, problem, row } = certified ? await readCertificate(db, style.id, input.day, input.citedCertificateId ?? null) : { certificate: null, problem: null, row: null }
+  const { certificate, problem, row } = certified ? await readCertificate(db, style.id, input.day, await companyZone(db, input.companyId), input.citedCertificateId ?? null) : { certificate: null, problem: null, row: null }
   const typed: { typed: string; source: Source }[] = []
   const push = (value: string | null | undefined, source: Source) => {
     const clean = text(value)

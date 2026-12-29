@@ -37,6 +37,20 @@
   gap: var(--nds-space-4);
 }
 
+/* A quantity typed in a cell of a table, with its unit beside it: as wide as a number, never over the next column. */
+.fw-by-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  max-width: 100%;
+}
+
+.fw-by-qty > .nds-field {
+  flex: 0 1 6.5rem;
+  width: 6.5rem;
+  min-width: 0;
+}
+
 .fw-by-hint {
   margin: 0;
   color: var(--nds-text-muted);

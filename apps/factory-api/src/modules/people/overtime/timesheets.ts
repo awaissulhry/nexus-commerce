@@ -19,6 +19,7 @@ import {
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { siteDay } from '../../../core/zones'
 import { assertVersion, dateOf, dayOf, may, officeOf, problemsError, refuse } from '../employees/access'
 import { userNames } from '../employees/employees'
 import { ownEmployeeId, requireAttendance, siteFor } from '../attendance/access'
@@ -228,8 +229,7 @@ async function recordOf(db: Client, context: OfficeContext, row: Row, person: Pe
   const openOf = new Map(anomalies.map((entry) => [entry.dayId, entry._count._all]))
   const absences = await db.absenceEntry.findMany({ where, select: { date: true, minutes: true, code: { select: { code: true, category: true } } } })
   const entries = await db.overtimeEntry.findMany({ where, select: { date: true, kind: true, minutes: true, status: true } })
-  const now = serverClock.now()
-  const today = businessDate(now)
+  const today = await siteDay(db, person.siteId, serverClock.now())
   const own = await isOwnTimesheet(db, person.id, context.actorId)
   const closed = await monthClosed(db, row.companyId, period.from)
   const open = await openCounts(db, [person.id], period)
@@ -306,7 +306,7 @@ async function refuseHeld(tools: CommandTools, context: OfficeContext, row: Row,
   const { tx, now } = tools
   const period = periodOf(row)
   const open = await openCounts(tx, [person.id], period)
-  const facts = { today: businessDate(now), daysOpen: open.days.get(person.id) ?? 0, overtimePending: open.overtime.get(person.id) ?? 0, own: await isOwnTimesheet(tx, person.id, context.actorId), actorId: context.actorId, closed: await monthClosed(tx, row.companyId, period.from) }
+  const facts = { today: await siteDay(tx, person.siteId, now), daysOpen: open.days.get(person.id) ?? 0, overtimePending: open.overtime.get(person.id) ?? 0, own: await isOwnTimesheet(tx, person.id, context.actorId), actorId: context.actorId, closed: await monthClosed(tx, row.companyId, period.from) }
   const holds = holdsOf(row, stage, facts)
   if (holds.length > 0) refuse('HELD', holds.map((code) => TIMESHEET_HOLD_WORDS[code]).join(' '), undefined, holds.map((code) => ({ path: `holds/${code}`, message: TIMESHEET_HOLD_WORDS[code] })))
 }

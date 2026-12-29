@@ -27,23 +27,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import {
-  assertMayWriteDocument,
-  dateDay,
-  dateOf,
-  declarationsCommand,
-  DOCUMENT_SELECT,
-  mayRead,
-  officeOf,
-  readVisibleDocument,
-  readVisibleStyle,
-  refused,
-  STYLE_SELECT,
-  todayOf,
-  type DocumentRow,
-  type Reader,
-  type StyleRow,
-} from './common'
+import { assertMayWriteDocument, dateDay, dateOf, declarationsCommand, DOCUMENT_SELECT, mayRead, officeOf, readVisibleDocument, readVisibleStyle, refused, STYLE_SELECT, type DocumentRow, type Reader, type StyleRow, declarationDay } from './common'
 import { chosenRevision, readComposition, readRevision, type ReadFacts, type RevisionRow } from './facts'
 import { detailAfter } from './read'
 
@@ -146,7 +130,7 @@ export async function previewDeclaration(caller: CommandCaller, query: PreviewQu
     const style = await readVisibleStyle(db, context, query.styleId)
     const companyId = await companyOf(db, context, style, query.companyId, 'querystring/companyId')
     const revision = await chosenRevision(db, style.id, query.revisionId)
-    const read = await readComposition(db, { style, revision, companyId, marketCode: query.marketCode ?? null, day: todayOf() }, [query.language])
+    const read = await readComposition(db, { style, revision, companyId, marketCode: query.marketCode ?? null, day: await declarationDay(db, companyId) }, [query.language])
     const composition = composeDeclaration(read.facts, query.language, read.book)
     const existing = revision ? await db.complianceDocument.findFirst({ where: { styleId: style.id, kind: KIND, revision: revision.revision, language: query.language, origin: 'GENERATED' }, select: { id: true, status: true } }) : null
     return {
@@ -245,7 +229,7 @@ export async function createDeclaration(caller: CommandCaller, body: CreateBody,
     const companyId = await companyOf(db, context, style, body.companyId, 'body/companyId')
     assertMayWriteDocument(context, DECLARATIONS_GENERATE, companyId)
     const revision = await chosenRevision(db, style.id, body.revisionId)
-    const read = await readComposition(db, { style, revision, companyId, marketCode: body.marketCode ?? null, day: todayOf() }, body.languages)
+    const read = await readComposition(db, { style, revision, companyId, marketCode: body.marketCode ?? null, day: await declarationDay(db, companyId) }, body.languages)
     const original = composeDeclaration(read.facts, originalLanguage, read.book)
     if (original.blocking.length > 0) throw compositionRefusal(original.blocking)
     const plans = planTranslations(read, others, original.content.points)
@@ -358,7 +342,7 @@ export async function refreshDeclaration(caller: CommandCaller, documentId: stri
   const prepared = await caller.withClient(async (db) => {
     const row = await writableDraft(db, context, documentId)
     if (row.translationStatus === 'CHECKED') throw refused('invalid_state', { code: 'CHECKED', message: 'This translation is checked: undo the check before its words change.' })
-    const fresh = await recompose(db, row, todayOf())
+    const fresh = await recompose(db, row, await declarationDay(db, row.companyId))
     if (fresh.composition.blocking.length > 0) throw compositionRefusal(fresh.composition.blocking)
     return { row, ...fresh }
   })
@@ -419,7 +403,7 @@ export async function editDeclaration(caller: CommandCaller, documentId: string,
     let point9: AnnexPoint | null = null
     if (signatoryChanged) {
       const next = { ...row, ...Object.fromEntries(SIGNATORY_FIELDS.filter((field) => body[field] !== undefined).map((field) => [field, field === 'signedOn' ? (body.signedOn ? dateOf(body.signedOn) : null) : body[field]])) } as DocumentRow
-      const fresh = await recompose(db, next, todayOf(), next)
+      const fresh = await recompose(db, next, await declarationDay(db, next.companyId), next)
       point9 = fresh.composition.content.points.find((point) => point.point === '9') ?? null
     }
     return { row, point9 }

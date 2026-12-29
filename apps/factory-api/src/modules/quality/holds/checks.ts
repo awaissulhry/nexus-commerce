@@ -1,5 +1,4 @@
 import type { Prisma } from '@nexus/factory-db'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
 // owr-s5-c15-fold (BLOCKS.md C12, C13): a hold passed for one basket (factory-db HoldPass).
 import { passedStops, type PassRow, type StandingStop } from '@nexus/factory-domain/production/baskets/pass'
 import { plainHoldWordsOf } from '@nexus/factory-domain/production-brand/accept'
@@ -7,6 +6,7 @@ import { blockedWords, workOrderOnHoldWords, type BlockingHold, type HoldSubject
 import { heldByQuality } from '@nexus/factory-domain/inventory/issue/overrides'
 import type { CommandTx } from '../../../core/command'
 import type { RequestContext } from '../../../core/context'
+import { siteDay } from '../../../core/zones'
 import { reasonWords } from '../../../platform/reasons/service'
 import { scrappedNumbers, waitingNumbers } from '../../shipping/shipments/held-back'
 
@@ -67,7 +67,7 @@ async function waitForGates(tx: Tx, tenantId: string, ids: readonly (string | nu
   }
 }
 
-const HOLD_SELECT = { id: true, subjectType: true, subjectIds: true, reasonCode: true, placedAt: true } as const satisfies Prisma.QualityHoldSelect
+const HOLD_SELECT = { id: true, siteId: true, subjectType: true, subjectIds: true, reasonCode: true, placedAt: true } as const satisfies Prisma.QualityHoldSelect
 export type ActiveHold = Prisma.QualityHoldGetPayload<{ select: typeof HOLD_SELECT }>
 
 /** The ACTIVE holds of these records of one kind (oldest first). */
@@ -83,7 +83,7 @@ async function reasonOf(tx: Tx, code: string): Promise<string> {
 }
 
 async function blocking(tx: Tx, hold: ActiveHold, subjectType: HoldSubjectType, label: string): Promise<BlockingHold> {
-  return { holdId: hold.id, subjectType, label, reason: await reasonOf(tx, hold.reasonCode), placedAt: toUtcIso(hold.placedAt) }
+  return { holdId: hold.id, subjectType, label, reason: await reasonOf(tx, hold.reasonCode), placedOn: await siteDay(tx, hold.siteId, hold.placedAt) }
 }
 
 /** A refusal of the scans' shape (factory-domain production/scans/rules ScanRefusal's words and fix). */

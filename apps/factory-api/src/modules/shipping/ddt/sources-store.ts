@@ -2,7 +2,7 @@ import { productNamesIn } from '../../../platform/portal/product-name'
 import { zoneOf } from './store'
 import type { Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { paperLanguageOf, type CompanyLegal, type DocumentLanguage, type DocumentReference } from '@nexus/factory-domain/documents/model'
 import { identityAt } from '@nexus/factory-domain/parties/tax'
 import { customerOrderRefOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
@@ -20,6 +20,7 @@ import {
   type SourceGoods,
 } from '@nexus/factory-domain/shipping/ddt/sources'
 import type { CommandTx } from '../../../core/command'
+import { companyDay } from '../../../core/zones'
 import { TAX_COLUMNS, taxFieldsOf } from '../../parties/store'
 import { hiddenLinksOf } from '../../sales/service/store' // FR-1i (review F-H1)
 import { orderRefsOfShipment } from '../shipments/orders-of'
@@ -381,7 +382,7 @@ export async function sourceDdtsOf(db: CommandTx, source: SourceRef): Promise<{ 
 
 /** Everything a DDT of the source says, read now (inside the issuing command: under the source's row lock). */
 export async function readSourceFacts(db: CommandTx, header: SourceHeader, company: CompanyLegal, now: Date): Promise<SourceDdtFacts> {
-  const party = await partyOf(db, header.type, header.partyId, businessDate(now))
+  const party = await partyOf(db, header.type, header.partyId, await companyDay(db, header.companyId, now))
   // Pieces from our warehouse go to the address they were sent to.
   const sentTo = header.type === 'ShipmentWarehousePart' ? ((await db.shipmentWarehousePart.findUnique({ where: { id: header.id }, select: { shipTo: true } }))?.shipTo as unknown as DdtDestination | undefined) : undefined
   const settings = await db.shippingSettings.findUnique({ where: { id: header.siteId }, select: { defaultGoodsAppearance: true } })

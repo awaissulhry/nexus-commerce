@@ -1,11 +1,12 @@
-import type { FactoryDatabase } from '@nexus/factory-db'
+import type { FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { addDays, certificateMachine, daysToExpiry, EXPIRY_WARNING_DAYS, expiryWarningDue } from '@nexus/factory-domain/compliance/certificates/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSettings } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { dayToSay, groupToday, onItsDay } from '../../../core/today'
 import { activeTenants, asSystem, systemContext } from '../../../platform/outbox/system'
 import { certificateFacts, dateColumn, dayOf } from './certificates'
 
@@ -38,7 +39,8 @@ export interface ExpiryOptions {
 
 export interface ExpiryRun {
   readonly tenants: number
-  readonly today: BusinessDate
+  /** The moment of the run. */
+  readonly at: string
   readonly expired: number
   readonly warned: number
   readonly failed: number
@@ -46,7 +48,7 @@ export interface ExpiryRun {
 
 const EXPIRY_SELECT = { id: true, companyId: true, number: true, standard: true, notifiedBodyNumber: true, validTo: true, status: true } as const
 
-async function expireOne(caller: CommandCaller, certificate: { id: string; validTo: Date }, today: BusinessDate, settings: CommandSettings): Promise<boolean> {
+async function expireOne(caller: CommandCaller, certificate: { id: string; validTo: Date }, now: Date, settings: CommandSettings): Promise<boolean> {
   const validTo = dayOf(certificate.validTo)
   const { replayed } = await runCommand(
     caller,
@@ -54,7 +56,7 @@ async function expireOne(caller: CommandCaller, certificate: { id: string; valid
       name: EXPIRE_COMMAND,
       idempotencyKey: `certificate-expire:${certificate.id}`,
       input: { certificateId: certificate.id, validTo },
-      record: { type: 'Certificate', id: certificate.id, transition: { machine: certificateMachine, to: 'EXPIRED', facts: (tx) => certificateFacts(tx, certificate.id, today, null) } },
+      record: { type: 'Certificate', id: certificate.id, transition: { machine: certificateMachine, to: 'EXPIRED', facts: (tx) => certificateFacts(tx, certificate.id, now, null) } },
     },
     async ({ tx, audit, emit, now, record }) => {
       const statusReason = `Past its last valid day, ${validTo}.`
@@ -118,7 +120,7 @@ async function warnedOf(database: FactoryDatabase, tenantId: string, requestId: 
 export async function runCertificateExpiry(options: ExpiryOptions): Promise<ExpiryRun> {
   const clock = options.clock ?? serverClock
   const settings: CommandSettings = { ...COMMAND_SETTINGS, clock }
-  const today = businessDate(clock.now())
+  const now = clock.now()
   const requestId = `certificate-expiry-${newId()}`
   let expired = 0
   let warned = 0
@@ -127,24 +129,26 @@ export async function runCertificateExpiry(options: ExpiryOptions): Promise<Expi
   for (const tenantId of tenants) {
     try {
       const caller = callerFor(options.database, systemContext(tenantId, requestId))
+      // Past its last day on the clock of its company; a shared one on the day all companies share.
+      const days = await asSystem(options.database, tenantId, requestId, (client) => groupToday(client, now))
       const due = await asSystem(options.database, tenantId, requestId, (client) =>
-        client.certificate.findMany({ where: { status: { in: ['VALID', 'SUSPENDED'] }, validTo: { lt: dateColumn(today) } }, select: EXPIRY_SELECT, orderBy: { id: 'asc' } }),
+        client.certificate.findMany({ where: { AND: [{ status: { in: ['VALID', 'SUSPENDED'] } }, onItsDay<Prisma.CertificateWhereInput>(days, (today) => ({ validTo: { lt: dateColumn(today) } }), true)] }, select: EXPIRY_SELECT, orderBy: { id: 'asc' } }),
       )
       for (const certificate of due) {
         try {
-          if (await expireOne(caller, certificate, today, settings)) expired++
+          if (await expireOne(caller, certificate, now, settings)) expired++
         } catch (error) {
           failed++
           options.log.error({ err: error, tenantId, certificateId: certificate.id }, 'a certificate past its last valid day could not be expired')
         }
       }
 
-      const horizon = addDays(today, Math.max(...EXPIRY_WARNING_DAYS))
       const ending = await asSystem(options.database, tenantId, requestId, (client) =>
-        client.certificate.findMany({ where: { status: 'VALID', validTo: { gte: dateColumn(today), lte: dateColumn(horizon) } }, select: EXPIRY_SELECT, orderBy: { id: 'asc' } }),
+        client.certificate.findMany({ where: { AND: [{ status: 'VALID' }, onItsDay<Prisma.CertificateWhereInput>(days, (today) => ({ validTo: { gte: dateColumn(today), lte: dateColumn(addDays(today, Math.max(...EXPIRY_WARNING_DAYS))) } }), true)] }, select: EXPIRY_SELECT, orderBy: { id: 'asc' } }),
       )
       const given = ending.length > 0 ? await warnedOf(options.database, tenantId, requestId, ending.map((certificate) => certificate.id)) : new Map<string, Set<number>>()
       for (const certificate of ending) {
+        const today = dayToSay(days, certificate.companyId)
         const threshold = expiryWarningDue(dayOf(certificate.validTo), today)
         if (threshold === null || given.get(certificate.id)?.has(threshold)) continue
         try {
@@ -159,7 +163,7 @@ export async function runCertificateExpiry(options: ExpiryOptions): Promise<Expi
       options.log.error({ err: error, tenantId }, 'the certificates of a tenant could not be checked for expiry')
     }
   }
-  const result = { tenants: tenants.length, today, expired, warned, failed }
+  const result = { tenants: tenants.length, at: now.toISOString(), expired, warned, failed }
   options.log.info({ ...result }, 'certificate expiry checked')
   return result
 }

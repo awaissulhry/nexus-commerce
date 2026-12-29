@@ -61,7 +61,7 @@ import {
   ready,
   refusalDetail,
   riskCellProblem,
-  romeToday,
+  todayHere,
   shownAssessment,
   tabOf,
   techfilesCan,
@@ -105,7 +105,7 @@ export function TechFileRecord({ fileId }: { fileId: string }) {
   const can = useMemo(() => techfilesCan(session.permissions), [session.permissions])
   const tab = tabOf(params?.get('tab')) // B-TH-267: every old ?tab= lands (MERGED_TABS)
   const online = useOnline()
-  const today = romeToday()
+  const today = todayHere()
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
 
   const [record, setRecord] = useState<Read<FileRecord>>(LOADING)

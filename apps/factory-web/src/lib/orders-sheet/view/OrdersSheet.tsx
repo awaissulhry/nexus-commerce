@@ -29,6 +29,7 @@ import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import { onOwnControl, type ListKey } from '../../../list-frame/model'
 import { letRowsStand } from '../../grid-fit/rows-stand'
 import { useOneStop } from '../../one-stop/one-stop'
+import { flashRows } from '../../typed-cell/flash-rows'
 import { begunCells } from '../../typed-cell/model'
 import { useHand } from '../../typed-cell/use-hand'
 import { useRoomWidth } from '../../order-cells/use-room-width'
@@ -429,11 +430,7 @@ function Sheet(props: OrdersSheetProps) {
     flashRef.current = new Set(flashKeys ?? [])
     const api = apiRef.current
     if (!api || api.isDestroyed() || !flashKeys || flashKeys.length === 0) return
-    const nodes = flashKeys.flatMap((key) => {
-      const node = api.getRowNode(key)
-      return node ? [node] : []
-    })
-    if (nodes.length > 0) api.redrawRows({ rowNodes: nodes })
+    flashRows(api, flashKeys)
   }, [flashKeys])
   // N15 (Session 3 PR 2): the order's own row is bold on a soft tint while something is new for this person (a rule: AG reads it again at every change).
   const rowClassRules = useMemo(() => ({ 'fw-osh-flash': (params: { data?: SheetRow }) => !!params.data && flashRef.current.has(params.data.key), 'is-unread': (params: { data?: SheetRow }) => isUnreadRow(params.data) }), [])

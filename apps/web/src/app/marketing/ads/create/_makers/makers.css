@@ -27,6 +27,8 @@
 /* Four or five cards beside each other while each has room for its words. */
 .mk-four, .mk-five { --least: 180px; --most: 4; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, var(--least)), calc((100% - (var(--most) - 1) * var(--nds-space-12)) / var(--most))), 1fr)); gap: var(--nds-space-12); align-items: stretch; }
 .mk-five { --least: 150px; --most: 5; }
+/* Beside the words stands a table with five numbers: under this width its numbers break in the middle. */
+.ads-two.mk-words { --least: 380px; }
 .mk-four > *, .mk-five > * { min-width: 0; }
 
 /* One setting in a line: its name, and the control with what it does. */

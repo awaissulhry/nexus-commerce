@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_CAPA_MANAGE, QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permissions'
 import {
   allMet,
@@ -27,6 +27,8 @@ import { QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { groupToday } from '../../../core/today'
+import { companyDay } from '../../../core/zones'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
 import { assertOpen, contextOf, held, mayOn, officeCapa, officeOf, refuse } from './access'
@@ -117,7 +119,7 @@ export async function recordOf(db: Reader, row: CapaRow, context: OfficeContext,
   const mayComplaint = (complaint: { companyId: string; partyId: string }) => can(actor, QUALITY_COMPLAINTS_VIEW, { companyId: complaint.companyId, partyId: complaint.partyId })
   const labels = sourceLabels(facts, mayNcr, mayComplaint)
   const customer = (await customersOf(db, [row])).get(row.customerId ?? '') ?? null
-  const summary = capaSummary(row, { sources, actions, customer, labels }, now)
+  const summary = capaSummary(row, { sources, actions, customer, labels }, await groupToday(db, now))
 
   // D3 and D4, live from the NCRs the reader sees: their containment actions and the cause codes they name.
   const visibleNcrs = [...facts.ncrs.values()].filter(mayNcr)
@@ -168,7 +170,7 @@ export async function recordOf(db: Reader, row: CapaRow, context: OfficeContext,
       actions: containmentRows.filter((action) => action.ncrId === ncr.id).map((action) => ({ seq: action.seq, kind: action.kind, description: action.description, status: action.status, dueAt: iso(action.dueAt), doneAt: iso(action.doneAt) })),
     })),
     causes: causes.map((cause) => ({ id: cause.id, code: cause.code, labelIt: cause.labelIt, labelEn: cause.labelEn, process: cause.process })),
-    actions: await actionViews(db, actions, now),
+    actions: await actionViews(db, actions, await companyDay(db, row.companyId, now)),
     documents: documents.map((document) => ({ id: document.id, version: document.version, language: document.language, number: document.number, fileId: document.fileId, createdAt: iso(document.createdAt)!, createdById: document.createdById })),
     next: { stage: isFinal(status) ? null : nextStage(type, status) },
     closing: { checks: closing, ready: !isFinal(status) && allMet(closing) },
@@ -244,7 +246,6 @@ export async function openCapa(caller: CommandCaller, body: OpenBody, idempotenc
   const actor = actorOf(context)
   const { result } = await command(caller, { name: 'quality.openCapa', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const today = businessDate(now)
     // The company: named, else the one of the records it comes from.
     let companyId = body.companyId ?? null
     if (!companyId && (body.sources ?? []).length > 0) {
@@ -262,7 +263,7 @@ export async function openCapa(caller: CommandCaller, body: OpenBody, idempotenc
 
     const team = cleanTeam(body.team ?? [])
     const problems: Issue[] = [
-      ...capaDraftProblems(body, true, today),
+      ...capaDraftProblems(body, true, await companyDay(tx, companyId!, now)),
       ...teamProblems(team),
       ...(await customerProblems(tx, context, companyId!, body.customerId)),
       ...(await peopleProblems(tx, context, scope, [{ path: 'ownerId', userId: body.ownerId }, ...team.map((member, index) => ({ path: `team/${index}/userId`, userId: member.userId }))], now)),
@@ -316,7 +317,7 @@ export async function editCapa(caller: CommandCaller, capaId: string, body: Edit
     const customerId = body.customerId !== undefined ? body.customerId : before.customerId
     const scope: ScopedRecord = { companyId: before.companyId, ...(customerId ? { partyId: customerId } : {}) }
     const problems: Issue[] = [
-      ...capaDraftProblems(body, false, businessDate(now)),
+      ...capaDraftProblems(body, false, await companyDay(tx, before.companyId, now)),
       ...(team ? teamProblems(team) : []),
       ...(body.customerId !== undefined && body.customerId !== before.customerId ? await customerProblems(tx, context, before.companyId, body.customerId) : []),
       ...(await peopleProblems(

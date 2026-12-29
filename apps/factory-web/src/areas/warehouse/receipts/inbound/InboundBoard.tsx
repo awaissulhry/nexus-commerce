@@ -7,11 +7,11 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
-import { buyingCan, readProblem, todayIn, writeProblem } from '../../../_shared/buying/model'
+import { buyingCan, readProblem, writeProblem } from '../../../_shared/buying/model'
 import { readInbound, saveDockNote, type InboundCard } from './api'
 import { INBOUND_DAYS, readInboundOn, receiveHref, writeInboundOn, type InboundModel } from './model'
 import { InboundBoardView } from './view/InboundBoardView'
-import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { pageTimeZone, plantDayOf } from '../../../../lib/i18n/clock'
 
 
 /**
@@ -89,7 +89,7 @@ export function InboundBoard({ on, prefix }: { on: boolean; prefix: string }) {
     }
   }, [api, noting, load])
 
-  const model: InboundModel = { prefix, on, board, today: todayIn(pageTimeZone()), canReceive: can.receive, timeZone: pageTimeZone(), noting }
+  const model: InboundModel = { prefix, on, board, today: plantDayOf(), canReceive: can.receive, timeZone: pageTimeZone(), noting }
   return (
     <InboundBoardView
       model={model}

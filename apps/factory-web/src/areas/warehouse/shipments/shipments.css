@@ -673,3 +673,41 @@ p.fw-sh-hint[role='status'] {
   padding-block: var(--nds-space-4);
   white-space: normal;
 }
+
+/* On a phone the shipments begin in the upper half of the screen, as the work orders: the presses stand with the search, the numbers are one row that slides, and when the
+ * page was read stands under the list. */
+@media (max-width: 719px) {
+  .fw-sh:has(.fw-list) > .fw-sh-head {
+    display: contents;
+  }
+  .fw-sh:has(.fw-list) > .fw-sh-head > .fw-sh-status {
+    order: 1;
+  }
+  .fw-sh:has(.fw-list) .fw-sh-cutoff-none {
+    display: none; /* nothing is due: the list under it says so */
+  }
+  .fw-sh:has(.fw-list) > .nds-metrics {
+    display: flex;
+    gap: var(--nds-space-8);
+    margin-inline: calc(-1 * var(--nds-space-16));
+    padding-inline: var(--nds-space-16);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .fw-sh:has(.fw-list) > .nds-metrics > .nds-metric {
+    display: flex;
+    flex: none;
+    width: auto;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: var(--nds-space-6);
+    height: 44px;
+    padding: 0 var(--nds-space-12);
+    box-sizing: border-box;
+  }
+  .fw-sh:has(.fw-list) > .nds-metrics > .nds-metric > .lbl {
+    align-self: center;
+    margin: 0;
+    white-space: nowrap;
+  }
+}

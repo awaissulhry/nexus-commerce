@@ -20,6 +20,7 @@ import {
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
+import { companyZones } from '../../../core/zones'
 import { currentDocFor, STYLE_SELECT, styleFactsOf } from '../../product/compliance/read'
 import { pdfFileIdOf } from '../ddt/store'
 import { readShipment, type ShipmentHeader } from '../store'
@@ -178,7 +179,7 @@ export interface PapersOnShipments {
 export async function papersOnShipments(db: Reader, shipmentIds: readonly string[]): Promise<PapersOnShipments> {
   const none: PapersOnShipments = { wrong: [], standsFor: new Map() }
   const on = [...new Set(shipmentIds)]
-  const files = on.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'Shipment', recordId: { in: on }, status: 'AVAILABLE' }, select: { id: true, recordId: true, sha256: true }, orderBy: { id: 'asc' } })
+  const files = on.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'Shipment', recordId: { in: on }, status: 'AVAILABLE' }, select: { id: true, recordId: true, sha256: true, companyId: true }, orderBy: { id: 'asc' } })
   const papers = files.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'ComplianceDocument', status: { in: ['AVAILABLE', 'REMOVED'] }, sha256: { in: [...new Set(files.map((file) => file.sha256))] } }, select: { id: true, recordId: true, sha256: true, status: true, updatedAt: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }] })
   // Nothing was ever taken back: each is what its source says.
   if (!papers.some((paper) => paper.status === 'REMOVED')) return none
@@ -205,6 +206,7 @@ export async function papersOnShipments(db: Reader, shipmentIds: readonly string
   // The day it was taken back is in the history of the paper: the file's own row may be written again.
   const backs = await db.auditLog.findMany({ where: { recordType: 'ComplianceDocument', recordId: { in: [...documents.keys()] }, action: 'product.compliance.takeBackDocumentFile' }, select: { at: true, after: true }, orderBy: { at: 'asc' } })
   const takenBack = new Map(backs.map((row) => [(row.after as { fileId?: string } | null)?.fileId, row.at]))
+  const zoneOf = await companyZones(db)
   const wrong: WrongPaper[] = []
   const standsFor = new Map<string, readonly string[]>()
   for (const file of carrying) {
@@ -220,7 +222,7 @@ export async function papersOnShipments(db: Reader, shipmentIds: readonly string
     const back = its.find(({ paper }) => paper.status === 'REMOVED')
     if (!back || (back.document.kind !== 'DECLARATION_OF_CONFORMITY' && back.document.kind !== 'USER_INFORMATION')) continue
     const { paper, document } = back
-    wrong.push({ fileId: file.id, shipmentId: file.recordId, sha256: file.sha256, documentId: document.id, styleId: document.styleId, kind: document.kind as WrongPaper['kind'], language: document.language, revision: document.revision, on: businessDate(takenBack.get(paper.id) ?? paper.updatedAt) })
+    wrong.push({ fileId: file.id, shipmentId: file.recordId, sha256: file.sha256, documentId: document.id, styleId: document.styleId, kind: document.kind as WrongPaper['kind'], language: document.language, revision: document.revision, on: businessDate(takenBack.get(paper.id) ?? paper.updatedAt, zoneOf(file.companyId)) })
   }
   return { wrong, standsFor }
 }

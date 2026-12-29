@@ -12,6 +12,7 @@ import { fingerprintText, inspectionReport, type DocumentPhoto, type ReportInput
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { siteZone } from '../../../core/zones'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { readCells, readStyle } from '../../production/serials/store'
@@ -220,6 +221,8 @@ async function reportInputOf(db: Reader, inspection: InspectionRow, header: { re
   const reversals = releases.length === 0 ? [] : await readReversals(db, { releaseId: { in: releases.map((release) => release.id) } })
   const signedCorrections = corrections.filter((entry) => entry.state === 'SIGNED').sort((a, b) => refs.get(a.request.id)! - refs.get(b.request.id)!)
   const names = await namesOf(db, [inspection.inspectorUserId, ...releases.map((release) => release.releasedById), ...signedCorrections.flatMap((entry) => [entry.request.signedById, entry.answer!.signedById])])
+  // The days its people read on the clock of the plant.
+  const zone = await siteZone(db, inspection.siteId)
   const amendments = signedCorrections.map((entry) => {
     const rowType = (entry.request.recordType as AmendedRow | null) ?? null
     const field = entry.request.field ?? ''
@@ -233,21 +236,21 @@ async function reportInputOf(db: Reader, inspection: InspectionRow, header: { re
       reason: entry.request.reason ?? '',
       askedBy: names.get(entry.request.signedById) ?? '-',
       signedBy: names.get(entry.answer!.signedById) ?? '-',
-      signedOn: businessDate(entry.answer!.signedAt),
+      signedOn: businessDate(entry.answer!.signedAt, zone),
     }
   })
 
   const noteRef = targetKey('note', null)
   const input: Omit<ReportInput, 'photos' | 'photosLeftOut'> = {
     language,
-    date: businessDate(serverClock.now()),
+    date: businessDate(serverClock.now(), zone),
     company: options.company,
     inspection: {
       number: inspection.number ?? `${header.number} · inspection`,
       status: inspection.status as 'PASSED' | 'FAILED',
       computedResult: (inspection.computedResult as 'PASS' | 'FAIL' | null) ?? null,
       overrideReason: inspection.overrideReason,
-      decidedOn: businessDate(inspection.decidedAt ?? inspection.updatedAt),
+      decidedOn: businessDate(inspection.decidedAt ?? inspection.updatedAt, zone),
       signatureSha256: inspection.signatureSha256,
       note: value(inspection.note, 'note', null),
       noteAmended: amendedRefs(noteRef),
@@ -278,7 +281,7 @@ async function reportInputOf(db: Reader, inspection: InspectionRow, header: { re
         number: release.number ?? '-',
         garments: release.quantity,
         reversed: reversals.filter((reversal) => reversal.releaseId === release.id).reduce((sum, reversal) => sum + reversal.quantity, 0),
-        releasedOn: businessDate(release.releasedAt),
+        releasedOn: businessDate(release.releasedAt, zone),
         by: release.releasedById ? (names.get(release.releasedById) ?? null) : null,
       })),
     amendments,
