@@ -188,7 +188,8 @@
         "PADDING": "Padding",
         "MEMBRANE": "Membrane",
         "PACKAGING": "Boxes, bags"
-      }
+      },
+      "another": "Something else"
     }
   },
   "reception": {

@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowLeft, CalendarDays, Camera, Check, CircleSlash, ClipboardList, FileText, MapPin, Package, PackagePlus, Pencil, RotateCcw, ScanLine, Trash2, Truck, Warehouse, X } from 'lucide-react'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, QuantityPad, ScanInput, type CameraScanner, type FloorActions } from '@nexus/ui/floor'
@@ -105,6 +105,55 @@ export function problemCodeOf(problem: TaskProblem): string | null {
   if (problem.path?.endsWith('/itemColourId')) return 'COLOUR'
   if (problem.path?.startsWith('body/lines')) return 'LINE'
   return null
+}
+
+/** What a thing in no list is: when its name says it, one line and a way to say it is something else; else every kind to tap. */
+function WhatIsIt({ kind, uom, words, onKind, onUnit }: { readonly kind: DoorKind | null; readonly uom: string; readonly words: { readonly title: string; readonly another: string; readonly unit: string; readonly kind: (kind: DoorKind) => string; readonly uom: (uom: Uom) => string }; readonly onKind: (kind: DoorKind) => void; readonly onUnit: (uom: Uom) => void }) {
+  const [all, setAll] = useState(kind === null)
+  return (
+    <section className="fw-floor-stack" aria-labelledby="fw-unplanned-kind">
+      <h2 id="fw-unplanned-kind" className="fw-floor-section-title">
+        {words.title}
+      </h2>
+      {all || kind === null ? (
+        <div className="fw-task-reasons" role="group" aria-labelledby="fw-unplanned-kind">
+          {DOOR_KINDS.map((one) => (
+            <FloorButton
+              key={one}
+              size="lg"
+              block
+              variant={kind === one ? 'primary' : 'secondary'}
+              aria-pressed={kind === one}
+              onClick={() => {
+                onKind(one)
+                setAll(false)
+              }}
+            >
+              {words.kind(one)}
+            </FloorButton>
+          ))}
+        </div>
+      ) : (
+        <div className="fw-receive-chips">
+          <FloorButton size="md" variant="primary" aria-pressed icon={<Check />} onClick={() => setAll(true)}>
+            {words.kind(kind)}
+          </FloorButton>
+          <FloorButton size="md" variant="secondary" onClick={() => setAll(true)}>
+            {words.another}
+          </FloorButton>
+        </div>
+      )}
+      {kind ? (
+        <div className="fw-receive-chips" role="group" aria-label={words.unit}>
+          {doorUnits(kind).map((one) => (
+            <FloorButton key={one} size="md" variant={uom === one ? 'primary' : 'secondary'} aria-pressed={uom === one} onClick={() => onUnit(one)}>
+              {words.uom(one)}
+            </FloorButton>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  )
 }
 
 export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedViewProps) {
@@ -288,29 +337,7 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
       <div className="fw-floor-stack">
         <TaskCard icon={<Package />} type={t(`unplanned.tracking.${line.material.tracking}`)} code={line.material.code} status={line.material.name} facts={[supplierFact]} />
         <div className="fw-task-split">
-          {isWritten(line) ? (
-            <section className="fw-floor-stack" aria-labelledby="fw-unplanned-kind">
-              <h2 id="fw-unplanned-kind" className="fw-floor-section-title">
-                {t('unplanned.words.kind')}
-              </h2>
-              <div className="fw-task-reasons" role="group" aria-labelledby="fw-unplanned-kind">
-                {DOOR_KINDS.map((kind) => (
-                  <FloorButton key={kind} size="lg" block variant={line.written === kind ? 'primary' : 'secondary'} aria-pressed={line.written === kind} onClick={() => send({ type: 'kind', kind })}>
-                    {t(`unplanned.words.kinds.${kind}`)}
-                  </FloorButton>
-                ))}
-              </div>
-              {line.written ? (
-                <div className="fw-receive-chips" role="group" aria-label={t('unplanned.words.unit')}>
-                  {doorUnits(line.written).map((uom) => (
-                    <FloorButton key={uom} size="md" variant={line.material.baseUom === uom ? 'primary' : 'secondary'} aria-pressed={line.material.baseUom === uom} onClick={() => send({ type: 'unit', uom })}>
-                      {unitWord(rt, uom)}
-                    </FloorButton>
-                  ))}
-                </div>
-              ) : null}
-            </section>
-          ) : null}
+          {isWritten(line) ? <WhatIsIt key={line.key} kind={line.written ?? null} uom={line.material.baseUom} words={{ title: t('unplanned.words.kind'), another: t('unplanned.words.another'), unit: t('unplanned.words.unit'), kind: (kind) => t(`unplanned.words.kinds.${kind}`), uom: (uom) => unitWord(rt, uom) }} onKind={(kind) => send({ type: 'kind', kind })} onUnit={(uom) => send({ type: 'unit', uom })} /> : null}
           {line.material.colours.length > 0 ? (
             <section className="fw-floor-stack" aria-labelledby="fw-unplanned-colour">
               <h2 id="fw-unplanned-colour" className="fw-floor-section-title">
@@ -457,7 +484,7 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
     body = (
       <div className="fw-floor-stack">
         {model.wordsWait ? <HeldLine text={t('unplanned.words.waits')} /> : !model.online && !words ? <HeldLine text={t('unplanned.held.OFFLINE')} /> : null}
-        <TaskCard icon={<Warehouse />} type={t('unplanned.card.type')} code={draft.supplier?.name ?? t('unplanned.card.noSupplier')} big={{ value: String(draft.lines.length), label: t('unplanned.card.linesCount', { count: draft.lines.length }) }} facts={[ddtFact, placeFact]} />
+        <TaskCard icon={<Warehouse />} type={t('unplanned.card.type')} code={draft.supplier?.name ?? t('unplanned.card.noSupplier')} big={{ value: String(draft.lines.length), label: t('unplanned.card.linesCount', { count: draft.lines.length }) }} facts={[ddtFact, ...(words ? [] : [placeFact])]} />
         <TaskLine tone="warning" icon={<Warehouse />}>
           {words ? t('unplanned.words.why') : holding || draft.placeCode ? t('unplanned.lines.goesTo', { place: draft.placeCode ?? holding!.code }) : t('unplanned.lines.scanPlace')}
         </TaskLine>
@@ -490,9 +517,11 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
           <FloorButton size="md" variant="secondary" icon={<FileText />} onClick={() => send({ type: 'toStage', stage: 'ddt' })}>
             {t('unplanned.action.ddt')}
           </FloorButton>
+          {words ? null : (
           <FloorButton size="md" variant="secondary" icon={<MapPin />} onClick={() => send({ type: 'toStage', stage: 'place' })}>
             {t('unplanned.action.place')}
           </FloorButton>
+          )}
           <FloorButton size="md" variant="quiet" icon={<Pencil />} onClick={() => send({ type: 'toStage', stage: 'supplier' })}>
             {t('unplanned.action.changeSupplier')}
           </FloorButton>

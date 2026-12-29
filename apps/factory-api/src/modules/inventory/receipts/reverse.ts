@@ -160,7 +160,7 @@ export async function reverseReceiptInCommand(
     payload: { receiptId: receipt.id, number: receipt.number, purchaseOrderId: receipt.purchaseOrderId, purchaseOrderStatus: orderStatus, lotIds: lots.map((lot) => lot.id), moveIds: posted.map((move) => move.id), postedBy: by.audience },
   })
   // Taken in from what was written at the door: that waits again. (Goods that wait aside again are asked for already: unplanned/again.ts.)
-  if (receipt.kind === 'STANDARD' && receipt.purchaseOrderId === null) await noteWaitsAgainInCommand(tools, receipt.id)
+  if (receipt.kind === 'STANDARD') await noteWaitsAgainInCommand(tools, receipt.id)
   // owr-s5-gh-server-p2 (glitch hunt S5-21): a customer's own goods reversed — its orders' customer materials are counted again in the
   // same command (as the customer receipt and return do), not left "received" until someone presses Recount.
   const { kind } = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: { kind: true } }))!
