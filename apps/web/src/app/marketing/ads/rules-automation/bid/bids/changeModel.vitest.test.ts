@@ -73,6 +73,9 @@ describe('what became of a bid', () => {
     expect(line([sent], { queued: [q(-1)] }).line).toBe('1 on its way. The time to stop it is over. You can take it back for 24 hours.')
     expect(line([{ ok: true, verb: 'stopped' }], { undone: 'stopped', left: 0 }).line).toBe('1 stopped: nothing was sent.')
     expect(line([{ ok: true, verb: 'stopped' }, sent], { undone: 'stopped', left: 1 }).line).toBe('1 stopped: nothing was sent, 1 too late to stop. You can take it back for 24 hours.')
+    // What was like this already was never sent, so it is not "too late" for it.
+    expect(line([{ ok: true, verb: 'stopped' }, sent, sent], { undone: 'stopped', already: 2, left: 0 }).line).toBe('1 stopped: nothing was sent, 2 were like this already.')
+    expect(line([{ ok: true, verb: 'stopped' }, sent, sent], { undone: 'stopped', already: 1, left: 1 }).line).toBe('1 stopped: nothing was sent, 1 too late to stop, 1 was like this already. You can take it back for 24 hours.')
     expect(line([{ ok: true, verb: 'taken back' }], { undone: 'back', left: 0 }).line).toBe('Taken back. The old bid is on its way, or comes back when the stop ends.')
     // Only the normal bid went back: the line of each says what comes when, so the line over them does not say "on its way".
     const back = { ok: true, verb: 'taken back' }, notBack = { ok: false, verb: 'taken back' }, over = { undone: 'back' as const, left: 0 }
