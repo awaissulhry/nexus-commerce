@@ -1,4 +1,5 @@
 import type { RepairTurn } from '../sales/repairs/turn'
+import type { DepositWaitsFor } from '../invoicing/deposit-waits'
 import { oneDay } from '../alerts/one-day'
 import type { BusinessDate } from '../core/time'
 import type { FloorAskCode } from '../production/baskets/signals'
@@ -146,6 +147,16 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INVOICE_TO_ISSUE.dueLate_one': 'The goods left: the invoice ({docType}) was due by {dueDate}, {count} day ago.',
   'INVOICE_TO_ISSUE.dueLate_other': 'The goods left: the invoice ({docType}) was due by {dueDate}, {count} days ago.',
   // B-W2b-GB02 (G148): a shipment that left without a DDT (its immediate invoice travels with it).
+  'INVOICE_TO_ISSUE.DEPOSIT.CUSTOMER_TAX': '{customer} paid the deposit of {order}, and its invoice waits: their tax details are missing.',
+  'INVOICE_TO_ISSUE.DEPOSIT.CUSTOMER': '{customer} paid the deposit of {order}, and its invoice waits: something is missing at the customer.',
+  'INVOICE_TO_ISSUE.DEPOSIT.COMPANY': '{customer} paid the deposit of {order}, and its invoice waits: something is missing at our own company.',
+  'INVOICE_TO_ISSUE.DEPOSIT.VAT': '{customer} paid the deposit of {order}, and its invoice waits: the VAT is not clear.',
+  'INVOICE_TO_ISSUE.DEPOSIT.OTHER': '{customer} paid the deposit of {order}, and its invoice is not made.',
+  'INVOICE_TO_ISSUE.DEPOSIT.dueLeft_one': 'It must go by {dueDate}: {count} day left.',
+  'INVOICE_TO_ISSUE.DEPOSIT.dueLeft_other': 'It must go by {dueDate}: {count} days left.',
+  'INVOICE_TO_ISSUE.DEPOSIT.dueToday': 'It must go today, {dueDate}.',
+  'INVOICE_TO_ISSUE.DEPOSIT.dueLate_one': 'It had to go by {dueDate}, {count} day ago. Tell your adviser.',
+  'INVOICE_TO_ISSUE.DEPOSIT.dueLate_other': 'It had to go by {dueDate}, {count} days ago. Tell your adviser.',
   'INVOICE_TO_ISSUE.SHIPMENT': '{customer}: shipment {shipment} left on {shippedDate} without a DDT and is not invoiced yet.',
 
   'REGISTER_DUTY.OPEN': 'PPE register {entryKind} {reference} ({style}): {duties}.',
@@ -619,6 +630,19 @@ export function invoiceToIssueShipmentWords(facts: { readonly customer: string; 
   }
 }
 // ---- end B-W2b-GB02
+
+/** A paid deposit whose own invoice waits (invoicing/deposit-waits): for what, and by which day of the law it must go. */
+export function depositInvoiceWaitsWords(facts: { readonly customer: string; readonly order: string; readonly waitsFor: DepositWaitsFor; readonly dueBy: BusinessDate; readonly daysLeft: number }): RowWords {
+  return {
+    sentence: phrase(`INVOICE_TO_ISSUE.DEPOSIT.${facts.waitsFor}`, { customer: facts.customer, order: facts.order }),
+    blocks:
+      facts.daysLeft > 0
+        ? phrase('INVOICE_TO_ISSUE.DEPOSIT.dueLeft', { dueDate: facts.dueBy, count: facts.daysLeft })
+        : facts.daysLeft === 0
+          ? phrase('INVOICE_TO_ISSUE.DEPOSIT.dueToday', { dueDate: facts.dueBy })
+          : phrase('INVOICE_TO_ISSUE.DEPOSIT.dueLate', { dueDate: facts.dueBy, count: -facts.daysLeft }),
+  }
+}
 
 export function registerDutyWords(facts: { readonly reference: string; readonly kind: string; readonly style: string; readonly duties: readonly string[] }): RowWords {
   return { sentence: phrase('REGISTER_DUTY.OPEN', { entryKind: [facts.kind], reference: facts.reference, style: facts.style, duties: facts.duties }), blocks: phrase('REGISTER_DUTY.blocks') }

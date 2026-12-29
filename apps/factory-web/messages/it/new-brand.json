@@ -41,7 +41,7 @@
     "hint": "Dall’app di autenticazione sul telefono. Un accesso lo chiede sempre."
   },
   "more": "Partita IVA, indirizzo, pagamento",
-  "moreLater": "va bene anche dopo. L’indirizzo serve prima di confermare il primo ordine.",
+  "moreLater": "va bene anche dopo. L’indirizzo serve prima di confermare il primo ordine, i dati fiscali prima della prima fattura: senza, la fattura di un acconto pagato aspetta.",
   "belongs": "Appartiene a",
   "everyCompany": "Tutte le aziende della fabbrica",
   "paymentTerms": "Condizioni di pagamento",

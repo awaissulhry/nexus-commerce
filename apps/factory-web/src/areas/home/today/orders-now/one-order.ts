@@ -89,7 +89,8 @@ export function pointsOf(lists: { readonly invoices?: readonly ToInvoiceRow[]; r
     ...invoices.map((invoice): Point => ({ of: 'invoice', key: `to-invoice:${invoice.orderId}`, order: orderKey('ORDER', invoice.orderId), invoice })),
     ...lists.items.flatMap((item): Point[] => {
       if (hurt(item) || saidAgain(item)) return []
-      if (item.kind === 'INVOICE_TO_ISSUE' && invoices.length > 0) return []
+      // (A deposit that is paid and not invoiced is no goods: its row stays.)
+      if (item.kind === 'INVOICE_TO_ISSUE' && invoices.length > 0 && !item.key.includes(':deposit:')) return []
       const order = orderOfItem(item, lists.numbers)
       return item.kind === 'PORTAL_ORDER_REQUEST' && confirmed.has(order) ? [] : [{ of: 'item', key: item.key, order, item }]
     }),

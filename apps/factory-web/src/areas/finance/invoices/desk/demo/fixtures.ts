@@ -36,6 +36,7 @@ const VAT: OrderVat = { order: { id: uid('4e10', 1), number: 'SO-2026-00118' }, 
 export const WORK: Work = {
   asOf: TODAY,
   goods: { count: 3, rows: [goods(4, {}), goods(9, { party: party(1), pieces: '2', amount: 42000, until: '2026-10-31', daysLeft: 2 }), goods(5, { party: party(2), pieces: '48', amount: 0, noPrice: true, leftOn: '2026-10-25', terms: 'net-30', until: '2026-10-30', daysLeft: 1 })] },
+  deposits: null,
   vat: { count: 1, rows: [VAT] },
   refused: { count: 1, rows: [{ id: uid('4e00', 1), number: 'FT-2026-00030', companyId: COMPANY, party: party(2), gross: 84000, currency: 'EUR', state: 'REJECTED', code: '00305', words: null, until: '2026-11-05' }] },
   notSent: { count: 0, rows: [] },

@@ -3,13 +3,16 @@ import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import type { AttentionCandidate } from '@nexus/factory-domain/insights/attention'
 import { deadlineSeverity } from '@nexus/factory-domain/insights/states'
-import { invoiceSdiWords, invoiceToIssueShipmentWords, invoiceToIssueWords, type SdiAttentionState } from '@nexus/factory-domain/insights/words' // B-W2b-GB02 (G148): + the shipments without a DDT
+import { depositInvoiceWaitsWords, invoiceSdiWords, invoiceToIssueShipmentWords, invoiceToIssueWords, type SdiAttentionState } from '@nexus/factory-domain/insights/words' // B-W2b-GB02 (G148): + the shipments without a DDT
+import { depositWaitsFor } from '@nexus/factory-domain/invoicing/deposit-waits'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { DUE_SOON_DAYS } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
 import { deadlineState } from '@nexus/factory-domain/invoicing/sdi/deadline'
 import { shippedNotInvoiced } from '../../invoicing/from-shipment/queue'
 import { readCopies } from '../../invoicing/sdi/copy'
 import { filesPending } from '../../invoicing/store'
+import { groupToday } from '../../../core/today'
+import { depositsThatWait } from '../../payments/deposit-waits'
 import { notSentOf } from '../../invoicing/work/tax-office'
 import { asDay, capped, partyNames, SOURCE_LIMIT, type Source } from './common'
 
@@ -141,7 +144,7 @@ export const invoiceSdi: Source = async ({ caller, viewer }) => {
 }
 
 /** INVOICE_TO_ISSUE: per customer, company and month, the DDTs whose goods no issued invoice bills yet. */
-export const invoiceToIssue: Source = async ({ caller }) => {
+export const invoiceToIssue: Source = async ({ caller, viewer }) => {
   const queue = await shippedNotInvoiced(caller, {})
   const candidates: AttentionCandidate[] = []
   for (const customer of queue.customers) {
@@ -182,6 +185,31 @@ export const invoiceToIssue: Source = async ({ caller }) => {
     }
   }
   // ---- end B-W2b-GB02
+  // Paid deposits whose own invoice was refused, or was never made: what they wait for, and the day of the law. What is missing at the customer
+  // is the customer's row (the press opens the place that takes it); the rest is the order's.
+  const scope = scopeWhere(viewer.actor, INVOICES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.DepositRequestWhereInput
+  const { waits, names } = await caller.withClient(async (db) => {
+    const found = await depositsThatWait(db, scope, await groupToday(db, viewer.now), viewer.now)
+    return { waits: found, names: await partyNames(db, found.map((row) => row.partyId)) }
+  })
+  for (const row of waits) {
+    if (row.order === null) continue
+    const customer = names.get(row.partyId) ?? 'the customer'
+    const waitsFor = depositWaitsFor(row.problems, row.vatFirst)
+    const atCustomer = waitsFor === 'CUSTOMER_TAX' || waitsFor === 'CUSTOMER'
+    candidates.push({
+      kind: 'INVOICE_TO_ISSUE',
+      state: `DEPOSIT_${row.state}`,
+      severity: deadlineSeverity(row.state),
+      record: atCustomer ? { type: 'Party', id: row.partyId, label: customer } : { type: 'SalesOrder', id: row.order.id, label: row.order.number },
+      scope: { companyId: row.companyId, siteId: null, partyId: row.partyId },
+      ...depositInvoiceWaitsWords({ customer, order: row.order.number, waitsFor, dueBy: row.until, daysLeft: row.daysLeft }),
+      due: row.until,
+      since: asDay(row.paidOn),
+      subKey: `${row.companyId}:deposit:${row.depositRequestId}`,
+      condition: [waitsFor],
+    })
+  }
   // N33: the queue reads every one of them.
   return { kind: 'INVOICE_TO_ISSUE', candidates, complete: true }
 }

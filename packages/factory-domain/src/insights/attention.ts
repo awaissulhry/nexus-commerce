@@ -340,7 +340,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     view: INVOICES_VIEW,
     act: [INVOICES_MANAGE],
     decide: 'OPEN',
-    live: ['ddt.issued', 'ddt.cancelled', 'shipment.status_changed', 'invoice.draft_saved', 'invoice.draft_deleted', 'invoice.issued'],
+    live: ['ddt.issued', 'ddt.cancelled', 'shipment.status_changed', 'invoice.draft_saved', 'invoice.draft_deleted', 'invoice.issued', 'payment.allocated'],
   }),
   REGISTER_DUTY: rule({
     kind: 'REGISTER_DUTY',

@@ -1,6 +1,7 @@
 import { sellerAbroadOf } from '../invoicing/abroad'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { depositFirstWords, depositInvoiceDecision, depositInvoiceWaitMs, depositMoneyParts, ownInvoicesDue, type DepositFirstHeld } from '@nexus/factory-domain/invoicing/deposit'
+import { sameProblems } from '@nexus/factory-domain/invoicing/deposit-waits'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
@@ -10,11 +11,13 @@ import { defineHandler, type EventHandler } from '../../platform/outbox/dispatch
 import type { FilesRuntime } from '../../platform/files/service'
 import { depositNotInvoiced, readDepositRequest } from '../invoicing/drafts'
 import { filesAfterIssue } from '../invoicing/issue'
+import { problemRows } from '../invoicing/presses/store'
 import { noDepositInvoiceNow } from '../invoicing/order-vat/facts'
 import { mayOn } from '../invoicing/store'
 import { carryInCommand, carryRefused } from './deposit-carry'
 import { depositPlacesOf, goodsInvoicedOf, goodsLeftAt, notOntoOf, waitingDepositsOf } from './deposit-waiting'
 import { issueDeposit } from './deposits'
+import { heldInvoicesOf } from './deposit-waits'
 import { lockAll, lockMoney } from './locks'
 import { assertMay, officeContextOf } from './store'
 
@@ -42,7 +45,8 @@ import { assertMay, officeContextOf } from './store'
  * their credit notes, as the office's deposit draft counts). So it is idempotent: a request whose TD02 was made already
  * (by the office, by hand through deposit-draft, by a retry or by the other path) gets no second one, and a request with a
  * DRAFT deposit invoice is left to the person drafting it. When the checks refuse (no tax identity, no series, a locked
- * month) the refusal is audited on the request (…DepositInvoiceHeld) and the office issues it (deposit-draft, then issue).
+ * month) the refusal is audited on the request (…DepositInvoiceHeld), with the codes of what is missing: it stands on the page Invoices, on
+ * Today and on the order (deposit-waits.ts), and the sweep asks again every minute, so it is made by itself once that is there.
  *
  * Money a person wrote down, or a line of the bank a person accepted, waits ten minutes before its TD02 takes a number (domain
  * `depositInvoiceWaitMs`): taken back in that time, there is no invoice. Money paid online is no mistake of a hand: at once.
@@ -133,6 +137,9 @@ export async function depositOntoGoodsInvoice(caller: CommandCaller, depositRequ
   return result.moved ? 'moved' : 'held'
 }
 
+/** Nothing is owed any more under the lock: nothing is written. */
+class NothingOwed extends Error {}
+
 /** The TD02 of a deposit paid online or through an accepted bank line (see the file's comment). */
 export async function depositInvoiceAfterPayment(caller: CommandCaller, paid: DepositPaid, causationId: string): Promise<DepositInvoiceOutcome | null> {
   let plan = await caller.withClient((db) => owedFor(db, paid))
@@ -151,7 +158,8 @@ export async function depositInvoiceAfterPayment(caller: CommandCaller, paid: De
     const { result } = await command(caller, { name: names.issued, idempotencyKey: names.key, input: names.input, causationId }, async (tools) => {
       await lockMoney(tools.tx, tools.context, 'deposit', paid.depositRequestId)
       const now = await owedFor(tools.tx, paid)
-      if (!now || now.outcome !== 'owed') return { invoiceId: null }
+      // (Thrown, not answered: an answer is kept under this key, and the deposit would count as invoiced for ever.)
+      if (!now || now.outcome !== 'owed') throw new NothingOwed()
       const invoiceId = await issueDeposit(tools, (await readDepositRequest(tools.tx, paid.depositRequestId))!, now.amount, paid.paidOn)
       const number = (await tools.tx.invoice.findUnique({ where: { id: invoiceId }, select: { number: true } }))?.number ?? null
       tools.audit({ action: names.issued, recordType: 'DepositRequest', recordId: paid.depositRequestId, companyId: now.companyId, after: { ...names.source, paymentId: paid.paymentId, invoiceId, number } })
@@ -159,10 +167,15 @@ export async function depositInvoiceAfterPayment(caller: CommandCaller, paid: De
     })
     return result.invoiceId ? 'issued' : 'exists'
   } catch (error) {
+    if (error instanceof NothingOwed) return 'exists'
     if (!(error instanceof DomainError)) throw error
+    const problems = problemRows(error.issues ?? [], error.message, error.code.toUpperCase()).map((problem) => ({ ...problem, message: problem.message.slice(0, 500) }))
+    // Asked again and stopped by the same thing (the sweep asks every minute): the history has said it.
+    const before = await caller.withClient((db) => heldInvoicesOf(db, paid.depositRequestId, [paid.paymentId]))
+    if (before.length > 0 && sameProblems(before[0]!.problems, problems)) return 'held'
     const reason = `${error.message}${error.issues && error.issues.length > 1 ? ` ${error.issues.map((issue) => issue.message).join(' ')}` : ''}`.slice(0, 500)
-    await command(caller, { name: names.held, idempotencyKey: names.heldKey, input: names.source, causationId }, async (tools) => {
-      tools.audit({ action: names.held, recordType: 'DepositRequest', recordId: paid.depositRequestId, companyId, after: { ...names.source, paymentId: paid.paymentId, reason } })
+    await command(caller, { name: names.held, idempotencyKey: before.length === 0 ? names.heldKey : `${names.heldKey}.${before.length}`, input: names.source, causationId }, async (tools) => {
+      tools.audit({ action: names.held, recordType: 'DepositRequest', recordId: paid.depositRequestId, companyId, after: { ...names.source, paymentId: paid.paymentId, reason, problems } })
       return { held: true }
     })
     return 'held'
