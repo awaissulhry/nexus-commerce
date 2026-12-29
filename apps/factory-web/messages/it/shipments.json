@@ -1086,6 +1086,7 @@
       "reading": "Lettura dei documenti",
       "files": "I documenti sono ancora in lettura"
     },
+    "unread": "Non è stato possibile leggere: {documents}. Non si stampa niente. Riprova, oppure togli la spunta.",
     "reading": "Lettura della spedizione…",
     "readingDocuments": "Lettura dei documenti…",
     "noAccess": "Il tuo ruolo non vede le spedizioni.",
