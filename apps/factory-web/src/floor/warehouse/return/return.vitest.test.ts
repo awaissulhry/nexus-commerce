@@ -37,7 +37,7 @@ describe("a customer's return at the door", () => {
     expect(page).not.toContain('RMA-DEMO-9')
     const done = text({ done: { number: '#4', receiptId: 'x', pieces: 2, missing: 1, place: { code: 'A1-QUA', name: 'Hold' }, undoUntil: '2026-12-23T10:00:00.000Z' }, undoOpen: true })
     for (const said of ['2 pieces are here', 'Quality has it on its list', '1 piece still comes', 'A1-QUA', 'Undo']) expect(done, said).toContain(said)
-    expect(text({ waits: true })).toContain('it goes by itself')
+    expect(text({ waits: true })).toContain('It goes by itself when the network is back, also when you leave this page')
     expect(text({}, 'it')).toContain('La merce è qui')
     expect(text({}, 'ur')).toContain('سامان یہاں ہے')
   })

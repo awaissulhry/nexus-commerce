@@ -46,6 +46,24 @@
       "body": "What you typed or picked here is lost if you did not save it.",
       "stay": "Stay here",
       "close": "Close, do not save"
+    },
+    "lost": {
+      "report": {
+        "title": "Not sent yet",
+        "body": "This report has no name, so it is kept nowhere. If you leave this page now, it is lost.",
+        "leave": "Leave, do not send it"
+      },
+      "photo": {
+        "title": "A photo is not sent yet",
+        "body": "If you leave this page now, the photo is lost. The report itself goes.",
+        "leave": "Leave without the photo"
+      }
+    },
+    "leftHere": {
+      "own_one": "{count} thing you did still waits here. Sign in: it goes when there is a network.",
+      "own_other": "{count} things you did still wait here. Sign in: they go when there is a network.",
+      "shared_one": "{count} thing still waits here. It goes when the person who did it signs in again.",
+      "shared_other": "{count} things still wait here. Each goes when the person who did it signs in again."
     }
   },
   "mode": {

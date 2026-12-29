@@ -247,6 +247,11 @@ export class UndoStore {
     if (entry.group) this.set({ ...this.state, entry: { ...entry, group: { ...entry.group, id: writtenId } }, said: null })
   }
 
+  /** "It still waits here, Undo works when it went": it went (queue/when-gone.ts), so the bar offers its Undo and says no more. */
+  readonly went = (): void => {
+    if (this.state.said === 'waiting') this.set({ ...this.state, said: null })
+  }
+
   /** The cross: the bar goes; the change stays. */
   readonly close = (): void => this.set({ ...this.state, entry: null, said: null, busy: false, asks: null })
 

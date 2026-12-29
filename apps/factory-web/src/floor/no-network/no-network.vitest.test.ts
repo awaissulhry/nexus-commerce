@@ -163,7 +163,7 @@ describe('the page', () => {
       expect(wordsForDevice({ 'floor-help': { 'noNetwork.saved': saved[locale] } }, locale, 'phone')['floor-help']!['noNetwork.saved'], locale).toMatch(/phone|telefono|فون/)
     }
     // A call for a person hurt that waits is no work that is safe: nobody knows of it.
-    expect(readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')).toMatch(/reportsWait = queuedCount\(queueSnapshot\.items\.filter\(\(item\) => !isHurt\(item\)\)\) \+ keptSnapshot\.waiting > 0/)
+    expect(readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')).toMatch(/reportsWait = queuedCount\(queueSnapshot\.items\.filter\(\(item\) => !isHurt\(item\)\)\) \+ keptSnapshot\.waiting \+ pressesNow\.waiting\.length > 0/)
   })
 
   it('a word that is not on this device yet: no page at all, never one that shows a key', () => {
