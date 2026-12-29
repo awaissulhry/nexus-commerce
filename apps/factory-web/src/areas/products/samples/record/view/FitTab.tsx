@@ -4,7 +4,6 @@ import { unitShort } from '@nexus/factory-domain/product/units/words'
 import { useMemo } from 'react'
 import { Banner, Card, EmptyState, Field, SummaryTable } from '@nexus/ui/components'
 import { SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
 import { Button, Input, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Textarea, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../../lib/i18n/format'
@@ -13,6 +12,7 @@ import type { RoundView } from '../../api'
 import { fitCellEditable, fitHeld, fitRowsOf, signedText, type FitRow } from '../../model'
 import { useWords } from '../../parts'
 import type { SampleRecordActions, SampleRecordModel } from '../view-model'
+import { FitGrid } from '../../../../../lib/grid-fit/FitGrid'
 import { sizeColumns } from '../../../../../lib/size-columns'
 
 const decimal = (value: string, locale: 'it' | 'en') => (locale === 'it' ? value.replace('.', ',') : value)
@@ -78,13 +78,13 @@ export function FitTab({ model, round, actions }: { model: SampleRecordModel; ro
         groupId: `size:${size}`,
         headerName: t('fit.size', { size }),
         children: [
-          { colId: `spec:${size}`, headerName: t('fit.spec'), minWidth: 120, flex: 1, sortable: false, suppressHeaderMenuButton: true, valueGetter: (params) => (params.data ? specText(params.data.cells[size]?.spec ?? params.data.cells[size]?.measurement ?? null, locale) : '') },
+          { colId: `spec:${size}`, headerName: t('fit.spec'), minWidth: 150, flex: 1, sortable: false, suppressHeaderMenuButton: true, valueGetter: (params) => (params.data ? specText(params.data.cells[size]?.spec ?? params.data.cells[size]?.measurement ?? null, locale) : '') },
           ...measured,
           { colId: `diff:${size}`, headerName: t('fit.difference'), minWidth: 140, flex: 1, sortable: false, suppressHeaderMenuButton: true, cellRenderer: DiffCell },
         ],
       }
     })
-    return [{ colId: 'point', headerName: t('fit.point'), pinned: 'left', minWidth: 200, flex: 1.4, sortable: false, valueGetter: (params) => params.data?.code ?? '', cellRenderer: PointCell }, ...groups]
+    return [{ colId: 'point', headerName: t('fit.point'), pinned: 'left', width: typeof window !== 'undefined' && window.innerWidth < 720 ? 150 : 220, wrapText: true, autoHeight: true, /* a number is never cut: the columns keep their width and the table slides beside the point */ sortable: false, valueGetter: (params) => params.data?.code ?? '', cellRenderer: PointCell }, ...groups]
   }, [fit, model.can, offline, actions, t, locale, intl, ds.sizeColumns])
 
   if (model.fit.part.problem && !fit)
