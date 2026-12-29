@@ -779,7 +779,10 @@ async function targetBidPreview(args: Record<string, unknown>, opts: { rule?: { 
       ...sourcePreview(changeSource),
       afterwards,
       afterwardsNote: afterwardsNote(afterwards),
-      effect: `Moves "${target.expressionValue}" from ${amountLabel(currentBidCents, currency)} to ${amountLabel(effectiveBidCents, currency)} in ${campaign.name}`
+      // The number in force already, with another normal bid behind it (an hour made it, or a stop): it stays, and becomes the normal bid.
+      effect: (effectiveBidCents === currentBidCents && normalBidCents(target) !== currentBidCents
+        ? `Keeps "${target.expressionValue}" at ${amountLabel(currentBidCents, currency)} in ${campaign.name} and makes it the normal bid (now ${amountLabel(normalBidCents(target), currency)})`
+        : `Moves "${target.expressionValue}" from ${amountLabel(currentBidCents, currency)} to ${amountLabel(effectiveBidCents, currency)} in ${campaign.name}`)
         + (stepped ? `; run by the business's rule instead, only to ${amountLabel(byRuleBidCents, currency)} (${stepped}).` : '.'),
     },
   }
@@ -900,13 +903,16 @@ const setTargetBid: AgentTool = {
         changeSetId: run.changeSetId,
         outboundQueueId: out.outboundQueueId,
         actionLogId: out.actionLogId,
-        note: out.outboundQueueId ? queuedNote(run, 'it', 'it') : savedNote([out]) ?? 'The bid was already this value: nothing was queued.',
+        note: out.outboundQueueId ? queuedNote(run, 'it', 'it')
+          : out.becameNormal ? `The bid was at this value already, so nothing was queued. It is the normal bid from now on (it was ${amountLabel(out.becameNormal.wasCents, p.currency)}).`
+          : savedNote([out]) ?? 'The bid was already this value: nothing was queued.',
       },
       ...(out.error === 'no_changes'
         ? {}
         : {
             change: {
-              before: { targetId: p.target.id, bidCents: p.currentBidCents, changeSetId: run.changeSetId, ...sourcesRecord([changeSource]) },
+              // What its undo asks for: the normal bid, when only that changed.
+              before: { targetId: p.target.id, bidCents: out.becameNormal?.wasCents ?? p.currentBidCents, changeSetId: run.changeSetId, ...sourcesRecord([changeSource]) },
               after: { targetId: p.target.id, bidCents: after },
             },
           }),

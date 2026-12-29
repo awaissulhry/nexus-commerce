@@ -27,7 +27,7 @@ import {
   updateAdTargetWithSync,
   type AdsActor,
 } from './ads-mutation.service.js'
-import { BID_NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
+import { NOT_SAVED_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { NON_CHANGE_ACTION_TYPES } from './ads-engine-actors.js'
 import type { AdWriteEvidence } from './ads-evidence.js'
 import { ownLimitsSentence } from './ads-write-gate.js'
@@ -743,7 +743,7 @@ export async function judgedWriteStands(log: { id: string; entityType: string; e
       entityType: log.entityType, entityId: log.entityId, id: { not: log.id }, createdAt: { gt: log.createdAt },
       // A row that records something other than a change (a would-do, a receipt) is never a later change.
       actionType: { notIn: [...NON_CHANGE_ACTION_TYPES] },
-      OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { not: 'FAILED' } }], ...BID_NOT_STOPPED,
+      OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { not: 'FAILED' } }], AND: [NOT_SAVED_STOPPED],
     },
   })
   if (later) return `a later change on the same ${log.entityType.toLowerCase().replace('_', ' ')} superseded it (${later} since)`

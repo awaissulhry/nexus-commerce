@@ -295,7 +295,9 @@ describe('CM-9 — a bid he sets while the no-pause floor holds survives the res
     await inside(() => suppressCampaignBids('floor-c', { actor: ENGINE, reason: 'test: night floor 2' }))
     expect(await bidOf('floor-c-t2')).toEqual({ bidCents: 2, suppressedFromBidCents: 60 })
     const r = await inside(() => updateAdTargetWithSync({ adTargetId: 'floor-c-t2', patch: { bidCents: 2 }, actor: OWNER, manual: true }))
-    expect(r).toMatchObject({ ok: true, outboundQueueId: null, keptForAfterStop: { bidCents: 2, nowCents: 2 } })
+    // Amazon has this number already, so nothing waits for the end of the stop: only his normal bid changed, from 60 to 2.
+    expect(r).toMatchObject({ ok: true, outboundQueueId: null, becameNormal: { bidCents: 2, wasCents: 60 } })
+    expect(r).not.toHaveProperty('keptForAfterStop')
     expect(await bidOf('floor-c-t2')).toEqual({ bidCents: 2, suppressedFromBidCents: 2 })
 
     await inside(() => restoreCampaignBids('floor-c', { actor: ENGINE, reason: 'test: morning restore 2' }))

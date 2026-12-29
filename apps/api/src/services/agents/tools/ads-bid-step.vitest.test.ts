@@ -63,7 +63,6 @@ import { resolveRequest } from '../../agent-fleet/approval-target.js'
 import { __claudeStrategyTest } from '../../advertising/ads-strategy/claude.js'
 import { updateAdTargetWithSync } from '../../advertising/ads-mutation.service.js'
 import { personBidTargetIds } from '../../advertising/bid-grid.service.js'
-import { NORMAL_NOW } from '../../advertising/bulksheet/look.js'
 import { NO_LIMITS } from '../../advertising/ads-strategy/bids.js'
 import type { McpPrincipal } from '../../mcp/mcp-auth.js'
 import { runToolForClaude } from '../../mcp/mcp-tool-call.js'
@@ -72,6 +71,7 @@ import { callTool, storedOutputOf, type UserPrincipal } from '../call-tool.js'
 import { runPlan } from '../change-plan.service.js'
 import { getTool } from '../tool-registry.js'
 import { PLAN_TOOL } from '../tool-types.js'
+import { adDeliveryOf, adMeaning } from './approval.tools.js'
 import { afterwardsNote, approvedReachOf, bidStepOf, handBackEvidence, handBackRefusal } from './ads-change-kit.js'
 
 const A = LEGACY_WORKSPACE_ID
@@ -188,8 +188,9 @@ describe('a bid that is saved and not sent: the answer says so', () => {
     await db().campaign.update({ where: { id: 'c-it' }, data: { bidsSuppressedAt: null, bidsSuppressedBy: null, bidsSuppressedFloorCents: null } })
     await db().adTarget.updateMany({ where: { id: { in: ['t-it', 't-aa', 't-bb'] } }, data: { suppressedFromBidCents: null, baseBidFromCents: null } })
   })
+  let last = ''
   const said = async (tool: string, args: object) => {
-    const asked = await call(tool, { ...args, why: 'test' }); expect(asked).toMatchObject({ status: 'waiting_for_approval' })
+    const asked = await call(tool, { ...args, why: 'test' }); expect(asked).toMatchObject({ status: 'waiting_for_approval' }); last = asked.approvalId
     return ((await approve(asked.approvalId)) as unknown as { result: { note: string } }).result.note
   }
 
@@ -199,11 +200,15 @@ describe('a bid that is saved and not sent: the answer says so', () => {
       expect(await said('set-target-bid', { targetId: 't-it', proposedBidCents: 50 })).toBe('It waits: Amazon gets it when the stop ends.')
       expect(await bidOf('t-it')).toBe(45)
       expect(await said('bulk-ad-bid-change', { bids: [{ targetId: 't-aa', bidCents: 55 }, { targetId: 't-bb', bidCents: 65 }] })).toBe('2 of 2 bids wait: Amazon gets them when the stop ends.')
+      // Asked later: it was "not sent (skipped or cancelled)", as if the bid was lost.
+      const did = await inside(() => adDeliveryOf(last, 'bulk-ad-bid-change', { reach: { reach: 'live' } }))
+      expect(did).toMatchObject({ writes: 2, waiting: 0, notSent: 0, afterStop: 2 })
+      expect(adMeaning(did!)).toBe('Approved and written in Nexus. Amazon: 2 kept for the end of a stop (sent when it ends) (of 2 writes).')
     } finally { await over() }
   })
   it('🔴 the number of an hour with bids of its own: nothing is sent, and it is the normal bid now', async () => {
     await inside(() => db().adTarget.update({ where: { id: 't-it' }, data: { bidCents: 54, baseBidFromCents: 45 } }))
-    try { expect(await said('set-target-bid', { targetId: 't-it', proposedBidCents: 54 })).toBe(`${NORMAL_NOW}.`) } finally { await over() }
+    try { expect(await said('set-target-bid', { targetId: 't-it', proposedBidCents: 54 })).toBe('The bid was at this value already, so nothing was queued. It is the normal bid from now on (it was EUR 0.45).') } finally { await over() }
   })
 })
 
@@ -280,6 +285,30 @@ describe('W4-4 — set-target-bid past the largest change', { timeout: TIMEOUT }
     expect(await bidOf('t-it')).toBe(20)
     const [history] = await inside(() => db().campaignBidHistory.findMany({ where: { entityId: 't-it' }, orderBy: { changedAt: 'desc' }, take: 1 }))
     expect(history).toMatchObject({ oldValue: '45', newValue: '20', changedBy: `user:${ids.approver}` })
+  })
+
+  it('the number an hour has made already: it stays, it becomes the normal bid, and the undo asks for the old normal bid', async () => {
+    const row = () => inside(() => db().adTarget.findUniqueOrThrow({ where: { id: 't-aa' }, select: { bidCents: true, baseBidFromCents: true } }))
+    // The hour's 20 % made 60 of a normal bid of 50.
+    await inside(() => db().adTarget.update({ where: { id: 't-aa' }, data: { bidCents: 60, baseBidFromCents: 50 } }))
+    try {
+      const asked = await call('set-target-bid', { targetId: 't-aa', proposedBidCents: 60 })
+      expect((await approvalOf(asked.approvalId)).preview).toMatchObject({ currentBidCents: 60, effectiveBidCents: 60, effect: 'Keeps "touring jacket" at EUR 0.60 in Italy exact and makes it the normal bid (now EUR 0.50).' })
+      expect(await approve(asked.approvalId)).toMatchObject({ ok: true, status: 'executed', result: expect.objectContaining({
+        changed: true, bidCents: 60, outboundQueueId: null, note: 'The bid was at this value already, so nothing was queued. It is the normal bid from now on (it was EUR 0.50).',
+      }) })
+      expect(await row()).toEqual({ bidCents: 60, baseBidFromCents: 60 })
+      // Nobody waits for it: there is nothing to send. (Counted for Amazon live; in the sandbox the sentence says that nothing was sent.)
+      const did = await inside(() => adDeliveryOf(asked.approvalId, 'set-target-bid', { reach: { reach: 'live' } }))
+      expect(did).toMatchObject({ writes: 1, waiting: 0, notSent: 0, normalNow: 1 })
+      expect(adMeaning(did!)).toBe('Approved and written in Nexus. Amazon: 1 in force already, the normal bid from now on (nothing to send) (of 1 write).')
+
+      const undo = await call('undo-change', { approvalId: asked.approvalId })
+      expect((await approvalOf(undo.approvalId)).preview).toMatchObject({ currentBidCents: 60, effectiveBidCents: 50 })
+      // Once more: it is the normal bid, so nothing changes and nothing is claimed.
+      const again = await call('set-target-bid', { targetId: 't-aa', proposedBidCents: 60 })
+      expect(await approve(again.approvalId)).toMatchObject({ ok: true, result: expect.objectContaining({ changed: false, note: 'The bid was already this value: nothing was queued.' }) })
+    } finally { await inside(() => db().adTarget.update({ where: { id: 't-aa' }, data: { baseBidFromCents: null } })) }
   })
 
   it('by rule: the same cut writes the stepped bid, as before — its limits judged on that bid', async () => {
