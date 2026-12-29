@@ -20,7 +20,7 @@
     "notYours": "Decide un collega per il cliente: gliel’hai chiesto tu, oppure il tuo permesso non arriva a questo cliente.",
     "money": "Questa domanda parla di soldi. Risponde chi legge i prezzi: {names}.",
     "moneyMore": "Questa domanda parla di soldi. Risponde chi legge i prezzi: {names} e altri {count}.",
-    "moneyNobody": "Questa domanda parla di soldi. Risponde chi legge i prezzi e può decidere per un cliente: oggi nessun altro. Un amministratore dà il diritto in Amministrazione › Ruoli e permessi.",
+    "moneyNobody": "Questa domanda parla di soldi. Risponde chi legge i prezzi e può decidere per un cliente: oggi nessun altro. Un amministratore dà il diritto in Sistema › Ruoli e permessi.",
     "reversed": "Già revocata: una risposta si revoca una volta sola.",
     "notAnswered": "Non c’è ancora una risposta da revocare.",
     "noReach": "Il tuo permesso di decidere per i clienti non arriva a questo cliente.",
