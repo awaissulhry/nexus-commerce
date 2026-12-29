@@ -213,7 +213,7 @@ describe('+ Quality & photos on the order’s Overview (F-PR-12c, level Quality 
     expect(text).toContain('Final inspection')
     expect(text).toContain('Lines 1, 2')
     expect(text).toContain('Line 1')
-    for (const words of ['Passed', 'Failed', 'Waiting', 'Decided on', '32 of 200 garments', 'Inspection level', 'Major 2.5: up to 2 · Minor 4.0: up to 3']) expect(text).toContain(words)
+    for (const words of ['Passed', 'Failed', 'Waiting', 'Decided on', '32 of 200 garments', 'Inspection level', 'Major: up to 2 (AQL 2.5) · Minor: up to 3 (AQL 4.0)']) expect(text).toContain(words)
     expect(text).toContain('Critical 0 · Major 1 · Minor 2')
     // Each defect found: the library's words, else its code.
     expect(text).toContain('Open seam')
